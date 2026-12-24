@@ -139,7 +139,7 @@ class Holding::ReverseCalculator
           currency: price.currency,
           price_at_parity: portfolio_cache.price_at_parity?(security_id, date, source: source),
           amount: qty * price.price,
-          cost_basis: cost_basis_for(security_id, date),
+          cost_basis: cost_basis_for(security_id, date) || (closing_cost_basis(security_id, date) if qty.zero?),
           cost_basis_unknown: transferred_by?(security_id, date) || @clamped_security_ids.include?(security_id)
         )
       end.compact
@@ -150,6 +150,8 @@ class Holding::ReverseCalculator
       # Spans [start, end) during which a security still holds transferred-in units
       # of unknown cost. `end` is nil while a span is still open at the last trade.
       @unknown_spans = Hash.new { |h, k| h[k] = [] }
+      # The average each sale relieved units at, by security and date.
+      @sale_cost_bases = Hash.new { |h, k| h[k] = [] }
       @lot_books = Hash.new { |h, k| h[k] = Holding::LotBook.new(method: account.cost_basis_method) }
       open_unknown_start = {}
 
@@ -248,6 +250,10 @@ class Holding::ReverseCalculator
           # Buys raise the basis; sells relieve quantity at the running average, and a
           # full liquidation resets it so a later repurchase starts from a clean basis.
           price = manual_cost || effective_trade_price(trade, date: trade_entry.date)
+          if trade.qty.negative?
+            known = open_unknown_start[security_id].nil? && !positions[security_id].negative?
+            @sale_cost_bases[[ security_id, trade_entry.date ]] << (book.average_cost if known)
+          end
           book.apply(price, trade.qty, source_id: trade_entry.id, acquired_on: trade_entry.date,
             lot_source_id: trade.lot_source_entry_id)
 
@@ -344,6 +350,18 @@ class Holding::ReverseCalculator
       return nil if transferred_by?(security_id, date) || @clamped_security_ids.include?(security_id)
 
       cost_basis_snapshot(security_id, date)&.second
+    end
+
+    # The average just before the sales that closed a position on `date`, once
+    # the user has locked a figure for it: replaying the trades alone, as a
+    # sale with no stored basis does (Holding#avg_cost_before), would miss
+    # their figure. Sales at different averages have none in common.
+    def closing_cost_basis(security_id, date)
+      return nil if @clamped_security_ids.include?(security_id)
+      return nil unless manual_cost_bases.fetch(security_id, {}).any? { |locked_on, _| locked_on < date }
+
+      averages = @sale_cost_bases.fetch([ security_id, date ], []).uniq
+      averages.first if averages.one?
     end
 
     # The last entry on or before `date`.

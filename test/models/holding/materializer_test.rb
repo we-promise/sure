@@ -1083,7 +1083,102 @@ class Holding::MaterializerTest < ActiveSupport::TestCase
       "50 means the provider's figure replaced the user's"
   end
 
+  # The provider stops listing a position sold out today, so its last figure
+  # there can predate buys that moved the average.
+  test "a sale that closes a position today realises its gain against the average just before it" do
+    security = position_the_provider_last_saw_before_a_buy
+    sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+
+    2.times do
+      materialize_reverse
+
+      assert_equal 0, @account.holdings.find_by!(security: security, date: Date.current).qty
+      assert_equal 600, realized_gain(sale), "1,600 means the provider's older figure priced the sale"
+    end
+  end
+
+  test "a buy imported after the sale that closed its position still moves the sale's cost" do
+    security = position_the_provider_last_saw_before_a_buy(trades: false)
+    create_trade(security, account: @account, qty: 10, price: 100, date: 4.days.ago.to_date)
+    sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+    materialize_reverse
+    assert_equal 1_600, realized_gain(sale)
+
+    create_trade(security, account: @account, qty: 10, price: 200, date: 1.day.ago.to_date)
+    materialize_reverse
+
+    assert_equal 600, realized_gain(sale)
+  end
+
+  test "a closing sale realises its gain against the figure the user locked" do
+    security = position_the_provider_last_saw_before_a_buy
+    @account.holdings.create!(security: security, date: 1.day.ago.to_date, qty: 20, price: 180, amount: 3600, currency: "USD")
+      .set_manual_cost_basis!(120)
+    sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+
+    2.times do
+      materialize_reverse
+      assert_equal 1_200, realized_gain(sale), "600 means the user's figure was dropped"
+    end
+  end
+
+  test "sales that close a position twice in a day each keep their own cost" do
+    security = position_the_provider_last_saw_before_a_buy
+    first_sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+    create_trade(security, account: @account, qty: 10, price: 170, date: Date.current)
+    second_sale = create_trade(security, account: @account, qty: -10, price: 180, date: Date.current)
+
+    2.times do
+      materialize_reverse
+      assert_equal [ 600, 100 ], [ first_sale, second_sale ].map { |sale| realized_gain(sale) }
+    end
+  end
+
+  # Only 2 of the 10 units have an imported buy. Nothing was bought since the
+  # provider's figure, so it covers every unit and the trades' average does not.
+  test "a closing sale keeps the provider's cost when nothing was bought since" do
+    security = position_the_provider_last_saw_before_a_buy(trades: false)
+    create_trade(security, account: @account, qty: 2, price: 200, date: 4.days.ago.to_date)
+    sale = create_trade(security, account: @account, qty: -10, price: 180, date: Date.current)
+
+    2.times do
+      materialize_reverse
+      assert_equal 800, realized_gain(sale)
+    end
+  end
+
   private
+
+    # 10 units at 100, which the provider reported three days ago, and 10 more
+    # at 200 yesterday. Today it reports only another position.
+    def position_the_provider_last_saw_before_a_buy(trades: true)
+      security = Security.create!(ticker: "SOLD", name: "Sold Out")
+      (4.days.ago.to_date..Date.current).each { |date| Security::Price.create!(security: security, date: date, price: 180) }
+      coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      coinstats_account = coinstats_item.coinstats_accounts.create!(name: "Provider", currency: "USD")
+      account_provider = AccountProvider.create!(account: @account, provider: coinstats_account)
+
+      if trades
+        create_trade(security, account: @account, qty: 10, price: 100, date: 4.days.ago.to_date)
+        create_trade(security, account: @account, qty: 10, price: 200, date: 1.day.ago.to_date)
+      end
+      @account.holdings.create!(
+        security: security, date: 3.days.ago.to_date, qty: 10, price: 180, amount: 1800,
+        currency: "USD", cost_basis: 100, cost_basis_source: "provider", account_provider: account_provider
+      )
+      @account.holdings.create!(
+        security: @msft, date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD", account_provider: account_provider
+      )
+      security
+    end
+
+    def realized_gain(sale)
+      Trade.find(sale.entryable_id).realized_gain_loss&.value&.amount
+    end
+
+    def materialize_reverse
+      Holding::Materializer.new(@account.reload, strategy: :reverse).materialize_holdings
+    end
 
     def latest_holding
       @account.holdings.where(security: @aapl).order(:date).last
