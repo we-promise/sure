@@ -78,7 +78,7 @@ class BrexAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_empty result[:skipped_transactions]
     assert_equal "tx_failure", result[:errors].first[:transaction_id]
     assert_match(/Unable to parse transaction date/, result[:errors].first[:error])
-    assert_equal [ nil, nil ], processed_flags
+    assert_equal [ true, nil ], processed_flags
   end
 
   private

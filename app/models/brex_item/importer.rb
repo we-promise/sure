@@ -183,7 +183,7 @@ class BrexItem::Importer
 
     # A changed transaction replaces the stored one with the same ID, so a
     # correction from Brex is processed. Stored transactions from before the window
-    # are only dropped once their account has processed them.
+    # are only dropped once they have been processed.
     def store_new_transactions(brex_account, transactions, window_start_date:)
       existing_payload = brex_account.raw_transactions_payload.to_a
       retained = existing_payload
@@ -231,8 +231,13 @@ class BrexItem::Importer
     def determine_sync_start_date(brex_account)
       return sync_start_date if sync_start_date.present?
 
-      if brex_account.raw_transactions_payload.to_a.any?
-        brex_item.last_synced_at ? brex_item.last_synced_at - 7.days : 90.days.ago
+      stored = brex_account.raw_transactions_payload.to_a
+
+      if stored.any?
+        # Reaches back to every unprocessed transaction, so that a correction from
+        # Brex can still arrive for one that failed.
+        unprocessed_dates = stored.reject { |tx| tx[BrexAccount::PROCESSED_KEY] }.map { |tx| transaction_date_for(tx) || 90.days.ago }
+        [ brex_item.last_synced_at ? brex_item.last_synced_at - 7.days : 90.days.ago, *unprocessed_dates ].min
       else
         account_baseline = brex_account.created_at || Time.current
         [ account_baseline - 7.days, 90.days.ago ].max

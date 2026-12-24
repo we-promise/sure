@@ -131,7 +131,8 @@ class BrexItem::SyncerTest < ActiveSupport::TestCase
         id: "earlier",
         amount: { amount: 5_00, currency: "USD" },
         description: "Earlier deposit",
-        posted_at_date: 30.days.ago.to_date.iso8601
+        posted_at_date: 30.days.ago.to_date.iso8601,
+        _processed: true
       }
     ])
     Provider::Brex.any_instance.stubs(:get_accounts).returns(
@@ -201,6 +202,31 @@ class BrexItem::SyncerTest < ActiveSupport::TestCase
     assert_equal %w[corrected unchanged], brex_account.reload.raw_transactions_payload.pluck("id").sort
   end
 
+  {
+    "with a readable date" => { posted_at_date: nil, posted_at: 40.days.ago.iso8601 },
+    "without a readable date" => { posted_at_date: "not a date" }
+  }.each do |name, failing_attributes|
+    test "a retry asks Brex again for a transaction #{name} that failed before the sync window" do
+      SyncJob.stubs(:perform_later)
+      last_sync = @brex_item.syncs.create!(status: :completed, created_at: 1.day.ago, completed_at: 1.day.ago).reload
+      brex_account = link_brex_account("cash_newly_linked", created_at: 60.days.ago)
+      corrected = brex_transaction("older", posted_at_date: 40.days.ago.to_date.iso8601)
+      Provider::Brex.any_instance.stubs(:get_accounts).returns(accounts: [])
+      Provider::Brex.any_instance.stubs(:get_cash_transactions).returns(transactions: [])
+      Provider::Brex.any_instance.stubs(:get_cash_transactions)
+                    .with { |_account_id, options| options[:start_date].to_date <= 40.days.ago.to_date }
+                    .returns(transactions: [ corrected.merge(failing_attributes) ]).then
+                    .returns(transactions: [ corrected ])
+
+      assert_predicate @brex_item.syncs.create!.tap(&:perform).reload, :failed?
+      assert_equal last_sync.completed_at, @brex_item.reload.last_synced_at
+
+      perform_completed_sync
+
+      assert_equal 40.days.ago.to_date, brex_account.account.entries.find_by!(external_id: "brex_older").date
+    end
+  end
+
   test "an account disabled during a successful retry keeps its older transactions until it is enabled again" do
     SyncJob.stubs(:perform_later)
     @brex_item.syncs.create!(status: :completed, created_at: 1.day.ago, completed_at: 1.day.ago)
@@ -250,7 +276,7 @@ class BrexItem::SyncerTest < ActiveSupport::TestCase
                   .with(new_account.account_id, start_date: new_account.reload.created_at - 7.days)
                   .returns(transactions: [ older ])
     Provider::Brex.any_instance.stubs(:get_cash_transactions)
-                  .with(new_account.account_id, start_date: last_sync.completed_at - 7.days)
+                  .with(new_account.account_id, start_date: 40.days.ago.to_date)
                   .returns(transactions: [])
     Provider::Brex.any_instance.stubs(:get_cash_transactions)
                   .with(failing_account.account_id, start_date: last_sync.completed_at - 7.days)
@@ -260,7 +286,7 @@ class BrexItem::SyncerTest < ActiveSupport::TestCase
     assert_predicate @brex_item.syncs.create!.tap(&:perform).reload, :failed?
     assert_not new_account.account.entries.exists?(external_id: "brex_older")
 
-    # The retry's own window starts after the older transaction.
+    # The retry processes the stored copy, even if Brex no longer returns it.
     retried = @brex_item.reload.syncs.create!.tap(&:perform)
     retried.children.each(&:perform)
 

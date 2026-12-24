@@ -169,8 +169,9 @@ class BrexAccount < ProviderAccount
     )
   end
 
-  def mark_transactions_processed!
-    update!(raw_transactions_payload: raw_transactions_payload.map { |tx| tx.merge(PROCESSED_KEY => true) })
+  def mark_transactions_processed!(transaction_ids)
+    ids = transaction_ids.to_set
+    update!(raw_transactions_payload: raw_transactions_payload.map { |tx| ids.include?(tx["id"]) ? tx.merge(PROCESSED_KEY => true) : tx })
   end
 
   private
