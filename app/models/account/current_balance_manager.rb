@@ -125,7 +125,7 @@ class Account::CurrentBalanceManager
           # day gone by, not the balance now. It is recorded on its own date,
           # the newer anchor is left where it stands, and the cached balance --
           # which is the balance now -- is not touched.
-          result = record_historical_balance(balance, date)
+          result = record_historical_balance(balance, date, origin)
           changes_made = result.changes_made?
           error = result.error
           historical = true
@@ -157,12 +157,12 @@ class Account::CurrentBalanceManager
       current_anchor_valuation.present? && current_anchor_valuation.entry.date > date
     end
 
-    def record_historical_balance(balance, date)
+    def record_historical_balance(balance, date, origin)
       result = reconciliation_manager.reconcile_balance(
         balance: balance,
         date: date,
         existing_valuation_entry: account.entries.valuations.find_by(date: date),
-        origin: "provider"
+        origin: origin
       )
 
       Result.new(success?: result.success?, changes_made?: result.success?, error: result.error_message)

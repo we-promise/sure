@@ -100,6 +100,17 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "provider", account.valuations.current_anchor.first.origin
   end
 
+  test "a balance typed on a linked account behind a newer anchor is the user's" do
+    account = accounts(:connected)
+    account.set_current_balance(5000, date: Date.current + 1.day, schedule_sync: false)
+
+    patch depository_path(account), params: { account: { balance: 4321, accountable_type: "Depository" } }
+
+    valuation = account.entries.valuations.find_by!(date: Date.current).entryable
+    assert_equal "reconciliation", valuation.kind
+    assert_equal "user", valuation.origin
+  end
+
   test "an edit saved through Turbo returns to the page it was opened on with a refresh" do
     patch depository_path(@account),
       params: { account: { name: "Renamed", accountable_type: "Depository" } },
