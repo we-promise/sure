@@ -26,7 +26,7 @@ class Crypto::TransferForm
 
   # Linked accounts are left out: their provider reports the movement itself.
   def self.eligible(accounts)
-    accounts.manual.where(accountable_type: "Crypto")
+    accounts.listable_manual.where(accountable_type: "Crypto")
   end
 
   def destinations
@@ -54,6 +54,9 @@ class Crypto::TransferForm
 
   def save
     from_account.with_lock do
+      # Its deletion may have been requested since it was loaded, and would
+      # take only this side of the transfer with it.
+      raise ActiveRecord::RecordNotFound if from_account.pending_deletion?
       next false unless valid?
 
       price = unit_price
@@ -98,7 +101,7 @@ class Crypto::TransferForm
     def unit_price
       priced = from_account.trades.where(security: security, entries: { date: ..date }).where("trades.price > 0")
       trade = priced.includes(:entry).order("entries.date DESC, entries.created_at DESC").first
-      return Money.new(0, from_account.currency) if trade.nil? || security.prices.exists?
+      return Money.new(0, from_account.currency) if trade.nil? || security.prices.exists?(date: ..date)
 
       splits = security.splits.where(ex_date: trade.entry.date.tomorrow..date)
       Money.new(splits.reduce(trade.price) { |price, split| Security::Split.unscale(price, split.ratio) }, trade.currency)

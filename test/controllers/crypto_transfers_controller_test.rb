@@ -81,6 +81,13 @@ class CryptoTransfersControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "an account being deleted cannot send" do
+    @exchange.update_columns(status: "pending_deletion")
+
+    assert_no_difference("Entry.count") { post_transfer }
+    assert_response :not_found
+  end
+
   test "the activity menu links to it on crypto accounts only" do
     get account_url(@exchange)
     assert_select "a[href='#{new_crypto_transfer_path(account_id: @exchange.id)}']"

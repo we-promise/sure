@@ -67,6 +67,22 @@ class Crypto::TransferFormTest < ActiveSupport::TestCase
     assert_equal 20_000, @wallet.trades.sole.price
   end
 
+  test "market prices that start after the transfer do not replace the price carried over" do
+    Security::Price.create!(security: @eth, date: Date.current, price: 3000, currency: "USD")
+
+    assert transfer(date: 1.day.ago.to_date).save
+    assert_equal 2000, @wallet.trades.sole.price
+  end
+
+  test "an account whose deletion was requested meanwhile sends nothing" do
+    form = transfer
+    Account.find(@exchange.id).update_columns(status: "pending_deletion")
+
+    assert_no_difference "Entry.count" do
+      assert_raises(ActiveRecord::RecordNotFound) { form.save }
+    end
+  end
+
   test "an asset with market prices is left to them" do
     Security::Price.create!(security: @eth, date: Date.current, price: 3000, currency: "USD")
 
