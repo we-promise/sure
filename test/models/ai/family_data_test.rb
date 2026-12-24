@@ -51,6 +51,12 @@ class Ai::FamilyDataTest < ActiveSupport::TestCase
     assert_not @route.off?
   end
 
+  test "a kept list that isn't in use doesn't count as a feature that stops" do
+    @route.update!(follows_chat: true)
+
+    assert_equal 0, Ai::FamilyData.counts(endpoints: AiEndpoint.where(id: ai_endpoints(:openai))).routes_off
+  end
+
   test "a reload that renames an endpoint counts what households lose" do
     canonical = Ai::Config::Structure.from_config(Ai::Config.current)
     canonical["endpoints"].find { _1["name"] == "openai" }["name"] = "openai2"

@@ -41,11 +41,11 @@
           </li>
         <% end %>
       </ol>
-      <%= render DS::Button.new(text: t(".choose_own"), href: customise_settings_ai_family_route_path(feature), method: :post, variant: :outline, size: :sm,
-                                aria: { label: t(".choose_own_for", feature: feature_name(feature)) }) %>
     <% else %>
       <p class="text-sm text-secondary"><%= t(".no_model") %></p>
     <% end %>
+    <%= render DS::Button.new(text: t(".choose_own"), href: customise_settings_ai_family_route_path(feature), method: :post, variant: :outline, size: :sm,
+                              aria: { label: t(".choose_own_for", feature: feature_name(feature)) }) %>
   <% end %>
   <% if feature != :chat && !route&.off? && Current.family.ai_routes_for(feature).empty? && Current.family.ai_routes_for(:chat).any? { !_1.agent? } %>
     <%= render "settings/ai/problem", text: t(follows ? ".chat_cannot" : ".list_cannot") %>

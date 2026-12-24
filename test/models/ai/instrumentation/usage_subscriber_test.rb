@@ -79,11 +79,12 @@ class Ai::Instrumentation::UsageSubscriberTest < ActiveSupport::TestCase
     stub_request(:post, URL).to_return(status: 200, body: OK.to_json, headers: json)
     operator = @family.llm_usages.find_by(call_id: run_call(feature: :bill_setup))
 
-    @model = @model.with(endpoint: @endpoint.with(api_key: "family-key"))
+    use_family_key
     own = @family.llm_usages.find_by(call_id: run_call(feature: :bill_setup))
 
     assert_not operator.family_key
     assert own.family_key
+    assert_family_key_sent
   end
 
   test "a household's own model is priced at its own prices" do
@@ -91,10 +92,12 @@ class Ai::Instrumentation::UsageSubscriberTest < ActiveSupport::TestCase
     credential = @family.ai_endpoint_credentials.create!(ai_endpoint: ai_endpoints(:openai), api_key: "family-key")
     own = credential.ai_family_models.create!(name: "gpt-4.1", capabilities: %w[structured_output], input_cost_per_mtok: 10, output_cost_per_mtok: 100)
 
-    @model = own.to_config.with(endpoint: @endpoint.with(api_key: "family-key"))
+    @model = own.to_config
+    use_family_key
     row = @family.llm_usages.find_by(call_id: run_call(feature: :bill_setup))
 
     assert row.family_key
+    assert_family_key_sent
     # Per million: 200 uncached input tokens at $10, 30 output tokens at $100, and 1,000 cached ones at
     # RubyLLM's $0.50, the rate the household left out.
     assert_in_delta (200 * 10 + 1_000 * 0.5 + 30 * 100) / 1_000_000.0, row.estimated_cost.to_f, 1e-9
@@ -237,6 +240,14 @@ class Ai::Instrumentation::UsageSubscriberTest < ActiveSupport::TestCase
       @model, @transport = model, Ai::Transport.for(model.endpoint)
       @family.llm_usages.find_by!(call_id: run_call(feature: :bill_setup)).estimated_cost
     end
+
+    # The household's key in place of the server's, on the model and the requests.
+    def use_family_key
+      @model = @model.with(endpoint: @endpoint.with(api_key: "family-key"))
+      @transport = Ai::Transport.for(@model.endpoint)
+    end
+
+    def assert_family_key_sent = assert_requested(:post, URL, headers: { "Authorization" => "Bearer family-key" })
 
     # A call as a generation makes it: a call context with the family, the transport's
     # retries, one .ai event.

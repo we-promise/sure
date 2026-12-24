@@ -1,6 +1,8 @@
 require "test_helper"
 
 class Settings::Ai::FamilyModelsControllerTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
+
   setup do
     @family = families(:dylan_family)
     @credential = @family.ai_endpoint_credentials.create!(ai_endpoint: ai_endpoints(:openai), api_key: "family-key")
@@ -21,6 +23,15 @@ class Settings::Ai::FamilyModelsControllerTest < ActionDispatch::IntegrationTest
     model = @credential.ai_family_models.sole
     assert_equal %w[structured_output], model.capabilities
     assert_nil model.input_cost_per_mtok
+  end
+
+  test "a key that failed for want of a model is checked again once there is one" do
+    { "model_not_available" => 1, "working" => 0 }.each do |check_result, checks|
+      @credential.update!(check_result:)
+      assert_enqueued_jobs checks, only: Ai::KeyProbeJob do
+        post settings_ai_family_models_url, params: { ai_family_model: { ai_endpoint_id: ai_endpoints(:openai).id, name: "house-#{checks}", capabilities: %w[tools] } }
+      end
+    end
   end
 
   test "the picker lists what the provider has for the household's key, and never uses the server's" do

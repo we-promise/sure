@@ -27,6 +27,8 @@ class Settings::Ai::FamilyModelsController < Settings::Ai::BaseController
     @model = @credential.ai_family_models.new(model_params)
     @model.assign_attributes(known_facts(@model.name).select { |field, _| @model.public_send(field).blank? })
     @model.save!
+    # A key saved before the provider had any model had nothing to be checked with.
+    Ai::KeyProbeJob.perform_later(@credential.id) if @credential.failure
     redirect_to settings_ai_features_path(anchor: "models"), notice: t(".added", name: @model.name)
   rescue ActiveRecord::RecordInvalid => e
     render_form(:new, e)
