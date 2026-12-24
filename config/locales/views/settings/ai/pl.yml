@@ -395,19 +395,27 @@ pl:
         older:
           title: Starsze kopie dokumentów
           older:
-            one: 1 dokument został zindeksowany z %{where} i nie jest wyszukiwany.
-            other: "%{count} dokumentu zostało zindeksowane z %{where} i nie jest wyszukiwane."
+            one: 1 dokument został zindeksowany z %{where} i nie jest przeszukiwany.
+            few: "%{count} dokumenty zostały zindeksowane z %{where} i nie są przeszukiwane."
+            many: "%{count} dokumentów zostało zindeksowanych z %{where} i nie jest przeszukiwanych."
+            other: "%{count} dokumentu zostało zindeksowane z %{where} i nie jest przeszukiwane."
           older_model: "%{model} w: %{name}"
           older_model_own_key: "%{model} w: %{name}, z kluczem gospodarstwa domowego"
           older_store: wcześniejszego magazynu %{backend}
           leftovers:
             one: Nie udało się usunąć 1 pliku z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
+            few: Nie udało się usunąć %{count} plików z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
+            many: Nie udało się usunąć %{count} plików z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
             other: Nie udało się usunąć %{count} pliku z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
           not_kept:
-            one: 1 z nich nie może być zindeksowany ponownie, ponieważ jego plik nie został zachowany. Prześlij go ponownie, aby go wyszukać.
-            other: "%{count} z nich nie może być zindeksowane ponownie, ponieważ jego plik nie został zachowany. Prześlij je ponownie, aby je wyszukać."
+            one: 1 z nich nie może być zindeksowany ponownie, ponieważ jego plik nie został zachowany. Prześlij go ponownie, aby go przeszukiwać.
+            few: "%{count} z nich nie mogą być zindeksowane ponownie, ponieważ ich pliki nie zostały zachowane. Prześlij je ponownie, aby je przeszukiwać."
+            many: "%{count} z nich nie może być zindeksowanych ponownie, ponieważ ich pliki nie zostały zachowane. Prześlij je ponownie, aby je przeszukiwać."
+            other: "%{count} z nich nie może być zindeksowane ponownie, ponieważ ich pliki nie zostały zachowane. Prześlij je ponownie, aby je przeszukiwać."
           unindexed:
             one: 1 zapisany wyciąg nie jest jeszcze zindeksowany.
+            few: "%{count} zapisane wyciągi nie są jeszcze zindeksowane."
+            many: "%{count} zapisanych wyciągów nie jest jeszcze zindeksowanych."
             other: "%{count} zapisanego wyciągu nie jest jeszcze zindeksowane."
           reindex: Zindeksuj ponownie tutaj
           reindex_title: Zindeksować dokumenty ponownie?
