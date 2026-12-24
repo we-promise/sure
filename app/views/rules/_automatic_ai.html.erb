@@ -4,10 +4,9 @@
 <% on = status.state != :off %>
 <% can_run = ai_feature_can_run?(feature) %>
 <% rule = Current.family.ai_rule_state(feature) %>
-<div class="flex items-center justify-between gap-3">
-  <p class="text-sm font-medium text-primary"><%= on || can_run ? label_tag("ai_#{feature}", t("rules.automatic_steps.ai"), class: "cursor-pointer") : t("rules.automatic_steps.ai") %></p>
+<%= render DS::SettingRow.new(label: t("rules.automatic_steps.ai"), control_id: ("ai_#{feature}" if on || can_run)) do %>
   <%= render "settings/ai/features/switch", feature:, on:, id: "ai_#{feature}", panel: true if on || can_run %>
-</div>
+<% end %>
 <div class="flex flex-wrap items-center justify-between gap-2">
   <div class="min-w-0 max-w-prose text-sm text-secondary">
     <% if status.problem? %>
