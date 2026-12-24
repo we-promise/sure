@@ -92,12 +92,16 @@ class Crypto::TransferForm
       end
     end
 
-    # What the source account values a unit at. An asset without market prices
-    # is valued from the trades of its own account, so the receiving account
-    # needs this to not value it at zero.
+    # An asset without market prices is valued from the trades of its own
+    # account, so the receiving account needs the source's last trade price, in
+    # units of the transfer date, to not value it at zero.
     def unit_price
-      holding = from_account.holdings.where(security: security, date: ..date).where("holdings.price > 0").order(date: :desc).first
-      holding ? Money.new(holding.price, holding.currency) : Money.new(0, from_account.currency)
+      priced = from_account.trades.where(security: security, entries: { date: ..date }).where("trades.price > 0")
+      trade = priced.includes(:entry).order("entries.date DESC, entries.created_at DESC").first
+      return Money.new(0, from_account.currency) if trade.nil? || security.prices.exists?
+
+      splits = security.splits.where(ex_date: trade.entry.date.tomorrow..date)
+      Money.new(splits.reduce(trade.price) { |price, split| Security::Split.unscale(price, split.ratio) }, trade.currency)
     end
 
     def plain_quantity(qty)

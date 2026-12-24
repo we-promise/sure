@@ -34,6 +34,12 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     } }
 
     assert_equal [ 0, 3, 200 ], [ @entry.reload.amount, @entry.trade.qty, @entry.trade.price ]
+
+    patch trade_url(@entry), params: { entry: {
+      nature: "outflow", entryable_attributes: { id: @entry.entryable_id, qty: 3, price: 200, fee: 0, investment_activity_label: "Buy" }
+    } }
+
+    assert_equal 600, @entry.reload.amount
   end
 
   # A quote in the listing's currency was shown and netted against the trade's

@@ -26,7 +26,7 @@ class Crypto::TransferFormTest < ActiveSupport::TestCase
     [ sent, received ].each do |entry|
       assert_equal @eth, entry.trade.security
       assert_equal 0, entry.amount
-      assert_equal 0, entry.trade.price
+      assert_equal 2000, entry.trade.price
       assert entry.trade.internal_movement?
       assert entry.user_modified?
     end
@@ -39,7 +39,7 @@ class Crypto::TransferFormTest < ActiveSupport::TestCase
   end
 
   test "moves the holdings and leaves cash and the cost of what stays alone" do
-    [ @exchange, @wallet ].each { |account| Security::Price.create!(security: @eth, date: Date.current, price: 3000, currency: "USD") unless @eth.prices.exists? }
+    Security::Price.create!(security: @eth, date: Date.current, price: 3000, currency: "USD")
     assert transfer(sent_qty: "0.5").save
 
     [ @exchange, @wallet ].each { |account| Holding::Materializer.new(account, strategy: :forward).materialize_holdings }
@@ -52,13 +52,26 @@ class Crypto::TransferFormTest < ActiveSupport::TestCase
   end
 
   test "an asset without market prices keeps its value in the receiving account" do
-    Holding::Materializer.new(@exchange, strategy: :forward).materialize_holdings
     assert transfer(sent_qty: "0.5").save
     Holding::Materializer.new(@wallet, strategy: :forward).materialize_holdings
 
     assert_equal [ 0, 2000 ], [ @wallet.entries.trades.sole.amount, @wallet.trades.sole.price ]
     arrived = @wallet.holdings.find_by!(security: @eth, date: Date.current)
     assert_equal [ 1000, nil ], [ arrived.amount, arrived.cost_basis ]
+  end
+
+  test "the price carried over follows a split since the last trade" do
+    Security::Split.create!(security: @eth, ex_date: Date.tomorrow, numerator: 1, denominator: 10, source: "manual")
+
+    assert transfer(sent_qty: "0.2", date: Date.tomorrow).save
+    assert_equal 20_000, @wallet.trades.sole.price
+  end
+
+  test "an asset with market prices is left to them" do
+    Security::Price.create!(security: @eth, date: Date.current, price: 3000, currency: "USD")
+
+    assert transfer.save
+    assert_equal 0, @wallet.trades.sole.price
   end
 
   test "counts the units held after a split" do
