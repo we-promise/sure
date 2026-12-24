@@ -127,7 +127,7 @@ zh-CN:
         family_loss: 家庭将因此失去：%{families} 个家庭中的 %{keys} 个自有密钥、%{models} 个自有模型，以及其列表中的 %{entries} 个位置。
         family_routes_off:
           one: 一个家庭所选的列表中没有其他模型，因此该家庭的该功能将停止。
-          other: "%{count} 个家庭所选的列表中没有其他模型，因此这些功能将对其停止。"
+          other: "家庭所选的列表中有 %{count} 个没有其他模型，因此这些功能将对相应家庭停止。"
         presets:
           title: 添加提供商
           search: 搜索提供商或模型
