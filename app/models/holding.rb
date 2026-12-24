@@ -478,6 +478,15 @@ class Holding < ApplicationRecord
     weighted.negative? ? reported.(existing) : weighted
   end
 
+  # The provider's amount for the merged row, the sum of each row's reported
+  # amount; nil whenever merged_provider_price is.
+  def self.merged_provider_amount(existing, moved, merged_qty)
+    return if existing.provider_price.nil? && moved.provider_price.nil?
+    return if merged_qty.zero?
+
+    (existing.provider_amount || existing.amount) + (moved.provider_amount || moved.amount)
+  end
+
   # Remap this holding (and all other holdings for the same security) to a different security
   # Also moves all trades for the old security to the new security
   # If the target security already has holdings on some dates, merge by combining qty/amount
@@ -534,7 +543,8 @@ class Holding < ApplicationRecord
             qty: merged_qty,
             amount: merged_amount,
             price: merged_price,
-            provider_price: Holding.merged_provider_price(existing, holding, merged_qty)
+            provider_price: Holding.merged_provider_price(existing, holding, merged_qty),
+            provider_amount: Holding.merged_provider_amount(existing, holding, merged_qty)
           }.merge(merged_basis)
           merge_attrs[:external_id] ||= holding.external_id if existing.external_id.blank? && holding.external_id.present?
           merge_attrs[:provider_security_id] ||= holding.provider_security_id || old_security.id if existing.provider_security_id.blank?

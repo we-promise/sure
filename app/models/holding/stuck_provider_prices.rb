@@ -7,8 +7,9 @@
 # whatever its date. A run the snapshot still reports at the same price is
 # left as reported until the provider's price moves: until then nothing shows
 # whether its totals are frozen too. A closed position (0 units) ends a run.
-# A row Sure has already repriced keeps the provider's figure in
-# provider_price, so each sync judges the feed as the provider reported it.
+# A row Sure has already repriced keeps the provider's figures in
+# provider_price and provider_amount, so each sync judges the feed as the
+# provider reported it.
 class Holding::StuckProviderPrices
   MIN_TRADING_DAYS = 3
   # On the last day before the run, the provider's price was still live, so a
@@ -16,7 +17,7 @@ class Holding::StuckProviderPrices
   # or security.
   MAX_START_GAP = BigDecimal("0.05")
 
-  Row = Data.define(:id, :security_id, :currency, :date, :qty, :reported_price, :provider_price, :account_provider_id)
+  Row = Data.define(:id, :security_id, :currency, :date, :qty, :reported_price, :reported_amount, :provider_price, :account_provider_id)
   Run = Data.define(:rows, :market_prices)
 
   def initialize(account, security_ids: nil)
@@ -31,13 +32,13 @@ class Holding::StuckProviderPrices
     stuck_ids = stuck.map { |row, _| row.id }.to_set
 
     stuck.each do |row, price|
-      unchanged(row).update_all(price: price, amount: row.qty * price, provider_price: row.reported_price)
+      unchanged(row).update_all(price: price, amount: row.qty * price, provider_price: row.reported_price, provider_amount: row.reported_amount)
     end
 
     repriced_rows.each do |row|
       next if stuck_ids.include?(row.id)
 
-      unchanged(row).update_all(price: row.provider_price, amount: row.qty * row.provider_price, provider_price: nil)
+      unchanged(row).update_all(price: row.provider_price, amount: row.reported_amount, provider_price: nil, provider_amount: nil)
     end
 
     # Logged when a run first shows up or grows, not on every sync after.
@@ -82,7 +83,8 @@ class Holding::StuckProviderPrices
         scope = scope.where(date: ...account.latest_provider_holdings_snapshot_date)
         scope = scope.where(security_id: @security_ids) if @security_ids
         scope.order(:date)
-          .pluck(:id, :security_id, :currency, :date, :qty, Arel.sql("COALESCE(provider_price, price)"), :provider_price, :account_provider_id)
+          .pluck(:id, :security_id, :currency, :date, :qty, Arel.sql("COALESCE(provider_price, price)"),
+                 Arel.sql("COALESCE(provider_amount, amount)"), :provider_price, :account_provider_id)
           .map { |values| Row.new(*values) }
       end
     end
@@ -104,7 +106,7 @@ class Holding::StuckProviderPrices
       @repriced_rows ||= begin
         scope = account.holdings.where.not(account_provider_id: nil).where.not(provider_price: nil)
         scope = scope.where(security_id: @security_ids) if @security_ids
-        scope.pluck(:id, :security_id, :currency, :date, :qty, :provider_price, :provider_price, :account_provider_id)
+        scope.pluck(:id, :security_id, :currency, :date, :qty, :provider_price, :provider_amount, :provider_price, :account_provider_id)
           .map { |values| Row.new(*values) }
       end
     end

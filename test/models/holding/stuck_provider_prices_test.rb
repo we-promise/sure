@@ -323,12 +323,14 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     build_stuck_feed
     sync
 
-    Account::ProviderImportAdapter.new(@account).import_holding(
+    imported = Account::ProviderImportAdapter.new(@account).import_holding(
       security: @security, quantity: 10, amount: 930, currency: "USD", date: 1.day.ago.to_date, price: 93,
       account_provider_id: @account_provider.id, source: "coinstats"
     )
 
+    assert_nil imported.provider_amount
     assert_nil holding_on(1).provider_price
+    assert_nil holding_on(1).provider_amount
     assert_equal 93, holding_on(1).price
   end
 
@@ -357,6 +359,7 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     assert_equal @account_provider.id, holding.account_provider_id
     assert_equal 93, holding.price
     assert_nil holding.provider_price
+    assert_nil holding.provider_amount
   end
 
   test "an unlinked account's reconciliations apply again on the days that were repriced" do
@@ -574,6 +577,27 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     assert_nil holding_on(1).provider_price
   end
 
+  # 10,000 units worth 10,123.40: the four-decimal price is 1.0123.
+  test "a restored row gets the provider's own amount back" do
+    build_stuck_feed(
+      provider_prices: { 6 => BigDecimal("1.0124"), 5 => BigDecimal("1.0123"), 4 => BigDecimal("1.0123"), 3 => BigDecimal("1.0123"),
+                         2 => BigDecimal("1.0123"), 1 => BigDecimal("1.0123"), 0 => BigDecimal("0.95") },
+      market_prices: { 6 => BigDecimal("1.0124"), 5 => BigDecimal("1.0123"), 4 => 1, 3 => BigDecimal("0.99"),
+                       2 => BigDecimal("0.98"), 1 => BigDecimal("0.97"), 0 => BigDecimal("0.95") }
+    )
+    holding_on(1).update_columns(qty: 10_000, amount: BigDecimal("10123.40"))
+    sync
+    sync
+    assert_equal 9700, holding_on(1).amount
+    Security::Price.where(security: @security).update_all(price: BigDecimal("1.0123"))
+
+    sync
+
+    assert_equal BigDecimal("1.0123"), holding_on(1).price
+    assert_equal BigDecimal("10123.40"), holding_on(1).amount
+    assert_nil holding_on(1).provider_amount
+  end
+
   test "a repriced day whose holdings have no exchange rate is marked as valued at 1:1" do
     @account.update!(currency: "USD")
     build_stuck_feed(currency: "EUR")
@@ -725,7 +749,7 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
   test "import_holding clears a provider_price written after the row was loaded" do
     build_stuck_feed
     stale = holding_on(1)
-    Holding.where(id: stale.id).update_all(price: 92, amount: 920, provider_price: 100)
+    Holding.where(id: stale.id).update_all(price: 92, amount: 920, provider_price: 100, provider_amount: 1000)
     @account.holdings.stubs(:find_by).returns(stale)
 
     import_provider_holding(1, qty: 10, price: 93)
@@ -733,6 +757,7 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     @account.holdings.unstub(:find_by)
     assert_equal 93, holding_on(1).price
     assert_nil holding_on(1).provider_price
+    assert_nil holding_on(1).provider_amount
   end
 
   test "import_holding of an unchanged price restores it on a row repriced after it was loaded" do
@@ -811,6 +836,7 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     merged = holding_on(1)
     assert_equal 20, merged.qty
     assert_equal 75, merged.provider_price # (10 x 100 + 10 x 50) / 20
+    assert_equal 1500, merged.provider_amount
 
     Security::Price.where(security: @security).update_all(price: 100)
     sync
@@ -831,6 +857,7 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     assert_not Holding.exists?(security: @security, date: 1.day.ago.to_date)
     assert_equal 20, merged.qty
     assert_equal 75, merged.provider_price
+    assert_equal 1500, merged.provider_amount
   end
 
   test "a remap collision of two rows neither repriced has no provider price" do
@@ -844,6 +871,7 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
 
     assert_equal 1500, holding_on(1).amount
     assert_nil holding_on(1).provider_price
+    assert_nil holding_on(1).provider_amount
   end
 
   test "a remap collision whose weighted price would go negative keeps the target's reported price" do

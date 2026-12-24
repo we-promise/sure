@@ -1258,6 +1258,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_120000) do
     t.string "external_id"
     t.decimal "price", precision: 19, scale: 4, null: false
     t.boolean "price_at_parity", default: false, null: false
+    t.decimal "provider_amount", precision: 19, scale: 4
     t.decimal "provider_price", precision: 19, scale: 4
     t.uuid "provider_security_id"
     t.decimal "qty", precision: 34, scale: 18, null: false

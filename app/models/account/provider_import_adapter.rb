@@ -589,7 +589,8 @@ class Account::ProviderImportAdapter
         # The provider's own price replaces any calculated one priced at 1:1,
         # and any market price Sure put in place of a stuck one.
         price_at_parity: false,
-        provider_price: nil
+        provider_price: nil,
+        provider_amount: nil
       }
 
       corrections = corrections_from(carried, provider_security_id: security.id)
@@ -625,7 +626,7 @@ class Account::ProviderImportAdapter
           # A row loaded repriced has lost its marker to the save by now.
           stale = Holding.where(id: holding.id)
           stale = stale.where.not(provider_price: nil) unless loaded_repriced
-          stale.update_all(price: holding.price, amount: holding.amount, provider_price: nil)
+          stale.update_all(price: holding.price, amount: holding.amount, provider_price: nil, provider_amount: nil)
         end
       rescue ActiveRecord::RecordNotUnique => e
         # Handle unique index collisions on (account_id, security_id, date, currency)
@@ -679,7 +680,7 @@ class Account::ProviderImportAdapter
 
             begin
               # Use update_columns to avoid validations and keep this collision handler best-effort.
-              existing.update_columns(updates.compact.merge(provider_price: nil))
+              existing.update_columns(updates.compact.merge(provider_price: nil, provider_amount: nil))
             rescue => _
               # Best-effort only; avoid raising in collision handler
             end
@@ -1216,6 +1217,7 @@ class Account::ProviderImportAdapter
         amount: merged_amount,
         price: merged_qty.positive? ? merged_amount / merged_qty : 0,
         provider_price: Holding.merged_provider_price(existing, holding, merged_qty),
+        provider_amount: Holding.merged_provider_amount(existing, holding, merged_qty),
         cost_basis: merged_cost_basis,
         security_locked: true
       }
