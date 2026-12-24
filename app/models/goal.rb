@@ -1032,11 +1032,14 @@ class Goal < ApplicationRecord
   # thousands of years out.
   MILESTONE_HORIZON_MONTHS = 600
 
-  # The quarter, half and three-quarter marks on the way to the target. One
-  # already saved past is `reached`; one ahead is dated by when the projection
-  # line reaches it: months of 30.44 days at the current pace, the arithmetic
-  # projection_end_amount uses, rounded up to the day. A mark is undated when
-  # the pace is not measurable or not positive; when the goal is not saving
+  # The quarter, half and three-quarter marks on the way to the target,
+  # counted from `progress_amount`, so money already spent toward the goal
+  # counts as it does in the progress ring. One already passed is `reached`;
+  # one ahead is dated by when the pace covers the rest: months of 30.44 days,
+  # the arithmetic projection_end_amount uses, rounded up to the day. For a
+  # goal that has spent some of it, that is earlier than the chart's balance
+  # line crosses the mark. A mark is undated when the pace is not measurable
+  # or not positive; when the goal is not saving
   # toward a finish line (paused, archived, completed, or a reserve); when it
   # falls after the target date; and, for a goal with no target date, when it
   # is more than MILESTONE_HORIZON_MONTHS away. The reference date is handed
@@ -1045,7 +1048,7 @@ class Goal < ApplicationRecord
     target = target_amount.to_d
     return [] unless target.positive?
 
-    saved = current_balance.to_d
+    saved = progress_amount
     monthly = pace.to_d
     datable = !(paused? || archived? || completed? || maintained?) && pace_measurable? && monthly.positive?
 
@@ -1053,7 +1056,7 @@ class Goal < ApplicationRecord
       amount = target * percent / 100
       reached = saved >= amount
       months = (amount - saved) / monthly if !reached && datable
-      date = (as_of + (months * 30.44).ceil) if months
+      date = as_of + ((amount - saved) * 30.44.to_d / monthly).ceil if months
       date = nil if date && (target_date ? date > target_date : months > MILESTONE_HORIZON_MONTHS)
 
       {

@@ -5,6 +5,7 @@ import {
   CHART_TOOLTIP_CONTEXT_CLASSES,
   CHART_TOOLTIP_VALUE_CLASSES,
 } from "utils/chart_tooltip";
+import { monthsBetween } from "utils/goal_projection_months";
 
 // Projection chart for a goal. Renders:
 //   - Saved area + line from goal creation → today (solid)
@@ -177,7 +178,7 @@ export default class extends Controller {
     savedSeries.push({ date: today, value: currentAmount });
 
     const projectionEnd = target
-      ? Math.max(currentAmount, currentAmount + avgMonthly * Math.max(0, this._monthsBetween(today, target)))
+      ? Math.max(currentAmount, currentAmount + avgMonthly * Math.max(0, monthsBetween(today, target)))
       : currentAmount;
     const projectionSeries = target && paceKnown
       ? [
@@ -188,7 +189,7 @@ export default class extends Controller {
 
     const requiredMonthly = data.required_monthly || 0;
     const requiredEnd = target && requiredMonthly > 0
-      ? currentAmount + requiredMonthly * Math.max(0, this._monthsBetween(today, target))
+      ? currentAmount + requiredMonthly * Math.max(0, monthsBetween(today, target))
       : currentAmount;
     const requiredSeries = target && requiredMonthly > 0 && requiredEnd > currentAmount
       ? [
@@ -727,10 +728,6 @@ export default class extends Controller {
       showAt(mx, my);
     });
     overlay.on("pointerleave", hide);
-  }
-
-  _monthsBetween(a, b) {
-    return (b - a) / (1000 * 60 * 60 * 24 * 30.44);
   }
 
   _fmtMoney(amount, currency) {
