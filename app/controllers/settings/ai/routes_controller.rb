@@ -58,7 +58,7 @@ class Settings::Ai::RoutesController < Settings::Ai::BaseController
           load_feature_models
           features = @feature == "chat" ? Ai::Routes::PAGE_FEATURES : [ @feature.to_sym ]
           streams = features.map { helpers.feature_models_stream(_1, focus: @focus) }
-          streams << helpers.agents_stream if @feature == "chat"
+          streams << helpers.agents_stream(focus: @focus) if @feature == "chat"
           render turbo_stream: streams + Array(flash_notification_stream_items)
         end
       end

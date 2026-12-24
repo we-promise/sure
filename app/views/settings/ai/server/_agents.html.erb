@@ -1,4 +1,4 @@
-<%# locals: (editable:) %>
+<%# locals: (editable:, focus: nil) %>
 <% entries = @routes.fetch("chat", []).select(&:agent?) %>
 <div id="agents">
   <% if AiEndpoint.exists?(agent: true) %>
@@ -17,11 +17,12 @@
                                     aria: { label: t("settings.ai.server.show.manage_named", name: agent.name) }) %>
             <% if editable && index && entries.many? %>
               <%= render DS::Menu.new(variant: :button) do |menu| %>
-                <% menu.with_button(variant: "icon", icon: "more-vertical", aria_label: t(".actions", name: agent.name)) %>
+                <% menu.with_button(variant: "icon", icon: "more-vertical", aria_label: t(".actions", name: agent.name),
+                                    autofocus: (true if focus == entries[index].ai_model_id)) %>
                 <% [ [ -1, "move_up", "arrow-up", index.zero? ], [ 1, "move_down", "arrow-down", index == entries.size - 1 ] ].each do |by, label, arrow, at_end| %>
                   <% next if at_end %>
                   <% menu.with_item(variant: "button", text: t("settings.ai.model_list.#{label}"), icon: arrow, href: settings_ai_route_path(:chat), method: :patch,
-                                    params: { agents: "1", entries: rows_moved(entries.map { server_model_row(_1) }, index, by) }) %>
+                                    params: { agents: "1", entries: rows_moved(entries.map { server_model_row(_1) }, index, by), focus: entries[index].ai_model_id }) %>
                 <% end %>
               <% end %>
             <% end %>

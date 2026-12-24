@@ -49,6 +49,17 @@ class Settings::Ai::RoutesControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[qwen3-8b openclaw/money openclaw/main], names_for(:chat)
   end
 
+  test "a moved agent's menu has the focus again" do
+    other = AiModel.create!(ai_endpoint: ai_endpoints(:agent), name: "openclaw/money")
+    AiRoute.create!(feature: "chat", position: 2, ai_model: other)
+
+    patch settings_ai_route_url(:chat), as: :turbo_stream,
+          params: { agents: "1", focus: other.id, entries: { "0" => { ai_model_id: other.id }, "1" => { ai_model_id: ai_models(:openclaw).id } } }
+
+    assert_select "#agents li:first-child button[autofocus]", 1
+    assert_select "#agents button[autofocus]", 1
+  end
+
   test "a feature turned back to its own list has the one it had" do
     post_list(:bill_setup, ai_models(:qwen))
 

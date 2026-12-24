@@ -12,6 +12,8 @@ class Settings::AiFamilySettingsTest < ApplicationSystemTestCase
   test "a household adds its key and a model, uses them for categories, and falls through to a free server model at its own limit" do
     Ai::Transport::Compatible.any_instance.stubs(:list_models).returns(%w[house-special])
     visit_ready settings_ai_features_path
+    # The key's check reaches the page through a stream. Saving the key keeps it, without this mark.
+    assert_no_selector "turbo-cable-stream-source:not([connected])", visible: :all
     capture "features-shared"
     within("##{ActionView::RecordIdentifier.dom_id(ai_endpoints(:openai), :key)}") do
       fill_in "key_api_key_#{ai_endpoints(:openai).id}", with: "sk-household"
@@ -47,6 +49,7 @@ class Settings::AiFamilySettingsTest < ApplicationSystemTestCase
     fill_in "family_ai_own_cost_cap", with: "1"
     find("button[aria-label='Save our monthly limit']").click
     within("#keys") { assert_text "of $1.00 this month" }
+    assert_equal %w[house-special qwen3-8b], Ai.plan(:categorize, family: @family.reload, user: @admin).routes.map { _1.model.name }
     LlmUsage.create!(family: @family, family_key: true, provider: "openai", model: "house-special", operation: "categorize", estimated_cost: 2)
 
     visit_ready settings_ai_features_path

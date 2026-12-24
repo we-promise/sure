@@ -79,6 +79,17 @@ class Family::AiRoutesTest < ActiveSupport::TestCase
     assert_equal :not_configured, Ai.availability(:chat, family: @family, user:).reason
   end
 
+  test "a first list starts from the household's use of chat's models, not only the server's" do
+    Setting.ai_own_model_features = %w[categorize]
+    Ai::ConfigEdit.call { AiRoute.where(feature: "categorize").update_all(ai_model_id: ai_models(:jev_latest).id) }
+    Ai::Config.expire
+    AiFamilyRoute.follow_chat!(@family, :categorize)
+
+    AiFamilyRoute.start_list!(@family, :categorize)
+
+    assert_equal [ "openai/gpt-4.1-mini/test-key" ], described(:categorize)
+  end
+
   test "another household's key and route are never used" do
     other = families(:empty)
     other.ai_endpoint_credentials.create!(ai_endpoint: @openai, api_key: "other-key")
