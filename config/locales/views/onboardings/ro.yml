@@ -76,7 +76,7 @@ ro:
           admin_html: Aceasta se aplică doar contului tău. Ca administrator, alegi ce funcții de IA folosește gospodăria ta și vezi ce trimite fiecare pe pagina %{link}.
           features_link: Funcții IA
         household:
-          note_html: Deoarece ești singurul membru al gospodăriei tale, aceasta activează și funcțiile ei de IA. Fiecare trimite unele dintre datele tale către un model de IA; poți dezactiva fiecare mai târziu pe pagina %{link}.
+          note_html: Deoarece ești singurul membru al gospodăriei tale, aceasta activează și funcțiile ei de IA și adaugă reguli care atribuie tranzacțiilor noi o categorie și un comerciant folosind IA. Fiecare trimite unele dintre datele tale către un model de IA; poți dezactiva fiecare mai târziu pe pagina %{link}.
           what_it_sends: Ce trimite fiecare funcție
       submit: Următorul
     trial:
