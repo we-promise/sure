@@ -306,7 +306,7 @@ Rails.application.routes.draw do
     delete :disable
   end
 
-  mount Lookbook::Engine, at: "/design-system" unless Rails.env.production?
+  get "/design-system", to: redirect("/design-system/preview"), as: :design_system unless Rails.env.production?
 
   if Rails.env.development?
     mount Rswag::Api::Engine => "/api-docs"

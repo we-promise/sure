@@ -31,8 +31,12 @@ only when that environment work has been explicitly requested. In particular,
 | Security analysis | `bin/brakeman --no-pager` |
 | Ruby dependency audit | `bundle exec bundler-audit check --update` |
 
-Lookbook is mounted at `/design-system` outside production; see
-[`config/routes.rb`](../../config/routes.rb). Letter Opener supports development
+ViewComponent previews are available at `/design-system` outside production; see
+[`config/routes.rb`](../../config/routes.rb). The preview index links to individual examples; pass `?theme=dark` for dark previews.
+Lookbook is temporarily omitted because its `css_parser` dependency has no patched
+release for CVE-2026-152881. Interactive Lookbook controls are unavailable; preview
+method parameters can still be supplied as query parameters. Native example URLs
+retain the `_component` suffix, such as `/design-system/preview/detail_row_component/default`. Letter Opener supports development
 email previews. Use Docker/devcontainers where useful for consistent environments.
 
 ## Before opening a pull request

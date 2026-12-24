@@ -1,4 +1,4 @@
-class AlertComponentPreview < Lookbook::Preview
+class AlertComponentPreview < ViewComponent::Preview
   # @param message text
   # @param title text
   # @param variant select [info, success, warning, error]

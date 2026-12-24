@@ -1,5 +1,5 @@
 class DesignTokensPreview < ViewComponent::Preview
-  # Each section is its own preview so the Lookbook nav groups them.
+  # Each section is its own component preview.
   # Source of truth: design/tokens/sure.tokens.json.
   #
   # All values are pre-resolved in this class (refs and {ref|N%} expanded to

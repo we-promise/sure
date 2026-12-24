@@ -61,10 +61,10 @@ module Sure
       config.active_record.encryption = Rails.application.credentials.active_record_encryption
     end
 
-    config.view_component.previews.controller = "LookbooksController"
-    config.lookbook.preview_display_options = {
-      theme: [ "light", "dark" ] # available in view as params[:theme]
-    }
+    config.view_component.previews.controller = "ComponentPreviewsController"
+    config.view_component.previews.enabled = !Rails.env.production?
+    config.view_component.previews.route = "/design-system/preview"
+    config.view_component.previews.default_layout = "component_previews"
 
     # Enable Skylight instrumentation for ActiveJob (background workers)
     # Developers can opt-in to Skylight locally by setting SKYLIGHT_ENABLED=true

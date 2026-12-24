@@ -1,0 +1,2 @@
+class ComponentPreviewsController < ViewComponentsController
+end
