@@ -1,4 +1,4 @@
-<%# locals: (index:, categories:, merchants:, tags:, name: nil, amount: nil, category_id: nil, merchant_id: nil, tag_ids: [], removable: true) %>
+<%# locals: (index:, categories:, merchants:, tags:, name: nil, amount: nil, category_id: nil, merchant_id: nil, tag_ids: [], removable: true, refunds: [], checked_refund_ids: []) %>
 
 <%# Styled builder fields and DS pickers, the same controls as the transaction form. %>
 <div class="p-3 rounded-lg border border-secondary bg-container space-y-2" data-split-transaction-target="row">
@@ -67,5 +67,18 @@
             ) %>
       </div>
     </div>
+
+    <%# A refunded purchase: which of its refunds this part takes. Each refund's
+        radios share one name across the parts and the Unlink choice below, so
+        it sits in exactly one place. %>
+    <% if refunds.any? %>
+      <fieldset class="space-y-1 pt-1">
+        <legend class="text-xs font-medium text-secondary"><%= t("splits.new.refunds_in_part") %></legend>
+        <% refunds.each do |refund| %>
+          <%= render "splits/refund_choice", refund: refund, value: index, label: refund.name,
+                checked: checked_refund_ids.include?(refund.entryable_id) %>
+        <% end %>
+      </fieldset>
+    <% end %>
   <% end %>
 </div>
