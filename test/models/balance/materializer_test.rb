@@ -208,6 +208,23 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal 10_050, @account.reload.balance
   end
 
+  # A purchase saved before its first sync has a trade but no holding rows yet.
+  # A run scoped to another security must still give it a row for today, as
+  # the day's cash already has the purchase taken out.
+  test "a scoped run counts a purchase that has not been synced yet" do
+    first, _second = two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+
+    travel 1.day
+    unsynced = Security.create!(ticker: "UNSYNCX", name: "Unsynced")
+    (1.day.ago.to_date..1.day.from_now.to_date).each { |date| Security::Price.create!(security: unsynced, date: date, price: 100) }
+    create_trade(unsynced, account: @account, qty: 10, date: Date.current, price: 100)
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    assert_equal 1_000, @account.holdings.find_by(security: unsynced, date: Date.current)&.amount
+    assert_equal 10_000, @account.reload.balance
+  end
+
   # A sold-out security stays in the calculator's portfolio at qty 0, so a
   # later EUR price with no rate is still kept at 1:1. Nothing is valued at
   # that price, so no balance is wrong and none is marked.

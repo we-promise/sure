@@ -48,15 +48,20 @@ class Balance::Materializer
     # rows stop before today (the last full sync was an earlier day), the total
     # would drop it, so the run takes those securities in too. It stays a scoped
     # run: purging stale holdings is left to a full one.
+    # A purchase saved before its first sync has no rows yet, while the day's
+    # cash already has it taken out, so it is taken in as well.
     # A run that adds no later balance day leaves the totals as they were.
     def security_ids_behind_today
       return [] unless balance_past_holdings?
 
-      account.holdings
-        .where.not(security_id: security_ids)
-        .group(:security_id)
-        .having("MAX(holdings.date) < ?", Date.current)
-        .pluck(:security_id)
+      held = account.holdings.select(:security_id)
+      traded = account.trades.where(entries: { date: ..Date.current }).select(:security_id)
+      current = account.holdings.where(date: Date.current..).select(:security_id)
+
+      Security.where(id: held).or(Security.where(id: traded))
+        .where.not(id: security_ids)
+        .where.not(id: current)
+        .pluck(:id)
     end
 
     # Balances run through the latest entry or holding row. Trades in scope get
