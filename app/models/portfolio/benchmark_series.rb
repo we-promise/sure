@@ -67,10 +67,10 @@ class Portfolio::BenchmarkSeries
 
     # The date of the quote behind the close on `date`. The importer stores a
     # row for every day, repeating the last quote, so the row's own date does
-    # not say. Rows repeated from before the first stored one count from it.
+    # not say. Nil when only repeated rows are stored: an import that starts on
+    # a day without a quote repeats an earlier one it does not store.
     def quoted_on(date)
-      stored = closes.where(date: ..date)
-      stored.where(carried_forward: false).maximum(:date) || stored.minimum(:date)
+      closes.where(date: ..date, carried_forward: false).maximum(:date)
     end
 
     def rebased_levels

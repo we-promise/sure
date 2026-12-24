@@ -60,16 +60,17 @@ class Portfolio::BenchmarkSeriesTest < ActiveSupport::TestCase
     assert_nil series(MONDAY..MONDAY + 11).levels
   end
 
-  # An import that starts on a day without a quote carries one from before its
-  # first stored row.
-  test "carried closes with no stored quote before them count from the first of them" do
-    (0..10).each { |n| carried BASE_DAY - n => 100 }
+  # An import that starts on a day without a quote carries one it does not
+  # store, so nothing says how old that quote is.
+  test "carried closes with no stored quote before them give no base" do
+    (0..9).each { |n| carried BASE_DAY - n => 100 }
     closes MONDAY => 105
 
-    assert_equal [ [ MONDAY, 105 ] ], series([ MONDAY ]).levels
-
-    carried BASE_DAY - 11 => 100
     assert_nil series([ MONDAY ]).levels
+    assert_nil series([ MONDAY ]).period_return
+
+    closes BASE_DAY - 10 => 100
+    assert_equal [ [ MONDAY, 105 ] ], series([ MONDAY ]).levels
   end
 
   test "a split between the base quote and the last date gives no levels and no return" do
