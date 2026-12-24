@@ -1254,9 +1254,9 @@ class Goal < ApplicationRecord
         I18n.t("goals.show.status_callout.behind_covered")
       end
     when :on_track
-      if target_date && (months = months_to_target)
+      if target_date && (date = on_track_date)
         I18n.t("goals.show.status_callout.on_track",
-               date: I18n.l(Date.current >> months.to_i, format: "%b %Y"))
+               date: I18n.l(date, format: "%b %Y"))
       end
     when :no_target_date
       I18n.t("goals.show.status_callout.no_target_date")
@@ -1331,10 +1331,10 @@ class Goal < ApplicationRecord
         I18n.t("goals.show.projection.pace_unknown")
       elsif required_monthly && pace.to_d < required_monthly.to_d
         I18n.t("goals.show.projection.behind")
-      elsif (months = months_to_target)
+      elsif (date = on_track_date)
         I18n.t(
           "goals.show.projection.on_track_html",
-          date: I18n.l(Date.current >> months.to_i, format: "%b %Y")
+          date: I18n.l(date, format: "%b %Y")
         )
       else
         I18n.t("goals.show.projection.no_pace")
@@ -1400,6 +1400,16 @@ class Goal < ApplicationRecord
 
       months = Math.log(factor.to_f) / Math.log(1 + monthly_return.to_f)
       months.ceil if months.positive? && months.finite?
+    end
+
+    # When the current pace reaches the target, or nil when it never does.
+    # With a return the months are the 30-day months it compounds over;
+    # without one they are calendar months.
+    def on_track_date
+      months = months_to_target
+      return if months.nil?
+
+      return_assumed? ? Date.current + (months * DAYS_PER_MONTH).to_i : Date.current >> months
     end
 
     # This goal's amount from one linked account under the active progress

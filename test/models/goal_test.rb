@@ -1857,9 +1857,9 @@ class GoalTest < ActiveSupport::TestCase
     assert_equal :on_track, goal.status
     assert_equal 0, goal.catch_up_delta_money.amount
     # ln(1.05) / ln(1.005) = 9.8 months, so the target is reached in the tenth.
-    assert_equal I18n.t("goals.show.projection.on_track_html", date: I18n.l(Date.current >> 10, format: "%b %Y")),
+    assert_equal I18n.t("goals.show.projection.on_track_html", date: I18n.l(Date.current + 300, format: "%b %Y")),
                  goal.projection_summary
-    assert_equal I18n.t("goals.show.status_callout.on_track", date: I18n.l(Date.current >> 10, format: "%b %Y")),
+    assert_equal I18n.t("goals.show.status_callout.on_track", date: I18n.l(Date.current + 300, format: "%b %Y")),
                  goal.status_callout_context
 
     without = return_goal(rate: nil, target: 10_500, pace: 0)
@@ -1872,11 +1872,46 @@ class GoalTest < ActiveSupport::TestCase
     goal = return_goal(rate: 0.06, days: 730, pace: 1_000)
     without = return_goal(rate: nil, days: 730, pace: 1_000)
 
-    assert_equal I18n.t("goals.show.projection.on_track_html", date: I18n.l(Date.current >> 19, format: "%b %Y")), goal.projection_summary
+    assert_equal I18n.t("goals.show.projection.on_track_html", date: I18n.l(Date.current + 570, format: "%b %Y")), goal.projection_summary
     assert_equal I18n.t("goals.show.projection.on_track_html", date: I18n.l(Date.current >> 20, format: "%b %Y")), without.projection_summary
     # The callout above the card names the same month.
-    assert_equal I18n.t("goals.show.status_callout.on_track", date: I18n.l(Date.current >> 19, format: "%b %Y")), goal.status_callout_context
+    assert_equal I18n.t("goals.show.status_callout.on_track", date: I18n.l(Date.current + 570, format: "%b %Y")), goal.status_callout_context
     assert_equal I18n.t("goals.show.status_callout.on_track", date: I18n.l(Date.current >> 20, format: "%b %Y")), without.status_callout_context
+  end
+
+  # 10,000 at 6% reaches 10,616.77 after twelve 30-day months: 27 December
+  # 2027, not 1 January 2028.
+  test "with a return the on-track date counts 30-day months" do
+    travel_to Time.zone.local(2027, 1, 1, 12) do
+      goal = return_goal(rate: 0.06, target: 10_616.77, days: 360, pace: 0)
+
+      assert_equal I18n.t("goals.show.projection.on_track_html", date: "Dec 2027"), goal.projection_summary
+      assert_equal I18n.t("goals.show.status_callout.on_track", date: "Dec 2027"), goal.status_callout_context
+    end
+  end
+
+  # Past due, the pace covers what is left in a month, but the assumed loss is
+  # larger, so the projection never gets there.
+  test "a goal its projection never reaches names no on-track date" do
+    goal = return_goal(rate: -0.5, target: 10_010, days: -10, pace: 10)
+
+    assert_equal :on_track, goal.status
+    assert_equal I18n.t("goals.show.projection.no_pace"), goal.projection_summary
+    assert_nil goal.status_callout_context
+  end
+
+  test "with no return assumed the on-track date counts calendar months" do
+    travel_to Time.zone.local(2027, 1, 1, 12) do
+      # 616.77 at 51.40 a month: twelve months.
+      linear = { target: 10_616.77, days: 360, pace: 51.4 }
+      contributions = return_goal(rate: 0.06, **linear)
+      contributions.update_column(:progress_basis, "contributions")
+
+      [ return_goal(rate: nil, **linear), return_goal(rate: 0, **linear), contributions ].each do |goal|
+        assert_equal I18n.t("goals.show.projection.on_track_html", date: "Jan 2028"), goal.projection_summary
+        assert_equal I18n.t("goals.show.status_callout.on_track", date: "Jan 2028"), goal.status_callout_context
+      end
+    end
   end
 
   # Exactly the expressions main used: required over 30-day months, the
@@ -2094,7 +2129,7 @@ class GoalTest < ActiveSupport::TestCase
     assert_equal 0, goal.monthly_target_amount
     assert_equal :on_track, goal.status
     assert_not goal.behind_pace?
-    assert_equal I18n.t("goals.show.status_callout.on_track", date: I18n.l(Date.current >> 13, format: "%b %Y")),
+    assert_equal I18n.t("goals.show.status_callout.on_track", date: I18n.l(Date.current + 390, format: "%b %Y")),
                  goal.status_callout_context
     assert_match(/reach this goal around/, goal.projection_summary)
 
