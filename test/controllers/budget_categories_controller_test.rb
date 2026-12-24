@@ -272,7 +272,7 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     link = css_select("a").find { |a| a.text.strip == "Synthetic recent bill" }
     assert link, "drawer lists the recent transaction"
-    assert_equal entry_path(entry, reload_on_close: true), link["href"], "recent transaction must not link to the unfiltered transactions list"
+    assert_equal entry_path(entry), link["href"], "recent transaction must not link to the unfiltered transactions list"
     assert_equal "drawer", link["data-turbo-frame"]
   end
 

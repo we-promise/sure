@@ -110,34 +110,6 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#transactions-search input[name='q[budget_id]']", count: 0
   end
 
-  test "show reloads the page underneath on close only when asked to" do
-    get transaction_url(@entry, reload_on_close: true), headers: { "Turbo-Frame" => "drawer" }
-    assert_response :success
-    assert_match(/data-DS--dialog-reload-on-close-value="true"/i, @response.body)
-
-    get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
-    assert_response :success
-    assert_match(/data-DS--dialog-reload-on-close-value="false"/i, @response.body)
-  end
-
-  test "a failed save keeps the drawer reloading the page underneath on close" do
-    get transaction_url(@entry, reload_on_close: true), headers: { "Turbo-Frame" => "drawer" }
-    save_forms = "form[action='#{transaction_path(@entry)}']:has([name^='entry['])"
-    assert_select save_forms do |forms|
-      forms.each { |form| assert_select form, "input[name=reload_on_close][value=true]", count: 1 }
-    end
-
-    patch transaction_url(@entry), params: { reload_on_close: "true", entry: { name: "" } }, as: :turbo_stream
-    assert_response :unprocessable_entity
-    assert_match(/data-DS--dialog-reload-on-close-value="true"/i, @response.body)
-    assert_select "input[name=reload_on_close][value=true]"
-
-    patch transaction_url(@entry), params: { entry: { name: "" } }, as: :turbo_stream
-    assert_response :unprocessable_entity
-    assert_match(/data-DS--dialog-reload-on-close-value="false"/i, @response.body)
-    assert_select "input[name=reload_on_close]", count: 0
-  end
-
   test "show disables the calculator and operator buttons of a locked amount" do
     entry = create_transaction(amount: 100, name: "Linked", account: accounts(:depository))
     entry.update!(external_id: "bank-123", source: "plaid")

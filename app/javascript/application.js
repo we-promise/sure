@@ -69,6 +69,12 @@ Turbo.StreamActions.redirect = function () {
   Turbo.visit(this.target, { action: "replace" });
 };
 
+// Loads a frame's part of the current page again. Does nothing on pages
+// without that frame.
+Turbo.StreamActions.reload_frame = function () {
+  for (const frame of this.targetElements) frame.src = window.location.href;
+};
+
 // Register service worker for PWA offline support
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

@@ -117,7 +117,7 @@
                       </p>
                       <% if @openable_account_ids.include?(transaction.entry.account_id) %>
                         <%= link_to transaction.entry.name,
-                                    entry_path(transaction.entry, reload_on_close: true),
+                                    entry_path(transaction.entry),
                                     class: "text-primary hover:underline",
                                     data: { turbo_frame: "drawer", turbo_prefetch: false } %>
                       <% else %>

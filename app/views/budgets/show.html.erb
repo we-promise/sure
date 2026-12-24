@@ -5,7 +5,8 @@
             next_budget: @next_budget,
             latest_budget: @latest_budget %>
 
-  <div class="space-y-4">
+  <%# Saving a transaction from the drawer reloads this frame. %>
+  <%= turbo_frame_tag "budget", target: "_top", class: "block space-y-4" do %>
     <%# Top Section: Donut and Summary side by side %>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <%# Budget Donut %>
@@ -88,5 +89,5 @@
 
       <%= render "budgets/budget_categories", budget: @budget %>
     <% end %>
-  </div>
+  <% end %>
 </div>

@@ -287,6 +287,7 @@ class TransactionsController < ApplicationController
               locals: { entry: @entry }
             ),
             entry_row_stream,
+            turbo_stream.action(:reload_frame, "budget"),
             *flash_notification_stream_items
           ].compact
         end
