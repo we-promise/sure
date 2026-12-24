@@ -417,6 +417,16 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
     rejected.each { |agent| assert_requested :get, chart_url, headers: { "User-Agent" => agent }, at_most_times: 1 }
   end
 
+  test "a 429 asking for a longer wait than the retry cap fails without waiting" do
+    chart_url = "https://query1.finance.yahoo.com/v8/finance/chart/AAPL"
+    stub_request(:get, chart_url).to_return(status: 429, headers: { "Retry-After" => "3600" })
+    Faraday::Retry::Middleware.any_instance.expects(:sleep).never
+
+    assert_raises(Faraday::TooManyRequestsError) { @provider.send(:client).get("/v8/finance/chart/AAPL") }
+
+    assert_requested :get, chart_url, times: 1
+  end
+
   # ================================
   #      Exchange Rate Tests
   # ================================

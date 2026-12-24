@@ -79,6 +79,10 @@ class Provider::YahooFinance < Provider
   # Longest a request queues for a shared request slot (in seconds)
   MAX_REQUEST_WAIT = 30
 
+  # Longest pause before a retry, in seconds. A 429 whose Retry-After asks for
+  # more fails right away instead of holding the caller.
+  MAX_RETRY_WAIT = 30
+
   # Runs a hook immediately before every HTTP attempt, including retries, so
   # each one claims a shared request slot.
   class BeforeEachAttempt < Faraday::Middleware
@@ -996,6 +1000,7 @@ class Provider::YahooFinance < Provider
         faraday.request(:retry, {
           max: max_retries,
           interval: retry_interval,
+          max_interval: MAX_RETRY_WAIT,
           interval_randomness: 0.5,
           backoff_factor: 2,
           retry_statuses: [ 429, 500, 502, 503, 504 ],
