@@ -35,6 +35,16 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     unshared_as_missing: true
   )
 
+  test "select_existing_account outside a turbo frame is refused with a redirect back" do
+    account = provider_link_member_account("read_write")
+
+    get select_existing_account_simplefin_items_url, params: { account_id: account.id },
+        headers: { "Referer" => account_url(account) }
+
+    assert_redirected_to account_url(account)
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+  end
+
   test "link_existing_account refuses to clear a legacy link held by an account the admin cannot write" do
     holder = provider_link_member_account("read_write")
     sfa = provider_link_new_provider_account

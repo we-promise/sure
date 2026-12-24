@@ -376,4 +376,17 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "button[form=?]", dom_id(@account, :logo_options)
   end
+
+  # Only the provider link actions leave the frame on a refusal.
+  test "edit refused inside a turbo frame still answers with a redirect" do
+    account = accounts(:depository)
+    account.update!(owner: users(:family_member))
+    account.account_shares.destroy_all
+    account.share_with!(users(:family_admin), permission: "read_write")
+
+    get edit_depository_url(account), headers: { "Turbo-Frame" => "modal" }
+
+    assert_redirected_to account_url(account)
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+  end
 end

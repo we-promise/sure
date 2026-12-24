@@ -3929,6 +3929,103 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
 end
 
+# The provider items of an account row's menu open in the "modal" frame, and the
+# actions behind them need owner or full_control. An admin sees rows for accounts
+# they hold less on, so the items follow the permission, not the role alone.
+class AccountsControllerProviderMenuTest < ActionDispatch::IntegrationTest
+  include ActionView::RecordIdentifier
+  include SqlQueryCapture
+
+  setup do
+    sign_in users(:family_admin)
+    @family = families(:dylan_family)
+    @item = SimplefinItem.create!(family: @family, name: "Conn", access_url: "https://example.com/access")
+  end
+
+  { "no share" => nil, "read_only" => "read_only", "read_write" => "read_write" }.each do |label, permission|
+    test "an admin with #{label} on a SimpleFIN account is not offered its provider actions" do
+      account = simplefin_account_with(permission)
+
+      get accounts_url
+
+      assert_response :success
+      assert_provider_menu account, change: 0, unlink: 0
+    end
+  end
+
+  %w[full_control owner].each do |permission|
+    test "an admin with #{permission} on a SimpleFIN account is offered its provider actions" do
+      account = simplefin_account_with(permission)
+
+      get accounts_url
+
+      assert_response :success
+      assert_provider_menu account, change: 1, unlink: 1
+    end
+  end
+
+  test "an admin is offered Link to provider only on a manual account they can write" do
+    refused = member_account("read_write")
+    writable = member_account("full_control")
+
+    get accounts_url
+
+    assert_response :success
+    assert_select "turbo-frame##{dom_id(refused)}", count: 1
+    assert_select "a[href=?]", select_provider_account_path(refused), count: 0
+    assert_select "a[href=?]", select_provider_account_path(writable), count: 1
+  end
+
+  test "a member with full_control on a SimpleFIN account is not offered its provider actions" do
+    account = simplefin_account_with("owner")
+    account.share_with!(users(:family_member), permission: "full_control")
+    sign_in users(:family_member)
+
+    get accounts_url
+
+    assert_response :success
+    assert_provider_menu account, change: 0, unlink: 0
+  end
+
+  # The menu reuses the permission the row already looked up, so each row costs
+  # that one share query and no more.
+  test "the provider actions add no share query to an account row" do
+    simplefin_account_with("full_control")
+    share_queries = -> { capture_sql_queries { get accounts_url }.count { |sql| sql.include?(%("account_shares")) } }
+    with_one_account = share_queries.call
+    assert_response :success
+
+    3.times { simplefin_account_with("full_control") }
+
+    assert_equal with_one_account + 3, share_queries.call
+  end
+
+  private
+    def member_account(permission)
+      owner = permission == "owner" ? users(:family_admin) : users(:family_member)
+      account = @family.accounts.create!(owner: owner, name: "Menu account", balance: 0, currency: "USD",
+                                         accountable: Depository.create!(subtype: "checking"))
+      account.account_shares.destroy_all
+      account.share_with!(users(:family_admin), permission: permission) if permission && permission != "owner"
+      account
+    end
+
+    def simplefin_account_with(permission)
+      account = member_account(permission)
+      provider = @item.simplefin_accounts.create!(name: "SF", account_id: SecureRandom.hex(6), currency: "USD",
+                                                  current_balance: 1, account_type: "depository")
+      AccountProvider.create!(account: account, provider: provider)
+      account
+    end
+
+    # The row itself is asserted too: a missing row would pass every zero.
+    def assert_provider_menu(account, change:, unlink:)
+      assert_select "turbo-frame##{dom_id(account)}", count: 1
+      assert_select "a[href=?]", select_existing_account_simplefin_items_path(account_id: account.id), count: change
+      assert_select "a[href=?]", confirm_unlink_account_path(account), count: unlink
+    end
+end
+
 class AccountsControllerSimplefinCtaTest < ActionDispatch::IntegrationTest
   fixtures :users, :families
 

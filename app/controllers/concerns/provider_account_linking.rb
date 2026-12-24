@@ -11,7 +11,7 @@ module ProviderAccountLinking
   private
     # The account receiving the link.
     def require_linkable_account!(account)
-      require_account_permission!(account, :write, redirect_path: accounts_path)
+      require_account_permission!(account, :write, redirect_path: accounts_path, leave_frame: true)
     end
 
     # Relinking moves the provider off the account that holds it, and some

@@ -90,6 +90,22 @@ module ProviderLinkAuthorizationTests
         end
       end
 
+      # The dialog opens in the "modal" Turbo frame, which follows a redirect
+      # inside itself: the page behind stays put and the alert is lost. A
+      # provider refusing as missing still answers with that redirect.
+      unless refused_as_missing
+        test "select_existing_account refused inside a turbo frame leaves the frame for Accounts" do
+          account = provider_link_member_account("read_write")
+
+          get provider_link_url(:select_url), params: provider_link_params.merge(account_id: account.id),
+              headers: { "Turbo-Frame" => "modal" }
+
+          assert_response :success
+          assert_select "turbo-frame#modal turbo-stream[action=redirect][target=?]", accounts_path
+          assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+        end
+      end
+
       json_refusal = refused_as_missing ? "a redirect" : "403"
       test "link_existing_account answers json with #{json_refusal} for an account the admin cannot write" do
         account = provider_link_member_account("read_write")
