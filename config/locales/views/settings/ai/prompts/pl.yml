@@ -24,7 +24,7 @@ pl:
           limit: Zastępują instrukcje Sure. Do %{count} znaków.
           limit_chat: Zastępują instrukcje Sure, w tym jej ograniczenia dotyczące porad finansowych. Do %{count} znaków.
           limit_insight: Do %{count} znaków. Wstawiane są %%{title}, %%{body}, %%{period} i %%{facts}.
-          format_missing: 'To pomija przykład {„%{key}”: ...}, którego małe modele potrzebują, więc część odpowiedzi może być nieużyteczna.'
+          format_missing: 'To pomija przykład {"%{key}": ...}, którego małe modele potrzebują, więc część odpowiedzi może być nieużyteczna.'
           insight_dig_in: Zapytaj AI
           insight_dig_in_help: Pytanie wysyłane, gdy otworzysz wgląd w czacie.
           save: Zapisz
