@@ -181,33 +181,22 @@ class BrexItem::Importer
       { success: false, transactions_count: 0, error: "Unexpected error: #{e.message}" }
     end
 
+    # A fetched transaction replaces the stored one with the same ID, so a
+    # correction from Brex is processed. Stored transactions from before the window
+    # are only dropped once their account has processed them.
     def store_new_transactions(brex_account, transactions, window_start_date:)
       existing_payload = brex_account.raw_transactions_payload.to_a
-      existing_transactions = previous_sync_completed? ? transactions_in_window(existing_payload, window_start_date) : existing_payload
-      existing_ids = existing_transactions.map { |tx| tx.with_indifferent_access[:id] }.to_set
+      retained = existing_payload
+        .select { |tx| !tx[BrexAccount::PROCESSED_KEY] || transaction_in_window?(tx, window_start_date) }
+        .index_by { |tx| tx["id"] }
 
-      new_transactions = transactions.select do |tx|
-        tx_id = tx.with_indifferent_access[:id]
-        tx_id.present? && !existing_ids.include?(tx_id) && transaction_in_window?(tx, window_start_date)
+      fetched = transactions.index_by { |tx| tx.with_indifferent_access[:id].presence }.select do |tx_id, tx|
+        tx_id && (retained.key?(tx_id) || transaction_in_window?(tx, window_start_date))
       end
 
-      return 0 if new_transactions.empty? && existing_transactions.count == existing_payload.count
-
-      brex_account.upsert_brex_transactions_snapshot!(existing_transactions + new_transactions)
-      new_transactions.count
-    end
-
-    # Rows stored by a sync that didn't complete may not have been processed yet,
-    # and the next window can start after them.
-    def previous_sync_completed?
-      return @previous_sync_completed if defined?(@previous_sync_completed)
-
-      previous_sync = brex_item.syncs.where.not(status: %w[pending syncing]).ordered.first
-      @previous_sync_completed = previous_sync.nil? || previous_sync.completed?
-    end
-
-    def transactions_in_window(transactions, window_start_date)
-      transactions.select { |transaction| transaction_in_window?(transaction, window_start_date) }
+      merged = retained.merge(fetched)
+      brex_account.upsert_brex_transactions_snapshot!(merged.values) unless merged.values == existing_payload
+      merged.size - retained.size
     end
 
     def transaction_in_window?(transaction, window_start_date)

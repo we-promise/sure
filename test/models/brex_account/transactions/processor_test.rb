@@ -31,6 +31,7 @@ class BrexAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal 0, result[:failed]
     assert_equal "No linked account", result[:skipped_transactions].first[:reason]
     assert_empty result[:errors]
+    assert_equal [ nil ], processed_flags
   end
 
   test "imports linked transactions successfully" do
@@ -45,6 +46,7 @@ class BrexAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal 0, result[:failed]
     assert_empty result[:skipped_transactions]
     assert_empty result[:errors]
+    assert_equal [ true ], processed_flags
   end
 
   test "aggregates partial transaction failures" do
@@ -76,9 +78,14 @@ class BrexAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_empty result[:skipped_transactions]
     assert_equal "tx_failure", result[:errors].first[:transaction_id]
     assert_match(/Unable to parse transaction date/, result[:errors].first[:error])
+    assert_equal [ nil, nil ], processed_flags
   end
 
   private
+
+    def processed_flags
+      @brex_account.reload.raw_transactions_payload.pluck("_processed")
+    end
 
     def link_brex_account!
       account = @brex_item.family.accounts.create!(

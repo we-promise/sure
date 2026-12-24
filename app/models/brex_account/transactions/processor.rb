@@ -56,6 +56,8 @@ class BrexAccount::Transactions::Processor
       end
     end
 
+    brex_account.mark_transactions_processed! if failed_count.zero? && skipped_count.zero?
+
     result = {
       success: failed_count == 0,
       total: total_count,

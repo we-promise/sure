@@ -4,6 +4,8 @@ class BrexAccount < ProviderAccount
   include CurrencyNormalizable, Encryptable
 
   CARD_PRIMARY_ACCOUNT_ID = "card_primary"
+  # Set on a stored transaction once its account has processed it.
+  PROCESSED_KEY = "_processed"
 
   if encryption_ready?
     encrypts :raw_payload
@@ -165,6 +167,10 @@ class BrexAccount < ProviderAccount
     update!(
       raw_transactions_payload: self.class.sanitize_payload(transactions_snapshot)
     )
+  end
+
+  def mark_transactions_processed!
+    update!(raw_transactions_payload: raw_transactions_payload.map { |tx| tx.merge(PROCESSED_KEY => true) })
   end
 
   private

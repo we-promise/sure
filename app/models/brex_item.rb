@@ -60,7 +60,7 @@ class BrexItem < ProviderItem
       begin
         result = BrexAccount::Processor.new(brex_account).process
         if result.is_a?(Hash) && result[:success] == false
-          results << { brex_account_id: brex_account.id, success: false, error: "Failed to process transactions", result: result }
+          results << { brex_account_id: brex_account.id, success: false, error: result[:error] || "Failed to process transactions", result: result }
         else
           results << { brex_account_id: brex_account.id, success: true, result: result }
         end

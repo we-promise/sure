@@ -91,7 +91,8 @@ class BrexItem::ImporterTest < ActiveSupport::TestCase
           id: "old_cash_tx",
           amount: { amount: 12_34, currency: "USD" },
           description: "Old wire fee",
-          posted_at_date: "2025-12-01"
+          posted_at_date: "2025-12-01",
+          _processed: true
         },
         {
           id: "recent_cash_tx",
@@ -127,6 +128,26 @@ class BrexItem::ImporterTest < ActiveSupport::TestCase
     assert result[:success]
     assert_equal 1, result[:transactions_imported]
     assert_equal [ "recent_cash_tx", "new_cash_tx" ], @brex_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
+  end
+
+  test "keeps an unprocessed transaction from before the window and lets a fetched version replace it" do
+    @brex_account.update!(
+      raw_transactions_payload: [
+        { id: "unprocessed", amount: { amount: 1_00, currency: "USD" }, posted_at_date: "2025-12-01" },
+        { id: "corrected", amount: { amount: 2_00, currency: "USD" }, posted_at_date: "not a date" }
+      ]
+    )
+    provider = mock("brex_provider")
+    provider.expects(:get_accounts).returns(accounts: [ cash_account_payload ])
+    provider.expects(:get_cash_transactions).returns(
+      transactions: [ { id: "corrected", amount: { amount: 2_00, currency: "USD" }, posted_at_date: "2025-12-31" } ]
+    )
+
+    result = BrexItem::Importer.new(@brex_item, brex_provider: provider, sync_start_date: Date.new(2026, 1, 1)).import
+
+    assert_equal 0, result[:transactions_imported]
+    assert_equal [ [ "unprocessed", "2025-12-01" ], [ "corrected", "2025-12-31" ] ],
+                 @brex_account.reload.raw_transactions_payload.map { |tx| tx.values_at("id", "posted_at_date") }
   end
 
   test "uses explicit sync start date for cash and card transaction fetches" do

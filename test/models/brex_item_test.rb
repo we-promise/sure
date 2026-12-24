@@ -197,4 +197,16 @@ class BrexItemTest < ActiveSupport::TestCase
     syncer = @brex_item.send(:syncer)
     assert_instance_of BrexItem::Syncer, syncer
   end
+
+  test "process_accounts reports the error that stopped an account's transactions" do
+    item = brex_items(:one)
+    account = item.family.accounts.create!(name: "Linked Brex Checking", balance: 0, currency: "USD", accountable: Depository.new)
+    AccountProvider.create!(account: account, provider: brex_accounts(:checking_account))
+    BrexAccount::Transactions::Processor.any_instance.stubs(:process).raises(StandardError, "database went away")
+
+    result = item.process_accounts.sole
+
+    assert_not result[:success]
+    assert_equal "database went away", result[:error]
+  end
 end
