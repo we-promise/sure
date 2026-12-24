@@ -950,8 +950,8 @@ class Goal < ApplicationRecord
       (remaining_amount.to_d / months_remaining.to_d).ceil(2)
     else
       factor = growth_factor(months_remaining)
-      # Rounded first: growth_factor is a float, and its noise would add a
-      # cent to an exact amount.
+      # Rounded first: the last digits of the division would add a cent to an
+      # exact amount.
       (remaining_amount.to_d * monthly_return / (factor - 1) - current_balance.to_d * monthly_return).round(6).ceil(2)
     end
   end
@@ -1375,8 +1375,10 @@ class Goal < ApplicationRecord
     end
 
 
+    # In BigDecimal to 30 digits: a float's error, multiplied by a large
+    # balance, is worth cents.
     def growth_factor(months)
-      ((1 + monthly_return.to_f)**months.to_f).to_d
+      (1 + monthly_return).power(months.to_d, 30)
     end
 
     # Today's balance after `months` of saving `monthly`, compounding monthly
@@ -1405,9 +1407,13 @@ class Goal < ApplicationRecord
       return nil unless factor.positive?
 
       months = Math.log(factor.to_f) / Math.log(1 + monthly_return.to_f)
-      # Rounded first: a whole number of months can come out a hair over, as
-      # 2.000000000000033, and would count one too many.
-      months.round(9).ceil if months.positive? && months.finite?
+      return unless months.positive? && months.finite?
+
+      # Float logarithms land a hair either side of a whole number of months,
+      # so the balance after the nearest one decides whether it is enough.
+      nearest = months.round
+      short = current_balance.to_d + remaining_amount.to_d - grown_balance(nearest, monthly)
+      short.round(6).positive? ? nearest + 1 : nearest
     end
 
     # When the current pace reaches the target, or nil when it never does.

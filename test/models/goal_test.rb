@@ -1899,7 +1899,9 @@ class GoalTest < ActiveSupport::TestCase
         [ { saved: 10_000, pace: 100, target: 10_300.75 }, "Mar 2027" ],
         [ { saved: 10_000, pace: 100, target: 10_300.76 }, "Apr 2027" ],
         [ { saved: 100_000_000, pace: 0, target: 101_002_500 }, "Mar 2027" ],
-        [ { saved: 100_000_000, pace: 0, target: BigDecimal("101002500.01") }, "Apr 2027" ]
+        [ { saved: 100_000_000, pace: 0, target: BigDecimal("101002500.01") }, "Apr 2027" ],
+        [ { saved: 10_000_000_000, pace: 100, target: BigDecimal("10100250200.5") }, "Mar 2027" ],
+        [ { saved: 10_000_000_000, pace: 100, target: BigDecimal("10100250200.51") }, "Apr 2027" ]
       ].each do |figures, month|
         goal = return_goal(rate: 0.06, days: 61, **figures)
 
@@ -1937,15 +1939,17 @@ class GoalTest < ActiveSupport::TestCase
     end
   end
 
-  # 100 a month at 6% for two months grows 10,000 to exactly 10,300.75, and
-  # 100,000,000 to exactly 101,002,700.50. A hundredth of a cent more on the
+  # 100 a month at 6% for two months grows 10,000 to exactly 10,300.75,
+  # 100,000,000 to 101,002,700.50 and 10,000,000,000 to 10,100,250,200.50. A hundredth of a cent more on the
   # target needs a fraction of a cent more a month, which still rounds up.
   test "with a return the required monthly takes an extra cent only when it is needed" do
     {
       [ 10_000, "10300.75" ] => "100",
       [ 10_000, "10300.7501" ] => "100.01",
       [ 10_000, "10300.76" ] => "100.01",
-      [ 100_000_000, "101002700.5" ] => "100"
+      [ 100_000_000, "101002700.5" ] => "100",
+      [ 10_000_000_000, "10100250200.5" ] => "100",
+      [ 10_000_000_000, "10100250200.51" ] => "100.01"
     }.each do |(saved, target), required|
       goal = return_goal(rate: 0.06, saved: saved, target: BigDecimal(target), days: 60)
 
@@ -1953,6 +1957,36 @@ class GoalTest < ActiveSupport::TestCase
       assert_equal BigDecimal(required), goal.monthly_target_amount, target
       assert_equal BigDecimal(required) - 100, goal.catch_up_delta_money.amount, target
       assert_equal required == "100" ? :on_track : :behind, goal.status, target
+    end
+  end
+
+  # A twelfth of 1% never ends in decimal, so the last digits are off: 12,000
+  # earns 10 in a month, and 100 on top makes 12,110.
+  test "a monthly rate that never ends in decimal adds no cent and no month" do
+    travel_to Time.zone.local(2027, 1, 1, 12) do
+      goal = return_goal(rate: 0.01, saved: 12_000, target: 12_110, days: 30)
+
+      assert_equal 100, goal.required_monthly
+      assert_equal I18n.t("goals.show.status_callout.on_track", date: "Jan 2027"), goal.status_callout_context
+    end
+  end
+
+  # Four months of growth has twelve decimals (1.020150500625), and on
+  # 10,000,000,000 the last of them are worth cents.
+  test "the growth keeps enough digits for a large balance over a longer horizon" do
+    { "10201505409.26" => "100", "10201505409.27" => "100.01" }.each do |target, required|
+      goal = return_goal(rate: 0.06, saved: 10_000_000_000, target: BigDecimal(target), days: 120)
+
+      assert_equal BigDecimal(required), goal.required_monthly, target
+    end
+  end
+
+  test "a pace that exactly reaches the target projects to it, with no shortfall" do
+    { 10_000 => "10300.75", 10_000_000_000 => "10100250200.5" }.each do |saved, target|
+      goal = return_goal(rate: 0.06, saved: saved, target: BigDecimal(target), days: 60)
+
+      assert_equal BigDecimal(target), goal.projection_end_amount
+      assert_nil goal.projection_payload[:projection_shortfall_label]
     end
   end
 
