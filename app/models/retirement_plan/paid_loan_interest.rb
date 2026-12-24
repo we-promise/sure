@@ -18,27 +18,50 @@
 # with no subtype, keeps all its rows. A line of credit or home-equity loan is left alone even
 # with terms: purchases and draws are made on it, so its rows are not only
 # interest.
+#
+# A loan still owed after its last scheduled payment has no repayment left for
+# the planner to model, so nothing there covers its charges: they stay in
+# living costs (#repaid_entry_ids), though not in the spending that counts the
+# payment itself (#entry_ids).
 class RetirementPlan::PaidLoanInterest
   include IncomeStatement::ScopedTransactionsQuery
 
-  def initialize(family, account_ids:, date_range:)
+  def initialize(family, account_ids:, date_range:, as_of:)
     @family = family
     @account_ids = account_ids
     @date_range = date_range
+    @as_of = as_of
   end
 
   def entry_ids
-    return [] if amortising_loan_ids.empty?
+    charges.map(&:first)
+  end
 
-    params = base_sql_params(range_start: @date_range.begin, range_end: @date_range.end).merge(loan_ids: amortising_loan_ids)
-    sql = ActiveRecord::Base.sanitize_sql_array([ query_sql, params ])
-    ActiveRecord::Base.connection.select_values(sql)
+  # Without the charges on a loan still owed that the planner has no repayment
+  # for, by the same check RetirementPlan#seed_loans makes.
+  def repaid_entry_ids
+    @repaid_entry_ids ||= charges.group_by(&:last).flat_map do |loan_id, rows|
+      projection = Loan::PayoffProjection.new(amortising_loans.fetch(loan_id), as_of: @as_of)
+      projection.applicable? || projection.settled? ? rows.map(&:first) : []
+    end
   end
 
   private
-    def amortising_loan_ids
-      @amortising_loan_ids ||= Account.where(id: @account_ids, accountable_type: "Loan").includes(:accountable)
-        .select { |account| account.accountable.amortizable? }.map(&:id)
+    # Each charge's entry id with its loan's account id.
+    def charges
+      return [] if amortising_loans.empty?
+
+      @charges ||= begin
+        params = base_sql_params(range_start: @date_range.begin, range_end: @date_range.end).merge(loan_ids: amortising_loans.keys)
+        sql = ActiveRecord::Base.sanitize_sql_array([ query_sql, params ])
+        ActiveRecord::Base.connection.select_rows(sql)
+      end
+    end
+
+    # By account id. Each loan reads its own account, so that is loaded too.
+    def amortising_loans
+      @amortising_loans ||= Account.where(id: @account_ids, accountable_type: "Loan").includes(accountable: :account)
+        .to_h { |account| [ account.id, account.accountable ] }.select { |_, loan| loan.amortizable? }
     end
 
     def query_sql
@@ -62,7 +85,7 @@ class RetirementPlan::PaidLoanInterest
             #{scope_to_account_ids_sql}
             #{excluding_scheduled_sql}
         )
-        SELECT DISTINCT ie.id
+        SELECT DISTINCT ie.id, ie.account_id
         FROM entries ie
         JOIN transactions it ON it.id = ie.entryable_id AND ie.entryable_type = 'Transaction'
         JOIN accounts la ON la.id = ie.account_id AND la.accountable_type = 'Loan'
