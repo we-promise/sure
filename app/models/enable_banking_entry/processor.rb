@@ -80,10 +80,18 @@ class EnableBankingEntry::Processor
 
   # One external id per raw row. transaction_id is not guaranteed unique, so booked
   # rows sharing one are told apart by entry_reference: one keeps
-  # enable_banking_<transaction_id> (the row with its own suffixed entry never does;
-  # otherwise the best match for the entry stored under the plain id, else the first),
-  # the others get enable_banking_<transaction_id>_<MD5(entry_reference)>.
+  # enable_banking_<transaction_id>, the others get
+  # enable_banking_<transaction_id>_<MD5(entry_reference)>.
   # Pending rows keep compute_external_id.
+  #
+  # The plain id goes, among the rows without a suffixed entry of their own, to:
+  #   1. the row whose entry_reference the plain entry stores. If no row has it any
+  #      more (re-issued, or aged out), only an exact match keeps the id;
+  #   2. else the row that best matches the plain entry (movement_match);
+  #   3. else the first row.
+  # Matching uses one sign for all rows: the ASPSP indicator's if one of them matches
+  # that way (the entry may predate the own-IBAN rule) or if several rows share the id
+  # and the owner locked the amount; otherwise the own IBAN's.
   #
   # @return [Array<String, nil>]
   def self.external_ids_for(raw_transactions, account: nil, own_iban: nil)
@@ -101,10 +109,10 @@ class EnableBankingEntry::Processor
       # Without a stored reference, a locked currency is the owner's change, not the bank's: match on amount and date
       # only. On a tie the row not in the locked currency wins, since the owner changed the entry away from its row's.
       match_currency = kept.present? || !legacy&.locked?(:currency)
-      # The entry may predate the own-IBAN rule, with the sign of the ASPSP's indicator. If a row matches it that way,
-      # pick its row by that sign; the new sign is applied when the row is processed. A locked amount is the owner's
-      # change, so among several rows, one matching it with the new sign says nothing about the entry's row.
-      as_sent = (indexes.many? && legacy&.locked?(:amount)) || indexes.any? { |i| movement_match(legacy, rows[i], account, match_currency: match_currency).positive? }
+      # Sign rule above; the new sign is applied when the row is processed. Only free rows count: one with its own entry
+      # says nothing about the plain one. A locked amount is the owner's change, so among several rows, one matching it
+      # with the new sign says nothing about the entry's row.
+      as_sent = (indexes.many? && legacy&.locked?(:amount)) || free.any? { |i| movement_match(legacy, rows[i], account, match_currency: match_currency).positive? }
       sign_iban = as_sent ? nil : own_iban
       score = ->(i) { movement_match(legacy, rows[i], account, match_currency: match_currency, own_iban: sign_iban) }
       other_currency = ->(i) { !match_currency && movement_match(legacy, rows[i], account, own_iban: sign_iban).zero? ? 1 : 0 }
