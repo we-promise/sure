@@ -300,6 +300,13 @@ open suggestions and keeps confirmed links.
   refund still refuse (`Entry::SplitPartRefundLinkedError`, a
   `SplitPartTransferredError`), since replacing the part would delete the link
   unasked.
+- Recurring detection, income sources and bill matching leave confirmed refunds
+  out (`NOT_CONFIRMED_REFUND_SQL`): money coming back is not a payday.
+- The family export carries confirmed links (`Refund`) and turned-down pairs
+  (`RejectedRefund`) in `all.ndjson`, not suggestions. The import restores a
+  link without the link rules, since a stored link may no longer meet them, and
+  skips one whose side is missing, a transfer, a split parent or has the wrong
+  sign, so its refund imports as plain income. The CSV files don't carry links.
 - Creating, confirming or destroying a link touches both entries, because
   report caches key on `Family#entries_cache_version`.
 

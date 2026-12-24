@@ -72,6 +72,7 @@ class RecurringTransaction
         .where("entries.date >= ?", lookback.ago.to_date)
         .where("entries.amount < 0")
         .where.not("transactions.kind": Transaction::TRANSFER_KINDS)
+        .where(Refund::NOT_CONFIRMED_REFUND_SQL) # money coming back is not income
         .includes(:entryable)
         .to_a
 
@@ -228,6 +229,7 @@ class RecurringTransaction
           .where("accounts.accountable_type IS NULL OR accounts.accountable_type NOT IN (?)", NON_BILLABLE_ACCOUNTABLE_TYPES)
           .where("entries.date >= ?", three_months_ago)
           .where.not("transactions.kind": Transaction::TRANSFER_KINDS)
+          .where(Refund::NOT_CONFIRMED_REFUND_SQL)
           .includes(:entryable)
           .to_a
 
@@ -509,6 +511,7 @@ class RecurringTransaction
           .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
           .where(entries: { entryable_type: "Transaction", currency: currencies })
           .where("entries.date >= ?", lookback_date)
+          .where(Refund::NOT_CONFIRMED_REFUND_SQL)
           .select("entries.*, transactions.merchant_id AS transaction_merchant_id, transactions.category_id AS transaction_category_id")
           .order(date: :desc)
 
