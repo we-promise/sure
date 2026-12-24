@@ -25,16 +25,6 @@ nb:
       account_processing_failed: Kunne ikke synkronisere Monobank-kontoen
       account_sync_schedule_failed: Kunne ikke planlegge synkronisering av Monobank-kontoen
       transactions_failed: Kunne ikke hente kontoutskrift fra Monobank
-      sync_failed: Kunne ikke synkronisere Monobank-tilkoblingen
-    sync:
-      status:
-        importing: Importerer kontoer fra Monobank...
-        checking_setup: Kontrollerer kontooppsettet...
-        needs_setup:
-          one: '%{count} konto må settes opp...'
-          other: '%{count} kontoer må settes opp...'
-        processing: Behandler transaksjoner...
-        calculating: Beregner saldoer...
     sync_status:
       no_accounts: Fant ingen kontoer
       all_synced:
@@ -48,8 +38,17 @@ nb:
         one: '%{count} institusjon'
         other: '%{count} institusjoner'
   monobank_items:
+    default_connection_name: Monobank-tilkobling
+    syncer:
+      failed: Kunne ikke synkronisere Monobank-tilkoblingen
+      importing_accounts: Importerer kontoer fra Monobank...
+      checking_account_configuration: Kontrollerer kontooppsettet...
+      accounts_need_setup:
+        one: '%{count} konto må settes opp...'
+        other: '%{count} kontoer må settes opp...'
+      processing_transactions: Behandler transaksjoner...
+      calculating_balances: Beregner saldoer...
     provider_panel:
-      default_connection_name: Monobank-tilkobling
       add_connection: Legg til Monobank-tilkobling
       update_connection: Oppdater tilkobling
       connection_name_label: Navn på tilkobling
@@ -69,7 +68,6 @@ nb:
       success: Monobank-tilkoblingen er oppdatert.
     destroy:
       success: Monobank-tilkoblingen er planlagt for sletting.
-      unlink_failed: Kunne ikke koble fra Monobank-tilkoblingen
     select_accounts:
       title: Koble til Monobank-kontoer
       description: Velg Monobank-kortene eller -sparebøssene du vil legge til.
@@ -82,13 +80,13 @@ nb:
         one: Koblet til %{count} Monobank-konto.
         other: Koblet til %{count} Monobank-kontoer.
       no_accounts_selected: Velg minst én konto.
-      no_credentials_configured: Konfigurer Monobank i leverandørinnstillingene først.
-      unsupported_account_type: Monobank støtter ikke denne kontotypen.
+      no_api_token: Konfigurer Monobank i leverandørinnstillingene først.
+      invalid_account_type: Monobank støtter ikke denne kontotypen.
       link_failed: Ingen kontoer ble koblet til.
     select_existing_account:
       title: Koble Monobank-konto til %{account_name}
       description: Velg en Monobank-konto som ikke er koblet til, for å koble den til denne kontoen.
-      no_accounts_found: Fant ingen Monobank-kontoer som ikke er koblet til.
+      all_accounts_already_linked: Fant ingen Monobank-kontoer som ikke er koblet til.
       no_credentials_configured: Konfigurer Monobank i leverandørinnstillingene først.
       account_already_linked: Denne kontoen er allerede koblet til en leverandør.
       cancel: Avbryt
@@ -96,17 +94,16 @@ nb:
     link_existing_account:
       success: Monobank-kontoen er koblet til %{account_name}.
       account_already_linked: Denne kontoen er allerede koblet til en leverandør.
-      monobank_account_already_linked: Denne Monobank-kontoen er allerede koblet til.
-      no_account_selected: Velg en Monobank-konto som skal kobles til.
+      provider_account_already_linked: Denne Monobank-kontoen er allerede koblet til.
+      missing_parameters: Velg en Monobank-konto som skal kobles til.
     setup_accounts:
       title: Koble til Monobank-kontoer
       subtitle: Velg hvordan hvert Monobank-kort eller hver sparebøsse skal vises i Sure.
-      no_credentials: Konfigurer Monobank-legitimasjonen først.
+      no_api_token: Konfigurer Monobank-legitimasjonen først.
       api_error: Kunne ikke oppdatere kontoene fra Monobank, så kontoene som ble lagret ved forrige synkronisering, vises i stedet.
       no_accounts_to_setup: Ingen kontoer å sette opp
       all_accounts_linked: Alle Monobank-kontoer er allerede koblet til.
       choose_account_type: Velg en kontotype
-      choose_account_type_description: Hopp over kontoer du ikke vil følge.
       account_type_label: Kontotype
       account_types:
         skip: Hopp over

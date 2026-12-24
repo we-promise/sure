@@ -39,6 +39,7 @@ de:
       success: "Erfolgreich mit SnapTrade-Konto verknüpft."
       failed: "Verknüpfung fehlgeschlagen: %{message}"
       not_found: "Konto nicht gefunden."
+      provider_account_already_linked: "Dieses SnapTrade-Konto ist bereits mit einem anderen Konto verknüpft"
     connections:
       unknown_brokerage: "Unbekannter Broker"
     delete_connection:
