@@ -5,7 +5,7 @@ import {
   CHART_TOOLTIP_CONTEXT_CLASSES,
   CHART_TOOLTIP_VALUE_CLASSES,
 } from "utils/chart_tooltip";
-import { monthsBetween } from "utils/goal_projection_months";
+import { monthsBetween, monthsRemaining } from "utils/goal_projection_months";
 
 // Projection chart for a goal. Renders:
 //   - Saved area + line from goal creation → today (solid)
@@ -189,7 +189,7 @@ export default class extends Controller {
 
     const requiredMonthly = data.required_monthly || 0;
     const requiredEnd = target && requiredMonthly > 0
-      ? currentAmount + requiredMonthly * Math.max(0, monthsBetween(today, target))
+      ? currentAmount + requiredMonthly * monthsRemaining(today, target)
       : currentAmount;
     const requiredSeries = target && requiredMonthly > 0 && requiredEnd > currentAmount
       ? [
