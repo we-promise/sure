@@ -122,6 +122,32 @@ class DialogUnsavedEntriesTest < ApplicationSystemTestCase
     assert leave_warning?
   end
 
+  test "a new balance is unsaved until its preview is confirmed and accepted" do
+    account = accounts(:depository)
+    taken, entry = [ 9, 8 ].map do |days|
+      account.entries.create!(name: "Balance", date: days.days.ago, amount: 100, currency: "USD", entryable: Valuation.new(kind: "reconciliation"))
+    end
+    visit account_url(account)
+    execute_script("Turbo.visit(arguments[0], { frame: 'drawer' })", valuation_path(entry))
+    find("dialog[open] input[name='entry[amount]']").set("120")
+    find("dialog[open] input[name='entry[date]']").set(taken.date)
+    click_on I18n.t("valuations.show.update_value")
+    assert_selector "#modal dialog[open]"
+
+    press_escape
+    assert_no_selector "#modal dialog[open]"
+    press_escape
+    keep_editing
+
+    # The date already has a balance, so the server refuses this one.
+    click_on I18n.t("valuations.show.update_value")
+    within("#modal dialog[open]") { find("[type='submit']").click }
+    assert_no_selector "#modal dialog[open]"
+    assert_field "entry[date]", with: taken.date.iso8601
+    press_escape
+    assert_question
+  end
+
   test "a change undone after a refused save is not an entry" do
     open_new_transaction
     type_amount

@@ -34,6 +34,7 @@ export default class extends Controller {
     this._priorFocus = null;
     this._frame = this.element.closest("turbo-frame");
     this._onKeydown = this.#onKeydown.bind(this);
+    this._onEscape = this.#onEscape.bind(this);
     this._onClose = this.#onClose.bind(this);
     this._pressTarget = null;
     this._onCancel = this.#onCancel.bind(this);
@@ -48,6 +49,7 @@ export default class extends Controller {
     this._refusedAction = this.refusedActionValue || undefined;
 
     this.element.addEventListener("keydown", this._onKeydown);
+    document.addEventListener("keydown", this._onEscape);
     this.element.addEventListener("close", this._onClose);
     this.element.addEventListener("cancel", this._onCancel);
     this.element.addEventListener("submit", this._onSubmit);
@@ -75,6 +77,7 @@ export default class extends Controller {
 
   disconnect() {
     this.element.removeEventListener("keydown", this._onKeydown);
+    document.removeEventListener("keydown", this._onEscape);
     this.element.removeEventListener("close", this._onClose);
     this.element.removeEventListener("cancel", this._onCancel);
     this.element.removeEventListener("submit", this._onSubmit);
@@ -160,13 +163,6 @@ export default class extends Controller {
   // behind. Without this an a11y user can tab into the backdrop'd content
   // and lose the modal context entirely.
   #onKeydown(e) {
-    // Browsers let a page refuse only the first of several Escapes on the
-    // cancel event, but every one here. A picker that took it to close its own
-    // list has already prevented it.
-    if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing) {
-      if (this.#hasUnsavedEntries()) this.close(e);
-      return;
-    }
     if (e.key !== "Tab") return;
     const focusables = this.#focusables();
     if (focusables.length === 0) {
@@ -182,6 +178,24 @@ export default class extends Controller {
       e.preventDefault();
       first.focus();
     }
+  }
+
+  // Browsers let a page refuse only the first of several Escapes on the cancel
+  // event, but every one here. A picker that took it to close its own list has
+  // already prevented it. On the document, as closing a dialog opened over this
+  // one can leave the focus on the page.
+  #onEscape(e) {
+    if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+    if (this.#isOnTop() && this.#hasUnsavedEntries()) this.close(e);
+  }
+
+  // The dialog opened last covers the others, and the middle of the window.
+  #isOnTop() {
+    const middle = document.elementFromPoint(
+      window.innerWidth / 2,
+      window.innerHeight / 2,
+    );
+    return this.element.open && this.element.contains(middle);
   }
 
   // Other ways a browser asks to close, such as Android's back gesture. A file
@@ -203,11 +217,18 @@ export default class extends Controller {
   // The answer to a refused save can bring its entries back in a new form, known
   // by its action. The dialog's other forms keep what was entered in them.
   #onSubmitEnd({ target, detail }) {
-    if (!this.#isEntryForm(target)) return;
+    if (!this.#isEntryForm(target) || this.#opensElsewhere(target)) return;
     const action = target.getAttribute("action");
     if (!detail.success && this.#isChanged(target)) this._refusedAction = action;
     else if (action === this._refusedAction) this._refusedAction = undefined;
     if (detail.success) this._initialValues.delete(target);
+  }
+
+  // An answer shown in another window, like the preview of a new balance, saves
+  // nothing yet.
+  #opensElsewhere(form) {
+    const frame = form.dataset.turboFrame;
+    return frame && frame !== "_top" && frame !== this._frame?.id;
   }
 
   // A link with close() as its action has already asked by the time its click
