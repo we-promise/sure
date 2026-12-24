@@ -74,7 +74,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     assert_not SecurityAuditLog.exists?(user: @user, event_type: "mfa_enabled")
   end
 
-  test "does not enable MFA when the audit log write fails" do
+  test "a failed final enrollment audit write rolls back MFA activation" do
     @user.setup_mfa!
     totp = ROTP::TOTP.new(@user.otp_secret, issuer: "Sure Finances")
     SecurityAuditLog.stubs(:log_mfa_enabled!).raises(ActiveRecord::RecordInvalid.new(SecurityAuditLog.new))
@@ -587,10 +587,8 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     assert_equal impersonator.id, log.metadata["actor_user_id"]
   end
 
-  test "still disables MFA when the audit log write fails" do
-    # Log-and-continue, not transactional: a failed audit write must not
-    # block turning off a security control the user is actively trying to
-    # disable (e.g. because they believe it's compromised).
+  test "a failed final removal audit write leaves MFA disabled" do
+    # Password confirmation has already succeeded when the removal event is recorded.
     @user.setup_mfa!
     @user.enable_mfa!
     @user.webauthn_credentials.create!(
@@ -727,7 +725,61 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     assert_not @user.reload.otp_required?
   end
 
-  test "an unavailable audit store pauses MFA before checking the password" do
+  test "an audit read failure preserves pending MFA enrollment until retry" do
+    freeze_time
+    @user.setup_mfa!
+    secret = @user.otp_secret
+    totp = ROTP::TOTP.new(secret)
+    form = { password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
+
+    with_unavailable_mfa_audit_history do
+      post mfa_path, params: form.merge(code: totp.now)
+    end
+
+    assert_mfa_rate_limit_page new_mfa_path, retry_after: 60, wait: "1 minute"
+    assert_not @user.reload.otp_required?
+    assert_equal secret, @user.otp_secret
+    assert_nil @user.otp_last_used_at
+    assert_empty @user.otp_backup_codes
+
+    travel 1.minute
+    post mfa_path, params: form.merge(code: totp.now)
+
+    assert_response :success
+    assert @user.reload.otp_required?
+    assert_equal secret, @user.otp_secret
+    assert SecurityAuditLog.exists?(user: @user, event_type: "mfa_enabled")
+  end
+
+  test "an audit read failure preserves MFA and passkeys until removal is retried" do
+    freeze_time
+    @user.setup_mfa!
+    @user.enable_mfa!
+    secret = @user.otp_secret
+    codes = @user.otp_backup_codes
+    credential = @user.webauthn_credentials.create!(nickname: "Touch ID", credential_id: "audit-outage", public_key: "public-key")
+    form = { password: user_password_test, otp_fingerprint: @user.otp_fingerprint }
+
+    with_unavailable_mfa_audit_history do
+      delete disable_mfa_path, params: form
+    end
+
+    assert_mfa_rate_limit_page settings_security_path, retry_after: 60, wait: "1 minute"
+    assert @user.reload.otp_required?
+    assert_equal secret, @user.otp_secret
+    assert_equal codes, @user.otp_backup_codes
+    assert @user.webauthn_credentials.exists?(credential.id)
+
+    travel 1.minute
+    delete disable_mfa_path, params: form
+
+    assert_redirected_to settings_security_path
+    assert_not @user.reload.otp_required?
+    assert_empty @user.webauthn_credentials
+    assert SecurityAuditLog.exists?(user: @user, event_type: "mfa_disabled")
+  end
+
+  test "a failed audit reservation pauses MFA before checking the password" do
     @user.setup_mfa!
     @user.enable_mfa!
     SecurityAuditLog.stubs(:log_mfa_password_failed!).raises(ActiveRecord::StatementInvalid)
@@ -776,6 +828,15 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def with_unavailable_mfa_audit_history
+      SecurityAuditLog.stubs(:mfa_password_window).raises(ActiveRecord::StatementInvalid)
+      User.any_instance.expects(:authenticate).never
+      assert_no_difference("SecurityAuditLog.count") { yield }
+    ensure
+      SecurityAuditLog.unstub(:mfa_password_window)
+      User.any_instance.unstub(:authenticate)
+    end
+
     def assert_mfa_removal_rejected(form)
       secret = @user.otp_secret
       codes = @user.otp_backup_codes
