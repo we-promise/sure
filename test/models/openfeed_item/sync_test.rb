@@ -26,12 +26,17 @@ class OpenfeedItem::SyncTest < ActiveSupport::TestCase
     stub_data("#{ACCOUNT_URL}/balance", { accountId: "acc_everyday", currency: "AUD", currentBalance: "1234.56" })
     stub_data("#{ACCOUNT_URL}/transactions?oldestDate=#{90.days.ago.to_date}", [
       { transactionId: "t1", accountId: "acc_everyday", status: "POSTED", amount: "-12.50",
-        postedDateTime: "2026-03-09T20:00:00Z", description: "Coffee" }
+        postedDateTime: "2026-03-09T20:00:00Z", description: "Coffee" },
+      { transactionId: "t2", accountId: "acc_everyday", status: "PENDING", amount: "-30.00",
+        executionDateTime: Time.current.iso8601, description: "Lunch" }
     ])
 
     item.perform_sync(Sync.create!(syncable: item))
 
-    entry = account.entries.where(source: "openfeed").sole
+    pending, entry = account.entries.where(source: "openfeed").order(date: :desc)
+    assert pending.transaction.pending?
+    assert_equal [ 30, "Lunch" ], [ pending.amount, pending.name ]
+    assert_not entry.transaction.pending?
     assert_equal [ BigDecimal("12.50"), Date.new(2026, 3, 10), "Coffee" ], [ entry.amount, entry.date, entry.name ]
     assert_equal BigDecimal("1234.56"), account.reload.balance
   end

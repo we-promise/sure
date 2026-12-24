@@ -52,11 +52,23 @@ openfeed charges in credits. See [openfeed's pricing](https://openfeed.au/pricin
 
 ## What Is Imported
 
-- **Transactions:** posted ones only. Pending transactions appear once the bank has posted them.
+- **Transactions:** posted and pending ones. See [Pending transactions](#pending-transactions).
 - **Balances:** read from your bank on every sync. If a bank has no live balance for an account, Sure keeps the last one. A new account without one starts at 0.
 - **Loans:** the interest rate, start date, original amount and term, when the bank gives them and the field is empty. On a variable loan, Sure also records later rate changes.
 
-Sure keeps rereading the last week of activity on each account, counted back from its newest transaction, but never from before the start date you chose. This catches transactions the bank posted late. If you delete a transaction from the days Sure rereads, the next sync can bring it back, even if the account has been quiet for months.
+Sure keeps rereading the last week of activity on each account, counted back from its newest posted transaction. This catches transactions the bank posted late. If a pending transaction is older than that, Sure rereads from its date instead, but never from before the start date you chose. If you delete a transaction from the days Sure rereads, the next sync can bring it back, even if the account has been quiet for months.
+
+### Pending transactions
+
+By default pending transactions are imported too. They are marked **Pending** and don't count towards your balances. If the bank posts one under the same id, it becomes the posted transaction and keeps your category and notes. If you edited the transaction while it was pending, Sure keeps your version, including its amount and date. Check the amount if the bank posted a different one.
+
+If the bank posts it under a new id, Sure matches by amount. Unless it matches one you entered by hand, the posted transaction takes over the pending one, with your category and notes and its original date, if that is the only pending transaction with exactly that amount and currency dated on the same day or up to 8 days before. An unrelated transaction with the same amount can take it over too. A pending transaction you excluded is never matched. Without a match, the posted transaction is added as a new one, and the pending one is removed once the bank stops listing it, along with any category or notes you added to it.
+
+A pending transaction never takes over one you entered by hand, so you may see both. If the bank posts it under a new id, the posted transaction can take over the one you entered instead. The pending one is then removed once the bank stops listing it, along with any category or notes you added to it. If both are still there after that, delete the one you entered.
+
+If the bank stops listing a pending transaction, such as a released hold, the next sync removes it. A hold stays in Sure for as long as the bank lists it, unless it is older than the history start date you chose.
+
+If you host Sure yourself, you can import only posted transactions by turning off **Include pending transactions** under **Settings > Self-Hosting**. That setting is shared with other providers. The pending transactions already in Sure are removed the next time Sure fetches each account's transactions from the bank.
 
 ### Loan rates
 
