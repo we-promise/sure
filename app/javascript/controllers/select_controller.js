@@ -316,7 +316,17 @@ export default class extends Controller {
 
   // Highlights the option Enter picks from the search box.
   highlightTopMatch(event) {
-    this.setTopMatch(event.target.value.trim() ? this.visibleOptions()[0] : null)
+    const query = event.target.value.trim().toLowerCase()
+    const visible = this.visibleOptions()
+    const exact = visible.find(option => this.namesOf(option).includes(query))
+    this.setTopMatch(query ? exact || visible[0] : null)
+  }
+
+  // A child option goes by its full label and by its own name.
+  namesOf(option) {
+    return [option.dataset.filterName, option.querySelector("[data-own-name]")?.textContent]
+      .filter(Boolean)
+      .map(name => name.trim().toLowerCase())
   }
 
   setTopMatch(option) {

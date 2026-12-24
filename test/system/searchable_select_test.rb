@@ -62,6 +62,27 @@ class SearchableSelectTest < ApplicationSystemTestCase
     assert_equal categories(:subcategory), @entry.reload.child_entries.sole.entryable.category
   end
 
+  test "Enter picks an exact name over an earlier row that only contains it" do
+    family = users(:family_admin).family
+    family.categories.create!(name: "Bank income")
+    family.categories.create!(name: "Fast restaurants", parent: categories(:food_and_drink))
+    visit edit_transaction_split_path(@entry)
+
+    within category_picker do
+      { "income" => "Income",
+        "restaurants" => "Food & Drink > Restaurants",
+        "food & drink > restaurants" => "Food & Drink > Restaurants",
+        "restaurant" => "Food & Drink > Fast restaurants" }.each do |query, picked|
+        search = open_list
+        search.set(query)
+        assert_selector HIGHLIGHTED, count: 1, exact_text: picked
+        search.send_keys(:enter)
+
+        assert_selector "button[aria-expanded='false']", exact_text: picked
+      end
+    end
+  end
+
   test "a subcategory row names its parent only while a search hides the parent's row" do
     within category_picker do
       search = open_list
