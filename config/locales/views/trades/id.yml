@@ -71,7 +71,10 @@ id:
       settings: Pengaturan
       type_label: Jenis
       lot_label: "Dijual dari lot"
-      lot_oldest_first: "Paling lama dahulu"
+      lot_default:
+        fifo: "Paling lama dahulu"
+        hifo: "Biaya tertinggi dahulu"
+        lifo: "Paling baru dahulu"
       lot_option: "%{date} · %{qty} pada %{price}"
     trade:
       scheduled: "Terjadwal"

@@ -804,6 +804,17 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_select lot_select, count: 0
   end
 
+  test "the lot choice's default names the order the account's method sells in" do
+    { "fifo" => "Oldest first", "hifo" => "Highest cost first", "lifo" => "Newest first" }.each do |method, label|
+      account, _buy, sale = lot_choice_account(method: method)
+
+      get trade_url(sale)
+      assert_select "select[name='entry[entryable_attributes][lot_source_entry_id]'] option[value='']", text: label, count: 1
+      account.entries.destroy_all
+      Security.find_by!(ticker: "LOTN").destroy!
+    end
+  end
+
   test "naming a lot on a sale saves it and restates the account" do
     account, buy, sale = lot_choice_account(method: "fifo")
 

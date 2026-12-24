@@ -66,7 +66,10 @@ de:
       fee_label: Transaktionsgebühr
       provider_disabled_warning: Kursaktualisierung pausiert – der Anbieter %{provider} ist deaktiviert. Aktivier ihn in den Einstellungen wieder oder ordne die Position einem anderen Anbieter zu.
       lot_label: "Verkauft aus Tranche"
-      lot_oldest_first: "Älteste zuerst"
+      lot_default:
+        fifo: "Älteste zuerst"
+        hifo: "Höchster Einstandspreis zuerst"
+        lifo: "Neueste zuerst"
       lot_option: "%{date} · %{qty} zu %{price}"
     api_errors:
       activity_label_must_match_type: "investment_activity_label muss %{label} sein, wenn type %{type} ist"
