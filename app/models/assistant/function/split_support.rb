@@ -4,7 +4,8 @@
 # (split_transaction, unsplit_transaction). They make the same model calls as
 # the web split editor and Api::V1::SplitsController: Entry#split_once!,
 # Entry#resplit! and Entry#unsplit_once!, which lock the parent so two callers
-# can't both insert children.
+# can't both insert children. A refunded purchase goes through the split
+# dialog's own methods (Entry::RefundedSplit), which the API doesn't use.
 module Assistant::Function::SplitSupport
   private
     # Accessible, visible transactions only, same as update_transaction.
@@ -64,6 +65,8 @@ module Assistant::Function::SplitSupport
         .where(entries: { parent_entry_id: entry.id })
         .preload(:entry, :category, :merchant, :tags)
         .order("entries.created_at")
+        .to_a
+      refund_links = Refund::VisibleLinks.new(children.map(&:id), user: user)
 
       {
         id: entry.entryable_id,
@@ -74,12 +77,13 @@ module Assistant::Function::SplitSupport
         currency: entry.currency,
         split: entry.split_parent?,
         excluded: entry.excluded,
-        children: children.map { |child| serialize_split_child(child) }
+        children: children.map { |child| serialize_split_child(child, refund_links) }
       }
     end
 
-    def serialize_split_child(transaction)
+    def serialize_split_child(transaction, refund_links)
       entry = transaction.entry
+      refund_ids = refund_links.links_for_purchase(transaction).map(&:inflow_transaction_id)
       {
         id: transaction.id,
         name: entry.name,
@@ -89,7 +93,9 @@ module Assistant::Function::SplitSupport
         excluded: entry.excluded,
         category: transaction.category && { id: transaction.category.id, name: transaction.category.name },
         merchant: transaction.merchant && { id: transaction.merchant.id, name: transaction.merchant.name },
-        tags: transaction.tags.map { |tag| { id: tag.id, name: tag.name } }
+        tags: transaction.tags.map { |tag| { id: tag.id, name: tag.name } },
+        # Named as split_transaction takes them, so the parts can be sent back.
+        **(refund_ids.any? ? { refund_transaction_ids: refund_ids } : {})
       }
     end
 
@@ -97,7 +103,7 @@ module Assistant::Function::SplitSupport
       entry.amount.negative? ? "income" : "expense"
     end
 
-    def error(key, message)
-      { success: false, error: key, message: message }
+    def error(key, message, **details)
+      { success: false, error: key, message: message, **details }
     end
 end

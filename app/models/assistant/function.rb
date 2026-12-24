@@ -127,6 +127,16 @@ class Assistant::Function
       user.family
     end
 
+    # Runs the block with Current.user set. Chat tools run in a job without a
+    # session, and the refund rules read Current.user to decide which accounts
+    # may be changed or quoted in an error (Refund.accounts_writable?,
+    # Refund.accounts_visible?); with no user they allow everything.
+    def as_user(&block)
+      return yield if Current.user == user
+
+      Current.set(session: Session.new(user: user), &block)
+    end
+
     # Totals in the family currency leave out an amount whose currency has no
     # stored rate. Merged into a result that carries such totals, so the model
     # does not present a partial total as the whole one. `currencies` are those

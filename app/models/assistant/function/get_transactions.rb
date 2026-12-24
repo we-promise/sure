@@ -33,6 +33,9 @@ class Assistant::Function::GetTransactions < Assistant::Function
           between the user's own accounts ("funds_movement", "cc_payment",
           "loan_payment", "investment_contribution") and from a one-off
           ("one_time"). Use it before attributing spend to a category.
+        - `refund_of` marks a refund linked to the purchase it names. It counts as
+          neither income nor spending. The purchase carries `refunds` and
+          `net_cost`, what it cost after them, and counts at that amount.
         - `transfer_account` names the account on the other side of a transfer.
         - `pending` and `excluded` appear only when true; an absent key means
           false. A pending row may still change amount or disappear.
@@ -44,8 +47,8 @@ class Assistant::Function::GetTransactions < Assistant::Function
           Group by it when `merchant` is null.
         - `rail` is how the money moved ("card", "direct_debit", "transfer",
           "withdrawal", "cheque", "fee", "loan_payment", "refund"), read from
-          the label. `rail: "refund"` is the only signal that an inflow is money
-          coming back rather than earnings, since Sure stores no refund link.
+          the label. `rail: "refund"` without `refund_of` hints that an inflow is
+          money coming back rather than earnings, but it still counts as income.
         - `operation_date` is the date printed in the bank label, present only
           when it differs from `date`. `date` is whatever the provider supplied
           and is often the settlement date, so use `operation_date` when the
@@ -122,8 +125,8 @@ class Assistant::Function::GetTransactions < Assistant::Function
         },
         types: {
           type: "array",
-          description: "Filter by kind; [\"income\", \"expense\"] excludes transfers between the user's own accounts",
-          items: { enum: [ "income", "expense", "transfer" ] },
+          description: "Filter by kind; [\"income\", \"expense\"] excludes transfers between the user's own accounts; [\"refund\"] lists only refunds linked to a purchase",
+          items: { enum: [ "income", "expense", "transfer", "refund" ] },
           minItems: 1,
           uniqueItems: true
         },
@@ -216,7 +219,8 @@ class Assistant::Function::GetTransactions < Assistant::Function
       :category, :merchant, :tags,
       transfer_as_outflow: { inflow_transaction: { entry: :account } },
       transfer_as_inflow: { outflow_transaction: { entry: :account } }
-    ).offset(pagy.offset).limit(pagy.limit)
+    ).offset(pagy.offset).limit(pagy.limit).to_a
+    refund_links = Refund::VisibleLinks.new(paginated_transactions.map(&:id), user: user)
 
     totals = search.totals
 
@@ -255,6 +259,7 @@ class Assistant::Function::GetTransactions < Assistant::Function
       counterparty = transfer_counterparty_account(txn)
       row[:transfer_account] = counterparty.name if counterparty && accessible_account_ids.include?(counterparty.id)
 
+      apply_refund_links(row, txn, refund_links)
       apply_label_hints(row, entry)
 
       row
@@ -281,6 +286,23 @@ class Assistant::Function::GetTransactions < Assistant::Function
       Date.iso8601(value.to_s).iso8601
     rescue ArgumentError
       raise ArgumentError, "#{key} is not a valid YYYY-MM-DD date: #{value.to_s.truncate(40)}"
+    end
+
+    # Sparse like the keys above: most rows are neither a refund nor refunded.
+    def apply_refund_links(row, txn, refund_links)
+      if (link = refund_links.link_for_refund(txn))
+        row[:refund_of] = linked_side(link.purchase_entry)
+      end
+
+      refunds = refund_links.links_for_purchase(txn)
+      return if refunds.empty?
+
+      row[:refunds] = refunds.map { |refund| linked_side(refund.refund_entry) }
+      row[:net_cost] = refund_links.net_cost(txn)&.amount
+    end
+
+    def linked_side(entry)
+      { id: entry.entryable_id, name: entry.name, date: entry.date, amount: entry.amount.abs, currency: entry.currency, account: entry.account.name }
     end
 
     # Raw bank labels ("CB 02/09 CARREFOUR MARKET") are what most rows carry
