@@ -454,7 +454,7 @@ pl:
           price_output: Cena wyjściowa (US$ za milion tokenów)
           no_price: Bez ceny koszt tego modelu nie jest liczony, a model zatrzymuje się po osiągnięciu limitu.
         create:
-          added: 'Dodano: %{name}. Wybierz go w sekcji Dodaj model na liście każdej funkcji.'
+          added: 'Dodano: %{name}. Wybierz go w sekcji Dodaj model na własnej liście funkcji.'
         update:
           updated: "%{name} zapisany."
         destroy:

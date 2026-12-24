@@ -448,7 +448,7 @@ pt-BR:
           price_output: Preço de saída (US$ por milhão de tokens)
           no_price: Sem preço, o custo deste modelo não é contado, e ele para quando um limite é atingido.
         create:
-          added: "%{name} adicionado. Escolha-o em Adicionar um modelo na lista de uma funcionalidade."
+          added: "%{name} adicionado. Escolha-o em Adicionar um modelo na lista própria de uma funcionalidade."
         update:
           updated: "%{name} salvo."
         destroy:
