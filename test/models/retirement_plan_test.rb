@@ -547,6 +547,99 @@ class RetirementPlanTest < ActiveSupport::TestCase
     assert_equal BigDecimal("28080"), projection.annual_expenses
   end
 
+  # Its term is over but 5,000 is still owed, so the planner gives it no
+  # repayment stream and its charges are the only record of its cost. The
+  # savings rate counts the payment itself, so its spending leaves them out.
+  test "a loan still owed after its last scheduled payment keeps its charges in living costs" do
+    pay_loan_with_interest(ended_loan(balance: 5_000))
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("31200"), projection.annual_living_costs
+    assert_equal BigDecimal("42000"), projection.annual_expenses
+  end
+
+  # The line seeded on the first save and the FI number agree, and the loan
+  # gets no line of its own.
+  test "the seeded living costs keep the charges of a loan its schedule no longer covers" do
+    pay_loan_with_interest(ended_loan(balance: 5_000))
+    plan = RetirementPlan.create!(user: @member, birth_year: 1980)
+
+    plan.seed_streams!(as_of: AS_OF)
+
+    assert_equal [ [ "seeded_living_costs", BigDecimal("31200") ] ], plan.streams.pluck(:source, :annual_amount)
+    assert_equal BigDecimal("31200"), RetirementPlan.find(plan.id).projection(as_of: AS_OF).annual_living_costs
+  end
+
+  # A payment due on the reference date is no longer ahead; one due the day
+  # after is, and the planner seeds its repayment.
+  test "a loan's charges leave living costs while a scheduled payment is still ahead" do
+    { AS_OF => "31200", AS_OF + 1.day => "24000" }.each do |last_payment, living_costs|
+      loan = ended_loan(balance: 5_000, last_payment: last_payment)
+      assert_equal last_payment, loan.loan.amortization_schedule.payoff_date, "premise: the last payment"
+      mine = pay_loan_with_interest(loan)
+
+      projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+      assert_equal BigDecimal(living_costs), projection.annual_living_costs, "last payment on #{last_payment}"
+      assert_equal BigDecimal("42000"), projection.annual_expenses, "last payment on #{last_payment}"
+      [ mine, loan ].each(&:destroy!)
+    end
+  end
+
+  test "a paid-off loan's charges leave living costs" do
+    pay_loan_with_interest(ended_loan(balance: 0))
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("24000"), projection.annual_living_costs
+    assert_equal BigDecimal("42000"), projection.annual_expenses
+  end
+
+  test "beside a running loan, only the loan past its last payment keeps its charges" do
+    mine = pay_loan_with_interest(ended_loan(balance: 5_000))
+    running = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+    create_transfer(from_account: mine, to_account: running, amount: 1_000, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
+    create_transaction(account: running, date: AS_OF - 1.month, amount: 700)
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("31200"), projection.annual_living_costs
+    assert_equal BigDecimal("54000"), projection.annual_expenses
+  end
+
+  # Paying the loan off changes no transaction, so only the ids left out tell
+  # the two cached medians apart.
+  test "a cached living-costs figure is not reused once the loan is paid off" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    loan = ended_loan(balance: 5_000)
+    pay_loan_with_interest(loan)
+    living_costs = -> { RetirementPlan.for(User.find(@member.id)).projection(as_of: AS_OF).annual_living_costs }
+
+    assert_equal BigDecimal("31200"), living_costs.call
+    loan.update_columns(balance: 0)
+    assert_equal BigDecimal("24000"), living_costs.call
+  end
+
+  test "more loans add no queries" do
+    loans = -> { 2.times { pay_loan_with_interest(ended_loan(balance: 5_000)) } }
+    queries = -> do
+      count = 0
+      counter = ->(*, payload) { count += 1 unless payload[:cached] || payload[:name] == "SCHEMA" }
+      plan = RetirementPlan.for(User.find(@member.id))
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+        ActiveRecord::Base.uncached { plan.projection(as_of: AS_OF) }
+      end
+      count
+    end
+    loans.call
+    queries.call
+    before = queries.call
+    loans.call
+
+    assert_equal before, queries.call
+  end
+
   test "beside a loan with repayment terms, a loan without them keeps its charges" do
     mine = own_account(owner: @member, amount: 1_000)
     loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
@@ -636,6 +729,22 @@ class RetirementPlanTest < ActiveSupport::TestCase
     # Rate, term and principal: enough for Loan#amortizable?.
     def amortising_loan(subtype: nil)
       Loan.new(subtype: subtype, rate_type: "fixed", interest_rate: 6, term_months: 300, initial_balance: 200_000)
+    end
+
+    # A twelve-payment loan, the last of them due on `last_payment`.
+    def ended_loan(balance:, last_payment: AS_OF - 2.months)
+      loan = Loan.new(rate_type: "fixed", interest_rate: 6, term_months: 12, initial_balance: 60_000, start_date: last_payment - 12.months)
+      own_account(owner: @member, amount: balance, accountable: loan)
+    end
+
+    # The member spends 2,000 last month and pays the loan 1,500, which was
+    # charged 600 of interest. Returns the paying account.
+    def pay_loan_with_interest(loan)
+      mine = own_account(owner: @member, amount: 1_000)
+      create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+      create_transfer(from_account: mine, to_account: loan, amount: 1_500, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
+      create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+      mine
     end
 
     def own_account(owner:, amount:, currency: "USD", accountable: Depository.new, date: AS_OF)
