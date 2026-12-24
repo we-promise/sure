@@ -198,15 +198,50 @@ class BrexItemTest < ActiveSupport::TestCase
     assert_instance_of BrexItem::Syncer, syncer
   end
 
-  test "process_accounts reports the error that stopped an account's transactions" do
-    item = brex_items(:one)
-    account = item.family.accounts.create!(name: "Linked Brex Checking", balance: 0, currency: "USD", accountable: Depository.new)
-    AccountProvider.create!(account: account, provider: brex_accounts(:checking_account))
-    BrexAccount::Transactions::Processor.any_instance.stubs(:process).raises(StandardError, "database went away")
+  [ BrexAccount::Processor, BrexAccount::Transactions::Processor ].each do |processor|
+    test "process_accounts reports and records the error raised by #{processor}" do
+      item = brex_items(:one)
+      link_checking_account(item)
+      processor.any_instance.stubs(:process).raises(StandardError, "database went away\nDETAIL: Failing row contains (Payroll)")
 
-    result = item.process_accounts.sole
+      result = item.process_accounts.sole
 
-    assert_not result[:success]
-    assert_equal "database went away", result[:error]
+      assert_not result[:success]
+      assert_match "database went away", result[:error]
+      assert_equal "database went away", DebugLogEntry.recent.first.metadata["error_message"]
+    end
   end
+
+  test "process_accounts records which transactions failed for support" do
+    item = brex_items(:one)
+    brex_account = link_checking_account(item)
+    brex_account.update!(raw_transactions_payload: [
+      { id: "tx_valid", amount: { amount: 1_00, currency: "USD" }, description: "Rent", posted_at_date: "2026-01-02" },
+      { id: "tx_failed", amount: { amount: 2_00, currency: "USD" }, description: "Payroll", posted_at_date: "not a date" }
+    ])
+
+    result = nil
+    assert_difference -> { DebugLogEntry.count }, 1 do
+      result = item.process_accounts.sole
+    end
+
+    message = 'Validation error: Unable to parse transaction date: "not a date"'
+    assert_equal message, result[:error]
+    entry = DebugLogEntry.recent.first
+    assert_equal [ "brex", "BrexItem", "error" ], [ entry.provider_key, entry.source, entry.level ]
+    assert_equal item.family, entry.family
+    assert_equal brex_account.account_provider, entry.account_provider
+    assert_equal(
+      { "brex_item_id" => item.id, "account_id" => brex_account.account_id, "error_message" => message, "failed_transactions_count" => 1,
+        "failed_transactions" => [ { "transaction_id" => "tx_failed", "error_message" => message } ] },
+      entry.metadata
+    )
+  end
+
+  private
+
+    def link_checking_account(item)
+      account = item.family.accounts.create!(name: "Linked Brex Checking", balance: 0, currency: "USD", accountable: Depository.new)
+      brex_accounts(:checking_account).tap { |brex_account| AccountProvider.create!(account: account, provider: brex_account) }
+    end
 end

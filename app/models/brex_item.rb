@@ -60,12 +60,15 @@ class BrexItem < ProviderItem
       begin
         result = BrexAccount::Processor.new(brex_account).process
         if result.is_a?(Hash) && result[:success] == false
-          results << { brex_account_id: brex_account.id, success: false, error: result[:error] || "Failed to process transactions", result: result }
+          error = result[:error] || result.dig(:errors, 0, :error) || "Failed to process transactions"
+          capture_processing_failure(brex_account, error, failed_transactions: result[:errors].to_a)
+          results << { brex_account_id: brex_account.id, success: false, error: error, result: result }
         else
           results << { brex_account_id: brex_account.id, success: true, result: result }
         end
       rescue => e
         Rails.logger.error "BrexItem #{id} - Failed to process account #{brex_account.id}: #{e.message}"
+        capture_processing_failure(brex_account, e.message)
         results << { brex_account_id: brex_account.id, success: false, error: e.message }
       end
     end
@@ -166,6 +169,30 @@ class BrexItem < ProviderItem
   end
 
   private
+    # One failing account stops the whole connection, so support needs to see which
+    # account and transactions caused it. Only the first line of an error is kept:
+    # database errors quote the failing row after it.
+    def capture_processing_failure(brex_account, error, failed_transactions: [])
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "error",
+        message: "Failed to process account",
+        source: self.class.name,
+        provider_key: "brex",
+        family: family,
+        account_provider: brex_account.account_provider,
+        metadata: {
+          brex_item_id: id,
+          account_id: brex_account.account_id,
+          error_message: error.lines.first&.chomp,
+          failed_transactions_count: failed_transactions.size,
+          failed_transactions: failed_transactions.first(10).map do |failure|
+            { transaction_id: failure[:transaction_id], error_message: failure[:error].lines.first&.chomp }
+          end
+        }
+      )
+    end
+
     def normalize_token
       self.token = token&.strip
     end
