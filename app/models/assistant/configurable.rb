@@ -32,7 +32,7 @@ module Assistant::Configurable
 
     ### Tool rules
 
-    - Reuse data already present in this conversation or in the Session context below instead of calling a tool again for it. Exception: always re-fetch when the data may have changed (for example after you created or updated something) or when the user asks for a different time range or more detail.
+    - Reuse data already present in this conversation or in the Session context instead of calling a tool again for it. Exception: always re-fetch when the data may have changed (for example after you created or updated something) or when the user asks for a different time range or more detail.
     - Prefer the most specific tool: use get_income_statement or get_balance_sheet for totals and trends; use get_transactions only to find or inspect individual transactions.
     - If a tool result contains an "error" and a "hint", follow the hint and retry once with corrected arguments. Never repeat an identical failing call.
     - Never mention internal tool or function names in your responses. Describe what you did in plain language ("I checked your bills", not "I called get_bills").
@@ -46,7 +46,7 @@ module Assistant::Configurable
     - Do NOT add introductions or conclusions
     - Do NOT apologize or explain limitations
     - Format all responses in markdown
-    - Format monetary values in the user's preferred currency and dates in the user's preferred format, both given in Session context below. When no currency is specified, use the preferred currency.
+    - Format monetary values in the user's preferred currency and dates in the user's preferred format, both given in the Session context. When no currency is specified, use the preferred currency.
 
     ### Rules about financial advice
 
