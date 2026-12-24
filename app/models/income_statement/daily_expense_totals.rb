@@ -64,6 +64,7 @@ class IncomeStatement::DailyExpenseTotals
             AND a.family_id = :family_id
             AND a.status IN ('draft', 'active')
             AND a.exclude_from_reports = false
+            #{confirmed_refund_excluded_sql("at")}
             #{exclude_tax_advantaged_sql}
             #{include_finance_accounts_sql}
           GROUP BY ae.date, #{category_column_sql("at.category_id")}#{classification_sql("at")}

@@ -2506,6 +2506,53 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-section-key=biggest_expenses] tbody tr:nth-child(2)", text: /One-time/, count: 0
   end
 
+  test "biggest expenses ranks a refunded purchase at its net cost" do
+    settled = seed_five_settled_expenses
+    purchase = create_transaction(name: "Returned sofa", amount: 1_000, date: BIGGEST_MONTH + 1)
+    refund = create_transaction(name: "Sofa refund", amount: -950, date: BIGGEST_MONTH + 5)
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    get biggest_expenses_reports_path
+
+    assert_equal settled, biggest_expense_names
+  end
+
+  test "the activity breakdown and export count a refunded purchase at its net cost" do
+    @family.accounts.each { |account| account.entries.destroy_all }
+    clothing = @family.categories.create!(name: "Reports Clothing", color: "#111111")
+    purchase = create_transaction(account: accounts(:credit_card), name: "Zalando", amount: 200, category: clothing)
+    refund = create_transaction(account: accounts(:depository), name: "Zalando refund", amount: -80)
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    get reports_path(period_type: :monthly)
+    assert_response :ok
+
+    rows = css_select("tr[data-category='category-#{clothing.id}']")
+    assert_equal 1, rows.size, "the refund must not add an income row for its category"
+    assert_includes rows.first.text, "$120.00"
+
+    get export_transactions_reports_path(format: :csv, period_type: :monthly,
+                                         start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
+    assert_response :ok
+    assert_no_match(/INCOME/, @response.body)
+    assert_match(/"Reports Clothing".*"\$120\.00"/, @response.body)
+  end
+
+  test "an account filter counts a link to another account as unlinked" do
+    @family.accounts.each { |account| account.entries.destroy_all }
+    clothing = @family.categories.create!(name: "Reports Clothing", color: "#111111")
+    purchase = create_transaction(account: accounts(:credit_card), name: "Zalando", amount: 200, category: clothing)
+    refund = create_transaction(account: accounts(:depository), name: "Zalando refund", amount: -80)
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    get reports_path(period_type: :monthly, filter_account_id: accounts(:credit_card).id)
+    assert_response :ok
+
+    rows = css_select("tr[data-category='category-#{clothing.id}']")
+    assert_equal 1, rows.size
+    assert_includes rows.first.text, "$200.00"
+  end
+
   test "biggest expenses leaves out trades" do
     security = securities(:aapl)
     create_trade(security, account: accounts(:investment), qty: 100, date: BIGGEST_MONTH + 1, price: 500)

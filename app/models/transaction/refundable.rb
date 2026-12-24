@@ -7,6 +7,23 @@ module Transaction::Refundable
     has_one :refund_as_inflow, class_name: "Refund", foreign_key: "inflow_transaction_id", inverse_of: :inflow_transaction, dependent: :destroy
     has_many :refunds_as_outflow, class_name: "Refund", foreign_key: "outflow_transaction_id", inverse_of: :outflow_transaction, dependent: :destroy
 
+    # Leaves out every confirmed refund: its category is its purchase's.
+    scope :excluding_confirmed_refunds, -> { where.not(id: Refund.confirmed.select(:inflow_transaction_id)) }
+
+    # Reports count a confirmed refund through its purchase, never on its own,
+    # so this leaves out the refunds that give money back, as
+    # Refund.refunded_totals counts them. A pending or future-dated refund
+    # stays in, as it would unlinked, and so does the refund of a purchase
+    # outside `purchase_account_ids` (the accounts the report covers).
+    scope :excluding_refunds_given_back, ->(purchase_account_ids:) {
+      purchases = Entry.where(entryable_type: "Transaction", account_id: purchase_account_ids).select(:entryable_id)
+      links = Refund.confirmed.where(outflow_transaction_id: purchases)
+        .joins(inflow_transaction: :entry)
+        .where(entries: { date: ..Date.current })
+        .where(Transaction.not_pending_sql("transactions"))
+      where.not(id: links.select(:inflow_transaction_id))
+    }
+
     # A link to a transfer leg means nothing, so a sync or edit that turns
     # either side into one drops the link (see #release_refund_links!).
     after_save -> { release_refund_links!(reason: "became_transfer") }, if: -> { saved_change_to_kind? && transfer? }
@@ -71,8 +88,6 @@ module Transaction::Refundable
     refunded.present? && refunded > entry.amount_money
   end
 
-  # How much of this purchase is still open to refund. Nil when the refunded
-  # total can't be converted.
   # Whether the current user can see the account of every confirmed refund of
   # this purchase, `excluding` aside. An error quotes the refunded total only
   # then. True with no user, as in a sync.
@@ -82,6 +97,8 @@ module Transaction::Refundable
     Refund.accounts_visible?(links.joins(inflow_transaction: :entry).pluck("entries.account_id"))
   end
 
+  # How much of this purchase is still open to refund. Nil when the refunded
+  # total can't be converted.
   def refundable_remaining(excluding: nil)
     refunded = refunded_amount(excluding: excluding)
     return if refunded.nil?

@@ -636,10 +636,13 @@ class ReportsController < ApplicationController
     # old, as IncomeStatement::ScopedTransactionsQuery reads it. Nil when there
     # is none, so the entry is left out, as the summary leaves it out, rather
     # than counted at 1. No provider is called.
-    def report_amount_converter(family_currency)
+    # `refunded` maps a purchase's transaction id to what its confirmed
+    # refunds gave back (Refund.refunded_totals), so the purchase counts at its
+    # net cost, never below zero, as in the income statement.
+    def report_amount_converter(family_currency, refunded: {})
       rates = {}
       rate_query = "SELECT #{ExchangeRate.rate_sql(from: ':from', to: ':to', on: 'CAST(:on AS date)')}"
-      lambda do |entry|
+      convert = lambda do |entry|
         amount = entry.amount.abs
         next amount if entry.currency == family_currency
 
@@ -650,6 +653,12 @@ class ReportsController < ApplicationController
           rates[key] = value && BigDecimal(value.to_s)
         end
         rates[key] && amount * rates[key]
+      end
+
+      lambda do |entry|
+        amount = convert.call(entry)
+        given_back = refunded[entry.entryable_id] if entry.amount.positive?
+        amount && given_back ? [ amount - given_back, 0 ].max : amount
       end
     end
 
@@ -663,6 +672,7 @@ class ReportsController < ApplicationController
         .merge(Account.included_in_reports)
         .where(entries: { entryable_type: "Transaction", excluded: false, date: @period.date_range })
         .where.not(kind: excluded_kinds)
+        .excluding_refunds_given_back(purchase_account_ids: report_account_ids)
         .includes(entry: :account, category: :parent)
       transactions = exclude_tax_advantaged_accounts(transactions)
 
@@ -689,13 +699,18 @@ class ReportsController < ApplicationController
 
       # The overall top `limit` is always among the top `limit` in the family
       # currency plus the foreign-currency rows, so only those get loaded.
-      candidates = expenses.where(entries: { currency: family_currency }).order(expense_amount_sql).limit(limit).to_a +
+      # Refunded purchases are loaded apart and ranked at their net cost, so a
+      # mostly refunded one can't take a place from a real top expense.
+      refunded_ids = Refund.confirmed.where(outflow_transaction_id: expenses.reselect(:id)).distinct.pluck(:outflow_transaction_id)
+      refunded = Refund.refunded_totals(refunded_ids, currency: family_currency, account_ids: report_account_ids)
+      candidates = expenses.where(entries: { currency: family_currency }).where.not(id: refunded_ids).order(expense_amount_sql).limit(limit).to_a +
+        expenses.where(entries: { currency: family_currency }, id: refunded_ids).to_a +
         expenses.where.not(entries: { currency: family_currency }).to_a
 
-      convert = report_amount_converter(family_currency)
-      candidates.filter_map do |transaction|
+      convert = report_amount_converter(family_currency, refunded: refunded)
+      candidates.uniq.filter_map do |transaction|
         amount = convert.call(transaction.entry)
-        { transaction: transaction, entry: transaction.entry, amount: Money.new(amount, family_currency) } if amount
+        { transaction: transaction, entry: transaction.entry, amount: Money.new(amount, family_currency) } if amount&.positive?
       end.sort_by { |expense| -expense[:amount].amount }.first(limit)
     end
 
@@ -765,8 +780,10 @@ class ReportsController < ApplicationController
         }
       end
 
+      transactions = transactions.to_a
+
       # Helper to process an entry (transaction or trade)
-      convert = report_amount_converter(family_currency)
+      convert = report_amount_converter(family_currency, refunded: Refund.refunded_totals(transactions.map(&:id), currency: family_currency, account_ids: report_account_ids))
       process_entry = ->(category, entry, is_trade) do
         # No money moved (e.g. a 0.00 card authorisation): neither income nor expense
         next if entry.amount.zero?
@@ -1118,6 +1135,21 @@ class ReportsController < ApplicationController
       @filter_tags ||= filter_tag_ids.any? ? Current.family.tags.where(id: filter_tag_ids).alphabetically.to_a : []
     end
 
+    # The accounts a refund link may count across in this report: the
+    # member's finance accounts that reports include, narrowed by the account
+    # filter. A refund in any other account, or of a purchase in one, counts
+    # as it would unlinked.
+    def report_account_ids
+      @report_account_ids ||= begin
+        finance_account_ids = Current.user&.finance_accounts&.pluck(:id) || []
+        accounts = Current.family.accounts.where(id: finance_account_ids, status: %w[draft active])
+          .merge(Account.included_in_reports)
+          .where.not(id: Current.family.tax_advantaged_account_ids)
+        accounts = accounts.where(id: params[:filter_account_id]) if params[:filter_account_id].present?
+        accounts.pluck(:id)
+      end
+    end
+
     def exclude_tax_advantaged_accounts(scope)
       tax_advantaged_account_ids = Current.family.tax_advantaged_account_ids
       return scope if tax_advantaged_account_ids.blank?
@@ -1194,15 +1226,16 @@ class ReportsController < ApplicationController
         .merge(Account.included_in_reports)
         .where(entries: { entryable_type: "Transaction", excluded: false, date: @period.date_range })
         .where.not(kind: Current.family.analytics_excluded_kinds)
+        .excluding_refunds_given_back(purchase_account_ids: report_account_ids)
         .includes(entry: :account, category: [])
       transactions = exclude_tax_advantaged_accounts(transactions)
 
-      transactions = apply_transaction_filters(transactions)
+      transactions = apply_transaction_filters(transactions).to_a
 
       # Group by category, type, and month
       breakdown = {}
       family_currency = Current.family.currency
-      convert = report_amount_converter(family_currency)
+      convert = report_amount_converter(family_currency, refunded: Refund.refunded_totals(transactions.map(&:id), currency: family_currency, account_ids: report_account_ids))
 
       # Process transactions
       transactions.each do |transaction|
