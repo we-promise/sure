@@ -282,8 +282,6 @@ nb:
     split_parent_row:
       split_label: Oppdelt
     transfer_match:
-      auto_matched: "Koble?"
-      auto_matched_short: "Koble?"
       confirm_match: Bekreft kobling
       payment_confirmed: Betalingen er bekreftet
       reject_match: Avvis kobling

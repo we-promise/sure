@@ -378,6 +378,8 @@ pl:
       total_transactions: Łącznie transakcji
     toggle_recurring_section: Przełącz nadchodzące transakcje cykliczne
     transaction:
+      transfer_hint: "Przelew?"
+      transfer_hint_dismiss: "To nie przelew"
       activity_type_tooltip: Typ aktywności inwestycyjnej
       linked_with_provider: Połączono z %{provider}
       pending: Oczekująca
@@ -391,8 +393,6 @@ pl:
       split_child_tooltip: Część transakcji dzielonej
       split_tooltip: Ta transakcja została podzielona na wiele wpisów
     transfer_match:
-      auto_matched: Dopasowano automatycznie
-      auto_matched_short: A/D
       confirm_match: Potwierdź dopasowanie
       payment_confirmed: Płatność potwierdzona
       reject_match: Odrzuć dopasowanie

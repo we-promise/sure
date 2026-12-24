@@ -29,6 +29,14 @@
   <td class="py-3 px-2 text-sm text-right">
     <% if writable %>
       <div class="flex items-center justify-end gap-2">
+        <%= render DS::Link.new(
+          text: t("auto_matches.table.review"),
+          variant: "outline",
+          size: :sm,
+          href: new_transaction_transfer_match_path(transfer.outflow_transaction.entry),
+          frame: :modal
+        ) %>
+
         <%= render DS::Button.new(
           variant: :icon,
           icon: "check",

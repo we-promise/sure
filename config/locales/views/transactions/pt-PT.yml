@@ -138,13 +138,13 @@ pt-PT:
     split_parent_row:
       split_label: "Dividir"
     transfer_match:
-      auto_matched: Correspondência automática
-      auto_matched_short: A/M
       confirm_match: Confirmar correspondência
       payment_confirmed: O pagamento está confirmado
       reject_match: Rejeitar correspondência
       transfer_confirmed: A transferência está confirmada
     transaction:
+      transfer_hint: "Transferência?"
+      transfer_hint_dismiss: "Não é uma transferência"
       pending: Pendente
       pending_tooltip: Transação pendente — pode mudar quando for efetuada
       linked_with_provider: Ligada a %{provider}

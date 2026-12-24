@@ -172,8 +172,6 @@ es:
     split_parent_row:
       split_label: Dividida
     transfer_match:
-      auto_matched: Emparejada automáticamente
-      auto_matched_short: Auto
       auto_matched_tooltip_html: "%{amount} en %{account} el %{date}. Haz clic para revisarla."
       auto_matched_tooltip_hidden: Una transacción en una cuenta que no puedes ver.
       confirm_match: Confirmar coincidencia

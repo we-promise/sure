@@ -16,6 +16,7 @@ class TransferMatchesController < ApplicationController
 
     @transfer = build_transfer
     Transfer.transaction do
+      replace_suggestion!
       @transfer.save!
       @transfer.confirm!
     end
@@ -66,6 +67,23 @@ class TransferMatchesController < ApplicationController
         .index_by(&:entryable_id)
 
       counterpart_ids.filter_map { |id| entries_by_transaction_id[id] }
+    end
+
+    # Choosing another counterpart than the suggested one drops the suggestion,
+    # which holds this transaction. Not recorded as rejected, as the match made
+    # instead already keeps the pair from coming back. Locked before the legs,
+    # the order a confirm takes them. Only what the user added to it stops this:
+    # a sync gives some legs a kind of their own, such as a loan payment.
+    def replace_suggestion!
+      leg = @entry.transaction
+      suggestion = Transfer.pending.where(inflow_transaction_id: leg.id).or(Transfer.pending.where(outflow_transaction_id: leg.id)).lock.first
+      return if suggestion.nil? || suggestion == @transfer
+
+      if suggestion.notes.present? || suggestion.fee_transactions.any?
+        @transfer.errors.add(:base, :suggestion_edited)
+        raise ActiveRecord::RecordInvalid, @transfer
+      end
+      suggestion.destroy!
     end
 
     def transfer_match_params

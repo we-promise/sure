@@ -131,13 +131,13 @@ zh-TW:
     split_parent_row:
       split_label: 拆分
     transfer_match:
-      auto_matched: 自動配對
-      auto_matched_short: 自動
       confirm_match: 確認配對
       payment_confirmed: 還款已確認
       reject_match: 拒絕配對
       transfer_confirmed: 轉帳已確認
     transaction:
+      transfer_hint: "轉帳？"
+      transfer_hint_dismiss: "不是轉帳"
       pending: 待處理
       pending_tooltip: 待處理交易 - 入帳後可能會有變動
       linked_with_provider: 已與 %{provider} 連結

@@ -429,8 +429,6 @@ fr:
     transaction_category:
       set_on_outflow: La catégorie appartient au côté sortant de ce transfert et ne peut être modifiée que là
     transfer_match:
-      auto_matched: Correspondance automatique
-      auto_matched_short: C/A
       auto_matched_tooltip_hidden: Une transaction sur un compte auquel vous n'avez pas accès.
       auto_matched_tooltip_html: "%{amount} sur %{account} le %{date}. Cliquez pour vérifier."
       confirm_match: Confirmer la correspondance

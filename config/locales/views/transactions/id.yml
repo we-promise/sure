@@ -171,8 +171,6 @@ id:
     split_parent_row:
       split_label: "Bagi"
     transfer_match:
-      auto_matched: Cocok otomatis
-      auto_matched_short: Otomatis
       confirm_match: Konfirmasi kecocokan
       payment_confirmed: Pembayaran dikonfirmasi
       reject_match: Tolak kecocokan

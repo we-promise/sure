@@ -21,6 +21,9 @@ module Transaction::Transferable
     transfer_as_inflow || transfer_as_outflow
   end
 
+  # For the match dialog. A suggested (pending) transfer doesn't hold this
+  # transaction here: its pair is listed first, with the others after it, even
+  # when the search would leave it out, such as an excluded counterpart.
   def transfer_match_candidates(
     date_window: 30,
     exchange_rate_tolerance: Family::AutoTransferMatchable.manual_match_exchange_rate_tolerance
@@ -31,22 +34,24 @@ module Transaction::Transferable
       family_matches_scope(date_window: date_window, exchange_rate_tolerance: exchange_rate_tolerance, outflow_transaction_id: self.id)
     end
 
-    candidates = candidates_scope.map do |match|
-      Transfer.new(
-        inflow_transaction_id: match.inflow_transaction_id,
-        outflow_transaction_id: match.outflow_transaction_id,
-      )
-    end
+    pairs = [ suggested_transfer, *candidates_scope ].compact.map { |match| [ match.inflow_transaction_id, match.outflow_transaction_id ] }.uniq
+    candidates = pairs.map { |inflow_id, outflow_id| Transfer.new(inflow_transaction_id: inflow_id, outflow_transaction_id: outflow_id) }
 
     likeliest_first(candidates)
   end
 
   private
-    # A pair the user already rejected goes last, and a counterpart in this
-    # transaction's category goes first (and is preselected in the dialog), so
-    # the dialog a list hint opens defaults to the kind of pair the hint found;
+    def suggested_transfer
+      transfer if transfer&.pending?
+    end
+
+    # The first pair is preselected in the dialog. A suggested pair comes first,
+    # and one the user already rejected last. A counterpart in this
+    # transaction's category goes before others, so the dialog a list hint
+    # opens defaults to the kind of pair the hint found;
     # otherwise the query's order (exact amounts, then nearest date) stays.
     def likeliest_first(candidates)
+      suggested_ids = [ suggested_transfer&.inflow_transaction_id, suggested_transfer&.outflow_transaction_id ]
       counterpart_id = ->(candidate) { candidate.inflow_transaction_id == id ? candidate.outflow_transaction_id : candidate.inflow_transaction_id }
       category_ids = Transaction.where(id: candidates.map(&counterpart_id)).pluck(:id, :category_id).to_h
       rejected_counterpart_ids = RejectedTransfer.where(inflow_transaction_id: id).pluck(:outflow_transaction_id) +
@@ -56,6 +61,7 @@ module Transaction::Transferable
                 .sort_by do |candidate, index|
                   counterpart = counterpart_id.call(candidate)
                   [
+                    suggested_ids.include?(counterpart) ? 0 : 1,
                     rejected_counterpart_ids.include?(counterpart) ? 1 : 0,
                     category_ids[counterpart] == category_id ? 0 : 1,
                     index
@@ -67,6 +73,7 @@ module Transaction::Transferable
     def family_matches_scope(date_window:, **filters)
       # The dialog the user opens: a leg with only a refund suggestion is
       # listed, and matching it removes the suggestion.
-      self.entry.account.family.transfer_match_candidates(date_window: date_window, include_refund_suggestions: true, **filters)
+      self.entry.account.family.transfer_match_candidates(date_window: date_window, include_refund_suggestions: true,
+        ignored_transfer_id: suggested_transfer&.id, **filters)
     end
 end
