@@ -151,13 +151,13 @@ zh-TW:
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance 提供免費的股票價格、匯率和金融資料存取，且不需要 API 金鑰。
-        status_healthy: Yahoo Finance 運作正常。
+        status_healthy: 可查看 AAPL 的公開走勢圖。請另行檢查需要身分驗證的報價。
         status_rate_limited: Yahoo Finance 暫時限制了請求速率。
         rate_limited_title: 已達 Yahoo Finance 的速率限制。
         rate_limited_message: 不需要處理。Sure 會在 30 分鐘內避免額外的健康檢查。價格與匯率作業會獨立繼續執行。
-        status_unavailable: Yahoo Finance 目前無法使用。
-        unavailable_title: 無法驗證 Yahoo Finance。
-        unavailable_message: 無法連線至 Yahoo Finance，或收到非預期的回應。請檢查您的網路連線，稍後再試。
+        status_unavailable: AAPL 公開走勢圖檢查失敗。
+        unavailable_title: 其他請求仍可能成功。
+        unavailable_message: 請另行確認受影響的報價、價格或匯率。
         status_unknown: 正在檢查 Yahoo Finance 狀態。
         status_active: Yahoo Finance 已啟用且運作正常
         status_inactive: Yahoo Finance 連線失敗

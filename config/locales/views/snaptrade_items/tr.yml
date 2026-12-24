@@ -150,6 +150,7 @@ tr:
     link_existing_account:
       failed: 'Hesap bağlanamadı: %{message}'
       not_found: Hesap bulunamadı.
+      provider_account_already_linked: "Bu SnapTrade hesabı zaten başka bir hesaba bağlı"
       success: SnapTrade hesabına başarıyla bağlandı.
     oauth_device_flow:
       cancel_button: İptal
@@ -244,6 +245,7 @@ tr:
         gerekiyor.
       setup_needed: Hesapların kurulması gerekiyor
       status: 'Son senkronizasyon: %{timestamp} önce - %{summary}'
+      status_without_summary: 'Son senkronizasyon: %{timestamp} önce'
       status_never: Hiç senkronize edilmedi
       syncing: Senkronize ediliyor...
     start_oauth_device_flow:
