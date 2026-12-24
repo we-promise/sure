@@ -58,12 +58,12 @@ class Ai::Diagnostics
 
     # An external assistant's model is its agent's name, and a local model's can be its file's path,
     # a URL or a name under a server's host (registry.internal/team/model): each keeps only its
-    # last part.
+    # last part, and a URL with no path nothing.
     def model_name(model)
       return "#{@names[model.endpoint.name]}/agent" if model.endpoint.agent?
 
-      located = model.name.match?(%r{\A(/|~|\.{1,2}/|[A-Za-z]:[\\/])|\\|\.gguf\z|://|\A[^/]*\.[^/]*/}i)
-      file = located ? model.name.split(%r{[\\/]}).last : model.name
+      located = model.name.match?(%r{\A(/|~|\.{1,2}/|[A-Za-z]:[\\/])|\\|\.gguf\z|://|\A[^/]*[.:][^/]*/}i)
+      file = located ? model.name.sub(%r{\A[a-z][a-z0-9+.-]*://[^/]*}i, "").split(%r{[\\/]}).last || "model" : model.name
       "#{@names[model.endpoint.name]}/#{file}"
     end
 

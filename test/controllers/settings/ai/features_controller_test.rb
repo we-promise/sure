@@ -217,6 +217,16 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "builtin", @family.reload.assistant_type
   end
 
+  test "built-in chat on a server that has only an agent says it can't answer" do
+    AiRoute.where.not(ai_model: ai_models(:openclaw)).delete_all
+    Ai::Config.expire
+    @family.update!(assistant_type: "builtin")
+
+    get settings_ai_features_url
+
+    assert_includes css_select("#chat").text, "Chat is unavailable"
+  end
+
   test "on a server with only an agent, turning chat on lets it answer" do
     @family.update!(ai_consents: {})
     AiRoute.where.not(ai_model: ai_models(:openclaw)).delete_all
@@ -266,6 +276,17 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     Ai::Health::Report.store(model, results: { chat: passing, tools: Ai::Health::Result.new(status: :failing, failure_code: :no_tool_call) })
     get settings_ai_features_url
     assert_not_includes css_select("#about_chat").text, working
+  end
+
+  test "a feature isn't called working while its checked model is skipped" do
+    use_ai_routes(chat: %w[gpu/qwen3-8b])
+    route = Ai::Config.current.routes_for(:chat).first
+    Ai::Health::Report.store(route.model, results: { chat: Ai::Health::Result.new(status: :passing) })
+    Ai::DownMarks.mark(route, Ai::Error::Unreachable.new("refused"))
+
+    get settings_ai_features_url
+
+    assert_not_includes css_select("#about_chat").text, I18n.t("settings.ai.health.working")
   end
 
   test "RubyLLM's metrics carry no prompts, so no page mentions them" do

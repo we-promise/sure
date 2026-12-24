@@ -77,11 +77,25 @@ class Ai::FeatureStatusTest < ActiveSupport::TestCase
     assert_equal :down, status(:chat).state
   end
 
+  test "chat is on while any member's assistant is up, whoever asks" do
+    routes = { "mine" => @admin, "theirs" => users(:family_member) }.map do |name, user|
+      Ai::Route.new(feature: :chat, model: ai_model(name: "openclaw/#{name}",
+                                                   endpoint: ai_endpoint(name:, base_url: "http://#{name}.test/v1", agent: true, agent_settings: { allowed_emails: [ user.email.downcase ] })))
+    end
+    Ai::Config.override = Ai::Config.new(endpoints: routes.map(&:endpoint), models: routes.map(&:model), routes: { chat: routes })
+    @family.update!(assistant_type: "external")
+
+    Ai::DownMarks.mark(routes.first, Ai::Error::Unreachable.new("refused"))
+
+    assert_equal :on, status(:chat).state
+  end
+
   test "an external assistant at its spending limit doesn't keep the instance's chat on" do
     agent = ai_model(name: "openclaw/main", endpoint: ai_endpoint(name: "agent", agent: true, monthly_cost_cap: 0))
     Ai::Config.override = Ai::Config.new(endpoints: [ agent.endpoint ], models: [ agent ], routes: { chat: [ Ai::Route.new(feature: :chat, model: agent) ] })
 
-    assert_equal :unavailable, Ai::FeatureStatus.for_instance[:chat].state
+    chat = Ai::FeatureStatus.for_instance[:chat]
+    assert_equal [ :unavailable, :cost_cap_reached, true ], [ chat.state, chat.availability.reason, chat.stopped? ]
   end
 
   test "every error that marks a model down has words" do

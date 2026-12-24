@@ -113,6 +113,15 @@ class Settings::Ai::ServerControllerTest < ActionDispatch::IntegrationTest
     assert_includes css_select("#agents").text, "2  "
   end
 
+  test "with only an agent, it doesn't say nothing is set up" do
+    AiRoute.where.not(ai_model: ai_models(:openclaw)).delete_all
+    AiEndpoint.where(agent: false).destroy_all
+
+    get settings_ai_server_url
+
+    assert_not_includes css_select("main").text, I18n.t("settings.ai.server.show.nothing_yet")
+  end
+
   test "each provider's row says what uses it" do
     get settings_ai_server_url
 

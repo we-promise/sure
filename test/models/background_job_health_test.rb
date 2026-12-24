@@ -24,7 +24,7 @@ class BackgroundJobHealthTest < ActiveSupport::TestCase
   end
 
   test "unhealthy when the critical queue is badly backed up" do
-    stub_sidekiq(processes: [ { "queues" => [ "high_priority", "ai_interactive" ] } ], latency: 9_999)
+    stub_sidekiq(processes: [ { "queues" => [ "high_priority", *Ai::Routes::QUEUES.values ] } ], latency: 9_999)
 
     assert_not BackgroundJobHealth.healthy?
     assert BackgroundJobHealth.ai_running?, "a backlog of syncs doesn't stop AI work"
@@ -34,6 +34,12 @@ class BackgroundJobHealthTest < ActiveSupport::TestCase
     stub_sidekiq(processes: [ { "queues" => [ "high_priority" ] } ], latency: 0.0)
 
     assert_not BackgroundJobHealth.healthy?
+    assert_not BackgroundJobHealth.ai_running?
+  end
+
+  test "AI work isn't running when no worker takes one of its queues" do
+    stub_sidekiq(processes: [ { "queues" => [ "high_priority", "ai_interactive" ] } ], latency: 0.0)
+
     assert_not BackgroundJobHealth.ai_running?
   end
 

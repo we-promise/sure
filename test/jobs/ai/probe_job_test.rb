@@ -58,6 +58,13 @@ class Ai::ProbeJobTest < ActiveSupport::TestCase
     assert(enqueued_jobs.none? { _1["arguments"].last.is_a?(Hash) })
   end
 
+  test "a job that waited while another checked the model sends nothing" do
+    Ai::Health::Probe.any_instance.expects(:call).never
+    Ai::SharedState.stubs(:claim).with { Ai::Health::Report.store(@gpu, results: { chat: passing }) || true }.returns(nil)
+
+    check_gpu
+  end
+
   test "a second job for a model whose check is still running sends nothing, and the model can be checked once it's done" do
     calls = 0
     Ai::Health::Probe.any_instance.stubs(:call).with do

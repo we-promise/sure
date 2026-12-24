@@ -24,15 +24,18 @@ module Settings::Ai::HealthHelper
     providers + Ai::Routes::PAGE_FEATURES.count { health.features[_1].state == :unavailable }
   end
 
-  # Whether a model the household can use for the feature was up at its last check, and none of what
-  # the feature needs from it failed.
+  # Whether the models that can be used now and passed their last check, what the feature needs from
+  # them included, are enough to run it.
   def ai_feature_checked?(feature)
     @ai_feature_reports ||= Ai::Health::Report.for_models(Ai::Routes::CONSENT_ROWS.flat_map { Current.family.ai_routes_for(_1) }.map(&:model).uniq)
     needs = Array.wrap(Ai::Routes.needs_for(feature).then { _1.is_a?(Hash) ? _1.values.flatten : _1 })
-    Ai::Routes.usable(feature, Current.family.ai_routes_for(feature)).any? do |route|
+    routes = Current.family.ai_routes_for(feature)
+    marks = Ai::DownMarks.on_all(routes)
+    passed = routes.select do |route|
       report = @ai_feature_reports[route.model]
-      report&.up? && needs.none? { report.capability(_1)&.failing? }
+      marks[route].empty? && report&.up? && needs.none? { report.capability(_1)&.failing? }
     end
+    Ai::Routes.usable(feature, passed).any?
   end
 
   def ai_check_name(name)
