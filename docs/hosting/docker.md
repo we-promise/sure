@@ -424,7 +424,8 @@ Then each household turns features on under **Settings → AI features**. The
 the Ollama details.
 
 To keep the configuration in a file instead, read the `##` lines of `ai.example.yml`, uncomment the
-parts you want and `AI_CONFIG` on the worker, and restart it. The file then owns the whole instance
+parts you want and `AI_CONFIG` on the worker, then recreate it (a restart keeps the old environment):
+`docker compose -f compose.ai.yml up -d worker`. The file then owns the whole instance
 AI configuration ([The AI config file](ai.md#the-ai-config-file)).
 
 ### Setting up the external AI assistant
@@ -443,7 +444,7 @@ The external assistant delegates chat to a remote AI agent instead of calling LL
 
 4. Activate it for each household: go to **Settings → AI features** and turn on **Let &lt;agent&gt; answer chats**, under Chat. The switch is there once the server has an agent.
 
-To use the bundled OpenClaw service instead of a separately hosted agent, set `OPENCLAW_GATEWAY_TOKEN` in `.env` and start the `external-assistant` profile, which starts OpenClaw without the local Ollama or Open WebUI services. In step 2, its URL is `http://openclaw:18789/v1` and its token is `OPENCLAW_GATEWAY_TOKEN`'s value; or uncomment the OpenClaw section of `ai.example.yml`.
+To use the bundled OpenClaw service instead of a separately hosted agent, set `OPENCLAW_GATEWAY_TOKEN` in `.env` and start the `external-assistant` profile, which starts OpenClaw without the local Ollama or Open WebUI services. In step 2, its URL is `http://openclaw:18789/v1` and its token is `OPENCLAW_GATEWAY_TOKEN`'s value; or, in `ai.example.yml`, uncomment the OpenClaw section and `routes:`, with `external_assistant/openclaw/main` under `chat`, and `AI_CONFIG` on the worker.
 
 ```bash
 docker compose -f compose.ai.yml --profile external-assistant up -d
