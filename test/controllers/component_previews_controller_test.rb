@@ -16,6 +16,28 @@ class ComponentPreviewsControllerTest < ActionDispatch::IntegrationTest
     assert_select "body", text: /Preview alert/
   end
 
+  test "converts numeric query parameters for progress previews" do
+    get "/design-system/preview/progress_ring_component/default", params: { size: "48", percent: "25", stroke_width: "4" }
+    assert_response :success
+    assert_select "svg[width='48.0']"
+    assert_select "body", text: /25%/
+  end
+
+  test "false query parameters do not enable boolean preview options" do
+    get "/design-system/preview/pill_component/default", params: { dot_only: "false", label: "Visible label" }
+    assert_response :success
+    assert_select "body", text: /Visible label/
+
+    get "/design-system/preview/button_component/default", params: { disabled: "false" }
+    assert_response :success
+    assert_select "button[disabled]", count: 0
+  end
+
+  test "rejects invalid numeric preview parameters" do
+    get "/design-system/preview/progress_ring_component/default", params: { size: "not-a-number" }
+    assert_response :bad_request
+  end
+
   test "renders a component preview in the component preview layout" do
     get "/design-system/preview/detail_row_component/default"
 
