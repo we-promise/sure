@@ -3,6 +3,8 @@
 require "test_helper"
 
 class OpenfeedItemsControllerTest < ActionDispatch::IntegrationTest
+  include ActionView::RecordIdentifier
+
   ISSUER = "https://auth.openfeed.au"
   TOKEN_URL = "#{ISSUER}/token"
 
@@ -330,6 +332,16 @@ class OpenfeedItemsControllerTest < ActionDispatch::IntegrationTest
     assert_not @item.connected?
   end
 
+  test "a sign-in abandoned before accounts were shared can be taken up again" do
+    sign_in_without_grant
+
+    get accounts_url
+    assert_select "##{dom_id(@item)} a[href='#{settings_providers_path}']", text: I18n.t("openfeed_items.openfeed_item.update_credentials")
+
+    get connect_form_settings_providers_url(provider_key: "openfeed")
+    assert_select "form[action='#{connect_openfeed_item_path(@item)}']", text: I18n.t("openfeed_items.panel.reconnect"), count: 1
+  end
+
   test "rejects a callback with an unknown state" do
     start_sign_in
 
@@ -541,6 +553,90 @@ class OpenfeedItemsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to settings_providers_path
     assert_equal I18n.t("openfeed_items.consent.invalid_return"), flash[:alert]
     assert_not_requested refresh
+  end
+
+  test "an ended sign-in while picking accounts shows the kit's error dialog, with the way to reconnect" do
+    Provider::Openfeed.any_instance.stubs(:list_accounts).raises(Provider::Openfeed::AuthenticationError.new("sign-in ended", :unauthorized))
+
+    get select_accounts_openfeed_items_url(accountable_type: "Depository", return_to: accounts_path), headers: { "Turbo-Frame" => "modal" }
+
+    assert_response :success
+    assert_select "turbo-frame#modal", text: /sign-in ended/
+    assert_select "turbo-frame#modal a[href='#{settings_providers_path}']", text: I18n.t("openfeed_items.api_error.settings_link")
+    assert_predicate @item.reload, :requires_update?
+  end
+
+  test "an openfeed error in setup is shown beside the accounts already imported" do
+    Provider::Openfeed.any_instance.stubs(:list_accounts).raises(Provider::Openfeed::CreditsExhaustedError.new("openfeed answered 402", :credits_exhausted))
+
+    get setup_accounts_openfeed_item_url(@item)
+
+    assert_response :success
+    assert_includes response.body, "openfeed answered 402"
+    assert_includes response.body, openfeed_accounts(:everyday).name
+    assert_not @item.reload.requires_update?
+  end
+
+  test "the setup page's breadcrumb names openfeed as openfeed writes it" do
+    Provider::Openfeed.any_instance.stubs(:list_accounts).returns([])
+
+    get setup_accounts_openfeed_item_url(@item)
+
+    assert_not_includes response.body, "Openfeed Items"
+  end
+
+  test "setup starts each account on the type and subtype its category suggests" do
+    term_deposit = @item.openfeed_accounts.create!(account_id: "acc_td", name: "Term deposit", currency: "AUD", account_type: "TERM_DEPOSITS")
+    Provider::Openfeed.any_instance.stubs(:list_accounts).returns([])
+
+    get setup_accounts_openfeed_item_url(@item)
+
+    assert_select "input[name='account_types[#{term_deposit.id}]'][value=Depository]"
+    assert_select "[data-type=Depository] input[name='account_subtypes[#{term_deposit.id}]'][value=cd]"
+    assert_select "input[name='account_types[#{openfeed_accounts(:home_loan).id}]'][value=Loan]"
+    assert_select "input[type=date][name='account_extras[#{term_deposit.id}][sync_start_date]'][value='#{90.days.ago.to_date}']"
+  end
+
+  test "picking accounts shows each one's bank and history start date" do
+    Provider::Openfeed.any_instance.stubs(:list_accounts).returns([
+      { "accountId" => "acc_everyday", "displayName" => "Everyday", "providerName" => "ANZ", "productName" => "Access", "maskedNumber" => "xxxx 1234" }
+    ])
+    openfeed_accounts(:everyday).update!(sync_start_date: Date.new(2026, 1, 2))
+
+    get select_accounts_openfeed_items_url(accountable_type: "Depository")
+
+    assert_select "input[type=checkbox][value=acc_everyday]"
+    assert_includes response.body, "ANZ • Access"
+    assert_not_includes response.body, "1234"
+    assert_select "input[type=date][name='account_extras[acc_everyday][sync_start_date]'][value='2026-01-02']"
+  end
+
+  test "the accounts page card can be synced, scheduled, set up and disconnected" do
+    get accounts_url
+
+    assert_select "##{dom_id(@item)}" do
+      assert_select "form[action='#{openfeed_item_path(@item)}'] input[name=_method][value=delete]"
+      assert_select "a[href='#{edit_sync_schedule_path(syncable_type: "OpenfeedItem", syncable_id: @item.id)}']"
+      assert_select "a[href='#{setup_accounts_openfeed_item_path(@item)}']"
+      assert_select "a[href='#{settings_providers_path}']", count: 0
+    end
+    assert_select "[action='#{sync_all_accounts_path}'], [href='#{sync_all_accounts_path}']"
+
+    OpenfeedItem.any_instance.expects(:sync_later).once
+    post sync_openfeed_item_url(@item)
+    assert_redirected_to accounts_path
+  end
+
+  test "the accounts page card leads a connection that needs sign-in to the reconnect button" do
+    @item.update!(status: :requires_update)
+
+    get accounts_url
+
+    assert_select "##{dom_id(@item)}" do
+      assert_select "a[href='#{settings_providers_path}']", text: I18n.t("openfeed_items.openfeed_item.update_credentials")
+      assert_select "span", text: I18n.t("openfeed_items.openfeed_item.requires_update")
+      assert_select "form[action='#{openfeed_item_path(@item)}'] input[name=_method][value=delete]"
+    end
   end
 
   private

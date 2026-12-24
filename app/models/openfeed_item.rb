@@ -142,6 +142,39 @@ class OpenfeedItem < ProviderItem
     openfeed_accounts.joins(:account_provider)
   end
 
+  def sync_status_summary
+    if account_counts[:total] == 0
+      I18n.t("openfeed_items.sync_status.no_accounts")
+    elsif account_counts[:needs_setup] == 0
+      I18n.t("openfeed_items.sync_status.synced", count: account_counts[:linked])
+    else
+      I18n.t("openfeed_items.sync_status.synced_with_setup", linked: account_counts[:linked], unlinked: account_counts[:needs_setup])
+    end
+  end
+
+  def connected_institutions
+    openfeed_accounts.where.not(institution_metadata: nil).pluck(:institution_metadata).uniq
+  end
+
+  def institution_summary
+    institutions = connected_institutions
+    return I18n.t("openfeed_items.institution_summary.none") if institutions.empty?
+
+    I18n.t("openfeed_items.institution_summary.count", count: institutions.count)
+  end
+
+  def linked_accounts_count
+    account_counts[:linked]
+  end
+
+  def unlinked_accounts_count
+    account_counts[:needs_setup]
+  end
+
+  def total_accounts_count
+    account_counts[:total]
+  end
+
   private
 
     def generate_keys
@@ -174,5 +207,21 @@ class OpenfeedItem < ProviderItem
     def capture_failure(message, error, **options)
       capture_debug_log(message, level: "error", source: self.class.name,
                         error_class: error.class.name, error: error.message, **options)
+    end
+
+    # One grouped query, because the accounts page shows all three counts for every connection
+    def account_counts
+      @account_counts ||= begin
+        rows = openfeed_accounts
+          .left_joins(:account_provider)
+          .group(:ignored, Arel.sql("account_providers.id IS NULL"))
+          .count
+
+        {
+          total: rows.values.sum,
+          linked: rows.sum { |(_ignored, unlinked), count| unlinked ? 0 : count },
+          needs_setup: rows.sum { |(ignored, unlinked), count| unlinked && !ignored ? count : 0 }
+        }
+      end
     end
 end

@@ -219,6 +219,22 @@ nor the importer may put a resolved URL into an exception message, a log line or
 metadata; requests are labelled with a static operation name instead. Fio reports no
 pending state, so it is deliberately absent from `Transaction::PENDING_PROVIDERS`.
 
+## openfeed imports
+
+The importer starts a week before the account's newest stored row or the last sync, whichever is
+earlier. It reads the full history, from the date the user chose or 90 days back, when no row is
+stored, the connection has never synced, or nothing has been imported since the account was linked.
+It never starts before the date the user chose. Rows with status `PENDING` are skipped, so openfeed
+is absent from `Transaction::PENDING_PROVIDERS`. Every sync reprocesses the stored rows, so a
+transaction the user deleted from the days it rereads can return, even on an account that has been
+quiet for months.
+
+[`OpenfeedAccount::LoanDetailsProcessor`](../../app/models/openfeed_account/loan_details_processor.rb)
+fills a loan's rate only when the bank reports exactly one untiered rate, never from a rate in
+`ADJUSTMENT_RATE_TYPES`, and reads a value below 1 as a fraction. To correct a misread rate on a
+variable loan the user edits the rate changes: locking `interest_rate` alone leaves
+`variable_rate_schedule` open, and the next sync adds the bank's figure as a new rate change.
+
 ## Wise payloads and clean-up
 
 Each Wise balance stores the rows it books in `raw_transactions_payload`, and Sure

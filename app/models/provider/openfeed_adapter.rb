@@ -11,6 +11,28 @@ class Provider::OpenfeedAdapter < Provider::Base
     %w[Depository CreditCard Loan]
   end
 
+  def self.connection_configs(family:)
+    return [] unless family.can_connect_openfeed?
+
+    [ {
+      key: "openfeed",
+      name: I18n.t("openfeed_items.provider_connection.default_name"),
+      description: I18n.t("openfeed_items.provider_connection.default_description"),
+      can_connect: true,
+      new_account_path: ->(accountable_type, return_to) {
+        Rails.application.routes.url_helpers.select_accounts_openfeed_items_path(
+          accountable_type: accountable_type,
+          return_to: return_to
+        )
+      },
+      existing_account_path: ->(account_id) {
+        Rails.application.routes.url_helpers.select_existing_account_openfeed_items_path(
+          account_id: account_id
+        )
+      }
+    } ]
+  end
+
   def self.build_provider(family: nil)
     return nil unless family.present?
 

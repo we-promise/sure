@@ -57,6 +57,7 @@ en:
     monobank_items: Monobank
     oidc_accounts: SSO accounts
     onboardings: Onboarding
+    openfeed_items: openfeed
     other_assets: Other assets
     other_liabilities: Other liabilities
     payments: Payments
