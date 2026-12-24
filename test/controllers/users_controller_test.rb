@@ -156,6 +156,37 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_not @member.family.reload.manual_reconciliation?
   end
 
+  test "changing the email saves the rest of the profile form" do
+    patch user_url(@user), params: { user: {
+      email: "new-bob@example.com", first_name: "Changed", last_name: "Too",
+      profile_image: file_fixture_upload("profile_image.png", "image/png", :binary)
+    } }
+
+    assert_equal I18n.t("users.update.email_change_initiated"), flash[:notice]
+    @user.reload
+    assert_equal [ "Changed", "Too", "bob@bobdylan.com", "new-bob@example.com" ], [ @user.first_name, @user.last_name, @user.email, @user.unconfirmed_email ]
+    assert_predicate @user.profile_image, :attached?
+  end
+
+  test "changing the email without confirmation saves the rest of the profile form" do
+    Setting.stubs(:require_email_confirmation).returns(false)
+
+    with_self_hosting do
+      patch user_url(@user), params: { user: { email: "new-bob@example.com", first_name: "Changed" } }
+    end
+
+    assert_equal [ "Changed", "new-bob@example.com" ], [ @user.reload.first_name, @user.email ]
+  end
+
+  test "an invalid profile field leaves the email change alone" do
+    assert_no_enqueued_emails do
+      patch user_url(@user), params: { user: { email: "new-bob@example.com", default_period: "nope" } }
+    end
+
+    assert_match "Default period", flash[:alert]
+    assert_nil @user.reload.unconfirmed_email
+  end
+
   test "admin can reset family data" do
     account = accounts(:investment)
     category = categories(:income)
