@@ -48,7 +48,9 @@ class Settings::AiFeaturesTest < ApplicationSystemTestCase
     @family.consent_ai!(Ai::Routes::PAGE_FEATURES, by: @admin)
     visit_ready settings_ai_features_path
 
-    names = all("main button, main input:not([type=hidden]), main select", visible: :all).map { _1.native.accessible_name }.compact_blank
+    names = all("main button, main input:not([type=hidden]), main select", visible: :all).map { _1.native.accessible_name }
+    assert_not_empty names
+    assert names.all?(&:present?), "a control has no name"
     assert_empty names.tally.select { |_, count| count > 1 }
   end
 
