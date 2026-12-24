@@ -20,11 +20,15 @@ class Balance::Materializer
       # them serialise in one lock order rather than deadlocking on each other's
       # holding rows.
       account.lock!
-      @security_ids |= security_ids_behind_today if strategy == :forward && security_ids
+      if scoped_forward_run?
+        @scope_reaches_today = balance_past_holdings?
+        @security_ids |= security_ids_behind_today if @scope_reaches_today
+      end
       @had_derived_position = derived_position?
       @had_calculated_position = calculated_position?
       clear_derived_holdings
       materialize_holdings
+      materialize_holdings_behind_today
       calculate_balances
 
       Rails.logger.info("Persisting #{@balances.size} balances")
@@ -52,8 +56,6 @@ class Balance::Materializer
     # cash already has it taken out, so it is taken in as well.
     # A run that adds no later balance day leaves the totals as they were.
     def security_ids_behind_today
-      return [] unless balance_past_holdings?
-
       held = account.holdings.select(:security_id)
       traded = account.trades.where(entries: { date: ..Date.current }).select(:security_id)
       current = account.holdings.where(date: Date.current..).select(:security_id)
@@ -62,6 +64,25 @@ class Balance::Materializer
         .where.not(id: security_ids)
         .where.not(id: current)
         .pluck(:id)
+    end
+
+    # The holdings calculator writes a row for a traded security on every day it
+    # has a price, held or not, so a scoped security whose only trade is still
+    # to come can get a row for today after all. That gives today a balance, so
+    # the securities behind today are rebuilt through today as well.
+    def materialize_holdings_behind_today
+      return unless scoped_forward_run? && !@scope_reaches_today
+      return unless @holdings.any? { |holding| holding.date >= Date.current }
+
+      behind = security_ids_behind_today
+      return if behind.empty?
+
+      @security_ids |= behind
+      Holding::Materializer.new(account, strategy: :forward, security_ids: behind).materialize_holdings
+    end
+
+    def scoped_forward_run?
+      strategy == :forward && !security_ids.nil?
     end
 
     # Balances run through the latest entry or holding row. Trades in scope get

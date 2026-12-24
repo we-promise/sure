@@ -208,6 +208,23 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal 10_050, @account.reload.balance
   end
 
+  # Priced through today, the same security gets a row for today at no
+  # quantity, and that gives today a balance, which must count the others.
+  test "a scoped run on a priced security whose only trade is scheduled counts the others today" do
+    two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+
+    travel 1.day
+    scheduled = Security.create!(ticker: "LATERX", name: "Later")
+    (1.day.ago.to_date..1.day.from_now.to_date).each { |date| Security::Price.create!(security: scheduled, date: date, price: 100) }
+    create_trade(scheduled, account: @account, qty: 1, date: 1.day.from_now.to_date, price: 100)
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ scheduled.id ]).materialize_balances
+
+    today = @account.balances.find_by!(date: Date.current)
+    assert_equal 2_000, today.end_balance - today.end_cash_balance
+    assert_equal 10_000, @account.reload.balance
+  end
+
   # A purchase saved before its first sync has a trade but no holding rows yet.
   # A run scoped to another security must still give it a row for today, as
   # the day's cash already has the purchase taken out.
