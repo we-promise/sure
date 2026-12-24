@@ -51,13 +51,13 @@ class Settings::AiFeaturesTest < ApplicationSystemTestCase
                                      metadata: { "store_id" => "vs-old", "indexed_with" => "pgvector:openai/text-embedding-3-small" })
     @family.update!(vector_store_id: "vs-new", vector_store_identity: Ai::Embeddings.identity(@family))
 
-    visit settings_ai_features_path
+    visit_ready settings_ai_features_path
     within("#shadow_categorize") { find("label", text: I18n.t("settings.ai.features.comparison.label")).click }
     assert_text I18n.t("settings.ai.features.update.turned_on.one", feature: "Categories comparison")
     assert @family.reload.ai_consented?(:shadow_categorize)
     capture "features-comparison"
 
-    visit settings_ai_documents_path
+    visit_ready settings_ai_documents_path
     assert_text "1 document was indexed with text-embedding-3-small on openai"
     within("#ai_file_retention") { find("label", text: I18n.t("settings.ai.documents.retention.ai_keep_document_files")).click }
     assert_text I18n.t("settings.ai.documents.retention.saved")
