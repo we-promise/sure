@@ -275,9 +275,11 @@ class Assistant::Function::GetTransactions < Assistant::Function
     # Checked here so a date that does not exist is an argument the model is
     # told to correct. Left to the query, Postgres refuses it, which reads as
     # an unexpected failure and aborts any transaction the call runs in.
+    # ArgumentError, not only Date::Error: the parser raises it for a string
+    # past its length limit.
     def iso_date(key, value)
       Date.iso8601(value.to_s).iso8601
-    rescue Date::Error
+    rescue ArgumentError
       raise ArgumentError, "#{key} is not a valid YYYY-MM-DD date: #{value.to_s.truncate(40)}"
     end
 
