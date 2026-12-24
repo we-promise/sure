@@ -66,6 +66,11 @@ class SnaptradeItem::Importer
       @stats ||= {}
     end
 
+    # SnaptradeAccounts whose balances were fetched in this import.
+    def fresh_balance_ids
+      @fresh_balance_ids ||= Set.new
+    end
+
     def persist_stats!
       return unless sync&.respond_to?(:sync_stats)
       merged = (sync.sync_stats || {}).merge(stats)
@@ -127,6 +132,11 @@ class SnaptradeItem::Importer
 
         # Pass raw hashes - model handles conversion
         snaptrade_account.upsert_balances!(balances)
+        fresh_balance_ids << snaptrade_account.id
+        # A linked account waits for this sync's holdings (see import_holdings).
+        # An unlinked one has none fetched, and setup creates its Sure account
+        # with this total.
+        snaptrade_account.take_deposit_total_from_cash! unless snaptrade_account.current_account
       rescue => e
         Rails.logger.warn "SnaptradeItem::Importer - Failed to fetch balances for account #{snaptrade_account_id}: #{e.message}"
       end
@@ -168,6 +178,7 @@ class SnaptradeItem::Importer
         end
 
         snaptrade_account.upsert_holdings_snapshot!(holdings_data)
+        snaptrade_account.take_deposit_total_from_cash! if fresh_balance_ids.include?(snaptrade_account.id)
 
         stats["holdings_found"] = stats.fetch("holdings_found", 0) + holdings_data.size
       rescue => e

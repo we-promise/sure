@@ -186,6 +186,14 @@ class SnaptradeAccount < ApplicationRecord
     update!(cash_balance: cash_value, raw_balances_payload: data)
   end
 
+  # SnapTrade defines a deposit's net value as its cash balance, so cash stands
+  # in for a valuation the listing omitted. Call it once this sync has stored
+  # both balances and holdings: with holdings or cash in another currency, this
+  # cash is not the whole total, and the previous one stays.
+  def take_deposit_total_from_cash!
+    update!(current_balance: cash_balance) if cash_is_deposit_total?
+  end
+
   # Cash entries from the last balances snapshot that are NOT the one stored in
   # cash_balance. The primary entry (account currency → USD → first) lives in
   # cash_balance; the rest are surfaced as synthetic cash holdings so
@@ -250,6 +258,26 @@ class SnaptradeAccount < ApplicationRecord
     # The currency is the USD default, not one SnapTrade reported.
     def currency_assumed?
       institution_metadata.to_h["currency_assumed"] == true
+    end
+
+    def cash_is_deposit_total?
+      listing = raw_payload.to_h.with_indifferent_access
+      cash_entry = primary_cash_entry(normalized_balance_entries)
+
+      listing[:account_category] == "DEPOSIT" &&
+        listing.dig(:balance, :total, :amount).nil? &&
+        cash_entry.present? && !cash_entry[:cash].nil? &&
+        primary_cash_currency == currency &&
+        raw_holdings_payload.blank? && !positions_imported? &&
+        non_primary_cash_entries.none? { |entry| parse_decimal(entry[:amount])&.nonzero? }
+    end
+
+    # An empty list from an account that has had positions may be a bad response.
+    # HoldingsProcessor compares it with the total, so the total must not come
+    # from cash alone. Synthetic cash holdings have an external_id.
+    def positions_imported?
+      account_provider.present? &&
+        current_account.holdings.where(account_provider_id: account_provider.id, external_id: nil).exists?
     end
 
     def normalized_balance_entries
