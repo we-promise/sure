@@ -74,12 +74,13 @@ class Eval::ProviderFactory
       Eval::GenerationClient.new(endpoint:, model:, budget:)
     end
 
-    # The install's OpenAI-compatible endpoint that lists the run's model, else its only one, else
-    # the one the deprecated ENV names `openai…`.
+    # The install's OpenAI-compatible endpoint at the run's own URL, else the one that lists the
+    # run's model, else its only one, else the one the deprecated ENV names `openai…`.
     def installed_endpoint
-      config = Ai::Config.current
-      compatible = config.endpoints.select { _1.protocol == :compatible }
-      config.models.find { _1.name == model && compatible.include?(_1.endpoint) }&.endpoint ||
+      ai_config = Ai::Config.current
+      compatible = ai_config.endpoints.select { _1.protocol == :compatible }
+      at_url = compatible.find { same_server?(config[:uri_base], _1.base_url) } if config[:uri_base].present?
+      at_url || ai_config.models.find { _1.name == model && compatible.include?(_1.endpoint) }&.endpoint ||
         (compatible.sole if compatible.one?) ||
         compatible.find { _1.name.start_with?("openai") }
     end
