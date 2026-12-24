@@ -544,7 +544,7 @@ module Security::Provided
       # A ticker-shaped identifier does not always resolve — mutual-fund scheme
       # codes such as "0P0000YWL1" are not real tickers — so try the instrument's
       # name before giving up, and keep the first real logo the provider returns.
-      [ ticker, name ].compact.uniq.each do |symbol|
+      [ ticker, (name if fund_scheme_identifier?) ].compact.uniq.each do |symbol|
         response = provider.fetch_security_info(symbol: symbol, exchange_operating_mic: exchange_operating_mic)
         if response.success? && response.data.logo_url.present?
           update(logo_url: response.data.logo_url)

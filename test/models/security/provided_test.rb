@@ -771,6 +771,48 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_equal "https://example.com/fund.png", security.logo_url
   end
 
+  test "import_brand_logo only looks up the ticker for ordinary stocks" do
+    security = Security.new(ticker: "TESTO", name: "Ordinary Stock")
+    provider = mock("brand_logo_provider")
+    provider.expects(:fetch_security_info).with(symbol: "TESTO", exchange_operating_mic: nil).returns(
+      provider_success_response(Provider::SecurityConcept::Security.new(
+        symbol: "TESTO", name: "Ordinary Stock", logo_url: nil,
+        exchange_operating_mic: nil, country_code: "US"
+      ))
+    )
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+
+    assert_nil security.logo_url
+  end
+
+  test "import_brand_logo falls back to the name only for fund schemes" do
+    security = Security.create!(
+      ticker: "0PTESTFUND",
+      name: "Fund Scheme Name",
+      logo_url: "https://cdn.brandfetch.io/0PTESTFUND/icon/fallback/lettermark/w/40/h/40?c=test"
+    )
+    provider = mock("brand_logo_provider")
+    provider.expects(:fetch_security_info).with(symbol: "0PTESTFUND", exchange_operating_mic: nil).returns(
+      provider_success_response(Provider::SecurityConcept::Security.new(
+        symbol: "0PTESTFUND", name: "Fund Scheme Name", logo_url: nil,
+        exchange_operating_mic: nil, country_code: "IN"
+      ))
+    )
+    provider.expects(:fetch_security_info).with(symbol: "Fund Scheme Name", exchange_operating_mic: nil).returns(
+      provider_success_response(Provider::SecurityConcept::Security.new(
+        symbol: "0PTESTFUND", name: "Fund Scheme Name", logo_url: "https://example.com/fund-logo.png",
+        exchange_operating_mic: nil, country_code: "IN"
+      ))
+    )
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+
+    assert_equal "https://example.com/fund-logo.png", security.logo_url
+  end
+
   test "import_brand_logo does not perform Brandfetch name search" do
     security = Security.create!(ticker: "0PTEST001", name: "Parag Parikh Flexi Cap Dir Gr", logo_url: "https://cdn.brandfetch.io/0PTEST001/icon/fallback/lettermark/w/40/h/40?c=test")
 
