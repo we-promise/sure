@@ -10,6 +10,12 @@ class Provider::OpenfeedAdapter < Provider::Base
     %w[Depository CreditCard Loan]
   end
 
+  def self.build_provider(family: nil)
+    return nil unless family.present?
+
+    family.openfeed_items.active.with_credentials.ordered.first&.openfeed_provider
+  end
+
   def provider_name
     "openfeed"
   end
