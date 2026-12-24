@@ -180,9 +180,12 @@ class Security < ApplicationRecord
     kind == "cash"
   end
 
-  # Fund-scheme identifiers (e.g. Yahoo "0P0000YWL1", numeric AMFI/ISIN-like
-  # codes) are opaque instrument codes, not brand-resolvable tickers. Use this
-  # to prefer account/institution branding over ticker-based logo lookups.
+  # Fund-scheme identifiers (e.g. Yahoo "0P0000YWL1" or "0P0000YWL1.BO",
+  # Indian fund ISINs starting with INF, or numeric AMFI scheme codes) are
+  # opaque instrument codes, not brand-resolvable tickers. Use this to prefer
+  # account/institution branding over ticker-based logo lookups. Ordinary ISIN
+  # tickers (e.g. offline Trade Republic stocks) are not matched: only Indian
+  # fund ISINs have the INF prefix.
   # Exchanges where numeric tickers commonly represent equities (not fund schemes).
   FUND_SCHEME_EQUITY_MICS = %w[
     XSHG XSHE XHKG XTSE XLON XPAR XETR XAMS XBRU XSWX XMIL XASX XKOS XTKS XIDX XTAI
@@ -192,6 +195,8 @@ class Security < ApplicationRecord
   # numeric, so accept one only from the MFAPI provider and never on a known
   # equity exchange.
   AMFI_SCHEME_CODE = /\A\d{6}\z/
+  FUND_SCHEME_YAHOO_CODE = /\A0P[0-9A-Z]+(\.[A-Z]+)?\z/i
+  FUND_SCHEME_INDIAN_ISIN = /\AINF[0-9A-Z]{9}\z/i
 
   def fund_scheme_identifier?
     return false if cash? || crypto?
@@ -199,9 +204,10 @@ class Security < ApplicationRecord
     t = ticker.to_s.strip
     return false if t.blank?
 
-    # Yahoo mutual fund prefix or ISIN-shaped identifier are strong scheme signals.
-    return true if t.match?(/\A0P[0-9A-Z]+\z/i)
-    return true if t.match?(/\A[A-Z]{2}[0-9A-Z]{10}\z/i)
+    # Yahoo mutual fund prefix (optionally exchange-suffixed) or an Indian
+    # fund ISIN are strong scheme signals.
+    return true if t.match?(FUND_SCHEME_YAHOO_CODE)
+    return true if t.match?(FUND_SCHEME_INDIAN_ISIN)
 
     return false unless price_provider == "mfapi" && t.match?(AMFI_SCHEME_CODE)
     return false if exchange_operating_mic.present? && FUND_SCHEME_EQUITY_MICS.include?(exchange_operating_mic.upcase)

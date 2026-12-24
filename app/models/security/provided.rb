@@ -204,7 +204,12 @@ module Security::Provided
 
       # Logs on the caller thread, because the search future runs on another
       # thread and must not open its own database connection for the log row.
+      # Limited to one entry per provider per day so the picker, which searches
+      # while the user types, cannot write a row per keystroke.
       def log_security_search_failure(provider, symbol, error)
+        cache_key = "security_search_failure_log:#{provider_key_for(provider)}:#{Date.current}"
+        return unless Rails.cache.write(cache_key, true, expires_in: 24.hours, unless_exist: true)
+
         DebugLogEntry.capture(
           category: "security_search",
           level: "warn",
@@ -396,9 +401,10 @@ module Security::Provided
     # already have a name plus a logo or website. This gate must be evaluated
     # before any brand-logo enrichment, otherwise setting logo_url first would
     # trip it and skip website_url backfill from providers that return links.
-    # A ticker-based lettermark is a placeholder, not a real logo, so it must
-    # not count as "logo present" and block website backfill.
-    has_real_logo = logo_url.present? && !lettermark_logo?
+    # A ticker-based lettermark is a placeholder only for fund-scheme
+    # identifiers, not for ordinary securities whose real Brandfetch logo also
+    # uses that URL path. It must not block provider metadata backfill there.
+    has_real_logo = logo_url.present? && !(fund_scheme_identifier? && lettermark_logo?)
     has_metadata = self.name.present? && (has_real_logo || self.website_url.present?)
     # A provider is asked for a classification only when it can give one and
     # nothing is known yet:
@@ -525,11 +531,13 @@ module Security::Provided
   # (T-Invest), independent of which provider supplies prices. No-op when the
   # logo is already set, for crypto (own logo path), or when no logo provider /
   # token is configured. Runs every details import while the logo is missing;
-  # a ticker-lookup fallback lettermark is a placeholder rather than a real
-  # logo, so it counts as unset and gets refreshed.
+  # for a fund-scheme identifier a ticker-lookup lettermark is a placeholder
+  # rather than a real logo, so it counts as unset and gets refreshed. Ordinary
+  # securities keep their Brandfetch logo even though it uses the same URL path.
   def import_brand_logo(clear_cache: false)
     return if crypto?
-    return if logo_url.present? && !clear_cache && !lettermark_logo?
+    placeholder_logo = fund_scheme_identifier? && lettermark_logo?
+    return if logo_url.present? && !clear_cache && !placeholder_logo
 
     provider = brand_logo_provider
     if provider
@@ -544,8 +552,6 @@ module Security::Provided
         end
       end
     end
-
-    import_brandfetch_domain_fallback
   rescue => e
     DebugLogEntry.capture(
       category: "security_metadata_fetch",
@@ -557,96 +563,12 @@ module Security::Provided
     )
   end
 
-  # When provider/logo lookups cannot resolve a real logo (common for
-  # fund-scheme identifiers), fall back to Brandfetch's name search and persist
-  # the matched domain as website_url. Limited to fund-scheme identifiers and
-  # negative-cached to avoid repeated slow lookups during syncs.
-  private def import_brandfetch_domain_fallback
-    return if website_url.present?
-    return unless lettermark_logo? || logo_url.blank?
-    return unless fund_scheme_identifier?
-    return if Setting.brand_fetch_client_id.blank?
-    return if name.blank?
-
-    cache_key = "security_brandfetch_domain_miss:#{id}"
-    return if Rails.cache.exist?(cache_key)
-
-    domain = brandfetch_domain_for(name)
-    if domain == :transient_error
-      return
-    end
-
-    if domain.blank?
-      Rails.cache.write(cache_key, true, expires_in: 7.days)
-      return
-    end
-
-    update(website_url: domain)
-  end
-
-  private def brandfetch_domain_for(query)
-    cleaned = query.to_s.gsub(/\b(Dir|Direct|Reg|Regular|Gr|Growth|Div|Dividend|Plan|Option|Fund|Cap|Flexi|Index|ETF|Scheme)\b/i, " ").squeeze(" ").strip
-    candidates = [ query.to_s.strip, cleaned ].uniq.reject(&:blank?)
-    tokens = brandfetch_name_tokens(cleaned.presence || query)
-
-    candidates.each do |candidate|
-      uri = URI("https://api.brandfetch.io/v2/search/#{ERB::Util.url_encode(candidate)}")
-      uri.query = URI.encode_www_form(c: Setting.brand_fetch_client_id)
-
-      response = Faraday.get(uri.to_s) do |req|
-        req.options.open_timeout = 5
-        req.options.timeout = 5
-      end
-
-      return :transient_error unless response.success?
-
-      results = JSON.parse(response.body)
-      next unless results.is_a?(Array)
-
-      match = results.find do |r|
-        next false unless r.is_a?(Hash) && r["domain"].present?
-
-        score = r["_score"]
-        relevant = brandfetch_domain_relevant?(r, tokens, score: score.is_a?(Numeric) ? score.to_f : nil)
-        score.is_a?(Numeric) ? score.to_f >= 60 && relevant : relevant
-      end
-      return match["domain"] if match
-    end
-
-    nil
-  rescue StandardError => e
-    DebugLogEntry.capture(
-      category: "security_metadata_fetch",
-      level: "warn",
-      message: "Brandfetch domain search failed",
-      source: self.class.name,
-      provider: "brandfetch",
-      metadata: { security_id: id, ticker: ticker, provider_error: e.message }
-    )
-    :transient_error
-  end
-
-  private def brandfetch_name_tokens(name)
-    name.to_s.downcase.scan(/[a-z0-9]{3,}/) - %w[dir direct reg regular growth dividend plan option fund cap flexi index etf scheme inc ltd limited corp company group holdings trust]
-  end
-
-  private def brandfetch_domain_relevant?(result, tokens, score:)
-    return false if tokens.empty?
-
-    haystack = [ result["name"], result["domain"] ].compact.join(" ").downcase
-    overlap = tokens.count { |token| haystack.include?(token) }
-    distinctive_overlap = tokens.count { |token| token.length >= 5 && haystack.include?(token) }
-
-    return overlap >= 2 || distinctive_overlap >= 1 if score.nil?
-
-    (score >= 70 && overlap >= 1) || (overlap >= 2) || (score >= 80 && distinctive_overlap >= 1)
-  end
-
   # A Brandfetch URL written by the ticker-based fallback carries
-  # `/icon/fallback/lettermark/`: that is a placeholder the lookup fell back
-  # to, not a logo the user or a provider chose, so it must not satisfy the
-  # "logo already set" skip in #import_brand_logo. A domain-resolved Brandfetch
-  # icon (website_url present) is not treated as a ticker lettermark placeholder.
+  # `/icon/fallback/lettermark/`, which is also how Brandfetch serves a real
+  # logo, so on its own it does not mean the logo is a placeholder. Callers
+  # pair it with `fund_scheme_identifier?` to treat only fund-scheme
+  # ticker-fallback URLs as placeholders. A domain-resolved Brandfetch icon
+  # (website_url present) is not a ticker fallback.
   def lettermark_logo?
     logo_url.present? && logo_url.include?("/icon/fallback/lettermark/") && website_url.blank?
   end

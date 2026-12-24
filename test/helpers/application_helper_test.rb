@@ -282,6 +282,16 @@ class ApplicationHelperTest < ActionView::TestCase
     assert_equal security.display_logo_url, security_logo_url(security, account: account)
   end
 
+  test "#security_logo_url keeps security logo for ordinary ISIN ticker" do
+    account = accounts(:investment)
+    account.stubs(:logo_url).returns("https://example.com/account.png")
+    security = Security.new(ticker: "US0378331005", logo_url: "https://cdn.brandfetch.io/apple.com/icon/fallback/lettermark/w/40/h/40?c=test", website_url: "apple.com")
+
+    Setting.stubs(:brand_fetch_client_id).returns("test")
+
+    assert_equal security.display_logo_url, security_logo_url(security, account: account)
+  end
+
   test "#security_logo_url falls back to security logo when account logo is ambiguous" do
     account1 = accounts(:investment)
     account2 = accounts(:depository)

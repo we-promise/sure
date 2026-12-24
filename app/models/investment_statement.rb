@@ -147,7 +147,8 @@ class InvestmentStatement
           amount: value && Money.new(value, family.currency),
           weight: weight_of(value, total),
           trend: combined_holding_trend(priced_holdings(holdings)),
-          unvalued_positions: holdings.size - valued_holdings(holdings).size
+          unvalued_positions: holdings.size - valued_holdings(holdings).size,
+          accounts: holdings.map(&:account).uniq
         )
       end
   end
@@ -175,7 +176,8 @@ class InvestmentStatement
         amount: value && Money.new(value, family.currency),
         weight: weight_of(value, total),
         trend: combined_holding_trend(priced_holdings(holdings)),
-        unvalued_positions: holdings.size - valued_holdings(holdings).size
+        unvalued_positions: holdings.size - valued_holdings(holdings).size,
+        accounts: holdings.map(&:account).uniq
       )
     end
 
@@ -186,7 +188,8 @@ class InvestmentStatement
         amount: Money.new(cash, family.currency),
         weight: weight_of(cash, total),
         trend: nil,
-        unvalued_positions: 0
+        unvalued_positions: 0,
+        accounts: []
       )
     end
 
@@ -886,7 +889,7 @@ class InvestmentStatement
     end
 
     # `security` is nil only for the cash row #allocation appends.
-    HoldingAllocation = Data.define(:security, :amount, :weight, :trend, :unvalued_positions) do
+    HoldingAllocation = Data.define(:security, :amount, :weight, :trend, :unvalued_positions, :accounts) do
       def cash? = security.nil?
       def ticker = cash? ? CASH_TICKER : security.ticker
       def name = cash? ? I18n.t("models.investment_statement.cash") : (security.name.presence || ticker)

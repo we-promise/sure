@@ -743,47 +743,55 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_not security.lettermark_logo?
   end
 
-  test "import_brand_logo falls back to brandfetch domain search for fund scheme identifiers" do
+  test "import_brand_logo keeps an existing brandfetch logo for ordinary tickers" do
+    logo = "https://cdn.brandfetch.io/AAPL/icon/fallback/lettermark/w/40/h/40?c=test"
+    security = Security.new(ticker: "AAPL", logo_url: logo)
+    provider = mock("brand_logo_provider")
+    provider.expects(:fetch_security_info).never
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+
+    assert_equal logo, security.logo_url
+  end
+
+  test "import_brand_logo refreshes a ticker-fallback lettermark for fund schemes" do
+    security = Security.new(ticker: "0P0000YWL1", logo_url: "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test")
+    provider = mock("brand_logo_provider")
+    provider.expects(:fetch_security_info).with(symbol: "0P0000YWL1", exchange_operating_mic: nil).returns(
+      provider_success_response(Provider::SecurityConcept::Security.new(
+        symbol: "0P0000YWL1", name: "Fund", logo_url: "https://example.com/fund.png",
+        exchange_operating_mic: nil, country_code: "IN"
+      ))
+    )
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+
+    assert_equal "https://example.com/fund.png", security.logo_url
+  end
+
+  test "import_brand_logo does not perform Brandfetch name search" do
     security = Security.create!(ticker: "0PTEST001", name: "Parag Parikh Flexi Cap Dir Gr", logo_url: "https://cdn.brandfetch.io/0PTEST001/icon/fallback/lettermark/w/40/h/40?c=test")
 
     Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
     Provider::Registry.stubs(:get_provider).with(:tinkoff_invest).returns(nil)
 
-    stub_request(:get, "https://api.brandfetch.io/v2/search/Parag%20Parikh%20Flexi%20Cap%20Dir%20Gr?c=test-client-id")
-      .to_return(status: 200, body: [ { "domain" => "paragparikh.in", "name" => "Parag Parikh", "_score" => 77 } ].to_json, headers: { "Content-Type" => "application/json" })
-
     security.import_brand_logo
 
-    assert_equal "paragparikh.in", security.reload.website_url
+    assert_nil security.reload.website_url
+    assert_not_requested(:get, %r{\Ahttps://api\.brandfetch\.io/})
   end
 
-  test "import_brand_logo does not overwrite existing website when brandfetch fallback finds domain" do
-    security = Security.create!(ticker: "0PTEST002", name: "Parag Parikh Flexi Cap Dir Gr", website_url: "amc.ppfas.com", logo_url: "https://cdn.brandfetch.io/0PTEST002/icon/fallback/lettermark/w/40/h/40?c=test")
-
-    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
-    Provider::Registry.stubs(:get_provider).with(:tinkoff_invest).returns(nil)
-
-    security.import_brand_logo
-
-    assert_equal "amc.ppfas.com", security.reload.website_url
-  end
-
-  test "import_brand_logo accepts relevant brandfetch search result when score is missing" do
-    security = Security.create!(ticker: "0PTEST003", name: "Vanguard Total Stock Market", logo_url: "https://cdn.brandfetch.io/0PTEST003/icon/fallback/lettermark/w/40/h/40?c=test")
-
-    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
-    Provider::Registry.stubs(:get_provider).with(:tinkoff_invest).returns(nil)
-
-    stub_request(:get, "https://api.brandfetch.io/v2/search/Vanguard%20Total%20Stock%20Market?c=test-client-id")
-      .to_return(status: 200, body: [ { "domain" => "vanguard.com", "name" => "Vanguard" } ].to_json, headers: { "Content-Type" => "application/json" })
-
-    security.import_brand_logo
-
-    assert_equal "vanguard.com", security.reload.website_url
+  test "ordinary stock ISIN tickers are not fund schemes" do
+    assert_not Security.new(ticker: "US0378331005").fund_scheme_identifier?
+    assert_not Security.new(ticker: "DE0007164600").fund_scheme_identifier?
+    assert_not Security.new(ticker: "IE00B579F325").fund_scheme_identifier?
   end
 
   test "fund_scheme_identifier? detects opaque fund scheme codes and excludes normal tickers" do
     assert Security.new(ticker: "0P0000YWL1").fund_scheme_identifier?
+    assert Security.new(ticker: "0P0000YWL1.BO").fund_scheme_identifier?
     assert Security.new(ticker: "123456", price_provider: "mfapi").fund_scheme_identifier?
     assert Security.new(ticker: "123456", price_provider: "mfapi", exchange_operating_mic: "XBOM").fund_scheme_identifier?
     assert Security.new(ticker: "INF879O01019").fund_scheme_identifier?
@@ -793,6 +801,37 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_not Security.new(ticker: "3M").fund_scheme_identifier?
     assert_not Security.new(ticker: "BRK.B").fund_scheme_identifier?
     assert_not Security.new(ticker: "600519", exchange_operating_mic: "XSHG").fund_scheme_identifier?
+  end
+
+  test "import_provider_details skips refetch for an ordinary security with a brandfetch logo" do
+    security = Security.new(
+      ticker: "TESTSTK",
+      name: "Test Stock",
+      logo_url: "https://cdn.brandfetch.io/TESTSTK/icon/fallback/lettermark/w/40/h/40?c=test"
+    )
+    provider = mock("provider")
+    provider.expects(:fetch_security_info).never
+    security.stubs(:price_data_provider).returns(provider)
+    security.stubs(:brand_logo_provider).returns(nil)
+
+    security.import_provider_details
+  end
+
+  test "search_provider logs one failure per provider per day" do
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+
+    bad_provider = mock("bad_provider")
+    bad_provider.stubs(:class).returns(Provider::YahooFinance)
+    bad_provider.stubs(:search_securities).raises(StandardError, "API down")
+    Security.stubs(:providers).returns([ bad_provider ])
+
+    assert_difference "DebugLogEntry.where(category: 'security_search').count", 1 do
+      Security.search_provider("AAP")
+      Security.search_provider("AAPL")
+    end
+  ensure
+    Rails.cache = original_cache
   end
 
   test "fund_scheme_identifier? requires the MFAPI provider and an exact six-digit code for numeric codes" do
