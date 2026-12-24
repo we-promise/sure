@@ -155,6 +155,16 @@ class AiConfigRecordsTest < ActiveSupport::TestCase
     assert_equal %w[gpt-6-luna], Ai::Config.from_tables.routes_for(:categorize).map { _1.model.name }
   end
 
+  test "a feature's own list leaves out a suggested model that can't do it any more" do
+    AiEndpoint.destroy_all
+    Ai::ConfigEdit.call { AiEndpoint.from_preset(:openai, "api_key" => "sk").tap(&:save!).add_default_routes! }
+    AiModel.find_by!(name: "gpt-6-luna").update!(capabilities: %w[tools streaming])
+
+    Ai::ConfigEdit.call { Ai::ChatFollowers.start_own_list!(:categorize) }
+
+    assert_not_includes Ai::Config.from_tables.routes_for(:categorize).map { _1.model.name }, "gpt-6-luna"
+  end
+
   test "an endpoint's URL host is nil when it uses its provider's own URL or the URL doesn't parse" do
     assert_equal "gpu.local", ai_endpoints(:gpu).url_host
     assert_nil ai_endpoints(:openai).url_host

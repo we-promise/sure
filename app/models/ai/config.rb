@@ -111,7 +111,7 @@ class Ai::Config
 
         new(endpoints: endpoints.values, models: models.values, routes: Ai::ChatFollowers.apply(lists, chat_followers), chat_followers:,
             vector_store_backend: Setting.stored(:vector_store_backend).presence,
-            source: Setting.stored(:ai_config_source).presence || :ui,
+            source: Ai::ConfigEdit.source,
             max_tool_rounds: Setting.stored(:ai_max_tool_rounds),
             response_timeout: Setting.stored(:ai_response_timeout).presence,
             local_chat_first: Setting.stored(:ai_local_chat_first))

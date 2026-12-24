@@ -81,7 +81,11 @@ module Ai::Transport::Http
     end
 
     # An OpenRouter endpoint without a URL is OpenRouter's.
-    def openai_base(endpoint) = compatible_base(endpoint.base_url.presence || (OPENROUTER_BASE if endpoint.preset == :openrouter))
+    def openai_base(endpoint)
+      return endpoint.base_url.chomp("/") if endpoint.exact_base_url && endpoint.base_url
+
+      compatible_base(endpoint.base_url.presence || (OPENROUTER_BASE if endpoint.preset == :openrouter))
+    end
 
     # Whether two URLs name the same server and path. Scheme and host ignore case and a trailing
     # slash doesn't count, but the path keeps its case: `/TeamA/v1` and `/teama/v1` differ.

@@ -46,7 +46,7 @@ module Ai::ChatFollowers
     group(feature).each do |member|
       next if AiRoute.exists?(feature: member.to_s)
 
-      models = chat.first&.ai_endpoint&.suggested_models(member).presence || chat.select { _1.serves?(member) }
+      models = chat.first&.ai_endpoint&.suggested_models(member)&.select { _1.serves?(member) }.presence || chat.select { _1.serves?(member) }
       models.each_with_index { |model, position| AiRoute.new(feature: member, position:, ai_model: model).save!(context: :page) }
     end
     set(feature, follows: false)

@@ -114,6 +114,19 @@ class Ai::ConversationHistoryTest < ActiveSupport::TestCase
     assert_includes @bodies.last, "One."
   end
 
+  test "a turn after only the endpoint URL's query changes gets none of the old gateway's reasoning" do
+    stub_server("gpu.local", sse(reasoning_content: "Thinking about it.", content: "One."), sse(content: "Two."))
+
+    ask("First?")
+    moved = @gpu.with(base_url: "#{@gpu.base_url}?tenant=b")
+    model = ai_model(name: "qwen3-8b", endpoint: moved, capabilities: AiTestHelper::LLM_CAPABILITIES)
+    Ai::Config.override = AiTestHelper.build_ai_config([ model ], { chat: [ "gpu/qwen3-8b" ] })
+    ask("Second?")
+
+    assert_not_includes @bodies.last, "Thinking about it."
+    assert_includes @bodies.last, "One."
+  end
+
   test "a chat written under an endpoint's slug from before it carried the URL still loads and continues" do
     stub_server("gpu.local", sse(content: "One."), sse(content: "Two."))
     ask("First?")
@@ -218,7 +231,7 @@ class Ai::ConversationHistoryTest < ActiveSupport::TestCase
     end
 
     def stub_server(host, *replies)
-      stub_request(:post, "http://#{host}:8080/v1/chat/completions").to_return do |request|
+      stub_request(:post, %r{\Ahttp://#{Regexp.escape(host)}:8080/v1/chat/completions(\?|\z)}).to_return do |request|
         @bodies << request.body
         { status: 200, headers: { "Content-Type" => "text/event-stream" }, body: replies.size > 1 ? replies.shift : replies.first }
       end

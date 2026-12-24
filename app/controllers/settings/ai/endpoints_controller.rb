@@ -55,7 +55,9 @@ class Settings::Ai::EndpointsController < Settings::Ai::BaseController
     Ai::ConfigEdit.call { @endpoint.save!(context: :page) }
     redirect_to for_documents? ? documents_path_choosing(@endpoint, chosen_model) : settings_ai_endpoint_path(@endpoint), notice: t(".updated")
   rescue ActiveRecord::RecordInvalid, Ai::Config::Structure::Invalid => e
-    return redirect_to(documents_path_choosing(@endpoint, chosen_model), alert: error_message(e)) if for_documents?
+    # Documents shows the saved key again, so a new one must be typed in again.
+    key_lost = t("settings.ai.endpoints.form.api_key_not_saved") if @endpoint.api_key_changed? && @endpoint.api_key.present?
+    return redirect_to(documents_path_choosing(@endpoint, chosen_model), alert: [ error_message(e), key_lost ].compact.join(" ")) if for_documents?
 
     flash.now[:alert] = error_message(e)
     show
@@ -71,8 +73,8 @@ class Settings::Ai::EndpointsController < Settings::Ai::BaseController
   # it too.
   def use_for_chat
     model = @endpoint.ai_models.find(params[:ai_model_id])
-    Ai::ConfigEdit.call { AiRoute.replace_chat_list!([ { ai_model_id: model.id } ]) } if Ai::ChatFollowers.chat_models.empty?
-    redirect_to return_path || settings_ai_server_path(anchor: "chat"), notice: t(".done", name: model.name)
+    used = Ai::ConfigEdit.call { Ai::ChatFollowers.chat_models.empty? && AiRoute.replace_chat_list!([ { ai_model_id: model.id } ]) }
+    redirect_to return_path || settings_ai_server_path(anchor: "chat"), notice: (t(".done", name: model.name) if used)
   rescue ActiveRecord::RecordInvalid, Ai::Config::Structure::Invalid => e
     redirect_to settings_ai_endpoint_path(@endpoint), alert: error_message(e)
   end

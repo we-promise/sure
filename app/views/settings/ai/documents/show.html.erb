@@ -6,7 +6,7 @@
   <% if @ready %>
     <p class="text-sm text-secondary"><%= t(".what") %>
       <%= t(@current.ai_endpoint.vector_store? ? ".sends_files" : ".sends_pieces", place: endpoint_place(@current.ai_endpoint)) %></p>
-  <% elsif config.vector_store_backend == :qdrant %>
+  <% elsif config.vector_store_backend == :qdrant || @current %>
     <%= render "settings/ai/problem", text: t(".not_working") %>
   <% else %>
     <p class="text-sm font-medium text-primary"><%= t(".not_set_up") %></p>
