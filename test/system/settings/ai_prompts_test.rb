@@ -8,7 +8,7 @@ class Settings::AiPromptsTest < ApplicationSystemTestCase
 
   test "choosing a version shows its words, and the household's own can be edited and saved" do
     @user.family.consent_ai!(:categorize, by: @user)
-    visit settings_ai_features_path
+    visit_ready settings_ai_features_path
     within("#categorize") { click_link "Edit" }
     assert_selector "textarea[readonly]"
 
