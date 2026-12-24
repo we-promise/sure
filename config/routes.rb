@@ -500,27 +500,7 @@ Rails.application.routes.draw do
   end
 
   # Hub page fronting budgets + goals under a single "Plan" nav entry.
-  resource :plan, only: :show do
-    # Paycheck Flow (preview-gated): the flow-page route plus the graph,
-    # allocation, account, and income actions the Plan UI drives.
-    get :flow, to: "plan_flows#show", on: :collection, as: :flow
-    post :flow_add_accounts, to: "plan_flows#add_accounts", on: :collection, as: :flow_add_accounts
-    post :flow_create_account, to: "plan_flows#create_account", on: :collection, as: :flow_create_account
-    patch :flow_account, to: "plan_flows#update_account", on: :collection, as: :flow_account,
-                         path: "flow/accounts/:account_id", params: [ :account_id ]
-    patch :flow_income, to: "plan_flows#update_income", on: :collection, as: :flow_income,
-                        path: "flow/incomes/:income_id", params: [ :income_id ]
-    # Planning diagram JSON (M2 PR#2b): saved state + draft preview.
-    get :flow_graph, to: "plan_flows#graph", on: :collection, as: :flow_graph, path: "flow/graph"
-    # Allocation dialog CRUD (M2 PR#2b).
-    post :flow_allocation_create, to: "plan_flows#create_allocation", on: :collection,
-                                  as: :flow_allocation_create, path: "flow/allocations"
-    patch :flow_allocation_update, to: "plan_flows#update_allocation", on: :collection,
-                                   as: :flow_allocation_update, path: "flow/allocations/:id", params: [ :id ]
-    delete :flow_allocation_destroy, to: "plan_flows#destroy_allocation", on: :collection,
-                                    as: :flow_allocation_destroy, path: "flow/allocations/:id", params: [ :id ]
-  end
-
+  resource :plan, only: :show
 
   # The signed-in user's retirement plan. Singular: a user edits only their
   # own plan, so no id ever reaches the route.
