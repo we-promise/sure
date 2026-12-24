@@ -28,6 +28,11 @@ class BackgroundJobHealth
       current[:healthy]
     end
 
+    # Whether a worker takes AI jobs. A backlog of syncs says nothing about AI work.
+    def ai_running?
+      current[:polls_chat_queue] != false
+    end
+
     def snapshot
       current
     end

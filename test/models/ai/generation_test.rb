@@ -411,6 +411,23 @@ class Ai::GenerationTest < ActiveSupport::TestCase
     assert_equal %w[t0 t1 t2 t3], answered_ids(generation(4).call)
   end
 
+  test "bisecting a route that took over still records the one it took over from" do
+    use_ai_routes(detect_merchants: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
+    moves = []
+    stub_ai(:detect_merchants) do |request|
+      raise Ai::Error::Timeout, "slow" if request.model.endpoint.name == "gpu"
+
+      moves << Fiber[Ai::CallContext::MOVED_KEY]
+      raise Ai::Error::InvalidOutput, "garbage" if AiTestGeneration.ids(request).size > 2
+
+      AiTestGeneration.answer(request)
+    end
+
+    assert_equal %w[t0 t1 t2 t3], answered_ids(generation(4).call)
+    assert_equal 3, moves.size
+    assert_equal [ { failed_over_from: "gpu/qwen3-8b" } ], moves.uniq
+  end
+
   test "an unusable answer that bisection can't fix still fails the call, though a fallback couldn't fit it" do
     use_ai_routes(detect_merchants: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
     stub_ai(:detect_merchants) do |request|

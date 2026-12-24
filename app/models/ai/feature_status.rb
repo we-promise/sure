@@ -49,6 +49,8 @@ class Ai::FeatureStatus < Data.define(:key, :state, :availability)
       # that chose one: the instance's chat is down only when neither kind answers.
       def with_agents(key, result, config)
         agents = key == :chat ? config.routes_for(key).select(&:agent?) : []
+        spend = Ai::Spend.new(endpoints: agents.map(&:endpoint), config:)
+        agents = agents.reject { spend.stopping(_1) }
         return result if agents.empty?
 
         Ai::Plan.new(feature: key, lane: :interactive, routes: (result.is_a?(Ai::Plan) ? result.routes : []) + agents)

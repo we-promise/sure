@@ -27,12 +27,14 @@ class BackgroundJobHealthTest < ActiveSupport::TestCase
     stub_sidekiq(processes: [ { "queues" => [ "high_priority", "ai_interactive" ] } ], latency: 9_999)
 
     assert_not BackgroundJobHealth.healthy?
+    assert BackgroundJobHealth.ai_running?, "a backlog of syncs doesn't stop AI work"
   end
 
   test "unhealthy when no worker polls the chat queue" do
     stub_sidekiq(processes: [ { "queues" => [ "high_priority" ] } ], latency: 0.0)
 
     assert_not BackgroundJobHealth.healthy?
+    assert_not BackgroundJobHealth.ai_running?
   end
 
   test "fails open when Sidekiq/Redis is unreachable" do

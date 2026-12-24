@@ -544,7 +544,9 @@ class McpControllerTest < ActionDispatch::IntegrationTest
 
       post "/mcp", params: jsonrpc_request("tools/call", { name: "get_accounts", arguments: {} }).to_json, headers: mcp_headers(@token)
       assert_response :ok
-      assert_not response.parsed_body.dig("result", "isError")
+      result = response.parsed_body.fetch("result")
+      assert_not result["isError"]
+      assert JSON.parse(result.dig("content", 0, "text")).key?("accounts")
     end
   end
 

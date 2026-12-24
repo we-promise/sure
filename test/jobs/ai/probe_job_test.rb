@@ -40,6 +40,24 @@ class Ai::ProbeJobTest < ActiveSupport::TestCase
     check_gpu
   end
 
+  test "a changed way of checking is checked at once" do
+    Ai::Health::Probe.any_instance.expects(:call).twice.returns({ chat: passing })
+    check_gpu
+
+    ai_endpoints(:gpu).update!(probe_check: "chat")
+    Ai::Config.expire
+    check_gpu
+  end
+
+  test "saving the provider that keeps the documents checks its store" do
+    Ai::Health::DocumentStore.stubs(:openai_endpoint).returns(ai_endpoint(name: "openai"))
+
+    assert_enqueued_with(job: Ai::ProbeJob, args: [ { store: true } ]) { Ai::ProbeJob.perform_later_for_endpoint("openai") }
+    clear_enqueued_jobs
+    Ai::ProbeJob.perform_later_for_endpoint("gpu")
+    assert(enqueued_jobs.none? { _1["arguments"].last.is_a?(Hash) })
+  end
+
   test "a second job for a model whose check is still running sends nothing, and the model can be checked once it's done" do
     calls = 0
     Ai::Health::Probe.any_instance.stubs(:call).with do

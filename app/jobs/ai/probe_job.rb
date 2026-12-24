@@ -16,9 +16,10 @@ class Ai::ProbeJob < ApplicationJob
     perform_later(store: true) if Ai::Health::DocumentStore.checkable?
   end
 
-  # The models features use from one provider: a check after it's saved.
+  # What features use from one provider, its document store included: a check after it's saved.
   def self.perform_later_for_endpoint(name)
     perform_later_for_models(Ai::Health.routed_models.select { _1.endpoint.name == name })
+    perform_later(store: true) if Ai::Health::DocumentStore.openai_endpoint&.name == name
   end
 
   # The document store and its embedding model.
@@ -49,11 +50,12 @@ class Ai::ProbeJob < ApplicationJob
     def check_model(model)
       return if model.nil? || Ai::Health::Report.for_model(model)&.recent?
 
-      claim = "ai:probe_claim:#{model.endpoint.name}/#{model.name}"
-      return if Ai::SharedState.claim(claim, job_id, expires_in: model.endpoint.timeout_seconds * 3 + 60)
+      probe = Ai::Health::Probe.new(model)
+      claim = "ai:probe_claim:#{Ai::Health::Report.key(model)}"
+      # A capability check can send a second request (Ai::Health::Probe#confirming_tools_refusal).
+      return if Ai::SharedState.claim(claim, job_id, expires_in: model.endpoint.timeout_seconds * (probe.checks.size + 1) + 60)
 
       begin
-        probe = Ai::Health::Probe.new(model)
         results = probe.call
         mark_down(model, probe) if probe.error
         Ai::Health::Report.store(model, results:, context_window: (Ai::ServerInfo.context_window(model) if results.values.any?(&:passing?)))

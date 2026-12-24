@@ -253,6 +253,21 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     assert_equal agreed, @family.reload.ai_consents["categorize"]
   end
 
+  test "a feature isn't called working when its model failed a check the feature needs" do
+    use_ai_routes(chat: %w[gpu/qwen3-8b])
+    model = Ai::Config.current.routes_for(:chat).first.model
+    passing = Ai::Health::Result.new(status: :passing)
+    working = I18n.t("settings.ai.health.working")
+
+    Ai::Health::Report.store(model, results: { chat: passing, tools: passing })
+    get settings_ai_features_url
+    assert_includes css_select("#about_chat").text, working
+
+    Ai::Health::Report.store(model, results: { chat: passing, tools: Ai::Health::Result.new(status: :failing, failure_code: :no_tool_call) })
+    get settings_ai_features_url
+    assert_not_includes css_select("#about_chat").text, working
+  end
+
   test "RubyLLM's metrics carry no prompts, so no page mentions them" do
     with_env_overrides(LANGFUSE_PUBLIC_KEY: nil, LANGFUSE_SECRET_KEY: nil, OTLP_ENDPOINT: "https://metrics.example.test") do
       get settings_ai_features_url
