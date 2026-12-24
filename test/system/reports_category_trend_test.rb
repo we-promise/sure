@@ -116,11 +116,15 @@ class ReportsCategoryTrendTest < ApplicationSystemTestCase
   private
     # At a phone height the popover floats over the fixed bottom navigation.
     # A pointer click can land on the navigation's Transactions link instead of
-    # a label or Apply, so set the checkboxes and submit through the DOM: the
+    # the picker's button, a label or Apply, so open it, set the checkboxes and
+    # submit through the DOM: the click event still drives the popover, the
     # change event still drives category-filter, and requestSubmit still goes
     # through Turbo as a real form submission.
     def apply_category_trend_filter(*categories)
-      click_button I18n.t("reports.trends.category_trend.select")
+      find_button(I18n.t("reports.trends.category_trend.select")).execute_script("this.click()")
+      # A DOM click doesn't scroll, so the open picker can be off-screen, where
+      # Capybara counts its contents as hidden. Check the button's state instead.
+      assert_selector "button[aria-expanded='true']", text: I18n.t("reports.trends.category_trend.select")
 
       categories.each do |category|
         checkbox = find("input[type='checkbox'][value='#{category.id}']", visible: :all)
