@@ -13,14 +13,21 @@ module Ai::ConfigEdit
 
   module_function
 
-  # Whether the pages may write: the source saved now, not this request's snapshot.
-  def editable? = (Setting.stored(:ai_config_source).presence || "ui") == "ui"
+  # Who owns the configuration now, not in this request's snapshot. Deprecated ENV that couldn't be
+  # loaded owns it too: once it's corrected, its load replaces what a page saved.
+  def source
+    saved = Setting.stored(:ai_config_source).presence || "ui"
+    saved == "ui" && Setting.stored(:ai_legacy_env_variables).present? ? "legacy_env" : saved
+  end
+
+  # Whether the pages may write.
+  def editable? = source == "ui"
 
   # Returns the block's value. Raises NotEditable, ActiveRecord::RecordInvalid, or
   # Ai::Config::Structure::Invalid naming what the change would break.
   def call
     result = Ai::ConfigLoader.with_lock do
-      raise NotEditable, "AI is configured by #{Setting.stored(:ai_config_source)}" unless editable?
+      raise NotEditable, "AI is configured by #{source}" unless editable?
 
       Ai::ChatFollowers.record!
       value = yield

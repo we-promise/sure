@@ -186,8 +186,7 @@ class Ai::Transport::Compatible < Ai::Transport::Base
     end
 
     def ruby_llm_api_base
-      return endpoint.base_url.chomp("/") if endpoint.exact_base_url && endpoint.base_url
-      return endpoint.base_url.presence || OCR_PRESETS[endpoint.preset] if OCR_PRESETS.key?(endpoint.preset)
+      return endpoint.base_url.presence&.chomp("/") || OCR_PRESETS[endpoint.preset] if OCR_PRESETS.key?(endpoint.preset)
 
       Ai::Transport::Http.openai_base(endpoint)
     end

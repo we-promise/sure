@@ -2,7 +2,7 @@
 # its confidence is calibrated.
 name: Jev (OpenCode Zen)
 protocol: jev
-base_url: https://opencode.ai/inference/systemone
+base_url: https://opencode.ai/zen
 location: cloud
 timeout_seconds: 30
 max_retries: 3

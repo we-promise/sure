@@ -104,6 +104,15 @@ class Settings::Ai::ServerControllerTest < ActionDispatch::IntegrationTest
     assert_select "#chat", count: 0
   end
 
+  test "an agent listed with two models has a row for each" do
+    AiRoute.create!(feature: "chat", position: 5, ai_model: AiModel.create!(ai_endpoint: ai_endpoints(:agent), name: "openclaw/money"))
+
+    get settings_ai_server_url
+
+    assert_includes css_select("#agents").text, "1  "
+    assert_includes css_select("#agents").text, "2  "
+  end
+
   test "each provider's row says what uses it" do
     get settings_ai_server_url
 

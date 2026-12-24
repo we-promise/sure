@@ -131,6 +131,14 @@ class Settings::Ai::DocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.documents.show.unsaved"))
   end
 
+  test "search isn't called ready on a database without pgvector" do
+    VectorStore::Pgvector.stubs(:available?).returns(false)
+
+    get settings_ai_documents_url
+
+    assert_includes css_select("main").text, I18n.t("settings.ai.documents.show.not_working")
+  end
+
   test "no store can be chosen while one is in use" do
     get settings_ai_documents_url(store: "")
 

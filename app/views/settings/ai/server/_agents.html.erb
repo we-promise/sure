@@ -4,12 +4,13 @@
   <% if AiEndpoint.exists?(agent: true) %>
     <%= settings_section title: t(".title"), subtitle: t(entries.many? ? ".subtitle_many" : ".subtitle") do %>
       <ol class="divide-y divide-subdued">
+        <%# One agent can be listed twice, with another of its models. %>
         <% listed = entries.map { _1.ai_model.ai_endpoint } %>
-        <% (listed + AiEndpoint.where(agent: true).order(:name)).uniq.each do |agent| %>
-          <% index = listed.index(agent) %>
+        <% (listed + (AiEndpoint.where(agent: true).order(:name) - listed)).each_with_index do |agent, position| %>
+          <% index = position if position < entries.size %>
           <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
             <div class="min-w-0 grow">
-              <p class="text-sm font-medium text-primary break-words"><%= "#{index + 1}  " if index && listed.many? %><%= agent.name %></p>
+              <p class="text-sm font-medium text-primary break-words"><%= "#{index + 1}  " if index && entries.many? %><%= agent.name %></p>
               <p class="text-xs text-secondary"><%= index ? entries[index].ai_model.name : t(".no_model") %></p>
             </div>
             <%= render DS::Link.new(text: t(editable ? "settings.ai.server.show.manage" : "settings.ai.server.show.details"), href: settings_ai_endpoint_path(agent), variant: :ghost, size: :sm,

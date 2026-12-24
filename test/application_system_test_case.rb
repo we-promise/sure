@@ -118,6 +118,7 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     def resize_to_phone
       page.driver.browser.manage.window.resize_to(375, 812)
       wait_until { evaluate_script("window.innerWidth") <= 375 } # the browser resizes after the call returns
+      assert_operator evaluate_script("window.innerWidth"), :<=, 375
     end
 
     def reset_viewport

@@ -12,7 +12,7 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
   def show
     @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_documents"), nil ])
     @current = AiRoute.includes(ai_model: :ai_endpoint).find_by(feature: "embed")&.ai_model
-    @ready = ai_config.vector_store_backend.in?(%i[pgvector openai]) && @current.present?
+    @ready = @current.present? && (ai_config.vector_store_backend == :openai || (ai_config.vector_store_backend == :pgvector && VectorStore::Pgvector.available?))
     return unless Current.user.manages_instance_settings?
 
     @embedding_models = AiModel.includes(:ai_endpoint).order(:name).select { _1.capable?(:embedding) && !_1.ai_endpoint.vector_store? }

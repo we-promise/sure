@@ -19,6 +19,16 @@ class Ai::ConfigEditTest < ActiveSupport::TestCase
     Setting.ai_config_source = "ui"
   end
 
+  test "with deprecated variables that couldn't be loaded, a page write is refused" do
+    Setting.ai_legacy_env_variables = %w[OPENAI_ACCESS_TOKEN]
+
+    assert_not Ai::ConfigEdit.editable?
+    assert_equal :legacy_env, Ai::Config.from_tables.source.to_sym
+    assert_raises(Ai::ConfigEdit::NotEditable) { Ai::ConfigEdit.call { ai_endpoints(:gpu).update!(timeout_seconds: 5) } }
+  ensure
+    Setting.ai_legacy_env_variables = []
+  end
+
   test "a change that would break the configuration is rolled back" do
     second = AiModel.create!(ai_endpoint: ai_endpoints(:embed), name: "bge-m3", capabilities: %w[embedding])
 

@@ -92,6 +92,12 @@ class Settings::Ai::EndpointsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "OpenCode's preset calls the address its Jev answers at" do
+    endpoint = AiEndpoint.from_preset(:jev_opencode, {}).to_config
+
+    assert_equal "https://opencode.ai/zen", endpoint.base_url
+  end
+
   test "a Jev server needs no key, and its address may be the one it answers at" do
     post settings_ai_endpoints_url, params: { preset: "custom", ai_endpoint: { protocol: "jev", base_url: "https://opencode.ai/zen/v1/systemone", api_key: "" } }
 
@@ -143,6 +149,13 @@ class Settings::Ai::EndpointsControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[qwen3-8b openclaw/main], AiRoute.in_order("chat").map { _1.ai_model.name }
     get settings_ai_endpoint_url(ai_endpoints(:gpu))
     assert_select "form[action=?]", use_for_chat_settings_ai_endpoint_path(ai_endpoints(:gpu)), count: 0
+  end
+
+  test "a model isn't said to answer chats when another admin just gave chat one" do
+    post use_for_chat_settings_ai_endpoint_url(ai_endpoints(:gpu)), params: { ai_model_id: ai_models(:qwen).id }
+
+    assert_nil flash[:notice]
+    assert_not_includes AiRoute.in_order("chat").map(&:ai_model), ai_models(:qwen)
   end
 
   test "an agent that isn't listed is named after its host" do
@@ -228,6 +241,12 @@ class Settings::Ai::EndpointsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='ai_endpoint[api_key]'][value]", count: 0
     assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.endpoints.form.api_key_not_saved"))
     assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.endpoints.form.extra_headers_not_saved"))
+  end
+
+  test "a failed save from Documents says a new key must be typed in again" do
+    patch settings_ai_endpoint_url(ai_endpoints(:embed)), params: { return_to: "documents", ai_endpoint: { api_key: "sk-rotated", timeout_seconds: 0 } }
+
+    assert_match I18n.t("settings.ai.endpoints.form.api_key_not_saved"), flash[:alert]
   end
 
   test "the monthly limit is saved, and a blank removes it" do
