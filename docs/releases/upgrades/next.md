@@ -24,7 +24,8 @@ still read, as a deprecated source. The [AI guide](../../hosting/ai.md) describe
 later release.
 
 - **An install configured on the old Self-Hosting page** moves to the new pages in a data
-  migration. Nothing to do.
+  migration. Nothing to do, unless its environment also sets a limit such as `AI_RESPONSE_TIMEOUT`: with no
+  endpoint or key variable beside it, it's no longer read, so set it on **Settings → Server AI**.
 - **An install configured with environment variables** keeps running on them: each AI worker loads
   them into the database when it starts, and Server AI is read-only with a notice
   naming them. The [table in the AI guide](../../hosting/ai.md#deprecated-environment-variables)
