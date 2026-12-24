@@ -93,6 +93,20 @@ components:
                   excluded:
                     type: boolean
                     nullable: true
+    RefundLinkRequest:
+      type: object
+      required:
+      - refund
+      properties:
+        refund:
+          type: object
+          required:
+          - purchase_transaction_id
+          properties:
+            purchase_transaction_id:
+              type: string
+              format: uuid
+              description: Transaction ID of the earlier purchase this money refunds
     Split:
       type: object
       required:
@@ -2007,6 +2021,9 @@ components:
       - split_parent
       - account
       - tags
+      - refund_of_transaction_id
+      - refund_transaction_ids
+      - net_cost_decimal
       - created_at
       - updated_at
       properties:
@@ -2109,6 +2126,27 @@ components:
         transfer:
           "$ref": "#/components/schemas/Transfer"
           nullable: true
+        refund_of_transaction_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Purchase this transaction refunds. A linked refund counts as
+            neither income nor spending; it lowers what its purchase cost. Null when
+            not linked, or when the purchase is in an account the caller cannot access.
+        refund_transaction_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Refunds linked to this purchase, oldest first, in accounts
+            the caller can access
+        net_cost_decimal:
+          type: string
+          nullable: true
+          description: What a refunded purchase cost after the listed refunds, in
+            its own currency, never below zero. Refunds that are excluded, pending
+            or dated in the future are not deducted yet. Null without refunds, or
+            when a refund's currency has no exchange rate for its date.
         created_at:
           type: string
           format: date-time
@@ -9766,6 +9804,63 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
+  "/api/v1/transactions/{transaction_id}/refund":
+    parameters:
+    - name: transaction_id
+      in: path
+      description: Transaction ID of the refund, the money coming in.
+      required: true
+      schema:
+        type: string
+    post:
+      summary: Link a refund to its purchase
+      tags:
+      - Transactions
+      security:
+      - apiKeyAuth: []
+      description: Marks money coming in as a refund, in full or in part, of an earlier
+        purchase. The refund then counts as neither income nor spending, takes the
+        category of the purchase, and the purchase counts at its net cost. Requires
+        write access to both accounts and Preview features enabled for the user.
+      parameters: []
+      responses:
+        '201':
+          description: refund linked
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Transaction"
+        '403':
+          description: no write access to one of the accounts, a read-only key, or
+            Preview features are off
+        '404':
+          description: transaction or purchase not found
+        '422':
+          description: 'the pair cannot be linked: the refund is larger than what
+            is left of the purchase, dated before it, already linked, or one side
+            is a transfer, split, pending or excluded'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RefundLinkRequest"
+    delete:
+      summary: Unlink a refund
+      tags:
+      - Transactions
+      security:
+      - apiKeyAuth: []
+      description: Removes the link. The refund counts as income again and keeps its
+        category. Requires write access to both accounts.
+      responses:
+        '200':
+          description: refund unlinked
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Transaction"
+        '404':
+          description: transaction not found, or not linked as a refund
   "/api/v1/rejected_transfers":
     get:
       summary: List rejected transfers
@@ -11350,12 +11445,13 @@ paths:
         in: query
         required: false
         description: income lists negative amounts and expense positive ones, transfers
-          included; case is ignored
+          included; refund lists only refunds linked to a purchase; case is ignored
         schema:
           type: string
           enum:
           - income
           - expense
+          - refund
       - name: search
         in: query
         required: false

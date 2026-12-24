@@ -8,6 +8,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
   INVALID_NATURE_MESSAGE = "nature must be one of: #{NATURES.join(", ")}".freeze
   # The index `type` filter, as Transaction::Search natures.
   TYPE_FILTER_NATURES = { "income" => "inflow", "expense" => "outflow" }.freeze
+  TYPE_FILTERS = [ *TYPE_FILTER_NATURES.keys, "refund" ].freeze
 
   # Ensure proper scope authorization for read vs write access
   before_action :ensure_read_scope, only: [ :index, :show ]
@@ -39,6 +40,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     @per_page = safe_per_page_param
 
     @split_parent_entry_ids = split_parent_entry_ids_for(@transactions)
+    @refund_links = Refund::VisibleLinks.new(@transactions.map(&:id), user: current_resource_owner)
 
     # Rails will automatically use app/views/api/v1/transactions/index.json.jbuilder
     render :index
@@ -271,6 +273,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     # list runs. The API keeps every account the caller can read, disabled ones
     # included, and also searches merchant names.
     def set_search
+      type = enum_filter_param(:type, TYPE_FILTERS, ignore_case: true)
       @search = Transaction::Search.new(
         current_resource_owner.family,
         filters: {
@@ -285,7 +288,8 @@ class Api::V1::TransactionsController < Api::V1::BaseController
           end_date: date_filter_param(:end_date),
           min_amount: decimal_filter_param(:min_amount),
           max_amount: decimal_filter_param(:max_amount),
-          nature: TYPE_FILTER_NATURES[enum_filter_param(:type, TYPE_FILTER_NATURES.keys, ignore_case: true)],
+          nature: TYPE_FILTER_NATURES[type],
+          types: ([ "refund" ] if type == "refund"),
           search: string_filter_param(:search),
           excluded: boolean_filter_param(:excluded),
           active_accounts_only: false
