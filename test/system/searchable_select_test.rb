@@ -101,6 +101,20 @@ class SearchableSelectTest < ApplicationSystemTestCase
     end
   end
 
+  test "going back to the search box highlights the top match again for Enter" do
+    within category_picker do
+      search = open_list
+      search.send_keys("rest", :arrow_down)
+      assert_selector "[role='option']:focus"
+
+      search.click
+      assert_selector HIGHLIGHTED, count: 1, text: "Restaurants"
+      search.send_keys(:enter)
+
+      assert_selector "button[aria-expanded='false']", text: "Restaurants"
+    end
+  end
+
   private
     HIGHLIGHTED = "[role='option'].bg-container-inset-hover"
 
