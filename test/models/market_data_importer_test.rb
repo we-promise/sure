@@ -422,6 +422,33 @@ class MarketDataImporterTest < ActiveSupport::TestCase
     assert_not followed.prices.exists?
   end
 
+  # price_requests lists securities in the order they were asked for. Ids decide
+  # the order within a group, so each held security gets the highest id.
+  %i[snapshot full].each do |mode|
+    test "a #{mode} import prices held securities before followed ones no account holds any more" do
+      family = Family.create!(name: "Smith", currency: "USD")
+      sold_long_ago, sold_lately, followed_only, held = 4.times.map { |n| Security.create!(ticker: "SEC#{n}", exchange_operating_mic: "XNAS") }.sort_by(&:id)
+      trade(held, family, on: 40.days.ago.to_date)
+      { sold_long_ago => 60, sold_lately => 5 }.each do |security, days|
+        trade(security, family, on: 90.days.ago.to_date)
+        trade(security, family, on: days.days.ago.to_date, qty: -1)
+      end
+      [ sold_long_ago, sold_lately, followed_only, held ].each { |security| family.watchlist_items.create!(security: security) }
+
+      assert_equal [ held, sold_long_ago, sold_lately, followed_only ].map(&:ticker), price_requests(mode: mode).keys
+    end
+  end
+
+  test "a sold security nobody follows is still priced before a followed-only one" do
+    family = Family.create!(name: "Smith", currency: "USD")
+    followed_only, sold = 2.times.map { |n| Security.create!(ticker: "SEC#{n}", exchange_operating_mic: "XNAS") }.sort_by(&:id)
+    trade(sold, family, on: 90.days.ago.to_date)
+    trade(sold, family, on: 60.days.ago.to_date, qty: -1)
+    family.watchlist_items.create!(security: followed_only)
+
+    assert_equal [ sold, followed_only ].map(&:ticker), price_requests.keys
+  end
+
   test "an offline followed security is not imported" do
     family = Family.create!(name: "Smith", currency: "USD")
     family.benchmarks.create!(security: Security.create!(ticker: "OFFL", exchange_operating_mic: "XNAS", offline: true))

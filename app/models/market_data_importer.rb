@@ -32,8 +32,10 @@ class MarketDataImporter
     current_ids = Set.new
 
     # The accounts' securities go first: when the provider's allowance runs out
-    # partway, it is a security nobody holds that goes without.
-    [ account_windows.keys, windows.keys - account_windows.keys ].each do |security_ids|
+    # partway, it is a security nobody holds that goes without. A window that
+    # ends later than the accounts need is a sold security someone follows.
+    first_ids = account_windows.filter_map { |id, window| id if window.end_date == windows.fetch(id).end_date }
+    [ first_ids, windows.keys - first_ids ].each do |security_ids|
       Security.online.where(id: security_ids).find_each do |security|
         window = windows.fetch(security.id)
         next if snapshot? && window.end_date < default_start_date
