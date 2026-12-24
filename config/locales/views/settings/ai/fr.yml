@@ -501,7 +501,7 @@ fr:
           waiting: En attente
           oldest: Plus ancienne en attente
           seconds:
-            one: 1 seconde
+            one: "%{count} seconde"
             other: "%{count} secondes"
           hosts: Vos propres serveurs de modèles
           host: Serveur
