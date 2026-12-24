@@ -4,9 +4,11 @@
 # are valued at the stored market price; the provider's quantity stands.
 #
 # The latest provider snapshot is the current position and is never judged,
-# whatever its date. A row Sure has already repriced keeps the provider's
-# figure in provider_price, so each sync judges the feed as the provider
-# reported it.
+# whatever its date. A run the snapshot still reports at the same price is
+# left as reported until the provider's price moves: until then nothing shows
+# whether its totals are frozen too. A closed position (0 units) ends a run.
+# A row Sure has already repriced keeps the provider's figure in
+# provider_price, so each sync judges the feed as the provider reported it.
 class Holding::StuckProviderPrices
   MIN_TRADING_DAYS = 3
   # On the last day before the run, the provider's price was still live, so a
@@ -47,10 +49,14 @@ class Holding::StuckProviderPrices
 
     def runs
       @runs ||= provider_rows.group_by { |row| [ row.security_id, row.currency ] }.flat_map do |(security_id, currency), rows|
-        rows.chunk_while { |a, b| a.reported_price == b.reported_price }.each_cons(2).filter_map do |earlier_rows, run_rows|
+        chunks = rows.chunk_while { |a, b| a.qty.nonzero? && b.qty.nonzero? && a.reported_price == b.reported_price }.to_a
+        chunks.each_cons(2).filter_map do |earlier_rows, run_rows|
+          next if earlier_rows.last.qty.zero?
+          next if run_rows.equal?(chunks.last) && still_reported?(run_rows.last)
+
           market = run_rows.filter_map { |row| (price = market_price(security_id, currency, row.date)) && [ row.date, price ] }.to_h
-          trading_days = run_rows.count { |row| quoted?(security_id, currency, row.date) }
-          next if trading_days < MIN_TRADING_DAYS || market.values.uniq.size < 2
+          quoted = run_rows.filter_map { |row| market[row.date] if quoted?(security_id, currency, row.date) }
+          next if quoted.size < MIN_TRADING_DAYS || quoted.uniq.size < 2
           next unless close_to_live_price?(earlier_rows, security_id, currency)
 
           Run.new(rows: run_rows, market_prices: market)
@@ -72,13 +78,24 @@ class Holding::StuckProviderPrices
 
     def provider_rows
       @provider_rows ||= begin
-        scope = account.holdings.where.not(account_provider_id: nil).where.not(qty: 0)
+        scope = account.holdings.where.not(account_provider_id: nil)
         scope = scope.where(date: ...account.latest_provider_holdings_snapshot_date)
         scope = scope.where(security_id: @security_ids) if @security_ids
         scope.order(:date)
           .pluck(:id, :security_id, :currency, :date, :qty, Arel.sql("COALESCE(provider_price, price)"), :provider_price, :account_provider_id)
           .map { |values| Row.new(*values) }
       end
+    end
+
+    # The latest snapshot holds the position at the run's price.
+    def still_reported?(row)
+      @latest_reported ||= begin
+        scope = account.holdings.where.not(account_provider_id: nil).where.not(qty: 0)
+          .where(date: account.latest_provider_holdings_snapshot_date)
+        scope = scope.where(security_id: @security_ids) if @security_ids
+        scope.pluck(:security_id, :currency, Arel.sql("COALESCE(provider_price, price)")).to_set
+      end
+      @latest_reported.include?([ row.security_id, row.currency, row.reported_price ])
     end
 
     # Every row Sure repriced, the latest snapshot included: a repriced row

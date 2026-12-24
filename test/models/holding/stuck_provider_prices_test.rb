@@ -219,7 +219,104 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
 
     assert_equal 100, holding_on(0).price
     assert_nil holding_on(0).provider_price
+  end
+
+  # The provider's price stays at 100 through today while its totals track
+  # the market: cash 500 plus 10 units at the market price.
+  test "a stuck run that continues into the latest snapshot keeps the provider's accurate totals" do
+    build_stuck_feed(provider_prices: { 6 => 101, 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 100, 0 => 100 })
+    { 5 => 100, 4 => 98, 3 => 96, 2 => 94, 1 => 92, 0 => 90 }.each do |days_ago, market|
+      @account.entries.valuations.find_by!(date: days_ago.days.ago.to_date).update!(amount: 500 + 10 * market)
+    end
+
+    sync
+
+    assert_equal 1420, balance_on(1)
+    assert_equal 100, holding_on(1).price
+    assert_nil holding_on(1).provider_price
+  end
+
+  test "a stuck run that continues into the latest snapshot keeps the provider's frozen totals" do
+    build_stuck_feed(provider_prices: { 6 => 101, 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 100, 0 => 100 })
+
+    sync
+
+    assert_equal 100, holding_on(1).price
+    assert_equal 1500, balance_on(1)
+  end
+
+  test "a run that ended before the latest snapshot is repriced when the snapshot is back at its price" do
+    build_stuck_feed(provider_prices: { 6 => 101, 5 => 100, 4 => 100, 3 => 100, 2 => 95, 1 => 95, 0 => 100 })
+
+    sync
+
+    assert_equal 96, holding_on(3).price
+  end
+
+  test "a stuck run that ends in a closed position in the latest snapshot is repriced" do
+    build_stuck_feed(provider_prices: { 6 => 101, 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 100, 0 => 100 })
+    holding_on(0).update_columns(qty: 0, amount: 0)
+
+    sync
+
     assert_equal 92, holding_on(1).price
+  end
+
+  # A row of 0 units at the last price, as SnapTrade writes for a position
+  # that has gone, between two days at 100 and one day at 100.
+  test "a closed position splits a price run" do
+    build_stuck_feed(provider_prices: { 6 => 101, 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 93, 0 => 90 })
+    holding_on(3).update_columns(qty: 0, amount: 0)
+
+    sync
+
+    assert_equal 100, holding_on(2).price
+    assert_nil holding_on(2).provider_price
+    assert_equal 100, holding_on(4).price
+  end
+
+  test "a run that ends in a closed position is still repriced" do
+    build_stuck_feed(provider_prices: { 6 => 101, 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 93, 0 => 90 })
+    holding_on(2).update_columns(qty: 0, amount: 0)
+
+    sync
+
+    assert_equal 96, holding_on(3).price
+    assert_equal 100, holding_on(2).price
+  end
+
+  # The closed row carries the last price, not a live one.
+  test "a run that starts after a closed position is not repriced" do
+    build_stuck_feed(provider_prices: { 6 => 100, 5 => 100, 4 => 100, 3 => 100, 2 => 100, 1 => 100, 0 => 90 })
+    holding_on(6).update_columns(qty: 0, amount: 0)
+
+    sync
+
+    assert_equal 100, holding_on(1).price
+    assert_nil holding_on(1).provider_price
+  end
+
+  # Friday's 101 is carried through the weekend; the provider reports 100
+  # from Saturday, and every quote after it is 100.
+  test "carried-forward prices alone do not make a run stuck" do
+    build_stuck_feed(market_prices: { 6 => 101, 5 => 101, 4 => 101, 3 => 100, 2 => 100, 1 => 100, 0 => 90 })
+    Security::Price.where(security: @security, date: [ 5.days.ago.to_date, 4.days.ago.to_date ]).update_all(carried_forward: true)
+
+    sync
+
+    assert_equal 100, holding_on(5).price
+    assert_nil holding_on(3).provider_price
+  end
+
+  test "two distinct quoted prices with carried-forward days in the run are stuck" do
+    build_stuck_feed(market_prices: { 6 => 100, 5 => 100, 4 => 100, 3 => 98, 2 => 98, 1 => 98, 0 => 90 })
+    Security::Price.where(security: @security, date: [ 2.days.ago.to_date, 1.day.ago.to_date ]).update_all(carried_forward: true)
+
+    sync
+
+    assert_equal 98, holding_on(3).price
+    assert_equal 98, holding_on(1).price
+    assert_equal 100, holding_on(1).provider_price
   end
 
   test "a row the provider writes again is the provider's own" do
@@ -243,7 +340,7 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
 
     assert_equal 100, holding_on(1).price
     assert_nil holding_on(1).provider_price
-    assert_equal 94, holding_on(2).price
+    assert_equal 100, holding_on(2).price # the run is still frozen on it
   end
 
   test "a repriced row a provider adopts on a unique-index collision is the provider's own" do
@@ -538,7 +635,7 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
   end
 
   # Deleting today's row makes yesterday's, repriced on the first sync, the
-  # latest snapshot, which is never judged.
+  # latest snapshot, which is never judged; the run is then still frozen on it.
   test "a repriced row that becomes the latest snapshot gets its provider price back" do
     build_stuck_feed
     sync
@@ -549,7 +646,8 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     assert_equal 100, holding_on(1).price
     assert_equal 1000, holding_on(1).amount
     assert_nil holding_on(1).provider_price
-    assert_equal 94, holding_on(2).price
+    assert_equal 100, holding_on(2).price
+    assert_nil holding_on(2).provider_price
   end
 
   test "a run for other securities leaves this security's repriced rows alone" do
@@ -576,9 +674,9 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
 
   test "a stuck run that grows is logged again" do
     build_stuck_feed
-    holding_on(0).destroy!
+    holding_on(1).destroy!
     sync
-    import_provider_holding(0, qty: 10, price: 90)
+    import_provider_holding(1, qty: 10, price: 100)
 
     assert_difference -> { DebugLogEntry.where(source: "Holding::StuckProviderPrices").count }, 1 do
       sync
