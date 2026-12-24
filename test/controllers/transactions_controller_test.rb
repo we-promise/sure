@@ -88,6 +88,14 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to transactions_url(filter_cleared: "1")
   end
 
+  test "a category filter's label shows the parent, and an unknown name shows as is" do
+    get transactions_url(q: { categories: [ categories(:subcategory).name, categories(:food_and_drink).name, "Deleted" ] })
+
+    assert_response :success
+    labels = css_select("#transaction-search-filters li p").map { |label| label.text.strip }
+    assert_equal [ "Food & Drink > Restaurants", "Food & Drink", "Deleted" ], labels
+  end
+
   test "a budget filter for a budget the user cannot see is dropped" do
     family = @user.family
     family.update!(personal_budgets: true)

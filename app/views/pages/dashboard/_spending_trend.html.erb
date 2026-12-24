@@ -75,7 +75,8 @@
             search_label: t(".search_categories"),
             apply_text: t(".apply"),
             hidden_fields: other_view_params.merge(spending_month: data[:month].iso8601),
-            list_controllers: "list-filter category-filter"
+            list_controllers: "list-filter category-filter",
+            width: "w-80"
           } do %>
         <%# Same cascade as the transactions category filter: a parent is
             submitted only while all its subcategories are checked, and
@@ -86,7 +87,7 @@
                 name: "spending_category_ids[]",
                 value: option.value,
                 checked: option.checked,
-                filter_name: category.display_name,
+                filter_name: category.display_name_with_parent,
                 checkbox_data: {
                   category_filter_target: "checkbox",
                   action: "change->category-filter#toggle",
@@ -94,10 +95,7 @@
                   parent_id: category.parent_id
                 }
               } do %>
-            <% if category.parent_id.present? %>
-              <%= icon("corner-down-right", size: "sm") %>
-            <% end %>
-            <%= render partial: "categories/badge", locals: { category: category } %>
+            <%= render "categories/filter_label", category: category %>
           <% end %>
         <% end %>
       <% end %>
