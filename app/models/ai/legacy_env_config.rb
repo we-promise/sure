@@ -145,7 +145,7 @@ class Ai::LegacyEnvConfig
 
     Ai::Config.new(endpoints:, models:, routes: routes.reject { |_, list| list.empty? }, vector_store_backend: backend,
                    source: :legacy_env, max_tool_rounds: chat_tool_rounds, response_timeout: self.class.chat_turn_seconds(@inputs),
-                   local_chat_first:)
+                   local_chat_first:, shadow_rates: inputs.setting(:ai_shadow_rates).to_h)
   end
 
   private

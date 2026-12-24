@@ -408,6 +408,37 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
     assert_equal "file-new", older.reload.provider_file_id
   end
 
+  test "a store that indexes in the background keeps the older file until the new copy is found" do
+    older, previous = reindex_in_background
+    assert_empty @family.older_documents, "nothing to offer while it's indexed"
+
+    previous.expects(:remove_file).with(store_id: "vs-old", file_id: "file-old").returns(ok)
+    previous.expects(:delete_store).with(store_id: "vs-old").returns(ok)
+    older.update!(status: "ready")
+    @family.settle_older_copy(older)
+
+    assert_equal "file-new", older.reload.provider_file_id
+    assert_equal [ older ], @family.family_documents.where(filename: "lease.pdf").to_a
+  end
+
+  test "an older copy comes back when its new one couldn't be indexed" do
+    older, previous = reindex_in_background
+
+    previous.expects(:remove_file).with(store_id: "vs_test", file_id: "file-new").returns(ok)
+    older.mark_error!("indexing failed")
+    @family.settle_older_copy(older)
+
+    assert_equal [ "file-old", "ready", "vs-old" ], older.reload.then { [ _1.provider_file_id, _1.status, _1.metadata["store_id"] ] }
+    assert_equal [ older ], @family.older_documents.to_a
+  end
+
+  test "after going back to an earlier model, its earlier copies can be re-indexed" do
+    older = older_copy
+    Ai::Embeddings.stubs(:identity).returns("pgvector:embed/granite")
+
+    assert_equal [ older ], @family.older_documents.to_a
+  end
+
   test "a failed re-index leaves the older copy as it was" do
     older = older_copy
     current = mock("current_store")
@@ -458,6 +489,17 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
     def ok = VectorStore::Response.new(success?: true, data: nil, error: nil)
 
     # A copy made with an earlier model, its file kept, while the store in use is pgvector's nomic one.
+    def reindex_in_background
+      older = older_copy
+      current = mock("current_store")
+      current.expects(:upload_file).returns(VectorStore::Response.new(success?: true, data: { file_id: "file-new", status: "processing" }, error: nil))
+      @family.stubs(:vector_store_adapter).returns(current)
+      previous = mock("older_store")
+      @family.stubs(:document_adapter).returns(previous)
+      assert_equal :reindexed, @family.reindex_document(older)
+      [ older, previous ]
+    end
+
     def older_copy(file_id: "file-old")
       @family.family_documents.where(provider_file_id: [ nil, "file-abc123", "file-def456" ]).delete_all
       Ai::Embeddings.stubs(:identity).returns("pgvector:embed/nomic-embed-text")

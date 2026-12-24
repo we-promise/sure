@@ -36,7 +36,7 @@ class VectorStore::IndexStatusJob < ApplicationJob
       mark_error_if_processing(document, response.data[:error])
     else
       document.update!(status:)
-      document.purge_settled_file
+      settle(document)
     end
   end
 
@@ -47,6 +47,12 @@ class VectorStore::IndexStatusJob < ApplicationJob
       document.with_lock do
         document.mark_error!(message) if document.status == "processing"
       end
+      settle(document)
+    end
+
+    # The older copy a re-index replaced first: putting it back needs the document's kept file.
+    def settle(document)
+      document.family.settle_older_copy(document)
       document.purge_settled_file
     end
 
