@@ -2750,6 +2750,32 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # The row sits in a plain <dd> with no focusable ancestor, so the hint needs
+  # its own button for keyboard and screen reader users to reach it.
+  test "card overview gives the balance corrections hint a focusable trigger" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 16, due_day: 6)
+
+    travel_to Date.new(2026, 10, 30) do
+      account.entries.create!(name: "Closed charge", date: Date.new(2026, 10, 1), amount: 800, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Open charge", date: Date.new(2026, 10, 20), amount: 100, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Balance update", date: Date.new(2026, 10, 25), amount: 5_000, currency: "USD", entryable: Valuation.new(kind: "reconciliation"))
+      materialize_balances(account)
+      assert_not account.credit_card.statement_summary(as_of: Date.current, viewer: users(:family_admin)).adjustments.zero?
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      row = css_select("dl > div").find { |div| div.at_css("dt")&.text&.strip == I18n.t("credit_cards.tabs.overview.balance_updates") }
+      assert row, "expected a balance corrections row"
+      trigger = row.at_css("dd button[aria-describedby]")
+      assert trigger, "expected a focusable tooltip trigger in the balance corrections row"
+      assert_equal I18n.t("credit_cards.tabs.overview.balance_updates_tooltip"),
+                   row.at_css("##{trigger['aria-describedby']}[role=tooltip]").text.strip
+    end
+  end
+
   test "credit card overview shows the cycle breakdown and next close" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)
