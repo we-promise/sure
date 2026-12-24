@@ -20,12 +20,11 @@
         <p class="text-sm text-secondary" data-confirm-dialog-target="subtitle"><%= t(".cannot_be_undone") %></p>
       </div>
 
-      <div class="flex flex-col gap-2">
+      <div class="flex justify-end gap-2">
         <%= render DS::Button.new(
           text: t(".confirm"),
-          variant: "primary",
+          variant: :secondary,
           type: :submit,
-          full_width: true,
           value: "cancel",
           data: { confirm_dialog_target: "cancelButton" },
           hidden: true,

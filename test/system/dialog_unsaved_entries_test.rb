@@ -94,6 +94,16 @@ class DialogUnsavedEntriesTest < ApplicationSystemTestCase
     assert_question
   end
 
+  # What assistive technology sends: clicks with no pointer or key press.
+  test "an entry made by clicks alone counts" do
+    open_new_transaction
+    find("[data-category-select-target='button']").execute_script("this.click()")
+    find("[data-category-select-target='option']", text: categories(:income).name).execute_script("this.click()")
+
+    execute_script("document.querySelector('#modal dialog').requestClose()")
+    assert_question
+  end
+
   test "a dialog whose save was refused still asks" do
     open_new_transaction
     type_amount
@@ -108,7 +118,55 @@ class DialogUnsavedEntriesTest < ApplicationSystemTestCase
     assert_selector "#modal dialog[open]:not([data-before])"
 
     press_escape
+    keep_editing
+
+    # Sent again as it is, and refused again.
+    end_submit success: false
+    press_escape
     assert_question
+  end
+
+  # New accounts are sent by the browser itself, so the errors come as a page.
+  test "a dialog whose save was refused still asks after a full page load" do
+    visit new_depository_path
+    find("input[name='account[balance]']").set("250")
+    execute_script("document.querySelector('dialog[open] form').noValidate = true")
+    find("dialog[open] form button[type='submit'], dialog[open] form input[type='submit']").click
+    assert_current_path depositories_path
+    assert_equal 250, find("dialog[open] input[name='account[balance]']").value.to_f
+
+    press_escape
+    keep_editing
+    assert leave_warning?
+  end
+
+  test "a change undone after a refused save is not an entry" do
+    open_new_transaction
+    type_amount
+    end_submit success: false
+    find("input[name='entry[amount]']").send_keys([ :control, "a" ], :backspace)
+
+    press_escape
+    assert_no_question
+    assert_no_selector "dialog[open]"
+  end
+
+  test "a dialog that takes the place of a refused one starts afresh" do
+    open_new_transaction
+    type_amount
+    end_submit success: false
+    execute_script(<<~JS)
+      const dialog = document.querySelector("#modal dialog");
+      const other = dialog.cloneNode(true);
+      other.removeAttribute("open");
+      other.dataset.other = "";
+      dialog.replaceWith(other);
+    JS
+    assert_selector "#modal dialog[open][data-other]"
+
+    press_escape
+    assert_no_question
+    assert_no_selector "dialog[open]"
   end
 
   test "a Cancel link asks, then goes where it leads" do
@@ -122,6 +180,102 @@ class DialogUnsavedEntriesTest < ApplicationSystemTestCase
     click_on I18n.t("simplefin_items.new.cancel")
     discard
     assert_current_path accounts_path
+  end
+
+  test "a link that leaves the page asks, then goes where it leads" do
+    open_binance_account_choice
+    find("input[name='binance_account_id']", match: :first).click
+
+    click_on I18n.t("binance_items.select_existing_account.cancel")
+    keep_editing
+    assert_current_path transactions_path
+    assert find("input[name='binance_account_id']", match: :first).checked?
+
+    click_on I18n.t("binance_items.select_existing_account.cancel")
+    discard
+    assert_current_path accounts_path
+  end
+
+  test "a link that leaves the page goes right away when nothing was entered" do
+    open_binance_account_choice
+    click_on I18n.t("binance_items.select_existing_account.cancel")
+    assert_current_path accounts_path
+  end
+
+  test "a link that keeps the page open does not ask" do
+    open_new_transaction
+    type_amount
+    execute_script(<<~JS)
+      document.querySelector("#modal dialog form").insertAdjacentHTML("beforeend", `
+        <a href="/accounts" data-turbo-frame="_top" target="_blank">New tab</a>
+        <a href="#details" data-turbo-frame="_top">Same page</a>
+        <a href="/accounts.csv" data-turbo-frame="_top" download>Download</a>`);
+      window.addEventListener("click", (event) => event.preventDefault());
+    JS
+
+    [ "New tab", "Same page", "Download" ].each do |text|
+      click_on text
+      assert_no_question
+      assert_amount_kept
+    end
+  end
+
+  test "refreshing or closing the page warns only while there are unsaved entries" do
+    open_new_transaction
+    assert_not leave_warning?
+
+    type_amount
+    assert leave_warning?
+
+    click_close_button
+    discard
+    assert_no_selector "dialog[open]"
+    assert_not leave_warning?
+  end
+
+  test "refreshing still warns after a save was called off at its confirmation" do
+    holdings(:one).update!(cost_basis: 5, cost_basis_source: "manual")
+    open_holding_drawer
+    find("[data-drawer-cost-basis-target='opener']").click
+    find("[data-cost-basis-form-target='perShare']").set("20")
+    click_on I18n.t("holdings.cost_basis_cell.save")
+
+    assert_selector "#confirm-dialog[open]", text: I18n.t("holdings.cost_basis_cell.overwrite_confirm_title")
+    press_escape
+    assert_no_question
+    assert leave_warning?
+  end
+
+  test "downloading a file from a drawer does not ask" do
+    entry = create_drawer_entry
+    entry.transaction.attachments.attach(io: StringIO.new("%PDF-1.4"), filename: "receipt.pdf", content_type: "application/pdf")
+    visit transaction_url(entry)
+    find("dialog summary", text: /#{I18n.t("transactions.show.attachments")}/i).click
+    find("dialog input[type='file']", visible: :all)
+      .attach_file(file_fixture("test.txt"), make_visible: true)
+    assert leave_warning?
+
+    execute_script("window.addEventListener('click', (event) => event.preventDefault())")
+    find("a[href*='disposition=attachment']").click
+    assert_no_question
+    assert leave_warning?
+  end
+
+  # The form is sent by the browser itself, which leaves the page to do so.
+  test "saving a form that Turbo does not send does not warn" do
+    visit new_invitation_path
+    find("input[name='invitation[email]']").set("new-member@example.com")
+    assert leave_warning?
+
+    execute_script(<<~JS)
+      window.addEventListener("beforeunload", (event) => {
+        sessionStorage.setItem("warned", event.defaultPrevented);
+      });
+    JS
+    click_on I18n.t("invitations.new.submit")
+
+    assert_no_selector "dialog[open]"
+    assert_equal "false", evaluate_script("sessionStorage.getItem('warned')")
   end
 
   test "saving never asks" do
@@ -237,6 +391,18 @@ class DialogUnsavedEntriesTest < ApplicationSystemTestCase
     def go_offline(offline)
       page.driver.browser.execute_cdp("Network.enable")
       page.driver.browser.execute_cdp("Network.emulateNetworkConditions", offline: offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1)
+    end
+
+    def open_binance_account_choice
+      path = select_existing_account_binance_items_path(account_id: accounts(:crypto).id)
+      execute_script("Turbo.visit(arguments[0], { frame: 'modal' })", path)
+      assert_selector "#modal dialog[open] input[name='binance_account_id']"
+    end
+
+    # Whether the browser would ask before a refresh. The driver answers the real
+    # warning by itself, so this reads what the page asks for.
+    def leave_warning?
+      evaluate_script("!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))")
     end
 
     # What Turbo reports when the answer leaves the dialog open.

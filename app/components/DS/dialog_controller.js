@@ -1,6 +1,7 @@
 import { Controller } from "@hotwired/stimulus";
 import { shouldCloseOnClick } from "utils/dialog_click_outside";
 import { formValues } from "utils/form_values";
+import { leavesPage } from "utils/leaves_page";
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -15,11 +16,8 @@ const FOCUSABLE_SELECTOR = [
 // one that takes its place in the same frame.
 const returnFocusByFrame = new WeakMap();
 
-const INTERACTIONS = ["pointerdown", "keydown", "beforeinput"];
-
-// The action of a form whose save was refused, set while its dialog gives way
-// to the one that shows the errors, which holds the same unsaved entries.
-let replacedRefusedAction;
+// Assistive technology can send a click with nothing before it.
+const INTERACTIONS = ["pointerdown", "keydown", "beforeinput", "click"];
 
 // Connects to data-controller="dialog"
 export default class extends Controller {
@@ -29,6 +27,7 @@ export default class extends Controller {
     autoOpen: { type: Boolean, default: false },
     reloadOnClose: { type: Boolean, default: false },
     disableClickOutside: { type: Boolean, default: false },
+    refusedAction: String,
   };
 
   connect() {
@@ -38,16 +37,26 @@ export default class extends Controller {
     this._onClose = this.#onClose.bind(this);
     this._pressTarget = null;
     this._onCancel = this.#onCancel.bind(this);
+    this._onSubmit = this.#onSubmit.bind(this);
     this._onSubmitEnd = this.#onSubmitEnd.bind(this);
+    this._onLinkClick = this.#onLinkClick.bind(this);
+    this._onBeforeUnload = this.#onBeforeUnload.bind(this);
     this._rememberValues = this.#rememberValues.bind(this);
     this._initialValues = new WeakMap();
-    this._refused = false;
-    this._refusedAction = replacedRefusedAction;
+    this._sending = false;
+    // The action of a form whose save was refused.
+    this._refusedAction = this.refusedActionValue || undefined;
 
     this.element.addEventListener("keydown", this._onKeydown);
     this.element.addEventListener("close", this._onClose);
     this.element.addEventListener("cancel", this._onCancel);
+    this.element.addEventListener("submit", this._onSubmit);
     this.element.addEventListener("turbo:submit-end", this._onSubmitEnd);
+    this.element.addEventListener("click", this._onLinkClick);
+    // Only where there can be something to lose; see #hasUnsavedEntries.
+    if (this.autoOpenValue) {
+      window.addEventListener("beforeunload", this._onBeforeUnload);
+    }
     for (const type of INTERACTIONS) {
       this.element.addEventListener(type, this._rememberValues, true);
     }
@@ -68,16 +77,12 @@ export default class extends Controller {
     this.element.removeEventListener("keydown", this._onKeydown);
     this.element.removeEventListener("close", this._onClose);
     this.element.removeEventListener("cancel", this._onCancel);
+    this.element.removeEventListener("submit", this._onSubmit);
     this.element.removeEventListener("turbo:submit-end", this._onSubmitEnd);
+    this.element.removeEventListener("click", this._onLinkClick);
+    window.removeEventListener("beforeunload", this._onBeforeUnload);
     for (const type of INTERACTIONS) {
       this.element.removeEventListener(type, this._rememberValues, true);
-    }
-
-    if (this._refused) {
-      replacedRefusedAction = this._refusedAction;
-      queueMicrotask(() => {
-        replacedRefusedAction = undefined;
-      });
     }
 
     // Replaced while still open: one drawer linking to the next inside the
@@ -186,28 +191,50 @@ export default class extends Controller {
     if (this.#hasUnsavedEntries()) this.close(e);
   }
 
-  // The answer to a refused save brings its entries back in a new form, whose
-  // starting values already hold them, so that form is known by its action. The
-  // dialog's other forms keep what was entered in them.
+  // The browser leaves the page to send a form that Turbo does not.
+  #onSubmit({ target, submitter, defaultPrevented }) {
+    this._sending =
+      !defaultPrevented &&
+      [target, submitter].some(
+        (element) => element?.closest("[data-turbo]")?.dataset.turbo === "false",
+      );
+  }
+
+  // The answer to a refused save can bring its entries back in a new form, known
+  // by its action. The dialog's other forms keep what was entered in them.
   #onSubmitEnd({ target, detail }) {
     if (!this.#isEntryForm(target)) return;
     const action = target.getAttribute("action");
-    if (detail.success) {
-      this._initialValues.delete(target);
-      if (action === this._refusedAction) this._refusedAction = undefined;
-    } else if (this.#isChanged(target)) {
-      this._refusedAction = action;
+    if (!detail.success && this.#isChanged(target)) this._refusedAction = action;
+    else if (action === this._refusedAction) this._refusedAction = undefined;
+    if (detail.success) this._initialValues.delete(target);
+  }
+
+  // A link with close() as its action has already asked by the time its click
+  // gets here.
+  #onLinkClick(e) {
+    const link = e.target.closest("a[href]");
+    if (!link || !leavesPage(link, e) || !this.#hasUnsavedEntries()) return;
+    e.preventDefault();
+    this.#askToDiscard(() => link.click());
+  }
+
+  // A refresh or a closed tab: the browser asks, in its own words.
+  #onBeforeUnload(e) {
+    if (this.element.open && !this._sending && this.#hasUnsavedEntries()) {
+      e.preventDefault();
     }
-    this._refused = !detail.success && this._refusedAction !== undefined;
   }
 
   // Before the first key press or click changes anything, but after the page's
-  // own scripts have filled in the fields.
+  // own scripts have filled in the fields. A form that comes back from a refused
+  // save already holds entries, so whatever is in it counts as changed.
   #rememberValues() {
+    this._sending = false;
     for (const form of this.#entryForms()) {
-      if (!this._initialValues.has(form)) {
-        this._initialValues.set(form, formValues(form));
-      }
+      if (this._initialValues.has(form)) continue;
+      const refused = form.getAttribute("action") === this._refusedAction;
+      this._initialValues.set(form, refused ? null : formValues(form));
     }
   }
 
@@ -215,9 +242,9 @@ export default class extends Controller {
     // Closing one that is part of the page only hides it, so there is nothing
     // to discard.
     if (!this.autoOpenValue) return false;
-    return this.#entryForms().some(
-      (form) => this._refusedAction !== undefined || this.#isChanged(form),
-    );
+    // A form nobody has touched yet still has to be told from a refused one.
+    this.#rememberValues();
+    return this.#entryForms().some((form) => this.#isChanged(form));
   }
 
   #isChanged(form) {
@@ -254,7 +281,6 @@ export default class extends Controller {
 
   #forgetEntries() {
     this._initialValues = new WeakMap();
-    this._refused = false;
     this._refusedAction = undefined;
   }
 

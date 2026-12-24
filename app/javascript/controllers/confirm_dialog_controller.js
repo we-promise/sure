@@ -45,6 +45,8 @@ export default class extends Controller {
       }
 
       button.textContent = data.confirmText || "Confirm";
+      // On its own it fills the row; next to a cancel button it fits its text.
+      button.classList.toggle("w-full", !data.cancelText);
     });
 
     this.cancelButtonTarget.hidden = !data.cancelText;
