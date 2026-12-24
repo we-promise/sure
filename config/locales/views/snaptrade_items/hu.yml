@@ -39,6 +39,7 @@ hu:
       success: "Sikeresen összekapcsolva a SnapTrade számlával."
       failed: "Nem sikerült összekapcsolni a számlát: %{message}"
       not_found: "Számla nem található."
+      provider_account_already_linked: "Ez a SnapTrade számla már össze van kapcsolva egy másik számlával"
     connections:
       unknown_brokerage: "Ismeretlen brókercég"
     delete_connection:

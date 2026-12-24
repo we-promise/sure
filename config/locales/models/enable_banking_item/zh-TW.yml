@@ -1,0 +1,5 @@
+zh-TW:
+  activerecord:
+    attributes:
+      enable_banking_item:
+        client_certificate: 私密金鑰
