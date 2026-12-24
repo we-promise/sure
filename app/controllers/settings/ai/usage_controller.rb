@@ -22,8 +22,8 @@ class Settings::Ai::UsageController < Settings::Ai::BaseController
       @start_date = @end_date - 30.days if @start_date > @end_date
     end
 
-    # The month's first day starts when the limits' month does, so this page adds up to them.
-    def from = @start_date == @month_start ? Ai::Spend.month_start : @start_date.beginning_of_day
+    # The first day of any month starts when the limits' month does, so a month adds up to them.
+    def from = @start_date.day == 1 ? @start_date.in_time_zone("UTC") : @start_date.beginning_of_day
 
     def parse_date(value)
       Date.iso8601(value)

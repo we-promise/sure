@@ -9,6 +9,7 @@ class Settings::Ai::UsageControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "usage shows one row per call, which opens to show its requests" do
+    travel_to Time.utc(2026, 6, 15, 12)
     family = users(:family_admin).family
     call_id = SecureRandom.uuid
     attributes = { provider: "openai", model: "gpt-4.1", operation: "bill_setup", prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 }
@@ -24,6 +25,20 @@ class Settings::Ai::UsageControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, I18n.t("settings.ai.usage.requests.summary", count: 2)
     assert_includes response.body, "Service unavailable"
     assert_includes response.body, I18n.t("settings.ai.usage.show.total_calls")
+  end
+
+  test "a month's first day starts when the limits' month does, whatever month it is now" do
+    family = users(:family_admin).family
+    family.update!(timezone: "America/New_York")
+    family.llm_usages.create!(provider: "openai", model: "gpt-4.1", operation: "bill_setup", prompt_tokens: 1, completion_tokens: 1, total_tokens: 2,
+                              call_id: SecureRandom.uuid, status: "succeeded", created_at: Time.utc(2026, 6, 1, 2))
+    sign_in users(:family_admin)
+
+    [ Time.utc(2026, 6, 15), Time.utc(2026, 7, 15) ].each do |now|
+      travel_to now
+      get settings_ai_usage_path(start_date: "2026-06-01", end_date: "2026-06-01")
+      assert_select "#usage-calls tbody tr", 1
+    end
   end
 
   test "a cancelled call of one request says so" do

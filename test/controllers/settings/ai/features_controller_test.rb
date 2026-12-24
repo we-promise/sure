@@ -289,6 +289,16 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes css_select("#about_chat").text, I18n.t("settings.ai.health.working")
   end
 
+  test "the month's total is unknown, not zero, when no call had a price" do
+    @family.llm_usages.delete_all
+    @family.llm_usages.create!(provider: "gpu", model: "qwen3-8b", operation: "categorize", prompt_tokens: 1, completion_tokens: 1, total_tokens: 2)
+
+    get settings_ai_features_url
+
+    assert_includes css_select("#ai_overview").text, I18n.t("settings.ai.usage.no_price")
+    assert_not_includes css_select("#ai_overview").text, "$0.00"
+  end
+
   test "RubyLLM's metrics carry no prompts, so no page mentions them" do
     with_env_overrides(LANGFUSE_PUBLIC_KEY: nil, LANGFUSE_SECRET_KEY: nil, OTLP_ENDPOINT: "https://metrics.example.test") do
       get settings_ai_features_url
