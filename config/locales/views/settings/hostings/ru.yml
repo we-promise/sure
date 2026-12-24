@@ -247,13 +247,13 @@ ru:
         status_inactive: Подключение к Yahoo Finance не удалось
         title: Yahoo Finance
         troubleshooting: Проверьте ваше интернет-соединение и настройки брандмауэра. Yahoo Finance может быть временно недоступен.
-        status_healthy: Yahoo Finance активен и работает.
+        status_healthy: Публичный график AAPL доступен. Отдельно проверьте котировки, для которых требуется авторизация.
         status_rate_limited: Yahoo Finance временно ограничивает частоту запросов.
         rate_limited_title: Достигнут лимит запросов Yahoo Finance.
         rate_limited_message: Никаких действий не требуется. В течение 30 минут Sure не будет выполнять дополнительные проверки состояния. Получение цен и курсов валют продолжается независимо от этого.
-        status_unavailable: Yahoo Finance сейчас недоступен.
-        unavailable_title: Не удалось проверить Yahoo Finance.
-        unavailable_message: Не удалось связаться с Yahoo Finance, или сервис вернул неожиданный ответ. Проверьте интернет-соединение и повторите попытку позже.
+        status_unavailable: Не удалось проверить общедоступный график AAPL.
+        unavailable_title: Другие запросы могут по-прежнему работать.
+        unavailable_message: Проверьте отдельно нужную котировку, цену или обменный курс.
         status_unknown: Проверяем состояние Yahoo Finance.
       rentcast_settings:
         title: RentCast
