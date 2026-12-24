@@ -13,6 +13,7 @@ class Provider::OpenfeedAdapterTest < ActiveSupport::TestCase
   end
 
   test_provider_adapter_interface
+  test_syncable_interface
   test_institution_metadata_interface
 
   test "is listed as an alpha Australian bank provider" do
@@ -20,6 +21,10 @@ class Provider::OpenfeedAdapterTest < ActiveSupport::TestCase
 
     assert_equal "AU", metadata[:region]
     assert_equal :alpha, metadata[:maturity]
+  end
+
+  test "its settings panel is one connection form" do
+    assert_equal :single, Provider::OpenfeedAdapter.panel_declaration[:shape]
   end
 
   test "supports the account types openfeed reports" do

@@ -106,6 +106,7 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     "mercury"        => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered.includes(:syncs, :mercury_accounts) } ],
     "monobank"       => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],
     "onchain_wallet" => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],
+    "openfeed"       => [ ->(i) { i.active.with_credentials.ordered.select(:id) }, ->(i) { i.ordered } ],
     "questrade"      => [ ->(i) { i.active.ordered.select(:id) }, ->(i) { i.active.ordered } ],
     "redbark"        => [ ->(i) { i.where.not(api_key: [ nil, "" ]).ordered.select(:id) }, ->(i) { i.ordered } ],
     "sharesight"     => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],

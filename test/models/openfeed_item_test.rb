@@ -325,6 +325,20 @@ class OpenfeedItemTest < ActiveSupport::TestCase
     assert_equal({ everyday.id => false, home_loan.id => true }, results.to_h { |result| result.values_at(:openfeed_account_id, :success) })
   end
 
+  test "a sync after sign-in starts at once when none is running" do
+    SyncJob.stubs(:perform_later)
+
+    assert_difference(-> { @item.syncs.count }, 1) { @item.sync_later_after_sign_in }
+  end
+
+  test "a sync after sign-in follows a running one, which may have read the old accounts" do
+    running = Sync.create!(syncable: @item, status: "syncing")
+
+    assert_no_difference(-> { @item.syncs.count }) { @item.sync_later_after_sign_in }
+
+    assert running.reload.full_resync_requested?
+  end
+
   test "schedules a sync for each linked account" do
     AccountProvider.create!(account: accounts(:depository), provider: openfeed_accounts(:everyday))
     parent_sync = Sync.create!(syncable: @item)

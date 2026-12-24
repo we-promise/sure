@@ -17,6 +17,8 @@ class OpenfeedItem < ProviderItem
     encrypts :raw_institution_payload
   end
 
+  normalizes :app_id, :client_id, with: ->(id) { id.strip }
+
   before_validation :generate_keys, on: :create
 
   validates :name, presence: true
@@ -79,6 +81,13 @@ class OpenfeedItem < ProviderItem
     auth.discovery
     Provider::Openfeed::Connection.with_retries { refresh_access_token_if_stale(auth, rejected) }
     access_token
+  end
+
+  # A running sync may have listed the accounts before the bank access changed, and
+  # `sync_later` alone would join it, so that sync is asked to run another after it.
+  def sync_later_after_sign_in
+    running = syncs.visible.where(status: "syncing").first
+    sync_later unless running&.request_full_resync_while_running
   end
 
   # `fetched_at` is the sync's start, so importing and processing agree on the day

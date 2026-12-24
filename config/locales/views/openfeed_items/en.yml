@@ -1,8 +1,52 @@
 ---
 en:
   openfeed_items:
+    default_connection_name: "openfeed"
+    redirect_blocked: "The address openfeed returned was not trusted, so it was not opened."
+    sign_in_failed: "openfeed sign-in failed: %{message}"
+    create:
+      success: "Keys created. Copy the public keys into your openfeed app."
+    update:
+      success: "openfeed connection updated"
+    destroy:
+      success: "openfeed connection removed"
+    connect:
+      app_ids_required: "Save your openfeed App ID and Client ID first."
+    share:
+      not_connected: "Connect to openfeed before changing the shared accounts."
+    callback:
+      cancelled: "The openfeed sign-in was not completed."
+      invalid_callback: "This openfeed sign-in is no longer valid. Please connect again."
+      success: "Connected to openfeed. Your accounts are being imported."
+    consent:
+      declined: "No accounts were shared, so openfeed is not connected."
+      invalid_return: "This openfeed sign-in is no longer valid. Please connect again."
+      no_grant: "openfeed has not shared any accounts yet. Please connect again."
+    panel:
+      step_1: "Create the connection's keys with the button below"
+      step_2_html: "Register an app at %{link} with only the scope <code>openfeed-au:data:banking:read</code>, choose Paste JWKS JSON, and paste in the public keys shown below"
+      step_3: "Copy the Client ID, and the App ID from the app's settings page, into the fields below and save"
+      step_4: "Connect to openfeed, sign in and choose the accounts to share"
+      save_and_connect: "Create keys"
+      update_connection: "Save"
+      connect: "Connect to openfeed"
+      reconnect: "Reconnect to openfeed"
+      share: "Change shared accounts"
+      sign_in_ended: "The openfeed sign-in has ended. Reconnect to keep syncing."
+      public_keys:
+        title: "Public keys for your openfeed app"
+        copy: "Copy"
+        copied: "Copied"
+      fields:
+        app_id:
+          label: "App ID"
+          placeholder: "The app's ID"
+        client_id:
+          label: "Client ID"
+          placeholder: "app-..."
     errors:
       provider_not_configured: "The openfeed provider is not configured"
+      unexpected_error: "An unexpected error occurred. Please try again later."
     syncer:
       account_details_failed: "Loans whose details could not be refreshed: %{count}"
       account_processing_failed:
