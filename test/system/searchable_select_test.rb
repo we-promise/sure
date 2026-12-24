@@ -89,23 +89,15 @@ class SearchableSelectTest < ApplicationSystemTestCase
     assert_equal "Food & Drink > Restaurants", find("[role='option'][data-value='#{categories(:subcategory).id}']").text
   end
 
-  test "moving into the list with the arrow keys drops the highlight" do
+  test "the arrow keys drop the highlight, and going back to the search box brings it back for Enter" do
     within category_picker do
       search = open_list
-      search.send_keys("o")
-      assert_selector HIGHLIGHTED, count: 1
+      search.send_keys("rest")
+      assert_selector HIGHLIGHTED, count: 1, text: "Restaurants"
 
       search.send_keys(:arrow_down)
       assert_selector "[role='option']:focus"
       assert_no_selector HIGHLIGHTED
-    end
-  end
-
-  test "going back to the search box highlights the top match again for Enter" do
-    within category_picker do
-      search = open_list
-      search.send_keys("rest", :arrow_down)
-      assert_selector "[role='option']:focus"
 
       search.click
       assert_selector HIGHLIGHTED, count: 1, text: "Restaurants"

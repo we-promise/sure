@@ -6,25 +6,17 @@ class PickerRowsTest < ApplicationSystemTestCase
     visit new_transaction_url
   end
 
-  test "rows stay in place when an account is picked" do
+  test "rows stay in place when an account, a merchant, or a tag is picked" do
     assert_rows_stay_in_place(
       picker: "[data-controller~='select']:has([data-transaction-form-target='account'])",
       option: "[role='option'][data-value='#{accounts(:depository).id}']"
     )
-  end
 
-  test "rows stay in place when a merchant is picked" do
     find("summary", text: /details/i).click
-
     assert_rows_stay_in_place(
       picker: "[data-controller='merchant-select']",
       option: "[data-merchant-id='#{merchants(:netflix).id}']"
     )
-  end
-
-  test "rows stay in place when a tag is picked" do
-    find("summary", text: /details/i).click
-
     assert_rows_stay_in_place(
       picker: "[data-controller='tag-select']",
       option: "[data-tag-id='#{tags(:one).id}']"
@@ -63,6 +55,10 @@ class PickerRowsTest < ApplicationSystemTestCase
 
         assert_operator before.size, :>, 1
         assert_equal before, content_offsets(picker)
+
+        # An open menu covers the next picker.
+        trigger.click
+        assert_selector "button[aria-expanded='false']"
       end
     end
 
