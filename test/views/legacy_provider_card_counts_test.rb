@@ -205,6 +205,9 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
     "tx_seen" => 3, "tx_skipped" => 1, "skip_details" => [ { "name" => "Payroll run 941", "reason" => "excluded" } ]
   }.freeze
 
+  ACCOUNT_SYNC_ERROR = "Account sync 941 failed".freeze
+  ITEM_SYNC_ERROR = "Connection sync 941 failed".freeze
+
   PROVIDERS.each do |key, provider|
     test "#{key}: a member shown one of two linked accounts gets no connection counts or setup prompt" do
       item, shared, _hidden = build_connection(provider, linked: 2, unlinked: 1)
@@ -285,6 +288,100 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
     end
   end
 
+  # The cards whose header shows the latest sync's error. Plaid shows only its
+  # error label, without the message.
+  SYNC_ERROR_CARDS = %i[
+    akahu up wise fio monobank questrade truelayer sophtron simplefin
+    indexa_capital snaptrade plaid trade_republic ibkr sharesight trading212
+  ].freeze
+
+  # An item's sync schedules one sync per account, and a failed account sync's
+  # error is that account's. A viewer gets it only for an account they see. The
+  # item sync's own error can name accounts too, so a viewer of only some
+  # accounts gets a generic label in its place.
+  SYNC_ERROR_CARDS.each do |key|
+    test "#{key}: a member shown one of two accounts gets no error from the other account's sync" do
+      item, shared, hidden = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
+      fail_account_sync(item, hidden)
+
+      html = render_html(key, item, user: :family_member, visible: [ shared ])
+
+      assert_equal({ message: false, label: false, generic: false }, sync_error_details(key, html, ACCOUNT_SYNC_ERROR))
+    end
+
+    test "#{key}: a member shown one of two accounts gets the error from that account's sync" do
+      item, shared, = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
+      fail_account_sync(item, shared)
+
+      html = render_html(key, item, user: :family_member, visible: [ shared ])
+
+      assert sync_error_details(key, html, ACCOUNT_SYNC_ERROR)[key == :plaid ? :label : :message]
+    end
+
+    test "#{key}: an admin gets the error from an account's sync" do
+      item, _shared, hidden = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
+      fail_account_sync(item, hidden)
+
+      html = render_html(key, item, user: :family_admin, visible: item.accounts.to_a)
+
+      assert sync_error_details(key, html, ACCOUNT_SYNC_ERROR)[key == :plaid ? :label : :message]
+    end
+
+    test "#{key}: only a viewer of every account gets the connection's own sync error" do
+      item, shared, = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
+      item.syncs.ordered.first.update!(status: "failed", error: ITEM_SYNC_ERROR)
+
+      partial = render_html(key, item, user: :family_member, visible: [ shared ])
+      admin = render_html(key, item, user: :family_admin, visible: item.accounts.to_a)
+
+      assert_equal({ message: false, label: true, generic: key != :plaid }, sync_error_details(key, partial, ITEM_SYNC_ERROR))
+      assert_equal({ message: key != :plaid, label: true, generic: false }, sync_error_details(key, admin, ITEM_SYNC_ERROR))
+    end
+  end
+
+  # The cards whose sync summary shows activities still being fetched. A viewer
+  # of only some accounts is told only about the fetches of accounts they see.
+  ACTIVITIES_PENDING_CARDS = %i[snaptrade indexa_capital].freeze
+
+  ACTIVITIES_PENDING_CARDS.each do |key|
+    test "#{key}: a member shown one of two accounts gets no fetching indicator from the other account" do
+      item, shared, hidden = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
+      before = activities_pending_details(key, item, user: :family_member, visible: [ shared ])
+      mark_activities_pending(item, hidden)
+
+      assert_equal({ panel: false, fetching: false }, before)
+      assert_equal before, activities_pending_details(key, item, user: :family_member, visible: [ shared ])
+    end
+
+    test "#{key}: a member shown one of two accounts gets the fetching indicator from that account" do
+      item, shared, = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
+      mark_activities_pending(item, shared)
+
+      assert_equal({ panel: true, fetching: true }, activities_pending_details(key, item, user: :family_member, visible: [ shared ]))
+    end
+
+    test "#{key}: an admin who sees every account gets the fetching indicator from any account" do
+      item, _shared, hidden = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
+      assert_not activities_pending_details(key, item, user: :family_admin, visible: item.accounts.to_a)[:fetching]
+      mark_activities_pending(item, hidden)
+
+      assert_equal({ panel: true, fetching: true }, activities_pending_details(key, item, user: :family_admin, visible: item.accounts.to_a))
+    end
+  end
+
+  # Enable Banking shows its connection's own sync error in the sync summary.
+  test "enable_banking: only a viewer of every account gets the connection's own sync error" do
+    item, shared, = build_connection(PROVIDERS[:enable_banking], linked: 2, unlinked: 0)
+    item.syncs.ordered.first.update!(status: "failed", error: ITEM_SYNC_ERROR)
+    generic = I18n.t("provider_sync_summary.health.sync_failed")
+
+    partial = render_html(:enable_banking, item, user: :family_member, visible: [ shared ])
+    admin = render_html(:enable_banking, item, user: :family_admin, visible: item.accounts.to_a)
+
+    assert_equal [ false, true ], [ partial.include?(ITEM_SYNC_ERROR), partial.include?(generic) ]
+    assert_equal [ true, false ], [ admin.include?(ITEM_SYNC_ERROR), admin.include?(generic) ]
+  end
+
   # SimpleFIN's status line counts transactions across every linked account.
   test "simplefin: only a viewer of the whole connection gets the stale pending count" do
     item, _shared, hidden = build_connection(PROVIDERS[:simplefin], linked: 2, unlinked: 0)
@@ -311,8 +408,33 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
 
   private
     def simplefin_html(item, user:, visible:)
+      render_html(:simplefin, item, user: user, visible: visible)
+    end
+
+    def render_html(key, item, user:, visible:)
       Current.stubs(:user).returns(users(user))
-      ApplicationController.render(partial: "simplefin_items/simplefin_item", locals: { simplefin_item: item, visible_accounts: visible })
+      ApplicationController.render(partial: "#{key}_items/#{key}_item", locals: { "#{key}_item": item, visible_accounts: visible })
+    end
+
+    def fail_account_sync(item, account)
+      account.syncs.create!(parent: item.syncs.ordered.first, status: "failed", error: ACCOUNT_SYNC_ERROR)
+    end
+
+    def mark_activities_pending(item, account)
+      item.public_send(:"#{item.class.name.delete_suffix("Item").underscore}_accounts")
+        .find { |provider_account| provider_account.linked_account == account }
+        .update!(activities_fetch_pending: true)
+    end
+
+    def activities_pending_details(key, item, user:, visible:)
+      html = render_html(key, item, user: user, visible: visible)
+      { panel: html.include?(I18n.t("provider_sync_summary.title")), fetching: html.include?(I18n.t("provider_sync_summary.trades.fetching")) }
+    end
+
+    def sync_error_details(key, html, message)
+      label = ERB::Util.html_escape(I18n.t("#{key}_items.#{key}_item.error"))
+      generic = html.include?(I18n.t("provider_sync_summary.health.sync_failed"))
+      { message: html.include?(message), label: html.include?(%(<span class="text-destructive">#{label}</span>)), generic: generic }
     end
 
     def build_connection(provider, linked:, unlinked:)
