@@ -5,11 +5,10 @@
       <p class="text-sm font-medium text-primary"><%= t(".existing") %></p>
       <ul class="divide-y divide-subdued">
         <% @existing.each do |endpoint| %>
-          <li class="flex items-center gap-3 py-3">
-            <p class="min-w-0 grow text-sm text-primary break-words"><%= endpoint.name %></p>
-            <%= render DS::Link.new(text: t(".add_model"), href: new_settings_ai_endpoint_model_path(endpoint, return_to: params[:return_to]), variant: :outline, size: :sm,
-                                    aria: { label: t(".add_model_to", name: endpoint.name) }) %>
-          </li>
+          <%= render layout: "settings/ai/picker_row", locals: { name: endpoint.name } do %>
+            <%= render DS::Link.new(text: t("settings.ai.endpoints.presets.add_model"), href: new_settings_ai_endpoint_model_path(endpoint, return_to: params[:return_to]), variant: :outline, size: :sm,
+                                    aria: { label: t("settings.ai.endpoints.presets.add_model_to", name: endpoint.name) }) %>
+          <% end %>
         <% end %>
       </ul>
     <% end %>
@@ -21,14 +20,10 @@
       <p class="sr-only" role="status" data-list-filter-target="status"></p>
       <ul class="divide-y divide-subdued" data-list-filter-target="list">
         <% endpoint_preset_choices(documents:).each do |choice| %>
-          <li class="filterable-item flex items-center gap-3 py-3" data-filter-name="<%= choice.search %>">
-            <div class="min-w-0 grow">
-              <p class="text-sm font-medium text-primary"><%= choice.name %></p>
-              <p class="text-xs text-secondary"><%= choice.description %></p>
-            </div>
-            <%= render DS::Link.new(text: t(choice.added ? ".set_up_another" : ".set_up"), href: new_settings_ai_endpoint_path(preset: choice.key, return_to: params[:return_to]),
-                                    variant: :outline, size: :sm, aria: { label: t(".set_up_named", name: choice.name) }) %>
-          </li>
+          <%= render layout: "settings/ai/picker_row", locals: { name: choice.name, description: choice.description, search: choice.search } do %>
+            <%= render DS::Link.new(text: t(choice.added ? "settings.ai.endpoints.presets.set_up_another" : "settings.ai.endpoints.presets.set_up"), href: new_settings_ai_endpoint_path(preset: choice.key, return_to: params[:return_to]),
+                                    variant: :outline, size: :sm, aria: { label: t("settings.ai.endpoints.presets.set_up_named", name: choice.name) }) %>
+          <% end %>
         <% end %>
       </ul>
       <p class="hidden text-sm text-secondary" data-list-filter-target="emptyMessage"><%= t(".none_match") %></p>

@@ -18,7 +18,7 @@ module Ai::ServerInfo
   def get(endpoint, path) = request(endpoint, :get, path)
 
   def request(endpoint, verb, path, body = nil)
-    url = Ai::Transport::Http.compatible_base(endpoint.base_url).delete_suffix("/v1") + path
+    url = URI.parse(Ai::Transport::Http.compatible_base(endpoint.base_url)).tap { _1.path = _1.path.delete_suffix("/v1") + path }.to_s
     headers = Ai::Transport::Http.headers(endpoint)
     headers = headers.merge("Authorization" => "Bearer #{endpoint.api_key}") if endpoint.api_key
     headers = headers.merge("Content-Type" => "application/json") if body

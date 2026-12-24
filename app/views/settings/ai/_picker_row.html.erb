@@ -1,0 +1,11 @@
+<%# locals: (name:, description: nil, search: name) %>
+<%# One choice in a list to pick from, with its button or link as the block. %>
+<li class="filterable-item flex items-center gap-3 py-3" data-filter-name="<%= search %>">
+  <div class="min-w-0 grow">
+    <p class="text-sm font-medium text-primary break-words"><%= name %></p>
+    <% if description %>
+      <p class="text-xs text-secondary"><%= description %></p>
+    <% end %>
+  </div>
+  <%= yield %>
+</li>
