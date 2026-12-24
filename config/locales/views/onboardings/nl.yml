@@ -84,7 +84,7 @@ nl:
           features_link: AI-functies
         household:
           what_it_sends: Wat elke functie stuurt
-          note_html: Omdat u de enige bent in uw huishouden, schakelt dit ook de AI-functies in en voegt regels toe die nieuwe transacties met AI categoriseren. Elk daarvan stuurt een deel van uw gegevens naar een AI-model; u kunt elk later uitschakelen op de pagina %{link}.
+          note_html: Omdat u de enige bent in uw huishouden, schakelt dit ook de AI-functies in en voegt regels toe die nieuwe transacties met AI een categorie en handelaar geven. Elk daarvan stuurt een deel van uw gegevens naar een AI-model; u kunt elk later uitschakelen op de pagina %{link}.
       submit: Volgende
     trial:
       title: Probeer Sure 45 dagen
