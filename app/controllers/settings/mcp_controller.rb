@@ -24,6 +24,7 @@ class Settings::McpController < ApplicationController
       resource_owner_id: Current.user.id
     )
     token&.revoke
-    redirect_to settings_mcp_path, notice: t(".revoked")
+    # A guest's page goes with their last connection.
+    redirect_to (helpers.connected_agents_shown? ? settings_mcp_path : accounts_path), notice: t(".revoked")
   end
 end
