@@ -1,0 +1,38 @@
+---
+pl:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "Data"
+        received_qty: "Ilość otrzymana"
+        security: "Aktywo"
+        sent_qty: "Ilość wysłana"
+        to_account: "Konto docelowe"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "przekracza stan %{held} z dnia %{date}"
+  crypto_transfers:
+    create:
+      success: "Przelew kryptowalut został utworzony"
+    entry_name:
+      received: "Otrzymano %{quantity} %{symbol}"
+      sent: "Wysłano %{quantity} %{symbol}"
+    form:
+      asset: "Aktywo"
+      asset_option: "%{ticker} (stan: %{quantity})"
+      date: "Data"
+      received_qty: "Ilość otrzymana"
+      received_qty_hint: "Pozostaw puste, jeśli dotarła całość. Podaj mniej, jeśli opłatę sieciową potrącono z wysłanej ilości."
+      select_account: "Wybierz konto"
+      select_asset: "Wybierz aktywo"
+      sent_qty: "Ilość wysłana"
+      submit: "Utwórz przelew"
+      to: "Do"
+    new:
+      no_assets: "Na tym koncie nie ma aktywów do przelania."
+      no_destinations: "Dodaj inne ręczne konto kryptowalutowe jako docelowe."
+      subtitle: "Z konta %{account}"
+      title: "Przelej kryptowaluty"

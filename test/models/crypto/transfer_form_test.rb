@@ -1,0 +1,112 @@
+require "test_helper"
+
+class Crypto::TransferFormTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
+  setup do
+    @exchange = accounts(:crypto)
+    @wallet = @exchange.family.accounts.create!(
+      name: "Ledger", balance: 0, currency: "USD", owner: @exchange.owner, accountable: Crypto.new(subtype: "wallet")
+    )
+    @eth = Security.create!(ticker: "ETHUSD", name: "Ethereum", exchange_operating_mic: Provider::BinancePublic::BINANCE_MIC)
+    create_trade(@eth, account: @exchange, qty: 2, price: 2000, date: 10.days.ago.to_date)
+  end
+
+  test "moves units out of one account and into the other without moving cash" do
+    assert_difference -> { @exchange.trades.count } => 1, -> { @wallet.trades.count } => 1 do
+      assert transfer(sent_qty: "1", received_qty: "0.998").save
+    end
+
+    sent = @exchange.entries.trades.order(:created_at).last
+    received = @wallet.entries.trades.sole
+
+    assert_equal [ -1, BigDecimal("0.998") ], [ sent.trade.qty, received.trade.qty ]
+    assert_equal [ "Sent 1 ETH", "Received 0.998 ETH" ], [ sent.name, received.name ]
+
+    [ sent, received ].each do |entry|
+      assert_equal @eth, entry.trade.security
+      assert_equal 0, entry.amount
+      assert_equal 0, entry.trade.price
+      assert entry.trade.internal_movement?
+      assert entry.user_modified?
+    end
+  end
+
+  test "everything arrives when no received quantity is given" do
+    assert transfer(sent_qty: "0.000000000000000001").save
+
+    assert_equal BigDecimal("0.000000000000000001"), @wallet.trades.sole.qty
+  end
+
+  test "moves the holdings and leaves cash and the cost of what stays alone" do
+    [ @exchange, @wallet ].each { |account| Security::Price.create!(security: @eth, date: Date.current, price: 3000, currency: "USD") unless @eth.prices.exists? }
+    assert transfer(sent_qty: "0.5").save
+
+    [ @exchange, @wallet ].each { |account| Holding::Materializer.new(account, strategy: :forward).materialize_holdings }
+
+    left = @exchange.holdings.find_by!(security: @eth, date: Date.current)
+    arrived = @wallet.holdings.find_by!(security: @eth, date: Date.current)
+
+    assert_equal [ BigDecimal("1.5"), 2000 ], [ left.qty, left.cost_basis ]
+    assert_equal [ BigDecimal("0.5"), 1500, nil ], [ arrived.qty, arrived.amount, arrived.cost_basis ]
+  end
+
+  test "syncs both accounts" do
+    synced = []
+    Entry.any_instance.stubs(:sync_account_later).with { synced << true }
+
+    assert transfer.save
+    assert_equal 2, synced.size
+  end
+
+  test "cannot send more than was held on the date" do
+    assert_not_saved transfer(sent_qty: "2.1"), :sent_qty
+    assert_not_saved transfer(sent_qty: "1", date: 11.days.ago.to_date), :sent_qty
+  end
+
+  test "cannot receive more than was sent" do
+    assert_not_saved transfer(sent_qty: "1", received_qty: "1.1"), :received_qty
+  end
+
+  test "quantities must be positive numbers" do
+    assert_not_saved transfer(sent_qty: ""), :sent_qty
+    assert_not_saved transfer(sent_qty: "-1"), :sent_qty
+    assert_not_saved transfer(sent_qty: "1", received_qty: "0"), :received_qty
+  end
+
+  test "needs a date and an asset the account has traded" do
+    assert_not_saved transfer(date: ""), :date
+    assert_not_saved transfer(security_id: securities(:aapl).id), :security
+  end
+
+  test "goes only to another manual crypto account the user can write to" do
+    assert_not_saved transfer(to_account_id: @exchange.id), :to_account
+    assert_not_saved transfer(to_account_id: accounts(:investment).id), :to_account
+    assert_not_saved transfer(to_accounts: Account.none), :to_account
+
+    AccountProvider.create!(account: @wallet, provider: plaid_accounts(:one))
+    assert_not_saved transfer, :to_account
+  end
+
+  test "offers the assets still held" do
+    create_trade(securities(:msft), account: @exchange, qty: 1, price: 10, date: 5.days.ago.to_date)
+    create_trade(securities(:msft), account: @exchange, qty: -1, price: 10, date: 4.days.ago.to_date)
+
+    assert_equal({ @eth => 2 }, transfer.held_units)
+  end
+
+  private
+    def transfer(**attributes)
+      Crypto::TransferForm.new(
+        from_account: @exchange, to_accounts: @exchange.family.accounts, to_account_id: @wallet.id,
+        security_id: @eth.id, date: Date.current, sent_qty: "1", **attributes
+      )
+    end
+
+    def assert_not_saved(form, attribute)
+      assert_no_difference "Entry.count" do
+        assert_not form.save
+      end
+      assert_includes form.errors.attribute_names, attribute
+    end
+end

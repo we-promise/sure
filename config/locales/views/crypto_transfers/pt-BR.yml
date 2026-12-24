@@ -1,0 +1,38 @@
+---
+pt-BR:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "Data"
+        received_qty: "Quantidade recebida"
+        security: "Ativo"
+        sent_qty: "Quantidade enviada"
+        to_account: "Conta de destino"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "é maior que a posição de %{held} em %{date}"
+  crypto_transfers:
+    create:
+      success: "Transferência de cripto criada"
+    entry_name:
+      received: "Recebido %{quantity} %{symbol}"
+      sent: "Enviado %{quantity} %{symbol}"
+    form:
+      asset: "Ativo"
+      asset_option: "%{ticker} (%{quantity} disponíveis)"
+      date: "Data"
+      received_qty: "Quantidade recebida"
+      received_qty_hint: "Deixe em branco se tudo chegou. Informe menos se uma taxa de rede foi descontada da quantidade enviada."
+      select_account: "Selecionar conta"
+      select_asset: "Selecionar ativo"
+      sent_qty: "Quantidade enviada"
+      submit: "Criar transferência"
+      to: "Para"
+    new:
+      no_assets: "Esta conta não possui ativos para transferir."
+      no_destinations: "Adicione outra conta de cripto manual como destino."
+      subtitle: "De %{account}"
+      title: "Transferir cripto"

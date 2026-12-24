@@ -105,6 +105,7 @@ zh-TW:
         new: 新增
         new_activity: 新增活動
         new_balance: 新增餘額
+        new_crypto_transfer: "轉移加密貨幣"
         new_trade: 新增證券交易
         new_transaction: 新增交易
         new_transfer: 新增轉帳

@@ -1,0 +1,20 @@
+<%# locals: (transfer:, account:) %>
+
+<%= styled_form_with model: transfer, url: crypto_transfers_path(account_id: account.id), scope: :crypto_transfer, method: :post, class: "space-y-4" do |form| %>
+  <% if transfer.errors.any? %>
+    <%= render "shared/form_errors", model: transfer %>
+  <% end %>
+
+  <div class="space-y-2">
+    <%= form.select :security_id,
+          transfer.held_units.map { |security, qty| [ t(".asset_option", ticker: security.ticker, quantity: format_quantity(qty, exact: true)), security.id ] },
+          { label: t(".asset"), prompt: t(".select_asset"), selected: transfer.security_id || (transfer.held_units.keys.first.id if transfer.held_units.one?) },
+          { required: true } %>
+    <%= form.collection_select :to_account_id, transfer.destinations, :id, :name, { label: t(".to"), prompt: t(".select_account"), variant: :logo }, { required: true } %>
+    <%= form.date_field :date, label: t(".date"), required: true %>
+    <%= form.number_field :sent_qty, label: t(".sent_qty"), min: 0, step: "any", required: true %>
+    <%= form.number_field :received_qty, label: t(".received_qty"), help_text: t(".received_qty_hint"), min: 0, step: "any" %>
+  </div>
+
+  <%= form.submit t(".submit") %>
+<% end %>

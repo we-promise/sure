@@ -1,0 +1,38 @@
+---
+zh-TW:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "日期"
+        received_qty: "收到數量"
+        security: "資產"
+        sent_qty: "發送數量"
+        to_account: "轉入帳戶"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "超過 %{date} 持有的 %{held}"
+  crypto_transfers:
+    create:
+      success: "加密貨幣轉帳已建立"
+    entry_name:
+      received: "轉入 %{quantity} %{symbol}"
+      sent: "轉出 %{quantity} %{symbol}"
+    form:
+      asset: "資產"
+      asset_option: "%{ticker}（持有 %{quantity}）"
+      date: "日期"
+      received_qty: "收到數量"
+      received_qty_hint: "如果已全部到帳，請留空。如果網路手續費從發送數量中扣除，請填寫較小的數量。"
+      select_account: "選擇帳戶"
+      select_asset: "選擇資產"
+      sent_qty: "發送數量"
+      submit: "建立轉帳"
+      to: "至"
+    new:
+      no_assets: "此帳戶沒有可轉移的資產。"
+      no_destinations: "請新增另一個手動管理的加密貨幣帳戶作為轉入帳戶。"
+      subtitle: "從 %{account}"
+      title: "轉移加密貨幣"

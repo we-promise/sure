@@ -171,6 +171,7 @@ fr:
         new: Nouveau
         new_activity: Nouvelle activité
         new_balance: Nouveau solde
+        new_crypto_transfer: "Transférer des cryptos"
         new_trade: Nouvelle transaction boursière
         new_transaction: Nouvelle transaction
         new_transfer: Nouveau virement

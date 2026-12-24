@@ -1,0 +1,101 @@
+# Records units of one asset moving between two crypto accounts the user keeps
+# by hand: a trade out of one and a trade into the other, both labelled Transfer
+# and at no price, so no cash moves and neither side counts as a sale or a buy.
+class Crypto::TransferForm
+  include ActiveModel::Model
+  include ActiveModel::Attributes
+
+  attribute :to_account_id, :string
+  attribute :security_id, :string
+  attribute :date, :date, default: -> { Date.current }
+  attribute :sent_qty, :decimal
+  # What arrived. Blank means all of it; less than sent_qty when the network
+  # fee was taken from the units sent.
+  attribute :received_qty, :decimal
+
+  # to_accounts are the accounts the user may write to, so the form can only
+  # name one of those.
+  attr_accessor :from_account, :to_accounts
+
+  validates :date, presence: true
+  validates :sent_qty, numericality: { greater_than: 0 }
+  validates :received_qty, numericality: { greater_than: 0, less_than_or_equal_to: :sent_qty }, allow_nil: true, if: -> { sent_qty&.positive? }
+  validates :to_account, :security, presence: true
+  validate :units_are_held, if: -> { security && date && sent_qty&.positive? }
+
+  # Linked accounts are left out: their provider reports the movement itself.
+  def self.eligible(accounts)
+    accounts.manual.where(accountable_type: "Crypto")
+  end
+
+  def destinations
+    @destinations ||= self.class.eligible(to_accounts).visible.where.not(id: from_account.id).alphabetically
+  end
+
+  # Security => units the source account holds today, for the assets it still holds.
+  def held_units
+    @held_units ||= begin
+      units = units_by_security_id(Date.current).select { |_, qty| qty.positive? }
+      Security.standard.where(id: units.keys).order(:ticker).index_with { |security| units[security.id] }
+    end
+  end
+
+  def to_account
+    destinations.find { |account| account.id == to_account_id }
+  end
+
+  def security
+    @security ||= Security.standard.where(id: from_account.trades.select(:security_id)).find_by(id: security_id)
+  end
+
+  def save
+    entries = from_account.with_lock do
+      next [] unless valid?
+
+      [
+        create_entry(from_account, :sent, -sent_qty),
+        create_entry(to_account, :received, received_qty || sent_qty)
+      ]
+    end
+
+    entries.each(&:sync_account_later)
+    entries.any?
+  end
+
+  private
+    def units_are_held
+      held = units_by_security_id(date).fetch(security.id, 0.to_d)
+      return if sent_qty <= held
+
+      errors.add(:sent_qty, :not_held, held: plain_quantity(held), date: I18n.l(date, format: :long))
+    end
+
+    def units_by_security_id(date)
+      from_account.trades.where(entries: { date: ..date }).group(:security_id).sum(:qty)
+    end
+
+    def plain_quantity(qty)
+      qty.to_s("F").delete_suffix(".0")
+    end
+
+    def create_entry(account, direction, qty)
+      symbol = security.crypto_base_asset || security.ticker
+
+      entry = account.entries.create!(
+        name: I18n.t("crypto_transfers.entry_name.#{direction}", quantity: plain_quantity(qty.abs), symbol: symbol),
+        date: date,
+        amount: 0,
+        currency: account.currency,
+        entryable: Trade.new(
+          security: security,
+          qty: qty,
+          price: 0,
+          currency: account.currency,
+          investment_activity_label: Trade::TRANSFER_LABEL
+        )
+      )
+      entry.lock_saved_attributes!
+      entry.mark_user_modified!
+      entry
+    end
+end

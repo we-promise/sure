@@ -1,0 +1,38 @@
+---
+es:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: Fecha
+        received_qty: Cantidad recibida
+        security: Activo
+        sent_qty: Cantidad enviada
+        to_account: Cuenta de destino
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: es mayor que las %{held} unidades que había el %{date}
+  crypto_transfers:
+    create:
+      success: Transferencia de criptomonedas creada
+    entry_name:
+      received: Recibido %{quantity} %{symbol}
+      sent: Enviado %{quantity} %{symbol}
+    form:
+      asset: Activo
+      asset_option: "%{ticker} (%{quantity} disponibles)"
+      date: Fecha
+      received_qty: Cantidad recibida
+      received_qty_hint: Déjalo en blanco si llegó todo. Indica menos si se descontó una comisión de red de la cantidad enviada.
+      select_account: Seleccionar cuenta
+      select_asset: Seleccionar activo
+      sent_qty: Cantidad enviada
+      submit: Crear transferencia
+      to: Hacia
+    new:
+      no_assets: Esta cuenta no tiene activos que transferir.
+      no_destinations: Añade otra cuenta de criptomonedas manual como destino.
+      subtitle: Desde %{account}
+      title: Transferir criptomonedas

@@ -122,6 +122,7 @@ id:
         new: Baru
         new_activity: Aktivitas baru
         new_balance: Saldo baru
+        new_crypto_transfer: "Transfer kripto"
         new_trade: Transaksi efek baru
         new_transaction: Transaksi baru
         new_transfer: Transfer baru

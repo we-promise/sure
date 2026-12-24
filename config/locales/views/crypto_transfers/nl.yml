@@ -1,0 +1,38 @@
+---
+nl:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "Datum"
+        received_qty: "Ontvangen hoeveelheid"
+        security: "Activum"
+        sent_qty: "Verzonden hoeveelheid"
+        to_account: "Doelrekening"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "is meer dan de %{held} die je had op %{date}"
+  crypto_transfers:
+    create:
+      success: "Crypto-overboeking aangemaakt"
+    entry_name:
+      received: "%{quantity} %{symbol} ontvangen"
+      sent: "%{quantity} %{symbol} verzonden"
+    form:
+      asset: "Activum"
+      asset_option: "%{ticker} (%{quantity} in bezit)"
+      date: "Datum"
+      received_qty: "Ontvangen hoeveelheid"
+      received_qty_hint: "Laat leeg als alles is aangekomen. Vul minder in als er netwerkkosten van de verzonden hoeveelheid zijn afgehouden."
+      select_account: "Selecteer account"
+      select_asset: "Selecteer activum"
+      sent_qty: "Verzonden hoeveelheid"
+      submit: "Maak overboeking aan"
+      to: "Naar"
+    new:
+      no_assets: "Deze account bevat geen activa om over te boeken."
+      no_destinations: "Voeg nog een handmatige cryptoaccount toe als bestemming."
+      subtitle: "Van %{account}"
+      title: "Crypto overboeken"

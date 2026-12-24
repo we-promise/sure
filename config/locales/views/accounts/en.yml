@@ -166,6 +166,7 @@ en:
         new: New
         new_activity: New activity
         new_balance: New balance
+        new_crypto_transfer: Transfer crypto
         new_trade: New trade
         new_transaction: New transaction
         new_transfer: New transfer

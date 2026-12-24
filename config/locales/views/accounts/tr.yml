@@ -119,6 +119,7 @@ tr:
         new: Yeni
         new_activity: Yeni aktivite
         new_balance: Yeni bakiye
+        new_crypto_transfer: "Kripto transfer et"
         new_trade: Yeni alım satım
         new_transaction: Yeni işlem
         new_transfer: Yeni transfer

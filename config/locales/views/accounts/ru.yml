@@ -154,6 +154,7 @@ ru:
         new: Новая
         new_activity: Новая активность
         new_balance: Новый баланс
+        new_crypto_transfer: "Перевести криптовалюту"
         new_trade: Новая сделка
         new_transaction: Новая операция
         new_transfer: Новый перевод
