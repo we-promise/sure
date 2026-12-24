@@ -405,6 +405,23 @@ class MarketDataImporterTest < ActiveSupport::TestCase
     }, price_requests)
   end
 
+  # Ids decide the order within each group, so the followed one gets the lower id.
+  test "held securities are priced before followed-only ones when the provider's allowance runs out" do
+    followed, held = 2.times.map { |n| Security.create!(ticker: "SEC#{n}", exchange_operating_mic: "XNAS") }.sort_by(&:id)
+    trade(held, Family.create!(name: "Holder", currency: "USD"), on: 40.days.ago.to_date)
+    Family.create!(name: "Follower", currency: "USD").benchmarks.create!(security: followed)
+    quote = OpenStruct.new(date: 40.days.ago.to_date, price: 100, currency: "USD")
+    responses = [ provider_success_response([ quote ]), provider_error_response(StandardError.new("rate limit exceeded")) ]
+    @provider.define_singleton_method(:fetch_security_prices) { |**| responses.shift }
+    @provider.stubs(:fetch_security_info).returns(provider_success_response(OpenStruct.new(name: "Name", logo_url: "logo")))
+
+    MarketDataImporter.new(mode: :full).import_security_prices
+
+    assert_empty responses, "both securities were asked for"
+    assert held.prices.exists?
+    assert_not followed.prices.exists?
+  end
+
   test "an offline followed security is not imported" do
     family = Family.create!(name: "Smith", currency: "USD")
     family.benchmarks.create!(security: Security.create!(ticker: "OFFL", exchange_operating_mic: "XNAS", offline: true))
@@ -488,8 +505,9 @@ class MarketDataImporterTest < ActiveSupport::TestCase
       Date.current.in_time_zone("America/New_York").to_date
     end
 
+    # The base day of ten years for a family still on yesterday's date.
     def ten_year_start
-      market_today - 10.years - 1.day
+      market_today.yesterday - 10.years - 1.day
     end
 
     def snapshot_start_date

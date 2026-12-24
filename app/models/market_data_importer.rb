@@ -31,18 +31,22 @@ class MarketDataImporter
     # classification ask below. A security that is only followed is not.
     current_ids = Set.new
 
-    Security.online.where(id: windows.keys).find_each do |security|
-      window = windows.fetch(security.id)
-      next if snapshot? && window.end_date < default_start_date
+    # The accounts' securities go first: when the provider's allowance runs out
+    # partway, it is a security nobody holds that goes without.
+    [ account_windows.keys, windows.keys - account_windows.keys ].each do |security_ids|
+      Security.online.where(id: security_ids).find_each do |security|
+        window = windows.fetch(security.id)
+        next if snapshot? && window.end_date < default_start_date
 
-      account_window = account_windows[security.id]
-      current_ids << security.id if account_window && !(snapshot? && account_window.end_date < default_start_date)
+        account_window = account_windows[security.id]
+        current_ids << security.id if account_window && !(snapshot? && account_window.end_date < default_start_date)
 
-      security.import_provider_prices(
-        start_date: snapshot? ? [ window.start_date, default_start_date ].max : window.start_date,
-        end_date: window.end_date,
-        clear_cache: clear_cache
-      )
+        security.import_provider_prices(
+          start_date: snapshot? ? [ window.start_date, default_start_date ].max : window.start_date,
+          end_date: window.end_date,
+          clear_cache: clear_cache
+        )
+      end
     end
 
     # Details are metadata rather than prices, and import_provider_details skips

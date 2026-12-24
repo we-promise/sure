@@ -58,8 +58,43 @@ class ImportFollowedSecurityPricesJobTest < ActiveJob::TestCase
     2.times { ImportFollowedSecurityPricesJob.perform_now(@security.id) }
 
     assert_equal 1, @requests.size
-    assert_equal Date.new(2016, 12, 15), @security.prices.minimum(:date)
+    assert_equal Date.new(2016, 12, 14), @security.prices.minimum(:date)
     assert_equal Date.new(2026, 12, 16), @security.prices.maximum(:date)
+  end
+
+  # Jobs run on the UTC date; a page counts its periods from the family's.
+  test "the window holds the base day of ten years for a family still on the day before" do
+    travel_to Time.utc(2026, 12, 16, 2)
+    @family.benchmarks.create!(security: @security)
+    answer_with { |dates| dates.to_a }
+
+    ImportFollowedSecurityPricesJob.perform_now(@security.id)
+
+    period = Time.use_zone("America/Los_Angeles") { Period.from_key("last_10_years") }
+    assert_equal Date.new(2016, 12, 15), period.start_date
+    assert @security.prices.exists?(date: period.start_date - 1)
+  end
+
+  # Yahoo's limit is ten years, so the first import cannot reach the base day
+  # of ten years. The rows it stores are kept while the period moves on.
+  test "a history limit of ten years delays the base day of ten years until the period passes the first quote" do
+    @provider.stubs(:max_history_days).returns(3652)
+    travel_to Time.utc(2026, 12, 24, 22) # ten years after a Saturday
+    @family.benchmarks.create!(security: @security)
+    answer_with { |dates| dates.select(&:on_weekday?) }
+    base_day_stored = -> { @security.prices.exists?(date: ..Period.from_key("last_10_years").start_date - 1) }
+
+    ImportFollowedSecurityPricesJob.perform_now(@security.id)
+    assert_equal Date.new(2016, 12, 26), @security.prices.minimum(:date)
+    assert_not base_day_stored.call
+
+    travel_to Time.utc(2026, 12, 26, 22)
+    ImportFollowedSecurityPricesJob.perform_now(@security.id)
+    assert_not base_day_stored.call
+
+    travel_to Time.utc(2026, 12, 27, 22)
+    ImportFollowedSecurityPricesJob.perform_now(@security.id)
+    assert base_day_stored.call
   end
 
   test "a last day carried forward is asked for again" do

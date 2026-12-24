@@ -39,11 +39,13 @@ class Security::Price::FollowedWindows
     # The day before the earliest start a period preset gives this family: the
     # fixed ten years, or All Time, which reaches further back for a family with
     # older entries (see Period's "all_time"). A return over a period is
-    # measured from the close on the day before it starts.
+    # measured from the close on the day before it starts. Jobs run on the UTC
+    # date and Period on the family's, which can still be the day before, so the
+    # ten years are counted from there.
     def start_date_for(family)
       first_activity = family.earliest_activity_date
       all_time_start = first_activity ? first_activity - 1.month : family.oldest_entry_date
 
-      [ today - LONGEST_FIXED_PERIOD, all_time_start ].min - 1.day
+      [ today.yesterday - LONGEST_FIXED_PERIOD, all_time_start ].min - 1.day
     end
 end
