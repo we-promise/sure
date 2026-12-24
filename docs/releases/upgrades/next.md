@@ -7,12 +7,13 @@ still read, as a deprecated source. The [AI guide](../../hosting/ai.md) describe
 
 ## Before you upgrade
 
-1. **Back up the database** ([Backups, upgrades and rollbacks](../../hosting/docker.md#backups-upgrades-and-rollbacks)).
-   The chat storage migrations move data and can't be undone.
-2. **Let the AI queues drain, then stop the workers.** Stop `web`, wait for `worker` to empty the AI
-   queues, then stop `worker` and upgrade. Stopping the workers alone leaves queued jobs behind, and
+1. **Let the AI queues drain, then stop the workers.** Stop `web`, wait for `worker` to empty the AI
+   queues, then stop `worker`. Stopping the workers alone leaves queued jobs behind, and
    chat's old job (`AssistantResponseJob`) can't run on this release. If one is left, no chat is
    lost: the unanswered chat offers Retry, and the job fails in Sidekiq, where you can delete it.
+2. **Back up the database** once both are stopped, so nothing saved since is missing from it
+   ([Backups, upgrades and rollbacks](../../hosting/docker.md#backups-upgrades-and-rollbacks)).
+   The chat storage migrations move data and can't be undone.
 3. **Upgrade through this release**, not past it: old AI job classes and queues are drained by this
    release only.
 
@@ -85,7 +86,8 @@ These are ignored whatever configures AI, and an AI worker names any it finds at
   rate; with several, it starts at 0: set it on **Settings → Server AI**, under Categories.
 - **Jev is chosen by the Categories route**, for the whole instance. An instance with one household
   keeps its choice; with several, every household goes back to the LLM until the admin puts Jev
-  first in the route.
+  first in the route. While `CATEGORIZATION_PROVIDER=jev` still configures AI, Jev runs for every
+  household and the route is read-only: move off the variables first to change it.
 - **Prompt overrides are one per feature.** A household that had two per-provider overrides keeps
   the one for the provider in use; if they differed, that feature's **Prompt** page shows the other until
   it's saved again.
