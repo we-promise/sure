@@ -5,13 +5,8 @@
   <% end %>
   <ul class="divide-y divide-subdued" data-list-filter-target="list">
     <% list.entries.each do |entry| %>
-      <li class="filterable-item flex items-center gap-3 py-3" data-filter-name="<%= entry.name %>">
-        <div class="min-w-0 grow">
-          <p class="text-sm font-medium text-primary break-words"><%= entry.name %></p>
-          <% unless endpoint.agent? %>
-            <p class="text-xs text-secondary"><%= entry.known? ? ability_list(entry.features) : t("settings.ai.models.available.unknown") %></p>
-          <% end %>
-        </div>
+      <% abilities = entry.known? ? ability_list(entry.features) : t("settings.ai.models.available.unknown") unless endpoint.agent? %>
+      <%= render layout: "settings/ai/picker_row", locals: { name: entry.name, description: abilities } do %>
         <% if added.include?(entry.name) %>
           <span class="text-sm text-secondary"><%= t("settings.ai.models.available.added") %></span>
         <% elsif entry.known? || endpoint.agent? %>
@@ -22,7 +17,7 @@
           <%= render DS::Link.new(text: t("settings.ai.models.available.set_up"), href: new_settings_ai_endpoint_model_path(endpoint, name: entry.name, return_to: params[:return_to]),
                                   variant: :outline, size: :sm, aria: { label: t("settings.ai.models.available.set_up_named", name: entry.name) }) %>
         <% end %>
-      </li>
+      <% end %>
     <% end %>
   </ul>
 <% end %>
