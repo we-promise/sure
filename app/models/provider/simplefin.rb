@@ -23,10 +23,12 @@ class Provider::Simplefin
   # same-origin redirects are followed with both a hop cap and a time budget.
   REDIRECT_STATUSES = [ 301, 302, 303, 307, 308 ].freeze
   MAX_REDIRECTS = 5
-  # Seconds for one get_accounts call, shared by all hops and all retries.
-  # It is checked before each request is sent; a request already in flight
-  # runs to the client timeout (120 s) and a late 200 is still used, since
-  # that is the data the bridge was preparing. Worst case: budget + timeout.
+  # Seconds from the first redirect of a get_accounts call, shared by all
+  # later hops and retries. A call that is never redirected has no deadline,
+  # so its 5xx/network retries are not cut short. It is checked before each
+  # request is sent; a request already in flight runs to the client timeout
+  # (120 s) and a late 200 is still used, since that is the data the bridge
+  # was preparing. Worst case after the first redirect: budget + timeout.
   REDIRECT_TIME_BUDGET = 360
   MAX_REDIRECT_WAIT = 30 # seconds; cap on an honored Retry-After
 
@@ -139,14 +141,12 @@ class Provider::Simplefin
     # The stored access URL came from the bridge; re-check it on every request.
     # Response handling happens inside the retry block so transient 5xx
     # responses are re-attempted, not just network-layer failures.
-    # One redirect deadline for the whole call, so a 5xx or network retry
-    # does not start a fresh budget.
-    # The redirect count is shared the same way, so a retry cannot follow
-    # another MAX_REDIRECTS.
-    deadline = monotonic_now + REDIRECT_TIME_BUDGET
-    redirects = { followed: 0 }
-    with_retries("GET /accounts", deadline: deadline) do |attempt|
-      response = get_following_same_origin_redirects(accounts_url, attempt: attempt, deadline: deadline, redirects: redirects)
+    # The redirect count and deadline are shared by all attempts, so a 5xx or
+    # network retry cannot start a fresh budget. The deadline is set by the
+    # first redirect; until then retries behave as if there were none.
+    redirects = { followed: 0, deadline: nil }
+    with_retries("GET /accounts", deadline: -> { redirects[:deadline] }) do |attempt|
+      response = get_following_same_origin_redirects(accounts_url, attempt: attempt, redirects: redirects)
 
       case response.code
       when 200
@@ -199,7 +199,7 @@ class Provider::Simplefin
     # is re-checked and the connection re-pinned. Only same-origin targets
     # (scheme, host and port unchanged) are followed; anything else fails as
     # before, so a redirect can never move the credentials to another host.
-    def get_following_same_origin_redirects(url, attempt:, deadline:, redirects:)
+    def get_following_same_origin_redirects(url, attempt:, redirects:)
       current_url = url
 
       loop do
@@ -207,7 +207,7 @@ class Provider::Simplefin
         # check sits right before the request is sent. It also stops a
         # 5xx/network retry that would start after the deadline.
         options = guarded_request_options(current_url, attempt: attempt)
-        redirect_budget_spent!(redirects[:followed], reason: "time_budget") if monotonic_now >= deadline
+        redirect_budget_spent!(redirects[:followed], reason: "time_budget") if redirects[:deadline] && monotonic_now >= redirects[:deadline]
 
         response = self.class.get(current_url, **options)
         return response unless REDIRECT_STATUSES.include?(response.code)
@@ -219,10 +219,12 @@ class Provider::Simplefin
           raise SimplefinError.new("Failed to fetch accounts: #{response.code} #{response.message} (redirect not followed)", :fetch_failed)
         end
 
+        now = monotonic_now
         redirects[:followed] += 1
+        redirects[:deadline] ||= now + REDIRECT_TIME_BUDGET
         wait = retry_after_seconds(response)
         redirect_budget_spent!(redirects[:followed], reason: "max_redirects") if redirects[:followed] > MAX_REDIRECTS
-        redirect_budget_spent!(redirects[:followed], reason: "time_budget") if monotonic_now + wait >= deadline
+        redirect_budget_spent!(redirects[:followed], reason: "time_budget") if now + wait >= redirects[:deadline]
 
         Rails.logger.info "SimpleFin API: GET /accounts not ready yet (#{response.code}); following same-origin redirect (#{redirects[:followed]}/#{MAX_REDIRECTS})"
         sleep(wait) if wait.positive?
@@ -381,8 +383,9 @@ class Provider::Simplefin
     # Execute a block with retry logic and exponential backoff for transient network errors.
     # This helps handle temporary network issues that cause autosync failures while
     # manual sync (with user retry) succeeds.
-    # With a deadline (monotonic seconds), a retry whose backoff would end
-    # past it is not attempted; the last error is raised instead.
+    # deadline is a callable, since it can be set while the block runs. Once it
+    # returns a time (monotonic seconds), a retry whose backoff would end past
+    # it is not attempted; the last error is raised instead.
     def with_retries(operation_name, max_retries: MAX_RETRIES, backoff: true, deadline: nil)
       retries = 0
       server_error_count = 0
@@ -460,7 +463,8 @@ class Provider::Simplefin
     end
 
     def retry_fits_deadline?(deadline, delay)
-      deadline.nil? || monotonic_now + delay.to_f < deadline
+      limit = deadline&.call
+      limit.nil? || monotonic_now + delay.to_f < limit
     end
 
     # Record server-error incidents in the debug log so support can inspect

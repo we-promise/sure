@@ -447,8 +447,8 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
 
   test "get_accounts stops following redirects once the time budget is spent" do
     budget = Provider::Simplefin::REDIRECT_TIME_BUDGET
-    # deadline set, hop 0 sent, hop 0 redirect checked, hop 1 sent, hop 1 redirect checked
-    stub_clock(0, 1, 50, 60, budget + 1)
+    # first redirect (starts the budget), second request sent, second redirect
+    stub_clock(0, 10, budget + 1)
     Provider::Simplefin.expects(:get).twice.returns(redirect_response("/simplefin/access/accounts?version=2"))
 
     error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
@@ -459,8 +459,8 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
 
   test "get_accounts does not back off from a 5xx past the time budget" do
     budget = Provider::Simplefin::REDIRECT_TIME_BUDGET
-    # deadline set, hop 0 sent, redirect checked, hop 1 sent (503), backoff would end after the deadline
-    stub_clock(0, 1, 50, 60, budget - 5)
+    # first redirect (starts the budget), second request sent (503), backoff would end after the deadline
+    stub_clock(0, 10, budget - 5)
     @provider.expects(:sleep).never
     Provider::Simplefin.expects(:get).twice
       .returns(redirect_response("/simplefin/access/accounts?version=2"))
@@ -473,13 +473,31 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
 
   test "get_accounts does not back off from a network error past the time budget" do
     budget = Provider::Simplefin::REDIRECT_TIME_BUDGET
-    # deadline set, request sent and times out, backoff would end after the deadline
-    stub_clock(0, 1, budget - 1)
+    # first redirect (starts the budget), second request sent (times out), backoff would end after the deadline
+    stub_clock(0, 10, budget - 1)
     @provider.expects(:sleep).never
-    Provider::Simplefin.expects(:get).once.raises(Net::ReadTimeout)
+    Provider::Simplefin.expects(:get).twice
+      .returns(redirect_response("/simplefin/access/accounts?version=2"))
+      .then.raises(Net::ReadTimeout)
 
     error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
 
+    assert_equal :network_error, error.error_type
+  end
+
+  test "get_accounts keeps every 5xx and network retry when there is no redirect, however slow" do
+    budget = Provider::Simplefin::REDIRECT_TIME_BUDGET
+    attempts = Provider::Simplefin::MAX_RETRIES + 1
+    @provider.stubs(:sleep)
+
+    stub_clock(0, budget, budget * 2, budget * 3, budget * 4)
+    Provider::Simplefin.expects(:get).times(attempts).returns(OpenStruct.new(code: 503, body: "Service Unavailable"))
+    error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
+    assert_equal :server_error, error.error_type
+
+    stub_clock(0, budget, budget * 2, budget * 3, budget * 4)
+    Provider::Simplefin.expects(:get).times(attempts).raises(Net::ReadTimeout)
+    error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
     assert_equal :network_error, error.error_type
   end
 
@@ -518,8 +536,8 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
 
   test "get_accounts still uses a 200 that arrives after the time budget" do
     budget = Provider::Simplefin::REDIRECT_TIME_BUDGET
-    # hop 1 is sent just before the deadline; its 200 lands after it
-    stub_clock(0, 1, budget - 20, budget - 10, budget + 60)
+    # first redirect (starts the budget), second request sent just before the deadline; its 200 lands after it
+    stub_clock(0, budget - 10, budget + 60)
     Provider::Simplefin.expects(:get).twice
       .returns(redirect_response("/simplefin/access/accounts?version=2"))
       .then.returns(OpenStruct.new(code: 200, body: '{"accounts": [{"id": "late"}]}'))
