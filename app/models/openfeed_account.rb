@@ -107,4 +107,8 @@ class OpenfeedAccount < ProviderAccount
   def upsert_openfeed_transactions_snapshot!(rows)
     update!(raw_transactions_payload: rows)
   end
+
+  def upsert_account_details!(detail, fetched_at:)
+    update!(raw_account_details_payload: detail.slice("lendingRates", "loan"), account_details_fetched_at: fetched_at)
+  end
 end

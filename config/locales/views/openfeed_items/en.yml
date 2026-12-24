@@ -4,6 +4,7 @@ en:
     errors:
       provider_not_configured: "The openfeed provider is not configured"
     syncer:
+      account_details_failed: "Loans whose details could not be refreshed: %{count}"
       account_processing_failed:
         one: "%{count} openfeed account failed while processing."
         other: "%{count} openfeed accounts failed while processing."
