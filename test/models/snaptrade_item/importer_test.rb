@@ -70,6 +70,33 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
     assert_not SnaptradeAccount.exists?(snaptrade_account_id: "unknown")
   end
 
+  test "rows with an invalid account ID are recorded as skipped errors" do
+    rows = [ nil, " ", [], "unknown" ].map { |id| { "id" => id, "name" => "Unknown" } }
+    @provider.stubs(:list_accounts).returns(rows)
+
+    @importer.send(:import_accounts)
+
+    stats = @importer.send(:stats)
+    assert_equal rows.size, stats["accounts_skipped"]
+    assert_equal rows.size, stats["total_errors"]
+    assert_nil stats["accounts_imported"]
+    assert SnaptradeAccount.exists?(@snaptrade_account.id)
+  end
+
+  test "skipped rows are still reported once the sync finishes" do
+    item = snaptrade_items(:configured_item)
+    sync = item.syncs.create!
+    @provider.stubs(:list_accounts).returns(Array.new(11) { { "id" => "unknown", "name" => "Unknown" } })
+    @provider.stubs(:rate_limit_error).returns(nil)
+    item.stubs(:snaptrade_provider).returns(@provider)
+
+    SnaptradeItem::Syncer.new(item).perform_sync(sync)
+
+    stats = sync.reload.sync_stats
+    assert_equal 11, stats["total_errors"], "the error list is capped at 10, the count is not"
+    assert_match "no valid account ID", stats["errors"].first["message"]
+  end
+
   test "a linked cash-only deposit takes its omitted total from this sync's cash" do
     import_linked_deposit(cash: 125, positions: [])
 

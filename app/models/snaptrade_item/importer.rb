@@ -94,11 +94,7 @@ class SnaptradeItem::Importer
       accounts_data.each do |account_data|
         begin
           import_account(account_data)
-          if (account_id = account_id_from(account_data))
-            upstream_account_ids << account_id
-          else
-            all_accounts_identified = false
-          end
+          upstream_account_ids << account_data["id"]
         rescue => e
           all_accounts_identified = false
           Rails.logger.error "SnaptradeItem::Importer - Failed to import account: #{e.message}"
@@ -116,7 +112,7 @@ class SnaptradeItem::Importer
     def import_account(account_data)
       # Find or create the SnaptradeAccount by SnapTrade's account ID
       snaptrade_account_id = account_id_from(account_data)
-      return if snaptrade_account_id.nil?
+      raise ArgumentError, "SnapTrade account row has no valid account ID" if snaptrade_account_id.nil?
 
       snaptrade_account = snaptrade_item.snaptrade_accounts.find_or_initialize_by(
         snaptrade_account_id: snaptrade_account_id
