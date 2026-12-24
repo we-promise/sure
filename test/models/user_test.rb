@@ -102,7 +102,7 @@ class UserTest < ActiveSupport::TestCase
     user = family.users.create!(email: "solo@example.com", password: "password123!A", first_name: "Solo", last_name: "Admin", role: "admin")
     assert user.turns_on_household_ai?
 
-    user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "none")
+    user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "none", household_shown: true)
 
     assert_equal Ai::Routes::CONSENT_ROWS.map(&:to_s).sort, family.reload.ai_consents.keys.sort
     assert_equal user.id, family.ai_consents.dig("chat", "by")
@@ -114,10 +114,10 @@ class UserTest < ActiveSupport::TestCase
     use_ai_routes
     family = Family.create!(name: "Solo")
     user = family.users.create!(email: "solo3@example.com", password: "password123!A", first_name: "Solo", last_name: "Admin", role: "admin")
-    user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "none")
+    user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "none", household_shown: true)
     family.withdraw_ai_consent!(Ai::Routes::CONSENT_ROWS)
 
-    user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "builtin")
+    user.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "builtin", household_shown: true)
 
     assert_equal({}, family.reload.ai_consents)
   end
@@ -128,11 +128,11 @@ class UserTest < ActiveSupport::TestCase
     family.update!(ai_consents: {})
 
     assert_not users(:family_admin).turns_on_household_ai?, "another member lives here"
-    users(:family_admin).save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "none")
+    users(:family_admin).save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "builtin", rendered_ai_mode: "none", household_shown: true)
     assert_equal({}, family.reload.ai_consents)
 
     solo = Family.create!(name: "Solo").users.create!(email: "solo2@example.com", password: "password123!A", first_name: "S", last_name: "A", role: "admin")
-    solo.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "none", rendered_ai_mode: "builtin")
+    solo.save_onboarding_tools_and_ai(tools: [], other_tool: nil, ai_mode: "none", rendered_ai_mode: "builtin", household_shown: true)
     assert_equal({}, solo.family.reload.ai_consents)
 
     Ai::Config.override = Ai::Config.new

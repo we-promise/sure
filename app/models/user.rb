@@ -735,7 +735,8 @@ class User < ApplicationRecord
   # Guests always have AI on, so they aren't asked.
   # rendered_ai_mode is the choice the page showed: when the user left it as it was,
   # the AI switch stays as it is now, even if it changed after the page rendered.
-  def save_onboarding_tools_and_ai(tools:, other_tool:, ai_mode:, rendered_ai_mode: nil)
+  # household_shown is whether the page said what the household's features send.
+  def save_onboarding_tools_and_ai(tools:, other_tool:, ai_mode:, rendered_ai_mode: nil, household_shown: false)
     chosen = Array(tools).map(&:to_s)
     chosen = chosen.include?(ONBOARDING_NO_TOOLS) ? [ ONBOARDING_NO_TOOLS ] : chosen & ONBOARDING_TOOLS
     other = other_tool.to_s.strip.first(ONBOARDING_OTHER_TOOL_MAX_LENGTH).presence if chosen.include?("other")
@@ -753,7 +754,7 @@ class User < ApplicationRecord
     end
     # Only when AI is chosen on this page: resubmitting an earlier choice never turns back on rows
     # turned off since.
-    family.turn_on_ai_features!(Ai::Routes::CONSENT_ROWS, by: self) if mode != "none" && mode != rendered_ai_mode.to_s && turns_on_household_ai?
+    family.turn_on_ai_features!(Ai::Routes::CONSENT_ROWS, by: self) if household_shown && mode != "none" && mode != rendered_ai_mode.to_s && turns_on_household_ai?
   end
 
   # Whether choosing AI at onboarding also turns on the household's AI features: for an admin who

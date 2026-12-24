@@ -58,6 +58,20 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     assert Ai.available?(:categorize, family: @family)
   end
 
+  test "one member's email that can't be queued doesn't cost the others theirs" do
+    @family.update!(ai_consents: {})
+    others = @family.users.where(active: true).where.not(id: @user.id).count
+    mail = stub("mail")
+    mail.expects(:deliver_later).times(others).raises(RedisClient::CannotConnectError, "down").then.returns(true)
+    AiConsentMailer.any_instance.stubs(:background_turned_on)
+    AiConsentMailer.stubs(:with).returns(stub(background_turned_on: mail))
+
+    patch settings_ai_features_url, params: { key: "categorize", on: "1" }
+
+    assert @family.reload.ai_consented?(:categorize)
+    assert_equal 1, DebugLogEntry.where(source: "Family::AiSettings#notify_background_ai").count
+  end
+
   test "a rule that's off or gone is said once, with the way to start it" do
     @family.ai_rules(:categorize).destroy_all
     get settings_ai_features_url

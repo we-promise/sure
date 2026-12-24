@@ -110,6 +110,7 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     sign_in solo
 
     get tools_onboarding_url
+    assert_select "input[name='user[household_shown]'][value='1']"
     assert_select "[data-ai-household] li", count: Ai::Routes::CONSENT_ROWS.size
     assert_select "[data-ai-household] input", count: 0
     with_env_overrides(LANGFUSE_PUBLIC_KEY: "pk", LANGFUSE_SECRET_KEY: "sk", LANGFUSE_HOST: "https://langfuse.example.test") do
@@ -119,6 +120,9 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-ai-panel=builtin] a[href='#{settings_ai_features_path}']", count: 0
 
     patch tools_onboarding_url, params: { user: { onboarding_ai_mode: "builtin", rendered_ai_mode: "none" } }
+    assert_not solo.family.reload.ai_consented?(:chat), "the page hadn't said what the household's features send"
+
+    patch tools_onboarding_url, params: { user: { onboarding_ai_mode: "builtin", rendered_ai_mode: "none", household_shown: "1" } }
     assert solo.family.reload.ai_consented?(:chat)
   end
 

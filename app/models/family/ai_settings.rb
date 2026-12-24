@@ -117,9 +117,7 @@ module Family::AiSettings
     index_stored_statements_later if keys.include?(:embed)
     background = changed.select { Ai::Routes.background?(_1) }
     if background.any?
-      users.where(active: true).where.not(id: by&.id).find_each do |user|
-        AiConsentMailer.with(user:, keys: background, by:).background_turned_on.deliver_later
-      end
+      users.where(active: true).where.not(id: by&.id).find_each { notify_background_ai(_1, background, by:) }
     end
     ruled
   end
@@ -160,6 +158,15 @@ module Family::AiSettings
   def ai_rules(key) = AI_RULE_ACTIONS[key.to_sym]&.then { classifier_rules(_1) }
 
   private
+    # The features are on by now and turning them on again tells no one, so one member's mail that
+    # can't be queued mustn't cost the others theirs.
+    def notify_background_ai(user, keys, by:)
+      AiConsentMailer.with(user:, keys:, by:).background_turned_on.deliver_later
+    rescue StandardError => e
+      DebugLogEntry.capture(category: "ai", level: "warn", message: "Couldn't queue the email about background AI features: #{e.class}",
+                            source: "Family::AiSettings#notify_background_ai", family: self, user:, metadata: { keys: })
+    end
+
     def only_agents_chat? = ai_routes_for(:chat).then { |routes| routes.any? && routes.all?(&:agent?) }
 
     def on_family_key(route, key)
