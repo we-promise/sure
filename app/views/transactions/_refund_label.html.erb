@@ -1,0 +1,26 @@
+<%# The refund line under a list row's amount, and its hover card: the
+    transactions on the other side of the link, laid out like compact list
+    rows. Focusable so keyboard users can open the card too. %>
+<%= render DS::Tooltip.new(placement: "bottom-end", variant: :surface) do |tooltip| %>
+  <% tooltip.with_trigger do %>
+    <span class="text-xs text-secondary inline-flex items-center justify-end gap-1 rounded focus-ring privacy-sensitive"
+          tabindex="0" data-refund-badge="<%= label[:state] %>">
+      <%= render "refunds/amount_label", text: label[:text], struck: (-entry.amount_money if label[:amount]) %>
+    </span>
+  <% end %>
+
+  <div class="w-72 space-y-2 text-left privacy-sensitive" data-testid="refund-hover-card">
+    <p class="text-xs font-medium uppercase text-secondary"><%= label[:heading] %></p>
+    <div class="divide-y divide-subdued">
+      <% label[:entries].each do |other| %>
+        <%= render "refunds/entry_row", entry: other, class: "py-1.5", data: { testid: "refund-hover-row" } %>
+      <% end %>
+    </div>
+    <% if label[:net_cost] %>
+      <div class="flex items-center justify-between gap-3 border-t border-secondary pt-2 text-sm">
+        <span class="text-secondary"><%= t("transactions.transaction.net_cost") %></span>
+        <span class="text-primary font-medium"><%= format_money(label[:net_cost]) %></span>
+      </div>
+    <% end %>
+  </div>
+<% end %>

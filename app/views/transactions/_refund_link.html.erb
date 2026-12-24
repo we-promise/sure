@@ -1,0 +1,30 @@
+<%# One side of a refund link as a card: the other transaction, and Unlink
+    when the user can edit. `unlink_entry` is the refund's entry, which the
+    route is nested under; `refund_link` binds Unlink to this link. %>
+<div class="p-3 rounded-lg border border-secondary space-y-3">
+  <div class="flex items-center justify-between gap-2">
+    <div class="min-w-0">
+      <%= link_to entry.name, transaction_path(entry), class: "text-sm font-medium text-primary hover:underline", data: { turbo_frame: "drawer" } %>
+      <p class="text-xs text-secondary"><%= [ l(entry.date, format: :long), entry.account.name ].join(" · ") %></p>
+    </div>
+    <p class="text-sm font-medium privacy-sensitive text-primary shrink-0"><%= format_money(-entry.amount_money) %></p>
+  </div>
+  <% if can_edit_entry? %>
+    <div class="flex items-center gap-3 border-t border-primary pt-2">
+      <%= render DS::Button.new(
+            text: t("transactions.refund.unlink"),
+            variant: "ghost",
+            size: "sm",
+            icon: "unlink",
+            href: transaction_refund_path(unlink_entry, refund_id: refund_link.id),
+            method: :delete,
+            frame: "_top",
+            confirm: CustomConfirm.new(
+              title: t("transactions.refund.unlink_title"),
+              body: t("transactions.refund.unlink_body"),
+              btn_text: t("transactions.refund.unlink")
+            )
+          ) %>
+    </div>
+  <% end %>
+</div>

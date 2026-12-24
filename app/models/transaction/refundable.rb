@@ -27,6 +27,19 @@ module Transaction::Refundable
     # A link to a transfer leg means nothing, so a sync or edit that turns
     # either side into one drops the link (see #release_refund_links!).
     after_save -> { release_refund_links!(reason: "became_transfer") }, if: -> { saved_change_to_kind? && transfer? }
+
+    # A confirmed refund carries its purchase's category (Refund#copy_purchase_category).
+    # The purchase and its refunds are locked in id order before the
+    # purchase's own update, the order Refund.lock_legs takes, so the copy
+    # can't wait in a cycle with a refund's amount or date edit.
+    before_save :lock_refunds_for_category_copy, if: -> { persisted? && will_save_change_to_category_id? }
+    after_save :copy_category_to_refunds, if: :saved_change_to_category_id?
+  end
+
+  # A confirmed refund's category is its purchase's, shown read-only, the way
+  # a transfer's inflow leg shows its outflow's.
+  def category_set_on_refunded_purchase?
+    refund?
   end
 
   # True for a confirmed refund of a purchase.
@@ -107,9 +120,43 @@ module Transaction::Refundable
     remaining.negative? ? Money.new(0, entry.currency) : remaining
   end
 
-  # What the purchase cost once its refunds came back, never below zero.
-  def net_cost
-    refundable_remaining
+  # This purchase's confirmed refunds that give money back now
+  # (Refund#gives_back?), as the list and drawer count them. With
+  # `visible_account_ids`, only refunds in one of those accounts.
+  def counted_refund_links(visible_account_ids: nil)
+    links = Refund.confirmed.where(outflow_transaction_id: id).includes(inflow_transaction: { entry: :account }).to_a
+    links = links.select { |link| visible_account_ids.include?(link.refund_entry&.account_id) } if visible_account_ids
+    links.select(&:gives_back?)
+  end
+
+  # What `links` gave back, in this purchase's currency, each refund at its
+  # own date. Nil when a rate is missing.
+  def given_back(links)
+    links.sum(Money.new(0, entry.currency)) do |link|
+      link.amount_in_purchase_currency || (return nil)
+    end
+  end
+
+  # What the purchase cost once `links` (by default its refunds that give
+  # money back now) came back, never below zero. Nil when a rate is missing.
+  # The refund cap counts every confirmed refund instead (refundable_remaining).
+  def net_cost(links = counted_refund_links)
+    given = given_back(links)
+    return if given.nil?
+
+    net = entry.amount_money - given
+    net.negative? ? Money.new(0, entry.currency) : net
+  end
+
+  def lock_refunds_for_category_copy
+    refund_ids = Refund.confirmed.where(outflow_transaction_id: id).pluck(:inflow_transaction_id)
+    Refund.lock_legs(id, *refund_ids) if refund_ids.any?
+  end
+
+  # Locks the links first, so a refund unlinked (and maybe linked elsewhere)
+  # in the meantime is skipped rather than given this purchase's category.
+  def copy_category_to_refunds
+    Refund.confirmed.where(outflow_transaction_id: id).order(:id).lock.includes(:inflow_transaction).each(&:copy_purchase_category)
   end
 
   # Drops every refund link on this transaction and records why, for

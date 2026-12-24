@@ -68,7 +68,7 @@ class CustomConfirmTest < ActiveSupport::TestCase
   # but mangles a record's own name ("ANZ" -> "Anz"). Each constructor must
   # only ever see its own kind of argument.
   test "noun literals and record names each use their own constructor" do
-    sources = Dir["app/{views,components}/**/*.erb", "lib/generators/**/*.tt"]
+    sources = Dir["app/{views,components}/**/*.erb", "app/helpers/**/*.rb", "lib/generators/**/*.tt"]
 
     calls = sources.flat_map do |path|
       File.read(path).scan(/CustomConfirm\.(for_resource_deletion|for_noun_deletion)\(\s*(\S)/).map do |method, first_char|

@@ -11661,6 +11661,8 @@ paths:
                     category_id:
                       type: string
                       format: uuid
+                      description: Ignored on a linked refund, which keeps its purchase's
+                        category.
                     merchant_id:
                       type: string
                       format: uuid

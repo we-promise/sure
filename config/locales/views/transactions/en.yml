@@ -76,8 +76,14 @@ en:
       new_transaction: New transaction
     transaction_category:
       set_on_outflow: "The category belongs to the outgoing side of this transfer and can only be changed there"
+      set_on_purchase: "A refund takes the category of the purchase it refunds. Change it on the purchase."
     show:
+      refund_link_title: Refund of a purchase
+      refund_link_preview: Preview
+      refund_link_description: Link this money to the purchase it refunds, so it isn't counted as income.
+      refund_link_button: Link purchase
       category_set_on_hidden_outflow: "This is the incoming side of a transfer. Its category belongs to the outgoing side, on an account you cannot access, and can only be changed there."
+      category_set_on_purchase: "This refund takes the category of the purchase it refunds. Change it on the purchase, or unlink the refund."
       category_set_on_outflow: "This is the incoming side of a transfer. Its category belongs to the outgoing side and can only be changed there, so budgets count it once."
       keep_both: No, keep both
       loan_payment: Loan Payment
@@ -214,6 +220,13 @@ en:
     transaction:
       one_time_income_tooltip: "One-time income (excluded from averages)"
       one_time_expense_tooltip: "One-time expense (excluded from averages)"
+      refund: Refund
+      refund_tooltip: Refund of
+      refunded: Refunded
+      fully_refunded: Fully refunded
+      partly_refunded: Partly refunded
+      refunded_tooltip: Refunded by
+      net_cost: Net cost
       pending: Pending
       pending_tooltip: Pending transaction — may change when posted
       linked_with_provider: Linked with %{provider}

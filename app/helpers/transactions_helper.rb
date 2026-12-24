@@ -127,11 +127,13 @@ module TransactionsHelper
     app/views/transactions/_reconcile_badge.html.erb
     app/views/transactions/_transaction_category.html.erb
     app/views/transactions/_transfer_match.html.erb
+    app/views/transactions/_refund_label.html.erb
     app/views/categories/_*.html.erb
     app/views/tags/_*.html.erb
     app/views/investment_activity/_*.html.erb
     app/helpers/transactions_helper.rb
     app/helpers/categories_helper.rb
+    app/helpers/refunds_helper.rb
     app/components/DS/*.{rb,html.erb}
     config/locales/**/*.yml
   ].freeze
@@ -161,6 +163,8 @@ module TransactionsHelper
   #   dependency tracker cannot digest DS::* components (see
   #   account_sidebar_tabs)
   # - the Brandfetch settings that shape logo URLs
+  # - what the refund label shows (RefundsHelper#refund_row_cache_key): the
+  #   other side of the link, the net cost, and whether the viewer may see it
   #
   # Add a file to TRANSACTION_ROW_SOURCES when the row starts rendering it.
   def transaction_row_cache_key(entry, view_ctx:, in_split_group:, is_filtered: false)
@@ -206,7 +210,8 @@ module TransactionsHelper
       other_leg&.cache_key_with_version,
       account_key.(counterpart),
       (category_key.(other_leg.category) if transfer && !outflow_leg),
-      transaction.activity_security&.cache_key_with_version
+      transaction.activity_security&.cache_key_with_version,
+      refund_row_cache_key(transaction)
     ]
   end
 
