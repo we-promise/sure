@@ -206,6 +206,7 @@ en:
         reached: You've hit the target. No projection needed.
         no_target_date: No target date set. Set one to project a finish line.
         no_pace: No deposits yet. Add money to a linked account to start a projection.
+        pace_never_reaches: At this return, your current pace doesn't reach the target.
         pace_unknown: Not enough history on these accounts to measure a pace yet, so there is no projection.
         behind: Falling short at current pace.
         assumed_return: "Assuming %{rate} a year."

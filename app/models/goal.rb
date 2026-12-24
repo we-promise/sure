@@ -950,7 +950,9 @@ class Goal < ApplicationRecord
       (remaining_amount.to_d / months_remaining.to_d).ceil(2)
     else
       factor = growth_factor(months_remaining)
-      (remaining_amount.to_d * monthly_return / (factor - 1) - current_balance.to_d * monthly_return).ceil(2)
+      # Rounded first: growth_factor is a float, and its noise would add a
+      # cent to an exact amount.
+      (remaining_amount.to_d * monthly_return / (factor - 1) - current_balance.to_d * monthly_return).round(6).ceil(2)
     end
   end
 
@@ -1336,6 +1338,10 @@ class Goal < ApplicationRecord
           "goals.show.projection.on_track_html",
           date: I18n.l(date, format: "%b %Y")
         )
+      elsif pace.positive?
+        # Past due, a pace that covers what is left counts as on track, but
+        # the assumed loss can still outrun it.
+        I18n.t("goals.show.projection.pace_never_reaches")
       else
         I18n.t("goals.show.projection.no_pace")
       end

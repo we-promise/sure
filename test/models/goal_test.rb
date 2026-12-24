@@ -1915,8 +1915,54 @@ class GoalTest < ActiveSupport::TestCase
     goal = return_goal(rate: -0.5, target: 10_010, days: -10, pace: 10)
 
     assert_equal :on_track, goal.status
-    assert_equal I18n.t("goals.show.projection.no_pace"), goal.projection_summary
+    assert_equal "At this return, your current pace doesn't reach the target.", goal.projection_summary
     assert_nil goal.status_callout_context
+  end
+
+  # Only a pace above zero is there to fall short: with none, or with money
+  # flowing out, the summary still asks for a deposit. A dated goal with such
+  # a pace reads as behind first, so the required amount is stubbed.
+  test "a goal with no pace above zero is still asked for a deposit" do
+    { 0 => 0, -10 => -10, 1 => 1 }.each do |pace, required|
+      goal = return_goal(rate: -0.5, pace: pace)
+      goal.stubs(:required_monthly).returns(required.to_d)
+      key = pace.positive? ? "pace_never_reaches" : "no_pace"
+
+      assert_equal I18n.t("goals.show.projection.#{key}"), goal.projection_summary, "pace of #{pace}"
+    end
+
+    [ 0, -10 ].each do |pace|
+      overdue = return_goal(rate: -0.5, target: 10_010, days: -10, pace: pace)
+      assert_equal I18n.t("goals.show.projection.behind"), overdue.projection_summary, "pace of #{pace}, past due"
+    end
+  end
+
+  # 100 a month at 6% for two months grows 10,000 to exactly 10,300.75, and
+  # 100,000,000 to exactly 101,002,700.50. A hundredth of a cent more on the
+  # target needs a fraction of a cent more a month, which still rounds up.
+  test "with a return the required monthly takes an extra cent only when it is needed" do
+    {
+      [ 10_000, "10300.75" ] => "100",
+      [ 10_000, "10300.7501" ] => "100.01",
+      [ 10_000, "10300.76" ] => "100.01",
+      [ 100_000_000, "101002700.5" ] => "100"
+    }.each do |(saved, target), required|
+      goal = return_goal(rate: 0.06, saved: saved, target: BigDecimal(target), days: 60)
+
+      assert_equal BigDecimal(required), goal.required_monthly, target
+      assert_equal BigDecimal(required), goal.monthly_target_amount, target
+      assert_equal BigDecimal(required) - 100, goal.catch_up_delta_money.amount, target
+      assert_equal required == "100" ? :on_track : :behind, goal.status, target
+    end
+  end
+
+  test "a goal whose pace is exactly the required monthly is not asked for more" do
+    travel_to Time.zone.local(2027, 1, 1, 12) do
+      goal = return_goal(rate: 0.06, target: 10_300.75, days: 60)
+
+      assert_equal I18n.t("goals.show.status_callout.on_track", date: "Mar 2027"), goal.status_callout_context
+      assert_equal I18n.t("goals.show.projection.on_track_html", date: "Mar 2027"), goal.projection_summary
+    end
   end
 
   test "with no return assumed the on-track date counts calendar months" do
