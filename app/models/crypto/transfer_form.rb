@@ -1,6 +1,7 @@
 # Records units of one asset moving between two crypto accounts the user keeps
 # by hand: a trade out of one and a trade into the other, both labelled Transfer
-# and at no price, so no cash moves and neither side counts as a sale or a buy.
+# and with a zero amount, so no cash moves and neither side counts as a sale or
+# a buy.
 class Crypto::TransferForm
   include ActiveModel::Model
   include ActiveModel::Attributes
@@ -35,7 +36,7 @@ class Crypto::TransferForm
   # Security => units the source account holds today, for the assets it still holds.
   def held_units
     @held_units ||= begin
-      units = units_by_security_id(Date.current).select { |_, qty| qty.positive? }
+      units = units_by_security_id(on: Date.current).select { |_, qty| qty.positive? }
       Security.standard.where(id: units.keys).order(:ticker).index_with { |security| units[security.id] }
     end
   end
@@ -52,9 +53,10 @@ class Crypto::TransferForm
     entries = from_account.with_lock do
       next [] unless valid?
 
+      price = unit_price
       [
-        create_entry(from_account, :sent, -sent_qty),
-        create_entry(to_account, :received, received_qty || sent_qty)
+        create_entry(from_account, :sent, -sent_qty, price),
+        create_entry(to_account, :received, received_qty || sent_qty, price)
       ]
     end
 
@@ -64,21 +66,41 @@ class Crypto::TransferForm
 
   private
     def units_are_held
-      held = units_by_security_id(date).fetch(security.id, 0.to_d)
+      held = units_by_security_id(on: date).fetch(security.id, 0.to_d)
       return if sent_qty <= held
 
       errors.add(:sent_qty, :not_held, held: plain_quantity(held), date: I18n.l(date, format: :long))
     end
 
-    def units_by_security_id(date)
-      from_account.trades.where(entries: { date: ..date }).group(:security_id).sum(:qty)
+    # Splits apply before the trades of their ex-date, as in the holding calculators.
+    def units_by_security_id(on:)
+      trades = from_account.trades.where(entries: { date: ..on }).pluck(:security_id, "entries.date", :qty).group_by(&:first)
+      splits = Security::Split.where(security_id: trades.keys, ex_date: ..on).group_by(&:security_id)
+
+      trades.to_h do |security_id, rows|
+        changes = splits.fetch(security_id, []).map { |split| [ split.ex_date, 0, split.ratio ] }
+        changes += rows.map { |_, traded_on, qty| [ traded_on, 1, qty ] }
+
+        units = changes.sort_by { |change| change.first(2) }.reduce(0.to_d) do |held, (_, order, value)|
+          order.zero? ? Security::Split.scale(held, value) : held + value
+        end
+        [ security_id, units ]
+      end
+    end
+
+    # What the source account values a unit at. An asset without market prices
+    # is valued from the trades of its own account, so the receiving account
+    # needs this to not value it at zero.
+    def unit_price
+      holding = from_account.holdings.where(security: security, date: ..date).where("holdings.price > 0").order(date: :desc).first
+      holding ? Money.new(holding.price, holding.currency) : Money.new(0, from_account.currency)
     end
 
     def plain_quantity(qty)
       qty.to_s("F").delete_suffix(".0")
     end
 
-    def create_entry(account, direction, qty)
+    def create_entry(account, direction, qty, price)
       symbol = security.crypto_base_asset || security.ticker
 
       entry = account.entries.create!(
@@ -89,8 +111,8 @@ class Crypto::TransferForm
         entryable: Trade.new(
           security: security,
           qty: qty,
-          price: 0,
-          currency: account.currency,
+          price: price.amount,
+          currency: price.currency.iso_code,
           investment_activity_label: Trade::TRANSFER_LABEL
         )
       )

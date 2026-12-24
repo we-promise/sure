@@ -17,7 +17,8 @@ class CryptoTransfersControllerTest < ActionDispatch::IntegrationTest
     get new_crypto_transfer_url(account_id: @exchange.id)
 
     assert_response :success
-    assert_select "select[name='crypto_transfer[security_id]'] option[value='#{@eth.id}'][selected]", text: "ETHUSD (2 held)"
+    assert_select "input[name='crypto_transfer[security_id]'][value='#{@eth.id}']"
+    assert_select "[role='option'][data-value='#{@eth.id}']", text: "ETHUSD (2 held)"
     assert_select "input[name='crypto_transfer[to_account_id]']"
     assert_select "[role='option'][data-value='#{@wallet.id}']"
     assert_select "[role='option'][data-value='#{@exchange.id}']", count: 0
@@ -28,8 +29,8 @@ class CryptoTransfersControllerTest < ActionDispatch::IntegrationTest
 
     get new_crypto_transfer_url(account_id: @exchange.id)
 
-    assert_select "select[name='crypto_transfer[security_id]'] option[value='#{@eth.id}']"
-    assert_select "select[name='crypto_transfer[security_id]'] option[selected]", count: 0
+    assert_select "[role='option'][data-value='#{@eth.id}']"
+    assert_select "input[name='crypto_transfer[security_id]'][value]", count: 0
   end
 
   test "an account with nothing to send says so instead of showing the form" do

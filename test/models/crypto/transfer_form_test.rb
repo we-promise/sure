@@ -51,6 +51,25 @@ class Crypto::TransferFormTest < ActiveSupport::TestCase
     assert_equal [ BigDecimal("0.5"), 1500, nil ], [ arrived.qty, arrived.amount, arrived.cost_basis ]
   end
 
+  test "an asset without market prices keeps its value in the receiving account" do
+    Holding::Materializer.new(@exchange, strategy: :forward).materialize_holdings
+    assert transfer(sent_qty: "0.5").save
+    Holding::Materializer.new(@wallet, strategy: :forward).materialize_holdings
+
+    assert_equal [ 0, 2000 ], [ @wallet.entries.trades.sole.amount, @wallet.trades.sole.price ]
+    arrived = @wallet.holdings.find_by!(security: @eth, date: Date.current)
+    assert_equal [ 1000, nil ], [ arrived.amount, arrived.cost_basis ]
+  end
+
+  test "counts the units held after a split" do
+    Security::Split.create!(security: @eth, ex_date: 5.days.ago.to_date, numerator: 1, denominator: 10, source: "manual")
+
+    assert_equal({ @eth => BigDecimal("0.2") }, transfer.held_units)
+    assert_not_saved transfer(sent_qty: "0.3"), :sent_qty
+    assert_not_saved transfer(sent_qty: "2.1", date: 6.days.ago.to_date), :sent_qty
+    assert transfer(sent_qty: "0.2").save
+  end
+
   test "syncs both accounts" do
     synced = []
     Entry.any_instance.stubs(:sync_account_later).with { synced << true }

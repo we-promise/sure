@@ -161,7 +161,9 @@ class TradesController < ApplicationController
         qty = is_sell ? -qty.to_d.abs : qty.to_d.abs
         fee_val = fee.present? ? fee.to_d : (@entry.trade&.fee || 0)
         update_params[:entryable_attributes][:qty] = qty
-        update_params[:amount] = qty * price.to_d + fee_val
+        # A transfer that moved no cash has a price only to value the units.
+        cashless_transfer = @entry.trade&.internal_movement? && @entry.amount.zero?
+        update_params[:amount] = cashless_transfer ? 0 : qty * price.to_d + fee_val
 
         # Sync investment_activity_label with Buy/Sell type if not explicitly set to something else
         # Check both the submitted param and the existing record's label
