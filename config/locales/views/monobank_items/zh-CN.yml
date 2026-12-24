@@ -25,16 +25,6 @@ zh-CN:
       account_processing_failed: 无法同步 Monobank 账户
       account_sync_schedule_failed: 无法计划 Monobank 账户同步
       transactions_failed: 无法获取 Monobank 对账单
-      sync_failed: 无法同步 Monobank 连接
-    sync:
-      status:
-        importing: 正在从 Monobank 导入账户...
-        checking_setup: 正在检查账户配置...
-        needs_setup:
-          one: 1 个账户需要设置...
-          other: "%{count} 个账户需要设置..."
-        processing: 正在处理交易...
-        calculating: 正在计算余额...
     sync_status:
       no_accounts: 未找到账户
       all_synced:
@@ -48,8 +38,17 @@ zh-CN:
         one: 1 个机构
         other: "%{count} 个机构"
   monobank_items:
+    default_connection_name: Monobank 连接
+    syncer:
+      failed: 无法同步 Monobank 连接
+      importing_accounts: 正在从 Monobank 导入账户...
+      checking_account_configuration: 正在检查账户配置...
+      accounts_need_setup:
+        one: 1 个账户需要设置...
+        other: "%{count} 个账户需要设置..."
+      processing_transactions: 正在处理交易...
+      calculating_balances: 正在计算余额...
     provider_panel:
-      default_connection_name: Monobank 连接
       add_connection: 添加 Monobank 连接
       update_connection: 更新连接
       connection_name_label: 连接名称
@@ -69,7 +68,6 @@ zh-CN:
       success: Monobank 连接已更新。
     destroy:
       success: 已计划删除 Monobank 连接。
-      unlink_failed: 无法断开 Monobank 连接
     select_accounts:
       title: 关联 Monobank 账户
       description: 选择要添加的 Monobank 卡片或储钱罐。
@@ -82,13 +80,13 @@ zh-CN:
         one: 已关联 1 个 Monobank 账户。
         other: "已关联 %{count} 个 Monobank 账户。"
       no_accounts_selected: 请至少选择一个账户。
-      no_credentials_configured: 请先在提供商设置中配置 Monobank。
-      unsupported_account_type: Monobank 不支持该账户类型。
+      no_api_token: 请先在提供商设置中配置 Monobank。
+      invalid_account_type: Monobank 不支持该账户类型。
       link_failed: 未关联任何账户。
     select_existing_account:
       title: 将 Monobank 账户关联到 %{account_name}
       description: 选择一个未关联的 Monobank 账户以连接到此账户。
-      no_accounts_found: 未找到未关联的 Monobank 账户。
+      all_accounts_already_linked: 未找到未关联的 Monobank 账户。
       no_credentials_configured: 请先在提供商设置中配置 Monobank。
       account_already_linked: 此账户已关联到其他提供商。
       cancel: 取消
@@ -96,17 +94,16 @@ zh-CN:
     link_existing_account:
       success: 已将 Monobank 账户关联到 %{account_name}。
       account_already_linked: 此账户已关联到其他提供商。
-      monobank_account_already_linked: 此 Monobank 账户已关联。
-      no_account_selected: 请选择要关联的 Monobank 账户。
+      provider_account_already_linked: 此 Monobank 账户已关联。
+      missing_parameters: 请选择要关联的 Monobank 账户。
     setup_accounts:
       title: 关联 Monobank 账户
       subtitle: 选择每个 Monobank 卡片或储钱罐在 Sure 中的显示方式。
-      no_credentials: 请先配置 Monobank 凭据。
+      no_api_token: 请先配置 Monobank 凭据。
       api_error: 无法从 Monobank 刷新账户，因此改用上次同步保存的账户。
       no_accounts_to_setup: 没有需要设置的账户
       all_accounts_linked: 所有 Monobank 账户均已关联。
       choose_account_type: 选择账户类型
-      choose_account_type_description: 跳过您不想追踪的账户。
       account_type_label: 账户类型
       account_types:
         skip: 跳过

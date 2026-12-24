@@ -157,13 +157,13 @@ uk:
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance надає безкоштовний доступ до цін на акції, курсів обміну та фінансових даних без необхідності ключа API.
-        status_healthy: Yahoo Finance активний і працює.
+        status_healthy: Публічний графік AAPL доступний. Окремо перевірте котирування, які потребують автентифікації.
         status_rate_limited: Yahoo Finance тимчасово обмежує кількість запитів.
         rate_limited_title: Досягнуто ліміту запитів Yahoo Finance.
         rate_limited_message: Жодних дій не потрібно. Sure уникатиме додаткових перевірок працездатності протягом 30 хвилин. Операції з цінами та курсами обміну продовжуються незалежно.
-        status_unavailable: Yahoo Finance наразі недоступний.
-        unavailable_title: Не вдалося перевірити Yahoo Finance.
-        unavailable_message: Не вдалося зв'язатися з Yahoo Finance або він повернув неочікувану відповідь. Перевірте своє інтернет-з'єднання та спробуйте ще раз пізніше.
+        status_unavailable: Не вдалося перевірити публічний графік AAPL.
+        unavailable_title: Інші запити можуть і далі працювати.
+        unavailable_message: Окремо перевірте потрібне котирування, ціну або обмінний курс.
         status_unknown: Статус Yahoo Finance перевіряється.
       tiingo_settings:
         title: Tiingo

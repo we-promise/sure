@@ -1,4 +1,5 @@
 require "set"
+require "timeout"
 
 class Provider::YahooFinance < Provider
   # US venues, which Yahoo looks up without a suffix: every US MIC in
@@ -53,7 +54,8 @@ class Provider::YahooFinance < Provider
   }.freeze
   HEALTH_STATUS_RETENTION = 1.hour
   HEALTH_LOCK_DURATION = 15.seconds
-  HEALTH_STATUS_CACHE_KEY = "yahoo_finance_health_status"
+  HEALTH_REQUEST_TIMEOUT = 5
+  HEALTH_STATUS_CACHE_KEY = "yahoo_finance_health_status/v2"
   HEALTH_LOCK_CACHE_KEY = "yahoo_finance_health_status_lock"
 
   INVALID_CRUMBS = Set.new([ "too many requests" ]).freeze
@@ -445,91 +447,44 @@ class Provider::YahooFinance < Provider
 
     HealthCacheError = Class.new(StandardError)
 
+    # Probe the same public chart used for prices. Yahoo can throttle cookie or
+    # crumb acquisition while anonymous chart requests are still working.
     def perform_health_check
-      stage = :cookie
-
-      cookie, crumb, stage = fetch_health_cookie_and_crumb
-
-      stage = :chart
-      chart_response = health_authenticated_client(cookie).get("#{base_url}/v8/finance/chart/AAPL") do |req|
-        req.params["interval"] = "1d"
-        req.params["range"] = "1d"
-        req.params["crumb"] = crumb
+      # Net::HTTP applies its read timeout per read, so also bound the entire GET.
+      response = Timeout.timeout(HEALTH_REQUEST_TIMEOUT) do
+        health_chart_client.get("#{base_url}/v8/finance/chart/AAPL") do |req|
+          req.params["interval"] = "1d"
+          req.params["range"] = "1d"
+        end
       end
-      return health_result(:rate_limited, stage:, http_status: 429) if chart_response.status == 429
-      return health_result(:unavailable, stage:, http_status: chart_response.status) unless chart_response.success?
+      return health_result(:rate_limited, http_status: 429) if response.status == 429
+      return health_result(:unavailable, http_status: response.status) unless response.success?
 
-      data = JSON.parse(chart_response.body)
-      if data.dig("chart", "error", "code") == "Unauthorized"
-        delete_health_cache("#{@cache_prefix}_auth_crumb")
-        return health_result(:unavailable, stage:, http_status: chart_response.status)
-      end
-      return health_result(:unavailable, stage:, http_status: chart_response.status) if data.dig("chart", "error").present?
-
-      results = data.dig("chart", "result")
-      health_result(results.present? ? :healthy : :unavailable, stage:, http_status: chart_response.status)
-    rescue HealthCacheError
-      raise
-    rescue Faraday::Error, JSON::ParserError => e
-      health_result(:unavailable, stage:, exception_class: e.class.name, http_status: faraday_status(e))
-    rescue RateLimitError => e
-      health_result(:rate_limited, stage: :crumb, exception_class: e.class.name, http_status: e.details&.dig(:status))
-    rescue AuthenticationError => e
-      health_result(:unavailable, stage:, exception_class: e.class.name, http_status: e.details&.dig(:status))
+      chart = JSON.parse(response.body)["chart"]
+      result = chart["result"].first if chart.is_a?(Hash) && chart["error"].nil? && chart["result"].is_a?(Array)
+      healthy = result.is_a?(Hash) && result["meta"].is_a?(Hash) && result["meta"].present?
+      health_result(healthy ? :healthy : :unavailable, http_status: response.status)
+    rescue Faraday::Error => e
+      health_result(:unavailable, exception_class: e.class.name, http_status: e.response&.dig(:status))
     rescue => e
-      health_result(:unavailable, stage:, exception_class: e.class.name)
+      health_result(:unavailable, exception_class: e.class.name)
     end
 
-    def health_result(status, stage:, exception_class: nil, http_status: nil)
-      {
-        status: status,
-        stage: stage,
-        exception_class: exception_class,
-        http_status: http_status
-      }.compact
+    def health_result(status, exception_class: nil, http_status: nil)
+      { status: status, stage: :chart, exception_class: exception_class, http_status: http_status }.compact
     end
 
-    def fetch_health_cookie_and_crumb
-      cache_key = "#{@cache_prefix}_auth_crumb"
-      cached = read_health_cache(cache_key)
-      if cached.present?
-        return [ cached.first, cached.second, :authentication_cache ] if valid_crumb?(cached.second)
-
-        delete_health_cache(cache_key)
-      end
-
-      cookie, crumb, cache_duration = request_cookie_and_crumb(health_auth_client)
-      write_health_cache!(cache_key, [ cookie, crumb ], expires_in: cache_duration)
-      [ cookie, crumb, :crumb ]
-    end
-
-    def faraday_status(error)
-      error.response&.dig(:status) if error.respond_to?(:response)
-    end
-
-    def health_auth_client
-      @health_auth_client ||= Faraday.new(ssl: self.class.faraday_ssl_options) do |faraday|
-        configure_health_client(faraday)
-        faraday.headers["Accept"] = "*/*"
-      end
-    end
-
-    def health_authenticated_client(cookie)
-      Faraday.new(url: base_url, ssl: self.class.faraday_ssl_options) do |faraday|
-        configure_health_client(faraday)
-        faraday.request :json
+    # Keep the probe bounded to one request, even on a 429 or server error.
+    def health_chart_client
+      @health_chart_client ||= Faraday.new(url: base_url, ssl: self.class.faraday_ssl_options) do |faraday|
+        faraday.headers["User-Agent"] = random_user_agent
         faraday.headers["Accept"] = "application/json"
-        faraday.headers["Cookie"] = cookie
+        faraday.headers["Accept-Language"] = "en-US,en;q=0.9"
+        faraday.headers["Cache-Control"] = "no-cache"
+        faraday.headers["Pragma"] = "no-cache"
+        faraday.options.timeout = HEALTH_REQUEST_TIMEOUT
+        faraday.options.open_timeout = 3
       end
-    end
-
-    def configure_health_client(faraday)
-      faraday.headers["User-Agent"] = random_user_agent
-      faraday.headers["Accept-Language"] = "en-US,en;q=0.9"
-      faraday.headers["Cache-Control"] = "no-cache"
-      faraday.headers["Pragma"] = "no-cache"
-      faraday.options.timeout = 5
-      faraday.options.open_timeout = 3
     end
 
     def read_health_cache(key)
@@ -693,8 +648,10 @@ class Provider::YahooFinance < Provider
     # Appends the Yahoo Finance symbol suffix for exchanges that require one
     # (e.g. XNSE → ".NS", XBOM → ".BO").  Already-suffixed symbols keep a
     # single suffix.  Where the exchange sets a share_class_separator, a dot
-    # in the ticker becomes that separator (XTSE: CSH.UN → CSH-UN.TO).
+    # in the ticker becomes that separator (XTSE: CSH.UN → CSH-UN.TO).  A
+    # space, as IBKR writes share classes ("BRK B"), becomes Yahoo's dash.
     def normalize_symbol(symbol, exchange_operating_mic)
+      symbol = symbol.gsub(/\s+/, "-") if symbol
       config = EXCHANGE_CONFIG[exchange_operating_mic]
       suffix = config&.dig(:yahoo_suffix)
       return symbol if suffix.nil?
