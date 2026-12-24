@@ -25,6 +25,6 @@ vi:
             position:
               one_embedding_model: "đã được dùng: tài liệu chỉ dùng một mô hình nhúng"
             prompt:
-              missing_prompt: không có thư mục nào trong app/prompts
+              missing_prompt: không trỏ đến thư mục nào trong app/prompts
             reasoning_effort:
               needs_thinking: cần một mô hình có khả năng suy luận
