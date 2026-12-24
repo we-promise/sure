@@ -101,6 +101,15 @@ class EntryTest < ActiveSupport::TestCase
     assert running.reload.full_resync_requested
   end
 
+  test "bulk_update! with an invalid date fails validation instead of raising while ordering" do
+    entry = create_transaction(account: accounts(:depository), amount: 10, date: 3.days.ago.to_date)
+
+    assert_raises(ActiveRecord::RecordInvalid) do
+      Entry.where(id: entry.id).bulk_update!({ date: "2026-02-30" })
+    end
+    assert_equal 3.days.ago.to_date, entry.reload.date
+  end
+
   test "bulk_update! touches the assigned category's last_used_at" do
     entry = create_transaction(account: accounts(:depository))
     category = categories(:income)
@@ -797,6 +806,114 @@ class EntryTest < ActiveSupport::TestCase
     assert write_at, "expected the entry to be written"
     assert_operator lock_at, :<, write_at
     assert_not entry.reload.user_modified?
+  end
+
+  test "a user edit can't take a purchase below what was refunded or after its refunds" do
+    purchase = create_transaction(account: accounts(:credit_card), amount: 200, date: Date.new(2026, 11, 3))
+    refund = create_transaction(account: accounts(:depository), amount: -80, date: Date.new(2026, 12, 3))
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    purchase.reload.amount = 50
+    assert_not purchase.save(context: :user_edit)
+    assert_includes purchase.errors[:amount], "can't be less than the $80.00 already refunded"
+
+    purchase.reload.date = Date.new(2026, 12, 10)
+    assert_not purchase.save(context: :user_edit)
+    assert purchase.errors.of_kind?(:date, :after_its_refunds)
+
+    purchase.reload.amount = 80
+    assert purchase.save(context: :user_edit)
+  end
+
+  test "a user edit can't move a refund before its purchase or above what is left" do
+    purchase = create_transaction(account: accounts(:credit_card), amount: 200, date: Date.new(2026, 11, 3))
+    refund = create_transaction(account: accounts(:depository), amount: -80, date: Date.new(2026, 12, 3))
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    refund.reload.date = Date.new(2026, 11, 1)
+    assert_not refund.save(context: :user_edit)
+    assert_includes refund.errors[:date], "can't be before the purchase it refunds"
+
+    refund.reload.amount = -250
+    assert_not refund.save(context: :user_edit)
+    assert_includes refund.errors[:amount], "can't be more than the $200.00 left to refund on its purchase"
+  end
+
+  test "an unrelated user edit saves even when a sync let the link drift" do
+    purchase = create_transaction(account: accounts(:credit_card), amount: 200, date: Date.new(2026, 11, 3))
+    refund = create_transaction(account: accounts(:depository), amount: -80, date: Date.new(2026, 12, 3))
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+    purchase.reload.update!(amount: 50)
+
+    purchase.name = "Zalando order"
+    assert purchase.save(context: :user_edit)
+  end
+
+  test "a currency change on a linked entry is checked too" do
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.new(2026, 12, 3), rate: 1.0)
+    purchase = create_transaction(account: accounts(:credit_card), amount: 100, date: Date.new(2026, 11, 3))
+    refund = create_transaction(account: accounts(:depository), amount: -100, date: Date.new(2026, 12, 3), currency: "EUR")
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    refund.reload.assign_attributes(amount: -150, currency: "EUR")
+    assert refund.save(context: :user_edit), "across currencies the cap isn't enforced"
+
+    refund.reload.currency = "USD"
+    assert_not refund.save(context: :user_edit)
+    assert refund.errors.of_kind?(:amount, :exceeds_refunded_purchase)
+  end
+
+  test "a cross-currency refund may go over its purchase, and is flagged" do
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.new(2026, 12, 3), rate: 1.0)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.new(2026, 12, 4), rate: 1.2)
+    purchase = create_transaction(account: accounts(:credit_card), amount: 100, date: Date.new(2026, 11, 3))
+    refund = create_transaction(account: accounts(:depository), amount: -90, date: Date.new(2026, 12, 3), currency: "EUR")
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+    assert_not purchase.transaction.reload.over_refunded?
+
+    refund.reload.date = Date.new(2026, 12, 4)
+    assert refund.save(context: :user_edit)
+
+    assert purchase.transaction.reload.over_refunded?
+    assert_equal Money.new(0, "USD"), purchase.transaction.net_cost
+  end
+
+  test "a blank amount or date on a linked entry gets the usual error, not a crash" do
+    purchase = create_transaction(account: accounts(:credit_card), amount: 200, date: Date.new(2026, 11, 3))
+    refund = create_transaction(account: accounts(:depository), amount: -80, date: Date.new(2026, 12, 3))
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    [ purchase, refund ].each do |entry|
+      entry.reload.amount = nil
+      assert_not entry.save(context: :user_edit)
+      assert entry.errors.of_kind?(:amount, :blank)
+
+      entry.reload.date = nil
+      assert_not entry.save(context: :user_edit)
+      assert entry.errors.of_kind?(:date, :blank)
+    end
+  end
+
+  test "a bulk date edit can't move a refund before its purchase" do
+    purchase = create_transaction(account: accounts(:credit_card), amount: 200, date: Date.new(2026, 11, 3))
+    refund = create_transaction(account: accounts(:depository), amount: -80, date: Date.new(2026, 12, 3))
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    assert_raises(ActiveRecord::RecordInvalid) do
+      Entry.where(id: refund.id).bulk_update!({ date: Date.new(2026, 11, 1) })
+    end
+    assert_equal Date.new(2026, 12, 3), refund.reload.date
+  end
+
+  test "a linked transaction isn't split even when the check ran before the link" do
+    purchase = create_transaction(account: accounts(:credit_card), amount: 200, date: Date.new(2026, 11, 3))
+    refund = create_transaction(account: accounts(:depository), amount: -80, date: Date.new(2026, 12, 3))
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    splits = [ { name: "A", amount: 120, category_id: nil }, { name: "B", amount: 80, category_id: nil } ]
+    assert_no_difference "Entry.count" do
+      assert_not purchase.reload.split_once!(splits)
+    end
   end
 
   private

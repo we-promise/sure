@@ -930,4 +930,30 @@ class Rule::ActionTest < ActiveSupport::TestCase
 
     assert action.valid?, action.errors.full_messages.to_sentence
   end
+
+  test "set as transfer skips a transaction linked to a refund and still handles the rest" do
+    refund = create_transaction(date: Date.current, account: @account, amount: -100, name: "Refund").transaction
+    purchase = create_transaction(date: 2.days.ago.to_date, account: accounts(:depository), amount: 100, name: "Purchase").transaction
+    Refund.link!(refund: refund, purchase: purchase)
+
+    Rule::Action.new(rule: @transaction_rule, action_type: "set_as_transfer_or_payment", value: accounts(:credit_card).id)
+                .apply(Transaction.where(id: [ refund.id, @txn1.id ]))
+
+    assert_nil refund.reload.transfer
+    assert Refund.exists?(inflow_transaction_id: refund.id)
+    assert @txn1.reload.transfer.present?
+  end
+
+  test "set as transfer skips a transaction linked as a refund during the run" do
+    refund = create_transaction(date: Date.current, account: @account, amount: -100, name: "Refund").transaction
+    purchase = create_transaction(date: 2.days.ago.to_date, account: accounts(:depository), amount: 100, name: "Purchase").transaction
+    Refund.link!(refund: refund, purchase: purchase)
+    Transaction.any_instance.stubs(:refund_linked?).returns(false) # linked after the action's check
+
+    Rule::Action.new(rule: @transaction_rule, action_type: "set_as_transfer_or_payment", value: accounts(:credit_card).id)
+                .apply(Transaction.where(id: [ refund.id, @txn1.id ]).order(:id))
+
+    assert_nil refund.reload.transfer
+    assert @txn1.reload.transfer.present?
+  end
 end

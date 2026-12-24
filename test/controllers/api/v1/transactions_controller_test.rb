@@ -1336,6 +1336,17 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Rent", outflow.reload.notes
   end
 
+  test "update keeps a refunded purchase above what was refunded" do
+    purchase = create_transaction(account: @account, amount: 200, name: "Refunded purchase")
+    refund = create_transaction(account: @account, amount: -80, name: "Its refund")
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    put api_v1_transaction_url(purchase.transaction), params: { transaction: { amount: 50 } }, headers: api_headers(@api_key)
+
+    assert_response :unprocessable_entity
+    assert_equal 200, purchase.reload.amount
+  end
+
   test "create and update refuse a nature outside the documented values" do
     entry = create_transaction(account: @account, amount: 40, name: "Bad nature")
 

@@ -11627,8 +11627,9 @@ paths:
                 "$ref": "#/components/schemas/ErrorResponse"
         '422':
           description: validation error - unknown nature, an amount or nature change
-            on a transfer, malformed tag_ids, or a tag, category or merchant id the
-            family cannot use
+            on a transfer, malformed tag_ids, a tag, category or merchant id the family
+            cannot use, or an edit that breaks a refund link (a purchase below what
+            was refunded, a refund before its purchase or above what is left)
           content:
             application/json:
               schema:
