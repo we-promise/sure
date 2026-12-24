@@ -1,0 +1,121 @@
+require "test_helper"
+
+class Portfolio::BenchmarkSeriesTest < ActiveSupport::TestCase
+  MONDAY = Date.new(2026, 3, 30)
+  BASE_DAY = MONDAY - 1
+
+  setup do
+    @security = Security.create!(ticker: "BNCH", name: "Benchmark", exchange_operating_mic: "XNAS")
+  end
+
+  test "levels rebase to 100 on the day before the first date" do
+    closes BASE_DAY => 50, MONDAY => 55, MONDAY + 1 => 60
+
+    assert_equal [ [ MONDAY, 110 ], [ MONDAY + 1, 120 ] ], series(MONDAY..MONDAY + 1).levels
+  end
+
+  test "a missing close carries the previous close forward" do
+    closes BASE_DAY => 100, MONDAY => 104, MONDAY + 3 => 106
+
+    assert_equal [ 104, 104, 104, 106 ], series(MONDAY..MONDAY + 3).levels.map(&:last)
+  end
+
+  test "a close on a date outside the grid is carried to the next date" do
+    closes BASE_DAY => 100, MONDAY => 104, MONDAY + 1 => 108
+
+    assert_equal [ [ MONDAY, 104 ], [ MONDAY + 2, 108 ] ], series([ MONDAY, MONDAY + 2 ]).levels
+  end
+
+  test "the base is the last close on or before the base day" do
+    closes BASE_DAY - 9 => 40, BASE_DAY - 2 => 100, MONDAY => 105
+
+    assert_equal [ [ MONDAY, 105 ] ], series([ MONDAY ]).levels
+  end
+
+  test "no close on or before the base day gives no levels and no return" do
+    closes MONDAY => 100, MONDAY + 1 => 105
+
+    assert_nil series(MONDAY..MONDAY + 1).levels
+    assert_nil series(MONDAY..MONDAY + 1).period_return
+  end
+
+  test "a security without prices, or no dates, gives no levels, return or currency" do
+    assert_nil series([ MONDAY ]).levels
+    assert_nil series([ MONDAY ]).period_return
+    assert_nil series([ MONDAY ]).currency
+
+    closes BASE_DAY => 100, MONDAY => 105
+    assert_nil series([]).levels
+    assert_nil series([]).period_return
+    assert_nil series([]).currency
+  end
+
+  test "period_return is the last level over the base, minus one" do
+    closes BASE_DAY => 100, MONDAY + 2 => BigDecimal("111.2")
+
+    assert_equal BigDecimal("0.112"), series(MONDAY..MONDAY + 2).period_return
+  end
+
+  test "a first in-period close that differs from the base is not used as the base" do
+    closes BASE_DAY => 100, MONDAY => 105, MONDAY + 2 => BigDecimal("111.2")
+
+    assert_equal BigDecimal("0.112"), series(MONDAY..MONDAY + 2).period_return
+  end
+
+  test "closes in an older currency are ignored" do
+    closes BASE_DAY - 1 => 100, MONDAY => 104, MONDAY + 1 => 108
+    closes({ BASE_DAY - 1 => 900, BASE_DAY => 1000, MONDAY => 1, MONDAY + 1 => 1 }, "GBP")
+    closes MONDAY + 2 => 110
+
+    benchmark = series(MONDAY..MONDAY + 2)
+
+    assert_equal "USD", benchmark.currency
+    assert_equal [ 104, 108, 110 ], benchmark.levels.map(&:last)
+  end
+
+  test "a currency that starts within the period has no base" do
+    closes({ BASE_DAY => 1000, MONDAY => 1010 }, "GBX")
+    closes({ MONDAY + 1 => 10 }, "GBP")
+
+    assert_nil series(MONDAY..MONDAY + 1).levels
+  end
+
+  test "closes after the last date are ignored, whatever their currency" do
+    closes({ BASE_DAY => 1000, MONDAY => 1010 }, "GBX")
+    closes({ MONDAY + 1 => 10 }, "GBP")
+
+    benchmark = series([ MONDAY ])
+
+    assert_equal "GBX", benchmark.currency
+    assert_equal [ [ MONDAY, 101 ] ], benchmark.levels
+  end
+
+  test "a last date with closes in two currencies takes the one stored last" do
+    closes BASE_DAY => 100, MONDAY => 104
+    travel(1.minute) { closes({ BASE_DAY => 1000, MONDAY => 1010 }, "GBX") }
+
+    assert_equal "GBX", series([ MONDAY ]).currency
+  end
+
+  test "a zero close is read as missing" do
+    closes BASE_DAY - 1 => 100, BASE_DAY => 0, MONDAY => 104, MONDAY + 1 => 0
+
+    assert_equal [ 104, 104 ], series(MONDAY..MONDAY + 1).levels.map(&:last)
+  end
+
+  test "another security's closes are not used" do
+    closes BASE_DAY => 100, MONDAY => 104
+    securities(:aapl).prices.create!(date: MONDAY + 1, price: 500, currency: "USD")
+
+    assert_equal [ 104, 104 ], series(MONDAY..MONDAY + 1).levels.map(&:last)
+  end
+
+  private
+    def series(dates)
+      Portfolio::BenchmarkSeries.new(security: @security, dates: dates.to_a)
+    end
+
+    def closes(prices, currency = "USD")
+      prices.each { |date, price| @security.prices.create!(date: date, price: price, currency: currency) }
+    end
+end
