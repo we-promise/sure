@@ -98,6 +98,23 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
       sleep 0.05 until yield || Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
     end
 
+    # Visits a page and waits for its controllers. They load after the page does, and until then a
+    # click on a switch or a menu does nothing.
+    def visit_ready(path)
+      visit path
+      waiting = nil
+      wait_until { (waiting = unconnected_controllers).empty? }
+      assert_empty waiting, "controllers that didn't connect on #{path}"
+    end
+
+    def unconnected_controllers
+      evaluate_script(<<~JS)
+        [...document.querySelectorAll("[data-controller]")].flatMap((element) =>
+          element.dataset.controller.split(/\\s+/).filter((name) =>
+            name && !window.Stimulus?.getControllerForElementAndIdentifier(element, name)))
+      JS
+    end
+
     def resize_to_phone
       page.driver.browser.manage.window.resize_to(375, 812)
       wait_until { evaluate_script("window.innerWidth") <= 375 } # the browser resizes after the call returns
