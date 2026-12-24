@@ -358,6 +358,16 @@ class PropertiesControllerTest < ActionDispatch::IntegrationTest
     assert_not account.reload.has_opening_anchor?
   end
 
+  test "a balance typed on a linked property is the user's" do
+    Account.any_instance.stubs(:linked?).returns(true)
+
+    patch update_balances_property_path(@account), params: { account: { balance: 612_000, currency: @account.currency } }
+
+    anchor = @account.valuations.current_anchor.first
+    assert_equal 612_000, anchor.entry.amount
+    assert_equal "user", anchor.origin
+  end
+
   test "balances update handles validation errors" do
     Account.any_instance.stubs(:set_current_balance)
       .returns(Account::CurrentBalanceManager::Result.new(success?: false, changes_made?: false, error: "Invalid balance"))

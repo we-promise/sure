@@ -252,7 +252,7 @@ class Account::CurrentBalanceManagerTest < ActiveSupport::TestCase
     manager = Account::CurrentBalanceManager.new(@linked_account)
     manager.set_current_balance(1000)
     anchor = @linked_account.valuations.current_anchor.first
-    assert_nil anchor.origin
+    anchor.update_columns(origin: nil) # an anchor from before origins were kept
 
     travel_to Date.current + 1.day do
       Account::CurrentBalanceManager.new(@linked_account).set_current_balance(1200)
@@ -303,6 +303,12 @@ class Account::CurrentBalanceManagerTest < ActiveSupport::TestCase
     Account::CurrentBalanceManager.new(@linked_account).set_current_balance(1100)
 
     assert_equal "user", anchor.reload.origin
+  end
+
+  test "a provider's balance on a linked account is the provider's" do
+    Account::CurrentBalanceManager.new(@linked_account).set_current_balance(1000)
+
+    assert_equal "provider", @linked_account.valuations.current_anchor.first.origin
   end
 
   test "a statement older than the anchor is marked as the provider's" do

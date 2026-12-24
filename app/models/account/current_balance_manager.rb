@@ -36,13 +36,15 @@ class Account::CurrentBalanceManager
   # `date` is the day the balance describes, for a provider whose figures are
   # as of a statement rather than of this moment. It only applies to a linked
   # account: a manual one has no statement, and its strategies reconcile against
-  # today by design.
-  def set_current_balance(balance, date: nil, reuse_explained_anchor: true)
+  # today by design. `origin` is who reported the balance, "provider" or "user",
+  # recorded on a linked account's current anchor.
+  def set_current_balance(balance, date: nil, reuse_explained_anchor: true, origin: "provider")
     if account.linked?
       set_current_balance_for_linked_account(
         balance,
         date || Date.current,
-        reuse_explained_anchor: reuse_explained_anchor
+        reuse_explained_anchor: reuse_explained_anchor,
+        origin: origin
       )
     else
       result = set_current_balance_for_manual_account(balance)
@@ -107,7 +109,7 @@ class Account::CurrentBalanceManager
     # A stale anchor the imported ledger explains moves forward in place. Otherwise it is
     # preserved as a reconciliation waypoint (#1492, #1484). Gated on
     # BALANCE_REUSE_EXPLAINED_ANCHOR; when off, every stale anchor is preserved.
-    def set_current_balance_for_linked_account(balance, date, reuse_explained_anchor: true)
+    def set_current_balance_for_linked_account(balance, date, reuse_explained_anchor: true, origin: "provider")
       changes_made = false
       error = nil
       historical = false
@@ -137,9 +139,9 @@ class Account::CurrentBalanceManager
           end
 
           if anchor
-            changes_made = update_current_anchor(balance, date)
+            changes_made = update_current_anchor(balance, date, origin)
           else
-            create_current_anchor(balance, date)
+            create_current_anchor(balance, date, origin)
             changes_made = true
           end
 
@@ -206,20 +208,20 @@ class Account::CurrentBalanceManager
       (expected - new_balance).abs <= tolerance
     end
 
-    def create_current_anchor(balance, date)
+    def create_current_anchor(balance, date, origin)
       account.entries.create!(
         date: date,
         name: Valuation.build_current_anchor_name(account.accountable_type),
         amount: balance,
         currency: account.currency,
-        entryable: Valuation.new(kind: "current_anchor")
+        entryable: Valuation.new(kind: "current_anchor", origin: origin)
       )
 
       # Clear memoized value so it picks up the new anchor on next access.
       @current_anchor_valuation = nil
     end
 
-    def update_current_anchor(balance, date)
+    def update_current_anchor(balance, date, origin)
       changes_made = false
 
       # Update associated entry attributes
@@ -237,7 +239,7 @@ class Account::CurrentBalanceManager
 
       if changes_made
         entry.save!
-        current_anchor_valuation.update!(origin: "provider")
+        current_anchor_valuation.update!(origin: origin)
       end
 
       changes_made

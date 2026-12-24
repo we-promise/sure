@@ -106,7 +106,7 @@ module AccountableResource
       Account.transaction(requires_new: true) do
         # Handle balance update if the value actually changed
         if account_params[:balance].present? && account_params[:balance].to_d != @account.balance
-          result = @account.set_current_balance(account_params[:balance].to_d)
+          result = @account.set_current_balance(account_params[:balance].to_d, origin: "user")
           unless result.success?
             @account.assign_attributes(update_params)
             @error_message = result.error
