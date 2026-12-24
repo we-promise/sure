@@ -279,6 +279,7 @@ en:
       expenses: Expenses
       inflow: Inflow
       outflow: Outflow
+      refunds: Refunds
     header:
       edit_categories: Edit categories
       edit_imports: Edit imports
@@ -425,6 +426,7 @@ en:
           income: Income
           on_or_after: on or after %{date}
           on_or_before: on or before %{date}
+          refund: Refund
           transfer: Transfer
           confirmed: Confirmed
           pending: Pending
@@ -444,6 +446,7 @@ en:
         type_filter:
           expense: Expense
           income: Income
+          refund: Refund
           transfer: Transfer
         status_filter:
           confirmed: Confirmed

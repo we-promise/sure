@@ -6,6 +6,7 @@ class Transaction::Search
   # join: ActiveRecord drops a repeated identical join.
   MERCHANTS_JOIN = "LEFT JOIN merchants ON merchants.id = transactions.merchant_id".freeze
   NATURE_CONDITIONS = { "inflow" => "entries.amount < 0", "outflow" => "entries.amount > 0" }.freeze
+  TYPE_FILTERS = %w[income expense transfer refund].freeze
 
   class << self
     # Filter by category, supporting the synthetic "Uncategorized" bucket and
@@ -69,28 +70,25 @@ class Transaction::Search
       end
     end
 
-    # Filter by type (expense, income, or transfer). Table-qualified so it
-    # works whether `query`'s own model is Transaction or (via EntrySearch) Entry.
-    def apply_type_filter(query, types)
-      return query unless types.present?
-      return query if types.sort == [ "expense", "income", "transfer" ]
+    # Filter by type: income, expense, transfer and refund. Table-qualified so
+    # it works whether `query`'s own model is Transaction or (via EntrySearch)
+    # Entry. Refund narrows to confirmed refunds whose purchase is in
+    # `visible_account_ids` (any account when nil); income still includes
+    # them, so the list doesn't hide a refund from anyone without the filter.
+    def apply_type_filter(query, types, visible_account_ids: nil)
+      types = Array(types) & TYPE_FILTERS
+      return query if types.empty?
+      return query if (types & %w[expense income transfer]).size == 3
 
-      case types.sort
-      when [ "transfer" ]
-        query.where(transactions: { kind: Transaction::TRANSFER_KINDS })
-      when [ "expense" ]
-        query.where("entries.amount >= 0").where.not(transactions: { kind: Transaction::TRANSFER_KINDS })
-      when [ "income" ]
-        query.where("entries.amount < 0").where.not(transactions: { kind: Transaction::TRANSFER_KINDS })
-      when [ "expense", "transfer" ]
-        query.where("entries.amount >= 0 OR transactions.kind IN (?)", Transaction::TRANSFER_KINDS)
-      when [ "income", "transfer" ]
-        query.where("entries.amount < 0 OR transactions.kind IN (?)", Transaction::TRANSFER_KINDS)
-      when [ "expense", "income" ]
-        query.where.not(transactions: { kind: Transaction::TRANSFER_KINDS })
-      else
-        query
-      end
+      conditions = []
+      conditions << "transactions.kind IN (:transfer_kinds)" if types.include?("transfer")
+      conditions << "(entries.amount >= 0 AND transactions.kind NOT IN (:transfer_kinds))" if types.include?("expense")
+      conditions << "(entries.amount < 0 AND transactions.kind NOT IN (:transfer_kinds))" if types.include?("income")
+      filtered = query.where(conditions.join(" OR "), transfer_kinds: Transaction::TRANSFER_KINDS) if conditions.any?
+      return filtered unless types.include?("refund") && !types.include?("income")
+
+      refunds = query.where(Refund.linked_refund_sql(account_ids: visible_account_ids))
+      filtered ? filtered.or(refunds) : refunds
     end
 
     # Filter by merchant name, supporting the synthetic "No merchant" bucket.
@@ -248,7 +246,7 @@ class Transaction::Search
 
       query = apply_active_accounts_filter(query, active_accounts_only)
       query = self.class.apply_category_filter(query, categories, family)
-      query = self.class.apply_type_filter(query, types)
+      query = self.class.apply_type_filter(query, types, visible_account_ids: accessible_account_ids)
       query = apply_status_filter(query, status)
       query = self.class.apply_reconcile_status_filter(query, reconcile_status, family)
       query = self.class.apply_merchant_filter(query, merchants)
@@ -284,7 +282,9 @@ class Transaction::Search
       # new Totals: the field sets differ, and a size mismatch makes
       # Marshal.load raise a TypeError that the cache store does not rescue.
       # v6: the Uncategorized filter leaves linked refunds out.
-      Rails.cache.fetch("transaction_search_totals/v6/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
+      # v7: refunded purchases count at their net cost; Totals gained the
+      # refund sum and count.
+      Rails.cache.fetch("transaction_search_totals/v7/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
         # The list still shows scheduled entries, so count how many the totals
         # left out -- the summary uses it to say how many of the listed rows
         # are scheduled. (Tax-advantaged accounts also stay out of the money
@@ -307,10 +307,20 @@ class Transaction::Search
         # because its entries are excluded, and expense_count counts the rows
         # the expense sum covers, leaving out a row with no rate, so a
         # per-purchase average divides by purchases rather than listed rows.
+        # The sums add up what the rows show: a refund linked to a purchase
+        # the user can see counts zero (refund_total sums it apart), and that
+        # purchase counts at its net cost (refunded, from refunded_join_sql).
+        linked_refund = Refund.linked_refund_sql(account_ids: refund_covered_account_ids)
+        # refund_total is what came back, so it follows Refund#gives_back?, as
+        # refunded_join_sql does. The count and the income sum don't: a refund
+        # that is still pending is a refund, not income.
+        gives_back = ActiveRecord::Base.sanitize_sql_array([ "entries.excluded = false AND entries.date <= ? AND #{Transaction.not_pending_sql("transactions")}", Date.current ])
+
         result = scope
+                  .joins(refunded_join_sql)
                   .select(
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind NOT IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as expense_total",
+                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind NOT IN (?) AND entries.excluded = false THEN GREATEST(ABS(entries.amount * #{rate}) - refunded.total, 0) ELSE 0 END), 0) as expense_total",
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
@@ -318,9 +328,11 @@ class Transaction::Search
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind NOT IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as income_total",
+                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind NOT IN (?) AND entries.excluded = false AND NOT #{linked_refund} THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as income_total",
                       Transaction::TRANSFER_KINDS
                     ]),
+                    "COALESCE(SUM(CASE WHEN #{linked_refund} AND #{gives_back} THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as refund_total",
+                    "COUNT(CASE WHEN #{linked_refund} THEN entries.id END) as refund_count",
                     ActiveRecord::Base.sanitize_sql_array([
                       "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind IN (?) AND entries.excluded = false THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_inflow_total",
                       Transaction::TRANSFER_KINDS
@@ -341,24 +353,32 @@ class Transaction::Search
           count: result&.transactions_count.to_i,
           excluded_scheduled_count: excluded_scheduled_count,
           transfer_count: result&.transfer_count.to_i,
+          refund_count: result&.refund_count.to_i,
           expense_count: result&.expense_count.to_i,
           income_money: Money.new((result&.income_total || 0), family.currency),
           expense_money: Money.new((result&.expense_total || 0), family.currency),
           transfer_inflow_money: Money.new((result&.transfer_inflow_total || 0), family.currency),
-          transfer_outflow_money: Money.new((result&.transfer_outflow_total || 0), family.currency)
+          transfer_outflow_money: Money.new((result&.transfer_outflow_total || 0), family.currency),
+          refund_money: Money.new((result&.refund_total || 0), family.currency)
         )
       end
     end
   end
 
   # Currencies of the rows the income and expense sums cover, with or without a
-  # rate. Transfers and excluded rows are listed, but add to neither sum.
+  # rate, and of the refunds taken off those rows, which the filters may leave
+  # out of the list. Transfers and excluded rows are listed, but add to neither sum.
   def totaled_currencies
-    totals_scope
+    rows = totals_scope
       .where(entries: { excluded: false })
       .where.not(kind: Transaction::TRANSFER_KINDS)
       .where.not(entries: { amount: 0 })
-      .distinct.pluck("entries.currency")
+    refunds = Refund.confirmed.where(outflow_transaction_id: rows.reselect("transactions.id"))
+      .joins(inflow_transaction: :entry)
+      .where(entries: { excluded: false, date: ..Date.current, account_id: refund_covered_account_ids })
+      .where(Transaction.not_pending_sql("transactions"))
+
+    rows.distinct.pluck("entries.currency") | refunds.distinct.pluck("entries.currency")
   end
 
   # Generate cache key based on search filters and family state
@@ -368,6 +388,7 @@ class Transaction::Search
       family.currency,
       Digest::SHA256.hexdigest(attributes.sort.to_h.to_json), # cached by filters
       family.entries_cache_version,
+      family.accounts_status_version, # disabling an account takes its refunds out of the totals
       ExchangeRate.updated_at_version, # a rate stored later can complete the totals
       Digest::SHA256.hexdigest(family.tax_advantaged_account_ids.sort.to_json), # stable across processes
       accessible_account_ids ? Digest::SHA256.hexdigest(accessible_account_ids.sort.to_json) : "all",
@@ -383,11 +404,13 @@ class Transaction::Search
       :count,
       :excluded_scheduled_count,
       :transfer_count,
+      :refund_count,
       :expense_count,
       :income_money,
       :expense_money,
       :transfer_inflow_money,
-      :transfer_outflow_money
+      :transfer_outflow_money,
+      :refund_money
     )
 
     # The listed rows `totals` covers.
@@ -405,6 +428,47 @@ class Transaction::Search
       tax_advantaged_ids = family.tax_advantaged_account_ids
       scope = scope.where.not(accounts: { id: tax_advantaged_ids }) if tax_advantaged_ids.present?
       scope
+    end
+
+    # The accounts the other side of a link must be in for the link to count
+    # in the totals: ones the totals themselves cover (visible to the user,
+    # not tax-advantaged, active when only active accounts are listed, and
+    # reported by the budget when one is given).
+    # Otherwise nothing would count that side, so this side counts as it
+    # would unlinked, as in the reports.
+    def refund_covered_account_ids
+      @refund_covered_account_ids ||= begin
+        accounts = family.accounts.where.not(id: family.tax_advantaged_account_ids)
+        accounts = accounts.where(id: accessible_account_ids) unless accessible_account_ids.nil?
+        accounts = accounts.where(status: %w[draft active]) if active_accounts_only
+        budget_account_ids = budget&.reporting_account_ids
+        accounts = accounts.where(id: budget_account_ids) if budget_account_ids
+        accounts.pluck(:id)
+      end
+    end
+
+    # One row per listed transaction, `refunded.total`: what its confirmed
+    # refunds gave back, in the family currency at each refund's date. Only
+    # refunds the user can see count, and only those that give money back
+    # (Refund#gives_back?: not excluded, not pending, dated today or earlier),
+    # as the row's net cost shows, and only from covered accounts
+    # (refund_covered_account_ids). A refund with no rate is left out.
+    def refunded_join_sql
+      rate = ExchangeRate.rate_sql(from: "rfe.currency", to: ActiveRecord::Base.connection.quote(family.currency), on: "rfe.date")
+      covered = ActiveRecord::Base.sanitize_sql([ "AND rfe.account_id IN (?)", refund_covered_account_ids.presence || [ nil ] ])
+
+      <<~SQL.squish
+        LEFT JOIN LATERAL (
+          SELECT COALESCE(SUM(ABS(rfe.amount) * #{rate}), 0) AS total
+          FROM refunds rf
+          JOIN transactions rft ON rft.id = rf.inflow_transaction_id
+          JOIN entries rfe ON rfe.entryable_type = 'Transaction' AND rfe.entryable_id = rf.inflow_transaction_id
+          WHERE rf.outflow_transaction_id = transactions.id AND rf.status = 'confirmed'
+            AND rfe.excluded = false AND rfe.date <= #{ActiveRecord::Base.connection.quote(Date.current)}
+            AND #{Transaction.not_pending_sql("rft")}
+            #{covered}
+        ) refunded ON true
+      SQL
     end
 
     # The budget's rows depend on the viewer: two members can see the same

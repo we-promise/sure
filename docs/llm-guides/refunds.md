@@ -192,3 +192,42 @@ removable after the preview is turned off.
   unasked. A pending suggestion on a part goes with it.
 - Creating, confirming or destroying a link touches both entries, because
   report caches key on `Family#entries_cache_version`.
+
+## Transaction list
+
+- `Transaction::Search#totals` (the list's summary box, the merchant page and
+  the assistant's transaction totals) adds up what the rows show. A purchase
+  counts at its net cost: less what its confirmed refunds gave back
+  (`refunded_join_sql`, the rules of `Refund#gives_back?`), never below zero.
+  A linked refund adds to neither Income nor Expenses; `refund_money` and
+  `refund_count` sum it apart. Both apply only when the other side is in an
+  account the totals cover (`refund_covered_account_ids`: visible to the user,
+  not tax-advantaged, active when only active accounts are listed, reported by
+  the budget in a budget's drill-down); otherwise this side counts as it would
+  unlinked, as in the reports. `totaled_currencies` includes the deducted
+  refunds' currencies, so a missing rate for one is reported.
+- The type filter's `refund` type narrows to linked refunds whose purchase the
+  user can see (`Refund.linked_refund_sql`; `EntrySearch` on account pages
+  passes `Current.user`'s accessible accounts). Income still lists them, so the
+  filter only narrows and nobody loses a row. The checkbox is behind Preview
+  features. With only refunds listed, the summary's Income slot reads
+  "Refunds" with what they gave back.
+
+## Accepted limitations
+
+Deliberate trade-offs, so a review need not raise them again:
+
+- **Lock timing.** Every refund path locks transactions before entries, in id
+  order. A rarer path that can still meet another in the opposite order (a
+  bulk edit and a concurrent edit of the same link, both legs of one link
+  flipping sign at once) ends in a Postgres deadlock: one side rolls back with
+  nothing half-saved. We don't add lock passes for these.
+- **Stale in-memory records.** The checks assume the edit paths load records
+  fresh; a record held across another request's commit is not defended against.
+- **Live updates.** A drawer edit redraws the edited row, the other side's row,
+  the drawer's refund section and the category cells. Day totals and a row
+  whose link a sign flip just removed refresh on the next load.
+- **What a member who can't see the other side sees.** Nothing from the other
+  transaction: no amount, name, account or date. A linked refund's read-only
+  category still says it comes from its purchase, because hiding that would
+  leave a locked field with no reason.

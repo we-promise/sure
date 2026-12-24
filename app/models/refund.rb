@@ -33,6 +33,20 @@ class Refund < ApplicationRecord
   alias_method :cap_unverified?, :cap_unverified
 
   class << self
+    # SQL: the `transactions` row is a confirmed refund whose purchase sits in
+    # one of `account_ids`, or in any account when nil. The transaction list
+    # shows such a row as a refund (zero, counted through its purchase).
+    def linked_refund_sql(account_ids: nil)
+      sql = <<~SQL.squish
+        EXISTS (SELECT 1 FROM refunds lr
+          JOIN entries lr_pe ON lr_pe.entryable_type = 'Transaction' AND lr_pe.entryable_id = lr.outflow_transaction_id
+          WHERE lr.inflow_transaction_id = transactions.id AND lr.status = 'confirmed'
+      SQL
+      return "#{sql})" if account_ids.nil?
+
+      sanitize_sql([ "#{sql} AND lr_pe.account_id IN (?))", account_ids.presence || [ nil ] ])
+    end
+
     # Locks both transactions, in id order, before a link is checked and
     # written. Two links to one purchase then can't both pass the cap, and a
     # split (Entry#split_once!, which locks the same row) can't slip in
