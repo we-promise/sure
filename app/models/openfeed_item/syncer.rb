@@ -26,12 +26,12 @@ class OpenfeedItem::Syncer < ProviderItem::Syncer
     end
 
     def collect_processing_warnings(sync, _linked_accounts)
-      count = sync.sync_stats["accounts_not_listed"].to_i
-      return if count.zero?
+      counts = sync.sync_stats.slice("accounts_not_listed", "account_details_failed").select { |_, count| count.positive? }
+      return if counts.empty?
 
       collect_data_quality_stats(sync,
-        warnings: count,
-        details: [ { message: I18n.t("openfeed_items.syncer.accounts_not_listed", count: count), severity: "warning" } ]
+        warnings: counts.values.sum,
+        details: counts.map { |key, count| { message: I18n.t("openfeed_items.syncer.#{key}", count: count), severity: "warning" } }
       )
     end
 end

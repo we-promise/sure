@@ -30,6 +30,7 @@ class OpenfeedItem::Importer
       .order(:created_at)
       .to_a
     linked_accounts.each { |openfeed_account| import_transactions(openfeed_account) }
+    linked_accounts.each { |openfeed_account| import_loan_details(openfeed_account) }
 
     merge_sync_stats(sync, stats)
 
@@ -47,7 +48,8 @@ class OpenfeedItem::Importer
         "accounts_failed" => 0,
         "accounts_not_listed" => 0,
         "balances_failed" => 0,
-        "transactions_failed" => 0
+        "transactions_failed" => 0,
+        "account_details_failed" => 0
       }
     end
 
@@ -117,6 +119,15 @@ class OpenfeedItem::Importer
           oldest_date: oldest_transaction_date(openfeed_account, stored)
         )
         openfeed_account.upsert_openfeed_transactions_snapshot!(merge_transactions(stored, fetched))
+      end
+    end
+
+    def import_loan_details(openfeed_account)
+      return unless openfeed_account.current_account&.accountable_type == "Loan"
+
+      count_failure("account_details_failed", "Failed to fetch openfeed loan details", openfeed_account) do
+        detail = openfeed_provider.get_account_detail(openfeed_account.account_id)
+        openfeed_account.upsert_account_details!(detail, fetched_at: fetched_at)
       end
     end
 

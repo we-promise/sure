@@ -84,7 +84,7 @@ class OpenfeedItem::SyncerTest < ActiveSupport::TestCase
     AccountProvider.create!(account: accounts(:depository), provider: openfeed_accounts(:everyday))
     AccountProvider.create!(account: accounts(:loan), provider: openfeed_accounts(:home_loan))
     provider = mock
-    provider.stubs(get_balance: { "currency" => "AUD" }, get_transactions: [])
+    provider.stubs(get_balance: { "currency" => "AUD" }, get_transactions: [], get_account_detail: {})
     @item.stubs(:openfeed_provider).returns(provider)
 
     { %w[acc_everyday acc_loan] => nil, %w[acc_everyday] => 1, [] => 2 }.each do |listed, unlisted|
@@ -99,6 +99,29 @@ class OpenfeedItem::SyncerTest < ActiveSupport::TestCase
 
       message = I18n.t("openfeed_items.syncer.accounts_not_listed", count: unlisted)
       assert_equal [ { "message" => message, "severity" => "warning" } ], stats["data_quality_details"]
+    end
+  end
+
+  test "a failed loan detail fetch is a data quality warning" do
+    AccountProvider.create!(account: accounts(:depository), provider: openfeed_accounts(:everyday))
+    AccountProvider.create!(account: accounts(:loan), provider: openfeed_accounts(:home_loan))
+    provider = mock
+    provider.stubs(get_balance: { "currency" => "AUD" }, get_transactions: [])
+    provider.stubs(:get_account_detail).raises(Provider::Openfeed::Error.new("boom"))
+    @item.stubs(:openfeed_provider).returns(provider)
+
+    not_listed = I18n.t("openfeed_items.syncer.accounts_not_listed", count: 1)
+    details_failed = "Loans whose details could not be refreshed: 1"
+
+    { %w[acc_everyday acc_loan] => [ details_failed ], %w[acc_loan] => [ not_listed, details_failed ] }.each do |listed, messages|
+      provider.stubs(:list_accounts).returns(listed.map { |id| { "accountId" => id, "displayName" => id } })
+      sync = Sync.create!(syncable: @item)
+
+      @syncer.perform_sync(sync)
+
+      stats = sync.reload.sync_stats
+      assert_equal [ messages.size, 0 ], stats.values_at("data_warnings", "total_errors")
+      assert_equal messages, stats["data_quality_details"].pluck("message")
     end
   end
 

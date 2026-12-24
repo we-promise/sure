@@ -105,6 +105,14 @@ class OpenfeedAccountTest < ActiveSupport::TestCase
     assert_equal fetched_at, @openfeed_account.balance_fetched_at
   end
 
+  test "keeps only the loan parts of the account detail" do
+    loan_parts = { "lendingRates" => [ { "rate" => "0.066" } ], "loan" => { "repaymentType" => "PRINCIPAL_AND_INTEREST" } }
+
+    @openfeed_account.upsert_account_details!(loan_parts.merge("specificAccount" => { "accountNumber" => "test-number" }), fetched_at: Time.current)
+
+    assert_equal loan_parts, @openfeed_account.reload.raw_account_details_payload
+  end
+
   test "what the bank sends is encrypted at rest" do
     skip "Active Record encryption is not configured" unless OpenfeedAccount.encryption_ready?
 

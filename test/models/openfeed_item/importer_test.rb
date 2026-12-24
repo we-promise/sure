@@ -16,6 +16,7 @@ class OpenfeedItem::ImporterTest < ActiveSupport::TestCase
     @provider.stubs(:list_accounts).returns([ listed("acc_everyday"), listed("acc_loan") ])
     @provider.stubs(:get_balance).returns({ "currency" => "AUD" })
     @provider.stubs(:get_transactions).returns([])
+    @provider.stubs(:get_account_detail).returns({})
   end
 
   test "stores the accounts openfeed lists" do
@@ -288,6 +289,32 @@ class OpenfeedItem::ImporterTest < ActiveSupport::TestCase
     import
   end
 
+  test "fetches loan details for linked loans only" do
+    link(@everyday, :depository)
+    link(@home_loan, :loan)
+    fetched_at = Time.utc(2026, 6, 30, 12)
+    detail = { "lendingRates" => [ { "rate" => "0.066" } ], "loan" => { "loanEndDate" => "2050-01-01" } }
+    @provider.expects(:get_account_detail).with("acc_loan").once.returns(detail.merge("accountId" => "acc_loan"))
+
+    import(fetched_at: fetched_at)
+
+    assert_equal detail, @home_loan.reload.raw_account_details_payload
+    assert_equal fetched_at, @home_loan.account_details_fetched_at
+  end
+
+  test "a failing loan detail call leaves the rest of the import" do
+    link(@home_loan, :loan)
+    @provider.stubs(:get_transactions).returns([ { "transactionId" => "t1" } ])
+    @provider.stubs(:get_account_detail).raises(Provider::Openfeed::Error.new("boom"))
+
+    assert_difference -> { debug_logs.count }, 1 do
+      assert import[:success]
+    end
+
+    assert_equal [ { "transactionId" => "t1" } ], @home_loan.reload.raw_transactions_payload
+    assert_nil @home_loan.account_details_fetched_at
+  end
+
   test "drops an unlinked account openfeed no longer lists" do
     link(@everyday, :depository)
     @item.openfeed_accounts.create!(account_id: "acc_skipped", name: "Skipped", currency: "AUD", ignored: true)
@@ -333,6 +360,7 @@ class OpenfeedItem::ImporterTest < ActiveSupport::TestCase
     @provider.stubs(:list_accounts).returns([ listed("acc_everyday") ])
     @provider.expects(:get_balance).with("acc_loan").never
     @provider.expects(:get_transactions).never
+    @provider.expects(:get_account_detail).never
 
     assert import[:success]
 
@@ -359,6 +387,7 @@ class OpenfeedItem::ImporterTest < ActiveSupport::TestCase
     @provider.expects(:get_transactions).with(has_entry(account_id: "acc_everyday")).once
       .raises(Provider::Openfeed::GrantRequiredError.new("revoked", :grant_required))
     @provider.expects(:get_transactions).with(has_entry(account_id: "acc_loan")).never
+    @provider.expects(:get_account_detail).never
 
     assert_raises(Provider::Openfeed::GrantRequiredError) { import }
 

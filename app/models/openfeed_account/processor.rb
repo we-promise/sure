@@ -19,6 +19,8 @@ class OpenfeedAccount::Processor
     # After the import, because the anchor is judged against the imported entries
     balance_recorded = update_account_balance(account, reuse_explained_anchor: transactions[:success])
 
+    OpenfeedAccount::LoanDetailsProcessor.new(openfeed_account, as_of: as_of).process
+
     account.broadcast_sync_complete
 
     { success: transactions[:success] && balance_recorded }
