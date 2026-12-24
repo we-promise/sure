@@ -118,6 +118,23 @@ class Portfolio::BenchmarkSeriesTest < ActiveSupport::TestCase
     assert_equal BigDecimal("0.112"), series(MONDAY..MONDAY + 2).period_return
   end
 
+  test "levels and period_return keep every decimal" do
+    closes BASE_DAY => 100, MONDAY => BigDecimal("111.234")
+
+    assert_equal [ [ MONDAY, BigDecimal("111.234") ] ], series([ MONDAY ]).levels
+    assert_equal BigDecimal("0.11234"), series([ MONDAY ]).period_return
+
+    @security.prices.find_by!(date: BASE_DAY).update!(price: 64)
+    benchmark = series([ MONDAY ])
+    level = benchmark.levels.last.last
+
+    assert_equal BigDecimal("173.803125"), level
+    assert_equal BigDecimal("0.73803125"), benchmark.period_return
+    # A float can equal the decimal it was rounded from.
+    assert_instance_of BigDecimal, level
+    assert_instance_of BigDecimal, benchmark.period_return
+  end
+
   test "a first in-period close that differs from the base is not used as the base" do
     closes BASE_DAY => 100, MONDAY => 105, MONDAY + 2 => BigDecimal("111.2")
 
