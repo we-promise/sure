@@ -231,8 +231,8 @@ class Holding < ApplicationRecord
     # before it, as with a provider row that predates its trade) still reads
     # its lots, so its account is looked up; nothing extra runs otherwise.
     unrowed = pending.reject { |holding| rows.key?(holding.id) }
-    fifo_account_ids = unrowed.any? ? Account.where(id: unrowed.map(&:account_id).uniq, cost_basis_method: Account::LOT_COST_BASIS_METHODS).pluck(:id).to_set : Set.new
-    lot_costs = fifo_avg_costs(pending.select { |holding| rows.key?(holding.id) ? rows[holding.id].first[5] : fifo_account_ids.include?(holding.account_id) },
+    lot_account_ids = unrowed.any? ? Account.where(id: unrowed.map(&:account_id).uniq, cost_basis_method: Account::LOT_COST_BASIS_METHODS).pluck(:id).to_set : Set.new
+    lot_costs = fifo_avg_costs(pending.select { |holding| rows.key?(holding.id) ? rows[holding.id].first[5] : lot_account_ids.include?(holding.account_id) },
                                open_lots: open_lots)
 
     pending.each do |holding|
