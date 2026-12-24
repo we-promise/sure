@@ -41,10 +41,10 @@
 # rather than the pool, since what remains is no longer a pro-rata share of
 # what was bought. The opening lot stays out of it, as it stays out of the pool.
 #
-# A sale under a lot method can name the lot it sold from: that lot is
-# consumed first, and the rest in the method's order. A name that matches no
-# open lot is ignored, and under average there is no per-lot consumption to
-# direct.
+# A sale under a lot method can name the acquisition it sold from: every open
+# lot of it is consumed first (#restate can leave it in more than one), and
+# the rest after, each in the method's order. A name that matches no open lot
+# is ignored, and under average there is no per-lot consumption to direct.
 #
 # A caller that reads only the figures (#average_cost, #open_qty, #shortfall,
 # #unpriced?) can build the book with `track_lots: false`. A pro-rata relief
@@ -316,13 +316,13 @@ class Holding::LotBook
       acquired.sum(BigDecimal("0")) { |lot| lot.qty * lot.unit_cost } / acquired.sum(BigDecimal("0"), &:qty)
     end
 
-    # A named lot is taken out of turn, and what is left of it keeps its place.
+    # A named acquisition's lots are taken out of turn, and what is left of
+    # them keeps its place.
     def consume_lots(qty, sale_id, named = nil)
-      named_index = named && @lots.index { |lot| lot.source_id == named }
-      order = [ named_index, *relief_order.reject { |i| i == named_index } ].compact
+      named_lots, others = relief_order.partition { |i| named && @lots[i].source_id == named }
       left = qty
       taken = Array.new(@lots.size, BigDecimal("0"))
-      order.each do |i|
+      (named_lots + others).each do |i|
         lot = @lots[i]
         taken[i] = [ left, lot.qty ].min
         left -= taken[i]

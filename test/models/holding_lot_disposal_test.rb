@@ -166,6 +166,68 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
     assert_equal [ [ "first", 50 ], [ "second", 30 ] ], book.lots.map { |lot| [ lot.source_id, lot.qty ] }
   end
 
+  # A user's figure that covers part of an acquisition leaves it as two open
+  # lots of one source: here 5 at the user's $20 and 5 at the $10 paid.
+  %w[fifo hifo lifo].each do |method|
+    test "under #{method} a sale naming an acquisition held in two pieces takes both before another lot" do
+      { "named bought first" => %w[named other], "named bought second" => %w[other named] }.each do |label, order|
+        book = book_with_split_lot(method, order: order)
+
+        book.apply(BigDecimal("25"), -10, source_id: "sale", lot_source_id: "named")
+
+        assert_equal [ [ "named", 5, 10 ], [ "named", 5, 20 ] ],
+          book.disposals.map { |d| [ d.lot_source_id, d.qty, d.unit_cost ] }.sort, label
+        assert_equal [ [ "other", 5, 30 ] ], book.lots.map { |lot| [ lot.source_id, lot.qty, lot.unit_cost ] }, label
+      end
+    end
+  end
+
+  test "a sale of part of a named acquisition takes its pieces in the method's order" do
+    { "fifo" => 20, "hifo" => 20, "lifo" => 10 }.each do |method, first_cost|
+      book = book_with_split_lot(method)
+      book.apply(BigDecimal("25"), -3, source_id: "small", lot_source_id: "named")
+      book.apply(BigDecimal("25"), -4, source_id: "across", lot_source_id: "named")
+
+      assert_equal [ [ "small", 3, first_cost ], [ "across", 2, first_cost ], [ "across", 2, 30 - first_cost ] ],
+        book.disposals.map { |d| [ d.sale_id, d.qty, d.unit_cost ] }, method
+      assert_equal [ [ "named", 3 ], [ "other", 5 ] ], book.lots.map { |lot| [ lot.source_id, lot.qty ] }, method
+    end
+  end
+
+  test "a sale larger than every piece of a named acquisition goes on in the method's order" do
+    { "fifo" => "other", "hifo" => "dearest", "lifo" => "newest" }.each do |method, next_lot|
+      book = book_with_split_lot(method)
+      book.apply(BigDecimal("40"), 5, source_id: "dearest")
+      book.apply(BigDecimal("5"), 5, source_id: "newest")
+
+      book.apply(BigDecimal("25"), -12, source_id: "sale", lot_source_id: "named")
+
+      assert_equal [ [ "named", 5 ], [ "named", 5 ], [ next_lot, 2 ] ], book.disposals.map { |d| [ d.lot_source_id, d.qty ] }, method
+    end
+  end
+
+  test "a named lot in one piece is consumed first under every method" do
+    { "fifo" => 20, "hifo" => 20, "lifo" => 10 }.each do |method, next_cost|
+      book = book_with_split_lot(method)
+
+      book.apply(BigDecimal("25"), -7, source_id: "sale", lot_source_id: "other")
+
+      assert_equal [ [ "other", 5, 30 ], [ "named", 2, next_cost ] ],
+        book.disposals.map { |d| [ d.lot_source_id, d.qty, d.unit_cost ] }, method
+    end
+  end
+
+  # The opening lot has no source, so "no name" must not match it.
+  test "under lifo a sale naming no lot leaves the opening lot for last" do
+    book = Holding::LotBook.new(method: "lifo")
+    book.add_unknown(5)
+    book.apply(BigDecimal("12"), 5, source_id: "buy")
+
+    book.apply(BigDecimal("25"), -5, source_id: "sale")
+
+    assert_equal [ [ "buy", 5, 12 ] ], book.disposals.map { |d| [ d.lot_source_id, d.qty, d.unit_cost ] }
+  end
+
   test "under average a named lot is ignored" do
     book = Holding::LotBook.new
     book.apply(BigDecimal("12"), 60, source_id: "first")
@@ -214,6 +276,37 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
 
       assert_equal 1750 - 1160, gain(sale), "40 x $20 named, then 30 x $12 oldest = $1,160"
       assert_equal 12, @account.holdings.find_by!(security: security, date: d(10)).avg_cost.amount
+    end
+  end
+
+  # 5 bought at $10 and their basis locked at $20, then the purchase edited to
+  # 10: the figure covers 5 units and the other 5 keep the $10. The other lot,
+  # 5 at $30, is entered afterwards, dated after the named purchase or before.
+  %w[fifo hifo lifo].each do |method|
+    test "under #{method} naming a purchase a locked cost covers in part sells all of it, whichever lot is older" do
+      travel_to TODAY do
+        [ 4, 2 ].each do |other_day|
+          setup_account(method: method)
+          @security = priced_security("NP#{method[0]}#{other_day}", 30)
+          named = trade(@security, 5, 10, 3)
+          materialize(:forward)
+          @account.holdings.find_by!(security: @security, date: d(3)).set_manual_cost_basis!(20)
+          travel 1.minute
+          named.entryable.update!(qty: 10)
+          other = trade(@security, 5, 30, other_day)
+          sale = trade(@security, -10, 25, 6)
+          name_lot(sale, named)
+
+          materialize(:forward)
+
+          label = "other lot bought on day #{other_day}"
+          assert_equal [ [ named.id, 5, 10 ], [ named.id, 5, 20 ] ],
+            HoldingLotDisposal.where(sale_entry: sale).order(:unit_cost).map { |d| [ d.lot_source_entry_id, d.qty, d.unit_cost ] }, label
+          assert_equal 250 - 150, gain(sale), label
+          assert_equal [ [ other.id, 5, 30 ] ],
+            @account.holding_lots.where("qty > 0").map { |lot| [ lot.source_entry_id, lot.qty, lot.unit_cost ] }, label
+        end
+      end
     end
   end
 
@@ -1085,6 +1178,16 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
   private
     def d(day)
       Date.new(2024, 6, day)
+    end
+
+    # A book holding "named", 5 units at $20 and 5 at $10, and "other", 5 at
+    # $30 and entered later, bought in `order`.
+    def book_with_split_lot(method, order: %w[named other])
+      book = Holding::LotBook.new(method: method)
+      lots = { "named" => [ BigDecimal("10"), 10 ], "other" => [ BigDecimal("30"), 5 ] }
+      order.each { |source_id| book.apply(*lots.fetch(source_id), source_id: source_id) }
+      book.restate(BigDecimal("20"), held_qty: 15, covered_qty: 5) { |lot| lots.keys.index(lot.source_id) }
+      book
     end
 
     def setup_account(method: "average")
