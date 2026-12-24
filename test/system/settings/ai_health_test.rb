@@ -13,7 +13,7 @@ class Settings::AiHealthTest < ApplicationSystemTestCase
   test "running the checks queues them, and results show without clearing what's being typed" do
     Ai::Health::Probe.any_instance.stubs(:call).returns({ chat: Ai::Health::Result.new(status: :failing, failure_code: :unauthorized, latency_ms: 42) })
     sign_in users(:sure_support_staff)
-    visit settings_ai_server_path
+    visit_ready settings_ai_server_path
     assert_text "Not checked yet", minimum: 1
 
     assert_enqueued_jobs(5, only: Ai::ProbeJob) do
@@ -31,7 +31,7 @@ class Settings::AiHealthTest < ApplicationSystemTestCase
 
   test "the details for a bug report are copied with one click" do
     sign_in users(:sure_support_staff)
-    visit admin_system_health_path(tab: "ai")
+    visit_ready admin_system_health_path(tab: "ai")
     # The test server is plain HTTP, where the browser has no clipboard.
     page.execute_script("Object.defineProperty(navigator, 'clipboard', { value: { writeText: (text) => { window.copied = text; return Promise.resolve() } } })")
 
@@ -46,14 +46,14 @@ class Settings::AiHealthTest < ApplicationSystemTestCase
     sign_in users(:family_admin)
     use_ai_routes(chat: %w[gpu/qwen3-8b])
     Ai::DownMarks.mark(Ai::Config.current.routes_for(:chat).first, Ai::Error::Unreachable.new("refused"))
-    visit root_path
+    visit_ready root_path
     within("[data-testid='ai-stopped-banner']") do
       assert_text "Chat is unavailable: gpu can't be reached."
       click_button "Dismiss"
     end
 
     assert_no_selector "[data-testid='ai-stopped-banner']"
-    visit transactions_path
+    visit_ready transactions_path
     assert_no_selector "[data-testid='ai-stopped-banner']"
   end
 end
