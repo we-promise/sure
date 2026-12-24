@@ -389,7 +389,7 @@ fr:
           ai_keep_document_files: Conserver les documents téléversés
           ai_keep_document_files_help: Désactivé, le fichier d'un document téléversé est supprimé une fois indexé, donc il ne peut pas être réindexé avec un autre modèle d'embedding ; téléversez-le à nouveau. Les fichiers déjà supprimés ne reviennent pas.
           ai_keep_statement_files: Conserver les fichiers de relevés
-          ai_keep_statement_files_help: Désactivé, le fichier d'un relevé est supprimé une fois son import terminé et définitif. Vous ne pouvez plus le télécharger, le relire d'une autre manière ou le réindexer avec un autre modèle d'embedding. Ses transactions, ses détails et sa copie de recherche restent. Désactiver cette option ne supprime pas les fichiers déjà conservés.
+          ai_keep_statement_files_help: Désactivé, le fichier d'un relevé est supprimé une fois qu'il est indexé et que son import est définitif. Vous ne pouvez plus le télécharger, le relire d'une autre manière ou le réindexer avec un autre modèle d'embedding. Ses transactions, ses détails et sa copie de recherche restent. Désactiver cette option ne supprime pas les fichiers déjà conservés.
           kept_on: 'Conservés sur : %{storage}.'
         older:
           title: Anciennes copies de documents

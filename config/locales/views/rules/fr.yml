@@ -259,7 +259,7 @@ fr:
         active:
           one: "%{count} active"
           other: "%{count} actives"
-      right: Juste dans %{percent} % des cas lors du dernier test
+      right: Juste dans %{percent} des cas lors du dernier test
       tune: Ajuster
       ai: IA
       not_set_up: Non configuré
