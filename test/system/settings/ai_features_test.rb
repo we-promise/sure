@@ -13,7 +13,7 @@ class Settings::AiFeaturesTest < ApplicationSystemTestCase
   end
 
   test "a family admin turns Categories on with one switch, keeping what's typed elsewhere, then Chat on and off" do
-    visit settings_ai_features_path
+    visit_ready settings_ai_features_path
     assert_button I18n.t("settings.ai.features.overview.turn_on_all")
     capture "features-all-off"
     fill_in "family_ai_own_cost_cap", with: "7"
@@ -32,13 +32,13 @@ class Settings::AiFeaturesTest < ApplicationSystemTestCase
     assert_operator evaluate_script("document.documentElement.scrollWidth"), :<=, 375
     capture "phone-features-consent"
     page.driver.browser.manage.window.resize_to(1400, 1400)
-    visit root_path
+    visit_ready root_path
     assert_selector "[data-action='app-layout#toggleRightSidebar']"
 
-    visit settings_ai_features_path
+    visit_ready settings_ai_features_path
     within("#chat") { find("label", text: "Chat", exact_text: true).click }
     assert_text I18n.t("settings.ai.features.update.turned_off", feature: "Chat")
-    visit root_path
+    visit_ready root_path
     assert_no_selector "[data-action='app-layout#toggleRightSidebar']"
     assert_not @family.reload.ai_consented?(:chat)
     assert @family.ai_consented?(:categorize)
@@ -46,7 +46,7 @@ class Settings::AiFeaturesTest < ApplicationSystemTestCase
 
   test "every control on the page has a name of its own" do
     @family.consent_ai!(Ai::Routes::PAGE_FEATURES, by: @admin)
-    visit settings_ai_features_path
+    visit_ready settings_ai_features_path
 
     names = all("main button, main input:not([type=hidden]), main select", visible: :all).map { _1.native.accessible_name }.compact_blank
     assert_empty names.tally.select { |_, count| count > 1 }
@@ -55,7 +55,7 @@ class Settings::AiFeaturesTest < ApplicationSystemTestCase
   test "a family admin turns AI off for a member, who is told so in chat" do
     @family.consent_ai!(:chat, by: @admin)
     member = users(:family_member)
-    visit settings_ai_features_path
+    visit_ready settings_ai_features_path
 
     within("#members") { find("label[for='#{ActionView::RecordIdentifier.dom_id(member, :ai_allowed)}']", match: :first).click }
     assert_text I18n.t("settings.ai.members.update.blocked", name: member.display_name)
@@ -64,7 +64,7 @@ class Settings::AiFeaturesTest < ApplicationSystemTestCase
 
     Capybara.reset_sessions!
     sign_in member
-    visit chats_path
+    visit_ready chats_path
     assert_text I18n.t("ai.availability.blocked_by_admin.member")
     assert_no_button I18n.t("chats.ai_consent.enable_button")
   end
