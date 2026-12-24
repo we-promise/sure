@@ -346,13 +346,13 @@ tr:
         title: Yahoo Finance
         troubleshooting: İnternet bağlantınızı ve güvenlik duvarı ayarlarınızı kontrol
           edin. Yahoo Finance geçici olarak kullanılamayabilir.
-        status_healthy: Yahoo Finance etkin ve çalışıyor.
+        status_healthy: Herkese açık AAPL grafiğine erişilebiliyor. Kimlik doğrulaması gerektiren fiyatları ayrıca kontrol edin.
         status_rate_limited: Yahoo Finance istekleri geçici olarak sınırlıyor.
         rate_limited_title: Yahoo Finance istek sınırına ulaşıldı.
         rate_limited_message: Herhangi bir işlem yapmanız gerekmez. Sure 30 dakika boyunca ek durum kontrollerinden kaçınacak. Fiyat ve döviz kuru işlemleri bundan bağımsız olarak devam eder.
-        status_unavailable: Yahoo Finance şu anda kullanılamıyor.
-        unavailable_title: Yahoo Finance doğrulanamadı.
-        unavailable_message: Yahoo Finance'e ulaşılamadı veya beklenmeyen bir yanıt döndü. İnternet bağlantınızı kontrol edip daha sonra tekrar deneyin.
+        status_unavailable: Herkese açık AAPL grafiği doğrulanamadı.
+        unavailable_title: Diğer istekler hâlâ çalışabilir.
+        unavailable_message: İlgili kotasyonu, fiyatı veya döviz kurunu ayrı olarak kontrol edin.
         status_unknown: Yahoo Finance durumu kontrol ediliyor.
       rentcast_settings:
         title: RentCast

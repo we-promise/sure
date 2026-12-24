@@ -143,7 +143,7 @@ class SnaptradeItemsController < ApplicationController
       end
 
       begin
-        # Checked under the provider row's lock, which #relinking also takes:
+        # Checked under the provider row's lock, which #link_existing_account also takes:
         # a link made between an unlocked check and the insert would otherwise
         # be moved onto the new account without its holder being authorized.
         linked = Account.transaction do
@@ -511,36 +511,35 @@ class SnaptradeItemsController < ApplicationController
     snaptrade_item = Current.family.snaptrade_items.find_by(id: snaptrade_item_id)
     snaptrade_account = snaptrade_item&.snaptrade_accounts&.find_by(id: snaptrade_account_id)
 
-    unless account && snaptrade_account
-      redirect_to settings_providers_path, alert: t(".not_found", default: "Account not found.")
-      return
-    end
+    if account && snaptrade_account
+      return unless require_linkable_account!(account)
 
-    return unless require_linkable_account!(account)
+      begin
+        provider = snaptrade_account.with_lock do
+          # ensure_account_provider! would move a link that another account holds
+          holder_id = snaptrade_account.account_provider&.account_id
+          if holder_id && holder_id != account.id
+            return redirect_to account_path(account), alert: t(".provider_account_already_linked")
+          end
 
-    # ensure_account_provider! moves an existing link off the account holding it.
-    return unless require_relinkable_provider_account!(snaptrade_account, account)
-
-    begin
-      # ensure_account_provider! has no lock of its own, so the relink runs
-      # inside one here and the holder is re-authorized under it.
-      relinked = relinking(snaptrade_account, account) do
-        # Create AccountProvider linking - pass the account directly
-        provider = snaptrade_account.ensure_account_provider!(account)
+          # Create AccountProvider linking - pass the account directly
+          snaptrade_account.ensure_account_provider!(account)
+        end
 
         unless provider
           raise "Failed to create AccountProvider link"
         end
+
+        # Trigger sync to process the linked account
+        snaptrade_item.sync_later_with_follow_up
+
+        redirect_to account_path(account), notice: t(".success", default: "Successfully linked to SnapTrade account.")
+      rescue => e
+        Rails.logger.error "Failed to link existing account: #{e.message}"
+        redirect_to settings_providers_path, alert: t(".failed", default: "Failed to link account: #{e.message}")
       end
-      return unless relinked
-
-      # Trigger sync to process the linked account
-      snaptrade_item.sync_later_with_follow_up
-
-      redirect_to account_path(account), notice: t(".success", default: "Successfully linked to SnapTrade account.")
-    rescue => e
-      Rails.logger.error "Failed to link existing account: #{e.message}"
-      redirect_to settings_providers_path, alert: t(".failed", default: "Failed to link account: #{e.message}")
+    else
+      redirect_to settings_providers_path, alert: t(".not_found", default: "Account not found.")
     end
   end
 

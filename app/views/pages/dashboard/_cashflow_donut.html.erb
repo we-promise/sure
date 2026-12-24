@@ -22,12 +22,12 @@
   all_segments = cashflow_data[:inflows] + cashflow_data[:outflows]
 %>
 <div id="cashflow-donut-section" class="@container px-4 space-y-4">
-  <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
+  <div class="flex flex-col @2xl:flex-row @2xl:items-start @2xl:justify-between gap-3">
     <p class="text-sm text-secondary">
       <%= t(".date_range", start_date: l(period.date_range.begin, format: :long), end_date: l(period.date_range.end, format: :long)) %>
     </p>
 
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
       <%= render DS::Tooltip.new(text: t(".period_scope_hint"), placement: "top-start") %>
 
       <%= render DS::Menu.new(variant: :button, placement: "bottom-end", max_height: "18rem") do |menu| %>

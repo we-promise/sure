@@ -65,6 +65,7 @@ es:
       success: Vinculado correctamente a la cuenta de SnapTrade.
       failed: 'Error al vincular la cuenta: %{message}'
       not_found: Cuenta no encontrada.
+      provider_account_already_linked: "Esta cuenta de SnapTrade ya está vinculada a otra cuenta"
     connections:
       unknown_brokerage: Bróker desconocido
     delete_connection:
