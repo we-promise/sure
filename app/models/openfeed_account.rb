@@ -62,6 +62,13 @@ class OpenfeedAccount < ProviderAccount
     ACCOUNT_TYPES[account_type]&.last
   end
 
+  def balance_for(accountable_type)
+    # The CDR reports a balance as negative when the customer owes money, and Sure
+    # stores a liability as a positive amount owed.
+    # https://consumerdatastandardsaustralia.github.io/standards/#cdr-banking-api_schemas_tocSbankingbalance
+    accountable_type.in?(%w[CreditCard Loan]) ? -super : super
+  end
+
   def new_account_attributes(accountable_type, attributes)
     subtype = suggested_subtype if accountable_type == suggested_account_type
     return attributes if subtype.nil? || attributes[:accountable_attributes].present?
