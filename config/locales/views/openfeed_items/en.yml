@@ -1,0 +1,5 @@
+---
+en:
+  openfeed_items:
+    errors:
+      provider_not_configured: "The openfeed provider is not configured"
