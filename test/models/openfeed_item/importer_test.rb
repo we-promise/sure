@@ -280,6 +280,185 @@ class OpenfeedItem::ImporterTest < ActiveSupport::TestCase
     assert_equal 2, @everyday.raw_transactions_payload.size
   end
 
+  test "drops a stored pending row the bank no longer lists" do
+    store_rows(pending_row("p", "2026-06-19"), dated_row("t1", "2026-06-18"))
+    @provider.stubs(:get_transactions).returns([ dated_row("q", "2026-06-20") ])
+
+    import
+
+    assert_equal %w[t1 q], stored_ids
+  end
+
+  test "drops stored pending rows even when the fetch is empty" do
+    store_rows(pending_row("p", "2026-06-19"), dated_row("t1", "2026-06-18"))
+
+    2.times do
+      expect_transactions_since(Date.new(2026, 6, 11))
+      import
+      assert_equal %w[t1], stored_ids
+    end
+  end
+
+  test "an account whose only rows were pending reads the whole first-import window" do
+    store_rows(pending_row("p", "2026-06-19"))
+    @everyday.update!(sync_start_date: Date.new(2026, 1, 15))
+
+    2.times do
+      expect_transactions_since(Date.new(2026, 1, 15))
+      import
+      assert_empty stored_ids
+    end
+  end
+
+  test "an account with only pending rows misses nothing after a long run of failed fetches" do
+    store_rows(pending_row("p", "2026-06-19"))
+    @everyday.update!(sync_start_date: Date.new(2026, 1, 15))
+    fail_fetch
+    import
+    @item.stubs(:last_synced_at).returns(Time.utc(2026, 7, 20, 12))
+
+    expect_transactions_since(Date.new(2026, 1, 15))
+    import
+  end
+
+  test "a reset account reads its whole history after a failed fetch even when entries were imported" do
+    store_rows
+    @everyday.update!(sync_start_date: Date.new(2026, 1, 15))
+    fail_fetch
+    import
+
+    expect_transactions_since(Date.new(2026, 1, 15))
+    import
+  end
+
+  test "pending entries are kept when the transaction fetch failed" do
+    link(@everyday, :depository)
+    @provider.stubs(:get_transactions).returns([ pending_row("p", Date.current.iso8601) ])
+    sync
+    fail_fetch
+
+    [ nil, Time.current ].each do |last_synced_at|
+      @item.stubs(:last_synced_at).returns(last_synced_at)
+      sync
+      assert_equal %w[openfeed_p], imported_ids(:depository), last_synced_at.inspect
+    end
+  end
+
+  test "pending entries from an earlier connection are kept until a fetch succeeds" do
+    link(@everyday, :depository)
+    create_transaction(account: accounts(:depository), source: "openfeed", external_id: "openfeed_p")
+      .transaction.update!(extra: { "openfeed" => { "pending" => true } })
+
+    fail_fetch
+    [ nil, [], [ dated_row("t1", "2026-06-18") ], [ pending_row("q", "2026-06-18") ] ].each do |stored|
+      @everyday.update!(raw_transactions_payload: stored)
+      sync
+      assert_equal %w[openfeed_p], imported_ids(:depository), stored.inspect
+    end
+
+    @provider.stubs(:get_transactions).returns([])
+    sync
+    assert_empty imported_ids(:depository)
+  end
+
+  test "keeps a pending row the bank still lists" do
+    store_rows(pending_row("p", "2026-06-19"))
+    @provider.stubs(:get_transactions).returns([ pending_row("p", "2026-06-19") ])
+
+    import
+
+    assert_equal %w[p], stored_ids
+  end
+
+  test "does not store pending rows when the setting is off" do
+    Setting.stubs(:syncs_include_pending).returns(false)
+    store_rows(pending_row("before", "2026-06-19"))
+    @provider.stubs(:get_transactions).returns([ pending_row("p", "2026-06-20"), dated_row("t1", "2026-06-20") ])
+
+    import
+
+    assert_equal %w[t1], stored_ids
+  end
+
+  test "pending entries from before the setting was switched off are removed" do
+    link(@everyday, :depository)
+    @item.stubs(:last_synced_at).returns(Time.current)
+    @provider.stubs(:get_transactions).returns([ pending_row("p", Date.current.iso8601) ])
+    sync
+    assert imported("p").transaction.pending?
+    Setting.stubs(:syncs_include_pending).returns(false)
+
+    sync
+
+    assert_empty imported_ids(:depository)
+  end
+
+  test "a pending row does not move the next start date" do
+    store_rows(pending_row("p", "2026-06-20"), dated_row("t1", "2026-06-10"))
+
+    expect_transactions_since(Date.new(2026, 6, 3))
+    import
+  end
+
+  test "a long hold is read from its own date and kept" do
+    hold, recent = import_long_hold
+
+    expect_transactions_since(10.days.ago.to_date, returns: [ hold, recent ])
+    sync
+
+    assert_equal %w[openfeed_hold openfeed_recent], imported_ids(:depository)
+    assert imported("hold").transaction.pending?
+  end
+
+  test "a long hold's posted version on the original day takes over its entry" do
+    _hold, recent = import_long_hold
+    entry = imported("hold")
+
+    expect_transactions_since(10.days.ago.to_date, returns: [ dated_row("posted", 10.days.ago.to_date.iso8601), recent ])
+    sync
+
+    assert_equal %w[openfeed_posted openfeed_recent], imported_ids(:depository)
+    assert_equal entry, imported("posted")
+    assert_not imported("posted").transaction.pending?
+  end
+
+  test "a long hold's posted version on a later day replaces its entry" do
+    _hold, recent = import_long_hold
+    @provider.stubs(:get_transactions).returns([ dated_row("posted", Date.current.iso8601), recent ])
+
+    2.times do
+      sync
+      assert_equal %w[openfeed_posted openfeed_recent], imported_ids(:depository)
+      assert_not imported("posted").transaction.pending?
+    end
+  end
+
+  test "a hold older than the chosen start date does not read past it" do
+    store_rows(pending_row("hold", "2026-05-01"), dated_row("t1", "2026-06-19"))
+    @everyday.update!(sync_start_date: Date.new(2026, 5, 20))
+
+    expect_transactions_since(Date.new(2026, 5, 20))
+    import
+  end
+
+  test "a hold older than the default history is kept when nothing posted is stored" do
+    hold = import_old_hold
+
+    expect_transactions_since(120.days.ago.to_date, returns: [ hold ])
+    sync
+
+    assert_equal %w[openfeed_hold], imported_ids(:depository)
+    assert imported("hold").transaction.pending?
+  end
+
+  test "a hold does not read past the chosen start date when nothing posted is stored" do
+    import_old_hold
+    @everyday.update!(sync_start_date: 100.days.ago.to_date)
+
+    expect_transactions_since(100.days.ago.to_date)
+    import
+  end
+
   test "an account with nothing stored reads its default history again" do
     link(@everyday, :depository)
     @everyday.update!(raw_transactions_payload: [])
@@ -287,6 +466,32 @@ class OpenfeedItem::ImporterTest < ActiveSupport::TestCase
 
     expect_transactions_since(90.days.ago.to_date)
     import
+  end
+
+  test "a hold stops moving the start date once the setting is off" do
+    Setting.stubs(:syncs_include_pending).returns(false)
+    store_rows(pending_row("hold", "2026-05-01"), dated_row("t1", "2026-06-19"))
+    import
+
+    expect_transactions_since(Date.new(2026, 6, 12))
+    import
+  end
+
+  test "a second sync after a pending posts creates no ghost" do
+    link(@everyday, :depository)
+    @item.stubs(:last_synced_at).returns(Time.current)
+    today = Date.current.iso8601
+
+    @provider.stubs(:get_transactions).returns([ pending_row("p", today) ])
+    sync
+    assert imported("p").transaction.pending?
+
+    @provider.stubs(:get_transactions).returns([ dated_row("q", today) ])
+    2.times do
+      sync
+      assert_equal %w[openfeed_q], imported_ids(:depository)
+      assert_not imported("q").transaction.pending?
+    end
   end
 
   test "fetches loan details for linked loans only" do
@@ -410,6 +615,15 @@ class OpenfeedItem::ImporterTest < ActiveSupport::TestCase
       OpenfeedItem::Importer.new(@item, openfeed_provider: @provider, **options).import
     end
 
+    def sync
+      import
+      @item.process_accounts
+    end
+
+    def fail_fetch
+      @provider.stubs(:get_transactions).raises(Provider::Openfeed::RateLimitError.new("busy", :rate_limited))
+    end
+
     def listed(account_id, **attributes)
       { "accountId" => account_id, "displayName" => account_id, "providerName" => "ANZ" }.merge(attributes)
     end
@@ -424,6 +638,46 @@ class OpenfeedItem::ImporterTest < ActiveSupport::TestCase
 
     def dated_row(id, date)
       { "transactionId" => id, "amount" => "-10.00", "transactionDate" => date }
+    end
+
+    def pending_row(id, date)
+      dated_row(id, date).merge("status" => "PENDING")
+    end
+
+    # Rows left by an earlier import of a linked account, last synced on 20 June
+    def store_rows(*rows)
+      link(@everyday, :depository)
+      import_entry(:depository)
+      @everyday.update!(raw_transactions_payload: rows)
+      @item.stubs(:last_synced_at).returns(Time.utc(2026, 6, 20, 12))
+    end
+
+    # Returns the only row a sync has just imported: a hold from before the default history
+    def import_old_hold
+      link(@everyday, :depository)
+      @item.stubs(:last_synced_at).returns(Time.current)
+      hold = pending_row("hold", 120.days.ago.to_date.iso8601)
+      @provider.stubs(:get_transactions).returns([ hold ])
+      sync
+      hold
+    end
+
+    # Returns the rows a sync has just imported: a hold and a newer posted transaction
+    def import_long_hold
+      link(@everyday, :depository)
+      @item.stubs(:last_synced_at).returns(Time.current)
+      rows = [ pending_row("hold", 10.days.ago.to_date.iso8601), dated_row("recent", Date.current.iso8601).merge("amount" => "-20.00") ]
+      @provider.stubs(:get_transactions).returns(rows)
+      sync
+      rows
+    end
+
+    def stored_ids
+      @everyday.reload.raw_transactions_payload.pluck("transactionId")
+    end
+
+    def imported(id)
+      accounts(:depository).entries.find_by!(source: "openfeed", external_id: "openfeed_#{id}")
     end
 
     def imported_ids(account)

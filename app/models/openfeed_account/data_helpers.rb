@@ -8,6 +8,10 @@ module OpenfeedAccount::DataHelpers
 
   private
 
+    def pending_row?(row)
+      row["status"] == "PENDING"
+    end
+
     def parse_decimal(value)
       decimal = BigDecimal(value.to_s, exception: false)
       decimal if decimal&.finite?

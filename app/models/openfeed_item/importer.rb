@@ -106,18 +106,20 @@ class OpenfeedItem::Importer
 
     def import_transactions(openfeed_account)
       count_failure("transactions_failed", "Failed to import openfeed transactions", openfeed_account) do
-        stored = openfeed_account.raw_transactions_payload || []
+        pending, stored = (openfeed_account.raw_transactions_payload || []).partition { |row| pending_row?(row) }
         unless incremental?(openfeed_account)
           # Cleared first: if the fetch fails, processing the old rows would make the next import
-          # incremental.
+          # incremental. nil, because an empty list would delete every pending entry.
           openfeed_account.upsert_openfeed_transactions_snapshot!(nil)
           stored = []
         end
 
         fetched = openfeed_provider.get_transactions(
           account_id: openfeed_account.account_id,
-          oldest_date: oldest_transaction_date(openfeed_account, stored)
+          oldest_date: oldest_transaction_date(openfeed_account, stored, pending)
         )
+        fetched = fetched.reject { |row| pending_row?(row) } unless Setting.syncs_include_pending
+        # Stored pending rows are left out: one may have posted under a new id
         openfeed_account.upsert_openfeed_transactions_snapshot!(merge_transactions(stored, fetched))
       end
     end
@@ -140,8 +142,9 @@ class OpenfeedItem::Importer
     end
 
     # Counting back from the newest stored row, not only from the last sync, rereads
-    # what was missed while this account failed or was not listed.
-    def oldest_transaction_date(openfeed_account, stored)
+    # what was missed while this account failed or was not listed. A pending
+    # row can be older still, so the request reaches back to the oldest one.
+    def oldest_transaction_date(openfeed_account, stored, pending)
       chosen = openfeed_account.sync_start_date
       start = if stored.empty?
         chosen || DEFAULT_INITIAL_HISTORY_DAYS.days.ago.to_date
@@ -150,7 +153,8 @@ class OpenfeedItem::Importer
         [ newest_stored, openfeed_item.last_synced_at.to_date ].compact.min - INCREMENTAL_OVERLAP_DAYS.days
       end
 
-      [ start, chosen ].compact.max
+      oldest_pending = pending.filter_map { |row| transaction_date(row, time_zone: "UTC") }.min
+      [ [ start, oldest_pending ].compact.min, chosen ].compact.max
     end
 
     # Entries older than the link may be another openfeed account's

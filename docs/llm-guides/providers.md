@@ -57,6 +57,7 @@ metadata produces no badge; manual/CSV imports have no pending concept.
 | Plaid | [`PlaidEntry::Processor`](../../app/models/plaid_entry/processor.rb) stores bank/credit transaction `pending` and `pending_transaction_id` under `extra["plaid"]`; the linking ID supports pending-to-posted reconciliation. It also stores `original_description`, `payment_channel`, `transaction_code`, `payment_meta` and `counterparties`, and passes `replace_extra_namespaces: ["plaid"]` so the namespace is a snapshot of what Plaid currently reports. The investment transaction processor does not store pending metadata. |
 | Lunchflow | [`LunchflowEntry::Processor`](../../app/models/lunchflow_entry/processor.rb) stores the boolean-cast `isPending` value under `extra["lunchflow"]["pending"]` when the upstream key is present, or `true` when an unidentified card authorization hold is detected. |
 | Monobank | [`MonobankEntry::Processor`](../../app/models/monobank_entry/processor.rb) treats a `hold: true` statement item as pending and writes `extra["monobank"]["pending"]`. Monobank may settle a hold under a *different* id, so the settled record reconciles onto the pending entry through [`Account::ProviderImportAdapter`](../../app/models/account/provider_import_adapter.rb)'s amount/date lookup. A hold that simply disappears is pruned, but only when the statement request actually covered its date range, and never when the entry is `protected_from_sync?` — those only lose the pending flag. `currencyCode` on a statement item is the **operation** currency, not the account's — it varies between items on one account — so entries take their currency from `MonobankAccount#currency` and `currencyCode`/`operationAmount` populate `fx_from`/`fx_amount`. Those two are emitted only for a recognized foreign operation — a known `currencyCode` differing from the account currency, and for `fx_amount` a parseable `operationAmount`, whose failure is captured as a `provider_sync_error`. Independently of that, `operation_amount` keeps the raw minor-unit figure whenever it differs from `amount`. |
+| openfeed | [`OpenfeedAccount::Transactions::Processor`](../../app/models/openfeed_account/transactions/processor.rb) writes `extra["openfeed"]["pending"]` for a row with status `PENDING` and passes `replace_extra_namespaces: ["openfeed"]`, so a posted update drops the flag. A transaction may post under a new id, which reconciles through [`Account::ProviderImportAdapter`](../../app/models/account/provider_import_adapter.rb)'s amount/date lookup. A pending row never claims a manual entry, because releasing the hold deletes its entry. A pending entry whose row is no longer stored is deleted after the rows are imported, so one its posted version has claimed is kept; nothing is deleted when a row failed to import. An excluded entry that posts under the same id only loses the pending flag. A failed fetch deletes no pending entry: an incremental import keeps the stored rows, and any other import first resets `raw_transactions_payload` to nil, which means nothing has been fetched yet. |
 
 SimpleFIN additionally stores `extra["simplefin"]["fx_from"]` when transaction and
 account currencies differ, and `fx_date` from the transacted date with posted-date
@@ -100,6 +101,10 @@ Pending inclusion is provider- and layer-specific:
   changing the [importer](../../app/models/monobank_item/importer.rb)'s request
   budgeting, and keep the pending lookback wide enough that live holds stay in the
   payload instead of being pruned as stale.
+- **openfeed:** the [importer](../../app/models/openfeed_item/importer.rb) reads
+  `Setting.syncs_include_pending`, with no provider-level override. openfeed has no
+  pending query flag, so with the setting off the importer drops pending rows before
+  storing them.
 
 ## Exchange rate providers
 
@@ -221,13 +226,13 @@ pending state, so it is deliberately absent from `Transaction::PENDING_PROVIDERS
 
 ## openfeed imports
 
-The importer starts a week before the account's newest stored row or the last sync, whichever is
-earlier. It reads the full history, from the date the user chose or 90 days back, when no row is
-stored, the connection has never synced, or nothing has been imported since the account was linked.
-It never starts before the date the user chose. Rows with status `PENDING` are skipped, so openfeed
-is absent from `Transaction::PENDING_PROVIDERS`. Every sync reprocesses the stored rows, so a
-transaction the user deleted from the days it rereads can return, even on an account that has been
-quiet for months.
+The importer replaces the stored pending rows on every successful fetch. It starts a week before the
+account's newest posted row or the last sync, whichever is earlier. It reads the full history, from
+the date the user chose or 90 days back, when no posted row is stored, the connection has never
+synced, or nothing has been imported since the account was linked. Either way it starts at the oldest
+stored pending row if that is earlier, but never before the date the user chose. Every sync
+reprocesses the stored rows, so a transaction the user deleted from the days it rereads can return,
+even on an account that has been quiet for months.
 
 [`OpenfeedAccount::LoanDetailsProcessor`](../../app/models/openfeed_account/loan_details_processor.rb)
 fills a loan's rate only when the bank reports exactly one untiered rate, never from a rate in
