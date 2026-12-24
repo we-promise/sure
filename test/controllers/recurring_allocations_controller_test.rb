@@ -32,7 +32,8 @@ class RecurringAllocationsControllerTest < ActionDispatch::IntegrationTest
 
     post recurring_occurrence_allocations_url(@occurrence), params: { amount: "5.00" }
 
-    assert_response :not_found
+    assert_redirected_to bills_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert_equal 0, @occurrence.reload.allocations.count
   end
 
@@ -50,15 +51,18 @@ class RecurringAllocationsControllerTest < ActionDispatch::IntegrationTest
     sign_in member
 
     post confirm_recurring_allocation_url(suggestion)
-    assert_response :not_found
+    assert_redirected_to bills_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert suggestion.reload.allocation_suggested?
 
     post reject_recurring_allocation_url(suggestion)
-    assert_response :not_found
+    assert_redirected_to bills_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert RecurringAllocation.exists?(suggestion.id)
 
     delete recurring_allocation_url(suggestion)
-    assert_response :not_found
+    assert_redirected_to bills_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert RecurringAllocation.exists?(suggestion.id)
   end
 

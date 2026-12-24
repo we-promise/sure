@@ -715,6 +715,15 @@ class RecurringTransaction < ApplicationRecord
     )
   }
 
+  # Series `user` may change, not just see: those on an account they can write
+  # to, or on no account at all.
+  scope :writable_by, ->(user) {
+    accessible_by(user).where(
+      "recurring_transactions.account_id IS NULL OR recurring_transactions.account_id IN (?)",
+      Account.writable_by(user).select(:id)
+    )
+  }
+
   # Class methods for identification and cleanup
   # Schedules pattern identification with debounce to run after all syncs complete
   def self.identify_patterns_for(family)

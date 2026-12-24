@@ -753,14 +753,17 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
     sign_in member
 
     post mark_paid_recurring_occurrence_url(occurrence)
-    assert_response :not_found
+    assert_redirected_to bills_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert occurrence.reload.scheduled?, "a read-only share must not settle the bill"
 
     post skip_recurring_occurrence_url(occurrence)
-    assert_response :not_found
+    assert_redirected_to bills_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
 
     patch override_amount_recurring_occurrence_url(occurrence, amount: "1")
-    assert_response :not_found
+    assert_redirected_to bills_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert_nil occurrence.reload.expected_amount
 
     get recurring_occurrence_url(occurrence), headers: { "Turbo-Frame" => "drawer" }

@@ -1610,8 +1610,8 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   # Sharing is per account: a read-only share may SEE the series everywhere the
-  # app lists it, and must not be able to change or remove it. Mirrors
-  # RecurringOccurrencesController#ensure_series_writable.
+  # app lists it, and must not be able to change or remove it. The refusal says
+  # so, because a bare 404 leaves the button looking dead.
   test "a read-only account share can see but not mutate a series" do
     member = users(:family_member)
     member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
@@ -1627,24 +1627,62 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_match "Shared Read Only", response.body
 
     patch recurring_transaction_url(series), params: { recurring_transaction: { name: "Hijacked" } }
-    assert_response :not_found
+    assert_redirected_to recurring_transactions_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert_equal "Shared Read Only", series.reload.name
 
     post toggle_status_recurring_transaction_url(series)
-    assert_response :not_found
+    assert_redirected_to recurring_transactions_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert series.reload.active?
 
     post confirm_recurring_transaction_url(suggestion)
-    assert_response :not_found
+    assert_redirected_to recurring_transactions_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert suggestion.reload.suggested?
 
     post dismiss_recurring_transaction_url(suggestion)
-    assert_response :not_found
+    assert_redirected_to recurring_transactions_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert suggestion.reload.suggested?
 
     delete recurring_transaction_url(series)
-    assert_response :not_found
+    assert_redirected_to recurring_transactions_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert series.reload.persisted?
+  end
+
+  # Turbo sends the buttons as stream requests, sometimes from inside a frame,
+  # where only a stream redirect moves the page to where the flash shows.
+  test "a refused button press returns to its page with the reason" do
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    suggestion = create_series(name: "Shared Suggestion", account: accounts(:credit_card), status: "suggested")
+
+    sign_in member
+    post confirm_recurring_transaction_url(suggestion), as: :turbo_stream, headers: { "Referer" => bills_url }
+
+    assert_response :success
+    assert_select "turbo-stream[action=redirect][target=?]", bills_url
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    assert suggestion.reload.suggested?
+  end
+
+  test "settings only ask about suggestions the member may confirm or dismiss" do
+    member = users(:family_member)
+    create_series(name: "Read Only Bill", account: accounts(:credit_card), status: "suggested")
+    create_series(name: "Read Only Income", account: accounts(:credit_card), status: "suggested", amount: -50, bill_type: "income")
+    create_series(name: "Full Control Bill", account: accounts(:depository), status: "suggested")
+    create_series(name: "No Account Bill", account: nil, status: "suggested")
+
+    sign_in member
+    get recurring_transactions_url
+
+    assert_response :success
+    assert_match "Full Control Bill", response.body
+    assert_match "No Account Bill", response.body
+    assert_no_match "Read Only Bill", response.body
+    assert_no_match "Read Only Income", response.body
   end
 
   test "an accountless series carries no account write gate" do
@@ -1783,7 +1821,7 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=hidden][name=allow_duplicate][value=1]"
   end
 
-  # The confirm action 404s for a read-only share, so the dialog must not
+  # The confirm action refuses a read-only share, so the dialog must not
   # offer a button that can only fail.
   test "a read-only share is told about the suggestion but not offered the confirm" do
     member = users(:family_member)
