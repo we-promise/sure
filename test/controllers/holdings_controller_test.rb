@@ -452,6 +452,11 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     travel 1.day
     patch remap_security_holding_path(holding), params: { security_id: "NEWX|XNAS" }
 
+    # A failed remap rolls back and leaves yesterday's total, so check it went through.
+    assert_redirected_to account_path(account, tab: "holdings")
+    assert_equal I18n.t("holdings.remap_security.success"), flash[:notice]
+    assert_equal target.id, holding.reload.security_id
+    assert_equal 10, account.holdings.find_by!(security: target, date: Date.current).qty
     assert_equal 10_000, account.reload.balance, "the untouched holding is still in the total"
   end
 
