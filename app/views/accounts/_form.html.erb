@@ -42,7 +42,7 @@
     <% if account.persisted? && account.supports_trades? %>
       <div class="space-y-1">
         <%= form.select :cost_basis_method,
-            Account.cost_basis_methods.keys.map { |method| [ t(".cost_basis_methods.#{method}"), method ] },
+            account.offered_cost_basis_methods(preview: preview_features_enabled?).map { |method| [ t(".cost_basis_methods.#{method}"), method ] },
             { label: t(".cost_basis_method_label") } %>
         <p class="text-secondary text-sm"><%= t(".cost_basis_method_hint") %></p>
       </div>

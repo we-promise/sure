@@ -85,8 +85,13 @@ class Account < ApplicationRecord
   end
 
   enum :classification, { asset: "asset", liability: "liability" }, validate: { allow_nil: true }
-  # Which lots a sale consumes: pro rata (the default) or oldest first.
-  enum :cost_basis_method, { average: "average", fifo: "fifo" }, prefix: :cost_basis, validate: true
+  # Which lots a sale consumes: pro rata (the default), or one lot at a time:
+  # oldest first (fifo), highest cost first (hifo) or newest first (lifo).
+  enum :cost_basis_method, { average: "average", fifo: "fifo", hifo: "hifo", lifo: "lifo" }, prefix: :cost_basis, validate: true
+  # The methods that sell from individual lots and record what each sale took.
+  LOT_COST_BASIS_METHODS = %w[fifo hifo lifo].freeze
+  # Offered on the account form only to users with preview features on.
+  PREVIEW_COST_BASIS_METHODS = %w[hifo lifo].freeze
 
   VISIBLE_STATUSES = %w[draft active].freeze
   HISTORICAL_STATUSES = (VISIBLE_STATUSES + %w[disabled]).freeze
@@ -930,6 +935,18 @@ class Account < ApplicationRecord
     return true if investment?
     return accountable.supports_trades? if crypto? && accountable.respond_to?(:supports_trades?)
     false
+  end
+
+  def cost_basis_by_lots?
+    LOT_COST_BASIS_METHODS.include?(cost_basis_method)
+  end
+
+  # The methods the account form offers. A preview method stays offered to an
+  # account already using one, so saving the form does not switch it away.
+  def offered_cost_basis_methods(preview:)
+    self.class.cost_basis_methods.keys.reject do |method|
+      !preview && PREVIEW_COST_BASIS_METHODS.include?(method) && method != cost_basis_method
+    end
   end
 
   def traded_standard_securities

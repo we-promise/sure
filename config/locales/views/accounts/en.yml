@@ -108,6 +108,8 @@ en:
       cost_basis_methods:
         average: Average cost
         fifo: First in, first out (FIFO)
+        hifo: Highest cost first (HIFO)
+        lifo: Last in, first out (LIFO)
     index:
       accounts: Accounts
       financekit_accounts:

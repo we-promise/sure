@@ -119,12 +119,12 @@ class Trade < ApplicationRecord
   # before it (an earlier date, or the same date and entered no later: a
   # purchase stamped with the sale's own created_at replays first, see
   # Holding::PortfolioCache#trades), leaving out a lot sales dated before it had already
-  # emptied. Only a sale in an account that sells by fifo has any, since under
+  # emptied. Only a sale in an account that sells by lots has any, since under
   # average a sale relieves every lot pro rata. The choice the sale already
   # holds is always among them, so an edit keeps it, and is replayed only
   # while it names a lot that is still open; a new choice must be open by then.
   def lot_choices
-    return Entry.none unless disposal? && entry&.account&.cost_basis_fifo?
+    return Entry.none unless disposal? && entry&.account&.cost_basis_by_lots?
 
     acquisitions = entry.account.entries
       .where(entryable_type: "Trade", entryable_id: Trade.where(security_id: security_id).where("qty > 0").select(:id))
@@ -450,10 +450,10 @@ class Trade < ApplicationRecord
       # difference is booked as a gain the user never made.
       return nil if internal_movement?
 
-      # Under fifo the snapshot is the open lots' mean after the sale, not the
-      # cost of the lots it consumed, so without a record covering the sale the
-      # gain is unknown rather than priced off the snapshot.
-      cost_basis = disposed_lots_cost || (snapshot_cost unless entry.account.cost_basis_fifo?)
+      # Under a lot method the snapshot is the open lots' mean after the sale,
+      # not the cost of the lots it consumed, so without a record covering the
+      # sale the gain is unknown rather than priced off the snapshot.
+      cost_basis = disposed_lots_cost || (snapshot_cost unless entry.account.cost_basis_by_lots?)
 
       return nil unless cost_basis.is_a?(Money)
 

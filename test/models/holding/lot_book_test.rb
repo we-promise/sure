@@ -417,7 +417,9 @@ class Holding::LotBookTest < ActiveSupport::TestCase
   end
 
   test "only an average book can be built without lots" do
-    assert_raises(ArgumentError) { Holding::LotBook.new(method: "fifo", track_lots: false) }
+    %w[fifo hifo lifo].each do |method|
+      assert_raises(ArgumentError, method) { Holding::LotBook.new(method: method, track_lots: false) }
+    end
   end
 
   # --- Through the calculators and the materializer -------------------------

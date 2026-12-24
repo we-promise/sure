@@ -10,6 +10,27 @@ class AccountTest < ActiveSupport::TestCase
     @member = users(:family_member)
   end
 
+  test "every lot method saves, and the database still refuses a method it does not know" do
+    account = accounts(:investment)
+
+    %w[fifo hifo lifo average].each do |method|
+      assert account.update(cost_basis_method: method), method
+      assert_equal method, Account.where(id: account.id).pick(:cost_basis_method)
+    end
+    assert_equal %w[fifo hifo lifo], Account.cost_basis_methods.keys.select { |method| Account.new(cost_basis_method: method).cost_basis_by_lots? }
+
+    assert_raises(ActiveRecord::StatementInvalid) { account.update_column(:cost_basis_method, "lofo") }
+  end
+
+  test "the form offers the preview methods only with preview features on, or to an account already using one" do
+    account = accounts(:investment)
+    assert_equal %w[average fifo], account.offered_cost_basis_methods(preview: false)
+    assert_equal %w[average fifo hifo lifo], account.offered_cost_basis_methods(preview: true)
+
+    account.cost_basis_method = "lifo"
+    assert_equal %w[average fifo lifo], account.offered_cost_basis_methods(preview: false)
+  end
+
   test "negative_positions lists calculated positions below zero" do
     account = accounts(:investment)
     msft = securities(:msft)

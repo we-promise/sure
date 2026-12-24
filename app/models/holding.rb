@@ -212,7 +212,7 @@ class Holding < ApplicationRecord
       .where("cur.id IN (?)", pending.map(&:id))
       .reorder(Arel.sql("cur.id, #{AVG_COST_REPLAY_ORDER}"))
       .pluck(Arel.sql("cur.id"), Arel.sql("entries.date"), Arel.sql("trades.qty"), Arel.sql(unit_cost), Arel.sql(internal_movement),
-             Arel.sql("accounts.cost_basis_method = 'fifo'"), Arel.sql(<<~SQL.squish))
+             Arel.sql(Account.sanitize_sql_array([ "accounts.cost_basis_method IN (?)", Account::LOT_COST_BASIS_METHODS ])), Arel.sql(<<~SQL.squish))
                EXISTS (
                  SELECT 1 FROM holding_lots clamped_lots
                  WHERE clamped_lots.account_id = cur.account_id
@@ -227,11 +227,11 @@ class Holding < ApplicationRecord
     splits = traded.empty? ? {} : Security::Split.where(security_id: traded.map(&:security_id).uniq, ex_date: ..traded.map(&:date).max)
       .order(:ex_date).to_a.group_by(&:security_id)
 
-    # The account decides fifo. A holding with no row (no buy dated on or
+    # The account decides whether it sells by lots. A holding with no row (no buy dated on or
     # before it, as with a provider row that predates its trade) still reads
     # its lots, so its account is looked up; nothing extra runs otherwise.
     unrowed = pending.reject { |holding| rows.key?(holding.id) }
-    fifo_account_ids = unrowed.any? ? Account.where(id: unrowed.map(&:account_id).uniq, cost_basis_method: "fifo").pluck(:id).to_set : Set.new
+    fifo_account_ids = unrowed.any? ? Account.where(id: unrowed.map(&:account_id).uniq, cost_basis_method: Account::LOT_COST_BASIS_METHODS).pluck(:id).to_set : Set.new
     lot_costs = fifo_avg_costs(pending.select { |holding| rows.key?(holding.id) ? rows[holding.id].first[5] : fifo_account_ids.include?(holding.account_id) },
                                open_lots: open_lots)
 
@@ -847,7 +847,7 @@ class Holding < ApplicationRecord
     # pooled average is the average method's figure, not fifo's.
     def calculate_avg_cost(through: date, before: nil)
       return nil if HoldingLot.where(account_id: account_id, security_id: security_id, clamped: true).exists?
-      return before ? nil : self.class.fifo_avg_costs([ self ])[id] if account.cost_basis_fifo?
+      return before ? nil : self.class.fifo_avg_costs([ self ])[id] if account.cost_basis_by_lots?
 
       splits = Security::Split.where(security_id: security_id).order(:ex_date)
       splits = splits.where(ex_date: ..[ through, date ].max) unless before

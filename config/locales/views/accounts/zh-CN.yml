@@ -94,6 +94,8 @@ zh-CN:
       cost_basis_methods:
         average: 平均成本法
         fifo: 先进先出法（FIFO）
+        hifo: 最高成本优先法（HIFO）
+        lifo: 后进先出法（LIFO）
     reconcile_all:
       success:
         one: 已将 %{count} 笔交易标记为%{status}。

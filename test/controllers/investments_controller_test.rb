@@ -36,7 +36,7 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
   test "an unknown method is rejected" do
     Account.any_instance.expects(:sync_later).never
 
-    patch investment_path(@account), params: { account: { cost_basis_method: "lifo" } }
+    patch investment_path(@account), params: { account: { cost_basis_method: "lofo" } }
 
     assert_response :unprocessable_entity
     assert @account.reload.cost_basis_average?
@@ -49,6 +49,26 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
     get edit_depository_path(accounts(:depository))
     assert_response :success
     assert_select "select[name='account[cost_basis_method]']", count: 0
+  end
+
+  test "hifo and lifo are offered on the form only with preview features on" do
+    get edit_investment_path(@account)
+    assert_select "select[name='account[cost_basis_method]'] option[value=hifo]", count: 0
+
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
+    get edit_investment_path(@account)
+    assert_select "select[name='account[cost_basis_method]'] option", count: 4
+    assert_select "select[name='account[cost_basis_method]'] option[value=hifo]", text: "Highest cost first (HIFO)"
+    assert_select "select[name='account[cost_basis_method]'] option[value=lifo]", text: "Last in, first out (LIFO)"
+  end
+
+  test "changing the method to hifo saves it and starts a sync" do
+    Account.any_instance.expects(:sync_later).once
+
+    patch investment_path(@account), params: { account: { cost_basis_method: "hifo" } }
+
+    assert_redirected_to account_path(@account)
+    assert @account.reload.cost_basis_hifo?
   end
 
   test "a new account starts on average whatever the form submits" do

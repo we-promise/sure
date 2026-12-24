@@ -1,4 +1,4 @@
-# What one sale took from one lot, under a lot method (fifo). Written by the
+# What one sale took from one lot, under a lot method (fifo, hifo or lifo). Written by the
 # holdings materializer from the calculators' lot books; a sale's realized
 # gain is read back from these rather than from the snapshot after it, which
 # holds the cost of what remains.
@@ -32,16 +32,16 @@ class HoldingLotDisposal < ApplicationRecord
     end
 
     # The stored disposals of each of `trades`, by sale entry id, for the
-    # trades whose account sells by fifo and whose position's lots can be read
+    # trades whose account sells by lots and whose position's lots can be read
     # (HoldingLot.in_partition). Any other trade is absent: one in an average
-    # account reads its basis from the holding snapshot, and a fifo one has an
+    # account reads its basis from the holding snapshot, and a lot one has an
     # unknown gain. Expects each trade's entry and account loaded.
     def readable_by_sale(trades)
-      fifo = trades.select { |trade| trade.entry.account.cost_basis_fifo? }
-      return {} if fifo.empty?
+      by_lots = trades.select { |trade| trade.entry.account.cost_basis_by_lots? }
+      return {} if by_lots.empty?
 
-      readable = HoldingLot.in_partition(fifo.map { |trade| trade.entry.account_id }.uniq, fifo.map(&:security_id).uniq)
-      sale_ids = fifo.select { |trade| readable.include?([ trade.entry.account_id, trade.security_id ]) }.map { |trade| trade.entry.id }
+      readable = HoldingLot.in_partition(by_lots.map { |trade| trade.entry.account_id }.uniq, by_lots.map(&:security_id).uniq)
+      sale_ids = by_lots.select { |trade| readable.include?([ trade.entry.account_id, trade.security_id ]) }.map { |trade| trade.entry.id }
       return {} if sale_ids.empty?
 
       where(sale_entry_id: sale_ids).group_by(&:sale_entry_id)
