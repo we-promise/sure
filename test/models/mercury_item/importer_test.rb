@@ -429,6 +429,38 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     MercuryItem.reset_column_information
   end
 
+  test "an import that began before the migration keeps a warning recorded without a stamp" do
+    create_linked_account("acc_001")
+    accounts = { accounts: [ account_payload("acc_001", "Business Checking") ] }
+    @provider.stubs(:get_accounts).returns(accounts)
+    connection = MercuryItem.connection
+    connection.remove_column :mercury_items, :requires_update_at
+    MercuryItem.reset_column_information
+    item_id = @item.id
+
+    # Import A starts before the column exists. While it fetches, a newer import
+    # is rejected without a stamp, and then the migration adds the column.
+    older_provider = Object.new
+    older_provider.define_singleton_method(:get_accounts) { accounts }
+    older_provider.define_singleton_method(:get_account_transactions) do |*, **|
+      MercuryItem.where(id: item_id).update_all(status: "requires_update")
+      connection.add_column :mercury_items, :requires_update_at, :datetime
+      { transactions: [] }
+    end
+
+    assert MercuryItem::Importer.new(MercuryItem.find(item_id), mercury_provider: older_provider).import[:success]
+    MercuryItem.reset_column_information
+    item = MercuryItem.find(item_id)
+    assert item.requires_update?
+    assert_nil item.requires_update_at
+
+    # An import that starts once the column exists clears the undated warning.
+    assert MercuryItem::Importer.new(item, mercury_provider: @provider).import[:success]
+    assert MercuryItem.find(item_id).good?
+  ensure
+    MercuryItem.reset_column_information
+  end
+
   test "clears requires_update when the accounts snapshot failed to save" do
     @item.update!(status: :requires_update, requires_update_at: 1.hour.ago)
     create_linked_account("acc_001")
