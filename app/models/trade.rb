@@ -266,9 +266,9 @@ class Trade < ApplicationRecord
   # basis snapshot, the lots each fifo sale consumed, and the proceeds-to-basis
   # rates. The count of queries is fixed only for sales priced from a lot
   # record or a snapshot that stores its cost basis; a sale whose snapshot
-  # stores none replays its trades on its own (Holding#avg_cost_before), a few
-  # queries each. Snapshots go first, because the rate preload keys on the
-  # currency the position is carried in.
+  # stores none, or holds nothing, replays its trades on its own
+  # (Holding#avg_cost_before), a few queries each. Snapshots go first, because
+  # the rate preload keys on the currency the position is carried in.
   def self.preload_realized_gains(trades)
     return if trades.empty?
 
@@ -428,8 +428,9 @@ class Trade < ApplicationRecord
     end
 
     # The position's average cost just before the sale, applied to the units
-    # sold. A sale that closes the position leaves a snapshot with nothing held
-    # and no basis, so the cost has to come from the trades before the sale.
+    # sold. A sale that closes the position leaves a snapshot with nothing held.
+    # Any figure on it, unless the user locked it there, is an older one that
+    # misses the trades since, so the cost comes from the replay up to the sale.
     # Average cost does not move on a sale, so where the snapshot has a figure
     # it is the same one. Where it has none, the replay up to the sale is the
     # figure, and also the right one when trades fall between the snapshot's
@@ -439,7 +440,8 @@ class Trade < ApplicationRecord
       holding = basis_holding
       return unless holding
 
-      avg_cost = holding.stored_avg_cost || holding.avg_cost_before(entry)
+      avg_cost = holding.stored_avg_cost if holding.qty.positive? || (holding.cost_basis_locked? && !holding.cost_basis_carried?)
+      avg_cost ||= holding.avg_cost_before(entry)
       avg_cost * qty.abs if avg_cost
     end
 

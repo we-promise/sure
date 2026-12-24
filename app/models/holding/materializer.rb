@@ -281,13 +281,12 @@ class Holding::Materializer
             holdings_buffer_to_upsert_without_cost << base_attrs
             flush.call(holdings_buffer_to_upsert_without_cost) if holdings_buffer_to_upsert_without_cost.size >= PERSIST_BATCH_SIZE
           else
-            outdated = bought_since_provider_cost_basis?(holding)
-            carried = carry_forward_provider_cost_basis(holding) unless outdated
+            carried = carry_forward_provider_cost_basis(holding)
 
-            if (carried && (existing&.cost_basis != carried || existing_source != "provider")) || (outdated && existing_source == "provider")
+            if carried && (existing&.cost_basis != carried || existing_source != "provider")
               holdings_buffer_to_upsert_with_cost << base_attrs.merge(
                 "cost_basis" => carried,
-                "cost_basis_source" => carried && "provider"
+                "cost_basis_source" => "provider"
               )
               flush.call(holdings_buffer_to_upsert_with_cost) if holdings_buffer_to_upsert_with_cost.size >= PERSIST_BATCH_SIZE
             else
@@ -448,24 +447,6 @@ class Holding::Materializer
 
     def holding_key(holding)
       [ holding.account_id || account.id, holding.security_id, holding.date, holding.currency ]
-    end
-
-    # Whether a position closed after buys the provider's latest figure does not
-    # know. A closed row's basis prices the sale that closed it, and those buys
-    # moved the average, so the row stores none and the sale is priced from the
-    # trades before it (Trade#realized_gain_loss). Trades that do not explain
-    # the position cannot price it, so the provider's figure stays then.
-    def bought_since_provider_cost_basis?(holding)
-      return false if !holding.qty.zero? || holding.cost_basis_unknown
-
-      snapshot_date = provider_cost_basis_snapshots[holding.security_id].map(&:first).reverse_each.find { |date| date <= holding.date }
-      return false unless snapshot_date
-
-      @buy_dates_by_security ||= account.trades.with_entry.where("trades.qty > 0")
-        .pluck("trades.security_id", "entries.date", "trades.investment_activity_label")
-        .reject { |_, _, label| Trade::INTERNAL_MOVEMENT_LABELS.include?(label) }
-        .group_by(&:first)
-      @buy_dates_by_security.fetch(holding.security_id, []).any? { |_, date, _| date > snapshot_date && date <= holding.date }
     end
 
     # Returns the most recent provider-supplied cost_basis for the given holding's

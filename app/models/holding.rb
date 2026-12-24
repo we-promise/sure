@@ -98,6 +98,9 @@ class Holding < ApplicationRecord
   # applies at the open of its ex-date. Units a sale sells beyond the position
   # are priced at the acquisitions that cover them (.shortfall_cover_cost),
   # and the figure is the cost per unit across the whole sale.
+  #
+  # The trades alone miss what a provider or the user says the position cost,
+  # so the replay starts over from their latest figures (#cost_anchors).
   def avg_cost_before(entry)
     calculate_avg_cost(through: entry.date, before: entry)
   end
@@ -622,6 +625,10 @@ class Holding < ApplicationRecord
     I18n.t("holdings.cost_basis_sources.#{cost_basis_source}")
   end
 
+  # The units held at the end of `date` and what each cost, by a provider's or
+  # the user's word rather than by the trades.
+  CostAnchor = Data.define(:date, :qty, :unit_cost, :locked)
+
   # The replay #calculate_avg_cost and .preload_avg_costs share: walks `rows`
   # ([date, qty, unit cost, internal movement?, replayed?], oldest first in
   # AVG_COST_REPLAY_ORDER) and `splits` (ex-date order) as the calculators do,
@@ -634,7 +641,16 @@ class Holding < ApplicationRecord
   # Only the book's figures are read, so it keeps no lots: a sale relieves no
   # lot and leaves the pool's average as it stood (see Holding::LotBook), so a
   # position with thousands of trades replays in time linear in its trades.
-  def self.replay_avg_cost(rows, all_splits, qty:, date:, through:, currency:, sale_qty: nil)
+  #
+  # At each of `anchors` (oldest first, all before `through`) the book starts
+  # over from the quantity and cost the anchor states, whatever the rows
+  # before it say. Units the rows hold beyond it stay out of the average, as
+  # the opening position does. Whether an anchor already includes a trade of
+  # its own date shows in its quantity: it applies where the replayed position
+  # comes closest to it that day, at the end of the day on a tie. A figure the
+  # user locked outranks a provider's later one until the position closes, as
+  # it does in the calculators.
+  def self.replay_avg_cost(rows, all_splits, qty:, date:, through:, currency:, sale_qty: nil, anchors: [])
     book = Holding::LotBook.new(track_lots: false)
     transferred = false
     position = opening_position(rows, all_splits, qty: qty, date: date)
@@ -652,9 +668,35 @@ class Holding < ApplicationRecord
       end
     end
 
+    locked = false
+    closest = nil
+    start_over = lambda do |anchor|
+      gap = (position - anchor.qty).abs
+      next if (locked && !anchor.locked) || (closest && gap > closest)
+
+      closest = gap
+      locked = anchor.locked
+      transferred = false
+      book = Holding::LotBook.new(track_lots: false)
+      book.buy(anchor.unit_cost, anchor.qty)
+      book.add_unknown(position - anchor.qty)
+    end
+    anchors = anchors.dup
+    apply_anchors = lambda do |up_to|
+      while anchors.any? && anchors.first.date <= up_to
+        apply_splits.call(anchors.first.date)
+        start_over.call(anchors.first)
+        break if anchors.first.date == up_to
+
+        anchors.shift
+        closest = nil
+      end
+    end
+
     rows.each do |trade_date, trade_qty, unit_cost, internal_movement, replayed|
       break unless replayed
 
+      apply_anchors.call(trade_date)
       apply_splits.call(trade_date)
       previous_position = position
 
@@ -671,9 +713,14 @@ class Holding < ApplicationRecord
 
       position += trade_qty
       # Only a genuine downward crossing through zero clears the mark, as in
-      # the calculators: a position that was never positive held no units.
-      transferred = false if previous_position.positive? && position <= 0
+      # the calculators: a position that was never positive held no units. The
+      # lock ends with the position, as do units an anchor stated beyond it.
+      if previous_position.positive? && position <= 0
+        transferred = locked = false
+        book.sell(book.open_qty)
+      end
     end
+    apply_anchors.call(through)
     apply_splits.call(through)
 
     average = book.average_cost unless transferred
@@ -841,19 +888,38 @@ class Holding < ApplicationRecord
     #
     # Two lot rules come first. A clamped position holds fewer units than the
     # trades bought (see Holding::ReverseCalculator), so no figure drawn from
-    # those trades is its cost. A fifo position holds its open lots
+    # those trades alone is its cost. A fifo position holds its open lots
     # (.fifo_avg_costs), which are the position as it stands, so they say
     # nothing about the cost just before an earlier sale, and the trades'
     # pooled average is the average method's figure, not fifo's.
     def calculate_avg_cost(through: date, before: nil)
-      return nil if HoldingLot.where(account_id: account_id, security_id: security_id, clamped: true).exists?
-      return before ? nil : self.class.fifo_avg_costs([ self ])[id] if account.cost_basis_fifo?
+      return nil if before && account.cost_basis_fifo?
+
+      anchors = before ? cost_anchors(before.date) : []
+      return nil if anchors.empty? && HoldingLot.where(account_id: account_id, security_id: security_id, clamped: true).exists?
+      return self.class.fifo_avg_costs([ self ])[id] if account.cost_basis_fifo?
 
       splits = Security::Split.where(security_id: security_id).order(:ex_date)
       splits = splits.where(ex_date: ..[ through, date ].max) unless before
       sale_qty = -before.entryable.qty if before && before.entryable.try(:qty).to_d.negative?
       self.class.replay_avg_cost(avg_cost_trade_rows(through: through, before: before), splits.to_a,
-                                 qty: qty, date: date, through: through, currency: currency, sale_qty: sale_qty)
+                                 qty: qty, date: date, through: through, currency: currency, sale_qty: sale_qty, anchors: anchors)
+    end
+
+    # What a provider last reported for the units held before `cutoff`, and what
+    # the user last locked, as .replay_avg_cost starts over from them. A row a
+    # lock was only carried onto states neither. A figure in another currency
+    # converts at the rate stored for its day, and is unknown without one.
+    def cost_anchors(cutoff)
+      stated = account.holdings.where(security_id: security_id, date: ...cutoff, cost_basis_carried: false)
+        .where("qty > 0").order(date: :desc, id: :asc)
+      reported = stated.where.not(account_provider_id: nil).where("cost_basis > 0").first
+      locked = stated.where(cost_basis_locked: true).first
+
+      [ reported, locked ].compact.uniq.sort_by { |row| [ row.date, row.cost_basis_locked? ? 1 : 0 ] }.map do |row|
+        rate = row.currency == currency ? 1 : ExchangeRate.find_stored_rate(from: row.currency, to: currency, date: row.date)&.rate
+        CostAnchor.new(date: row.date, qty: row.qty, unit_cost: (row.cost_basis * rate if row.cost_basis && rate), locked: row.cost_basis_locked?)
+      end
     end
 
     # This security's trades up to this holding's date and up to the replay's
