@@ -62,6 +62,14 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     patch trade_url(@entry), params: { entry: { entryable_attributes: { id: @entry.entryable_id, investment_activity_label: "Buy", qty: 4 } } }
 
     assert_equal [ 4, 800 ], [ @entry.reload.trade.qty, @entry.amount ]
+
+    { {} => 0, { price: 200 } => 600 }.each do |submitted, amount|
+      @entry.update!(amount: 0)
+      @entry.trade.update!(investment_activity_label: "Transfer", qty: 3, price: 0)
+      patch trade_url(@entry), params: { entry: { entryable_attributes: { id: @entry.entryable_id, investment_activity_label: "Buy", **submitted } } }
+
+      assert_equal amount, @entry.reload.amount
+    end
   end
 
   # A quote in the listing's currency was shown and netted against the trade's

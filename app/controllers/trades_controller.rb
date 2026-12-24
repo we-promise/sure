@@ -183,7 +183,8 @@ class TradesController < ApplicationController
         end
       elsif cashless_transfer_becomes_trade?(update_params)
         qty, price, fee = %i[qty price fee].map { |name| (update_params[:entryable_attributes][name].presence || @entry.trade[name]).to_d }
-        update_params[:amount] = qty * price + fee
+        # Without a price there is nothing to work the amount out from.
+        update_params[:amount] = qty * price + fee if price.positive?
       end
 
       update_params.except(:nature)
@@ -196,7 +197,6 @@ class TradesController < ApplicationController
       return false unless attributes.key?(:investment_activity_label) && update_params[:amount].blank?
 
       label = attributes[:investment_activity_label]
-      (label.blank? || Trade::SIDE_LABELS.include?(label)) &&
-        @entry.trade.internal_movement? && @entry.amount.zero? && @entry.trade.price.positive?
+      (label.blank? || Trade::SIDE_LABELS.include?(label)) && @entry.trade.internal_movement? && @entry.amount.zero?
     end
 end
