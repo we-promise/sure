@@ -303,7 +303,7 @@ class TransactionsTest < ApplicationSystemTestCase
     end
   end
 
-  test "the Match? pill opens the suggested transfer with both transactions' names and amounts" do
+  test "the Transfer? pill on a suggested match opens the suggested transfer with both transactions' names and amounts" do
     @user.update!(show_ai_sidebar: false)
     page.current_window.resize_to(1440, 900)
     outflow = create_transaction("Card bill sent from checking", Date.current, 100)

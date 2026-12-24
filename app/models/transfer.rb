@@ -27,6 +27,7 @@ class Transfer < ApplicationRecord
   before_destroy :lock_row, prepend: true
   # A principal-only loan replays a linked payment as principal and an unlinked
   # one as a full instalment, so its balance changes when the link goes.
+  after_create :drop_refund_suggestions
   after_destroy_commit :sync_principal_only_loan_legs_later
 
   # Raised by with_edit_lock when the transfer was deleted before its row lock
@@ -222,6 +223,16 @@ class Transfer < ApplicationRecord
     end
   end
 
+  # An auto-match suggestion nobody acted on: pending, both legs still
+  # standard, no fee and no notes. A refund link may take its place
+  # (Refund.link!, Family::AutoRefundMatchable); anything more is a transfer
+  # the user made or added to, and stays. The SQL form is
+  # Family::AutoTransferMatchable#displaceable_transfer_sql.
+  def untouched_suggestion?
+    pending? && notes.blank? && fee_transactions.none? &&
+      [ inflow_transaction, outflow_transaction ].all? { |leg| leg&.standard? }
+  end
+
   # Auto-matched transfers start out pending and leave both transactions as
   # they were, so an unconfirmed suggestion never moves budgets or reports.
   # The transfer kinds (and the Investment Contributions category) only apply
@@ -378,8 +389,9 @@ class Transfer < ApplicationRecord
     end
 
     # A refund or a refunded purchase is spending, not money moving between
-    # accounts. Unlink the refund first. Checked again on confirm, since a
-    # refund may have been linked while the transfer was a suggestion.
+    # accounts. Unlink the refund first; a pending suggestion doesn't count.
+    # Checked again on confirm, since a refund may have been linked while the
+    # transfer was a suggestion.
     # FOR KEY SHARE on both legs, the lock the insert takes anyway, taken before
     # the check: it waits for a link in progress (Refund.lock_legs holds FOR
     # UPDATE) and makes a later link wait for this transfer, without blocking a
@@ -390,8 +402,14 @@ class Transfer < ApplicationRecord
       return if leg_ids.empty?
 
       Transaction.where(id: leg_ids).order(:id).lock("FOR KEY SHARE").pluck(:id)
-      linked = Refund.where(inflow_transaction_id: leg_ids).or(Refund.where(outflow_transaction_id: leg_ids)).exists?
+      linked = Refund.confirmed.where(inflow_transaction_id: leg_ids).or(Refund.confirmed.where(outflow_transaction_id: leg_ids)).exists?
       errors.add(:base, :refund_linked) if linked
+    end
+
+    # A refund suggestion on a leg no longer holds: the money moved between accounts.
+    def drop_refund_suggestions
+      leg_ids = [ inflow_transaction_id, outflow_transaction_id ]
+      Refund.pending.where(inflow_transaction_id: leg_ids).or(Refund.pending.where(outflow_transaction_id: leg_ids)).destroy_all
     end
 
     def transfer_within_date_range

@@ -900,6 +900,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_120000) do
     t.string "name"
     t.boolean "personal_budgets", default: false, null: false
     t.boolean "recurring_transactions_disabled", default: false, null: false
+    t.boolean "refund_suggestions_enabled", default: false, null: false
     t.string "stripe_customer_id"
     t.string "timezone"
     t.datetime "updated_at", null: false

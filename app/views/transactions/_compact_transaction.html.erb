@@ -64,6 +64,8 @@
               <%= render "transactions/badges", entry: entry, transaction: transaction, in_split_group: in_split_group, drawer_params: drawer_params, compact: true %>
               <% if transaction.transfer.present? %>
                 <%= render "transactions/transfer_match", transaction: transaction %>
+              <% elsif (refund_suggestion = @refund_suggestions_by_inflow&.[](transaction.id)) %>
+                <%= render "transactions/refund_suggestion_match", entry: entry, suggestion: refund_suggestion %>
               <% end %>
             </div>
           </div>

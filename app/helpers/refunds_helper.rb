@@ -8,7 +8,32 @@ module RefundsHelper
     return false unless AccountPolicy.new(Current.user, entry.account).permits?(:write)
 
     transaction = entry.transaction
-    transaction.refund_as_inflow.nil? && transaction.refund_link_blocker(as: :refund).nil?
+    !transaction.refund? && transaction.refund_link_blocker(as: :refund).nil?
+  end
+
+  # The pending suggestion that this transaction refunds an earlier purchase,
+  # when the user can see that purchase and write to both accounts, so they
+  # can link it or turn it down. Nil otherwise.
+  def refund_suggestion(entry)
+    return unless entry.transaction?
+
+    suggestion = entry.transaction.refund_as_inflow
+    return unless suggestion&.pending?
+
+    purchase = suggestion.purchase_entry
+    return unless refund_counterpart_visible?(purchase)
+    return unless [ entry.account, purchase.account ].all? { |account| AccountPolicy.new(Current.user, account).permits?(:write) }
+
+    suggestion
+  end
+
+  # The dialog that links this refund: at the suggested purchase when there is
+  # one, at the search otherwise.
+  def refund_dialog_path(entry)
+    suggestion = refund_suggestion(entry)
+    return new_transaction_refund_path(entry) unless suggestion
+
+    new_transaction_refund_path(entry, purchase_id: suggestion.purchase_entry.id)
   end
 
   # Title of the drawer's refund section, or nil when the transaction has no

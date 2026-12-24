@@ -50,6 +50,15 @@ module Entry::RefundedSplit
     Refund.accounts_writable?(Entry.where(entryable_type: "Transaction", entryable_id: refund_ids).pluck(:account_id))
   end
 
+  # Whether this is what remains of a refund that was split to link a part of
+  # it (Refund.link_fitting_part!), so the rest can be linked too.
+  def rest_of_linked_refund?
+    return false unless split_child? && amount.negative?
+
+    siblings = self.class.where(parent_entry_id: parent_entry_id, entryable_type: "Transaction").where.not(id: id)
+    Refund.confirmed.where(inflow_transaction_id: siblings.select(:entryable_id)).exists?
+  end
+
   # The part each refund of this split purchase is on, as an index into
   # `children` (the parts in the order the dialog lists them).
   def refund_part_indexes(children)
@@ -89,6 +98,7 @@ module Entry::RefundedSplit
         lock!
         return if entryable.refund_linked?
 
+        entryable.drop_refund_suggestions!
         rest = self.amount - amount
         update!(amount: amount)
         sibling = parent.child_entries.create!(

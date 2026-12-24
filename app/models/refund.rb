@@ -18,7 +18,9 @@ class Refund < ApplicationRecord
 
   enum :status, { pending: "pending", confirmed: "confirmed" }, validate: true
 
-  validates :inflow_transaction_id, uniqueness: true
+  # Only a confirmed link takes the refund: a pending suggestion gives way to
+  # a link by hand (Refund.link! removes it before inserting).
+  validates :inflow_transaction_id, uniqueness: { conditions: -> { confirmed } }
 
   validate :legs_can_be_linked, if: :link_changed?
   validate :refund_fits_purchase, if: :link_changed?
@@ -110,6 +112,20 @@ class Refund < ApplicationRecord
       end
     end
 
+    # The pending suggestions `user` can answer: writes to both accounts.
+    def suggestions_for(user)
+      writable = Entry.where(entryable_type: "Transaction", account_id: Account.writable_by(user).select(:id)).select(:entryable_id)
+      pending.where(inflow_transaction_id: writable).where(outflow_transaction_id: writable)
+    end
+
+    # Those for the refunds among `transaction_ids`, keyed by refund, with the
+    # purchase loaded, for the list's "Refund?" pill.
+    def suggestions_for_page(transaction_ids, user:)
+      suggestions_for(user).where(inflow_transaction_id: transaction_ids)
+        .includes(outflow_transaction: { entry: :account })
+        .index_by(&:inflow_transaction_id)
+    end
+
     # The confirmed links touching `transaction_ids`, with both sides loaded,
     # keyed by refund and by purchase, for a page of list rows
     # (RefundsHelper#refund_row_links).
@@ -155,11 +171,25 @@ class Refund < ApplicationRecord
     # @raise [ActiveRecord::RecordInvalid] when the pair breaks a rule
     def link!(refund:, purchase:)
       transaction do
+        # A link by hand replaces an untouched transfer suggestion on either
+        # side. Locked before the legs, the order a transfer's confirm takes
+        # them; one confirmed or added to is left, and refuses the link below.
+        leg_ids = [ refund.id, purchase.id ]
+        suggested_transfers = Transfer.pending.where(inflow_transaction_id: leg_ids)
+          .or(Transfer.pending.where(outflow_transaction_id: leg_ids)).order(:id).lock.to_a
         lock_legs(refund.id, purchase.id)
+        suggested_transfers.select(&:untouched_suggestion?).each(&:destroy!)
         # Reloaded under the lock, so the checks see what committed meanwhile:
         # an amount, sign, date or kind another save changed.
         [ refund, purchase ].each(&:reload)
-        create!(inflow_transaction: refund, outflow_transaction: purchase, status: "confirmed").tap(&:copy_purchase_category)
+        # Linking by hand replaces a suggestion for the refund.
+        pending.where(inflow_transaction_id: refund.id).destroy_all
+        refund.reload
+        create!(inflow_transaction: refund, outflow_transaction: purchase, status: "confirmed").tap do |link|
+          link.copy_purchase_category
+          # Suggestions for the purchase that this link leaves no room for.
+          pending.where(outflow_transaction_id: purchase.id).find_each { |other| other.destroy! unless other.confirmable? }
+        end
       end
     end
   end
@@ -198,10 +228,24 @@ class Refund < ApplicationRecord
     end
   end
 
+  # Whether a pending suggestion would pass the link's rules if confirmed now.
+  def confirmable?
+    return false unless pending?
+
+    self.status = "confirmed"
+    valid?
+  ensure
+    self.status = "pending" if status_changed?
+  end
+
   # "Not a refund": forgets the suggestion and remembers the pair, so it is
-  # never suggested again.
+  # never suggested again. Raises RecordNotFound when another request removed
+  # it first. Locks the sides before the link, the order a split takes them
+  # (Entry::RefundedSplit#lock_split_refund_legs!).
   def reject!
     transaction do
+      self.class.lock_legs(inflow_transaction_id, outflow_transaction_id)
+      lock!
       RejectedRefund.find_or_create_by!(inflow_transaction_id: inflow_transaction_id, outflow_transaction_id: outflow_transaction_id)
       destroy!
     end

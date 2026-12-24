@@ -78,6 +78,7 @@ class TransactionsController < ApplicationController
     # Confirmed refund links touching the page, with both sides, for the rows'
     # refund labels and tooltips.
     @refund_links_by_inflow, @refund_links_by_outflow = Refund.for_page(@transactions.map(&:id))
+    @refund_suggestions_by_inflow = Refund.suggestions_for_page(@transactions.map(&:id), user: Current.user)
 
     # Preload split parent data
     entry_ids = @transactions.map { |t| t.entry.id }
@@ -241,6 +242,8 @@ class TransactionsController < ApplicationController
           # The row draws the "Transfer?" hint, and its cache key records
           # whether it applies, so the hint is worked out as the list does.
           @transfer_hint_transaction_ids = Current.family.transaction_ids_with_transfer_candidates([ @entry.transaction ], user: Current.user)
+          # Likewise the "Refund?" pill.
+          @refund_suggestions_by_inflow = Refund.suggestions_for_page([ @entry.transaction.id ], user: Current.user)
 
           # Compact-aware row replace: keep flat/grouped compact avatar-free (only CATEGORY pill recolors)
           is_compact = Current.user.preview_features_enabled? && Current.user.transactions_compact?

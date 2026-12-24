@@ -754,6 +754,7 @@ class Entry < ApplicationRecord
     with_split_lock do |txn|
       next false if split_parent? || excluded? || txn&.transfer? || txn&.pending? || txn&.refund_linked?
 
+      txn&.drop_refund_suggestions!
       split!(splits, lock_attributes: lock_attributes)
       true
     end
