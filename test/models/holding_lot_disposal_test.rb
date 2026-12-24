@@ -1022,6 +1022,28 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
     end
   end
 
+  # A buy with no rate for its day is a lot of unknown cost, as a transfer-in
+  # is, while the pool stays unknown until the position closes.
+  test "a buy with no rate sold under hifo leaves the remaining position's basis known, forward and reverse" do
+    travel_to TODAY do
+      ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+      %i[forward reverse].each do |strategy|
+        setup_account(method: "hifo")
+        security = priced_security("HIFR#{strategy.to_s[0]}", 30)
+        create_trade(security, account: @account, qty: 10, price: 45, currency: "EUR", date: d(2))
+        trade(security, 10, 12, 3)
+        trade(security, -10, 30, 5)
+        if strategy == :reverse
+          link_account
+          @account.holdings.create!(security: security, date: d(10), qty: 10, price: 30, amount: 300, currency: "USD", account_provider: @account_provider)
+        end
+        materialize(strategy)
+
+        assert_equal 12, @account.holdings.find_by!(security: security, date: d(9)).cost_basis, strategy
+      end
+    end
+  end
+
   test "a linked hifo account's current row falls back to the open lots" do
     travel_to TODAY do
       linked_example(method: "hifo")
