@@ -32,17 +32,14 @@ class Ai::FeatureStatus < Data.define(:key, :state, :availability)
 
     private
       # An external assistant limited to some members serves the household's chat when it serves
-      # any of them, so an outage that stops their chat still shows.
+      # any of them, so chat is down only when every member's assistant is.
       def household_plan(family, key, user)
         user = nil if Ai::Routes.background?(key)
         result = Ai::Router.new(family:, user:).resolve(key, consent: false)
-        return result unless key == :chat && family.chat_mode_external? && result.try(:reason) == :not_configured
+        return result unless key == :chat && family.chat_mode_external?
 
-        family.users.where.not(id: user&.id).each do |member|
-          plan = Ai::Router.new(family:, user: member).resolve(key, consent: false)
-          return plan if plan.is_a?(Ai::Plan)
-        end
-        result
+        plans = [ result, *family.users.where.not(id: user&.id).map { Ai::Router.new(family:, user: _1).resolve(key, consent: false) } ].grep(Ai::Plan)
+        plans.empty? ? result : plans.first.with(routes: plans.flat_map(&:routes).uniq)
       end
 
       # Chat can be served by external assistants too, which the router offers only to a family
@@ -50,10 +47,15 @@ class Ai::FeatureStatus < Data.define(:key, :state, :availability)
       def with_agents(key, result, config)
         agents = key == :chat ? config.routes_for(key).select(&:agent?) : []
         spend = Ai::Spend.new(endpoints: agents.map(&:endpoint), config:)
-        agents = agents.reject { spend.stopping(_1) }
-        return result if agents.empty?
-
-        Ai::Plan.new(feature: key, lane: :interactive, routes: (result.is_a?(Ai::Plan) ? result.routes : []) + agents)
+        limits = agents.index_with { spend.stopping(_1) }.compact
+        running = agents - limits.keys
+        if running.any?
+          Ai::Plan.new(feature: key, lane: :interactive, routes: (result.is_a?(Ai::Plan) ? result.routes : []) + running)
+        elsif limits.any? && result.try(:reason) == :not_configured
+          Ai::Availability.unavailable(key, :cost_cap_reached, detail: limits.values.first)
+        else
+          result
+        end
       end
 
       def build(resolved)

@@ -8,7 +8,7 @@
 
 <%= settings_section do %>
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <p class="text-sm font-medium text-primary"><%= @endpoints.any? ? t(".total", spent: number_to_currency(@spend.values.sum, unit: "$")) : t(".nothing_yet") %></p>
+    <p class="text-sm font-medium text-primary"><%= (@endpoints + @agents).any? ? t(".total", spent: number_to_currency(@spend.values.sum, unit: "$")) : t(".nothing_yet") %></p>
     <% if @health.models.any? %>
       <%= render DS::Button.new(text: t("settings.ai.health.run_checks"), href: settings_ai_health_path, method: :post, variant: :outline, size: :sm) %>
     <% end %>

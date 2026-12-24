@@ -56,6 +56,9 @@ class Ai::ProbeJob < ApplicationJob
       return if Ai::SharedState.claim(claim, job_id, expires_in: model.endpoint.timeout_seconds * (probe.checks.size + 1) + 60)
 
       begin
+        # Another job can have checked it between the two lines above.
+        return if Ai::Health::Report.for_model(model)&.recent?
+
         results = probe.call
         mark_down(model, probe) if probe.error
         Ai::Health::Report.store(model, results:, context_window: (Ai::ServerInfo.context_window(model) if results.values.any?(&:passing?)))

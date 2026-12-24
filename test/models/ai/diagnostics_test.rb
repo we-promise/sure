@@ -56,13 +56,13 @@ class Ai::DiagnosticsTest < ActiveSupport::TestCase
 
   test "a model named by a URL or under a server's host keeps only its last part" do
     endpoint = Ai::Config.current.endpoints.first
-    named = [ "https://#{MARKER}.internal/v1/qwen3", "registry.#{MARKER}.lan/team/qwen3" ].map { ai_model(name: _1, endpoint:) }
+    named = [ "https://#{MARKER}.internal/v1/qwen3", "registry.#{MARKER}.lan/team/qwen3", "#{MARKER}:5000/team/qwen3", "https://#{MARKER}.internal" ].map { ai_model(name: _1, endpoint:) }
     Ai::Config.override = Ai::Config.new(endpoints: [ endpoint ], models: named,
                                          routes: { categorize: named.map { Ai::Route.new(feature: :categorize, model: _1) } })
 
     text = Ai::Diagnostics.new.to_s
     assert_no_match(/#{MARKER}/i, text)
-    assert_includes text, "categorize: local-1/qwen3 > local-1/qwen3"
+    assert_includes text, "categorize: local-1/qwen3 > local-1/qwen3 > local-1/qwen3 > local-1/model"
   end
 
   test "it's in English whatever the page's language" do
