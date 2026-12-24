@@ -10,7 +10,8 @@
 # id in its `external_id_column` and answers `name_for`, `currency_for` and
 # `default_accountable_attributes` for a payload. Setup creates accounts from a
 # provider account's `name`, `current_balance` and `currency` columns and reads
-# its `account_provider` association.
+# its `account_provider` association. Linking and setup both pass the attributes
+# they build through the provider account's `new_account_attributes`.
 class ProviderItem::AccountFlow
   require_dependency "provider_item/account_flow/setup"
 
@@ -146,12 +147,15 @@ class ProviderItem::AccountFlow
     )
   end
 
-  def link_new_accounts_result(account_ids:, accountable_type:)
+  def link_new_accounts_result(account_ids:, accountable_type:, account_extras: {})
     return navigation(:new_account, :alert, I18n.t("#{i18n_scope}.link_accounts.no_accounts_selected")) if account_ids.blank?
     return navigation(:new_account, :alert, I18n.t("#{i18n_scope}.link_accounts.invalid_account_type")) unless supported_account_type?(accountable_type)
     return navigation(:settings_providers, :alert, I18n.t("#{i18n_scope}.link_accounts.select_connection")) unless selected?
 
-    link_navigation_result(link_new_accounts!(account_ids: account_ids, accountable_type: accountable_type))
+    link_navigation_result(link_new_accounts!(account_ids: account_ids, accountable_type: accountable_type, account_extras: account_extras))
+  rescue ActiveRecord::RecordInvalid => e
+    # A rejected extra field, such as an out-of-range date: nothing was linked.
+    navigation(:new_account, :alert, e.record.errors.full_messages.to_sentence)
   rescue NoApiTokenError
     navigation(:new_account, :alert, I18n.t("#{i18n_scope}.link_accounts.no_api_token"))
   rescue provider_error_class => e
@@ -189,13 +193,15 @@ class ProviderItem::AccountFlow
     navigation(:accounts, :alert, I18n.t("#{i18n_scope}.errors.unexpected_error"))
   end
 
-  def link_new_accounts!(account_ids:, accountable_type:)
+  # `account_extras` holds the provider's setup extra fields for each account
+  # id, saved with the link so the first sync reads them.
+  def link_new_accounts!(account_ids:, accountable_type:, account_extras: {})
     raise ArgumentError, "Unsupported #{provider_name} account type: #{accountable_type}" unless supported_account_type?(accountable_type)
 
     created_accounts = []
     already_linked_names = []
     invalid_account_ids = []
-    accounts_by_id = indexed_accounts(accountable_type)
+    accounts_by_id = indexed_accounts(accountable_type, account_ids)
 
     ActiveRecord::Base.transaction do
       account_ids.each do |account_id|
@@ -217,19 +223,20 @@ class ProviderItem::AccountFlow
           next
         end
 
-        account = Account.create_and_sync(
+        attributes = provider_account.new_account_attributes(
+          accountable_type,
           {
-            family: family,
             name: account_name,
             balance: 0,
             currency: provider_account.currency.presence || provider_account_class.currency_for(account_data),
-            accountable_type: accountable_type,
             accountable_attributes: provider_account_class.default_accountable_attributes(accountable_type)
-          },
-          skip_initial_sync: true
+          }
         )
+        account = Account.create_and_sync(attributes.merge(family: family, accountable_type: accountable_type), skip_initial_sync: true, anchor_opening_balance: anchor_new_accounts?)
 
         AccountProvider.create!(account: account, provider: provider_account)
+        extras = account_extras[account_id.to_s]
+        provider_account.update!(extras) if extras.present?
         created_accounts << account
       end
     end
@@ -244,7 +251,7 @@ class ProviderItem::AccountFlow
   end
 
   def link_existing_account!(account:, provider_account_id:)
-    account_data = indexed_accounts(account.accountable_type)[provider_account_id.to_s]
+    account_data = indexed_accounts(account.accountable_type, [ provider_account_id ])[provider_account_id.to_s]
     raise AccountNotFoundError unless account_data && account_offered_as?(account_data, account.accountable_type)
 
     account_name = provider_account_class.name_for(account_data)
@@ -442,6 +449,13 @@ class ProviderItem::AccountFlow
       true
     end
 
+    # Whether an account the kit creates gets an opening anchor. A provider
+    # that imports the account's history can opt out, so the reverse
+    # calculation runs from the balance it reports today.
+    def anchor_new_accounts?
+      true
+    end
+
     def unlinked_accounts(accounts)
       return [] if accounts.empty?
 
@@ -515,8 +529,12 @@ class ProviderItem::AccountFlow
       NavigationResult.new(target: target, flash_type: flash_type, message: message)
     end
 
-    def indexed_accounts(accountable_type)
-      filter_accounts(fetch_accounts, accountable_type).index_by { |account| account.with_indifferent_access[:id].to_s }
+    def indexed_accounts(accountable_type, account_ids)
+      filter_accounts(accounts_for_linking(account_ids), accountable_type).index_by { |account| account.with_indifferent_access[:id].to_s }
+    end
+
+    def accounts_for_linking(_account_ids)
+      fetch_accounts
     end
 
     def provider_account_class

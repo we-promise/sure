@@ -118,6 +118,33 @@ module ProviderItemsControllerTests
       assert_not_includes response.body, linked.name
     end
 
+    test "provider kit: picking accounts in the modal when every account is linked shows the alert on the page" do
+      sign_in users(:family_admin)
+      linked = provider_item.provider_accounts.first
+      AccountProvider.create!(account: provider_item.family.accounts.create!(name: "Manual", balance: 0, currency: "USD", accountable: Depository.new), provider: linked)
+      provider_item.class::AccountFlow.any_instance.stubs(:fetch_accounts).returns([ { "id" => linked.public_send(external_id_column) } ])
+      key = provider_item.provider_key
+      unlinked_account = provider_item.family.accounts.create!(name: "Unlinked", balance: 0, currency: "USD", accountable: Depository.new)
+
+      {
+        provider_routes.public_send(:"select_accounts_#{key}_items_path", "#{key}_item_id": provider_item.id, accountable_type: "Depository") => new_account_path,
+        provider_routes.public_send(:"select_existing_account_#{key}_items_path", "#{key}_item_id": provider_item.id, account_id: unlinked_account.id) => accounts_path
+      }.each do |path, target|
+        get path
+        assert_redirected_to target
+
+        get path, headers: { "Turbo-Frame" => "modal" }
+        assert_response :success
+        assert_includes response.body, %(<turbo-frame id="modal">)
+        assert_includes response.body, %(action="redirect" target="#{target}")
+        alert = flash[:alert]
+        assert alert.present?, path
+
+        get target
+        assert_includes response.body, ERB::Util.html_escape(alert), path
+      end
+    end
+
     test "provider kit: completing setup links only this connection's accounts, with supported types and subtypes" do
       sign_in users(:family_admin)
       provider_item.class.any_instance.stubs(:sync_later)

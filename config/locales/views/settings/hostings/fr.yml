@@ -367,12 +367,12 @@ fr:
         rate_limited_message: Aucune action n'est requise. Sure évitera toute vérification supplémentaire pendant 30 minutes. Les opérations sur les cours et les taux de change se poursuivent indépendamment.
         rate_limited_title: Limite de débit Yahoo Finance atteinte.
         status_active: Yahoo Finance est actif et fonctionne
-        status_healthy: Yahoo Finance est actif et fonctionne.
+        status_healthy: Le graphique public d’AAPL est disponible. Vérifiez séparément les cotations qui nécessitent une authentification.
         status_inactive: La connexion à Yahoo Finance a échoué
         status_rate_limited: Yahoo Finance limite temporairement le débit des requêtes.
-        status_unavailable: Yahoo Finance est actuellement indisponible.
+        status_unavailable: La vérification du graphique public d’AAPL a échoué.
         status_unknown: Le statut de Yahoo Finance est en cours de vérification.
         title: Yahoo Finance
         troubleshooting: Vérifiez votre connexion Internet et les paramètres de votre pare-feu. Yahoo Finance peut être temporairement indisponible.
-        unavailable_message: Yahoo Finance est injoignable ou a renvoyé une réponse inattendue. Vérifiez votre connexion Internet et réessayez plus tard.
-        unavailable_title: Impossible de vérifier Yahoo Finance.
+        unavailable_message: Vérifiez séparément la cotation, le prix ou le taux de change concerné.
+        unavailable_title: Les autres requêtes peuvent encore aboutir.
