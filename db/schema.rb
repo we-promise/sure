@@ -987,6 +987,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000001) do
     t.decimal "ai_operator_cost_cap", precision: 10, scale: 2
     t.decimal "ai_own_cost_cap", precision: 10, scale: 2
     t.jsonb "ai_prompt_overrides", default: {}, null: false
+    t.datetime "ai_statement_files_dropped_since"
     t.string "assistant_type", default: "builtin", null: false
     t.boolean "auto_generate_transaction_names", default: false, null: false
     t.boolean "auto_match_transfers_disabled", default: false, null: false

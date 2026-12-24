@@ -5,6 +5,7 @@
 # embedding model here; the store embeds for itself.
 module Ai::Embeddings
   BATCH_SIZE = 50   # texts per embedding request
+  DIGEST_SIZE = 12
 
   module_function
 
@@ -31,17 +32,23 @@ module Ai::Embeddings
   end
 
   # What a family's search copies are made with: the store, the `embed` route's endpoint and model,
-  # and, on a vector store endpoint, whose key: that store lives in the key's account, so a new key
-  # is a new store (a digest of the family's own). An embedding model's vectors compare whatever
-  # key made them, so there the key isn't part of it. nil without a route. Copies made with another
-  # identity aren't searched (Family#older_documents).
+  # and, on a vector store endpoint, a digest of its address and the family's own key: that store
+  # lives on one server, in the key's account, so a new address or key is a new store. An embedding
+  # model's vectors compare whatever server or key made them, so there neither is part of it. nil
+  # without a route. Copies made with another identity aren't searched (Family#older_documents).
   def identity(family)
     route = family.ai_routes_for(:embed).first
     return unless route
 
-    key = "+#{Digest::SHA256.hexdigest(route.endpoint.api_key).first(12)}" if route.endpoint.vector_store? && family_key?(family, route)
-    "#{Ai::Config.current.vector_store_backend}:#{route.endpoint.name}/#{route.model.name}#{key}"
+    if route.endpoint.vector_store?
+      place = [ Ai::Transport::Http.openai_base(route.endpoint), (route.endpoint.api_key if family_key?(family, route)) ]
+      digest = "+#{Digest::SHA256.hexdigest(place.compact.join("\n")).first(DIGEST_SIZE)}"
+    end
+    "#{Ai::Config.current.vector_store_backend}:#{route.endpoint.name}/#{route.model.name}#{digest}"
   end
+
+  # The endpoint and model an identity names.
+  def named_in(identity) = identity.split(":", 2).last.sub(/\+\h{#{DIGEST_SIZE}}\z/, "").split("/", 2)
 
   # Whether the family's own key runs its `embed` route.
   def family_key?(family, route = family.ai_routes_for(:embed).first)

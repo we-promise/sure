@@ -48,14 +48,13 @@ module Settings::Ai::FeaturesHelper
     names.to_sentence(two_words_connector: joined, last_word_connector: joined)
   end
 
-  # Where an older copy was indexed, from Ai::Embeddings.identity ("backend:endpoint/model[+key]"),
-  # or a store from before stores recorded it ("older:backend").
-  def older_documents_label(identity)
+  # Where an older copy was indexed, from Ai::Embeddings.identity, or a store from before stores
+  # recorded it ("older:backend").
+  def older_documents_label(identity, own_key: false)
     return t("settings.ai.documents.older.older_store", backend: identity.delete_prefix("older:")) if identity.to_s.start_with?("older:")
 
-    endpoint_model, key = identity.to_s.split(":", 2).last.split("+", 2)
-    endpoint, model = endpoint_model.split("/", 2)
-    t("settings.ai.documents.older.older_model#{"_own_key" if key}", model:, name: endpoint)
+    endpoint, model = Ai::Embeddings.named_in(identity.to_s)
+    t("settings.ai.documents.older.older_model#{"_own_key" if own_key}", model:, name: endpoint)
   end
 
   # The shadow panel's raw materials: how many comparisons, the agreement rate, the five most

@@ -101,13 +101,18 @@ class FamilyDocument < ApplicationRecord
       next false if since.present? && Time.iso8601(since) > INDEXING_CLAIM_TTL.ago
       next false unless yield
 
-      update!(metadata: metadata.to_h.merge("moving_since" => Time.current.iso8601))
+      @moving_claim = Time.current.iso8601(6)
+      update!(metadata: metadata.to_h.merge("moving_since" => @moving_claim))
       true
     end
   end
 
+  # Only this job's claim, on the row as it is now: another job can have taken an expired one over
+  # and recorded a new copy.
   def release_moving_claim!
-    update!(metadata: metadata.to_h.except("moving_since")) if persisted? && metadata.to_h.key?("moving_since")
+    self.class.find_by(id:)&.then do |row|
+      row.with_lock { row.update!(metadata: row.metadata.except("moving_since")) if row.metadata.to_h["moving_since"] == @moving_claim }
+    end
   end
 
   def indexing_claimed?

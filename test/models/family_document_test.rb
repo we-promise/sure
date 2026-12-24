@@ -81,4 +81,17 @@ class FamilyDocumentTest < ActiveSupport::TestCase
     assert_includes readable, linked
     assert_includes readable, upload
   end
+
+  test "a job releases only its own claim on a document, not one that took over" do
+    assert @document.claim_for_moving! { true }
+    other = FamilyDocument.find(@document.id)
+    travel FamilyDocument::INDEXING_CLAIM_TTL + 1.minute do
+      assert other.claim_for_moving! { true }
+      @document.release_moving_claim!
+      assert @document.reload.metadata.key?("moving_since")
+
+      other.release_moving_claim!
+      assert_not @document.reload.metadata.key?("moving_since")
+    end
+  end
 end

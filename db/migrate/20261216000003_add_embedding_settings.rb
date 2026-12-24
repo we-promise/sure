@@ -23,6 +23,8 @@ class AddEmbeddingSettings < ActiveRecord::Migration[8.1]
   end
 
   def down
+    raise ActiveRecord::IrreversibleMigration, "documents are indexed with vectors of several sizes, which the earlier release can't read" if chunk_tables.many?
+
     execute <<~SQL
       UPDATE families
       SET ai_consents = jsonb_set(ai_consents, '{embed,sends}',
@@ -53,12 +55,13 @@ class AddEmbeddingSettings < ActiveRecord::Migration[8.1]
       rename_index table, "index_vector_store_chunks_on_store_file_chunk", "index_#{table}_on_store_file_chunk" if index_name_exists?(table, "index_vector_store_chunks_on_store_file_chunk")
     end
 
+    def chunk_tables = select_values("SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND tablename ~ '^#{LEGACY_TABLE}_[0-9]+$'")
+
     # The code before this migration reads one table, so only a single size can go back.
     def restore_legacy_chunks_table
-      tables = select_values("SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND tablename ~ '^#{LEGACY_TABLE}_[0-9]+$'")
-      return unless tables.one? && !table_exists?(LEGACY_TABLE)
+      table = chunk_tables.first
+      return if table.nil? || table_exists?(LEGACY_TABLE)
 
-      table = tables.first
       rename_table table, LEGACY_TABLE
       rename_index LEGACY_TABLE, "index_#{table}_on_store_file_chunk", "index_vector_store_chunks_on_store_file_chunk" if index_name_exists?(LEGACY_TABLE, "index_#{table}_on_store_file_chunk")
     end

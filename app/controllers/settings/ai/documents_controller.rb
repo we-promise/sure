@@ -80,14 +80,16 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
 
     # The model picked in the form, saved or not. A provider that keeps documents has none to pick.
     def chosen_model
-      return (@current if @store == current_store) unless @store == "pgvector"
+      return (@store == current_store ? @current : embedding_model_of(chosen_store_endpoint)) unless @store == "pgvector"
 
       @embedding_models.find { _1.id == params[:ai_model_id] } || (@current if @embedding_models.include?(@current))
     end
 
     def store_model(endpoint)
-      endpoint.ai_models.order(:created_at).find { _1.capable?(:embedding) } || endpoint.ai_models.create!(STORE_MODEL)
+      embedding_model_of(endpoint) || endpoint.ai_models.create!(STORE_MODEL)
     end
+
+    def embedding_model_of(endpoint) = endpoint&.ai_models&.order(:created_at)&.find { _1.capable?(:embedding) }
 
     def refuse(reason) = redirect_to(settings_ai_documents_path(store: params[:store]), alert: t(reason))
 end

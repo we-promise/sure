@@ -15,17 +15,17 @@ class VectorStore::Openai < VectorStore::Base
   # family: for a store made on the family's own key, which only that key reaches; nil without one.
   def self.for_store(endpoint_url, family: nil)
     endpoints = Ai::Config.current.endpoints.select { _1.protocol == :compatible && (_1.api_key || family) }
-    endpoint = if endpoint_url.present?
-      endpoints.find { Ai::Transport::Http.same_url?(Ai::Transport::Http.openai_base(_1), endpoint_url) }
+    matching = if endpoint_url.present?
+      endpoints.select { Ai::Transport::Http.same_url?(Ai::Transport::Http.openai_base(_1), endpoint_url) }
     else
-      Ai::Config.current.routes_for(:embed).map(&:endpoint).find { _1.vector_store? && _1.api_key } ||
-        endpoints.find { _1.name.in?(%w[openai openai_compatible]) }
+      Array(Ai::Config.current.routes_for(:embed).map(&:endpoint).find { _1.vector_store? && _1.api_key } ||
+        endpoints.find { _1.name.in?(%w[openai openai_compatible]) })
     end
-    return unless endpoint
-    return new(endpoint:) unless family
+    return matching.first&.then { new(endpoint: _1) } unless family
 
-    key = family.ai_endpoint_credentials.joins(:ai_endpoint).where(ai_endpoints: { name: endpoint.name }).pick(:api_key)
-    new(endpoint: endpoint.with(api_key: key)) if key.present?
+    # Two endpoints can share an address: the one the family holds a key on is the store's.
+    credential = family.ai_endpoint_credentials.includes(:ai_endpoint).find { |held| matching.any? { _1.name == held.ai_endpoint.name } && held.api_key.present? }
+    new(endpoint: matching.find { _1.name == credential.ai_endpoint.name }.with(api_key: credential.api_key)) if credential
   end
 
   # The URL the client calls, default included, so an endpoint configured without one is still
