@@ -1161,9 +1161,17 @@ class Entry < ApplicationRecord
     # that wrote the mark.
     def clear_exclusion_marks
       return unless entryable_type == "Transaction" && entryable_id
+      # A form that posts back an unchecked "excluded" decides nothing. If the
+      # sync is excluding the entry right now, its mark must stay.
+      return unless excluded? || excluded_changed?
 
       keys = [ AUTO_EXCLUDED_PENDING_KEY ]
       keys << USER_EXCLUDED_KEY if will_save_change_to_excluded?
+
+      # A sync may have written the mark without committing it yet. Locking the
+      # transaction row before looking waits for it; the entry row is only
+      # locked afterwards, by the save itself, the same order as with_split_lock.
+      Transaction.where(id: entryable_id).lock.pick(:id)
 
       Transaction.where(id: entryable_id).where("transactions.extra ?| ARRAY[:keys]", keys: keys)
         .update_all([ "extra = extra - ARRAY[?]", keys ])
