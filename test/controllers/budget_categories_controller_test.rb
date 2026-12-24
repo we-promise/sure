@@ -276,6 +276,20 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "drawer", link["data-turbo-frame"]
   end
 
+  test "a recent matched transfer opens the transfer" do
+    transfer = create_transfer(from_account: accounts(:depository), to_account: accounts(:loan), amount: 40, date: @budget.start_date)
+    transfer.outflow_transaction.update!(kind: "loan_payment", category: @parent_category)
+
+    get budget_budget_category_path(@budget, @parent_budget_category)
+
+    link = css_select("a").find { |a| a.text.strip == transfer.outflow_transaction.entry.name }
+    assert link, "drawer lists the loan payment"
+    assert_equal transfer_path(transfer), link["href"]
+
+    patch transfer_path(transfer), params: { transfer: { category_id: @electric_category.id } }, as: :turbo_stream
+    assert_select "turbo-stream[action=reload_frame][target=budget]", count: 1
+  end
+
   test "show and update do not leak another member's personal budget category" do
     @family.update!(personal_budgets: true)
 
@@ -476,5 +490,19 @@ class BudgetCategoriesControllerSharingTest < ActionDispatch::IntegrationTest
     assert_includes @response.body, "Owner-only grocery run"
     refute css_select("a").any? { |a| a.text.strip == "Owner-only grocery run" },
       "a transaction on an account the viewer cannot open must not be a link (it would 404)"
+
+    # The viewer can open the paying account, but a transfer opens from its inflow account.
+    owner_account.share_with!(@viewer, permission: "read_only")
+    loan = @family.accounts.create!(name: "Owner loan", balance: 100, currency: @owner_budget.currency,
+      owner: @owner, accountable: Loan.new)
+    transfer = create_transfer(from_account: owner_account, to_account: loan, amount: 20, date: @date, currency: @owner_budget.currency)
+    transfer.outflow_transaction.update!(kind: "loan_payment", category: groceries)
+
+    get budget_budget_category_path(@owner_budget, budget_category, owner: @owner.id)
+
+    assert css_select("a").any? { |a| a.text.strip == "Owner-only grocery run" }
+    assert_includes @response.body, transfer.outflow_transaction.entry.name
+    refute css_select("a").any? { |a| a.text.strip == transfer.outflow_transaction.entry.name },
+      "a transfer into an account the viewer cannot open must not be a link (it would 404)"
   end
 end

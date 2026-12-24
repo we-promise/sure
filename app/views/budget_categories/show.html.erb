@@ -115,9 +115,9 @@
                       <p class="text-secondary text-xs uppercase">
                         <%= l(transaction.entry.date, format: :short) %>
                       </p>
-                      <% if @openable_account_ids.include?(transaction.entry.account_id) %>
+                      <% if (path = @recent_transaction_paths[transaction.id]) %>
                         <%= link_to transaction.entry.name,
-                                    entry_path(transaction.entry),
+                                    path,
                                     class: "text-primary hover:underline",
                                     data: { turbo_frame: "drawer", turbo_prefetch: false } %>
                       <% else %>
