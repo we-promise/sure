@@ -81,7 +81,7 @@ hu:
           admin_html: Ez csak a saját fiókodra vonatkozik. Adminként te választod ki, hogy a háztartásod mely AI-funkciókat használja, és a(z) %{link} oldalon láthatod, hogy mindegyik mit küld.
           features_link: AI-funkciók
         household:
-          note_html: Mivel te vagy a háztartásod egyetlen tagja, ez a háztartás AI-funkcióit is bekapcsolja. Mindegyik elküld néhány adatot egy AI-modellnek; később mindegyiket kikapcsolhatod a(z) %{link} oldalon.
+          note_html: Mivel te vagy a háztartásod egyetlen tagja, ez a háztartás AI-funkcióit is bekapcsolja, és olyan szabályokat ad hozzá, amelyek AI-val kategóriát és kereskedőt rendelnek az új tranzakciókhoz. Mindegyik elküld néhány adatot egy AI-modellnek; később mindegyiket kikapcsolhatod a(z) %{link} oldalon.
           what_it_sends: Mit küld az egyes funkciók
       submit: Tovább
     trial:

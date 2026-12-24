@@ -81,7 +81,7 @@ nb:
           admin_html: Dette gjelder bare din egen konto. Som administrator velger du hvilke AI-funksjoner husholdningen din bruker, og ser hva hver av dem sender på siden %{link}.
           features_link: AI-funksjoner
         household:
-          note_html: Siden du er det eneste medlemmet i husholdningen din, slår dette også på husholdningens AI-funksjoner. Hver av dem sender noen av dataene dine til en AI-modell; du kan slå hver av dem av senere på siden %{link}.
+          note_html: Siden du er det eneste medlemmet i husholdningen din, slår dette også på husholdningens AI-funksjoner og legger til regler som gir nye transaksjoner kategori og forhandler med AI. Hver av dem sender noen av dataene dine til en AI-modell; du kan slå hver av dem av senere på siden %{link}.
           what_it_sends: Hva hver funksjon sender
       submit: Neste
     trial:

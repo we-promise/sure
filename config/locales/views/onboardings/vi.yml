@@ -81,7 +81,7 @@ vi:
           admin_html: Điều này chỉ áp dụng cho tài khoản của bạn. Với tư cách quản trị viên, bạn chọn các tính năng AI mà hộ gia đình sử dụng và xem mỗi tính năng gửi gì trên trang %{link}.
           features_link: Tính năng AI
         household:
-          note_html: Vì bạn là thành viên duy nhất trong hộ gia đình, thao tác này cũng bật các tính năng AI của hộ gia đình. Mỗi tính năng sẽ gửi một phần dữ liệu của bạn đến mô hình AI; bạn có thể tắt từng tính năng sau trên trang %{link}.
+          note_html: Vì bạn là thành viên duy nhất trong hộ gia đình, thao tác này cũng bật các tính năng AI của hộ gia đình và thêm các quy tắc dùng AI để gán danh mục và nhà cung cấp cho giao dịch mới. Mỗi tính năng sẽ gửi một phần dữ liệu của bạn đến mô hình AI; bạn có thể tắt từng tính năng sau trên trang %{link}.
           what_it_sends: Mỗi tính năng gửi gì
       submit: Tiếp theo
     trial:
