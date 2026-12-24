@@ -66,7 +66,8 @@ class Balance::Materializer
       last_row = account.holdings.maximum(:date)
       return false unless last_row
 
-      account.trades.where(security_id: security_ids).exists? ||
+      # A trade dated after today gives its security no row for today.
+      account.trades.where(security_id: security_ids, entries: { date: ..Date.current }).exists? ||
         last_row >= Date.current ||
         account.entries.excluding_pending.where(date: last_row.next_day..Date.current).exists?
     end

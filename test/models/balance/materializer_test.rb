@@ -187,6 +187,27 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal 2_000, latest.end_balance - latest.end_cash_balance
   end
 
+  # A trade dated tomorrow gives its security no row for today, so a run
+  # scoped to it must not move the balance on to today without it.
+  test "a scoped run on a security whose only trade is scheduled leaves the totals as they were" do
+    two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    untraded = Security.create!(ticker: "NOTRADEX", name: "No trades")
+    held = @account.holdings.create!(security: untraded, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ untraded.id ]).materialize_balances
+    assert_equal 10_050, @account.reload.balance, "precondition: the entered holding counts"
+
+    travel 1.day
+    scheduled = Security.create!(ticker: "LATERX", name: "Later")
+    Security::Price.create!(security: scheduled, date: 1.day.from_now.to_date, price: 100)
+    create_trade(scheduled, account: @account, qty: 1, date: 1.day.from_now.to_date, price: 100)
+    held.update_columns(security_id: scheduled.id)
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ scheduled.id ]).materialize_balances
+
+    assert_nil @account.balances.find_by(date: Date.current), "the run adds no balance for today"
+    assert_equal 10_050, @account.reload.balance
+  end
+
   # A sold-out security stays in the calculator's portfolio at qty 0, so a
   # later EUR price with no rate is still kept at 1:1. Nothing is valued at
   # that price, so no balance is wrong and none is marked.
