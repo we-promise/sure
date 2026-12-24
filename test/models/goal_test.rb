@@ -1890,6 +1890,25 @@ class GoalTest < ActiveSupport::TestCase
     end
   end
 
+  # 10,000 and 100 a month at 6% make exactly 10,300.75 after two months, so
+  # one cent more takes a third. 100,000,000 alone makes exactly 101,002,500:
+  # there a cent is only 0.00000002 of a month.
+  test "with a return a target met in whole months does not take another" do
+    travel_to Time.zone.local(2027, 1, 1, 12) do
+      [
+        [ { saved: 10_000, pace: 100, target: 10_300.75 }, "Mar 2027" ],
+        [ { saved: 10_000, pace: 100, target: 10_300.76 }, "Apr 2027" ],
+        [ { saved: 100_000_000, pace: 0, target: 101_002_500 }, "Mar 2027" ],
+        [ { saved: 100_000_000, pace: 0, target: BigDecimal("101002500.01") }, "Apr 2027" ]
+      ].each do |figures, month|
+        goal = return_goal(rate: 0.06, days: 61, **figures)
+
+        assert_equal I18n.t("goals.show.projection.on_track_html", date: month), goal.projection_summary, figures.inspect
+        assert_equal I18n.t("goals.show.status_callout.on_track", date: month), goal.status_callout_context, figures.inspect
+      end
+    end
+  end
+
   # Past due, the pace covers what is left in a month, but the assumed loss is
   # larger, so the projection never gets there.
   test "a goal its projection never reaches names no on-track date" do

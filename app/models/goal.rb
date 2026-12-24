@@ -1399,7 +1399,9 @@ class Goal < ApplicationRecord
       return nil unless factor.positive?
 
       months = Math.log(factor.to_f) / Math.log(1 + monthly_return.to_f)
-      months.ceil if months.positive? && months.finite?
+      # Rounded first: a whole number of months can come out a hair over, as
+      # 2.000000000000033, and would count one too many.
+      months.round(9).ceil if months.positive? && months.finite?
     end
 
     # When the current pace reaches the target, or nil when it never does.
