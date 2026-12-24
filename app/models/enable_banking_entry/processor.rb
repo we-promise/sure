@@ -85,10 +85,13 @@ class EnableBankingEntry::Processor
   # Pending rows keep compute_external_id.
   #
   # The plain id goes, among the rows without a suffixed entry of their own, to:
-  #   1. the row whose entry_reference the plain entry stores. If no row has it any
-  #      more (re-issued, or aged out), only an exact match keeps the id;
+  #   1. the row whose entry_reference the plain entry stores; nobody if that row has
+  #      its own entry. If no row has it any more (re-issued, or aged out), only an
+  #      exact match keeps the id;
   #   2. else the row that best matches the plain entry (movement_match);
-  #   3. else the first row.
+  #   3. else the first row. But if a plain entry exists and another row has its own
+  #      entry, nobody gets the id, unless the plain entry is protected from sync or
+  #      its amount or currency is locked.
   # Matching uses one sign for all rows: the ASPSP indicator's if one of them matches
   # that way (the entry may predate the own-IBAN rule) or if several rows share the id
   # and the owner locked the amount; otherwise the own IBAN's.
