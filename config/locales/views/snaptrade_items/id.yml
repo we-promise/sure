@@ -67,6 +67,7 @@ id:
       success: "Berhasil ditautkan ke rekening SnapTrade."
       failed: "Gagal menautkan rekening: %{message}"
       not_found: "Rekening tidak ditemukan."
+      provider_account_already_linked: "Rekening SnapTrade ini sudah ditautkan ke rekening lain"
     connections:
       unknown_brokerage: "Pialang Tidak Dikenal"
     delete_connection:
