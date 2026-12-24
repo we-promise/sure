@@ -598,6 +598,32 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     assert_nil holding_on(1).provider_amount
   end
 
+  # A row repriced before provider_amount was kept has only provider_price.
+  test "a restored row repriced without a provider amount gets qty x provider price back" do
+    build_stuck_feed
+    sync
+    holding_on(1).update_columns(provider_amount: nil)
+    Security::Price.where(security: @security).update_all(price: 100)
+
+    sync
+
+    assert_equal 100, holding_on(1).price
+    assert_equal 1000, holding_on(1).amount
+  end
+
+  test "a row repriced without a provider amount and still stuck keeps the provider's figure, not Sure's" do
+    build_stuck_feed
+    sync
+    holding_on(1).update_columns(provider_amount: nil)
+    sync
+    assert_equal 1000, holding_on(1).provider_amount
+    Security::Price.where(security: @security).update_all(price: 100)
+
+    sync
+
+    assert_equal 1000, holding_on(1).amount
+  end
+
   test "a repriced day whose holdings have no exchange rate is marked as valued at 1:1" do
     @account.update!(currency: "USD")
     build_stuck_feed(currency: "EUR")
@@ -844,6 +870,15 @@ class Holding::StuckProviderPricesTest < ActiveSupport::TestCase
     assert_equal 75, holding_on(1).reload.price
     assert_equal 1500, holding_on(1).amount
     assert_not Holding.exists?(security: other)
+  end
+
+  test "a remap collision with a row repriced without a provider amount sums the provider's amounts" do
+    _other, other_row = build_collision_on_a_repriced_day
+    holding_on(1).update_columns(provider_amount: nil)
+
+    other_row.remap_security!(@security)
+
+    assert_equal 1500, holding_on(1).provider_amount # 10 x 100 + 500, not Sure's 920 + 500
   end
 
   test "merge_holding_into! keeps a moved row's provider price" do

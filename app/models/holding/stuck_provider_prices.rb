@@ -16,6 +16,8 @@ class Holding::StuckProviderPrices
   # quoted market price further from it than this is likely another listing
   # or security.
   MAX_START_GAP = BigDecimal("0.05")
+  # A row repriced before provider_amount was kept has only provider_price.
+  REPORTED_AMOUNT = Arel.sql("COALESCE(provider_amount, qty * provider_price, amount)")
 
   Row = Data.define(:id, :security_id, :currency, :date, :qty, :reported_price, :reported_amount, :provider_price, :account_provider_id)
   Run = Data.define(:rows, :market_prices)
@@ -84,7 +86,7 @@ class Holding::StuckProviderPrices
         scope = scope.where(security_id: @security_ids) if @security_ids
         scope.order(:date)
           .pluck(:id, :security_id, :currency, :date, :qty, Arel.sql("COALESCE(provider_price, price)"),
-                 Arel.sql("COALESCE(provider_amount, amount)"), :provider_price, :account_provider_id)
+                 REPORTED_AMOUNT, :provider_price, :account_provider_id)
           .map { |values| Row.new(*values) }
       end
     end
@@ -106,7 +108,7 @@ class Holding::StuckProviderPrices
       @repriced_rows ||= begin
         scope = account.holdings.where.not(account_provider_id: nil).where.not(provider_price: nil)
         scope = scope.where(security_id: @security_ids) if @security_ids
-        scope.pluck(:id, :security_id, :currency, :date, :qty, :provider_price, :provider_amount, :provider_price, :account_provider_id)
+        scope.pluck(:id, :security_id, :currency, :date, :qty, :provider_price, REPORTED_AMOUNT, :provider_price, :account_provider_id)
           .map { |values| Row.new(*values) }
       end
     end

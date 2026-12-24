@@ -484,7 +484,8 @@ class Holding < ApplicationRecord
     return if existing.provider_price.nil? && moved.provider_price.nil?
     return if merged_qty.zero?
 
-    (existing.provider_amount || existing.amount) + (moved.provider_amount || moved.amount)
+    reported = ->(row) { row.provider_amount || (row.qty * row.provider_price if row.provider_price) || row.amount }
+    reported.(existing) + reported.(moved)
   end
 
   # Remap this holding (and all other holdings for the same security) to a different security
