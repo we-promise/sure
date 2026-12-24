@@ -2761,6 +2761,39 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Hidden brokerage sub", response.body
   end
 
+  # Confirming, dismissing, linking and rejecting all need write access, so a
+  # member with less is not asked. credit_card is shared read_only with them.
+  test "the review queues only ask about accounts the member can write to" do
+    create_suggested(name: "Read only sub", account: accounts(:credit_card))
+    create_suggested(name: "Full control sub", account: accounts(:depository))
+    [ [ "READ ONLY BILL", accounts(:credit_card) ], [ "FULL CONTROL BILL", accounts(:depository) ] ].each do |name, account|
+      bill = declare_bill(name: name, amount: 80, due: Date.current)
+      bill.update!(account: account)
+      charge = create_transaction_entry(name: name, amount: 80, date: Date.current, account: account)
+      RecurringTransaction::Allocator.new(bill.recurring_occurrences.order(:due_on).first).allocate_matched!(
+        entry: charge, state: "suggested", confidence: 0.7, signals: { name: 0.35 }
+      )
+    end
+    line = ->(name) { I18n.t("bills.index.suggestion_line", entry: name, bill: name) }
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+
+    # read_write covers categories and notes, not bills.
+    %w[read_only read_write].each do |permission|
+      account_shares(:credit_card_shared_with_member).update!(permission: permission)
+      get bills_url
+
+      assert_response :success
+      assert_match "Full control sub", response.body
+      assert_match line.("FULL CONTROL BILL"), response.body
+      assert_no_match "Read only sub", response.body
+      assert_no_match line.("READ ONLY BILL"), response.body
+      assert_match "READ ONLY BILL", response.body, "the shared bill itself stays listed"
+    end
+  end
+
   test "the suggested strip only shows series on accounts the member can reach" do
     create_suggested(name: "Hidden brokerage sub", account: accounts(:investment))
     create_suggested(name: "Visible sub", account: accounts(:depository))

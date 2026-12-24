@@ -28,7 +28,8 @@ class RecurringTransactionsController < ApplicationController
 
     # Fresh detections wait in their own review strip until confirmed; they
     # are not real bills yet and would only be noise inside the main table.
-    @suggested_income, @suggested_bills = scope.suggested.order(next_expected_date: :asc).partition(&:typed_income?)
+    # Only someone who may confirm or dismiss them is asked.
+    @suggested_income, @suggested_bills = scope.writable_by(Current.user).suggested.order(next_expected_date: :asc).partition(&:typed_income?)
     # Ended rows (removed or dismissed series) stay listed so they can be
     # resumed: their identity still blocks marking the transaction again.
     @recurring_transactions = scope.where.not(status: :suggested)
@@ -377,12 +378,8 @@ class RecurringTransactionsController < ApplicationController
                                       .find(params[:id])
     end
 
-    # Reading a shared bill is fine; changing it is not. Sharing is per
-    # account, so a read-only account share must not mutate the series.
-    # Accountless series carry no account gate. Same contract as
-    # RecurringOccurrencesController#ensure_series_writable.
     def ensure_series_writable
-      raise ActiveRecord::RecordNotFound unless series_writable?(@recurring_transaction)
+      require_series_permission!(@recurring_transaction, redirect_path: recurring_transactions_path)
     end
 
     def series_writable?(series)

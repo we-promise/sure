@@ -89,7 +89,7 @@ class BillsController < ApplicationController
     # work, so the strip lives on this page as well as in Settings.
     # Loaded once: the view asks any?/none? and the partial counts and
     # iterates, which would otherwise be separate queries.
-    @suggested_series = accessible_suggested_series.includes(merchant: { logo_attachment: :blob }).order(next_expected_date: :asc).load
+    @suggested_series = reviewable_suggested_series.includes(merchant: { logo_attachment: :blob }).order(next_expected_date: :asc).load
     @has_transaction_history = Current.family.entries.where(entryable_type: "Transaction").exists?
     @suggested_allocations = suggested_allocations(open_occurrences + @paid_this_month)
     # A row waiting on a match decision offers Review rather than Find.
@@ -113,10 +113,10 @@ class BillsController < ApplicationController
 
   # One-click detection for a page with nothing on it: run the full pipeline
   # and land back here, where the review strip presents anything found. The
-  # flash counts only rows this run created and this user can see -- the
+  # flash counts only rows this run created and this user can review -- the
   # pattern total would count refreshes of series that already exist.
   def detect
-    before_ids = accessible_suggested_series.pluck(:id)
+    before_ids = reviewable_suggested_series.pluck(:id)
     # backfill: user-triggered detection always reconstructs history (the
     # backfiller is idempotent). nil means another run holds the family lock.
     result = RecurringTransaction::Pipeline.new(Current.family).run_with_lock!(backfill: true)
@@ -125,7 +125,7 @@ class BillsController < ApplicationController
       if result.nil?
         t(".already_running")
       else
-        found = accessible_suggested_series.where.not(id: before_ids).count
+        found = reviewable_suggested_series.where.not(id: before_ids).count
         found.positive? ? t(".found", count: found) : t(".none_found")
       end
 
@@ -624,10 +624,11 @@ class BillsController < ApplicationController
     end
 
     # Income suggestions are reviewed in Settings -> Recurring, so detect's
-    # count leaves them out too.
-    def accessible_suggested_series
+    # count leaves them out too. Nor is anyone asked about a series they may
+    # only look at.
+    def reviewable_suggested_series
       Current.family.recurring_transactions
-             .accessible_by(Current.user)
+             .writable_by(Current.user)
              .suggested
              .not_typed_income
     end
@@ -653,6 +654,8 @@ class BillsController < ApplicationController
         # Income never reviews here: the matcher no longer suggests it, and
         # this filter also retires any suggestion written before that rule.
         .merge(RecurringTransaction.not_typed_income)
+        # Linking or rejecting a match changes the bill.
+        .merge(RecurringTransaction.writable_by(Current.user))
         .includes(:entry, recurring_occurrence: { recurring_transaction: { merchant: { logo_attachment: :blob } } })
         # The confidence the matcher scored these with was sitting unused on
         # the row while the queue ordered itself by when the job happened to

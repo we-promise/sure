@@ -5,7 +5,8 @@ class RecurringAllocationsController < ApplicationController
 
   def create
     occurrence = find_occurrence(params[:recurring_occurrence_id])
-    ensure_series_writable(occurrence)
+    return unless require_series_permission!(occurrence.recurring_transaction)
+
     entry = find_entry(occurrence, params[:entry_id])
 
     RecurringTransaction::Allocator.new(occurrence).allocate!(
@@ -29,7 +30,7 @@ class RecurringAllocationsController < ApplicationController
   def destroy
     allocation = find_allocation
     occurrence = allocation.recurring_occurrence
-    ensure_series_writable(occurrence)
+    return unless require_series_permission!(occurrence.recurring_transaction)
 
     RecurringTransaction::Allocator.new(occurrence).unallocate!(allocation, reject: true)
 
@@ -39,7 +40,7 @@ class RecurringAllocationsController < ApplicationController
   def confirm
     allocation = find_allocation
     occurrence = allocation.recurring_occurrence
-    ensure_series_writable(occurrence)
+    return unless require_series_permission!(occurrence.recurring_transaction)
 
     RecurringTransaction::Allocator.new(occurrence).confirm_suggestion!(allocation, categorize: annotatable?(allocation.entry))
 
@@ -49,7 +50,7 @@ class RecurringAllocationsController < ApplicationController
   def reject
     allocation = find_allocation
     occurrence = allocation.recurring_occurrence
-    ensure_series_writable(occurrence)
+    return unless require_series_permission!(occurrence.recurring_transaction)
 
     RecurringTransaction::Allocator.new(occurrence).reject_suggestion!(allocation)
 
@@ -64,17 +65,6 @@ class RecurringAllocationsController < ApplicationController
       return nil if raw.blank?
 
       Date.iso8601(raw.to_s)
-    end
-
-    # Reading a shared bill is fine; changing its payment state is not. Sharing
-    # is per account, so a read-only account share must not mutate. Accountless
-    # series carry no account gate.
-    def ensure_series_writable(occurrence)
-      series = occurrence.recurring_transaction
-      return if series.account_id.nil?
-      return if Account.writable_by(Current.user).where(id: series.account_id).exists?
-
-      raise ActiveRecord::RecordNotFound
     end
 
     # Linking only needs read access to the transaction; setting its category

@@ -17,6 +17,14 @@ module RecurringFeatureGuardable
       redirect_to root_path if Current.family.recurring_transactions_disabled?
     end
 
+    # Reading a shared bill is fine; changing it or its payments is not. Sharing
+    # is per account, so a series without one carries no account gate.
+    def require_series_permission!(series, redirect_path: bills_path)
+      return true if series.account.nil?
+
+      require_account_permission!(series.account, redirect_path: redirect_path)
+    end
+
     def dialog_layout
       turbo_frame_request? ? false : "settings"
     end
