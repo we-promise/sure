@@ -34,6 +34,14 @@ class Settings::Ai::FamilyModelsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the key says it's being checked until the retry is done" do
+    @credential.update!(check_result: "model_not_available")
+
+    post settings_ai_family_models_url, params: { ai_family_model: { ai_endpoint_id: ai_endpoints(:openai).id, name: "house", capabilities: %w[tools] } }
+
+    assert_equal "checking", @credential.reload.check_result
+  end
+
   test "the picker lists what the provider has for the household's key, and never uses the server's" do
     request = stub_request(:get, "https://api.openai.com/v1/models").with(headers: { "Authorization" => "Bearer family-key" })
                 .to_return_json(body: { data: [ { id: "gpt-6-luna" }, { id: "house-special" } ] })

@@ -65,8 +65,8 @@ module Settings::Ai::RoutesHelper
     turbo_stream.replace("models_#{feature}", partial: "settings/ai/family_routes/models", locals: { feature:, focus: })
   end
 
-  def agents_stream
-    turbo_stream.replace("agents", partial: "settings/ai/server/agents", locals: { editable: true })
+  def agents_stream(focus: nil)
+    turbo_stream.replace("agents", partial: "settings/ai/server/agents", locals: { editable: true, focus: })
   end
 
   private

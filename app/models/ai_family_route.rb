@@ -48,22 +48,22 @@ class AiFamilyRoute < ApplicationRecord
     end
   end
 
-  # Starts the family's own list: the one it had, else the server's list for the feature, else what
-  # chat's provider suggests for it, else chat's models.
+  # Starts the family's own list: the one it had, else the server's list for the feature. For a feature
+  # that uses chat's models now, what chat's provider suggests for it, else chat's models.
   def self.start_list!(family, feature)
     kept = family.ai_family_routes.find_by(feature: feature.to_s)
     entries = kept.entries.map { { model: _1.model, reasoning_effort: _1.reasoning_effort } } if kept
-    replace_list!(family, feature, entries.presence || starting_entries(family, feature))
+    replace_list!(family, feature, entries.presence || starting_entries(family, feature, follows: kept ? kept.follows_chat? : Ai::Config.current.follows_chat?(feature)))
   end
 
-  def self.starting_entries(family, feature)
-    unless Ai::Config.current.follows_chat?(feature)
+  def self.starting_entries(family, feature, follows:)
+    unless follows
       return AiRoute.in_order(feature).select { !_1.agent? && _1.ai_model.serves?(feature) }.map { { model: _1.ai_model, reasoning_effort: _1.reasoning_effort } }
     end
 
     own_chat = family.ai_family_routes.find_by(feature: "chat")
     chat = own_chat ? own_chat.entries.map(&:model) : Ai::ChatFollowers.chat_models
-    suggested = chat.first.is_a?(AiModel) ? chat.first.ai_endpoint.suggested_models(feature.to_sym) : []
+    suggested = chat.first.is_a?(AiModel) ? chat.first.ai_endpoint.suggested_models(feature.to_sym).select { _1.serves?(feature) } : []
     (suggested.presence || chat.select { _1.serves?(feature) }).map { { model: _1 } }
   end
   private_class_method :starting_entries
