@@ -137,6 +137,24 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
     end
   end
 
+  # The required line and the projection count months differently, as the
+  # server figures they draw do: 30 days for the required monthly amount, 30.44
+  # for the projection's end value.
+  test "the required line ends on the target and the projection on the server's end value" do
+    travel_to TODAY do
+      goal = visit_goal(target: 10_000, saved: 3_000, pace: 200)
+
+      assert_in_delta target_line_y, required_line_end_y, 0.5, "the required line must end on the target line"
+
+      # Today's dot is at $3,000 and the target line at $10,000, so they give the scale.
+      today_y = page.evaluate_script(<<~JS)
+        Number(document.querySelector("[data-controller='goal-projection-chart'] svg circle[fill='var(--utility-text-primary)']").getAttribute("cy"))
+      JS
+      gained = (goal.projection_end_amount(as_of: Date.current).to_f - 3_000) / 7_000
+      assert_in_delta today_y + (target_line_y - today_y) * gained, shortfall_dot_y, 0.5, "the projection must end on the server's end value"
+    end
+  end
+
   test "a projection ending well short of the target keeps its shortfall label above the dot" do
     travel_to TODAY do
       visit_goal(target: 10_000, saved: 3_000, pace: 200)
@@ -398,6 +416,16 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
         Number(Array.from(document.querySelectorAll("[data-controller='goal-projection-chart'] svg line"))
           .find((l) => l.getAttribute("y1") === l.getAttribute("y2") && l.getAttribute("stroke-dasharray") === "3 3")
           .getAttribute("y1"))
+      JS
+    end
+
+    # Where the light dashed line of the required path ends.
+    def required_line_end_y
+      page.evaluate_script(<<~JS)
+        (() => {
+          const path = document.querySelector("[data-controller='goal-projection-chart'] svg path[stroke-dasharray='2 4']");
+          return path.getPointAtLength(path.getTotalLength()).y;
+        })()
       JS
     end
 
