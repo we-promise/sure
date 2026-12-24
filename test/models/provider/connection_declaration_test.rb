@@ -165,6 +165,7 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     "mercury"        => ->(i) { i.ordered.with_attached_logo.includes(:mercury_accounts) },
     "monobank"       => ->(i) { i.ordered.with_attached_logo.includes(:monobank_accounts) },
     "onchain_wallet" => ->(i) { i.ordered.includes(:accounts, onchain_wallet_accounts: { account_provider: :account }) },
+    "openfeed"       => ->(i) { i.ordered.with_attached_logo.includes(:openfeed_accounts) },
     "plaid"          => ->(i) { i.ordered.with_attached_logo.includes(:plaid_accounts) },
     "questrade"      => ->(i) { i.ordered.with_attached_logo.includes(:accounts, questrade_accounts: :account_provider) },
     "redbark"        => ->(i) { i.ordered.with_attached_logo.includes(:redbark_accounts) },

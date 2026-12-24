@@ -1989,6 +1989,56 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
     t.index ["status"], name: "index_onchain_wallet_items_on_status"
   end
 
+  create_table "openfeed_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "openfeed_item_id", null: false
+    t.string "name", null: false
+    t.string "account_id", null: false
+    t.string "currency", null: false
+    t.decimal "current_balance", precision: 19, scale: 4
+    t.decimal "available_balance", precision: 19, scale: 4
+    t.datetime "balance_fetched_at"
+    t.string "account_status"
+    t.string "account_type"
+    t.string "provider"
+    t.boolean "ignored", default: false, null: false
+    t.jsonb "institution_metadata"
+    t.jsonb "raw_payload"
+    t.jsonb "raw_transactions_payload"
+    t.jsonb "raw_account_details_payload"
+    t.datetime "account_details_fetched_at"
+    t.date "sync_start_date"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["openfeed_item_id", "account_id"], name: "index_openfeed_accounts_on_item_and_account_id", unique: true
+  end
+
+  create_table "openfeed_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.string "name", null: false
+    t.string "institution_id"
+    t.string "institution_name"
+    t.string "institution_domain"
+    t.string "institution_url"
+    t.string "institution_color"
+    t.string "status", default: "good", null: false
+    t.boolean "scheduled_for_deletion", default: false, null: false
+    t.boolean "pending_account_setup", default: false, null: false
+    t.jsonb "raw_payload"
+    t.jsonb "raw_institution_payload"
+    t.string "app_id"
+    t.string "client_id"
+    t.text "app_private_key"
+    t.text "dpop_private_key"
+    t.text "refresh_token"
+    t.text "access_token"
+    t.datetime "access_token_expires_at"
+    t.string "grant_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id"], name: "index_openfeed_items_on_family_id"
+    t.index ["status"], name: "index_openfeed_items_on_status"
+  end
+
   create_table "other_assets", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.datetime "created_at", null: false
     t.jsonb "locked_attributes", default: {}
@@ -3499,6 +3549,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
   add_foreign_key "oidc_identities", "users"
   add_foreign_key "onchain_wallet_accounts", "onchain_wallet_items"
   add_foreign_key "onchain_wallet_items", "families"
+  add_foreign_key "openfeed_accounts", "openfeed_items"
+  add_foreign_key "openfeed_items", "families"
   add_foreign_key "page_cache_entries", "families", on_delete: :cascade
   add_foreign_key "plaid_accounts", "plaid_items"
   add_foreign_key "plaid_items", "families"
