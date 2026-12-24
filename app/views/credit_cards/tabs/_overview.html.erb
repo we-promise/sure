@@ -20,9 +20,6 @@
       amount left is unknown still sets the deadline, so it leads too. %>
   <% bill_due = (owed_now&.positive? || summary.earlier_bill_unknown?) && (summary.due_date.nil? || summary.due_for_closed_bill?) %>
   <% in_credit = summary.accrued&.negative? %>
-  <%# A credit left on the closed statement can cover the new charges, so the
-      forecast, when known, says whether the next statement brings a bill. %>
-  <% nothing_due = summary.forecast ? !summary.forecast.positive? : in_credit %>
   <%# The forecast leads once the bill is settled; its due date needs a due rule. %>
   <% forecast_due = summary.forecast&.positive? %>
   <% show_forecast = forecast_due && summary.next_due_date %>
@@ -54,7 +51,7 @@
                 <p data-testid="earlier-bill-unknown"><%= t(".earlier_bill_unknown") %></p>
               <% end %>
               <% if card.grace_applies?(summary, as_of: today) %>
-                <p data-testid="grace-line">
+                <p class="privacy-sensitive" data-testid="grace-line">
                   <%= t(".grace_line", amount: format_money(summary.remaining), date: l(summary.due_date, format: :long)) %>
                 </p>
               <% end %>
@@ -67,7 +64,7 @@
             <%= tag.p class: "text-2xl font-medium text-primary tabular-nums privacy-sensitive", data: { testid: ("next-statement" if forecast_due) } do %>
               <% if forecast_due %>
                 <%= t(".forecast_amount", amount: format_money(summary.forecast)) %>
-              <% elsif nothing_due %>
+              <% elsif summary.nothing_due? %>
                 <%= t(".nothing_to_pay") %>
               <% else %>
                 <%= t(".unknown") %>
@@ -77,7 +74,7 @@
               <%# The credit is checked before the due and close lines: a due date
                   that has rolled past the last statement belongs to the statement
                   still building, and a credit may mean it brings no bill at all. %>
-              <% if !nothing_due || show_forecast %>
+              <% unless summary.nothing_due? %>
                 <% if summary.next_close %>
                   <p><%= t(".closes_on_days", date: l(summary.next_close, format: :long), count: (summary.next_close - today).to_i) %></p>
                 <% end %>
@@ -120,7 +117,7 @@
         <ol class="grid grid-cols-4 gap-2 border-t border-secondary pt-4 text-center text-xs text-secondary" data-testid="cycle-timeline">
           <% [
                [ last_close, t(".timeline_statement", amount: format_money(summary.balance)), "bg-success" ],
-               [ nil, t(".timeline_owed", amount: format_money(summary.accrued)), "bg-inverse" ],
+               [ nil, t(".timeline_owed", amount: format_money(summary.owed_today)), "bg-inverse" ],
                [ summary.next_close, t(".timeline_closes"), "border border-secondary bg-container" ],
                [ summary.next_due_date, t(".timeline_due"), "border border-secondary bg-container" ]
              ].each do |date, label, dot_class| %>
@@ -163,9 +160,11 @@
           <h4 class="text-sm text-secondary">
             <%= last_close ? t(".last_statement_closed", date: l(last_close, format: :long)) : t(".last_statement") %>
           </h4>
-          <% if summary.status == :paid %>
+          <%# This statement's own state: summary.status follows the bill with
+              the earliest deadline, which can be an older one. %>
+          <% if summary.last_statement_status == :paid %>
             <%= render DS::Pill.new(label: t(".status_paid"), tone: :success, marker: false, icon: "check") %>
-          <% elsif summary.status == :partial %>
+          <% elsif summary.last_statement_status == :partial %>
             <%= render DS::Pill.new(label: t(".status_partial"), tone: :warning, marker: false) %>
           <% end %>
         </div>
@@ -288,17 +287,19 @@
       <%= render DS::Alert.new(variant: :warning) do %>
         <%# An earlier statement still open sets the due date, so once it is
             overdue that bill, not this one, is what has gone unpaid. %>
-        <% if summary.partly_paid? && summary.status == :overdue && summary.earlier_bill_remaining %>
-          <%= t(".earlier_unpaid_after_due_date",
-                remaining: format_money(summary.earlier_bill_remaining),
-                date: l(summary.due_date, format: :long)) %>
-        <% elsif summary.partly_paid? %>
-          <%= t(summary.status == :overdue ? ".unpaid_after_due_date" : ".unpaid_after_payment", remaining: format_money(summary.remaining)) %>
-        <% else %>
-          <%= t(".above_minimum",
-                balance: format_money(summary.balance),
-                minimum: format_money(summary.minimum)) %>
-        <% end %>
+        <span class="privacy-sensitive">
+          <% if summary.partly_paid? && summary.status == :overdue && summary.earlier_bill_remaining %>
+            <%= t(".earlier_unpaid_after_due_date",
+                  remaining: format_money(summary.earlier_bill_remaining),
+                  date: l(summary.due_date, format: :long)) %>
+          <% elsif summary.partly_paid? %>
+            <%= t(summary.status == :overdue ? ".unpaid_after_due_date" : ".unpaid_after_payment", remaining: format_money(summary.remaining)) %>
+          <% else %>
+            <%= t(".above_minimum",
+                  balance: format_money(summary.balance),
+                  minimum: format_money(summary.minimum)) %>
+          <% end %>
+        </span>
       <% end %>
     </div>
   <% end %>

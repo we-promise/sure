@@ -11,7 +11,7 @@ class CreditCard < ApplicationRecord
     :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments, :statement_gap,
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
     :estimated_interest, :residual_interest, :residual_from, :interest_to_close, :daily_rate, :minimum, :next_due_date, :forecast,
-    :earlier_bill, :earlier_bill_remaining, :interest_awaiting_sync
+    :earlier_bill, :earlier_bill_remaining, :interest_awaiting_sync, :last_statement_status
   ) do
     # A payment since the close has cleared part, not all, of the statement.
     def partly_paid?
@@ -30,6 +30,18 @@ class CreditCard < ApplicationRecord
     # cycle. A later one is the next statement's.
     def due_for_closed_bill?
       due_date.present? && last_due_date.present? && due_date <= last_due_date
+    end
+
+    # The next statement brings no bill. An unknown forecast does not say so,
+    # even when the records so far read as a credit: they can be behind.
+    def nothing_due?
+      forecast.present? && !forecast.positive?
+    end
+
+    # What the next statement would come to without the interest it is still
+    # to add. Unlike `accrued`, it counts a credit on the closed statement.
+    def owed_today
+      interest_to_close && forecast ? forecast - interest_to_close : forecast
     end
   end
   ScheduledPayment = Data.define(:payment, :due_date)
@@ -417,7 +429,8 @@ class CreditCard < ApplicationRecord
       forecast: next_statement_forecast(remaining, accrued, interest&.second, open_cycle_gap(ledger, last_close, as_of), as_of: as_of),
       earlier_bill: earlier_bill.present?,
       earlier_bill_remaining: earlier_bill&.dig(:remaining),
-      interest_awaiting_sync: interest.nil? && interest_awaiting_sync?(last_close, as_of)
+      interest_awaiting_sync: interest.nil? && interest_awaiting_sync?(last_close, as_of),
+      last_statement_status: statement_status(balance: balance, remaining: remaining, due_date: last_due_date, as_of: as_of)
     )
   ensure
     @statement_lookups = nil

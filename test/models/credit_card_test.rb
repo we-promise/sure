@@ -1150,6 +1150,56 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal :partial, summary.status
   end
 
+  # October's statement has its own payment state, whichever bill sets the
+  # deadline: covered by the 200, partly paid when it came to 500.
+  test "the last statement's own status ignores an earlier bill" do
+    card = interest_card(close_day: 10, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    stored_statement(card, period_end_on: Date.new(2026, 9, 10), closing_balance: 1000)
+    october = stored_statement(card, period_end_on: Date.new(2026, 10, 10), closing_balance: 100)
+    charge(card.account, Date.new(2026, 10, 20), -200)
+
+    # 24 Oct is before September's 25 Oct deadline, 26 Oct after it
+    { Date.new(2026, 10, 24) => :partial, Date.new(2026, 10, 26) => :overdue }.each do |as_of, status|
+      october.update!(closing_balance: 100)
+      summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+      assert_equal status, summary.status, "the deadline's bill on #{as_of}"
+      assert_equal :paid, summary.last_statement_status, "October covered on #{as_of}"
+
+      october.update!(closing_balance: 500)
+      summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+      assert_equal status, summary.status, "the deadline's bill on #{as_of}"
+      assert_equal :partial, summary.last_statement_status, "October part paid on #{as_of}"
+    end
+  end
+
+  # With no earlier bill the two agree: part paid up to the due date, overdue
+  # from the day after.
+  test "the last statement's own status is overdue once its due date passes" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 20), 500)
+    charge(card.account, Date.new(2026, 10, 20), -200)
+
+    { Date.new(2026, 10, 26) => :partial, Date.new(2026, 10, 27) => :overdue }.each do |as_of, status|
+      summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+      assert_equal status, summary.last_statement_status, as_of.to_s
+      assert_equal status, summary.status, as_of.to_s
+    end
+  end
+
+  test "nothing is due only when the forecast is known and not above zero" do
+    assert_not summary_with(forecast: nil, accrued: Money.new(-100, "USD")).nothing_due?
+    assert summary_with(forecast: Money.new(-1, "USD")).nothing_due?
+    assert summary_with(forecast: Money.new(0, "USD")).nothing_due?
+    assert_not summary_with(forecast: Money.new(1, "USD")).nothing_due?
+  end
+
+  test "what is owed today is the forecast without the interest still to come" do
+    assert_nil summary_with(forecast: nil, interest_to_close: Money.new(5, "USD")).owed_today
+    assert_equal Money.new(100, "USD"), summary_with(forecast: Money.new(100, "USD")).owed_today
+    assert_equal Money.new(95, "USD"), summary_with(forecast: Money.new(100, "USD"), interest_to_close: Money.new(5, "USD")).owed_today
+  end
+
   # A payment in another currency cannot be added up, so what is left of the
   # September bill is unknown. Its deadline still stands rather than giving way
   # to October's.
@@ -3658,7 +3708,7 @@ class CreditCardTest < ActiveSupport::TestCase
         status: :unpaid, scheduled_payment: nil, estimated_interest: Money.new(5, "USD"), residual_interest: false,
         residual_from: nil, interest_to_close: nil, daily_rate: nil, minimum: nil, next_due_date: nil, forecast: nil,
         earlier_bill: false, earlier_bill_remaining: nil,
-        interest_awaiting_sync: false
+        interest_awaiting_sync: false, last_statement_status: :unpaid
       }.merge(overrides))
     end
 
@@ -3717,8 +3767,12 @@ class CreditCardTest < ActiveSupport::TestCase
     end
 
     def summary_with_due_dates(due_date, last_due_date)
+      summary_with(due_date: due_date, last_due_date: last_due_date)
+    end
+
+    def summary_with(**known)
       fields = CreditCard::StatementSummary.members.index_with { nil }
-      CreditCard::StatementSummary.new(**fields, due_date: due_date, last_due_date: last_due_date)
+      CreditCard::StatementSummary.new(**fields, **known)
     end
 
     def scheduled_payment_series(card, source:, stale:)
