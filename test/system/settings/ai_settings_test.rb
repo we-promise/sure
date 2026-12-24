@@ -10,7 +10,7 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
   end
 
   test "adding OpenAI sets up every feature, and one can then use a model of its own" do
-    visit settings_ai_server_path
+    visit_ready settings_ai_server_path
     capture "server-empty"
     click_link I18n.t("settings.ai.server.show.add_provider")
     fill_in I18n.t("settings.ai.endpoints.presets.search"), with: "gpt-6"
@@ -25,7 +25,7 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
     assert_text "openai added."
     capture "provider"
 
-    visit settings_ai_server_path
+    visit_ready settings_ai_server_path
     capture "server"
     within("#categorize") do
       assert_no_selector "ol"
@@ -53,7 +53,7 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
 
   test "a server of one's own: its models load in a list, and one is used for chat" do
     stub_model_list("qwen-local", "embed-small")
-    visit new_settings_ai_endpoint_path(preset: "ollama")
+    visit_ready new_settings_ai_endpoint_path(preset: "ollama")
     fill_in I18n.t("settings.ai.endpoints.form.base_url"), with: "http://ollama:11434/v1"
     click_button I18n.t("settings.ai.endpoints.new.add")
 
@@ -80,13 +80,13 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
 
     { server: settings_ai_server_path, features: settings_ai_features_path, documents: settings_ai_documents_path,
       provider: settings_ai_endpoint_path(openai), presets: new_settings_ai_endpoint_path }.each do |name, path|
-      visit path
+      visit_ready path
       assert_selector "main section"
       assert_operator evaluate_script("document.documentElement.scrollWidth"), :<=, evaluate_script("window.innerWidth"), "#{name} scrolls sideways"
       capture "phone-#{name}"
     end
 
-    visit settings_ai_server_path
+    visit_ready settings_ai_server_path
     find("button[aria-label='About Use chat\\'s models for Bills']").click
     assert_selector "[role=tooltip]", text: "Uses the same models"
     find("#bill_setup_heading").click
@@ -106,7 +106,7 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
     openai = AiEndpoint.from_preset("openai", api_key: "sk")
     Ai::ConfigEdit.call { openai.save! && openai.add_default_routes! }
 
-    visit settings_ai_documents_path
+    visit_ready settings_ai_documents_path
     assert_text "Document search isn't set up."
     select "This server's database", from: I18n.t("settings.ai.documents.show.store")
     assert_selector "select[name=ai_model_id]"
@@ -121,7 +121,7 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
   test "document search is set up without leaving Documents" do
     stub_model_list("embed-small")
     Ai::ServerFacts.stubs(:for).returns("capabilities" => %w[embedding], "embedding_dimensions" => 384)
-    visit settings_ai_documents_path
+    visit_ready settings_ai_documents_path
     select "This server's database", from: I18n.t("settings.ai.documents.show.store")
     click_link I18n.t("settings.ai.documents.show.add_provider")
     within("dialog") do
@@ -159,7 +159,7 @@ class Settings::AiSettingsTest < ApplicationSystemTestCase
     Setting.ai_config_source = "config_file"
     Ai::Config.expire
 
-    visit settings_ai_server_path
+    visit_ready settings_ai_server_path
 
     assert_text I18n.t("settings.ai.read_only_banner.config_file_title")
     within("#categorize") { assert_text "qwen3-8b" }
