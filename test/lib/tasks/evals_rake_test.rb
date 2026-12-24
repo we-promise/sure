@@ -9,7 +9,7 @@ class EvalsRakeTest < ActiveSupport::TestCase
 
   test "a missing dataset fails the regression gate when recordings are required, and skips otherwise" do
     with_env_overrides("EVAL_DATASET" => "no_such_dataset", "EVAL_REQUIRE_RECORDING" => "1") do
-      _, err = capture_io { assert_raises(SystemExit) { Rake::Task["evals:ci_regression"].invoke } }
+      _, err = capture_io { assert_gate_fails }
       assert_match "Dataset 'no_such_dataset' not found.", err
     end
 
@@ -36,7 +36,7 @@ class EvalsRakeTest < ActiveSupport::TestCase
     finish_run_with(status: "completed", metrics: { "accuracy" => 90.0 })
 
     with_env_overrides("EVAL_DATASET" => @dataset.name, "EVAL_THRESHOLD" => "80", "EVAL_BASELINE" => "96") do
-      out, = capture_io { assert_raises(SystemExit) { Rake::Task["evals:ci_regression"].invoke } }
+      out, = capture_io { assert_gate_fails }
       assert_match "Baseline Accuracy: 96.0%", out
       assert_match "REGRESSION DETECTED!", out
     end
@@ -47,7 +47,7 @@ class EvalsRakeTest < ActiveSupport::TestCase
     Eval::Runners::MerchantEnhancementRunner.any_instance.expects(:run).never
 
     with_env_overrides("EVAL_DATASET" => @dataset.name, "EVAL_BASELINE" => "abc") do
-      _, err = capture_io { assert_raises(SystemExit) { Rake::Task["evals:ci_regression"].invoke } }
+      _, err = capture_io { assert_gate_fails }
       assert_match "EVAL_BASELINE must be an accuracy from 0 to 100", err
     end
   end
@@ -56,7 +56,7 @@ class EvalsRakeTest < ActiveSupport::TestCase
     finish_run_with(status: "failed", metrics: { "accuracy" => 0.0 }, error_message: "Eval::Outage: 5 of 5 samples failed with an outage")
 
     with_env_overrides("EVAL_DATASET" => @dataset.name, "EVAL_THRESHOLD" => "0") do
-      out, = capture_io { assert_raises(SystemExit) { Rake::Task["evals:ci_regression"].invoke } }
+      out, = capture_io { assert_gate_fails }
       assert_match "INFRASTRUCTURE FAILURE!", out
       assert_match "5 of 5 samples failed with an outage", out
     end
@@ -67,7 +67,7 @@ class EvalsRakeTest < ActiveSupport::TestCase
                     error_message: "Eval::Outage: 5 of 5 samples failed with an outage")
 
     with_env_overrides("EVAL_DATASET" => @dataset.name, "EVAL_THRESHOLD" => "0", "EVAL_BASELINE" => "96") do
-      out, = capture_io { assert_raises(SystemExit) { Rake::Task["evals:ci_regression"].invoke } }
+      out, = capture_io { assert_gate_fails }
       assert_match(/Baseline Accuracy: 96.0%.*HARD FAILURES!.*INFRASTRUCTURE FAILURE!/m, out)
       assert_no_match "REGRESSION DETECTED!", out
     end
@@ -78,7 +78,7 @@ class EvalsRakeTest < ActiveSupport::TestCase
     Eval::Runners::MerchantEnhancementRunner.any_instance.expects(:run).never
 
     with_env_overrides("EVAL_DATASET" => @dataset.name, "EVAL_PROMPT" => "enhance_merchants_v9") do
-      out, = capture_io { assert_raises(SystemExit) { Rake::Task["evals:ci_regression"].invoke } }
+      out, = capture_io { assert_gate_fails }
       assert_match(/INFRASTRUCTURE FAILURE!\nEVAL_PROMPT names no prompt folder in app\/prompts: enhance_merchants_v9/, out)
     end
   end
@@ -94,6 +94,11 @@ class EvalsRakeTest < ActiveSupport::TestCase
   end
 
   private
+    def assert_gate_fails
+      error = assert_raises(SystemExit) { Rake::Task["evals:ci_regression"].invoke }
+      assert_equal 1, error.status
+    end
+
     # The gate's run, finished as given, without calling a model.
     def finish_run_with(**attributes)
       @dataset = Eval::Dataset.create!(name: "test_gate_#{SecureRandom.hex(4)}", eval_type: "merchant_enhancement", version: "1.0")
