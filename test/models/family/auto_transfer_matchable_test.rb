@@ -491,6 +491,109 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert_not Transfer.exists?(inflow_transaction_id: coincidental_inflow.entryable_id)
   end
 
+  # Banks often print one reference on both legs of a transfer. Among equal
+  # candidates the one whose description shares it is the real counterpart.
+  [ 0, 1, 2 ].each do |position|
+    test "the candidate sharing a bank reference wins a tie (counterpart created #{position + 1} of 3)" do
+      outflow = create_transaction(date: Date.current, account: @depository, amount: 500, name: "IB TRANSFER 40000002 TO CARD")
+      references = [ "40000001", "40000003" ].insert(position, "40000002")
+      inflows = references.map do |reference|
+        create_transaction(date: Date.current, account: @credit_card, amount: -500, name: "TRANSFER #{reference} FROM SAVINGS")
+      end
+
+      @family.auto_match_transfers!
+
+      assert Transfer.exists?(inflow_transaction_id: inflows[position].entryable_id, outflow_transaction_id: outflow.entryable_id)
+    end
+  end
+
+  test "a shared bank reference outranks a closer date within a match rank" do
+    outflow = create_transaction(date: 2.days.ago.to_date, account: @depository, amount: 500, name: "IB TRANSFER 40000002 TO CARD")
+    same_day_inflow = create_transaction(date: 2.days.ago.to_date, account: @credit_card, amount: -500, name: "TRANSFER 40000001 FROM SAVINGS")
+    referenced_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -500, name: "TRANSFER 40000002 FROM SAVINGS")
+
+    @family.auto_match_transfers!
+
+    assert Transfer.exists?(inflow_transaction_id: referenced_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+    assert_not Transfer.exists?(inflow_transaction_id: same_day_inflow.entryable_id)
+  end
+
+  test "a shared bank reference does not lift a cross-currency candidate above an exact match" do
+    load_family_currency_rates
+    link_account!(@depository)
+    link_account!(@credit_card)
+
+    outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 400, currency: "GBP", name: "TRANSFER 40000002 OUT")
+    exact_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -400, currency: "GBP", name: "TRANSFER IN")
+    referenced_fx_inflow = create_transaction(date: 1.day.ago.to_date, account: @credit_card, amount: -680, currency: "CAD", name: "TRANSFER 40000002 IN")
+
+    @family.auto_match_transfers!
+
+    assert Transfer.exists?(inflow_transaction_id: exact_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+    assert_not Transfer.exists?(inflow_transaction_id: referenced_fx_inflow.entryable_id)
+  end
+
+  # A value date printed on both legs is not a reference: every transfer that
+  # day carries it.
+  { "YYYYMMDD" => "20261216", "DDMMYYYY" => "16122026", "MMDDYYYY" => "12162026" }.each do |format, date|
+    test "an eight-digit #{format} date is not a bank reference" do
+      outflow = create_transaction(date: 2.days.ago.to_date, account: @depository, amount: 500, name: "IB TRANSFER VALUE #{date}")
+      same_day_inflow = create_transaction(date: 2.days.ago.to_date, account: @credit_card, amount: -500, name: "TRANSFER FROM SAVINGS")
+      later_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -500, name: "DIRECT CREDIT #{date}")
+
+      @family.auto_match_transfers!
+
+      assert Transfer.exists?(inflow_transaction_id: same_day_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+      assert_not Transfer.exists?(inflow_transaction_id: later_inflow.entryable_id)
+    end
+  end
+
+  # Just outside a date's ranges, and a longer run that only contains a date.
+  { "an eight-digit run just outside a date's ranges" => "20261316", "a ten-digit run containing a date" => "1020261216" }.each do |label, reference|
+    test "#{label} still counts as a bank reference" do
+      outflow = create_transaction(date: 2.days.ago.to_date, account: @depository, amount: 500, name: "IB TRANSFER #{reference} TO CARD")
+      same_day_inflow = create_transaction(date: 2.days.ago.to_date, account: @credit_card, amount: -500, name: "TRANSFER FROM SAVINGS")
+      referenced_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -500, name: "TRANSFER #{reference} FROM SAVINGS")
+
+      @family.auto_match_transfers!
+
+      assert Transfer.exists?(inflow_transaction_id: referenced_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+      assert_not Transfer.exists?(inflow_transaction_id: same_day_inflow.entryable_id)
+    end
+  end
+
+  test "a shared run of seven digits is not a bank reference" do
+    outflow = create_transaction(date: 2.days.ago.to_date, account: @depository, amount: 500, name: "IB TRANSFER 4000002 TO CARD")
+    same_day_inflow = create_transaction(date: 2.days.ago.to_date, account: @credit_card, amount: -500, name: "TRANSFER 4000001 FROM SAVINGS")
+    later_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -500, name: "TRANSFER 4000002 FROM SAVINGS")
+
+    @family.auto_match_transfers!
+
+    assert Transfer.exists?(inflow_transaction_id: same_day_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+    assert_not Transfer.exists?(inflow_transaction_id: later_inflow.entryable_id)
+  end
+
+  test "a reference that appears only inside a longer digit run is not shared" do
+    outflow = create_transaction(date: 2.days.ago.to_date, account: @depository, amount: 500, name: "IB TRANSFER TO 1200400000021200")
+    same_day_inflow = create_transaction(date: 2.days.ago.to_date, account: @credit_card, amount: -500, name: "TRANSFER 40000001 FROM SAVINGS")
+    later_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -500, name: "TRANSFER 40000002 FROM SAVINGS")
+
+    @family.auto_match_transfers!
+
+    assert Transfer.exists?(inflow_transaction_id: same_day_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+    assert_not Transfer.exists?(inflow_transaction_id: later_inflow.entryable_id)
+  end
+
+  test "a pair sharing two bank references is offered once" do
+    outflow = create_transaction(date: Date.current, account: @depository, amount: 500, name: "TRANSFER 40000002 REF 50000005")
+    inflow = create_transaction(date: Date.current, account: @credit_card, amount: -500, name: "TRANSFER 40000002 REF 50000005")
+
+    pairs = @family.transfer_match_candidates(outflow_transaction_id: outflow.entryable_id)
+      .map { |candidate| [ candidate.inflow_transaction_id, candidate.outflow_transaction_id ] }
+
+    assert_equal [ [ inflow.entryable_id, outflow.entryable_id ] ], pairs
+  end
+
   test "does not auto-match a cross-currency pair whose legs have different categories" do
     load_exchange_prices
     link_account!(@depository)
