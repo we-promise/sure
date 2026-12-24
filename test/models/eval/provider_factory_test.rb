@@ -23,6 +23,17 @@ class Eval::ProviderFactoryTest < ActiveSupport::TestCase
     assert_equal "kilo", client.ai_config(:categorize).endpoints.sole.name
   end
 
+  test "a run that names an installed server uses that server's key, whoever else lists its model" do
+    gateway = ai_model(endpoint: ai_endpoint(name: "gateway", base_url: "https://gateway.example.test/v1", api_key: "gateway-key"), name: "gpt-4.1")
+    openai = ai_model(endpoint: ai_endpoint(name: "openai", base_url: "https://api.openai.com/v1", api_key: "openai-key"), name: "other")
+
+    client = Ai::Config.with(AiTestHelper.build_ai_config([ gateway, openai ], {})) do
+      Eval::ProviderFactory.build(provider: "openai", model: "gpt-4.1", config: { uri_base: "https://api.openai.com/v1" })
+    end
+
+    assert_equal "openai-key", client.ai_config(:categorize).endpoints.sole.api_key
+  end
+
   test "a run on a model no endpoint lists uses the install's only compatible endpoint" do
     gateway = ai_model(endpoint: ai_endpoint(name: "vercel", base_url: "https://gateway.example.test/v1", api_key: "gateway-key"), name: "listed")
 
