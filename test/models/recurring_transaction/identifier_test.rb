@@ -925,6 +925,78 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
     assert manual.reload.manual?
   end
 
+  test "candidate_patterns leaves out charges whose bank text a bill has learned" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR 123 MAIN ST", amount: 5, day: 5)
+    bill = create_detected_series(account: account, name: "Example Cloud", amount: 5, day: 5, manual: true)
+
+    assert_equal [ "EXAMPLECLOUD* SUBSCR 123 MAIN ST" ], outflow_candidate_names, "precondition: unknown bank text is offered"
+
+    bill.update!(matcher_hints: { "name_aliases" => [ "ExampleCloud*  Subscr 123 Main St" ] })
+
+    assert_empty outflow_candidate_names
+  end
+
+  test "detection suggests no duplicate of a bill that learned the charges' bank text" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 5, day: 5)
+    bill = create_detected_series(account: account, name: "Example Cloud", amount: 5, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLECLOUD* SUBSCR" ] })
+
+    assert_no_difference -> { @family.recurring_transactions.count } do
+      @identifier.identify_recurring_patterns
+    end
+  end
+
+  test "a bill named after a charge's merchant claims the merchant's pattern" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 5, day: 5)
+    merchant = @family.merchants.create!(name: "Example Cloud")
+    account.entries.where(name: "EXAMPLECLOUD* SUBSCR").each { |entry| entry.entryable.update!(merchant: merchant) }
+    create_detected_series(account: account, name: "Example Cloud", amount: 5, day: 5, manual: true)
+
+    assert_no_difference -> { @family.recurring_transactions.count } do
+      @identifier.identify_recurring_patterns
+    end
+  end
+
+  test "a dismissed series still blocks a pattern under a bank text it learned" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 5, day: 5)
+    dismissed = create_detected_series(account: account, name: "Example Cloud", amount: 5, day: 5)
+    dismissed.update!(status: "ended", matcher_hints: { "name_aliases" => [ "EXAMPLECLOUD* SUBSCR" ] })
+
+    assert_no_difference -> { @family.recurring_transactions.count } do
+      @identifier.identify_recurring_patterns
+    end
+    assert_equal "ended", dismissed.reload.status
+  end
+
+  test "a learned bank text claims nothing at another price or on another account" do
+    account, other_account = accounts(:depository), accounts(:credit_card)
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 25, day: 5)
+    create_name_pattern_entries(account: other_account, name: "EXAMPLECLOUD* SUBSCR", amount: 5, day: 5)
+    bill = create_detected_series(account: account, name: "Example Cloud", amount: 5, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLECLOUD* SUBSCR" ] })
+
+    assert_equal 2, outflow_candidate_names.size
+    assert_difference -> { @family.recurring_transactions.suggested.count }, 2 do
+      @identifier.identify_recurring_patterns
+    end
+  end
+
+  test "a series with the pattern's own name claims it ahead of one that learned the name" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 5, day: 5)
+    bill = create_detected_series(account: account, name: "Example Cloud", amount: 5, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLECLOUD* SUBSCR" ] })
+    detected = create_detected_series(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 5.10, day: 5)
+
+    @identifier.identify_recurring_patterns
+
+    assert_equal 3, detected.reload.occurrence_count
+  end
+
   # The category is classified once when detection creates a series. Entries
   # categorised after that must still reach a bill that has none, without
   # overriding one that is already set.
@@ -1129,6 +1201,10 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
           entryable: transaction
         )
       end
+    end
+
+    def outflow_candidate_names
+      @identifier.candidate_patterns(sign: :outflow).map { |pattern| pattern[:name] }
     end
 
     def create_detected_series(account:, name:, amount:, day:, manual: false, category: nil, bill_type: "bill")

@@ -50,10 +50,7 @@ class RecurringTransaction
         next false unless pattern[:amount].negative? == wanted_negative
         next false if pattern[:expected_amount_avg].abs < MINIMUM_CANDIDATE_AMOUNT
 
-        identity = [ pattern[:merchant_id] ? [ :merchant, pattern[:merchant_id] ] : [ :name, pattern[:name] ],
-                     pattern[:currency], pattern[:account_id], nil ]
-        candidates = existing_by_identity[identity] || []
-        nearest_within_tolerance(candidates, pattern[:expected_amount_avg]).nil?
+        claiming_series(pattern, existing_by_identity).nil?
       end
     end
 
@@ -124,7 +121,7 @@ class RecurringTransaction
       recurring_patterns.each do |pattern|
         identity = pattern_identity(pattern)
         candidates = existing_by_identity[identity] || []
-        claimed = nearest_within_tolerance(candidates, pattern[:expected_amount_avg])
+        claimed = claiming_series(pattern, existing_by_identity)
 
         if claimed
           # Manual rows are refreshed by the dedicated variance pass; ended
@@ -228,7 +225,7 @@ class RecurringTransaction
           .where("accounts.accountable_type IS NULL OR accounts.accountable_type NOT IN (?)", NON_BILLABLE_ACCOUNTABLE_TYPES)
           .where("entries.date >= ?", three_months_ago)
           .where.not("transactions.kind": Transaction::TRANSFER_KINDS)
-          .includes(:entryable)
+          .includes(entryable: :merchant)
           .to_a
 
         # Group by merchant (if present) or name, plus currency and account --
@@ -335,6 +332,26 @@ class RecurringTransaction
         end
       end
 
+      # The existing series a pattern belongs to. One sharing its identity wins;
+      # failing that, a series without a merchant that the matcher would pay
+      # with these charges, because it learned their bank text or is named after
+      # their merchant.
+      def claiming_series(pattern, existing_by_identity)
+        amount = pattern[:expected_amount_avg]
+        same_identity = existing_by_identity[pattern_identity(pattern)] || []
+
+        nearest_within_tolerance(same_identity, amount) ||
+          nearest_within_tolerance(series_named_on(pattern, existing_by_identity), amount)
+      end
+
+      def series_named_on(pattern, existing_by_identity)
+        existing_by_identity.flat_map do |(identifier, *scope), series|
+          next [] unless identifier.first == :name && scope == [ pattern[:currency], pattern[:account_id], nil ]
+
+          series.select { |recurring| pattern[:entries].any? { |entry| recurring.named_on?(entry) } }
+        end
+      end
+
       def nearest_within_tolerance(candidates, target_amount)
         candidates
           .select { |recurring| within_tolerance?(target_amount, recurring.amount) }
@@ -349,7 +366,7 @@ class RecurringTransaction
       # Read-only and best-effort: a series missed here just loads lazily.
       def preload_series_to_refresh(recurring_patterns, existing_by_identity)
         to_refresh = recurring_patterns.filter_map do |pattern|
-          claimed = nearest_within_tolerance(existing_by_identity[pattern_identity(pattern)] || [], pattern[:expected_amount_avg])
+          claimed = claiming_series(pattern, existing_by_identity)
           claimed unless claimed.nil? || claimed.manual? || claimed.ended? || claimed.reference_only?
         end.uniq
 
