@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
 class OpenfeedItem < ProviderItem
-  include Encryptable, DestroyableLater
+  include Provided, Encryptable, DestroyableLater
+
+  TOKEN_REFRESH_BUFFER = 60.seconds
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
@@ -13,6 +15,8 @@ class OpenfeedItem < ProviderItem
     encrypts :raw_payload
     encrypts :raw_institution_payload
   end
+
+  before_validation :generate_keys, on: :create
 
   validates :name, presence: true
 
@@ -26,4 +30,76 @@ class OpenfeedItem < ProviderItem
   scope :syncable, -> { active.with_credentials }
   scope :ordered, -> { order(created_at: :desc) }
   scope :with_credentials, -> { where.not(refresh_token: nil).where.not(grant_id: nil) }
+
+  def registered?
+    app_id.present? && client_id.present?
+  end
+
+  def connected?
+    refresh_token.present? && grant_id.present?
+  end
+
+  def credentials_configured?
+    connected?
+  end
+
+  # A sign-in given up before any accounts were shared has a token but no grant
+  def credentials_update_required?
+    requires_update? || (refresh_token.present? && !connected?)
+  end
+
+  def public_jwks
+    JSON.pretty_generate(Provider::Openfeed::Keys.jwks(app_private_key))
+  end
+
+  def store_tokens!(tokens)
+    update!(
+      access_token: tokens.access_token,
+      access_token_expires_at: tokens.expires_in.seconds.from_now,
+      refresh_token: tokens.refresh_token,
+      grant_id: tokens.grant_id || grant_id,
+      status: :good
+    )
+  end
+
+  # Discovery and the waits between attempts stay outside the row lock, so an outage
+  # at openfeed does not block other work on the connection
+  def fresh_access_token(rejected: nil)
+    reload if access_token_stale?(rejected) # another process may have refreshed it
+    return access_token unless access_token_stale?(rejected)
+
+    auth = openfeed_auth
+    auth.discovery
+    Provider::Openfeed::Connection.with_retries { refresh_access_token_if_stale(auth, rejected) }
+    access_token
+  end
+
+  private
+
+    def generate_keys
+      self.app_private_key = Provider::Openfeed::Keys.generate if app_private_key.blank?
+      self.dpop_private_key = Provider::Openfeed::Keys.generate if dpop_private_key.blank?
+    end
+
+    # The lock reloads the row, so a refresh token another process has already spent is never sent again
+    def refresh_access_token_if_stale(auth, rejected)
+      refusal = nil
+
+      with_lock do
+        store_tokens!(auth.refresh(refresh_token)) if access_token_stale?(rejected)
+      rescue Provider::Openfeed::AuthenticationError => e
+        # Raised after the transaction, which would otherwise roll the status back
+        refusal = e
+        update!(status: :requires_update)
+      end
+
+      raise refusal if refusal
+    end
+
+    def access_token_stale?(rejected)
+      access_token.blank? ||
+        access_token_expires_at.nil? ||
+        access_token_expires_at <= TOKEN_REFRESH_BUFFER.from_now ||
+        access_token == rejected
+    end
 end
