@@ -124,6 +124,10 @@ hu:
       yahoo_finance_settings:
         title: Yahoo Finance
         description: A Yahoo Finance ingyenes hozzáférést biztosít részvényárakhoz, árfolyamokhoz és pénzügyi adatokhoz API-kulcs nélkül.
+        status_healthy: Az AAPL nyilvános grafikonja elérhető. A hitelesítést igénylő árfolyamokat külön ellenőrizd.
+        status_unavailable: A nyilvános AAPL-grafikon ellenőrzése sikertelen volt.
+        unavailable_title: Más lekérések továbbra is működhetnek.
+        unavailable_message: Ellenőrizd külön az érintett jegyzést, árat vagy devizaárfolyamot.
         status_active: A Yahoo Finance aktív és működik
         status_inactive: A Yahoo Finance kapcsolat sikertelen
         connection_failed: Nem sikerült csatlakozni a Yahoo Finance-hez
