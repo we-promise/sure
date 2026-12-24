@@ -113,6 +113,8 @@ class SnaptradeAccount < ApplicationRecord
     auth_id = data[:brokerage_authorization]
     auth_id = auth_id[:id] if auth_id.is_a?(Hash) # handle both formats
 
+    listed_currency = extract_currency_code(total_balance[:currency])
+
     update!(
       snaptrade_account_id: data[:id],
       snaptrade_authorization_id: auth_id,
@@ -121,7 +123,7 @@ class SnaptradeAccount < ApplicationRecord
       brokerage_name: institution_name,
       # Without a balance currency, keep the known one: the cash balance is
       # stored against it, so defaulting to USD would relabel a CAD balance.
-      currency: extract_currency_code(total_balance[:currency]) || currency.presence || "USD",
+      currency: listed_currency || currency.presence || "USD",
       account_type: meta_data[:type] || data[:raw_type],
       account_status: data[:status],
       # A listing without a valuation keeps the last known total; an explicit
@@ -130,7 +132,9 @@ class SnaptradeAccount < ApplicationRecord
       institution_metadata: {
         name: institution_name,
         sync_status: data[:sync_status],
-        portfolio_group: data[:portfolio_group]
+        portfolio_group: data[:portfolio_group],
+        # USD above is a guess until a listing or a balance names the currency.
+        currency_assumed: (true if listed_currency.nil? && (currency.blank? || currency_assumed?))
       }.compact,
       raw_payload: data
     )
@@ -162,11 +166,13 @@ class SnaptradeAccount < ApplicationRecord
 
     Rails.logger.info "SnaptradeAccount##{id} upsert_balances! - raw data: #{data.inspect}"
 
-    # When the account listing carried no balance currency, the stored currency
-    # is only a default; balances in a single currency identify the real one.
-    listed_currency = extract_currency_code(raw_payload.to_h.with_indifferent_access.dig(:balance, :total, :currency))
+    # Balances in a single currency identify an assumed one. A known currency is
+    # kept: a USD account can hold only CAD cash.
     balance_currencies = data.filter_map { |entry| extract_currency_code(entry[:currency]) }.uniq
-    self.currency = balance_currencies.first if listed_currency.blank? && balance_currencies.one?
+    if currency_assumed? && balance_currencies.one?
+      self.currency = balance_currencies.first
+      self.institution_metadata = institution_metadata.except("currency_assumed")
+    end
 
     # The primary entry (account currency → USD → first) stays in cash_balance;
     # the full set is persisted so the processor can surface non-primary-currency
@@ -240,6 +246,11 @@ class SnaptradeAccount < ApplicationRecord
   end
 
   private
+
+    # The currency is the USD default, not one SnapTrade reported.
+    def currency_assumed?
+      institution_metadata.to_h["currency_assumed"] == true
+    end
 
     def normalized_balance_entries
       Array(raw_balances_payload).map do |entry|

@@ -125,6 +125,38 @@ class SnaptradeAccountTest < ActiveSupport::TestCase
     assert_equal "USD", listed.reload.currency, "a currency the listing reported is kept"
   end
 
+  test "upsert_balances! keeps a reported currency through later listings without one" do
+    account = @item_a.snaptrade_accounts.new(snaptrade_account_id: "usd_brokerage")
+    account.upsert_from_snaptrade!({ "id" => "usd_brokerage", "name" => "Brokerage", "balance" => { "total" => { "amount" => 5000, "currency" => "USD" } } })
+
+    2.times do
+      account.upsert_from_snaptrade!({ "id" => "usd_brokerage", "name" => "Brokerage", "balance" => {} })
+      account.upsert_balances!([ { "currency" => { "code" => "CAD" }, "cash" => 1000 } ])
+      account = SnaptradeAccount.find(account.id)
+
+      assert_equal "USD", account.currency
+      assert_equal 5000, account.current_balance
+      assert_equal "CAD", account.primary_cash_currency
+    end
+  end
+
+  test "upsert_balances! can still replace an assumed currency on a later sync" do
+    account = @item_a.snaptrade_accounts.new(snaptrade_account_id: "late_cad")
+    # An amount without a currency, and a balances request that failed.
+    account.upsert_from_snaptrade!({ "id" => "late_cad", "name" => "TFSA", "balance" => { "total" => { "amount" => 500, "currency" => nil } } })
+    assert_equal "USD", account.reload.currency
+
+    account = SnaptradeAccount.find(account.id)
+    account.upsert_from_snaptrade!({ "id" => "late_cad", "name" => "TFSA", "balance" => {} })
+    account.upsert_balances!([ { "currency" => { "code" => "CAD" }, "cash" => 500 } ])
+    assert_equal "CAD", account.reload.currency
+
+    # Identified once, it is no longer an assumption.
+    account.upsert_from_snaptrade!({ "id" => "late_cad", "name" => "TFSA", "balance" => {} })
+    account.upsert_balances!([ { "currency" => { "code" => "USD" }, "cash" => 20 } ])
+    assert_equal "CAD", account.reload.currency
+  end
+
   test "suggested_account_type maps SnapTrade account categories" do
     account = SnaptradeAccount.new(snaptrade_item: @item_a, name: "Account", currency: "USD")
 
