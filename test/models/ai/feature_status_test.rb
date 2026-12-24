@@ -77,6 +77,13 @@ class Ai::FeatureStatusTest < ActiveSupport::TestCase
     assert_equal :down, status(:chat).state
   end
 
+  test "an external assistant at its spending limit doesn't keep the instance's chat on" do
+    agent = ai_model(name: "openclaw/main", endpoint: ai_endpoint(name: "agent", agent: true, monthly_cost_cap: 0))
+    Ai::Config.override = Ai::Config.new(endpoints: [ agent.endpoint ], models: [ agent ], routes: { chat: [ Ai::Route.new(feature: :chat, model: agent) ] })
+
+    assert_equal :unavailable, Ai::FeatureStatus.for_instance[:chat].state
+  end
+
   test "every error that marks a model down has words" do
     Ai::DownMarks::FAILOVER.each { assert I18n.exists?("ai.down.#{_1.name.demodulize.underscore}", :en), _1.name }
   end

@@ -271,7 +271,8 @@ class Ai::Generation
       transient = false
       passing = nil   # a failure that passes on its own: with no answer, the call is retried, not the items skipped
       needs_fix = nil   # one that doesn't (a bad key, no credit, a missing model): with no answer, the run ends on it
-      unusable, unusable_on = nil, nil   # the first unusable answer, and the route bisection retries in halves
+      # The first unusable answer, the route bisection retries in halves, and the one that route took over from.
+      unusable, unusable_on, unusable_after = nil, nil, nil
       # Equal positions keep the order they were answered in, so normal in-order runs don't move.
       ordered = -> { answers.each_with_index.sort_by { |(answer, i)| [ answer.first, i ] }.map { |(answer, _)| answer.drop(1) } }
 
@@ -279,10 +280,11 @@ class Ai::Generation
 
       failed = lambda do |route, error|
         last_error = error
+        took_over_from = left
         left = { (Ai::DownMarks::FAILOVER.any? { error.is_a?(_1) } ? :failed_over_from : :escalated_from) => route }
         if error.is_a?(Ai::Error::InvalidOutput)
           unusable ||= error
-          unusable_on ||= route
+          unusable_on, unusable_after = route, took_over_from unless unusable_on
         elsif Ai::DownMarks::FAILOVER.any? { error.is_a?(_1) }
           fail_over(route, error)
           transient = true
@@ -336,7 +338,7 @@ class Ai::Generation
       if unusable_on && pending && pending.size > 1 && (try_marked || @down_marks.state(unusable_on) == :up)
         route = unusable_on
         begin
-          done, pending = bisect_pending_runs(route, pending, pending_positions, pending_offset)
+          done, pending = Ai::CallContext.moved_from(unusable_after) { bisect_pending_runs(route, pending, pending_positions, pending_offset) }
           answers.concat(remap.call(done, pending_offset).map { |at, value| [ at, route, value ] })
           refresh_positions.call
           pending_offset = position_of(pending.first, slice) if pending.any?

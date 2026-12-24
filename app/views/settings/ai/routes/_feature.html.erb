@@ -8,6 +8,9 @@
   <% else %>
     <% names = @routes.fetch(feature.to_s, []).reject(&:agent?).map { _1.ai_model.name } %>
     <p class="text-sm text-secondary"><%= Ai::Config.current.follows_chat?(feature) ? t(".same_as_chat") : names.join(", ").presence || t(".no_model") %></p>
+    <% if (status = @health.features[feature]).state == :unavailable %>
+      <%= render "settings/ai/problem", text: status.message_for(Current.user) %>
+    <% end %>
   <% end %>
   <% if feature == :categorize %>
     <% comparison = Ai::Config.current.routes_for(:shadow_categorize) %>

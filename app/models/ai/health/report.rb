@@ -31,8 +31,11 @@ class Ai::Health::Report < Data.define(:checked_at, :worker, :results, :context_
           results: json["results"].to_h { |name, result| [ name.to_sym, Ai::Health::Result.from_json(result) ] })
     end
 
-    private
-      def key(model) = "ai/health/model/#{Ai::DownMarks.credential(model.endpoint)}/#{model.name}"
+    # The settings that decide the checks are part of it, so a change to them is checked at once.
+    def key(model)
+      checks = Digest::SHA256.hexdigest([ model.endpoint.probe_check, model.capabilities.map(&:to_s).sort ].to_json).first(8)
+      "ai/health/model/#{Ai::DownMarks.credential(model.endpoint)}/#{model.name}/#{checks}"
+    end
   end
 
   def stale? = checked_at < STALE_AFTER.ago

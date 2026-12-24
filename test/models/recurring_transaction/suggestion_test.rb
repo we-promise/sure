@@ -30,15 +30,20 @@ class RecurringTransaction::SuggestionTest < ActiveSupport::TestCase
     assert_equal [ "qwen3-8b", "gpu", nil ], served_by(run_job(fill_suggestion))
   end
 
-  test "a suggestion another model answered keeps the one it switched from" do
-    [ Ai::Error::Unreachable, Ai::Error::InvalidOutput ].each do |error|
+  { "is down" => Ai::Error::Unreachable, "gave an unusable answer" => Ai::Error::InvalidOutput }.each do |reason, error|
+    test "a suggestion another model answered keeps the one that #{reason}" do
       use_ai_routes(bill_setup: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
-      stub_ai(:bill_setup) { |request| request.model.name == "qwen3-8b" ? raise(error, "no answer") : raw(name: "Gym") }
+      asked = []
+      stub_ai(:bill_setup) do |request|
+        asked << request.model.name
+        request.model.name == "qwen3-8b" ? raise(error, "no answer") : raw(name: "Gym")
+      end
 
       suggestion = run_job(fill_suggestion)
 
-      assert suggestion.complete?, error
-      assert_equal [ "gpt-4.1-mini", "openai", "qwen3-8b · gpu" ], served_by(suggestion), error
+      assert suggestion.complete?
+      assert_equal %w[qwen3-8b gpt-4.1-mini], asked.uniq
+      assert_equal [ "gpt-4.1-mini", "openai", "qwen3-8b · gpu" ], served_by(suggestion)
     end
   end
 

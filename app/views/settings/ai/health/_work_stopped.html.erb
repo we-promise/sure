@@ -1,5 +1,5 @@
 <%# The workers do the AI work, so nothing here runs while they're down, however right the settings. %>
-<% if self_hosted? && !BackgroundJobHealth.healthy? %>
+<% if self_hosted? && !BackgroundJobHealth.ai_running? %>
   <div role="status">
     <%= render "settings/ai/problem", text: t(".stopped") %>
     <p class="text-sm text-secondary">
