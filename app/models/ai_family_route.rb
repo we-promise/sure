@@ -58,7 +58,7 @@ class AiFamilyRoute < ApplicationRecord
 
   def self.starting_entries(family, feature)
     unless Ai::Config.current.follows_chat?(feature)
-      return AiRoute.in_order(feature).reject(&:agent?).map { { model: _1.ai_model, reasoning_effort: _1.reasoning_effort } }
+      return AiRoute.in_order(feature).select { !_1.agent? && _1.ai_model.serves?(feature) }.map { { model: _1.ai_model, reasoning_effort: _1.reasoning_effort } }
     end
 
     own_chat = family.ai_family_routes.find_by(feature: "chat")

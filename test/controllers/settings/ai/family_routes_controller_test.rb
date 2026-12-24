@@ -76,6 +76,27 @@ class Settings::Ai::FamilyRoutesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "high" ], @family.ai_routes_for(:categorize).map(&:reasoning_effort)
   end
 
+  test "a household can choose its own chat models on a server that has none" do
+    AiRoute.where(feature: "chat").delete_all
+    Ai::Config.expire
+
+    get settings_ai_features_url
+
+    assert_select "#chat form[action=?]", customise_settings_ai_family_route_path(:chat)
+  end
+
+  test "a household's own list starts without the server's models that can't do the feature" do
+    AiRoute.where(feature: "categorize").delete_all
+    [ ai_models(:nomic), ai_models(:qwen) ].each_with_index do |ai_model, position|
+      AiRoute.new(feature: "categorize", ai_model:, position:).save!(validate: false)
+    end
+    Ai::Config.expire
+
+    post customise_settings_ai_family_route_url(:categorize)
+
+    assert_equal %w[qwen3-8b], names(:categorize)
+  end
+
   test "another household's models can't be listed, and document search can't be customised" do
     other = families(:empty).ai_endpoint_credentials.create!(ai_endpoint: ai_endpoints(:openai), api_key: "o").ai_family_models.create!(name: "theirs", capabilities: %w[structured_output])
 

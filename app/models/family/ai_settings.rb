@@ -89,7 +89,8 @@ module Family::AiSettings
 
   private
     def on_family_key(route, key)
-      return route if key.blank? || route.agent?
+      # The keys are read now and the endpoint may be an older snapshot, from when it was local.
+      return route if key.blank? || route.agent? || route.endpoint.local?
 
       route.with(model: route.model.with(endpoint: route.endpoint.with(api_key: key)))
     end

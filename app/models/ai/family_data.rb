@@ -17,7 +17,7 @@ module Ai::FamilyData
                                 .or(AiFamilyRouteEntry.where(ai_family_model: family_models))
     families = credentials.distinct.pluck(:family_id) | entries.joins(:ai_family_route).distinct.pluck("ai_family_routes.family_id")
     kept = AiFamilyRouteEntry.where.not(id: entries).select(:ai_family_route_id)
-    routes_off = entries.where.not(ai_family_route_id: kept).distinct.count(:ai_family_route_id)
+    routes_off = AiFamilyRoute.where(off: false, follows_chat: false, id: entries.where.not(ai_family_route_id: kept).select(:ai_family_route_id)).count
     Counts.new(families: families.size, keys: credentials.count, models: family_models.count, entries: entries.count, routes_off:)
   end
 
