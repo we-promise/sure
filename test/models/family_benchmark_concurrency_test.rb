@@ -6,6 +6,8 @@ class FamilyBenchmarkConcurrencyTest < ActiveSupport::TestCase
   self.use_transactional_tests = false
 
   setup do
+    @writers = []
+
     # The main thread and both writers each hold a connection at once.
     @original_db_config = ActiveRecord::Base.connection_db_config
     if @original_db_config.max_connections.to_i < 6
@@ -19,7 +21,10 @@ class FamilyBenchmarkConcurrencyTest < ActiveSupport::TestCase
     @second = @family.benchmarks.create!(security: securities(:msft))
   end
 
+  # A writer still running holds a connection and row locks, so it stops before
+  # the family goes and the pool is replaced.
   teardown do
+    @writers.select(&:alive?).each(&:kill).each(&:join)
     @family.destroy
   ensure
     ActiveRecord::Base.establish_connection(@original_db_config) if @original_db_config
@@ -33,13 +38,13 @@ class FamilyBenchmarkConcurrencyTest < ActiveSupport::TestCase
     # The first writer clears the old primary, then waits, before setting its
     # own, until the second writer (which starts only now) has cleared too or is
     # blocked waiting for a lock.
-    first = Thread.new do
+    @writers << Thread.new do
       ActiveRecord::Base.connection_pool.with_connection do |connection|
         benchmark = FamilyBenchmark.find(@first.id)
         pid = nil
         benchmark.define_singleton_method(:update!) do |*args, **kwargs|
           first_cleared << true
-          pid ||= second_pid.pop
+          pid ||= second_pid.pop(timeout: 10) || raise("second writer never started")
           deadline = Time.current + 10.seconds
           loop do
             break unless second_cleared.empty?
@@ -56,7 +61,7 @@ class FamilyBenchmarkConcurrencyTest < ActiveSupport::TestCase
       end
     end
 
-    second = Thread.new do
+    @writers << Thread.new do
       ActiveRecord::Base.connection_pool.with_connection do |connection|
         second_pid << connection.select_value("SELECT pg_backend_pid()")
         benchmark = FamilyBenchmark.find(@second.id)
@@ -64,19 +69,19 @@ class FamilyBenchmarkConcurrencyTest < ActiveSupport::TestCase
           second_cleared << true
           super(*args, **kwargs)
         end
-        first_cleared.pop
+        first_cleared.pop(timeout: 10) || raise("first writer never cleared")
         benchmark.make_primary!
       end
     end
 
-    errors = [ first, second ].filter_map do |thread|
-      thread.value
-      nil
+    # Longer than a writer's own waits, so its error is the one reported.
+    errors = @writers.filter_map do |thread|
+      "writer still running after 30 seconds" unless thread.join(30)
     rescue => e
-      e
+      "#{e.class}: #{e.message}"
     end
 
-    assert_empty errors.map { |e| "#{e.class}: #{e.message}" }
+    assert_empty errors
     assert_equal 1, @family.benchmarks.where(primary: true).count
   end
 end
