@@ -56,9 +56,9 @@
           <p class="text-sm" id="ai_enabled_label"><%= t(".ai_enabled") %></p>
           <p class="text-secondary text-sm"><%= @user.ai_blocked? ? t("ai.availability.blocked_by_admin.member") : t(".ai_enabled_hint") %></p>
         </div>
-        <%# The stored switch, not chat's availability. %>
+        <%# The stored switch, not chat's availability. A guest's stays on (User#apply_role_based_ui_defaults). %>
         <%= render DS::Toggle.new(id: "user_ai_enabled", name: "user[ai_enabled]",
-              checked: @user.ai_enabled && !@user.ai_blocked?, disabled: @user.ai_blocked?, checked_value: "true", unchecked_value: "false",
+              checked: @user.ai_enabled && !@user.ai_blocked?, disabled: @user.ai_blocked? || @user.guest?, checked_value: "true", unchecked_value: "false",
               "aria-labelledby": "ai_enabled_label", data: { auto_submit_form_target: "auto" }) %>
       </div>
     <% end %>

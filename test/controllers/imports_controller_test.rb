@@ -288,11 +288,14 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     AccountStatement.stubs(:statement_manager?).returns(true)
     sign_in member
 
-    assert_no_difference [ "AccountStatement.count", "Import.count", "ActiveStorage::Blob.count" ] do
-      post imports_url, params: { import: { import_file: file_fixture_upload("imports/sample_bank_statement.pdf", "application/pdf") } }
+    [ -> { }, -> { member.family.withdraw_ai_consent!(:extract_pdf) } ].each do |also|
+      also.call
+      assert_no_difference [ "AccountStatement.count", "Import.count", "ActiveStorage::Blob.count" ] do
+        post imports_url, params: { import: { import_file: file_fixture_upload("imports/sample_bank_statement.pdf", "application/pdf") } }
+      end
+      assert_redirected_to new_import_url
+      assert_equal I18n.t("ai.availability.blocked_by_admin.member"), flash[:alert]
     end
-    assert_redirected_to new_import_url
-    assert_equal I18n.t("ai.availability.blocked_by_admin.member"), flash[:alert]
   end
 
   test "uploads pdf import through account statement" do
