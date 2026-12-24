@@ -20,13 +20,25 @@ class AutomaticStepsTest < ActionDispatch::IntegrationTest
     assert_select "#automatic_categorize", text: /1 active/
   end
 
-  test "Merchants has no rules line, and offers to find websites" do
+  test "a rule that's off doesn't move the active one's place" do
+    @family.rules.destroy_all
+    mine = ->(name, active) { @family.rules.create!(name:, resource_type: "transaction", active:, actions_attributes: [ { action_type: "set_transaction_category", value: categories(:income).id } ]) }
+    mine.("Off", false)
+    @family.start_ai_rule!(:categorize)
+    mine.("Mine", true)
+
+    get categories_url
+
+    assert_equal [ "AI", "Your rules", "Learned from your history" ], css_select("#automatic_categorize li").map { |li| li.at_css("label, p").text.strip }
+  end
+
+  test "Merchants shows the household's rules too, and offers to find websites" do
     transactions(:one).update_columns(merchant_id: ProviderMerchant.create!(name: "Shop", source: "ai").id)
     use_ai_routes
 
     get family_merchants_url
 
-    assert_select "#automatic_detect_merchants li", 2
+    assert_select "#automatic_detect_merchants li", 3
     assert_select "#automatic_detect_merchants form[action=?]", enhance_family_merchants_path
     assert_select "form[action=?]", enhance_family_merchants_path, count: 1
   end
