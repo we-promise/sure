@@ -166,8 +166,10 @@ class TradesController < ApplicationController
         current_label = update_params[:entryable_attributes][:investment_activity_label].presence ||
                         @entry.trade&.investment_activity_label
 
-        # A transfer that moved no cash has a price only to value the units.
-        cashless_transfer = Trade::INTERNAL_MOVEMENT_LABELS.include?(current_label) && @entry.amount.zero?
+        # A transfer that moved no cash has a price only to value the units. A
+        # label submitted empty clears it, so it is no longer a transfer.
+        resulting_label = update_params[:entryable_attributes].fetch(:investment_activity_label, current_label)
+        cashless_transfer = Trade::INTERNAL_MOVEMENT_LABELS.include?(resulting_label) && @entry.amount.zero?
         update_params[:amount] = cashless_transfer ? 0 : qty * price.to_d + fee_val
 
         if current_label.blank? || current_label == "Buy" || current_label == "Sell"
