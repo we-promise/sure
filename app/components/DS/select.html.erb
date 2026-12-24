@@ -88,7 +88,7 @@
 
           <% when :logo %>
             <%= logo_markup(item) unless item[:value].nil? %>
-            <%= item[:label] %>
+            <%= row_name(item) %>
 
           <% when :badge %>
             <% hex_color = color_for(item) %>
