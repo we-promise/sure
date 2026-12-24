@@ -100,9 +100,11 @@ class Holding < ApplicationRecord
   # and the figure is the cost per unit across the whole sale.
   #
   # The trades alone miss what a provider or the user says the position cost,
-  # so the replay starts over from their latest figures (#cost_anchors).
+  # so the replay starts over from their latest figures (#cost_anchors). When
+  # neither gives a cost, a provider's first figure may still be on the row it
+  # zeroed since (#zeroed_provider_cost).
   def avg_cost_before(entry)
-    calculate_avg_cost(through: entry.date, before: entry)
+    calculate_avg_cost(through: entry.date, before: entry) || zeroed_provider_cost(entry)
   end
 
   # The avg-cost fallback for holdings in accounts that sell by fifo, by
@@ -906,13 +908,28 @@ class Holding < ApplicationRecord
                                  qty: qty, date: date, through: through, currency: currency, sale_qty: sale_qty, anchors: anchors)
     end
 
+    # The cost a provider reported on the day the position was sold and left on
+    # the row when it zeroed it. The row no longer tells how many units that
+    # covered, so it prices none when units came in that day, and none that an
+    # earlier figure speaks for.
+    def zeroed_provider_cost(entry)
+      return unless qty.zero? && account_provider_id && cost_basis_source == "provider"
+      return if cost_anchors(entry.date).any?
+      return if account.trades.with_entry.where(security_id: security_id, entries: { date: date..entry.date }).where("trades.qty > 0").exists?
+
+      stored_avg_cost
+    end
+
     # What a provider last reported for the units held before `cutoff`, and what
     # the user last locked, as .replay_avg_cost starts over from them. A row a
-    # lock was only carried onto states neither. A figure in another currency
-    # converts at the rate stored for its day, and is unknown without one.
+    # lock was only carried onto states neither. On a day with rows in two
+    # currencies the account's wins, as in the calculators. A figure in another
+    # currency converts at the last rate stored up to its day, else the next
+    # one after it, and is unknown when none is stored.
     def cost_anchors(cutoff)
       stated = account.holdings.where(security_id: security_id, date: ...cutoff, cost_basis_carried: false)
-        .where("qty > 0").order(date: :desc, id: :asc)
+        .where("qty > 0").order(date: :desc)
+        .order(Arel.sql(self.class.sanitize_sql_array([ "holdings.currency = ? DESC", account.currency ]))).order(:id)
       reported = stated.where.not(account_provider_id: nil).where("cost_basis > 0").first
       locked = stated.where(cost_basis_locked: true).first
 

@@ -1301,6 +1301,34 @@ class Holding::MaterializerTest < ActiveSupport::TestCase
       materialize_reverse
       assert_equal 600, realized_gain(sale)
     end
+
+    create_trade(security, account: @account, qty: 10, price: 180, date: 2.days.ago.to_date).entryable.update!(investment_activity_label: "Transfer")
+    sale.entryable.update!(qty: -30)
+    2.times do
+      materialize_reverse
+      assert_nil realized_gain(sale), "2,400 means the older figure priced units moved in since"
+    end
+  end
+
+  # As the calculators and Trade#basis_holding resolve the same tie.
+  test "a closing sale takes the figure in the account's currency when a day states two" do
+    security = position_the_provider_last_saw_before_a_buy(trades: false)
+    reported = @account.holdings.find_by!(security: security, date: 3.days.ago.to_date)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: 3.days.ago.to_date, rate: 3)
+    foreign = reported.dup
+    foreign.update!(id: "00000000-0000-0000-0000-000000000001", currency: "EUR", cost_basis: 50)
+    sale = create_trade(security, account: @account, qty: -10, price: 180, date: Date.current)
+    2.times do
+      materialize_reverse
+      assert_equal 800, realized_gain(sale), "300 means the provider's EUR row won"
+    end
+
+    reported.set_manual_cost_basis!(120)
+    foreign.set_manual_cost_basis!(50)
+    2.times do
+      materialize_reverse
+      assert_equal 600, realized_gain(sale), "300 means the lock on the EUR row won"
+    end
   end
 
   # The provider's later rows copy the user's lock, whatever units they add.
