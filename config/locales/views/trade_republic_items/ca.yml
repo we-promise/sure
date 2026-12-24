@@ -18,6 +18,7 @@ ca:
       session_expires_in: "La sessió caduca d'aquí a %{time} (%{at})."
       error: "Error"
       synced: "Sincronitzat fa %{time}. %{summary}."
+      synced_without_summary: "Sincronitzat fa %{time}."
       setup_accounts: "Configura els comptes"
       delete: "Suprimeix"
       accounts_need_setup: "El compte necessita configuració"

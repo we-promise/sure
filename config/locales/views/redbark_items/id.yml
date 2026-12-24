@@ -2,6 +2,7 @@
 id:
   redbark_items:
     default_name: "Koneksi Redbark"
+    default_connection_name: "Koneksi Redbark"
     # Model method strings (i18n for item_model.rb)
     sync_status:
       no_accounts: "Tidak ada rekening ditemukan"
@@ -18,25 +19,24 @@ id:
       provider_not_configured: "Penyedia Redbark belum dikonfigurasi"
 
     # Syncer status messages
+    syncer:
+      accounts_need_setup: "%{count} rekening perlu pengaturan..."
+      calculating_balances: Menghitung saldo...
+      checking_account_configuration: Memeriksa konfigurasi rekening...
+      importing_accounts: Mengimpor rekening dari Redbark...
+      processing_transactions: Memproses transaksi...
     sync:
-      status:
-        importing: "Mengimpor rekening dari Redbark..."
-        processing: "Memproses transaksi..."
-        calculating: "Menghitung saldo..."
-        importing_data: "Mengimpor data rekening..."
-        checking_setup: "Memeriksa konfigurasi rekening..."
-        needs_setup: "%{count} rekening perlu pengaturan..."
       success: "Sinkronisasi dimulai"
 
     # Panel (settings view)
     panel:
+      save_and_connect: "Simpan Konfigurasi"
+      update_connection: "Perbarui Konfigurasi"
       step_1: "Buat kunci API di app.redbark.com pada bagian Settings"
       step_2: "Masukkan kunci API Anda di bawah ini lalu klik tombol Simpan"
       step_3: "Setelah koneksi berhasil, buka tab Rekening untuk mengatur rekening baru"
       optional: "(Opsional)"
       optional_with_default: "(opsional, default ke %{default_value})"
-      save_button: "Simpan Konfigurasi"
-      update_button: "Perbarui Konfigurasi"
       fields:
         api_key:
           label: "Kunci API"
@@ -50,9 +50,6 @@ id:
       success: "Koneksi Redbark diperbarui"
     destroy:
       success: "Koneksi Redbark dihapus"
-      unlink_failed:
-        one: "Tidak dapat melepas tautan %{count} rekening. Silakan coba lagi."
-        other: "Tidak dapat melepas tautan %{count} rekening. Silakan coba lagi."
     index:
       title: "Koneksi Redbark"
 
@@ -67,12 +64,8 @@ id:
       delete: "Hapus koneksi"
       deletion_in_progress: "penghapusan sedang berlangsung..."
       error: "Kesalahan"
-      more_accounts_available:
-        one: "%{count} rekening lagi tersedia"
-        other: "%{count} rekening lagi tersedia"
       no_accounts_description: "Koneksi ini belum memiliki rekening tertaut."
       no_accounts_title: "Tidak ada rekening"
-      provider_name: "Redbark"
       requires_update: "Koneksi perlu diperbarui"
       setup_action: "Atur Rekening Baru"
       setup_description: "%{linked} dari %{total} rekening tertaut. Pilih jenis rekening untuk rekening Redbark yang baru diimpor."
@@ -90,11 +83,11 @@ id:
       accounts_selected: "rekening dipilih"
       api_error: "Kesalahan API: %{message}"
       cancel: "Batal"
-      configure_name_in_provider: "Tidak dapat mengimpor - silakan konfigurasikan nama rekening di Redbark"
+      configure_name_in_redbark: "Tidak dapat mengimpor - silakan konfigurasikan nama rekening di Redbark"
       description: "Pilih rekening yang ingin Anda tautkan ke akun %{product_name} Anda."
       link_accounts: "Tautkan rekening yang dipilih"
       no_accounts_found: "Tidak ada rekening ditemukan. Silakan periksa konfigurasi kunci API Anda."
-      no_api_key: "Kunci API Redbark belum dikonfigurasi. Silakan konfigurasikan di Pengaturan."
+      no_api_token: "Kunci API Redbark belum dikonfigurasi. Silakan konfigurasikan di Pengaturan."
       no_credentials_configured: "Silakan konfigurasikan kredensial Redbark Anda terlebih dahulu di Pengaturan Penyedia."
       no_name_placeholder: "(Tanpa nama)"
       title: "Pilih Rekening Redbark"
@@ -104,39 +97,33 @@ id:
       account_already_linked: "Rekening ini sudah ditautkan ke penyedia lain"
       all_accounts_already_linked: "Semua rekening Redbark sudah tertaut"
       api_error: "Kesalahan API: %{message}"
-      balance_label: "Saldo:"
       cancel: "Batal"
-      cancel_button: "Batal"
-      configure_name_in_provider: "Tidak dapat mengimpor - silakan konfigurasikan nama rekening di Redbark"
-      connect_hint: "Hubungkan rekening Redbark untuk mengaktifkan sinkronisasi otomatis."
+      configure_name_in_redbark: "Tidak dapat mengimpor - silakan konfigurasikan nama rekening di Redbark"
       description: "Pilih rekening Redbark untuk ditautkan dengan rekening ini. Transaksi akan disinkronkan dan dideduplikasi secara otomatis."
-      header: "Tautkan dengan Redbark"
       link_account: "Tautkan rekening"
-      link_button: "Tautkan rekening ini"
-      linking_to: "Menautkan ke:"
       no_account_specified: "Tidak ada rekening yang ditentukan"
-      no_accounts: "Tidak ada rekening Redbark yang belum tertaut ditemukan."
       no_accounts_found: "Tidak ada rekening Redbark ditemukan. Silakan periksa konfigurasi kunci API Anda."
-      no_api_key: "Kunci API Redbark belum dikonfigurasi. Silakan konfigurasikan di Pengaturan."
+      no_api_token: "Kunci API Redbark belum dikonfigurasi. Silakan konfigurasikan di Pengaturan."
       no_credentials_configured: "Silakan konfigurasikan kredensial Redbark Anda terlebih dahulu di Pengaturan Penyedia."
       no_name_placeholder: "(Tanpa nama)"
-      settings_link: "Buka Pengaturan Penyedia"
-      subtitle: "Pilih rekening Redbark"
       title: "Tautkan %{account_name} dengan Redbark"
 
     # Link existing account
+    link_accounts:
+      no_api_token: "Kunci API Redbark belum dikonfigurasi. Silakan konfigurasikan di Pengaturan."
     link_existing_account:
+      no_api_token: "Kunci API Redbark tidak ditemukan. Silakan konfigurasikan di Pengaturan Penyedia."
       account_already_linked: "Rekening ini sudah ditautkan ke penyedia lain"
       api_error: "Kesalahan API: %{message}"
       invalid_account_name: "Tidak dapat menautkan rekening dengan nama kosong"
       provider_account_already_linked: "Rekening Redbark ini sudah ditautkan ke rekening lain"
       provider_account_not_found: "Rekening Redbark tidak ditemukan"
       missing_parameters: "Parameter yang diperlukan tidak lengkap"
-      no_api_key: "Kunci API Redbark tidak ditemukan. Silakan konfigurasikan di Pengaturan Penyedia."
       success: "Berhasil menautkan %{account_name} dengan Redbark"
 
     # Setup accounts wizard
     setup_accounts:
+      no_api_token: "Kunci API Redbark belum dikonfigurasi. Silakan periksa pengaturan koneksi Anda."
       account_type_label: "Jenis Rekening:"
       accounts_count:
         one: "%{count} rekening tersedia"
@@ -149,7 +136,6 @@ id:
       instructions: "Pilih rekening yang ingin Anda impor dari Redbark. Anda dapat memilih beberapa rekening."
       no_accounts: "Tidak ada rekening yang belum tertaut ditemukan dari koneksi Redbark ini."
       no_accounts_to_setup: "Tidak Ada Rekening untuk Diatur"
-      no_api_key: "Kunci API Redbark belum dikonfigurasi. Silakan periksa pengaturan koneksi Anda."
       select_all: "Pilih semua"
       account_types:
         skip: "Lewati rekening ini"
@@ -179,7 +165,6 @@ id:
           other: "Pinjaman Lainnya"
       balance: "Saldo"
       cancel: "Batal"
-      done: "Selesai"
       choose_account_type: "Pilih jenis rekening yang tepat untuk setiap rekening Redbark:"
       create_accounts: "Buat Rekening"
       creating_accounts: "Membuat Rekening..."
@@ -190,6 +175,11 @@ id:
       title: "Atur Rekening Redbark Anda"
 
     setup_required:
+      setup_steps: "Langkah Pengaturan:"
+      setup_step_1_html: "Buka <strong>Pengaturan → Penyedia</strong>"
+      setup_step_2_html: "Temukan bagian <strong>Redbark</strong>"
+      setup_step_3: "Masukkan kunci API Redbark Anda"
+      setup_step_4: "Kembali ke sini untuk menautkan rekening Anda"
       title: Hubungkan Redbark terlebih dahulu
       not_configured_title: Redbark belum terhubung
       not_configured_description: Tambahkan kunci API Redbark Anda di Pengaturan Penyedia, lalu kembali ke sini untuk menautkan rekening.
@@ -199,7 +189,6 @@ id:
     complete_account_setup:
       all_skipped: "Semua rekening dilewati. Tidak ada rekening yang dibuat."
       creation_failed: "Gagal membuat rekening: %{error}"
-      creation_failed_generic: "Gagal membuat rekening."
-      setup_failed: "%{count} rekening tidak dapat dibuat. Tidak ada hal lain yang diubah - perbaiki masalahnya dan coba lagi."
+      creation_failed_count: "%{count} rekening tidak dapat dibuat."
       no_accounts: "Tidak ada rekening untuk diatur."
       success: "Berhasil membuat %{count} rekening."

@@ -196,13 +196,14 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     get account_path(@account)
     assert_response :success
     assert_no_match(/Leverage/, response.body, "nothing to compute a ratio from yet")
+    assert_no_match(/loan-to-value/, response.body, "nor a purchase price")
     # The summary card's own title, not the word: the repayment breakdown below
     # the cards has an "Insurance" row of its own, which would satisfy a match
     # on the page body with the card deleted.
     assert_select "h4", text: "Insurance", count: 0, message: "and no premium recorded"
 
     @account.loan.update!(
-      down_payment: 100_000, interest_rate: 5, term_months: 120, rate_type: "fixed",
+      initial_balance: 500_000, down_payment: 100_000, interest_rate: 5, term_months: 120, rate_type: "fixed",
       start_date: 2.years.ago.to_date, insurance_rate: 0.36, insurance_rate_type: "level_term"
     )
 
@@ -212,6 +213,11 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     assert_match(/Leverage/, response.body)
     assert_match(/5\.0x/, response.body, "500,000 borrowed against 100,000 put in")
     assert_match(/Moderate/, response.body, "and the band that ratio sits in")
+    # Loan-to-value shares the Leverage card: it needs the same down payment.
+    loan_to_value = @account.balance / (500_000 + 100_000) * 100
+    expected = ActiveSupport::NumberHelper.number_to_percentage(loan_to_value, precision: 1)
+    assert_select "div:has(> h4:contains('Leverage')) span", text: /#{Regexp.escape(expected)} loan-to-value/, count: 1,
+      message: "the balance over 500,000 borrowed plus 100,000 put in"
     assert_select "h4", text: "Insurance", count: 1, message: "the insurance summary card"
     assert_match(/Total Cost/, response.body)
     assert_select "[data-controller='donut-chart']", count: 1, message: "the repayment ring"
@@ -1318,6 +1324,47 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-testid='extra-dated-note']", text: I18n.t("loans.tabs.extra_repayments.dated_note")
   end
 
+  # Under the form, once an extra applies: the extra projection as the
+  # Schedule tab's table, with an Extra column holding each period's own sum.
+  # Weekly from Fri 16 Oct 2026, so the first extra is Sat 17 Oct and one
+  # falls every 7 days after. Repayments are due on the 16th, so the periods
+  # to 16 Nov and to 16 Jan hold five extras each (16 Jan itself is one),
+  # and the others hold four. The figures are counted by hand, not read
+  # from the model, so the page cannot agree with a model that averages.
+  test "an applied extra adds the revised schedule, with each period's extra beside its repayment" do
+    travel_to Time.zone.local(2026, 10, 16, 12) do
+      get account_path(@account, tab: "extra_repayments")
+      assert_select "[data-testid='revised-schedule']", count: 0
+
+      get account_path(@account, tab: "extra_repayments", extra_payment: { amount: "100", frequency: "weekly" })
+
+      assert_response :success
+      weekly = @account.loan.reload.payoff_projection(as_of: Date.current, extra: 100, extra_frequency: "weekly")
+      rows = weekly.revised_schedule
+      assert_equal schedule_headers.insert(3, I18n.t("loans.tabs.extra_repayments.extra")),
+        css_select("[data-testid='revised-schedule'] thead th").map { |cell| cell.text.strip }
+      cells = css_select("[data-testid='revised-schedule'] tbody tr").map { |tr| tr.css("td").first(4).map { |cell| cell.text.strip } }
+      assert_equal rows.length, cells.length
+      assert_equal [ 500, 400, 500, 400, 400, 400 ].map { |amount| format_money(Money.new(amount, @account.currency)) },
+        cells.first(6).map(&:last)
+      assert_operator cells[0..-2].map(&:last).uniq.size, :>, 1, "periods before the last must differ in length"
+      assert_equal rows.map { |row| [ row.number.to_s, I18n.l(row.date, format: :long), format_money(row.payment), format_money(row.extra) ] }, cells
+    end
+  end
+
+  # The revised schedule is a second table under the Extra repayments form;
+  # the Schedule tab's own table keeps its columns and its rows. The page
+  # renders every tab (UI::AccountPage only marks one active), so the
+  # Schedule table is on this response beside the revised one.
+  test "the schedule tab's table is unchanged when an extra applies" do
+    get account_path(@account, tab: "extra_repayments", extra_payment: { amount: "100", frequency: "weekly" })
+
+    assert_response :success
+    schedule = "[role='region'][aria-label='#{I18n.t('accounts.show.tabs.schedule')}']"
+    assert_equal schedule_headers, css_select("#{schedule} thead th").map { |cell| cell.text.strip }
+    assert_select "#{schedule} tbody tr", count: @account.loan.term_months
+  end
+
   test "a frequency the form does not offer shows a message and no extra" do
     get account_path(@account, tab: "extra_repayments", extra_payment: { amount: "100", frequency: "daily" })
 
@@ -1396,6 +1443,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "[data-testid='extra-payoff-date']", count: 0
     assert_select "[data-testid='extra-not-cleared']", text: I18n.t("loans.tabs.extra_repayments.extra_not_cleared")
+    assert_select "[data-testid='revised-schedule']", { count: 0 }, "no payoff date for the revised schedule to end at"
   end
 
   # The design system's form actions: one action is the form's full-width
@@ -1507,6 +1555,11 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
       account = Account.order(:created_at).last
       assert_redirected_to account
       account
+    end
+
+    # The Schedule tab's column headers, in order.
+    def schedule_headers
+      %w[number date payment principal interest remaining_balance].map { |key| I18n.t("loans.tabs.schedule.#{key}") }
     end
 
     # The payment cells of the Schedule tab's table, the only table on the page.

@@ -1,0 +1,7 @@
+---
+zh-CN:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: 已停止。模型可能仍会完成此请求。
+        not_processing: 此导入已不再处于处理中。

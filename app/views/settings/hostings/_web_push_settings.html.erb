@@ -1,0 +1,107 @@
+<% env_public = ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].present? %>
+<% env_private = ENV["WEB_PUSH_VAPID_PRIVATE_KEY"].present? %>
+<% env_subject = ENV["WEB_PUSH_VAPID_SUBJECT"].present? %>
+<% keys_from_env = env_public || env_private %>
+<% all_from_env = env_public && env_private && env_subject %>
+<% has_keys = Setting.web_push_vapid_public_key.present? || Setting.web_push_vapid_private_key.present? %>
+<% has_private_key = env_private || Setting.web_push_vapid_private_key.present? %>
+<% key_form_data = if has_keys && !(env_public && env_private)
+     {
+       controller: "web-push-settings",
+       action: "submit->web-push-settings#syncConfirm",
+       web_push_settings_rendered_public_key_value: Setting.web_push_vapid_public_key.to_s,
+       web_push_settings_rendered_private_key_value: has_private_key ? "********" : "",
+       web_push_settings_confirm_value: CustomConfirm.new(
+         destructive: true,
+         title: t(".confirm_regenerate.title"),
+         body: t(".confirm_regenerate.body"),
+         btn_text: t(".replace_button")
+       ).to_data_attribute.to_json
+     }
+   else
+     {}
+   end %>
+
+<div class="space-y-4">
+  <div>
+    <h2 class="font-medium mb-1"><%= t(".title") %></h2>
+    <% if all_from_env %>
+      <p class="text-sm text-secondary"><%= t(".env_configured_message") %></p>
+    <% else %>
+      <p class="text-secondary text-sm"><%= t(".description") %></p>
+    <% end %>
+  </div>
+
+  <% unless keys_from_env %>
+    <div class="flex items-center justify-between gap-4">
+      <div class="space-y-1">
+        <p class="text-sm"><%= t(".generate_label") %></p>
+        <p class="text-secondary text-sm"><%= t(".generate_description") %></p>
+        <% if has_keys %>
+          <p class="text-sm text-warning"><%= t(".rotation_warning") %></p>
+        <% end %>
+      </div>
+      <%= render DS::Button.new(
+            text: t(has_keys ? ".regenerate_button" : ".generate_button"),
+            variant: has_keys ? :destructive : :primary,
+            href: generate_web_push_keys_settings_hosting_path,
+            method: :post,
+            class: "whitespace-nowrap",
+            confirm: has_keys ? CustomConfirm.new(
+              destructive: true,
+              title: t(".confirm_regenerate.title"),
+              body: t(".confirm_regenerate.body"),
+              btn_text: t(".regenerate_button")
+            ) : nil
+          ) %>
+    </div>
+  <% end %>
+
+  <%= styled_form_with model: Setting.new,
+                       url: settings_hosting_path,
+                       method: :patch,
+                       data: key_form_data,
+                       class: "space-y-4" do |form| %>
+    <div class="space-y-4">
+      <% unless env_public %>
+        <%= form.hidden_field :web_push_vapid_public_key_rendered, value: Setting.web_push_vapid_public_key %>
+      <% end %>
+      <% unless env_private %>
+        <%= form.hidden_field :web_push_vapid_private_key_rendered, value: has_private_key ? "********" : "" %>
+      <% end %>
+      <% unless env_subject %>
+        <%= form.hidden_field :web_push_vapid_subject_rendered, value: Setting.web_push_vapid_subject %>
+      <% end %>
+      <%= form.text_field :web_push_vapid_public_key,
+                          label: t(".public_key_label"),
+                          placeholder: t(".public_key_placeholder"),
+                          value: @web_push_vapid_public_key_input ||
+                            ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].presence || Setting.web_push_vapid_public_key,
+                          disabled: env_public,
+                          data: key_form_data.any? ? {
+                            web_push_settings_target: "publicKey",
+                            action: "input->web-push-settings#syncConfirm change->web-push-settings#syncConfirm"
+                          } : {} %>
+      <%= form.text_field :web_push_vapid_private_key,
+                          label: t(".private_key_label"),
+                          type: "password",
+                          autocomplete: "new-password",
+                          placeholder: t(".private_key_placeholder"),
+                          value: has_private_key ? "********" : "",
+                          disabled: env_private,
+                          data: key_form_data.any? ? {
+                            web_push_settings_target: "privateKey",
+                            action: "input->web-push-settings#syncConfirm change->web-push-settings#syncConfirm"
+                          } : {} %>
+      <%= form.text_field :web_push_vapid_subject,
+                          label: t(".subject_label"),
+                          placeholder: t(".subject_placeholder"),
+                          value: @web_push_vapid_subject_input ||
+                            ENV["WEB_PUSH_VAPID_SUBJECT"].presence || Setting.web_push_vapid_subject,
+                          disabled: env_subject %>
+      <% unless all_from_env %>
+        <%= form.submit t(".save_keys") %>
+      <% end %>
+    </div>
+  <% end %>
+</div>

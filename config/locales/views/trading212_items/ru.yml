@@ -16,6 +16,7 @@ ru:
       requires_update: API-ключ требует внимания
       error: Ошибка
       synced: Синхронизировано %{time} назад. %{summary}.
+      synced_without_summary: Синхронизировано %{time} назад.
       never_synced: Синхронизация ещё не выполнялась.
       setup_accounts: Настроить счета
       delete: Удалить
