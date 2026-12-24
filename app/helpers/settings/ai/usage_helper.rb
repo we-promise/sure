@@ -19,7 +19,8 @@ module Settings::Ai::UsageHelper
                                            .transform_values { |rows| rows.filter_map(&:cost).then { _1.sum if _1.any? } }
   end
 
-  def ai_month_total = ai_month_costs.values.compact.sum
+  # nil where no call had a price.
+  def ai_month_total = ai_month_costs.values.compact.then { _1.sum if _1.any? }
 
   def ai_unpriced_endpoints = @ai_unpriced_endpoints ||= Ai::Spend.unpriced_endpoints
 

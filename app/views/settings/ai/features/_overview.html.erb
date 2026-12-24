@@ -7,7 +7,7 @@
   <%= settings_section do %>
     <% if ai_month_costs.any? %>
       <p class="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span class="font-medium text-primary"><%= t("settings.ai.spend.no_cap", spent: number_to_currency(ai_month_total, unit: "$")) %></span>
+        <span class="font-medium text-primary"><%= ai_month_total ? t("settings.ai.spend.no_cap", spent: number_to_currency(ai_month_total, unit: "$")) : t("settings.ai.usage.no_price") %></span>
         <%= link_to t("settings.ai.usage.show.page_title"), settings_ai_usage_path, class: "underline text-secondary" %>
       </p>
     <% end %>
