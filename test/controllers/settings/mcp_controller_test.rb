@@ -176,6 +176,8 @@ class Settings::McpControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     delete revoke_token_settings_mcp_path(token_id: token.id)
     assert token.reload.revoked?
+    assert_redirected_to accounts_path
+    assert_equal I18n.t("settings.mcp.revoke.revoked"), flash[:notice]
   end
 
   private
