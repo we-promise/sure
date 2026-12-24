@@ -20,7 +20,7 @@
                           checkbox_toggle_target: "selectionEntry"
                         } %>
 
-        <div class="max-w-full">
+        <div class="min-w-0 max-w-full">
           <%= tag.div class: ["flex items-center gap-3 lg:gap-4 min-w-0"] do %>
             <div class="hidden lg:flex">
               <% if trade_logo_url.present? %>
@@ -45,7 +45,8 @@
               <%= link_to trade_display.display_name,
                         entry_path(entry, drawer_params),
                         data: { turbo_frame: "drawer", turbo_prefetch: false, clickable_row_target: "link" },
-                        class: "hover:underline" %>
+                        class: "hover:underline",
+                        title: trade_display.display_name %>
             </div>
 
             <% if entry.scheduled? %>

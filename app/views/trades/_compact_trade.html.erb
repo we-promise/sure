@@ -31,7 +31,8 @@
             <%= link_to trade_display.display_name,
                         entry_path(entry, drawer_params),
                         data: { turbo_frame: "drawer", turbo_prefetch: false, clickable_row_target: "link" },
-                        class: "hover:underline truncate" %>
+                        class: "hover:underline truncate",
+                        title: trade_display.display_name %>
           </div>
           <div class="text-secondary text-xs font-normal truncate">
             <span class="@3xl/compact-table:hidden"><%= format_date(entry.date) %></span>

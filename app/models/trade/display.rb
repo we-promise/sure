@@ -9,7 +9,7 @@ class Trade::Display
   # with the security name; preserve the existing activity label and quantity.
   def display_name
     return entry.name unless show_security_name?
-    return entry.name if security.name.to_s.blank?
+    return entry.name if entry.name.to_s.downcase.include?(security.name.downcase)
 
     ticker = security.ticker.to_s
     return entry.name if ticker.blank?
@@ -17,8 +17,7 @@ class Trade::Display
     # Replace the ticker wherever it appears as a standalone word (not only as
     # a trailing suffix); a name without the ticker is returned unchanged.
     symbol_pattern = /(?<!\w)#{Regexp.escape(ticker)}(?!\w)/
-    replaced = entry.name.to_s.gsub(symbol_pattern) { security.name.to_s }
-    replaced.presence || entry.name
+    entry.name.to_s.gsub(symbol_pattern) { security.name }
   end
 
   # Show security name (not ticker) when investment type is Mutual Fund.
@@ -29,7 +28,7 @@ class Trade::Display
   def icon_text
     return security&.ticker.to_s.presence || entry.name.to_s unless show_security_name?
 
-    security.name.to_s.presence || security.ticker.to_s.presence || entry.name.to_s
+    security.name
   end
 
   private

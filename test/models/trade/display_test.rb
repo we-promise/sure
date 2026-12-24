@@ -76,6 +76,28 @@ class Trade::DisplayTest < ActiveSupport::TestCase
     assert_equal "Buy 10 shares of Berkshire Hathaway Fund", Trade::Display.new(entry).display_name
   end
 
+  test "display_name returns entry name unchanged when it already includes the security name" do
+    entry = build_entry(
+      name: "FXAIX · 10x Fidelity 500 Index Fund",
+      security: build_mutual_fund(ticker: "FXAIX", name: "Fidelity 500 Index Fund"),
+      account: build_account
+    )
+
+    assert_equal "FXAIX · 10x Fidelity 500 Index Fund",
+                 Trade::Display.new(entry).display_name
+  end
+
+  test "display_name matches an existing security name case-insensitively" do
+    entry = build_entry(
+      name: "YOU BOUGHT FIDELITY 500 INDEX FUND (FXAIX) (Cash)",
+      security: build_mutual_fund(ticker: "FXAIX", name: "Fidelity 500 Index Fund"),
+      account: build_account
+    )
+
+    assert_equal "YOU BOUGHT FIDELITY 500 INDEX FUND (FXAIX) (Cash)",
+                 Trade::Display.new(entry).display_name
+  end
+
   test "display_name returns entry name when security name is blank" do
     entry = build_entry(
       name: "Buy 10 shares of 0P0000XYZ",
