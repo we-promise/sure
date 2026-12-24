@@ -152,7 +152,9 @@ removable after the preview is turned off.
   part instead of a nested split. The offer needs the user to see the
   purchase's other refunds, since the figure would reveal their total.
 - `Refund::PurchaseSearch` lists outflows on or before the refund's date in
-  accounts the user can write to, through `Transaction::Search`. With no query,
+  accounts the user can write to, through `Transaction::Search`. A query
+  matches the name, notes, merchant or a tag's name, and rows show their tags,
+  so a tag such as "Party" finds the purchases guests later pay back. With no query,
   likely matches (same merchant, or the same name after
   `Transaction::LabelNormalizer`, with at least the refund left on it) come
   first, and only purchases that can take the refund are suggested. A search

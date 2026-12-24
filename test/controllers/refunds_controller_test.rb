@@ -104,6 +104,23 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#refund_purchases", text: /Already fully refunded/, count: 0
   end
 
+  test "the picker finds purchases by tag and shows their tags" do
+    party = @user.family.tags.create!(name: "Party", color: "#e99537")
+    drinks = @user.family.tags.create!(name: "Party drinks", color: "#4da568")
+    tagged = create_transaction(account: accounts(:credit_card), name: "Supermarket", amount: 120, date: 5.days.ago.to_date)
+    tagged.transaction.update!(tag_ids: [ party.id, drinks.id ])
+    create_transaction(account: accounts(:credit_card), name: "Hardware store", amount: 90, date: 5.days.ago.to_date)
+    other = create_transaction(account: accounts(:credit_card), name: "Bookshop", amount: 95, date: 5.days.ago.to_date)
+    other.transaction.update!(tag_ids: [ @user.family.tags.create!(name: "Books", color: "#4da568").id ])
+
+    get new_transaction_refund_path(@refund, q: "party")
+
+    names = css_select("#refund_purchases p.font-medium").map { |node| node.text.strip }
+    assert_equal [ "Supermarket" ], names, "found once by its tags, and nothing with another tag or none"
+    shown = css_select("#refund_purchases [data-testid=refund-purchase-tags]").map { |node| node.text.squish }
+    assert_includes [ [ "Party Party drinks" ], [ "Party drinks Party" ] ], shown, "both tags, in any order"
+  end
+
   test "new searches by name" do
     create_transaction(account: accounts(:credit_card), name: "Groceries", amount: 300, date: 5.days.ago.to_date)
 
