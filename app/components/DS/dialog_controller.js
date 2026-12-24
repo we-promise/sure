@@ -30,6 +30,7 @@ export default class extends Controller {
     this._onKeydown = this.#onKeydown.bind(this);
     this._onClose = this.#onClose.bind(this);
     this._pressTarget = null;
+    this._reloading = false;
 
     this.element.addEventListener("keydown", this._onKeydown);
     this.element.addEventListener("close", this._onClose);
@@ -88,10 +89,7 @@ export default class extends Controller {
     // Now as well as on the close event: a reload-on-close visit can cache
     // the page before that event fires.
     this.#clearParentModalFrame();
-
-    if (this.reloadOnCloseValue) {
-      Turbo.visit(window.location.href);
-    }
+    this.#reloadIfAsked();
   }
 
   // Whatever had focus as this opened, unless that went with the dialog this
@@ -139,6 +137,14 @@ export default class extends Controller {
     }
     // Escape closes the dialog natively, without close().
     this.#clearParentModalFrame();
+    this.#reloadIfAsked();
+  }
+
+  // Once per dialog: close() and the close event it fires both get here.
+  #reloadIfAsked() {
+    if (!this.reloadOnCloseValue || this._reloading) return;
+    this._reloading = true;
+    Turbo.visit(window.location.href);
   }
 
   #focusables() {

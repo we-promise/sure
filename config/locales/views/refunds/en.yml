@@ -3,6 +3,7 @@ en:
   refunds:
     create:
       success: Refund linked to its purchase
+      fitting_part_continue: Linked %{fit} to %{purchase}. %{rest} of the refund is left; pick another purchase for it, or close to keep it as income.
     destroy:
       success: Refund unlinked
     new:
@@ -27,9 +28,9 @@ en:
       truncated: Showing the %{count} most recent matches. Search for more.
       blocked:
         excluded: Excluded
+        fully_refunded: Already fully refunded
         missing_entry: Can't be linked
         pending: Still pending
-        smaller_than_refund: Smaller than this refund
         split_parent: Split, choose one of its parts
         transfer: A transfer between your accounts
     confirm:
@@ -39,6 +40,8 @@ en:
       purchase_heading: Purchase
       no_rate: There's no exchange rate for the refund's date, so the amount left to refund can't be checked. Linking still works.
       over_refunded: At the exchange rate, the refunds would come to more than the purchase. It will count as 0, and the difference won't count as income.
+      fitting_part: Only %{fit} of this refund fits what's left on the purchase. The refund will be split, and its other %{rest} kept as a transaction of its own, which you can then link to more purchases here.
+      submit_fitting_part: Link %{fit}
   transactions:
     refund:
       refund_title: Refund

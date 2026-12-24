@@ -19,8 +19,13 @@ class RefundsController < ApplicationController
       @purchase_entry = linkable_purchase_entries.find(params[:purchase_id])
       @refund_link = Refund.new(inflow_transaction: @entry.transaction, outflow_transaction: @purchase_entry.transaction, status: "confirmed")
       @summary = @refund_link.summary(visible_account_ids: Current.user.accessible_accounts.pluck(:id).to_set) if @refund_link.valid?
+      # More than what's left, by itself or at the exchange rate: offer to link just the part that fits.
+      too_much = @refund_link.errors.any? && @refund_link.errors.all? { |error| error.type == :exceeds_purchase }
+      @fitting_amount = @refund_link.fitting_amount if too_much || @summary&.over_refunded
     else
       @search = Refund::PurchaseSearch.new(refund: @entry.transaction, user: Current.user, query: params[:q])
+      # The purchases' refunds, for the "Partly/Fully refunded" label each row shows as the list does.
+      @refund_links_by_inflow, @refund_links_by_outflow = Refund.for_page(@search.results.map { |result| result.entry.entryable_id })
     end
   end
 
@@ -30,8 +35,12 @@ class RefundsController < ApplicationController
     purchase_entry = linkable_purchase_entries.find(refund_params[:purchase_entry_id])
     return unless require_account_permission!(purchase_entry.account, redirect_path: transactions_path)
 
-    Refund.link!(refund: @entry.transaction, purchase: purchase_entry.transaction)
-    redirect_back_or_to transactions_path, notice: t(".success")
+    if refund_params[:fitting_part].present?
+      link_fitting_part(purchase_entry)
+    else
+      Refund.link!(refund: @entry.transaction, purchase: purchase_entry.transaction)
+      redirect_back_or_to transactions_path, notice: t(".success")
+    end
   rescue ActiveRecord::RecordInvalid => e
     redirect_back_or_to transactions_path, alert: e.record.errors.full_messages.to_sentence
   end
@@ -51,6 +60,20 @@ class RefundsController < ApplicationController
   end
 
   private
+    # Submitted from inside the dialog: after linking the part that fits, the
+    # dialog carries on with the rest, so it can be matched to more purchases.
+    def link_fitting_part(purchase_entry)
+      rest = Refund.link_fitting_part!(refund: @entry.transaction, purchase: purchase_entry.transaction)
+      flash[:refund_progress] = t(".fitting_part_continue",
+        fit: helpers.format_money(@entry.amount_money.abs - rest.amount_money.abs),
+        purchase: purchase_entry.name,
+        rest: helpers.format_money(rest.amount_money.abs))
+      redirect_to new_transaction_refund_path(rest)
+    rescue ActiveRecord::RecordInvalid => e
+      flash[:refund_alert] = e.record.errors.full_messages.to_sentence
+      redirect_to new_transaction_refund_path(@entry, purchase_id: purchase_entry.id)
+    end
+
     def set_entry
       @entry = Current.accessible_entries.find(params[:transaction_id])
       raise ActiveRecord::RecordNotFound unless @entry.transaction?
@@ -64,6 +87,6 @@ class RefundsController < ApplicationController
     end
 
     def refund_params
-      params.require(:refund).permit(:purchase_entry_id)
+      params.require(:refund).permit(:purchase_entry_id, :fitting_part)
     end
 end
