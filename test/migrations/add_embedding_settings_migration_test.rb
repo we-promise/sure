@@ -52,6 +52,15 @@ class AddEmbeddingSettingsMigrationTest < ActiveSupport::TestCase
     connection.add_column :families, :vector_store_identity, :string
   end
 
+  test "with vectors of several sizes the rollback is refused before it changes anything" do
+    migrate
+    [ 3, 4 ].each { |size| connection.create_table("vector_store_chunks_#{size}") { |t| t.string :store_id } }
+
+    error = assert_raises(StandardError) { ActiveRecord::Migration.suppress_messages { AddEmbeddingSettings.new.migrate(:down) } }
+    assert_match(/several sizes/, error.message)
+    assert connection.column_exists?(:families, :vector_store_identity)
+  end
+
   private
     def connection = ActiveRecord::Base.connection
 

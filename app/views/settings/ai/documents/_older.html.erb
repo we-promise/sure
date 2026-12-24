@@ -7,8 +7,8 @@
   <% where = ai_feature_endpoints(:embed).map(&:name).to_sentence %>
   <div id="older_documents" class="space-y-2 text-sm">
     <p class="font-medium text-primary"><%= t(".title") %></p>
-    <% copies.group_by { _1.metadata.to_h["indexed_with"] }.each do |identity, documents| %>
-      <p class="text-secondary"><%= t(".older", count: documents.size, where: older_documents_label(identity)) %></p>
+    <% copies.group_by { _1.metadata.to_h.values_at("indexed_with", "family_key") }.each do |(identity, own_key), documents| %>
+      <p class="text-secondary"><%= t(".older", count: documents.size, where: older_documents_label(identity, own_key:)) %></p>
     <% end %>
     <% if leftovers.any? %>
       <p class="text-secondary"><%= t(".leftovers", count: leftovers.size) %></p>

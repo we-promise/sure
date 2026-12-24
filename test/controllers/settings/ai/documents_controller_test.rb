@@ -127,7 +127,7 @@ class Settings::Ai::DocumentsControllerTest < ActionDispatch::IntegrationTest
   test "the page lists older copies with what each action does, and queues it" do
     families(:dylan_family).family_documents.delete_all
     families(:dylan_family).family_documents.create!(filename: "lease.pdf", provider_file_id: "file-old", status: "ready",
-                                     metadata: { "store_id" => "vs-old", "indexed_with" => "pgvector:openai/text-embedding-3-small+0123456789ab" })
+                                     metadata: { "store_id" => "vs-old", "indexed_with" => "openai:openai/text-embedding-3-small+0123456789ab", "family_key" => true })
     families(:dylan_family).family_documents.create!(filename: "lease.pdf", provider_file_id: "file-older", status: "error",
                                      metadata: { "store_id" => "vs-old", "indexed_with" => "pgvector:openai/text-embedding-3-small",
                                                  "cleanup_error" => "unsuccessful response" })
@@ -233,6 +233,15 @@ class Settings::Ai::DocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal ai_models(:nomic), AiRoute.find_by(feature: "embed").ai_model
     get settings_ai_documents_url
     assert_not_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.documents.show.unsaved"))
+  end
+
+  test "a provider chosen to keep documents shows the match score its model already has" do
+    ai_endpoints(:openai).update!(vector_store: true)
+    AiModel.create!(ai_endpoint: ai_endpoints(:openai), name: "text-embedding-3-small", capabilities: %w[embedding], search_threshold: 0.7)
+
+    get settings_ai_documents_url(store: "endpoint:#{ai_endpoints(:openai).id}")
+
+    assert_select "input[name=search_threshold][value='0.7']"
   end
 
   test "search isn't called ready on a database without pgvector" do

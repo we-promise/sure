@@ -159,6 +159,27 @@ class VectorStore::IndexStatusJobTest < ActiveJob::TestCase
     assert_equal "ready", @document.reload.status
   end
 
+  test "a late poll says nothing about a file that replaced the one it asked about" do
+    adapter = stub("vector_store_adapter")
+    document = @document
+    adapter.define_singleton_method(:file_status) do |**_args|
+      FamilyDocument.find(document.id).update_column(:provider_file_id, "file-newer")
+      VectorStore::Response.new(success?: true, data: { status: "ready" }, error: nil)
+    end
+    VectorStore::Registry.stubs(:adapter).returns(adapter)
+
+    VectorStore::IndexStatusJob.perform_now(@document)
+
+    assert_equal [ "processing", "file-newer" ], @document.reload.then { [ _1.status, _1.provider_file_id ] }
+  end
+
+  test "a retry after the result was saved still settles the older copy" do
+    @document.update_column(:status, "ready")
+    @document.family.expects(:settle_older_copy).with(@document)
+
+    VectorStore::IndexStatusJob.perform_now(@document)
+  end
+
   test "a rejected requeue leaves the document processing and recoverable" do
     expect_status("processing")
     enqueuer = stub("job_enqueuer")

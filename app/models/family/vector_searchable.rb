@@ -7,6 +7,8 @@ module Family::VectorSearchable
     # deleted only after the family deletion commits.
     before_destroy :remember_vector_store_cleanup
     has_many :family_documents, dependent: :destroy
+    # The files stored while they were kept stay (AccountStatement#keeps_original_file?).
+    before_save -> { self.ai_statement_files_dropped_since = Time.current }, if: -> { will_save_change_to_ai_keep_statement_files?(to: false) }
     after_destroy_commit :delete_vector_store
   end
 
@@ -30,15 +32,19 @@ module Family::VectorSearchable
     adapter = vector_store_adapter
     return nil unless adapter
 
+    replaced = vector_store_id
     response = adapter.create_store(name: "Family #{id} Documents")
     return nil unless response.success?
 
-    if update(vector_store_id: response.data[:id], vector_store_endpoint: adapter.try(:endpoint_url), vector_store_identity: identity)
-      vector_store_id
-    else
-      adapter.delete_store(store_id: response.data[:id]) rescue nil
-      nil
+    # Another job can have started the new store meanwhile: its copies are there, so this one goes.
+    saved = with_lock do
+      vector_store_id == replaced &&
+        update(vector_store_id: response.data[:id], vector_store_endpoint: adapter.try(:endpoint_url), vector_store_identity: identity)
     end
+    return vector_store_id if saved
+
+    adapter.delete_store(store_id: response.data[:id]) rescue nil
+    vector_store_id if vector_store_identity == identity
   end
 
   # Whether search has a store to read: one made with the embedding model and key in use now.
@@ -255,19 +261,20 @@ module Family::VectorSearchable
     return :failed unless adapter && store_id
 
     response = adapter.upload_file(store_id:, file_content: file.download, filename: document.filename, family: self)
-    return :failed unless response.success?
+    unless response.success?
+      # A file the store has but couldn't attach or delete: its id is kept, so it can be deleted later.
+      if (error = response.error).is_a?(VectorStore::UploadCleanupError)
+        keep_older_row(document, { file_id: error.file_id, metadata: store_metadata(adapter, store_id) }, "cleanup_error" => error.cleanup_error.class.name)
+      end
+      return :failed
+    end
 
     status = response.data[:status] || "ready"
-    # Before the new copy is recorded, whose poll could settle it at once.
-    waiting = keep_older_row(document, older, "older_status" => document.status) if status == "processing"
-    begin
-      write_index_result(document, adapter, store_id, response.data[:file_id],
-        provider_file_id: response.data[:file_id], status:,
-        metadata: document.metadata.to_h.except("cleanup_error", "upload_error", "moving_since").merge(store_metadata(adapter, store_id)).compact)
-    rescue StandardError
-      waiting&.destroy
-      raise
-    end
+    waiting = status == "processing"
+    write_index_result(document, adapter, store_id, response.data[:file_id],
+      replaces: (older.merge(status: document.status) if waiting),
+      provider_file_id: response.data[:file_id], status:,
+      metadata: document.metadata.to_h.except("cleanup_error", "upload_error", "moving_since").merge(store_metadata(adapter, store_id)).compact)
     remove_older_file(document, **older) unless waiting
     :reindexed
   end
@@ -282,13 +289,14 @@ module Family::VectorSearchable
       return remove_older_file(document, **previous)
     end
 
-    failed = { adapter: document_adapter(document), store_id: document_store_id(document), file_id: document.provider_file_id }
+    failed = { adapter: document_adapter(document), store_id: document_store_id(document), file_id: document.provider_file_id,
+               metadata: document.metadata.to_h }
     transaction do
       document.update!(provider_file_id: older.provider_file_id, status: older.metadata["older_status"],
                        metadata: document.metadata.to_h.except(*STORE_KEYS, "error").merge(older.metadata.slice(*STORE_KEYS)))
       older.destroy!
     end
-    remove_unrecorded_file(*failed.values) if failed[:adapter]
+    remove_older_file(document, **failed)
   end
 
   # Deletes an older copy from the store that holds it. A copy whose server, or the family's key on
@@ -363,11 +371,15 @@ module Family::VectorSearchable
 
     # The provider has the file now, so a row must record it: when the row can't be saved, the
     # file is removed. The poll is queued after the status commits, by after_create_commit for a
-    # new row and here for a pending one.
-    def write_index_result(document, adapter, store_id, file_id, **attributes)
+    # new row and here for a pending one. `replaces` is the older copy to keep until then, saved
+    # together with the new one, so no other job sees it without the copy it waits for.
+    def write_index_result(document, adapter, store_id, file_id, replaces: nil, **attributes)
       pending_row = document.persisted?
       begin
-        document.update!(**attributes)
+        transaction do
+          keep_older_row(document, replaces, "older_status" => replaces[:status]) if replaces
+          document.update!(**attributes)
+        end
       rescue StandardError
         remove_unrecorded_file(adapter, store_id, file_id)
         raise
@@ -445,19 +457,22 @@ module Family::VectorSearchable
       backend = vector_store_backend
       identity = Ai::Embeddings.identity(self)
       label = identity && store_in_use?(backend) ? identity : "older:#{backend}"
+      # Fixed now: a store whose server wasn't recorded is on the one these documents reach today.
+      endpoint = vector_store_endpoint || VectorStore.adapter_for(backend).try(:endpoint_url)
       family_documents.where.not(provider_file_id: nil).where("metadata->>'indexed_with' IS NULL").find_each do |document|
         document.update_columns(metadata: document.metadata.to_h.reverse_merge(
-          "indexed_with" => label, "store_id" => vector_store_id, "endpoint_url" => vector_store_endpoint, "vector_store" => backend
+          "indexed_with" => label, "store_id" => vector_store_id, "endpoint_url" => endpoint, "vector_store" => backend
         ).compact)
       end
-      update_columns(vector_store_identity: label)
+      update_columns(vector_store_identity: label, vector_store_endpoint: endpoint)
     end
 
     # An OpenAI store lives on one server: a store whose server wasn't recorded is taken to be on
-    # the one in use.
+    # the one in use. It was made with the server's key, so a household's own can't reach it.
     def store_in_use?(backend)
       current = vector_store_adapter
       return false unless current && (backend.nil? || backend == VectorStore.backend_name(current))
+      return false if current.is_a?(VectorStore::Openai) && Ai::Embeddings.family_key?(self)
 
       backend != "openai" || vector_store_endpoint.blank? || vector_store_endpoint == current.endpoint_url
     end

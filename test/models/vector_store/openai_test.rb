@@ -52,6 +52,15 @@ class VectorStore::OpenaiTest < ActiveSupport::TestCase
     assert_equal BASE, VectorStore::Openai.for_store(nil).endpoint_url
   end
 
+  test "of two endpoints at one address, a family's store is on the one it holds a key for" do
+    family = families(:dylan_family)
+    twin = AiEndpoint.create!(name: "openai_two", protocol: "compatible", base_url: "https://api.openai.com/v1", api_key: "server", vector_store: true)
+    family.ai_endpoint_credentials.create!(ai_endpoint: twin, api_key: "family-key")
+    Ai::Config.expire
+
+    assert_equal "https://api.openai.com/v1", VectorStore::Openai.for_store("https://api.openai.com/v1", family:)&.endpoint_url
+  end
+
   test "create_store goes through Ai::Transport::Http's client, with the endpoint's key and headers" do
     stub_json(:post, "/vector_stores", { id: "vs_abc123" })
 
