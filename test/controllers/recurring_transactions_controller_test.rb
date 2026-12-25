@@ -1630,26 +1630,47 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to recurring_transactions_path
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert_equal "Shared Read Only", series.reload.name
+    follow_redirect! # shows the alert, so it can't satisfy the next check
 
     post toggle_status_recurring_transaction_url(series)
     assert_redirected_to recurring_transactions_path
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert series.reload.active?
+    follow_redirect!
 
     post confirm_recurring_transaction_url(suggestion)
     assert_redirected_to recurring_transactions_path
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert suggestion.reload.suggested?
+    follow_redirect!
 
     post dismiss_recurring_transaction_url(suggestion)
     assert_redirected_to recurring_transactions_path
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert suggestion.reload.suggested?
+    follow_redirect!
 
     delete recurring_transaction_url(series)
     assert_redirected_to recurring_transactions_path
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert series.reload.persisted?
+  end
+
+  # The member has full control of the source, depository, but may only look at
+  # the destination, credit_card.
+  test "a recurring transfer needs write access to both of its accounts" do
+    series = create_series(name: "Card Payment")
+    series.update!(destination_account: accounts(:credit_card))
+
+    sign_in users(:family_member)
+    post toggle_status_recurring_transaction_url(series)
+    assert_redirected_to recurring_transactions_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    assert series.reload.active?
+
+    account_shares(:credit_card_shared_with_member).update!(permission: "full_control")
+    post toggle_status_recurring_transaction_url(series)
+    assert series.reload.inactive?
   end
 
   # Turbo sends the buttons as stream requests, sometimes from inside a frame,
@@ -1743,6 +1764,9 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     # therefore inside accessible_by, and exactly what the copy must skip.
     read_only_sibling = create_series(name: "Portal Bill RO", account: accounts(:credit_card),
                                       merchant: merchants(:netflix), payment_url: "https://pay.example/theirs")
+    # Theirs to write on the source side only.
+    transfer_sibling = create_series(name: "Portal Transfer", merchant: merchants(:netflix), payment_url: "https://pay.example/theirs")
+    transfer_sibling.update!(destination_account: accounts(:credit_card))
 
     sign_in member
     patch recurring_transaction_url(source), params: {
@@ -1753,6 +1777,7 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :redirect
     assert_equal "https://pay.example/mine", source.reload.payment_url
     assert_equal "https://pay.example/theirs", read_only_sibling.reload.payment_url
+    assert_equal "https://pay.example/theirs", transfer_sibling.reload.payment_url
   end
 
   # "Create bill" from a transaction used to save a second bill for a payment
