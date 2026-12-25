@@ -53,8 +53,9 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
 
   # Holding::PortfolioCache keeps a EUR price unconverted when the pair has no
   # rate and stores the row in USD, so the row itself says so, on its own day
-  # and on the days the calculator carries it to. A holding edit re-materializes
-  # only its own security; the other security's rows, and so the mark, stand.
+  # and on the days the calculator carries it to. A holding edit runs a
+  # materialization scoped to its own security; on the day of the last sync the
+  # other security's rows already reach today, so they, and the mark, stand.
   test "a holding priced at 1:1 marks its balances, and a partial sync of another security keeps them" do
     ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
     @account.entries.create!(name: "Opening", date: 4.days.ago.to_date, amount: 10_000, currency: "USD",
@@ -82,9 +83,9 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal expected, parity.call, "re-materializing another security keeps the mark"
   end
 
-  # A holding edit that re-materializes one security the day after the last full
-  # sync writes that security's row for the new day only. The other security has
-  # no row that day, so the day's total must still count it.
+  # A holding edit runs a materialization scoped to one security. The day after
+  # the last full sync, the other security has no row for the new day, so the
+  # day's total must still count it.
   test "a scoped run the day after a full sync still counts the other holdings in the total" do
     first, _second = two_priced_securities
     Balance::Materializer.new(@account, strategy: :forward).materialize_balances

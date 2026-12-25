@@ -429,9 +429,9 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("holdings.sync_prices.success"), flash[:notice]
   end
 
-  # A remap re-materializes only the new security. Done the day after the last
-  # full sync, the other holdings have no row for the new day, and the account
-  # total must still count them.
+  # A remap runs a materialization scoped to the new security. Done the day
+  # after the last full sync, the other holdings have no row for the new day,
+  # and the account total must still count them.
   test "remap_security the day after a full sync keeps the other holdings in the account balance" do
     travel_to Time.zone.local(2026, 12, 10, 12)
     account = @account.family.accounts.create!(name: "Remap total", balance: 20_000, cash_balance: 20_000, currency: "USD",
