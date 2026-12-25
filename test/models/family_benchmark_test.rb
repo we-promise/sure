@@ -96,6 +96,18 @@ class FamilyBenchmarkTest < ActiveSupport::TestCase
     assert_not_includes @family.benchmarks.ids, other.id
   end
 
+  test "destroying a security removes its benchmarks in every family and no others" do
+    security = Security.create!(ticker: "GONE", name: "Gone")
+    mine = @family.benchmarks.create!(security: security, primary: true)
+    theirs = families(:empty).benchmarks.create!(security: security)
+    kept = @family.benchmarks.create!(security: @aapl)
+
+    security.destroy!
+
+    assert_empty FamilyBenchmark.where(id: [ mine.id, theirs.id ])
+    assert FamilyBenchmark.exists?(kept.id)
+  end
+
   test "destroying a family removes its benchmarks and leaves the security" do
     family = Family.create!(name: "Benchmark family")
     benchmark = family.benchmarks.create!(security: @aapl, primary: true)
