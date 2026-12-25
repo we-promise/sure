@@ -181,6 +181,7 @@ class Assistant::Function::GetTransactions < Assistant::Function
 
     search_params = params.except("order", "page", "page_size", "sort_by")
     search_params["status"] = search_params.delete("statuses") if search_params.key?("statuses")
+    %w[start_date end_date].each { |key| search_params[key] = iso_date(key, search_params[key]) if search_params[key].present? }
 
     # The categories filter now matches Category::UNCATEGORIZED_FILTER_VALUE, a stable
     # sentinel, rather than the localized display name. params_schema still documents
@@ -267,10 +268,21 @@ class Assistant::Function::GetTransactions < Assistant::Function
       total_pages: pagy.pages,
       total_income: totals.income_money.format,
       total_expenses: totals.expense_money.format
-    }
+    }.merge(missing_exchange_rates(search.totaled_currencies))
   end
 
   private
+    # Checked here so a date that does not exist is an argument the model is
+    # told to correct. Left to the query, Postgres refuses it, which reads as
+    # an unexpected failure and aborts any transaction the call runs in.
+    # ArgumentError, not only Date::Error: the parser raises it for a string
+    # past its length limit.
+    def iso_date(key, value)
+      Date.iso8601(value.to_s).iso8601
+    rescue ArgumentError
+      raise ArgumentError, "#{key} is not a valid YYYY-MM-DD date: #{value.to_s.truncate(40)}"
+    end
+
     # Raw bank labels ("CB 02/09 CARREFOUR MARKET") are what most rows carry
     # when no merchant was ever detected, and they defeat both grouping and
     # categorization. The cleaned form is emitted only when it actually differs,

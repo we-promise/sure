@@ -38,16 +38,20 @@ zh-TW:
       heading: 服務條款
       placeholder: 服務條款的內容會顯示在這裡。
     dashboard:
-      cashflow_preview:
-        node_labels:
-          cash_flow: "現金流"
-          surplus: "盈餘"
-          deficit: "赤字"
       welcome: 歡迎回來，%{name}
       subtitle: 這是您目前的財務概況
       new: 新增帳戶
       sections_aria_label: 儀表板區塊
       toggle_section: 切換區塊顯示狀態
+      customize:
+        start: 自訂
+        done: 完成
+        hide: 隱藏 %{title}
+        hidden_title: 已隱藏的小工具
+        hidden_description: 把小工具加回儀表板。
+        none_hidden: 所有小工具都已顯示。點一下小工具上的眼睛按鈕即可隱藏。
+        all_hidden_title: 所有小工具都已隱藏
+        all_hidden_description: 自訂儀表板，把小工具加回來。
       widget_size:
         label: 調整大小
         width_label: 寬度
@@ -75,12 +79,51 @@ zh-TW:
         name: 名稱
         weight: 占比
         value: 金額
+        expand_all: 全部展開
+        collapse_all: 全部收合
         classifications:
           asset: 資產
           liability: 負債
+        net_cash: 淨現金
+        net_cash_hint: 您所選帳戶中的現金，扣除這些帳戶的負債
+        net_cash_accounts:
+          one: 1 個帳戶
+          other: '%{count} 個帳戶'
+        search_accounts: 搜尋帳戶
+        apply: 套用
       insights_feed:
         title: 洞察
+      cashflow_preview:
+        opt_in_title: 顯示新圖表
+        opt_in_description: 將實驗性的桑基圖與上方的圖表比較。您可以隨時關閉這項功能。
+        node_labels:
+          cash_flow: 現金流
+          surplus: 盈餘
+          deficit: 赤字
+          invested: 已投資
+        title: 新版桑基圖
+        preview: 預覽
+        preview_tooltip: 這張圖表將取代上方的視覺化圖表，因為它使用與 Swift 行動用戶端共用的新 API。
+        group_by_label: 資金流分組方式
+        group_by_category: 分類
+        group_by_account: 帳戶
+        feedback_prompt: 請將這張圖表與上方的原始圖表比較，如果除了排序之外還有任何不同，請告訴我們。
+        positive: 看起來正確
+        negative: 有地方看起來不對
+        feedback_title: 現金流圖表意見回饋
+        feedback_loading: 正在載入意見回饋表單…
+        feedback_unavailable: 目前無法提供意見回饋，請稍後再試。
+        feedback_thanks: 感謝您協助改善這張圖表！
+        feedback_privacy: 您的回覆會傳送給 PostHog。描述問題時請勿包含帳號、餘額或其他私人財務細節。
+        feedback_submit: 送出意見回饋
+        sort_label: 資金流排序
+        sort_auto: 自動
+        sort_ascending: 由小到大
+        sort_descending: 由大到小
       cashflow_sankey:
+        loading: 正在載入現金流…
+        load_error: 無法載入現金流，請再試一次。
+        retry: 再試一次
         title: 現金流
         zoom_out: 回到完整現金流
         no_data_title: 此時段內無現金流資料
@@ -96,6 +139,25 @@ zh-TW:
         categories: 分類
         value: 金額
         weight: 占比
+      cashflow_donut:
+        title: 現金流環形圖
+        date_range: '%{start_date} 至 %{end_date}'
+        month_picker_aria_label: 選擇月份
+        filter_accounts: 篩選帳戶 (%{count})
+        filter_accounts_all: 所有帳戶
+        period_scope_hint: 顯示您在這裡選擇的月份，與上方儀表板的時間區間無關。
+        search_accounts: 搜尋帳戶
+        apply: 套用
+        no_data: 這個月沒有現金流
+        spent: 已支出
+        of_income: ／收入 %{amount}
+        left_amount: 剩餘 %{amount}
+        over_amount: 超出 %{amount}
+        left: 剩餘可花用
+        over: 超出收入
+        inflows: 流入
+        outflows: 流出
+        weight: 占比
       investment_summary:
         title: 投資
         total_return: 總報酬
@@ -103,6 +165,7 @@ zh-TW:
         weight: 占比
         value: 金額
         return: 報酬
+        top_holdings_label: 主要持股
         period_activity: '%{period}活動'
         contributions: 投入
         withdrawals: 提領
@@ -122,3 +185,20 @@ zh-TW:
         chart_span: 最近 %{count} 個月
         income: 收入
         expenses: 支出
+      spending_trend:
+        title: 支出
+        date_range: '%{start_date} 至 %{end_date}'
+        date_range_short: '%{year}年%{start_date} - %{end_day}日'
+        date_range_short_single: '%{year}年%{date}'
+        month_picker_aria_label: 選擇月份
+        compare_picker_aria_label: 選擇要比較的月份
+        compare_months:
+          one: 與上個月相比
+          other: 與過去 %{count} 個月相比
+        filter_categories: 篩選分類 (%{count})
+        filter_categories_all: 所有分類
+        search_categories: 搜尋分類
+        apply: 套用
+        period_scope_hint: 顯示您在這裡選擇的月份，與上方儀表板的時間區間無關。
+        no_data: 這個月沒有支出資料
+        previous_comparison_days: （1–%{end_day} 日）

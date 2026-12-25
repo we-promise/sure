@@ -15,8 +15,8 @@ RSpec.describe 'API V1 Merchants', type: :request do
   let(:user) do
     family.users.create!(
       email: 'api-user@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
   end
 
@@ -39,7 +39,7 @@ RSpec.describe 'API V1 Merchants', type: :request do
     get 'List merchants' do
       parameter name: :'X-Sure-Client', in: :header, required: false,
                 description: 'Optional client category for daily installation telemetry. Also supported on other authenticated API v1 endpoints; not authentication.',
-                schema: { type: :string, enum: %w[sure_cli flutter_android flutter_ios swift_mobile other unknown] }
+                schema: { type: :string, enum: Usage::API_CLIENTS }
       tags 'Merchants'
       security [ { apiKeyAuth: [] } ]
       produces 'application/json'
@@ -94,8 +94,8 @@ RSpec.describe 'API V1 Merchants', type: :request do
         let(:user) do
           family.users.create!(
             email: 'api-guest@example.com',
-            password: 'password123',
-            password_confirmation: 'password123',
+            password: 'Password123!',
+            password_confirmation: 'Password123!',
             role: 'guest'
           )
         end

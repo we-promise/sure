@@ -3,6 +3,13 @@ require "test_helper"
 class ImportTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
+  test "saving strips null bytes from the raw file" do
+    import = imports(:transaction)
+    import.update!(raw_file_str: "date,amount\u0000\n2024-01-01,10\u0000\n")
+
+    assert_equal "date,amount\n2024-01-01,10\n", import.reload.raw_file_str
+  end
+
   test "the API can create every import type except Monarch" do
     assert_equal Import::TYPES - %w[MonarchImport], Import.api_creatable_types
   end
@@ -457,7 +464,7 @@ class ImportTest < ActiveSupport::TestCase
   test "viewable_by hides an import whose statement the user cannot view" do
     family = families(:dylan_family)
     guest = family.users.create!(first_name: "Guest", last_name: "Viewer", email: "guest-#{SecureRandom.hex(4)}@example.com",
-                                 password: "password", role: "guest", onboarded_at: Time.current)
+                                 password: "Password123!", role: "guest", onboarded_at: Time.current)
     plain = TransactionImport.create!(family: family)
     plain_on_private_account = TransactionImport.create!(family: family, account: accounts(:investment))
     on_private_account = PdfImport.create_from_statement!(statement: statement_on(accounts(:investment)))
