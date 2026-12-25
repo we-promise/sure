@@ -2,6 +2,7 @@ require "test_helper"
 
 class PagesControllerTest < ActionDispatch::IntegrationTest
   include EntriesTestHelper
+  include BalanceTestHelper
   include SqlQueryCapture
 
   setup do
@@ -13,6 +14,54 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
   test "dashboard" do
     get root_path
     assert_response :ok
+  end
+
+  # 100 a day over the 30-day window, and 40 a day over the 30 before it.
+  test "dashboard shows how fast the viewer's net worth is moving" do
+    today = Date.current
+    build_pace_history(users(:empty), from: today - 59) { |date| 10_000 + 40 * [ (date - (today - 59)).to_i, 29 ].min + 100 * [ (date - (today - 29)).to_i, 0 ].max }
+    sign_in users(:empty)
+
+    get root_path(start_date: today - 29, end_date: today)
+
+    assert_response :ok
+    assert_equal [ "Velocity", "+$3,043.69 / month", "Momentum", "+$1,826.21 / month" ], pace_texts
+  end
+
+  test "dashboard leaves momentum out when history covers only this period" do
+    today = Date.current
+    build_pace_history(users(:empty), from: today - 29) { |date| 10_000 - 100 * (date - (today - 29)).to_i }
+    sign_in users(:empty)
+
+    get root_path(start_date: today - 29, end_date: today)
+
+    assert_equal [ "Velocity", "−$3,043.69 / month" ], pace_texts
+  end
+
+  test "dashboard leaves the pace out when history starts inside the period" do
+    today = Date.current
+    build_pace_history(users(:empty), from: today - 28) { |date| 10_000 }
+    sign_in users(:empty)
+
+    get root_path(start_date: today - 29, end_date: today)
+
+    assert_response :ok
+    assert_select "#net-worth-chart"
+    assert_empty pace_texts
+  end
+
+  # The other account opened inside the period, so counting it would withhold
+  # the pace, and its balance would move it.
+  test "dashboard pace ignores an account the viewer cannot see" do
+    today = Date.current
+    build_pace_history(users(:empty), from: today - 29) { |date| 10_000 + 100 * (date - (today - 29)).to_i }
+    private_account = build_pace_history(users(:sso_only), from: today - 10) { 50_000 }
+    assert_not_includes Account.accessible_by(users(:empty)), private_account
+    sign_in users(:empty)
+
+    get root_path(start_date: today - 29, end_date: today)
+
+    assert_equal [ "Velocity", "+$3,043.69 / month" ], pace_texts
   end
 
   test "balance sheet net cash saves the accounts the user picks, including none" do
@@ -1632,6 +1681,17 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def pace_texts
+      css_select("#net-worth-chart [data-net-worth-pace] p").map(&:text)
+    end
+
+    # One balance a day from `from` to today, owned by `user`.
+    def build_pace_history(user, from:)
+      account = user.family.accounts.create!(name: "Savings", owner: user, currency: "USD", balance: 0, accountable: Depository.new)
+      (from..Date.current).each { |date| create_balance(account: account, date: date, balance: yield(date)) }
+      account
+    end
+
     def assert_cashflow_preview_opt_in(checked:)
       assert_select "form[action='#{dashboard_preferences_path}'][data-controller='auto-submit-form']" do
         assert_select "label[for='cashflow_preview_enabled']", text: /#{Regexp.escape(I18n.t("pages.dashboard.cashflow_preview.opt_in_title"))}/

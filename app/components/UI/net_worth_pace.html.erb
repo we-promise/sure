@@ -1,0 +1,6 @@
+<div class="flex flex-wrap justify-end gap-x-6 gap-y-2 text-right" data-net-worth-pace>
+  <%= render DS::Stat.new(label: t("UI.net_worth_pace.velocity"), value: velocity_label, size: :sm, value_class: "privacy-sensitive") %>
+  <% if momentum? %>
+    <%= render DS::Stat.new(label: t("UI.net_worth_pace.momentum"), value: momentum_label, size: :sm, value_class: "privacy-sensitive") %>
+  <% end %>
+</div>
