@@ -3,6 +3,7 @@ require "test_helper"
 class Insight::BodyWriterTest < ActiveSupport::TestCase
   setup do
     @family = families(:dylan_family)
+    use_ai_routes
   end
 
   test "writes the template body without calling an LLM, even with AI enabled" do

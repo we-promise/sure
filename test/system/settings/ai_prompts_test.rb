@@ -2,6 +2,7 @@ require "application_system_test_case"
 
 class Settings::AiPromptsTest < ApplicationSystemTestCase
   setup do
+    use_ai_routes(chat: %w[gpu/qwen3-8b])
     @user = users(:family_admin)
     @user.update!(ai_enabled: true)
     login_as @user

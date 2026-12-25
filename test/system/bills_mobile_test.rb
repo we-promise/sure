@@ -27,7 +27,6 @@ class BillsMobileTest < ApplicationSystemTestCase
   test "no Bills view scrolls sideways on a phone" do
     # The AI chips render only with consent plus a provider, so without this
     # the overview would be measured without a whole strip it can carry.
-    Assistant.stubs(:builtin_provider).returns(OpenStruct.new)
     use_ai_routes
 
     # A long name, a five-figure amount and a note: the row at its widest.
@@ -191,7 +190,7 @@ class BillsMobileTest < ApplicationSystemTestCase
     page.driver.browser.manage.window.resize_to(1400, 700)
     visit bills_url(view: "all")
 
-    menu = all("[data-controller='DS--menu']", visible: true).last
+    menu = find("main").all("[data-controller='DS--menu']", visible: true).last
     button = menu.find("button")
     page.execute_script("arguments[0].scrollIntoView({ block: 'center' })", button)
     scroll_before = page.evaluate_script("window.scrollY")
