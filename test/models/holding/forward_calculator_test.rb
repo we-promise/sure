@@ -543,7 +543,7 @@ class Holding::ForwardCalculatorTest < ActiveSupport::TestCase
   # the first priced day whose stored units differ, or that has no row, is
   # the one found. A day with no price gets no row of its own, so it is not
   # checked, and the check leaves the lot books as the calculation needs them.
-  test "first day unlike finds the first priced day whose stored units differ from the trades" do
+  test "first day quantities differ finds the first priced day whose stored units differ from the trades" do
     gappy = Security.create!(ticker: "GAPX", name: "Gappy")
     (10.days.ago.to_date..Date.current).each do |date|
       next if date.between?(4.days.ago.to_date, 2.days.ago.to_date)
@@ -563,20 +563,20 @@ class Holding::ForwardCalculatorTest < ActiveSupport::TestCase
     assert_equal 16, stored[[ gappy.id, 1.day.ago.to_date ]], "precondition: the split doubles the units"
     before = Date.current.next_day
 
-    assert_nil Holding::ForwardCalculator.new(@account).first_day_unlike(stored, before: before)
+    assert_nil Holding::ForwardCalculator.new(@account).first_day_quantities_differ(stored, before: before)
     gap_day = stored.merge([ gappy.id, 3.days.ago.to_date ] => 99)
-    assert_nil Holding::ForwardCalculator.new(@account).first_day_unlike(gap_day, before: before), "a day with no price"
+    assert_nil Holding::ForwardCalculator.new(@account).first_day_quantities_differ(gap_day, before: before), "a day with no price"
 
     edited = stored.merge([ gappy.id, 7.days.ago.to_date ] => 12, [ other.id, 5.days.ago.to_date ] => 1)
-    assert_equal 7.days.ago.to_date, Holding::ForwardCalculator.new(@account).first_day_unlike(edited, before: before)
-    assert_nil Holding::ForwardCalculator.new(@account).first_day_unlike(edited, before: 7.days.ago.to_date), "only days before"
+    assert_equal 7.days.ago.to_date, Holding::ForwardCalculator.new(@account).first_day_quantities_differ(edited, before: before)
+    assert_nil Holding::ForwardCalculator.new(@account).first_day_quantities_differ(edited, before: 7.days.ago.to_date), "only days before"
     missing = stored.except([ other.id, 5.days.ago.to_date ])
-    assert_equal 5.days.ago.to_date, Holding::ForwardCalculator.new(@account).first_day_unlike(missing, before: before)
-    assert_nil Holding::ForwardCalculator.new(@account, security_ids: [ gappy.id ]).first_day_unlike(missing, before: before),
+    assert_equal 5.days.ago.to_date, Holding::ForwardCalculator.new(@account).first_day_quantities_differ(missing, before: before)
+    assert_nil Holding::ForwardCalculator.new(@account, security_ids: [ gappy.id ]).first_day_quantities_differ(missing, before: before),
       "a security outside the scope"
 
     calculator = Holding::ForwardCalculator.new(@account)
-    calculator.first_day_unlike(edited, before: before)
+    calculator.first_day_quantities_differ(edited, before: before)
     assert_equal full.map(&:to_h), calculator.calculate.map(&:to_h), "the calculation after the check"
     assert_equal full_calculator.lots_by_security, calculator.lots_by_security, "the lots after the check"
   end

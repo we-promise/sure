@@ -373,8 +373,7 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     written_before = holding_rows(%i[security_id date updated_at])
     lots_before = lot_rows
 
-    floored = scoped_result(first)
-    written = @written
+    floored, written = scoped_result_and_writes(first)
 
     assert_equal full_sync_after_scoped(first), floored
     siblings = [ gappy.id, steady.id ]
@@ -1290,13 +1289,18 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
 
     # What a run scoped to `security` leaves, rolled back after.
     def scoped_result(security)
+      scoped_result_and_writes(security).first
+    end
+
+    # The same, with each holding row's updated_at, to tell which rows it wrote.
+    def scoped_result_and_writes(security)
       run_and_roll_back do
         Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: [ security.id ]).materialize_balances
       end
     end
 
     def full_sync_result
-      run_and_roll_back { Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances }
+      run_and_roll_back { Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances }.first
     end
 
     # What a full sync leaves after a run scoped to `security`, rolled back after.
@@ -1304,19 +1308,20 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
       run_and_roll_back do
         Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: [ security.id ]).materialize_balances
         Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
-      end
+      end.first
     end
 
+    # The rows the block leaves, and when each holding row was written.
     def run_and_roll_back
-      result = nil
+      result = written = nil
       ActiveRecord::Base.transaction(requires_new: true) do
         yield
         result = { holdings: holding_rows, lots: lot_rows, disposals: disposal_rows, balances: balance_rows,
                    account: @account.reload.slice(:balance, :cash_balance) }
-        @written = holding_rows(%i[security_id date updated_at])
+        written = holding_rows(%i[security_id date updated_at])
         raise ActiveRecord::Rollback
       end
-      result
+      [ result, written ]
     end
 
     def two_priced_securities

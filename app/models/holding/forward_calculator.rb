@@ -53,15 +53,15 @@ class Holding::ForwardCalculator
     end
   end
 
-  # The first day before `before` on which a security in scope has a price,
-  # so the calculation writes it a row, and the units the trades give it
-  # differ from stored_quantities[[security_id, date]] (nil where no row is
-  # stored); nil when every such day matches. Stored rows written before a
-  # backdated trade was entered, edited or deleted no longer match it.
-  # Quantities only, replayed as #calculate does (splits at the open, then
-  # the day's trades): the lot books and transfer marks are left alone, so
-  # #calculate can still run after it.
-  def first_day_unlike(stored_quantities, before:)
+  # The first day before `before` on which a security in scope's units from
+  # the trades differ from stored_quantities[[security_id, date]], or nil.
+  # A missing entry counts as a difference. Only days with a price count,
+  # since only those get a row of their own. Rows written before a backdated
+  # trade was entered, edited or deleted no longer match it. Quantities are
+  # replayed as #calculate does, splits at the open and then the day's
+  # trades. The lot books and transfer marks are left alone, so #calculate
+  # can still run after it.
+  def first_day_quantities_differ(stored_quantities, before:)
     portfolio = empty_portfolio
     in_scope = portfolio.keys
 

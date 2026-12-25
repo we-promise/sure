@@ -65,12 +65,12 @@ class Holding::Materializer
         (strategy == :forward ? @calculator.calculate(holdings_from: holdings_from) : @calculator.calculate)
     end
 
-    # The first day this run writes rows for, or nil for every day. The rows
+    # The first day this run writes rows for, or nil for every day. Rows
     # before the day asked stand only while they still match the trades, so
-    # the run starts at the first one that does not. A row the run writes can
-    # also carry the user's figure from an earlier locked row, and checks it
-    # against the units this run works out for that row's day, so the run
-    # starts no later than the latest such row before that.
+    # the run starts at the first stale one. A row the run writes can also
+    # carry the user's figure from an earlier locked row, and checks it
+    # against the units worked out for that row's day. So the run also starts
+    # no later than the latest locked row before that day.
     def holdings_from
       return @effective_holdings_from if defined?(@effective_holdings_from)
 
@@ -83,24 +83,24 @@ class Holding::Materializer
       end
     end
 
-    # The first day before `from` whose stored row no longer says what the
-    # trades do, or nil. A backdated trade entered, edited or deleted since
-    # the rows were written changes the units from its day on, which the
-    # calculator finds by replaying the quantities. A changed price moves no
-    # units, so a trade changed after a row on or after its day was written
-    # marks that row stale as well.
+    # The first day before `from` with a stale stored row, or nil. A
+    # backdated trade entered, edited or deleted since the rows were written
+    # changes the units from its day on; the calculator finds that day by
+    # replaying the quantities. A changed price moves no units, so a trade
+    # changed after one of the rows from its day on was written also marks
+    # its day stale.
     def first_stale_day(from)
       rows = account.holdings.where(account_provider_id: nil, currency: account.currency, date: ...from)
       rows = rows.where(security_id: security_ids) if security_ids
       rows = rows.pluck(:security_id, :date, :qty, :updated_at)
 
       quantities = rows.to_h { |security_id, date, qty, _| [ [ security_id, date ], qty ] }
-      [ forward_calculator.first_day_unlike(quantities, before: from), first_day_changed_since_written(rows, from) ].compact.min
+      [ forward_calculator.first_day_quantities_differ(quantities, before: from), first_day_changed_since_written(rows, from) ].compact.min
     end
 
-    # The earliest day of a trade before `from` changed later than one of its
-    # security's rows from that day on was written. Rows from `from` on are
-    # written by this run anyway.
+    # The earliest day of a trade before `from` that changed after one of
+    # its security's rows from that day on was written, or nil. Only rows
+    # before `from` count: this run writes the rest anyway.
     def first_day_changed_since_written(rows, from)
       written = rows.group_by(&:first).transform_values do |security_rows|
         sorted = security_rows.sort_by { |row| row[1] }
