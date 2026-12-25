@@ -84,10 +84,22 @@ class Balance::Materializer
     # The other securities are rebuilt without asking the exchange rate
     # provider: each price converts at the stored rate the app would show, and
     # one with no usable stored rate at all is kept at 1:1 and marked.
+    # Their rows up to the last sync stand, so the rebuild writes from the
+    # earliest of their last stored days on.
     def rebuild_behind_today(ids)
       ExchangeRate.with_stored_rates_only do
-        Holding::Materializer.new(account, strategy: :forward, security_ids: ids).materialize_holdings
+        Holding::Materializer.new(account, strategy: :forward, security_ids: ids,
+                                  holdings_from: rebuild_from(ids)).materialize_holdings
       end
+    end
+
+    # Nil, for every day, when one of them has no calculated rows yet: a
+    # purchase saved before its first sync gets its rows from its first price.
+    def rebuild_from(ids)
+      last_days = account.holdings.where(security_id: ids, account_provider_id: nil).group(:security_id).maximum(:date)
+      return if last_days.size < ids.uniq.size
+
+      last_days.values.min
     end
 
     def scoped_forward_run?

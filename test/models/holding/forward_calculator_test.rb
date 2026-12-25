@@ -500,6 +500,45 @@ class Holding::ForwardCalculatorTest < ActiveSupport::TestCase
     assert_not today.cost_basis_unknown, "the transfer's mark is released once the position is closed"
   end
 
+  # Started from a later day, the calculation replays every trade and returns
+  # what the full one returns from that day on: a gap in the prices is carried
+  # across the day from the last priced row, through a split inside the gap,
+  # and a security first priced after the day starts where it always did.
+  test "holdings from a later day are the full calculation's rows from that day" do
+    gappy = Security.create!(ticker: "GAPX", name: "Gappy")
+    (10.days.ago.to_date..6.days.ago.to_date).each { |date| Security::Price.create!(security: gappy, date: date, price: 100 + date.day) }
+    Security::Price.create!(security: gappy, date: Date.current, price: 60)
+    add_split(gappy, ex_date: 3.days.ago.to_date, numerator: 2, denominator: 1)
+    create_trade(gappy, qty: 10, date: 9.days.ago.to_date, price: 95, account: @account)
+    create_trade(gappy, qty: -2, date: 8.days.ago.to_date, price: 110, account: @account)
+
+    steady = Security.create!(ticker: "STDX", name: "Steady")
+    (10.days.ago.to_date..Date.current).each { |date| Security::Price.create!(security: steady, date: date, price: 50 + date.day) }
+    create_trade(steady, qty: 10, date: 10.days.ago.to_date, price: 50, account: @account)
+    create_trade(steady, qty: 4, date: 5.days.ago.to_date, price: 70, account: @account)
+    @account.holdings.create!(security: steady, date: 7.days.ago.to_date, qty: 10, price: 50, amount: 500, currency: "USD",
+                              cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true)
+
+    late = Security.create!(ticker: "LATEX", name: "Late")
+    (4.days.ago.to_date..Date.current).each { |date| Security::Price.create!(security: late, date: date, price: 20) }
+    create_trade(late, qty: 3, date: 2.days.ago.to_date, price: 20, account: @account)
+
+    full_calculator = Holding::ForwardCalculator.new(@account)
+    full = full_calculator.calculate.map(&:to_h)
+    assert full.any? { |row| row[:security_id] == gappy.id && row[:date] == 3.days.ago.to_date && row[:qty] == 16 },
+      "precondition: the gap carries the position through the split"
+
+    (@account.start_date - 1..Date.current + 1).each do |from|
+      calculator = Holding::ForwardCalculator.new(@account, holdings_from: from)
+      floored = calculator.calculate.map(&:to_h)
+
+      assert_equal full.select { |row| row[:date] >= from }.sort_by { |row| [ row[:security_id], row[:date] ] },
+        floored.sort_by { |row| [ row[:security_id], row[:date] ] }, "holdings from #{from}"
+      assert_equal full_calculator.lots_by_security, calculator.lots_by_security,
+        "lots replayed in full from #{from}"
+    end
+  end
+
   private
     def split_security(before:, after:)
       security = Security.create!(ticker: "SPLT", name: "Split Test")

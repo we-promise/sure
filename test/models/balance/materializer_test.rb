@@ -308,6 +308,64 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal 10_000, @account.reload.balance
   end
 
+  # The others are rebuilt from the earliest of their last stored days on.
+  # Their rows before it stand as the last sync wrote them, and every row,
+  # lot and balance comes out as a rebuild of every day leaves them: a price
+  # gap across that day is carried from the last priced row before it,
+  # through a split inside the gap, and the lots still replay every trade.
+  test "a scoped run rebuilds the others from their last stored day as a full rebuild would" do
+    first, gappy, steady = stale_siblings
+    opening = @account.holding_lots.create!(security: steady, qty: 2, unit_cost: 30, currency: "USD")
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    synced_on = Date.current
+    travel 2.days
+    before = holding_rows
+    written_before = holding_rows(%i[security_id date updated_at])
+    lots_before = lot_rows
+
+    floored = scoped_result(first)
+    written = @written
+    Balance::Materializer.any_instance.stubs(:rebuild_from).returns(nil)
+    every_day = scoped_result(first)
+    Balance::Materializer.any_instance.unstub(:rebuild_from)
+
+    assert_equal every_day, floored
+    siblings = [ gappy.id, steady.id ]
+    stored = ->(rows) { rows.select { |row| siblings.include?(row[:security_id]) && row[:date] < synced_on } }
+    assert_equal stored.call(before), stored.call(floored[:holdings])
+    assert_equal stored.call(written_before), stored.call(written), "their rows before that day are not written"
+    rebuilt = written.select { |row| siblings.include?(row[:security_id]) && row[:date] >= synced_on }
+    assert_equal 6, rebuilt.size
+    assert rebuilt.all? { |row| row[:updated_at] == Time.current }, "their rows from that day on are written"
+
+    carried = floored[:holdings].find { |row| row[:security_id] == gappy.id && row[:date] == 1.day.ago.to_date }
+    assert_equal [ 16, 54 ], [ carried[:qty], carried[:price] ], "precondition: carried across the gap and through the split"
+
+    steady_lots = ->(rows) { rows.select { |row| row[:security_id] == steady.id } }
+    assert_equal steady_lots.call(lots_before), steady_lots.call(floored[:lots]), "the stale sibling's lots stand"
+    assert_includes floored[:lots], lots_before.find { |row| row[:id] == opening.id }, "its opening lot stands"
+    assert_equal full_sync_result.slice(:lots, :disposals), floored.slice(:lots, :disposals)
+  end
+
+  # The run checks a figure the user locked before that day against the units
+  # it works out for the locked row's day, so it starts there instead.
+  test "a scoped run starts the others no later than a locked row before their last stored day" do
+    first, _gappy, steady = stale_siblings
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    locked = @account.holdings.find_by!(security: steady, date: 4.days.ago.to_date)
+    locked.update_columns(cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true)
+    travel 2.days
+
+    floored = scoped_result(first)
+    Balance::Materializer.any_instance.stubs(:rebuild_from).returns(nil)
+    every_day = scoped_result(first)
+    Balance::Materializer.any_instance.unstub(:rebuild_from)
+
+    assert_equal every_day, floored
+    assert floored[:holdings].any? { |row| row[:security_id] == steady.id && row[:cost_basis_carried] },
+      "precondition: the locked figure carries onto the rebuilt rows"
+  end
+
   # A sold-out security stays in the calculator's portfolio at qty 0, so a
   # later EUR price with no rate is still kept at 1:1. Nothing is valued at
   # that price, so no balance is wrong and none is marked.
@@ -1021,6 +1079,80 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
       ExchangeRate.stubs(:provider).returns(nil)
       Balance::Materializer.new(@account, strategy: :forward).materialize_balances
       ExchangeRate.unstub(:provider)
+    end
+
+    # A full sync on the 10th, under fifo: the scoped security, one whose
+    # prices stop two days before and resume two days after, with a split in
+    # between, and one priced every day that was sold from.
+    def stale_siblings
+      travel_to Time.zone.local(2026, 12, 10, 12)
+      @account.update!(cost_basis_method: "fifo")
+      @account.entries.create!(name: "Opening", date: 12.days.ago.to_date, amount: 10_000, currency: "USD",
+                               entryable: Valuation.new(kind: "opening_anchor"))
+      first = Security.create!(ticker: "FIRSTX", name: "First")
+      gappy = Security.create!(ticker: "GAPX", name: "Gappy")
+      steady = Security.create!(ticker: "STEADYX", name: "Steady")
+      (12.days.ago.to_date..4.days.from_now.to_date).each do |date|
+        Security::Price.create!(security: first, date: date, price: 100)
+        Security::Price.create!(security: steady, date: date, price: 40 + date.day)
+        next if date.between?(1.day.ago.to_date, 1.day.from_now.to_date)
+
+        Security::Price.create!(security: gappy, date: date, price: 100 + date.day)
+      end
+      Security::Split.create!(security: gappy, ex_date: 1.day.from_now.to_date, numerator: 2, denominator: 1, source: "manual")
+      create_trade(first, account: @account, qty: 10, date: 10.days.ago.to_date, price: 100)
+      create_trade(gappy, account: @account, qty: 10, date: 9.days.ago.to_date, price: 95)
+      create_trade(gappy, account: @account, qty: -2, date: 6.days.ago.to_date, price: 105)
+      create_trade(steady, account: @account, qty: 10, date: 10.days.ago.to_date, price: 40)
+      create_trade(steady, account: @account, qty: 5, date: 7.days.ago.to_date, price: 45)
+      create_trade(steady, account: @account, qty: -4, date: 5.days.ago.to_date, price: 50)
+      [ first, gappy, steady ]
+    end
+
+    HOLDING_COLUMNS = %i[security_id date currency qty price amount cost_basis cost_basis_source price_at_parity
+                         cost_basis_locked cost_basis_carried].freeze
+
+    def holding_rows(columns = HOLDING_COLUMNS)
+      @account.holdings.order(:security_id, :date, :currency).pluck(*columns).map { |row| columns.zip(row).to_h }
+    end
+
+    def lot_rows
+      columns = %i[id security_id source_entry_id origin_security_id acquired_on qty unit_cost currency clamped]
+      @account.holding_lots.order(:security_id, :source_entry_id).pluck(*columns).map { |row| columns.zip(row).to_h }
+    end
+
+    def disposal_rows
+      columns = %i[sale_entry_id lot_source_entry_id qty unit_cost currency]
+      @account.holding_lot_disposals.order(:sale_entry_id, :lot_source_entry_id).pluck(*columns)
+    end
+
+    def balance_rows
+      @account.balances.order(:date, :currency)
+        .pluck(:date, :balance, :cash_balance, :start_cash_balance, :start_non_cash_balance, :non_cash_inflows,
+               :non_cash_outflows, :net_market_flows, :holdings_valued_at_parity)
+    end
+
+    # What a run scoped to `security` leaves, rolled back after.
+    def scoped_result(security)
+      run_and_roll_back do
+        Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: [ security.id ]).materialize_balances
+      end
+    end
+
+    def full_sync_result
+      run_and_roll_back { Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances }
+    end
+
+    def run_and_roll_back
+      result = nil
+      ActiveRecord::Base.transaction(requires_new: true) do
+        yield
+        result = { holdings: holding_rows, lots: lot_rows, disposals: disposal_rows, balances: balance_rows,
+                   account: @account.reload.slice(:balance, :cash_balance) }
+        @written = holding_rows(%i[security_id date updated_at])
+        raise ActiveRecord::Rollback
+      end
+      result
     end
 
     def two_priced_securities

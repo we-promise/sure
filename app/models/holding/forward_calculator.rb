@@ -3,9 +3,13 @@ class Holding::ForwardCalculator
 
   attr_reader :account
 
-  def initialize(account, security_ids: nil)
+  # holdings_from: the first day to return holdings for. Every trade is still
+  # replayed from the account's start, as the lots need them all; only the
+  # holding rows begin there, each as the full calculation has it on that day.
+  def initialize(account, security_ids: nil, holdings_from: nil)
     @account = account
     @security_ids = security_ids
+    @holdings_from = holdings_from
     # The lots of each security, which also give the weighted-average cost
     # basis, relieving sells so the figure stays correct after a position is
     # fully sold and repurchased.
@@ -31,6 +35,8 @@ class Holding::ForwardCalculator
   end
 
   def calculate
+    return calculate_from(@holdings_from) if @holdings_from && @holdings_from > account.start_date
+
     Rails.logger.tagged("Holding::ForwardCalculator") do
       current_portfolio = generate_starting_portfolio
       next_portfolio = {}
@@ -49,6 +55,46 @@ class Holding::ForwardCalculator
   end
 
   private
+    # The days before `from` are replayed without building their holdings,
+    # except each security's last priced day before it. Gapfill carries that
+    # row on to `from` as it does in the full calculation, through any split
+    # and across days with no price, so every row it returns from `from` on is
+    # the one the full calculation returns.
+    def calculate_from(from)
+      Rails.logger.tagged("Holding::ForwardCalculator") do
+        seed_dates = last_priced_dates_before(from)
+        current_portfolio = generate_starting_portfolio
+        holdings = []
+
+        account.start_date.upto(Date.current).each do |date|
+          trades = portfolio_cache.get_trades(date: date)
+          next_portfolio = apply_trades(apply_splits(current_portfolio, date), trades)
+          apply_manual_cost_bases(next_portfolio, date)
+          if date >= from
+            holdings.concat(build_holdings(next_portfolio, date))
+          elsif (seeded = seed_dates[date])
+            holdings.concat(build_holdings(next_portfolio.slice(*seeded), date))
+          end
+          current_portfolio = next_portfolio
+        end
+
+        Holding.gapfill(holdings).select { |holding| holding.date >= from }
+      end
+    end
+
+    # The securities whose last priced day before `from` is each date. A
+    # security with no price before it has nothing to carry.
+    def last_priced_dates_before(from)
+      security_ids = portfolio_cache.get_securities.map(&:id)
+      security_ids &= @security_ids if @security_ids
+      last_day = from.prev_day
+
+      last_priced = security_ids.to_h do |security_id|
+        [ security_id, last_day.downto(account.start_date).find { |day| portfolio_cache.get_price(security_id, day) } ]
+      end
+      last_priced.compact.group_by(&:last).transform_values { |pairs| pairs.map(&:first) }
+    end
+
     def portfolio_cache
       @portfolio_cache ||= Holding::PortfolioCache.new(account, security_ids: @security_ids)
     end

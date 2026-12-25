@@ -10,7 +10,9 @@ class Holding::Materializer
   # strategy, persisted in place of running the calculator again.
   # calculated_by: the calculator that produced them. Its lots are persisted
   # for the securities those holdings cover, and no others.
-  def initialize(account, strategy:, security_ids: nil, calculated_holdings: nil, calculated_by: nil)
+  # holdings_from: a forward run writes holding rows from this day on and
+  # leaves earlier ones as they are. Lots still come from every trade.
+  def initialize(account, strategy:, security_ids: nil, calculated_holdings: nil, calculated_by: nil, holdings_from: nil)
     if calculated_holdings && calculated_by.nil?
       raise ArgumentError, "calculated_holdings needs the calculator that produced them (calculated_by:)"
     end
@@ -20,6 +22,7 @@ class Holding::Materializer
     @security_ids = security_ids
     @calculated_holdings = calculated_holdings
     @calculated_by = calculated_by
+    @holdings_from = holdings_from
   end
 
   def materialize_holdings
@@ -59,6 +62,21 @@ class Holding::Materializer
     def calculate_holdings
       @calculator = @calculated_by || calculator
       @holdings = @calculated_holdings || @calculator.calculate
+    end
+
+    # The first day this run writes rows for, or nil for every day. A row the
+    # run writes can carry the user's figure from an earlier locked row, and
+    # checks it against the units this run works out for that row's day, so
+    # the run starts no later than the latest such row before the day asked.
+    def holdings_from
+      return @effective_holdings_from if defined?(@effective_holdings_from)
+
+      @effective_holdings_from = if @holdings_from && strategy == :forward && @calculated_holdings.nil?
+        anchors = manual_cost_basis_anchors
+        anchors = anchors.select { |(security_id, _), _| security_ids.include?(security_id) } if security_ids
+        anchor_dates = anchors.values.filter_map { |rows| rows.reverse_each.find { |row| row.date < @holdings_from }&.date }
+        [ @holdings_from, *anchor_dates ].min
+      end
     end
 
     # Lot quantities and costs come from the calculator's lot books; a derived
@@ -394,12 +412,14 @@ class Holding::Materializer
       #   figure and no source was invisible here, so the transfer clearing
       #   below saw `existing` as nil and left the stale basis standing —
       #   exactly the rows least able to justify the number they hold.
-      account.holdings
+      # A run that writes rows from a day on looks up only those days.
+      scope = account.holdings
         .where(cost_basis_locked: true)
         .or(account.holdings.where.not(cost_basis_source: nil))
         .or(account.holdings.where.not(account_provider_id: nil))
         .or(account.holdings.where.not(cost_basis: nil))
-        .index_by { |h| holding_key(h) }
+      scope = scope.where(date: holdings_from..) if holdings_from
+      scope.index_by { |h| holding_key(h) }
     end
 
     # Remove only calculated holdings that collide with an authoritative provider snapshot
@@ -555,7 +575,7 @@ class Holding::Materializer
         portfolio_snapshot = Holding::PortfolioSnapshot.new(account)
         Holding::ReverseCalculator.new(account, portfolio_snapshot: portfolio_snapshot, security_ids: security_ids)
       else
-        Holding::ForwardCalculator.new(account, security_ids: security_ids)
+        Holding::ForwardCalculator.new(account, security_ids: security_ids, holdings_from: holdings_from)
       end
     end
 end
