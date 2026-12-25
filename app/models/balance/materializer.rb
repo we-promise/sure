@@ -99,11 +99,16 @@ class Balance::Materializer
       end
     end
 
-    # Nil, for every day, when one of them has no calculated rows yet: a
+    # Nil, for every day, when a traded one has no calculated rows yet: a
     # purchase saved before its first sync gets its rows from its first price.
+    # A held security with no trades gets no row from the calculator, so its
+    # last row says nothing about where the rebuild starts.
     def rebuild_from(ids)
-      last_days = account.holdings.where(security_id: ids, account_provider_id: nil).group(:security_id).maximum(:date)
-      return if last_days.size < ids.uniq.size
+      traded = account.trades.where(security_id: ids).distinct.pluck(:security_id)
+      return if traded.empty?
+
+      last_days = account.holdings.where(security_id: traded, account_provider_id: nil).group(:security_id).maximum(:date)
+      return if last_days.size < traded.size
 
       last_days.values.min
     end

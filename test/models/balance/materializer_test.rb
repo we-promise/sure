@@ -154,6 +154,32 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal 2_000, day_two.end_balance - day_two.end_cash_balance
   end
 
+  # A held security with no trades gets no row from the calculator, so an old
+  # row of its own leaves the traded others starting at their last stored day.
+  test "a scoped run starts the others at their last stored day despite an old untraded holding" do
+    first, second = two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    synced_on = Date.current
+    untraded = Security.create!(ticker: "NOTRADEX", name: "No trades")
+    @account.holdings.create!(security: untraded, date: 3.days.ago.to_date, qty: 1, price: 50, amount: 50, currency: "USD")
+    travel 1.day
+    written_before = @account.holdings.where(security: second, date: ...synced_on).order(:date).pluck(:date, :updated_at)
+
+    Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+    written = @account.holdings.where(security: second, date: ...synced_on).order(:date).pluck(:date, :updated_at)
+    after_scoped = sibling_snapshot(second)
+    Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
+    after_full = sibling_snapshot(second)
+
+    assert written_before.any?, "precondition: the other has rows before its last stored day"
+    assert_equal written_before, written, "its rows before that day are not written"
+    assert_equal after_full[:holdings], after_scoped[:holdings], "the other security's rows"
+    assert_equal after_full[:lots], after_scoped[:lots], "the other security's lots"
+    # A full sync purges the untraded holding, so the day it was on differs.
+    untraded_day = ->(rows) { rows.reject { |row| row.first == 4.days.ago.to_date } }
+    assert_equal untraded_day.call(after_full[:balances]), untraded_day.call(after_scoped[:balances]), "the balances"
+  end
+
   # The edited holding has no trades, so the run writes no row for it today. An
   # entry dated today still gives the day a balance, which must count the others.
   test "a scoped run on a holding without trades counts the others when an entry is dated today" do

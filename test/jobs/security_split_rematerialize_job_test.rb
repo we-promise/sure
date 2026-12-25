@@ -180,7 +180,7 @@ class SecuritySplitRematerializeJobTest < ActiveJob::TestCase
       assert_in_delta 32.25, delay, 2.25, "expected a retry 30 to 34.5 seconds out, got #{delay.round(2)}"
     end
 
-    # The share count the day before the ex-date and on it.
+    # The account's holdings, balances and lots, for comparing two runs.
     def account_snapshot
       {
         holdings: @account.holdings.order(:security_id, :date, :currency)
@@ -192,6 +192,7 @@ class SecuritySplitRematerializeJobTest < ActiveJob::TestCase
       }
     end
 
+    # The share count the day before the ex-date and on it.
     def quantities
       [ @ex_date - 1, @ex_date ].map { |date| @account.holdings.find_by!(security: @security, date: date).qty.to_i }
     end
