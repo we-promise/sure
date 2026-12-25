@@ -796,7 +796,7 @@ class Transaction < ApplicationRecord
       # So is an exclusion (a refunded charge, say): the booking is the same
       # transaction, so it stays out of reports and budgets too. Not if the user
       # un-excluded the booking itself, which leaves it included but locked.
-      if carry_exclusion && pending_entry.user_excluded? && !posted_entry.excluded? && !posted_entry.locked?(:excluded)
+      if carry_exclusion && pending_entry.user_excluded? && !posted_entry.locked?(:excluded)
         entry_attrs[:excluded] = true
         entry_attrs[:locked_attributes] = posted_entry.locked_attributes.merge("excluded" => Time.current)
       end

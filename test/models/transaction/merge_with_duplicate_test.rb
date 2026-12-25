@@ -462,6 +462,21 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert @posted_entry.reload.excluded?
   end
 
+  test "the user's exclusion replaces an automatic one on the posted entry" do
+    # A booking that claimed an automatically excluded pending keeps the mark, and
+    # the next import would include it again.
+    @posted_entry.update!(excluded: true)
+    @posted_entry.transaction.update!(extra: { Entry::AUTO_EXCLUDED_PENDING_KEY => true })
+    @pending_entry.update!(excluded: true)
+    @pending_entry.lock_saved_attributes!
+
+    assert @pending_entry.transaction.merge_with_duplicate!
+
+    @posted_entry = Entry.find(@posted_entry.id)
+    assert @posted_entry.user_excluded?
+    assert_not @posted_entry.transaction.extra.key?(Entry::AUTO_EXCLUDED_PENDING_KEY)
+  end
+
   test "does not exclude a posted entry the user un-excluded" do
     @pending_entry.update!(excluded: true)
     @pending_entry.lock_saved_attributes!
