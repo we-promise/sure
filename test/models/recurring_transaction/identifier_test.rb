@@ -997,6 +997,77 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
     assert_equal 3, detected.reload.occurrence_count
   end
 
+  test "a reference-only bill claims only charges that carry its reference" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLE RENT", amount: 500, day: 5)
+    bill = create_detected_series(account: account, name: "Rent", amount: 500, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLE RENT" ], "bank_reference" => "LEASE-123", "reference_only" => true })
+
+    assert_equal [ "EXAMPLE RENT" ], outflow_candidate_names
+
+    account.entries.where(name: "EXAMPLE RENT").update_all(notes: "Ref LEASE-123")
+
+    assert_empty outflow_candidate_names
+  end
+
+  test "detection still suggests one merchant's charges under a bank text the bill does not know" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLE SERVICE A", amount: 5, day: 5)
+    create_name_pattern_entries(account: account, name: "EXAMPLE SERVICE B", amount: 5, day: 5)
+    merchant = @family.merchants.create!(name: "Example Store")
+    account.entries.where(name: [ "EXAMPLE SERVICE A", "EXAMPLE SERVICE B" ]).each { |entry| entry.entryable.update!(merchant: merchant) }
+    bill = create_detected_series(account: account, name: "Service A", amount: 5, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLE SERVICE A" ] })
+
+    offered = @identifier.candidate_patterns(sign: :outflow).sole
+    assert_equal [ "EXAMPLE SERVICE B" ], offered[:entries].map(&:name).uniq
+
+    assert_difference -> { @family.recurring_transactions.suggested.count }, 1 do
+      @identifier.identify_recurring_patterns
+    end
+    assert_equal 3, @family.recurring_transactions.suggested.find_by!(merchant: merchant).occurrence_count
+  end
+
+  test "a single charge under an unknown bank text is not offered beside the ones a bill covers" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLE SERVICE A", amount: 5, day: 5)
+    merchant = @family.merchants.create!(name: "Example Store")
+    entries = account.entries.where(name: "EXAMPLE SERVICE A").order(:date).to_a
+    entries.each { |entry| entry.entryable.update!(merchant: merchant) }
+    entries.last.update!(name: "EXAMPLE SERVICE A 0042")
+    bill = create_detected_series(account: account, name: "Service A", amount: 5, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLE SERVICE A" ] })
+
+    assert_empty @identifier.candidate_patterns(sign: :outflow)
+  end
+
+  test "a series is refreshed from its own name rather than a bank text it learned" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "Example Cloud", amount: 5, day: 5)
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 5, day: 6)
+    series = create_detected_series(account: account, name: "Example Cloud", amount: 5, day: 5)
+    series.update!(matcher_hints: { "name_aliases" => [ "EXAMPLECLOUD* SUBSCR" ] })
+
+    @identifier.identify_recurring_patterns
+
+    assert_equal [ series.id ], @identifier.claimed_series_ids
+    assert_equal 5, series.reload.expected_day_of_month
+    assert_equal 5, series.last_occurrence_date.day
+  end
+
+  test "a bill claims charges inside the tolerance it learned" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 110, day: 5)
+    bill = create_detected_series(account: account, name: "Example Cloud", amount: 100, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLECLOUD* SUBSCR" ] })
+
+    assert_equal [ "EXAMPLECLOUD* SUBSCR" ], outflow_candidate_names, "precondition: outside the default tolerance"
+
+    bill.update!(matcher_hints: bill.matcher_hints.merge("learned_tolerance_pct" => 10))
+
+    assert_empty outflow_candidate_names
+  end
+
   # The category is classified once when detection creates a series. Entries
   # categorised after that must still reach a bill that has none, without
   # overriding one that is already set.

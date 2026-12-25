@@ -45,12 +45,14 @@ class RecurringTransaction
     def candidate_patterns(sign: :outflow, min_occurrences: 2)
       wanted_negative = sign == :inflow
       existing_by_identity = family.recurring_transactions.to_a.group_by { |recurring| identity_key(recurring) }
+      patterns = collect_patterns(min_occurrences: min_occurrences)
 
-      collect_patterns(min_occurrences: min_occurrences).select do |pattern|
-        next false unless pattern[:amount].negative? == wanted_negative
-        next false if pattern[:expected_amount_avg].abs < MINIMUM_CANDIDATE_AMOUNT
+      claim_patterns(patterns, existing_by_identity, min_occurrences: min_occurrences).filter_map do |pattern, claimed|
+        next if claimed
+        next unless pattern[:amount].negative? == wanted_negative
+        next if pattern[:expected_amount_avg].abs < MINIMUM_CANDIDATE_AMOUNT
 
-        claiming_series(pattern, existing_by_identity).nil?
+        pattern
       end
     end
 
@@ -116,21 +118,20 @@ class RecurringTransaction
       # row, and it lands as `suggested`, awaiting confirmation.
       existing_by_identity = family.recurring_transactions.to_a.group_by { |recurring| identity_key(recurring) }
 
-      preload_series_to_refresh(recurring_patterns, existing_by_identity)
+      claimed_patterns, unclaimed_patterns =
+        claim_patterns(recurring_patterns, existing_by_identity, min_occurrences: 3).partition { |_pattern, claimed| claimed }
 
-      recurring_patterns.each do |pattern|
+      refresh_claimed_series(claimed_patterns)
+
+      unclaimed_patterns.each do |pattern, _claimed|
         identity = pattern_identity(pattern)
         candidates = existing_by_identity[identity] || []
-        claimed = claiming_series(pattern, existing_by_identity)
+
+        # A series created earlier in this loop can cover this pattern too.
+        claimed = nearest_within_tolerance(candidates, pattern[:expected_amount_avg])
 
         if claimed
-          # Manual rows are refreshed by the dedicated variance pass; ended
-          # rows are tombstones (the user dismissed or cancelled the bill).
-          # A reference-only series is tracked by its note alone, not by the
-          # name or merchant groups this pass refreshes it from.
-          next if claimed.manual? || claimed.ended? || claimed.reference_only?
-
-          update_claimed_series(claimed, pattern)
+          update_claimed_series(claimed, pattern) if refreshable?(claimed)
           next
         end
 
@@ -142,8 +143,7 @@ class RecurringTransaction
           # Race: another process created the same identity between load and
           # save. Re-read and treat it as the claimed series.
           racer = family.recurring_transactions.find_by(identity_conditions(pattern, scoped: candidates.any?))
-          next unless racer
-          next if racer.manual? || racer.ended? || racer.reference_only?
+          next unless racer && refreshable?(racer)
 
           update_claimed_series(racer, pattern)
         end
@@ -244,45 +244,52 @@ class RecurringTransaction
 
         grouped_transactions.each do |(identifier, currency, account_id), entries|
           cluster_by_amount(entries).each do |cluster|
-            next if cluster.size < min_occurrences
-
-            # Check if the last occurrence was within the last 45 days
-            last_occurrence = cluster.max_by(&:date)
-            next if last_occurrence.date < 45.days.ago.to_date
-
-            # Check if transactions occur on similar days (within 5 days of each other)
-            days_of_month = cluster.map { |e| e.date.day }.sort
-            next unless days_cluster_together?(days_of_month)
-
-            amounts = cluster.map(&:amount)
-            identifier_type, identifier_value = identifier
-
-            pattern = {
-              # The most recent charge is the current price; the cluster's
-              # spread is recorded as the variance band.
-              amount: last_occurrence.amount,
-              expected_amount_min: amounts.min,
-              expected_amount_max: amounts.max,
-              expected_amount_avg: amounts.sum / amounts.size,
-              currency: currency,
-              account_id: account_id,
-              expected_day_of_month: calculate_expected_day(days_of_month),
-              last_occurrence_date: last_occurrence.date,
-              occurrence_count: cluster.size,
-              entries: cluster
-            }
-
-            if identifier_type == :merchant
-              pattern[:merchant_id] = identifier_value
-            else
-              pattern[:name] = identifier_value
-            end
-
-            patterns << pattern
+            pattern = build_pattern(cluster, identifier, currency, account_id, min_occurrences: min_occurrences)
+            patterns << pattern if pattern
           end
         end
 
         patterns
+      end
+
+      # The pattern these entries form, or nil when they are too few, too old
+      # or too scattered across the month to be one.
+      def build_pattern(entries, identifier, currency, account_id, min_occurrences:)
+        return if entries.size < min_occurrences
+
+        # Check if the last occurrence was within the last 45 days
+        last_occurrence = entries.max_by(&:date)
+        return if last_occurrence.date < 45.days.ago.to_date
+
+        # Check if transactions occur on similar days (within 5 days of each other)
+        days_of_month = entries.map { |e| e.date.day }.sort
+        return unless days_cluster_together?(days_of_month)
+
+        amounts = entries.map(&:amount)
+        identifier_type, identifier_value = identifier
+
+        pattern = {
+          # The most recent charge is the current price; the cluster's
+          # spread is recorded as the variance band.
+          amount: last_occurrence.amount,
+          expected_amount_min: amounts.min,
+          expected_amount_max: amounts.max,
+          expected_amount_avg: amounts.sum / amounts.size,
+          currency: currency,
+          account_id: account_id,
+          expected_day_of_month: calculate_expected_day(days_of_month),
+          last_occurrence_date: last_occurrence.date,
+          occurrence_count: entries.size,
+          entries: entries
+        }
+
+        if identifier_type == :merchant
+          pattern[:merchant_id] = identifier_value
+        else
+          pattern[:name] = identifier_value
+        end
+
+        pattern
       end
 
       # Splits a group's entries into amount clusters: sorted by amount, an
@@ -332,24 +339,44 @@ class RecurringTransaction
         end
       end
 
-      # The existing series a pattern belongs to. One sharing its identity wins;
-      # failing that, a series without a merchant that the matcher would pay
-      # with these charges, because it learned their bank text or is named after
-      # their merchant.
-      def claiming_series(pattern, existing_by_identity)
-        amount = pattern[:expected_amount_avg]
-        same_identity = existing_by_identity[pattern_identity(pattern)] || []
+      # Pairs each pattern with the existing series that covers it, or nil. A
+      # series sharing the pattern's identity covers all of it. Failing that, a
+      # series without a merchant covers the charges the matcher would pay it
+      # with, and what is left has to form a pattern of its own: one merchant's
+      # charges can carry several bank texts, only some of which a bill knows.
+      def claim_patterns(patterns, existing_by_identity, min_occurrences:)
+        patterns.flat_map do |pattern|
+          identity = pattern_identity(pattern)
+          same_identity = nearest_within_tolerance(existing_by_identity[identity] || [], pattern[:expected_amount_avg])
+          next [ [ pattern, same_identity ] ] if same_identity
 
-        nearest_within_tolerance(same_identity, amount) ||
-          nearest_within_tolerance(series_named_on(pattern, existing_by_identity), amount)
+          identifier, *scope = identity
+          name_keyed = existing_by_identity.flat_map do |(other_identifier, *other_scope), series|
+            other_identifier.first == :name && other_scope == scope ? series : []
+          end
+
+          pattern[:entries].group_by { |entry| nearest_payable_series(entry, name_keyed) }.filter_map do |series, entries|
+            part = build_pattern(entries, identifier, pattern[:currency], pattern[:account_id], min_occurrences: min_occurrences)
+            [ part, series ] if part
+          end
+        end
       end
 
-      def series_named_on(pattern, existing_by_identity)
-        existing_by_identity.flat_map do |(identifier, *scope), series|
-          next [] unless identifier.first == :name && scope == [ pattern[:currency], pattern[:account_id], nil ]
+      def nearest_payable_series(entry, series)
+        series
+          .select { |recurring| payable_with?(recurring, entry) }
+          .min_by { |recurring| (recurring.amount - entry.amount).abs }
+      end
 
-          series.select { |recurring| pattern[:entries].any? { |entry| recurring.named_on?(entry) } }
-        end
+      # The matcher's own rules for a series without a merchant: the amount
+      # inside its effective tolerance, and the reference alone when it matches
+      # by reference only, else a name it knows.
+      def payable_with?(recurring, entry)
+        band = recurring.amount.abs * recurring.effective_amount_tolerance_pct / 100
+        return false if (entry.amount - recurring.amount).abs > band
+        return recurring.note_carries_reference?(entry.notes) if recurring.reference_only?
+
+        recurring.named_on?(entry)
       end
 
       def nearest_within_tolerance(candidates, target_amount)
@@ -358,22 +385,41 @@ class RecurringTransaction
           .min_by { |recurring| (recurring.amount - target_amount).abs }
       end
 
+      # Manual rows are refreshed by the dedicated variance pass; ended rows are
+      # tombstones (the user dismissed or cancelled the bill). A reference-only
+      # series is tracked by its note alone, not by the name or merchant groups
+      # this pass refreshes it from.
+      def refreshable?(recurring)
+        !(recurring.manual? || recurring.ended? || recurring.reference_only?)
+      end
+
+      # Refreshes each series once, whatever order its patterns came in. Its own
+      # identity decides the schedule; without one, the pattern charged last.
+      def refresh_claimed_series(claimed_patterns)
+        to_refresh = claimed_patterns.group_by(&:last).select { |series, _pairs| refreshable?(series) }
+        preload_for_refresh(to_refresh.keys)
+
+        to_refresh.each do |series, pairs|
+          pattern = pairs.map(&:first).max_by do |candidate|
+            own = pattern_identity(candidate) == identity_key(series)
+            [ own ? 1 : 0, candidate[:last_occurrence_date], candidate[:occurrence_count] ]
+          end
+
+          update_claimed_series(series, pattern)
+        end
+      end
+
       # update_claimed_series reads each series' recurrence_rules
       # (sync_monthly_rule_day, Schedule.for) and accounts
       # (accounts_belong_to_family on update!). Batch-load them for only the
       # series this run will refresh -- not the manual/ended tombstones or
       # unmatched rows that stay in existing_by_identity purely for claiming.
       # Read-only and best-effort: a series missed here just loads lazily.
-      def preload_series_to_refresh(recurring_patterns, existing_by_identity)
-        to_refresh = recurring_patterns.filter_map do |pattern|
-          claimed = claiming_series(pattern, existing_by_identity)
-          claimed unless claimed.nil? || claimed.manual? || claimed.ended? || claimed.reference_only?
-        end.uniq
-
-        return if to_refresh.empty?
+      def preload_for_refresh(series)
+        return if series.empty?
 
         ActiveRecord::Associations::Preloader.new(
-          records: to_refresh,
+          records: series,
           associations: [ :recurrence_rules, :account, :destination_account ]
         ).call
       end
