@@ -205,7 +205,7 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
   end
 
   test "a region passes only while the unclassified holdings could not take it over" do
-    located_account({ "north_america" => 4000, "europe" => 1000, nil => 3000 }, cash: 2000)
+    located_account({ "north_america" => 3000, "europe" => 1000, nil => 4000 }, cash: 2000)
     assert_equal :pass, verdict(:region_concentration)
 
     located_account({ nil => 0.01 })
@@ -232,6 +232,29 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
     located_account({ nil => 100 }, cash: 9900)
 
     assert_equal :no_data, verdict(:region_concentration)
+  end
+
+  # Security derives a region from the listing country until something says the
+  # security is a fund, so a US-listed emerging markets fund starts as North
+  # America.
+  test "a region derived for a security of unknown type is not known" do
+    account = create_account(balance: 10_000)
+    security = listed_security("US", asset_sub_class: nil)
+    hold(account, 10_000, nil, security: security)
+    assert_equal "north_america", security.region
+    assert_equal :no_data, verdict(:region_concentration)
+
+    security.update!(asset_sub_class: "stock")
+    assert_equal :fail, verdict(:region_concentration)
+  end
+
+  test "a region other than the listing's counts for a security of unknown type" do
+    account = create_account(balance: 10_000)
+    hold(account, 10_000, nil, security: listed_security("US", asset_sub_class: nil, region: "europe"))
+
+    result = result_for(:region_concentration)
+    assert_equal :fail, result.verdict
+    assert_equal "europe", result.detail
   end
 
   # --- Emerging markets ------------------------------------------------------
@@ -266,16 +289,17 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
     assert_equal :fail, verdict(:emerging_markets)
   end
 
-  # A US-listed fund may hold nothing but emerging markets.
+  # A US-listed fund may hold nothing but emerging markets, and a security with
+  # no sub-class may be such a fund.
   test "a fund's listing country is not its development status" do
-    %w[etf mutual_fund].each do |sub_class|
+    [ "etf", "mutual_fund", nil ].each do |sub_class|
       account = listed_account({ "US" => 6000 })
       fund = listed_security("US", asset_sub_class: sub_class)
       hold(account, 4000, nil, security: fund)
       account.update!(balance: 10_000)
 
       assert_equal "developed", fund.development_status
-      assert_equal :no_data, verdict(:emerging_markets), sub_class
+      assert_equal :no_data, verdict(:emerging_markets), sub_class.inspect
       account.destroy!
     end
   end
@@ -523,15 +547,16 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
       account
     end
 
-    # The same with a holding per listing country, which development follows.
+    # The same with an ordinary share per listing country, which development follows.
     def listed_account(amounts, cash: 0)
       account = create_account(balance: amounts.values.sum + cash)
       amounts.each { |country, amount| hold(account, amount, "equity", security: listed_security(country)) }
       account
     end
 
-    def listed_security(country, **attributes)
-      Security.create!(ticker: "T#{SecureRandom.hex(6)}", exchange_operating_mic: "XNAS", country_code: country, **attributes)
+    def listed_security(country, asset_sub_class: "stock", **attributes)
+      Security.create!(ticker: "T#{SecureRandom.hex(6)}", exchange_operating_mic: "XNAS", country_code: country,
+                       asset_sub_class: asset_sub_class, **attributes)
     end
 
     def hold(account, amount, asset_class, security: nil)

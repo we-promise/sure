@@ -1,16 +1,13 @@
 # Fails when emerging markets hold more than `max_share` of the portfolio.
 #
-# A security's development status is that of the country it is listed in. A
-# fund's listing says nothing about what it holds, the rule by which Security
-# derives no region from it, so a fund's status is not known here.
+# A security's development status is that of the country it is listed in, so it
+# is read only for a security known to be something other than a fund.
 class Portfolio::XRay::Rules::EmergingMarkets < Portfolio::XRay::GeographyRule
-  GROUPING = "security".freeze
   DEFAULTS = { "max_share" => 30 }.freeze
-  FUND_SUB_CLASSES = %w[etf mutual_fund].freeze
 
   private
-    def check(_segments, total)
-      amounts = amounts_by { |security| security.development_status unless security.asset_sub_class.in?(FUND_SUB_CLASSES) }
+    def check(segments, total)
+      amounts = amounts_by(segments) { |security| security.development_status if placed_by_listing?(security) }
       return no_data if amounts.keys.none?
 
       verdict = verdict_for(amounts["emerging"], amounts[nil], total, thresholds["max_share"])
