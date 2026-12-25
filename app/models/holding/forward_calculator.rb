@@ -3,13 +3,9 @@ class Holding::ForwardCalculator
 
   attr_reader :account
 
-  # holdings_from: the first day to return holdings for. Every trade is still
-  # replayed from the account's start, as the lots need them all; only the
-  # holding rows begin there, each as the full calculation has it on that day.
-  def initialize(account, security_ids: nil, holdings_from: nil)
+  def initialize(account, security_ids: nil)
     @account = account
     @security_ids = security_ids
-    @holdings_from = holdings_from
     # The lots of each security, which also give the weighted-average cost
     # basis, relieving sells so the figure stays correct after a position is
     # fully sold and repurchased.
@@ -34,8 +30,11 @@ class Holding::ForwardCalculator
     Set.new
   end
 
-  def calculate
-    return calculate_from(@holdings_from) if @holdings_from && @holdings_from > account.start_date
+  # holdings_from: the first day to return holdings for. Every trade is still
+  # replayed from the account's start, as the lots need them all; only the
+  # holding rows begin there, each as the full calculation has it on that day.
+  def calculate(holdings_from: nil)
+    return calculate_from(holdings_from) if holdings_from && holdings_from > account.start_date
 
     Rails.logger.tagged("Holding::ForwardCalculator") do
       current_portfolio = generate_starting_portfolio
@@ -52,6 +51,37 @@ class Holding::ForwardCalculator
 
       Holding.gapfill(holdings)
     end
+  end
+
+  # The first day before `before` on which a security in scope has a price,
+  # so the calculation writes it a row, and the units the trades give it
+  # differ from stored_quantities[[security_id, date]] (nil where no row is
+  # stored); nil when every such day matches. Stored rows written before a
+  # backdated trade was entered, edited or deleted no longer match it.
+  # Quantities only, replayed as #calculate does (splits at the open, then
+  # the day's trades): the lot books and transfer marks are left alone, so
+  # #calculate can still run after it.
+  def first_day_unlike(stored_quantities, before:)
+    portfolio = empty_portfolio
+    in_scope = portfolio.keys
+
+    account.start_date.upto(before.prev_day) do |date|
+      portfolio = portfolio.to_h do |security_id, qty|
+        ratio = portfolio_cache.get_split_ratio(security_id, date)
+        [ security_id, ratio ? Security::Split.scale(qty, ratio) : qty ]
+      end
+      portfolio_cache.get_trades(date: date).each do |trade_entry|
+        trade = trade_entry.entryable
+        portfolio[trade.security_id] = (portfolio[trade.security_id] || 0) + trade.qty
+      end
+
+      in_scope.each do |security_id|
+        next if stored_quantities[[ security_id, date ]] == portfolio[security_id]
+        return date if portfolio_cache.get_price(security_id, date)
+      end
+    end
+
+    nil
   end
 
   private

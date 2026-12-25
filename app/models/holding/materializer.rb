@@ -61,22 +61,63 @@ class Holding::Materializer
 
     def calculate_holdings
       @calculator = @calculated_by || calculator
-      @holdings = @calculated_holdings || @calculator.calculate
+      @holdings = @calculated_holdings ||
+        (strategy == :forward ? @calculator.calculate(holdings_from: holdings_from) : @calculator.calculate)
     end
 
-    # The first day this run writes rows for, or nil for every day. A row the
-    # run writes can carry the user's figure from an earlier locked row, and
-    # checks it against the units this run works out for that row's day, so
-    # the run starts no later than the latest such row before the day asked.
+    # The first day this run writes rows for, or nil for every day. The rows
+    # before the day asked stand only while they still match the trades, so
+    # the run starts at the first one that does not. A row the run writes can
+    # also carry the user's figure from an earlier locked row, and checks it
+    # against the units this run works out for that row's day, so the run
+    # starts no later than the latest such row before that.
     def holdings_from
       return @effective_holdings_from if defined?(@effective_holdings_from)
 
       @effective_holdings_from = if @holdings_from && strategy == :forward && @calculated_holdings.nil?
+        from = [ @holdings_from, first_stale_day(@holdings_from) ].compact.min
         anchors = manual_cost_basis_anchors
         anchors = anchors.select { |(security_id, _), _| security_ids.include?(security_id) } if security_ids
-        anchor_dates = anchors.values.filter_map { |rows| rows.reverse_each.find { |row| row.date < @holdings_from }&.date }
-        [ @holdings_from, *anchor_dates ].min
+        anchor_dates = anchors.values.filter_map { |rows| rows.reverse_each.find { |row| row.date < from }&.date }
+        [ from, *anchor_dates ].min
       end
+    end
+
+    # The first day before `from` whose stored row no longer says what the
+    # trades do, or nil. A backdated trade entered, edited or deleted since
+    # the rows were written changes the units from its day on, which the
+    # calculator finds by replaying the quantities. A changed price moves no
+    # units, so a trade changed after a row on or after its day was written
+    # marks that row stale as well.
+    def first_stale_day(from)
+      rows = account.holdings.where(account_provider_id: nil, currency: account.currency, date: ...from)
+      rows = rows.where(security_id: security_ids) if security_ids
+      rows = rows.pluck(:security_id, :date, :qty, :updated_at)
+
+      quantities = rows.to_h { |security_id, date, qty, _| [ [ security_id, date ], qty ] }
+      [ forward_calculator.first_day_unlike(quantities, before: from), first_day_changed_since_written(rows, from) ].compact.min
+    end
+
+    # The earliest day of a trade before `from` changed later than one of its
+    # security's rows from that day on was written. Rows from `from` on are
+    # written by this run anyway.
+    def first_day_changed_since_written(rows, from)
+      written = rows.group_by(&:first).transform_values do |security_rows|
+        sorted = security_rows.sort_by { |row| row[1] }
+        oldest = nil
+        oldest_from = sorted.reverse_each.map { |row| oldest = [ row[3], oldest ].compact.min }.reverse
+        [ sorted.map { |row| row[1] }, oldest_from ]
+      end
+
+      trades = account.entries.where(entryable_type: "Trade", date: ...from)
+        .joins("INNER JOIN trades ON trades.id = entries.entryable_id")
+      trades = trades.where(trades: { security_id: security_ids }) if security_ids
+      trades.pluck("trades.security_id", "entries.date", Arel.sql("GREATEST(entries.updated_at, trades.updated_at)"))
+        .filter_map do |security_id, date, changed_at|
+          dates, oldest = written[security_id]
+          index = dates&.bsearch_index { |row_date| row_date >= date }
+          date if index && oldest[index] < changed_at
+        end.min
     end
 
     # Lot quantities and costs come from the calculator's lot books; a derived
@@ -575,7 +616,13 @@ class Holding::Materializer
         portfolio_snapshot = Holding::PortfolioSnapshot.new(account)
         Holding::ReverseCalculator.new(account, portfolio_snapshot: portfolio_snapshot, security_ids: security_ids)
       else
-        Holding::ForwardCalculator.new(account, security_ids: security_ids, holdings_from: holdings_from)
+        forward_calculator
       end
+    end
+
+    # One calculator for the stale-row check and the calculation, so both
+    # read the same cache of trades and prices.
+    def forward_calculator
+      @forward_calculator ||= Holding::ForwardCalculator.new(account, security_ids: security_ids)
     end
 end

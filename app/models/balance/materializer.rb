@@ -85,7 +85,8 @@ class Balance::Materializer
     # provider: each price converts at the stored rate the app would show, and
     # one with no usable stored rate at all is kept at 1:1 and marked.
     # Their rows up to the last sync stand, so the rebuild writes from the
-    # earliest of their last stored days on.
+    # earliest of their last stored days on, or from an earlier day whose
+    # rows a backdated trade changed since (see Holding::Materializer).
     def rebuild_behind_today(ids)
       ExchangeRate.with_stored_rates_only do
         Holding::Materializer.new(account, strategy: :forward, security_ids: ids,

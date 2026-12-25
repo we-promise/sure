@@ -366,6 +366,57 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
       "precondition: the locked figure carries onto the rebuilt rows"
   end
 
+  # A trade on another security dated before its last stored day, entered
+  # after the last sync, reaches that security's rows and the balances on a
+  # scoped run of a different security, as a full sync afterwards leaves them.
+  test "a backdated trade on another security reaches its rows and balances on a scoped run" do
+    first, second, _bought = backdated_sibling
+    create_trade(second, account: @account, qty: 5, date: 2.days.ago.to_date, price: 100)
+
+    assert_scoped_run_matches_full_sync(first, second)
+  end
+
+  test "a backdated trade on another security edited to a new quantity reaches its rows on a scoped run" do
+    first, second, bought = backdated_sibling
+    bought.update!(amount: 1_500)
+    bought.entryable.update!(qty: 15)
+
+    assert_scoped_run_matches_full_sync(first, second)
+  end
+
+  test "a backdated trade on another security moved earlier reaches its rows on a scoped run" do
+    first, second, bought = backdated_sibling
+    bought.update!(date: 5.days.ago.to_date)
+
+    assert_scoped_run_matches_full_sync(first, second)
+  end
+
+  # Moved past the other security's last stored day, the trade is no longer
+  # dated before it, yet the rows between its old day and that one held it.
+  test "a backdated trade on another security moved later reaches its rows on a scoped run" do
+    first, second, bought = backdated_sibling
+    bought.update!(date: Date.current)
+
+    assert_scoped_run_matches_full_sync(first, second)
+  end
+
+  test "a backdated trade on another security deleted leaves its rows on a scoped run" do
+    first, second, bought = backdated_sibling
+    bought.destroy!
+
+    assert_scoped_run_matches_full_sync(first, second)
+  end
+
+  # A new price moves no units, so only the trade having changed after the
+  # rows were written says they are stale.
+  test "a backdated trade on another security repriced reaches its cost basis on a scoped run" do
+    first, second, bought = backdated_sibling
+    bought.update!(amount: 1_200)
+    bought.entryable.update!(price: 120)
+
+    assert_scoped_run_matches_full_sync(first, second)
+  end
+
   # A sold-out security stays in the calculator's portfolio at qty 0, so a
   # later EUR price with no rate is still kept at 1:1. Nothing is valued at
   # that price, so no balance is wrong and none is marked.
@@ -1107,6 +1158,50 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
       create_trade(steady, account: @account, qty: 5, date: 7.days.ago.to_date, price: 45)
       create_trade(steady, account: @account, qty: -4, date: 5.days.ago.to_date, price: 50)
       [ first, gappy, steady ]
+    end
+
+    # A full sync on the 10th of two securities priced every day, each
+    # bought on the 5th, the second bought again on the 7th, then the next
+    # day: the second's rows stop on the 10th. Returns the 7th's purchase.
+    def backdated_sibling
+      travel_to Time.zone.local(2026, 12, 10, 12)
+      @account.entries.create!(name: "Opening", date: 6.days.ago.to_date, amount: 10_000, currency: "USD",
+                               entryable: Valuation.new(kind: "opening_anchor"))
+      first = Security.create!(ticker: "FIRSTX", name: "First")
+      second = Security.create!(ticker: "SECONDX", name: "Second")
+      [ first, second ].each do |security|
+        (6.days.ago.to_date..3.days.from_now.to_date).each { |date| Security::Price.create!(security: security, date: date, price: 90 + date.day) }
+        create_trade(security, account: @account, qty: 10, date: 5.days.ago.to_date, price: 100)
+      end
+      bought = create_trade(second, account: @account, qty: 4, date: 3.days.ago.to_date, price: 110)
+      Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+      travel 1.day
+      [ first, second, bought ]
+    end
+
+    # A run scoped to `scoped` leaves `other`'s rows and lots, and every
+    # balance, as a full sync afterwards does.
+    def assert_scoped_run_matches_full_sync(scoped, other)
+      Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: [ scoped.id ]).materialize_balances
+      after_scoped = sibling_snapshot(other)
+      Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
+      after_full = sibling_snapshot(other)
+
+      assert after_full[:holdings].any?, "precondition: the other security has rows"
+      assert_equal after_full[:holdings], after_scoped[:holdings], "the other security's rows"
+      assert_equal after_full[:balances], after_scoped[:balances], "the balances"
+      assert_equal after_full[:lots], after_scoped[:lots], "the other security's lots"
+    end
+
+    def sibling_snapshot(security)
+      {
+        holdings: @account.holdings.where(security: security).order(:date, :currency)
+          .pluck(:date, :currency, :qty, :price, :amount, :cost_basis),
+        balances: @account.balances.order(:date, :currency)
+          .pluck(:date, :currency, :balance, :cash_balance, :end_balance, :end_cash_balance),
+        lots: @account.holding_lots.where(security: security).order(:source_entry_id)
+          .pluck(:source_entry_id, :acquired_on, :qty, :unit_cost, :currency, :clamped)
+      }
     end
 
     HOLDING_COLUMNS = %i[security_id date currency qty price amount cost_basis cost_basis_source price_at_parity
