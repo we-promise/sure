@@ -471,6 +471,39 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal full_sync_after_scoped(scoped), scoped_result(scoped)
   end
 
+  # A day a provider's row covers has no row of the account's own, and the
+  # run does not take that for a stale one.
+  test "a day covered by a provider's row does not start the others' rebuild earlier on a scoped run" do
+    scoped, unpriced, _bought = unpriced_sibling
+    provider = @account.account_providers.create!(provider: @account.family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      .coinstats_accounts.create!(name: "Provider", currency: "USD"))
+    covered = @account.holdings.find_by!(security: unpriced, date: 4.days.ago.to_date)
+    covered.update_columns(account_provider_id: provider.id)
+    quiet_day = 3.days.ago.to_date
+    before = holding_rows(%i[security_id date updated_at])
+
+    result, written = scoped_result_and_writes(scoped)
+
+    assert_equal full_sync_after_scoped(scoped), result
+    quiet = ->(rows) { rows.find { |row| row[:security_id] == unpriced.id && row[:date] == quiet_day } }
+    assert_equal quiet.call(before), quiet.call(written), "the day after the covered one is not written"
+  end
+
+  # Rows in another currency are not the account's own, whatever they hold.
+  test "a stored row in another currency does not start the others' rebuild earlier on a scoped run" do
+    scoped, unpriced, _bought = unpriced_sibling
+    stored = @account.holdings.find_by!(security: unpriced, date: 4.days.ago.to_date)
+    stored.dup.tap { |row| row.assign_attributes(currency: "EUR", qty: 999) }.save!
+    quiet_day = 3.days.ago.to_date
+    before = holding_rows(%i[security_id date updated_at])
+
+    result, written = scoped_result_and_writes(scoped)
+
+    assert_equal full_sync_after_scoped(scoped), result
+    quiet = ->(rows) { rows.find { |row| row[:security_id] == unpriced.id && row[:date] == quiet_day } }
+    assert_equal quiet.call(before), quiet.call(written), "the day after the EUR one is not written"
+  end
+
   # A buy and a sell on one day net to no units, but the day's price and the
   # cost carried on from it both came from them.
   test "a deleted buy and sell that net to nothing reach the other security's rows on a scoped run" do
