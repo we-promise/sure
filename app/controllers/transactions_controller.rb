@@ -29,10 +29,12 @@ class TransactionsController < ApplicationController
     @accessible_account_ids = Current.user.accessible_accounts.pluck(:id)
     @search = Transaction::Search.new(Current.family, filters: @q.except(:budget_id), accessible_account_ids: @accessible_account_ids, budget: @budget_filter)
 
+    @sort = params[:sort].presence_in(Transaction::Search::SORTS) || "date_desc"
+    @list_without_date_groups = Transaction::Search::DATE_SORTS.exclude?(@sort)
+
     # transactions_scope already joins entries; Transaction.reverse_chronological
     # would join them a second time and slow the page count.
-    base_scope = @search.transactions_scope
-                       .merge(Entry.reverse_chronological)
+    base_scope = @search.sorted_transactions_scope(@sort)
                        .includes(
                          { entry: :account },
                          :category, { merchant: { logo_attachment: :blob } }, :tags,
@@ -66,7 +68,7 @@ class TransactionsController < ApplicationController
     Transaction::ActivitySecurityPreloader.new(@transactions).preload
 
     @compact_view = Current.user.preview_features_enabled? && Current.user.transactions_compact?
-    @group_by_date = Current.user.transactions_group_by_date?
+    @group_by_date = Current.user.transactions_group_by_date? && !@list_without_date_groups
 
     # Note: the global transactions page never shows a per-row balance column
     # (compact partials only render it when view_ctx == "account"), so unlike
@@ -77,8 +79,9 @@ class TransactionsController < ApplicationController
     # Preload split parent data
     entry_ids = @transactions.map { |t| t.entry.id }
 
-    # Load split parent entries for grouped display (only when grouping is enabled)
-    @split_parents = if Current.user.show_split_grouped?
+    # Load split parent entries for grouped display (only when grouping is enabled).
+    # Sorted by amount or name, each split child keeps its own place in the order.
+    @split_parents = if Current.user.show_split_grouped? && !@list_without_date_groups
       split_parent_ids = @transactions.filter_map { |t| t.entry.parent_entry_id }.uniq
       if split_parent_ids.any?
         Entry.where(id: split_parent_ids)
@@ -126,7 +129,8 @@ class TransactionsController < ApplicationController
     updated_params = {
       "q" => without_cleared_filter(search_params),
       "page" => params[:page],
-      "per_page" => params[:per_page]
+      "per_page" => params[:per_page],
+      "sort" => params[:sort]
     }
 
     # Add flag to indicate filters were explicitly cleared
@@ -231,9 +235,9 @@ class TransactionsController < ApplicationController
 
           # Compact-aware row replace: keep flat/grouped compact avatar-free (only CATEGORY pill recolors)
           is_compact = Current.user.preview_features_enabled? && Current.user.transactions_compact?
-          is_flat_compact = is_compact && !Current.user.transactions_group_by_date?
-          @accessible_account_ids ||= Current.user.accessible_accounts.pluck(:id) if is_compact
           assign_compact_row_context
+          is_flat_compact = is_compact && (@list_without_date_groups || !Current.user.transactions_group_by_date?)
+          @accessible_account_ids ||= Current.user.accessible_accounts.pluck(:id) if is_compact
           view_ctx, is_filtered = @view_ctx, @is_filtered
           running_balance = nil
           hide_balance = true
@@ -938,6 +942,7 @@ class TransactionsController < ApplicationController
         params_to_restore[:page] = stored_params["page"].presence || 1
         preview_per_page = Current.user.transactions_per_page if Current.user.preview_features_enabled? && Current.user.transactions_per_page.present?
         params_to_restore[:per_page] = preview_per_page.presence || stored_params["per_page"].presence || 50
+        params_to_restore[:sort] = stored_params["sort"].presence
 
         redirect_to transactions_path(params_to_restore)
       else
@@ -958,14 +963,15 @@ class TransactionsController < ApplicationController
           prev_transaction_page_params: {
             q: search_params,
             page: params[:page],
-            per_page: params[:per_page].presence || stored_params["per_page"]
+            per_page: params[:per_page].presence || stored_params["per_page"],
+            sort: params[:sort]
           }
         )
       end
     end
 
     def should_restore_params?
-      request.query_parameters.blank? && (stored_params["q"].present? || stored_params["page"].present? || stored_params["per_page"].present?)
+      request.query_parameters.blank? && (stored_params["q"].present? || stored_params["page"].present? || stored_params["per_page"].present? || stored_params["sort"].present?)
     end
 
     def stored_params

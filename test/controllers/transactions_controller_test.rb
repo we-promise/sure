@@ -33,6 +33,30 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, page_count.scan('JOIN "entries"').size, page_count
   end
 
+  test "index sorted by amount is one list without date groups, and the sort is restored on return" do
+    get transactions_url(sort: "amount_desc", q: { accounts: [ @entry.account.name ] })
+
+    assert_response :success
+    assert_select "[id^=entry-group-]", count: 0
+    amounts = css_select("#transactions .privacy-sensitive.shrink-0").map { |node| node.text[/[\d,.]+/].delete(",").to_d }
+    assert_operator amounts.size, :>, 1
+    assert_equal amounts.sort.reverse, amounts
+    assert_select "#transactions-search input[type=hidden][name=sort][value=amount_desc]"
+
+    get transactions_url
+    assert_equal "amount_desc", Rack::Utils.parse_nested_query(URI.parse(response.location).query)["sort"]
+  end
+
+  test "a row edited in a list sorted by amount keeps showing its date" do
+    patch transaction_url(@entry),
+          params: { entry: { name: "Renamed" } },
+          headers: { "Referer" => transactions_url(sort: "amount_desc"), "Accept" => "text/vnd.turbo-stream.html" }
+
+    assert_response :success
+    row = response.body[/<turbo-stream action="replace" target="#{dom_id(@entry)}">.*?<\/turbo-stream>/m]
+    assert_includes row, ApplicationController.helpers.format_date(@entry.date)
+  end
+
   test "index keeps active filters in the search form until the filter menu loads" do
     get transactions_url(q: { categories: [ "Food & Drink", "Income" ], start_date: "2026-10-01" })
 

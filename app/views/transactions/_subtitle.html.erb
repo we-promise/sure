@@ -3,6 +3,9 @@
   <% if compact %>
     <span class="@3xl/compact-table:hidden shrink-0"><%= format_date(entry.date) %><%= " •" unless transaction.transfer? %></span>
   <% end %>
+  <% if @list_without_date_groups && !compact %>
+    <span><%= format_date(entry.date) %> •</span>
+  <% end %>
   <% if transaction.transfer? && !compact %>
     <span class="text-secondary"><%= transaction_transfer_subtitle(entry) %></span>
   <% elsif !transaction.transfer? %>
@@ -26,7 +29,7 @@
             class: "hover:underline" %>
       </span>
     <% end %>
-    <div class="flex min-w-0 items-center gap-1 <%= compact ? "@3xl/compact-table:hidden" : "lg:hidden" %>">
+    <div class="<%= class_names("min-w-0 items-center gap-1", @list_without_date_groups && !compact ? "inline-flex" : "flex", compact ? "@3xl/compact-table:hidden" : "lg:hidden") %>">
       <%= render "categories/category_name_mobile", transaction: transaction %>
       <% if transaction.merchant&.present? %>
         <span class="min-w-0 truncate">• <%= transaction.merchant.name %></span>
