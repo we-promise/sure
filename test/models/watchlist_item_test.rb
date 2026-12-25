@@ -37,6 +37,18 @@ class WatchlistItemTest < ActiveSupport::TestCase
     assert_not_includes @family.watchlist_items.ids, other.id
   end
 
+  test "destroying a security removes its watchlist items in every family and no others" do
+    security = Security.create!(ticker: "GONE", name: "Gone")
+    mine = @family.watchlist_items.create!(security: security)
+    theirs = families(:empty).watchlist_items.create!(security: security)
+    kept = @family.watchlist_items.create!(security: @aapl)
+
+    security.destroy!
+
+    assert_empty WatchlistItem.where(id: [ mine.id, theirs.id ])
+    assert WatchlistItem.exists?(kept.id)
+  end
+
   test "destroying a family removes its watchlist and leaves the security" do
     family = Family.create!(name: "Watchlist family")
     item = family.watchlist_items.create!(security: @aapl)
