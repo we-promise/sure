@@ -528,15 +528,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final startWeekday = firstDayOfMonth.weekday % 7; // 0 = Sunday
 
     // Localized narrow weekday labels, Sunday→Saturday to match the
-    // Sunday-anchored grid math above. 2024-01-07 is a Sunday, so indices
-    // 0..6 map Sunday..Saturday.
-    final localeName = Localizations.localeOf(context).toString();
-    final weekdayLabels = List.generate(
-      7,
-      (i) => DateFormat.E(localeName)
-          .format(DateTime(2024, 1, 7 + i))
-          .substring(0, 1),
-    );
+    // Sunday-anchored grid math above. The first letter of a short name is not
+    // enough: in Chinese every short name starts with the same character.
+    final weekdayLabels = MaterialLocalizations.of(context).narrowWeekdays;
 
     return SingleChildScrollView(
       child: Padding(
