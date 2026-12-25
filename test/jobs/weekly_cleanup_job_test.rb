@@ -87,6 +87,7 @@ class WeeklyCleanupJobTest < ActiveJob::TestCase
     # A fresh family keeps the fixture family's Stripe/Plaid teardown (network
     # calls) out of the way; family destroy still runs its real callbacks.
     family = Family.create!(name: "Cleanup Destroy Family", currency: "USD", locale: "en")
+    family.consent_ai!(:chat, by: nil)
     admin = family.users.create!(
       email: "cleanup-destroy@example.com", password: "Password-1234-abcd!", role: "admin",
       first_name: "Clean", last_name: "Up", onboarded_at: 1.day.ago, ai_enabled: true,

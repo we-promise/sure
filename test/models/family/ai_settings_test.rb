@@ -12,7 +12,7 @@ class Family::AiSettingsTest < ActiveSupport::TestCase
   end
 
   test "the settings' constants and validations are still Family's" do
-    assert_equal %w[builtin external mcp_only], Family::ASSISTANT_TYPES
+    assert_equal %w[builtin external], Family::ASSISTANT_TYPES
 
     @family.categorization_shadow_rate = 2
     assert_not @family.valid?

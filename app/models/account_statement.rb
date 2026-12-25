@@ -33,7 +33,6 @@ class AccountStatement < ApplicationRecord
   belongs_to :family
   belongs_to :account, optional: true
   belongs_to :suggested_account, class_name: "Account", optional: true
-  # Whose AI switch decides whether its search copy is made (Family#embedding_allowed_for?).
   belongs_to :uploader, class_name: "User", optional: true
 
   # An import is as private as its statement, so a statement stays while any
@@ -119,7 +118,6 @@ class AccountStatement < ApplicationRecord
       create_from_prepared_upload!(family:, account:, prepared_upload:, uploader:)
     end
 
-    # Without an uploader the statement gets no search copy until a PDF import reads it.
     def create_from_prepared_upload!(family:, account:, prepared_upload:, uploader: nil)
       statement = nil
       duplicate = duplicate_for(family, prepared_upload)
@@ -581,7 +579,7 @@ class AccountStatement < ApplicationRecord
     end
 
     def index_in_vector_store_later
-      return unless uploader && family.embedding_allowed_for?(uploader)
+      return unless family.embedding_allowed?
 
       IndexAccountStatementJob.perform_later(id)
     end

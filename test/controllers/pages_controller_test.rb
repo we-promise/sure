@@ -63,12 +63,12 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#netWorthChart[data-time-series-chart-selectable-value='true'][draggable='false']"
   end
 
-  test "dashboard has no chat sidebar or toggle when the assistant type is mcp_only" do
+  test "dashboard has no chat sidebar or toggle when the family's Chat row is off" do
     get root_path
     assert_select "#chat-container", count: 1
     assert_select "[data-action='app-layout#toggleRightSidebar']", count: 1
 
-    @family.update!(assistant_type: "mcp_only")
+    @family.withdraw_ai_consent!(:chat)
     get root_path
 
     assert_response :ok

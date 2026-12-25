@@ -2,10 +2,31 @@
 <% config = Ai::Config.current %>
 <% manages = Current.user.manages_instance_settings? %>
 <% editable = manages && Ai::ConfigEdit.editable? %>
-<%= settings_section title: t(".search") do %>
+<% status = ai_feature_status(:embed) %>
+<% on = status != :off %>
+<% sends = "#{t(".what")} #{t(@current.ai_endpoint.vector_store? ? ".sends_files" : ".sends_pieces", place: endpoint_place(@current.ai_endpoint))}" if @ready %>
+<%= settings_section do %>
+  <% if @ready || on %>
+    <%# Kept while it's on, so consent can always be withdrawn. %>
+    <%= form_with url: settings_ai_features_path, method: :patch, data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do %>
+      <%= hidden_field_tag :key, :embed, id: nil %>
+      <%= render DS::SettingRow.new(label: t(".search"), info: ("#{sends} #{ai_feature_agreed(:embed)}" if on && @ready), control_id: "ai_embed") do %>
+        <%= render DS::Toggle.new(id: "ai_embed", name: "on", checked: on, data: { "auto-submit-form-target": "auto" }) %>
+      <% end %>
+    <% end %>
+    <%= render "shared/ai_prompts_logged" %>
+  <% end %>
   <% if @ready %>
-    <p class="text-sm text-secondary"><%= t(".what") %>
-      <%= t(@current.ai_endpoint.vector_store? ? ".sends_files" : ".sends_pieces", place: endpoint_place(@current.ai_endpoint)) %></p>
+    <% if !on %>
+      <p class="text-sm text-secondary"><%= sends %></p>
+      <p class="text-sm text-secondary"><%= t(".search_off") %></p>
+    <% elsif status == :outdated %>
+      <%= render "settings/ai/problem", text: t(".paused", additions: Current.family.ai_consent_additions(:embed).map { t("ai.sends.#{_1}") }.to_sentence) %>
+      <%= render DS::Button.new(text: t("settings.ai.features.row.allow"), href: settings_ai_features_path, method: :patch, params: { key: :embed, on: 1 }, size: :sm) %>
+    <% elsif !Current.family.ai_consented?(:chat) || !ai_feature_can_run?(:chat) %>
+      <p class="text-sm text-secondary"><%= t(".no_chat") %>
+        <%= link_to t(".connected_agents"), settings_mcp_path, class: "underline" %> · <%= link_to t(".chat_on_features"), settings_ai_features_path(anchor: "chat"), class: "underline" %></p>
+    <% end %>
   <% elsif config.vector_store_backend == :qdrant || @current %>
     <%= render "settings/ai/problem", text: t(".not_working") %>
   <% else %>

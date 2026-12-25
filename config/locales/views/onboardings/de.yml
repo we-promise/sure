@@ -81,8 +81,6 @@ de:
             title: "Eigenen KI-Agenten verwenden"
             description: "Nutze deinen eigenen Assistenten, verbunden mit deiner Erlaubnis."
         panels:
-          admin_on: "Als Admin erteilst du damit auch die Zustimmung deines Haushalts für KI-Funktionen, die im Hintergrund laufen, etwa die Kategorisierung."
-          admin_off: "Als Admin ziehst du damit auch deine Zustimmung für KI-Funktionen zurück, die im Hintergrund laufen, etwa die Kategorisierung. Sie bleiben nur an, wenn ein anderer Admin KI eingeschaltet hat."
           none:
             title: "Dein Assistent bleibt aus."
             body: "Damit wird der Assistent in der App für dein Konto ausgeschaltet."

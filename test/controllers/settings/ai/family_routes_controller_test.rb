@@ -57,6 +57,18 @@ class Settings::Ai::FamilyRoutesControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[gpt-4.1-mini], @family.ai_routes_for(:categorize).map { _1.model.name }
   end
 
+  test "a change to a feature's models, or to chat's, says at once who gets the data now" do
+    @family.update!(ai_consents: { "categorize" => { "sends" => Ai::Routes.sends_for(:categorize) } })
+    save_list(:chat, ai_models(:qwen))
+    save_list(:categorize, ai_models(:gpt_mini))
+
+    patch follow_chat_settings_ai_family_route_url(:categorize), params: { follow_chat: "1" }, as: :turbo_stream
+    assert_match "Sent to gpu", about(:categorize)
+
+    patch settings_ai_family_route_url(:chat), params: { entries: { "0" => { model: "model:#{ai_models(:gpt_mini).id}" } } }, as: :turbo_stream
+    assert_match "Sent to openai", about(:categorize)
+  end
+
   test "thinking is kept for each model when the list is reordered" do
     thinker = AiModel.create!(ai_endpoint: ai_endpoints(:gpu), name: "thinker", capabilities: %w[tools streaming structured_output thinking])
     save_list(:categorize, ai_models(:gpt_mini), thinker)
@@ -97,6 +109,19 @@ class Settings::Ai::FamilyRoutesControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[qwen3-8b], names(:categorize)
   end
 
+  test "a list that lost its last model can be repaired while its feature is off" do
+    save_list(:categorize)
+    @family.withdraw_ai_consent!(:categorize)
+
+    get settings_ai_features_url
+    assert_includes css_select("#categorize").text, I18n.t("settings.ai.family_routes.models.no_model_left")
+
+    save_list(:categorize, ai_models(:qwen))
+    assert_not @family.reload.ai_consented?(:categorize)
+    get settings_ai_features_url
+    assert_select "#categorize input[role=switch]"
+  end
+
   test "another household's models can't be listed, and document search can't be customised" do
     other = families(:empty).ai_endpoint_credentials.create!(ai_endpoint: ai_endpoints(:openai), api_key: "o").ai_family_models.create!(name: "theirs", capabilities: %w[structured_output])
 
@@ -113,13 +138,13 @@ class Settings::Ai::FamilyRoutesControllerTest < ActionDispatch::IntegrationTest
     Family.any_instance.stubs(:only_household?).returns(true)
     get settings_ai_features_url
     assert_select "#categorize form[action=?]", settings_ai_route_path(:categorize)
-    assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.features.show.only_household"))
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.features.overview.only_household"))
     before = Ai::Routes::PAGE_FEATURES.index_with { |feature| @family.ai_routes_for(feature) }
 
     Family.any_instance.stubs(:only_household?).returns(false)
     get settings_ai_features_url
     assert_select "#categorize form[action=?]", customise_settings_ai_family_route_path(:categorize)
-    assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.features.show.shared"))
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("settings.ai.features.overview.shared"))
     assert_equal before, Ai::Routes::PAGE_FEATURES.index_with { |feature| @family.ai_routes_for(feature) }, "what it runs hasn't changed"
   end
 
@@ -137,13 +162,15 @@ class Settings::Ai::FamilyRoutesControllerTest < ActionDispatch::IntegrationTest
 
   test "a change redraws only its own row, and chat's redraws every feature that may follow it" do
     save_list(:categorize, ai_models(:qwen), headers: { "Accept" => "text/vnd.turbo-stream.html" })
-    assert_equal %w[models_categorize], css_select("turbo-stream").pluck("target")
+    assert_equal %w[about_categorize models_categorize], css_select("turbo-stream").pluck("target")
 
     save_list(:chat, ai_models(:qwen), headers: { "Accept" => "text/vnd.turbo-stream.html" })
-    assert_equal Ai::Routes::PAGE_FEATURES.map { "models_#{_1}" }, css_select("turbo-stream").pluck("target")
+    assert_equal Ai::Routes::PAGE_FEATURES.flat_map { [ "about_#{_1}", "models_#{_1}" ] }, css_select("turbo-stream").pluck("target")
   end
 
   private
+    def about(feature) = Nokogiri::HTML(css_select("turbo-stream[target='about_#{feature}'] template").first.inner_html).text.squish
+
     def save_list(feature, *models, **options)
       entries = models.each_with_index.to_h { |model, index| [ index.to_s, { model: "model:#{model.id}" } ] }
       patch settings_ai_family_route_url(feature), params: { entries: }, **options

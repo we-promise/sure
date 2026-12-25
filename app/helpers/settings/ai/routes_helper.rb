@@ -65,6 +65,11 @@ module Settings::Ai::RoutesHelper
     turbo_stream.replace("models_#{feature}", partial: "settings/ai/family_routes/models", locals: { feature:, focus: })
   end
 
+  # The top of the feature's row on AI features, which names who gets its data.
+  def feature_about_stream(feature)
+    turbo_stream.replace("about_#{feature}", partial: "settings/ai/features/about", locals: { feature: })
+  end
+
   def agents_stream(focus: nil)
     turbo_stream.replace("agents", partial: "settings/ai/server/agents", locals: { editable: true, focus: })
   end

@@ -34,8 +34,8 @@ class AiRoutingMatrixTest < ActiveSupport::TestCase
   end
 
   test "there are exactly six consent rows, each with a label" do
-    assert_equal 6, Ai::Routes.consent_keys.size
-    Ai::Routes.consent_keys.each do |key|
+    assert_equal 6, Ai::Routes::CONSENT_ROWS.size
+    Ai::Routes::CONSENT_ROWS.each do |key|
       assert I18n.exists?("ai.consent_rows.#{key}", :en), "add ai.consent_rows.#{key} to config/locales/models/ai/en.yml"
     end
   end
@@ -47,7 +47,7 @@ class AiRoutingMatrixTest < ActiveSupport::TestCase
   end
 
   test "every reason the router gives has a message" do
-    %i[not_configured capability_missing user_disabled].each do |reason|
+    %i[not_configured capability_missing user_disabled no_family_consent consent_outdated].each do |reason|
       assert I18n.exists?("ai.availability.#{reason}.member", :en), reason
     end
   end

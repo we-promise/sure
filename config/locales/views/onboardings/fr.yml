@@ -69,8 +69,6 @@ fr:
             title: Utiliser votre propre agent IA
             description: Utilisez votre propre assistant, connecté avec votre autorisation.
         panels:
-          admin_on: En tant qu'administrateur, vous donnez aussi le consentement de votre foyer pour les fonctionnalités d'IA exécutées en arrière-plan, comme la catégorisation.
-          admin_off: En tant qu'administrateur, vous retirez aussi votre consentement pour les fonctionnalités d'IA exécutées en arrière-plan, comme la catégorisation. Elles restent actives uniquement si un autre administrateur a activé l'IA.
           none:
             title: Votre assistant reste désactivé.
             body: L'assistant intégré est désactivé pour votre compte.

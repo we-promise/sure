@@ -47,6 +47,40 @@
     <% end %>
   </div>
 <% end %>
+<%= settings_section title: t(".ai_title"), subtitle: t(".ai_subtitle") do %>
+  <div id="ai">
+    <%= styled_form_with model: @user, data: { controller: "auto-submit-form" } do |form| %>
+      <%= form.hidden_field :redirect_to, value: "preferences" %>
+      <div class="flex items-center justify-between gap-4">
+        <div class="space-y-1">
+          <p class="text-sm" id="ai_enabled_label"><%= t(".ai_enabled") %></p>
+          <p class="text-secondary text-sm"><%= @user.ai_blocked? ? t("ai.availability.blocked_by_admin.member") : t(".ai_enabled_hint") %></p>
+        </div>
+        <%# The stored switch, not chat's availability. A guest's stays on (User#apply_role_based_ui_defaults). %>
+        <%= render DS::Toggle.new(id: "user_ai_enabled", name: "user[ai_enabled]",
+              checked: @user.ai_enabled && !@user.ai_blocked?, disabled: @user.ai_blocked? || @user.guest?, checked_value: "true", unchecked_value: "false",
+              "aria-labelledby": "ai_enabled_label", data: { auto_submit_form_target: "auto" }) %>
+      </div>
+    <% end %>
+    <%= render "shared/ai_prompts_logged", css: "mt-2 text-sm text-secondary" %>
+    <% unless @user.guest? %>
+      <% household_on = Ai::Routes::CONSENT_ROWS.select { @user.family.ai_consented?(_1) } %>
+      <div class="mt-4 space-y-2 text-sm">
+        <p class="text-primary"><%= t(".household_ai") %></p>
+        <p class="text-secondary"><%= household_on.any? ? household_on.map { t("ai.consent_rows.#{_1}") }.join(", ") : t(".household_ai_none") %></p>
+        <% if household_on.any? %>
+          <%= render DS::Disclosure.new(title: t(".household_ai_sends")) do %>
+            <ul class="text-secondary space-y-1">
+              <% household_on.each do |key| %>
+                <li><span class="text-primary"><%= t("ai.consent_rows.#{key}") %>:</span> <%= Ai::Routes.sends_for(key).map { t("ai.sends.#{_1}") }.to_sentence %></li>
+              <% end %>
+            </ul>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+<% end %>
 <% if Current.user.admin? && preview_features_enabled? %>
   <%= settings_section title: t(".transactions_title"), subtitle: t(".transactions_subtitle") do %>
     <div>

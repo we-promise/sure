@@ -3,11 +3,9 @@
 module Family::AiSettings
   extend ActiveSupport::Concern
 
-  # `mcp_only` removes the in-app assistant (chat, sidebar, chat-seeding
-  # buttons) without touching MCP: /mcp serves the same tool registry to
-  # external agents whatever this says. "Off" stays free for a future
-  # no-LLM-at-all switch; categorization still runs under `mcp_only`.
-  ASSISTANT_TYPES = %w[builtin external mcp_only].freeze
+  # Who answers the family's chats: the built-in assistant or an external agent. Turning chat off
+  # is the AI features page's Chat row; MCP serves external agents whatever either says.
+  ASSISTANT_TYPES = %w[builtin external].freeze
 
   included do
     validates :assistant_type, inclusion: { in: ASSISTANT_TYPES }
@@ -20,10 +18,6 @@ module Family::AiSettings
 
   def effective_assistant_type
     assistant_type.presence || "builtin"
-  end
-
-  def assistant_enabled?
-    effective_assistant_type != "mcp_only"
   end
 
   # Answers below this confidence are not applied. Zero applies everything and
@@ -40,7 +34,6 @@ module Family::AiSettings
     categorization_shadow_rate.to_f
   end
 
-  # An external assistant answers this family's chats, read from the assistant type.
   def chat_mode_external?
     effective_assistant_type == "external"
   end
@@ -80,14 +73,102 @@ module Family::AiSettings
     routes.filter_map { spend.stopping(_1) }.uniq { [ _1.kind, _1.name ] }
   end
 
-  # Whether the family lets AI features it didn't start send its data out. Families don't record
-  # this yet, so a family admin's own AI switch stands in for it: a member's switch covers only
-  # what that member does.
-  def ai_consented?
-    users.where(role: %w[admin super_admin], active: true, ai_enabled: true).exists?
+  # Whom a family admin can turn AI off for (User#ai_blocked?): everyone but the admins.
+  def ai_switchable_members = users.where(active: true, role: %w[member guest]).order(:created_at)
+
+  # Whether a family admin turned on `key`, an Ai::Routes consent key. Each entry in ai_consents keeps
+  # what it sent then, when, and who agreed (nil for the upgrade).
+  def ai_consented?(key) = ai_consents.key?(key.to_s)
+
+  # Whether `sends` is within what the family agreed to for `key`: a release that sends more asks
+  # again, one that sends less doesn't.
+  def ai_consent_covers?(key, sends)
+    agreed = ai_consents.dig(key.to_s, "sends") || []
+    (sends.map(&:to_s) - agreed).empty?
   end
 
+  # What `key` sends now that it didn't when the family agreed.
+  def ai_consent_additions(key)
+    Ai::Routes.sends_for(key).map(&:to_s) - Array(ai_consents.dig(key.to_s, "sends"))
+  end
+
+  # Agrees to each key as it sends now, and returns those that weren't agreed to already. Locked, so
+  # two admins saving at once both count, and only the first one's change is new.
+  def consent_ai!(keys, by:)
+    with_lock do
+      changed = Array(keys).reject { ai_consented?(_1) && ai_consent_additions(_1).none? }
+      entries = changed.to_h do |key|
+        [ key.to_s, { "sends" => Ai::Routes.sends_for(key).map(&:to_s), "at" => Time.current.iso8601, "by" => by&.id } ]
+      end
+      update!(ai_consents: ai_consents.merge(entries))
+      changed
+    end
+  end
+
+  # Turns rows of the AI features page on. Members other than `by` are emailed about the background
+  # ones newly on, which run on their transactions without anyone asking. Returns the rows that got a rule.
+  def turn_on_ai_features!(keys, by:)
+    keys = Array(keys).map(&:to_sym)
+    changed = consent_ai!(keys, by:)
+    # A server with only an agent has nothing else to answer chats.
+    update!(assistant_type: "external") if keys.include?(:chat) && only_agents_chat?
+    ruled = keys.select { start_ai_rule!(_1) }
+    # Before the mail, so a mail that fails to queue can't skip the catch-up.
+    index_stored_statements_later if keys.include?(:embed)
+    background = changed.select { Ai::Routes.background?(_1) }
+    if background.any?
+      users.where(active: true).where.not(id: by&.id).find_each { notify_background_ai(_1, background, by:) }
+    end
+    ruled
+  end
+
+  def withdraw_ai_consent!(keys)
+    with_lock { update!(ai_consents: ai_consents.except(*Array(keys).map(&:to_s))) }
+  end
+
+  # The rule action that runs a background row on new transactions.
+  AI_RULE_ACTIONS = { categorize: "auto_categorize", detect_merchants: "auto_detect_merchants" }.freeze
+
+  # Whether a rule runs the row's feature: :active, :inactive, :missing, or nil for a row that needs none.
+  def ai_rule_state(key)
+    return unless (rules = ai_rules(key))
+
+    active = rules.pluck(:active)
+    active.empty? ? :missing : (active.any? ? :active : :inactive)
+  end
+
+  # Starts the row's rule as the classifier's switches do: added if missing, turned back on if off.
+  # A new one goes after the others, so the free steps run first, and covers the last week too, since
+  # a bank can deliver transactions days late. Locked, so two admins turning a row on add one.
+  # Returns whether it added one.
+  def start_ai_rule!(key)
+    return false unless AI_RULE_ACTIONS.key?(key.to_sym)
+
+    with_lock do
+      state = ai_rule_state(key)
+      set_classifier_rule_active!(AI_RULE_ACTIONS.fetch(key.to_sym), true) if state == :inactive
+      next false unless state == :missing
+
+      rules.create!(name: I18n.t("rules.ai_rules.#{key}"), resource_type: "transaction", active: true, effective_date: 1.week.ago.to_date,
+                    actions_attributes: [ { action_type: AI_RULE_ACTIONS.fetch(key.to_sym) } ])
+      true
+    end
+  end
+
+  def ai_rules(key) = AI_RULE_ACTIONS[key.to_sym]&.then { classifier_rules(_1) }
+
   private
+    # The features are on by now and turning them on again tells no one, so one member's mail that
+    # can't be queued mustn't cost the others theirs.
+    def notify_background_ai(user, keys, by:)
+      AiConsentMailer.with(user:, keys:, by:).background_turned_on.deliver_later
+    rescue StandardError => e
+      DebugLogEntry.capture(category: "ai", level: "warn", message: "Couldn't queue the email about background AI features: #{e.class}",
+                            source: "Family::AiSettings#notify_background_ai", family: self, user:, metadata: { keys: })
+    end
+
+    def only_agents_chat? = ai_routes_for(:chat).then { |routes| routes.any? && routes.all?(&:agent?) }
+
     def on_family_key(route, key)
       # The keys are read now and the endpoint may be an older snapshot, from when it was local.
       return route if key.blank? || route.agent? || route.endpoint.local?
