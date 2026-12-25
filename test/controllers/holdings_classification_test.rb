@@ -32,14 +32,14 @@ class HoldingsClassificationTest < ActionDispatch::IntegrationTest
   end
 
   test "a managed instance shows no form and refuses to save or reset" do
-    @security.classify_manually(VALUES)
+    classify(@security)
 
     get holding_path(@holding)
     assert_response :success
     assert_form count: 0
     assert_reset count: 0
 
-    save_classification({ asset_class: "commodity" })
+    save_classification(VALUES.merge(asset_class: "commodity"))
     assert_response :forbidden
     reset_classification
     assert_response :forbidden
@@ -66,7 +66,6 @@ class HoldingsClassificationTest < ActionDispatch::IntegrationTest
       reset_classification
     end
 
-    assert_equal I18n.t("securities.classification.reset_done"), flash[:notice]
     # The region goes back to the one the listing country gives.
     assert_equal({ asset_class: nil, asset_sub_class: nil, sector: nil, region: "north_america" }, stored)
     assert_nil @security.industry
@@ -112,13 +111,165 @@ class HoldingsClassificationTest < ActionDispatch::IntegrationTest
     assert_equal({ asset_class: "equity", asset_sub_class: nil, sector: nil, region: nil }, stored)
   end
 
+  test "a stale drawer changes only the fields its member changed" do
+    shown = stored
+    @security.update_columns(sector: "Set by someone else", region: "europe")
+
+    with_self_hosting { save_classification(shown.merge(region: "asia_pacific"), previous: shown) }
+
+    assert_equal({ asset_class: "equity", asset_sub_class: "stock", sector: "Set by someone else", region: "asia_pacific" }, stored)
+  end
+
+  test "the asset class and sub-class are saved as the pair the drawer showed" do
+    shown = stored
+    @security.update_columns(asset_class: "commodity", asset_sub_class: "commodity")
+
+    with_self_hosting { save_classification(shown.merge(asset_sub_class: "private_equity"), previous: shown) }
+
+    assert_equal %w[equity private_equity], stored.values_at(:asset_class, :asset_sub_class)
+  end
+
+  test "changing the asset class drops the sub-class left from the old one, unless it is a fund" do
+    { "stock" => nil, "etf" => "etf", "mutual_fund" => "mutual_fund" }.each do |sub_class, kept|
+      @security.update_columns(asset_class: "equity", asset_sub_class: sub_class)
+
+      with_self_hosting { save_classification(stored.merge(asset_class: "fixed_income")) }
+
+      assert_equal [ "fixed_income", kept ], stored.values_at(:asset_class, :asset_sub_class), sub_class
+    end
+  end
+
+  test "a sub-class picked with the asset class is kept" do
+    with_self_hosting { save_classification(stored.merge(asset_class: "real_estate", asset_sub_class: "real_estate")) }
+
+    assert_equal %w[real_estate real_estate], stored.values_at(:asset_class, :asset_sub_class)
+  end
+
+  test "a save without an asset class is refused and locks nothing" do
+    { asset_class: "equity", asset_sub_class: "stock", sector: nil, region: nil }.then do |row|
+      [ row, row.transform_values { nil } ].each do |current|
+        @security.update_columns(current)
+
+        with_self_hosting { save_classification(current.merge(asset_class: "", region: "europe")) }
+
+        assert_equal "Asset class can't be blank", flash[:alert]
+        assert_equal current, stored
+        assert_not @security.classification_locked?
+      end
+    end
+  end
+
+  test "a sector is refused above 255 characters or with a NUL" do
+    before = stored
+
+    with_self_hosting do
+      [ "a" * 256, "Tech\0nology" ].each do |sector|
+        save_classification(before.merge(sector: sector))
+        assert_match(/\ASector/, flash[:alert])
+        assert_equal before, stored
+      end
+
+      save_classification(before.merge(sector: "a" * 255))
+      assert_equal "a" * 255, stored[:sector]
+    end
+  end
+
+  test "a security that breaks an unrelated rule can still be saved and reset" do
+    @security.update_columns(price_provider: "removed_provider")
+    assert_not @security.reload.valid?, "precondition: the price provider is not one the app knows"
+
+    with_self_hosting do
+      save_classification
+      assert_equal VALUES, stored
+
+      reset_classification
+      assert_nil stored[:asset_class]
+      assert_not @security.classification_locked?
+    end
+  end
+
+  test "a reset lets the defaults answer for a cash security" do
+    @security.update_columns(kind: "cash")
+
+    with_self_hosting do
+      save_classification
+      reset_classification
+    end
+
+    assert_equal %w[liquidity cash], stored.values_at(:asset_class, :asset_sub_class)
+    assert_equal "default", @security.classification_source
+  end
+
+  test "changing to a fund drops the region the listing country gave" do
+    @security.update_columns(country_code: "US", region: "north_america")
+
+    with_self_hosting { save_classification(stored.merge(asset_sub_class: "etf")) }
+
+    assert_equal({ asset_class: "equity", asset_sub_class: "etf", sector: "Technology", region: nil }, stored)
+  end
+
+  test "changing to a fund keeps a region that did not come from the listing country" do
+    @security.update_columns(country_code: "US", region: "europe")
+
+    with_self_hosting { save_classification(stored.merge(asset_sub_class: "etf")) }
+
+    assert_equal "europe", stored[:region]
+  end
+
+  test "a region picked while changing to a fund replaces the one the listing country gave" do
+    @security.update_columns(country_code: "US", region: "north_america")
+
+    with_self_hosting { save_classification(stored.merge(asset_sub_class: "etf", region: "europe")) }
+
+    assert_equal "europe", stored[:region]
+  end
+
+  test "a fund keeps the region its member chose, on that save and the next" do
+    @security.update_columns(country_code: "US", region: nil)
+
+    with_self_hosting do
+      save_classification(stored.merge(asset_sub_class: "etf", region: "north_america"))
+      assert_equal "north_america", stored[:region]
+
+      save_classification(stored.merge(sector: "Broad market"))
+      assert_equal "north_america", stored[:region]
+    end
+  end
+
+  test "a reset promises a refill only when the security's provider classifies" do
+    [ [ true, false, "reset_done", "reset_confirm_body" ],
+      [ false, false, "reset_done_no_provider", "reset_confirm_body_no_provider" ],
+      [ true, true, "reset_done_no_provider", "reset_confirm_body_no_provider" ] ].each do |classifies, offline, done, confirm|
+      Security.any_instance.stubs(:price_data_provider).returns(capable_provider(classification: classifies))
+      @security.update_columns(offline: offline)
+      classify(@security)
+
+      with_self_hosting do
+        get holding_path(@holding)
+        assert_includes CGI.unescapeHTML(response.body), I18n.t("securities.classification.#{confirm}")
+
+        reset_classification
+        assert_equal I18n.t("securities.classification.#{done}"), flash[:notice]
+      end
+    end
+  end
+
+  test "a reset promises nothing when no provider is configured" do
+    Security.any_instance.stubs(:price_data_provider).returns(nil)
+    classify(@security)
+
+    with_self_hosting { reset_classification }
+
+    assert_equal I18n.t("securities.classification.reset_done_no_provider"), flash[:notice]
+  end
+
   test "a save or reset for a security the holding no longer has is refused with a message" do
     other = securities(:msft)
-    other.classify_manually(VALUES)
+    classify(other)
     @holding.update_columns(security_id: other.id)
 
     with_self_hosting do
-      [ -> { save_classification({ asset_class: "commodity" }) }, -> { reset_classification } ].each do |request|
+      [ -> { save_classification(VALUES.merge(asset_class: "commodity")) }, -> { reset_classification } ].each do |request|
         request.call
 
         assert_equal I18n.t("securities.classification.security_changed"), flash[:alert]
@@ -129,10 +280,13 @@ class HoldingsClassificationTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a request without the shown security is refused" do
+  test "an incomplete request is refused" do
+    complete = { id: @security.id, **VALUES, previous: VALUES }
     with_self_hosting do
-      patch classification_holding_path(@holding), params: { security: { asset_class: "commodity" } }
-      assert_response :bad_request
+      complete.each_key do |key|
+        patch classification_holding_path(@holding), params: { security: complete.except(key) }
+        assert_response :bad_request, key
+      end
       post reset_classification_holding_path(@holding)
       assert_response :bad_request
     end
@@ -141,7 +295,7 @@ class HoldingsClassificationTest < ActionDispatch::IntegrationTest
   end
 
   test "members without write access see no form and can neither save nor reset" do
-    @security.classify_manually(VALUES)
+    classify(@security)
     member = family_guest
 
     %w[read_only read_write].each do |permission|
@@ -155,7 +309,7 @@ class HoldingsClassificationTest < ActionDispatch::IntegrationTest
         assert_form count: 0
         assert_reset count: 0
 
-        [ -> { save_classification({ asset_class: "commodity" }) }, -> { reset_classification } ].each do |request|
+        [ -> { save_classification(VALUES.merge(asset_class: "commodity")) }, -> { reset_classification } ].each do |request|
           request.call
           assert_equal I18n.t("accounts.not_authorized"), flash[:alert], permission
         end
@@ -181,11 +335,11 @@ class HoldingsClassificationTest < ActionDispatch::IntegrationTest
   end
 
   test "another family cannot reach the holding" do
-    @security.classify_manually(VALUES)
+    classify(@security)
     sign_in users(:empty)
 
     with_self_hosting do
-      save_classification({ asset_class: "commodity" })
+      save_classification(VALUES.merge(asset_class: "commodity"))
       assert_response :not_found
       reset_classification
       assert_response :not_found
@@ -203,6 +357,9 @@ class HoldingsClassificationTest < ActionDispatch::IntegrationTest
     assert_equal({ "asset_class" => "equity", "asset_sub_class" => "stock", "region" => "north_america" }, selected)
     assert_equal "Technology", form.at_css("[name='security[sector]']")["value"]
     assert_equal @security.id, form.at_css("[name='security[id]']")["value"]
+    assert_equal "255", form.at_css("[name='security[sector]']")["maxlength"]
+    assert form.at_css("[name='security[asset_class]']").key?("required")
+    assert_equal stored, stored.keys.index_with { |field| form.at_css("[name='security[previous][#{field}]']")["value"] }
     assert_includes form.text, I18n.t("securities.classification.shared_note")
   end
 
@@ -218,8 +375,16 @@ class HoldingsClassificationTest < ActionDispatch::IntegrationTest
   end
 
   private
-    def save_classification(values = VALUES, **options)
-      patch classification_holding_path(@holding), params: { security: { id: @security.id, **values } }, **options
+    # What the drawer sends: the security it showed, its fields, and the values
+    # they had when it was opened.
+    def save_classification(values = VALUES, previous: stored, **options)
+      blank = ->(fields) { fields.transform_values { |value| value || "" } }
+      params = { security: { id: @security.id, **blank.(values), previous: blank.(previous) } }
+      patch classification_holding_path(@holding), params: params, **options
+    end
+
+    def classify(security)
+      security.update_columns(**VALUES, classification_source: "manual", classification_locked: true)
     end
 
     def reset_classification

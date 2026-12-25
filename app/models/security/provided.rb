@@ -247,6 +247,12 @@ module Security::Provided
       end
   end
 
+  # Whether a sync will ask for this security's classification: the importers
+  # skip an offline security, and most providers do not classify.
+  def classified_by_provider?
+    !offline? && !!price_data_provider&.supplies_classification?
+  end
+
   # Public method: resolves the provider for this specific security.
   # Uses the security's assigned price_provider if available and configured.
   # Falls back to the first enabled provider only when no specific provider

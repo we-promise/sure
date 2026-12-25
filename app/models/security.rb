@@ -85,6 +85,9 @@ class Security < ApplicationRecord
     precious_metal private_equity real_estate stock
   ].freeze
 
+  # Wrappers, not kinds of asset: a fund can hold any class.
+  FUND_SUB_CLASSES = %w[etf mutual_fund].freeze
+
   # Same shape as Holding's cost-basis provenance: who set the classification,
   # so a later writer knows whether it may replace it. `classification_locked`
   # is the user's veto over every source.
@@ -275,28 +278,26 @@ class Security < ApplicationRecord
     end
   end
 
-  # A person's own answer. It outranks every other writer, and the lock stops
-  # providers and defaults from changing it. Returns false with errors when a
-  # value is refused. The row is shared, so this applies to every family that
-  # holds the security.
-  def classify_manually(attributes)
-    with_lock do
-      update(**attributes.to_h.symbolize_keys.transform_values { |value| value.to_s.strip.presence },
-             classification_source: "manual", classification_locked: true)
-    end
+  # Whether the region is the one the listing country implies, as far as the row
+  # can tell: nothing records who wrote it.
+  def region_from_listing?
+    region.present? && region == REGIONS.dig(country_code.to_s.upcase, "region")
   end
 
   # Clears a locked classification so providers and defaults can answer again.
   # The values go too: a provider fills only an empty sector or industry. So
   # does the record of the last request, which stops a provider being asked
-  # twice.
+  # twice. Rules on the rest of the row are not checked, as they say nothing
+  # about the classification.
   def reset_classification
     with_lock do
-      next true unless classification_locked?
+      next unless classification_locked?
 
-      update(asset_class: nil, asset_sub_class: nil, sector: nil, industry: nil, region: nil,
-             classification_source: nil, classification_locked: false,
-             classification_fetched_at: nil, classification_fetched_from: nil)
+      assign_attributes(asset_class: nil, asset_sub_class: nil, sector: nil, industry: nil, region: nil,
+                        classification_source: nil, classification_locked: false,
+                        classification_fetched_at: nil, classification_fetched_from: nil)
+      apply_classification_defaults
+      save!(validate: false)
     end
   end
 

@@ -22,8 +22,10 @@ en:
       region_label: Region
       reset: Reset classification
       reset_confirm_body: This clears the classification for every family on this server that holds the security. Providers can fill it in again on the next sync.
+      reset_confirm_body_no_provider: This clears the classification for every family on this server that holds the security. No provider here classifies it, so someone has to set it again by hand.
       reset_confirm_title: Reset classification?
       reset_done: Classification reset. Providers can fill it in again on the next sync.
+      reset_done_no_provider: Classification reset. No provider here classifies this security, so set it again by hand if you need it.
       save: Save classification
       saved: Classification saved.
       sector_label: Sector

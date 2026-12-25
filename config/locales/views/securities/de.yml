@@ -22,8 +22,10 @@ de:
       region_label: Region
       reset: Klassifizierung zurücksetzen
       reset_confirm_body: Das löscht die Klassifizierung für jede Familie auf diesem Server, die das Wertpapier hält. Anbieter können sie beim nächsten Abgleich wieder setzen.
+      reset_confirm_body_no_provider: Das löscht die Klassifizierung für jede Familie auf diesem Server, die das Wertpapier hält. Kein Anbieter hier klassifiziert es, also muss es jemand wieder von Hand setzen.
       reset_confirm_title: Klassifizierung zurücksetzen?
       reset_done: Klassifizierung zurückgesetzt. Anbieter können sie beim nächsten Abgleich wieder setzen.
+      reset_done_no_provider: Klassifizierung zurückgesetzt. Kein Anbieter hier klassifiziert dieses Wertpapier. Setze sie bei Bedarf wieder von Hand.
       save: Klassifizierung speichern
       saved: Klassifizierung gespeichert.
       sector_label: Sektor

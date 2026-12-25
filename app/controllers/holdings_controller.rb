@@ -78,15 +78,24 @@ class HoldingsController < ApplicationController
   end
 
   def classification
-    submitted = params.expect(security: %i[id asset_class asset_sub_class sector region])
-    change_classification(submitted.fetch(:id), notice: t("securities.classification.saved")) do |security|
-      security.classify_manually(submitted.except(:id))
+    fields = Security::ManualClassification::FIELDS
+    submitted = params.expect(security: [ :id, *fields, previous: fields ])
+
+    with_shown_security(submitted.fetch(:id)) do |security|
+      answer = Security::ManualClassification.new(security, submitted: submitted, previous: submitted.fetch(:previous))
+      if answer.save
+        flash[:notice] = t("securities.classification.saved")
+      else
+        flash[:alert] = answer.errors.full_messages.to_sentence
+      end
     end
   end
 
   def reset_classification
-    submitted = params.expect(security: [ :id ])
-    change_classification(submitted.fetch(:id), notice: t("securities.classification.reset_done"), &:reset_classification)
+    with_shown_security(params.expect(security: [ :id ]).fetch(:id)) do |security|
+      security.reset_classification
+      flash[:notice] = t(security.classified_by_provider? ? "securities.classification.reset_done" : "securities.classification.reset_done_no_provider")
+    end
   end
 
   def unlock_cost_basis
@@ -257,14 +266,11 @@ class HoldingsController < ApplicationController
 
     # As for tags: the holding can have another security by now, and the change
     # was meant for the one the drawer showed.
-    def change_classification(shown_security_id, notice:)
-      security = @holding.security
-      if shown_security_id != security.id
-        flash[:alert] = t("securities.classification.security_changed")
-      elsif yield(security)
-        flash[:notice] = notice
+    def with_shown_security(shown_id)
+      if shown_id == @holding.security_id
+        yield @holding.security
       else
-        flash[:alert] = security.errors.full_messages.to_sentence
+        flash[:alert] = t("securities.classification.security_changed")
       end
       redirect_to_holdings_tab
     end
