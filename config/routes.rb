@@ -599,6 +599,8 @@ Rails.application.routes.draw do
       post :reset_security
       post :sync_prices
       patch :tags
+      patch :classification
+      post :reset_classification
     end
 
     resources :lots, only: :update, controller: "holding_lots" do

@@ -275,6 +275,31 @@ class Security < ApplicationRecord
     end
   end
 
+  # A person's own answer. It outranks every other writer, and the lock stops
+  # providers and defaults from changing it. Returns false with errors when a
+  # value is refused. The row is shared, so this applies to every family that
+  # holds the security.
+  def classify_manually(attributes)
+    with_lock do
+      update(**attributes.to_h.symbolize_keys.transform_values { |value| value.to_s.strip.presence },
+             classification_source: "manual", classification_locked: true)
+    end
+  end
+
+  # Clears a locked classification so providers and defaults can answer again.
+  # The values go too: a provider fills only an empty sector or industry. So
+  # does the record of the last request, which stops a provider being asked
+  # twice.
+  def reset_classification
+    with_lock do
+      next true unless classification_locked?
+
+      update(asset_class: nil, asset_sub_class: nil, sector: nil, industry: nil, region: nil,
+             classification_source: nil, classification_locked: false,
+             classification_fetched_at: nil, classification_fetched_from: nil)
+    end
+  end
+
   # True when this security represents a crypto asset. Today the only signal
   # is the Binance ISO MIC — when we add a second crypto provider, extend
   # this check rather than duplicating the test at every call site.
