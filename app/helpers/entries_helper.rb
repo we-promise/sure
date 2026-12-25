@@ -70,12 +70,12 @@ module EntriesHelper
     end
   end
 
-  # Groups entries by date (newest first) after transfer dedup, yielding each
-  # day's entries for rendering inside an entry-group section.
+  # Groups entries by date, in the order given, after transfer dedup, yielding
+  # each day's entries for rendering inside an entry-group section.
   def entries_by_date(entries, totals: false, compact: false)
     deduped_entries = dedupe_transfer_entries(entries)
 
-    deduped_entries.group_by(&:date).sort.reverse_each.map do |date, grouped_entries|
+    deduped_entries.group_by(&:date).map do |date, grouped_entries|
       content = capture do
         yield grouped_entries
       end

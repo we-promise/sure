@@ -13,6 +13,27 @@ class Transaction::SearchTest < ActiveSupport::TestCase
     @family.accounts.each { |account| account.entries.delete_all }
   end
 
+  test "sorts by date, name, or amount converted to the family currency" do
+    ExchangeRate.create!(from_currency: "JPY", to_currency: @family.currency, date: 10.days.ago.to_date, rate: 0.01)
+
+    create_transaction(account: @checking_account, name: "banana", amount: 50, date: 3.days.ago.to_date)
+    create_transaction(account: @checking_account, name: "Apple", amount: -200, date: 2.days.ago.to_date)
+    create_transaction(account: @checking_account, name: "cherry", amount: 1_000, currency: "JPY", date: 1.day.ago.to_date)
+    create_transaction(account: @checking_account, name: "Date", amount: 5, currency: "XAF", date: 4.days.ago.to_date)
+
+    {
+      "date_desc" => %w[cherry Apple banana Date],
+      "date_asc" => %w[Date banana Apple cherry],
+      "amount_desc" => %w[Apple banana cherry Date],
+      "amount_asc" => %w[cherry banana Apple Date],
+      "name_asc" => %w[Apple banana cherry Date],
+      "name_desc" => %w[Date cherry banana Apple]
+    }.each do |sort, expected_names|
+      sorted = Transaction::Search.new(@family).sorted_transactions_scope(sort)
+      assert_equal expected_names, sorted.map { |transaction| transaction.entry.name }, sort
+    end
+  end
+
   test "search filters by transaction types using kind enum" do
     # Create different types of transactions using the helper method
     standard_entry = create_transaction(
