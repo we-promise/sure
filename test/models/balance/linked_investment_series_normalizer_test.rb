@@ -742,4 +742,94 @@ class Balance::LinkedInvestmentSeriesNormalizerTest < ActiveSupport::TestCase
     assert resets.call(holdings_start_date), "supported history now starts at the first activity"
     refute resets.call(activity_date)
   end
+
+  # Rows from a file import or entered by hand carry no source.
+  test "a transaction or trade without a source extends supported history before the provider's" do
+    account = linked_investment_account
+    add_activity(account, date: 10.days.ago.to_date, source: "simplefin")
+    assert_supported_start 10.days.ago.to_date, account
+
+    add_activity(account, date: 1.year.ago.to_date)
+    assert_supported_start 1.year.ago.to_date, account
+
+    account.entries.create!(date: 2.years.ago.to_date, name: "Trade", amount: 100, currency: "USD",
+                            entryable: Trade.new(security: Security.create!(ticker: "OLD", name: "Old"), qty: 1, price: 100, currency: "USD"))
+    assert_supported_start 2.years.ago.to_date, account
+  end
+
+  test "a transaction without a source extends supported history that starts with provider holdings" do
+    account = linked_investment_account
+    Holding.create!(account: account, security: Security.create!(ticker: "HLD", name: "Held"), date: 10.days.ago.to_date,
+                    qty: 1, price: 100, amount: 100, currency: "USD", account_provider_id: account.account_providers.first.id)
+    add_activity(account, date: 1.year.ago.to_date)
+
+    assert_supported_start 1.year.ago.to_date, account
+  end
+
+  # Without provider history the series is not trimmed, so a lone user entry
+  # must not cut off the balances before it.
+  test "entries without a source do not establish supported history on their own" do
+    account = linked_investment_account
+    add_activity(account, date: 1.year.ago.to_date)
+
+    assert_supported_start nil, account
+  end
+
+  test "a manual account's transactions do not shorten a mixed group's linked history" do
+    linked = linked_investment_account
+    manual = families(:empty).accounts.create!(name: "Manual", balance: 0, currency: "USD", accountable: Investment.new)
+    add_activity(linked, date: 20.days.ago.to_date, source: "simplefin")
+    add_activity(manual, date: 5.days.ago.to_date)
+
+    assert_equal 20.days.ago.to_date, Balance::LinkedInvestmentSeriesNormalizer
+      .supported_history_start_for([ linked.id, manual.id ], :common)
+  end
+
+  test "history that starts with the user's own entry opens at the balance held before it" do
+    account = linked_investment_account
+    start = 30.days.ago.to_date
+    account.set_opening_anchor_balance(balance: 9_999, date: 2.years.ago.to_date)
+    add_activity(account, date: start, amount: -500)
+    add_activity(account, date: 5.days.ago.to_date, source: "simplefin")
+    account.balances.create!(date: start, currency: "USD", balance: 1_500, cash_balance: 900, start_cash_balance: 400,
+                             start_non_cash_balance: 600, cash_inflows: 500, flows_factor: 1)
+
+    { balance: 1_000, cash_balance: 400, holdings_balance: 600, gains: 0 }.each do |view, opening|
+      daily = normalize_series(account, view, { start => 1_500, Date.current => 1_600 })
+      assert_equal [ start, Date.current ], daily.values.map(&:date), view
+      assert_equal Money.new(opening, "USD"), daily.values.first.value, view
+
+      coarse = normalize_series(account, view, { start - 10 => 1_000, start + 10 => 1_500, Date.current => 1_600 })
+      assert_equal [ start, start + 10, Date.current ], coarse.values.map(&:date), view
+      assert_equal Money.new(opening, "USD"), coarse.values.first.value, view
+    end
+  end
+
+  private
+    def linked_investment_account
+      account = families(:empty).accounts.create!(name: "Linked", balance: 0, currency: "USD", accountable: Investment.new)
+      coinstats_item = account.family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      account.account_providers.create!(provider: coinstats_item.coinstats_accounts.create!(name: "Provider", currency: "USD"))
+      account
+    end
+
+    def add_activity(account, date:, amount: 100, source: nil)
+      account.entries.create!(date: date, name: "Activity", amount: amount, currency: "USD", source: source, entryable: Transaction.new)
+    end
+
+    def assert_supported_start(date, account)
+      starts = [
+        Balance::LinkedInvestmentSeriesNormalizer.supported_history_start_date(account),
+        Balance::LinkedInvestmentSeriesNormalizer.supported_history_start_for([ account.id ], :common)
+      ]
+      assert_equal [ date, date ], starts
+    end
+
+    def normalize_series(account, view, points)
+      values = points.map { |date, amount| Series::Value.new(date: date, date_formatted: "", value: Money.new(amount, "USD")) }
+      series = Series.new(start_date: points.keys.first, end_date: points.keys.last, interval: "1 day", values: values,
+                          favorable_direction: account.favorable_direction)
+
+      Balance::LinkedInvestmentSeriesNormalizer.new(account: account, series: series, view: view).normalize
+    end
 end

@@ -22,7 +22,6 @@ uk:
       account_sync_schedule_failed: "Не вдалося запланувати синхронізацію рахунку Akahu"
       pending_transactions_failed: "Не вдалося отримати незавершені транзакції Akahu"
       transactions_failed: "Не вдалося отримати транзакції Akahu"
-      sync_failed: "Не вдалося синхронізувати підключення Akahu"
     sync_status:
       no_accounts: "Рахунків не знайдено"
       all_synced:
@@ -40,8 +39,10 @@ uk:
         many: "%{count} установ"
         other: "%{count} установ"
   akahu_items:
+    default_connection_name: "Підключення Akahu"
+    syncer:
+      failed: "Не вдалося синхронізувати підключення Akahu"
     provider_panel:
-      default_connection_name: "Підключення Akahu"
       add_connection: "Додати підключення Akahu"
       update_connection: "Оновити підключення"
       connection_name_label: "Назва підключення"
@@ -63,7 +64,6 @@ uk:
       success: "Підключення Akahu оновлено."
     destroy:
       success: "Заплановано видалення підключення Akahu."
-      unlink_failed: "Не вдалося від'єднати підключення Akahu"
     select_accounts:
       title: "Прив'язати рахунки Akahu"
       description: "Виберіть рахунки Akahu, які потрібно додати."
@@ -78,13 +78,13 @@ uk:
         many: "Прив'язано %{count} рахунків Akahu."
         other: "Прив'язано %{count} рахунків Akahu."
       no_accounts_selected: "Виберіть принаймні один рахунок."
-      no_credentials_configured: "Спочатку налаштуйте Akahu в налаштуваннях постачальника."
-      unsupported_account_type: "Akahu не підтримує цей тип рахунку."
+      no_api_token: "Спочатку налаштуйте Akahu в налаштуваннях постачальника."
+      invalid_account_type: "Akahu не підтримує цей тип рахунку."
       link_failed: "Жоден рахунок не було прив'язано."
     select_existing_account:
       title: "Прив'язати рахунок Akahu до %{account_name}"
       description: "Виберіть неприв'язаний рахунок Akahu для підключення до цього рахунку."
-      no_accounts_found: "Не знайдено неприв'язаних рахунків Akahu."
+      all_accounts_already_linked: "Не знайдено неприв'язаних рахунків Akahu."
       no_credentials_configured: "Спочатку налаштуйте Akahu в налаштуваннях постачальника."
       account_already_linked: "Цей рахунок уже прив'язано до постачальника."
       cancel: "Скасувати"
@@ -92,17 +92,16 @@ uk:
     link_existing_account:
       success: "Прив'язано рахунок Akahu до %{account_name}."
       account_already_linked: "Цей рахунок уже прив'язано до постачальника."
-      akahu_account_already_linked: "Цей рахунок Akahu вже прив'язано."
+      provider_account_already_linked: "Цей рахунок Akahu вже прив'язано."
     setup_accounts:
       title: "Налаштувати рахунки Akahu"
       subtitle: "Виберіть, як кожен рахунок Akahu має відображатися в Sure."
-      no_credentials: "Спочатку налаштуйте облікові дані Akahu."
+      no_api_token: "Спочатку налаштуйте облікові дані Akahu."
       api_error: "Не вдалося отримати рахунки Akahu."
       fetch_failed: "Не вдалося отримати рахунки"
       no_accounts_to_setup: "Немає рахунків для налаштування"
       all_accounts_linked: "Всі рахунки Akahu вже прив'язано."
       choose_account_type: "Виберіть тип рахунку"
-      choose_account_type_description: "Пропустіть рахунки, які ви не хочете відстежувати."
       account_type_label: "Тип рахунку"
       account_types:
         skip: "Пропустити"
