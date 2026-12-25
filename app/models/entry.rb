@@ -106,8 +106,14 @@ class Entry < ApplicationRecord
   # "excluded automatically" state, so a later booking cannot override it. This
   # also covers a write of the same value, e.g. a user excluding the entry from a
   # page loaded before the sync excluded it. A change of `excluded` also ends the
-  # user's own exclusion.
-  before_save :clear_exclusion_marks, if: -> { @excluded_assigned }
+  # user's own exclusion. A form that posts back an unchecked "excluded" decides
+  # nothing, so it keeps the marks.
+  before_save :clear_exclusion_marks, if: -> { @excluded_assigned && (excluded? || excluded_changed?) }
+  # Again after the update: it waited for the entry row, so a sync that was still
+  # excluding the entry has committed its mark by now. Looking twice, rather than
+  # locking the transaction row first, keeps an exclusion of an unmarked entry
+  # from deadlocking with code that locks the entry before the transaction.
+  after_update :clear_exclusion_marks, if: :saved_change_to_excluded?
   after_save -> { @excluded_assigned = false }
 
   # Split rows in the order they were entered. Without an ORDER BY PostgreSQL
@@ -1161,17 +1167,9 @@ class Entry < ApplicationRecord
     # that wrote the mark.
     def clear_exclusion_marks
       return unless entryable_type == "Transaction" && entryable_id
-      # A form that posts back an unchecked "excluded" decides nothing. If the
-      # sync is excluding the entry right now, its mark must stay.
-      return unless excluded? || excluded_changed?
 
       keys = [ AUTO_EXCLUDED_PENDING_KEY ]
       keys << USER_EXCLUDED_KEY if will_save_change_to_excluded?
-
-      # A sync may have written the mark without committing it yet. Locking the
-      # transaction row before looking waits for it; the entry row is only
-      # locked afterwards, by the save itself, the same order as with_split_lock.
-      Transaction.where(id: entryable_id).lock.pick(:id)
 
       Transaction.where(id: entryable_id).where("transactions.extra ?| ARRAY[:keys]", keys: keys)
         .update_all([ "extra = extra - ARRAY[?]", keys ])
