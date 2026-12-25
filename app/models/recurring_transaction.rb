@@ -697,8 +697,13 @@ class RecurringTransaction < ApplicationRecord
   end
 
   def current_occurrence
-    recurring_occurrences.current_open.order(:due_on).first ||
-      recurring_occurrences.where(historical: false).order(due_on: :desc).first
+    if recurring_occurrences.loaded?
+      current = recurring_occurrences.reject(&:historical?)
+      current.select(&:scheduled?).min_by(&:due_on) || current.max_by(&:due_on)
+    else
+      recurring_occurrences.current_open.order(:due_on).first ||
+        recurring_occurrences.where(historical: false).order(due_on: :desc).first
+    end
   end
 
   # The occurrences are the schedule. They are what the app materializes,
