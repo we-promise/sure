@@ -1,6 +1,9 @@
 class Security < ApplicationRecord
   include Provided, PlanRestrictionTracker
 
+  # What #set_tags_for raises for a selection that is not a list of tag ids.
+  InvalidTagIdsError = Class.new(ArgumentError)
+
   # Transient attribute for search results -- not persisted
   attr_accessor :search_currency, :search_isin
 
@@ -242,7 +245,7 @@ class Security < ApplicationRecord
     tag_ids, previous_tag_ids = [ tag_ids, previous_tag_ids ].map do |ids|
       next if ids.nil?
       unless ids.is_a?(Array) && ids.all? { |id| id.is_a?(String) && (id.blank? || id_type.cast(id)) }
-        raise ArgumentError, "tag_ids must be a list of tag ids"
+        raise InvalidTagIdsError, "tag_ids must be a list of tag ids"
       end
       ids.reject(&:blank?).map { |id| id_type.cast(id) }
     end

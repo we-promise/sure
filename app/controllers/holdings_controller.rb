@@ -68,7 +68,7 @@ class HoldingsController < ApplicationController
     attempts = attempts.to_i + 1
     raise if attempts > 1
     retry
-  rescue ArgumentError
+  rescue Security::InvalidTagIdsError
     # A tag id that is not a uuid. The form cannot send one.
     head :bad_request
   end
