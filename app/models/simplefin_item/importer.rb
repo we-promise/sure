@@ -88,20 +88,39 @@ class SimplefinItem::Importer
     persist_stats!
 
     # Upsert SimpleFin accounts minimal attributes and update linked Account balances
-    accounts_data[:accounts].to_a.each do |account_data|
-      begin
-        import_account_minimal_and_balance(account_data)
-      rescue => e
-        stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
-        cat = classify_error(e)
-        register_error(message: e.message, category: cat, account_id: account_data[:id], name: account_data[:name])
-      ensure
-        persist_stats!
+    @current_accounts_by_account_id = preload_current_accounts
+    begin
+      accounts_data[:accounts].to_a.each do |account_data|
+        begin
+          import_account_minimal_and_balance(account_data)
+        rescue => e
+          stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
+          cat = classify_error(e)
+          register_error(message: e.message, category: cat, account_id: account_data[:id], name: account_data[:name])
+        ensure
+          persist_stats!
+        end
       end
+    ensure
+      @current_accounts_by_account_id = nil
     end
   end
 
   private
+
+    def preload_current_accounts
+      simplefin_item.simplefin_accounts
+        .includes(:account, account_provider: :account)
+        .index_by(&:account_id)
+        .transform_values(&:current_account)
+    end
+
+    # Falls back to a live lookup for accounts not present when the preload ran.
+    def resolved_current_account(sfa)
+      return sfa.current_account if @current_accounts_by_account_id.nil? || sfa.new_record?
+
+      @current_accounts_by_account_id.fetch(sfa.account_id) { sfa.current_account }
+    end
 
     # Minimal upsert and balance update for balances-only mode
     def import_account_minimal_and_balance(account_data, requested_at: @requested_at || Time.current)
@@ -119,7 +138,7 @@ class SimplefinItem::Importer
         account_requested_at: requested_at,
         name: account_data[:name],
         account_type: (account_data["type"].presence || account_data[:type].presence || sfa.account_type.presence || "unknown"),
-        currency: (account_data[:currency].presence || account_data["currency"].presence || sfa.currency.presence || sfa.current_account&.currency.presence || simplefin_item.family&.currency.presence || "USD"),
+        currency: (account_data[:currency].presence || account_data["currency"].presence || sfa.currency.presence || resolved_current_account(sfa)&.currency.presence || simplefin_item.family&.currency.presence || "USD"),
         current_balance: account_data[:balance],
         available_balance: account_data[:"available-balance"],
         balance_date: normalize_balance_date(account_data["balance-date"] || account_data[:"balance-date"]),
@@ -145,7 +164,7 @@ class SimplefinItem::Importer
       end
       # In pre-prompt balances-only discovery, do NOT auto-create provider-linked accounts.
       # Only update balance for already-linked accounts (if any), to avoid creating duplicates in setup.
-      if (acct = sfa.current_account)
+      if (acct = resolved_current_account(sfa))
         adapter = Account::ProviderImportAdapter.new(acct)
 
         # Normalize balances for SimpleFIN liabilities so immediate UI is correct after discovery
