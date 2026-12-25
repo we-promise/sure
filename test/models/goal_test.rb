@@ -1990,6 +1990,16 @@ class GoalTest < ActiveSupport::TestCase
     end
   end
 
+  # 304.40 a month over 30.44-day months is 10 a day: 600 in 60 days.
+  test "with no return a pace that exactly reaches the target projects to it too" do
+    { "1000" => nil, "1000.01" => "$0" }.each do |target, shortfall|
+      goal = return_goal(rate: nil, saved: 400, target: BigDecimal(target), days: 60, pace: BigDecimal("304.4"))
+
+      assert_equal 1_000, goal.projection_end_amount
+      assert_equal [ 1_000.0, shortfall ], goal.projection_payload.values_at(:projection_end_value, :projection_shortfall_label), target
+    end
+  end
+
   test "a goal whose pace is exactly the required monthly is not asked for more" do
     travel_to Time.zone.local(2027, 1, 1, 12) do
       goal = return_goal(rate: 0.06, target: 10_300.75, days: 60)
@@ -2013,13 +2023,13 @@ class GoalTest < ActiveSupport::TestCase
     end
   end
 
-  # Exactly the expressions main used: required over 30-day months, the
-  # projection over 30.44-day months.
+  # The formulas main uses: required over 30-day months, the projection over
+  # 30.44-day months.
   test "a blank or zero return keeps the figures linear" do
     blank = return_goal(rate: nil)
     zero = return_goal(rate: 0)
 
-    assert_equal 10_000.to_d + 100.to_d * (365 / 30.44), blank.projection_end_amount
+    assert_equal 10_000.to_d + 100.to_d * 365 / 30.44.to_d, blank.projection_end_amount
     assert_equal (20_000.to_d / (365 / 30.0).to_d).ceil(2), blank.monthly_target_amount
     assert_equal blank.projection_end_amount, zero.projection_end_amount
     assert_equal blank.monthly_target_amount, zero.monthly_target_amount
@@ -2033,6 +2043,11 @@ class GoalTest < ActiveSupport::TestCase
     assert_equal 0, goal.months_remaining
     assert_equal goal.remaining_amount, goal.monthly_target_amount
     assert_equal 10_000, goal.projection_end_amount
+  end
+
+  test "an overdue goal projects to today's balance even while it is losing money" do
+    assert_equal 10_000, return_goal(rate: nil, days: -10, pace: -50).projection_end_amount
+    assert_equal 10_000, return_goal(rate: -0.5, days: -10, pace: 0).projection_end_amount
   end
 
   test "the required monthly counts 30-day months, with a return or without" do

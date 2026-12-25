@@ -215,6 +215,20 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
     end
   end
 
+  # $304.40 a month is $10 a day, so 60 days add exactly $600.
+  test "a pace that exactly reaches the target across a clock change is drawn as on track" do
+    in_browser_time_zone("America/New_York") do
+      travel_to Date.new(2026, 10, 1) do
+        { 1_000 => "green", 1_000.01 => "yellow" }.each do |target, colour|
+          visit_goal(target: target, saved: 400, pace: 304.4, target_date: Date.new(2026, 11, 30))
+
+          assert_equal({ "line" => "var(--color-#{colour}-600)", "dots" => [ "var(--color-#{colour}-600)" ] * 2 }, projection_colours, "target of #{target}")
+          assert_equal colour == "green", chart_texts.none? { |t| t["text"].end_with?(" short") }, "target of #{target}"
+        end
+      end
+    end
+  end
+
   test "a projection ending well short of the target keeps its shortfall label above the dot" do
     travel_to TODAY do
       visit_goal(target: 10_000, saved: 3_000, pace: 200)

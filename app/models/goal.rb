@@ -1104,11 +1104,15 @@ class Goal < ApplicationRecord
   # without re-rendering after each Stimulus draw.
   def projection_end_amount
     return current_balance.to_d if target_date.nil? || !pace_measurable?
-    # Without a return, a straight line over months of 30.44 days, as the
-    # chart draws it.
-    days_per_month = return_assumed? ? DAYS_PER_MONTH : 30.44
-    months = ((target_date - Date.current).to_f / days_per_month).clamp(0.0, Float::INFINITY)
-    projected = grown_balance(months, pace.to_d)
+    days = [ (target_date - Date.current).to_i, 0 ].max
+    projected = if return_assumed?
+      grown_balance(days / DAYS_PER_MONTH, pace.to_d)
+    else
+      # A straight line over months of 30.44 days, as the chart draws it.
+      # Multiplied before dividing, so a pace that exactly reaches the target
+      # does not end a hair under it.
+      current_balance.to_d + (pace.to_d * days / 30.44.to_d)
+    end
     [ current_balance.to_d, projected ].max
   end
 
@@ -1382,10 +1386,8 @@ class Goal < ApplicationRecord
     end
 
     # Today's balance after `months` of saving `monthly`, compounding monthly
-    # at the expected return.
+    # at the expected return. Only for a goal that assumes one.
     def grown_balance(months, monthly)
-      return current_balance.to_d + (monthly * months) if monthly_return.zero?
-
       factor = growth_factor(months)
       current_balance.to_d * factor + monthly * (factor - 1) / monthly_return
     end
