@@ -77,8 +77,8 @@ class Api::V1::AccountsController < Api::V1::BaseController
     end
 
     saved = Account.transaction do
-      # Reloaded under a row lock before assigning: locking attributes rewrites
-      # locked_attributes whole, which would drop a concurrent request's locks.
+      # Reloaded under a row lock before assigning, so concurrent requests apply
+      # one after the other and each locks only what it changed.
       @account.lock!
       @account.assign_attributes(attributes)
       if logo

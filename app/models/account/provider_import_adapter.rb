@@ -58,14 +58,14 @@ class Account::ProviderImportAdapter
       # the protection check (pending→booked bypass) and the auto-claim path below.
       incoming_pending = extra.is_a?(Hash) && Transaction.pending_extra?(extra.with_indifferent_access)
 
-      # An automatically excluded stale pending (see Entry.auto_exclude_stale_pending)
-      # that the provider now delivers as booked under the same id becomes a normal
+      # An automatically excluded pending (see Entry#auto_excluded_pending?) that
+      # the provider now delivers as booked under the same id becomes a normal
       # entry again. Entries the user excluded are never touched. An import_locked
       # entry that is not user_modified keeps its pending flag below, so it stays
       # excluded rather than being re-excluded on every sync.
       if entry.persisted? && !incoming_pending && entry.auto_excluded_pending? &&
           (entry.user_modified? || !entry.import_locked?)
-        entry.update!(excluded: false) # also drops the mark (Entry callback)
+        entry.reactivate_auto_excluded_pending!
       end
 
       # === PROTECTION CHECK: Skip entries that should not be overwritten ===
@@ -74,19 +74,21 @@ class Account::ProviderImportAdapter
       if entry.persisted?
         skip_reason = determine_skip_reason(entry)
         if skip_reason
-          # Pending→booked bypass for user_modified entries: clear the stale pending flag
+          # Pending→booked bypass for entries the user edited or excluded: clear the stale pending flag
           # when the provider delivers a booked version of the same transaction.
           # Some ASPSPs (e.g. Revolut Italy via Enable Banking) reuse the same transaction_id
           # for pending and booked, so the entry is found by external_id rather than going
           # through the auto-claim path. Without this, a user who categorised a pending entry
           # (setting user_modified=true) would see the pending badge stuck forever.
-          # Excluded and import_locked entries are intentionally left untouched.
+          # An excluded pending left pending could be claimed by a different booking of the
+          # same amount (Entry#claimable_by_booking?), hiding that one; it stays excluded.
+          # Automatically excluded and import_locked entries are intentionally left untouched.
           #
           # Load-bearing even though the namespace refresh below usually rewrites the
           # same branch: an entry that is both user_modified and import_locked reaches
           # here (determine_skip_reason reports user_modified first) but is excluded
           # from that refresh, so this is the only thing that clears its pending flag.
-          if skip_reason == "user_modified" && !incoming_pending && entry.entryable.is_a?(Transaction)
+          if (skip_reason == "user_modified" || entry.user_excluded?) && !incoming_pending && entry.entryable.is_a?(Transaction)
             if entry.transaction.pending?
               entry.transaction.update!(extra: clear_pending_flags_from_extra(entry.transaction.extra))
             end

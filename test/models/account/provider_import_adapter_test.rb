@@ -2383,6 +2383,42 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal [ "enable_banking_refunded_pending" ], posted_entry.transaction.extra["auto_claimed_pending_ids"]
   end
 
+  test "a user-excluded pending that books under its own id is settled and not claimed by another booking" do
+    pending = @adapter.import_transaction(
+      external_id: "enable_banking_same_id",
+      amount: 42.00,
+      currency: "USD",
+      date: Date.today - 2.days,
+      name: "Refunded Purchase",
+      source: "enable_banking",
+      extra: { "enable_banking" => { "pending" => true } }
+    )
+    pending.update!(excluded: true)
+    pending.lock_saved_attributes!
+    pending.mark_user_modified!
+
+    booked, other = %w[enable_banking_same_id enable_banking_other_id].map do |external_id|
+      @adapter.import_transaction(
+        external_id: external_id,
+        amount: 42.00,
+        currency: "USD",
+        date: Date.today,
+        name: "Purchase",
+        source: "enable_banking",
+        extra: { "enable_banking" => { "pending" => false } }
+      )
+    end
+
+    assert_equal pending.id, booked.id
+    pending.reload
+    assert pending.excluded?
+    assert_not pending.transaction.pending?
+    assert_equal "enable_banking_same_id", pending.external_id
+
+    assert_not_equal pending.id, other.id
+    assert_not other.reload.excluded?
+  end
+
   test "does not claim when a user-excluded pending and a live one share the amount" do
     excluded_pending = @adapter.import_transaction(
       external_id: "enable_banking_excluded_twin",

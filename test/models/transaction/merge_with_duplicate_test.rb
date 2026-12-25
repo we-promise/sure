@@ -462,6 +462,15 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert @posted_entry.reload.excluded?
   end
 
+  test "does not exclude a posted entry the user un-excluded" do
+    @pending_entry.update!(excluded: true)
+    @pending_entry.lock_saved_attributes!
+    @posted_entry.lock_attr!(:excluded)
+
+    assert @pending_entry.transaction.merge_with_duplicate!
+    assert_not @posted_entry.reload.excluded?
+  end
+
   test "does not carry over a marked stale-pending exclusion" do
     @pending_entry.update!(excluded: true)
     @pending_entry.transaction.update!(extra: @pending_entry.transaction.extra.merge(Entry::AUTO_EXCLUDED_PENDING_KEY => true))
@@ -472,7 +481,7 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
 
   test "does not carry over an automatic exclusion of a pending the user edited" do
     # The user categorized the pending; then a cleanup that leaves no mark (the
-    # SimpleFIN stale-pending pass, or reconcile_pending_duplicates) excluded it.
+    # SimpleFIN stale-pending pass) excluded it.
     @pending_entry.mark_user_modified!
     @pending_entry.update!(excluded: true)
 
