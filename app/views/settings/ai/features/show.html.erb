@@ -5,6 +5,15 @@
 <%= settings_section do %>
   <p class="text-sm text-secondary"><%= t(".subtitle") %>
     <% if Current.user.manages_instance_settings? %><%= link_to t(".server_link"), settings_ai_server_path, class: "underline" %><% end %></p>
+  <% if !household_choices_shown? %>
+    <p class="text-sm text-secondary"><%= t(".only_household") %></p>
+  <% elsif !family.only_household? && !family.ai_choices_of_its_own? %>
+    <p class="text-sm text-secondary"><%= t(".shared") %></p>
+  <% end %>
+<% end %>
+
+<% (@limits_reached || []).each do |limit| %>
+  <%= render "settings/ai/problem", text: ai_limit_message(limit) %>
 <% end %>
 
 <%= settings_section do %>
@@ -57,3 +66,5 @@
     <% end %>
   </div>
 <% end %>
+
+<%= render "settings/ai/keys/section" %>

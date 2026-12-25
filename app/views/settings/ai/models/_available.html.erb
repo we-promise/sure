@@ -1,4 +1,4 @@
-<%# locals: (endpoint:, list:, added:) %>
+<%# locals: (endpoint:, list:, added:, add_url:, add_params:, form_url:) %>
 <%= turbo_frame_tag "available_models", target: "_top" do %>
   <% if list.problem %>
     <%= render "settings/ai/problem", text: t("settings.ai.models.available.#{list.problem}", name: endpoint.name) %>
@@ -10,11 +10,11 @@
         <% if added.include?(entry.name) %>
           <span class="text-sm text-secondary"><%= t("settings.ai.models.available.added") %></span>
         <% elsif entry.known? || endpoint.agent? %>
-          <%= render DS::Button.new(text: t(endpoint.agent? ? "settings.ai.models.available.choose" : "settings.ai.models.available.add"), href: settings_ai_endpoint_models_path(endpoint), method: :post, variant: :outline, size: :sm,
-                                    params: { ai_model: { name: entry.name }, known: "1", return_to: params[:return_to] }.compact,
+          <%= render DS::Button.new(text: t(endpoint.agent? ? "settings.ai.models.available.choose" : "settings.ai.models.available.add"), href: add_url, method: :post, variant: :outline, size: :sm,
+                                    params: add_params.(entry.name),
                                     aria: { label: t("settings.ai.models.available.add_named", name: entry.name) }) %>
         <% else %>
-          <%= render DS::Link.new(text: t("settings.ai.models.available.set_up"), href: new_settings_ai_endpoint_model_path(endpoint, name: entry.name, return_to: params[:return_to]),
+          <%= render DS::Link.new(text: t("settings.ai.models.available.set_up"), href: form_url.(entry.name),
                                   variant: :outline, size: :sm, aria: { label: t("settings.ai.models.available.set_up_named", name: entry.name) }) %>
         <% end %>
       <% end %>

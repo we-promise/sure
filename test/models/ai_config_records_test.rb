@@ -52,6 +52,13 @@ class AiConfigRecordsTest < ActiveSupport::TestCase
     assert_equal %i[monthly_cost_cap parallel_requests], endpoint.errors.attribute_names.sort
   end
 
+  test "a price too big for its column is refused, not raised on save" do
+    model = ai_models(:qwen)
+
+    assert_not model.update(input_cost_per_mtok: 1_000_000)
+    assert_equal %i[input_cost_per_mtok], model.errors.attribute_names
+  end
+
   test "a route needs a real feature, a prompt that exists, and thinking for a reasoning effort" do
     route = AiRoute.new(feature: "categorize", position: 9, ai_model: ai_models(:qwen))
     assert route.valid?, route.errors.full_messages.to_sentence

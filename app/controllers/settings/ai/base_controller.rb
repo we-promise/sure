@@ -2,6 +2,11 @@
 # need whoever manages instance settings, and are read-only unless the AI configuration's source is
 # the UI: under the AI config file or the deprecated ENV every write is refused with 403.
 class Settings::Ai::BaseController < ApplicationController
+  # What a key field shows for a stored key; submitting it unchanged keeps the key.
+  MASKED_KEY = "********".freeze
+  # Where setting up a provider started, to go back to when it's done.
+  RETURN_PATHS = { "features" => :settings_ai_features_path, "documents" => :settings_ai_documents_path }.freeze
+
   # Setting up a provider can open over the page that needs it.
   layout -> { turbo_frame_request_id == "modal" ? "turbo_rails/frame" : "settings" }
 
@@ -33,8 +38,6 @@ class Settings::Ai::BaseController < ApplicationController
 
     def ai_config = Ai::Config.current
 
-    # Where setting up a provider started, to go back to when it's done.
-    RETURN_PATHS = { "features" => :settings_ai_features_path, "documents" => :settings_ai_documents_path }.freeze
     def return_path = RETURN_PATHS[params[:return_to]]&.then { public_send(_1) }
 
     def for_documents? = params[:return_to] == "documents"
@@ -47,13 +50,25 @@ class Settings::Ai::BaseController < ApplicationController
       settings_ai_documents_path({ store: "pgvector", ai_model_id: model&.id }.compact)
     end
 
-    # What the model rows show (settings/ai/routes/_feature).
+    # What the model rows show (settings/ai/routes/_models).
     def load_feature_models
       @routes = AiRoute.includes(ai_model: :ai_endpoint).order(:position).group_by(&:feature)
       @models = AiModel.includes(:ai_endpoint).order(:name).to_a
       routes = ai_config.routes.values.flatten
       spend = Ai::Spend.new(endpoints: routes.map(&:endpoint))
       @paused = routes.select { spend.stopping(_1) }.to_set { "#{_1.endpoint.name}/#{_1.model.name}" }
+    end
+
+    # What a household's model rows show (settings/ai/family_routes/_models).
+    def load_household_models
+      load_feature_models
+      @credentials = Current.family.ai_endpoint_credentials.usable.includes(:ai_endpoint, ai_family_models: :ai_family_route_entries).index_by(&:ai_endpoint_id)
+      @own_models = Current.family.ai_family_models.includes(:ai_endpoint).order(:name).to_a
+      @family_routes = Current.family.ai_family_routes.with_models.index_by(&:feature)
+    end
+
+    def require_super_admin
+      redirect_to settings_ai_features_path, alert: t("settings.ai.not_authorized") unless Current.user.super_admin?
     end
 
     def error_message(error)

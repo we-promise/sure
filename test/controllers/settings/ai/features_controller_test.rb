@@ -15,8 +15,8 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     get settings_ai_features_url
 
     assert_equal Ai::Routes::PAGE_FEATURES.map(&:to_s), css_select("section[aria-labelledby$=_heading]").pluck("id")
-    assert_includes css_select("#bill_setup").text, I18n.t("settings.ai.features.row.needs_model")
-    assert_not_includes css_select("#chat").text, I18n.t("settings.ai.features.row.needs_model")
+    assert_includes css_select("#bill_setup").text, I18n.t("settings.ai.family_routes.models.no_model")
+    assert_not_includes css_select("#chat").text, I18n.t("settings.ai.family_routes.models.no_model")
   end
 
   test "chat in Sure is a switch, off for a household that uses only its own agent" do

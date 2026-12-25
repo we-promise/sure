@@ -43,6 +43,7 @@ en:
         move_down: Move down
         remove: Remove
         paused: Paused by its provider's spending limit
+        on_our_key: "%{name}, on our key"
         more_from: "More from %{name}..."
         another_provider: Another provider...
       spend:
@@ -86,6 +87,8 @@ en:
         show:
           title: Server AI
           subtitle: The AI providers this server uses, and what each feature runs on. Changes here affect every household.
+          subtitle_one_household: "The AI providers this server uses. Choose each feature's models here:"
+          features_link: AI features
           total: "%{spent} this month"
           nothing_yet: Nothing set up yet
           providers: Providers
@@ -106,6 +109,14 @@ en:
           chat_first_info: On your own model server, chat goes ahead of background work, and Stop ends the reply at once.
           save: Save
           save_chat_options: Save chat options
+        households:
+          title: Household limits
+          subtitle: What each household has spent on this server's keys this month, and the most it may.
+          limit: Monthly limit (US$), blank for none
+          limit_for: "Monthly limit for %{family}, in US$"
+          save: Save
+          save_for: "Save the limit for %{family}"
+          privacy: A household's own keys, models and spending on them aren't shown here.
         agents:
           title: Agents that can answer chats
           subtitle: Each household turns this on for itself, under Chat in AI features.
@@ -114,6 +125,10 @@ en:
           actions: "Actions for %{name}"
           no_model: No model chosen yet
       endpoints:
+        family_loss: "Households lose with it: %{keys} of their own keys, %{models} of their own models and %{entries} places in their lists, across %{families} households."
+        family_routes_off:
+          one: "One list a household chose has no other model, so that feature stops for that household."
+          other: "%{count} lists households chose have no other model, so those features stop for them."
         presets:
           title: Add provider
           search: Search providers or models
@@ -288,14 +303,17 @@ en:
         feature:
           same_as_chat: Same as chat
           no_model: No model yet, so this can't run.
+        models:
+          no_model: No model yet, so this can't run.
           chat_shared: Every feature with "Use chat's models" on uses these too.
           chat_empty: Chat has no model yet.
-          follow_chat: Use chat's models
-          follow_chat_for: "Use chat's models for %{feature}"
-          follow_chat_info: Uses the same models and thinking as chat, and changes when chat does. Turn off to choose which models, and which companies, get this data.
           chat_cannot: None of chat's models can do this. Add one to chat, or turn this off to choose one.
           chat_cannot_read_pdf: None of chat's models can read PDFs. Add one to chat, or turn this off to choose one.
           list_cannot: None of these models can do this.
+      follow_chat:
+        label: Use chat's models
+        for: "Use chat's models for %{feature}"
+        info: Uses the same models and thinking as chat, and changes when chat does. Turn off to choose which models, and which companies, get this data.
       options:
         update:
           saved: Chat options saved.
@@ -346,13 +364,12 @@ en:
           detect_merchants: Works out who each payment was to.
           bill_setup: Suggests how to set up a repeating bill.
           extract_pdf: Reads transactions from statements.
-        row:
-          needs_model: Needs a language model that can do this.
-          needs_pdf_model: Needs a model that can read PDFs.
         show:
           title: AI features
           subtitle: What AI does for your household.
           server_link: Choose its providers and models on Server AI.
+          only_household: Your household is the only one on this server, so choices here are for the whole server.
+          shared: Other households share this server's models and keys. You can choose your own.
           chat_here: Chat in Sure
           chat_here_info: Turn off to hide chat in Sure. Agents you connected can still use Sure.
           agent_answers: "Let %{name} answer chats"
@@ -377,3 +394,102 @@ en:
           shadow_disagreement_confidence: "(confidence %{confidence})"
           shadow_no_disagreements: The two models agreed on every sampled transaction.
           shadow_no_category: no category
+      keys:
+        section:
+          title: Our limit, keys and models
+          only_household: Your household is the only one on this server, so the server's keys are yours. If another household joins, you can add keys and models just for yours.
+          server_ai: Server AI
+          on_server_keys: On this server's keys
+          server_limit_info: Whoever runs this server sets this limit. Amounts are for this calendar month (UTC).
+          on_our_keys: On our keys
+          own_limit: Monthly limit (US$), blank for none
+          own_limit_info: At the limit, models that cost money stop until the 1st. Free ones keep running.
+          save: Save
+          save_limit: Save our monthly limit
+          no_endpoints: This server has no outside providers to add a key for.
+          our_models: Our own models
+          our_models_info: They run on your household's key, never the server's.
+          models_need_key: Add a key above to add models of your own.
+          add_model: "Add a model from %{name}"
+        endpoint:
+          our_key_set: Our key pays for our use
+          server_key: Uses the server's key
+          no_server_key: The server has no key for this
+          needs_own_key: Add your own key to use this provider.
+          our_key: Our key
+          our_key_for: "Our key for %{name}"
+          add: Add our key
+          add_for: "Add our key for %{name}"
+          replace: Replace
+          replace_for: "Replace our key for %{name}"
+          remove: Remove
+          remove_for: "Remove our key for %{name}"
+          remove_title: "Remove your key for %{name}?"
+          remove_body: "This also removes %{models} of your models and their %{entries} places in your lists. A feature left with no model stops."
+        unused:
+          not_used: This provider doesn't take a household's own key any more, so yours isn't used.
+        status:
+          checking: Checking
+          working: Working
+          failures:
+            unauthorized: Key refused
+            no_credit: No credit left on this key
+            model_not_available: The model to check with isn't available
+            unreachable: Can't be reached
+            invalid_response: The answer wasn't understood
+            timeout: The check timed out
+            request_failed: The check failed
+        price:
+          free: Free
+          none: No price
+          per_million: "%{input} / %{output} per million tokens"
+        limit_reached: "AI spending limit reached: %{limit} (%{cap}). Paid models resume on %{resets_on}. Free models keep running."
+        family_model:
+          no_abilities: No feature can use this
+          remove: Remove
+          remove_named: "Remove %{name}"
+          remove_title: "Remove %{name}?"
+          remove_body:
+            one: It's in 1 of your lists. A feature left with no model stops.
+            other: "It's in %{count} of your lists. A feature left with no model stops."
+        update:
+          saved: "Key saved for %{name}. Checking it now."
+        destroy:
+          removed: "Your key for %{name} is removed."
+        limit:
+          saved: Limit saved.
+          invalid: The limit must be an amount of zero or more, or blank for none.
+      family_models:
+        new:
+          title: Add a model
+          price_input: Input price (US$ per million tokens)
+          price_output: Output price (US$ per million tokens)
+          no_price: Without a price, this model's cost isn't counted, and it stops when a limit is reached.
+        create:
+          added: "%{name} added. Choose it under Add a model in a feature's own list."
+        update:
+          updated: "%{name} saved."
+        destroy:
+          removed: "%{name} removed."
+      family_routes:
+        model_gone: That model was removed. Choose again.
+        models:
+          our_models: Our own models
+          our_models_info: Only your household uses these. The second is used if the first is down.
+          our_models_for: "Our own models for %{feature}"
+          server_models: This server's models
+          server_models_info: Other households use these too. The second is used if the first is down.
+          server_models_for: "This server's models for %{feature}"
+          no_model: No model yet.
+          no_model_left: No model left, so this has stopped. Add one, or use the server's models.
+          add_key: Add our own key...
+          choose_own: Choose our own
+          choose_own_for: "Choose our own models for %{feature}"
+          use_server: Use the server's models
+          use_server_for: "Use the server's models for %{feature}"
+          chat_cannot: None of chat's models can do this. Turn this off to choose one.
+          list_cannot: None of these models can do this.
+      families:
+        update:
+          saved: "Limit saved for %{family}."
+          invalid: The limit must be an amount of zero or more, or blank for none.

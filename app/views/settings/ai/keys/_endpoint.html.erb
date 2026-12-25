@@ -1,0 +1,27 @@
+<%# locals: (endpoint:, credential:, needs_own_key:) %>
+<li id="<%= dom_id(endpoint, :key) %>" class="space-y-2 py-3">
+  <div class="flex items-center justify-between gap-4">
+    <div class="min-w-0">
+      <p class="text-sm font-medium text-primary break-words"><%= endpoint.name %></p>
+      <p class="text-xs text-secondary"><%= t(credential ? ".our_key_set" : (endpoint.api_key.present? ? ".server_key" : ".no_server_key")) %></p>
+    </div>
+    <% if credential %>
+      <%= render "settings/ai/keys/status", credential: %>
+    <% end %>
+  </div>
+  <% if needs_own_key && credential.nil? %>
+    <%= render "settings/ai/problem", text: t(".needs_own_key") %>
+  <% end %>
+  <div class="flex flex-wrap items-end gap-2">
+    <%= styled_form_with scope: :key, url: settings_ai_key_path(endpoint), method: :patch, class: "flex items-end gap-2 grow max-w-md" do |form| %>
+      <%= form.password_field :api_key, label: t(".our_key"), value: (Settings::Ai::BaseController::MASKED_KEY if credential),
+                                        autocomplete: "off", required: true, container_class: "grow", id: "key_api_key_#{endpoint.id}",
+                                        "aria-label": t(".our_key_for", name: endpoint.name) %>
+      <%= render DS::Button.new(text: t(credential ? ".replace" : ".add"), variant: :outline, type: "submit",
+                                aria: { label: t(credential ? ".replace_for" : ".add_for", name: endpoint.name) }) %>
+    <% end %>
+    <% if credential %>
+      <%= render "settings/ai/keys/remove", credential: %>
+    <% end %>
+  </div>
+</li>

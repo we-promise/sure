@@ -1,62 +1,55 @@
-<%# locals: (feature:, entries:, candidates:, editable:, path:, thinking_path:, paused: Set.new, focus: nil) %>
+<%# locals: (feature:, rows:, candidates:, more:, path:, thinking_path:, focus: nil) %>
 <%# An ordered list of models: the first is used, the next ones when it fails or is busy. Each has one
-    menu to move or remove it, and Thinking when it can think. %>
+    menu to move or remove it, and Thinking when it can think. `more` is [text, href] links to add others. %>
 <% name = feature_name(feature) %>
-<% if entries.any? %>
+<% if rows.any? %>
   <ol class="divide-y divide-subdued">
-    <% entries.each_with_index do |entry, index| %>
-      <% model = entry.ai_model %>
+    <% rows.each_with_index do |row, index| %>
       <li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2">
         <span class="w-4 shrink-0 text-sm text-secondary"><%= index + 1 %></span>
         <div class="min-w-0 grow basis-40">
-          <p class="text-sm font-medium text-primary break-words"><%= model.name %></p>
-          <p class="text-xs text-secondary"><%= model.ai_endpoint.name %></p>
-          <% if paused.include?("#{model.ai_endpoint.name}/#{model.name}") %>
+          <p class="text-sm font-medium text-primary break-words"><%= row.name %></p>
+          <p class="text-xs text-secondary"><%= row.provider %></p>
+          <% if row.paused %>
             <%= render "settings/ai/problem", text: t("settings.ai.model_list.paused") %>
           <% end %>
         </div>
-        <% if editable %>
-          <% if model.capable?(:thinking) %>
-            <%= styled_form_with url: thinking_path, method: :patch, class: "order-last w-full pl-7 sm:order-none sm:w-52 sm:pl-0",
-                                 data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do |form| %>
-              <%= form.hidden_field :ai_model_id, value: model.id, id: nil %>
-              <%= form.select :reasoning_effort, thinking_choices(model, entry.reasoning_effort),
-                              { label: t("settings.ai.thinking.label"), label_tooltip: t("settings.ai.thinking.info"), selected: entry.reasoning_effort.to_s },
-                              { id: "thinking_#{feature}_#{model.id}", "aria-label": t("settings.ai.thinking.for", model: model.name, feature: name),
-                                data: { "auto-submit-form-target": "auto" } } %>
-            <% end %>
+        <% if row.thinking %>
+          <%= styled_form_with url: thinking_path, method: :patch, class: "order-last w-full pl-7 sm:order-none sm:w-52 sm:pl-0",
+                               data: { controller: "auto-submit-form", "auto-submit-form-trigger-event-value": "change" } do |form| %>
+            <%= form.hidden_field :model, value: row.id, id: nil %>
+            <%= form.select :reasoning_effort, row.thinking,
+                            { label: t("settings.ai.thinking.label"), label_tooltip: t("settings.ai.thinking.info"), selected: row.effort.to_s },
+                            { id: "thinking_#{feature}_#{row.id.parameterize}", "aria-label": t("settings.ai.thinking.for", model: row.name, feature: name),
+                              data: { "auto-submit-form-target": "auto" } } %>
           <% end %>
-          <%= render DS::Menu.new(variant: :button) do |menu| %>
-            <% menu.with_button(variant: "icon", icon: "more-vertical", aria_label: t("settings.ai.model_list.actions", model: model.name, feature: name),
-                                autofocus: (true if focus == model.id)) %>
-            <% unless index.zero? %>
-              <% menu.with_item(variant: "button", text: t("settings.ai.model_list.move_up"), icon: "arrow-up", href: path, method: :patch,
-                                params: { entries: route_list_moved(entries, index, -1), focus: model.id }) %>
-            <% end %>
-            <% unless index == entries.size - 1 %>
-              <% menu.with_item(variant: "button", text: t("settings.ai.model_list.move_down"), icon: "arrow-down", href: path, method: :patch,
-                                params: { entries: route_list_moved(entries, index, 1), focus: model.id }) %>
-            <% end %>
-            <% menu.with_item(variant: "button", text: t("settings.ai.model_list.remove"), icon: "x", href: path, method: :patch,
-                              params: { entries: route_list_without(entries, index) }) %>
+        <% end %>
+        <%= render DS::Menu.new(variant: :button) do |menu| %>
+          <% menu.with_button(variant: "icon", icon: "more-vertical", aria_label: t("settings.ai.model_list.actions", model: row.name, feature: name),
+                              autofocus: (true if focus == row.id)) %>
+          <% unless index.zero? %>
+            <% menu.with_item(variant: "button", text: t("settings.ai.model_list.move_up"), icon: "arrow-up", href: path, method: :patch,
+                              params: { entries: rows_moved(rows, index, -1), focus: row.id }) %>
           <% end %>
+          <% unless index == rows.size - 1 %>
+            <% menu.with_item(variant: "button", text: t("settings.ai.model_list.move_down"), icon: "arrow-down", href: path, method: :patch,
+                              params: { entries: rows_moved(rows, index, 1), focus: row.id }) %>
+          <% end %>
+          <% menu.with_item(variant: "button", text: t("settings.ai.model_list.remove"), icon: "x", href: path, method: :patch,
+                            params: { entries: rows_without(rows, index) }) %>
         <% end %>
       </li>
     <% end %>
   </ol>
 <% end %>
-<% if editable %>
-  <%= render DS::Menu.new(variant: :button, placement: "bottom-start", max_height: "18rem") do |menu| %>
-    <% menu.with_button(text: t("settings.ai.model_list.add"), variant: "outline", size: :sm, icon: "plus", aria: { label: t("settings.ai.model_list.add_to", feature: name) }) %>
-    <% candidates.each do |model| %>
-      <% menu.with_item(variant: "button", text: "#{model.name} · #{model.ai_endpoint.name}", href: path, method: :patch,
-                        params: { entries: route_list_with(entries, model), focus: model.id }) %>
-    <% end %>
-    <% menu.with_item(variant: "divider") if candidates.any? %>
-    <% candidates_providers = AiEndpoint.where(agent: false).where.not(protocol: "jev").order(:name) %>
-    <% candidates_providers.each do |endpoint| %>
-      <% menu.with_item(variant: "link", text: t("settings.ai.model_list.more_from", name: endpoint.name), href: new_settings_ai_endpoint_model_path(endpoint)) %>
-    <% end %>
-    <% menu.with_item(variant: "link", text: t("settings.ai.model_list.another_provider"), href: new_settings_ai_endpoint_path) %>
+<%= render DS::Menu.new(variant: :button, placement: "bottom-start", max_height: "18rem") do |menu| %>
+  <% menu.with_button(text: t("settings.ai.model_list.add"), variant: "outline", size: :sm, icon: "plus", aria: { label: t("settings.ai.model_list.add_to", feature: name) }) %>
+  <% candidates.each do |row| %>
+    <% menu.with_item(variant: "button", text: "#{row.name} · #{row.provider}", href: path, method: :patch,
+                      params: { entries: rows_params(rows + [ row ]), focus: row.id }) %>
+  <% end %>
+  <% menu.with_item(variant: "divider") if candidates.any? && more.any? %>
+  <% more.each do |text, href| %>
+    <% menu.with_item(variant: "link", text:, href:) %>
   <% end %>
 <% end %>

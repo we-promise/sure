@@ -425,6 +425,19 @@ Rails.application.routes.draw do
       # Family admins
       resource :features, only: %i[show update]
       resource :documents, only: %i[show update]   # saving is instance-wide
+      resources :family_routes, only: %i[update destroy], param: :feature do
+        member do
+          post :customise
+          patch :follow_chat
+          patch :thinking
+        end
+      end
+      resources :keys, only: %i[update destroy], param: :endpoint_id do
+        patch :limit, on: :collection
+      end
+      resources :family_models, only: %i[new create edit update destroy] do
+        get :available, on: :collection
+      end
 
       # Instance-wide: read-only unless the AI configuration's source is the UI
       resource :server, only: :show, controller: "server"
@@ -439,6 +452,7 @@ Rails.application.routes.draw do
         patch :thinking, on: :member
       end
       resource :options, only: :update
+      resources :families, only: :update
     end
     resource :payment, only: :show
     resource :security, only: :show

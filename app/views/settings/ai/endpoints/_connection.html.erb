@@ -5,7 +5,7 @@
     as the saved one. %>
 <% unsaved_key = endpoint.api_key_changed? && endpoint.api_key.present? %>
 <%= form.url_field :base_url, label: t("settings.ai.endpoints.form.base_url"), label_tooltip: endpoint_address_tip(endpoint), placeholder: preset&.fields&.dig("base_url") || t("settings.ai.endpoints.form.base_url_placeholder") %>
-<%= form.password_field :api_key, label: t("settings.ai.endpoints.form.api_key"), value: endpoint.api_key_in_database.present? && !unsaved_key ? Settings::Ai::EndpointsController::MASKED_KEY : nil,
+<%= form.password_field :api_key, label: t("settings.ai.endpoints.form.api_key"), value: endpoint.api_key_in_database.present? && !unsaved_key ? Settings::Ai::BaseController::MASKED_KEY : nil,
                                   autocomplete: "off", help_text: unsaved_key ? t("settings.ai.endpoints.form.api_key_not_saved") : (t("settings.ai.endpoints.form.api_key_help") if endpoint.api_key_in_database.present?) %>
 <% if endpoint.api_key_in_database.present? %>
   <label class="flex items-center gap-2 text-sm text-primary cursor-pointer">

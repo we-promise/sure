@@ -626,6 +626,29 @@ Each family's admin decides on **Settings → AI features** whether chat is used
 agent answers it, and, with preview features on, sets the confidence threshold and the share of runs a
 second model also does.
 
+**A household's own models, keys and limit.** On **Settings → AI features**, a household admin can also:
+
+- **Choose our own** models for any feature (except document search), from the server's and the
+  household's, with their own order and thinking. **Use chat's models** works as it does for the
+  server: it follows the household's chat models when it has its own, else the server's. **Use the
+  server's models** goes back. A feature whose last model is removed stops: it never moves to the
+  server's models by itself, which may send data somewhere the household didn't choose.
+- **Add our key** to any outside provider the server lists (not one on your own network, or an
+  agent). Every call the household makes to it then uses that key, and it pays for them. A saved key
+  is checked on an AI worker. The household can then add models of its own there, picked from the
+  provider's list; they always run on its key.
+- Set **our limit** on what its own keys may spend each month.
+
+**With one household**, these are the server's own settings, so AI features shows the server's models
+instead, and hides the household's keys and limit. They appear for both households when another
+joins, and nothing the first one runs changes.
+
+A super admin sets each household's limit on the server's keys on **Settings → Server AI**, under
+Household limits. It shows each household's spend on the server's keys, never its own keys or spend.
+Deleting a provider or model also deletes the household keys, models and places in lists that need it;
+the delete dialog says how many, and **Settings → Debug logs** records it. Renaming a provider in the AI
+config file counts as deleting it.
+
 **Give the `web` and `worker` containers the same AI variables** when an AI config file or the
 deprecated environment variables configure AI: each process reads its own environment. The pages'
 configuration is shared by both.

@@ -1,7 +1,5 @@
-# Every family AI setting and the methods that read them, kept out of family.rb.
+# A family's AI settings: who answers its chats, its models and keys, its limits and its consent.
 # Family::AiPromptable keeps the prompt overrides.
-#
-# The ENV overrides here win over the family's columns.
 module Family::AiSettings
   extend ActiveSupport::Concern
 
@@ -15,6 +13,7 @@ module Family::AiSettings
     validates :assistant_type, inclusion: { in: ASSISTANT_TYPES }
     validates :categorization_confidence_threshold,
               numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }
+    validates :ai_operator_cost_cap, :ai_own_cost_cap, numericality: { in: 0..Ai::Spend::MAX_LIMIT }, allow_nil: true
     validates :categorization_shadow_rate,
               numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 1 }
   end
@@ -46,10 +45,66 @@ module Family::AiSettings
     effective_assistant_type == "external"
   end
 
+  # The models `feature` runs on for this family, in order: chat's when it uses those (the family's
+  # own chat list if it has one), else its own list (nothing when that's off), else the server's. An
+  # own chat list keeps the server's agents after it, since a household can't list one and external
+  # chat runs only on them. An operator model runs on the family's key when the family holds one on
+  # that endpoint; a family model always does. Embedding and the shadow routes keep the server's
+  # list and its keys.
+  def ai_routes_for(feature, config: Ai::Config.current)
+    feature = feature.to_s
+    return config.routes_for(feature) unless AiFamilyRoute.customisable_features.include?(feature)
+
+    own = ai_family_routes.with_models.where(feature: [ feature, "chat" ]).index_by(&:feature)
+    routes = if own[feature] ? own[feature].follows_chat? : config.follows_chat?(feature)
+      chat = own["chat"] ? family_route_entries(own["chat"], config) : config.routes_for(:chat)
+      Ai::ChatFollowers.chat_list(feature.to_sym, { chat: })
+    elsif own[feature]
+      family_route_entries(own[feature], config)
+    else
+      config.routes_for(feature)
+    end
+    # A household can't list an agent, and external chat runs only on one.
+    routes += config.routes_for(feature).select(&:agent?) if feature == "chat" && own["chat"] && !own["chat"].off?
+    keys = ai_endpoint_credentials.usable.pluck("ai_endpoints.name", :api_key).to_h
+    routes.map { |route| on_family_key(route, keys[route.endpoint.name]) }
+  end
+
+  # Whether the household has a key, a list or a limit of its own.
+  def ai_choices_of_its_own? = ai_own_cost_cap.present? || ai_endpoint_credentials.exists? || ai_family_routes.exists?
+
+  # The spending limits (Ai::Spend::Limit) stopping any paid model in this family's routes, each once.
+  def ai_limits_reached(config: Ai::Config.current)
+    routes = AiFamilyRoute.customisable_features.uniq.flat_map { ai_routes_for(_1, config:) }
+    spend = Ai::Spend.new(endpoints: routes.map(&:endpoint), family: self, config:)
+    routes.filter_map { spend.stopping(_1) }.uniq { [ _1.kind, _1.name ] }
+  end
+
   # Whether the family lets AI features it didn't start send its data out. Families don't record
   # this yet, so a family admin's own AI switch stands in for it: a member's switch covers only
   # what that member does.
   def ai_consented?
     users.where(role: %w[admin super_admin], active: true, ai_enabled: true).exists?
   end
+
+  private
+    def on_family_key(route, key)
+      # The keys are read now and the endpoint may be an older snapshot, from when it was local.
+      return route if key.blank? || route.agent? || route.endpoint.local?
+
+      route.with(model: route.model.with(endpoint: route.endpoint.with(api_key: key)))
+    end
+
+    # An operator entry whose model the configuration no longer lists is skipped, as is a family
+    # model on an endpoint that no longer takes family keys.
+    def family_route_entries(family_route, config)
+      return [] if family_route.off?
+
+      family_route.entries.filter_map do |entry|
+        next if entry.ai_family_model && !entry.ai_family_model.ai_endpoint_credential.usable?
+
+        model = entry.ai_family_model&.to_config || config.model(entry.ai_model.ai_endpoint.name, entry.ai_model.name)
+        Ai::Route.new(feature: family_route.feature, model:, reasoning_effort: entry.reasoning_effort) if model
+      end
+    end
 end

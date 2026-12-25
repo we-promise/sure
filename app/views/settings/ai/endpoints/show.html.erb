@@ -44,7 +44,7 @@
                                     aria: { label: t(".edit_model_named", name: model.name) }) %>
             <%= render DS::Button.new(text: t(".delete_model"), href: settings_ai_endpoint_model_path(@endpoint, model), method: :delete, variant: :ghost, size: :sm,
                                       aria: { label: t(".delete_model_named", name: model.name) },
-                                      confirm: CustomConfirm.new(title: t(".delete_model_title", name: model.name), body: t(".delete_model_body"),
+                                      confirm: CustomConfirm.new(title: t(".delete_model_title", name: model.name), body: delete_body_with_family_loss(t(".delete_model_body"), Ai::FamilyData.counts(models: AiModel.where(id: model))),
                                                                  btn_text: t(".delete_model"), destructive: true)) %>
           <% end %>
         </li>
@@ -65,7 +65,7 @@
       <p class="text-sm text-secondary"><%= t(".delete_affects", features: @used_by.map { feature_name(_1) }.to_sentence) %></p>
     <% end %>
     <%= render DS::Button.new(text: t(@endpoint.agent? ? ".delete_agent" : ".delete"), href: settings_ai_endpoint_path(@endpoint), method: :delete, variant: :outline_destructive,
-                              confirm: CustomConfirm.new(title: t(".delete_title", name: @endpoint.name_was), body: t(".delete_body"),
+                              confirm: CustomConfirm.new(title: t(".delete_title", name: @endpoint.name_was), body: delete_body_with_family_loss(t(".delete_body"), Ai::FamilyData.counts(endpoints: AiEndpoint.where(id: @endpoint))),
                                                          btn_text: t(@endpoint.agent? ? ".delete_agent" : ".delete"), destructive: true)) %>
   <% end %>
 <% else %>

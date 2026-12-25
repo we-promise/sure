@@ -66,6 +66,14 @@ class Family < ApplicationRecord
 
   has_many :goals, dependent: :destroy
 
+  # Whether no other household uses this server. Generated demo households don't count.
+  def only_household?
+    return true if Family.count == 1
+
+    demo_family_ids = Subscription.where(stripe_id: Subscription::DEMO_STRIPE_ID).select(:family_id)
+    Family.where.not(id: demo_family_ids).limit(2).pluck(:id) == [ id ]
+  end
+
   def categorization_comparisons = ai_comparisons.for_feature(:categorize)
 
   # Net inflow into every depository account linked to any primary-currency
@@ -129,6 +137,9 @@ class Family < ApplicationRecord
   public
 
   has_many :llm_usages, dependent: :destroy
+  has_many :ai_endpoint_credentials, dependent: :destroy
+  has_many :ai_family_models, through: :ai_endpoint_credentials
+  has_many :ai_family_routes, dependent: :destroy
   # What RubyLLM's ledger recorded for the family's chats: a deleted chat leaves its rows to the
   # family, so they go with it.
   has_many :ruby_llm_usages, as: :owner, class_name: "RubyLLM::ActiveRecord::Usage", dependent: :delete_all

@@ -13,7 +13,8 @@ module Ai::CallContext
 
   # route_model: the Ai::Config::Model the call runs on, which prices it (UsageSubscriber). It holds
   # the endpoint's key, so it stays out of #metadata.
-  Call = Data.define(:route_model, :feature, :call_id, :correlation_id, :family_id, :endpoint, :model, :deadline) do
+  # family_key: the call runs on the family's own key (Ai::Config#family_key?), not the operator's.
+  Call = Data.define(:route_model, :feature, :call_id, :correlation_id, :family_id, :endpoint, :model, :family_key, :deadline) do
     # Seconds left in the attempt budget, or nil when the call has none.
     def remaining = deadline && (deadline - Ai::CallContext.now)
 
@@ -23,7 +24,8 @@ module Ai::CallContext
     def shadow? = Ai::Shadow.shadow?(feature)
 
     def metadata
-      { feature:, call_id:, correlation_id:, family_id:, endpoint:, model:, shadow: (true if shadow?) }.compact.transform_values(&:to_s)
+      { feature:, call_id:, correlation_id:, family_id:, endpoint:, model:, family_key: (true if family_key),
+        shadow: (true if shadow?) }.compact.transform_values(&:to_s)
     end
   end
 
@@ -46,7 +48,8 @@ module Ai::CallContext
   # Around one transport call. `budget` is the seconds one attempt may take, retries included.
   def call(feature:, model:, family: nil, budget: nil)
     call = Call.new(route_model: model, feature: feature.to_s, call_id: SecureRandom.uuid, correlation_id:, family_id: family&.id,
-                    endpoint: model.endpoint.name, model: model.name, deadline: budget && now + budget)
+                    endpoint: model.endpoint.name, model: model.name, family_key: Ai::Config.current.family_key?(model.endpoint),
+                    deadline: budget && now + budget)
     previous = Fiber[CALL_KEY]
     Fiber[CALL_KEY] = call
 
