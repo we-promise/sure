@@ -124,6 +124,34 @@ class ImportProfileTest < ActiveSupport::TestCase
     assert_equal 10, target.reload.rows.sole.signed_amount
   end
 
+  # Each has a title line above its headers and has been read without skipping it.
+  {
+    "TransactionImport" => "date,amount,name\n2024-05-15,10,Cafe",
+    "CategoryImport" => "name,color,parent_category,classification,icon\nCafe,#12B76A,,,tag",
+    "MerchantImport" => "name,color,website_url\nCafe,#12B76A,"
+  }.each do |type, csv|
+    test "a #{type} already read is read again with the profile's skipped rows" do
+      target = @family.imports.create!(type: type, name_col_label: "name", raw_file_str: "Exported,May\n#{csv}\n")
+      headers = target.csv_headers.compact
+      target.csv_rows
+      target.csv_sample
+      begin
+        target.generate_rows_from_csv
+      rescue ActiveRecord::RecordInvalid
+        # Category and merchant imports refuse a file without their columns.
+      end
+      source = @family.imports.create!(type: type, name_col_label: "name", rows_to_skip: 1, date_format: "%Y-%m-%d")
+
+      target.apply_profile!(save_profile(import: source))
+      target.generate_rows_from_csv
+
+      assert_equal %w[Exported May], headers
+      assert_equal csv.lines.first.strip.split(","), target.csv_headers
+      assert_equal "Cafe", target.csv_sample.sole["name"]
+      assert_equal [ "Cafe" ], target.rows.reload.map(&:name)
+    end
+  end
+
   test "a profile the import cannot take leaves its rows and settings alone" do
     target = configured_import
 

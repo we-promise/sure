@@ -697,6 +697,7 @@ class Import < ApplicationRecord
 
       rows.destroy_all
       update!(settings_from_profile(profile))
+      forget_parsed_csv
     end
   end
 
@@ -745,6 +746,15 @@ class Import < ApplicationRecord
   private
     def settings_from_profile(profile)
       profile.settings
+    end
+
+    # rows_to_skip decides which line holds the headers, so a changed one makes
+    # everything read from the file out of date, and a reload keeps instance
+    # variables. The last one is the category and merchant imports' own.
+    def forget_parsed_csv
+      %i[@parsed_csv @csv_rows @csv_sample @normalized_csv_headers @normalized_headers].each do |name|
+        remove_instance_variable(name) if instance_variable_defined?(name)
+      end
     end
 
     # Only give the claim back if this attempt still owns it. A reread or a
