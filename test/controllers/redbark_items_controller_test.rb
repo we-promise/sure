@@ -234,7 +234,8 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
     get select_accounts_redbark_items_url
 
     assert_response :success
-    assert_includes response.body, "Redbark is down"
+    assert_not_includes response.body, "Redbark is down"
+    assert_includes response.body, I18n.t("provider_items.provider_errors.unavailable")
     assert_includes response.body, I18n.t("redbark_items.api_error.heading")
   end
 

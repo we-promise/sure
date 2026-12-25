@@ -134,7 +134,7 @@ class ProviderItem::AccountFlowSetupTest < ActiveSupport::TestCase
     LunchflowItem::AccountFlow.any_instance.stubs(:fetch_accounts).raises(Provider::Lunchflow::LunchflowError.new("down", :server_error))
 
     assert_difference("DebugLogEntry.count", 1) do
-      assert_match "down", @flow.import_accounts_with_user_facing_error
+      assert_includes @flow.import_accounts_with_user_facing_error, I18n.t("provider_items.provider_errors.unavailable")
     end
     LunchflowItem::AccountFlow.any_instance.stubs(:fetch_accounts).raises(RuntimeError, "unexpected")
     assert_difference("DebugLogEntry.count", 1) { @flow.import_accounts_with_user_facing_error }

@@ -297,7 +297,8 @@ class AkahuItemsControllerTest < ActionDispatch::IntegrationTest
     get select_accounts_akahu_items_url, params: { akahu_item_id: @akahu_item.id }
 
     assert_response :success
-    assert_includes response.body, "Akahu is down"
+    assert_not_includes response.body, "Akahu is down"
+    assert_includes response.body, I18n.t("provider_items.provider_errors.unavailable")
     assert_includes response.body, I18n.t("akahu_items.api_error.heading")
   end
 
