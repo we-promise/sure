@@ -17,7 +17,7 @@ class Portfolio::SectionRegistry
   # The built-in section keys, in declaration order. The preferences
   # endpoint accepts only these, so a saved order or collapsed set cannot
   # carry arbitrary strings into the user's preferences.
-  KEYS = %w[kpis performance drivers index_chart value_chart holdings accounts].freeze
+  KEYS = %w[kpis performance drivers index_chart value_chart realized_gains holdings accounts].freeze
 
   # Everything an account card's logo reads, preloaded onto the cards.
   CARD_PRELOADS = [ { logo_attachment: :blob }, :accountable, :plaid_account, :simplefin_account, { account_providers: :provider } ].freeze
@@ -123,6 +123,16 @@ class Portfolio::SectionRegistry
           title: "portfolios.sections.value_chart",
           partial: "portfolios/value_chart",
           locals: shared_locals.merge(series: statement.value_series(period: period, require_valued_balance: true)),
+          visible: true,
+          collapsible: true
+        },
+        # Always visible: a portfolio that sold nothing is told so, where a
+        # missing section reads as "this page does not do realised gains".
+        {
+          key: "realized_gains",
+          title: "portfolios.sections.realized_gains",
+          partial: "portfolios/realized_gains",
+          locals: shared_locals.merge(realized: realized_gains, bars: realized_gains_bars),
           visible: true,
           collapsible: true
         },
@@ -271,6 +281,50 @@ class Portfolio::SectionRegistry
           first.trend = Trend.new(current: first.value, previous: first.value)
           series
         end
+    end
+
+    def realized_gains
+      @realized_gains ||= statement.realized_gains(period: period)
+    end
+
+    def realized_gains_bars
+      month_bars(realized_gains.buckets.map { |bucket| [ bucket.month, bucket.gains, bucket.losses ] })
+    end
+
+    # [month, above, below] rows as the bar chart's payload, whose two series
+    # are called income and expense and are both drawn upwards.
+    #
+    # The chart's labels stop fitting past a year or so of bars, so beyond
+    # MAX_BARS months they are summed by quarter, and beyond as many quarters
+    # by year. Thirteen, because 365 days touch thirteen months.
+    MAX_BARS = 13
+
+    def month_bars(months)
+      grouping = %i[month quarter year].find { |unit| unit == :year || months.map { |month, *| month.public_send(:"beginning_of_#{unit}") }.uniq.size <= MAX_BARS }
+      several_years = months.map { |month, *| month.year }.uniq.many?
+
+      months.group_by { |month, *| month.public_send(:"beginning_of_#{grouping}") }.map do |start, rows|
+        {
+          date: start,
+          label: bar_label(start, grouping),
+          short_label: bar_label(start, grouping, short: true, with_year: several_years),
+          income: rows.sum { |_month, above, _below| above }.to_f.round(2),
+          expense: rows.sum { |_month, _above, below| below }.to_f.round(2)
+        }
+      end
+    end
+
+    # `short` is the tick used when the full one does not fit. A month carries
+    # its year there only when the bars span more than one, so two Marches can
+    # be told apart.
+    def bar_label(start, grouping, short: false, with_year: true)
+      case grouping
+      when :year then start.year.to_s
+      when :quarter
+        I18n.t("portfolios.month_bars.quarter", quarter: (start.month / 3.0).ceil, year: short ? start.strftime("%y") : start.year)
+      else
+        I18n.l(start, format: short ? (with_year ? "%b %y" : "%b") : :short_month_year)
+      end
     end
 
     def holdings_rows

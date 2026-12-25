@@ -1,0 +1,27 @@
+<%# locals: (bars:, currency:, above_label:, below_label:) %>
+
+<%# Two bars a month, or a quarter or year over a long period, from
+    Portfolio::SectionRegistry#month_bars. The bar chart
+    names its two series income and expense; the labels say what they are here.
+    The second is named only when some month draws it. %>
+<% legend = { above_label => "bg-success" } %>
+<% legend[below_label] = "bg-subdued" if bars.any? { |bar| bar[:expense].positive? } %>
+<div class="space-y-4">
+  <div class="px-4 flex items-center gap-4">
+    <% legend.each do |label, colour| %>
+      <span class="flex items-center gap-1.5 text-xs text-secondary">
+        <span class="w-2 h-2 rounded-full <%= colour %>"></span>
+        <%= label %>
+      </span>
+    <% end %>
+  </div>
+
+  <%= tag.div class: "w-full h-44 privacy-sensitive",
+        data: {
+          controller: "bar-chart",
+          bar_chart_data_value: bars.to_json,
+          bar_chart_currency_value: currency,
+          bar_chart_income_label_value: above_label,
+          bar_chart_expense_label_value: below_label
+        } %>
+</div>
