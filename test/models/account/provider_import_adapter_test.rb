@@ -1220,6 +1220,83 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     end
   end
 
+  # Some providers name a position by one id for good (SnapTrade cash, Coinbase),
+  # so its row moves from day to day. When a calculated row already holds the new
+  # day, the id has to leave the earlier row before that one can take it.
+  [ [ "remapped", true ], [ "unmapped", false ] ].each do |label, remap|
+    test "a position with a stable id adopts the next day's calculated row (#{label})" do
+      account, adapter, account_provider = provider_holding_setup
+      reported = Security.create!(ticker: "RPTD", name: "Reported Fund")
+      chosen = remap ? Security.create!(ticker: "CHSN", name: "Chosen Fund") : reported
+      first_day = 20.days.ago.to_date
+
+      first = import_holding_with_stable_id(adapter, account_provider, reported, first_day, quantity: 10)
+      first.remap_security!(chosen) if remap
+      first.reload.set_manual_cost_basis!(42)
+      calculated = account.holdings.create!(security: chosen, date: first_day + 1, qty: 1, price: 1, amount: 1, currency: "USD")
+
+      import_holding_with_stable_id(adapter, account_provider, reported, first_day + 1, quantity: 10)
+
+      calculated.reload
+      assert_equal [ 10, 1000, "stable_lot", account_provider.id ],
+                   [ calculated.qty, calculated.amount, calculated.external_id, calculated.account_provider_id ]
+      assert_equal [ 42, true, true ], [ calculated.cost_basis, calculated.cost_basis_locked?, calculated.cost_basis_carried? ]
+      assert_equal [ reported.id, true ], [ calculated.provider_security_id, calculated.security_locked? ] if remap
+      assert_equal [ first_day, nil, 10 ], first.reload.then { |row| [ row.date, row.external_id, row.qty ] }
+
+      later = import_holding_with_stable_id(adapter, account_provider, reported, first_day + 2, quantity: 12)
+      assert_equal [ calculated.id, first_day + 2, 12, chosen.id ], [ later.id, later.date, later.qty, later.security_id ]
+    end
+  end
+
+  test "keeps the calculated basis of an adopted row once a split has moved the position on" do
+    account, adapter, account_provider = provider_holding_setup
+    reported, chosen, first_day = locked_remapped_position(account, adapter, account_provider, basis: 150)
+    Security::Split.create!(security: chosen, ex_date: first_day + 1, numerator: 2, denominator: 1, source: "manual")
+    calculated_holding(account, chosen, first_day + 1, qty: 20, basis: 75)
+
+    row = import_daily_holding(adapter, account_provider, reported, first_day + 1, cost_basis: 75, quantity: 20).reload
+
+    assert_equal [ 75, "calculated", false ], [ row.cost_basis, row.cost_basis_source, row.cost_basis_locked? ]
+    assert_equal [ chosen.id, true ], [ row.security_id, row.security_locked? ]
+  end
+
+  test "keeps the calculated basis of an adopted row when trades since the lock leave the same quantity" do
+    account, adapter, account_provider = provider_holding_setup
+    reported, chosen, first_day = locked_remapped_position(account, adapter, account_provider, basis: 150)
+    [ 5, -5 ].each do |qty|
+      account.entries.create!(name: "Trade", date: first_day + 1, amount: qty * 100, currency: "USD",
+        entryable: Trade.new(security: chosen, qty: qty, price: 100, currency: "USD", investment_activity_label: qty.positive? ? "Buy" : "Sell"))
+    end
+    calculated_holding(account, chosen, first_day + 1, qty: 10, basis: 133)
+
+    row = import_daily_holding(adapter, account_provider, reported, first_day + 1, cost_basis: 95).reload
+
+    assert_equal [ 133, "calculated", false ], [ row.cost_basis, row.cost_basis_source, row.cost_basis_locked? ]
+  end
+
+  test "carries the lock over a calculated basis while the position has not moved" do
+    account, adapter, account_provider = provider_holding_setup
+    reported, chosen, first_day = locked_remapped_position(account, adapter, account_provider, basis: 150)
+    calculated_holding(account, chosen, first_day + 1, qty: 10, basis: 99)
+
+    row = import_daily_holding(adapter, account_provider, reported, first_day + 1, cost_basis: 95).reload
+
+    assert_equal [ 150, "manual", true, true ], [ row.cost_basis, row.cost_basis_source, row.cost_basis_locked?, row.cost_basis_carried? ]
+  end
+
+  # The provider can report the chosen security as a position of its own.
+  test "a remapped position does not overwrite the provider's own position in the chosen security" do
+    account, adapter, account_provider = provider_holding_setup
+    reported, chosen, first_day = locked_remapped_position(account, adapter, account_provider, basis: 42)
+    own = account.holdings.create!(security: chosen, provider_security: chosen, date: first_day + 1, qty: 3, price: 100, amount: 300,
+      currency: "USD", external_id: "own_lot", account_provider: account_provider)
+
+    assert_raises(ActiveRecord::RecordNotUnique) { import_daily_holding(adapter, account_provider, reported, first_day + 1) }
+
+    assert_equal [ 3, "own_lot", chosen.id ], own.reload.then { |row| [ row.qty, row.external_id, row.provider_security_id ] }
+  end
+
   test "carries a locked cost basis forward to the next day's holding" do
     _account, adapter, account_provider = provider_holding_setup
     security = Security.create!(ticker: "LCKD", name: "Locked Basis Fund")
@@ -3058,13 +3135,35 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       [ account, Account::ProviderImportAdapter.new(account), account_provider ]
     end
 
+    # A position remapped by the user, with their cost basis locked on its first day
+    def locked_remapped_position(account, adapter, account_provider, basis:)
+      reported = Security.create!(ticker: "RPTD", name: "Reported Fund")
+      chosen = Security.create!(ticker: "CHSN", name: "Chosen Fund")
+      first_day = 20.days.ago.to_date
+      import_daily_holding(adapter, account_provider, reported, first_day).remap_security!(chosen)
+      account.holdings.find_by!(security: chosen, date: first_day).set_manual_cost_basis!(basis)
+      [ reported, chosen, first_day ]
+    end
+
+    def calculated_holding(account, security, date, qty:, basis:)
+      account.holdings.create!(security: security, date: date, qty: qty, price: 100, amount: qty * 100, currency: "USD",
+        cost_basis: basis, cost_basis_source: "calculated")
+    end
+
+    def import_holding_with_stable_id(adapter, account_provider, security, date, quantity:)
+      adapter.import_holding(
+        security: security, quantity: quantity, amount: quantity * 100, currency: "USD", date: date, price: 100,
+        external_id: "stable_lot", source: "snaptrade", account_provider_id: account_provider.id
+      )
+    end
+
     # One provider snapshot per day, identified the way the daily-snapshot
     # processors do it: the provider's id suffixed with the date.
-    def import_daily_holding(adapter, account_provider, security, date, cost_basis: nil)
+    def import_daily_holding(adapter, account_provider, security, date, cost_basis: nil, quantity: 10)
       adapter.import_holding(
         security: security,
-        quantity: 10,
-        amount: 1000,
+        quantity: quantity,
+        amount: quantity * 100,
         currency: "USD",
         date: date,
         price: 100,
