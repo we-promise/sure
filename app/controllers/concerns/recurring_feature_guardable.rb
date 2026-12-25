@@ -18,11 +18,13 @@ module RecurringFeatureGuardable
     end
 
     # Reading a shared bill is fine; changing it or its payments is not. Sharing
-    # is per account, so a series without one carries no account gate.
+    # is per account, so a recurring transfer needs write access to both sides
+    # and a series without an account carries no gate. Same contract as
+    # RecurringTransaction.writable_by.
     def require_series_permission!(series, redirect_path: bills_path)
-      return true if series.account.nil?
-
-      require_account_permission!(series.account, redirect_path: redirect_path)
+      [ series.account, series.destination_account ].compact.all? do |account|
+        require_account_permission!(account, redirect_path: redirect_path)
+      end
     end
 
     def dialog_layout
