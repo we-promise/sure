@@ -14,6 +14,27 @@ class ImportTest < ActiveSupport::TestCase
     assert_equal Import::TYPES - %w[MonarchImport], Import.api_creatable_types
   end
 
+  test "retrying an import whose data committed before publishing failed imports nothing twice" do
+    import = families(:dylan_family).imports.create!(type: "MintImport", raw_file_str: <<~CSV)
+      Date,Amount,Account Name,Description,Category,Labels,Currency,Notes,Transaction Type
+      01/01/2024,8.55,Retried Checking,Coffee,Food & Drink,,USD,,debit
+    CSV
+    import.generate_rows_from_csv
+    import.reload.sync_mappings
+    import.mappings.accounts.first.update!(mappable: accounts(:depository))
+    Family.any_instance.stubs(:sync_later).raises(StandardError, "queue down").then.returns(nil)
+
+    assert_difference -> { Entry.count }, 1 do
+      import.publish
+    end
+    assert import.reload.failed?
+
+    assert_no_difference -> { Entry.count } do
+      import.publish
+    end
+    assert import.reload.complete?
+  end
+
   test "publish_later releases the claim when enqueueing raises" do
     import = imports(:transaction)
     import.stubs(:publishable?).returns(true)

@@ -385,7 +385,10 @@ class Import < ApplicationRecord
     raise MaxRowCountExceededError if row_count_exceeded?
     raise InvalidRowDataError, self.class.blank_date_error_message if blank_dates?
 
-    import!
+    # An earlier attempt can have failed after its data committed, when the sync
+    # couldn't be queued. A retry then only has publishing left to finish.
+    # Not data_committed?: some types answer that from records older than the import.
+    import! unless entries.exists? || accounts.exists?
 
     family.sync_later
     EntryScheduledSyncJob.schedule_for_entries(entries)
