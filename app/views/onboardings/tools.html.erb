@@ -111,6 +111,7 @@
       <div class="hidden group-has-[#ai-mode-external:checked]:block" data-ai-panel="external">
         <%= render DS::Note.new(title: t(".ai.panels.external.title")) do %>
           <p><%= t(".ai.panels.external.body", product_name: product_name) %></p>
+          <p class="mt-2"><%= link_to t(".ai.panels.external.link"), settings_mcp_path, class: "underline", target: "_blank" %></p>
           <% if @user.admin? && !turns_on_household %>
             <p class="mt-2"><%= features_link %></p>
           <% end %>
