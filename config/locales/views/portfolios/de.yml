@@ -1,6 +1,10 @@
 ---
 de:
   portfolios:
+    comparison:
+      explainer: Deine größten Konten im Vergleich zum gesamten Portfolio. Jede Linie beginnt am ersten Tag mit Bestand bei 100, Ein- und Auszahlungen sind herausgerechnet. Sie zeigt also, wie gut sich ein Konto entwickelt hat, nicht wie groß es ist.
+      explainer_value_return: Deine größten Konten im Vergleich zum gesamten Portfolio. Jede Linie beginnt am ersten Tag mit Bestand bei 100 und zeigt, wie stark sich ein Konto verändert hat, nicht wie groß es ist. Für einige Konten sind Ein- und Auszahlungen nicht erfasst, daher bewegen sie deren Linien.
+      whole_portfolio: Gesamtes Portfolio
     drivers:
       columns:
         amount: Betrag
@@ -114,6 +118,7 @@ de:
         other: Aus %{count} Verkäufen in diesem Zeitraum
     sections:
       accounts: Konten
+      comparison: Kontenvergleich
       drivers: Was den Wert bewegt hat
       holdings: Bestände
       index_chart: Rendite-Index

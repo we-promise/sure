@@ -15,6 +15,11 @@ export default class extends Controller {
     // account chart's Total value view passes it; every other caller
     // takes the single-line path unchanged.
     comparison: Object,
+    // Optional. Several lines of equal standing in place of the trendline, one
+    // per entry, on shared scales: { color, values: [{ date, value }] }. A null
+    // value breaks the line. `data` and `comparison` are then ignored, and there is no tooltip or range
+    // selection: the caller's legend names the lines.
+    series: Array,
     strokeWidth: { type: Number, default: 2 },
     useLabels: { type: Boolean, default: true },
     useTooltip: { type: Boolean, default: true },
@@ -35,6 +40,7 @@ export default class extends Controller {
   _d3InitialContainerHeight = 0;
   _normalDataPoints = [];
   _settledResize = null;
+  _seriesLines = [];
   _comparisonPoints = [];
   _comparisonByTime = new Map();
   _yExtent = [0, 0];
@@ -112,6 +118,25 @@ export default class extends Controller {
   }
 
   _normalizeDataPoints() {
+    this._seriesLines = this.seriesValue.map((line) => ({
+      color: line.color,
+      points: line.values.map((d) => ({
+        date: parseLocalDate(d.date),
+        value: d.value,
+      })),
+    }));
+
+    // The scales and the date labels read _normalDataPoints, so it holds every
+    // line's points.
+    if (this._seriesLines.length > 0) {
+      this._normalDataPoints = this._seriesLines.flatMap((line) => line.points);
+      this._yExtent = d3.extent(
+        this._normalDataPoints.filter((d) => d.value !== null),
+        this._getDatumValue,
+      );
+      return;
+    }
+
     this._normalDataPoints = (this.dataValue.values || []).map((d) => ({
       date: parseLocalDate(d.date),
       date_formatted: d.date_formatted,
@@ -157,6 +182,8 @@ export default class extends Controller {
 
     if (this._normalDataPoints.length < 2) {
       this._drawEmpty();
+    } else if (this._seriesLines.length > 0) {
+      this._drawSeriesLines();
     } else {
       this._drawChart();
     }
@@ -225,6 +252,24 @@ export default class extends Controller {
     if (this.useTooltipValue || this.selectableValue) {
       this._drawInteractionOverlay();
     }
+  }
+
+  // Drawn last to first, so the first line is on top where two cross.
+  _drawSeriesLines() {
+    for (const line of [...this._seriesLines].reverse()) {
+      this._d3Group
+        .append("path")
+        .datum(line.points)
+        .attr("data-chart-series", "")
+        .attr("fill", "none")
+        .attr("stroke", line.color)
+        .attr("stroke-width", this.strokeWidthValue)
+        .attr("stroke-linejoin", "round")
+        .attr("stroke-linecap", "round")
+        .attr("d", this._d3Line.defined((d) => d.value !== null));
+    }
+
+    if (this.useLabelsValue) this._drawXAxisLabels();
   }
 
   _drawTrendline() {
@@ -407,10 +452,7 @@ export default class extends Controller {
       .call(
         d3
           .axisBottom(this._d3XScale)
-          .tickValues([
-            this._normalDataPoints[0].date,
-            this._normalDataPoints[this._normalDataPoints.length - 1].date,
-          ])
+          .tickValues(this._d3XScale.domain())
           .tickSize(0)
           .tickFormat(d3.timeFormat("%b %d, %Y")),
       )
