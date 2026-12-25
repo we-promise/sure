@@ -362,6 +362,66 @@ class SyncTest < ActiveSupport::TestCase
     assert_equal "completed", account_sync.reload.status
   end
 
+  test "post-sync runs once when a child finalizes the parent before the parent's job ends" do
+    plaid_item = plaid_items(:one)
+    sync = Sync.create!(syncable: plaid_item)
+
+    plaid_item.expects(:perform_sync).with do |running|
+      child = Sync.create!(syncable: accounts(:connected), parent: running, status: :syncing)
+      child.finalize_if_all_children_finalized
+      true
+    end
+
+    PlaidItem.any_instance.expects(:perform_post_sync).once
+    PlaidItem.any_instance.expects(:broadcast_sync_complete).once
+
+    sync.perform
+
+    assert_equal "completed", sync.reload.status
+  end
+
+  test "post-sync runs once when children that finished together both finalize the parent" do
+    parent = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    Sync.create!(syncable: accounts(:connected), parent: parent, status: :completed)
+    Sync.create!(syncable: accounts(:depository), parent: parent, status: :failed)
+
+    PlaidItem.any_instance.expects(:perform_post_sync).once
+    PlaidItem.any_instance.expects(:broadcast_sync_complete).once
+
+    2.times { Sync.find(parent.id).finalize_if_all_children_finalized }
+
+    assert_equal "failed", parent.reload.status
+  end
+
+  test "post-sync runs again for children added after an early finalization" do
+    parent = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    Sync.create!(syncable: accounts(:connected), parent: parent, status: :completed)
+
+    PlaidItem.any_instance.expects(:perform_post_sync).twice
+    PlaidItem.any_instance.expects(:broadcast_sync_complete).twice
+
+    Sync.find(parent.id).finalize_if_all_children_finalized
+    late_child = Sync.create!(syncable: accounts(:depository), parent: parent, status: :syncing)
+    late_child.finalize_if_all_children_finalized
+  end
+
+  test "an account sync added late to a finished provider sync runs the family's post-sync again" do
+    family_sync = Sync.create!(syncable: families(:dylan_family), status: :syncing)
+    item_sync = Sync.create!(syncable: plaid_items(:one), parent: family_sync, status: :syncing)
+
+    Family.any_instance.expects(:perform_post_sync).twice
+    Family.any_instance.expects(:broadcast_sync_complete).twice
+    Account.any_instance.stubs(:broadcast_sync_complete)
+    PlaidItem.any_instance.expects(:perform_post_sync).twice
+    PlaidItem.any_instance.expects(:broadcast_sync_complete).twice
+
+    item_sync.finalize_if_all_children_finalized
+    assert_equal "completed", family_sync.reload.status
+
+    late_sync = Sync.create!(syncable: accounts(:connected), parent: item_sync, status: :syncing)
+    late_sync.finalize_if_all_children_finalized
+  end
+
   test "sync staled mid-run does not run post-sync when its job finishes" do
     syncable = accounts(:depository)
     sync = Sync.create!(syncable: syncable)
