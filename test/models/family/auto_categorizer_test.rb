@@ -53,6 +53,37 @@ class Family::AutoCategorizerTest < ActiveSupport::TestCase
     assert_nil transfer_leg.reload.category
   end
 
+  test "does not ask the LLM about the legs of a suggested transfer" do
+    savings = @family.accounts.create!(name: "Savings", balance: 100, currency: "USD", accountable: Depository.new)
+    outflow = create_transaction(account: @account, name: "To savings", amount: 42).transaction
+    inflow = create_transaction(account: savings, name: "From checking", amount: -42).transaction
+    @family.auto_match_transfers!
+    assert_predicate outflow.reload.transfer, :pending?
+    @family.categories.create!(name: "Savings")
+    stub_ai(:categorize) { flunk "the model shouldn't be asked" }
+
+    categorize([ outflow.id, inflow.id ])
+    assert_nil outflow.reload.category
+    assert_nil inflow.reload.category
+  end
+
+  test "leaves a leg that was suggested as a transfer after it was selected uncategorized" do
+    savings = @family.accounts.create!(name: "Savings", balance: 100, currency: "USD", accountable: Depository.new)
+    leg = create_transaction(account: @account, name: "To savings", amount: 42).transaction
+    counterpart = create_transaction(account: savings, name: "From checking", amount: -42).transaction
+    category = @family.categories.create!(name: "Savings")
+    categorizer = Family::AutoCategorizer.new(@family, transaction_ids: [ leg.id ])
+    categorizer.ai_generation
+    Transfer.create!(outflow_transaction: leg, inflow_transaction: counterpart, amount: 42)
+
+    assert_equal 0, categorizer.apply_ai(Ai::Result.new(value: { categorizations: [
+      { transaction_id: leg.id, category_name: category.name }
+    ] }))
+    leg.reload
+    assert_nil leg.category
+    assert_not leg.locked?(:category_id)
+  end
+
   # A sync or confirmation makes the leg a plain transfer after the
   # categorizer selected it: the AI's category must not land on it.
   test "leaves a leg that became a plain transfer after it was selected uncategorized" do
