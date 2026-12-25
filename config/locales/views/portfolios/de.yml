@@ -73,10 +73,12 @@ de:
         columns:
           income: Erträge
           security: Wertpapier
+          yield_on_cost: Rendite auf Kosten
         label: Erträge nach Wertpapier
         total: Summe
         unattributed: Keinem Wertpapier zugeordnet
         unattributed_hint: Erträge, die ohne Wertpapier erfasst wurden.
+        yield_unavailable: Wird für ein Wertpapier angezeigt, das du noch hältst, wenn die Kosten jeder Position bekannt sind, kein Wechselkurs fehlt und jede Dividende der letzten 12 Monate auf diesen Konten ein Wertpapier nennt.
       trailing_total: Letzte 12 Monate
     index_chart:
       explainer: Zu Beginn des Zeitraums auf 100 normiert, ohne den Effekt von Ein- und Auszahlungen. Ein Stand von 121 bedeutet 21% Rendite.

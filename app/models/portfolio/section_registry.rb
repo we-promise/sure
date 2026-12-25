@@ -152,8 +152,8 @@ class Portfolio::SectionRegistry
           title: "portfolios.sections.income",
           partial: "portfolios/income",
           locals: shared_locals.merge(income: performance.income, trailing: trailing_performance.income, bars: income_bars,
-                                      securities: income_by_security, rate_missing: income_rate_missing?,
-                                      card_total: kpis[:income]),
+                                      securities: income_by_security, yields: income_yields,
+                                      rate_missing: income_rate_missing?, card_total: kpis[:income]),
           visible: true,
           collapsible: true
         },
@@ -373,6 +373,49 @@ class Portfolio::SectionRegistry
 
     def income_by_security
       @income_by_security ||= Portfolio::IncomeBySecurity.from_income(performance.income)
+    end
+
+    # Each listed security's last twelve months of income over what the units
+    # held now cost: { security id => fraction }. The twelve months and not the
+    # row's own amount, because a yield is a yearly figure and must not move
+    # with the period.
+    #
+    # Today's cost, so a position partly sold in the year reads high and one
+    # bought in it reads low.
+    #
+    # Only income paid into the accounts that hold it now, whose units make up
+    # the cost: a closed broker's dividends came from units no longer in it.
+    #
+    # Absent, never zero, when either side is partial: the security is not held,
+    # a position's cost is unknown or in a currency with no rate, an account
+    # holding it has a dividend in the year that names no security, only other
+    # accounts were paid, or some of the year's income may have dropped out for
+    # want of a rate.
+    def income_yields
+      @income_yields ||= if trailing_performance.rate_missing?
+        {}
+      else
+        trailing = Portfolio::IncomeBySecurity.from_income(trailing_performance.income)
+        held = holdings_rows.index_by { |row| row.security.id }
+        unnamed = trailing.unattributed_events.select { |event| event.label == "Dividend" }.map(&:account_id)
+
+        income_by_security.rows.each_with_object({}) do |row, yields|
+          cost = known_cost(held[row.security.id])
+          next unless cost&.positive?
+
+          account_ids = held[row.security.id].positions.map(&:account_id)
+          income = trailing.amount_from(row.security, account_ids)
+          yields[row.security.id] = income / cost unless income.zero? || account_ids.intersect?(unnamed)
+        end
+      end
+    end
+
+    # A held security's cost over every unit of it, in the family currency, or
+    # nil when it covers only some of them.
+    def known_cost(holdings_row)
+      return if holdings_row.nil? || holdings_row.missing_cost_basis || holdings_row.unvalued_positions.positive?
+
+      holdings_row.avg_cost.amount * holdings_row.qty if holdings_row.avg_cost
     end
 
     # A month whose reversals exceed its payments goes on the second bar, so
