@@ -30,6 +30,8 @@ class Eval::Runners::BayesRunner < Eval::Runners::CategorizationRunner
   protected
 
     def process_samples
+      raise ArgumentError, "EVAL_PROMPT doesn't apply to Bayes, which uses no prompt" if ENV["EVAL_PROMPT"].present?
+
       split = sample_split
       log_progress("Split: #{split.describe.to_json}")
 

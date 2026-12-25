@@ -16,7 +16,7 @@ class Eval::Runners::MerchantDetectionRunnerTest < ActiveSupport::TestCase
     Eval::Runners::MerchantDetectionRunner.new(eval_run).run
 
     result = eval_run.results.find_by(eval_sample_id: url_only.id)
-    assert_equal "no answer for this sample", result.actual_output["error"]
+    assert_equal "no answer for this sample (the model answered 0 of 1 in its batch)", result.actual_output["error"]
     assert_not result.null_expected
   end
 
