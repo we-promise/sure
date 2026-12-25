@@ -9236,6 +9236,7 @@ paths:
           - flutter_android
           - flutter_ios
           - swift_mobile
+          - kotlin_mobile
           - other
           - unknown
       tags:

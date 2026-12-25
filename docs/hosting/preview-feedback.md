@@ -250,6 +250,7 @@ not count. The optional `X-Sure-Client` header selects one of these fixed values
 - `flutter_android`
 - `flutter_ios`
 - `swift_mobile`
+- `kotlin_mobile` (native Android)
 - `other`
 - `unknown`
 
@@ -257,10 +258,11 @@ Values are trimmed and case-normalized. Missing/blank headers become `unknown`;
 unrecognized values become `other`. Only the normalized category is sent as the
 `client` property or included in Redis keys, never the raw header. Identification
 is self-reported and is not an authentication or authorization mechanism.
-Flutter supplies its platform category through its shared header builders;
-CLI/Swift and third-party clients must send their corresponding header. Older
-clients without it remain `unknown`. Updating the server alone cannot identify
-those older clients. Flutter web/desktop use `other`.
+The native Android app sends `kotlin_mobile` on authenticated requests. Older
+servers group it under `other`. Flutter on Android continues to send
+`flutter_android`, and Flutter web and desktop use `other`. The CLI, Swift and
+third-party clients also need to send their corresponding header. Clients that
+omit it remain `unknown` after a server update.
 
 Every category shares the same persistent installation pseudonym. Deduplicate
 across categories when counting total active API installations. These events
