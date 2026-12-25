@@ -154,7 +154,7 @@ class BrexItem::ImporterTest < ActiveSupport::TestCase
     unchanged = { id: "unchanged", amount: { amount: 1_00, currency: "USD" }, posted_at_date: "2026-01-02", account_number: "123456789" }
     corrected = { id: "corrected", amount: { amount: 2_00, currency: "USD" }, posted_at_date: "2026-01-02" }
     @brex_account.upsert_brex_transactions_snapshot!([ unchanged, corrected ])
-    @brex_account.mark_transactions_processed!(%w[unchanged corrected])
+    @brex_account.mark_transactions_processed!(@brex_account.raw_transactions_payload)
     provider = mock("brex_provider")
     provider.expects(:get_accounts).returns(accounts: [ cash_account_payload ])
     provider.expects(:get_cash_transactions).returns(

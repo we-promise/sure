@@ -81,6 +81,20 @@ class BrexAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ true, nil ], processed_flags
   end
 
+  test "keeps transactions that another sync stored while this one was processing" do
+    link_brex_account!
+    corrected = @brex_account.raw_transactions_payload.first.merge("amount" => { "amount" => 2_00, "currency" => "USD" })
+    added = corrected.merge("id" => "tx_added")
+    stale_copy = BrexAccount.find(@brex_account.id)
+    stale_copy.raw_transactions_payload
+    @brex_account.update!(raw_transactions_payload: [ corrected, added ])
+
+    result = BrexAccount::Transactions::Processor.new(stale_copy).process
+
+    assert result[:success]
+    assert_equal [ corrected, added ], @brex_account.reload.raw_transactions_payload
+  end
+
   private
 
     def processed_flags

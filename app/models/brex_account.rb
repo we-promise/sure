@@ -169,9 +169,13 @@ class BrexAccount < ProviderAccount
     )
   end
 
-  def mark_transactions_processed!(transaction_ids)
-    ids = transaction_ids.to_set
-    update!(raw_transactions_payload: raw_transactions_payload.map { |tx| ids.include?(tx["id"]) ? tx.merge(PROCESSED_KEY => true) : tx })
+  # Reads the stored transactions again under a lock, since another sync may have
+  # replaced them in the meantime. Only those that are still the same are marked.
+  def mark_transactions_processed!(transactions)
+    processed = transactions.to_set
+    with_lock do
+      update!(raw_transactions_payload: raw_transactions_payload.to_a.map { |tx| processed.include?(tx) ? tx.merge(PROCESSED_KEY => true) : tx })
+    end
   end
 
   private
