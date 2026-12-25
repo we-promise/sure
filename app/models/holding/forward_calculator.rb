@@ -118,9 +118,10 @@ class Holding::ForwardCalculator
       security_ids = portfolio_cache.get_securities.map(&:id)
       security_ids &= @security_ids if @security_ids
       last_day = from.prev_day
+      start_date = account.start_date
 
       last_priced = security_ids.to_h do |security_id|
-        [ security_id, last_day.downto(account.start_date).find { |day| portfolio_cache.get_price(security_id, day) } ]
+        [ security_id, last_day.downto(start_date).find { |day| portfolio_cache.get_price(security_id, day) } ]
       end
       last_priced.compact.group_by(&:last).transform_values { |pairs| pairs.map(&:first) }
     end
