@@ -10,7 +10,6 @@ zh-CN:
     demo_banner_title: 演示模式已启用
     demo_banner_message: "Vercel AI Gateway 免费提供 LLM token。由于我们经常更换模型权重进行测试，结果可能会有所不同。请查阅 Vercel 的文档，了解您的对话会被发送到哪里！🤖"
     thinking: 思考中……
-    waiting_in_line: 正在排队等待……
     ai_greeting:
       greeting: "%{name}，你好！我是一个 AI/大语言模型，可以帮您处理财务问题。我可以访问网络和您的账户数据。"
       there: 朋友
@@ -27,7 +26,7 @@ zh-CN:
       start_new_chat: 开始新聊天
       edit_chat_title: 编辑聊天标题
       delete_chat: 删除聊天
-    error:
+    status:
       retry: 重试
     destroy:
       notice: 聊天已成功删除
@@ -43,10 +42,3 @@ zh-CN:
       enable_button: 启用 AI 聊天
       disable_note: "可随时关闭。开启后，聊天、账单和文档搜索将使用 AI，并将你的消息、交易和文档未经匿名化发送给此实例的 AI 提供商。"
       family_note: "作为家庭管理员，这还会为你的家庭开启 AI 分类和商户识别，它们会发送交易名称、备注、金额、商户名称、每笔交易是收入还是支出，以及你的分类名称。"
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: 助手推理
-    tool_calls:
-      tool_calls: 工具调用
-      function: 函数：
-      arguments: 参数：

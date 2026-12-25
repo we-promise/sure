@@ -1,10 +1,8 @@
+# Chat's system prompt and tools (Assistant::Configurable) and the functions behind them.
 module Assistant
-  Error = Class.new(StandardError)
+  include Assistant::Configurable
 
-  REGISTRY = {
-    "builtin" => Assistant::Builtin,
-    "external" => Assistant::External
-  }.freeze
+  Error = Class.new(StandardError)
 
   # Tools for users who opted into preview features in Settings -> Preferences.
   #
@@ -77,19 +75,6 @@ module Assistant
       nil
     end
 
-    def for_chat(chat)
-      implementation_for(chat).for_chat(chat)
-    end
-
-    def config_for(chat)
-      raise Error, "chat is required" if chat.blank?
-      Assistant::Builtin.config_for(chat)
-    end
-
-    def available_types
-      REGISTRY.keys
-    end
-
     # The single registry behind both the builtin chat and the /mcp endpoint's
     # tools/list — a function class added here is immediately callable by an
     # external agent, so pass the user to keep preview tools out of the default
@@ -144,12 +129,6 @@ module Assistant
       def ai_feature_available?(fn_class, user)
         feature = fn_class.ai_feature
         feature.nil? || user.nil? || Ai.available?(feature, family: user.family, user:)
-      end
-
-      def implementation_for(chat)
-        raise Error, "chat is required" if chat.blank?
-        type = chat.user&.family&.effective_assistant_type || "builtin"
-        REGISTRY.fetch(type) { REGISTRY["builtin"] }
       end
   end
 end

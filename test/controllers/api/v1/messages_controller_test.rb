@@ -7,17 +7,8 @@ class Api::V1::MessagesControllerTest < ActionDispatch::IntegrationTest
     @user = users(:family_admin)
     @user.update!(ai_enabled: true)
 
-    @oauth_app = Doorkeeper::Application.create!(
-      name: "Test API App",
-      redirect_uri: "https://example.com/callback",
-      scopes: "read write read_write"
-    )
-
-    @write_token = Doorkeeper::AccessToken.create!(
-      application: @oauth_app,
-      resource_owner_id: @user.id,
-      scopes: "read_write"
-    )
+    @user.api_keys.active.destroy_all
+    @write_key = ApiKey.create!(user: @user, name: "Chat Write Key", scopes: [ "read_write" ], source: "mobile", display_key: "test_write_#{SecureRandom.hex(8)}")
 
     @chat = chats(:one)
   end
@@ -32,62 +23,105 @@ class Api::V1::MessagesControllerTest < ActionDispatch::IntegrationTest
 
     post "/api/v1/chats/#{@chat.id}/messages",
       params: { content: "Hello" },
-      headers: bearer_auth_header(@write_token)
+      headers: api_headers(@write_key)
     assert_response :forbidden
   end
 
   test "should create message with write scope" do
-    assert_difference "UserMessage.count" do
+    assert_difference -> { @chat.messages.where(role: "user").count } do
       post "/api/v1/chats/#{@chat.id}/messages",
         params: { content: "Test message", model: "gpt-4" },
-        headers: bearer_auth_header(@write_token)
+        headers: api_headers(@write_key)
     end
 
     assert_response :created
     response_body = JSON.parse(response.body)
     assert_equal "Test message", response_body["content"]
     assert_equal "user_message", response_body["type"]
+    assert_equal "user", response_body["role"]
     assert_equal "pending", response_body["ai_response_status"]
   end
 
-  test "should enqueue assistant response job" do
-    assert_enqueued_with(job: AssistantResponseJob) do
+  test "the response is the message just sent, not one queued earlier" do
+    @chat.ruby_llm_queued_messages.create!(content: "Left from the last turn")
+
+    post "/api/v1/chats/#{@chat.id}/messages",
+      params: { content: "Test message" },
+      headers: api_headers(@write_key)
+
+    assert_response :created
+    assert_equal "Test message", JSON.parse(response.body)["content"]
+  end
+
+  test "while a reply runs, the message is queued and the response names it" do
+    @chat.update_columns(claim_token: "worker", claimed_until: 1.minute.from_now)
+    @chat.ruby_llm_queued_messages.create!(content: "Queued earlier")
+
+    post "/api/v1/chats/#{@chat.id}/messages",
+      params: { content: "Test message" },
+      headers: api_headers(@write_key)
+
+    assert_response :created
+    queued = @chat.queued_messages.find_by!(content: "Test message")
+    assert_equal [ queued.id, "Test message" ], JSON.parse(response.body).values_at("id", "content")
+  end
+
+  test "a blank message is refused" do
+    post "/api/v1/chats/#{@chat.id}/messages",
+      params: { content: "" },
+      headers: api_headers(@write_key)
+
+    assert_response :unprocessable_entity
+  end
+
+  test "should enqueue the chat's response job" do
+    assert_enqueued_with(job: ChatResponseJob, args: [ @chat ]) do
       post "/api/v1/chats/#{@chat.id}/messages",
         params: { content: "Test message" },
-        headers: bearer_auth_header(@write_token)
+        headers: api_headers(@write_key)
     end
   end
 
-  test "should retry last assistant message" do
-    skip "Retry functionality needs debugging"
+  test "retry clears a failed reply and asks again" do
+    @chat.update!(reply_error: "The reply failed. Send your message again.")
 
-    # Create an assistant message to retry
-    assistant_message = @chat.messages.create!(
-      type: "AssistantMessage",
-      content: "Previous response",
-      ai_model: "gpt-4"
-    )
-
-    assert_enqueued_with(job: AssistantResponseJob) do
+    assert_enqueued_with(job: ChatResponseJob, args: [ @chat ]) do
       post "/api/v1/chats/#{@chat.id}/messages/retry",
-        headers: bearer_auth_header(@write_token)
+        headers: api_headers(@write_key)
     end
 
     assert_response :accepted
-    response_body = JSON.parse(response.body)
-    assert response_body["message_id"].present?
+    assert_nil @chat.reload.reply_error
   end
 
-  test "should not retry if no assistant message exists" do
-    # Remove all assistant messages
-    @chat.messages.where(type: "AssistantMessage").destroy_all
+  test "retry needs a key that can write" do
+    @chat.update!(reply_error: "The reply failed. Send your message again.")
+    read_key = ApiKey.create!(user: @user, name: "Chat Read Key", scopes: [ "read" ], source: "web", display_key: "test_read_#{SecureRandom.hex(8)}")
 
-    post "/api/v1/chats/#{@chat.id}/messages/retry.json",
-      headers: bearer_auth_header(@write_token)
+    assert_no_enqueued_jobs(only: ChatResponseJob) do
+      post "/api/v1/chats/#{@chat.id}/messages/retry", headers: api_headers(read_key)
+    end
+
+    assert_response :forbidden
+    assert_equal "The reply failed. Send your message again.", @chat.reload.reply_error
+  end
+
+  test "retry is refused while a reply is on its way" do
+    @chat.messages.create!(role: "user", content: "And my debts?")
+
+    assert_no_enqueued_jobs(only: ChatResponseJob) do
+      post "/api/v1/chats/#{@chat.id}/messages/retry", headers: api_headers(@write_key)
+    end
 
     assert_response :unprocessable_entity
-    response_body = JSON.parse(response.body)
-    assert_equal "No assistant message to retry", response_body["error"]
+  end
+
+  test "retry is refused on an answered chat" do
+    assert_no_enqueued_jobs(only: ChatResponseJob) do
+      post "/api/v1/chats/#{@chat.id}/messages/retry", headers: api_headers(@write_key)
+    end
+
+    assert_response :unprocessable_entity
   end
 
   test "should not access messages in other user's chat" do
@@ -98,14 +132,8 @@ class Api::V1::MessagesControllerTest < ActionDispatch::IntegrationTest
 
     post "/api/v1/chats/#{other_chat.id}/messages",
       params: { content: "Test" },
-      headers: bearer_auth_header(@write_token)
+      headers: api_headers(@write_key)
 
     assert_response :not_found
   end
-
-  private
-
-    def bearer_auth_header(token)
-      { "Authorization" => "Bearer #{token.token}" }
-    end
 end

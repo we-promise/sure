@@ -1,5 +1,4 @@
-# The OpenAI API, whoever runs it: OpenAI, Gemini's compatible API, OpenRouter,
-# LiteLLM, llama.cpp, Ollama, vLLM, LM Studio, embedding servers and the external assistant.
+# The OpenAI API, whoever runs it: OpenAI, a gateway, a local model server or an external assistant.
 class Ai::Transport::Compatible < Ai::Transport::Base
   include Ai::Transport::RubyLlmAdapter
   include Ai::Transport::JsonMode
@@ -147,13 +146,19 @@ class Ai::Transport::Compatible < Ai::Transport::Base
     # other compatible servers.
     def ruby_llm_protocol = endpoint.responses_api ? :responses : :chat_completions
 
-    # An OpenRouter endpoint without a URL is OpenRouter's, as for ruby-openai's client.
+    def chat_protocols
+      if ruby_llm_provider == :openrouter
+        { chat_completions: RubyLLM::Providers::OpenRouter::ChatCompletions, responses: RubyLLM::Protocols::OpenRouter::Responses }
+      else
+        { responses: RubyLLM::Providers::OpenAI::Responses, chat_completions: RubyLLM::Protocols::ChatCompletions }
+      end
+    end
+
     def ruby_llm_api_base
       return endpoint.base_url.chomp("/") if endpoint.exact_base_url && endpoint.base_url
       return endpoint.base_url.presence || OCR_PRESETS[endpoint.preset] if OCR_PRESETS.key?(endpoint.preset)
 
-      base = endpoint.base_url.presence || (Ai::Transport::Http::OPENROUTER_BASE if ruby_llm_provider == :openrouter)
-      Ai::Transport::Http.compatible_base(base)
+      Ai::Transport::Http.openai_base(endpoint)
     end
 
     def configure_provider(config)
@@ -166,6 +171,7 @@ class Ai::Transport::Compatible < Ai::Transport::Base
         config.cohere_api_base = ruby_llm_api_base
       end
       config.openai_use_system_role = true   # both providers read it; otherwise system prompts go as "developer"
+      config.public_send(:"#{chat_provider}_protocol=", ruby_llm_protocol)
       if ruby_llm_provider == :openrouter
         config.openrouter_api_key = endpoint.api_key
         config.openrouter_api_base = ruby_llm_api_base if endpoint.base_url.present?

@@ -1,6 +1,8 @@
 ---
 hu:
   messages:
+    assistant:
+      reasoning: "Asszisztens gondolkodása"
     chat_form:
       placeholder: "Kérdezz bármit..."
       disclaimer: "Az AI-válaszok csak tájékoztató jellegűek. Nem pénzügyi tanácsadás!"
