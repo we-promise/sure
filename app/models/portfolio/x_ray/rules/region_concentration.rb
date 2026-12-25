@@ -1,9 +1,12 @@
 # Fails when any one region holds more than `max_share` of the portfolio.
 #
-# A fund's stored region comes from what it holds, so it counts. A region equal
-# to the listing country's on a security with no sub-class was derived from the
-# listing, before anything said whether it is a fund, so it does not.
+# Nothing records where a security's region came from. Security derives it from
+# the listing country for all but an ETF or a mutual fund, so one that differs
+# from the listing's, or is on such a fund, was set by a person or a provider
+# and counts. One equal to the listing's counts only where the listing says
+# where the holding is.
 class Portfolio::XRay::Rules::RegionConcentration < Portfolio::XRay::GeographyRule
+  NO_DERIVED_REGION = %w[etf mutual_fund].freeze
   DEFAULTS = { "max_share" => 70 }.freeze
 
   private
@@ -19,12 +22,13 @@ class Portfolio::XRay::Rules::RegionConcentration < Portfolio::XRay::GeographyRu
     end
 
     def region_of(security)
-      return if security.asset_sub_class.blank? && security.region == listing_region(security)
+      return if maybe_derived?(security) && !placed_by_listing?(security)
 
       security.region.presence
     end
 
-    def listing_region(security)
-      Security::REGIONS.dig(security.country_code.to_s.upcase, "region")
+    def maybe_derived?(security)
+      !security.asset_sub_class.in?(NO_DERIVED_REGION) &&
+        security.region == Security::REGIONS.dig(security.country_code.to_s.upcase, "region")
     end
 end

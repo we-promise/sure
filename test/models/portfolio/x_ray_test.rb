@@ -248,6 +248,30 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
     assert_equal :fail, verdict(:region_concentration)
   end
 
+  # A bond or gold fund can carry the sub-class of what it holds.
+  test "a region derived for anything but a share or a fund is not known" do
+    account = create_account(balance: 10_000)
+    security = listed_security("US")
+    hold(account, 10_000, nil, security: security)
+
+    (Security::ASSET_SUB_CLASSES - %w[stock etf mutual_fund cash]).each do |sub_class|
+      security.update!(asset_sub_class: sub_class)
+      assert_equal "north_america", security.region
+      assert_equal :no_data, verdict(:region_concentration), sub_class
+    end
+  end
+
+  # Security derives none for a fund, so the region came from its holdings.
+  test "a fund's own region counts when it is also its listing's" do
+    account = create_account(balance: 10_000)
+    fund = listed_security("US", asset_sub_class: "etf", region: "north_america")
+    hold(account, 10_000, nil, security: fund)
+    assert_equal :fail, verdict(:region_concentration)
+
+    fund.update!(asset_sub_class: "mutual_fund")
+    assert_equal :fail, verdict(:region_concentration)
+  end
+
   test "a region other than the listing's counts for a security of unknown type" do
     account = create_account(balance: 10_000)
     hold(account, 10_000, nil, security: listed_security("US", asset_sub_class: nil, region: "europe"))
@@ -289,10 +313,10 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
     assert_equal :fail, verdict(:emerging_markets)
   end
 
-  # A US-listed fund may hold nothing but emerging markets, and a security with
-  # no sub-class may be such a fund.
-  test "a fund's listing country is not its development status" do
-    [ "etf", "mutual_fund", nil ].each do |sub_class|
+  # A US-listed fund may hold nothing but emerging markets. One can carry the
+  # sub-class of what it holds, or none.
+  test "only a share's listing country is its development status" do
+    [ nil, *Security::ASSET_SUB_CLASSES - [ "stock" ] ].each do |sub_class|
       account = listed_account({ "US" => 6000 })
       fund = listed_security("US", asset_sub_class: sub_class)
       hold(account, 4000, nil, security: fund)

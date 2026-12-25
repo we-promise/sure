@@ -7,7 +7,11 @@
 # there, and :no_data otherwise. Cash has no place and is not one of them.
 class Portfolio::XRay::GeographyRule < Portfolio::XRay::AllocationRule
   GROUPING = "security".freeze
-  FUND_SUB_CLASSES = %w[etf mutual_fund].freeze
+
+  # The sub-classes whose listing country says where the holding is. A fund's
+  # says nothing about what it holds, and a fund can carry the sub-class of its
+  # holdings (bond, commodity, real_estate, precious_metal) or none at all.
+  PLACED_BY_LISTING = %w[stock].freeze
 
   private
     def verdict_for(amount, unplaced, total, percent)
@@ -29,10 +33,7 @@ class Portfolio::XRay::GeographyRule < Portfolio::XRay::AllocationRule
       end
     end
 
-    # A fund's listing country says nothing about what it holds. A security
-    # with no sub-class may be a fund: only the providers that classify name a
-    # share as one, and the others leave it blank.
     def placed_by_listing?(security)
-      security.asset_sub_class.present? && !security.asset_sub_class.in?(FUND_SUB_CLASSES)
+      security.asset_sub_class.in?(PLACED_BY_LISTING)
     end
 end

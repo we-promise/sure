@@ -1,7 +1,7 @@
 # Fails when emerging markets hold more than `max_share` of the portfolio.
 #
 # A security's development status is that of the country it is listed in, so it
-# is read only for a security known to be something other than a fund.
+# is read only where the listing says where the holding is (PLACED_BY_LISTING).
 class Portfolio::XRay::Rules::EmergingMarkets < Portfolio::XRay::GeographyRule
   DEFAULTS = { "max_share" => 30 }.freeze
 
