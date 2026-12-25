@@ -1,0 +1,164 @@
+---
+zh-TW:
+  retirement_plans:
+    edit:
+      heading: 財務自由設定
+    form:
+      safe_withdrawal_rate: 安全提領率（%）
+      safe_withdrawal_rate_hint: 您計畫每年從投資組合中提領來支應生活的比例。一般常用的經驗法則是 4%。
+      expected_annual_return: 預期年報酬率（%）
+      savings_rate: 儲蓄率（%）
+      savings_rate_placeholder: 依您的收入與支出計算
+      savings_rate_hint: 留空則依您實際的儲蓄計算，以過去 12 個完整月份的每月收入與支出中位數為準。此比率會套用在您每年追蹤到的收入 %{income} 上。
+      savings_rate_zero: 您追蹤到的支出等於或高於追蹤到的收入，因此推算出的儲蓄率為 0%，計畫不會從您的收入中增加任何金額。如要讓計畫納入儲蓄，請設定儲蓄率。
+      no_tracked_income: 過去 12 個完整月份沒有追蹤到任何收入，因此無論儲蓄率為何，計畫都不會從您的收入中增加任何金額。系統只計算存入您帳戶的收入。
+      retirement_date: 退休日期
+      retirement_date_hint: 計畫以曆年為單位，因此您會從這個日期所在年度的 1 月 1 日起視為已退休。
+      save: 儲存
+      planner_heading: 逐年規劃
+      mode: 規劃方式
+      modes:
+        traditional: 在我的退休日期退休
+        fire: 在資金允許時盡早退休
+      birth_year: 出生年份
+      end_age: 規劃至年齡
+      inflation_rate: 通膨率（%）
+      returns_hint: 預期報酬率是您扣除通膨前的年複利報酬率。所有數字皆為稅前金額。
+      return_volatility: 報酬波動度（%）
+      return_volatility_hint: 單一年度的報酬通常會偏離預期報酬多少。12% 大約相當於平衡型投資組合；單純持有股票的波動會更大。
+      funding_accounts: 計畫資金來源
+      funding_accounts_hint: 勾選計畫要動用的帳戶。若未勾選任何帳戶，則會使用您所有的現金、投資與加密貨幣帳戶。
+      success_target: 信心水準目標（%）
+    update:
+      success: 財務自由設定已儲存
+    summary:
+      fi_number: 財務自由目標金額
+      fi_number_explainer: 以 %{rate} 提領率支應每年 %{expenses} 的生活費
+      assets: 現金與投資共 %{amount}
+      progress: 已達成 %{percent}%
+      independent: 已達財務自由 · %{percent}%
+      progress_aria: 達成財務自由目標金額的進度
+      savings_rate: 儲蓄率
+      of_income: 占每年收入 %{income}
+      derived: 依您的收入與支出計算
+      savings_rate_zero: 您追蹤到的支出等於或高於追蹤到的收入，因此計畫不會從您的收入中增加任何金額。如要讓計畫納入儲蓄，請在設定中設定儲蓄率。
+      no_tracked_income: 過去 12 個完整月份沒有追蹤到任何收入，因此無論儲蓄率為何，計畫都不會從您的收入中增加任何金額。系統只計算存入您帳戶的收入。
+      no_expenses: 請新增一些支出，以查看您的財務自由目標金額。此金額依過去 12 個完整月份的每月支出中位數計算，不含貸款還款與您投入投資的金額。
+      unconverted:
+        one: 有 1 個帳戶因缺少今日匯率而未計入。
+        other: 有 %{count} 個帳戶因缺少今日匯率而未計入。
+      edit: 設定
+      planner: 逐年規劃
+    show:
+      title: 退休規劃
+      subtitle: 逐年檢視您的投資組合，直到您規劃的年齡。
+      settings: 設定
+      unconverted_streams:
+        one: 有 1 筆支出或收入項目因缺少今日匯率而未納入計畫。
+        other: 有 %{count} 筆支出或收入項目因缺少今日匯率而未納入計畫。
+      unconverted_accounts:
+        one: 有 1 個帳戶因缺少今日匯率而未納入計畫。
+        other: 有 %{count} 個帳戶因缺少今日匯率而未納入計畫。
+      monte_carlo: 成功機率
+      monte_carlo_loading: 正在為您的計畫執行 %{paths} 次模擬。
+      streams: 支出與收入
+      add_stream: 新增
+      streams_explainer: 這些項目會逐年推動您的計畫。您的財務自由目標金額是依過去 12 個月的支出計算，因此在這裡變更項目會影響計畫，但不會改變該金額。
+      no_streams: 尚未新增任何項目。第一次儲存設定時，會自動加入您的生活費與貸款還款。
+      columns:
+        name: 名稱
+        kind: 類型
+        years: 年份
+        amount: 金額
+      stream_kinds:
+        expense: 支出
+        income: 收入
+        one_off: 一次性
+      stream_years: 每年，%{from} 至 %{to}
+      stream_once: 一次，%{year}
+      now: 現在
+      end_age: 計畫結束
+      fixed: 固定金額
+      edit: 編輯
+      delete: 刪除
+      confirm_delete: 確定要刪除 %{name} 嗎？
+    planner:
+      add_spending: 新增支出
+      settings: 設定
+      needs:
+        birth_year: 請在設定中新增您的出生年份，以逐年查看您的計畫。
+        retirement_date: 請在設定中新增退休日期，或改為在資金允許時盡早退休。
+        retirement_spending: 請新增退休後需要支應的支出，以查看資金能撐多久。如果沒有任何支出，任何一年退休都可以。
+        spending_unconverted: 您的退休支出正在等待換算成您幣別的匯率，因此目前還沒有可以規劃的內容。
+        years: 依您的設定，沒有可規劃的年份。請檢查您的出生年份、規劃至年齡與退休日期。
+      outcome:
+        fire: 以預期報酬率計算，您可以在 %{year} 年、%{age} 歲時退休，資金也能撐到計畫結束。
+        fire_unreachable: 以預期報酬率計算，沒有任何退休年份能讓資金撐到 %{end_age} 歲。若在最後一個仍有支出需要支應的年份退休，資金會在 %{age} 歲時用完。
+        lasts: 以預期報酬率計算，資金能撐到 %{end_age} 歲。
+        runs_out: 以預期報酬率計算，資金會在 %{age} 歲時用完。
+      assumptions: 以預期報酬率計算，並非預測。皆為稅前金額。所有資金來源帳戶都採用同一個年成長率。
+      chart: 每年年底的投資組合，以今日幣值計
+      table_label: 您的逐年計畫
+      columns:
+        year: 年份
+        age: 年齡
+        contribution: 投入
+        withdrawal: 提領
+        growth: 成長
+        end_value: 年底
+        end_value_real: 以今日幣值計
+      milestones:
+        title: 里程碑（以今日幣值計）
+        names:
+          fi_25: 財務自由目標金額的 25%
+          fi_50: 財務自由目標金額的 50%
+          fi_75: 財務自由目標金額的 75%
+          fi_100: 財務自由
+          coast: Coast FI（滑行財務自由）
+        reached: 已達成
+        in_year: '%{year} 年，%{age} 歲'
+        not_reached: 計畫期間內未達成
+        coast_hint: Coast FI 是指即使不再投入任何資金，光靠您現有的儲蓄就能在 %{year} 年前成長到財務自由目標金額。
+        fire_before_fi_number: 您的財務自由目標金額是一年支出的 %{multiple} 倍，也就是 %{rate} 法則。在 %{year} 年退休只需要資金撐到 %{end_age} 歲，並會計入退休金等收入，因此可能在您達到該金額之前就能退休。
+    streams:
+      seeded:
+        living_costs: 生活費
+      form:
+        kind: 類型
+        kinds:
+          expense: 支出
+          income: 收入（例如退休金）
+          one_off: 一次性金額
+        name: 名稱
+        annual_amount: 金額
+        annual_amount_hint: 支出或收入為每年金額。一次性金額會在起始年份支付一次。
+        start_year: 起始年份
+        start_year_placeholder: 現在
+        end_year: 結束年份
+        end_year_placeholder: 計畫結束
+        end_year_hint: 一次性金額請留空。
+        indexed: 隨通膨調整
+        indexed_hint: 固定金額（例如貸款還款）請關閉此選項。
+        save: 儲存
+      new:
+        heading: 新增支出或收入
+      edit:
+        heading: 編輯支出或收入
+      create:
+        success: 已新增
+      update:
+        success: 已儲存
+      destroy:
+        success: 已刪除
+    monte_carlo:
+      unavailable: 無法模擬這個計畫。請檢查您的出生年份、規劃至年齡與退休日期。
+      success_rate: 資金足夠的機率
+      success_rate_hint: 在 %{paths} 次市場模擬中，於 %{year} 年退休且資金能撐到計畫結束的比例。
+      stress: 如果最差的年份先發生
+      stress_hint: 相同的報酬，但將每次模擬中最差的年份排在退休初期。
+      confident_year: '%{target} 信心水準下的最早退休年份'
+      at_age: '%{age} 歲'
+      no_confident_year: 在 %{end_age} 歲之前，沒有任何退休年份能達到目標。
+      heatmap: 依預期報酬率（列）與儲蓄率（欄）顯示的成功機率
+      heatmap_axes: 報酬率 / 儲蓄率
+      assumptions: 每年報酬以 %{volatility} 的波動度圍繞預期報酬率變動，各年彼此獨立。皆為稅前金額。
