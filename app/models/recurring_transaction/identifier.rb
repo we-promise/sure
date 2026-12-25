@@ -350,13 +350,15 @@ class RecurringTransaction
           same_identity = nearest_within_tolerance(existing_by_identity[identity] || [], pattern[:expected_amount_avg])
           next [ [ pattern, same_identity ] ] if same_identity
 
-          identifier, *scope = identity
+          identifier, currency, account_id, _destination = identity
+          # A series without an account takes charges from any of them.
+          scopes = [ [ currency, account_id, nil ], [ currency, nil, nil ] ]
           name_keyed = existing_by_identity.flat_map do |(other_identifier, *other_scope), series|
-            other_identifier.first == :name && other_scope == scope ? series : []
+            other_identifier.first == :name && scopes.include?(other_scope) ? series : []
           end
 
           pattern[:entries].group_by { |entry| nearest_payable_series(entry, name_keyed) }.filter_map do |series, entries|
-            part = build_pattern(entries, identifier, pattern[:currency], pattern[:account_id], min_occurrences: min_occurrences)
+            part = build_pattern(entries, identifier, currency, account_id, min_occurrences: min_occurrences)
             [ part, series ] if part
           end
         end
@@ -397,7 +399,7 @@ class RecurringTransaction
       # identity decides the schedule; without one, the pattern charged last.
       def refresh_claimed_series(claimed_patterns)
         to_refresh = claimed_patterns.group_by(&:last).select { |series, _pairs| refreshable?(series) }
-        preload_for_refresh(to_refresh.keys)
+        preload_series_to_refresh(to_refresh.keys)
 
         to_refresh.each do |series, pairs|
           pattern = pairs.map(&:first).max_by do |candidate|
@@ -415,7 +417,7 @@ class RecurringTransaction
       # series this run will refresh -- not the manual/ended tombstones or
       # unmatched rows that stay in existing_by_identity purely for claiming.
       # Read-only and best-effort: a series missed here just loads lazily.
-      def preload_for_refresh(series)
+      def preload_series_to_refresh(series)
         return if series.empty?
 
         ActiveRecord::Associations::Preloader.new(

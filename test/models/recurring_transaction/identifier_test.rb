@@ -1055,6 +1055,17 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
     assert_equal 5, series.last_occurrence_date.day
   end
 
+  test "a bill without an account claims charges on any account" do
+    create_name_pattern_entries(account: @family.accounts.first, name: "EXAMPLE WATER UTIL", amount: 40, day: 5)
+    bill = create_detected_series(account: nil, name: "Water", amount: 40, day: 5, manual: true)
+
+    assert_equal [ "EXAMPLE WATER UTIL" ], outflow_candidate_names, "precondition: unknown bank text is offered"
+
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLE WATER UTIL" ] })
+
+    assert_empty outflow_candidate_names
+  end
+
   test "a bill claims charges inside the tolerance it learned" do
     account = @family.accounts.first
     create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 110, day: 5)
