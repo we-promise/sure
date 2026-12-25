@@ -95,23 +95,22 @@ and the family threshold's default `0.7` coincide by accident; don't share a con
 
 ## Endpoints, gateways and disclosure
 
-The Jev endpoint comes from `JEV_API_KEY`, `JEV_ENDPOINT` and `JEV_MODEL` (or their
-settings), read by `Ai::LegacyEnvConfig::Jev`. Which model categorizes is one instance-wide
-choice, `Setting.categorization_provider`, which `CATEGORIZATION_PROVIDER` overrides.
+A Jev endpoint is an `ai_endpoints` row with the `jev` protocol, usually from a preset (`jev`,
+`jev_openrouter`, `jev_opencode`, `jev_local`). It categorizes when its model is on the `categorize`
+route. The deprecated `JEV_*` and `CATEGORIZATION_PROVIDER` are read only by `Ai::LegacyEnvConfig::Jev`.
 
 - **Paths.** The endpoint speaks one of two dialects: `…/v1/systemone` reached through RubyLLM's
   `typesafe` provider (TypeSafe and the servers speaking its protocol, including a self-hosted
   one), or `…/alpha/decisions` reached through its `openrouter` provider (Jev through OpenRouter,
-  for `https://openrouter.ai/api/alpha/decisions` with your OpenRouter key as `JEV_API_KEY`).
-  Anything else is left out of the config with a warning, and the settings form refuses it.
-- **Disclosure.** Default to the vendor's own API. When the endpoint is another host, the
-  settings panel says so (`Ai::LegacyEnvConfig::Jev.effective_proxied?`, `.effective_host`):
-  telling someone their transactions go to TypeSafe is wrong when they pass through another
-  server first.
+  for `https://openrouter.ai/api/alpha/decisions`). A `JEV_ENDPOINT` with any other path is left out of
+  the config with a warning.
+- **Disclosure.** Default to the vendor's own API. The AI features page names the endpoint each
+  feature sends to, so transactions that pass through another server first aren't said to go to
+  TypeSafe.
 - **No borrowed keys.** An operator holding an unrelated `OPENROUTER_API_KEY` mustn't find Jev
   silently enabled.
 - **https for cloud, http for local.** An http endpoint is a server on a private network
-  (`jev_local`), sent one request at a time unless `JEV_CONCURRENCY` says otherwise.
+  (`jev_local`), sent one request at a time unless its `parallel_requests` says otherwise.
 
 ## Concurrency
 

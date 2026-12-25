@@ -80,6 +80,20 @@ flowchart LR
   mid-turn leaves a claim that lapses within a minute, and `ChatResumeJob` answers the chat
   again: a tool that already ran keeps its result, and one that had started isn't run again
   (the model is told it was interrupted).
+- **RubyLLM runs the chat's tool loop; Sure decides what it runs on and when it stops.** One
+  `complete` on the persisted chat does the whole turn: the claim, tool calls, saved messages,
+  queued messages, cancel and resume. Don't write a tool loop in Sure. Don't add a
+  `RubyLLM::Agent` for chat either: the route, family and person decide its model, prompt and tools
+  each turn, so the class would hold almost nothing. Before adding to this list, check that RubyLLM
+  has no way to do it:
+
+  | Sure does | Because RubyLLM |
+  |---|---|
+  | Failover between routes (`Ai::Conversation#answer`) | keeps one configuration across `with_fallbacks`; the proxy, timeouts and gate are per endpoint |
+  | The turn's deadline (`Ai::Conversation#within_deadline`) | has no limit on a whole turn's time |
+  | An answer without tools after the last round (`before_message` in `#run_converse`) | raises `ToolRoundLimitError` instead of asking for one |
+  | Leaving old turns out (`Ai::Transport::RubyLlmAdapter#drop_old_turns`) | trims only tool results to fit the window |
+  | Tool failures as results (`SureTool`, `Assistant::FunctionToolCaller`) | can't know Sure's rules: no SQL in an error, and a hint for the retry; `/mcp` shares them |
 - **Chat's prompt is a folder too.** `Chat#instructions_for(route)` renders
   `app/prompts/chat_system/` through `Ai::Prompt`: `instructions.txt.erb` (which a family's
   override or the route's `prompt:` replaces) and then `context.txt.erb`, the date, currency,
@@ -158,8 +172,40 @@ flowchart LR
    which fails until it survives the tables and `ai:export_config`.
 7. **Show it on the pages.** Add the field to its form under `app/views/settings/ai/` and permit
    it in that controller; the pages read `Ai::Config` and the tables only (`ai_settings_views_test`).
-8. **Document it.** Add it to `config/ai.example.yml` if an operator would set it, and to the AI
-   config file section of `docs/hosting/ai.md`.
+8. **Document it.** Add it, commented, to `config/ai.example.yml` with a line saying what it does
+   (`ai_config_example_test` fails until every field is there), and to `docs/hosting/ai.md`.
+
+**Adding a preset.** A provider is one YAML file in `config/ai/presets/`, with no Ruby:
+
+1. **Copy the closest preset.** Set `name`, `protocol`, `base_url` (none for a URL the operator
+   always gives), `location` and any endpoint field the provider needs, such as `timeout_seconds`.
+2. **List its models**, or leave `models` out for a server whose models the operator adds.
+   `model_defaults` fills what each model, and each model an operator adds, leaves out; declare
+   only capabilities the provider documents.
+3. **Give it routes** in `default_routes` if the UI should start an admin with them.
+4. **Add what it needs beyond the fields:** `schema_dialect` (`Ai::Schema::Dialect`), `pdf_limits`,
+   `context_probe` (`Ai::ServerInfo`). `Ai::Preset.load_file` refuses an unknown value.
+5. **Regenerate the presets table** in `docs/hosting/ai.md` with `bin/rails ai:presets_doc`;
+   `ai_routing_matrix_test` fails when it's stale. Add a short provider note beside it if the
+   provider has a quirk an operator must know.
+
+**Adding a capability.** A capability is a fact about a model that decides which features it can
+serve:
+
+1. **Add it to `Ai::Config::Model::CAPABILITIES`**, with its label and description under
+   `settings.ai.capabilities` and `settings.ai.capability_help` in
+   `config/locales/views/settings/ai/en.yml`.
+2. **Map RubyLLM's name for it**, if the registry has one, in `Ai::ModelRegistry`, so a household's
+   added models get it from the registry.
+3. **Require it** in the `needs:` of the features that use it in `Ai::Routes::MATRIX`, then
+   regenerate the routing table (`bin/rails ai:routes_doc`).
+4. **Check it**, if a small made-up request can show the model has it: add it to
+   `Ai::Health::Probe::CAPABILITIES` with its check.
+5. **Declare it** in the presets whose models have it, and add it to a model in
+   `config/ai.example.yml`'s comment that lists capabilities.
+
+**More rules**
+
 - **A new feature is a row in `Ai::Routes::MATRIX`**, with `sends:` keys described in
   `config/locales/models/ai/en.yml`, and its key is permanent once released. Regenerate the table
   below with `bin/rails ai:routes_doc`; `ai_routing_matrix_test` fails when it's stale.
@@ -578,7 +624,6 @@ route that answered that item on each side. Nothing is applied.
 - `perform_enqueued_jobs` around `Ai::GenerationJob.perform_now(:categorize, …)` runs the shadow
   job too (`test/jobs/ai/shadow_job_test.rb`).
 
-
 ## Documents
 
 PDF import and document search on the plumbing: files on `generate`, `transport.embed` and
@@ -697,6 +742,9 @@ included, is a change to review like Sure's own. @josh-sanders reviews them. Bef
   Responses API's `store: false`, OpenRouter's app headers, `split_think_tags`,
   `auto_upload_large_files` off, and `RubyLLM::Accounting::Usage.ledger = nil`. The railtie's
   side effects are listed in `config/initializers/ruby_llm.rb`.
+- **What Sure does because RubyLLM can't.** For each row of the chat table in
+  [Transports and instrumentation](#transports-and-instrumentation), check whether the release makes
+  it unnecessary, and delete Sure's version if so.
 - **Usage counts.** RubyLLM's `input_tokens` excludes cached tokens, and fixes to a provider's
   counting change `llm_usages` from one release to the next.
 - **Tables.** Run `bin/rails g ruby_llm:upgrade` and compare its migration with
