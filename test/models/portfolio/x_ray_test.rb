@@ -178,6 +178,122 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
     assert_equal :fail, verdict(:account_concentration)
   end
 
+  # --- Region concentration --------------------------------------------------
+
+  test "region concentration passes at exactly the threshold" do
+    located_account({ "north_america" => 7000, "europe" => 2000 }, cash: 1000)
+
+    result = result_for(:region_concentration)
+    assert_equal :pass, result.verdict
+    assert_equal "north_america", result.detail
+    assert_equal 70, result.figure
+  end
+
+  test "region concentration fails one cent over the threshold" do
+    located_account({ "north_america" => 7000.01, "europe" => 1999.99 }, cash: 1000)
+
+    result = result_for(:region_concentration)
+    assert_equal :fail, result.verdict
+    assert_equal "north_america", result.detail
+  end
+
+  test "an unclassified holding counts in no region" do
+    located_account({ "europe" => 1000, nil => 9000 })
+
+    assert_equal "unclassified", statement.allocation_by("region").first.id
+    assert_equal :no_data, verdict(:region_concentration)
+  end
+
+  test "a region passes only while the unclassified holdings could not take it over" do
+    located_account({ "north_america" => 4000, "europe" => 1000, nil => 3000 }, cash: 2000)
+    assert_equal :pass, verdict(:region_concentration)
+
+    located_account({ nil => 0.01 })
+    assert_equal :no_data, verdict(:region_concentration)
+  end
+
+  test "a region over the threshold fails whatever is unclassified" do
+    located_account({ "north_america" => 7100, nil => 2900 })
+
+    assert_equal :fail, verdict(:region_concentration)
+  end
+
+  test "cash has no region and is not an unknown one" do
+    account = located_account({ "north_america" => 2500, "europe" => 500 }, cash: 5000)
+    hold(account, 2000, nil, security: Security.cash_for(account))
+    account.update!(balance: 10_000)
+
+    result = result_for(:region_concentration)
+    assert_equal :pass, result.verdict
+    assert_equal 25, result.figure
+  end
+
+  test "holdings with no region at all are not enough data" do
+    located_account({ nil => 100 }, cash: 9900)
+
+    assert_equal :no_data, verdict(:region_concentration)
+  end
+
+  # --- Emerging markets ------------------------------------------------------
+
+  test "emerging markets passes at exactly the threshold" do
+    listed_account({ "BR" => 1000, "IN" => 2000, "US" => 6000 }, cash: 1000)
+
+    result = result_for(:emerging_markets)
+    assert_equal :pass, result.verdict
+    assert_equal 30, result.figure
+  end
+
+  test "emerging markets fails one cent over the threshold" do
+    listed_account({ "BR" => 1000, "IN" => 2000.01, "US" => 5999.99 }, cash: 1000)
+
+    result = result_for(:emerging_markets)
+    assert_equal :fail, result.verdict
+    assert_equal "emerging", result.detail
+  end
+
+  test "emerging markets passes only while the unclassified holdings could not exceed it" do
+    listed_account({ "BR" => 1000, nil => 2000, "US" => 7000 })
+    assert_equal :pass, verdict(:emerging_markets)
+
+    listed_account({ nil => 1 })
+    assert_equal :no_data, verdict(:emerging_markets)
+  end
+
+  test "emerging markets over the threshold fails whatever is unclassified" do
+    listed_account({ "BR" => 3100, nil => 6900 })
+
+    assert_equal :fail, verdict(:emerging_markets)
+  end
+
+  # A US-listed fund may hold nothing but emerging markets.
+  test "a fund's listing country is not its development status" do
+    %w[etf mutual_fund].each do |sub_class|
+      account = listed_account({ "US" => 6000 })
+      fund = listed_security("US", asset_sub_class: sub_class)
+      hold(account, 4000, nil, security: fund)
+      account.update!(balance: 10_000)
+
+      assert_equal "developed", fund.development_status
+      assert_equal :no_data, verdict(:emerging_markets), sub_class
+      account.destroy!
+    end
+  end
+
+  test "holdings with no development status at all are not enough data" do
+    listed_account({ nil => 100 }, cash: 9900)
+
+    assert_equal :no_data, verdict(:emerging_markets)
+  end
+
+  test "a cash holding is not an unknown development status" do
+    account = listed_account({ "US" => 1000 }, cash: 0)
+    hold(account, 9000, nil, security: Security.cash_for(account))
+    account.update!(balance: 10_000)
+
+    assert_equal :pass, verdict(:emerging_markets)
+  end
+
   # --- Emergency fund --------------------------------------------------------
 
   test "a funded reserve passes" do
@@ -398,8 +514,28 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
       account
     end
 
-    def hold(account, amount, asset_class)
-      security = Security.create!(ticker: "T#{SecureRandom.hex(6)}", exchange_operating_mic: "XNAS", offline: true, asset_class: asset_class)
+    # One account with a holding per region, `cash` left over as account cash.
+    def located_account(amounts, cash: 0)
+      account = create_account(balance: amounts.values.sum + cash)
+      amounts.each do |region, amount|
+        hold(account, amount, "equity", security: listed_security(nil, region: region))
+      end
+      account
+    end
+
+    # The same with a holding per listing country, which development follows.
+    def listed_account(amounts, cash: 0)
+      account = create_account(balance: amounts.values.sum + cash)
+      amounts.each { |country, amount| hold(account, amount, "equity", security: listed_security(country)) }
+      account
+    end
+
+    def listed_security(country, **attributes)
+      Security.create!(ticker: "T#{SecureRandom.hex(6)}", exchange_operating_mic: "XNAS", country_code: country, **attributes)
+    end
+
+    def hold(account, amount, asset_class, security: nil)
+      security ||= Security.create!(ticker: "T#{SecureRandom.hex(6)}", exchange_operating_mic: "XNAS", offline: true, asset_class: asset_class)
       Holding.create!(account: account, security: security, date: Date.current, qty: 1, price: amount, amount: amount, currency: "USD")
     end
 end
