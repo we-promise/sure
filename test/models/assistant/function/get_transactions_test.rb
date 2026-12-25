@@ -22,6 +22,51 @@ class Assistant::Function::GetTransactionsTest < ActiveSupport::TestCase
     assert_equal @transaction.entry.notes, transaction[:notes]
   end
 
+  test "a date that does not exist or is not ISO is refused by name before the search runs" do
+    Transaction::Search.expects(:new).never
+
+    { "start_date" => "2026-02-30", "end_date" => "last month" }.each do |key, value|
+      error = assert_raises(ArgumentError) { @function.call(key => value) }
+      assert_equal "#{key} is not a valid YYYY-MM-DD date: #{value}", error.message
+    end
+  end
+
+  test "a date longer than the parser accepts is refused by name too" do
+    value = "2" * 129
+
+    %w[start_date end_date].each do |key|
+      error = assert_raises(ArgumentError) { @function.call(key => value) }
+      assert_equal "#{key} is not a valid YYYY-MM-DD date: #{value.truncate(40)}", error.message
+    end
+  end
+
+  test "filters by start and end date, and ignores blank ones" do
+    @transaction.entry.update!(name: "Dated purchase 7731", date: Date.new(2026, 3, 15))
+    count = ->(dates) { @function.call({ "search" => "Dated purchase 7731" }.merge(dates))[:total_results] }
+
+    assert_equal 1, count.call("start_date" => "2026-03-15", "end_date" => "2026-03-15")
+    assert_equal 0, count.call("start_date" => "2026-03-16")
+    assert_equal 0, count.call("end_date" => "2026-03-14")
+    assert_equal 1, count.call("start_date" => "", "end_date" => nil)
+  end
+
+  test "total_income leaves an excluded transaction out but still lists it" do
+    excluded = Entry.create!(
+      account: accounts(:depository),
+      name: "Excluded refund 4491",
+      date: Date.current,
+      amount: -200,
+      currency: "USD",
+      excluded: true,
+      entryable: Transaction.new
+    )
+
+    result = @function.call("page" => 1, "order" => "asc", "search" => excluded.name)
+
+    assert_equal Money.new(0, "USD").format, result[:total_income]
+    assert_equal [ excluded.entryable_id ], result[:transactions].map { |item| item[:id] }
+  end
+
   test "excludes transactions from inaccessible accounts" do
     hidden_entry = Entry.create!(
       account: accounts(:investment),
@@ -113,6 +158,24 @@ class Assistant::Function::GetTransactionsTest < ActiveSupport::TestCase
     assert_equal amounts.sort.reverse, amounts
   end
 
+  # The schema sets additionalProperties: false; a non-strict provider can still
+  # send other keys, and Transaction::Search must not receive them.
+  test "refuses arguments its schema does not declare" do
+    parent = Entry.create!(account: accounts(:depository), name: "Split parent", date: Date.current, amount: 100,
+      currency: "USD", entryable: Transaction.new)
+    parent.split!([ { name: "Part one", amount: 60 }, { name: "Part two", amount: 40 } ])
+
+    [ { "include_split_parents" => true }, { "exclude_split_parents" => false }, { "min_amount" => "50" },
+      { "excluded" => true, "nature" => "outflow" } ].each do |args|
+      error = assert_raises(ArgumentError, args.inspect) { @function.call(args) }
+      assert_match(/Unknown arguments: #{args.keys.join(", ")}/, error.message)
+    end
+
+    names = @function.call("search" => "Part").fetch(:transactions).map { |t| t[:name] }
+    assert_includes names, "Part one"
+    assert_not_includes names, "Split parent"
+  end
+
   test "filters by type" do
     result = @function.call("types" => [ "income" ])
 
@@ -157,6 +220,21 @@ class Assistant::Function::GetTransactionsTest < ActiveSupport::TestCase
       .fetch(:transactions).find { |item| item[:id] == @transaction.id }
 
     assert_not settled.key?(:pending), "an absent key must mean not pending"
+  end
+
+  test "reports the investment activity label only when one is set" do
+    @transaction.update!(investment_activity_label: "Dividend")
+
+    row = @function.call("search" => @transaction.entry.name)
+      .fetch(:transactions).find { |item| item[:id] == @transaction.id }
+
+    assert_equal "Dividend", row[:investment_activity_label]
+
+    @transaction.update!(investment_activity_label: nil)
+    unlabeled = @function.call("search" => @transaction.entry.name)
+      .fetch(:transactions).find { |item| item[:id] == @transaction.id }
+
+    assert_not unlabeled.key?(:investment_activity_label), "an absent key must mean no label"
   end
 
   test "names the account on the other side of a transfer" do

@@ -169,6 +169,33 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0.0, @parent_budget_category[:rolled_over_amount].to_f
   end
 
+  test "an amount-only save carries no rollover choice forward" do
+    later_budget = Budget.find_or_bootstrap(@family, start_date: @budget.start_date.next_month)
+    later_line = later_budget.budget_categories.find_by!(category: @parent_category)
+    later_line.update!(rollover_enabled: true)
+
+    # The switch's hidden off-field comes with every save of the line.
+    patch budget_budget_category_path(@budget, @parent_budget_category),
+          params: { budget_category: { budgeted_spending: 600, rollover_enabled: "0" } },
+          as: :turbo_stream
+
+    assert_response :success
+    assert_equal 600.0, @parent_budget_category.reload.budgeted_spending.to_f
+    assert later_line.reload.rollover_enabled?
+  end
+
+  test "a rollover change whose propagation fails is not saved, so a retry carries it forward" do
+    BudgetCategory.any_instance.stubs(:propagate_rollover_choice_forward!).raises(ActiveRecord::StatementInvalid, "propagation failed")
+
+    assert_raises(ActiveRecord::StatementInvalid) do
+      patch budget_budget_category_path(@budget, @parent_budget_category),
+            params: { budget_category: { budgeted_spending: 500, rollover_enabled: "1" } },
+            as: :turbo_stream
+    end
+
+    assert_not @parent_budget_category.reload.rollover_enabled?
+  end
+
   test "updating an allocation without the toggle leaves rollover off" do
     patch budget_budget_category_path(@budget, @parent_budget_category),
           params: { budget_category: { budgeted_spending: 600 } },
@@ -208,6 +235,32 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
       "matched cc_payment outflow must not appear in Uncategorized drilldown"
     refute_includes @response.body, "BUG_1059_REPRO_INFLOW",
       "matched funds_movement inflow must not appear in Uncategorized drilldown"
+  end
+
+  test "view all transactions lists only what the drill-down counts" do
+    ensure_tailwind_build
+    month = Date.current.prev_month
+    @budget.update!(start_date: month.beginning_of_month, end_date: month.end_of_month)
+    create_transaction(date: month.beginning_of_month, account: accounts(:depository), amount: 40,
+      category: @parent_category, name: "Synthetic posted bill")
+    pending = create_transaction(date: month.beginning_of_month, account: accounts(:depository), amount: 60,
+      category: @parent_category, name: "Synthetic pending bill")
+    pending.transaction.update!(extra: { plaid: { pending: true } })
+
+    get budget_budget_category_path(@budget, @parent_budget_category)
+
+    assert_response :success
+    assert @response.body.include?("Synthetic posted bill"), "drawer lists the posted payment"
+    refute @response.body.include?("Synthetic pending bill"), "drawer leaves out the pending payment"
+
+    view_all = css_select("a").find { |link| link.text.strip == "View all category transactions" }
+    assert view_all, "drawer has a view all transactions link"
+
+    get view_all["href"]
+
+    assert_response :success
+    assert @response.body.include?("Synthetic posted bill"), "full list shows the posted payment"
+    refute @response.body.include?("Synthetic pending bill"), "full list leaves out the pending payment"
   end
 
   test "show and update do not leak another member's personal budget category" do

@@ -5,21 +5,54 @@ class Ai::Transport::Anthropic < Ai::Transport::Base
 
   DEFAULT_BASE = "https://api.anthropic.com".freeze
   API_VERSION = "2023-06-01".freeze
+  # Anthropic's structured outputs refuse these: they go into the field's description instead,
+  # and Ai::Schema still enforces them on the answer. Schemas never use `multipleOf`
+  # (test/architecture/ai_schemas_test.rb refuses it), so it isn't listed.
+  NUMERIC_LIMITS = %i[minimum maximum].freeze
 
   private
-    def run_probe(model, check, timeout:)
-      case check
-      when :models then probe_models(model, timeout:)
-      when :chat then probe_chat(model, timeout:)
-      when :tools then probe_tools(model, timeout:)
-      when :embedding then raise Ai::Error::Refused, "Anthropic has no embedding models"
-      end
+    # One request with the schema as Anthropic's native structured output (`output_config`),
+    # which RubyLLM's `with_schema` sends. No tool, so no forced or `auto` tool choice and no
+    # reminder retry (#4178, #4513). Reasoning effort isn't sent.
+    def run_generate(request)
+      native = request.with(schema: native_schema(request.schema))
+      text, usage, finish_reason = attempt { complete_json(native) }
+      json = parsed!(text, finish_reason, :schema)
+      Response.new(json:, usage:, finish_reason:, json_mode: :schema)
     end
 
-    # RubyLLM 2.1.1 has no public per-context model listing, so this is a plain GET through
-    # Faraday with Ai::Transport::Http's proxy and TLS options, as every other call gets. The
-    # anthropic gem, used here before, reads only HTTP_PROXY: live, it went direct when only
-    # HTTPS_PROXY was set, so the probe checked a different path from the calls it vouches for.
+    # A schema node: `properties` maps field names to nodes, `items` is a node and `anyOf` lists
+    # them. A field named like a keyword (`type`, `minimum`) stays a field.
+    def native_schema(node)
+      return node unless node.is_a?(Hash)
+
+      rest = node.dup
+      rest[:properties] = node[:properties].transform_values { native_schema(_1) } if node[:properties].is_a?(Hash)
+      rest[:items] = native_schema(node[:items]) if node.key?(:items)
+      rest[:anyOf] = node[:anyOf].map { native_schema(_1) } if node[:anyOf].is_a?(Array)
+
+      limits = node.slice(*NUMERIC_LIMITS)
+      return nullable_enum(rest) if limits.empty?
+
+      note = limits.map { "#{_1} #{_2}" }.join(", ")
+      nullable_enum(rest.except(*NUMERIC_LIMITS).merge(description: [ node[:description], note ].compact.join(". ")))
+    end
+
+    # Anthropic refuses an enum on a field typed [x, "null"] ("Enum value ... does not match
+    # declared type"), so a nullable enum goes as anyOf the enum's values and null.
+    def nullable_enum(node)
+      types = Array(node[:type])
+      return node unless node.key?(:enum) && types.include?("null") && types.size > 1
+
+      others = types - [ "null" ]
+      node.except(:type, :enum).merge(anyOf: [ { type: others.one? ? others.first : others, enum: node[:enum].compact }, { type: "null" } ])
+    end
+
+    def probe_embedding(_model, timeout:) = raise(Ai::Error::Refused, "Anthropic has no embedding models")
+
+    # RubyLLM has no public per-context model listing, so this is a plain GET through
+    # Faraday with Ai::Transport::Http's proxy and TLS options, as every other call gets, so the
+    # probe takes the same path as the calls it vouches for.
     def probe_models(model, timeout:)
       url = "#{ruby_llm_api_base.delete_suffix("/")}/v1/models/#{ERB::Util.url_encode(model.name)}"
       mapping_errors do
@@ -48,7 +81,6 @@ class Ai::Transport::Anthropic < Ai::Transport::Base
     end
 
     def ruby_llm_provider = :anthropic
-    def ruby_llm_protocol = nil
     def ruby_llm_api_base = endpoint.base_url.presence || DEFAULT_BASE
 
     def configure_provider(config)

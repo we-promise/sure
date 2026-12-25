@@ -11,12 +11,22 @@ class Entry < ApplicationRecord
   DESCRIPTIVE_ATTRIBUTES = %w[name notes updated_at].freeze
   DESCRIPTIVE_TRANSACTION_ATTRIBUTES = %w[category_id merchant_id updated_at].freeze
 
-  # Key in transactions.extra marking a stale pending the sync excluded on its own.
+  # Key in transactions.extra marking a pending the sync excluded on its own, as
+  # stale or as the duplicate of a booking.
   AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
+
+  # Raised when a split would be replaced or removed while one of its parts is
+  # a leg of a confirmed transfer. Destroying that part destroys the transfer
+  # and leaves the other leg behind as a standalone entry, so the transfer has
+  # to be unlinked first.
+  class SplitPartTransferredError < StandardError; end
 
   attr_accessor :unsplitting
 
   monetize :amount
+
+  # A blank form value casts to nil, which the NOT NULL column refuses.
+  normalizes :excluded, with: ->(excluded) { excluded || false }, apply_to_nil: true
 
   belongs_to :account
   belongs_to :transfer, optional: true
@@ -89,7 +99,7 @@ class Entry < ApplicationRecord
   before_destroy :prevent_individual_child_deletion, if: :split_child?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
 
-  # Any other write of `excluded` (a user toggling it, a reconciliation) ends the
+  # Any other write of `excluded` (a user toggling it, a rule) ends the
   # "excluded automatically" state, so a later booking cannot override it. This
   # also covers a write of the same value, e.g. a user excluding the entry from a
   # page loaded before the sync excluded it.
@@ -287,9 +297,34 @@ class Entry < ApplicationRecord
     super
   end
 
-  # True for a pending entry that auto_exclude_stale_pending(mark: true) excluded.
+  # True for a pending entry that auto_exclude_stale_pending(mark: true) or
+  # reconcile_pending_duplicates excluded.
   def auto_excluded_pending?
     excluded? && entryable.is_a?(Transaction) && entryable.extra&.dig(AUTO_EXCLUDED_PENDING_KEY) == true
+  end
+
+  # Excludes a pending that looks like the duplicate of a booking, and marks the
+  # exclusion as automatic: amount and date can also match a different purchase,
+  # which then books under its own id and must be re-activated by the import.
+  # Returns false, changing nothing, when the entry was excluded or booked since
+  # it was loaded.
+  def exclude_reconciled_pending!
+    with_split_lock do |txn|
+      next false if excluded? || !txn&.pending?
+
+      # Mark last: writing `excluded` clears the mark.
+      update!(excluded: true)
+      txn.update!(extra: txn.extra.merge(AUTO_EXCLUDED_PENDING_KEY => true))
+    end
+  end
+
+  # Makes an automatically excluded pending a normal entry again. Re-checks the
+  # mark under the row locks: a user who excluded the entry since it was loaded
+  # has cleared it, and their exclusion must stand.
+  def reactivate_auto_excluded_pending!
+    with_split_lock do
+      update!(excluded: false) if auto_excluded_pending? # also drops the mark
+    end
   end
 
   # Retroactively reconcile pending transactions that have a matching posted version
@@ -348,11 +383,12 @@ class Entry < ApplicationRecord
           account: acct.name,
           match_type: "exact"
         }
+        next unless dry_run || pending_entry.exclude_reconciled_pending!
+
         stats[:details] << detail
         stats[:reconciled] += 1
 
         unless dry_run
-          pending_entry.update!(excluded: true)
           Rails.logger.info("Reconciled pending→posted duplicate: excluded entry #{pending_entry.id} (#{pending_entry.name}) matched to #{posted_match.id}")
         end
         next
@@ -504,9 +540,12 @@ class Entry < ApplicationRecord
   def sync_account_later
     sync_start_date = [ @earliest_saved_date, date_previously_was, date ].compact.min unless destroyed?
     @earliest_saved_date = nil
-    account.sync_later(window_start_date: sync_start_date)
+    self.class.sync_account_from(account, sync_start_date)
 
-    EntryScheduledSyncJob.schedule_for(self) if !destroyed? && scheduled?
+    # No scheduled? gate here: schedule_for judges "future" in the family's
+    # time zone, and the app-zone check would skip entries that are still
+    # tomorrow for the family.
+    EntryScheduledSyncJob.schedule_for(self) unless destroyed?
   end
 
   # Whether the last save changed anything a sync depends on. Call it right
@@ -677,8 +716,12 @@ class Entry < ApplicationRecord
   # on both the entry and its entryable.
   #
   # @return [void]
+  # The transaction row is locked before the entry is written: auto-matching's
+  # displacement locks transactions, then entries, and the same order here
+  # keeps the two from deadlocking on one leg.
   def unlock_for_sync!
     self.class.transaction do
+      entryable&.lock!
       update!(user_modified: false, import_locked: false, locked_attributes: {})
       entryable&.update!(locked_attributes: {})
     end
@@ -705,7 +748,8 @@ class Entry < ApplicationRecord
 
   # Replaces the children of a split under the same lock, so a concurrent unsplit can't be undone
   # and two edits can't both insert children. Returns false when the entry is no longer a split
-  # parent. Editing an existing split doesn't re-check pending/transfer: it creates no new split.
+  # parent. Editing an existing split doesn't re-check whether the parent is pending or a transfer:
+  # it creates no new split. Raises SplitPartTransferredError while a part is a leg of a confirmed transfer.
   def resplit!(splits)
     with_split_lock do
       next false unless split_parent?
@@ -716,13 +760,27 @@ class Entry < ApplicationRecord
     end
   end
 
-  # Unsplits under the same lock. Returns false when another caller already did.
+  # Unsplits under the same lock. Returns false when another caller already did. Raises
+  # SplitPartTransferredError while a part is a leg of a confirmed transfer.
   def unsplit_once!
     with_split_lock do
       next false unless split_parent?
 
       unsplit!
       true
+    end
+  end
+
+  # Deletes this entry for a user. A split is refused like unsplit! while a part
+  # is a leg of a confirmed transfer: deleting the parent takes the part and its
+  # transfer with it and leaves the other leg behind as a standalone entry.
+  # Syncs and imports that remove entries call destroy! directly.
+  def destroy_unless_split_part_transferred!
+    return destroy! unless split_parent?
+
+    with_split_lock do
+      refuse_while_split_part_transferred! if split_parent?
+      destroy!
     end
   end
 
@@ -738,7 +796,7 @@ class Entry < ApplicationRecord
 
   # Splits this entry into child entries. Marks parent as excluded.
   #
-  # @param splits [Array<Hash>] array of { name:, amount:, category_id:, merchant_id:, tag_ids:, excluded: } hashes.
+  # @param splits [Array<Hash>] array of { name:, amount:, notes:, category_id:, merchant_id:, tag_ids:, excluded: } hashes.
   #   merchant_id and tag_ids are optional per split and fall back to the parent's merchant / no tags.
   # @param lock_attributes [Boolean] locks the category and merchant each split sets on its child, so
   #   rules further down (or a later run) don't overwrite them. Tags are only ever added by rules.
@@ -755,7 +813,8 @@ class Entry < ApplicationRecord
           category_id: split_attrs[:category_id],
           merchant_id: split_attrs[:merchant_id].presence || entryable.try(:merchant_id),
           tag_ids: split_attrs[:tag_ids] || [],
-          kind: entryable.try(:kind)
+          kind: entryable.try(:kind),
+          investment_activity_label: entryable.try(:investment_activity_label)
         )
         if lock_attributes
           locked_at = Time.current
@@ -793,9 +852,20 @@ class Entry < ApplicationRecord
     update!(reconciled_status: next_status)
   end
 
+  # True when a part of this split is a leg of a confirmed transfer.
+  def split_part_transferred?
+    part_ids = split_part_transaction_ids
+
+    Transfer.confirmed.where(outflow_transaction_id: part_ids)
+      .or(Transfer.confirmed.where(inflow_transaction_id: part_ids))
+      .exists?
+  end
+
   # Removes split children and restores parent entry.
   def unsplit!
     self.class.transaction do
+      refuse_while_split_part_transferred!
+
       child_entries.each do |child|
         child.unsplitting = true
         child.destroy!
@@ -1024,10 +1094,39 @@ class Entry < ApplicationRecord
 
       # Moving a date changes balances (and may make an entry scheduled), so
       # mirror Entry#sync_account_later -- once per account, not per entry.
-      sync_windows.each { |account, window_start| account.sync_later(window_start_date: window_start) }
+      sync_windows.each { |account, window_start| sync_account_from(account, window_start) }
       EntryScheduledSyncJob.schedule_for_entries(Entry.unscoped.where(id: rescheduled_ids)) if rescheduled_ids.any?
 
       updated_count
+    end
+
+    # Queues a sync of `account` from `window_start_date`. A running sync has
+    # already read its window, and sync_later would reuse it without widening
+    # it (Sync#expand_window_if_needed only widens a pending one), so it is
+    # asked for a full resync once it finishes, as Sync#queue_full_resync
+    # does -- checked under its lock, so a sync that finished meanwhile is not
+    # flagged after it read the flag. That lock is taken once every open
+    # transaction has committed: held inside one, with a bulk update's entry
+    # rows or a finalizing sync's own row, it would be taken in no fixed order
+    # against other syncs' locks. Run after a commit, the caller's changes
+    # have committed, so a failure to queue is reported rather than raised
+    # into it; run straight away, with no transaction open, it raises as before.
+    def sync_account_from(account, window_start_date)
+      deferred = false
+      ActiveRecord.after_all_transactions_commit do
+        running = account.syncs.visible.where(status: "syncing").first
+        flagged = running&.with_lock do
+          running.syncing? && running.update!(full_resync_requested: true)
+        end
+
+        account.sync_later(window_start_date: window_start_date) unless flagged
+      rescue => e
+        raise unless deferred
+
+        Rails.logger.error("Error queueing a sync for Account (#{account.id}): #{e.message}")
+        Sentry.capture_exception(e)
+      end
+      deferred = true
     end
   end
 
@@ -1058,6 +1157,20 @@ class Entry < ApplicationRecord
         lock!
         yield txn
       end
+    end
+
+    # Locks the parts' transfers and then the parts, the order Transfer#confirm!
+    # and Transfer#destroy! take them in, so a transfer created, confirmed or
+    # removed on a part at the same time waits and the check sees it.
+    def refuse_while_split_part_transferred!
+      part_ids = split_part_transaction_ids.pluck(:entryable_id)
+      Transfer.where(outflow_transaction_id: part_ids).or(Transfer.where(inflow_transaction_id: part_ids)).order(:id).lock.pluck(:id)
+      Transaction.where(id: part_ids).order(:id).lock.pluck(:id)
+      raise SplitPartTransferredError, "Remove the transfer on a split part before changing the split" if split_part_transferred?
+    end
+
+    def split_part_transaction_ids
+      child_entries.where(entryable_type: "Transaction").select(:entryable_id)
     end
 
     # Remembers the earliest date this entry had before any save that changed

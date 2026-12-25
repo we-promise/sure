@@ -39,6 +39,7 @@ hu:
       success: "Sikeresen összekapcsolva a SnapTrade számlával."
       failed: "Nem sikerült összekapcsolni a számlát: %{message}"
       not_found: "Számla nem található."
+      provider_account_already_linked: "Ez a SnapTrade számla már össze van kapcsolva egy másik számlával"
     connections:
       unknown_brokerage: "Ismeretlen brókercég"
     delete_connection:
@@ -87,6 +88,7 @@ hu:
       requires_update: "A kapcsolat frissítést igényel"
       error: "Szinkronizálási hiba"
       status: "Utolsó szinkronizálás %{timestamp} ezelőtt — %{summary}"
+      status_without_summary: "Utolsó szinkronizálás %{timestamp} ezelőtt"
       status_never: "Még nem szinkronizált"
       reconnect: "Újracsatlakozás"
       connect_brokerage: "Brókercég csatlakoztatása"

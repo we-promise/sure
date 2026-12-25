@@ -8,7 +8,11 @@ class Account < ApplicationRecord
 
   after_destroy_commit :move_account_statements_to_inbox
 
+  # Property checks its cost tag once it belongs to a saved account; a new
+  # one cannot reach the family yet, so the new account checks it.
+  validate :cost_tag_in_family, if: -> { new_record? && property? && accountable&.cost_tag_id.present? }
   validates :name, :balance, :currency, presence: true
+  validates :exclude_from_reports, inclusion: { in: [ true, false ] }
   validate :owner_belongs_to_family, if: -> { owner_id.present? && family_id.present? }
 
   belongs_to :family
@@ -72,6 +76,7 @@ class Account < ApplicationRecord
   def reload(*)
     @scheduled_entry_flows = nil
     @current_holdings_total = nil
+    @supported_history = nil
     super
   end
 
@@ -294,7 +299,7 @@ class Account < ApplicationRecord
       super(attribute, options)
     end
 
-    def create_and_sync(attributes, skip_initial_sync: false, opening_balance_date: nil)
+    def create_and_sync(attributes, skip_initial_sync: false, opening_balance_date: nil, anchor_opening_balance: true)
       attributes[:accountable_attributes] ||= {} # Ensure accountable is created, even if empty
       # Default cash_balance to balance unless explicitly provided (e.g., Crypto sets it to 0)
       attrs = attributes.dup
@@ -319,34 +324,38 @@ class Account < ApplicationRecord
         loan_start_date = account.accountable.start_date if initial_balance && account.loan?
         opening_balance_date = loan_start_date if loan_start_date && loan_start_date > Entry.min_supported_date
 
-        manager = Account::OpeningBalanceManager.new(account)
-        result = manager.set_opening_balance(
-          balance: initial_balance || account.balance,
-          date: opening_balance_date
-        )
-        raise result.error if result.error
-
-        # When the opening balance differs from the entered current balance
-        # (a loan created with its original principal), the opening anchor is
-        # the account's only entry — the initial sync would recalculate
-        # today's balance back to it, silently discarding what the user just
-        # typed. Anchor today's balance too so both survive.
-        #
-        # Only when the opening anchor is on an earlier day: the opening date
-        # is user-supplied and may be today, and a same-day reconciliation
-        # would be matched to the opening anchor by date and overwrite it.
-        # On its own date the opening balance wins.
-        if initial_balance && initial_balance != account.balance && manager.opening_date < Date.current
-          # An explicit reconciliation, not CurrentBalanceManager: for cash
-          # accounts its transaction-adjustment strategy computes a zero delta
-          # here (account.balance already holds the entered value) and would
-          # only rewrite the opening anchor, leaving today's balance unanchored
-          # for the first sync.
-          reconciliation = Account::ReconciliationManager.new(account).reconcile_balance(
-            balance: account.balance,
-            date: Date.current
+        # A provider whose history arrives later can leave the opening anchor
+        # out: the balance it reports today anchors the account instead.
+        if anchor_opening_balance
+          manager = Account::OpeningBalanceManager.new(account)
+          result = manager.set_opening_balance(
+            balance: initial_balance || account.balance,
+            date: opening_balance_date
           )
-          raise reconciliation.error_message unless reconciliation.success?
+          raise result.error if result.error
+
+          # When the opening balance differs from the entered current balance
+          # (a loan created with its original principal), the opening anchor is
+          # the account's only entry — the initial sync would recalculate
+          # today's balance back to it, silently discarding what the user just
+          # typed. Anchor today's balance too so both survive.
+          #
+          # Only when the opening anchor is on an earlier day: the opening date
+          # is user-supplied and may be today, and a same-day reconciliation
+          # would be matched to the opening anchor by date and overwrite it.
+          # On its own date the opening balance wins.
+          if initial_balance && initial_balance != account.balance && manager.opening_date < Date.current
+            # An explicit reconciliation, not CurrentBalanceManager: for cash
+            # accounts its transaction-adjustment strategy computes a zero delta
+            # here (account.balance already holds the entered value) and would
+            # only rewrite the opening anchor, leaving today's balance unanchored
+            # for the first sync.
+            reconciliation = Account::ReconciliationManager.new(account).reconcile_balance(
+              balance: account.balance,
+              date: Date.current
+            )
+            raise reconciliation.error_message unless reconciliation.success?
+          end
         end
 
         account.auto_share_with_family! if account.family.share_all_by_default?
@@ -567,7 +576,8 @@ class Account < ApplicationRecord
       "portfolio" => [ "Investment", "brokerage", "Trade Republic Portfolio" ],
       "cash" => [ "Depository", "checking", "Trade Republic Cash" ],
       # The exchange subtype is the Crypto subtype that supports trades.
-      "crypto" => [ "Crypto", "exchange", "Trade Republic Crypto" ]
+      "crypto" => [ "Crypto", "exchange", "Trade Republic Crypto" ],
+      "pea" => [ "Investment", "pea", "Trade Republic PEA" ]
     }.freeze
 
     def create_from_trade_republic_account(trade_republic_account)
@@ -705,6 +715,11 @@ class Account < ApplicationRecord
 
         attributes
       end
+  end
+
+  # The account's post-sync transfer matching follows the sync's window.
+  def perform_post_sync(sync = nil)
+    syncer.perform_post_sync(sync)
   end
 
   def institution_name
@@ -846,10 +861,14 @@ class Account < ApplicationRecord
   end
 
   def current_holdings
-    if (provider_snapshot_date = latest_provider_holdings_snapshot_date)
-      holdings
-        .where.not(account_provider_id: nil)
-        .where(date: provider_snapshot_date)
+    if holdings.where.not(account_provider_id: nil).exists?
+      closed_provider_ids = account_providers.where(provider_type: "SimplefinAccount").includes(:provider).filter_map do |link|
+        link.id if link.provider.raw_holdings_payload == []
+      end
+
+      eligible_holdings = holdings.where.not(account_provider_id: [ nil, *closed_provider_ids ])
+      eligible_holdings
+        .where(date: eligible_holdings.maximum(:date))
         .where.not(qty: 0)
         .order(amount: :desc)
     else
@@ -924,12 +943,12 @@ class Account < ApplicationRecord
 
   # Securities whose calculated position dropped below zero on some day, for
   # example after a sale without its purchase or after deleting a purchase.
-  # The holdings tab shows them instead of hiding the gap.
+  # The account status (Account::HealthStatus) shows them instead of hiding the gap.
   # Linked accounts are left out entirely: their provider's holdings are the
   # truth, so a negative quantity there (reported, or carried back by the
   # reverse calculator) is a short position, not missing data.
   def negative_positions
-    return [] if linked?
+    return [] if linked? || balance_type != :investment
 
     rows = holdings
       .joins(:security)
@@ -972,6 +991,12 @@ class Account < ApplicationRecord
   # they keep showing them.
   def hides_balance_updates_by_default?
     linked? && balance_type != :non_cash
+  end
+
+  # The activity Filter menu offers to show synced balance updates on an
+  # account that hides them by default, once it has any.
+  def offers_balance_updates_filter?
+    hides_balance_updates_by_default? && entries.balance_updates.exists?
   end
 
   def owned_by?(user)
@@ -1106,6 +1131,12 @@ class Account < ApplicationRecord
       return if owner_user&.family_id == family_id
 
       errors.add(:owner, :invalid, message: "must belong to the same family as the account")
+    end
+
+    def cost_tag_in_family
+      return if family && accountable.cost_tag_in?(family)
+
+      errors.add(:base, :cost_tag_other_family)
     end
 
     # AASM transition callbacks run after the timestamp is set and before the
