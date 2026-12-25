@@ -184,6 +184,7 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
                         hideAmounts: hideAmounts,
                         categoryLabel: _categoryLabel(transaction),
                         accountName: account?.name ?? l.recentTransactionsUnknownAccount,
+                        showNotes: true,
                         isSplitParent: transaction.splitParent == true,
                         onEdit: () => _editTransaction(transaction),
                       );

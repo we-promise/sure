@@ -10,6 +10,7 @@ void main() {
   OfflineTransaction buildTransaction({
     SyncStatus syncStatus = SyncStatus.synced,
     String? kind,
+    String? notes,
   }) {
     return OfflineTransaction(
       id: 'txn-1',
@@ -24,6 +25,7 @@ void main() {
       tagNames: const ['treats'],
       syncStatus: syncStatus,
       kind: kind,
+      notes: notes,
     );
   }
 
@@ -86,6 +88,30 @@ void main() {
       expect(find.text(label), findsOneWidget);
     });
   }
+
+  testWidgets('notes show only when requested', (tester) async {
+    final transaction = buildTransaction(notes: 'Team lunch');
+    await pumpTile(
+      tester,
+      TransactionListTile(
+        transaction: transaction,
+        flipSign: false,
+        hideAmounts: false,
+      ),
+    );
+    expect(find.text('Team lunch'), findsNothing);
+
+    await pumpTile(
+      tester,
+      TransactionListTile(
+        transaction: transaction,
+        flipSign: false,
+        hideAmounts: false,
+        showNotes: true,
+      ),
+    );
+    expect(find.text('Team lunch'), findsOneWidget);
+  });
 
   testWidgets('a long category label leaves room for the name', (tester) async {
     tester.view.physicalSize = const Size(412, 900);

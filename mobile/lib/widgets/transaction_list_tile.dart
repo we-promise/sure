@@ -78,6 +78,9 @@ class TransactionListTile extends StatelessWidget {
   /// Shown under the name when the list spans several accounts.
   final String? accountName;
 
+  /// Shows the transaction's notes, if any, as one line under the date.
+  final bool showNotes;
+
   final bool isSplitParent;
   final bool isSplitChild;
 
@@ -102,6 +105,7 @@ class TransactionListTile extends StatelessWidget {
     required this.hideAmounts,
     this.categoryLabel,
     this.accountName,
+    this.showNotes = false,
     this.isSplitParent = false,
     this.isSplitChild = false,
     this.grouped = false,
@@ -229,6 +233,20 @@ class TransactionListTile extends StatelessWidget {
                           color: colorScheme.onSurfaceVariant,
                         ),
                       ),
+                      if (showNotes &&
+                          transaction.notes != null &&
+                          transaction.notes!.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          transaction.notes!,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                            fontStyle: FontStyle.italic,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                       if (transaction.merchantName != null ||
                           transaction.tagNames.isNotEmpty) ...[
                         const SizedBox(height: 4),
