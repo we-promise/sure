@@ -164,4 +164,42 @@ class PortfoliosTest < ApplicationSystemTestCase
 
     assert_selector "#portfolioIndexChart svg path[d]"
   end
+
+  # Three lines on shared scales: a level drawn against its own line's scale
+  # would put every line's last point at the same height.
+  test "the account comparison draws a line for each account on one scale" do
+    { "First" => [ 1_000, 200 ], "Second" => [ 2_000, -400 ] }.each do |name, (opening, gain)|
+      account = @user.family.accounts.create!(name: name, balance: opening + gain, currency: "USD", accountable: Investment.new, owner: @user)
+      lay_balance account: account, date: 3.days.ago.to_date, opening: opening, closing: opening
+      lay_balance account: account, date: 1.day.ago.to_date, opening: opening, closing: opening + gain, market_flow: gain
+    end
+    visit portfolio_path
+
+    paths = all("#portfolioComparisonChart svg path[data-chart-series]", count: 3)
+    heights = paths.to_h { |path| [ path["stroke"], page.evaluate_script("arguments[0].getPointAtLength(arguments[0].getTotalLength()).y", path) ] }
+
+    # Up the page is a smaller y: First at 120, the portfolio at 93, Second at 80.
+    assert_equal [ "var(--color-green-600)", "currentColor", "var(--color-blue-500)" ], heights.sort_by(&:last).map(&:first)
+    assert_equal 2, all("#portfolioComparisonChart .tick").size
+    assert_no_selector "#portfolioComparisonChart linearGradient", visible: :all
+  end
+
+  # Two runs are two subpaths, so nothing is drawn across the days between.
+  test "a comparison line breaks where nothing was held" do
+    whole, gap = %w[Whole Gap].map do |name|
+      @user.family.accounts.create!(name: name, balance: 1_000, currency: "USD", accountable: Investment.new, owner: @user).tap do |account|
+        lay_balance account: account, date: 20.days.ago.to_date, opening: 1_000, closing: 1_000
+      end
+    end
+    lay_balance account: whole, date: 1.day.ago.to_date, opening: 1_000, closing: 1_200, market_flow: 200
+    deposit account: gap, date: 9.days.ago.to_date, amount: -1_000
+    lay_balance account: gap, date: 9.days.ago.to_date, opening: 1_000, closing: 0, cash_flow: -1_000
+    deposit account: gap, date: 5.days.ago.to_date, amount: 1_000
+    lay_balance account: gap, date: 5.days.ago.to_date, opening: 0, closing: 1_100, cash_flow: 1_000, market_flow: 100
+    visit portfolio_path
+
+    paths = all("#portfolioComparisonChart svg path[data-chart-series]", count: 3).to_h { |path| [ path["stroke"], path["d"] ] }
+    assert_equal({ "currentColor" => 1, "var(--color-blue-500)" => 1, "var(--color-green-600)" => 2 }, paths.transform_values { |d| d.scan("M").size })
+    assert paths.values.none? { |d| d.include?("NaN") }
+  end
 end
