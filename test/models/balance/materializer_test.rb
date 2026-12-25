@@ -225,6 +225,72 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal 10_000, @account.reload.balance
   end
 
+  # The other securities are rebuilt while the account row is locked, so a
+  # price in another currency uses stored rates only and is otherwise kept at
+  # 1:1, marked; the next full sync converts it.
+  test "a scoped run rebuilds the others from stored rates without asking the provider" do
+    first, _second = two_priced_securities
+    euro = euro_priced_security
+    full_sync_without_provider
+
+    travel 1.day
+    ExchangeRate.expects(:provider).never
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    row = @account.holdings.find_by!(security: euro, date: Date.current)
+    assert row.price_at_parity
+    assert_equal 1_000, row.amount
+  end
+
+  test "a scoped run on a priced security whose only trade is scheduled rebuilds the others without asking the provider" do
+    two_priced_securities
+    euro = euro_priced_security
+    full_sync_without_provider
+
+    travel 1.day
+    scheduled = Security.create!(ticker: "LATERX", name: "Later")
+    (1.day.ago.to_date..1.day.from_now.to_date).each { |date| Security::Price.create!(security: scheduled, date: date, price: 100) }
+    create_trade(scheduled, account: @account, qty: 1, date: 1.day.from_now.to_date, price: 100)
+    ExchangeRate.expects(:provider).never
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ scheduled.id ]).materialize_balances
+
+    row = @account.holdings.find_by!(security: euro, date: Date.current)
+    assert row.price_at_parity
+    assert_equal 1_000, row.amount
+  end
+
+  test "a scoped run converts the others at a stored rate" do
+    first, _second = two_priced_securities
+    euro = euro_priced_security
+    (4.days.ago.to_date..2.days.from_now.to_date).each do |date|
+      ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: date, rate: 1.1)
+    end
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+
+    travel 1.day
+    ExchangeRate.expects(:provider).never
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    row = @account.holdings.find_by!(security: euro, date: Date.current)
+    refute row.price_at_parity
+    assert_equal 1_100, row.amount
+  end
+
+  test "a scoped run converts the others at an older stored rate rather than at 1:1" do
+    first, _second = two_priced_securities
+    euro = euro_priced_security
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: 10.days.ago.to_date, rate: 1.1)
+    full_sync_without_provider
+
+    travel 1.day
+    ExchangeRate.expects(:provider).never
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    row = @account.holdings.find_by!(security: euro, date: Date.current)
+    refute row.price_at_parity
+    assert_equal 1_100, row.amount
+  end
+
   # A purchase saved before its first sync has a trade but no holding rows yet.
   # A run scoped to another security must still give it a row for today, as
   # the day's cash already has the purchase taken out.
@@ -942,6 +1008,19 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
       create_trade(security, account: account, qty: 2, date: 5.days.ago.to_date, price: 200)
       create_valuation(account: account, amount: 10_000, date: 1.day.ago.to_date, kind: "current_anchor")
       [ account, security ]
+    end
+
+    def euro_priced_security
+      security = Security.create!(ticker: "EUROX", name: "Euro listed")
+      (4.days.ago.to_date..2.days.from_now.to_date).each { |date| Security::Price.create!(security: security, date: date, price: 100, currency: "EUR") }
+      create_trade(security, account: @account, qty: 10, date: 3.days.ago.to_date, price: 100)
+      security
+    end
+
+    def full_sync_without_provider
+      ExchangeRate.stubs(:provider).returns(nil)
+      Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+      ExchangeRate.unstub(:provider)
     end
 
     def two_priced_securities

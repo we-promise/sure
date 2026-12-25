@@ -44,6 +44,19 @@ module ExchangeRate::Provided
       any_stored_rates([ from ], to: to, date: date)[from]
     end
 
+    STORED_RATES_ONLY_KEY = :exchange_rate_stored_rates_only
+
+    # Inside the block, #find_or_fetch_rate never calls the provider. Past the
+    # exact and nearest lookups it answers with #find_stored_rate, the rate the
+    # app would show, and nil only when no usable rate is stored at all.
+    def with_stored_rates_only
+      previous = ActiveSupport::IsolatedExecutionState[STORED_RATES_ONLY_KEY]
+      ActiveSupport::IsolatedExecutionState[STORED_RATES_ONLY_KEY] = true
+      yield
+    ensure
+      ActiveSupport::IsolatedExecutionState[STORED_RATES_ONLY_KEY] = previous
+    end
+
     # A stored rate of zero or below is skipped, as everywhere else (see
     # #usable_rates), so the provider is still asked; its answer replaces the
     # unusable row rather than leaving it to be skipped on every request.
@@ -61,6 +74,7 @@ module ExchangeRate::Provided
                   .order(date: :desc)
                   .first
       return nearest if nearest.present?
+      return find_stored_rate(from: from, to: to, date: date) if ActiveSupport::IsolatedExecutionState[STORED_RATES_ONLY_KEY]
 
       fx_provider = provider
       return nil unless fx_provider.present? # No provider configured (some self-hosted apps)

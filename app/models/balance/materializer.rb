@@ -22,12 +22,13 @@ class Balance::Materializer
       account.lock!
       if scoped_forward_run?
         @scope_reaches_today = balance_past_holdings?
-        @security_ids |= security_ids_behind_today if @scope_reaches_today
+        @behind_today = @scope_reaches_today ? security_ids_behind_today : []
       end
       @had_derived_position = derived_position?
       @had_calculated_position = calculated_position?
       clear_derived_holdings
       materialize_holdings
+      rebuild_behind_today(@behind_today) if @behind_today.present?
       materialize_holdings_behind_today
       calculate_balances
 
@@ -77,8 +78,16 @@ class Balance::Materializer
       behind = security_ids_behind_today
       return if behind.empty?
 
-      @security_ids |= behind
-      Holding::Materializer.new(account, strategy: :forward, security_ids: behind).materialize_holdings
+      rebuild_behind_today(behind)
+    end
+
+    # The other securities are rebuilt without asking the exchange rate
+    # provider: each price converts at the stored rate the app would show, and
+    # one with no usable stored rate at all is kept at 1:1 and marked.
+    def rebuild_behind_today(ids)
+      ExchangeRate.with_stored_rates_only do
+        Holding::Materializer.new(account, strategy: :forward, security_ids: ids).materialize_holdings
+      end
     end
 
     def scoped_forward_run?

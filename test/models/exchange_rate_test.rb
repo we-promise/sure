@@ -499,6 +499,45 @@ class ExchangeRateTest < ActiveSupport::TestCase
     assert_equal({ "USD" => 1 }, ExchangeRate.rates_for(%w[USD], to: "USD"))
   end
 
+  test "with stored rates only, an older stored rate answers and the provider is not asked" do
+    old_date = (ExchangeRate::NEAREST_RATE_LOOKBACK_DAYS + 3).days.ago.to_date
+    ExchangeRate.create!(from_currency: "USD", to_currency: "JPY", date: old_date, rate: 140.0)
+    @provider.expects(:fetch_exchange_rate).never
+
+    ExchangeRate.with_stored_rates_only do
+      assert_equal 140.0, ExchangeRate.find_or_fetch_rate(from: "USD", to: "JPY", date: Date.current).rate
+      assert_nil ExchangeRate.find_or_fetch_rate(from: "USD", to: "XAG", date: Date.current)
+    end
+  end
+
+  test "with stored rates only ends with its block, even when the block raises" do
+    ExchangeRate.delete_all
+    @provider.expects(:fetch_exchange_rate).once
+      .returns(provider_success_response(OpenStruct.new(from: "USD", to: "JPY", date: Date.current, rate: 155.0)))
+
+    assert_raises(RuntimeError) do
+      ExchangeRate.with_stored_rates_only do
+        assert_nil ExchangeRate.find_or_fetch_rate(from: "USD", to: "JPY", date: Date.current)
+        raise "boom"
+      end
+    end
+
+    assert_equal 155.0, ExchangeRate.find_or_fetch_rate(from: "USD", to: "JPY", date: Date.current).rate
+  end
+
+  test "with stored rates only stays on until the outermost block ends" do
+    ExchangeRate.delete_all
+    @provider.expects(:fetch_exchange_rate).once
+      .returns(provider_success_response(OpenStruct.new(from: "USD", to: "JPY", date: Date.current, rate: 155.0)))
+
+    ExchangeRate.with_stored_rates_only do
+      ExchangeRate.with_stored_rates_only { }
+      assert_nil ExchangeRate.find_or_fetch_rate(from: "USD", to: "JPY", date: Date.current)
+    end
+
+    assert_equal 155.0, ExchangeRate.find_or_fetch_rate(from: "USD", to: "JPY", date: Date.current).rate
+  end
+
   test "does not reuse cached rate outside lookback window" do
     old_date = (ExchangeRate::NEAREST_RATE_LOOKBACK_DAYS + 1).days.ago.to_date
     ExchangeRate.create!(from_currency: "USD", to_currency: "JPY", date: old_date, rate: 140.0)
