@@ -17,7 +17,9 @@ class Portfolio::RebalancePlan
   # amounts are the same.
   STRATEGIES = %w[cash_flow sell_to_rebalance hybrid].freeze
   # How far to go: every class to its target, or a class outside its band only
-  # to the band's nearest edge.
+  # to the band's nearest edge. When the new cash and the classes over their
+  # band do not free enough to lift another class into its band, band_edge also
+  # sells classes above target but inside their band, no further than target.
   STOPS = %w[target band_edge].freeze
 
   # Holdings are decimal(19, 4), so no real amount reaches this. Checked before

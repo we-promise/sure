@@ -293,6 +293,16 @@ class Portfolio::RebalancePlanTest < ActiveSupport::TestCase
     assert_equal 13.20.to_d, sold.amount.amount
   end
 
+  # Rounded to the nearest cent it would sell 13.21, more than is held.
+  test "a held amount past half a cent is rounded down too" do
+    hold equity: 10, alternative_investment: 13.2067
+
+    sold, bought = plan("sell_to_rebalance", targets: { equity: 100 }).rows
+
+    assert_equal [ "alternative_investment", :sell, 13.20.to_d ], [ sold.bucket, sold.side, sold.amount.amount ]
+    assert_equal [ "equity", :buy, 13.20.to_d ], [ bought.bucket, bought.side, bought.amount.amount ]
+  end
+
   test "new cash finer than a cent is rounded down, never spent past" do
     hold equity: 60, fixed_income: 40
 
