@@ -376,6 +376,7 @@ en:
       started: "Your import has started in the background."
       enqueue_failed: "The import couldn't be queued. Nothing was published — please try again."
       already_claimed: "This import is already being processed. Check it again in a moment."
+      not_publishable: "This import is not ready to publish. Review it and try again."
       max_rows_exceeded: "Your import exceeds the maximum row count of %{max}."
       guest_new_categories_or_tags: "Guests can't create categories or tags. Map them to existing ones or leave them empty."
     revert:
