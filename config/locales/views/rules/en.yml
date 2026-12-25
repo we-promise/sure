@@ -14,6 +14,26 @@ en:
     ai_rules:
       categorize: AI categories
       detect_merchants: AI merchants
+    automatic_steps:
+      order_info: These run in the order shown, which is the order of your rules. Change it on the Rules page.
+      categorize:
+        title: How new transactions get a category
+        history: Learned from your history
+        history_info: Categorizes new transactions the way you've categorized similar ones. It runs on this server, without AI.
+      detect_merchants:
+        title: How new transactions get a merchant
+        history: Copied from similar transactions
+        history_info: Gives a transaction the merchant its near-duplicates have. It runs on this server, without AI.
+      rules:
+        label: Your rules
+        active:
+          one: "%{count} active"
+          other: "%{count} active"
+      right: "Right %{percent} of the time when last tested"
+      tune: Tune
+      ai: AI
+      not_set_up: Not set up
+      settings: Settings
     classifier_rules:
       category_classifier: Category classifier
       merchant_matcher: Merchant matcher

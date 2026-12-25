@@ -551,6 +551,7 @@ en:
         or: " or "
         show:
           title: AI features
+          without_ai: Categories can also be filled in from your history, without AI.
         overview:
           attention:
             one: 1 feature needs attention

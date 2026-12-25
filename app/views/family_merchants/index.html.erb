@@ -25,6 +25,8 @@
   <% end %>
 <% end %>
 
+<%= render "rules/automatic_steps", feature: :detect_merchants if Current.user&.admin? %>
+
 <div class="bg-container rounded-xl shadow-border-xs p-4 space-y-6">
   <section class="space-y-3">
     <div class="flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-secondary uppercase">
@@ -110,20 +112,9 @@
       </div>
     </div>
 
-    <% if @enhanceable_count > 0 && @llm_available && !Current.user&.guest? %>
-      <div class="flex items-center justify-between p-4 bg-container-inset border border-secondary rounded-lg">
-        <div class="flex items-start gap-2">
-          <%= icon "sparkles", class: "w-5 h-5 text-link mt-0.5 flex-shrink-0" %>
-          <p class="text-xs text-secondary leading-relaxed"><%= t(".enhance_info", count: @enhanceable_count) %></p>
-        </div>
-        <%= render DS::Button.new(
-          text: t(".enhance_button"),
-          variant: :outline,
-          size: :sm,
-          icon: "sparkles",
-          href: enhance_family_merchants_path
-        ) %>
-      </div>
+    <%# For family admins it's in the panel at the top. %>
+    <% if @llm_available && !Current.user&.guest? && !Current.user&.admin? && merchants_without_website.positive? %>
+      <%= render "family_merchants/enhance", count: merchants_without_website %>
     <% end %>
 
     <% if @all_provider_merchants.any? %>

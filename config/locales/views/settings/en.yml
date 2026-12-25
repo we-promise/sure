@@ -10,7 +10,6 @@ en:
       ai_documents_label: Documents
       advanced_section_title: Advanced
       auto_matches_label: Auto Matches
-      classifier_label: Classifier
       background_jobs_label: Background jobs
       api_key_label: API Keys
       payment_label: Payment
