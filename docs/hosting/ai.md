@@ -799,9 +799,9 @@ These functions are:
 
 ### System prompt structure
 
-The prompt is `Assistant::Configurable::STATIC_INSTRUCTIONS` (a frozen,
-byte-stable constant, which providers can cache as a repeated prefix)
-followed by a volatile `## Session context` block: date, formats, currency,
+The prompt is `app/prompts/chat_system/instructions.txt.erb` (byte-stable,
+which providers can cache as a repeated prefix) followed by a volatile
+`## Session context` block from `context.txt.erb` in the same folder: date, formats, currency,
 an account roster and category names. The roster collapses to counts beyond
 25 accounts, categories beyond 60 names, and both collapse whenever the
 configured context window is below 4096 tokens.
@@ -1397,12 +1397,13 @@ Restart `web` and `worker` after changing the environment variables, and make su
 
 ### Custom System Prompts
 
-The builtin AI assistant uses a system prompt that defines its behavior. The prompt is defined in `app/models/assistant/configurable.rb`. This does not apply to external assistants, which manage their own prompts.
+The builtin AI assistant uses a system prompt that defines its behavior. The prompt lives in `app/prompts/chat_system/`. This does not apply to external assistants, which manage their own prompts.
 
-The prompt has two halves: `STATIC_INSTRUCTIONS`, a frozen constant that is
-byte-identical on every request (providers cache and discount an
-exactly-repeated prefix), and a trailing `## Session context` block holding
-everything volatile (date, currency, account roster, categories).
+The prompt has two halves: `instructions.txt.erb`, which is byte-identical on
+every request (providers cache and discount an exactly-repeated prefix), and
+`context.txt.erb`, a trailing `## Session context` block holding everything
+volatile (date, currency, account roster, categories). A family override
+replaces the instructions and keeps the session context.
 
 **What you can customize:**
 - Tone and personality
@@ -1439,8 +1440,8 @@ gets its own prefix, which no longer shares a cache entry with other families on
 the same API key. The first request after each edit also pays full price. The
 result is a small, temporary increase in cost.
 
-Evals always score the default. `Eval::Runners::ChatRunner` reads
-`STATIC_INSTRUCTIONS` directly, which keeps eval scores reproducible. Editing a
+Evals always score the default. `Eval::Runners::ChatRunner` renders
+`chat_system/instructions` directly, which keeps eval scores reproducible. Editing a
 family's prompt does not change them.
 
 Custom OpenAI-compatible endpoints need a little more care. The categorizer and
@@ -1468,9 +1469,9 @@ too. Any other `LLM_JSON_MODE` applies to every feature.
 #### In code (the default every family starts from)
 
 1. Fork the repository
-2. Edit the `STATIC_INSTRUCTIONS` constant (keep customizations there so the
-   prompt stays cacheable; only put genuinely per-request data in the session
-   context builders)
+2. Edit `app/prompts/chat_system/instructions.txt.erb` (keep customizations
+   there so the prompt stays cacheable; only put genuinely per-request data in
+   `context.txt.erb`)
 3. Rebuild and deploy
 
 ### Function Calling
