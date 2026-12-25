@@ -14,6 +14,8 @@ class Security::ManualClassification
   # nothing to lock: it would keep providers out of a security nobody
   # classified, and Security::Merger would drop the answer.
   validates :asset_class, presence: true
+  # The allocation files a cash position under cash whatever its class says.
+  validate :security_is_not_cash
 
   # `previous` is what the drawer showed when it was opened. Only the fields
   # that differ from it are changed.
@@ -46,6 +48,10 @@ class Security::ManualClassification
       FIELDS.index_with { |field| values.fetch(field).to_s.strip.presence }
     end
 
+    def security_is_not_cash
+      errors.add(:base, I18n.t("securities.classification.cash_refused")) if @security.cash?
+    end
+
     # Reads the row, so it runs inside the lock.
     def answer
       changed = FIELDS.select { |field| @submitted[field] != @previous[field] }
@@ -60,9 +66,13 @@ class Security::ManualClassification
         answer[:asset_sub_class] = nil if left_over
       end
 
-      # A listing country says nothing about what a fund holds.
-      becomes_fund = fund?(answer[:asset_sub_class]) && !fund?(@security.asset_sub_class)
-      answer[:region] = nil if becomes_fund && changed.exclude?(:region) && @security.region_from_listing?
+      # A listing country says nothing about what a fund holds, and does say
+      # where anything else is listed.
+      was_fund, is_fund = fund?(@security.asset_sub_class), fund?(answer[:asset_sub_class])
+      if changed.exclude?(:region)
+        answer[:region] = nil if is_fund && !was_fund && @security.region_from_listing?
+        answer[:region] ||= @security.listing_region if was_fund && !is_fund
+      end
 
       answer
     end

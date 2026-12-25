@@ -154,7 +154,7 @@
         </dl>
       </div>
     <% end %>
-    <% if @can_classify %>
+    <% if @can_classify && !@holding.security.cash? %>
       <% dialog.with_section(title: t("securities.classification.title"), open: false) do %>
         <%= render "holdings/classification", holding: @holding %>
       <% end %>

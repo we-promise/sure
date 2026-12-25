@@ -284,16 +284,25 @@ class Security < ApplicationRecord
     region.present? && region == REGIONS.dig(country_code.to_s.upcase, "region")
   end
 
+  # The region the listing country implies. Nil when the country may be only a
+  # family's search hint (see #apply_default_region).
+  def listing_region
+    REGIONS.dig(country_code.to_s.upcase, "region") unless country_hint? || offline?
+  end
+
   # Clears a locked classification so providers and defaults can answer again.
   # The values go too: a provider fills only an empty sector or industry. So
   # does the record of the last request, which stops a provider being asked
   # twice. Rules on the rest of the row are not checked, as they say nothing
   # about the classification.
+  #
+  # A fund stays marked as one. Without that, this save or the next would give
+  # it its listing country's region, and only some providers name a fund again.
   def reset_classification
     with_lock do
       next unless classification_locked?
 
-      assign_attributes(asset_class: nil, asset_sub_class: nil, sector: nil, industry: nil, region: nil,
+      assign_attributes(asset_class: nil, asset_sub_class: asset_sub_class.presence_in(FUND_SUB_CLASSES), sector: nil, industry: nil, region: nil,
                         classification_source: nil, classification_locked: false,
                         classification_fetched_at: nil, classification_fetched_from: nil)
       apply_classification_defaults
@@ -605,7 +614,7 @@ class Security < ApplicationRecord
       end
       return if offline?
 
-      derived = REGIONS.dig(country_code.to_s.upcase, "region")
+      derived = listing_region
 
       if region.blank?
         self.region = derived

@@ -17,6 +17,7 @@ de:
     classification:
       asset_class_label: Anlageklasse
       asset_sub_class_label: Unterklasse
+      cash_refused: Eine Barposition zählt immer als Bargeld und kann nicht klassifiziert werden.
       description: Was dieses Wertpapier ist. Nach dem Speichern ändern Anbieter es nicht mehr.
       manual_label: Von Hand gesetzt
       region_label: Region

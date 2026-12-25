@@ -17,6 +17,7 @@ en:
     classification:
       asset_class_label: Asset class
       asset_sub_class_label: Sub-class
+      cash_refused: A cash position always counts as cash, so it cannot be classified.
       description: What this security is. Once you save, providers no longer change it.
       manual_label: Set by hand
       region_label: Region

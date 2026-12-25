@@ -189,12 +189,10 @@ class HoldingsClassificationTest < ActionDispatch::IntegrationTest
   end
 
   test "a reset lets the defaults answer for a cash security" do
+    classify(@security)
     @security.update_columns(kind: "cash")
 
-    with_self_hosting do
-      save_classification
-      reset_classification
-    end
+    with_self_hosting { reset_classification }
 
     assert_equal %w[liquidity cash], stored.values_at(:asset_class, :asset_sub_class)
     assert_equal "default", @security.classification_source
@@ -261,6 +259,66 @@ class HoldingsClassificationTest < ActionDispatch::IntegrationTest
     with_self_hosting { reset_classification }
 
     assert_equal I18n.t("securities.classification.reset_done_no_provider"), flash[:notice]
+  end
+
+  test "a cash position has no form, and a save for one is refused" do
+    @security.update_columns(kind: "cash", asset_class: "liquidity", asset_sub_class: "cash", classification_source: "default")
+    before = stored
+
+    with_self_hosting do
+      get holding_path(@holding)
+      assert_response :success
+      assert_form count: 0
+
+      save_classification
+    end
+
+    assert_equal I18n.t("securities.classification.cash_refused"), flash[:alert]
+    assert_equal before, stored
+    assert_not @security.classification_locked?
+  end
+
+  test "correcting a fund to a stock takes the region its listing country gives" do
+    { {} => "north_america", { offline: true } => nil, { country_source: "user_hint", exchange_operating_mic: nil } => nil }.each do |columns, region|
+      @security.update_columns(asset_sub_class: "etf", region: nil, country_code: "US", country_source: nil, offline: false, **columns)
+
+      with_self_hosting { save_classification(stored.merge(asset_sub_class: "stock")) }
+
+      assert_equal [ "stock", region ], stored.values_at(:asset_sub_class, :region), columns
+    end
+  end
+
+  test "a blank region is left alone when a fund stays one, was never one, or its region was cleared by hand" do
+    [ [ "etf", nil, { asset_sub_class: "mutual_fund" } ],
+      [ "stock", nil, { sector: "Energy" } ],
+      [ "etf", "north_america", { asset_sub_class: "stock", region: "" } ] ].each do |sub_class, region, edit|
+      @security.update_columns(asset_sub_class: sub_class, region: region, country_code: "US", offline: false)
+
+      with_self_hosting { save_classification(stored.merge(edit)) }
+
+      assert_nil stored[:region], edit
+    end
+  end
+
+  test "a fund corrected to a stock keeps the region it has" do
+    @security.update_columns(asset_sub_class: "etf", region: "europe", country_code: "US", offline: false)
+
+    with_self_hosting { save_classification(stored.merge(asset_sub_class: "stock")) }
+
+    assert_equal "europe", stored[:region]
+  end
+
+  test "a reset fund does not take the region of its listing country, then or on a later save" do
+    %w[etf mutual_fund].each do |sub_class|
+      classify(@security)
+      @security.update_columns(asset_sub_class: sub_class, country_code: "US", offline: false)
+
+      with_self_hosting { reset_classification }
+      @security.reload.update!(name: "Renamed #{sub_class}")
+
+      assert_equal({ asset_class: nil, asset_sub_class: sub_class, sector: nil, region: nil }, stored)
+      assert_not @security.classification_locked?
+    end
   end
 
   test "a save or reset for a security the holding no longer has is refused with a message" do
