@@ -174,7 +174,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       get settings_hosting_url
 
       assert_response :success
-      bar = css_select("div.w-52.bg-surface-inset > div.bg-green-500").sole
+      bar = css_select("div.w-52.bg-surface-inset > div.bg-success").sole
       assert_equal "width: 100%;", bar["style"]
     end
   end
@@ -184,7 +184,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       get settings_hosting_url
 
       assert_response :success
-      bar = css_select("div.w-52.bg-surface-inset > div.bg-green-500").sole
+      bar = css_select("div.w-52.bg-surface-inset > div.bg-success").sole
       assert_equal "width: 10%;", bar["style"]
     end
   end
@@ -198,7 +198,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       get settings_hosting_url
 
       assert_response :success
-      bar = css_select("div.w-52.bg-surface-inset > div.bg-green-500").sole
+      bar = css_select("div.w-52.bg-surface-inset > div.bg-success").sole
       assert_equal "width: 2%;", bar["style"]
     end
   end
