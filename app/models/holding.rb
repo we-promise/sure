@@ -922,7 +922,8 @@ class Holding < ApplicationRecord
 
     # What a provider last reported for the units held before `cutoff`, and what
     # the user last locked, as .replay_avg_cost starts over from them. A row a
-    # lock was only carried onto states neither. On a day with rows in two
+    # lock was only carried onto states neither, nor does a provider's row that
+    # still shows a figure the user released. On a day with rows in two
     # currencies the account's wins, as in the calculators. A figure in another
     # currency converts at the last rate stored up to its day, else the next
     # one after it, and is unknown when none is stored.
@@ -930,7 +931,8 @@ class Holding < ApplicationRecord
       stated = account.holdings.where(security_id: security_id, date: ...cutoff, cost_basis_carried: false)
         .where("qty > 0").order(date: :desc)
         .order(Arel.sql(self.class.sanitize_sql_array([ "holdings.currency = ? DESC", account.currency ]))).order(:id)
-      reported = stated.where.not(account_provider_id: nil).where("cost_basis > 0").first
+      reported = stated.where.not(account_provider_id: nil).where("cost_basis > 0")
+        .where("cost_basis_locked OR cost_basis_source IS DISTINCT FROM 'manual'").first
       locked = stated.where(cost_basis_locked: true).first
 
       [ reported, locked ].compact.uniq.sort_by { |row| [ row.date, row.cost_basis_locked? ? 1 : 0 ] }.map do |row|

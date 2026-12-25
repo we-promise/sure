@@ -1128,6 +1128,26 @@ class Holding::MaterializerTest < ActiveSupport::TestCase
     end
   end
 
+  # Unlocking leaves the user's figure on the provider's row, marked manual.
+  test "a figure the user set on a provider's row and released no longer prices a closing sale" do
+    security = position_the_provider_last_saw_before_a_buy(trades: false)
+    create_trade(security, account: @account, qty: 10, price: 100, date: 4.days.ago.to_date)
+    sale = create_trade(security, account: @account, qty: -10, price: 180, date: Date.current)
+    row = @account.holdings.find_by!(security: security, date: 3.days.ago.to_date)
+
+    row.set_manual_cost_basis!(120)
+    2.times do
+      materialize_reverse
+      assert_equal 600, realized_gain(sale)
+    end
+
+    row.reload.unlock_cost_basis!
+    2.times do
+      materialize_reverse
+      assert_equal 800, realized_gain(sale), "600 means the released figure still prices the sale"
+    end
+  end
+
   test "sales on the day a locked position closes each keep their own average" do
     security = position_the_provider_last_saw_before_a_buy
     @account.holdings.create!(security: security, date: 1.day.ago.to_date, qty: 20, price: 180, amount: 3600, currency: "USD")
