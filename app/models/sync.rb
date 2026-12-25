@@ -622,8 +622,10 @@ class Sync < ApplicationRecord
       children.any?(&:failed?)
     end
 
+    # A child can fail while syncs it scheduled still run: a connection whose
+    # last account could not be scheduled.
     def all_children_finalized?
-      children.none? { |child| child.pending? || child.syncing? }
+      children.none?(&:in_progress?) && Sync.incomplete.where(parent_id: children.map(&:id)).none?
     end
 
     def perform_post_sync

@@ -442,6 +442,30 @@ class SyncTest < ActiveSupport::TestCase
     assert_equal "stale", sync.reload.status
   end
 
+  test "a family's rules run once, after the accounts of a failed connection finish" do
+    family = families(:empty)
+    item = UpItem.create!(family: family, name: "Up", access_token: "token")
+    running, manual = Array.new(2) { |n| family.accounts.create!(name: "Account #{n}", balance: 0, currency: "USD", accountable: Depository.new) }
+    Account.any_instance.stubs(:perform_sync)
+    family_sync = Sync.create!(syncable: family)
+    item_sync = Sync.create!(syncable: item, parent: family_sync)
+    manual_sync = Sync.create!(syncable: manual, parent: family_sync)
+    family.stubs(:perform_sync)
+    family_sync.perform
+
+    item.define_singleton_method(:perform_sync) do |sync|
+      Sync.create!(syncable: running, parent: sync)
+      raise "the next account was not scheduled"
+    end
+    item_sync.perform
+
+    assert_no_enqueued_jobs(only: ApplyRulesJob) { manual_sync.perform }
+    assert_equal [ "failed", "syncing" ], [ item_sync, family_sync ].map { |sync| sync.reload.status }
+
+    assert_enqueued_jobs(1, only: ApplyRulesJob) { item_sync.children.sole.perform }
+    assert_equal "failed", family_sync.reload.status
+  end
+
   test "a request whose job the queue refused is not joined by the next one" do
     account = accounts(:depository)
     Sync.where(syncable: account).destroy_all
