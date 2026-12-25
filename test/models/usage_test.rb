@@ -156,13 +156,17 @@ class UsageTest < ActiveSupport::TestCase
     assert_equal "flutter_web", Usage.api_client(" Flutter_Web ")
     assert_equal "flutter_desktop", Usage.api_client(" Flutter_Desktop ")
     assert_equal "kotlin_mobile", Usage.api_client(" Kotlin_Mobile ")
-    Usage.capture("api_served_daily", client: "other")
+
     Usage.capture("api_served_daily", client: "private-agent@example.com")
-    Usage.capture("api_served_daily", client: "another-unrecognized-client")
     assert_equal 1, @events.size
     assert_equal "other", @events.first[:properties][:client]
     refute_includes @events.to_json, "private-agent"
     refute_includes @claims.keys.join, "private-agent"
+
+    Usage.capture("api_served_daily", client: "another-unrecognized-client")
+    Usage.capture("api_served_daily", client: "other")
+    assert_equal 1, @events.size
+    assert_equal 1, @claims.size
   end
 
   test "API opt out does not read installation metadata or claim Redis" do
