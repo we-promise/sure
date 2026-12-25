@@ -1,5 +1,10 @@
-# Fails when the emergency fund, a maintained goal, is below its target. The
-# verdict is Goal#status, so it is the one the Goals page shows.
+# Fails when the emergency fund, a maintained goal, is below its target, as
+# Goal#status answers it for the Goals page.
+#
+# Goal#status counts a balance with no exchange rate as zero, and the Goals page
+# says so beside the figure. A verdict has no such warning, so a reserve that is
+# short while a rate is missing is :no_data. One funded without that balance
+# passes: the rate could only add to it.
 #
 # The goal is the one chosen in the settings. A choice that cannot be read (a
 # deleted goal, one of another family, a one-off, an archived reserve) counts
@@ -14,7 +19,11 @@ class Portfolio::XRay::Rules::EmergencyFund < Portfolio::XRay::Rule
     goal = chosen_reserve || only_months_reserve
     return no_data if goal.nil?
 
-    result(goal.status == :funded ? :pass : :fail, detail: goal.name)
+    return result(:pass, detail: goal.name) if goal.status == :funded
+    # Filled by the conversions Goal#status made.
+    return no_data if goal.missing_exchange_rate_currencies.any?
+
+    result(:fail, detail: goal.name)
   end
 
   private

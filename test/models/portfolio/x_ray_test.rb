@@ -284,6 +284,39 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
     assert_equal :pass, verdict(:emergency_fund)
   end
 
+  # The balance left out for want of a rate is why the goal reads as short.
+  test "a short reserve with a balance in an unrated currency is not enough data" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    reserve = create_reserve(balance: 1000, target: 1000, currency: "EUR")
+    choose reserve
+    assert_equal :depleted, Goal.find(reserve.id).status
+    assert_equal :no_data, verdict(:emergency_fund)
+
+    rate_eur
+    assert_equal :pass, verdict(:emergency_fund)
+
+    reserve.linked_accounts.first.update!(balance: 999.99)
+    assert_equal :fail, verdict(:emergency_fund)
+  end
+
+  test "a reserve its rated accounts already fill passes beside an unrated one" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    reserve = create_reserve(balance: 1000, target: 1000)
+    link_unrated_account(reserve, balance: 500)
+    choose reserve
+
+    assert_equal :pass, verdict(:emergency_fund)
+  end
+
+  test "an empty account in an unrated currency does not hide a short reserve" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    reserve = create_reserve(balance: 500, target: 1000)
+    link_unrated_account(reserve, balance: 0)
+    choose reserve
+
+    assert_equal :fail, verdict(:emergency_fund)
+  end
+
   # --- Settings and the rule set ---------------------------------------------
 
   test "no data is not a pass" do
@@ -311,11 +344,16 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
   end
 
   private
-    def create_reserve(balance:, target:, kind: "maintained", family: @family, **attributes)
-      account = family.accounts.create!(name: "Pot #{SecureRandom.hex(3)}", balance: balance, currency: "USD", accountable: Depository.new)
+    def create_reserve(balance:, target:, kind: "maintained", family: @family, currency: "USD", **attributes)
+      account = family.accounts.create!(name: "Pot #{SecureRandom.hex(3)}", balance: balance, currency: currency, accountable: Depository.new)
       family.goals.create!(name: "Reserve #{SecureRandom.hex(3)}", target_amount: target, currency: "USD", kind: kind, **attributes) do |goal|
         goal.goal_accounts.build(account: account)
       end
+    end
+
+    def link_unrated_account(goal, balance:)
+      account = goal.family.accounts.create!(name: "Pot #{SecureRandom.hex(3)}", balance: balance, currency: "EUR", accountable: Depository.new)
+      goal.goal_accounts.create!(account: account)
     end
 
     def choose(goal)
