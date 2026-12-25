@@ -225,8 +225,8 @@ class Security < ApplicationRecord
   # Lock order is security (FOR UPDATE), then tags (FOR SHARE), then taggings.
   # `Tag#replace_and_destroy!` takes taggings then the tag, so the two can
   # deadlock on the same security and tag, and PostgreSQL then aborts one of
-  # them with a deadlock error. A new writer should take the locks in this
-  # order.
+  # them with a deadlock error, which HoldingsController#tags retries once. A
+  # new writer should take the locks in this order.
   #
   # `previous_tag_ids` is the set a picker was opened with. When given, only
   # the difference between it and `tag_ids` is applied to the tags stored now,

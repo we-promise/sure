@@ -87,6 +87,12 @@ class HoldingsTagsTest < ActionDispatch::IntegrationTest
     assert_empty securities(:msft).tags_for(@family)
   end
 
+  test "a save that keeps deadlocking is not tried a third time" do
+    Security.any_instance.expects(:set_tags_for).twice.raises(ActiveRecord::Deadlocked)
+
+    assert_raises(ActiveRecord::Deadlocked) { save_tags [ @tag.id ] }
+  end
+
   test "an incomplete or malformed request is refused and changes nothing" do
     @security.set_tags_for(@family, [ @tag.id ])
     valid = { id: @security.id, tag_ids: [ "" ], previous_tag_ids: [ @tag.id ] }
