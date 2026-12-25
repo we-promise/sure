@@ -240,6 +240,12 @@ class Balance::LinkedInvestmentSeriesNormalizer
       (date == first_provider_activity_date || (starts_before_provider_history? && !starts_with_user_snapshot?))
   end
 
+  # True when a balance snapshot starts the history, so the chart opens at that
+  # day's close. A same-day transaction or trade wins: it then opens before it.
+  def starts_with_user_snapshot?
+    starts_before_provider_history? && supported_history_start_date != first_activity_date
+  end
+
   private
 
     # The balance just before the first activity. When the user's own entries
@@ -273,7 +279,17 @@ class Balance::LinkedInvestmentSeriesNormalizer
       when :balance then balance&.public_send("#{moment}_balance")
       when :cash_balance then balance&.public_send("#{moment}_cash_balance")
       when :holdings_balance then balance&.public_send("#{moment}_non_cash_balance")
+      when :gains then user_snapshot_gains if starts_with_user_snapshot?
       end || 0
+    end
+
+    def user_snapshot_gains
+      Balance::ChartSeriesBuilder.new(
+        account_ids: [ account.id ],
+        currency: account.currency,
+        period: Period.custom(start_date: supported_history_start_date, end_date: supported_history_start_date),
+        interval: "1 day"
+      ).gains_series.values.first&.value&.amount
     end
 
     def opening_point(date:, date_formatted:, value:)
@@ -299,11 +315,6 @@ class Balance::LinkedInvestmentSeriesNormalizer
 
     def starts_before_provider_history?
       supported_history_start_date.present? && supported_history_start_date < provider_history_start_date
-    end
-
-    # A same-day transaction or trade wins: the chart then opens before it.
-    def starts_with_user_snapshot?
-      starts_before_provider_history? && supported_history_start_date != first_activity_date
     end
 
     def provider_history_start_date
