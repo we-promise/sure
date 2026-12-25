@@ -14,7 +14,7 @@ class Api::V1::DailyUsageTest < ActionDispatch::IntegrationTest
   end
 
   test "successful API key requests capture the client without changing the response" do
-    %w[sure_cli flutter_android kotlin_mobile].each do |client|
+    Usage::API_CLIENTS.each do |client|
       Usage.expects(:capture).with("api_served_daily", client: client).once
       get "/api/v1/test", headers: @headers.merge("X-Sure-Client" => client)
       assert_response :success

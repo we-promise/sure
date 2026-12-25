@@ -153,7 +153,10 @@ class UsageTest < ActiveSupport::TestCase
     assert_equal "unknown", Usage.api_client(nil)
     assert_equal "unknown", Usage.api_client("  ")
     assert_equal "flutter_ios", Usage.api_client(" Flutter_iOS ")
+    assert_equal "flutter_web", Usage.api_client(" Flutter_Web ")
+    assert_equal "flutter_desktop", Usage.api_client(" Flutter_Desktop ")
     assert_equal "kotlin_mobile", Usage.api_client(" Kotlin_Mobile ")
+    Usage.capture("api_served_daily", client: "other")
     Usage.capture("api_served_daily", client: "private-agent@example.com")
     Usage.capture("api_served_daily", client: "another-unrecognized-client")
     assert_equal 1, @events.size
