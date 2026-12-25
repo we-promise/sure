@@ -35,15 +35,15 @@ class Eval::ProviderFactory
     attr_reader :provider, :model, :config
 
     # The run's OpenAI-compatible endpoint: its own token and URL, else the install's (Ai::Config,
-    # from the deprecated ENV or Settings). Categorization and merchant detection run through the
-    # generations.
+    # from the AI config file, the settings pages or the deprecated ENV). Categorization and
+    # merchant detection run through the generations.
     def build_openai
-      installed = Ai::Config.current.endpoints.find { _1.protocol == :compatible && _1.name.start_with?("openai") }
+      installed = installed_endpoint
       # The configured URL even when the install has no token to build its endpoint with: a run
       # that brings its own token must still reach the gateway, not OpenAI.
       configured_url = Ai::LegacyEnvConfig.openai_uri_base
       uri_base = config[:uri_base].presence || installed&.base_url || configured_url
-      own_server = installed && same_server?(uri_base, installed.base_url)
+      own_server = installed && same_endpoint?(uri_base, installed.base_url)
       # The install's key goes only to the install's server; a run on another one brings its own.
       access_token = config[:access_token].presence || (installed.api_key if own_server)
       raise Error, "OpenAI access token not configured" unless access_token.present?
@@ -74,8 +74,22 @@ class Eval::ProviderFactory
       Eval::GenerationClient.new(endpoint:, model:, budget:)
     end
 
+    # The install's OpenAI-compatible endpoint at the run's own URL, else the one that lists the
+    # run's model, else its only one, else the one the deprecated ENV names `openai…`.
+    def installed_endpoint
+      ai_config = Ai::Config.current
+      compatible = ai_config.endpoints.select { _1.protocol == :compatible }
+      at_url = compatible.find { same_endpoint?(config[:uri_base], _1.base_url) } if config[:uri_base].present?
+      at_url || ai_config.models.find { _1.name == model && compatible.include?(_1.endpoint) }&.endpoint ||
+        (compatible.sole if compatible.one?) ||
+        compatible.find { _1.name.start_with?("openai") }
+    end
+
     # As the transport reaches them: `…/v1`, `…/v1/` and `…:443/v1` are one server; `/TeamA` and `/teama` aren't.
     def same_server?(url, other) = Ai::Transport::Http.same_url?(Ai::Transport::Http.compatible_base(url), Ai::Transport::Http.compatible_base(other))
+
+    # The same server and query: two tenants of one gateway can differ only there.
+    def same_endpoint?(url, other) = same_server?(url, other) && [ url, other ].map { URI.parse(_1.to_s).query }.uniq.size == 1
 
     # The run's Jev endpoint, else the install's: categorization through the generation's
     # judgement, as production runs it.
