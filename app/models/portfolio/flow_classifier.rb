@@ -278,6 +278,12 @@ class Portfolio::FlowClassifier
     SQL
   end
 
+  # The entry's activity label as SQL, over the tables #sql_joins joins; a
+  # split part reads its parent's (#split_parent_label).
+  def label_sql
+    "COALESCE(trades.investment_activity_label, transactions.investment_activity_label, flow_parent_transactions.investment_activity_label)"
+  end
+
   # A CASE expression yielding the class name as text, or NULL, for the row
   # `entries` / `trades` / `transactions` joined by #sql_joins. Every literal
   # in it comes from the constants above; the scope ids are the only bound
@@ -458,10 +464,6 @@ class Portfolio::FlowClassifier
     def split_parent_label(entry)
       parent = entry.parent_entry&.entryable
       parent.investment_activity_label if parent.is_a?(Transaction)
-    end
-
-    def label_sql
-      "COALESCE(trades.investment_activity_label, transactions.investment_activity_label, flow_parent_transactions.investment_activity_label)"
     end
 
     # A Trade's direction is its quantity's sign, and a summing caller takes
