@@ -5,7 +5,6 @@ uk:
     accounts: Рахунки
     ai_documents: Документи
     ai_features: особливості ШІ
-    ai_prompts: Промпти ШІ
     api_key: API-ключ
     api_keys: API-ключі
     appearance: Зовнішній вигляд
@@ -43,8 +42,6 @@ uk:
     invitations: Запрошення
     invite_codes: Інвіт-коди
     kraken_items: Kraken
-    llm_usage: Використання LLM
-    llm_usages: Використання LLM
     loans: Позики
     lunchflow_items: Lunch Flow
     mcp: MCP-сервер

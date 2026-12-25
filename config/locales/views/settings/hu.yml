@@ -5,7 +5,6 @@ hu:
     settings_nav:
       accounts_label: Számlák
       advanced_section_title: Speciális
-      ai_prompts_label: MI promptok
       auto_matches_label: Automatikus egyeztetés
       api_key_label: API-kulcs
       payment_label: Fizetés
@@ -14,7 +13,6 @@ hu:
       general_section_title: Általános
       imports_label: Importálások
       exports_label: Exportálások
-      llm_usage_label: LLM-használat
       logout: Kijelentkezés
       merchants_label: Kereskedők
       providers_label: Szolgáltatók

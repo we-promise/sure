@@ -6,7 +6,6 @@ zh-TW:
     accounts: 帳戶管理
     ai_documents: 文件
     ai_features: 人工智慧特點
-    ai_prompts: AI 提示詞
     api_key: API 金鑰
     api_keys: API 金鑰
     appearance: 外觀
@@ -46,8 +45,6 @@ zh-TW:
     invitations: 邀請
     invite_codes: 邀請碼
     kraken_items: Kraken
-    llm_usage: LLM 使用量
-    llm_usages: LLM 使用量
     loans: 貸款
     lunchflow_items: Lunch Flow
     mcp: MCP Server

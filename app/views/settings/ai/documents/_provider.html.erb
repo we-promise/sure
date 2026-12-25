@@ -6,7 +6,7 @@
   <%= settings_section title: t("settings.ai.documents.show.provider", name: endpoint.name) do %>
     <%# A provider that keeps the documents is the store, whose state is above. %>
     <%= render "settings/ai/health/provider", endpoint:, health: @health unless endpoint.vector_store? %>
-    <p class="text-sm"><%= render "settings/ai/spend", spent: @spent, cap: endpoint.monthly_cost_cap&.to_f %></p>
+    <p class="text-sm"><%= render "settings/ai/spend", name: endpoint.name, spent: @spent, cap: endpoint.monthly_cost_cap&.to_f %></p>
     <% if others.any? %>
       <p class="text-sm text-secondary"><%= t("settings.ai.documents.show.also_used_by", features: others.map { feature_name(_1) }.to_sentence) %></p>
     <% end %>

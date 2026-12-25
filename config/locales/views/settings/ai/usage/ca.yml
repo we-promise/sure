@@ -1,0 +1,24 @@
+---
+ca:
+  settings:
+    ai:
+      usage:
+        show:
+          col_cost: Cost
+          col_date: Data
+          col_model: Model
+          col_tokens: Tokens
+          completion: resposta
+          cost_estimates_title: Sobre les estimacions de cost
+          end_date: Data de fi
+          failed: Errades
+          filter: Filtra
+          no_usage_data: No s'han trobat dades d'ús per al període seleccionat
+          prompt: prompt
+          recent_usage: Ús recent
+          start_date: Data d'inici
+          total_cost: Cost total
+          total_calls: "Total de crides"
+          avg_cost_per_call: "Cost mitjà/crida"
+          based_on_calls: "Basat en %{with_cost} de %{total} crides amb dades de cost"
+          total_tokens: Total de tokens

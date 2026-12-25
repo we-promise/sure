@@ -122,18 +122,19 @@ class Family::AiPromptableTest < ActiveSupport::TestCase
 
     assert_equal [ { key: "categorize_transactions", text: "My Anthropic prompt" } ], @family.dropped_ai_prompt_overrides
 
-    @family.clear_dropped_ai_prompt_overrides
+    @family.clear_dropped_ai_prompt_override(:categorize_transactions)
     assert_empty @family.reload.dropped_ai_prompt_overrides
-    assert_equal({ "chat_system" => "Be terse." }, @family.ai_prompt_overrides)
+    assert_equal "Be terse.", @family.ai_prompt(:chat_system)
   end
 
   test "clearing the set-aside overrides keeps a prompt another request saved meanwhile" do
     @family.update!(ai_prompt_overrides: { "dropped" => { "categorize_transactions" => "Old prompt" } })
     Family.find(@family.id).update!(ai_prompt_chat_system: "Saved elsewhere.")
 
-    @family.clear_dropped_ai_prompt_overrides
+    @family.clear_dropped_ai_prompt_override(:categorize_transactions)
 
-    assert_equal({ "chat_system" => "Saved elsewhere." }, @family.reload.ai_prompt_overrides)
+    assert_equal "Saved elsewhere.", @family.reload.ai_prompt(:chat_system)
+    assert_empty @family.dropped_ai_prompt_overrides
   end
 
   test "a set-aside override must name a prompt key and be text" do
@@ -189,6 +190,29 @@ class Family::AiPromptableTest < ActiveSupport::TestCase
 
     assert_not @family.valid?
     assert_includes @family.errors.attribute_names, :ai_prompt_chat_system
+  end
+
+  test "the household's version beats the one a config file names, and its own words beat both" do
+    with_ai_route_prompts("categorize_transactions", "detect_merchants") do
+      @family.choose_ai_prompt!(:categorize_transactions, version: "simple")
+      assert_includes instructions(:categorize, "categorize_transactions", :compatible), '{"categorizations":'
+
+      @family.choose_ai_prompt!(:categorize_transactions, version: "own", words: "MINE")
+      assert_equal "MINE", instructions(:categorize, "categorize_transactions", :compatible)
+    end
+  end
+
+  test "the merchants version reaches finding websites and logos, and its words don't" do
+    @family.choose_ai_prompt!(:detect_merchants, version: "anthropic")
+    anthropic = RubyLLM.render_prompt("enhance_merchants_anthropic/instructions")
+    assert_equal anthropic, instructions(:enhance_merchants, "enhance_merchants", :compatible)
+
+    @family.choose_ai_prompt!(:detect_merchants, version: "own", words: "MINE")
+    assert_not_equal "MINE", instructions(:enhance_merchants, "enhance_merchants", :compatible)
+  end
+
+  test "a version must be one the prompt has" do
+    assert_raises(ActiveRecord::RecordInvalid) { @family.choose_ai_prompt!(:chat_system, version: "simple") }
   end
 
   private

@@ -4,7 +4,6 @@ vi:
     account_sharings: Chia sẻ tài khoản
     account_statements: Kho sao kê
     accounts: Tài khoản
-    ai_prompts: Câu lệnh AI
     api_key: Khóa API
     api_keys: Khóa API
     appearance: Giao diện
@@ -42,8 +41,6 @@ vi:
     invitations: Lời mời
     invite_codes: Mã mời
     kraken_items: Kraken
-    llm_usage: Sử dụng LLM
-    llm_usages: Sử dụng LLM
     loans: Khoản vay
     lunchflow_items: Lunch Flow
     merchants: Nhà cung cấp

@@ -6,7 +6,6 @@ tr:
     accounts: Hesaplar
     ai_documents: Belgeler
     ai_features: Yapay zeka özellikleri
-    ai_prompts: AI İstemleri
     api_key: API Anahtarı
     api_keys: API Anahtarları
     appearance: Görünüm
@@ -44,8 +43,6 @@ tr:
     invitations: Davetler
     invite_codes: Davet kodları
     kraken_items: Kraken
-    llm_usage: LLM Kullanımı
-    llm_usages: LLM Kullanımı
     loans: Krediler
     lunchflow_items: Lunch Flow
     mcp: MCP Sunucusu

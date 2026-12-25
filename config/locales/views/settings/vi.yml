@@ -5,7 +5,6 @@ vi:
     settings_nav:
       accounts_label: Tài khoản
       advanced_section_title: Nâng cao
-      ai_prompts_label: Câu lệnh AI
       auto_matches_label: Tự động khớp lệnh chuyển khoản
       api_key_label: Khóa API
       payment_label: Thanh toán
@@ -14,7 +13,6 @@ vi:
       general_section_title: Chung
       imports_label: Nhập dữ liệu
       exports_label: Xuất dữ liệu
-      llm_usage_label: Sử dụng LLM
       logout: Đăng xuất
       merchants_label: Nhà cung cấp
       providers_label: Nhà cung cấp dịch vụ

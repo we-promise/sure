@@ -445,6 +445,8 @@ Rails.application.routes.draw do
       resources :family_models, only: %i[new create edit update destroy] do
         get :available, on: :collection
       end
+      resource :usage, only: :show, controller: "usage"
+      resources :prompts, only: %i[show update], param: :feature
 
       # Instance-wide: read-only unless the AI configuration's source is the UI
       resource :server, only: :show, controller: "server"
@@ -473,7 +475,10 @@ Rails.application.routes.draw do
     resource :mcp, controller: "mcp", only: :show do
       delete "tokens/:token_id", to: "mcp#revoke", as: :revoke_token
     end
-    resource :ai_prompts, only: %i[show update]
+    # Where these pages were until they moved under /settings/ai; remove a release later. Each prompt
+    # is linked from its feature.
+    get "ai_prompts", to: redirect(path: "/settings/ai/features"), as: nil
+    get "llm_usage", to: redirect(path: "/settings/ai/usage"), as: nil
     resource :classifier, only: %i[show update] do
       patch :rule
       post :add_rule
@@ -484,7 +489,6 @@ Rails.application.routes.draw do
       post :remember_weight
       patch :apply_best
     end
-    resource :llm_usage, only: :show
     resource :guides, only: :show
     get "bank_sync", to: redirect("/settings/providers", status: 301)
     resource :providers, only: %i[show update] do

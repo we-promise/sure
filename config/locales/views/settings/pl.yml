@@ -7,7 +7,6 @@ pl:
       advanced_section_title: Zaawansowane
       ai_documents_label: Dokumenty
       ai_features_label: Funkcje AI
-      ai_prompts_label: Prompty AI
       auto_matches_label: Automatyczne dopasowywanie
       api_key_label: Klucz API
       api_keys_label: Klucz API
@@ -21,7 +20,6 @@ pl:
       general_section_title: Ogólne
       guides_label: Przewodniki
       imports_label: Importy
-      llm_usage_label: Zużycie LLM
       logout: Wyloguj
       mcp_label: MCP
       merchants_label: Sprzedawcy

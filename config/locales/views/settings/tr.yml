@@ -7,7 +7,6 @@ tr:
       advanced_section_title: Gelişmiş
       ai_documents_label: Belgeler
       ai_features_label: Yapay zeka özellikleri
-      ai_prompts_label: Yapay Zeka İstemleri
       auto_matches_label: Otomatik Eşleştirme
       api_key_label: API Anahtarı
       api_keys_label: API Anahtarları
@@ -20,7 +19,6 @@ tr:
       general_section_title: Genel
       guides_label: Rehberler
       imports_label: İçe Aktarımlar
-      llm_usage_label: LLM Kullanımı
       logout: Çıkış Yap
       mcp_label: MCP
       merchants_label: Satıcılar

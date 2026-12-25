@@ -7,7 +7,6 @@ es:
       advanced_section_title: Avanzado
       ai_documents_label: Documentos
       ai_features_label: Funciones de IA
-      ai_prompts_label: Indicaciones de IA
       auto_matches_label: Coincidencias automáticas
       classifier_label: Clasificador
       background_jobs_label: Tareas en segundo plano
@@ -18,7 +17,6 @@ es:
       general_section_title: General
       imports_label: Importaciones
       exports_label: Exportaciones
-      llm_usage_label: Uso de LLM
       logout: Cerrar sesión
       merchants_label: Comerciantes
       providers_label: Proveedores

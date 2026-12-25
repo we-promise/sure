@@ -6,7 +6,6 @@ ru:
     accounts: Счета
     ai_documents: Документы
     ai_features: Функции ИИ
-    ai_prompts: Запросы ИИ
     api_key: API-ключ
     api_keys: API-ключи
     appearance: Внешний вид
@@ -44,8 +43,6 @@ ru:
     invitations: Приглашения
     invite_codes: Коды приглашений
     kraken_items: Kraken
-    llm_usage: Использование LLM
-    llm_usages: Использование LLM
     loans: Кредиты
     lunchflow_items: Lunch Flow
     mcp: MCP Сервер

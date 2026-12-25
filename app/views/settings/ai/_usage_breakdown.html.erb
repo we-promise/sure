@@ -1,0 +1,15 @@
+<%# locals: (rows:) %>
+<%= render DS::Table.new(rows:, inset: true, label: t("settings.ai.usage.breakdown.title")) do |table| %>
+  <% table.with_column(t("settings.ai.usage.breakdown.feature"), row_header: true) { |row| ai_operation_name(row.feature) } %>
+  <% table.with_column(t("settings.ai.usage.breakdown.model"), class: "min-w-36") { |row| "#{row.endpoint} / #{row.model}" } %>
+  <% table.with_column(t("settings.ai.usage.breakdown.calls"), numeric: true) { |row| number_with_delimiter(row.calls) } %>
+  <% table.with_column(t("settings.ai.usage.breakdown.input"), numeric: true) { |row| number_with_delimiter(row.input_tokens) } %>
+  <% table.with_column(t("settings.ai.usage.breakdown.output"), numeric: true) { |row| number_with_delimiter(row.output_tokens) } %>
+  <% table.with_column(t("settings.ai.usage.breakdown.cost"), numeric: true) do |row| %>
+    <%= ai_cost(row.cost) %>
+    <% if row.cost && row.unpriced_calls.positive? %>
+      <span class="block text-xs text-secondary"><%= t("settings.ai.usage.breakdown.unpriced", count: row.unpriced_calls) %></span>
+    <% end %>
+  <% end %>
+  <% table.with_column(t("settings.ai.usage.breakdown.cost_per_call"), numeric: true) { |row| ai_cost(row.cost_per_call) } %>
+<% end %>

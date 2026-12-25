@@ -4,7 +4,6 @@ en:
     account_sharings: Account sharing
     account_statements: Statement vault
     accounts: Accounts
-    ai_prompts: AI Prompts
     ai_server: Server AI
     ai_documents: Documents
     ai_features: AI features
@@ -48,8 +47,6 @@ en:
     invitations: Invitations
     invite_codes: Invite codes
     kraken_items: Kraken
-    llm_usage: LLM Usage
-    llm_usages: LLM Usage
     loans: Loans
     lunchflow_items: Lunch Flow
     mcp: MCP Server

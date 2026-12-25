@@ -36,7 +36,7 @@
         <% end %>
       </p>
     <% elsif can_run %>
-      <p class="text-sm text-secondary"><% if status.state == :on && ai_feature_checked?(feature) %><%= t("settings.ai.health.working") %> · <% end %><%= t("settings.ai.features.row.sent_to", names: either(ai_feature_endpoints(feature).map(&:name))) %></p>
+      <p class="text-sm text-secondary"><% if status.state == :on && ai_feature_checked?(feature) %><%= t("settings.ai.health.working") %> · <% end %><%= t("settings.ai.features.row.sent_to", names: either(ai_feature_endpoints(feature).map(&:name))) %><% if (cost = ai_feature_cost(feature)) %> · <%= cost %><% end %></p>
     <% elsif ai_feature_waits_for_chat?(feature) %>
       <%= render "settings/ai/problem", text: t("settings.ai.features.row.needs_model") %>
     <% end %>

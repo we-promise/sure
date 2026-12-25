@@ -1,0 +1,10 @@
+<%= content_for :page_title, t(".title", feature: feature_name(@feature)) %>
+<% @dropped.each do |override| %>
+  <%= render DS::Alert.new(title: t(".dropped.title"), variant: :warning) do %>
+    <p><%= t(".dropped.body") %></p>
+    <pre class="mt-2 whitespace-pre-wrap font-mono text-xs text-secondary"><%= override[:text] %></pre>
+  <% end %>
+<% end %>
+<% @keys.each do |key| %>
+  <%= render "settings/ai/prompts/prompt_field", key:, version: @chosen[key] %>
+<% end %>
