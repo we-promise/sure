@@ -3,9 +3,10 @@
 # one import's accounts and categories, and no column separator, which is chosen
 # at upload, before the file is parsed.
 class ImportProfile < ApplicationRecord
-  # The types whose columns the configuration step maps. The others read a fixed
-  # format or have a step of their own.
-  IMPORT_TYPES = (Import::TYPES - %w[MonarchImport PdfImport QifImport SureImport]).freeze
+  # The types whose columns the configuration step maps. Category, merchant and
+  # rule files have fixed column names, so that step has nothing to choose; the
+  # others do not read a CSV through it.
+  IMPORT_TYPES = (Import::TYPES - %w[CategoryImport MerchantImport MonarchImport PdfImport QifImport RuleImport SureImport]).freeze
 
   belongs_to :family
 

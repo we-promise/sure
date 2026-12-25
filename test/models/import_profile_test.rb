@@ -124,32 +124,20 @@ class ImportProfileTest < ActiveSupport::TestCase
     assert_equal 10, target.reload.rows.sole.signed_amount
   end
 
-  # Each has a title line above its headers and has been read without skipping it.
-  {
-    "TransactionImport" => "date,amount,name\n2024-05-15,10,Cafe",
-    "CategoryImport" => "name,color,parent_category,classification,icon\nCafe,#12B76A,,,tag",
-    "MerchantImport" => "name,color,website_url\nCafe,#12B76A,"
-  }.each do |type, csv|
-    test "a #{type} already read is read again with the profile's skipped rows" do
-      target = @family.imports.create!(type: type, name_col_label: "name", raw_file_str: "Exported,May\n#{csv}\n")
-      headers = target.csv_headers.compact
-      target.csv_rows
-      target.csv_sample
-      begin
-        target.generate_rows_from_csv
-      rescue ActiveRecord::RecordInvalid
-        # Category and merchant imports refuse a file without their columns.
-      end
-      source = @family.imports.create!(type: type, name_col_label: "name", rows_to_skip: 1, date_format: "%Y-%m-%d")
+  test "an import that has already read its file reads it again with the profile's skipped rows" do
+    target = @family.imports.create!(type: "TransactionImport", name_col_label: "name", raw_file_str: "Exported,May\ndate,amount,name\n2024-05-15,10,Cafe\n")
+    headers = target.csv_headers.compact
+    target.csv_sample
+    target.generate_rows_from_csv
+    source = @family.imports.create!(type: "TransactionImport", name_col_label: "name", rows_to_skip: 1, date_format: "%Y-%m-%d")
 
-      target.apply_profile!(save_profile(import: source))
-      target.generate_rows_from_csv
+    target.apply_profile!(save_profile(import: source))
+    target.generate_rows_from_csv
 
-      assert_equal %w[Exported May], headers
-      assert_equal csv.lines.first.strip.split(","), target.csv_headers
-      assert_equal "Cafe", target.csv_sample.sole["name"]
-      assert_equal [ "Cafe" ], target.rows.reload.map(&:name)
-    end
+    assert_equal %w[Exported May], headers
+    assert_equal %w[date amount name], target.csv_headers
+    assert_equal "Cafe", target.csv_sample.sole["name"]
+    assert_equal [ "Cafe" ], target.rows.reload.map(&:name)
   end
 
   test "a profile the import cannot take leaves its rows and settings alone" do
@@ -232,13 +220,23 @@ class ImportProfileTest < ActiveSupport::TestCase
   end
 
   test "only import types with columns to configure have profiles" do
-    with_step = Dir[Rails.root.join("app/views/import/configurations/_*_import.html.erb")].map { |path| File.basename(path, ".html.erb").delete_prefix("_").camelize }
-    assert_equal with_step.sort, ImportProfile::IMPORT_TYPES.sort
+    with_columns = Dir[Rails.root.join("app/views/import/configurations/_*_import.html.erb")].select { |path| File.read(path).include?("form.select") }
+    assert_equal with_columns.map { |path| File.basename(path, ".html.erb").delete_prefix("_").camelize }.sort, ImportProfile::IMPORT_TYPES.sort
 
     [ "Import", "PdfImport", nil ].each do |type|
       assert_not ImportProfile.new(family: @family, name: "Broker A", import_type: type).valid?, type.inspect
     end
     assert ImportProfile.new(family: @family, name: "Broker A", import_type: "TradeImport").valid?
+  end
+
+  # Their columns are fixed, so there is nothing to choose and nothing to save.
+  %w[RuleImport CategoryImport MerchantImport].each do |type|
+    test "a #{type} cannot be saved as a profile" do
+      profile = ImportProfile.from_import(@family.imports.create!(type: type), name: "Broker A")
+
+      assert_not profile.save
+      assert profile.errors.of_kind?(:import_type, :inclusion)
+    end
   end
 
   test "deleting a family deletes its profiles" do
