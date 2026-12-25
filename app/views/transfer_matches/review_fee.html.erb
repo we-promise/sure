@@ -19,18 +19,21 @@
       <fieldset class="space-y-3">
         <legend class="font-medium text-primary"><%= t(".choose") %></legend>
         <% @fee_match.sides.each do |leg| %>
-          <div class="space-y-2 rounded-lg border border-primary p-3 text-sm">
-            <p class="font-medium text-primary privacy-sensitive"><%= fee_breakdown(@fee_match, leg) %></p>
+          <% breakdown_id = dom_id(leg, :fee_breakdown) %>
+          <div class="space-y-2 rounded-lg border border-primary p-3 text-sm privacy-sensitive">
+            <p id="<%= breakdown_id %>" class="font-medium text-primary"><%= fee_breakdown(@fee_match, leg) %></p>
             <% @fee_match.existing_fees_for(leg).each do |fee| %>
-              <label class="flex cursor-pointer items-start gap-2 privacy-sensitive">
-                <%= f.radio_button :review, @fee_match.review_for(leg, existing: fee), id: dom_id(fee, :link), required: true %>
-                <%= t(".link", entry: fee_entry_label(fee)) %>
-              </label>
+              <%= render DS::RadioOption.new(
+                    form: f, field: :review, value: @fee_match.review_for(leg, existing: fee),
+                    label: t(".link", entry: fee_entry_label(fee)), id: dom_id(fee, :link),
+                    required: true, aria: { describedby: breakdown_id }
+                  ) %>
             <% end %>
-            <label class="flex cursor-pointer items-start gap-2">
-              <%= f.radio_button :review, @fee_match.review_for(leg), id: dom_id(leg, :split), required: true %>
-              <%= t(".split") %>
-            </label>
+            <%= render DS::RadioOption.new(
+                  form: f, field: :review, value: @fee_match.review_for(leg),
+                  label: t(".split"), id: dom_id(leg, :split),
+                  required: true, aria: { describedby: breakdown_id }
+                ) %>
           </div>
         <% end %>
       </fieldset>

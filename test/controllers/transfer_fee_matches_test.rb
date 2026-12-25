@@ -63,7 +63,7 @@ class TransferFeeMatchesTest < ActionDispatch::IntegrationTest
     assert_difference "Transfer.count", 1 do
       post_review(other_token)
     end
-    assert_equal other.transaction, @debit.transaction.reload.transfer.fee_transactions.sole
+    assert_equal other.transaction, @debit.transaction.reload.transfer.matched_fee_transaction
   end
 
   test "an FX pair keeps the normal option and shows its rate and both fee currencies on review" do
@@ -78,6 +78,50 @@ class TransferFeeMatchesTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "1 USD = 0.8 EUR"
     assert_includes response.body, "$2.00 fee (USD)"
     assert_includes response.body, "€1.60 fee (EUR)"
+  end
+
+  test "an ordinary FX candidate does not hide a local fee or its review" do
+    foreign = accounts(:investment)
+    foreign.update!(currency: "EUR")
+    fx = create_transaction(account: foreign, amount: -80, currency: "EUR")
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", rate: 0.8, date: @debit.date)
+
+    get new_transaction_transfer_match_path(@debit)
+    assert_select "input[name='transfer_match[matched_entry_id]'][value=?]", fx.id
+    assert_select "a[href=?]", new_transaction_transfer_match_path(@debit, fee_match_id: @credit.id)
+
+    get new_transaction_transfer_match_path(@debit, fee_match_id: @credit.id)
+    [ @debit, @credit ].each do |leg|
+      radio = css_select("#split_entry_#{leg.id}").sole
+      description = radio["aria-describedby"]
+      assert_predicate description, :present?
+      assert_includes css_select("##{description}").sole.text, leg.account.name
+    end
+  end
+
+  test "the web editor cannot change or remove a matched charge until unlink" do
+    fee = create_transaction(account: @debit.account, amount: 2)
+    match = Transfer::FeeMatch.suggestions(@debit, user: users(:family_admin)).sole
+    transfer = match.confirm!(review: match.review_for(@debit, existing: fee))
+    patch transaction_url(fee), params: { entry: { amount: 9, entryable_type: "Transaction" } }
+    assert_response :unprocessable_entity
+    assert_equal 2, fee.reload.amount
+    original_date = fee.date
+    other = create_transaction(amount: 15)
+    new_date = original_date - 1.day
+    post transactions_bulk_update_url, params: { bulk_update: { entry_ids: [ fee.id, other.id ], date: new_date } }
+    assert_equal original_date, fee.reload.date
+    assert_equal new_date, other.reload.date
+    post transactions_bulk_deletion_url, params: { bulk_delete: { entry_ids: [ fee.id ] } }
+    assert flash[:alert]
+    assert Entry.exists?(fee.id)
+    delete transaction_url(fee)
+    assert_redirected_to account_path(fee.account)
+    assert flash[:alert]
+    assert_equal 2, transfer.reload.total_fee
+    transfer.destroy!
+    delete transaction_url(fee)
+    assert_not Entry.exists?(fee.id)
   end
 
   test "editing a transfer cannot delete a fee that belongs to the statement" do

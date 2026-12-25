@@ -1318,6 +1318,25 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "update and destroy require unlinking a matched statement fee first" do
+    debit = create_transaction(account: accounts(:depository), amount: 102)
+    credit = create_transaction(account: accounts(:connected), amount: -100)
+    fee = create_transaction(account: debit.account, amount: 2)
+    match = Transfer::FeeMatch.suggestions(debit, user: @user).find { |candidate| candidate.counterpart == credit }
+    transfer = match.confirm!(review: match.review_for(debit, existing: fee))
+
+    put api_v1_transaction_url(fee.transaction), params: { transaction: { amount: 7 } }, headers: api_headers(@api_key)
+    assert_response :unprocessable_entity
+    assert_equal 2, fee.reload.amount
+    delete api_v1_transaction_url(fee.transaction), headers: api_headers(@api_key)
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    assert_equal 2, transfer.reload.total_fee
+    transfer.destroy!
+    delete api_v1_transaction_url(fee.transaction), headers: api_headers(@api_key)
+    assert_response :success
+  end
+
   test "update refuses a nature or amount that would break a transfer's legs" do
     transfer = create_transfer_between_accounts
     outflow = transfer.outflow_transaction.entry

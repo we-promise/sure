@@ -24,7 +24,7 @@ class Transfer::FeeMatchTest < ActiveSupport::TestCase
     assert_equal @credit.transaction, transfer.inflow_transaction
     assert_equal 100, transfer.outflow_transaction.entry.amount
     assert_equal 2, transfer.derived_source_fee_amount
-    assert_equal I18n.t("models.category.defaults.fees"), transfer.fee_transactions.sole.category.name
+    assert_equal I18n.t("models.category.defaults.fees"), transfer.matched_fee_transaction.category.name
     assert_equal 102, @debit.reload.amount
     assert_predicate @debit, :excluded?
     assert_equal 102, @debit.child_entries.sum(:amount)
@@ -53,11 +53,50 @@ class Transfer::FeeMatchTest < ActiveSupport::TestCase
     assert_equal [ fee ], match.existing_fees
     assert_no_difference "Entry.count" do
       transfer = match.confirm!(review: match.review_for(@debit, existing: fee))
-      assert_equal fee.transaction, transfer.fee_transactions.sole
+      assert_equal fee.transaction, transfer.matched_fee_transaction
       assert_equal 102, @debit.reload.amount + fee.reload.amount
       transfer.reload.destroy!
     end
     assert_nil fee.transaction.reload.transfer_id
+  end
+
+  test "a stale provider update and legacy unlink cannot delete a statement charge" do
+    fee = create_transaction(account: @source, amount: 2, currency: "EUR")
+    stale = Transaction.find(fee.entryable_id)
+    match = suggestions(@debit).sole
+    transfer = match.confirm!(review: match.review_for(@debit, existing: fee))
+    stale.update!(extra: stale.extra.merge("provider" => { "refreshed" => true }))
+
+    assert_equal 2, transfer.reload.total_fee
+    # Older writers destroy every transaction found through this foreign key.
+    assert_empty Transaction.where(transfer_id: transfer.id)
+    assert_no_difference "Entry.count" do
+      transfer.destroy!
+    end
+    assert_equal 2, fee.reload.amount
+    assert fee.transaction.extra.dig("provider", "refreshed")
+  end
+
+  test "a linked statement charge cannot be changed, split or matched again" do
+    fee = create_transaction(account: @source, amount: 2, currency: "EUR")
+    stale = Entry.find(fee.id)
+    match = suggestions(@debit).sole
+    transfer = match.confirm!(review: match.review_for(@debit, existing: fee))
+    assert_not stale.update(amount: 8)
+    assert_not fee.transaction.update(kind: :funds_movement)
+    assert_not fee.transaction.reload.splittable?
+    assert_raises(Entry::MatchedFeeError) { fee.destroy! }
+    classifier = Portfolio::FlowClassifier.new(scope_account_ids: [ @source.id ])
+    assert_equal :fee, classifier.classify(fee.reload)
+    assert_equal :fee, classifier.classify_ids([ fee.id ])[fee.id]
+    assert_not fee.reload.update(excluded: true)
+    assert_not fee.reload.split_once!([ { amount: 1 }, { amount: 1 } ])
+    assert_empty suggestions(fee.reload)
+    assert_empty fee.transaction.transfer_match_candidates
+    assert_equal 2, transfer.reload.total_fee
+
+    transfer.destroy!
+    assert fee.reload.update(amount: 8)
   end
 
   test "revalidates a reviewed match under lock and refuses a second submit" do
@@ -100,14 +139,14 @@ class Transfer::FeeMatchTest < ActiveSupport::TestCase
     assert_equal 2, fx.fee_for(@debit)
     assert_equal 2.40.to_d, fx.fee_for(usd)
     transfer = fx.confirm!(review: fx.review_for(usd))
-    assert_equal "USD", transfer.fee_transactions.sole.entry.currency
+    assert_equal "USD", transfer.matched_fee_transaction.entry.currency
     assert_equal(-120, usd.child_entries.sum(:amount))
   end
 
   test "never lists an attached fee as the next transfer or as another fee" do
     match = suggestions(@debit).sole
     transfer = match.confirm!(review: match.review_for(@debit))
-    fee = transfer.fee_transactions.sole
+    fee = transfer.matched_fee_transaction
     create_transaction(account: @destination, amount: -2, currency: "EUR")
     assert_empty fee.transfer_match_candidates
     assert_empty suggestions(fee.entry)

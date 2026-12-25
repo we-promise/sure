@@ -33,7 +33,7 @@ class TransferFeeMatchingTest < ApplicationSystemTestCase
     choose dom_id(fee, :link)
     click_button I18n.t("transfer_matches.review_fee.confirm")
     assert_text I18n.t("transfer_matches.create.success")
-    assert_equal fee.transaction, credit.transaction.reload.transfer.fee_transactions.sole
+    assert_equal fee.transaction, credit.transaction.reload.transfer.matched_fee_transaction
     assert_equal 102, debit.reload.amount + fee.reload.amount
   end
 end

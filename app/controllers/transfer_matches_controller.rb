@@ -24,6 +24,10 @@ class TransferMatchesController < ApplicationController
     return confirm_fee_match if transfer_match_params[:method] == "fee"
 
     @transfer = build_transfer
+    if [ @transfer.inflow_transaction, @transfer.outflow_transaction ].any?(&:matched_transfer_fee?)
+      return redirect_back_or_to transactions_path, alert: t("transfers.update.matched_fee")
+    end
+
     Transfer.transaction do
       @transfer.save!
       @transfer.confirm!
@@ -55,14 +59,11 @@ class TransferMatchesController < ApplicationController
 
   private
     def fee_matches
-      # Exact candidates win. A normal FX candidate may already be within
-      # the manual tolerance: keep that choice and offer review on that pair.
+      # An ordinary FX match need not be the transaction the user meant.
+      # Only an exact same-currency match takes priority over fee review.
       return [] if @candidate_entries.any? { |candidate| candidate.currency == @entry.currency }
 
-      matches = Transfer::FeeMatch.suggestions(@entry, user: Current.user)
-      return matches if @candidate_entries.empty?
-
-      matches.select { |match| @candidate_entries.include?(match.counterpart) }
+      Transfer::FeeMatch.suggestions(@entry, user: Current.user)
     end
 
     def confirm_fee_match

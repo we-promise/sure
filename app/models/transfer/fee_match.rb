@@ -65,7 +65,7 @@ class Transfer::FeeMatch
   def self.eligible_entries(user)
     accounts = user.family.accounts.writable_by(user).visible
     transactions = Transaction.where(transfer_id: nil, kind: :standard)
-                              .where.missing(:transfer_as_inflow, :transfer_as_outflow)
+                              .where.missing(:transfer_as_inflow, :transfer_as_outflow, :transfer_as_matched_fee)
                               .excluding_pending
     Entry.where(account_id: accounts.select(:id), entryable_type: "Transaction", entryable_id: transactions.select(:id),
                 parent_entry_id: nil, excluded: false)
@@ -149,8 +149,7 @@ class Transfer::FeeMatch
       outflow = leg == debit ? principal : debit
       inflow = leg == credit ? principal : credit
       transfer = Transfer.create!(outflow_transaction: outflow.transaction, inflow_transaction: inflow.transaction,
-                                  amount: outflow.amount, status: :confirmed)
-      fee.transaction.update!(transfer_id: transfer.id, extra: fee.transaction.extra.to_h.merge("matched_transfer_fee" => transfer.id))
+                                  amount: outflow.amount, status: :confirmed, matched_fee_transaction: fee.transaction)
       transfer.confirm!
       transfer
     end

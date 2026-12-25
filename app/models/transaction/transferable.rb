@@ -12,6 +12,9 @@ module Transaction::Transferable
     has_one :transfer_as_inflow, class_name: "Transfer", foreign_key: "inflow_transaction_id", inverse_of: :inflow_transaction, dependent: :destroy
     has_one :transfer_as_outflow, class_name: "Transfer", foreign_key: "outflow_transaction_id", inverse_of: :outflow_transaction, dependent: :destroy
 
+    has_one :transfer_as_matched_fee, class_name: "Transfer", foreign_key: :matched_fee_transaction_id
+    validate :keep_matched_fee_independent, on: :update, if: -> { will_save_change_to_kind? || will_save_change_to_transfer_id? }
+
     # We keep track of rejected transfers to avoid auto-matching them again
     has_one :rejected_transfer_as_inflow, class_name: "RejectedTransfer", foreign_key: "inflow_transaction_id", dependent: :destroy
     has_one :rejected_transfer_as_outflow, class_name: "RejectedTransfer", foreign_key: "outflow_transaction_id", dependent: :destroy
@@ -19,6 +22,10 @@ module Transaction::Transferable
 
   def transfer
     transfer_as_inflow || transfer_as_outflow
+  end
+
+  def matched_transfer_fee?
+    persisted? && Transfer.exists?(matched_fee_transaction_id: id)
   end
 
   def transfer_match_candidates(
@@ -42,6 +49,10 @@ module Transaction::Transferable
   end
 
   private
+    def keep_matched_fee_independent
+      errors.add(:base, I18n.t("transfers.update.matched_fee")) if matched_transfer_fee?
+    end
+
     # A pair the user already rejected goes last, and a counterpart in this
     # transaction's category goes first (and is preselected in the dialog), so
     # the dialog a list hint opens defaults to the kind of pair the hint found;

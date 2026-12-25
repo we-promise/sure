@@ -9,6 +9,9 @@ class Transactions::BulkDeletionsController < ApplicationController
     kept = []
     destroyed = entries_scope.where(id: bulk_delete_params[:entry_ids]).filter_map do |entry|
       entry.destroy_unless_split_part_transferred!
+    rescue Entry::MatchedFeeError => e
+      flash[:alert] = e.message
+      nil
     rescue Entry::SplitPartTransferredError
       kept << entry
       nil

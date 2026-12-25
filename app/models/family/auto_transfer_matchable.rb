@@ -659,7 +659,8 @@ module Family::AutoTransferMatchable
           LEFT JOIN transfers existing_transfers ON (
             (
               existing_transfers.inflow_transaction_id = inflow_candidates.entryable_id OR
-              existing_transfers.outflow_transaction_id = outflow_candidates.entryable_id
+              existing_transfers.outflow_transaction_id = outflow_candidates.entryable_id OR
+              existing_transfers.matched_fee_transaction_id = outflow_candidates.entryable_id
             ) AND
             NOT (
               :displace_pending_cross_currency = TRUE AND
@@ -754,7 +755,8 @@ module Family::AutoTransferMatchable
           )
           LEFT JOIN transfers existing_transfers ON (
             existing_transfers.inflow_transaction_id = inflow_candidates.entryable_id OR
-            existing_transfers.outflow_transaction_id = outflow_candidates.entryable_id
+            existing_transfers.outflow_transaction_id = outflow_candidates.entryable_id OR
+            existing_transfers.matched_fee_transaction_id = outflow_candidates.entryable_id
           )
           LEFT JOIN rejected_transfers ON (
             rejected_transfers.inflow_transaction_id = inflow_candidates.entryable_id AND

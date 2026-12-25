@@ -220,6 +220,8 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       message: "Transaction deleted successfully"
     }, status: :ok
 
+  rescue Entry::MatchedFeeError => e
+    render_validation_error(e.message)
   rescue Entry::SplitPartTransferredError
     render json: { error: "validation_failed", message: "A part of this split is linked as a transfer. Remove that transfer before you delete the transaction." }, status: :unprocessable_entity
   rescue => e

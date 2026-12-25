@@ -20,6 +20,7 @@ class Entry < ApplicationRecord
   # and leaves the other leg behind as a standalone entry, so the transfer has
   # to be unlinked first.
   class SplitPartTransferredError < StandardError; end
+  class MatchedFeeError < ActiveRecord::RecordNotDestroyed; end
 
   attr_accessor :unsplitting
 
@@ -77,6 +78,8 @@ class Entry < ApplicationRecord
   validates :date, comparison: { greater_than: -> { min_supported_date } }
   validates :external_id, uniqueness: { scope: [ :account_id, :source ] }, if: -> { external_id.present? && source.present? }
 
+  validate :protect_matched_fee, on: :update, if: :fee_fields_changing?
+  before_destroy :prevent_matched_fee_deletion, prepend: true, if: :transaction?
   validate :cannot_unexclude_split_parent
   validate :split_child_date_matches_parent
 
@@ -739,7 +742,7 @@ class Entry < ApplicationRecord
   # when it split.
   def split_once!(splits, lock_attributes: false)
     with_split_lock do |txn|
-      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending?
+      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending? || txn&.matched_transfer_fee?
 
       split!(splits, lock_attributes: lock_attributes)
       true
@@ -782,6 +785,15 @@ class Entry < ApplicationRecord
       refuse_while_split_part_transferred! if split_parent?
       destroy!
     end
+  end
+
+  # bulk_update! already locked the selected rows, checked transfer membership
+  # in one query and removed :date from the attributes of linked entries.
+  def update_after_bulk_lock!(attributes)
+    @bulk_date_checked = true
+    update!(attributes)
+  ensure
+    @bulk_date_checked = false
   end
 
   def split_child?
@@ -993,6 +1005,7 @@ class Entry < ApplicationRecord
                   SELECT 1 FROM transfers
                   WHERE transfers.inflow_transaction_id = transactions.id
                      OR transfers.outflow_transaction_id = transactions.id
+                     OR transfers.matched_fee_transaction_id = transactions.id
                 )
               SQL
               .pluck("entries.id")
@@ -1056,7 +1069,7 @@ class Entry < ApplicationRecord
             if attrs.present?
               attrs[:entryable_attributes] = attrs[:entryable_attributes].dup if attrs[:entryable_attributes].present?
               attrs[:entryable_attributes][:id] = entry.entryable_id if attrs[:entryable_attributes].present?
-              entry.update! attrs
+              entry.update_after_bulk_lock!(attrs)
               entry.transaction.record_category_usage! if entry.transaction?
               changed = true
               lockable_change = attrs.except(:reconciled_status).present?
@@ -1131,6 +1144,27 @@ class Entry < ApplicationRecord
   end
 
   private
+    def fee_fields_changing?
+      transaction? && (will_save_change_to_amount? || will_save_change_to_currency? ||
+        will_save_change_to_account_id? || will_save_change_to_excluded? ||
+        (will_save_change_to_date? && !@bulk_date_checked))
+    end
+
+    # Fee confirmation holds this entry lock through the insertion of the
+    # transfer. A stale edit must check the link after waiting for that lock.
+    def protect_matched_fee
+      self.class.unscoped.where(id: id).lock.pick(:id)
+      if Transfer.uncached { Transfer.exists?(matched_fee_transaction_id: entryable_id) }
+        errors.add(:base, I18n.t("transfers.update.matched_fee"))
+      end
+    end
+
+    def prevent_matched_fee_deletion
+      return unless Transfer.exists?(matched_fee_transaction_id: entryable_id)
+
+      raise MatchedFeeError.new(I18n.t("transfers.update.matched_fee"), self)
+    end
+
     # Works on the stored row: the loaded transaction may predate the sync
     # that wrote the mark.
     def clear_auto_excluded_pending_mark

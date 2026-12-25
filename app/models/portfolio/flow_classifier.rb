@@ -288,7 +288,8 @@ class Portfolio::FlowClassifier
         #{"WHEN entries.excluded THEN NULL" unless include_excluded}
         WHEN entries.entryable_type NOT IN ('Trade', 'Transaction') THEN NULL
         WHEN entries.entryable_type = 'Transaction' AND (#{pending_sql}) THEN NULL
-        WHEN transactions.transfer_id IS NOT NULL AND transactions.kind = 'standard' THEN 'fee'
+        WHEN transactions.kind = 'standard' AND (transactions.transfer_id IS NOT NULL OR
+          EXISTS (SELECT 1 FROM transfers fees WHERE fees.matched_fee_transaction_id = transactions.id)) THEN 'fee'
         WHEN #{label_sql} IN (#{quote_list(INCOME_LABELS)}) THEN 'income'
         WHEN #{label_sql} IN (#{quote_list(FEE_LABELS)}) THEN 'fee'
         WHEN #{label_sql} IN (#{quote_list(INTERNAL_LABELS)}) THEN 'internal'
@@ -320,9 +321,7 @@ class Portfolio::FlowClassifier
 
     def classify_transaction(entry, transaction)
       return nil if transaction.pending?
-      # The fee legs of a Transfer are plain standard transactions that point
-      # back at their transfer; nothing else sets transfer_id.
-      return :fee if transaction.transfer_id.present? && transaction.kind == "standard"
+      return :fee if transaction.kind == "standard" && (transaction.transfer_id.present? || transaction.matched_transfer_fee?)
 
       rule = LABEL_RULES[transaction.investment_activity_label || split_parent_label(entry)]
 

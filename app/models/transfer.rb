@@ -2,9 +2,9 @@ class Transfer < ApplicationRecord
   belongs_to :inflow_transaction, class_name: "Transaction", inverse_of: :transfer_as_inflow
   belongs_to :outflow_transaction, class_name: "Transaction", inverse_of: :transfer_as_outflow
 
-  # Matched fees belong to the statement (either an existing charge or a
-  # split part). Unlink them before dependent destruction handles manual fees.
-  before_destroy :detach_matched_fees
+  # Only charges created by the transfer belong to its dependent collection.
+  # Statement fees (including split parts) survive even a legacy unlink.
+  belongs_to :matched_fee_transaction, class_name: "Transaction", optional: true
   has_many :fee_transactions, class_name: "Transaction", dependent: :destroy
 
   attr_accessor :source_fee_amount, :destination_fee_amount, :tag_ids
@@ -18,6 +18,7 @@ class Transfer < ApplicationRecord
   validate :transfer_has_opposite_amounts
   validate :transfer_within_date_range
   validate :transfer_has_same_family
+  validate :legs_are_not_matched_fees, on: :create
 
   # Runs on every destroy, including the cascade when one leg's transaction
   # (or its entry) is deleted, so the surviving leg never keeps a transfer kind
@@ -67,7 +68,13 @@ class Transfer < ApplicationRecord
   end
 
   def matched_fee?
-    matched_fees.exists?
+    matched_fee_transaction_id.present?
+  end
+
+  def all_fee_transactions
+    return fee_transactions unless matched_fee?
+
+    Transaction.where(transfer_id: id).or(Transaction.where(id: matched_fee_transaction_id))
   end
 
   def has_source_fee?
@@ -87,11 +94,11 @@ class Transfer < ApplicationRecord
   end
 
   def derived_source_fee_amount
-    fee_transactions.joins(:entry).where(entries: { account_id: from_account.id }).sum("entries.amount")
+    all_fee_transactions.joins(:entry).where(entries: { account_id: from_account.id }).sum("entries.amount")
   end
 
   def derived_destination_fee_amount
-    fee_transactions.joins(:entry).where(entries: { account_id: to_account.id }).sum("entries.amount")
+    all_fee_transactions.joins(:entry).where(entries: { account_id: to_account.id }).sum("entries.amount")
   end
 
   def amount_abs
@@ -269,7 +276,7 @@ class Transfer < ApplicationRecord
   def sync_account_later
     inflow_transaction&.entry&.sync_account_later
     outflow_transaction&.entry&.sync_account_later
-    fee_transactions.each { |t| t.entry&.sync_account_later }
+    all_fee_transactions.each { |t| t.entry&.sync_account_later }
   end
 
   def principal_only_loan_transfer?
@@ -285,15 +292,6 @@ class Transfer < ApplicationRecord
   end
 
   private
-    def matched_fees
-      fee_transactions.where("transactions.extra ->> 'matched_transfer_fee' = ?", id)
-    end
-
-    def detach_matched_fees
-      detached = matched_fees.update_all("transfer_id = NULL, extra = extra - 'matched_transfer_fee'")
-      fee_transactions.reset if detached.positive?
-    end
-
     # Reads the status under the lock. When a confirm committed after the
     # caller loaded this transfer, the legs it loaded are stale too, so they are
     # read again: release_transactions resets the kinds the confirm set.
@@ -363,6 +361,15 @@ class Transfer < ApplicationRecord
         next unless entry && Entry.exists?(entry.id) && principal_only_loan?(entry.account)
 
         entry.sync_account_later
+      end
+    end
+
+    def legs_are_not_matched_fees
+      ids = [ inflow_transaction_id, outflow_transaction_id ].compact
+      return if ids.empty?
+
+      if Transfer.exists?(matched_fee_transaction_id: ids)
+        errors.add(:base, I18n.t("transfers.update.matched_fee"))
       end
     end
 
