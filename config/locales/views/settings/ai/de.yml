@@ -31,6 +31,7 @@ de:
         for: Denken für %{model} in %{feature}
         info: Mehr Denken ist langsamer und kostet mehr.
         default: Standard des Modells
+        none: Aus
         low: Niedrig
         medium: Mittel
         high: Hoch
@@ -325,6 +326,11 @@ de:
           not_set_up: Dokumentsuche ist nicht eingerichtet.
           not_working: Dokumentsuche funktioniert nicht.
           by_name: Chat kann Dateien weiterhin nach Namen finden.
+          'false': Bereits indexierte Kopien bleiben, wo sie sind. Nichts Neues wird indexiert oder durchsucht.
+          paused: 'Pausiert. Es würde außerdem senden: %{additions}.'
+          no_chat: Nur ein verbundener Agent kann diese durchsuchen, bis Chat eingeschaltet ist.
+          connected_agents: Verbundene Agenten
+          chat_on_features: Chat einrichten
           for_server: Für diesen Server
           store: Speicher
           store_info: Wo Dokumente für die Suche indexiert werden.
@@ -361,12 +367,73 @@ de:
           detect_merchants: Findet heraus, an wen jede Zahlung ging.
           bill_setup: Schlägt vor, wie eine wiederkehrende Rechnung eingerichtet wird.
           extract_pdf: Liest Transaktionen aus Kontoauszügen.
+        sends:
+          chat: Sendet deine Nachrichten, die Finanzdaten, die sie nachschlägt, und den Text gespeicherter Kontoauszüge an %{places}.
+          categorize: Sendet Namen, Notizen, Beträge und Arten von Transaktionen sowie deine Kategorie- und Händlernamen an %{places}.
+          detect_merchants: Sendet Namen, Notizen, Beträge und Arten von Transaktionen sowie Händlernamen an %{places}.
+          bill_setup: Sendet Namen, Beträge und Daten von Transaktionen, deine Kategorienamen und die Einstellungen der Rechnung an %{places}.
+          extract_pdf: Sendet die PDFs, die du hochlädst, an %{places}.
+        or: " oder "
         show:
           title: KI-Funktionen
+        overview:
+          subtitle: Was KI für deinen Haushalt tut.
+          server_link: Wähle die Anbieter und Modelle unter Server-KI.
+          only_household: Dein Haushalt ist der einzige auf diesem Server, daher gelten die Auswahlen hier für den ganzen Server.
+          shared: Andere Haushalte teilen die Modelle und Schlüssel dieses Servers. Du kannst deine eigenen wählen.
+          set_up: KI einrichten
+          add_model: 1. Ein Sprachmodell hinzufügen
+          done: Fertig
+          choose: 2. Wählen, was KI tut
+          choose_later: Sobald ein Sprachmodell hinzugefügt ist.
+          choose_below: Schalte unten ein, was du möchtest. Jede Option sagt, was sie sendet und an wen.
+          turn_on_all: Alle einschalten
+          use_yourself: KI selbst nutzen
+          use_yourself_info: Erlaubt dir, Chat, Rechnungen und die Dokumentsuche zu nutzen. Jede Person entscheidet selbst.
+        row:
+          use_for: KI für %{feature} nutzen
+          adds_rule: Fügt eine Regel für neue Transaktionen hinzu.
+          emails: Sendet eine E-Mail an alle in deinem Haushalt, da sie die Transaktionen aller abdeckt.
+          needs_model: Braucht ein Sprachmodell.
+          sent_to: Gesendet an %{names}
+          paused: 'Pausiert. Es würde außerdem senden: %{additions}.'
+          allow: Erlauben
+          allow_for: Erlauben, was %{feature} jetzt sendet
+          no_rule: Keine aktive Regel nutzt das, daher läuft nichts.
+          missing_rule: Regel hinzufügen
+          missing_rule_for: Regel für %{feature} hinzufügen
+          inactive_rule: Regel einschalten
+          inactive_rule_for: Regel für %{feature} einschalten
+          agreed: Eingeschaltet von %{name} am %{date}.
+          agreed_former_member: Eingeschaltet von einem früheren Mitglied am %{date}.
+          agreed_upgrade: Seit dem Upgrade eingeschaltet.
+        chat_settings:
+          agent_answers: "%{name} Chats beantworten lassen"
+          an_agent_answers: Einen Agenten Chats beantworten lassen
+          agent_info: Er antwortet mit seinem eigenen Modell.
+          agent_info_many: Sie antworten mit ihren eigenen Modellen. %{first} antwortet zuerst. Der nächste übernimmt, wenn er nicht erreichbar ist.
+          agent_sends: Alle Chats und die Daten, die sie nachschlagen, gehen an %{names}.
+          agent_gone: Es ist kein Agent mehr eingerichtet, daher können Chats nicht beantwortet werden. Schalte dies aus, um den Assistenten von Sure zu nutzen.
+        categorize_settings:
           confidence_threshold: Sicherheitsschwelle
           confidence_threshold_info: Antworten, die unsicherer sind, werden nicht übernommen. 0 übernimmt jede Antwort.
+        members:
+          title: Mitglieder
+          subtitle: Ausschalten, um zu verhindern, dass jemand Chat, Rechnungen, PDF-Import und Dokumentsuche nutzt. Kategorien und Händler decken weiterhin alle Transaktionen ab.
+          let_use: "%{name} KI nutzen lassen"
+          not_turned_on: Hat KI nicht eingeschaltet
         update:
-          invalid: Nutze eine Zahl von 0 bis 1.
+          invalid: Das kann nicht gespeichert werden. Zahlen liegen zwischen 0 und 1.
+          turned_on:
+            one: "%{feature} ist eingeschaltet."
+            other: "%{count} KI-Funktionen sind eingeschaltet."
+          rule_added:
+            one: Regel für neue Transaktionen hinzugefügt.
+            other: "%{count} Regeln für neue Transaktionen hinzugefügt."
+          emailed: Dein Haushalt wurde per E-Mail benachrichtigt.
+          turned_off: "%{feature} ist ausgeschaltet."
+        rule:
+          started: "%{feature} läuft jetzt bei neuen Transaktionen."
         shadow_results:
           shadow_results_heading: Schattenvergleich
           shadow_results_empty: Noch keine Vergleiche erfasst. Setze einen Anteil für den Schattenvergleich über 0 und starte die Kategorisierung, um welche zu sammeln.
@@ -376,6 +443,10 @@ de:
           shadow_disagreement_confidence: "(Sicherheit %{confidence})"
           shadow_no_disagreements: Die beiden Modelle stimmten bei jeder geprüften Transaktion überein.
           shadow_no_category: keine Kategorie
+      members:
+        update:
+          allowed: "%{name} kann KI wieder nutzen."
+          blocked: KI ist für %{name} ausgeschaltet.
       keys:
         section:
           title: Unser Limit, unsere Schlüssel und Modelle

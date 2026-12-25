@@ -1,0 +1,12 @@
+---
+zh-CN:
+  ai_consent_mailer:
+    background_turned_on:
+      subject: AI 功能现在会在 %{product_name} 中处理您家庭的交易
+      greeting: 您好，%{name}，
+      intro: "%{admin} 在 %{product} 中开启了会在后台处理您家庭交易（包括您的交易）的 AI 功能。这些功能会在无人主动请求时运行，因此我们向您告知。"
+      an_admin: 一位家庭管理员
+      sends: 它会向 AI 模型发送：
+      own_switch: 您自己发起的 AI 功能（例如聊天）仍会遵循您自己的 AI 设置。
+      settings_button: 您的 AI 设置
+      footer_note: 家庭管理员可以在设置 → AI 功能中关闭这些功能。

@@ -73,3 +73,10 @@ de:
           none: Kein Zugriff
           read_only: Nur ansehen
           read_write: Darf bearbeiten
+        ai_title: KI
+        ai_subtitle: Deine eigene KI-Einstellung. Sie ändert nicht die der anderen.
+        ai_enabled: KI nutzen
+        ai_enabled_hint: Für Chat, Rechnungen und Dokumentsuche. Sie senden deine Nachrichten, Transaktionen und Dokumente ohne Anonymisierung an den KI-Anbieter dieses Servers. KI-Funktionen, die ein Familienadministrator für den Haushalt eingeschaltet hat, laufen weiter.
+        household_ai: Dein Haushalt hat eingeschaltet
+        household_ai_none: Keine KI-Funktionen
+        household_ai_sends: Was jede davon sendet

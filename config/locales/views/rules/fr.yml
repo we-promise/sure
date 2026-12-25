@@ -241,3 +241,6 @@ fr:
       then: ALORS
     update:
       success: Règle mise à jour
+    ai_rules:
+      categorize: Catégories IA
+      detect_merchants: Marchands IA

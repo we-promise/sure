@@ -141,3 +141,6 @@ pl:
       then: WTEDY
     update:
       success: Reguła zaktualizowana
+    ai_rules:
+      categorize: Kategorie AI
+      detect_merchants: Kontrahenci AI

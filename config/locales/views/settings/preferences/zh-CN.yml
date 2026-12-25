@@ -68,3 +68,6 @@ zh-CN:
         manual_reconciliation_hint: 在手动录入的账户中显示核对控件。已启用银行同步的账户请改用对账单核对。
         rule_suggestions: 规则建议
         rule_suggestions_hint: 更改交易分类后提示创建规则
+        household_ai: 您的家庭已开启
+        household_ai_none: 没有 AI 功能
+        household_ai_sends: 各项功能的发送内容

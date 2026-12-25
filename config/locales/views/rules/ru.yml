@@ -141,3 +141,6 @@ ru:
       then: ТОГДА
     update:
       success: Правило обновлено
+    ai_rules:
+      categorize: Категории ИИ
+      detect_merchants: Продавцы ИИ

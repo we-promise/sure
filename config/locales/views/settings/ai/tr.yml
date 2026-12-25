@@ -31,6 +31,7 @@ tr:
         for: "%{feature} içinde %{model} için düşünme"
         info: Daha fazla düşünme daha yavaş olur ve daha pahalıya gelir.
         default: Modelin varsayılanı
+        none: Kapalı
         low: Düşük
         medium: Orta
         high: Yüksek
@@ -325,6 +326,11 @@ tr:
           not_set_up: Belge araması ayarlanmadı.
           not_working: Belge araması çalışmıyor.
           by_name: Sohbet dosyaları yine de ada göre bulabilir.
+          'false': Zaten dizinlenmiş kopyalar yerinde kalır. Yeni hiçbir şey dizinlenmez ya da aranmaz.
+          paused: 'Duraklatıldı. Şimdi ayrıca şunları da gönderecekti: %{additions}.'
+          no_chat: Sohbet açılana kadar bunları yalnızca bağlı bir ajan arayabilir.
+          connected_agents: Bağlı ajanlar
+          chat_on_features: Sohbeti ayarla
           for_server: Bu sunucu için
           store: Depo
           store_info: Belgelerin arama için dizinlendiği yer.
@@ -361,12 +367,73 @@ tr:
           detect_merchants: Her ödemenin kime yapıldığını belirler.
           bill_setup: Yinelenen bir faturanın nasıl kurulacağını önerir.
           extract_pdf: Ekstrelerdeki işlemleri okur.
+        sends:
+          chat: Mesajlarınızı, aradığı finansal verileri ve saklanan ekstre metnini %{places} hizmetine gönderir.
+          categorize: İşlem adlarını, notlarını, tutarlarını ve türlerini ile kategori ve satıcı adlarınızı %{places} hizmetine gönderir.
+          detect_merchants: İşlem adlarını, notlarını, tutarlarını ve türlerini ile satıcı adlarını %{places} hizmetine gönderir.
+          bill_setup: İşlem adlarını, tutarlarını ve tarihlerini, kategori adlarınızı ve faturanın ayarlarını %{places} hizmetine gönderir.
+          extract_pdf: Yüklediğiniz PDF'leri %{places} hizmetine gönderir.
+        or: " veya "
         show:
           title: Yapay zeka özellikleri
+        overview:
+          subtitle: Yapay zekanın hanenizin işinde ne yaptığı.
+          server_link: Sağlayıcılarını ve modellerini Sunucu yapay zekası bölümünden seçin.
+          only_household: Hanenizin bu sunucudaki tek hane olması nedeniyle buradaki seçimler sunucunun tamamı içindir.
+          shared: Diğer haneler bu sunucunun modellerini ve anahtarlarını paylaşır. Kendiniz için seçim yapabilirsiniz.
+          set_up: Yapay zekayı kurun
+          add_model: 1. Bir dil modeli ekleyin
+          done: Bitti
+          choose: 2. Yapay zekanın ne yapacağını seçin
+          choose_later: Bir dil modeli eklendikten sonra.
+          choose_below: Aşağıda istediklerinizi açın. Her biri neyi ve kime gönderdiğini belirtir.
+          turn_on_all: Tümünü aç
+          use_yourself: Yapay zekayı kendiniz kullanın
+          use_yourself_info: Sohbeti, faturaları ve belge aramasını kullanmanızı sağlar. Herkes kendisi karar verir.
+        row:
+          use_for: "%{feature} için yapay zekayı kullan"
+          adds_rule: Yeni işlemler için bir kural ekler.
+          emails: Tüm işlemleri kapsadığı için hanenizdeki herkese e-posta gönderir.
+          needs_model: Bir dil modeli gerekir.
+          sent_to: "%{names} kişisine gönderildi"
+          paused: 'Duraklatıldı. Şimdi ayrıca şunları da gönderecekti: %{additions}.'
+          allow: İzin ver
+          allow_for: "%{feature} artık ne gönderiyorsa buna izin ver"
+          no_rule: Bunu kullanan etkin bir kural yok, bu yüzden hiçbir şey çalışmaz.
+          missing_rule: Kural ekle
+          missing_rule_for: "%{feature} için bir kural ekleyin"
+          inactive_rule: Kuralı aç
+          inactive_rule_for: "%{feature} için kuralı açın"
+          agreed: "%{date} tarihinde %{name} tarafından açıldı."
+          agreed_former_member: "%{date} tarihinde eski bir üye tarafından açıldı."
+          agreed_upgrade: Güncellemeden beri açık.
+        chat_settings:
+          agent_answers: "%{name} sohbetlere yanıt versin"
+          an_agent_answers: Bir ajanın sohbetlere yanıt vermesine izin ver
+          agent_info: Kendi modeliyle yanıt verir.
+          agent_info_many: Kendi modelleriyle yanıt verirler. %{first} önce yanıtlar. Biri çalışmazsa sıradaki devralır.
+          agent_sends: Herkesin sohbetleri ve bunların aradığı veriler %{names} kişisine gider.
+          agent_gone: Artık hiçbir ajan ayarlanmadı, bu yüzden sohbetlere yanıt verilemez. Sure'un asistanını kullanmak için bunu kapatın.
+        categorize_settings:
           confidence_threshold: Güven eşiği
           confidence_threshold_info: Bundan daha az emin olan cevaplar uygulanmaz. 0 her cevaba uygulanır.
+        members:
+          title: Üyeler
+          subtitle: Birinin sohbeti, faturaları, PDF içe aktarmayı ve belge aramasını kullanmasını engellemek için kapatın. Kategoriler ve Satıcılar yine de herkesin işlemlerini kapsar.
+          let_use: "%{name} yapay zekayı kullanabilsin"
+          not_turned_on: Yapay zekayı açmadı
         update:
-          invalid: 0'dan 1'e kadar bir sayı kullanın.
+          invalid: Bu kaydedilemez. Sayılar 0 ile 1 arasındadır.
+          turned_on:
+            one: "%{feature} açık."
+            other: "%{count} yapay zeka özelliği açık."
+          rule_added:
+            one: Yeni işlemler için bir kural eklendi.
+            other: Yeni işlemler için %{count} kural eklendi.
+          emailed: Hanenize e-posta gönderildi.
+          turned_off: "%{feature} kapalı."
+        rule:
+          started: "%{feature} artık yeni işlemlerde çalışıyor."
         shadow_results:
           shadow_results_heading: Gölge karşılaştırması
           shadow_results_empty: Henüz hiçbir karşılaştırma kaydedilmedi. Gölge karşılaştırma oranını 0'ın üzerine ayarlayın ve bazılarını toplamak için sınıflandırmayı çalıştırın.
@@ -376,6 +443,10 @@ tr:
           shadow_disagreement_confidence: "(güven %{confidence})"
           shadow_no_disagreements: İki model, örneklenen her işlem üzerinde anlaştı.
           shadow_no_category: kategori yok
+      members:
+        update:
+          allowed: "%{name} yeniden yapay zekayı kullanabilir."
+          blocked: "%{name} için yapay zeka kapalı."
       keys:
         section:
           title: Bizim sınırımız, anahtarlarımız ve modellerimiz

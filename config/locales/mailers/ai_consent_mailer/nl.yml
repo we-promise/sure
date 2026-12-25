@@ -1,0 +1,12 @@
+---
+nl:
+  ai_consent_mailer:
+    background_turned_on:
+      subject: AI-functies draaien nu op de transacties van je huishouden in %{product_name}
+      greeting: Hoi %{name},
+      intro: "%{admin} heeft in %{product} AI-functies ingeschakeld die op de achtergrond draaien op de transacties van je huishouden, ook die van jou. Ze draaien zonder dat iemand erom vraagt, daarom laten we het je weten."
+      an_admin: Een gezinsbeheerder
+      sends: 'Het stuurt naar het AI-model:'
+      own_switch: De AI-functies die je zelf start, zoals chat, volgen nog steeds je eigen AI-instelling.
+      settings_button: Je AI-instellingen
+      footer_note: Een gezinsbeheerder kan deze functies uitschakelen in Instellingen → AI-functies.

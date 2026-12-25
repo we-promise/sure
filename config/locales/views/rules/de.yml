@@ -214,6 +214,9 @@ de:
       then: DANN
     update:
       success: Regel aktualisiert
+    ai_rules:
+      categorize: KI-Kategorien
+      detect_merchants: KI-Händler
   rule:
     conditions:
       condition:

@@ -66,3 +66,10 @@ pl:
         sharing_title: Udostępnianie %{moniker}
         timezone: Strefa czasowa
         translations_notice: 'Uwaga: nadal pracujemy nad tłumaczeniami na różne języki.'
+        ai_title: AI
+        ai_subtitle: Twoje własne ustawienie AI. Nie zmienia niczyjego.
+        ai_enabled: Używaj AI
+        ai_enabled_hint: Do czatu, rachunków i wyszukiwania dokumentów. Wysyłają Twoje wiadomości, transakcje i dokumenty do dostawcy AI tego serwera bez anonimizowania. Funkcje AI włączone przez administratora rodziny dla gospodarstwa domowego nadal działają.
+        household_ai: Twoje gospodarstwo domowe ma włączone
+        household_ai_none: Brak funkcji AI
+        household_ai_sends: Co wysyła każda z nich

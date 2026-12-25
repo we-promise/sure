@@ -31,6 +31,7 @@ fr:
         for: Réflexion pour %{model} dans %{feature}
         info: Plus de réflexion est plus lent et coûte plus cher.
         default: Par défaut du modèle
+        none: Désactivé
         low: Faible
         medium: Moyenne
         high: Élevée
@@ -325,6 +326,11 @@ fr:
           not_set_up: La recherche de documents n'est pas configurée.
           not_working: La recherche de documents ne fonctionne pas.
           by_name: La discussion peut toujours trouver les fichiers par leur nom.
+          'false': Les copies déjà indexées restent en place. Rien de nouveau n'est indexé ni recherché.
+          paused: 'En pause. Elle enverrait aussi : %{additions}.'
+          no_chat: Seul un agent connecté peut les rechercher tant que la discussion n'est pas activée.
+          connected_agents: Agents connectés
+          chat_on_features: Configurer la discussion
           for_server: Pour ce serveur
           store: Stockage
           store_info: Où les documents sont indexés pour la recherche.
@@ -361,12 +367,73 @@ fr:
           detect_merchants: Détermine à qui chaque paiement a été versé.
           bill_setup: Suggère comment configurer une facture récurrente.
           extract_pdf: Lit les transactions des relevés.
+        sends:
+          chat: Envoie vos messages, les données financières qu'elle consulte et le texte des relevés stockés à %{places}.
+          categorize: Envoie les noms, notes, montants et types des transactions, ainsi que vos noms de catégories et de marchands, à %{places}.
+          detect_merchants: Envoie les noms, notes, montants et types des transactions, ainsi que les noms de marchands, à %{places}.
+          bill_setup: Envoie les noms et montants des transactions, leurs dates, vos noms de catégories et les paramètres de la facture à %{places}.
+          extract_pdf: Envoie les PDF que vous importez à %{places}.
+        or: " ou "
         show:
           title: Fonctionnalités IA
+        overview:
+          subtitle: Ce que fait l'IA pour votre foyer.
+          server_link: Choisissez ses fournisseurs et ses modèles dans IA du serveur.
+          only_household: Votre foyer est le seul sur ce serveur, donc les choix ici valent pour tout le serveur.
+          shared: Les autres foyers partagent les modèles et les clés de ce serveur. Vous pouvez choisir les vôtres.
+          set_up: Configurer l'IA
+          add_model: 1. Ajouter un modèle de langage
+          done: Terminé
+          choose: 2. Choisir ce que fait l'IA
+          choose_later: Une fois un modèle de langage ajouté.
+          choose_below: Activez ci-dessous ce que vous voulez. Chacun indique ce qu'il envoie, et à qui.
+          turn_on_all: Tout activer
+          use_yourself: Utiliser l'IA vous-même
+          use_yourself_info: Permet d'utiliser la discussion, les factures et la recherche de documents. Chacun décide pour soi.
+        row:
+          use_for: Utiliser l'IA pour %{feature}
+          adds_rule: Ajoute une règle pour les nouvelles transactions.
+          emails: Envoie un e-mail à tous les membres du foyer, car elle concerne les transactions de chacun.
+          needs_model: Nécessite un modèle de langage.
+          sent_to: Envoyé à %{names}
+          paused: 'En pause. Elle enverrait aussi : %{additions}.'
+          allow: Autoriser
+          allow_for: Autoriser ce que %{feature} envoie désormais
+          no_rule: Aucune règle active ne l'utilise, donc rien ne s'exécute.
+          missing_rule: Ajouter une règle
+          missing_rule_for: Ajouter une règle pour %{feature}
+          inactive_rule: Activer la règle
+          inactive_rule_for: Activer la règle pour %{feature}
+          agreed: Activé par %{name} le %{date}.
+          agreed_former_member: Activé par un ancien membre le %{date}.
+          agreed_upgrade: Activé depuis la mise à jour.
+        chat_settings:
+          agent_answers: Laisser %{name} répondre aux discussions
+          an_agent_answers: Laisser un agent répondre aux discussions
+          agent_info: Il répond avec son propre modèle.
+          agent_info_many: Ils répondent avec leurs propres modèles. %{first} répond en premier. Le suivant prend le relais s'il est indisponible.
+          agent_sends: Les discussions de tous, et les données qu'elles consultent, vont à %{names}.
+          agent_gone: Aucun agent n'est plus configuré, donc les discussions ne peuvent pas recevoir de réponse. Désactivez ceci pour utiliser l'assistant de Sure.
+        categorize_settings:
           confidence_threshold: Seuil de confiance
           confidence_threshold_info: Les réponses moins sûres que ce seuil ne sont pas appliquées. 0 applique toutes les réponses.
+        members:
+          title: Membres
+          subtitle: Désactivez pour empêcher quelqu'un d'utiliser la discussion, les factures, l'import PDF et la recherche de documents. Les catégories et les marchands couvrent toujours les transactions de tous.
+          let_use: Autoriser %{name} à utiliser l'IA
+          not_turned_on: N'a pas activé l'IA
         update:
-          invalid: Utilise un nombre entre 0 et 1.
+          invalid: Impossible à enregistrer. Les nombres vont de 0 à 1.
+          turned_on:
+            one: "%{feature} est activé."
+            other: "%{count} fonctionnalités IA sont activées."
+          rule_added:
+            one: Une règle a été ajoutée pour les nouvelles transactions.
+            other: "%{count} règles ont été ajoutées pour les nouvelles transactions."
+          emailed: Votre foyer a reçu un e-mail.
+          turned_off: "%{feature} est désactivé."
+        rule:
+          started: "%{feature} s'exécute maintenant sur les nouvelles transactions."
         shadow_results:
           shadow_results_heading: Comparaison en ombre
           shadow_results_empty: Aucune comparaison enregistrée pour l'instant. Définis un taux de comparaison en ombre supérieur à 0 et lance la catégorisation pour en collecter.
@@ -376,6 +443,10 @@ fr:
           shadow_disagreement_confidence: "(confiance %{confidence})"
           shadow_no_disagreements: Les deux modèles étaient d'accord sur chaque transaction échantillonnée.
           shadow_no_category: aucune catégorie
+      members:
+        update:
+          allowed: "%{name} peut à nouveau utiliser l'IA."
+          blocked: L'IA est désactivée pour %{name}.
       keys:
         section:
           title: Notre limite, nos clés et nos modèles

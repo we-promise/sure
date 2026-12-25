@@ -6,16 +6,22 @@ pt-BR:
         member: "%{feature} não está disponível: nenhum dos modelos de IA configurados consegue fazer isso."
         admin: "%{feature} não está disponível: nenhum dos modelos de IA configurados consegue fazer isso. Confira os modelos em Configurações → IA do servidor."
       cost_cap_reached:
-        admin: "Limite de gastos de IA atingido: %{limit} (%{cap}). %{feature} está pausada até %{resets_on}, quando os modelos pagos voltam; modelos grátis continuam funcionando."
-        member: "Limite de gastos de IA atingido: %{limit} (%{cap}). %{feature} está pausada até %{resets_on}, quando os modelos pagos voltam; modelos grátis continuam funcionando."
+        admin: 'Limite de gastos de IA atingido: %{limit} (%{cap}). %{feature} está pausada até %{resets_on}, quando os modelos pagos voltam; modelos grátis continuam funcionando.'
+        member: 'Limite de gastos de IA atingido: %{limit} (%{cap}). %{feature} está pausada até %{resets_on}, quando os modelos pagos voltam; modelos grátis continuam funcionando.'
         without_detail: Limite de gastos com IA atingido. %{feature} está pausado até ser reiniciado; os modelos gratuitos continuam funcionando.
       no_family_consent:
-        member: "%{feature} precisa que um administrador da família ative a IA. Ele pode ativá-la no assistente de IA."
+        admin: "%{feature} está desativado para sua família. Ative em Configurações → Funcionalidades de IA."
+        member: "%{feature} está desativado para sua família. Um administrador da família pode ativá-lo."
       not_configured:
         member: "%{feature} não está disponível: a IA não está configurada para isso nesta instância."
         admin: "%{feature} não está disponível: nenhum modelo de IA está configurado para isso. Adicione um em Configurações → IA do servidor."
       user_disabled:
         member: "%{feature} precisa que a IA esteja ativada. Você pode ativá-la no assistente de IA."
+      consent_outdated:
+        admin: "%{feature} está em pausa: agora envia mais do que sua família concordou. Revise em Configurações → Funcionalidades de IA."
+        member: "%{feature} está em pausa até que um administrador da família revise o que agora é enviado."
+      blocked_by_admin:
+        member: Seu administrador da família desativou a IA para você.
     consent_rows:
       bill_setup: Contas a pagar
       categorize: Categorias
@@ -23,6 +29,7 @@ pt-BR:
       detect_merchants: Estabelecimentos
       embed: Documentos
       extract_pdf: Importação de PDF
+    prompts_logged: "As mensagens enviadas à IA e as respostas, incluindo dados financeiros, também podem ser registradas no Langfuse, em %{host}. Quem administra este servidor pode lê-las lá."
     sends:
       bill_configuration: As configurações atuais da conta a pagar
       category_names: Os nomes das suas categorias

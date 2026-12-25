@@ -21,6 +21,7 @@ zh-TW:
       detect_merchants: 商家
       embed: 文件
       extract_pdf: PDF 匯入
+    prompts_logged: "傳送給 AI 的內容及其回覆（包括財務資料）也可能記錄在 %{host} 的 Langfuse 中。執行此伺服器的人可以在那裡查看。"
     sends:
       bill_configuration: 帳單目前的設定
       category_names: 您的分類名稱

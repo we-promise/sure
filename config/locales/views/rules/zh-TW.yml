@@ -100,6 +100,9 @@ zh-TW:
         expense: 支出
         transfer: 轉帳
         equal_to: 等於
+    ai_rules:
+      categorize: AI 分類
+      detect_merchants: AI 商家
   rule:
     conditions:
       condition_group:
