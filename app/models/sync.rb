@@ -365,10 +365,11 @@ class Sync < ApplicationRecord
   end
 
   # Takes a sync request for this sync. A pending sync widens its window. A
-  # running sync cannot widen its window, so when the request reaches further
-  # it is marked for a full sync once it finishes (queue_full_resync). Returns
-  # false when it can take no request any more, so the caller starts a new
-  # sync.
+  # running sync takes none: it may already have read the data the request is
+  # about (an entry created or edited after it loaded the account's entries),
+  # so the caller starts a new sync, which waits for it (see #perform) and
+  # takes the requests made while it waits. Returns false when this sync can
+  # take no request.
   #
   # The status is read again under the sync's row lock, as the in-memory copy
   # can be stale: the job starting a pending sync locks its row (perform), as
@@ -378,15 +379,11 @@ class Sync < ApplicationRecord
   # sync being finalized has done its work and may already have read its flag.
   def take_request(new_window_start_date, new_window_end_date)
     taken = Sync.transaction do
-      current = Sync.where(id: id, status: %w[pending syncing]).lock("FOR UPDATE SKIP LOCKED").first
+      current = Sync.where(id: id, status: "pending").lock("FOR UPDATE SKIP LOCKED").first
       next false unless current
 
-      if current.pending?
-        current.expand_window_if_needed(new_window_start_date, new_window_end_date)
-        true
-      else
-        current.window_covers?(new_window_start_date, new_window_end_date) || current.update_columns(full_resync_requested: true)
-      end
+      current.expand_window_if_needed(new_window_start_date, new_window_end_date)
+      true
     end
     reload if taken
     taken
@@ -459,12 +456,6 @@ class Sync < ApplicationRecord
   end
 
   protected
-    def window_covers?(new_window_start_date, new_window_end_date)
-      starts_inside = window_start_date.nil? || (new_window_start_date.present? && new_window_start_date >= window_start_date)
-      ends_inside = window_end_date.nil? || (new_window_end_date.present? && new_window_end_date <= window_end_date)
-      starts_inside && ends_inside
-    end
-
     def cancel_pending_descendants!
       children.incomplete.find_each do |child|
         child.with_lock { child.mark_stale! if child.pending? }

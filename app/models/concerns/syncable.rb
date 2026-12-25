@@ -45,10 +45,10 @@ module Syncable
     end
   end
 
-  # Schedules a sync for syncable.  If there is an existing sync pending/syncing for this syncable,
-  # we do not create a new sync, and attempt to expand the sync window if needed. A running
-  # sync cannot widen its window; a request reaching further marks it for a full sync
-  # once it finishes (Sync#take_request).
+  # Schedules a sync for syncable.  If a sync for this syncable is still pending, we do not
+  # create a new sync, and expand its window if needed. A running sync takes no request: it
+  # may already have read the data the request is about, so a new sync is created, which waits
+  # for the running one and takes the requests made meanwhile (Sync#take_request).
   #
   # NOTE: Joins only `Sync.joinable` syncs, not every `incomplete` one, to prevent getting
   # stuck on stale syncs after server/Sidekiq restarts: syncs younger than 5 minutes, plus
@@ -62,7 +62,8 @@ module Syncable
         # would finalize without waiting for it, and a standalone request joined
         # to a parent's sync, or adopted by one, would be lost if that parent
         # were cancelled; those get their own sync, which runs after the waiter.
-        joinable = self.syncs.joinable
+        # Only a pending sync takes a request (Sync#take_request).
+        joinable = self.syncs.joinable.pending
         sync = joinable.where(parent_id: parent_sync&.id).ordered.first ||
           joinable.visible.ordered.first
 
