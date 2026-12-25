@@ -654,8 +654,8 @@ module Family::AutoTransferMatchable
             outflow_candidates.amount = -inflow_candidates.amount
           )
           JOIN accounts outflow_accounts ON outflow_accounts.id = outflow_candidates.account_id
-          JOIN transactions exact_inflow_txns ON exact_inflow_txns.id = inflow_candidates.entryable_id
-          JOIN transactions exact_outflow_txns ON exact_outflow_txns.id = outflow_candidates.entryable_id
+          JOIN transactions exact_inflow_txns ON exact_inflow_txns.id = inflow_candidates.entryable_id AND exact_inflow_txns.transfer_id IS NULL
+          JOIN transactions exact_outflow_txns ON exact_outflow_txns.id = outflow_candidates.entryable_id AND exact_outflow_txns.transfer_id IS NULL
           LEFT JOIN transfers existing_transfers ON (
             (
               existing_transfers.inflow_transaction_id = inflow_candidates.entryable_id OR
@@ -713,8 +713,8 @@ module Family::AutoTransferMatchable
             outflow_candidates.currency <> inflow_candidates.currency
           )
           JOIN accounts outflow_accounts ON outflow_accounts.id = outflow_candidates.account_id
-          JOIN transactions inflow_txns ON inflow_txns.id = inflow_candidates.entryable_id
-          JOIN transactions outflow_txns ON outflow_txns.id = outflow_candidates.entryable_id
+          JOIN transactions inflow_txns ON inflow_txns.id = inflow_candidates.entryable_id AND inflow_txns.transfer_id IS NULL
+          JOIN transactions outflow_txns ON outflow_txns.id = outflow_candidates.entryable_id AND outflow_txns.transfer_id IS NULL
           LEFT JOIN exchange_rates direct_rates ON (
             direct_rates.date = outflow_candidates.date AND
             direct_rates.from_currency = outflow_candidates.currency AND

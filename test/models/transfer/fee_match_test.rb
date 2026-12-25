@@ -1,0 +1,150 @@
+require "test_helper"
+
+class Transfer::FeeMatchTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
+  setup do
+    @user = users(:family_admin)
+    @source = accounts(:depository)
+    @destination = accounts(:connected)
+    [ @source, @destination ].each { |account| account.update!(currency: "EUR") }
+    @debit = create_transaction(account: @source, amount: 102, currency: "EUR")
+    @credit = create_transaction(account: @destination, amount: -100, currency: "EUR")
+  end
+
+  test "splits a debit into principal and one fee without rewriting the original statement" do
+    match = suggestions(@debit).sole
+    assert_equal @credit, match.counterpart
+    assert_equal 2, match.fee_for(@debit)
+    assert_empty match.existing_fees
+
+    transfer = match.confirm!(review: match.review_for(@debit))
+    assert_predicate transfer, :confirmed?
+    assert_equal 100, transfer.amount
+    assert_equal @credit.transaction, transfer.inflow_transaction
+    assert_equal 100, transfer.outflow_transaction.entry.amount
+    assert_equal 2, transfer.derived_source_fee_amount
+    assert_equal I18n.t("models.category.defaults.fees"), transfer.fee_transactions.sole.category.name
+    assert_equal 102, @debit.reload.amount
+    assert_predicate @debit, :excluded?
+    assert_equal 102, @debit.child_entries.sum(:amount)
+    assert_empty suggestions(@debit)
+
+    transfer.destroy!
+    assert_equal 102, @debit.child_entries.reload.sum(:amount)
+  end
+
+  test "a destination fee grosses up the credit and preserves the net deposit" do
+    match = suggestions(@credit).sole
+    transfer = match.confirm!(review: match.review_for(@credit))
+
+    assert_equal @debit.transaction, transfer.outflow_transaction
+    assert_equal(-102, transfer.inflow_transaction.entry.amount)
+    assert_equal 2, transfer.derived_destination_fee_amount
+    assert_equal(-100, @credit.child_entries.sum(:amount))
+  end
+
+  test "reuses an existing charge without creating or later deleting the imported expense" do
+    fee = create_transaction(account: @source, amount: 2, currency: "EUR", name: "Bank fee")
+    create_transaction(account: accounts(:loan), amount: 2, currency: "EUR")
+    create_transaction(account: @destination, amount: 2, currency: "EUR", excluded: true)
+    match = suggestions(@debit).sole
+
+    assert_equal [ fee ], match.existing_fees
+    assert_no_difference "Entry.count" do
+      transfer = match.confirm!(review: match.review_for(@debit, existing: fee))
+      assert_equal fee.transaction, transfer.fee_transactions.sole
+      assert_equal 102, @debit.reload.amount + fee.reload.amount
+      transfer.reload.destroy!
+    end
+    assert_nil fee.transaction.reload.transfer_id
+  end
+
+  test "revalidates a reviewed match under lock and refuses a second submit" do
+    match = suggestions(@debit).sole
+    review = match.review_for(@debit)
+    @credit.update!(amount: -101)
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      assert_raises(Transfer::FeeMatch::Invalid) { match.confirm!(review:) }
+    end
+    @credit.update!(amount: -100)
+    match = suggestions(@debit.reload).sole
+    review = match.review_for(@debit)
+    match.confirm!(review:)
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      assert_raises(Transfer::FeeMatch::Invalid) { match.confirm!(review:) }
+    end
+  end
+
+  test "ignores excluded, distant, too large, wrong-direction and read-only counterparts" do
+    @credit.update!(excluded: true)
+    [ -110, -50, 100 ].each { |amount| create_transaction(account: @destination, amount:, currency: "EUR") }
+    create_transaction(account: @destination, amount: -100, currency: "EUR", date: 10.days.ago.to_date)
+    assert_empty suggestions(@debit)
+
+    @credit.update!(excluded: false)
+    @destination.update!(owner: users(:family_member))
+    @destination.account_shares.create!(user: @user, permission: "read_only")
+    assert_empty suggestions(@debit)
+    assert_empty suggestions(@credit)
+  end
+
+  test "ranks the same currency first and uses the debit date's rate for both fee options" do
+    other = accounts(:investment)
+    usd = create_transaction(account: other, amount: -120, date: Date.yesterday, currency: "USD")
+    assert_equal [ @credit ], suggestions(@debit).map(&:counterpart)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", rate: 1.2, date: @debit.date)
+    matches = suggestions(@debit)
+    assert_equal [ @credit, usd ], matches.map(&:counterpart)
+    fx = matches.last
+    assert_equal 2, fx.fee_for(@debit)
+    assert_equal 2.40.to_d, fx.fee_for(usd)
+    transfer = fx.confirm!(review: fx.review_for(usd))
+    assert_equal "USD", transfer.fee_transactions.sole.entry.currency
+    assert_equal(-120, usd.child_entries.sum(:amount))
+  end
+
+  test "never lists an attached fee as the next transfer or as another fee" do
+    match = suggestions(@debit).sole
+    transfer = match.confirm!(review: match.review_for(@debit))
+    fee = transfer.fee_transactions.sole
+    create_transaction(account: @destination, amount: -2, currency: "EUR")
+    assert_empty fee.transfer_match_candidates
+    assert_empty suggestions(fee.entry)
+  end
+
+  test "a separately posted fee arriving after preview requires another review" do
+    match = suggestions(@debit).sole
+    review = match.review_for(@debit)
+    create_transaction(account: @source, amount: 2, currency: "EUR")
+    assert_raises(Transfer::FeeMatch::Invalid) { match.confirm!(review:) }
+    assert_not @debit.reload.excluded?
+    assert_empty @debit.child_entries
+  end
+
+  test "pending or split entries and transactions already matched are ineligible" do
+    @credit.transaction.update!(extra: { "plaid" => { "pending" => true } })
+    assert_empty suggestions(@debit)
+    @credit.transaction.update!(extra: {})
+    other = create_transaction(account: @source, amount: 100, currency: "EUR")
+    transfer = Transfer.create!(inflow_transaction: @credit.transaction, outflow_transaction: other.transaction)
+    assert_empty suggestions(@debit)
+    transfer.destroy!
+    @credit.split!([ { name: "A", amount: -99 }, { name: "B", amount: -1 } ])
+    assert_empty suggestions(@debit)
+  end
+
+  test "a failed confirmation rolls back the split and fee link" do
+    match = suggestions(@debit).sole
+    Transfer.any_instance.stubs(:confirm!).raises(ActiveRecord::RecordInvalid)
+    assert_no_difference [ "Entry.count", "Transfer.count" ] do
+      assert_raises(Transfer::FeeMatch::Invalid) { match.confirm!(review: match.review_for(@debit)) }
+    end
+    assert_not @debit.reload.excluded?
+  end
+
+  private
+    def suggestions(entry)
+      Transfer::FeeMatch.suggestions(entry, user: @user)
+    end
+end

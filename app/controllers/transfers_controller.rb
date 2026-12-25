@@ -112,6 +112,8 @@ class TransfersController < ApplicationController
         update_transfer_details
         update_investment_contribution
       end
+    rescue Transfer::FeeMatch::Invalid
+      return redirect_after_unsaved_update(t(".matched_fee"))
     rescue Transfer::Removed
       return redirect_after_unsaved_update(t(".removed"))
     rescue ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked => e
@@ -468,6 +470,9 @@ class TransfersController < ApplicationController
       amount_changed = new_amount.present? && new_amount.to_d != @transfer.amount.to_d && !split_part_leg?
 
       return unless amount_changed || source_fee_changed || dest_fee_changed
+
+      # A matched fee belongs to the statement, just like a split part.
+      raise Transfer::FeeMatch::Invalid if @transfer.matched_fee?
 
       @transfer.amount = new_amount.to_d if amount_changed
 

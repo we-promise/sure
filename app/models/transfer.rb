@@ -2,6 +2,9 @@ class Transfer < ApplicationRecord
   belongs_to :inflow_transaction, class_name: "Transaction", inverse_of: :transfer_as_inflow
   belongs_to :outflow_transaction, class_name: "Transaction", inverse_of: :transfer_as_outflow
 
+  # Matched fees belong to the statement (either an existing charge or a
+  # split part). Unlink them before dependent destruction handles manual fees.
+  before_destroy :detach_matched_fees
   has_many :fee_transactions, class_name: "Transaction", dependent: :destroy
 
   attr_accessor :source_fee_amount, :destination_fee_amount, :tag_ids
@@ -61,6 +64,10 @@ class Transfer < ApplicationRecord
         "funds_movement"
       end
     end
+  end
+
+  def matched_fee?
+    matched_fees.exists?
   end
 
   def has_source_fee?
@@ -278,6 +285,15 @@ class Transfer < ApplicationRecord
   end
 
   private
+    def matched_fees
+      fee_transactions.where("transactions.extra ->> 'matched_transfer_fee' = ?", id)
+    end
+
+    def detach_matched_fees
+      detached = matched_fees.update_all("transfer_id = NULL, extra = extra - 'matched_transfer_fee'")
+      fee_transactions.reset if detached.positive?
+    end
+
     # Reads the status under the lock. When a confirm committed after the
     # caller loaded this transfer, the legs it loaded are stale too, so they are
     # read again: release_transactions resets the kinds the confirm set.

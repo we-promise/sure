@@ -6,6 +6,13 @@ class TransferMatchesController < ApplicationController
     @accounts = Current.family.accounts.writable_by(Current.user).visible.alphabetically.where.not(id: @entry.account_id)
       .includes(:account_providers, logo_attachment: :blob)
     @candidate_entries = writable_candidate_entries
+    @fee_matches = fee_matches
+    if params[:fee_match_id].present?
+      @fee_match = @fee_matches.find { |match| match.counterpart.id == params[:fee_match_id] }
+      return render :review_fee if @fee_match
+
+      flash.now[:alert] = t(".stale")
+    end
   end
 
   def create
@@ -13,6 +20,8 @@ class TransferMatchesController < ApplicationController
 
     target_account = resolve_target_account
     return unless require_account_permission!(target_account, redirect_path: transactions_path)
+
+    return confirm_fee_match if transfer_match_params[:method] == "fee"
 
     @transfer = build_transfer
     Transfer.transaction do
@@ -45,6 +54,29 @@ class TransferMatchesController < ApplicationController
   end
 
   private
+    def fee_matches
+      # Exact candidates win. A normal FX candidate may already be within
+      # the manual tolerance: keep that choice and offer review on that pair.
+      return [] if @candidate_entries.any? { |candidate| candidate.currency == @entry.currency }
+
+      matches = Transfer::FeeMatch.suggestions(@entry, user: Current.user)
+      return matches if @candidate_entries.empty?
+
+      matches.select { |match| @candidate_entries.include?(match.counterpart) }
+    end
+
+    def confirm_fee_match
+      match = Transfer::FeeMatch.suggestions(@entry, user: Current.user).find do |candidate|
+        candidate.counterpart.id == transfer_match_params[:matched_entry_id]
+      end
+      raise Transfer::FeeMatch::Invalid unless match
+
+      match.confirm!(review: transfer_match_params[:review])
+      redirect_back_or_to transactions_path, notice: t(".success")
+    rescue Transfer::FeeMatch::Invalid
+      redirect_back_or_to transactions_path, alert: t("transfer_matches.new.stale")
+    end
+
     def set_entry
       @entry = Current.accessible_entries.find(params[:transaction_id])
     end
@@ -66,7 +98,7 @@ class TransferMatchesController < ApplicationController
     end
 
     def transfer_match_params
-      params.require(:transfer_match).permit(:method, :matched_entry_id, :target_account_id)
+      params.require(:transfer_match).permit(:method, :matched_entry_id, :target_account_id, :review)
     end
 
     def resolve_target_account

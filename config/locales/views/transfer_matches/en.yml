@@ -14,7 +14,26 @@ en:
       outflow_transaction: Outflow transaction
       inflow_transaction: Inflow transaction
       create_transfer_match: Create transfer match
+      possible_fee: Could the difference be a bank fee?
+      review_fee: Review possible fee
+      difference: "Difference of %{amount}"
+      exchange_rate: "1 %{from} = %{rate} %{to} on %{date}"
+      stale: The match changed or expired. Review the transactions again.
+    review_fee:
+      title: Review transfer and fee
+      subtitle: Only confirm a fee shown on your statement. Exchange rates can also explain a difference.
+      sent: Sent
+      received: Received
+      choose: How was the fee recorded?
+      credit_breakdown: "%{account} · %{principal} transfer minus %{fee} fee (%{currency})"
+      debit_breakdown: "%{account} · %{principal} transfer plus %{fee} fee (%{currency})"
+      existing_warning: Link an existing fee only if it was counted twice. Sure will adjust the transfer amount and keep the separate charge.
+      link: "Link existing charge · %{entry}"
+      split: Split out the fee included in this amount
+      back: Back
+      confirm: Confirm transfer and fee
     matching_fields:
+      create_instead: If none of these match, choose an account to create a new transaction.
       select_method: Select a method for matching your transactions.
       match_existing_recommended: Match existing transaction (recommended)
       create_new_transaction: Create new transaction
