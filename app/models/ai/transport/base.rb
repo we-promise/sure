@@ -1,4 +1,4 @@
-# The transport interface: `probe` (AiHealth::Probe), `generate` (Ai::Generation), `judge`
+# The transport interface: `probe` (Ai::Health::Probe), `generate` (Ai::Generation), `judge`
 # (Ai::Judgement), `embed` (Ai::Embeddings), `ocr` (PDF reading) and `converse`
 # (Ai::Conversation), with retries and one `.ai` event per call. A call a transport doesn't
 # implement raises NotImplementedError.
@@ -25,8 +25,10 @@ class Ai::Transport::Base
   end
 
   # The parsed JSON (a Hash or an Array), the summed usage of every request the call made, why the
-  # model stopped (recorded on the `.ai` event), and the JSON mode that produced it.
-  Response = Data.define(:json, :usage, :finish_reason, :json_mode)
+  # model stopped (recorded on the `.ai` event), the JSON mode that produced it and the call's id.
+  Response = Data.define(:json, :usage, :finish_reason, :json_mode, :call_id) do
+    def initialize(json:, usage:, finish_reason:, json_mode:, call_id: Ai::CallContext.current&.call_id) = super
+  end
 
   # One judgement request: the same questions about each state, keyed by the item's id. Jev takes
   # one state per request, so the transport fans the states out. Questions are plain
@@ -107,7 +109,7 @@ class Ai::Transport::Base
 
   # `auto` moves on when more than this share of items came back blank or missing.
   BLANK_RATIO_LIMIT = 0.5
-  # Health checks a probe can make. Which one AiHealth runs for "is the model up" is the
+  # Health checks a probe can make. Which one Ai::Health::Probe runs for "is the model up" is the
   # endpoint's `probe_check`; tools and embedding are their own probes.
   PROBE_CHECKS = %i[models chat tools embedding].freeze
   PROBE_PROMPT = "Reply with OK.".freeze
@@ -370,7 +372,7 @@ class Ai::Transport::Base
     def check_answering_model!(asked, answered)
       return if answered.blank? || same_model?(asked, answered)
 
-      raise Ai::Error::ModelMissing, "asked for #{asked}, but #{answered} answered"
+      raise Ai::Error::OtherModel, "asked for #{asked}, but #{answered} answered"
     end
 
     # The same model under a vendor prefix (openai/gpt-4.1), a snapshot date (gpt-4.1-2025-04-14,

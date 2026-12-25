@@ -82,6 +82,16 @@ module Ai::Routes
     needs.is_a?(Hash) ? needs.values.any? { model.capable?(_1) } : model.capable?(needs)
   end
 
+  # The entries of `routes` that can run `feature`. None when they lack the part it requires: a PDF
+  # import with only transcribers has nothing to extract with. An agent answers chat only.
+  def usable(feature, routes)
+    capable = routes.select { |route| route.agent? ? feature.to_sym == :chat : servable_by?(feature, route.model) }
+    part = fetch(feature)[:requires]
+    return [] if part && capable.none? { _1.model.capable?(needs_for(feature)[part]) }
+
+    capable
+  end
+
   # A shadow has its own consent; `consent_as:` puts a feature under another's row.
   def consent_key(feature) = fetch(feature)[:consent_as] || feature.to_sym
 

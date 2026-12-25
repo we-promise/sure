@@ -35,7 +35,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     # leak into later (order-dependent) tests.
     %i[twelve_data_api_key rentcast_api_key realie_api_key chimnie_api_key terrascoutx_api_key demo_family_refresh_enabled demo_family_refresh_family_id
        web_push_vapid_public_key web_push_vapid_private_key web_push_vapid_subject market_data_sync_enabled market_data_sync_time market_data_sync_timezone
-       page_cache_days page_cache_max_mb page_cache_cooldown_minutes plaid_transactions_refresh_mode chat_retention_days ai_health_probe_timeout].each do |key|
+       page_cache_days page_cache_max_mb page_cache_cooldown_minutes plaid_transactions_refresh_mode chat_retention_days].each do |key|
       Setting.public_send("#{key}=", nil)
     end
   end
@@ -255,25 +255,6 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
 
       patch settings_hosting_url, params: { setting: { chat_retention_days: "" } }
       assert_equal 0, Setting.chat_retention_days
-    end
-  end
-
-  test "an admin sets the AI check timeout, and a blank goes back to the default" do
-    @provider.stubs(:usage).returns(@usage_response)
-
-    with_self_hosting do
-      get settings_hosting_url
-      assert_select "input[type=number][name='setting[ai_health_probe_timeout]']"
-
-      patch settings_hosting_url, params: { setting: { ai_health_probe_timeout: "60" } }
-      assert_equal 60, AiHealth::Probe.timeout
-
-      patch settings_hosting_url, params: { setting: { ai_health_probe_timeout: "0" } }
-      assert_response :unprocessable_entity
-      assert_equal 60, AiHealth::Probe.timeout
-
-      patch settings_hosting_url, params: { setting: { ai_health_probe_timeout: "" } }
-      assert_equal AiHealth::Probe::DEFAULT_TIMEOUT, AiHealth::Probe.timeout
     end
   end
 

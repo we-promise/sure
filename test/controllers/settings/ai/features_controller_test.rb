@@ -186,7 +186,7 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#bill_setup button", text: I18n.t("settings.ai.features.row.allow")
 
     patch settings_ai_features_url, params: { key: "bill_setup", on: "1" }
-    assert @family.reload.ai_consent_covers?(:bill_setup, Ai::Routes.sends_for(:bill_setup))
+    assert @family.reload.ai_consent_current?(:bill_setup)
 
     Ai::ConfigEdit.call { AiRoute.replace_list!("chat", [ { ai_model_id: ai_models(:qwen).id } ]) }
     get settings_ai_features_url
@@ -215,6 +215,16 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#family_agent_chat", count: 0
     patch settings_ai_features_url, params: { family: { agent_chat: "1" } }
     assert_equal "builtin", @family.reload.assistant_type
+  end
+
+  test "built-in chat on a server that has only an agent says it can't answer" do
+    AiRoute.where.not(ai_model: ai_models(:openclaw)).delete_all
+    Ai::Config.expire
+    @family.update!(assistant_type: "builtin")
+
+    get settings_ai_features_url
+
+    assert_includes css_select("#chat").text, "Chat is unavailable"
   end
 
   test "on a server with only an agent, turning chat on lets it answer" do
@@ -251,6 +261,32 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     travel 1.minute
     assert_no_enqueued_emails { patch settings_ai_features_url, params: { key: "categorize", on: "1" } }
     assert_equal agreed, @family.reload.ai_consents["categorize"]
+  end
+
+  test "a feature isn't called working when its model failed a check the feature needs" do
+    use_ai_routes(chat: %w[gpu/qwen3-8b])
+    model = Ai::Config.current.routes_for(:chat).first.model
+    passing = Ai::Health::Result.new(status: :passing)
+    working = I18n.t("settings.ai.health.working")
+
+    Ai::Health::Report.store(model, results: { chat: passing, tools: passing })
+    get settings_ai_features_url
+    assert_includes css_select("#about_chat").text, working
+
+    Ai::Health::Report.store(model, results: { chat: passing, tools: Ai::Health::Result.new(status: :failing, failure_code: :no_tool_call) })
+    get settings_ai_features_url
+    assert_not_includes css_select("#about_chat").text, working
+  end
+
+  test "a feature isn't called working while its checked model is skipped" do
+    use_ai_routes(chat: %w[gpu/qwen3-8b])
+    route = Ai::Config.current.routes_for(:chat).first
+    Ai::Health::Report.store(route.model, results: { chat: Ai::Health::Result.new(status: :passing) })
+    Ai::DownMarks.mark(route, Ai::Error::Unreachable.new("refused"))
+
+    get settings_ai_features_url
+
+    assert_not_includes css_select("#about_chat").text, I18n.t("settings.ai.health.working")
   end
 
   test "RubyLLM's metrics carry no prompts, so no page mentions them" do

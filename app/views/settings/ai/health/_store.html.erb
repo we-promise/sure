@@ -1,0 +1,12 @@
+<%# locals: (health:) %>
+<%# The document store's last check. A provider that keeps documents is the store, so its problems
+    are the store's; an embedding model's show with its provider, below. %>
+<% check = health.document_store[:last_check] %>
+<% embedding = health.models.select { _1.features.include?(:embed) && _1.endpoint.vector_store } %>
+<% problems = [ (ai_failure_text(check[:result]) if check&.dig(:result)&.failing?), *ai_provider_problems(embedding) ].compact %>
+<div id="health_store" class="text-sm">
+  <% problems.each do |problem| %>
+    <%= render "settings/ai/problem", text: problem %>
+  <% end %>
+  <p class="text-secondary"><%= ai_check_summary(working: check && embedding.all? { _1.state == :up }, problems:, checked: [ check&.dig(:checked_at), *embedding.map { _1.report&.checked_at } ].compact.min) %></p>
+</div>

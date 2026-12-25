@@ -28,6 +28,11 @@ class BackgroundJobHealth
       current[:healthy]
     end
 
+    # Whether workers take every kind of AI job. A backlog of syncs says nothing about AI work.
+    def ai_running?
+      current[:polls_ai_queues] != false
+    end
+
     def snapshot
       current
     end
@@ -60,13 +65,14 @@ class BackgroundJobHealth
           workers: workers,
           polls_critical_queue: polls_critical,
           polls_chat_queue: polls_chat,
+          polls_ai_queues: (Ai::Routes::QUEUES.values - polled_queues).empty?,
           latency: latency.round(1),
           checked_at: Time.current
         }
       end
 
       def fail_open
-        { healthy: true, workers: nil, polls_critical_queue: nil, polls_chat_queue: nil, latency: nil, checked_at: Time.current, error: true }
+        { healthy: true, workers: nil, polls_critical_queue: nil, polls_chat_queue: nil, polls_ai_queues: nil, latency: nil, checked_at: Time.current, error: true }
       end
   end
 end

@@ -32,6 +32,7 @@ class Settings::Ai::ModelsController < Settings::Ai::BaseController
     # "Add" on a model Sure knows sends only its name.
     @model = @endpoint.ai_models.new(params[:known] ? starting_attributes(name) : model_params)
     Ai::ConfigEdit.call { @endpoint.agent? ? choose_agent_model! : @model.save! }
+    Ai::ProbeJob.perform_later_for_endpoint(@endpoint.name)
     frame_redirect_to after_adding, notice: t(".created", name: @model.name)
   rescue ActiveRecord::RecordInvalid, Ai::Config::Structure::Invalid => e
     render_form(:new, e)
@@ -42,6 +43,7 @@ class Settings::Ai::ModelsController < Settings::Ai::BaseController
   def update
     @model.assign_attributes(model_params)
     Ai::ConfigEdit.call { @model.save! }
+    Ai::ProbeJob.perform_later_for_endpoint(@endpoint.name)
     redirect_to settings_ai_endpoint_path(@endpoint), notice: t(".updated", name: @model.name)
   rescue ActiveRecord::RecordInvalid, Ai::Config::Structure::Invalid => e
     render_form(:edit, e)

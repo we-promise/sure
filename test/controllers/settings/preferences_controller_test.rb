@@ -232,6 +232,19 @@ class Settings::PreferencesControllerTest < ActionDispatch::IntegrationTest
     assert member.reload.ai_enabled
   end
 
+  test "it lists what the household's own document store is sent, and leaves out a consent that needs agreeing again" do
+    member = users(:family_member)
+    member.update!(ai_enabled: true)
+    member.family.update!(ai_consents: member.family.ai_consents.merge("bill_setup" => { "sends" => %w[transaction_dates] }))
+    sign_in member
+
+    get settings_preferences_path
+
+    assert_includes css_select("#ai").text, I18n.t("ai.sends.document_chunks")
+    assert_not_includes css_select("#ai").text, I18n.t("ai.sends.whole_documents")
+    assert_not_includes css_select("#ai").text, I18n.t("ai.sends.bill_configuration")
+  end
+
   test "the other preference forms leave the AI switch alone" do
     get settings_preferences_path
 

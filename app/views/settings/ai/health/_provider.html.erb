@@ -1,0 +1,13 @@
+<%# locals: (endpoint:, health:) %>
+<%# What a provider's last checks and calls found: a line for each thing that's wrong, or that it works. %>
+<% models = health.models.select { _1.endpoint.name == endpoint.name_was } %>
+<% problems = ai_provider_problems(models) %>
+<% checked = models.filter_map { _1.report&.checked_at }.min %>
+<div id="<%= dom_id(endpoint, :health) %>" class="text-sm">
+  <% if models.any? %>
+    <% problems.each do |problem| %>
+      <%= render "settings/ai/problem", text: problem %>
+    <% end %>
+    <p class="text-secondary"><%= ai_check_summary(working: models.all? { _1.state == :up }, problems:, checked:) %></p>
+  <% end %>
+</div>
