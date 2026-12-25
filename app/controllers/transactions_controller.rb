@@ -432,9 +432,6 @@ class TransactionsController < ApplicationController
     ActiveRecord::Base.transaction do
       # Entry#transaction is its delegated transaction record, so use an
       # explicit DB transaction rather than ActiveRecord's instance with_lock.
-      # Transaction row first: excluding the entry below locks it too, and every
-      # other path locks the two in this order.
-      @transaction.lock!
       @entry.lock!
       if @entry.excluded?
         flash[:alert] = t("transactions.convert_to_trade.errors.already_converted")

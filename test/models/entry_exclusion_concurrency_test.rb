@@ -48,6 +48,34 @@ class EntryExclusionConcurrencyTest < ActiveSupport::TestCase
     assert_equal "Birthday flowers", @pending.notes
   end
 
+  test "an edit loaded before reconciliation that leaves excluded off keeps a committed mark" do
+    loaded = Entry.find(@pending.id)
+    Entry.reconcile_pending_duplicates(account: @account)
+
+    loaded.update!(notes: "Birthday flowers", excluded: false)
+
+    assert @pending.reload.auto_excluded_pending?
+  end
+
+  # Taking both row locks could deadlock with code that locks the entry first.
+  test "excluding an unmarked entry does not wait for its transaction row" do
+    loaded = Entry.find(@pending.id)
+
+    Transaction.transaction do
+      Transaction.lock.find(@pending.entryable_id)
+
+      @thread = Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection { loaded.update!(excluded: true) }
+      end
+      @thread.report_on_exception = false
+
+      assert @thread.join(10), "the exclusion waited for the transaction row"
+      @thread.value
+    end
+
+    assert @pending.reload.excluded?
+  end
+
   private
     # Saves the attributes on a second connection, from a copy loaded before
     # reconciliation, and commits reconciliation once that save waits on it.
