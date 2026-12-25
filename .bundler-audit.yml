@@ -1,0 +1,9 @@
+ignore:
+  # css_parser 3.8.0 includes the upstream fix released in 3.7.0:
+  # https://github.com/premailer/css_parser/blob/v3.8.0/CHANGELOG.md#version-370
+  # Temporary scanner-metadata exception (2026-12-25): ruby-advisory-db still
+  # has no patched_versions for this advisory and flags 3.8.0.
+  # Retain Lookbook; remove this exception when the refreshed audit recognizes
+  # the patched version. Continue checking upstream every 24 hours.
+  # https://github.com/rubysec/ruby-advisory-db/blob/master/gems/css_parser/CVE-2026-152881.yml
+  - CVE-2026-152881
