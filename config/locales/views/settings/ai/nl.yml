@@ -116,6 +116,7 @@ nl:
           limit_for: Maandlimiet voor %{family} in US$
           save: Opslaan
           save_for: Limiet voor %{family} opslaan
+          usage: Waar het aan is uitgegeven
           privacy: De eigen sleutels, modellen en uitgaven van een huishouden worden hier niet getoond.
         agents:
           title: Agents die chats kunnen beantwoorden
@@ -349,6 +350,7 @@ nl:
           unreadable_info: Meestal een scan zonder tekst.
           search_threshold: Overeenkomstscore
           search_threshold_help: Resultaten die minder op elkaar lijken dan dit, van 0 tot 1, worden weggelaten. Een passende score hangt af van het model.
+          cost: "%{cost} deze maand"
           no_chat: Alleen een verbonden agent kan deze doorzoeken totdat chat aanstaat.
           connected_agents: Verbonden agents
           chat_on_features: Chat instellen
@@ -423,6 +425,7 @@ nl:
         run_checks: Controles uitvoeren
         check: Controleren
         check_store: De documentopslag controleren
+        at_limit: De maandlimiet is bereikt, dus betaalde aanroepen met de sleutel van de server zijn gestopt. De eigen sleutel van een huishouden is niet getroffen.
         cost_note: Controles sturen kleine verzonnen verzoeken, waarvoor betaalde aanbieders kosten rekenen. Je gegevens worden niet verstuurd.
         working: Werkt
         unchecked: Nog niet gecontroleerd

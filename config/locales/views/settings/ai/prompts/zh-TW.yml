@@ -1,0 +1,44 @@
+---
+zh-TW:
+  settings:
+    ai:
+      prompts:
+        label: 提示詞
+        info: Sure 給模型的指示。「自動」會選擇適合該模型的版本。「簡單」會加入範例回答，適用於小型模型。
+        info_two: Sure 給模型的指示。
+        edit: 編輯
+        edit_named: 編輯%{feature}的提示詞
+        automatic_picked: 自動（%{version}）
+        versions:
+          automatic: 自動
+          standard: 標準
+          simple: 簡單
+          anthropic: 適用於 Claude
+          own: 我們自己的
+        prompt_field:
+          version: 版本
+          version_info: "「自動」會選擇適合該模型的版本。「簡單」會加入回答範例，適用於小型模型，以及不嚴格遵守格式的伺服器。"
+          version_info_two: "「自動」是 Sure 自己的版本。「我們自己的」從它開始。"
+          words: 指示
+          our_words: 我們的指示
+          limit: 這些內容會取代 Sure 的指示。最多 %{count} 個字元。
+          limit_chat: 這些內容會取代 Sure 的指示，包括其對理財建議的限制。最多 %{count} 個字元。
+          limit_insight: 最多 %{count} 個字元。%%{title}、%%{body}、%%{period} 和 %%{facts} 會被填入。
+          format_missing: '這會省略小型模型所需的 {"%{key}": ...} 範例，因此部分回答可能無法使用。'
+          insight_dig_in: 用 AI 深入探討
+          insight_dig_in_help: 在對話中開啟洞察時傳送的問題。
+          save: 儲存
+          save_named: 儲存%{name}
+          names:
+            chat_system: 對話的指示
+            insight_dig_in: 洞察的問題
+            categorize_transactions: 分類的指示
+            detect_merchants: 商家的指示
+        show:
+          title: "%{feature}提示詞"
+          dropped:
+            title: 已擱置第二個提示詞
+            body: 現在每個功能只有一個提示詞，不論由哪個供應商執行。您原本有兩個，因此保留了目前使用中供應商的那個。另一個會顯示在下方，直到您儲存此頁面為止。
+        update:
+          saved: 提示詞已儲存。
+          invalid: 請選擇一個版本。

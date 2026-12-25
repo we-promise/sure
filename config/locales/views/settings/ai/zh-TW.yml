@@ -116,6 +116,7 @@ zh-TW:
           limit_for: "%{family}的每月上限，單位為 US$"
           save: 儲存
           save_for: 儲存%{family}的上限
+          usage: 支出明細
           privacy: 家庭自有的金鑰、模型及其花費不會顯示在此。
         agents:
           title: 可回答對話的代理
@@ -349,6 +350,7 @@ zh-TW:
           unreadable_info: 通常是沒有文字的掃描檔。
           search_threshold: 相符分數
           search_threshold_help: 低於此分數（0 到 1）的結果會被排除。合適的分數取決於模型。
+          cost: 本月 %{cost}
           no_chat: 在對話開啟之前，只有已連線的代理能搜尋這些內容。
           connected_agents: 已連線的代理
           chat_on_features: 設定對話
@@ -423,6 +425,7 @@ zh-TW:
         run_checks: 執行檢查
         check: 檢查
         check_store: 檢查文件儲存庫
+        at_limit: 已達其每月上限，因此伺服器金鑰的付費呼叫已停止。家庭自有的金鑰不受影響。
         cost_note: 檢查會傳送小型虛構請求，付費供應商會對此收費。您的資料不會被傳送。
         working: 運作正常
         unchecked: 尚未檢查
@@ -439,7 +442,7 @@ zh-TW:
           ask_manager: 請詢問執行此伺服器的人。
         checks:
           models: 在伺服器的模型清單中
-          chat: 回覆一次聊天
+          chat: 能回覆對話
         checked: "%{time}前檢查過"
         failures:
           extension_not_available: PostgreSQL 沒有向量擴充功能
@@ -453,7 +456,7 @@ zh-TW:
           render_failed: pdftoppm（poppler-utils）無法轉譯測試頁面。請檢查工作程序的記憶體限制和日誌。
           request_failed: 伺服器拒絕了請求
           timeout: 未在供應商的逾時時間內回答
-          tools_refused: 伺服器拒絕為此模型提供工具
+          tools_refused: 伺服器不接受此模型使用工具
           unauthorized: 伺服器拒絕了該金鑰
           unreachable: 無法連線到伺服器
         rates:
@@ -465,8 +468,8 @@ zh-TW:
           calls: 呼叫次數
           unusable: 無法使用
           escalated: 已升級
-          failed_over: 已故障轉移
-          help: 無法使用：它的回覆無法使用。已升級：在另一個模型給出無法使用的回覆後接管了呼叫。已故障轉移：因為另一個模型故障而接管了呼叫。
+          failed_over: 已容錯移轉
+          help: 無法使用：它的回覆無法使用。已升級：在另一個模型給出無法使用的回覆後接管了呼叫。已容錯移轉：因為另一個模型故障而接管了呼叫。
         agreement:
           title: 與第二個模型的比較
           subtitle: 兩者在過去 30 天內的一致程度，依信賴度區分，涵蓋所有開啟比對的家庭。
@@ -494,11 +497,11 @@ zh-TW:
           lanes: 等待中的工作
           lane: 工作類型
           queues:
-            ai_interactive: 聊天和其他互動工作
+            ai_interactive: 對話和其他互動工作
             ai_prompt: PDF 匯入和文件
             ai_background: 背景工作
           waiting: 等待中
-          oldest: 最早等待
+          oldest: 最長等待時間
           seconds:
             one: 1 秒
             other: "%{count} 秒"
@@ -529,7 +532,7 @@ zh-TW:
           'off': 關閉
         diagnostics:
           title: 錯誤回報的詳細資料
-          subtitle: 將此內容貼到錯誤回報中。它不包含金鑰、網址、家庭名稱、提示詞或交易，你自己的伺服器名稱也會被替換。
+          subtitle: 將此內容貼到錯誤回報中。它不包含金鑰、網址、家庭名稱、提示詞或交易，您自己的伺服器名稱也會被替換。
           copy: 複製詳細資料
           copied: 已複製
       features:

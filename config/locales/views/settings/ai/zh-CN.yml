@@ -116,6 +116,7 @@ zh-CN:
           limit_for: "%{family}的每月上限，单位为 US$"
           save: 保存
           save_for: 保存%{family}的上限
+          usage: 支出明细
           privacy: 家庭自己的密钥、模型及其上的支出不会显示在此处。
         agents:
           title: 可以回答聊天的代理
@@ -349,6 +350,7 @@ zh-CN:
           unreadable_info: 通常是没有文字的扫描件。
           search_threshold: 匹配分数
           search_threshold_help: 相似度低于此值（范围 0 到 1）的结果将被排除。合适的分数取决于模型。
+          cost: 本月 %{cost}
           no_chat: 只有已连接的代理可以搜索这些内容，直到开启聊天。
           connected_agents: 已连接的代理
           chat_on_features: 设置聊天
@@ -423,6 +425,7 @@ zh-CN:
         run_checks: 运行检查
         check: 检查
         check_store: 检查文档存储
+        at_limit: 已达到其每月上限，因此服务器密钥下的付费调用已停止。家庭自己的密钥不受影响。
         cost_note: 检查会发送少量虚构的请求，付费提供商会对此收费。您的数据不会被发送。
         working: 正常
         unchecked: 尚未检查

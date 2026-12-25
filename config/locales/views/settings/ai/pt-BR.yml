@@ -116,6 +116,7 @@ pt-BR:
           limit_for: Limite mensal para %{family}, em US$
           save: Salvar
           save_for: Salvar o limite de %{family}
+          usage: No que foi gasto
           privacy: As chaves, os modelos e os gastos próprios de uma família não aparecem aqui.
         agents:
           title: Agentes que podem responder chats
@@ -349,6 +350,7 @@ pt-BR:
           unreadable_info: Geralmente uma digitalização sem texto.
           search_threshold: Pontuação de correspondência
           search_threshold_help: Resultados menos parecidos que isto, de 0 a 1, ficam de fora. Uma pontuação adequada depende do modelo.
+          cost: "%{cost} neste mês"
           no_chat: Só um agente conectado pode buscar estes até o chat ser ativado.
           connected_agents: Agentes conectados
           chat_on_features: Configurar o chat
@@ -423,6 +425,7 @@ pt-BR:
         run_checks: Executar verificações
         check: Verificar
         check_store: Verificar o armazenamento de documentos
+        at_limit: O limite mensal foi atingido, então as chamadas pagas com a chave do servidor pararam. A chave própria de uma família não é afetada.
         cost_note: As verificações enviam pequenas requisições fictícias, pelas quais provedores pagos cobram. Seus dados não são enviados.
         working: Funcionando
         unchecked: Ainda não verificado

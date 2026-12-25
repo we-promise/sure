@@ -3,6 +3,19 @@ ca:
   settings:
     ai:
       usage:
+        unknown_cost: N/D
+        breakdown:
+          title: Per funció i model
+          feature: Funció
+          model: Punt final / model
+          calls: Crides
+          input: Tokens d'entrada
+          output: Tokens de sortida
+          cost: Cost
+          cost_per_call: Per crida
+          unpriced:
+            one: "%{count} crida sense preu"
+            other: "%{count} crides sense preu"
         show:
           col_cost: Cost
           col_date: Data
@@ -22,3 +35,25 @@ ca:
           avg_cost_per_call: "Cost mitjà/crida"
           based_on_calls: "Basat en %{with_cost} de %{total} crides amb dades de cost"
           total_tokens: Total de tokens
+          this_month: Aquest mes
+          limits_note: Els límits mensuals es compten des del dia 1, en UTC.
+          cost_by_key: "%{server} amb les claus d'aquest servidor, %{own} amb les nostres claus"
+          our_key: La nostra clau
+          col_feature: Funció
+          cancelled: Cancel·lat
+          recent_usage_scope: Cada crida mostra totes les seves sol·licituds, fins i tot les que queden fora de les dates seleccionades, de manera que el seu total pot diferir dels totals de dalt, que només compten les sol·licituds dins de l'interval.
+          requests_in_calls:
+            one: "%{count} sol·licitud, reintents inclosos"
+            other: "%{count} sol·licituds, reintents inclosos"
+          cost_estimates_prices: Els costos són una estimació a partir dels preus de model que publica RubyLLM, o dels preus establerts en un model, en el moment de cada crida. Els costos reals poden variar. Els models sense preu conegut mostren "N/D" i no s'inclouen als totals de cost.
+        requests:
+          summary:
+            one: "%{count} sol·licitud"
+            other: "%{count} sol·licituds"
+          request: Sol·licitud %{number}
+          http_status: HTTP %{code}
+          tokens: "%{prompt}/%{completion} tokens"
+          status:
+            succeeded: Correcta
+            failed: Errada
+            cancelled: Cancel·lada

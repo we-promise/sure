@@ -116,6 +116,7 @@ de:
           limit_for: Monatliches Limit für %{family} in US$
           save: Speichern
           save_for: Limit für %{family} speichern
+          usage: Wofür es ausgegeben wurde
           privacy: Die eigenen Schlüssel, Modelle und Ausgaben eines Haushalts werden hier nicht angezeigt.
         agents:
           title: Agenten, die Chats beantworten können
@@ -349,6 +350,7 @@ de:
           unreadable_info: Meist ein Scan ohne Text.
           search_threshold: Trefferwert
           search_threshold_help: Ergebnisse, die weniger ähnlich sind als dieser Wert (0 bis 1), werden ausgelassen. Ein passender Wert hängt vom Modell ab.
+          cost: "%{cost} in diesem Monat"
           no_chat: Nur ein verbundener Agent kann diese durchsuchen, bis Chat eingeschaltet ist.
           connected_agents: Verbundene Agenten
           chat_on_features: Chat einrichten
@@ -423,6 +425,7 @@ de:
         run_checks: Prüfungen ausführen
         check: Prüfen
         check_store: Den Dokumentspeicher prüfen
+        at_limit: Das monatliche Limit ist erreicht, daher sind kostenpflichtige Aufrufe mit dem Schlüssel des Servers gestoppt. Der eigene Schlüssel eines Haushalts ist nicht betroffen.
         cost_note: Prüfungen senden kleine erfundene Anfragen, für die kostenpflichtige Anbieter Geld berechnen. Deine Daten werden nicht gesendet.
         working: Funktioniert
         unchecked: Noch nicht geprüft

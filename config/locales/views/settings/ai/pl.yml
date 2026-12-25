@@ -116,6 +116,7 @@ pl:
           limit_for: 'Miesięczny limit (US$) dla: %{family}'
           save: Ratować
           save_for: 'Zapisz limit dla: %{family}'
+          usage: Na co wydano
           privacy: Własne klucze, modele i wydatki gospodarstw domowych nie są tutaj widoczne.
         agents:
           title: Agenci, którzy mogą odpowiadać w czatach
@@ -353,6 +354,7 @@ pl:
           unreadable_info: Zwykle skan bez tekstu.
           search_threshold: Wynik dopasowania
           search_threshold_help: Wyniki mniej podobne niż ten próg, od 0 do 1, są pomijane. Odpowiedni wynik zależy od modelu.
+          cost: "%{cost} w tym miesiącu"
           no_chat: Tylko połączony agent może je przeszukiwać, dopóki czat nie jest włączony.
           connected_agents: Połączeni agenci
           chat_on_features: Skonfiguruj czat
@@ -437,6 +439,7 @@ pl:
         run_checks: Uruchom sprawdzenia
         check: Sprawdź
         check_store: Sprawdź magazyn dokumentów
+        at_limit: Osiągnięto jego miesięczny limit, więc płatne wywołania z klucza serwera zostały wstrzymane. Własny klucz gospodarstwa domowego nie jest objęty.
         cost_note: Sprawdzenia wysyłają małe, zmyślone żądania, za które płatni dostawcy pobierają opłatę. Twoje dane nie są wysyłane.
         working: Działa
         unchecked: Jeszcze nie sprawdzono

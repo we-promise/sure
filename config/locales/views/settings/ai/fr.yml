@@ -116,6 +116,7 @@ fr:
           limit_for: Limite mensuelle pour %{family}, en US$
           save: Enregistrer
           save_for: Enregistrer la limite pour %{family}
+          usage: Répartition des dépenses
           privacy: Les clés, modèles et dépenses propres à un foyer ne sont pas affichés ici.
         agents:
           title: Agents pouvant répondre aux discussions
@@ -349,6 +350,7 @@ fr:
           unreadable_info: Généralement un scan sans texte.
           search_threshold: Score de correspondance
           search_threshold_help: Les résultats moins proches que ceci, de 0 à 1, sont exclus. Un score adapté dépend du modèle.
+          cost: "%{cost} ce mois-ci"
           no_chat: Seul un agent connecté peut les rechercher tant que la discussion n'est pas activée.
           connected_agents: Agents connectés
           chat_on_features: Configurer la discussion
@@ -424,6 +426,7 @@ fr:
         run_checks: Lancer les vérifications
         check: Vérifier
         check_store: Vérifier le stockage des documents
+        at_limit: 'Sa limite mensuelle est atteinte : les appels payants avec la clé du serveur sont arrêtés. La clé propre à un foyer n''est pas affectée.'
         cost_note: Les vérifications envoient de petites requêtes fictives, facturées par les fournisseurs payants. Vos données ne sont pas envoyées.
         working: Fonctionne
         unchecked: Pas encore vérifié

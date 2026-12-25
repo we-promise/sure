@@ -116,6 +116,7 @@ tr:
           limit_for: "%{family} için aylık sınır, US$ cinsinden"
           save: Kaydetmek
           save_for: "%{family} için sınırı kaydet"
+          usage: Neye harcandığı
           privacy: Bir hanenin kendi anahtarları, modelleri ve bunlara yaptığı harcamalar burada gösterilmez.
         agents:
           title: Sohbetlere yanıt verebilen ajanlar
@@ -349,6 +350,7 @@ tr:
           unreadable_info: Genellikle içinde metin olmayan bir tarama.
           search_threshold: Eşleşme puanı
           search_threshold_help: 0 ile 1 arasında, bundan daha az benzer sonuçlar dışarıda bırakılır. Uygun puan modele bağlıdır.
+          cost: Bu ay %{cost}
           no_chat: Sohbet açılana kadar bunları yalnızca bağlı bir ajan arayabilir.
           connected_agents: Bağlı ajanlar
           chat_on_features: Sohbeti ayarla
@@ -423,6 +425,7 @@ tr:
         run_checks: Kontrolleri çalıştır
         check: Kontrol
         check_store: Belge deposunu kontrol et
+        at_limit: Aylık sınırına ulaşıldı; bu yüzden sunucunun anahtarıyla yapılan ücretli çağrılar durdu. Bir hanenin kendi anahtarı etkilenmez.
         cost_note: Kontroller, ücretli sağlayıcıların ücretlendirdiği küçük uydurma istekler gönderir. Verileriniz gönderilmez.
         working: Çalışma
         unchecked: Henüz kontrol edilmedi
