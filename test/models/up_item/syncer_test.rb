@@ -3,6 +3,8 @@
 require "test_helper"
 
 class UpItem::SyncerTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   setup do
     @family = families(:empty)
     @item = UpItem.create!(family: @family, name: "Test Up", access_token: "up-sync-token")
@@ -88,18 +90,30 @@ class UpItem::SyncerTest < ActiveSupport::TestCase
     assert_operator @item.reload.last_synced_at, :>, last_sync.completed_at
   end
 
-  # Jobs are enqueued after commit, so a queue outage leaves a pending child
-  # that no job will run; the sync must not wait for it.
-  test "an account sync the job queue refused fails the sync instead of leaving it running" do
+  # Jobs are enqueued after commit, so a queue outage leaves an account sync that
+  # no job will run; neither this sync nor the next one may wait for it.
+  test "an account sync the job queue refused fails the sync, and a retry at once schedules a new one" do
+    last_sync = @item.syncs.create!(status: :completed, created_at: 2.days.ago, completed_at: 2.days.ago).reload
     UpItem::Importer.any_instance.stubs(:import).returns(success: true)
-    @item.stubs(:process_accounts).returns([])
+    UpItem.any_instance.stubs(:process_accounts).returns([])
+    UpItem.any_instance.expects(:broadcast_sync_complete).twice
     SyncJob.queue_adapter.stubs(:enqueue).raises(RedisClient::CannotConnectError, "queue down")
 
     sync = @item.syncs.create!.tap(&:perform).reload
 
-    assert_equal [ "pending" ], sync.children.map(&:status)
+    assert_equal [ "failed" ], sync.children.map(&:status)
     assert_predicate sync, :failed?
     assert_equal I18n.t("up_items.syncer.account_sync_failed", count: 1), sync.error
+
+    SyncJob.queue_adapter.unstub(:enqueue)
+    assert_not @item.reload.syncing?
+    retried = @item.sync_later
+    assert_enqueued_jobs(1, only: SyncJob) { retried.perform }
+
+    assert_equal last_sync.completed_at, @item.reload.last_synced_at
+    retried.reload.children.sole.perform
+    assert_predicate retried.reload, :completed?
+    assert_operator @item.reload.last_synced_at, :>, last_sync.completed_at
   end
 
   test "an account the user skipped is not awaiting setup" do
