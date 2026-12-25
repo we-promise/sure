@@ -17,9 +17,10 @@ class Assistant::Responder
   end
 
   # reply: the id the reply has at its model host's gate (AssistantMessage#gate_id).
-  def initialize(message:, instructions:, function_tool_caller:, llm:, reply: nil)
+  def initialize(message:, instructions:, function_tool_caller:, llm:, session_context: nil, reply: nil)
     @message = message
     @instructions = instructions
+    @session_context = session_context
     @function_tool_caller = function_tool_caller
     @llm = llm
     @reply = reply
@@ -74,7 +75,7 @@ class Assistant::Responder
   end
 
   private
-    attr_reader :message, :instructions, :function_tool_caller, :llm, :reply
+    attr_reader :message, :instructions, :session_context, :function_tool_caller, :llm, :reply
 
     def request_response(function_results: [], previous_response_id: nil, tool_choice: nil)
       response_has_text = false
@@ -127,6 +128,7 @@ class Assistant::Responder
           message.content,
           model: message.ai_model,
           instructions: instructions,
+          session_context: session_context,
           functions: function_tool_caller.function_definitions,
           function_results: function_results,
           tool_choice: tool_choice,

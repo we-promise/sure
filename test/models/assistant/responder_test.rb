@@ -26,6 +26,26 @@ class Assistant::ResponderTest < ActiveSupport::TestCase
     )
   end
 
+  test "forwards the session context separately from the instructions" do
+    reply = Provider::LlmConcept::ChatResponse.new(
+      id: "1", model: "gpt-4.1",
+      messages: [ Provider::LlmConcept::ChatMessage.new(id: "1", output_text: "ok") ],
+      function_requests: []
+    )
+    responder = Assistant::Responder.new(
+      message: @message,
+      instructions: "instructions",
+      session_context: "## Session context\n\n- Today's date: 2026-12-23",
+      function_tool_caller: Assistant::FunctionToolCaller.new([ EchoFunction.new(nil) ]),
+      llm: @llm
+    )
+    @llm.expects(:chat_response).with do |_prompt, **kwargs|
+      kwargs[:instructions] == "instructions" && kwargs[:session_context].to_s.include?("Today's date")
+    end.returns(provider_success_response(reply))
+
+    responder.respond
+  end
+
   test "an actual provider attempt captures daily use even when the provider fails" do
     Usage.expects(:capture).with("ai_assistant_served_daily").once
     @llm.expects(:chat_response).raises(IOError)

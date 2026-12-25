@@ -847,6 +847,171 @@ class Provider::OpenaiTest < ActiveSupport::TestCase
     assert_not tool_messages.first.key?(:name), "tool messages must not carry the deprecated `name` field"
   end
 
+  test "build_generic_messages keeps the system prompt static and attaches session context to the first user turn" do
+    provider = Provider::Openai.new(
+      "test-token",
+      uri_base: "https://example.com/v1",
+      model: "test-model"
+    )
+    messages = [
+      { role: "user", content: "earlier question" },
+      { role: "assistant", content: "earlier answer" },
+      { role: "user", content: "current question" }
+    ]
+
+    payload = provider.send(
+      :build_generic_messages,
+      prompt: "current question",
+      instructions: "static instructions",
+      session_context: "## Session context\n\n- Today's date: 2026-12-23",
+      messages: messages
+    )
+
+    assert_equal({ role: "system", content: "static instructions" }, payload.first)
+    assert_equal "## Session context\n\n- Today's date: 2026-12-23\n\nearlier question", payload[1][:content]
+    assert_equal "earlier answer", payload[2][:content]
+    assert_equal "current question", payload[3][:content]
+  end
+
+  test "build_generic_messages keeps earlier turns' prefix stable across follow-up turns" do
+    provider = Provider::Openai.new(
+      "test-token",
+      uri_base: "https://example.com/v1",
+      model: "test-model"
+    )
+    first_turn = [ { role: "user", content: "first question" } ]
+    second_turn = first_turn + [ { role: "assistant", content: "first answer" }, { role: "user", content: "second question" } ]
+
+    first_request = provider.send(:build_generic_messages, prompt: "first question", instructions: "system", session_context: "ctx", messages: first_turn)
+    second_request = provider.send(:build_generic_messages, prompt: "second question", instructions: "system", session_context: "ctx", messages: second_turn)
+
+    # The follow-up request extends the first one, so the cached prefix covers
+    # every earlier turn even though the conversation was rebuilt from records.
+    assert_equal first_request, second_request.first(first_request.size)
+    assert_equal "second question", second_request.last[:content]
+  end
+
+  test "build_generic_messages anchors the context to the oldest surviving user turn when history is trimmed" do
+    provider = Provider::Openai.new(
+      "test-token",
+      uri_base: "https://example.com/v1",
+      model: "test-model"
+    )
+    messages = [
+      { role: "user", content: "first question" },
+      { role: "assistant", content: "first answer" },
+      { role: "user", content: "second question" },
+      { role: "assistant", content: "second answer" },
+      { role: "user", content: "current question" }
+    ]
+
+    with_env_overrides("LLM_MAX_HISTORY_TOKENS" => "45") do
+      payload = provider.send(:build_generic_messages, prompt: "current question", instructions: "system", session_context: "ctx", messages: messages)
+
+      assert_equal({ role: "system", content: "system" }, payload.first)
+      assert_equal({ role: "user", content: "ctx\n\nsecond question" }, payload[1])
+      assert_equal "current question", payload.last[:content]
+      assert_equal 4, payload.size
+    end
+
+    with_env_overrides("LLM_MAX_HISTORY_TOKENS" => "20") do
+      payload = provider.send(:build_generic_messages, prompt: "current question", instructions: "system", session_context: "ctx", messages: messages)
+
+      assert_equal({ role: "system", content: "system" }, payload.first)
+      assert_equal [ { role: "user", content: "ctx\n\ncurrent question" } ], payload.drop(1)
+    end
+  end
+
+  test "build_generic_messages leaves the system prompt cacheable when the session context changes" do
+    provider = Provider::Openai.new(
+      "test-token",
+      uri_base: "https://example.com/v1",
+      model: "test-model"
+    )
+    messages = [ { role: "user", content: "first question" }, { role: "assistant", content: "first answer" }, { role: "user", content: "second question" } ]
+
+    day_one = provider.send(:build_generic_messages, prompt: "second question", instructions: "system", session_context: "ctx day 1", messages: messages)
+    day_two = provider.send(:build_generic_messages, prompt: "second question", instructions: "system", session_context: "ctx day 2", messages: messages)
+
+    assert_equal day_one.first, day_two.first
+    assert_equal "ctx day 2\n\nfirst question", day_two[1][:content]
+    assert_equal "second question", day_two.last[:content]
+  end
+
+  test "build_generic_messages attaches session context to a prompt without history" do
+    provider = Provider::Openai.new(
+      "test-token",
+      uri_base: "https://example.com/v1",
+      model: "test-model"
+    )
+
+    payload = provider.send(
+      :build_generic_messages,
+      prompt: "hi",
+      instructions: "system",
+      session_context: "ctx"
+    )
+
+    assert_equal [
+      { role: "system", content: "system" },
+      { role: "user", content: "ctx\n\nhi" }
+    ], payload
+  end
+
+  test "build_generic_messages keeps session context on the user turn across tool rounds" do
+    provider = Provider::Openai.new(
+      "test-token",
+      uri_base: "https://example.com/v1",
+      model: "test-model"
+    )
+    messages = [ { role: "user", content: "hi" } ]
+    round_one = [ { call_id: "call_1", name: "get_accounts", arguments: "{}", output: { "accounts" => [] }, round: 1 } ]
+
+    first = provider.send(:build_generic_messages, prompt: "hi", instructions: "system", session_context: "ctx", messages: messages)
+    second = provider.send(
+      :build_generic_messages,
+      prompt: "hi",
+      instructions: "system",
+      session_context: "ctx",
+      messages: messages,
+      function_results: round_one
+    )
+
+    # The follow-up request extends the first one, so prefix caches stay valid.
+    assert_equal first, second.first(first.size)
+    assert_equal "ctx\n\nhi", second.find { |m| m[:role] == "user" }[:content]
+  end
+
+  test "native responses path keeps session context in the instructions and out of the input" do
+    with_env_overrides("OPENAI_SUPPORTS_RESPONSES_ENDPOINT" => nil) do
+      fake_responses = mock
+      fake_client = mock
+      fake_client.stubs(:responses).returns(fake_responses)
+      @subject.stubs(:client).returns(fake_client)
+
+      captured_parameters = nil
+      fake_responses.expects(:create).with do |parameters:|
+        captured_parameters = parameters
+        true
+      end.returns(
+        "id" => "resp_ctx",
+        "model" => @subject_model,
+        "output" => [ { "type" => "message", "id" => "msg_1", "content" => [ { "type" => "output_text", "text" => "ok" } ] } ]
+      )
+
+      response = @subject.chat_response(
+        "hi",
+        model: @subject_model,
+        instructions: "static instructions",
+        session_context: "## Session context\n\n- Today's date: 2026-12-23"
+      )
+
+      assert response.success?
+      assert_equal "static instructions\n## Session context\n\n- Today's date: 2026-12-23", captured_parameters[:instructions]
+      assert_equal [ { role: "user", content: "hi" } ], captured_parameters[:input]
+    end
+  end
+
   test "generic chat builder normalizes blank arguments to an empty JSON object" do
     provider = Provider::Openai.new(
       "test-token",
