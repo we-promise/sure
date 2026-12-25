@@ -154,6 +154,30 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal 2_000, day_two.end_balance - day_two.end_cash_balance
   end
 
+  # A security never priced whose only trades move no units (income alone)
+  # gets no row from the calculator, so it leaves the others starting at
+  # their last stored day rather than at the first.
+  test "a scoped run starts the others at their last stored day despite a security that never gets a row" do
+    first, second = two_priced_securities
+    unpriced = Security.create!(ticker: "NOPRICEX", name: "Never priced")
+    create_trade(unpriced, account: @account, qty: 0, date: 2.days.ago.to_date, price: 1)
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    synced_on = Date.current
+    assert_empty @account.holdings.where(security: unpriced), "precondition: it has no rows"
+    travel 1.day
+    written_before = @account.holdings.where(security: second, date: ...synced_on).order(:date).pluck(:date, :updated_at)
+
+    Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+    written = @account.holdings.where(security: second, date: ...synced_on).order(:date).pluck(:date, :updated_at)
+    after_scoped = sibling_snapshot([ second, unpriced ])
+    Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
+    after_full = sibling_snapshot([ second, unpriced ])
+
+    assert written_before.any?, "precondition: the other has rows before its last stored day"
+    assert_equal written_before, written, "its rows before that day are not written"
+    assert_equal after_full, after_scoped
+  end
+
   # A held security with no trades gets no row from the calculator, so an old
   # row of its own leaves the traded others starting at their last stored day.
   test "a scoped run starts the others at their last stored day despite an old untraded holding" do
@@ -351,12 +375,8 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
 
     floored = scoped_result(first)
     written = @written
-    assert Balance::Materializer.private_method_defined?(:rebuild_from), "the stubbed method still exists"
-    Balance::Materializer.any_instance.stubs(:rebuild_from).returns(nil)
-    every_day = scoped_result(first)
-    Balance::Materializer.any_instance.unstub(:rebuild_from)
 
-    assert_equal every_day, floored
+    assert_equal full_sync_after_scoped(first), floored
     siblings = [ gappy.id, steady.id ]
     stored = ->(rows) { rows.select { |row| siblings.include?(row[:security_id]) && row[:date] < synced_on } }
     assert_equal stored.call(before), stored.call(floored[:holdings])
@@ -384,12 +404,8 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     travel 2.days
 
     floored = scoped_result(first)
-    assert Balance::Materializer.private_method_defined?(:rebuild_from), "the stubbed method still exists"
-    Balance::Materializer.any_instance.stubs(:rebuild_from).returns(nil)
-    every_day = scoped_result(first)
-    Balance::Materializer.any_instance.unstub(:rebuild_from)
 
-    assert_equal every_day, floored
+    assert_equal full_sync_after_scoped(first), floored
     assert floored[:holdings].any? { |row| row[:security_id] == steady.id && row[:cost_basis_carried] },
       "precondition: the locked figure carries onto the rebuilt rows"
   end
@@ -1240,12 +1256,12 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
 
     def sibling_snapshot(security)
       {
-        holdings: @account.holdings.where(security: security).order(:date, :currency)
-          .pluck(:date, :currency, :qty, :price, :amount, :cost_basis),
+        holdings: @account.holdings.where(security: security).order(:security_id, :date, :currency)
+          .pluck(:security_id, :date, :currency, :qty, :price, :amount, :cost_basis),
         balances: @account.balances.order(:date, :currency)
           .pluck(:date, :currency, :balance, :cash_balance, :end_balance, :end_cash_balance),
-        lots: @account.holding_lots.where(security: security).order(:source_entry_id)
-          .pluck(:source_entry_id, :acquired_on, :qty, :unit_cost, :currency, :clamped)
+        lots: @account.holding_lots.where(security: security).order(:security_id, :source_entry_id)
+          .pluck(:security_id, :source_entry_id, :acquired_on, :qty, :unit_cost, :currency, :clamped)
       }
     end
 
@@ -1281,6 +1297,14 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
 
     def full_sync_result
       run_and_roll_back { Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances }
+    end
+
+    # What a full sync leaves after a run scoped to `security`, rolled back after.
+    def full_sync_after_scoped(security)
+      run_and_roll_back do
+        Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: [ security.id ]).materialize_balances
+        Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
+      end
     end
 
     def run_and_roll_back

@@ -99,27 +99,39 @@ class Balance::Materializer
       end
     end
 
-    # Nil, for every day, when a traded one has no calculated rows yet: a
-    # purchase saved before its first sync gets its rows from its first price.
-    # A held security with no trades gets no row from the calculator, so its
-    # last row says nothing about where the rebuild starts.
+    # The earliest day any of them needs rewritten: a traded one with rows,
+    # its last stored day. A traded one with none yet, a purchase saved
+    # before its first sync, gets its first row on its first priced day: no
+    # earlier than its first stored price or the first trade that moves units
+    # (any such trade prices its day). One with neither through today gets no
+    # row from the calculator, nor does a held security with no trades, so
+    # neither sets the day.
     def rebuild_from(ids)
       traded = account.trades.where(security_id: ids).distinct.pluck(:security_id)
-      return if traded.empty?
-
       last_days = account.holdings.where(security_id: traded, account_provider_id: nil).group(:security_id).maximum(:date)
-      return if last_days.size < traded.size
+      unrowed = traded - last_days.keys
+      first_days = if unrowed.any?
+        priced = Security::Price.where(security_id: unrowed, date: account.start_date..Date.current).group(:security_id).minimum(:date)
+        moved = account.trades.where(security_id: unrowed, entries: { date: ..Date.current }).where.not(qty: 0)
+          .group(:security_id).minimum("entries.date")
+        priced.merge(moved) { |_, price_day, trade_day| [ price_day, trade_day ].min }
+      else
+        {}
+      end
 
-      last_days.values.min
+      [ *last_days.values, *first_days.values ].min
     end
 
     def scoped_forward_run?
       strategy == :forward && !security_ids.nil?
     end
 
-    # Balances run through the latest entry or holding row. Trades in scope get
-    # a holding row for today from this run; an entry after the last rows gives a
-    # later day a balance as well.
+    # Balances run through the latest entry or holding row. A security in
+    # scope traded on or before today gets a holding row for today from this
+    # run, unless it has no price and its trades move no units (income
+    # alone); counted anyway, the others are then rebuilt through today as a
+    # full sync would have them. An entry after the last rows gives a later
+    # day a balance as well.
     def balance_past_holdings?
       last_row = account.holdings.maximum(:date)
       return false unless last_row
