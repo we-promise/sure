@@ -198,6 +198,42 @@ class SecuritiesDeduplicateTest < ActiveSupport::TestCase
     assert_equal @canonical.id, derived.reload.security_id
   end
 
+  test "the summary counts every ticker and MIC group, not the last group's duplicates" do
+    drop_ticker_mic_index
+    duplicate_groups(2, 2, 5)
+
+    out, = capture_io { Rake::Task["securities:deduplicate"].invoke("true") }
+
+    assert_match(/^Found 3 sets of duplicate securities with same ticker \+ MIC$/, out)
+    assert_match(/^  Total duplicate sets: 3$/, out)
+  end
+
+  test "a live run merges every ticker and MIC group into its first security" do
+    drop_ticker_mic_index
+    groups = duplicate_groups(2, 2, 5)
+    moved = groups.map do |group|
+      last = group.last
+      trade = create_trade(last, account: @account, qty: 1, date: 2.days.ago.to_date, price: 10)
+      holding = Holding.create!(account: @account, security: last, date: Date.current, qty: 1, price: 10, amount: 10, currency: "USD")
+      price = Security::Price.create!(security: last, date: 2.days.ago.to_date, price: 10, currency: "USD")
+      [ trade.entryable, holding, price ]
+    end
+
+    out, = capture_io { Rake::Task["securities:deduplicate"].invoke }
+
+    assert_match(/^Summary:\n  Total duplicate sets: 3\n  Total affected records:\n    - 3 holdings\n    - 3 trades\n    - 3 prices$/, out)
+    groups.zip(moved).each do |group, records|
+      assert_equal [ group.first.id ], Security.where(id: group.map(&:id)).pluck(:id)
+      records.each { |record| assert_equal group.first.id, record.reload.security_id }
+    end
+  end
+
+  test "the summary reports no sets when nothing shares a ticker and MIC" do
+    out, = capture_io { Rake::Task["securities:deduplicate"].invoke("true") }
+
+    assert_match(/^  Total duplicate sets: 0$/, out)
+  end
+
   [ "", "false", "0", "FALSE", " 0 ", "no", "n" ].each do |arg|
     test "running with dry_run=#{arg.inspect} performs a live merge" do
       canonical = securities(:aapl)
@@ -285,5 +321,21 @@ class SecuritiesDeduplicateTest < ActiveSupport::TestCase
       end
 
       captured
+    end
+
+    def drop_ticker_mic_index
+      ActiveRecord::Base.connection.execute("DROP INDEX index_securities_on_ticker_and_exchange_operating_mic_unique")
+    end
+
+    # One group of securities sharing a ticker and MIC per size, each group
+    # in creation order, so its first security is the one kept.
+    def duplicate_groups(*sizes)
+      sizes.each_with_index.map do |size, group|
+        size.times.map do |index|
+          travel_to((group * 10 + index).minutes.from_now) do
+            Security.new(ticker: "GRP#{group}", exchange_operating_mic: "XNYS", name: "Group #{group} #{index}").tap { |s| s.save!(validate: false) }
+          end
+        end
+      end
     end
 end
