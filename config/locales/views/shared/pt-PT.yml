@@ -44,6 +44,12 @@ pt-PT:
       expense: Despesa
       income: Rendimento
       transfer: Transferência
+    ai_stopped_banner:
+      title:
+        one: Uma funcionalidade de IA deixou de funcionar
+        other: "%{count} funcionalidades de IA deixaram de funcionar"
+      review: Rever funcionalidades de IA
+      dismiss: Fechar
     sidekiq_health_banner:
       title: Alguns dados podem estar desatualizados
       body: "Os trabalhos em segundo plano não estão a ser processados, pelo que os saldos, o património líquido e as sincronizações de contas podem estar obsoletos ou em falta."

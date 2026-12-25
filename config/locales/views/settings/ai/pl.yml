@@ -159,6 +159,7 @@ pl:
           agent_help: Czaty trafiają pod adres, który podasz. Agent odpowiada własnym modelem i nie może obsługiwać kategorii, kontrahentów, rachunków ani importu PDF.
           protocol: Działa jak
           get_key: Pobierz klucz
+          check_note: Zapisanie wysyła małe żądanie testowe, za które płatni dostawcy pobierają opłatę.
           later: Nazwę, limit czasu i inne ustawienia można zmienić później.
           add: Dodaj dostawcę
           add_agent: Dodaj agenta
@@ -182,6 +183,7 @@ pl:
           agent_access_link: Połącz
           agent_chats: Każde gospodarstwo domowe decyduje, czy agent odpowiada w jego czatach.
           agent_chats_link: Funkcje AI
+          agent_model: Model
           models: Modele
           no_models: Nie ma jeszcze żadnych modeli.
           no_abilities: Żadna funkcja tego nie używa. Edytuj, aby określić, co potrafi.
@@ -227,6 +229,7 @@ pl:
           json_mode_info: Jak Sure prosi o odpowiedzi, które potrafi odczytać. Automatyczny pasuje prawie do każdego serwera.
           max_retries: Ponawia próby
           max_retries_info: Ile razy Sure powtarza nieudane żądanie.
+          parallel_requests: Żądania naraz
           probe_check: Sprawdź
           probe_check_info: O co pyta sprawdzenie. Mała rozmowa wykrywa też wyczerpane środki, ale kosztuje trochę.
           streaming: Pokazuj odpowiedzi w miarę ich pisania
@@ -428,6 +431,125 @@ pl:
           unavailable: Włącz wyszukiwanie dokumentów, aby ponownie indeksować.
         delete_older:
           queued: Usuwanie starszych kopii dokumentów.
+      health:
+        create:
+          queued: Sprawdzanie rozpoczęte. Wyniki pojawią się tutaj po zakończeniu.
+        run_checks: Uruchom sprawdzenia
+        check: Sprawdź
+        check_store: Sprawdź magazyn dokumentów
+        cost_note: Sprawdzenia wysyłają małe, zmyślone żądania, za które płatni dostawcy pobierają opłatę. Twoje dane nie są wysyłane.
+        working: Działa
+        unchecked: Jeszcze nie sprawdzono
+        model_problem: "%{model}: %{problem}"
+        provider_down: 'Dostawca: %{problem}. Na razie jest pomijany.'
+        context_too_large: 'Ustawiono okno kontekstu na %{declared} tokenów, ale serwer uruchamia je z %{served}. Długie żądania mogą się nie udać: zmniejsz okno modelu albo zwiększ okno serwera.'
+        attention:
+          count:
+            one: 1 rzecz wymaga uwagi
+            other: "%{count} rzeczy wymaga uwagi"
+            few: "%{count} rzeczy wymagają uwagi"
+            many: "%{count} rzeczy wymaga uwagi"
+        work_stopped:
+          stopped: Praca AI nie jest uruchomiona.
+          system_health: Stan systemu
+          ask_manager: Zapytaj osobę zarządzającą serwerem.
+        checks:
+          models: Na liście modeli serwera
+          chat: Odpowiada na czat
+        checked: Sprawdzono %{time} temu
+        failures:
+          extension_not_available: PostgreSQL nie ma rozszerzenia wektorowego
+          images_refused: Serwer nie przyjmuje obrazów dla tego modelu
+          invalid_response: Odpowiedzi nie dało się użyć
+          missing_binary: Renderer pdftoppm (poppler-utils) nie jest zainstalowany na workerze
+          model_not_available: Serwer nie wymienia tego modelu
+          no_credit: Środki na kluczu się wyczerpały
+          no_tool_call: Model odpowiedział bez wywołania narzędzia
+          other_model: Odpowiedział inny model, więc tego nie sprawdzono. To normalne dla automatycznego modelu bramki; w przeciwnym razie serwer nie ma tego modelu.
+          render_failed: pdftoppm (poppler-utils) nie mógł wyrenderować strony testowej. Sprawdź limit pamięci workera i logi.
+          request_failed: Serwer odrzucił żądanie
+          timeout: Brak odpowiedzi w limicie czasu dostawcy
+          tools_refused: Serwer odmawia narzędzi dla tego modelu
+          unauthorized: Serwer odrzucił klucz
+          unreachable: Nie udało się połączyć z serwerem
+        rates:
+          title: Ostatnie 7 dni
+          subtitle: Jak przebiegały wywołania każdego modelu na własnych kluczach tej instancji.
+          empty: Brak wywołań AI w ciągu ostatnich 7 dni.
+          model: Model
+          feature: Funkcja
+          calls: Wywołania
+          unusable: Nieużyteczne
+          escalated: Eskalowane
+          failed_over: Przełączone
+          help: 'Nieużyteczne: odpowiedzi nie dało się użyć. Eskalowane: przejął wywołanie po nieużytecznej odpowiedzi innego modelu. Przełączone: przejął wywołanie, bo inny model nie działał.'
+        agreement:
+          title: Porównanie z drugim modelem
+          subtitle: Jak często oba modele się zgadzały w ciągu ostatnich 30 dni, według pewności, we wszystkich gospodarstwach domowych, które włączyły porównania.
+          primary: W użyciu
+          shadow: Porównywany
+          confidence: Pewność
+          no_confidence: Nie podano
+          band: "%{floor} do %{ceiling}"
+          band_top: "%{floor} lub więcej"
+          count: Elementy
+          agreed: Zgodne
+        workers:
+          title: Workery AI
+          subtitle: Procesy workerów wykonujące pracę AI i to, co na nie czeka.
+          share_local_host: Działa więcej niż jeden worker AI, gdy włączone jest Najpierw odpowiadaj na czat. Każdy liczy żądania do własnego serwera modeli osobno, więc razem mogą wysłać mu więcej, niż zdoła obsłużyć. Uruchom jednego workera AI albo wyłącz tę opcję w AI serwera.
+          disagree_title: Workery AI mają różne konfiguracje AI
+          disagree: Zostały uruchomione z różnymi plikami konfiguracji AI lub zmiennymi, więc używane ustawienia zależą od tego, który uruchomił się ostatni. Nadaj im wszystkim tę samą konfigurację i uruchom je ponownie.
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: brak skrótu
+          no_workers: Żaden worker AI nie działa.
+          workers: Workery AI
+          worker: Worker
+          threads: Wątki AI
+          tracing: Śledzenie
+          lanes: Oczekująca praca
+          lane: Rodzaj pracy
+          queues:
+            ai_interactive: Czat i inna praca interaktywna
+            ai_prompt: Import PDF i dokumenty
+            ai_background: Praca w tle
+          waiting: Oczekujące
+          oldest: Najstarsze oczekujące
+          seconds:
+            one: 1 sekunda
+            other: "%{count} sekundy"
+            few: "%{count} sekundy"
+            many: "%{count} sekund"
+          hosts: Twoje własne serwery modeli
+          host: Serwer
+          size: Żądania naraz
+          not_in_use: Nie używany
+          running: Działa
+          interruptions: Przerwania
+        configuration:
+          title: Konfiguracja i śledzenie
+          source: Ustawione przez
+          digest: Skrót
+          tracing: Śledzenie
+          tracing_host: Wysyłane do
+          prompts_leave: Prompty i odpowiedzi opuszczają ten serwer
+          prompts_yes: Tak, do hosta śledzenia
+          prompts_no: Nie do śledzenia
+          both_set: Klucze Langfuse i OTLP_ENDPOINT są ustawione jednocześnie, więc używany jest tylko Langfuse, z promptami i odpowiedziami. Usuń klucze Langfuse, aby wysyłać ślady bez nich do OTLP_ENDPOINT.
+          tracing_help: To jest śledzenie procesu web. Śledzenie każdego workera jest wymienione powyżej.
+        sources:
+          ui: Strony ustawień AI
+          config_file: Plik konfiguracji AI (AI_CONFIG)
+          legacy_env: Stare zmienne środowiskowe AI
+        tracing_modes:
+          content: Włączone, z promptami i odpowiedziami
+          metadata: Włączone, bez promptów i odpowiedzi
+          'off': Wyłączone
+        diagnostics:
+          title: Szczegóły do zgłoszenia błędu
+          subtitle: Wklej to do zgłoszenia błędu. Nie zawiera kluczy, adresów internetowych, nazw gospodarstw domowych, promptów ani transakcji, a nazwy Twoich własnych serwerów są zastąpione.
+          copy: Kopiuj szczegóły
+          copied: Skopiowano
       features:
         about:
           chat: Odpowiada na pytania o Twoje finanse.
@@ -445,6 +567,11 @@ pl:
         show:
           title: Funkcje AI
         overview:
+          attention:
+            one: 1 funkcja wymaga uwagi
+            other: "%{count} funkcji wymaga uwagi"
+            few: "%{count} funkcje wymagają uwagi"
+            many: "%{count} funkcji wymaga uwagi"
           subtitle: Co AI robi dla Twojego gospodarstwa domowego.
           server_link: Dostawców i modele wybierz w AI serwera.
           only_household: Twoje gospodarstwo domowe jest jedynym na tym serwerze, więc wybory tutaj dotyczą całego serwera.

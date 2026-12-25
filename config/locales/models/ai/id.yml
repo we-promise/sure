@@ -13,9 +13,20 @@ id:
         member: "%{feature} tidak tersedia: AI belum diatur untuk fitur ini pada instans ini."
       user_disabled:
         member: "%{feature} memerlukan AI yang diaktifkan. Anda dapat mengaktifkannya dari asisten AI."
+      down:
+        admin: "%{feature} tidak tersedia: %{endpoint} %{problem}. Lihat Pengaturan → Kesehatan AI."
+        member: "%{feature} tidak tersedia: %{endpoint} %{problem}."
       consent_outdated:
         admin: "%{feature} dijeda: sekarang mengirim lebih banyak data daripada yang disetujui rumah tangga Anda. Tinjau di Pengaturan → Fitur AI."
         member: "%{feature} dijeda sampai admin keluarga meninjau apa yang sekarang dikirim."
+    down:
+      model_missing: tidak memiliki model
+      no_credit: tidak memiliki saldo lagi
+      rate_limited: tidak menerima permintaan lagi untuk saat ini
+      timeout: tidak menjawab tepat waktu
+      unauthorized: menolak kunci
+      unreachable: tidak dapat dijangkau
+      upstream: sedang bermasalah
     consent_rows:
       bill_setup: Tagihan
       categorize: Kategori

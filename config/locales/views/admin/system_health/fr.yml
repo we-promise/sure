@@ -137,6 +137,7 @@ fr:
           seconds: "%{seconds} s"
           time_ago: il y a %{time_ago}
           unhealthy: Dégradé
+        loading_ai: Chargement de l'état de l'IA
       optional_services:
         description: 'Intégrations optionnelles côté opérateur. Les services non configurés sont donnés à titre informatif. Ces vérifications n''inspectent que les paramètres : elles ne testent pas la connectivité, n''envoient pas d''événements de test et ne modifient pas le consentement aux statistiques. Dépliez un service pour voir les détails de configuration.'
         missing_settings: 'Paramètres manquants : %{settings}'
@@ -250,3 +251,8 @@ fr:
           other: Stockage personnalisé ou non reconnu
           test: Disque de test
         unknown_provider: Fournisseur sélectionné non reconnu
+      ai:
+        settings:
+          one: 1 paramètre d'IA nécessite votre attention.
+          other: "%{count} paramètres d'IA nécessitent votre attention."
+        server_ai: IA du serveur

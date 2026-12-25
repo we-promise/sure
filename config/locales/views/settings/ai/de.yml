@@ -157,6 +157,7 @@ de:
           agent_help: Chats gehen an die Adresse, die du eingibst. Ein Agent antwortet mit seinem eigenen Modell und kann keine Kategorien, Händler, Rechnungen oder PDF-Importe.
           protocol: Funktioniert wie
           get_key: Schlüssel holen
+          check_note: Beim Speichern wird eine kleine Testanfrage gesendet, für die kostenpflichtige Anbieter Geld berechnen.
           later: Name, Zeitlimit und andere Einstellungen lassen sich später ändern.
           add: Anbieter hinzufügen
           add_agent: Agent hinzufügen
@@ -180,6 +181,7 @@ de:
           agent_access_link: Verbinden
           agent_chats: Jeder Haushalt entscheidet, ob ein Agent seine Chats beantwortet.
           agent_chats_link: KI-Funktionen
+          agent_model: Modell
           models: Modelle
           no_models: Noch keine Modelle.
           no_abilities: Keine Funktion kann das nutzen. Bearbeite es, um festzulegen, was es kann.
@@ -225,6 +227,7 @@ de:
           json_mode_info: Wie Sure nach lesbaren Antworten fragt. Automatisch passt für fast jeden Server.
           max_retries: Neuer Versuch
           max_retries_info: Wie oft Sure eine fehlgeschlagene Anfrage wiederholt.
+          parallel_requests: Gleichzeitige Anfragen
           probe_check: Prüfen
           probe_check_info: Was eine Prüfung anfragt. Ein kleiner Chat erkennt auch einen aufgebrauchten Saldo, kostet aber ein wenig.
           streaming: Antworten anzeigen, während sie geschrieben werden
@@ -414,6 +417,121 @@ de:
           unavailable: Schalte die Dokumentsuche ein, um neu zu indexieren.
         delete_older:
           queued: Ältere Dokumentkopien werden gelöscht.
+      health:
+        create:
+          queued: Prüfungen gestartet. Die Ergebnisse erscheinen hier, sobald sie fertig sind.
+        run_checks: Prüfungen ausführen
+        check: Prüfen
+        check_store: Den Dokumentspeicher prüfen
+        cost_note: Prüfungen senden kleine erfundene Anfragen, für die kostenpflichtige Anbieter Geld berechnen. Deine Daten werden nicht gesendet.
+        working: Funktioniert
+        unchecked: Noch nicht geprüft
+        model_problem: "%{model}: %{problem}"
+        provider_down: Dieser Anbieter %{problem}. Er wird vorerst übersprungen.
+        context_too_large: 'Auf ein Kontextfenster von %{declared} Tokens eingestellt, der Server betreibt es aber mit %{served}. Lange Anfragen können fehlschlagen: Verkleinere das Fenster des Modells oder vergrößere das des Servers.'
+        attention:
+          count:
+            one: 1 Sache braucht Aufmerksamkeit
+            other: "%{count} Sachen brauchen Aufmerksamkeit"
+        work_stopped:
+          stopped: KI-Arbeit läuft nicht.
+          system_health: Systemzustand
+          ask_manager: Frag, wer diesen Server betreibt.
+        checks:
+          models: In der Modellliste des Servers
+          chat: Beantwortet einen Chat
+        checked: Vor %{time} geprüft
+        failures:
+          extension_not_available: PostgreSQL hat keine Vektorerweiterung
+          images_refused: Der Server nimmt für dieses Modell keine Bilder an
+          invalid_response: Die Antwort konnte nicht verwendet werden
+          missing_binary: Der Renderer pdftoppm (poppler-utils) ist auf dem Worker nicht installiert
+          model_not_available: Der Server listet dieses Modell nicht auf
+          no_credit: Das Guthaben des Schlüssels ist aufgebraucht
+          no_tool_call: Das Modell hat geantwortet, ohne das Werkzeug aufzurufen
+          other_model: Ein anderes Modell hat geantwortet, daher wurde dieses nicht geprüft. Das ist bei einem automatischen Modell eines Gateways normal; sonst hat der Server dieses Modell nicht.
+          render_failed: pdftoppm (poppler-utils) konnte die Testseite nicht rendern. Prüfe das Speicherlimit und die Protokolle des Workers.
+          request_failed: Der Server hat die Anfrage abgelehnt
+          timeout: Keine Antwort innerhalb des Zeitlimits des Anbieters
+          tools_refused: Der Server lehnt Werkzeuge für dieses Modell ab
+          unauthorized: Der Server hat den Schlüssel abgelehnt
+          unreachable: Der Server war nicht erreichbar
+        rates:
+          title: Letzte 7 Tage
+          subtitle: Wie die Aufrufe der einzelnen Modelle mit den eigenen Schlüsseln dieser Instanz liefen.
+          empty: Keine KI-Aufrufe in den letzten 7 Tagen.
+          model: Modell
+          feature: Funktion
+          calls: Aufrufe
+          unusable: Unbrauchbar
+          escalated: Eskaliert
+          failed_over: Ausgewichen
+          help: 'Unbrauchbar: Die Antwort konnte nicht verwendet werden. Eskaliert: Es hat den Aufruf übernommen, nachdem die Antwort eines anderen Modells unbrauchbar war. Ausgewichen: Es hat den Aufruf übernommen, weil ein anderes Modell ausgefallen war.'
+        agreement:
+          title: Vergleich mit einem zweiten Modell
+          subtitle: Wie oft die beiden in den letzten 30 Tagen übereingestimmt haben, nach Zuversicht, über alle Haushalte, die Vergleiche eingeschaltet haben.
+          primary: In Benutzung
+          shadow: Verglichen
+          confidence: Konfidenz
+          no_confidence: Nicht angegeben
+          band: "%{floor} bis %{ceiling}"
+          band_top: "%{floor} oder mehr"
+          count: Einträge
+          agreed: Übereinstimmung
+        workers:
+          title: KI-Worker
+          subtitle: Die Worker-Prozesse, die KI-Arbeit ausführen, und was auf sie wartet.
+          share_local_host: Mehr als ein KI-Worker läuft, während „Chat zuerst beantworten“ eingeschaltet ist. Jeder zählt die Anfragen an deinen eigenen Modellserver für sich, daher können sie zusammen mehr senden, als er beantworten kann. Betreibe einen KI-Worker oder schalte die Option unter Server-KI aus.
+          disagree_title: KI-Worker haben unterschiedliche KI-Konfigurationen
+          disagree: Sie wurden mit unterschiedlichen KI-Konfigurationsdateien oder Variablen gestartet, daher hängen die gültigen Einstellungen davon ab, welcher zuletzt gestartet wurde. Gib allen dieselbe Konfiguration und starte sie neu.
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: kein Digest
+          no_workers: Es läuft kein KI-Worker.
+          workers: KI-Worker
+          worker: Worker
+          threads: KI-Threads
+          tracing: Tracing
+          lanes: Wartende Arbeit
+          lane: Art der Arbeit
+          queues:
+            ai_interactive: Chat und andere interaktive Arbeit
+            ai_prompt: PDF-Import und Dokumente
+            ai_background: Hintergrundarbeit
+          waiting: Wartend
+          oldest: Älteste wartend
+          seconds:
+            one: 1 Sekunde
+            other: "%{count} Sekunden"
+          hosts: Deine eigenen Modellserver
+          host: Server
+          size: Gleichzeitige Anfragen
+          not_in_use: Nicht in Benutzung
+          running: Läuft
+          interruptions: Unterbrechungen
+        configuration:
+          title: Konfiguration und Tracing
+          source: Festgelegt durch
+          digest: Digest
+          tracing: Tracing
+          tracing_host: Gesendet an
+          prompts_leave: Prompts und Antworten verlassen diesen Server
+          prompts_yes: Ja, an den Tracing-Host
+          prompts_no: Nicht für Tracing
+          both_set: Langfuse-Schlüssel und OTLP_ENDPOINT sind beide gesetzt, daher wird nur Langfuse verwendet, mit Prompts und Antworten. Entferne die Langfuse-Schlüssel, um Traces ohne sie an OTLP_ENDPOINT zu senden.
+          tracing_help: Das ist das Tracing des Web-Prozesses. Das jeweilige der Worker ist oben aufgeführt.
+        sources:
+          ui: Die KI-Einstellungsseiten
+          config_file: Die KI-Konfigurationsdatei (AI_CONFIG)
+          legacy_env: Die alten KI-Umgebungsvariablen
+        tracing_modes:
+          content: An, mit Prompts und Antworten
+          metadata: An, ohne Prompts oder Antworten
+          'off': Aus
+        diagnostics:
+          title: Details für einen Fehlerbericht
+          subtitle: Füge das in einen Fehlerbericht ein. Es enthält keine Schlüssel, Webadressen, Haushaltsnamen, Prompts oder Transaktionen, und die Namen deiner eigenen Server sind ersetzt.
+          copy: Details kopieren
+          copied: Kopiert
       features:
         about:
           chat: Beantwortet Fragen zu deinen Finanzen.
@@ -431,6 +549,9 @@ de:
         show:
           title: KI-Funktionen
         overview:
+          attention:
+            one: 1 Funktion braucht Aufmerksamkeit
+            other: "%{count} Funktionen brauchen Aufmerksamkeit"
           subtitle: Was KI für deinen Haushalt tut.
           server_link: Wähle die Anbieter und Modelle unter Server-KI.
           only_household: Dein Haushalt ist der einzige auf diesem Server, daher gelten die Auswahlen hier für den ganzen Server.

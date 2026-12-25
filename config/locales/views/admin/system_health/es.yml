@@ -250,3 +250,9 @@ es:
           never: Nunca
           seconds: "%{seconds} s"
           no_queues: No hay colas registradas. Puede que el worker no esté en marcha.
+        loading_ai: Cargando el estado de la IA
+      ai:
+        settings:
+          one: 1 ajuste de IA necesita atención.
+          other: "%{count} ajustes de IA necesitan atención."
+        server_ai: IA del servidor

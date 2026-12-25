@@ -13,6 +13,9 @@ de:
         admin: "KI-Ausgabenlimit erreicht: %{limit} (%{cap}). %{feature} ist bis zum %{resets_on} pausiert, dann laufen kostenpflichtige Modelle wieder; kostenlose Modelle laufen weiter."
         member: "KI-Ausgabenlimit erreicht: %{limit} (%{cap}). %{feature} ist bis zum %{resets_on} pausiert, dann laufen kostenpflichtige Modelle wieder; kostenlose Modelle laufen weiter."
         without_detail: KI-Ausgabenlimit erreicht. %{feature} ist pausiert, bis es zurückgesetzt wird; kostenlose Modelle laufen weiter.
+      down:
+        member: "%{feature} ist nicht verfügbar: %{endpoint} %{problem}."
+        admin: "%{feature} ist nicht verfügbar: %{endpoint} %{problem}. Siehe Einstellungen → Server-KI."
       no_family_consent:
         member: "Für %{feature} muss ein Admin deines Haushalts KI einschalten. Das geht über den KI-Assistenten."
         admin: "%{feature} ist für deinen Haushalt ausgeschaltet. Schalte es unter Einstellungen → KI-Funktionen ein."
@@ -26,6 +29,14 @@ de:
       consent_outdated:
         admin: "%{feature} ist pausiert: Es sendet jetzt mehr, als dein Haushalt zugestimmt hat. Prüfe es unter Einstellungen → KI-Funktionen."
         member: "%{feature} ist pausiert, bis ein Familienadministrator prüft, was es jetzt sendet."
+    down:
+      model_missing: hat das Modell nicht
+      no_credit: hat kein Guthaben mehr
+      rate_limited: nimmt gerade keine weiteren Anfragen an
+      timeout: hat nicht rechtzeitig geantwortet
+      unauthorized: hat den Schlüssel abgelehnt
+      unreachable: ist nicht erreichbar
+      upstream: funktioniert nicht richtig
     consent_rows:
       bill_setup: "Rechnungen"
       categorize: "Kategorien"

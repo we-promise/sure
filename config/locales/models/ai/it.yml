@@ -11,6 +11,9 @@ it:
         admin: "Limite di spesa dell'IA raggiunto: %{limit} (%{cap}). %{feature} è in pausa fino al %{resets_on}, quando i modelli a pagamento riprendono; i modelli gratuiti continuano a funzionare."
         member: "Limite di spesa dell'IA raggiunto: %{limit} (%{cap}). %{feature} è in pausa fino al %{resets_on}, quando i modelli a pagamento riprendono; i modelli gratuiti continuano a funzionare."
         without_detail: Limite di spesa IA raggiunto. %{feature} è in pausa fino al reset; i modelli gratuiti continuano a funzionare.
+      down:
+        member: "%{feature} non è disponibile: %{endpoint} %{problem}."
+        admin: "%{feature} non è disponibile: %{endpoint} %{problem}. Vedi Impostazioni → IA del server."
       blocked_by_admin:
         member: L'amministratore della tua famiglia ha disattivato l'IA per te.
       consent_outdated:
@@ -18,6 +21,14 @@ it:
         member: "%{feature} è in pausa finché un amministratore della famiglia non verifica cosa invia ora."
       no_family_consent:
         admin: 'Disattivato per la tua famiglia: %{feature}. Attivalo in Impostazioni → Funzionalità IA.'
+    down:
+      model_missing: non ha il modello
+      no_credit: non ha più credito
+      rate_limited: non accetta altre richieste per ora
+      timeout: non ha risposto in tempo
+      unauthorized: ha rifiutato la chiave
+      unreachable: non è raggiungibile
+      upstream: non funziona correttamente
     consent_rows:
       shadow_categorize: 'Categorie: confronto con un secondo modello'
     sends:

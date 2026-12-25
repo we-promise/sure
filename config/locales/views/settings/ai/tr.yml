@@ -157,6 +157,7 @@ tr:
           agent_help: Sohbetler girdiğiniz adrese gider. Bir ajan kendi modeliyle yanıt verir ve kategorileri, satıcıları, faturaları veya PDF içe aktarmayı yapamaz.
           protocol: Şuna benzer çalışır
           get_key: Anahtar al
+          check_note: Kaydetmek, ücretli sağlayıcıların ücretlendirdiği küçük bir deneme isteği gönderir.
           later: Adı, zaman sınırı ve diğer ayarlar daha sonra değiştirilebilir.
           add: Sağlayıcı ekle
           add_agent: Ajan ekle
@@ -180,6 +181,7 @@ tr:
           agent_access_link: Bağlayın
           agent_chats: Her hane, bir ajanın sohbetlerine yanıt verip vermeyeceğine kendisi karar verir.
           agent_chats_link: Yapay zeka özellikleri
+          agent_model: Model
           models: Modeller
           no_models: Henüz model yok.
           no_abilities: Hiçbir özellik bunu kullanamaz. Ne yapabildiğini belirtmek için düzenleyin.
@@ -225,6 +227,7 @@ tr:
           json_mode_info: Sure'un okuyabildiği yanıtları nasıl istediğini belirler. Otomatik, neredeyse her sunucuya uygundur.
           max_retries: Yeniden dene
           max_retries_info: Sure'un başarısız olan bir isteği kaç kez tekrarlayacağı.
+          parallel_requests: Aynı anda istek
           probe_check: Kontrol
           probe_check_info: Kontrolün ne istediği. Küçük bir sohbet tükenmiş bakiyeyi de yakalar, ancak biraz ücrete mal olur.
           streaming: Yanıtları yazıldıkça göster
@@ -414,6 +417,121 @@ tr:
           unavailable: Yeniden dizinlemek için belge aramayı açın.
         delete_older:
           queued: Eski belge kopyaları siliniyor.
+      health:
+        create:
+          queued: Kontroller başlatıldı. Sonuçlar bittikçe burada görünür.
+        run_checks: Kontrolleri çalıştır
+        check: Kontrol
+        check_store: Belge deposunu kontrol et
+        cost_note: Kontroller, ücretli sağlayıcıların ücretlendirdiği küçük uydurma istekler gönderir. Verileriniz gönderilmez.
+        working: Çalışma
+        unchecked: Henüz kontrol edilmedi
+        model_problem: "%{model}: %{problem}"
+        provider_down: Bu sağlayıcı %{problem}. Şimdilik atlanıyor.
+        context_too_large: "%{declared} jetonluk bir bağlam penceresine ayarlandı, ancak sunucu bunu %{served} ile çalıştırıyor. Uzun istekler başarısız olabilir: modelin penceresini düşürün ya da sunucununkini yükseltin."
+        attention:
+          count:
+            one: 1 şey dikkat gerektiriyor
+            other: "%{count} şey dikkat gerektiriyor"
+        work_stopped:
+          stopped: Yapay zeka işi çalışmıyor.
+          system_health: Sistem sağlığı
+          ask_manager: Bu sunucuyu yöneten kişiye sorun.
+        checks:
+          models: Sunucunun model listesinde
+          chat: Bir sohbete yanıt veriyor
+        checked: "%{time} önce kontrol edildi"
+        failures:
+          extension_not_available: PostgreSQL'de vektör uzantısı yok
+          images_refused: Sunucu bu model için görselleri kabul etmiyor
+          invalid_response: Yanıt kullanılamadı
+          missing_binary: pdftoppm işleyicisi (poppler-utils) işçide kurulu değil
+          model_not_available: Sunucu bu modeli listelemiyor
+          no_credit: Anahtarın bakiyesi bitti
+          no_tool_call: Model aracı çağırmadan yanıt verdi
+          other_model: Başka bir model yanıt verdi, bu yüzden bu model kontrol edilmedi. Bir ağ geçidinin otomatik modeli için bu normaldir; aksi halde sunucuda bu model yoktur.
+          render_failed: pdftoppm (poppler-utils) test sayfasını işleyemedi. İşçinin bellek sınırını ve günlüklerini kontrol edin.
+          request_failed: Sunucu isteği reddetti
+          timeout: Sağlayıcının zaman sınırı içinde yanıt yok
+          tools_refused: Sunucu bu model için araçları reddediyor
+          unauthorized: Sunucu anahtarı reddetti
+          unreachable: Sunucuya ulaşılamadı
+        rates:
+          title: Son 7 gün
+          subtitle: Her modelin çağrıları bu örneğin kendi anahtarlarında nasıl gitti.
+          empty: Son 7 günde yapay zeka çağrısı yok.
+          model: Model
+          feature: Özellik
+          calls: Çağrılar
+          unusable: Kullanılamaz
+          escalated: Yükseltildi
+          failed_over: Devredildi
+          help: 'Kullanılamaz: yanıtı kullanılamadı. Yükseltildi: başka bir modelin kullanılamaz yanıtından sonra çağrıyı devraldı. Devredildi: başka bir model çalışmadığı için çağrıyı devraldı.'
+        agreement:
+          title: İkinci bir modelle karşılaştırma
+          subtitle: Son 30 günde iki modelin, karşılaştırmayı açan tüm haneler genelinde, güven düzeyine göre ne sıklıkla anlaştığı.
+          primary: Kullanımda
+          shadow: Karşılaştırılan
+          confidence: Güven
+          no_confidence: Belirtilmedi
+          band: "%{floor} - %{ceiling}"
+          band_top: "%{floor} ve üzeri"
+          count: Öğe
+          agreed: Uyuştu
+        workers:
+          title: Yapay zeka işçileri
+          subtitle: Yapay zeka işini yürüten işçi süreçleri ve onları bekleyenler.
+          share_local_host: "«Önce sohbete yanıt ver» açıkken birden fazla yapay zeka işçisi çalışıyor. Her biri kendi model sunucunuza giden istekleri tek başına sayar; bu yüzden birlikte, sunucunun yanıtlayabileceğinden fazlasını gönderebilirler. Tek bir yapay zeka işçisi çalıştırın ya da Sunucu yapay zekası üzerindeki seçeneği kapatın."
+          disagree_title: Yapay zeka işçilerinin farklı yapay zeka yapılandırmaları var
+          disagree: Farklı yapay zeka yapılandırma dosyaları veya değişkenleriyle başlatıldılar, bu yüzden kullanılan ayarlar en son hangisinin başladığına bağlı. Hepsine aynı yapılandırmayı verin ve yeniden başlatın.
+          worker_config: "%{worker}: %{source}, %{digest}"
+          no_digest: özet yok
+          no_workers: Çalışan yapay zeka işçisi yok.
+          workers: Yapay zeka işçileri
+          worker: İşçi
+          threads: Yapay zeka iş parçacıkları
+          tracing: İzleme
+          lanes: Bekleyen iş
+          lane: İş türü
+          queues:
+            ai_interactive: Sohbet ve diğer etkileşimli işler
+            ai_prompt: PDF içe aktarma ve belgeler
+            ai_background: Arka plan işi
+          waiting: Bekleyen
+          oldest: En eski bekleyen
+          seconds:
+            one: 1 saniye
+            other: "%{count} saniye"
+          hosts: Kendi model sunucularınız
+          host: Sunucu
+          size: Aynı anda istek
+          not_in_use: Kullanımda değil
+          running: Çalışıyor
+          interruptions: Kesintiler
+        configuration:
+          title: Yapılandırma ve izleme
+          source: Ayarlayan
+          digest: Özet
+          tracing: İzleme
+          tracing_host: Şuraya gönderiliyor
+          prompts_leave: İstemler ve yanıtlar bu sunucudan ayrılıyor
+          prompts_yes: Evet, izleme ana bilgisayarına
+          prompts_no: İzleme için değil
+          both_set: Langfuse anahtarları ve OTLP_ENDPOINT birlikte ayarlı, bu yüzden yalnızca Langfuse kullanılıyor; istemler ve yanıtlarla birlikte. İzleri bunlar olmadan OTLP_ENDPOINT'e göndermek için Langfuse anahtarlarını kaldırın.
+          tracing_help: Bu, web sürecinin izlemesidir. Her işçinin kendi izlemesi yukarıda listelenmiştir.
+        sources:
+          ui: Yapay zeka ayarları sayfaları
+          config_file: Yapay zeka yapılandırma dosyası (AI_CONFIG)
+          legacy_env: Eski yapay zeka ortam değişkenleri
+        tracing_modes:
+          content: Açık, istemler ve yanıtlarla
+          metadata: Açık, istemler ve yanıtlar olmadan
+          'off': Kapalı
+        diagnostics:
+          title: Hata raporu için ayrıntılar
+          subtitle: Bunu bir hata raporuna yapıştırın. Anahtar, web adresi, hane adı, istem veya işlem içermez; kendi sunucu adlarınız değiştirilir.
+          copy: Ayrıntıları kopyala
+          copied: Kopyalandı
       features:
         about:
           chat: Finanslarınızla ilgili soruları yanıtlar.
@@ -431,6 +549,9 @@ tr:
         show:
           title: Yapay zeka özellikleri
         overview:
+          attention:
+            one: 1 özellik dikkat gerektiriyor
+            other: "%{count} özellik dikkat gerektiriyor"
           subtitle: Yapay zekanın hanenizin işinde ne yaptığı.
           server_link: Sağlayıcılarını ve modellerini Sunucu yapay zekası bölümünden seçin.
           only_household: Hanenizin bu sunucudaki tek hane olması nedeniyle buradaki seçimler sunucunun tamamı içindir.

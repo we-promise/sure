@@ -31,7 +31,7 @@ zh-CN:
         for: "%{feature}中 %{model} 的思考"
         info: 思考越多越慢，费用也越高。
         default: 模型默认
-        none: 已关闭
+        none: 关闭
         low: 低
         medium: 中
         high: 高
@@ -157,6 +157,7 @@ zh-CN:
           agent_help: 聊天会发送到您输入的地址。代理使用它自己的模型回答，无法进行分类、商户识别、账单或 PDF 导入。
           protocol: 兼容
           get_key: 获取密钥
+          check_note: 保存时会发送一个小型测试请求，付费提供商会对此收费。
           later: 其名称、超时时间及其他设置之后仍可更改。
           add: 添加提供商
           add_agent: 添加代理
@@ -180,6 +181,7 @@ zh-CN:
           agent_access_link: 连接它
           agent_chats: 每个家庭自行决定是否由代理回答其聊天。
           agent_chats_link: AI 功能
+          agent_model: 模型
           models: 模型
           no_models: 暂无模型。
           no_abilities: 没有任何功能可以使用此项。请编辑它，说明它能做什么。
@@ -225,6 +227,7 @@ zh-CN:
           json_mode_info: Sure 请求可读取答案的方式。自动适用于几乎所有服务器。
           max_retries: 重试次数
           max_retries_info: Sure 重复失败请求的次数。
+          parallel_requests: 同时请求数
           probe_check: 检查
           probe_check_info: 检查时请求的内容。一个小型聊天还能发现余额已用完，但会产生少量费用。
           streaming: 边生成边显示回复
@@ -414,6 +417,121 @@ zh-CN:
           unavailable: 开启文档搜索后即可重新建立索引。
         delete_older:
           queued: 正在删除较早的文档副本。
+      health:
+        create:
+          queued: 已开始检查。完成后结果将显示在此处。
+        run_checks: 运行检查
+        check: 检查
+        check_store: 检查文档存储
+        cost_note: 检查会发送少量虚构的请求，付费提供商会对此收费。您的数据不会被发送。
+        working: 正常
+        unchecked: 尚未检查
+        model_problem: "%{model}：%{problem}"
+        provider_down: 此提供商%{problem}。暂时跳过。
+        context_too_large: 设定的上下文窗口为 %{declared} 个词元，但服务器实际以 %{served} 运行。过长的请求可能会失败：请降低模型的窗口，或提高服务器的窗口。
+        attention:
+          count:
+            one: 有 1 项需要处理
+            other: "%{count} 项需要处理"
+        work_stopped:
+          stopped: AI 工作未在运行。
+          system_health: 系统健康
+          ask_manager: 请询问运行此服务器的人。
+        checks:
+          models: 在服务器的模型列表中
+          chat: 回复一次聊天
+        checked: "%{time}前检查过"
+        failures:
+          extension_not_available: PostgreSQL 没有向量扩展
+          images_refused: 服务器不接受此模型的图片
+          invalid_response: 无法使用该回复
+          missing_binary: 工作进程上未安装 pdftoppm 渲染器（poppler-utils）
+          model_not_available: 服务器未列出此模型
+          no_credit: 密钥余额已用完
+          no_tool_call: 模型回复时没有调用工具
+          other_model: 另一个模型作出了回复，因此未检查此模型。对于网关的自动模型，这属于正常情况；否则说明服务器没有此模型。
+          render_failed: pdftoppm（poppler-utils）无法渲染测试页面。请检查工作进程的内存限制和日志。
+          request_failed: 服务器拒绝了请求
+          timeout: 未在提供商的超时时间内得到回答
+          tools_refused: 服务器拒绝为此模型提供工具
+          unauthorized: 服务器拒绝了该密钥
+          unreachable: 无法访问服务器
+        rates:
+          title: 最近 7 天
+          subtitle: 此实例自己的密钥下，每个模型的调用情况。
+          empty: 最近 7 天没有 AI 调用。
+          model: 模型
+          feature: 功能
+          calls: 调用次数
+          unusable: 不可用
+          escalated: 已升级
+          failed_over: 已故障转移
+          help: 不可用：它的回复无法使用。已升级：在另一个模型给出不可用回复后接管了调用。已故障转移：因为另一个模型故障而接管了调用。
+        agreement:
+          title: 与第二个模型的对比
+          subtitle: 两者在过去 30 天内的一致程度，按置信度划分，涵盖所有开启对比的家庭。
+          primary: 使用中
+          shadow: 对比模型
+          confidence: 置信度
+          no_confidence: 未提供
+          band: "%{floor} 到 %{ceiling}"
+          band_top: "%{floor} 及以上"
+          count: 条目数
+          agreed: 一致
+        workers:
+          title: AI 工作进程
+          subtitle: 运行 AI 工作的工作进程，以及正在等待它们的任务。
+          share_local_host: 开启“优先回答聊天”时，运行了多个 AI 工作进程。每个进程各自计算发往您自己模型服务器的请求，因此合计可能超过其能够应答的数量。请只运行一个 AI 工作进程，或在服务器 AI 中关闭此选项。
+          disagree_title: AI 工作进程的 AI 配置不同
+          disagree: 它们是用不同的 AI 配置文件或变量启动的，因此实际使用的设置取决于最后启动的是哪一个。请让它们使用相同的配置并重新启动。
+          worker_config: "%{worker}：%{source}，%{digest}"
+          no_digest: 无摘要
+          no_workers: 没有正在运行的 AI 工作进程。
+          workers: AI 工作进程
+          worker: 工作进程
+          threads: AI 线程
+          tracing: 跟踪
+          lanes: 等待中的工作
+          lane: 工作类型
+          queues:
+            ai_interactive: 聊天和其他交互工作
+            ai_prompt: PDF 导入和文档
+            ai_background: 后台工作
+          waiting: 等待中
+          oldest: 最早等待
+          seconds:
+            one: 1 秒
+            other: "%{count} 秒"
+          hosts: 您自己的模型服务器
+          host: 服务器
+          size: 同时请求数
+          not_in_use: 未使用
+          running: 运行中
+          interruptions: 中断
+        configuration:
+          title: 配置和跟踪
+          source: 设置来源
+          digest: 摘要
+          tracing: 跟踪
+          tracing_host: 发送到
+          prompts_leave: 提示词和回复会离开此服务器
+          prompts_yes: 是，发送到跟踪主机
+          prompts_no: 不用于跟踪
+          both_set: Langfuse 密钥和 OTLP_ENDPOINT 都已设置，因此只会使用 Langfuse，并包含提示词和回复。移除 Langfuse 密钥可在不包含它们的情况下将跟踪发送到 OTLP_ENDPOINT。
+          tracing_help: 这是 Web 进程的跟踪。每个工作进程的跟踪列在上方。
+        sources:
+          ui: AI 设置页面
+          config_file: AI 配置文件（AI_CONFIG）
+          legacy_env: 旧的 AI 环境变量
+        tracing_modes:
+          content: 开启，包含提示词和回复
+          metadata: 开启，不包含提示词或回复
+          'off': 关闭
+        diagnostics:
+          title: 错误报告的详细信息
+          subtitle: 将此内容粘贴到错误报告中。它不包含密钥、网址、家庭名称、提示词或交易，你自己的服务器名称也会被替换。
+          copy: 复制详细信息
+          copied: 已复制
       features:
         about:
           chat: 回答有关您财务的问题。
@@ -431,6 +549,9 @@ zh-CN:
         show:
           title: AI 功能
         overview:
+          attention:
+            one: 有 1 项功能需要处理
+            other: "%{count} 项功能需要处理"
           subtitle: AI 为您的家庭做什么。
           server_link: 在服务器 AI 中选择其提供商和模型。
           only_household: 您的家庭是本服务器上唯一的家庭，因此此处的选择适用于整个服务器。
