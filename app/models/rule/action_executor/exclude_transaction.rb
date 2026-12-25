@@ -19,7 +19,7 @@ class Rule::ActionExecutor::ExcludeTransaction < Rule::ActionExecutor
     end
 
     count_modified_resources(scope) do |txn|
-      next exclude(txn.entry, ignore_attribute_locks) unless txn.entry.locked?(:excluded)
+      next false if txn.entry.excluded?
 
       # A lock on an included entry is left from an un-exclude; drop it so this rule
       # exclusion is not taken for the user's own (Entry#user_excluded?). Both rows are
@@ -27,7 +27,9 @@ class Rule::ActionExecutor::ExcludeTransaction < Rule::ActionExecutor
       # state in between and locks saved since the load survive.
       txn.with_lock do
         entry = txn.entry.lock!
-        exclude(entry, ignore_attribute_locks).tap { |modified| entry.unlock_attr!(:excluded) if modified }
+        exclude(entry, ignore_attribute_locks).tap do |modified|
+          entry.unlock_attr!(:excluded) if modified && entry.locked?(:excluded)
+        end
       end
     rescue ActiveRecord::RecordNotFound
       false # deleted since the load, by a merge for instance

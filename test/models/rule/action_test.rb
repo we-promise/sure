@@ -69,6 +69,19 @@ class Rule::ActionTest < ActiveSupport::TestCase
     assert entry.locked?(:name)
   end
 
+  test "exclude_transaction drops an un-exclude lock saved after the rule loaded the entry" do
+    scope = @rule_scope.with_entry.includes(:entry).load
+    @rule_scope.stubs(:with_entry).returns(scope)
+    Entry.find(@txn1.entry.id).lock_attr!(:excluded)
+
+    Rule::Action.new(rule: @transaction_rule, action_type: "exclude_transaction")
+      .apply(@rule_scope, ignore_attribute_locks: true)
+
+    entry = @txn1.entry.reload
+    assert entry.excluded?
+    assert_not entry.user_excluded?
+  end
+
   test "exclude_transaction skips a locked transaction deleted since it was loaded" do
     @txn1.entry.lock_attr!(:excluded)
     scope = @rule_scope.with_entry.includes(:entry).order(Arel.sql("transactions.id = '#{@txn1.id}' DESC")).load
