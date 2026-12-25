@@ -67,6 +67,11 @@ class Portfolio::IncomeBySecurity
     amounts.fetch(self.class.canonical_id(id), BigDecimal(0))
   end
 
+  # What the security paid into these accounts.
+  def amount_from(security, account_ids)
+    events_by_security.fetch(security.id.to_s, []).sum(BigDecimal(0)) { |event| account_ids.include?(event.account_id) ? event.amount : 0 }
+  end
+
   def attributed
     @attributed ||= rows.sum(BigDecimal(0), &:amount)
   end

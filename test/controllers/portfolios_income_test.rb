@@ -128,6 +128,20 @@ class PortfoliosIncomeTest < ActionDispatch::IntegrationTest
     assert_select "#portfolio-income-card-note .privacy-sensitive", text: "$12.00"
   end
 
+  test "a yield is printed where there is one, and a dash with the reason where there is not" do
+    sold = Security.create!(ticker: "SOLDX", name: "Sold fund")
+    pay 30, on: Date.new(2026, 9, 5)
+    pay 10, on: Date.new(2026, 9, 6), security: sold
+    income_transaction account: @account, date: Date.new(2026, 9, 6), amount: 7.5, label: "Interest"
+    holding_snapshot account: @account, date: Date.current, qty: 10, price: 50, cost_basis: 40, security: @payer
+
+    get portfolio_path(period: "last_30_days")
+
+    yields = css_select("[data-portfolio-income-row]").to_h { |row| [ row["data-portfolio-income-row"], row.css("td").last.text.squish ] }
+    assert_equal({ "TSTINC" => "7.50%", "SOLDX" => "—", "unattributed" => "", "total" => "" }, yields)
+    assert_select "[data-portfolio-income-row=SOLDX] span[title=?]", I18n.t("portfolios.income.securities.yield_unavailable")
+  end
+
   test "a month of net reversals is drawn on the second bar and named" do
     pay(-8, on: Date.new(2026, 9, 5))
 
