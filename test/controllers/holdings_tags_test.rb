@@ -21,7 +21,7 @@ class HoldingsTagsTest < ActionDispatch::IntegrationTest
   end
 
   test "a save from the drawer visits the holdings tab" do
-    patch tags_holding_path(@holding), params: { security: { tag_ids: [ @tag.id ] } }, as: :turbo_stream
+    save_tags [ @tag.id ], as: :turbo_stream
 
     assert_response :success
     assert_select "turbo-stream[action=redirect][target=?]", account_path(@holding.account, tab: "holdings")
@@ -54,10 +54,49 @@ class HoldingsTagsTest < ActionDispatch::IntegrationTest
     assert_equal [ @other_tag ], @security.tags_for(@other_family).to_a
   end
 
-  test "a request without a list of tag ids is refused and changes nothing" do
+  test "a save keeps a tag another member added while the drawer was open" do
+    @security.set_tags_for(@family, [ @tag.id ])
+    drawer = [ @tag.id ]
+    @security.set_tags_for(@family, [ @tag.id, tags(:three).id ])
+
+    save_tags [ @tag.id, tags(:two).id ], previous: drawer
+
+    assert_equal [ @tag, tags(:two), tags(:three) ].sort_by(&:name), family_tags
+  end
+
+  test "a save does not bring back a tag another member removed while the drawer was open" do
+    @security.set_tags_for(@family, [ @tag.id, tags(:two).id ])
+    drawer = [ @tag.id, tags(:two).id ]
     @security.set_tags_for(@family, [ @tag.id ])
 
-    [ {}, { security: "x" }, { security: { tag_ids: @tag.id } }, { security: { tag_ids: [ "not-a-uuid" ] } } ].each do |params|
+    save_tags [ @tag.id, tags(:two).id, tags(:three).id ], previous: drawer
+
+    assert_equal [ @tag, tags(:three) ].sort_by(&:name), family_tags
+  end
+
+  test "a save for a security the holding no longer has is refused with a message" do
+    shown = @security
+    @holding.update_columns(security_id: securities(:msft).id)
+
+    save_tags [ @tag.id ]
+
+    assert_redirected_to account_path(@holding.account, tab: "holdings")
+    assert_equal I18n.t("securities.tags.security_changed"), flash[:alert]
+    assert_nil flash[:notice]
+    assert_empty shown.tags_for(@family)
+    assert_empty securities(:msft).tags_for(@family)
+  end
+
+  test "an incomplete or malformed request is refused and changes nothing" do
+    @security.set_tags_for(@family, [ @tag.id ])
+    valid = { id: @security.id, tag_ids: [ "" ], previous_tag_ids: [ @tag.id ] }
+
+    [
+      {}, { security: "x" },
+      { security: valid.except(:id) }, { security: valid.except(:tag_ids) }, { security: valid.except(:previous_tag_ids) },
+      { security: valid.merge(tag_ids: @tag.id) }, { security: valid.merge(tag_ids: [ "not-a-uuid" ]) },
+      { security: valid.merge(previous_tag_ids: [ "not-a-uuid" ]) }
+    ].each do |params|
       patch tags_holding_path(@holding), params: params
 
       assert_response :bad_request, params.inspect
@@ -117,15 +156,22 @@ class HoldingsTagsTest < ActionDispatch::IntegrationTest
     assert_equal @family.tags.alphabetically.ids, options.map { |option| option["data-tag-id"] }
     assert_equal [ @tag.id ], options.select { |option| option["aria-selected"] == "true" }.map { |option| option["data-tag-id"] }
     assert_no_match @other_tag.name, CGI.unescapeHTML(response.body)
+
+    form = "form[action='#{tags_holding_path(@holding)}']"
+    assert_equal [ @security.id ], css_select("#{form} [name='security[id]']").map { |input| input["value"] }
+    assert_equal [ "", @tag.id ], css_select("#{form} [name='security[previous_tag_ids][]']").map { |input| input["value"] }
   end
 
   private
-    def save_tags(ids)
-      patch tags_holding_path(@holding), params: { security: { tag_ids: ids } }
+    # What the drawer sends: the security it showed, the picked tags, and the
+    # tags the security had when it was opened.
+    def save_tags(ids, previous: @security.tags_for(@family).ids, **options)
+      params = { security: { id: @security.id, tag_ids: ids, previous_tag_ids: [ "", *previous ] } }
+      patch tags_holding_path(@holding), params: params, **options
     end
 
     def family_tags
-      @security.tags_for(@family).to_a
+      @security.tags_for(@family).alphabetically.to_a
     end
 
     def sign_in_with_share(permission)

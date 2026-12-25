@@ -51,8 +51,15 @@ class HoldingsController < ApplicationController
   def tags
     return unless require_account_permission!(@holding.account, :annotate)
 
-    @holding.security.set_tags_for(Current.family, params.expect(security: { tag_ids: [] })[:tag_ids])
-    flash[:notice] = t("securities.tags.saved")
+    submitted = params.expect(security: [ :id, tag_ids: [], previous_tag_ids: [] ])
+    # A remap or a sync can give the holding another security while the drawer
+    # is open. The tags were picked for the one it showed.
+    if submitted.fetch(:id) == @holding.security_id
+      @holding.security.set_tags_for(Current.family, submitted.fetch(:tag_ids), previous_tag_ids: submitted.fetch(:previous_tag_ids))
+      flash[:notice] = t("securities.tags.saved")
+    else
+      flash[:alert] = t("securities.tags.security_changed")
+    end
     redirect_to_holdings_tab
   rescue ArgumentError
     # A tag id that is not a uuid. The form cannot send one.

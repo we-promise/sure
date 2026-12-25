@@ -19,4 +19,5 @@ en:
       label: Tags
       save: Save tags
       saved: Tags saved.
+      security_changed: This holding now has a different security. Open it again to tag it.
       title: Tags
