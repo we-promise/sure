@@ -186,6 +186,14 @@ class Provider::Registry
 
         Provider::Terrascoutx.new(api_key)
       end
+
+      def dvf
+        enabled = ENV["DVF_ENABLED"].present? ? ENV["DVF_ENABLED"] == "true" : Setting.dvf_enabled
+
+        return nil unless enabled
+
+        Provider::Dvf.new
+      end
   end
 
   def initialize(concept)
@@ -222,7 +230,7 @@ class Provider::Registry
       when :llm
         %i[openai anthropic]
       when :property_valuations
-        %i[rentcast realie chimnie terrascoutx]
+        %i[rentcast realie chimnie terrascoutx dvf]
       else
         %i[plaid_us plaid_eu github openai anthropic]
       end

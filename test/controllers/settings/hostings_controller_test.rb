@@ -22,6 +22,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     Provider::Registry.stubs(:get_provider).with(:realie).returns(nil)
     Provider::Registry.stubs(:get_provider).with(:chimnie).returns(nil)
     Provider::Registry.stubs(:get_provider).with(:terrascoutx).returns(nil)
+    Provider::Registry.stubs(:get_provider).with(:dvf).returns(nil)
     @provider.stubs(:usage).returns(provider_success_response(
       OpenStruct.new(
         used: 10,
@@ -36,7 +37,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     @categorization_env&.each { |name, value| ENV[name] = value if value }
     # These tests persist global Setting.* values; reset them so state can't
     # leak into later (order-dependent) tests.
-    %i[anthropic_access_token anthropic_base_url anthropic_model jev_api_key jev_endpoint jev_model categorization_provider llm_provider twelve_data_api_key openai_access_token openai_request_timeout ai_response_timeout ai_health_probe_timeout external_assistant_url external_assistant_token external_assistant_model external_assistant_agent_id rentcast_api_key realie_api_key chimnie_api_key terrascoutx_api_key demo_family_refresh_enabled demo_family_refresh_family_id
+    %i[anthropic_access_token anthropic_base_url anthropic_model jev_api_key jev_endpoint jev_model categorization_provider llm_provider twelve_data_api_key openai_access_token openai_request_timeout ai_response_timeout ai_health_probe_timeout external_assistant_url external_assistant_token external_assistant_model external_assistant_agent_id rentcast_api_key realie_api_key chimnie_api_key terrascoutx_api_key dvf_enabled demo_family_refresh_enabled demo_family_refresh_family_id
        web_push_vapid_public_key web_push_vapid_private_key web_push_vapid_subject market_data_sync_enabled market_data_sync_time market_data_sync_timezone page_cache_days page_cache_max_mb page_cache_cooldown_minutes plaid_transactions_refresh_mode].each do |key|
       Setting.public_send("#{key}=", nil)
     end
@@ -472,6 +473,16 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       patch settings_hosting_url, params: { setting: { terrascoutx_api_key: "terrascoutx-token" } }
 
       assert_equal "terrascoutx-token", Setting.terrascoutx_api_key
+    end
+  end
+
+  test "can enable DVF property valuations when self hosting is enabled" do
+    with_self_hosting do
+      patch settings_hosting_url, params: { setting: { dvf_enabled: "1" } }
+      assert Setting.dvf_enabled
+
+      patch settings_hosting_url, params: { setting: { dvf_enabled: "0" } }
+      assert_not Setting.dvf_enabled
     end
   end
 

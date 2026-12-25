@@ -47,7 +47,7 @@ class Provider::MetadataTest < ActiveSupport::TestCase
   test "providers without a connection of their own keep hand-written metadata" do
     assert_equal "Plaid EU", Provider::Metadata.for(:plaid_eu)[:name]
     assert_equal %w[Property], Provider::Metadata.for(:rentcast)[:kinds]
-    assert_equal %i[chimnie realie rentcast], Provider::Metadata::REGISTRY.select { |_key, metadata| metadata[:kinds] == %w[Property] }.keys.sort
+    assert_equal %i[chimnie dvf realie rentcast], Provider::Metadata::REGISTRY.select { |_key, metadata| metadata[:kinds] == %w[Property] }.keys.sort
   end
 
   test "logo_url builds a Brandfetch URL from the provider domain" do
