@@ -309,15 +309,16 @@ class Holding::ReverseCalculator
       keyed.sort_by { |date, kind, index, _| [ date, kind, index ] }.map(&:last)
     end
 
-    # [date, cost basis, whether the cost is unknown]: under a lot method,
-    # whether an open lot's cost is; under average, whether the pool took an
-    # unpriced buy.
+    # [date, cost basis, whether the cost is unknown]. It is unknown while units
+    # are held that the book has no figure for: under a lot method an open lot
+    # of unknown cost, under average an unpriced buy in the pool, and under
+    # either only the opening lot left.
     # A transfer-in leaves the average where it was, so its entry repeats the
     # last figure.
     def record_cost_basis(security_id, date)
       book = @lot_books[security_id]
-      unknown = account.cost_basis_by_lots? ? book.unknown_cost? : book.unpriced?
-      @cost_basis_snapshots[security_id] << [ date, book.average_cost, unknown ]
+      average = book.average_cost
+      @cost_basis_snapshots[security_id] << [ date, average, average.nil? && book.lots.any? ]
     end
 
     # Under a lot method a transfer-in or an unpriced buy stops mattering once
