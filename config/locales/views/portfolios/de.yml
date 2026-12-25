@@ -74,6 +74,8 @@ de:
         other: "%{count} Positionen ohne Wechselkurs ausgeschlossen"
       unrealized_pnl: Nicht realisiertes Ergebnis
       value: Wert
+    month_bars:
+      quarter: "Q%{quarter} %{year}"
     performance:
       annualized_hint: Auf ein volles Jahr hochgerechnet, bezogen auf Kalendertage; bei Zeiträumen unter einem Jahr nicht ausgewiesen.
       annualized_mwr: Annualisiert, geldgewichtet
@@ -95,6 +97,21 @@ de:
       value_return_hint: Die Wertänderung nach Gebühren. Für einige Konten sind Ein- und Auszahlungen nicht erfasst, daher sind sie nicht herausgerechnet und zählen als Rendite.
       volatility: Volatilität
       volatility_hint: Annualisierte Standardabweichung der Tagesrenditen, bezogen auf Kalendertage statt Handelstage.
+    realized_gains:
+      excluded:
+        gain_unknown:
+          one: 1 Verkauf hat keine bekannten Anschaffungskosten oder keinen Wechselkurs zwischen den eigenen Währungen und bleibt unberücksichtigt.
+          other: "%{count} Verkäufe haben keine bekannten Anschaffungskosten oder keinen Wechselkurs zwischen den eigenen Währungen und bleiben unberücksichtigt."
+        missing_exchange_rate:
+          one: 1 Verkauf hat keinen Wechselkurs für das Handelsdatum und bleibt unberücksichtigt.
+          other: "%{count} Verkäufe haben keinen Wechselkurs für das Handelsdatum und bleiben unberücksichtigt."
+      excluded_title: Einige Verkäufe werden nicht mitgezählt
+      gains: Gewinne
+      losses: Verluste
+      no_sales: In diesem Zeitraum wurde nichts verkauft.
+      summary:
+        one: Aus 1 Verkauf in diesem Zeitraum
+        other: Aus %{count} Verkäufen in diesem Zeitraum
     sections:
       accounts: Konten
       drivers: Was den Wert bewegt hat
@@ -102,6 +119,7 @@ de:
       index_chart: Rendite-Index
       kpis: Überblick
       performance: Wertentwicklung
+      realized_gains: Realisiertes Ergebnis
       value_chart: Portfoliowert
     show:
       section_aria: "Abschnitt %{title}. Drücke Enter oder Leertaste, um ihn zum Umsortieren zu greifen, dann bewege ihn mit den Pfeiltasten."

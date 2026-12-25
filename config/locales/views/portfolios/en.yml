@@ -77,6 +77,8 @@ en:
         other: excludes %{count} positions with no exchange rate
       unrealized_pnl: Unrealised P&L
       value: Value
+    month_bars:
+      quarter: "Q%{quarter} %{year}"
     performance:
       annualized_hint: Extrapolated to a full year, over calendar days; not shown for periods under a year.
       annualized_mwr: Annualised money-weighted
@@ -98,6 +100,21 @@ en:
       value_return_hint: The change in value, net of fees. Some accounts have no record of the money paid into or taken out of them, so that money is not removed and counts as return.
       volatility: Volatility
       volatility_hint: Annualised standard deviation of daily returns, over calendar days rather than trading days.
+    realized_gains:
+      excluded:
+        gain_unknown:
+          one: 1 sale has no known cost basis, or no exchange rate between its own currencies, and is left out.
+          other: "%{count} sales have no known cost basis, or no exchange rate between their own currencies, and are left out."
+        missing_exchange_rate:
+          one: 1 sale has no exchange rate for its trade date and is left out.
+          other: "%{count} sales have no exchange rate for their trade date and are left out."
+      excluded_title: Some sales are not counted
+      gains: Gains
+      losses: Losses
+      no_sales: Nothing was sold in this period.
+      summary:
+        one: From 1 sale in this period
+        other: From %{count} sales in this period
     sections:
       accounts: Accounts
       drivers: What moved the value
@@ -105,6 +122,7 @@ en:
       index_chart: Return index
       kpis: Overview
       performance: Performance
+      realized_gains: Realised P&L
       value_chart: Portfolio value
     show:
       section_aria: "%{title} section. Press Enter or Space to grab for reordering, then use arrow keys to move."
