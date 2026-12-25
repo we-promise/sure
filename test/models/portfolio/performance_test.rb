@@ -314,7 +314,7 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
 
     income_trade account: @account, date: @day_two, amount: 10
     income = result.income
-    by_security = Portfolio::IncomeBySecurity.new(amounts: income[:by_security], total: income[:total])
+    by_security = Portfolio::IncomeBySecurity.from_income(income)
 
     assert_equal BigDecimal(10), by_security.amount_for(security_under_test)
     assert_equal BigDecimal(0), by_security.unattributed, "the total and the attribution read the same entries"

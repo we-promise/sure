@@ -222,17 +222,44 @@ class Portfolio::DailyReturns
   # currency: { "security-uuid" => BigDecimal }. Only income that names a
   # security is here (a Trade's column, or the `extra` keys
   # Transaction#activity_security_id reads); the caller keeps the rest of the
-  # rows' income as an unattributed remainder. That only adds up if this reads
-  # the entries the rows do, so it shares their fragments rather than copying
-  # them: the flow classifier, #entry_fx_joins, and the date, active-until and
-  # split-parent predicates. An unconvertible entry drops out of both, and
-  # #rate_missing? reports it.
+  # rows' income as an unattributed remainder. Summed from #income_entries, so
+  # a security's amount is its events' sum by construction.
   def income_by_security
-    return {} if account_ids.empty?
+    @income_by_security ||= income_entries.each_with_object({}) do |entry, amounts|
+      next unless entry[:kind] == "income" && entry[:security_id]
 
-    @income_by_security ||= ActiveRecord::Base.connection.select_all(
-      bind_and_splice(income_by_security_query)
-    ).to_a.reject { |raw| raw["security_id"].nil? }.to_h { |raw| [ raw["security_id"], decimal(raw["income"]) ] }
+      amounts[entry[:security_id]] = amounts.fetch(entry[:security_id], BigDecimal(0)) + entry[:amount]
+    end
+  end
+
+  # Each income entry the rows count, and each Reinvestment entry, one Hash per
+  # entry: { entry_id:, account_id:, security_id:, date:, kind:, label:,
+  # entryable_type:, amount:, currency:, entry_amount: }: `amount` in the
+  # family's currency, `entry_amount` as recorded, in `currency`. `kind` is "income" (amount signed as income: a
+  # reversal is negative) or "reinvestment" (the cash it spent; purchases
+  # only, so positive). `security_id` is nil when the entry names none.
+  #
+  # Reads the entries the rows do, so it shares their fragments rather than
+  # copying them: the flow classifier, #entry_fx_joins, and the date,
+  # active-until and split-parent predicates. An unconvertible entry drops out
+  # of both, and #rate_missing? reports it.
+  def income_entries
+    return [] if account_ids.empty?
+
+    @income_entries ||= ActiveRecord::Base.connection.select_all(bind_and_splice(income_entries_query)).to_a.map do |raw|
+      {
+        entry_id: raw["entry_id"],
+        account_id: raw["account_id"],
+        security_id: raw["security_id"],
+        date: Date.parse(raw["date"].to_s),
+        kind: raw["kind"],
+        label: raw["label"],
+        entryable_type: raw["entryable_type"],
+        amount: decimal(raw["amount"]),
+        currency: raw["currency"],
+        entry_amount: decimal(raw["entry_amount"])
+      }
+    end
   end
 
   # The rate an entry carries itself (extra["exchange_rate"] on its Trade or
@@ -373,6 +400,7 @@ class Portfolio::DailyReturns
       @fragments ||= {
         "flow_class_sql" => flow_classifier.sql_case,
         "flow_class_joins" => flow_classifier.sql_joins,
+        "flow_label_sql" => flow_classifier.label_sql,
         "journal_predicate" => journal_predicate,
         "unpriced_journal_out" => self.class.unpriced_journal_out_sql(
           entry: "entries", trade: "trades", holding: "journal_holdings", unheld_day: "unheld_day"
@@ -1403,7 +1431,7 @@ class Portfolio::DailyReturns
       self.class.journal_sql(entry: "entries", trade: "trades")
     end
 
-    def income_by_security_query
+    def income_entries_query
       <<~SQL
         WITH account_windows AS (
           SELECT
@@ -1411,32 +1439,52 @@ class Portfolio::DailyReturns
             account_window.active_until_date::date AS active_until_date
           FROM jsonb_each_text(CAST(:active_until_json AS jsonb))
             AS account_window(account_id, active_until_date)
+        ),
+        classified AS (
+          SELECT
+            entries.id::text AS entry_id,
+            entries.account_id::text AS account_id,
+            entries.date AS date,
+            entries.entryable_type AS entryable_type,
+            COALESCE(
+              trades.security_id::text,
+              LOWER(NULLIF(transactions.extra->>'security_id', '')),
+              LOWER(NULLIF(transactions.extra->'security'->>'id', '')),
+              -- A split part carries neither the label nor `extra`; the
+              -- classifier reads the parent's label, and this its security.
+              LOWER(NULLIF(flow_parent_transactions.extra->>'security_id', '')),
+              LOWER(NULLIF(flow_parent_transactions.extra->'security'->>'id', ''))
+            ) AS security_id,
+            #{fragment(:flow_class_sql)} AS flow_class,
+            #{fragment(:flow_label_sql)} AS label,
+            entries.amount * entry_fx.rate * fx.rate AS amount,
+            COALESCE(entries.currency, entry_accounts.currency) AS currency,
+            entries.amount AS entry_amount
+          FROM entries
+          JOIN accounts entry_accounts ON entry_accounts.id = entries.account_id
+          LEFT JOIN account_windows flow_windows ON flow_windows.account_id = entries.account_id
+          #{fragment(:flow_class_joins)}
+          #{entry_fx_joins}
+          WHERE entries.account_id = ANY(array[:account_ids]::uuid[])
+            -- The flows' window, so a scheduled dividend is in neither.
+            AND entries.date BETWEEN :start_date AND LEAST(DATE :end_date, DATE :today)
+            AND (flow_windows.active_until_date IS NULL OR entries.date <= flow_windows.active_until_date)
+            AND #{not_split_parent_sql}
+            AND entry_fx.rate IS NOT NULL
+            AND fx.rate IS NOT NULL
         )
         SELECT
-          COALESCE(
-            trades.security_id::text,
-            LOWER(NULLIF(transactions.extra->>'security_id', '')),
-            LOWER(NULLIF(transactions.extra->'security'->>'id', '')),
-            -- A split part carries neither the label nor `extra`; the
-            -- classifier reads the parent's label, and this its security.
-            LOWER(NULLIF(flow_parent_transactions.extra->>'security_id', '')),
-            LOWER(NULLIF(flow_parent_transactions.extra->'security'->>'id', ''))
-          ) AS security_id,
-          SUM(-entries.amount * entry_fx.rate * fx.rate) AS income
-        FROM entries
-        JOIN accounts entry_accounts ON entry_accounts.id = entries.account_id
-        LEFT JOIN account_windows flow_windows ON flow_windows.account_id = entries.account_id
-        #{fragment(:flow_class_joins)}
-        #{entry_fx_joins}
-        WHERE entries.account_id = ANY(array[:account_ids]::uuid[])
-          -- The flows' window, so a scheduled dividend is in neither.
-          AND entries.date BETWEEN :start_date AND LEAST(DATE :end_date, DATE :today)
-          AND (flow_windows.active_until_date IS NULL OR entries.date <= flow_windows.active_until_date)
-          AND #{not_split_parent_sql}
-          AND entry_fx.rate IS NOT NULL
-          AND fx.rate IS NOT NULL
-          AND #{fragment(:flow_class_sql)} = 'income'
-        GROUP BY 1
+          entry_id, account_id, security_id, date, label, entryable_type, currency,
+          CASE WHEN flow_class = 'income' THEN 'income' ELSE 'reinvestment' END AS kind,
+          CASE WHEN flow_class = 'income' THEN -amount ELSE amount END AS amount,
+          CASE WHEN flow_class = 'income' THEN -entry_amount ELSE entry_amount END AS entry_amount
+        FROM classified
+        -- A Reinvestment, Trade or Transaction, only as cash going out. A
+        -- split part counts on its own sign, a fee part included, since
+        -- Entry#split! copies the label.
+        WHERE flow_class = 'income'
+          OR (flow_class = 'internal' AND label = 'Reinvestment' AND amount > 0)
+        ORDER BY date, entry_id
       SQL
     end
 end
