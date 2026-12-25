@@ -1,7 +1,7 @@
 class HoldingsController < ApplicationController
   include StreamExtensions
 
-  before_action :set_holding, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices]
+  before_action :set_holding, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices tags]
   before_action :require_holding_write_permission!, only: %i[update destroy unlock_cost_basis remap_security reset_security sync_prices]
 
   def index
@@ -21,6 +21,7 @@ class HoldingsController < ApplicationController
     # cleared.
     @lots_provider_cost = @lots.any? && @holding.provider_cost_position?
     @can_write_lots = Account.writable_by(Current.user).exists?(id: @holding.account_id)
+    @can_tag = AccountPolicy.new(Current.user, @holding.account).permits?(:annotate)
   end
 
   def update
@@ -43,6 +44,19 @@ class HoldingsController < ApplicationController
 
     # Redirect to account page holdings tab to refresh list and close drawer
     redirect_to account_path(@holding.account, tab: "holdings")
+  end
+
+  # Tags belong to the family, not to the holding or the shared security, so
+  # this takes the permission a transaction's tags take, not write access.
+  def tags
+    return unless require_account_permission!(@holding.account, :annotate)
+
+    @holding.security.set_tags_for(Current.family, params.expect(security: { tag_ids: [] })[:tag_ids])
+    flash[:notice] = t("securities.tags.saved")
+    redirect_to_holdings_tab
+  rescue ArgumentError
+    # A tag id that is not a uuid. The form cannot send one.
+    head :bad_request
   end
 
   def unlock_cost_basis

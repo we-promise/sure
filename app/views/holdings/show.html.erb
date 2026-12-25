@@ -154,6 +154,28 @@
         </dl>
       </div>
     <% end %>
+    <% if @can_tag %>
+      <% dialog.with_section(title: t("securities.tags.title"), open: false) do %>
+        <div class="px-3 py-2 space-y-3">
+          <p class="text-xs text-secondary"><%= t("securities.tags.description") %></p>
+          <%= styled_form_with url: tags_holding_path(@holding),
+                method: :patch,
+                scope: :security,
+                class: "space-y-3",
+                data: { turbo_frame: "_top" } do |f| %>
+            <%= render DS::TagSelect.new(
+                  form: f,
+                  tags: Current.family.tags.alphabetically,
+                  selected_ids: @holding.security.tags_for(Current.family).ids,
+                  label: t("securities.tags.label")
+                ) %>
+            <div class="flex justify-end">
+              <%= render DS::Button.new(text: t("securities.tags.save"), type: "submit") %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+    <% end %>
     <% dialog.with_section(title: t(".history"), open: true) do %>
       <div class="space-y-2">
         <div class="px-3 py-4">
