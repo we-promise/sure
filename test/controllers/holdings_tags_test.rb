@@ -93,6 +93,13 @@ class HoldingsTagsTest < ActionDispatch::IntegrationTest
     assert_raises(ActiveRecord::Deadlocked) { save_tags [ @tag.id ] }
   end
 
+  test "an ArgumentError that is not about the tag ids is not hidden as a bad request" do
+    Security.any_instance.stubs(:set_tags_for).raises(ArgumentError, "a bug")
+
+    error = assert_raises(ArgumentError) { save_tags [ @tag.id ] }
+    assert_equal "a bug", error.message
+  end
+
   test "an incomplete or malformed request is refused and changes nothing" do
     @security.set_tags_for(@family, [ @tag.id ])
     valid = { id: @security.id, tag_ids: [ "" ], previous_tag_ids: [ @tag.id ] }
