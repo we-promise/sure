@@ -28,11 +28,19 @@ class ImportTest < ActiveSupport::TestCase
       import.publish
     end
     assert import.reload.failed?
+    assert import.configuration_locked?, "a changed file would be ignored by the retry"
 
     assert_no_difference -> { Entry.count } do
       import.publish
     end
     assert import.reload.complete?
+  end
+
+  test "an import that failed before its data committed can still be changed" do
+    import = imports(:transaction)
+    import.update!(status: :failed)
+
+    assert_not import.configuration_locked?
   end
 
   test "publish_later releases the claim when enqueueing raises" do
