@@ -95,6 +95,19 @@ class DataCacheClearJobTest < ActiveJob::TestCase
     assert_no_enqueued_jobs only: SyncJob
   end
 
+  test "waits for a provider item's own sync instead of deleting the balances it writes" do
+    Family::MarketDataRefresher.any_instance.expects(:refresh).never
+    balance = @account.balances.create!(date: 1.day.ago.to_date, balance: 1000, currency: "CAD")
+    create_plaid_item.syncs.create!(status: "syncing")
+
+    assert_enqueued_with(job: DataCacheClearJob, args: [ @family ]) do
+      DataCacheClearJob.perform_now(@family)
+    end
+
+    assert Balance.exists?(balance.id)
+    assert_no_enqueued_jobs only: SyncJob
+  end
+
   test "waits when a sync starts while the market data is refreshed" do
     Family::MarketDataRefresher.any_instance.stubs(:refresh).with { @family.syncs.create!(status: "pending") }
     balance = @account.balances.create!(date: 1.day.ago.to_date, balance: 1000, currency: "CAD")
@@ -104,6 +117,32 @@ class DataCacheClearJobTest < ActiveJob::TestCase
     end
 
     assert Balance.exists?(balance.id)
+  end
+
+  test "waits when a provider item starts syncing while the market data is refreshed" do
+    item = create_plaid_item
+    Family::MarketDataRefresher.any_instance.stubs(:refresh).with { item.syncs.create!(status: "pending") }
+    balance = @account.balances.create!(date: 1.day.ago.to_date, balance: 1000, currency: "CAD")
+
+    assert_enqueued_with(job: DataCacheClearJob, args: [ @family ]) do
+      DataCacheClearJob.perform_now(@family)
+    end
+
+    assert Balance.exists?(balance.id)
+  end
+
+  test "ignores provider item syncs that no longer run and those of other families" do
+    Family::MarketDataRefresher.any_instance.stubs(:refresh)
+    item = create_plaid_item
+    item.syncs.create!(status: "completed")
+    item.syncs.create!(status: "syncing", cancel_requested_at: Time.current)
+    item.syncs.create!(status: "syncing", created_at: Sync::VISIBLE_FOR.ago - 1.minute)
+    plaid_items(:one).syncs.create!(status: "syncing")
+    balance = @account.balances.create!(date: 1.day.ago.to_date, balance: 1000, currency: "CAD")
+
+    DataCacheClearJob.perform_now(@family)
+
+    assert_not Balance.exists?(balance.id)
   end
 
   test "locks the family's accounts before it checks for running syncs" do
@@ -147,4 +186,9 @@ class DataCacheClearJobTest < ActiveJob::TestCase
     assert_not Balance.exists?(balance.id)
     assert_enqueued_jobs 1, only: SyncJob
   end
+
+  private
+    def create_plaid_item
+      @family.plaid_items.create!(name: "Bank", access_token: "token", plaid_id: "cache_clear_item")
+    end
 end

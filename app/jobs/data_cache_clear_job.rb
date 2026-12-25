@@ -14,8 +14,8 @@ class DataCacheClearJob < ApplicationJob
 
     Family::MarketDataRefresher.new(family).refresh
 
-    # The family and account locks keep sync_later from starting a sync
-    # between the check and the delete
+    # The family and account locks keep sync_later from starting a family or
+    # account sync between the check and the delete
     family.with_lock do
       family.accounts.order(:id).lock.pluck(:id)
 
@@ -32,9 +32,7 @@ class DataCacheClearJob < ApplicationJob
 
   private
     def sync_running?(family)
-      Sync.visible.where(syncable: family)
-        .or(Sync.visible.where(syncable_type: "Account", syncable_id: family.accounts.select(:id)))
-        .exists?
+      Sync.visible.for_family(family).exists?
     end
 
     def retry_later(family)
