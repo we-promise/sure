@@ -652,13 +652,7 @@ class Holding::Materializer
         portfolio_snapshot = Holding::PortfolioSnapshot.new(account)
         Holding::ReverseCalculator.new(account, portfolio_snapshot: portfolio_snapshot, security_ids: security_ids)
       else
-        forward_calculator
+        Holding::ForwardCalculator.new(account, security_ids: security_ids)
       end
-    end
-
-    # One calculator for the stale-row check and the calculation, so both
-    # read the same cache of trades and prices.
-    def forward_calculator
-      @forward_calculator ||= Holding::ForwardCalculator.new(account, security_ids: security_ids)
     end
 end
