@@ -179,6 +179,9 @@ class Transaction::Search
 
   ATTACHMENT_STATUSES = %w[with without].freeze
 
+  SORTS = %w[date_desc date_asc amount_desc amount_asc name_asc name_desc].freeze
+  DATE_SORTS = %w[date_desc date_asc].freeze
+
   attribute :search, :string
   attribute :amount, :string
   attribute :amount_operator, :string
@@ -267,6 +270,23 @@ class Transaction::Search
     end
   end
 
+  # Amounts are ordered by size, ignoring direction, in the family's currency.
+  # Ones with no exchange rate go last either way.
+  def sorted_transactions_scope(sort)
+    amount_sql = "ABS(entries.amount * #{family_currency_rate_sql})"
+
+    sorted = case sort
+    when "date_asc" then return transactions_scope.merge(Entry.chronological)
+    when "amount_desc" then transactions_scope.order(Arel.sql("#{amount_sql} DESC NULLS LAST"))
+    when "amount_asc" then transactions_scope.order(Arel.sql("#{amount_sql} ASC NULLS LAST"))
+    when "name_asc" then transactions_scope.order(Arel.sql("LOWER(entries.name) ASC"))
+    when "name_desc" then transactions_scope.order(Arel.sql("LOWER(entries.name) DESC"))
+    else transactions_scope
+    end
+
+    sorted.merge(Entry.reverse_chronological)
+  end
+
   # Compute totals for the specific search, excluding tax-advantaged accounts
   def totals
     @totals ||= begin
@@ -290,11 +310,7 @@ class Transaction::Search
         scope = totals_scope
 
         # Left out, not counted at 1, when the currency has no rate.
-        rate = ExchangeRate.rate_sql(
-          from: "entries.currency",
-          to: ActiveRecord::Base.connection.quote(family.currency),
-          on: "entries.date"
-        )
+        rate = family_currency_rate_sql
 
         # The list shows excluded entries; the sums leave them out, as the
         # reports do. The counts ignore the excluded flag
@@ -386,6 +402,14 @@ class Transaction::Search
       :transfer_inflow_money,
       :transfer_outflow_money
     )
+
+    def family_currency_rate_sql
+      ExchangeRate.rate_sql(
+        from: "entries.currency",
+        to: ActiveRecord::Base.connection.quote(family.currency),
+        on: "entries.date"
+      )
+    end
 
     # The listed rows `totals` covers.
     #

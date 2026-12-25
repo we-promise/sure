@@ -457,6 +457,14 @@ en:
         toggle_selection_checkboxes: Toggle all checkboxes
         search_placeholder: "Search transactions ..."
         filter: "Filter"
+        sort: Sort
+      sorts:
+        date_desc: Newest first
+        date_asc: Oldest first
+        amount_desc: Largest amount first
+        amount_asc: Smallest amount first
+        name_asc: Name (A–Z)
+        name_desc: Name (Z–A)
     attachments:
       too_many_parts: "Send at most %{count} files per request"
       cannot_exceed: "Cannot exceed %{count} attachments per transaction"
