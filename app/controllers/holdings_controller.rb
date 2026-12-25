@@ -61,6 +61,13 @@ class HoldingsController < ApplicationController
       flash[:alert] = t("securities.tags.security_changed")
     end
     redirect_to_holdings_tab
+  rescue ActiveRecord::Deadlocked
+    # Tag#replace_and_destroy! writes taggings before it locks the tag, the
+    # other way round from a save. PostgreSQL rolled this save back, so it can
+    # run again, once.
+    attempts = attempts.to_i + 1
+    raise if attempts > 1
+    retry
   rescue ArgumentError
     # A tag id that is not a uuid. The form cannot send one.
     head :bad_request
