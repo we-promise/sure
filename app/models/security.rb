@@ -298,11 +298,13 @@ class Security < ApplicationRecord
   #
   # A fund stays marked as one. Without that, this save or the next would give
   # it its listing country's region, and only some providers name a fund again.
+  # Cash and crypto have defaults of their own, which a kept fund would block.
   def reset_classification
     with_lock do
       next unless classification_locked?
 
-      assign_attributes(asset_class: nil, asset_sub_class: asset_sub_class.presence_in(FUND_SUB_CLASSES), sector: nil, industry: nil, region: nil,
+      fund = asset_sub_class.presence_in(FUND_SUB_CLASSES) unless cash? || crypto?
+      assign_attributes(asset_class: nil, asset_sub_class: fund, sector: nil, industry: nil, region: nil,
                         classification_source: nil, classification_locked: false,
                         classification_fetched_at: nil, classification_fetched_from: nil)
       apply_classification_defaults

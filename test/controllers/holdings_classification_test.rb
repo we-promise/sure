@@ -198,6 +198,21 @@ class HoldingsClassificationTest < ActionDispatch::IntegrationTest
     assert_equal "default", @security.classification_source
   end
 
+  test "a reset lets the defaults answer for a crypto or cash security marked as a fund" do
+    {
+      { exchange_operating_mic: Provider::BinancePublic::BINANCE_MIC } => %w[alternative_investment cryptocurrency],
+      { exchange_operating_mic: nil, kind: "cash" } => %w[liquidity cash]
+    }.each do |columns, defaults|
+      classify(@security)
+      @security.update_columns(asset_sub_class: "etf", **columns)
+
+      with_self_hosting { reset_classification }
+
+      assert_equal defaults, stored.values_at(:asset_class, :asset_sub_class)
+      assert_equal "default", @security.classification_source
+    end
+  end
+
   test "changing to a fund drops the region the listing country gave" do
     @security.update_columns(country_code: "US", region: "north_america")
 
