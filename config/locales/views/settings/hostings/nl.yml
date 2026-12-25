@@ -224,13 +224,13 @@ nl:
       yahoo_finance_settings:
         title: "Yahoo Finance"
         description: "Yahoo Finance biedt gratis toegang tot aandelenkoersen, wisselkoersen en financiële gegevens zonder dat een API-sleutel nodig is."
-        status_healthy: "Yahoo Finance is actief en werkt."
+        status_healthy: De openbare koersgrafiek van AAPL is beschikbaar. Controleer koersen waarvoor authenticatie nodig is afzonderlijk.
         status_rate_limited: "Yahoo Finance beperkt tijdelijk het aantal verzoeken."
         rate_limited_title: "Limiet van Yahoo Finance bereikt."
         rate_limited_message: "U hoeft niets te doen. Sure voert 30 minuten lang geen extra statuscontroles uit. Prijs- en wisselkoersbewerkingen gaan onafhankelijk door."
-        status_unavailable: "Yahoo Finance is momenteel niet beschikbaar."
-        unavailable_title: "Kan Yahoo Finance niet controleren."
-        unavailable_message: "Yahoo Finance was niet bereikbaar of gaf een onverwacht antwoord. Controleer uw internetverbinding en probeer het later opnieuw."
+        status_unavailable: De controle van de openbare AAPL-grafiek is mislukt.
+        unavailable_title: Andere verzoeken kunnen nog steeds slagen.
+        unavailable_message: Controleer de betreffende koers, prijs of wisselkoers afzonderlijk.
         status_unknown: "De status van Yahoo Finance wordt gecontroleerd."
         status_active: "Yahoo Finance is actief en werkt"
         status_inactive: "Yahoo Finance-verbinding mislukt"
