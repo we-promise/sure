@@ -9,6 +9,8 @@ en:
         theme_dark: Dark
         theme_light: Light
         theme_system: System
+        bottom_bar_title: Bottom bar
+        bottom_bar_subtitle: Choose which pages the bottom bar shows on smaller screens. Hidden pages aren't in any menu on those screens until you show them again here. Home always stays, and the sidebar on larger screens keeps every page.
         modals_title: Modals
         modals_subtitle: Customize modal behavior
         disable_modal_click_outside_title: Keep modals open on outside click

@@ -776,6 +776,28 @@ class User < ApplicationRecord
     with_locked_preferences { |prefs| prefs["show_balance_updates"] = shown }
   end
 
+  # The `key:` of each main nav entry (ApplicationHelper#main_nav_items).
+  BOTTOM_BAR_KEYS = %w[home transactions bills reports plan portfolio assistant].freeze
+
+  # Nav entries the user has taken off the phone bottom bar in Settings >
+  # Appearance. The desktop sidebar ignores it.
+  def bottom_bar_hidden_keys
+    keys = preferences&.dig("bottom_bar_hidden")
+    keys.is_a?(Array) ? keys : []
+  end
+
+  # Hides the `hidden` entries and shows the `shown` ones; an entry in neither
+  # (one the form did not offer, such as Portfolio without preview) keeps its
+  # state. Unknown keys are dropped, and Home is never hidden.
+  def update_bottom_bar(hidden:, shown: [])
+    hideable = BOTTOM_BAR_KEYS - [ "home" ]
+
+    with_locked_preferences do |prefs|
+      keys = hideable & (Array(prefs["bottom_bar_hidden"]) - Array(shown).map(&:to_s) + Array(hidden).map(&:to_s))
+      keys.empty? ? prefs.delete("bottom_bar_hidden") : prefs["bottom_bar_hidden"] = keys
+    end
+  end
+
   # The stored hash Portfolio::AllocationTargets reads, or nil when none is set.
   def portfolio_allocation_targets
     stored = preferences&.dig("portfolio_allocation_targets")
