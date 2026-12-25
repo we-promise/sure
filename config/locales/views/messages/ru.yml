@@ -3,6 +3,7 @@ ru:
   messages:
     assistant:
       reasoning: "Обоснование ассистента"
+      used_tools: 'Использовано: %{tools}'
     chat_form:
       disclaimer: Ответы ИИ носят исключительно информационный характер. Это не финансовая
         консультация!
@@ -10,3 +11,4 @@ ru:
       coming_soon: Скоро
     create:
       chat_not_found: Этот чат больше недоступен.
+      blank: Сначала напишите сообщение.

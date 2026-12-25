@@ -1,0 +1,347 @@
+---
+pt-BR:
+  settings:
+    ai:
+      not_authorized: Só quem administra este servidor pode alterar seus provedores de IA.
+      read_only:
+        ui: Estas configurações de IA não podem ser alteradas agora.
+        config_file: A IA é definida pelo arquivo de configuração de IA (AI_CONFIG), então estas configurações não podem ser alteradas aqui.
+        legacy_env: A IA é definida pelas antigas variáveis de ambiente de IA, então estas configurações não podem ser alteradas aqui.
+      read_only_banner:
+        config_file_title: Definido pelo arquivo de configuração de IA
+        config_file: Estas configurações vêm do arquivo de configuração de IA (AI_CONFIG) e são somente leitura aqui. Altere o arquivo e reinicie os workers de IA.
+        legacy_env_title: Definido pelas antigas variáveis de ambiente de IA (obsoleto)
+        legacy_env: Estas configurações vêm de variáveis de ambiente obsoletas e são somente leitura aqui. Execute `bin/rails ai:export_config > ai.yml` e monte o arquivo como AI_CONFIG, ou remova as variáveis para gerenciar a IA nestas páginas.
+      'yes': Sim
+      'no': Não
+      ask_manager: Peça a quem administra este servidor.
+      matches: "%{count} correspondente(s)"
+      places:
+        local: "%{name}, na rede deste servidor"
+        cloud: "%{name}, um serviço externo"
+      abilities:
+        chat: chat
+        categorize: categorias
+        detect_merchants: estabelecimentos
+        bill_setup: contas recorrentes
+        extract_pdf: PDFs
+        embed: documentos
+      thinking:
+        label: Raciocínio
+        for: Raciocínio de %{model} em %{feature}
+        info: Mais raciocínio é mais lento e custa mais.
+        default: Padrão do modelo
+        low: Baixo
+        medium: Médio
+        high: Alto
+      model_list:
+        add: Adicionar um modelo
+        add_to: Adicionar um modelo a %{feature}
+        actions: Ações para %{model} em %{feature}
+        move_up: Mover para cima
+        move_down: Mover para baixo
+        paused: Pausado pelo limite de gastos do provedor
+        more_from: Mais de %{name}...
+        another_provider: Outro provedor...
+      spend:
+        of_cap: "%{spent} de %{cap} neste mês"
+        no_cap: "%{spent} neste mês"
+      protocols:
+        compatible: Compatível com OpenAI
+        anthropic: Antrópico
+        jev: Jev
+      json_modes:
+        auto: Automático
+        strict: Esquema JSON estrito
+        json_object: Objeto JSON
+        none: Nenhum
+      probe_checks:
+        models: Listar modelos
+        chat: Enviar um chat pequeno
+      capabilities:
+        tools: Ferramentas
+        vision: Visão
+        documents: Documentos
+        ocr: OCR
+        thinking: Raciocínio
+        streaming: Transmissão
+        structured_output: Saída estruturada
+        embedding: Embedding
+        judge: Avaliador
+        calibrated_confidence: Confiança calibrada
+      capability_help:
+        tools: Chama as ferramentas do assistente.
+        vision: Lê imagens, como páginas de PDF.
+        documents: Lê PDFs enviados inteiros.
+        ocr: Transcreve imagens de páginas em texto.
+        thinking: Aceita um esforço de raciocínio.
+        streaming: Transmite suas respostas.
+        structured_output: Responde em um determinado formato JSON.
+        embedding: Transforma texto em vetores para a busca de documentos.
+        judge: Escolhe entre respostas dadas em vez de escrever uma.
+        calibrated_confidence: Indica o grau de certeza de cada resposta.
+      server:
+        show:
+          title: IA do servidor
+          subtitle: Os provedores de IA que este servidor usa e o que cada funcionalidade executa. As mudanças aqui afetam todas as famílias.
+          total: "%{spent} neste mês"
+          nothing_yet: Nada configurado ainda
+          providers: Provedores
+          no_providers: Adicione um provedor para começar a usar IA.
+          no_models: Nenhum modelo ainda.
+          add_provider: Adicionar provedor
+          manage: Gerenciar
+          details: Detalhes
+          manage_named: Gerenciar %{name}
+          models: Modelos de cada funcionalidade
+          models_subtitle: O primeiro modelo é usado. Os seguintes assumem quando ele falha ou está ocupado.
+          chat_options: Respostas do chat
+          response_timeout: Limite de tempo (segundos)
+          response_timeout_info: Quanto tempo uma resposta pode levar antes que o Sure a interrompa.
+          max_tool_rounds: Rodadas de consultas
+          max_tool_rounds_info: Quantas vezes uma resposta pode consultar algo antes de precisar responder.
+          chat_first: Responder o chat primeiro
+          chat_first_info: No seu próprio servidor de modelos, o chat passa na frente do trabalho em segundo plano, e Parar encerra a resposta na hora.
+          save: Salvar
+          save_chat_options: Salvar opções do chat
+        agents:
+          title: Agentes que podem responder chats
+          subtitle: Cada família ativa isso para si, na seção Chat das Funcionalidades de IA.
+          subtitle_many: Cada família ativa isso para si, na seção Chat das Funcionalidades de IA. O primeiro responde. O seguinte assume se ele cair.
+          features_link: Funcionalidades de IA
+          actions: Ações para %{name}
+          no_model: Nenhum modelo escolhido ainda
+      endpoints:
+        presets:
+          title: Adicionar provedor
+          search: Buscar provedores ou modelos
+          none_match: Nenhum provedor corresponde.
+          agent: Agente · responde apenas a chats
+          own_server: No seu próprio servidor
+          choose_model: Você escolhe o modelo
+          categories_only: Somente categorias
+          set_up: Configurar
+          set_up_another: Configurar outro
+          set_up_named: Configurar %{name}
+          existing: Adicionar um modelo a um provedor que você já tem
+          add_model: Adicionar um modelo
+          add_model_to: Adicionar um modelo a %{name}
+          not_listed: Não está na lista?
+          not_listed_help: Qualquer provedor ou agente que funcione como o serviço da OpenAI serve.
+          set_up_provider: Configurar um provedor
+          set_up_agent: Configurar um agente
+        new:
+          title: Adicionar %{name}
+          custom: Adicionar outro provedor
+          custom_agent: Adicionar outro agente
+          outside: Seus dados vão para %{name}.
+          own_server: Seus dados vão para o seu próprio servidor.
+          custom_help: Seus dados vão para o endereço que você informar.
+          agent_help: Os chats vão para o endereço que você informar. Um agente responde com o próprio modelo e não faz categorias, estabelecimentos, contas recorrentes nem importação de PDF.
+          protocol: Funciona como
+          get_key: Obter uma chave
+          later: Nome, tempo limite e outras configurações podem ser alterados depois.
+          add: Adicionar provedor
+          add_agent: Adicionar agente
+          unknown_preset: Esse provedor não está disponível.
+        create:
+          created: "%{name} adicionado."
+          choose_model: "%{name} adicionado. Agora escolha o modelo."
+        update:
+          updated: Provedor salvo.
+        destroy:
+          deleted: "%{name} excluído."
+        use_for_chat:
+          done: O chat agora usa %{name}.
+        show:
+          used_by: Usado por %{features}
+          unused: Ainda não usado por nenhuma funcionalidade
+          use_for_chat_title: O chat ainda não tem modelo
+          use_for_chat_body: Usar %{model} no chat? Categorias, estabelecimentos, contas recorrentes e importação de PDF também usam os modelos do chat, quando conseguem fazer o trabalho.
+          use_for_chat: Usar no chat
+          agent_access: "%{name} precisa de uma conexão própria com o Sure para fazer consultas. Sem ela, ele vê apenas o que é digitado no chat."
+          agent_access_link: Conectar
+          agent_chats: Cada família decide se um agente responde aos seus chats.
+          agent_chats_link: Funcionalidades de IA
+          models: Modelos
+          no_models: Nenhum modelo ainda.
+          no_abilities: Nenhuma funcionalidade pode usar isto. Edite para informar o que ele faz.
+          edit_model: Editar
+          edit_model_named: Editar %{name}
+          delete_model_named: Remover %{name}
+          delete_model_body: Toda funcionalidade que o inclui para de usá-lo.
+          add_model: Adicionar um modelo
+          choose_agent_model: Escolher o modelo
+          change_agent_model: Alterar
+          delete: Excluir provedor
+          delete_agent: Excluir agente
+          delete_affects: Excluí-lo afeta %{features}.
+          delete_title: Excluir %{name}?
+          delete_body: A chave e os modelos dele são excluídos, e todas as funcionalidades param de usá-los. Isso não pode ser desfeito.
+        form:
+          connection: Conexão
+          chats: Conversas
+          requests: Requisições
+          protocol: Provedor
+          base_url: Endereço
+          base_url_placeholder: https://api.example.com/v1
+          base_url_blank_info: Em branco usa o endereço do próprio provedor.
+          base_url_info: Um servidor na sua rede pode usar http.
+          base_url_jev_info: "Para o Jev, o Sure adiciona /v1/systemone ao endereço. Se você digitar, isso é removido ao salvar."
+          api_key: Chave
+          api_key_optional: Chave, se precisar
+          api_key_help: Uma chave está salva. Digite uma nova para substituí-la.
+          api_key_not_saved: A chave informada não foi salva. Informe-a novamente.
+          remove_api_key: Remover a chave salva
+          own_network: Na sua própria rede
+          own_network_info: O Sure envia menos requisições de uma vez e informa às pessoas que os dados permanecem na rede deste servidor.
+          docker_help: Para um servidor rodando no host Docker, use http://host.docker.internal:PORT/v1. Atrás de um proxy, adicione host.docker.internal a NO_PROXY.
+          monthly_cost_cap: Limite mensal em US$, em branco para nenhum
+          monthly_cost_cap_info: Conta o uso de todos com esta chave neste mês do calendário (UTC). Ao atingir o limite, os modelos pagos param. Os gratuitos continuam funcionando.
+          name: Nome
+          name_info: Letras, dígitos, pontos, traços ou sublinhados. Os custos são registrados sob ele, então renomeá-lo reinicia o total deste mês.
+          timeout_seconds: Tempo limite (segundos)
+          timeout_seconds_info: Quanto tempo o Sure espera por uma resposta. Um servidor lento precisa de mais.
+          json_mode: Modo JSON
+          json_mode_info: Como o Sure pede respostas que consegue ler. Automático serve para quase todo servidor.
+          max_retries: Novas tentativas
+          max_retries_info: Quantas vezes o Sure repete uma requisição que falhou.
+          probe_check: Verificar
+          probe_check_info: O que a verificação pede. Um chat minúsculo também detecta saldo esgotado, mas custa um pouco.
+          streaming: Mostrar respostas conforme são escritas
+          streaming_info: Desative para um servidor que não consegue transmitir. Cada resposta então chega de uma vez.
+          responses_api: Respostas API
+          responses_api_info: O chat usa a Responses API da OpenAI em vez de chat completions.
+          vector_store: Guarda documentos
+          vector_store_info: Este servidor armazena os documentos por conta própria, como os armazenamentos vetoriais da OpenAI. Ele então aparece como um armazenamento em Documentos.
+          exact_base_url: Usar o endereço como escrito
+          exact_base_url_info: Não adicione /v1 ao endereço.
+          extra_headers: Cabeçalhos extras (JSON)
+          extra_headers_info: "Digite em JSON, por exemplo {\"X-Organization-Id\": \"123\"}. Enviados em cada requisição. Os valores nunca são mostrados de novo."
+          chat_headers_info: Informa ao agente a qual chat uma mensagem pertence, para que cada chat mantenha a própria memória. {session_id} vira o id do chat. Os valores nunca são mostrados de novo.
+          extra_headers_set: "%{names} definido(s). Informe novos para substituí-los."
+          extra_headers_not_saved: Os cabeçalhos informados não foram salvos. Informe-os novamente.
+          remove_extra_headers: Remover os cabeçalhos salvos
+          agent_id: Qual agente
+          agent_id_info: O OpenClaw pode executar vários agentes. Isto escolhe o que responde.
+          allowed_emails: Quem pode usar
+          allowed_emails_info: Endereços de e-mail, separados por vírgulas. Em branco permite a todos de uma família que a tenha ativado.
+          save: Salvar
+      models:
+        picker:
+          title: Adicionar um modelo a %{name}
+          search: Buscar ou digitar um nome
+          set_up: Configurar
+          not_listed: Não está na lista? Digite o nome completo e escolha Configurar.
+          loading: Carregando os modelos de %{name}...
+          none_match: Nenhum modelo corresponde. Escolha Configurar para usar o nome digitado.
+        available:
+          unreachable: Não é possível acessar %{name}, então digite o nome.
+          unauthorized: "%{name} recusou a chave. Verifique-a ou digite o nome."
+          unknown: O Sure não sabe o que este faz
+          added: Adicionado
+          add: Adicionar
+          add_named: Adicionar %{name}
+          choose: Escolher
+          set_up: Configurar
+          set_up_named: Configurar %{name}
+        new:
+          title: Adicionar um modelo
+        create:
+          created: "%{name} adicionado."
+        update:
+          updated: "%{name} salvo."
+        form:
+          name: Nome
+          name_help: O nome do modelo como o servidor o conhece.
+          from_server: Preenchido com base no que %{name} informa sobre este modelo. Altere o que estiver errado.
+          embedding_untold: Não informa se um modelo serve para embedding. Se este servir, marque apenas Embedding.
+          guessed: "%{name} não informou o que este modelo faz. Confira o que está marcado antes de salvar."
+          capabilities: O que pode fazer
+          capabilities_help: Informações sobre o modelo. Uma funcionalidade só pode usar modelos com o que precisa.
+          context_window: Janela de contexto (tokens)
+          unknown: Desconhecido
+          max_output_tokens: Limite de resposta (tokens)
+          none: Nenhum
+          batch_size: Itens por chamada
+          embedding_dimensions: Dimensões do embedding
+          ocr_prompt: Prompt de OCR
+          prices: Preços (US$ por milhão de tokens)
+          prices_help: Em branco usa o preço publicado, quando o Sure o conhece.
+          price_input: Entrada
+          price_output: Saída
+          price_cache_read: Leitura de cache
+          price_cache_write: Gravação de cache
+          registry_price: Preço publicado
+          no_price: 'Sem preço: os gastos deste modelo não são contabilizados, e ele para quando um limite é atingido.'
+          save: Salvar
+          create: Adicionar modelo
+      routes:
+        feature:
+          same_as_chat: Igual ao chat
+          no_model: Ainda sem modelo, então isto não pode ser executado.
+      options:
+        update:
+          saved: Opções do chat salvas.
+          invalid: As rodadas de consultas devem ser pelo menos 1, e o limite de tempo pelo menos %{minimum} segundos.
+      documents:
+        show:
+          title: Documentos
+          search: Buscar dentro dos documentos
+          what: Permite que o chat e os agentes conectados encontrem coisas nos seus arquivos.
+          sends_pieces: Envia trechos dos seus documentos para %{place}. O texto fica no banco de dados deste servidor.
+          sends_files: Envia arquivos inteiros para %{place}, que os mantém até serem excluídos no Sure.
+          not_set_up: A busca de documentos não está configurada.
+          not_working: A busca de documentos não está funcionando.
+          by_name: O chat ainda pode encontrar arquivos pelo nome.
+          for_server: Para este servidor
+          store: Armazenamento
+          store_info: Onde os documentos são indexados para busca.
+          no_store: Nenhum
+          stores:
+            pgvector: Banco de dados deste servidor
+            endpoint: "%{provider} (%{name})"
+          qdrant: O Sure ainda não consegue usar o Qdrant, então nada é indexado. Escolha outro armazenamento.
+          no_pgvector: Este banco de dados não tem a extensão pgvector, então ainda não pode armazenar documentos.
+          pieces:
+            one: 1 trecho de texto
+            other: "%{count} trechos de texto"
+          embedding_model: Modelo de embedding
+          embedding_model_info: Transforma texto em números para que possa ser buscado. Provedores que guardam arquivos inteiros são opções em Armazenamento.
+          choose_model: Escolher um modelo
+          no_embedding_model: Ainda não há modelo de embedding?
+          whole_files: Arquivos inteiros são enviados para este provedor e mantidos lá até serem excluídos no Sure. Ele faz o embedding por conta própria.
+          add_provider: Adicionar um modelo ou provedor
+          unsaved: Esta escolha ainda não está em uso. Salve para usá-la.
+          provider: 'Provedor: %{name}'
+          also_used_by: Também usado por %{features}. Mudanças aqui também se aplicam lá.
+          more_settings: Seus modelos, tempo limite e outras configurações
+          save_provider: Salvar provedor
+          changing: Mudar o armazenamento ou o modelo interrompe as buscas até os documentos serem indexados de novo.
+          save: Salvar
+        update:
+          model_gone: Essa escolha foi removida. Escolha de novo.
+          model_missing: Escolha um modelo de embedding.
+          saved: Documentos salvos.
+      features:
+        about:
+          chat: Responde perguntas sobre suas finanças.
+          categorize: Categoriza novas transações para você.
+          detect_merchants: Descobre para quem foi cada pagamento.
+          bill_setup: Sugere como configurar uma conta recorrente.
+          extract_pdf: Lê transações dos extratos.
+        show:
+          title: Funcionalidades de IA
+          confidence_threshold: Limiar de confiança
+          confidence_threshold_info: Respostas com menos certeza que isso não são aplicadas. 0 aplica todas as respostas.
+        update:
+          invalid: Use um número de 0 a 1.
+        shadow_results:
+          shadow_results_heading: Comparação sombra
+          shadow_results_empty: Nenhuma comparação registrada ainda. Defina uma taxa de comparação sombra acima de 0 e execute a categorização para coletar algumas.
+          shadow_results_summary: "%{agreement}%% de concordância em %{count} transações amostradas."
+          shadow_disagreements_heading: Divergências mais recentes
+          shadow_disagreement_row: "%{applied_provider} escolheu %{applied_category}; %{shadow_provider} escolheu %{shadow_category}."
+          shadow_disagreement_confidence: "(confiança %{confidence})"
+          shadow_no_disagreements: Os dois modelos concordaram em todas as transações amostradas.
+          shadow_no_category: sem categoria

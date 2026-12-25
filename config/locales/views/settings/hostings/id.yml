@@ -26,7 +26,6 @@ id:
       show:
         demo_refresh: Pembaruan data demo
         general: Pengaturan Umum
-        ai_assistant: Asisten AI
         financial_data_providers: Penyedia Data Keuangan
         property_valuation_providers: Penyedia Valuasi Properti
         sync_settings: Pengaturan Sinkronisasi
@@ -75,45 +74,6 @@ id:
           tinkoff_invest: T-Invest (T-Bank)
           frankfurter: Frankfurter
           mansa: Mansa
-      assistant_settings:
-        title: Asisten AI
-        description: Pilih cara asisten obrolan merespons. Bawaan menggunakan penyedia LLM yang Anda konfigurasikan secara langsung. Eksternal mendelegasikan ke agen AI jarak jauh yang dapat memanggil balik alat keuangan Sure melalui MCP. Tidak ada di aplikasi menghapus obrolan dalam aplikasi dan tetap menyediakan MCP untuk agen Anda sendiri.
-        type_label: Jenis asisten
-        type_builtin: Bawaan (LLM langsung)
-        type_external: Eksternal (agen jarak jauh)
-        type_mcp_only: Tidak ada di aplikasi (hubungkan agen Anda sendiri melalui MCP)
-        mcp_only_help: Asisten dalam aplikasi dinonaktifkan untuk semua orang di keluarga ini. Pintasan AI Tagihan dan Pelajari lebih lanjut bersama AI pada wawasan juga berhenti. MCP dan kategorisasi latar belakang tetap tersedia; hubungkan agen eksternal di Pengaturan > MCP.
-        external_status: Endpoint asisten eksternal
-        external_configured: Terkonfigurasi
-        external_not_configured: Belum terkonfigurasi. Masukkan URL dan token di bawah, atau atur variabel lingkungan EXTERNAL_ASSISTANT_URL dan EXTERNAL_ASSISTANT_TOKEN.
-        env_configured_external: Berhasil dikonfigurasi melalui variabel lingkungan.
-        url_label: URL Endpoint
-        url_placeholder: "https://your-agent-host/v1/chat"
-        url_help: URL lengkap ke endpoint API agen Anda. Penyedia agen Anda akan memberikan URL ini.
-        token_label: Token API
-        token_placeholder: Masukkan token dari penyedia agen Anda
-        token_help: Token autentikasi yang diberikan oleh agen eksternal Anda. Token ini dikirim sebagai Bearer token pada setiap permintaan.
-        agent_id_label: Agen (Wajib)
-        agent_id_placeholder: "main (bawaan)"
-        agent_id_help: Sure memuat daftar ini dari respons /v1/models endpoint. Agen yang dipilih mengontrol perutean; model di baliknya dikelola oleh layanan eksternal.
-        agent_discovery_configure_first: Simpan URL endpoint dan token API yang valid untuk memuat agen yang tersedia.
-        external_agent_required: Pilih agen eksternal sebelum menyimpan.
-        external_agent_invalid: Pilih agen yang dikembalikan oleh endpoint yang dikonfigurasi.
-        external_agent_reselect: Endpoint berubah dan agen yang dipilih sebelumnya tidak tersedia di sana. Pilih agen dari endpoint baru.
-        agent_discovery_error: "Tidak dapat memuat agen: %{error}"
-        external_info:
-          title: Konfigurasi AI eksternal
-          items:
-            - Masukkan URL endpoint lengkap yang kompatibel dengan OpenAI dan diakhiri dengan /v1/chat/completions.
-            - Sure mendeteksi agen yang tersedia dari /v1/models setelah endpoint dan token disimpan.
-            - Layanan eksternal memilih model di balik setiap agen; Sure hanya memilih rute agen.
-            - Kesalahan autentikasi, endpoint, atau agen dikembalikan oleh layanan eksternal. Periksa log layanan tersebut jika permintaan gagal.
-        disconnect_title: Koneksi eksternal
-        disconnect_description: Hapus koneksi asisten eksternal dan beralih kembali ke asisten bawaan.
-        disconnect_button: Putuskan koneksi
-        confirm_disconnect:
-          title: Putuskan koneksi asisten eksternal?
-          body: Tindakan ini akan menghapus URL, token, dan ID agen yang tersimpan, lalu beralih ke asisten bawaan. Anda dapat menghubungkannya kembali nanti dengan memasukkan kredensial baru.
       brand_fetch_settings:
         description: Masukkan Client ID yang diberikan oleh Brandfetch
         env_configured_message: Anda berhasil mengonfigurasi Client ID Brandfetch melalui variabel lingkungan BRAND_FETCH_CLIENT_ID.
@@ -126,101 +86,6 @@ id:
         title: Pengaturan Brandfetch
         high_res_label: Aktifkan logo beresolusi tinggi
         high_res_description: Jika diaktifkan, logo akan diambil pada resolusi 120x120 alih-alih 40x40. Ini menghasilkan gambar yang lebih tajam pada layar ber-DPI tinggi.
-      llm_provider_selector:
-        title: Penyedia AI
-        description: Pilih LLM mana yang menggerakkan obrolan AI, deteksi merchant, dan pemrosesan PDF. Kategorisasi transaksi dikonfigurasi secara terpisah di bawah ini.
-        env_configured_message: Berhasil dikonfigurasi melalui variabel lingkungan LLM_PROVIDER.
-        provider_label: Penyedia LLM aktif
-        provider_openai: OpenAI
-        provider_anthropic: Anthropic (Claude)
-        provider_help: Mengganti penyedia mulai berlaku pada obrolan berikutnya. Konfigurasikan kredensial penyedia aktif di bawah ini.
-        not_configured_hint: "Tambahkan kunci API %{provider} di bawah untuk mengaktifkannya."
-        data_retention_heading: Penanganan data
-        data_retention: Input API tidak digunakan untuk melatih model secara bawaan; API yang dihosting penyedia menyimpan data selama ~30 hari untuk kepercayaan & keamanan. Endpoint kustom atau self-hosted mengikuti kebijakan Anda sendiri.
-        max_items_per_call_label: Maks. Item Per Batch (Opsional)
-        max_items_per_call_help: "Batas atas untuk batch kategorisasi otomatis / deteksi merchant. Bawaan: 25. Pada penyedia yang kompatibel dengan OpenAI, batch yang lebih besar dipecah otomatis agar sesuai dengan jendela konteks."
-      anthropic_settings:
-        title: Anthropic (Claude)
-        description: Masukkan kunci API Anthropic Anda. Secara opsional, arahkan Base URL ke AWS Bedrock atau GCP Vertex.
-        env_configured_message: Berhasil dikonfigurasi melalui variabel lingkungan.
-        access_token_label: Kunci API
-        access_token_placeholder: Masukkan kunci API Anthropic Anda
-        base_url_label: Base URL (Opsional)
-        base_url_placeholder: "https://api.anthropic.com (bawaan)"
-        model_label: Model Bawaan (Opsional)
-        model_placeholder: "claude-sonnet-4-6 (bawaan)"
-        model_help: Digunakan untuk obrolan dan pemrosesan PDF. Operasi batch (kategorisasi, deteksi merchant) menggunakan Haiku secara bawaan untuk efisiensi biaya.
-      categorization_provider_selector:
-        title: Kategorisasi Transaksi
-        preview_pill: Pratinjau
-        description: Pilih penyedia mana yang mengategorikan transaksi. Ini terpisah dari penyedia AI di atas yang menangani obrolan dan pemrosesan PDF.
-        env_notice: "Diatur ke %{type} melalui variabel lingkungan."
-        provider_label: Penyedia kategorisasi
-        provider_llm: Penyedia AI (OpenAI atau Anthropic)
-        provider_jev: Jev (TypeSafe)
-        provider_help: Penyedia AI membaca sekumpulan transaksi dan menuliskan kembali nama kategori. Jev memilih dari daftar kategori Anda dan mengembalikan tingkat keyakinan terkalibrasi untuk setiap transaksi.
-        jev_configured: Kunci API Jev terkonfigurasi.
-        jev_not_configured: Jev dipilih tetapi belum memiliki kunci API yang dikonfigurasi. Kategorisasi tetap menggunakan penyedia AI hingga Anda menambahkannya di bawah ini.
-        data_retention_heading: Berbagi data
-        data_retention_direct: Deskripsi transaksi, jumlah, dan nama kategori Anda dikirim ke TypeSafe untuk dikategorikan. Tinjau kebijakan retensi mereka sebelum mengaktifkan ini pada data nyata.
-        data_retention_proxied: Deskripsi transaksi, jumlah, dan nama kategori Anda dikirim ke %{host}, yang meneruskannya ke TypeSafe. Tinjau kebijakan retensi kedua penyedia sebelum mengaktifkan ini pada data nyata.
-        confidence_threshold_label: Tingkat keyakinan minimum (0–1)
-        confidence_threshold_help: Di bawah tingkat keyakinan ini, kategori tidak diterapkan dan transaksi dibiarkan belum terkategori sehingga proses berikutnya dapat mencoba lagi. Tidak ada yang dibuang. Atur ke 0 untuk menerapkan setiap jawaban.
-        shadow_rate_label: Rasio perbandingan bayangan (0–1)
-        shadow_rate_help: Menjalankan penyedia yang TIDAK Anda pilih bersamaan dengan yang Anda pilih, lalu mencatat perbedaannya tanpa mengubah kategori apa pun. Ini menggandakan biaya API pada setiap proses kategorisasi yang diambil sampelnya. Atur ke 0 untuk menonaktifkannya.
-        unsupported_env_endpoint: "Endpoint Jev ini tidak didukung dan diabaikan (harus diakhiri dengan /v1/systemone atau /alpha/decisions). Kategorisasi tetap menggunakan penyedia AI hingga Anda memperbaikinya."
-      categorization_shadow_results:
-        shadow_results_heading: Perbandingan bayangan
-        shadow_results_empty: Belum ada perbandingan yang tercatat. Atur rasio perbandingan bayangan di atas 0 dan jalankan kategorisasi untuk mengumpulkannya.
-        shadow_results_summary: "%{agreement}%% kesesuaian di %{count} transaksi sampel."
-        shadow_disagreements_heading: Ketidaksepakatan terbaru
-        shadow_disagreement_row: "%{applied_provider} memilih %{applied_category}; %{shadow_provider} memilih %{shadow_category}."
-        shadow_disagreement_confidence: "(keyakinan %{confidence})"
-        shadow_no_disagreements: Kedua penyedia sepakat pada setiap transaksi sampel.
-        shadow_no_category: tanpa kategori
-      jev_settings:
-        env_configured_message: Berhasil dikonfigurasi melalui variabel lingkungan.
-        api_key_label: Kunci API
-        api_key_placeholder: Masukkan kunci API TypeSafe Anda
-        endpoint_label: Endpoint (Opsional)
-        endpoint_placeholder: "https://api.typesafe.ai/v1/systemone (bawaan)"
-        model_label: Model (Opsional)
-        model_placeholder: "jev-latest (bawaan)"
-        model_help: Secara bawaan langsung ke TypeSafe. Untuk mengakses Jev melalui OpenRouter, atur endpoint ke https://openrouter.ai/api/alpha/decisions dan model ke ~typesafe/jev-latest.
-      openai_settings:
-        description: Masukkan token akses dan secara opsional konfigurasikan penyedia kustom yang kompatibel dengan OpenAI
-        env_configured_message: Berhasil dikonfigurasi melalui variabel lingkungan.
-        access_token_label: Token Akses
-        access_token_placeholder: Masukkan token akses Anda di sini
-        uri_base_label: URL Dasar API (Opsional)
-        uri_base_placeholder: "https://api.openai.com/v1 (bawaan)"
-        uri_base_local_help: "Untuk model di komputer Anda sendiri, masukkan endpoint yang kompatibel dengan OpenAI, misalnya Ollama di http://localhost:11434/v1, atau http://ollama:11434/v1 jika Sure dan Ollama berjalan sebagai layanan Docker Compose."
-        model_label: Model (Opsional)
-        model_placeholder: "gpt-4.1 (bawaan)"
-        model_function_calling_help: "Asisten AI membaca data Anda melalui pemanggilan fungsi, jadi pilih model yang didokumentasikan penyedia Anda mendukung tools/function calling. Model tanpa fitur ini akan gagal pada obrolan dengan pesan kesalahan penyedia yang tidak jelas."
-        model_function_calling_link: Periksa model yang dikonfigurasi
-        model_required_help: "Wajib saat Anda mengatur URL dasar API: masukkan nama model yang digunakan server Anda, seperti llama3.1 untuk Ollama."
-        json_mode_label: Mode JSON
-        json_mode_auto: Otomatis (disarankan)
-        json_mode_strict: Ketat (terbaik untuk model thinking)
-        json_mode_none: Tidak ada (terbaik untuk model standar)
-        json_mode_json_object: Objek JSON
-        json_mode_help: "Mode Ketat paling cocok untuk model thinking (qwen-thinking, deepseek-reasoner). Mode Tidak ada paling cocok untuk model standar (llama, mistral, gpt-oss)."
-        budget_heading: Anggaran Token
-        budget_description: Berlaku untuk panggilan yang kompatibel dengan OpenAI (obrolan, kategorisasi otomatis, deteksi merchant, dan pemrosesan PDF). Nilai bawaan dibuat konservatif untuk model lokal berjendela konteks kecil. Naikkan untuk model cloud dengan jendela konteks lebih besar.
-        context_window_label: Jendela Konteks (Opsional)
-        context_window_help: "Total token yang akan diterima model. Bawaan: 2048 — naikkan ke 8192+ untuk OpenAI cloud atau model lokal berjendela konteks besar."
-        max_response_tokens_label: Token Respons Maks. (Opsional)
-        max_response_tokens_help: "Token yang dicadangkan untuk balasan model. Bawaan: 512. Turunkan untuk memberi lebih banyak ruang bagi riwayat yang lebih panjang."
-        timeout_heading: Batas Waktu
-        timeout_description: Mengatur berapa lama panggilan model yang kompatibel dengan OpenAI boleh berjalan sebelum Sure berhenti menunggu. Naikkan nilai ini jika Anda menjalankan model lokal pada perangkat keras yang lambat.
-        openai_request_timeout_label: Batas Waktu Permintaan dalam Detik (Opsional)
-        openai_request_timeout_help: "Bawaan: 60. Berlaku untuk setiap permintaan HTTP yang kompatibel dengan OpenAI, termasuk kategorisasi otomatis, deteksi merchant, obrolan, pemrosesan PDF, dan panggilan vector-store. OPENAI_REQUEST_TIMEOUT menimpa kolom ini."
-        ai_response_timeout_label: Batas Waktu Respons dalam Detik (Opsional)
-        ai_response_timeout_help: "Bawaan: 90. Hanya berlaku untuk watchdog seluruh giliran obrolan, jadi hitung ukurannya sebagai penjumlahan: (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × batas waktu permintaan, ditambah waktu eksekusi alat dan antrean. AI_RESPONSE_TIMEOUT menimpa kolom ini."
-        ai_health_probe_timeout_label: Batas Waktu Pemeriksaan Kesehatan dalam Detik (Opsional)
-        ai_health_probe_timeout_help: "Bawaan: 5. Hanya berlaku untuk pemeriksaan AI langsung di bawah Pengaturan → Kesehatan sistem, bukan untuk panggilan AI nyata. Naikkan jika pemeriksaan PDF melaporkan batas waktu habis dengan model cloud."
-        title: OpenAI
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance menyediakan akses gratis ke harga saham, nilai tukar, dan data keuangan tanpa memerlukan kunci API.
@@ -329,18 +194,10 @@ id:
         success: Pengaturan diperbarui
         invalid_onboarding_state: Status pendaftaran tidak valid
         invalid_sync_time: Format waktu sinkronisasi tidak valid. Harap gunakan format HH:MM (misalnya, 02:30).
-        invalid_llm_budget: "%{field} harus berupa bilangan bulat ≥ %{minimum}."
-        invalid_anthropic_base_url: Base URL Anthropic harus berupa URL http(s).
-        anthropic_model_required_for_base_url: Model Anthropic wajib diisi jika Base URL kustom diatur.
-        invalid_jev_endpoint: Endpoint Jev harus berupa URL https. http biasa hanya diterima untuk localhost.
-        invalid_categorization_rate: "%{field} harus berupa angka antara 0 dan 1."
         scheduler_sync_failed: Pengaturan disimpan, tetapi gagal memperbarui jadwal sinkronisasi. Silakan coba lagi atau periksa log server.
         invalid_page_cache_days: "Jumlah hari penyimpanan halaman cache harus berupa bilangan bulat dari %{minimum} hingga %{maximum}."
         invalid_page_cache_max_mb: "Ukuran cache maksimum harus berupa bilangan bulat megabita dari %{minimum} hingga %{maximum}."
         invalid_page_cache_cooldown_minutes: "Menit antar pembuatan ulang harus berupa bilangan bulat dari %{minimum} hingga %{maximum}."
-        unsupported_jev_endpoint: "Endpoint Jev harus berupa URL http(s) yang diakhiri dengan /v1/systemone (TypeSafe, atau server yang mendukung protokolnya) atau /alpha/decisions (Jev melalui OpenRouter)."
-      disconnect_external_assistant:
-        external_assistant_disconnected: Koneksi asisten eksternal diputus
       clear_cache:
         cache_cleared: Cache data telah dihapus. Proses ini mungkin memerlukan beberapa saat hingga selesai.
       reset_market_data:
@@ -379,7 +236,3 @@ id:
         label: "Kunci API"
         placeholder: "Masukkan kunci API TerraScoutX Anda di sini"
         usage: "%{used} dari %{limit} permintaan bulanan digunakan"
-      ai_local_chat_first_settings:
-        description: "Untuk satu rumah tangga yang menjalankan model lokal di perangkat kerasnya sendiri, dengan satu proses worker. Membaca PDF yang diunggah dan mengindeks dokumen sebelum mengategorikan transaksi atau mendeteksi merchant, serta memungkinkan obrolan dan permintaan lain yang menunggu menyela tugas tersebut pada model lokal; mengetik di kotak obrolan menahan pekerjaan tersebut selama satu menit. Biarkan nonaktif bila banyak keluarga atau pengguna berbagi AI, agar tugas latar belakang tetap berjalan."
-        env_configured_message: "Ditetapkan oleh variabel lingkungan AI_LOCAL_CHAT_FIRST."
-        title: "Model lokal, satu rumah tangga"

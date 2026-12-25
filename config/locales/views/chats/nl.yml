@@ -26,6 +26,10 @@ nl:
       delete_chat: "Chat verwijderen"
     status:
       retry: "Opnieuw proberen"
+      stop: Stoppen
+      stopping: Bezig met stoppen ...
+      queued: Wachten om te versturen
+      withdraw: Terugnemen
     destroy:
       notice: "Chat is verwijderd"
     index:

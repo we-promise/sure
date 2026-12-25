@@ -75,3 +75,5 @@ fr:
       no_change: pas de changement
     require_non_guest: Les invités ne peuvent pas effectuer cette action
     require_connector_owner: Vous ne pouvez gérer que les connexions que vous avez ajoutées
+    ai_served_by:
+      switched: "%{answered} (remplacé depuis %{from})"

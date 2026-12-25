@@ -4,10 +4,10 @@ zh-TW:
     availability:
       capability_missing:
         member: 無法使用「%{feature}」功能：已設定的 AI 模型都不支援。
-        admin: 無法使用「%{feature}」功能：已設定的 AI 模型都不支援。請到「設定 → 自行代管」檢查模型。
+        admin: "%{feature}無法使用：已設定的 AI 模型都無法執行此功能。請在「設定 → 伺服器 AI」中檢查模型。"
       not_configured:
         member: 無法使用「%{feature}」功能：這個執行個體尚未為此功能設定 AI。
-        admin: 無法使用「%{feature}」功能：尚未為此功能設定 AI 模型。請到「設定 → 自行代管」新增。
+        admin: "%{feature}無法使用：尚未為其設定 AI 模型。請在「設定 → 伺服器 AI」中新增。"
       user_disabled:
         member: 「%{feature}」功能需要開啟 AI。您可以從 AI 助手開啟。
       no_family_consent:

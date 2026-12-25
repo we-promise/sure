@@ -4,6 +4,8 @@ de:
     encryption_migration_guide: Anleitung zur Einrichtung der Verschlüsselung und zur Migration
     settings_nav:
       accounts_label: Konten
+      ai_features_label: KI-Funktionen
+      ai_documents_label: Dokumente
       advanced_section_title: Erweitert
       ai_prompts_label: KI-Eingabeaufforderungen
       auto_matches_label: Automatischer Abgleich
@@ -40,6 +42,8 @@ de:
       statement_vault_label: Auszugsarchiv
       users_label: Benutzer
       system_health_label: Systemstatus
+      ai_section_title: KI-Einstellungen
+      ai_server_label: Server-KI
     settings_nav_link_large:
       next: Weiter
       previous: Zurück

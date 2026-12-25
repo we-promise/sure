@@ -2,9 +2,11 @@ uk:
   messages:
     assistant:
       reasoning: "Міркування асистента"
+      used_tools: 'Використано: %{tools}'
     chat_form:
       placeholder: "Запитуйте що завгодно..."
       disclaimer: "Відповіді ШІ є лише інформаційними. Не фінансові поради!"
       coming_soon: Незабаром
     create:
       chat_not_found: Цей чат більше не доступний.
+      blank: Спершу напишіть повідомлення.

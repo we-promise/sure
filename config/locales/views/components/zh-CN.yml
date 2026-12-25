@@ -131,6 +131,7 @@ zh-CN:
       avatar_default_label: 打开菜单
     tooltip:
       trigger_label: 更多信息
+      about: 关于%{subject}
     link:
       opens_in_new_tab: （在新标签页打开）
     icon_picker:

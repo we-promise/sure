@@ -89,8 +89,9 @@ de:
           builtin:
             title: "Dein Assistent wird eingeschaltet."
             body: "Damit wird der Assistent in der App für dein Konto eingeschaltet. Welchen KI-Anbieter er nutzt und ob er verfügbar ist, hängt weiterhin von den KI-Einstellungen dieser Instanz ab."
-            not_configured: "Auf dieser Instanz ist noch kein KI-Anbieter eingerichtet. Ein Admin kann ihn unter Einstellungen → Self-Hosting hinzufügen."
+            not_configured: "Auf dieser Instanz ist noch kein KI-Anbieter eingerichtet. Ein Admin kann ihn unter Einstellungen → KI-Endpunkte hinzufügen."
             unavailable: "Mit den aktuellen KI-Einstellungen deines Haushalts läuft der Assistent in der App nicht. Er antwortet erst, wenn ein Admin sie ändert."
+            not_configured_config_file: Auf dieser Instanz ist noch kein KI-Anbieter eingerichtet. KI wird hier über die KI-Konfigurationsdatei (AI_CONFIG) festgelegt, daher muss, wer den Server betreibt, dort einen hinzufügen.
           external:
             title: "Verbinde deinen Agenten, wenn du so weit bist."
             body: "Damit bleibt KI für dein Konto aktiviert. Ist dein Haushalt für externen Chat eingerichtet, laufen Unterhaltungen über deinen eingerichteten externen Assistenten statt über den integrierten Assistenten von %{product_name}, in derselben Chat-Oberfläche. %{product_name} übernimmt weiterhin Importe, Kategorisierung und die übrigen Abläufe als führendes System. Dein Agent kann über MCP oder sure-cli darauf zugreifen; zum Verbinden siehe Einstellungen → MCP. Diese Auswahl richtet weder das Chat-Backend ein, noch legt sie eine Verbindung an, ändert oder entfernt sie."

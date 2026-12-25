@@ -4,6 +4,8 @@ nl:
     account_sharings: "Accounts delen"
     account_statements: "Afschriftenkluis"
     accounts: "Accounts"
+    ai_documents: Documenten
+    ai_features: AI-functies
     ai_prompts: "AI-prompts"
     api_key: "API-sleutel"
     api_keys: "API-sleutels"
@@ -93,3 +95,4 @@ nl:
     users: "Gebruikers"
     valuations: "Waarderingen"
     vehicles: "Voertuigen"
+    ai_server: Server-AI

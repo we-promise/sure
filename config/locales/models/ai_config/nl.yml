@@ -1,0 +1,30 @@
+---
+nl:
+  activerecord:
+    attributes:
+      ai_route:
+        ai_model: Model
+        position: Positie
+      ai_endpoint:
+        base_url: URL
+        extra_headers: Extra kopteksten
+        monthly_cost_cap: Maandelijkse uitgavenlimiet
+    errors:
+      models:
+        ai_endpoint:
+          attributes:
+            base_url:
+              https_required: moet https gebruiken voor een cloud-endpoint; een server in je eigen netwerk kan als lokaal worden gemarkeerd
+            extra_headers:
+              invalid_json: 'moet een JSON-object zijn, zoals {"X-Title": "Sure"}'
+        ai_route:
+          attributes:
+            ai_model:
+              incapable: 'kan deze functie niet uitvoeren: het heeft %{needs} nodig'
+              agent_chat_only: is een agent, die alleen chat beantwoordt
+            position:
+              one_embedding_model: 'is bezet: documenten gebruiken één embedding-model'
+            prompt:
+              missing_prompt: noemt geen map in app/prompts
+            reasoning_effort:
+              needs_thinking: heeft een model met de mogelijkheid tot denken nodig

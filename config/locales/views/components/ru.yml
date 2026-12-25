@@ -107,6 +107,7 @@ ru:
       avatar_default_label: Открыть меню
     tooltip:
       trigger_label: Подробнее
+      about: 'Подробнее: %{subject}'
     icon_picker:
       no_matching_icons: Подходящих иконок нет
       search_placeholder: Поиск иконок...

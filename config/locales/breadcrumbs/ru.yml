@@ -4,6 +4,8 @@ ru:
     account_sharings: Совместное использование счёта
     account_statements: Хранилище выписок
     accounts: Счета
+    ai_documents: Документы
+    ai_features: Функции ИИ
     ai_prompts: Запросы ИИ
     api_key: API-ключ
     api_keys: API-ключи
@@ -92,3 +94,4 @@ ru:
     plan: Планирование
     redbark_items: Redbark
     system_health: Состояние системы
+    ai_server: ИИ сервера

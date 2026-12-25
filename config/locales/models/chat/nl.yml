@@ -7,3 +7,8 @@ nl:
       misconfigured: "De AI-provider is niet correct geconfigureerd. Neem contact op met uw beheerder."
       no_response: "De assistent heeft niet gereageerd. De achtergrondworker is mogelijk offline of AI is niet volledig geconfigureerd. Probeer het opnieuw."
       default: "Kon geen antwoord genereren. Probeer het opnieuw."
+      stopped: Je hebt dit antwoord gestopt. Een actie die de assistent al had gestart, kan nog wel worden afgerond.
+      no_credit: Het account van de AI-provider heeft geen tegoed meer. Neem contact op met je beheerder.
+      too_long: Deze chat is te lang voor het model. Start een nieuwe chat.
+      no_answer: Het model gaf geen antwoord (%{reason}). Probeer het opnieuw of stel een kortere vraag.
+      unavailable: De assistent is nu niet beschikbaar. Neem contact op met je beheerder.

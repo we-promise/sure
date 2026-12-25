@@ -77,8 +77,9 @@ fr:
           builtin:
             title: Votre assistant est activé.
             body: L'assistant intégré est activé pour votre compte. Le fournisseur d'IA utilisé, et sa disponibilité, dépendent toujours des paramètres d'IA de cette instance.
-            not_configured: Aucun fournisseur d'IA n'est encore configuré sur cette instance. Un administrateur peut en ajouter un dans Paramètres → Auto-hébergement.
+            not_configured: "Aucun fournisseur d'IA n'est encore configuré sur cette instance. Un admin peut en ajouter un dans Paramètres → Endpoints IA."
             unavailable: 'Les paramètres d''IA actuels de votre foyer ne permettent pas d''exécuter l''assistant intégré : il ne répondra pas tant qu''un administrateur ne les aura pas modifiés.'
+            not_configured_config_file: 'Aucun fournisseur d''IA n''est encore configuré sur cette instance. Ici, l''IA est définie par le fichier de configuration (AI_CONFIG) : c''est à la personne qui gère le serveur d''en ajouter un là-bas.'
           external:
             title: Connectez votre agent quand vous serez prêt.
             body: L'IA reste activée pour votre compte. Lorsque votre foyer est configuré pour le chat externe, les conversations utilisent votre assistant externe au lieu de l'assistant intégré de %{product_name}, dans la même interface de chat. %{product_name} continue de gérer les importations, la catégorisation et les autres processus en tant que source de référence de vos données. Votre agent peut interagir avec lui via MCP ou sure-cli ; pour le connecter, allez dans Paramètres → MCP. Ce choix ne configure pas le service de chat et ne crée, ne modifie ni ne supprime aucune connexion.

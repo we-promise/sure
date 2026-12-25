@@ -8,6 +8,8 @@ de:
     account_statements: Auszugsarchiv
     accounts: Konten
     ai_prompts: KI-Prompts
+    ai_documents: Dokumente
+    ai_features: KI-Funktionen
     api_key: API-Key
     api_keys: API-Keys
     appearance: Darstellung
@@ -94,3 +96,4 @@ de:
     valuations: Saldostände
     vehicles: Fahrzeuge
     monobank_items: "Monobank"
+    ai_server: Server-KI

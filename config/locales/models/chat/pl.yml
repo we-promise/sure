@@ -11,3 +11,8 @@ pl:
         za kilka minut.
       temporarily_unavailable: Dostawca AI jest tymczasowo niedostępny. Spróbuj ponownie
         za kilka minut.
+      stopped: Zatrzymano tę odpowiedź. Działanie, które asystent już zaczął, może mimo to zostać dokończone.
+      no_credit: Konto dostawcy AI nie ma już środków. Skontaktuj się z administratorem.
+      too_long: Ten czat jest za długi dla modelu. Rozpocznij nowy czat.
+      no_answer: Model nie zwrócił odpowiedzi (%{reason}). Spróbuj ponownie albo zadaj krótsze pytanie.
+      unavailable: Asystent jest teraz niedostępny. Skontaktuj się z administratorem.

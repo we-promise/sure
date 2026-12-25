@@ -4,6 +4,8 @@ zh-TW:
     account_sharings: 帳戶共享
     account_statements: 對帳單管理
     accounts: 帳戶管理
+    ai_documents: 文件
+    ai_features: 人工智慧特點
     ai_prompts: AI 提示詞
     api_key: API 金鑰
     api_keys: API 金鑰
@@ -90,3 +92,4 @@ zh-TW:
     users: 使用者
     valuations: 估值
     vehicles: 車輛
+    ai_server: 伺服器 AI

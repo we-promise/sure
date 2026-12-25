@@ -113,6 +113,7 @@ pl:
       avatar_default_label: Otwórz menu
     tooltip:
       trigger_label: Więcej informacji
+      about: 'O: %{subject}'
   provider_sync_summary:
     accounts:
       institutions: 'Instytucje: %{count}'

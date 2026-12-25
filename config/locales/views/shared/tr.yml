@@ -55,3 +55,5 @@ tr:
         no_worker_processes: Bağlı bir Sidekiq çalışan süreci yok. Çalışan konteynerini veya systemd birimini başlatın.
         stale_heartbeat: Sidekiq çalışanı son zamanlarda canlılık sinyali (heartbeat) bildirmedi. Takılmış veya çökmüş olabilir.
         queue_backed_up: Kuyruktaki en eski iş, gecikme sınırını aşacak kadar bekliyor. Çalışan ayakta ancak geride kalıyor.
+    ai_served_by:
+      switched: "%{answered} (%{from} yerine geçti)"

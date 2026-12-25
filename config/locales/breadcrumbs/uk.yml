@@ -3,6 +3,8 @@ uk:
     account_sharings: Спільний доступ до рахунків
     account_statements: Сховище виписок
     accounts: Рахунки
+    ai_documents: Документи
+    ai_features: особливості ШІ
     ai_prompts: Промпти ШІ
     api_key: API-ключ
     api_keys: API-ключі
@@ -92,3 +94,4 @@ uk:
     plan: План
     redbark_items: Redbark
     system_health: Стан системи
+    ai_server: ШІ сервера

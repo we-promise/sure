@@ -33,6 +33,10 @@ tr:
       notice: Sohbet başarıyla silindi
     status:
       retry: Yeniden dene
+      stop: Durdur
+      stopping: Durduruluyor...
+      queued: Gönderilmek üzere bekliyor
+      withdraw: Geri al
     index:
       chats: Sohbetler
       new_chat: Yeni sohbet
