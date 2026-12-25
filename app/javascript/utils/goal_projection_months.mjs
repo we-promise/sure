@@ -1,5 +1,5 @@
-// Whole calendar days between two local midnights. Rounding to the day keeps
-// a span across a daylight saving change from gaining or losing an hour.
+// Whole calendar days between two midnights. Rounding to the day keeps a span
+// of local ones across a daylight saving change from gaining or losing an hour.
 const daysBetween = (a, b) => Math.round((b - a) / (1000 * 60 * 60 * 24));
 
 // Months between two dates as the goal projection counts them: 30.44-day
