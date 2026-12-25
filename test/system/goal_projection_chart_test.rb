@@ -350,13 +350,19 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
       [ Date.strptime(tip["date"], "%b %d, %Y"), tip["value"].delete("^0-9.").to_f ]
     end
 
-    # Runs the block with the browser's own clock in `zone`.
+    # Runs the block with the browser's own clock in `zone`. The zone is set
+    # through Chrome DevTools, which other drivers lack.
     def in_browser_time_zone(zone)
-      page.driver.browser.execute_cdp("Emulation.setTimezoneOverride", timezoneId: zone)
-      assert_equal zone, page.evaluate_script("Intl.DateTimeFormat().resolvedOptions().timeZone"), "premise: the browser took the zone"
-      yield
-    ensure
-      page.driver.browser.execute_cdp("Emulation.setTimezoneOverride", timezoneId: "")
+      browser = page.driver.browser
+      skip "needs Chrome DevTools time zone emulation" unless browser.respond_to?(:execute_cdp)
+
+      begin
+        browser.execute_cdp("Emulation.setTimezoneOverride", timezoneId: zone)
+        assert_equal zone, page.evaluate_script("Intl.DateTimeFormat().resolvedOptions().timeZone"), "premise: the browser took the zone"
+        yield
+      ensure
+        browser.execute_cdp("Emulation.setTimezoneOverride", timezoneId: "")
+      end
     end
 
     # The saved history is pinned: empty by default, so the x-domain starts on
