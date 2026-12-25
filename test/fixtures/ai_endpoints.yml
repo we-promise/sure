@@ -1,0 +1,41 @@
+# One configured setup for every test (AiTestHelper.test_config reads it): a cloud `openai`
+# endpoint, a local `gpu`, an `embed` server, a cloud `jev` and an external assistant (`agent`).
+openai:
+  name: openai
+  protocol: compatible
+  preset: openai
+  api_key: test-key
+  location: cloud
+  responses_api: true
+
+gpu:
+  name: gpu
+  protocol: compatible
+  base_url: http://gpu.local:8080/v1
+  api_key: test-key
+  location: local
+
+embed:
+  name: embed
+  protocol: compatible
+  base_url: http://embed.local:8081/v1
+  api_key: test-key
+  location: local
+
+jev:
+  name: jev
+  protocol: jev
+  preset: jev
+  base_url: https://api.typesafe.ai
+  api_key: test-key
+  location: cloud
+
+agent:
+  name: agent
+  protocol: compatible
+  base_url: https://agent.example.test/v1/chat/completions
+  api_key: test-key
+  location: cloud
+  agent: true
+  timeout_seconds: 600
+  agent_settings: {"allowed_emails": [], "agent_id": "main"}

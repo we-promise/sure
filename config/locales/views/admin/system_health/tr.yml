@@ -118,7 +118,6 @@ tr:
               message: Embedding uç noktası, uzunluğu EMBEDDING_DIMENSIONS ile eşleşmeyen bir vektör döndürdü. EMBEDDING_MODEL ve EMBEDDING_DIMENSIONS değerlerini modelin belgelenmiş vektör boyutuna ayarlayın, ortam değişkenlerinin kalıcı olması için Sure'u yeniden başlatın, ardından pgvector embedding sütununu/tablosunu değiştirin veya yeniden oluşturun ve mevcut veriler farklı bir boyut kullanıyorsa belgeleri yeniden embed edin.
             embedding_probe_timeout:
               title: Embedding canlı kontrolü zaman aşımına uğradı
-              message: Embedding uç noktası AI_HEALTH_PROBE_TIMEOUT süresi dolmadan yanıt vermedi. Sağlayıcı yavaşsa bu sağlık kontrolü zaman aşımını artırın, ardından ortam değişkenlerinin her işlemde kalıcı olması için Sure'u yeniden başlatın. Normal AI sohbet çağrıları da zaman aşımına uğruyorsa OPENAI_REQUEST_TIMEOUT değerini ayrıca yükseltin.
             embedding_probe_failed:
               title: Embedding canlı kontrolü başarısız oldu
               message: Sure, yapılandırılan uç nokta ve model üzerinden kısa bir test embedding'i oluşturamadı. EMBEDDING_URI_BASE, EMBEDDING_MODEL, EMBEDDING_ACCESS_TOKEN değerlerini ve embedding sağlayıcısının günlüklerini kontrol edin. Hata, Ayarlar → Hata ayıklama günlükleri ve Rails.logger'a kaydedildi.

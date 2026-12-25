@@ -123,7 +123,6 @@ nb:
               message: Embedding-endepunktet returnerte en vektor med en lengde som ikke samsvarer med EMBEDDING_DIMENSIONS. Sett EMBEDDING_MODEL og EMBEDDING_DIMENSIONS til modellens dokumenterte vektorstørrelse, start Sure på nytt slik at miljøet blir gjeldende, og endre eller gjenopprett deretter embedding-kolonnen/-tabellen i pgvector og lag nye embeddinger av dokumentene hvis eksisterende data brukte en annen størrelse.
             embedding_probe_timeout:
               title: Sanntidssjekken av embedding fikk tidsavbrudd
-              message: Embedding-endepunktet svarte ikke innen AI_HEALTH_PROBE_TIMEOUT. Øk denne tidsgrensen for helsesjekken hvis leverandøren er treg, og start deretter Sure på nytt slik at miljøet blir gjeldende i alle prosesser. Hvis vanlige AI-chatkall også får tidsavbrudd, øker du OPENAI_REQUEST_TIMEOUT separat.
             embedding_probe_failed:
               title: Sanntidssjekken av embedding mislyktes
               message: Sure kunne ikke lage en kort test-embedding gjennom det konfigurerte endepunktet og modellen. Sjekk EMBEDDING_URI_BASE, EMBEDDING_MODEL, EMBEDDING_ACCESS_TOKEN og loggene til embedding-leverandøren. Feilen ble registrert i Innstillinger → Feilsøking og Rails.logger.

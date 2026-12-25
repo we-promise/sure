@@ -25,7 +25,6 @@ ca:
         disconnect_description: Elimina la connexió a l'assistent extern i torna a l'assistent integrat.
         disconnect_title: Connexió externa
         env_configured_external: Configurat correctament mitjançant variables d'entorn.
-        env_notice: El tipus d'assistent està fixat a '%{type}' mitjançant la variable d'entorn ASSISTANT_TYPE.
         external_configured: Configurat
         external_not_configured: No configurat. Introdueix l'URL i el token a sota, o estableix les variables d'entorn EXTERNAL_ASSISTANT_URL i EXTERNAL_ASSISTANT_TOKEN.
         external_status: Endpoint de l'assistent extern

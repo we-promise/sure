@@ -299,7 +299,6 @@ zh-CN:
               message: 嵌入端点返回的向量长度与 EMBEDDING_DIMENSIONS 不匹配。请将 EMBEDDING_MODEL 和 EMBEDDING_DIMENSIONS 设为模型文档规定的向量维度，重启 Sure 使环境变量生效；若现有数据使用了不同维度，请修改或重建 pgvector 嵌入列/表并重新嵌入文档。
             embedding_probe_timeout:
               title: 嵌入实时检查超时
-              message: 嵌入端点未在 AI_HEALTH_PROBE_TIMEOUT 内响应。如果提供商响应较慢，请增大该健康检查超时时间，然后重启 Sure 以确保环境变量在所有进程中生效。如果常规 AI 聊天请求也超时，请单独调高 OPENAI_REQUEST_TIMEOUT。
             embedding_probe_failed:
               title: 嵌入实时检查失败
               message: Sure 无法通过配置的端点和模型生成简短的测试嵌入向量。请检查 EMBEDDING_URI_BASE、EMBEDDING_MODEL、EMBEDDING_ACCESS_TOKEN 以及嵌入提供商日志。失败详情已记录到“设置 → 调试日志”和 Rails.logger。

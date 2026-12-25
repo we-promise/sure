@@ -33,7 +33,7 @@ class Ai::Instrumentation::UsageSubscriber
       status = STATUSES.fetch(payload[:status], nil)
       return if status.nil?   # :pending entries finish later as another event
 
-      tokens = Ai::Tokens.from_ruby_llm(payload[:tokens], payload[:cost])
+      tokens = Ai::Tokens.from_ruby_llm(payload[:tokens])
       model = call["model"].presence || payload[:model].to_s
 
       family.llm_usages.create!(
@@ -47,7 +47,7 @@ class Ai::Instrumentation::UsageSubscriber
         total_tokens: tokens.total_tokens.to_i,
         cache_read_tokens: tokens.cache_read_tokens,
         cache_creation_tokens: tokens.cache_write_tokens,
-        estimated_cost: cost(tokens, model),
+        estimated_cost: cost_of(payload[:tokens], call["call_id"]),
         metadata: {
           route: { endpoint: call["endpoint"], model: },
           correlation_id: call["correlation_id"],
@@ -57,16 +57,11 @@ class Ai::Instrumentation::UsageSubscriber
       )
     end
 
-    # The provider's reported cost first, otherwise the published prices. Unknown tokens have no
-    # cost. LlmUsage prices cache reads and writes apart only for Anthropic; any other
-    # provider's cached input is priced as input, as its own usage recorder does.
-    def cost(tokens, model)
-      return tokens.cost unless tokens.cost.nil?
-      return unless tokens.known?
-
-      prompt = LlmUsage.infer_provider(model) == "anthropic" ? tokens.input_tokens : tokens.prompt_tokens
-      LlmUsage.calculate_cost(model:, prompt_tokens: prompt.to_i, completion_tokens: tokens.output_tokens.to_i,
-                              cache_creation_tokens: tokens.cache_write_tokens.to_i, cache_read_tokens: tokens.cache_read_tokens.to_i)
+    # The provider's own amount, else the tokens at the rates of the model the call runs on; nil when
+    # neither is known.
+    def cost_of(tokens, call_id)
+      current = Ai::CallContext.current
+      Ai::Tokens.valid_cost(current&.call_id == call_id ? current.route_model.cost_for(tokens) : tokens.try(:reported_cost))
     end
 
     # The request that just failed is the call's newest failed row without an error.

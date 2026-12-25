@@ -1,7 +1,7 @@
 <div class="space-y-4">
   <div>
     <h2 class="font-medium mb-1"><%= t(".title") %></h2>
-    <% if ENV["ANTHROPIC_ACCESS_TOKEN"].present? || ENV["ANTHROPIC_API_KEY"].present? %>
+    <% if Ai::LegacyEnvConfig.set?("ANTHROPIC_ACCESS_TOKEN") || Ai::LegacyEnvConfig.set?("ANTHROPIC_API_KEY") %>
       <p class="text-sm text-secondary"><%= t(".env_configured_message") %></p>
     <% else %>
       <p class="text-secondary text-sm mb-4"><%= t(".description") %></p>
@@ -24,7 +24,7 @@
                             autocapitalize: "none",
                             spellcheck: "false",
                             inputmode: "text",
-                            disabled: ENV["ANTHROPIC_ACCESS_TOKEN"].present? || ENV["ANTHROPIC_API_KEY"].present?,
+                            disabled: Ai::LegacyEnvConfig.set?("ANTHROPIC_ACCESS_TOKEN") || Ai::LegacyEnvConfig.set?("ANTHROPIC_API_KEY"),
                             data: { "auto-submit-form-target": "auto" } %>
 
     <%= form.text_field :anthropic_base_url,
@@ -35,7 +35,7 @@
                         autocapitalize: "none",
                         spellcheck: "false",
                         inputmode: "url",
-                        disabled: ENV["ANTHROPIC_BASE_URL"].present?,
+                        disabled: Ai::LegacyEnvConfig.set?("ANTHROPIC_BASE_URL"),
                         data: { "auto-submit-form-target": "auto" } %>
 
     <%= form.text_field :anthropic_model,
@@ -46,7 +46,7 @@
                         autocapitalize: "none",
                         spellcheck: "false",
                         inputmode: "text",
-                        disabled: ENV["ANTHROPIC_MODEL"].present?,
+                        disabled: Ai::LegacyEnvConfig.set?("ANTHROPIC_MODEL"),
                         data: { "auto-submit-form-target": "auto" } %>
     <p class="text-xs text-secondary mt-1"><%= t(".model_help") %></p>
   <% end %>

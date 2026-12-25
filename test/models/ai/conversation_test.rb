@@ -39,6 +39,20 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_nil @chat.reload.reply_error
   end
 
+  test "a turn's cost comes from its route's model" do
+    endpoint = ai_endpoint(name: "mistral", preset: :mistral, base_url: "https://api.mistral.ai/v1")
+    model = ai_model(name: "mistral-medium-latest", endpoint:, capabilities: %w[tools streaming])
+    Ai::Config.override = AiTestHelper.build_ai_config([ model ], { chat: [ "mistral/mistral-medium-latest" ] })
+    body = [ { choices: [ { index: 0, delta: { content: "Hello." } } ] }, { choices: [ { index: 0, delta: {}, finish_reason: "stop" } ] },
+             { choices: [], usage: { prompt_tokens: 1_000, completion_tokens: 100, total_tokens: 1_100 } } ]
+    stub_request(:post, "https://api.mistral.ai/v1/chat/completions")
+      .to_return(status: 200, headers: { "Content-Type" => "text/event-stream" }, body: body.map { "data: #{_1.to_json}\n\n" }.join + "data: [DONE]\n\n")
+
+    Ai::Conversation.new(@chat).respond
+
+    assert_in_delta (1_000 * model.rate(:input) + 100 * model.rate(:output)) / 1_000_000, @chat.user.family.llm_usages.sole.estimated_cost, 1e-9
+  end
+
   test "runs the tools the model calls and keeps each call with its result" do
     stub_replies tool_call(:get_accounts), "You have no accounts yet."
 
@@ -90,7 +104,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
   end
 
   test "after its rounds of tools, the model is asked to answer without them" do
-    Ai::LegacyEnvConfig.stubs(:chat_tool_rounds).returns(1)
+    Ai::Config.any_instance.stubs(:max_tool_rounds).returns(1)
     stub_replies tool_call(:get_accounts), "Here's what I found."
 
     Ai::Conversation.new(@chat).respond
@@ -101,7 +115,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
   end
 
   test "a model that keeps calling tools after its rounds gets one more, then the turn fails" do
-    Ai::LegacyEnvConfig.stubs(:chat_tool_rounds).returns(1)
+    Ai::Config.any_instance.stubs(:max_tool_rounds).returns(1)
     stub_replies tool_call(:get_accounts)
 
     Ai::Conversation.new(@chat).respond
@@ -111,7 +125,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
   end
 
   test "a message that joins a turn after a round of tools gets rounds of its own" do
-    Ai::LegacyEnvConfig.stubs(:chat_tool_rounds).returns(1)
+    Ai::Config.any_instance.stubs(:max_tool_rounds).returns(1)
     join_during_first_tool "And my debts?"
     stub_replies tool_call(:get_accounts), tool_call(:get_accounts), "You have no accounts and no debts."
 
@@ -123,7 +137,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
   end
 
   test "a model that keeps calling tools for a message that joined still ends the turn" do
-    Ai::LegacyEnvConfig.stubs(:chat_tool_rounds).returns(1)
+    Ai::Config.any_instance.stubs(:max_tool_rounds).returns(1)
     join_during_first_tool "And my debts?"
     stub_replies tool_call(:get_accounts)
 
@@ -149,7 +163,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal I18n.t("chat.errors.rate_limited", locale: :de), @chat.reload.reply_error
 
     @chat.update_columns(reply_error: nil)
-    Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(0.2)
+    Ai::Config.any_instance.stubs(:response_timeout).returns(0.2)
     stub_replies ([ "a reply that takes far too long to finish" ] * 5).join(" "), interval: 0.3
     ChatResponseJob.perform_now(@chat)
     assert_equal I18n.t("chat.errors.timed_out", locale: :de), @chat.reload.reply_error
@@ -200,7 +214,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
   end
 
   test "a turn past its deadline stops and says so" do
-    Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(0.2)
+    Ai::Config.any_instance.stubs(:response_timeout).returns(0.2)
     stub_replies ([ "a reply that takes far too long to finish" ] * 5).join(" "), interval: 0.3
 
     broadcasts = capture_turbo_stream_broadcasts(@chat) { Ai::Conversation.new(@chat).respond }
@@ -211,7 +225,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
   end
 
   test "a message queued when the deadline stops a turn is answered within a deadline of its own" do
-    Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(0.2)
+    Ai::Config.any_instance.stubs(:response_timeout).returns(0.2)
     stub_replies ([ "a reply that takes far too long to finish" ] * 5).join(" "), interval: 0.3
     queue = Thread.new do
       Timeout.timeout(5) { sleep 0.01 until Chat.find(@chat.id).running? }
@@ -327,12 +341,12 @@ class Ai::ConversationTest < ActiveSupport::TestCase
 
   test "a retry after the deadline writes the cut-short answer again in full" do
     # The deadline leaves time to start the reply under a loaded parallel run, and ends it well before its end.
-    Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(2)
+    Ai::Config.any_instance.stubs(:response_timeout).returns(2)
     stub_replies ([ "a reply that takes far too long to finish" ] * 20).join(" "), interval: 0.3
     Ai::Conversation.new(@chat).respond
     assert_equal "cancelled", @chat.messages.reload.last.finish_reason.to_s
 
-    Ai::LegacyEnvConfig.unstub(:chat_turn_seconds)
+    Ai::Config.any_instance.unstub(:response_timeout)
     stub_replies "Your net worth is $124,200."
     @chat.reload.retry!
     perform_enqueued_jobs
@@ -744,7 +758,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
   test "an external assistant's turn has at least its endpoint's timeout, for a slow first run" do
     @chat.user.family.update!(assistant_type: "external")
     use_ai_routes(chat: %w[agent/openclaw/main])
-    Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(90)
+    Ai::Config.any_instance.stubs(:response_timeout).returns(90)
     Ai::Conversation.any_instance.expects(:within_deadline).with(600).returns(nil)
     stub_request(:post, "https://agent.example.test/v1/chat/completions").to_return(status: 500, body: "{}")
 

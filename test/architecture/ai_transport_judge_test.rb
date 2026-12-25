@@ -207,6 +207,14 @@ class AiTransportJudgeTest < ActiveSupport::TestCase
     assert rows.none? { _1.metadata["tokens_unknown"] }
   end
 
+  test "requests on the fan-out's threads cost what the model's own prices say" do
+    stub_jev(answer("Salary", 0.9).merge(usage: { input_tokens: 120, output_tokens: 0 }))
+
+    judge({ "txn_1" => { description: "one" }, "txn_2" => { description: "two" } }, family: @family, prices: { input: 10 })
+
+    assert_equal [ 0.0012, 0.0012 ], @family.llm_usages.where(operation: "categorize").last(2).map { _1.estimated_cost.to_f }
+  end
+
   test "refuses questions built from a Proc" do
     questions = { category: { type: :choice, instructions: "Which?", options: -> { OPTIONS } } }
 
@@ -265,9 +273,9 @@ class AiTransportJudgeTest < ActiveSupport::TestCase
       ai_endpoint(name: "jev", protocol: :jev, preset: :jev, base_url: "https://api.typesafe.ai", **attributes)
     end
 
-    def judge(states, questions: QUESTIONS, family: nil, **endpoint)
+    def judge(states, questions: QUESTIONS, family: nil, prices: {}, **endpoint)
       endpoint = jev_endpoint(**endpoint)
-      model = ai_model(name: "jev-latest", endpoint:, capabilities: %i[judge calibrated_confidence])
+      model = ai_model(name: "jev-latest", endpoint:, capabilities: %i[judge calibrated_confidence], prices:)
       request = Ai::Transport::Base::JudgeRequest.new(feature: :categorize, family:, model:, states:, questions:)
       Ai::Transport.for(endpoint).judge(request)
     end
