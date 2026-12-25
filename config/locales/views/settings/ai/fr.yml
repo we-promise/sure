@@ -308,6 +308,14 @@ fr:
           chat_cannot: Aucun modèle de la discussion ne peut faire cela. Ajoutez-en un à la discussion, ou désactivez ceci pour en choisir un.
           chat_cannot_read_pdf: Aucun modèle de la discussion ne peut lire les PDF. Ajoutez-en un à la discussion, ou désactivez ceci pour en choisir un.
           list_cannot: Aucun de ces modèles ne peut faire cela.
+        comparison:
+          name: Comparaison %{feature}
+          title: Comparer avec un second modèle
+          info: Un second modèle traite une part des mêmes exécutions, pour voir à quelle fréquence les deux s'accordent. Ses réponses ne sont jamais appliquées. Chaque foyer choisit si ses transactions y participent.
+          rate: Part des exécutions, de 0 à 1
+          rate_info: Chaque exécution est un lot de transactions. Chaque comparaison est facturée comme l'exécution elle-même.
+          save: Enregistrer
+          save_rate: Enregistrer la part des exécutions comparées
       follow_chat:
         label: Utiliser les modèles de la discussion
         for: Utiliser les modèles de la discussion pour %{feature}
@@ -315,6 +323,8 @@ fr:
       options:
         update:
           saved: Options de la discussion enregistrées.
+          rate_saved: Comparaison enregistrée.
+          invalid_rate: La part doit être un nombre de 0 à 1.
           invalid: Les tours de recherche doivent être au moins 1, et le délai au moins %{minimum} secondes.
       documents:
         show:
@@ -326,8 +336,16 @@ fr:
           not_set_up: La recherche de documents n'est pas configurée.
           not_working: La recherche de documents ne fonctionne pas.
           by_name: La discussion peut toujours trouver les fichiers par leur nom.
-          'false': Les copies déjà indexées restent en place. Rien de nouveau n'est indexé ni recherché.
+          search_off: Les copies déjà indexées restent en place. Rien de nouveau n'est indexé ni recherché.
           paused: 'En pause. Elle enverrait aussi : %{additions}.'
+          searchable:
+            one: 1 document peut être recherché
+            other: "%{count} documents peuvent être recherchés"
+          processing: "%{count} en cours de traitement"
+          unreadable: 'Non lisibles : %{count}'
+          unreadable_info: Généralement un scan sans texte.
+          search_threshold: Score de correspondance
+          search_threshold_help: Les résultats moins proches que ceci, de 0 à 1, sont exclus. Un score adapté dépend du modèle.
           no_chat: Seul un agent connecté peut les rechercher tant que la discussion n'est pas activée.
           connected_agents: Agents connectés
           chat_on_features: Configurer la discussion
@@ -359,7 +377,44 @@ fr:
         update:
           model_gone: Ce choix a été supprimé. Choisissez à nouveau.
           model_missing: Choisissez un modèle d'embedding.
+          invalid_threshold: Le score de correspondance doit être un nombre de 0 à 1.
           saved: Documents enregistrés.
+        retention:
+          saved: Fichiers conservés enregistrés.
+          ai_keep_document_files: Conserver les documents téléversés
+          ai_keep_document_files_help: Désactivé, le fichier d'un document téléversé est supprimé une fois indexé, donc il ne peut pas être réindexé avec un autre modèle d'embedding ; téléverse-le à nouveau. Les fichiers déjà supprimés ne reviennent pas.
+          ai_keep_statement_files: Conserver les fichiers de relevés
+          ai_keep_statement_files_help: Désactivé, le fichier d'un relevé est supprimé une fois son import terminé et définitif. Tu ne peux plus le télécharger, le relire d'une autre manière ou le réindexer avec un autre modèle d'embedding. Ses transactions, ses détails et sa copie de recherche restent. Désactiver cette option ne supprime pas les fichiers déjà conservés.
+          kept_on: 'Conservés sur : %{storage}.'
+        older:
+          title: Anciennes copies de documents
+          older:
+            one: 1 document a été indexé avec %{where} et n'est pas recherché.
+            other: "%{count} documents ont été indexés avec %{where} et ne sont pas recherchés."
+          older_model: "%{model} sur %{name}"
+          older_model_own_key: "%{model} sur %{name}, avec la clé de votre foyer"
+          older_store: un ancien magasin %{backend}
+          leftovers:
+            one: 1 fichier n'a pas pu être supprimé d'un ancien magasin. « Supprimer les anciennes copies » réessaiera.
+            other: "%{count} fichiers n'ont pas pu être supprimés d'un ancien magasin. « Supprimer les anciennes copies » réessaiera."
+          not_kept:
+            one: 1 d'entre eux ne peut pas être réindexé parce que son fichier n'a pas été conservé. Téléverse-le à nouveau pour le rechercher.
+            other: "%{count} d'entre eux ne peuvent pas être réindexés parce que leurs fichiers n'ont pas été conservés. Téléverse-les à nouveau pour les rechercher."
+          unindexed:
+            one: 1 relevé conservé n'est pas encore indexé.
+            other: "%{count} relevés conservés ne sont pas encore indexés."
+          reindex: Réindexer ici
+          reindex_title: Réindexer les documents ?
+          reindex_body: Chaque document conservé est envoyé à nouveau à %{where}, et son ancienne copie est supprimée dès que la nouvelle est créée. Les documents dont le fichier n'a pas été conservé restent tels quels.
+          delete: Supprimer les anciennes copies
+          delete_title: Supprimer les anciennes copies ?
+          delete_body: Les anciennes copies sont supprimées des magasins qui les contiennent. Ces documents ne seront pas recherchés avant d'être téléversés à nouveau. Les relevés et leurs fichiers restent dans le coffre.
+        reindex:
+          queued: Réindexation des documents. Les anciennes copies sont supprimées au fur et à mesure de la création des nouvelles.
+          unavailable: Activez la recherche de documents pour réindexer.
+        delete_older:
+          queued: Suppression des anciennes copies de documents.
+          invalid_threshold: Utilise un seuil de score de 0 à 1.
       features:
         about:
           chat: Répond à vos questions sur vos finances.
@@ -417,6 +472,12 @@ fr:
         categorize_settings:
           confidence_threshold: Seuil de confiance
           confidence_threshold_info: Les réponses moins sûres que ce seuil ne sont pas appliquées. 0 applique toutes les réponses.
+        comparison:
+          label: Comparer avec un second modèle
+          info: Ses réponses ne sont jamais appliquées à vos transactions. Cela ajoute au coût.
+          sends: Envoie une part des mêmes transactions à %{places}, pour voir à quelle fréquence les deux s'accordent.
+          rate: Le serveur compare %{percent} des exécutions.
+          no_rate: Le serveur n'effectue pas de comparaisons pour le moment.
         members:
           title: Membres
           subtitle: Désactivez pour empêcher quelqu'un d'utiliser la discussion, les factures, l'import PDF et la recherche de documents. Les catégories et les marchands couvrent toujours les transactions de tous.
@@ -434,15 +495,15 @@ fr:
           turned_off: "%{feature} est désactivé."
         rule:
           started: "%{feature} s'exécute maintenant sur les nouvelles transactions."
-        shadow_results:
-          shadow_results_heading: Comparaison en ombre
-          shadow_results_empty: Aucune comparaison enregistrée pour l'instant. Définis un taux de comparaison en ombre supérieur à 0 et lance la catégorisation pour en collecter.
-          shadow_results_summary: "%{agreement}%% de concordance sur %{count} transactions échantillonnées."
-          shadow_disagreements_heading: Désaccords les plus récents
-          shadow_disagreement_row: "%{applied_provider} a choisi %{applied_category} ; %{shadow_provider} a choisi %{shadow_category}."
-          shadow_disagreement_confidence: "(confiance %{confidence})"
-          shadow_no_disagreements: Les deux modèles étaient d'accord sur chaque transaction échantillonnée.
-          shadow_no_category: aucune catégorie
+        shadow:
+          results_heading: Comparaisons
+          results_empty: Aucune comparaison enregistrée pour l'instant.
+          results_summary: "%{agreement}%% de concordance sur %{count} transactions comparées."
+          disagreements_heading: Désaccords les plus récents
+          disagreement_row: "%{applied_provider} a choisi %{applied_category} ; %{shadow_provider} a choisi %{shadow_category}."
+          disagreement_confidence: "(confiance %{confidence})"
+          no_disagreements: Les deux modèles étaient d'accord sur chaque transaction comparée.
+          no_category: aucune catégorie
       members:
         update:
           allowed: "%{name} peut à nouveau utiliser l'IA."

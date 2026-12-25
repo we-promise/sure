@@ -310,6 +310,14 @@ pl:
           chat_cannot: Żaden z modeli czatu tego nie potrafi. Dodaj model do czatu albo wyłącz to, aby wybrać inny.
           chat_cannot_read_pdf: Żaden z modeli czatu nie potrafi czytać PDF-ów. Dodaj model do czatu albo wyłącz to, aby wybrać inny.
           list_cannot: Żaden z tych modeli tego nie potrafi.
+        comparison:
+          name: 'Porównanie: %{feature}'
+          title: Porównanie z drugim modelem
+          info: Drugi model wykonuje część tych samych przebiegów, aby sprawdzić, jak często oba się zgadzają. Jego odpowiedzi nigdy nie są stosowane. Każde gospodarstwo domowe wybiera, czy jego transakcje biorą w tym udział.
+          rate: Udział przebiegów, od 0 do 1
+          rate_info: Każdy przebieg to jedna partia transakcji. Każde porównanie kosztuje tyle samo co sam przebieg.
+          save: Ratować
+          save_rate: Zapisz udział porównywanych przebiegów
       follow_chat:
         label: Użyj modeli czatu
         for: 'Użyj modeli czatu: %{feature}'
@@ -317,6 +325,8 @@ pl:
       options:
         update:
           saved: Opcje czatu zapisane.
+          rate_saved: Porównanie zapisane.
+          invalid_rate: Udział musi być liczbą od 0 do 1.
           invalid: Rundy wyszukiwania muszą wynosić co najmniej 1, a limit czasu co najmniej %{minimum} sekund.
       documents:
         show:
@@ -328,8 +338,18 @@ pl:
           not_set_up: Wyszukiwanie dokumentów nie jest skonfigurowane.
           not_working: Wyszukiwanie dokumentów nie działa.
           by_name: Czat nadal może znajdować pliki po nazwie.
-          'false': Już zindeksowane kopie zostają tam, gdzie są. Nic nowego nie jest indeksowane ani wyszukiwane.
+          search_off: Już zindeksowane kopie zostają tam, gdzie są. Nic nowego nie jest indeksowane ani wyszukiwane.
           paused: 'Wstrzymano. Teraz wysyłałoby również: %{additions}.'
+          searchable:
+            one: 1 dokument można przeszukiwać
+            other: "%{count} dokumentów można przeszukiwać"
+            few: "%{count} dokumenty można przeszukiwać"
+            many: "%{count} dokumentów można przeszukiwać"
+          processing: "%{count} w toku"
+          unreadable: 'Nie można odczytać: %{count}'
+          unreadable_info: Zwykle skan bez tekstu.
+          search_threshold: Wynik dopasowania
+          search_threshold_help: Wyniki mniej podobne niż ten próg, od 0 do 1, są pomijane. Odpowiedni wynik zależy od modelu.
           no_chat: Tylko połączony agent może je przeszukiwać, dopóki czat nie jest włączony.
           connected_agents: Połączeni agenci
           chat_on_features: Skonfiguruj czat
@@ -363,7 +383,51 @@ pl:
         update:
           model_gone: Ten wybór został usunięty. Wybierz ponownie.
           model_missing: Wybierz model osadzania.
+          invalid_threshold: Wynik dopasowania musi być liczbą od 0 do 1.
           saved: Dokumenty zapisane.
+        retention:
+          saved: Zachowane pliki zapisane.
+          ai_keep_document_files: Zachowaj przesłane dokumenty
+          ai_keep_document_files_help: Gdy wyłączone, plik przesłanego dokumentu jest usuwany po indeksacji, więc nie można go zindeksować ponownie z innym modelem osadzania; prześlij go ponownie. Usuniętych plików nie da się odzyskać.
+          ai_keep_statement_files: Zachowaj pliki wyciągów
+          ai_keep_statement_files_help: Gdy wyłączone, plik wyciągu jest usuwany po indeksacji i zakończeniu importu. Nie możesz go już pobrać, przeczytać w inny sposób ani zindeksować ponownie z innym modelem osadzania. Jego transakcje, szczegóły i kopia do wyszukiwania pozostają. Wyłączenie tej opcji nie usuwa już zapisanych plików.
+          kept_on: 'Zachowywane w: %{storage}.'
+        older:
+          title: Starsze kopie dokumentów
+          older:
+            one: 1 dokument został zindeksowany z %{where} i nie jest przeszukiwany.
+            few: "%{count} dokumenty zostały zindeksowane z %{where} i nie są przeszukiwane."
+            many: "%{count} dokumentów zostało zindeksowanych z %{where} i nie jest przeszukiwanych."
+            other: "%{count} dokumentu zostało zindeksowane z %{where} i nie jest przeszukiwane."
+          older_model: "%{model} w: %{name}"
+          older_model_own_key: "%{model} w: %{name}, z kluczem gospodarstwa domowego"
+          older_store: wcześniejszego magazynu %{backend}
+          leftovers:
+            one: Nie udało się usunąć 1 pliku z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
+            few: Nie udało się usunąć %{count} plików z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
+            many: Nie udało się usunąć %{count} plików z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
+            other: Nie udało się usunąć %{count} pliku z wcześniejszego magazynu. „Usuń starsze kopie” spróbuje ponownie.
+          not_kept:
+            one: 1 z nich nie może być zindeksowany ponownie, ponieważ jego plik nie został zachowany. Prześlij go ponownie, aby go przeszukiwać.
+            few: "%{count} z nich nie mogą być zindeksowane ponownie, ponieważ ich pliki nie zostały zachowane. Prześlij je ponownie, aby je przeszukiwać."
+            many: "%{count} z nich nie może być zindeksowanych ponownie, ponieważ ich pliki nie zostały zachowane. Prześlij je ponownie, aby je przeszukiwać."
+            other: "%{count} z nich nie może być zindeksowane ponownie, ponieważ ich pliki nie zostały zachowane. Prześlij je ponownie, aby je przeszukiwać."
+          unindexed:
+            one: 1 zapisany wyciąg nie jest jeszcze zindeksowany.
+            few: "%{count} zapisane wyciągi nie są jeszcze zindeksowane."
+            many: "%{count} zapisanych wyciągów nie jest jeszcze zindeksowanych."
+            other: "%{count} zapisanego wyciągu nie jest jeszcze zindeksowane."
+          reindex: Zindeksuj ponownie tutaj
+          reindex_title: Zindeksować dokumenty ponownie?
+          reindex_body: Każdy zachowany dokument jest wysyłany ponownie do %{where}, a jego starsza kopia jest usuwana po utworzeniu nowej. Dokumenty, których plik nie został zachowany, pozostają bez zmian.
+          delete: Usuń starsze kopie
+          delete_title: Usunąć starsze kopie?
+          delete_body: Starsze kopie są usuwane z magazynów, które je przechowują. Te dokumenty nie będą wyszukiwane, dopóki nie zostaną przesłane ponownie. Wyciągi i ich pliki pozostają w sejfie.
+        reindex:
+          queued: Ponowna indeksacja dokumentów. Starsze kopie są usuwane w miarę tworzenia nowych.
+          unavailable: Włącz wyszukiwanie dokumentów, aby ponownie indeksować.
+        delete_older:
+          queued: Usuwanie starszych kopii dokumentów.
       features:
         about:
           chat: Odpowiada na pytania o Twoje finanse.
@@ -421,6 +485,12 @@ pl:
         categorize_settings:
           confidence_threshold: Próg ufności
           confidence_threshold_info: Odpowiedzi mniej pewne niż ta nie są stosowane. 0 dotyczy każdej odpowiedzi.
+        comparison:
+          label: Porównanie z drugim modelem
+          info: Jego odpowiedzi nigdy nie są stosowane do transakcji. Zwiększa to koszt.
+          sends: 'Wysyła część tych samych transakcji do: %{places}, aby sprawdzić, jak często się zgadzają.'
+          rate: Serwer porównuje %{percent} przebiegów.
+          no_rate: Serwer nie przeprowadza teraz porównań.
         members:
           title: Członkowie
           subtitle: Wyłącz, aby ktoś nie mógł używać czatu, rachunków, importu PDF i wyszukiwania dokumentów. Kategorie i Kontrahenci nadal obejmują transakcje wszystkich.
@@ -442,15 +512,15 @@ pl:
           turned_off: 'Wyłączono: %{feature}.'
         rule:
           started: "%{feature} działa teraz na nowych transakcjach."
-        shadow_results:
-          shadow_results_heading: Porównanie cieni
-          shadow_results_empty: Nie zarejestrowano jeszcze żadnych porównań. Ustaw współczynnik porównania cieni powyżej 0 i uruchom kategoryzację, aby je zebrać.
-          shadow_results_summary: "%{agreement}%% agreement across %{count} sampled transactions."
-          shadow_disagreements_heading: Najnowsze nieporozumienia
-          shadow_disagreement_row: "%{applied_provider} wybrał %{applied_category}; %{shadow_provider} wybrałem %{shadow_category}."
-          shadow_disagreement_confidence: "(pewność %{confidence})"
-          shadow_no_disagreements: Obydwa modele były zgodne w odniesieniu do każdej transakcji objętej próbą.
-          shadow_no_category: brak kategorii
+        shadow:
+          results_heading: Porównania
+          results_empty: Nie zarejestrowano jeszcze żadnych porównań.
+          results_summary: "%{agreement}%% zgodności w %{count} porównanych transakcjach."
+          disagreements_heading: Najnowsze nieporozumienia
+          disagreement_row: "%{applied_provider} wybrał %{applied_category}; %{shadow_provider} wybrał %{shadow_category}."
+          disagreement_confidence: "(pewność %{confidence})"
+          no_disagreements: Oba modele zgodziły się co do każdej porównanej transakcji.
+          no_category: brak kategorii
       members:
         update:
           allowed: "%{name} znów może używać AI."

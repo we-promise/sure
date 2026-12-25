@@ -308,6 +308,14 @@ pt-BR:
           chat_cannot: Nenhum dos modelos do chat consegue fazer isto. Adicione um ao chat, ou desative isto para escolher um.
           chat_cannot_read_pdf: Nenhum dos modelos do chat consegue ler PDFs. Adicione um ao chat, ou desative isto para escolher um.
           list_cannot: Nenhum destes modelos consegue fazer isto.
+        comparison:
+          name: Comparação de %{feature}
+          title: Comparar com um segundo modelo
+          info: Um segundo modelo processa uma parte das mesmas execuções, para ver com que frequência os dois concordam. As respostas dele nunca são aplicadas. Cada família escolhe se as suas transações participam.
+          rate: Parcela das execuções, de 0 a 1
+          rate_info: Cada execução é um lote de transações. Cada comparação é cobrada como a própria execução.
+          save: Salvar
+          save_rate: Salvar a parcela de execuções comparadas
       follow_chat:
         label: Usar os modelos do chat
         for: Usar os modelos do chat para %{feature}
@@ -315,6 +323,8 @@ pt-BR:
       options:
         update:
           saved: Opções do chat salvas.
+          rate_saved: Comparação salva.
+          invalid_rate: A parcela deve ser um número de 0 a 1.
           invalid: As rodadas de consultas devem ser pelo menos 1, e o limite de tempo pelo menos %{minimum} segundos.
       documents:
         show:
@@ -326,8 +336,16 @@ pt-BR:
           not_set_up: A busca de documentos não está configurada.
           not_working: A busca de documentos não está funcionando.
           by_name: O chat ainda pode encontrar arquivos pelo nome.
-          'false': As cópias já indexadas permanecem onde estão. Nada novo é indexado ou buscado.
+          search_off: As cópias já indexadas permanecem onde estão. Nada novo é indexado ou buscado.
           paused: 'Pausado. Agora também enviaria: %{additions}.'
+          searchable:
+            one: 1 documento pode ser buscado
+            other: "%{count} documentos podem ser buscados"
+          processing: "%{count} em processamento"
+          unreadable: "%{count} ilegível(is)"
+          unreadable_info: Geralmente uma digitalização sem texto.
+          search_threshold: Pontuação de correspondência
+          search_threshold_help: Resultados menos parecidos que isto, de 0 a 1, ficam de fora. Uma pontuação adequada depende do modelo.
           no_chat: Só um agente conectado pode buscar estes até o chat ser ativado.
           connected_agents: Agentes conectados
           chat_on_features: Configurar o chat
@@ -359,7 +377,43 @@ pt-BR:
         update:
           model_gone: Essa escolha foi removida. Escolha de novo.
           model_missing: Escolha um modelo de embedding.
+          invalid_threshold: A pontuação de correspondência deve ser um número de 0 a 1.
           saved: Documentos salvos.
+        retention:
+          saved: Arquivos mantidos salvos.
+          ai_keep_document_files: Manter documentos enviados
+          ai_keep_document_files_help: Desativado, o arquivo de um documento enviado é descartado após a indexação, então ele não pode ser reindexado com outro modelo de embedding; envie-o novamente. Arquivos já descartados não voltam.
+          ai_keep_statement_files: Manter arquivos de extratos
+          ai_keep_statement_files_help: Desativado, o arquivo de um extrato é descartado após a indexação e a conclusão da importação. Você não pode mais baixá-lo, lê-lo de outra forma ou reindexá-lo com outro modelo de embedding. Suas transações, detalhes e cópia de busca permanecem. Arquivos já armazenados não são descartados ao desativar esta opção.
+          kept_on: 'Mantidos em: %{storage}.'
+        older:
+          title: Cópias mais antigas de documentos
+          older:
+            one: 1 documento foi indexado com %{where} e não é pesquisado.
+            other: "%{count} documentos foram indexados com %{where} e não são pesquisados."
+          older_model: "%{model} em %{name}"
+          older_model_own_key: "%{model} em %{name}, com a chave da sua família"
+          older_store: um armazenamento %{backend} anterior
+          leftovers:
+            one: Não foi possível excluir 1 arquivo de um armazenamento anterior. «Excluir cópias mais antigas» tentará novamente.
+            other: Não foi possível excluir %{count} arquivos de um armazenamento anterior. «Excluir cópias mais antigas» tentará novamente.
+          not_kept:
+            one: 1 deles não pode ser reindexado porque seu arquivo não foi mantido. Envie-o novamente para pesquisá-lo.
+            other: "%{count} deles não podem ser reindexados porque seus arquivos não foram mantidos. Envie-os novamente para pesquisá-los."
+          unindexed:
+            one: 1 extrato armazenado ainda não foi indexado.
+            other: "%{count} extratos armazenados ainda não foram indexados."
+          reindex: Reindexar aqui
+          reindex_title: Reindexar documentos?
+          reindex_body: Cada documento mantido é enviado novamente para %{where}, e sua cópia mais antiga é excluída assim que a nova é criada. Documentos cujo arquivo não foi mantido permanecem como estão.
+          delete: Excluir cópias mais antigas
+          delete_title: Excluir as cópias mais antigas?
+          delete_body: As cópias mais antigas são excluídas dos armazenamentos que as contêm. Esses documentos não serão pesquisados até que você os envie novamente. Extratos e seus arquivos permanecem no cofre.
+        reindex:
+          queued: Reindexando documentos. Cópias mais antigas são excluídas à medida que as novas são criadas.
+          unavailable: Ative a busca de documentos para reindexar.
+        delete_older:
+          queued: Excluindo cópias mais antigas de documentos.
       features:
         about:
           chat: Responde perguntas sobre suas finanças.
@@ -417,6 +471,12 @@ pt-BR:
         categorize_settings:
           confidence_threshold: Limiar de confiança
           confidence_threshold_info: Respostas com menos certeza que isso não são aplicadas. 0 aplica todas as respostas.
+        comparison:
+          label: Comparar com um segundo modelo
+          info: As respostas dele nunca são aplicadas às suas transações. Isso aumenta o custo.
+          sends: Envia uma parcela das mesmas transações para %{places}, para ver com que frequência os dois concordam.
+          rate: O servidor compara %{percent} das execuções.
+          no_rate: O servidor não está realizando comparações no momento.
         members:
           title: Membros
           subtitle: Desative para impedir que alguém use o chat, contas recorrentes, importação de PDF e busca de documentos. Categorias e Estabelecimentos continuam cobrindo as transações de todos.
@@ -434,15 +494,15 @@ pt-BR:
           turned_off: "%{feature} está desativado."
         rule:
           started: "%{feature} agora é executado em novas transações."
-        shadow_results:
-          shadow_results_heading: Comparação sombra
-          shadow_results_empty: Nenhuma comparação registrada ainda. Defina uma taxa de comparação sombra acima de 0 e execute a categorização para coletar algumas.
-          shadow_results_summary: "%{agreement}%% de concordância em %{count} transações amostradas."
-          shadow_disagreements_heading: Divergências mais recentes
-          shadow_disagreement_row: "%{applied_provider} escolheu %{applied_category}; %{shadow_provider} escolheu %{shadow_category}."
-          shadow_disagreement_confidence: "(confiança %{confidence})"
-          shadow_no_disagreements: Os dois modelos concordaram em todas as transações amostradas.
-          shadow_no_category: sem categoria
+        shadow:
+          results_heading: Comparações
+          results_empty: Nenhuma comparação registrada ainda.
+          results_summary: "%{agreement}%% de concordância em %{count} transações comparadas."
+          disagreements_heading: Divergências mais recentes
+          disagreement_row: "%{applied_provider} escolheu %{applied_category}; %{shadow_provider} escolheu %{shadow_category}."
+          disagreement_confidence: "(confiança %{confidence})"
+          no_disagreements: Os dois modelos concordaram em todas as transações comparadas.
+          no_category: sem categoria
       members:
         update:
           allowed: "%{name} pode usar IA novamente."

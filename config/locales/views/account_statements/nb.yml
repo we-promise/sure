@@ -105,6 +105,7 @@ nb:
       download: Last ned
       edit: Rediger
       file: Fil
+      file_not_kept: Fil ikke lagret
       link_suggestion: Forslag til kobling
       period: Periode
       reconciliation: Avstemming

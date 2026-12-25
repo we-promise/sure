@@ -308,6 +308,14 @@ tr:
           chat_cannot: Sohbetin modellerinin hiçbiri bunu yapamaz. Sohbete bir tane ekleyin ya da seçmek için bunu kapatın.
           chat_cannot_read_pdf: Sohbetin modellerinin hiçbiri PDF okuyamaz. Sohbete bir tane ekleyin ya da seçmek için bunu kapatın.
           list_cannot: Bu modellerin hiçbiri bunu yapamaz.
+        comparison:
+          name: "%{feature} karşılaştırması"
+          title: İkinci bir modelle karşılaştır
+          info: İkinci bir model, iki modelin ne sıklıkla aynı sonuca vardığını görmek için aynı çalıştırmaların bir kısmını yapar. Yanıtları asla uygulanmaz. Her hane, işlemlerinin katılıp katılmayacağını kendisi seçer.
+          rate: Çalıştırmaların payı, 0 ile 1 arasında
+          rate_info: Her çalıştırma bir işlem grubudur. Her karşılaştırma, çalıştırmanın kendisi gibi ücretlendirilir.
+          save: Kaydetmek
+          save_rate: Karşılaştırılan çalıştırma payını kaydet
       follow_chat:
         label: Sohbetin modellerini kullan
         for: "%{feature} için sohbetin modellerini kullan"
@@ -315,6 +323,8 @@ tr:
       options:
         update:
           saved: Sohbet seçenekleri kaydedildi.
+          rate_saved: Karşılaştırma kaydedildi.
+          invalid_rate: Pay 0 ile 1 arasında bir sayı olmalıdır.
           invalid: Arama turları en az 1, zaman sınırı en az %{minimum} saniye olmalıdır.
       documents:
         show:
@@ -326,8 +336,16 @@ tr:
           not_set_up: Belge araması ayarlanmadı.
           not_working: Belge araması çalışmıyor.
           by_name: Sohbet dosyaları yine de ada göre bulabilir.
-          'false': Zaten dizinlenmiş kopyalar yerinde kalır. Yeni hiçbir şey dizinlenmez ya da aranmaz.
+          search_off: Zaten dizinlenmiş kopyalar yerinde kalır. Yeni hiçbir şey dizinlenmez ya da aranmaz.
           paused: 'Duraklatıldı. Şimdi ayrıca şunları da gönderecekti: %{additions}.'
+          searchable:
+            one: 1 belge aranabilir
+            other: "%{count} belge aranabilir"
+          processing: "%{count} işleniyor"
+          unreadable: 'Okunamayan: %{count}'
+          unreadable_info: Genellikle içinde metin olmayan bir tarama.
+          search_threshold: Eşleşme puanı
+          search_threshold_help: 0 ile 1 arasında, bundan daha az benzer sonuçlar dışarıda bırakılır. Uygun puan modele bağlıdır.
           no_chat: Sohbet açılana kadar bunları yalnızca bağlı bir ajan arayabilir.
           connected_agents: Bağlı ajanlar
           chat_on_features: Sohbeti ayarla
@@ -359,7 +377,43 @@ tr:
         update:
           model_gone: Bu seçim kaldırıldı. Yeniden seçin.
           model_missing: Bir gömme modeli seçin.
+          invalid_threshold: Eşleşme puanı 0 ile 1 arasında bir sayı olmalıdır.
           saved: Belgeler kaydedildi.
+        retention:
+          saved: Saklanan dosyalar kaydedildi.
+          ai_keep_document_files: Yüklenen belgeleri sakla
+          ai_keep_document_files_help: Kapalıyken, yüklenen bir belgenin dosyası dizinlendikten sonra silinir; böylece başka bir gömme modeliyle yeniden dizinlenemez. Bunun yerine belgeyi yeniden yükleyin. Silinmiş dosyalar geri gelmez.
+          ai_keep_statement_files: Ekstre dosyalarını sakla
+          ai_keep_statement_files_help: Kapalıyken, bir ekstrenin dosyası dizinlenip içe aktarma tamamlandıktan sonra silinir. Artık onu indiremez, başka bir yolla tekrar okuyamaz veya başka bir gömme modeliyle yeniden dizinleyemezsiniz. İşlemleri, ayrıntıları ve arama kopyası kalır. Bu seçeneği kapatmak zaten saklanmış dosyaları silmez.
+          kept_on: 'Saklandığı yer: %{storage}.'
+        older:
+          title: Eski belge kopyaları
+          older:
+            one: 1 belge %{where} ile dizinlendi ve aranmıyor.
+            other: "%{count} belge %{where} ile dizinlendi ve aranmıyor."
+          older_model: "%{name} üzerinde %{model}"
+          older_model_own_key: "%{name} üzerinde %{model}, hanenizin anahtarıyla"
+          older_store: eski bir %{backend} deposu
+          leftovers:
+            one: Eski bir depodan 1 dosya silinemedi. «Eski kopyaları sil» yeniden deneyecek.
+            other: Eski bir depodan %{count} dosya silinemedi. «Eski kopyaları sil» yeniden deneyecek.
+          not_kept:
+            one: Bunlardan 1 tanesi, dosyası saklanmadığı için yeniden dizinlenemiyor. Aramak için yeniden yükleyin.
+            other: Bunlardan %{count} tanesi, dosyaları saklanmadığı için yeniden dizinlenemiyor. Aramak için yeniden yükleyin.
+          unindexed:
+            one: Saklanan 1 ekstre henüz dizinlenmedi.
+            other: Saklanan %{count} ekstre henüz dizinlenmedi.
+          reindex: Burada yeniden dizinle
+          reindex_title: Belgeler yeniden dizinlensin mi?
+          reindex_body: Saklanan her belge yeniden %{where} üzerinden gönderilir ve yeni kopya oluşturulduğunda eski kopyası silinir. Dosyası saklanmamış belgeler olduğu gibi kalır.
+          delete: Eski kopyaları sil
+          delete_title: Eski kopyalar silinsin mi?
+          delete_body: Eski kopyalar onları barındıran depolardan silinir. Bu belgeler yeniden yüklenene kadar aranmaz. Ekstreler ve dosyaları kasada kalır.
+        reindex:
+          queued: Belgeler yeniden dizinleniyor. Eski kopyalar yenileri oluşturuldukça siliniyor.
+          unavailable: Yeniden dizinlemek için belge aramayı açın.
+        delete_older:
+          queued: Eski belge kopyaları siliniyor.
       features:
         about:
           chat: Finanslarınızla ilgili soruları yanıtlar.
@@ -417,6 +471,12 @@ tr:
         categorize_settings:
           confidence_threshold: Güven eşiği
           confidence_threshold_info: Bundan daha az emin olan cevaplar uygulanmaz. 0 her cevaba uygulanır.
+        comparison:
+          label: İkinci bir modelle karşılaştır
+          info: Yanıtları işlemlerinize asla uygulanmaz. Maliyeti artırır.
+          sends: Aynı işlemlerin bir kısmını %{places} hizmetine gönderir; iki modelin ne sıklıkla anlaştığını görmek için.
+          rate: Sunucu çalıştırmaların %{percent} bölümünü karşılaştırıyor.
+          no_rate: Sunucu şu anda karşılaştırma yapmıyor.
         members:
           title: Üyeler
           subtitle: Birinin sohbeti, faturaları, PDF içe aktarmayı ve belge aramasını kullanmasını engellemek için kapatın. Kategoriler ve Satıcılar yine de herkesin işlemlerini kapsar.
@@ -434,15 +494,15 @@ tr:
           turned_off: "%{feature} kapalı."
         rule:
           started: "%{feature} artık yeni işlemlerde çalışıyor."
-        shadow_results:
-          shadow_results_heading: Gölge karşılaştırması
-          shadow_results_empty: Henüz hiçbir karşılaştırma kaydedilmedi. Gölge karşılaştırma oranını 0'ın üzerine ayarlayın ve bazılarını toplamak için sınıflandırmayı çalıştırın.
-          shadow_results_summary: "%{count} örneklenen işlemlerde %{agreement}%% anlaşma."
-          shadow_disagreements_heading: En son anlaşmazlıklar
-          shadow_disagreement_row: "%{applied_provider} %{applied_category}'yi seçti; %{shadow_provider} %{shadow_category}'yu seçti."
-          shadow_disagreement_confidence: "(güven %{confidence})"
-          shadow_no_disagreements: İki model, örneklenen her işlem üzerinde anlaştı.
-          shadow_no_category: kategori yok
+        shadow:
+          results_heading: Karşılaştırmalar
+          results_empty: Henüz karşılaştırma kaydedilmedi.
+          results_summary: "%{count} karşılaştırılan işlemde %{agreement}%% uyum."
+          disagreements_heading: En son anlaşmazlıklar
+          disagreement_row: "%{applied_provider} %{applied_category}'yi seçti; %{shadow_provider} %{shadow_category}'yı seçti."
+          disagreement_confidence: "(güven %{confidence})"
+          no_disagreements: İki model, karşılaştırılan her işlemde anlaştı.
+          no_category: kategori yok
       members:
         update:
           allowed: "%{name} yeniden yapay zekayı kullanabilir."

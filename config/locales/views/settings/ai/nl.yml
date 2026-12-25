@@ -308,6 +308,14 @@ nl:
           chat_cannot: Geen van de chatmodellen kan dit. Voeg er één toe aan chat, of zet dit uit om er één te kiezen.
           chat_cannot_read_pdf: Geen van de chatmodellen kan pdf's lezen. Voeg er één toe aan chat, of zet dit uit om er één te kiezen.
           list_cannot: Geen van deze modellen kan dit.
+        comparison:
+          name: Vergelijking %{feature}
+          title: Vergelijken met een tweede model
+          info: Een tweede model doet een deel van dezelfde runs, om te zien hoe vaak de twee het eens zijn. De antwoorden ervan worden nooit toegepast. Elk huishouden kiest of zijn transacties meedoen.
+          rate: Aandeel runs, van 0 tot 1
+          rate_info: Elke run is één batch transacties. Elke vergelijking wordt betaald zoals de run zelf.
+          save: Opslaan
+          save_rate: Aandeel vergeleken runs opslaan
       follow_chat:
         label: Chatmodellen gebruiken
         for: Chatmodellen gebruiken voor %{feature}
@@ -315,6 +323,8 @@ nl:
       options:
         update:
           saved: Chatopties opgeslagen.
+          rate_saved: Vergelijking opgeslagen.
+          invalid_rate: Het aandeel moet een getal van 0 tot 1 zijn.
           invalid: Opzoekrondes moeten minstens 1 zijn, en de tijdslimiet minstens %{minimum} seconden.
       documents:
         show:
@@ -326,8 +336,16 @@ nl:
           not_set_up: Documentzoeken is niet ingesteld.
           not_working: Documentzoeken werkt niet.
           by_name: Chat kan bestanden nog steeds op naam vinden.
-          'false': Al geïndexeerde kopieën blijven staan waar ze staan. Er wordt niets nieuws geïndexeerd of doorzocht.
+          search_off: Al geïndexeerde kopieën blijven staan waar ze staan. Er wordt niets nieuws geïndexeerd of doorzocht.
           paused: 'Gepauzeerd. Het zou nu ook sturen: %{additions}.'
+          searchable:
+            one: 1 document kan worden doorzocht
+            other: "%{count} documenten kunnen worden doorzocht"
+          processing: "%{count} worden verwerkt"
+          unreadable: "%{count} kunnen niet worden gelezen"
+          unreadable_info: Meestal een scan zonder tekst.
+          search_threshold: Overeenkomstscore
+          search_threshold_help: Resultaten die minder op elkaar lijken dan dit, van 0 tot 1, worden weggelaten. Een passende score hangt af van het model.
           no_chat: Alleen een verbonden agent kan deze doorzoeken totdat chat aanstaat.
           connected_agents: Verbonden agents
           chat_on_features: Chat instellen
@@ -359,7 +377,43 @@ nl:
         update:
           model_gone: Die keuze is verwijderd. Kies opnieuw.
           model_missing: Kies een embedding-model.
+          invalid_threshold: De overeenkomstscore moet een getal van 0 tot 1 zijn.
           saved: Documenten opgeslagen.
+        retention:
+          saved: Bewaarde bestanden opgeslagen.
+          ai_keep_document_files: Geüploade documenten bewaren
+          ai_keep_document_files_help: Als dit uit staat, wordt het bestand van een geüpload document na het indexeren verwijderd, zodat het niet met een ander embedding-model opnieuw kan worden geïndexeerd; upload het opnieuw. Bestanden die al zijn verwijderd, komen niet terug.
+          ai_keep_statement_files: Rekeningafschriftbestanden bewaren
+          ai_keep_statement_files_help: Als dit uit staat, wordt het bestand van een afschrift na het indexeren en het definitief maken van de import verwijderd. Je kunt het niet meer downloaden, op een andere manier opnieuw lezen of met een ander embedding-model opnieuw indexeren. De transacties, details en zoekkopie blijven. Bestanden die al zijn bewaard, worden door het uitzetten niet verwijderd.
+          kept_on: 'Bewaard op: %{storage}.'
+        older:
+          title: Oudere documentkopieën
+          older:
+            one: 1 document is geïndexeerd met %{where} en wordt niet doorzocht.
+            other: "%{count} documenten zijn geïndexeerd met %{where} en worden niet doorzocht."
+          older_model: "%{model} bij %{name}"
+          older_model_own_key: "%{model} bij %{name}, met de sleutel van je huishouden"
+          older_store: een eerdere %{backend}-opslag
+          leftovers:
+            one: 1 bestand kon niet uit een eerdere opslag worden verwijderd. ‘Oudere kopieën verwijderen’ probeert het opnieuw.
+            other: "%{count} bestanden konden niet uit een eerdere opslag worden verwijderd. ‘Oudere kopieën verwijderen’ probeert het opnieuw."
+          not_kept:
+            one: 1 ervan kan niet opnieuw worden geïndexeerd omdat het bestand niet is bewaard. Upload het opnieuw om het te doorzoeken.
+            other: "%{count} ervan kunnen niet opnieuw worden geïndexeerd omdat hun bestanden niet zijn bewaard. Upload ze opnieuw om ze te doorzoeken."
+          unindexed:
+            one: 1 bewaard afschrift is nog niet geïndexeerd.
+            other: "%{count} bewaarde afschriften zijn nog niet geïndexeerd."
+          reindex: Hier opnieuw indexeren
+          reindex_title: Documenten opnieuw indexeren?
+          reindex_body: Elk bewaard document wordt opnieuw naar %{where} gestuurd, en de oudere kopie wordt verwijderd zodra de nieuwe klaar is. Documenten waarvan het bestand niet is bewaard, blijven zoals ze zijn.
+          delete: Oudere kopieën verwijderen
+          delete_title: Oudere kopieën verwijderen?
+          delete_body: De oudere kopieën worden verwijderd uit de opslagen die ze bevatten. Deze documenten worden pas weer doorzocht als je ze opnieuw uploadt. Afschriften en hun bestanden blijven in de kluis.
+        reindex:
+          queued: Documenten worden opnieuw geïndexeerd. Oudere kopieën worden verwijderd zodra de nieuwe klaar zijn.
+          unavailable: Zet documentzoeken aan om opnieuw te indexeren.
+        delete_older:
+          queued: Oudere documentkopieën worden verwijderd.
       features:
         about:
           chat: Beantwoordt vragen over je financiën.
@@ -417,6 +471,12 @@ nl:
         categorize_settings:
           confidence_threshold: Vertrouwensdrempel
           confidence_threshold_info: Antwoorden die minder zeker zijn dan dit worden niet toegepast. 0 past elk antwoord toe.
+        comparison:
+          label: Vergelijken met een tweede model
+          info: De antwoorden worden nooit op je transacties toegepast. Het verhoogt de kosten.
+          sends: Stuurt een deel van dezelfde transacties naar %{places}, om te zien hoe vaak de twee het eens zijn.
+          rate: De server vergelijkt %{percent} van de runs.
+          no_rate: De server voert op dit moment geen vergelijkingen uit.
         members:
           title: Leden
           subtitle: Zet uit om te voorkomen dat iemand chat, rekeningen, pdf-import en documentzoeken gebruikt. Categorieën en handelaren dekken nog steeds de transacties van iedereen.
@@ -434,15 +494,15 @@ nl:
           turned_off: "%{feature} is uit."
         rule:
           started: "%{feature} draait nu op nieuwe transacties."
-        shadow_results:
-          shadow_results_heading: Schaduwvergelijking
-          shadow_results_empty: Nog geen vergelijkingen geregistreerd. Stel een schaduwvergelijkingsgraad hoger dan 0 in en voer categorisatie uit om er te verzamelen.
-          shadow_results_summary: "%{agreement}%% overeenkomst in %{count} bemonsterde transacties."
-          shadow_disagreements_heading: Meest recente afwijkingen
-          shadow_disagreement_row: "%{applied_provider} koos %{applied_category}; %{shadow_provider} koos %{shadow_category}."
-          shadow_disagreement_confidence: "(vertrouwen %{confidence})"
-          shadow_no_disagreements: De twee modellen waren het eens over elke bemonsterde transactie.
-          shadow_no_category: geen categorie
+        shadow:
+          results_heading: Vergelijkingen
+          results_empty: Nog geen vergelijkingen geregistreerd.
+          results_summary: "%{agreement}%% overeenkomst in %{count} vergeleken transacties."
+          disagreements_heading: Meest recente afwijkingen
+          disagreement_row: "%{applied_provider} koos %{applied_category}; %{shadow_provider} koos %{shadow_category}."
+          disagreement_confidence: "(vertrouwen %{confidence})"
+          no_disagreements: De twee modellen waren het eens over elke vergeleken transactie.
+          no_category: geen categorie
       members:
         update:
           allowed: "%{name} kan AI weer gebruiken."

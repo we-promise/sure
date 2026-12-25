@@ -5,10 +5,10 @@ zh-TW:
       not_authorized: 只有管理此伺服器的人可以變更其 AI 供應商。
       read_only:
         ui: 這些 AI 設定目前無法變更。
-        config_file: AI 由 AI 設定檔 (AI_CONFIG) 設置，因此此處無法變更這些設定。
-        legacy_env: AI是由舊的AI環境變數設定的，因此這些設定不能在此處變更。
+        config_file: AI 由 AI 設定檔 (AI_CONFIG) 設定，因此無法在此變更這些設定。
+        legacy_env: AI 由舊的 AI 環境變數設定，因此無法在此變更這些設定。
       read_only_banner:
-        config_file_title: 由AI配置檔設定
+        config_file_title: 由 AI 設定檔設定
         config_file: 這些設定來自 AI 設定檔 (AI_CONFIG)，並且在此處是唯讀的。更改檔案並重新啟動 AI Worker。
         legacy_env_title: 由舊的 AI 環境變數設定（已棄用）
         legacy_env: 這些設定來自已淘汰的環境變數，在此為唯讀。執行 `bin/rails ai:export_config > ai.yml` 並將檔案掛載為 AI_CONFIG，或移除這些變數以在此管理 AI。
@@ -27,7 +27,7 @@ zh-TW:
         extract_pdf: PDF
         embed: 文件
       thinking:
-        label: 思維
+        label: 思考
         for: "%{feature}中 %{model} 的思考"
         info: 思考會更慢，也更花錢。
         default: 模型預設
@@ -36,52 +36,52 @@ zh-TW:
         medium: 中
         high: 高
       model_list:
-        add: 新增型號
+        add: 新增模型
         add_to: 為%{feature}新增模型
         actions: "%{feature}中 %{model} 的操作"
         move_up: 上移
         move_down: 下移
-        remove: 消除
+        remove: 移除
         paused: 已因其供應商的支出上限而暫停
         on_our_key: "%{name}，使用我們的金鑰"
         more_from: 來自%{name}的更多模型…
         another_provider: 其他供應商…
       spend:
         of_cap: "%{spent} / %{cap}（本月）"
-        no_cap: "%{spent} 這個月"
+        no_cap: 本月 %{spent}
       protocols:
         compatible: 相容 OpenAI
-        anthropic: 人擇
-        jev: 傑夫
+        anthropic: Anthropic
+        jev: Jev
       json_modes:
-        auto: 自動的
+        auto: 自動
         strict: 嚴格 JSON 結構描述
-        json_object: JSON 對象
-        none: 沒有任何
+        json_object: JSON 物件
+        none: 無
       probe_checks:
-        models: 列出型號
-        chat: 發送一個小聊天
+        models: 列出模型
+        chat: 傳送一則簡短對話
       capabilities:
         tools: 工具
-        vision: 想像
+        vision: 視覺
         documents: 文件
         ocr: OCR
-        thinking: 思維
-        streaming: 串流媒體
+        thinking: 思考
+        streaming: 串流
         structured_output: 結構化輸出
         embedding: 嵌入
-        judge: 法官
-        calibrated_confidence: 校準置信度
+        judge: 評判
+        calibrated_confidence: 經校準的信心度
       capability_help:
         tools: 呼叫助手的工具。
         vision: 讀取影像，例如 PDF 頁面。
         documents: 讀取完整傳送的 PDF。
         ocr: 將頁面圖像轉錄為文字。
-        thinking: 需要推理努力。
+        thinking: 可設定推理強度。
         streaming: 串流其回應。
-        structured_output: 答案為給定的 JSON 形狀。
+        structured_output: 依指定的 JSON 結構回答。
         embedding: 將文字轉換為向量以進行文件搜尋。
-        judge: 從給定的答案中挑選而不是寫一個。
+        judge: 從給定的答案中挑選，而不是自行撰寫。
         calibrated_confidence: 說明每個答案的確定程度。
       server:
         show:
@@ -89,11 +89,11 @@ zh-TW:
           subtitle: 本伺服器使用的 AI 供應商，以及各功能使用的模型。此處的變更會影響每個家庭。
           subtitle_one_household: 本伺服器使用的 AI 供應商。在此選擇各功能使用的模型：
           features_link: AI 功能
-          total: "%{spent} 這個月"
+          total: 本月 %{spent}
           nothing_yet: 尚未設定任何項目
           providers: 供應商
           no_providers: 新增供應商以開始使用 AI。
-          no_models: 還沒有型號。
+          no_models: 尚無模型。
           add_provider: 新增供應商
           manage: 管理
           details: 詳細資料
@@ -107,14 +107,14 @@ zh-TW:
           max_tool_rounds_info: 回覆前最多可以查詢幾次。
           chat_first: 優先回答對話
           chat_first_info: 在您自己的模型伺服器上，對話會優先於背景工作執行，按下「停止」會立即結束回覆。
-          save: 節省
+          save: 儲存
           save_chat_options: 儲存對話選項
         households:
           title: 家庭上限
           subtitle: 每個家庭本月在本伺服器金鑰上的花費，以及最多可花費的金額。
           limit: 每月上限（US$），留空表示無上限
           limit_for: "%{family}的每月上限，單位為 US$"
-          save: 節省
+          save: 儲存
           save_for: 儲存%{family}的上限
           privacy: 家庭自有的金鑰、模型及其花費不會顯示在此。
         agents:
@@ -160,9 +160,9 @@ zh-TW:
           later: 其名稱、逾時及其他設定之後仍可變更。
           add: 新增供應商
           add_agent: 新增代理
-          unknown_preset: 該提供者不可用。
+          unknown_preset: 此供應商無法使用。
         create:
-          created: "%{name}補充道。"
+          created: 已新增 %{name}。
           choose_model: 已新增%{name}。請選擇其模型。
         update:
           updated: 供應商已儲存。
@@ -180,16 +180,16 @@ zh-TW:
           agent_access_link: 連線它
           agent_chats: 每個家庭自行決定是否由代理回答其對話。
           agent_chats_link: AI 功能
-          models: 型號
-          no_models: 還沒有型號。
+          models: 模型
+          no_models: 尚無模型。
           no_abilities: 沒有任何功能可以使用此項。請編輯以說明它能做什麼。
           edit_model: 編輯
           edit_model_named: 編輯%{name}
-          delete_model: 消除
+          delete_model: 移除
           delete_model_named: 移除%{name}
-          delete_model_title: 刪除%{name}?
+          delete_model_title: 要移除 %{name} 嗎？
           delete_model_body: 所有列出它的功能都會停止使用它。
-          add_model: 新增型號
+          add_model: 新增模型
           choose_agent_model: 選擇其模型
           change_agent_model: 變更
           delete: 刪除供應商
@@ -201,25 +201,25 @@ zh-TW:
           connection: 連線
           chats: 對話
           requests: 請求
-          protocol: 提供者
+          protocol: 供應商
           base_url: 位址
           base_url_placeholder: https://api.example.com/v1
           base_url_blank_info: 留空則使用供應商自己的位址。
           base_url_info: 位於您自己網路上的伺服器可以使用 http。
           base_url_jev_info: "對於 Jev，Sure 會自動在位址後加上 /v1/systemone。如果您輸入了它，儲存時會將其移除。"
-          api_key: 鑰匙
+          api_key: 金鑰
           api_key_optional: 金鑰（如需要）
           api_key_help: 已儲存金鑰。輸入新金鑰即可取代。
           api_key_not_saved: 您輸入的金鑰未儲存，請重新輸入。
-          remove_api_key: 刪除已儲存的密鑰
+          remove_api_key: 移除已儲存的金鑰
           own_network: 在您自己的網路上
           own_network_info: Sure 會同時傳送較少的請求，並告訴使用者其資料保留在本伺服器自己的網路上。
           docker_help: 若伺服器執行於 Docker 主機上，請使用 http://host.docker.internal:PORT/v1。若位於代理之後，請將 host.docker.internal 加入 NO_PROXY。
           monthly_cost_cap: 每月上限（US$），留空表示無上限
           monthly_cost_cap_info: 計算本日曆月（UTC）內所有人對此金鑰的使用量。達到上限時，付費模型會停止，免費模型繼續運作。
-          name: 姓名
+          name: 名稱
           name_info: 可使用字母、數字、點、破折號或底線。費用會以此名稱記錄，因此重新命名會重新開始本月總計。
-          timeout_seconds: 超時（秒）
+          timeout_seconds: 逾時（秒）
           timeout_seconds_info: Sure 等待一次回答的時間。慢速伺服器需要更久。
           json_mode: JSON 模式
           json_mode_info: Sure 要求可讀取答案的方式。「自動」適用於幾乎所有伺服器。
@@ -230,22 +230,22 @@ zh-TW:
           streaming: 邊撰寫邊顯示回覆
           streaming_info: 若伺服器不支援串流，請關閉。之後每則回覆會一次完整送達。
           responses_api: Responses API
-          responses_api_info: 聊天使用 OpenAI 的 Responses API，而非聊天完成功能。
+          responses_api_info: 對話使用 OpenAI 的 Responses API，而非 Chat Completions。
           vector_store: 保存文件
           vector_store_info: 本伺服器自行儲存文件，類似 OpenAI 的向量儲存。它會在「文件」中顯示為一個儲存庫。
           exact_base_url: 依原樣使用位址
           exact_base_url_info: 不要在位址後加上 /v1。
-          extra_headers: 額外標題 (JSON)
+          extra_headers: 額外標頭 (JSON)
           extra_headers_info: "請以 JSON 格式輸入，例如 {\"X-Organization-Id\": \"123\"}。每則請求都會傳送。其值之後不會再顯示。"
           chat_headers_info: 告訴代理某則訊息屬於哪個對話，讓每個對話各自保有記憶。{session_id}會變成對話的 ID。其值之後不會再顯示。
           extra_headers_set: 已設定%{names}。輸入新值即可取代。
           extra_headers_not_saved: 您輸入的標頭未儲存，請重新輸入。
-          remove_extra_headers: 刪除已儲存的標題
+          remove_extra_headers: 移除已儲存的標頭
           agent_id: 哪個代理
           agent_id_info: OpenClaw 可以執行多個代理。此處選擇負責回答的那一個。
           allowed_emails: 誰可以使用
           allowed_emails_info: 電子郵件地址，以逗號分隔。留空則允許已開啟此項的家庭中的所有人使用。
-          save: 節省
+          save: 儲存
       models:
         picker:
           title: 為%{name}新增模型
@@ -259,44 +259,44 @@ zh-TW:
           unauthorized: "%{name}拒絕了此金鑰。請檢查，或輸入名稱。"
           unknown: Sure 不知道這個模型能做什麼
           added: 已新增
-          add: 添加
+          add: 新增
           add_named: 新增%{name}
           choose: 選擇
           set_up: 設定
           set_up_named: 設定%{name}
         new:
-          title: 新增型號
+          title: 新增模型
         create:
-          created: "%{name}補充道。"
+          created: 已新增 %{name}。
         update:
           updated: "%{name} 已儲存。"
         destroy:
           deleted: "%{name} 已刪除。"
         form:
-          name: 姓名
+          name: 名稱
           name_help: 伺服器所知的模型名稱。
           from_server: 已根據%{name}對此模型的說明填入。若有錯誤請變更。
           embedding_untold: 它沒有說明模型是否用於嵌入。若是，請只勾選「嵌入」。
           guessed: "%{name}沒有說明此模型能做什麼。儲存前請檢查已勾選的項目。"
           capabilities: 它能做什麼
-          capabilities_help: 有關模型的事實。一項功能只能使用具有其所需功能的模型。
-          context_window: 上下文視窗（令牌）
+          capabilities_help: 關於模型本身的特性。功能只能使用具備其所需能力的模型。
+          context_window: 上下文視窗（token）
           unknown: 未知
-          max_output_tokens: 答案限制（令牌）
-          none: 沒有任何
-          batch_size: 每次調用的項目
-          embedding_dimensions: 嵌入尺寸
-          ocr_prompt: OCR 提示
-          prices: 價格（每百萬代幣美元）
+          max_output_tokens: 回答上限（token）
+          none: 無
+          batch_size: 每次呼叫的項目數
+          embedding_dimensions: 嵌入維度
+          ocr_prompt: OCR 提示詞
+          prices: 價格（每百萬 token，美元）
           prices_help: 留空則使用公開價格（若 Sure 知道）。
           price_input: 輸入
           price_output: 輸出
           price_cache_read: 快取讀取
           price_cache_write: 快取寫入
           registry_price: 公開價格
-          no_price: 無價格：此模型的支出不計算在內，並且在達到限制時停止。
-          save: 節省
-          create: 新增型號
+          no_price: 無價格：不會計算此模型的支出，且達到上限時會停止。
+          save: 儲存
+          create: 新增模型
       routes:
         feature:
           same_as_chat: 與對話相同
@@ -308,6 +308,14 @@ zh-TW:
           chat_cannot: 對話的模型都無法做到這一點。請為對話新增一個模型，或關閉此項以自行選擇。
           chat_cannot_read_pdf: 對話的模型都無法讀取 PDF。請為對話新增一個模型，或關閉此項以自行選擇。
           list_cannot: 這些模型都無法做到這一點。
+        comparison:
+          name: "%{feature}比對"
+          title: 與第二個模型比較
+          info: 第二個模型會處理同一批執行中的一部分，以查看兩者的一致程度。其回答絕不套用。每個家庭自行選擇其交易是否參與。
+          rate: 執行比例，從 0 到 1
+          rate_info: 每次執行是一批交易。每次比對也會像執行本身一樣計費。
+          save: 儲存
+          save_rate: 儲存比對的執行比例
       follow_chat:
         label: 使用對話的模型
         for: "%{feature}使用對話的模型"
@@ -315,6 +323,8 @@ zh-TW:
       options:
         update:
           saved: 對話選項已儲存。
+          rate_saved: 比對已儲存。
+          invalid_rate: 比例必須是 0 到 1 之間的數字。
           invalid: 查詢輪數至少為 1，時間限制至少為 %{minimum} 秒。
       documents:
         show:
@@ -326,15 +336,23 @@ zh-TW:
           not_set_up: 尚未設定文件搜尋。
           not_working: 文件搜尋無法正常運作。
           by_name: 對話仍可依名稱找到檔案。
-          'false': 已建立索引的副本保持原狀。不會新增任何索引，也不會搜尋。
+          search_off: 已建立索引的副本保持原狀。不會新增任何索引，也不會搜尋。
           paused: 已暫停。若現在開啟，還會傳送：%{additions}。
+          searchable:
+            one: 有 1 份文件可搜尋
+            other: 有 %{count} 份文件可搜尋
+          processing: "%{count} 份處理中"
+          unreadable: "%{count} 份無法讀取"
+          unreadable_info: 通常是沒有文字的掃描檔。
+          search_threshold: 相符分數
+          search_threshold_help: 低於此分數（0 到 1）的結果會被排除。合適的分數取決於模型。
           no_chat: 在對話開啟之前，只有已連線的代理能搜尋這些內容。
           connected_agents: 已連線的代理
           chat_on_features: 設定對話
           for_server: 本伺服器
-          store: 店鋪
+          store: 儲存庫
           store_info: 文件在此建立搜尋索引。
-          no_store: 沒有任何
+          no_store: 無
           stores:
             pgvector: 本伺服器的資料庫
             endpoint: "%{provider}（%{name}）"
@@ -355,11 +373,47 @@ zh-TW:
           more_settings: 其模型、逾時及其他設定
           save_provider: 儲存供應商
           changing: 變更儲存庫或模型後，在文件重新建立索引之前，搜尋會停止。
-          save: 節省
+          save: 儲存
         update:
           model_gone: 該選擇已被移除，請重新選擇。
           model_missing: 請選擇一個嵌入模型。
-          saved: 文檔已儲存。
+          invalid_threshold: 相符分數必須是 0 到 1 之間的數字。
+          saved: 文件設定已儲存。
+        retention:
+          saved: 已儲存保留的檔案。
+          ai_keep_document_files: 保留上傳的文件
+          ai_keep_document_files_help: 關閉時，上傳文件的檔案會在建立索引後捨棄，因此無法再用其他嵌入模型重新索引；請重新上傳。已捨棄的檔案不會回來。
+          ai_keep_statement_files: 保留對帳單檔案
+          ai_keep_statement_files_help: 關閉時，對帳單的檔案會在建立索引且匯入完成後捨棄。您將無法再下載它、以其他方式重新讀取，或用其他嵌入模型重新索引。其交易、詳細資料與搜尋副本會保留。關閉此選項不會捨棄已儲存的檔案。
+          kept_on: 保留於：%{storage}。
+        older:
+          title: 較舊的文件副本
+          older:
+            one: 1 個文件使用 %{where} 建立了索引，目前不會被搜尋。
+            other: "%{count} 個文件使用 %{where} 建立了索引，目前不會被搜尋。"
+          older_model: "%{name}上的%{model}"
+          older_model_own_key: "%{name}上的%{model}，使用您家庭的金鑰"
+          older_store: 較早的 %{backend} 儲存庫
+          leftovers:
+            one: 無法從較早的儲存庫中刪除 1 個檔案。「刪除較舊副本」會再試一次。
+            other: 無法從較早的儲存庫中刪除 %{count} 個檔案。「刪除較舊副本」會再試一次。
+          not_kept:
+            one: 其中 1 個因其檔案未保留而無法重新索引。請重新上傳以進行搜尋。
+            other: 其中 %{count} 個因其檔案未保留而無法重新索引。請重新上傳以進行搜尋。
+          unindexed:
+            one: 1 份已儲存的對帳單尚未建立索引。
+            other: "%{count} 份已儲存的對帳單尚未建立索引。"
+          reindex: 在此重新索引
+          reindex_title: 重新索引文件？
+          reindex_body: 每個保留的文件都會再次傳送至 %{where}，新副本產生後即刪除舊副本。檔案未保留的文件維持原狀。
+          delete: 刪除較舊副本
+          delete_title: 刪除較舊副本？
+          delete_body: 較舊副本會從保存它們的儲存庫中刪除。這些文件在再次上傳前不會被搜尋。對帳單及其檔案仍保留在「對帳單管理」中。
+        reindex:
+          queued: 正在重新索引文件。舊副本會在新副本產生時刪除。
+          unavailable: 開啟文件搜尋以重新建立索引。
+        delete_older:
+          queued: 正在刪除較舊的文件副本。
       features:
         about:
           chat: 回答有關您財務的問題。
@@ -411,13 +465,20 @@ zh-TW:
           agent_answers: 讓%{name}回答對話
           an_agent_answers: 讓代理回答對話
           agent_info: 它會使用自己的模型回覆。
-          agent_info_many: 它們會使用各自的模型回覆。%{first}先回答，下一個若無法使用則接手。
+          agent_info_many: 它們會使用各自的模型回覆。%{first}先回答；若它無法使用，由下一個接手。
           agent_sends: 所有人的對話，以及其查詢的資料，都會傳送至%{names}。
           agent_gone: 已沒有設定任何代理，因此無法回答對話。請關閉此項以改用 Sure 的助理。
         categorize_settings:
-          confidence_threshold: 置信閾值
-          confidence_threshold_info: 不應用比這更不確定的答案。 0 應用每個答案。
+          confidence_threshold: 信心閾值
+          confidence_threshold_info: 信心低於此值的答案不會套用。0 表示套用所有答案。
+        comparison:
+          label: 與第二個模型比較
+          info: 其回答絕不會套用至您的交易。這會增加費用。
+          sends: 將同一批交易的一部分傳送至%{places}，以查看兩者的一致程度。
+          rate: 伺服器比較 %{percent} 的執行。
+          no_rate: 伺服器目前沒有執行比較。
         members:
+          title: 成員
           subtitle: 關閉後，某人將無法使用對話、帳單、PDF 匯入及文件搜尋。分類和商家仍涵蓋所有人的交易。
           let_use: 讓%{name}使用 AI
           not_turned_on: 尚未開啟 AI
@@ -433,15 +494,19 @@ zh-TW:
           turned_off: "%{feature}已關閉。"
         rule:
           started: "%{feature}現在會在新交易上執行。"
-        shadow_results:
-          shadow_results_heading: 陰影對比
-          shadow_results_empty: 尚未記錄比較。將影子比較率設為高於 0 並運行分類以收集一些。
-          shadow_results_summary: 在 %{count} 筆抽樣交易中，一致率為 %{agreement}%%。
-          shadow_disagreements_heading: 最近的分歧
-          shadow_disagreement_row: "%{applied_provider} 選擇 %{applied_category}；%{shadow_provider} 選擇 %{shadow_category}。"
-          shadow_disagreement_confidence: "（信心%{confidence}）"
-          shadow_no_disagreements: 這兩個模型對每筆抽樣交易都達成了一致。
-          shadow_no_category: 沒有類別
+        shadow:
+          results_heading: 比較結果
+          results_empty: 尚無比較記錄。
+          results_summary: 在 %{count} 筆比較交易中，一致率為 %{agreement}%%。
+          disagreements_heading: 最近的不一致
+          disagreement_row: "%{applied_provider} 選擇 %{applied_category}；%{shadow_provider} 選擇 %{shadow_category}。"
+          disagreement_confidence: "（信心 %{confidence}）"
+          no_disagreements: 兩個模型在所有比較交易上都一致。
+          no_category: 沒有類別
+      members:
+        update:
+          allowed: "%{name} 可以再次使用 AI。"
+          blocked: 已為 %{name} 關閉 AI。
       keys:
         section:
           title: 我們的上限、金鑰與模型
@@ -449,28 +514,28 @@ zh-TW:
           server_ai: 伺服器 AI
           on_server_keys: 使用本伺服器的金鑰
           server_limit_info: 由執行此伺服器的人設定此上限。金額以本日曆月（UTC）計算。
-          on_our_keys: 在我們的鑰匙上
+          on_our_keys: 使用我們的金鑰
           own_limit: 每月上限（US$），留空表示無上限
           own_limit_info: 達到上限時，付費模型會停止，直到 1 日為止。免費模型繼續運作。
-          save: 節省
+          save: 儲存
           save_limit: 儲存我們的每月上限
           no_endpoints: 本伺服器沒有可新增金鑰的外部供應商。
           our_models: 我們自己的模型
           our_models_info: 它們使用您家庭的金鑰執行，絕不使用伺服器的金鑰。
-          models_need_key: 在上面添加一個鍵即可添加您自己的模型。
+          models_need_key: 請先在上方新增金鑰，才能新增您自己的模型。
           add_model: 從%{name}新增模型
         endpoint:
           our_key_set: 我們的金鑰支付我們的使用費用
           server_key: 使用伺服器的金鑰
           no_server_key: 伺服器沒有此項的金鑰
           needs_own_key: 請新增您自己的金鑰以使用此供應商。
-          our_key: 我們的鑰匙
+          our_key: 我們的金鑰
           our_key_for: "%{name}的我們的金鑰"
           add: 新增我們的金鑰
           add_for: 為%{name}新增我們的金鑰
           replace: 取代
           replace_for: 取代%{name}的我們的金鑰
-          remove: 消除
+          remove: 移除
           remove_for: 移除%{name}的我們的金鑰
           remove_title: 要移除您對%{name}的金鑰嗎？
           remove_body: 這也會移除您的 %{models} 個模型，以及它們在清單中的 %{entries} 個位置。失去模型的功能會停止。
@@ -478,25 +543,25 @@ zh-TW:
           not_used: 此供應商不再接受家庭自己的金鑰，因此您的金鑰不會被使用。
         status:
           checking: 檢查中
-          working: 在職的
+          working: 運作正常
           failures:
             unauthorized: 金鑰遭拒
-            no_credit: 此密鑰已無積分
-            model_not_available: 要檢查的型號不可用
+            no_credit: 此金鑰已無可用額度
+            model_not_available: 用於檢查的模型無法使用
             unreachable: 無法連線
             invalid_response: 無法理解回覆
-            timeout: 檢查超時
+            timeout: 檢查逾時
             request_failed: 檢查失敗
         price:
-          free: 自由的
+          free: 免費
           none: 無價格
-          per_million: "%{input} / %{output} per million tokens"
+          per_million: 每百萬 token %{input} / %{output}
         limit_reached: 已達 AI 支出上限：%{limit}（%{cap}）。付費模型將於%{resets_on}恢復。免費模型繼續運作。
         family_model:
           no_abilities: 沒有任何功能可以使用此項
-          remove: 消除
+          remove: 移除
           remove_named: 移除%{name}
-          remove_title: 刪除%{name}?
+          remove_title: 要移除 %{name} 嗎？
           remove_body:
             one: 它位於您的 1 份清單中。失去模型的功能會停止。
             other: 它位於您的 %{count} 份清單中。失去模型的功能會停止。
@@ -505,11 +570,11 @@ zh-TW:
         destroy:
           removed: 已移除您對%{name}的金鑰。
         limit:
-          saved: 已儲存限制。
+          saved: 已儲存上限。
           invalid: 上限必須是零或以上的金額，或留空表示無上限。
       family_models:
         new:
-          title: 新增型號
+          title: 新增模型
           price_input: 輸入價格（每百萬權杖 US$）
           price_output: 輸出價格（每百萬權杖 US$）
           no_price: 沒有價格時，不會計算此模型的費用，且達到上限時會停止。
@@ -539,5 +604,5 @@ zh-TW:
           list_cannot: 這些模型都無法做到這一點。
       families:
         update:
-          saved: 為 %{family} 儲存限制。
+          saved: 已儲存 %{family} 的上限。
           invalid: 上限必須是零或以上的金額，或留空表示無上限。

@@ -109,6 +109,7 @@ tr:
       download: İndir
       edit: Düzenle
       file: Dosya
+      file_not_kept: Dosya saklanmadı
       link_suggestion: Bağlama önerisi
       period: Dönem
       reconciliation: Mutabakat
