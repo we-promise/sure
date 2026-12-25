@@ -355,6 +355,93 @@ class SyncTest < ActiveSupport::TestCase
     assert_equal "stale", family_sync.reload.status
   end
 
+  test "a child that finishes while its parent is still scheduling does not complete the parent" do
+    item = plaid_items(:one)
+    account = accounts(:connected)
+    sync = Sync.create!(syncable: item)
+    Account.any_instance.stubs(:perform_sync)
+    PlaidItem.any_instance.expects(:perform_post_sync).once
+    PlaidItem.any_instance.expects(:broadcast_sync_complete).once
+
+    status_meanwhile = nil
+    item.define_singleton_method(:perform_sync) do |item_sync|
+      Sync.create!(syncable: account, parent: item_sync).perform
+      status_meanwhile = Sync.find(item_sync.id).status
+      raise "the next account was not scheduled"
+    end
+    sync.perform
+
+    assert_equal "syncing", status_meanwhile
+    assert_equal "failed", sync.reload.status
+    assert_nil sync.completed_at
+    assert_equal "the next account was not scheduled", sync.error
+  end
+
+  test "a parent completes once, after the child it scheduled last" do
+    item = plaid_items(:one)
+    first, last = accounts(:connected), accounts(:depository)
+    sync = Sync.create!(syncable: item, data: { "kept" => 1 })
+    Account.any_instance.stubs(:perform_sync)
+    PlaidItem.any_instance.expects(:perform_post_sync).once
+
+    item.define_singleton_method(:perform_sync) do |item_sync|
+      Sync.create!(syncable: first, parent: item_sync).perform
+      Sync.create!(syncable: last, parent: item_sync)
+    end
+    sync.perform
+    assert_equal "syncing", sync.reload.status
+
+    sync.children.find_by!(syncable: last).perform
+    assert_equal "completed", sync.reload.status
+    assert_equal({ "kept" => 1 }, sync.data)
+  end
+
+  # SimpleFIN's syncer marks its own sync completed before it returns.
+  test "a parent that completes itself while performing runs its post-sync once" do
+    item = plaid_items(:one)
+    account = accounts(:connected)
+    Account.any_instance.stubs(:perform_sync)
+    PlaidItem.any_instance.expects(:perform_post_sync).once
+    item.define_singleton_method(:perform_sync) do |item_sync|
+      child = Sync.create!(syncable: account, parent: item_sync)
+      item_sync.complete!
+      child.perform
+    end
+
+    assert_equal "completed", Sync.create!(syncable: item).tap(&:perform).reload.status
+  end
+
+  # The job that would finalize it has been written off.
+  test "a child of a sync that went stale while performing still finalizes the family" do
+    family_sync = Sync.create!(syncable: families(:dylan_family), status: :syncing)
+    stale = Sync.create!(syncable: plaid_items(:one), parent: family_sync, status: :stale, data: { "performing" => true })
+    Account.any_instance.stubs(:perform_sync)
+
+    Sync.create!(syncable: accounts(:connected), parent: stale).perform
+
+    assert_equal "completed", family_sync.reload.status
+  end
+
+  test "a sync cancelled while it performs resolves to stale when its child finishes" do
+    item = plaid_items(:one)
+    account = accounts(:connected)
+    sync = Sync.create!(syncable: item)
+    Account.any_instance.stubs(:perform_sync)
+    PlaidItem.any_instance.expects(:perform_post_sync).never
+
+    status_meanwhile = nil
+    item.define_singleton_method(:perform_sync) do |item_sync|
+      child = Sync.create!(syncable: account, parent: item_sync)
+      item_sync.update_columns(cancel_requested_at: Time.current)
+      child.perform
+      status_meanwhile = Sync.find(item_sync.id).status
+    end
+    sync.perform
+
+    assert_equal "stale", status_meanwhile
+    assert_equal "stale", sync.reload.status
+  end
+
   test "a request whose job the queue refused is not joined by the next one" do
     account = accounts(:depository)
     Sync.where(syncable: account).destroy_all

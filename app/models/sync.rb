@@ -282,7 +282,7 @@ class Sync < ApplicationRecord
             update(error: e.message)
             report_error(e) unless e.try(:reported?)
           ensure
-            finalize_if_all_children_finalized
+            finalize_if_all_children_finalized(performed: true)
           end
         end
       end
@@ -341,9 +341,15 @@ class Sync < ApplicationRecord
   end
 
   # Finalizes the current sync AND parent (if it exists)
-  def finalize_if_all_children_finalized
+  #
+  # A child can finish while this sync is still performing, with other children
+  # not scheduled yet, so it leaves a sync marked "performing" alone: the sync's
+  # own job finalizes it (`performed`). One cancelled or stale is not waited for.
+  def finalize_if_all_children_finalized(performed: false)
     Sync.transaction do
       lock!
+      update_column(:data, data.except("performing")) if performed
+      return if data&.key?("performing") && !cancel_requested_at? && !stale?
 
       # Eagerly load children once so that all_children_finalized? and
       # has_failed_children? can filter in-memory without additional DB queries.
@@ -543,6 +549,7 @@ class Sync < ApplicationRecord
         self.window_start_date = start_date
         self.window_end_date = end_date
         clear_attribute_changes(%i[window_start_date window_end_date])
+        self.data = (data || {}).merge("performing" => true)
         start!
         true
       end
