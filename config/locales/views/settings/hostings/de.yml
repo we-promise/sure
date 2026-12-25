@@ -16,6 +16,8 @@ de:
         default_family_description: Neue Nutzer landen nur dann in dieser Familie oder Gruppe, wenn sie keine Einladung haben.
         default_family_none: Keine (neue Familie anlegen)
         default_family_title: Standardfamilie für neue Nutzer
+        ai_shared: Ein neuer Haushalt kann die KI-Anbieter dieses Servers nutzen, und deren Kosten gehen auf die Schlüssel dieses Servers.
+        ai_limit_link: Limit für Server-KI festlegen
       demo_refresh_settings:
         description: Setzt nur die ausgewählte Demo-Familie automatisch zurück. Alle ihre Daten und Logins werden entfernt, andere Familien bleiben unberührt. Erfordert einen laufenden Worker mit mindestens 2 GiB RAM. Leg zuerst mit dem Demo-Generator eine Wegwerf-Demo-Familie an und wähl sie dann hier aus. Wähl nicht die Familie eines echten Nutzers.
         none: Keine Demo-Familie ausgewählt

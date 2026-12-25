@@ -16,6 +16,8 @@ zh-TW:
           open: 開放註冊
           closed: 關閉註冊
           invite_only: 僅限邀請
+        ai_shared: 新的家庭可以使用本伺服器的 AI 供應商，其費用計入本伺服器的金鑰。
+        ai_limit_link: 在伺服器 AI 上設定上限
       show:
         general: 一般設定
         financial_data_providers: 金融資料供應商

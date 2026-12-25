@@ -1,0 +1,12 @@
+---
+pt-PT:
+  ai:
+    spend_limits:
+      endpoint: o limite do servidor para %{name}
+      operator_family: o limite do administrador do servidor para este agregado familiar
+      own: o limite próprio do seu agregado familiar
+    availability:
+      cost_cap_reached:
+        admin: 'Limite de gastos com IA atingido: %{limit} (%{cap}). %{feature} está em pausa até %{resets_on}, quando os modelos pagos forem retomados; os modelos gratuitos continuam a funcionar.'
+        member: 'Limite de gastos com IA atingido: %{limit} (%{cap}). %{feature} está em pausa até %{resets_on}, quando os modelos pagos forem retomados; os modelos gratuitos continuam a funcionar.'
+        without_detail: Limite de gastos com IA atingido. %{feature} está em pausa até ser reposto; os modelos gratuitos continuam a funcionar.

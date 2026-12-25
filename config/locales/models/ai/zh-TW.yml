@@ -12,6 +12,8 @@ zh-TW:
         member: 「%{feature}」功能需要開啟 AI。您可以從 AI 助手開啟。
       no_family_consent:
         member: 「%{feature}」功能需要家庭管理員開啟 AI。管理員可以從 AI 助手開啟。
+      cost_cap_reached:
+        without_detail: 已達到 AI 支出上限。%{feature}已暫停，直到重設為止；免費模型會繼續運作。
     consent_rows:
       bill_setup: 帳單
       categorize: 分類
