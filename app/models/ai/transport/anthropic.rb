@@ -4,6 +4,7 @@ class Ai::Transport::Anthropic < Ai::Transport::Base
 
   DEFAULT_BASE = "https://api.anthropic.com".freeze
   API_VERSION = "2023-06-01".freeze
+  MAX_MODEL_PAGES = 10
   # Anthropic's structured outputs refuse these: they go into the field's description instead,
   # and Ai::Schema still enforces them on the answer. Schemas never use `multipleOf`
   # (test/architecture/ai_schemas_test.rb refuses it), so it isn't listed.
@@ -12,13 +13,24 @@ class Ai::Transport::Anthropic < Ai::Transport::Base
   private
     # One request with the schema as Anthropic's native structured output (`output_config`),
     # which RubyLLM's `with_schema` sends. No tool, so no forced or `auto` tool choice and no
-    # reminder retry (#4178, #4513). Reasoning effort isn't sent.
+    # reminder retry (#4178, #4513). An effort the model refuses is retried once without it.
     def run_generate(request)
       native = request.with(schema: native_schema(request.schema))
-      text, usage, finish_reason = attempt { complete_json(native) }
+      effort = request.reasoning_effort
+      begin
+        text, usage, finish_reason = attempt { complete_json(native, effort:) }
+      rescue Ai::Error::Refused => error
+        raise unless refused_thinking?(error, effort)
+
+        effort = nil
+        retry
+      end
       json = parsed!(text, finish_reason, :schema)
       Response.new(json:, usage:, finish_reason:, json_mode: :schema)
     end
+
+    # Claude ignores an effort of `none`; it's turned off by the thinking setting itself.
+    def turn_thinking_off(chat) = chat.with_thinking(false)
 
     # A schema node: `properties` maps field names to nodes, `items` is a node and `anyOf` lists
     # them. A field named like a keyword (`type`, `minimum`) stays a field.
@@ -53,21 +65,42 @@ class Ai::Transport::Anthropic < Ai::Transport::Base
     # Faraday with Ai::Transport::Http's proxy and TLS options, as every other call gets, so the
     # probe takes the same path as the calls it vouches for.
     def probe_models(model, timeout:)
-      url = "#{ruby_llm_api_base.delete_suffix("/")}/v1/models/#{ERB::Util.url_encode(model.name)}"
       mapping_errors do
-        response = Ai::Transport::Http.faraday(url, timeout:).get(url) do |request|
-          request.headers.update(Ai::Transport::Http.headers(endpoint))
-          request.headers["x-api-key"] = endpoint.api_key.to_s
-          request.headers["anthropic-version"] = API_VERSION
-        end
-        body = JSON.parse(response.body.to_s) rescue nil
-        raise models_error(response.status, body) unless response.success?
-        raise Ai::Error::InvalidOutput, "the model lookup didn't answer with JSON" unless body.is_a?(Hash)
+        body = get_models("/#{ERB::Util.url_encode(model.name)}", timeout:)
         raise Ai::Error::ModelMissing, "#{model.name} isn't listed" if body["id"].blank?
 
         check_answering_model!(model.name, body["id"])   # a gateway may answer with another model
         body["id"]
       end
+    end
+
+    # Every page of the models list, up to MAX_MODEL_PAGES.
+    def listed_models(timeout:)
+      names = []
+      after = nil
+      MAX_MODEL_PAGES.times do
+        page = get_models("?#{{ limit: 1000, after_id: after }.compact.to_query}", timeout:)
+        raise Ai::Error::InvalidOutput, "the models list has no data" unless page["data"].is_a?(Array) && page["data"].all?(Hash)
+
+        names.concat(page["data"].filter_map { _1["id"].to_s.presence })
+        after = page["last_id"]
+        break unless page["has_more"] && after.present?
+      end
+      names
+    end
+
+    def get_models(path, timeout:)
+      url = "#{ruby_llm_api_base.delete_suffix("/")}/v1/models#{path}"
+      response = Ai::Transport::Http.faraday(url, timeout:).get(url) do |request|
+        request.headers.update(Ai::Transport::Http.headers(endpoint))
+        request.headers["x-api-key"] = endpoint.api_key.to_s
+        request.headers["anthropic-version"] = API_VERSION
+      end
+      body = JSON.parse(response.body.to_s) rescue nil
+      raise models_error(response.status, body) unless response.success?
+      raise Ai::Error::InvalidOutput, "the model lookup didn't answer with JSON" unless body.is_a?(Hash)
+
+      body
     end
 
     # A body that isn't Anthropic's error shape still maps by its status.

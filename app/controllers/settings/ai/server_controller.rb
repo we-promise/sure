@@ -1,0 +1,11 @@
+# Server AI: the providers this server uses, the models each feature uses and chat's options.
+class Settings::Ai::ServerController < Settings::Ai::BaseController
+  instance_wide read_only: %i[show]
+
+  def show
+    @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_server"), nil ])
+    @agents, @endpoints = AiEndpoint.includes(:ai_models).order(:name).partition(&:agent?)
+    @spend = Ai::Spend.by_endpoint((@agents + @endpoints).map(&:name))
+    load_feature_models
+  end
+end

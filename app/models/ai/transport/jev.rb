@@ -111,6 +111,9 @@ class Ai::Transport::Jev < Ai::Transport::Base
       end
     end
 
+    # Jev servers have no models list: what the preset brings is all there is to pick.
+    def listed_models(timeout:) = Ai::Preset.find(endpoint.preset)&.models.to_a.map { _1["name"] }
+
     def run_probe(_model, _check, timeout:)
       raise Ai::Error::Refused, "Jev has no health probe yet"
     end
@@ -120,12 +123,12 @@ class Ai::Transport::Jev < Ai::Transport::Base
 
     def configure_provider(config)
       if ruby_llm_provider == :openrouter
-        config.openrouter_api_key = endpoint.api_key.presence || "none"   # RubyLLM requires one
+        config.openrouter_api_key = endpoint.api_key.presence || Ai::Transport::Http::NO_KEY   # RubyLLM requires one
         config.openrouter_api_base = ruby_llm_api_base
         config.openrouter_app_name = OPENROUTER_APP_NAME
         config.openrouter_app_url = OPENROUTER_APP_URL
       else
-        config.typesafe_api_key = endpoint.api_key.presence || "none"   # RubyLLM requires one; a local server may ignore it
+        config.typesafe_api_key = endpoint.api_key.presence || Ai::Transport::Http::NO_KEY
         config.typesafe_api_base = ruby_llm_api_base
       end
     end

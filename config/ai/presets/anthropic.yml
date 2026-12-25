@@ -1,4 +1,5 @@
 name: Anthropic
+key_url: https://console.anthropic.com/settings/keys
 protocol: anthropic
 base_url: https://api.anthropic.com
 location: cloud

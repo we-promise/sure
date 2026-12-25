@@ -75,6 +75,18 @@ class Family::AiPromptableTest < ActiveSupport::TestCase
     assert_equal RubyLLM.render_prompt("chat_system/instructions"), @family.ai_prompt_default(:chat_system)
   end
 
+  test "automatic picks the version that suits the provider, for an entry that names none" do
+    config = AiTestHelper.test_config
+    entry = config.routes_for(:categorize).first
+    { "categorize_transactions_anthropic" => { protocol: :anthropic }, "categorize_transactions_simple" => { protocol: :compatible, base_url: "http://box:8080/v1" } }.each do |folder, fields|
+      endpoint = Ai::Config::Endpoint.new(name: "x", api_key: "k", **fields)
+      route = entry.with(prompt: nil, model: Ai::Config::Model.new(endpoint:, name: "m", capabilities: entry.model.capabilities))
+      Ai::Config.with(Ai::Config.new(endpoints: [ endpoint ], models: [ route.model ], routes: { categorize: [ route ] })) do
+        assert_equal folder, @family.ai_prompt_folder(:categorize_transactions)
+      end
+    end
+  end
+
   test "on a Jev family, a generation key's default is the prompt its shadow LLM sends" do
     config = AiTestHelper.test_config
     jev = config.routes_for(:shadow_categorize).first.with(feature: :categorize)

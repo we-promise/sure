@@ -14,29 +14,45 @@ class Ai::Transport::Compatible < Ai::Transport::Base
   private
     def run_generate(request) = generate_with_json_mode(request)
 
-    # The external assistant (OpenClaw's gateway) takes the agent to run and a session per chat,
-    # so each chat keeps its own memory there.
+    # OpenClaw's gateway takes the agent to run and a session per chat, so each chat keeps its own
+    # memory there. Any other agent has its own header for that, a `{session_id}` in the endpoint's
+    # extra headers, which the request already carries. One saved before agents had presets is
+    # OpenClaw, the only kind there was, unless it has such a header.
     def run_converse(request, &)
-      return super unless endpoint.agent?
+      return super unless endpoint.agent? && openclaw?
 
       session = { "x-openclaw-agent-id" => endpoint.agent_settings[:agent_id].to_s, "x-openclaw-session-key" => "sure-chat-#{request.chat.id}" }
       super(request.with(headers: request.headers.merge(session)), &)
     end
 
+    def openclaw? = endpoint.preset == :openclaw || (endpoint.preset.nil? && endpoint.extra_headers.values.none? { _1.to_s.include?("{session_id}") })
+
     # Model listing stays on ruby-openai, built by Ai::Transport::Http: RubyLLM has no public
     # per-context model listing (Provider#list_models is :nodoc:).
     def probe_models(model, timeout:)
-      response = mapping_errors { Ai::Transport::Http.openai_client(endpoint, timeout:).models.list }
-      raise Ai::Error::InvalidOutput, "the models list has no data" unless response.is_a?(Hash) && response["data"].is_a?(Array)
-      raise Ai::Error::InvalidOutput, "the models list has entries that aren't objects" unless response["data"].all?(Hash)
-
-      ids = response["data"].filter_map { _1["id"] }
+      ids = mapping_errors { model_ids(Ai::Transport::Http.openai_client(endpoint, timeout:).models.list) }
       # Ollama lists `llama3` as `llama3:latest`.
       unless ids.include?(model.name) || ids.include?("#{model.name}:latest")
         raise Ai::Error::ModelMissing, "#{model.name} isn't listed"
       end
 
       model.name
+    end
+
+    # OpenRouter lists what the key's own account may use at a path of its own, which needs a key.
+    def listed_models(timeout:)
+      client = Ai::Transport::Http.openai_client(endpoint, timeout:)
+      own = endpoint.preset == :openrouter && endpoint.api_key.present?
+      model_ids(own ? client.get(path: "/models/user") : client.models.list)
+    end
+
+    # Gemini's compatible API lists `models/gemini-...`, and takes the name without the prefix.
+    def model_ids(response)
+      raise Ai::Error::InvalidOutput, "the models list has no data" unless response.is_a?(Hash) && response["data"].is_a?(Array)
+      raise Ai::Error::InvalidOutput, "the models list has entries that aren't objects" unless response["data"].all?(Hash)
+
+      ids = response["data"].filter_map { _1["id"].to_s.presence }
+      endpoint.preset == :gemini ? ids.map { _1.delete_prefix("models/") } : ids
     end
 
     # The model and the texts, no `dimensions` (a server that can't shorten vectors would refuse
@@ -170,8 +186,7 @@ class Ai::Transport::Compatible < Ai::Transport::Base
     end
 
     def ruby_llm_api_base
-      return endpoint.base_url.chomp("/") if endpoint.exact_base_url && endpoint.base_url
-      return endpoint.base_url.presence || OCR_PRESETS[endpoint.preset] if OCR_PRESETS.key?(endpoint.preset)
+      return endpoint.base_url.presence&.chomp("/") || OCR_PRESETS[endpoint.preset] if OCR_PRESETS.key?(endpoint.preset)
 
       Ai::Transport::Http.openai_base(endpoint)
     end

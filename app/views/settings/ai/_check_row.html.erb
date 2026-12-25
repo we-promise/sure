@@ -1,0 +1,7 @@
+<%# locals: (form:, field:, label:, info: nil, checked: nil) %>
+<%# A checkbox, because it's saved with its form; a switch applies at once. %>
+<div class="flex items-center gap-2 py-1">
+  <%= form.check_box field, { class: "checkbox checkbox--light", checked: checked.nil? ? form.object.public_send(field) : checked } %>
+  <%= form.label field, label, class: "text-sm text-primary cursor-pointer" %>
+  <%= render DS::Tooltip.new(text: info, about: label) if info %>
+</div>

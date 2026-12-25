@@ -29,6 +29,9 @@ module Ai::Transport::RubyLlmAdapter
   # result may take at most TOOL_RESULT_SHARE of a request.
   HISTORY_KEPT = 0.5
   TOOL_RESULT_SHARE = 0.7
+  # Turning thinking off where a server ignores `reasoning_effort: none`, keyed by preset. The
+  # endpoints the deprecated ENV builds have none of these presets.
+  EFFORT_NONE = { llama_cpp: { chat_template_kwargs: { enable_thinking: false } } }.freeze
   # A queued message becomes the chat's message under its own id, so the id the API returned when
   # it was queued still names it.
   KEEP_QUEUED_ID = ->(queued, join) { join.call(id: queued.id) }
@@ -113,18 +116,34 @@ module Ai::Transport::RubyLlmAdapter
     # chat completions and the Responses API, Anthropic's native `output_config`. Returns
     # [text, Ai::Tokens, finish reason]. A fallback request gets only what's left of the
     # call's budget, so the call's fallbacks can't outlast it.
-    def complete_json(request, schema: true, response_format: nil, effort: nil, provider_options: {})
+    def complete_json(request, schema: true, response_format: nil, effort: nil)
       chat = ruby_llm_chat(request.model, timeout: within_budget(endpoint.timeout_seconds)).with_instructions(request.instructions)
       chat.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
       chat.with_schema(name: request.schema_name, schema: Ai::Schema::Dialect.apply(request.schema, endpoint.schema_dialect), strict: true) if schema
-      chat.with_thinking(effort:) if effort
-      options = provider_options.merge(response_format ? { response_format: } : {})
+      options = set_thinking(chat, effort).merge(response_format ? { response_format: } : {})
       chat.with_provider_options(options) if options.any?
       chat.add_message(role: :user, content: request.input, attachments: ruby_llm_attachments(request.attachments).presence)
 
       message = mapping_errors { endpoint.local? ? chat.generate(&streamed) : chat.generate }
       [ message.content.to_s, Ai::Tokens.from_ruby_llm(message.tokens), message.finish_reason ]
     end
+
+    # Asks for this much thinking on `chat`; "none" turns it off and nil leaves the model's default.
+    # Returns the provider options that carry it instead, for a server that needs one.
+    def set_thinking(chat, effort)
+      Ai::RubyLlmInternals.clear_thinking(chat)
+      options = effort == "none" ? EFFORT_NONE.fetch(endpoint.preset, {}) : {}
+      return options if effort.nil? || options.any?
+
+      effort == "none" ? turn_thinking_off(chat) : chat.with_thinking(effort:)
+      {}
+    end
+
+    def turn_thinking_off(chat) = chat.with_thinking(effort: "none")
+
+    # A provider that refuses the thinking asked for gets the request once more without it. The
+    # refusal is a 400, or RubyLLM's own, which has no status.
+    def refused_thinking?(error, effort) = effort.present? && error.status.in?([ nil, 400 ])
 
     # The chunk callback for one streamed request. A Stop raises RubyLLM's CancelledError, so the
     # connection closes, the server stops generating, the usage row is cancelled and the call
@@ -154,6 +173,20 @@ module Ai::Transport::RubyLlmAdapter
     # calls tools anyway. The final answer is asked for as the reply starts (before_message), which
     # only a streamed reply announces, so an endpoint that doesn't stream gets RubyLLM's limit alone.
     def run_converse(request, &on_chunk)
+      started = false
+      tools_run = request.chat&.messages&.where(role: "tool")&.count
+      converse_once(request) do |chunk|
+        started = true
+        on_chunk&.call(chunk)
+      end
+    rescue Ai::Error::Refused => error
+      raise unless refused_thinking?(error, request.reasoning_effort) && !started
+      raise if tools_run && request.chat.messages.where(role: "tool").count > tools_run
+
+      converse_once(request.with(reasoning_effort: nil), &on_chunk)
+    end
+
+    def converse_once(request, &on_chunk)
       return converse_in_memory(request) if request.prompt
       chat = request.chat
       chat.with_context(ruby_llm_context).with_model(request.model.name, provider: chat_provider, assume_model_exists: true)
@@ -172,6 +205,7 @@ module Ai::Transport::RubyLlmAdapter
       llm.after_message { |message| chat.asked_at = Time.current if message.role == :user }
       turn = tracked_turn(llm)
       # Set on every route, none included: a failover reuses the chat the failed route configured.
+      llm.with_provider_options(set_thinking(llm, request.reasoning_effort))
       llm.with_max_output_tokens(request.model.max_output_tokens)
       window = chat_window(request.model)
       llm.with_context_budget(window && { window:, per_request: TOOL_RESULT_SHARE })
@@ -197,6 +231,7 @@ module Ai::Transport::RubyLlmAdapter
       llm = ruby_llm_chat(request.model).with_instructions(request.instructions)
       llm.with_tools(*request.tools.map { _1.for_protocol(STRICT_TOOL_OPTIONS[ruby_llm_protocol]) })
       llm.with_tool_options(rounds: request.rounds)
+      llm.with_provider_options(set_thinking(llm, request.reasoning_effort))
       llm.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
       turn = tracked_turn(llm)
       mapping_errors { llm.ask(request.prompt) }

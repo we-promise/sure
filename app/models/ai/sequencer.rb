@@ -8,7 +8,6 @@ module Ai::Sequencer
   LANES = %i[interactive prompt background].freeze
   # How long a gate's size stands before its host is asked again.
   RESIZE_AFTER = 10.minutes
-  PROPS_TIMEOUT = 2
 
   # A host's gate, and the slots each of its servers (one per port) last reported.
   Sized = Struct.new(:gate, :servers)
@@ -89,20 +88,7 @@ module Ai::Sequencer
   end
 
   # llama.cpp's `total_slots`, or else the endpoint's parallel_requests, or 1.
-  def slots(endpoint) = (server_slots(endpoint) if ask_servers) || endpoint.parallel_requests || 1
-
-  # llama.cpp answers GET /props with its slots; any other server has no such page. Through
-  # Ai::Transport::Http, so the proxy setting applies. Not a model call, so it holds no place.
-  def server_slots(endpoint)
-    base = Ai::Transport::Http.compatible_base(endpoint.base_url).delete_suffix("/v1")
-    headers = Ai::Transport::Http.headers(endpoint)
-    headers = headers.merge("Authorization" => "Bearer #{endpoint.api_key}") if endpoint.api_key
-    response = Ai::Transport::Http.faraday(base, timeout: PROPS_TIMEOUT).get("#{base}/props", nil, headers)
-    slots = JSON.parse(response.body)["total_slots"] if response.success?
-    slots if slots.is_a?(Integer) && slots.positive?
-  rescue StandardError
-    nil
-  end
+  def slots(endpoint) = (Ai::ServerInfo.slots(endpoint) if ask_servers) || endpoint.parallel_requests || 1
 
   def host_key(endpoint) = parsed_base_url(endpoint)&.host&.downcase || endpoint.name
 

@@ -79,7 +79,7 @@ class Eval::GenerationClient
     judge = @endpoint.protocol == :jev
     model = Ai::Config::Model.new(endpoint: @endpoint, name: @model_name,
                                   capabilities: judge ? Ai::LegacyEnvConfig::Jev.capabilities(@endpoint, model: @model_name) : %i[structured_output],
-                                  context_window: (@budget ? @budget.context_window : (Assistant::TokenBudget.context_window if Provider::Openai.custom_endpoint?(@endpoint.base_url)) unless judge),
+                                  context_window: (@budget ? @budget.context_window : (Assistant::TokenBudget.context_window if Ai::LegacyEnvConfig::Openai.custom_endpoint?(@endpoint.base_url)) unless judge),
                                   max_output_tokens: @budget&.max_output_tokens,
                                   batch_size: @budget&.batch_size || Ai::Config::Model::DEFAULT_BATCH_SIZE)
     route = Ai::Route.new(feature:, model:, json_mode: json_mode.presence,
@@ -102,7 +102,7 @@ class Eval::GenerationClient
     name = self.class.eval_prompt and return name
 
     installed = Ai::Config.current.routes_for(feature).first
-    installed ? installed.prompt : Ai::LegacyEnvConfig.prompt_for(feature, @endpoint)
+    installed ? installed.prompt : Ai::Prompt.automatic(feature, @endpoint)
   end
 
   private

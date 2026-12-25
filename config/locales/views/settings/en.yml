@@ -4,6 +4,10 @@ en:
     encryption_migration_guide: Encryption setup and migration guide
     settings_nav:
       accounts_label: Accounts
+      ai_section_title: AI settings
+      ai_features_label: AI features
+      ai_server_label: Server AI
+      ai_documents_label: Documents
       advanced_section_title: Advanced
       ai_prompts_label: AI Prompts
       auto_matches_label: Auto Matches

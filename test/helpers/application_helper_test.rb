@@ -245,6 +245,13 @@ class ApplicationHelperTest < ActionView::TestCase
     assert_equal Ai::Availability.unavailable(:bill_setup, :not_configured).message_for(user), ai_failure_message(suggestion)
   end
 
+  test "#ai_failure_message words a saved spending-limit failure without its limit" do
+    Current.stubs(:user).returns(users(:family_admin))
+    suggestion = stub(error: "cost_cap_reached")
+
+    assert_equal I18n.t("ai.availability.cost_cap_reached.without_detail", feature: I18n.t("ai.consent_rows.bill_setup")), ai_failure_message(suggestion)
+  end
+
   # `group-open:` matches any open ancestor `.group`, so a chevron inside a
   # closed disclosure nested in an open one would show as open.
   test "#disclosure_chevron follows its own details element" do

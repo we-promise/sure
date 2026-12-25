@@ -1,0 +1,10 @@
+# Hermes Agent's API server: an agent, which answers chats only. The header keeps each chat's
+# memory apart.
+name: Hermes
+protocol: compatible
+base_url: http://hermes:8642/v1
+location: local
+agent: true
+timeout_seconds: 900
+probe_check: models
+extra_headers: { X-Hermes-Session-Id: "{session_id}" }

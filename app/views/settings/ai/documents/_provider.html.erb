@@ -1,0 +1,23 @@
+<%# locals: (endpoint:, editable:) %>
+<%# The provider behind the store or embedding model chosen above, so document search is set up and
+    fixed here. It's the same provider Server AI lists. %>
+<% others = features_using(endpoint) - %i[embed] %>
+<div id="document_provider">
+  <%= settings_section title: t("settings.ai.documents.show.provider", name: endpoint.name) do %>
+    <p class="text-sm"><%= render "settings/ai/spend", spent: @spent, cap: endpoint.monthly_cost_cap&.to_f %></p>
+    <% if others.any? %>
+      <p class="text-sm text-secondary"><%= t("settings.ai.documents.show.also_used_by", features: others.map { feature_name(_1) }.to_sentence) %></p>
+    <% end %>
+    <% if editable %>
+      <%= styled_form_with model: endpoint, url: settings_ai_endpoint_path(endpoint), class: "space-y-4" do |form| %>
+        <%= hidden_field_tag :return_to, "documents", id: nil %>
+        <%= hidden_field_tag :ai_model_id, @chosen&.id, id: nil %>
+        <%= render "settings/ai/endpoints/connection", form:, endpoint: %>
+        <div class="flex justify-end"><%= render DS::Button.new(text: t("settings.ai.documents.show.save_provider"), variant: :outline, type: "submit") %></div>
+      <% end %>
+    <% else %>
+      <%= render "settings/ai/endpoints/connection_details", endpoint: %>
+    <% end %>
+    <%= link_to t("settings.ai.documents.show.more_settings"), settings_ai_endpoint_path(endpoint), class: "text-sm underline" %>
+  <% end %>
+</div>

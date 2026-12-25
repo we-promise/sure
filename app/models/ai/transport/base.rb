@@ -83,17 +83,18 @@ class Ai::Transport::Base
   # calling `tools` for at most `rounds` rounds of tool calls, then once more without tools.
   # `headers` go on every request with the endpoint's own. Given a `prompt` instead of a chat (an
   # eval), the model answers that alone, in memory: nothing is saved.
-  ConverseRequest = Data.define(:feature, :family, :model, :chat, :prompt, :instructions, :tools, :rounds, :headers) do
-    def initialize(feature:, model:, instructions:, rounds:, chat: nil, prompt: nil, tools: [], headers: {}, family: nil)
+  ConverseRequest = Data.define(:feature, :family, :model, :chat, :prompt, :instructions, :tools, :rounds, :headers, :reasoning_effort) do
+    def initialize(feature:, model:, instructions:, rounds:, chat: nil, prompt: nil, tools: [], headers: {}, family: nil, reasoning_effort: nil)
       raise ArgumentError, "give a chat or a prompt, not both" unless chat.nil? ^ prompt.nil?
 
-      super(feature: feature.to_sym, family:, model:, chat:, prompt:, instructions:, tools: Array(tools).freeze, rounds:, headers: headers.to_h)
+      super(feature: feature.to_sym, family:, model:, chat:, prompt:, instructions:, tools: Array(tools).freeze, rounds:, headers: headers.to_h,
+            reasoning_effort: reasoning_effort&.to_s)
     end
 
     # The `.ai` event records the prompt, the person's last message and the tools offered.
     def to_event
       input = prompt || chat.messages.where(role: "user").last&.content
-      { instructions:, input:, tools: tools.map(&:name), rounds: }.compact
+      { instructions:, input:, tools: tools.map(&:name), rounds:, reasoning_effort: }.compact
     end
   end
 
@@ -121,6 +122,7 @@ class Ai::Transport::Base
   PROBE_EMBEDDING_INPUT = "Sure AI health check".freeze
   PROBE_MAX_OUTPUT_TOKENS = 16
   PROBE_TOOL_MAX_OUTPUT_TOKENS = 256
+  LIST_MODELS_TIMEOUT = 5
   # What a provider may add to a model's name for a dated snapshot of it.
   SNAPSHOT_SUFFIX = /\A-(?:\d{4}-\d{2}-\d{2}|\d{8}|\d{4})\z/
 
@@ -214,7 +216,15 @@ class Ai::Transport::Base
     end
   end
 
+  # The names of the models the server offers, for the settings pages to pick from, or an Ai::Error.
+  # The only call here a web request may make, so it has no Ai::Capsule.check!: it never runs a
+  # model or sends anyone's data, costs nothing and ends within `timeout` seconds.
+  def list_models(timeout: LIST_MODELS_TIMEOUT)
+    mapping_errors { ::Timeout.timeout(timeout, Ai::Error::Timeout) { listed_models(timeout:) } }.uniq
+  end
+
   private
+    def listed_models(timeout:) = raise(NotImplementedError, "#{self.class.name} doesn't list models")
     def run_probe(model, check, timeout:) = raise(NotImplementedError)
     def run_generate(request) = raise(NotImplementedError, "#{self.class.name} doesn't generate")
     def run_judge(request) = raise(NotImplementedError, "#{self.class.name} doesn't judge")

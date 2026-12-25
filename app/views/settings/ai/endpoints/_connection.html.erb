@@ -1,0 +1,22 @@
+<%# locals: (form:, endpoint:) %>
+<%# A provider's address, key and limit, for its own page and for Documents. %>
+<% preset = endpoint.preset_config %>
+<%# After a failed save, a key typed in wasn't saved: the form asks for it again rather than show it
+    as the saved one. %>
+<% unsaved_key = endpoint.api_key_changed? && endpoint.api_key.present? %>
+<%= form.url_field :base_url, label: t("settings.ai.endpoints.form.base_url"), label_tooltip: endpoint_address_tip(endpoint), placeholder: preset&.fields&.dig("base_url") || t("settings.ai.endpoints.form.base_url_placeholder") %>
+<%= form.password_field :api_key, label: t("settings.ai.endpoints.form.api_key"), value: endpoint.api_key_in_database.present? && !unsaved_key ? Settings::Ai::EndpointsController::MASKED_KEY : nil,
+                                  autocomplete: "off", help_text: unsaved_key ? t("settings.ai.endpoints.form.api_key_not_saved") : (t("settings.ai.endpoints.form.api_key_help") if endpoint.api_key_in_database.present?) %>
+<% if endpoint.api_key_in_database.present? %>
+  <label class="flex items-center gap-2 text-sm text-primary cursor-pointer">
+    <%= check_box_tag "ai_endpoint[remove_api_key]", "1", false, class: "checkbox checkbox--light" %>
+    <%= t("settings.ai.endpoints.form.remove_api_key") %>
+  </label>
+<% end %>
+<% if preset.nil? || preset.local? %>
+  <%= render "settings/ai/check_row", form:, field: :own_network, label: t("settings.ai.endpoints.form.own_network"), info: t("settings.ai.endpoints.form.own_network_info"), checked: endpoint.local? %>
+  <p class="text-xs text-secondary"><%= t("settings.ai.endpoints.form.docker_help") %></p>
+<% end %>
+<% unless endpoint.agent? %>
+  <%= form.number_field :monthly_cost_cap, label: t("settings.ai.endpoints.form.monthly_cost_cap"), label_tooltip: t("settings.ai.endpoints.form.monthly_cost_cap_info"), min: 0, step: 0.01 %>
+<% end %>

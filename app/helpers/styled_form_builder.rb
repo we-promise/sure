@@ -177,7 +177,7 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
           @template.tag.div(class: "form-field__header") do
             label_element +
             @template.tag.div(class: "form-field__actions") do
-              build_tooltip(options[:label_tooltip])
+              build_tooltip(options[:label_tooltip], about: html_options[:"aria-label"] || options[:label])
             end
           end +
           @template.tag.div(class: "form-field__body") do
@@ -215,14 +215,7 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
       label(method, label_text, class: "form-field__label")
     end
 
-    def build_tooltip(tooltip_text)
-      return nil unless tooltip_text
-
-      @template.tag.div(data: { controller: "tooltip" }) do
-        @template.safe_join([
-          @template.icon("help-circle", size: "sm", color: "default", class: "cursor-help"),
-          @template.tag.div(tooltip_text, role: "tooltip", data: { tooltip_target: "tooltip" }, class: "tooltip bg-gray-700 text-sm p-2 rounded w-64 text-white")
-        ])
-      end
+    def build_tooltip(text, about:)
+      @template.render(DS::Tooltip.new(text:, about: (about if about.is_a?(String))))
     end
 end

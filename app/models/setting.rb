@@ -36,7 +36,7 @@ class Setting < RailsSettings::Base
   # LLM token budget (applies to every outbound LLM call: chat, auto-categorize,
   # merchant detection, enhance-merchants, PDF processing). Defaults track
   # Ollama's historical 2048-token baseline so local small-context models work
-  # out of the box. ENV overrides Setting at read time in Provider::Openai.
+  # out of the box. ENV overrides Setting at read time in Ai::LegacyEnvConfig::Openai.
   field :llm_context_window, type: :integer, default: integer_from_env("LLM_CONTEXT_WINDOW")
   field :llm_max_response_tokens, type: :integer, default: integer_from_env("LLM_MAX_RESPONSE_TOKENS")
   field :llm_max_items_per_call, type: :integer, default: integer_from_env("LLM_MAX_ITEMS_PER_CALL")
@@ -66,6 +66,9 @@ class Setting < RailsSettings::Base
   # and the bound on a chat turn's rounds of tool calls.
   field :ai_config_source, type: :string, default: "ui"
   field :ai_config_digest, type: :string
+  # The features with a model list of their own; the others use chat's models (Ai::ChatFollowers).
+  # Nil until a settings page saves: the lists themselves then say which features follow chat.
+  field :ai_own_model_features, type: :array
   # The deprecated AI variables the AI worker loaded, by name, so the web knows them.
   field :ai_legacy_env_variables, type: :array, default: []
   field :vector_store_backend, type: :string
@@ -549,18 +552,5 @@ class Setting < RailsSettings::Base
       def dynamic_key_name(key_str)
         "dynamic:#{key_str}"
       end
-  end
-
-  # Validates OpenAI configuration requires model when custom URI base is set
-  def self.validate_openai_config!(uri_base: nil, model: nil)
-    # Use provided values or current settings
-    uri_base_value = uri_base.nil? ? openai_uri_base : uri_base
-    model_value = model.nil? ? openai_model : model
-
-    # If a custom URI base is set, model must also be set. OpenAI's own
-    # hosts (including regional ones) fall back to the default model.
-    if Provider::Openai.custom_endpoint?(uri_base_value) && model_value.blank?
-      raise ValidationError, "OpenAI model is required when custom URI base is configured"
-    end
   end
 end

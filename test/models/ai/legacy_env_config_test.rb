@@ -135,7 +135,7 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert_equal "enhance_merchants_anthropic", anthropic.routes_for(:enhance_merchants).first.prompt
     assert_equal "bill_setup", custom.routes_for(:bill_setup).first.prompt
     assert_equal "bill_setup_anthropic", anthropic.routes_for(:bill_setup).first.prompt
-    assert_equal "categorize_transactions_simple", Ai::LegacyEnvConfig.prompt_for(:shadow_categorize, custom.routes_for(:categorize).first.endpoint),
+    assert_equal "categorize_transactions_simple", Ai::Prompt.automatic(:shadow_categorize, custom.routes_for(:categorize).first.endpoint),
                  "a shadow runs its primary's variant"
     assert_nil native.routes_for(:chat).first.prompt
   end
@@ -337,14 +337,14 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert_equal "http://ollama:11434", first_model(written, :embed).endpoint.base_url
   end
 
-  test "a saved response timeout reaches the external assistant's endpoint once an AI worker reloads" do
+  test "a saved response timeout reaches the external assistant's endpoint once an AI worker loads it" do
     with_env_overrides("EXTERNAL_ASSISTANT_URL" => "https://agent.example.test/v1", "EXTERNAL_ASSISTANT_TOKEN" => "agent-token", "AI_RESPONSE_TIMEOUT" => nil) do
       Setting.stubs(:ai_response_timeout).returns(nil)
       load_legacy_ai_config!
       Ai::Config.current
       Setting.unstub(:ai_response_timeout)
       Setting.ai_response_timeout = 1_200
-      Ai::ConfigReloadJob.perform_now
+      load_legacy_ai_config!
 
       assert_equal 1_200, Ai::Config.current.routes_for(:chat).last.endpoint.timeout_seconds
     end

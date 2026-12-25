@@ -20,10 +20,6 @@ module Ai::Transport::JsonMode
   REJECTION = /response_format|json_schema|json_object|json mode|structured output|\bschema\b|reasoning_effort|reasoning\.effort|\beffort\b|unsupported (?:value|parameter)/i
   NOT_A_REJECTION = /mandatory/i
 
-  # Turning reasoning off where a server ignores `reasoning_effort: none`, keyed by preset. The
-  # endpoints the deprecated ENV builds have none of these presets.
-  EFFORT_NONE = { llama_cpp: { chat_template_kwargs: { enable_thinking: false } } }.freeze
-
   private
     def generate_with_json_mode(request)
       return generate_with_responses(request) if endpoint.responses_api
@@ -83,17 +79,17 @@ module Ai::Transport::JsonMode
     end
 
     def complete_in_mode(request, mode, effort)
-      options = effort == "none" ? EFFORT_NONE.fetch(endpoint.preset, {}) : {}
-      effort = nil if options.any?
       case mode
-      when :strict then complete_json(request, effort:, provider_options: options)
-      when :json_object then complete_json(request, schema: false, response_format: { type: "json_object" }, effort:, provider_options: options)
-      when :none then complete_json(request, schema: false, effort:, provider_options: options)
+      when :strict then complete_json(request, effort:)
+      when :json_object then complete_json(request, schema: false, response_format: { type: "json_object" }, effort:)
+      when :none then complete_json(request, schema: false, effort:)
       end
     end
 
     def rejection?(error, effort)
-      error.status == 400 && !error.message.match?(NOT_A_REJECTION) && (effort.present? || error.message.match?(REJECTION))
+      return false if error.message.match?(NOT_A_REJECTION)
+
+      refused_thinking?(error, effort) || (error.status == 400 && error.message.match?(REJECTION))
     end
 
     def blank_ratio(request, json) = request.failed_ratio ? request.failed_ratio.call(json).to_f : 0.0

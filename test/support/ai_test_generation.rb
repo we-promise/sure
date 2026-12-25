@@ -34,9 +34,11 @@ class AiTestGeneration < Ai::Generation
 
   def prompt_locals = { transactions: items, merchants: [] }
 
+  # The ids a request asks about, in the detailed prompt's JSON or the simple one's list.
+  def self.ids(request) = request.input.scan(/ID: (\S+),|"id":"([^"]+)"/).map { _1.compact.first }
+
   # The answer a model gives for these transactions, as JSON.
   def self.answer(request, name: "Shop")
-    ids = request.input.scan(/ID: (\S+),/).flatten
-    { merchants: ids.map { { transaction_id: _1, business_name: name, business_url: "shop.test" } } }
+    { merchants: ids(request).map { { transaction_id: _1, business_name: name, business_url: "shop.test" } } }
   end
 end

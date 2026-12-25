@@ -1,0 +1,13 @@
+<%# locals: (feature:, settings: nil) %>
+<%# One thing AI does for the household: what it is, whether it can run, then its settings. %>
+<% status = Ai::Config.current.route_status(feature) %>
+<section id="<%= feature %>" class="space-y-3 py-4 first:pt-0 last:pb-0" aria-labelledby="<%= feature %>_heading">
+  <div>
+    <h2 id="<%= feature %>_heading" class="text-base font-medium text-primary"><%= feature_name(feature) %></h2>
+    <p class="text-sm text-secondary"><%= t("settings.ai.features.about.#{feature}") %></p>
+  </div>
+  <% if status != :ok %>
+    <%= render "settings/ai/problem", text: t(feature == :extract_pdf && status == :no_capable_model ? ".needs_pdf_model" : ".needs_model") %>
+  <% end %>
+  <%= settings %>
+</section>
