@@ -5,6 +5,10 @@
 # it never causes a :fail, but it could belong to the place the limit is on. So
 # the verdict is :pass only when the limit would hold with all of them counted
 # there, and :no_data otherwise. Cash has no place and is not one of them.
+#
+# A share is placed by where it is listed, as Security derives its region, so
+# an ADR or a cross-listed share counts at its listing and not at the company's
+# home: Alibaba in New York is North America, and developed.
 class Portfolio::XRay::GeographyRule < Portfolio::XRay::AllocationRule
   GROUPING = "security".freeze
 
