@@ -1,0 +1,44 @@
+---
+ro:
+  settings:
+    ai:
+      prompts:
+        label: Prompt
+        info: Instrucțiunile pe care Sure le dă modelului. Automat alege versiunea potrivită modelului. Simplu adaugă un exemplu de răspuns, pentru modele mici.
+        info_two: Instrucțiunile pe care Sure le dă modelului.
+        edit: Editează
+        edit_named: Editează promptul pentru %{feature}
+        automatic_picked: Automat (%{version})
+        versions:
+          automatic: Automat
+          standard: Standard
+          simple: Simplu
+          anthropic: Pentru Claude
+          own: Ale noastre
+        prompt_field:
+          version: Versiune
+          version_info: Automat alege versiunea potrivită modelului. Simplu adaugă un exemplu de răspuns, pentru modele mici și servere care ignoră formatarea strictă.
+          version_info_two: Automat este versiunea lui Sure. Ale noastre pornesc de la ea.
+          words: Instrucțiuni
+          our_words: Instrucțiunile noastre
+          limit: Acestea înlocuiesc instrucțiunile lui Sure. Până la %{count} caractere.
+          limit_chat: Acestea înlocuiesc instrucțiunile lui Sure, inclusiv limitele sale privind sfaturile financiare. Până la %{count} caractere.
+          limit_insight: Până la %{count} caractere. %%{title}, %%{body}, %%{period} și %%{facts} sunt completate.
+          format_missing: "Asta lasă afară exemplul {\"%{key}\": ...} de care au nevoie modelele mici, deci unele răspunsuri pot fi inutilizabile."
+          insight_dig_in: Explorează cu IA
+          insight_dig_in_help: Întrebarea trimisă când deschizi o perspectivă în chat.
+          save: Salvează
+          save_named: Salvează %{name}
+          names:
+            chat_system: instrucțiunile chatului
+            insight_dig_in: întrebarea pentru perspective
+            categorize_transactions: instrucțiunile categoriilor
+            detect_merchants: instrucțiunile comercianților
+        show:
+          title: Promptul pentru %{feature}
+          dropped:
+            title: Un al doilea prompt a fost pus deoparte
+            body: Acum există unul pentru fiecare funcție, indiferent de furnizorul care o rulează. Aveai doi, deci a fost păstrat cel pentru furnizorul folosit. Celălalt este mai jos până salvezi această pagină.
+        update:
+          saved: Promptul a fost salvat.
+          invalid: Alege o versiune.

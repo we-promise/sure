@@ -1,0 +1,30 @@
+---
+nb:
+  activerecord:
+    attributes:
+      ai_route:
+        ai_model: Modell
+        position: Posisjon
+      ai_endpoint:
+        base_url: URL
+        extra_headers: Ekstra headere
+        monthly_cost_cap: Månedlig forbruksgrense
+    errors:
+      models:
+        ai_endpoint:
+          attributes:
+            base_url:
+              https_required: må bruke https for en skytjeneste; en server på ditt eget nettverk kan merkes som lokal
+            extra_headers:
+              invalid_json: "må være et JSON-objekt, for eksempel {\"X-Title\": \"Sure\"}"
+        ai_route:
+          attributes:
+            ai_model:
+              incapable: "kan ikke brukes til denne funksjonen: den krever %{needs}"
+              agent_chat_only: er en agent, som bare svarer i chat
+            position:
+              one_embedding_model: "er tatt: dokumenter bruker én embedding-modell"
+            prompt:
+              missing_prompt: nevner ingen mappe i app/prompts
+            reasoning_effort:
+              needs_thinking: krever en modell med tenkningsfunksjon

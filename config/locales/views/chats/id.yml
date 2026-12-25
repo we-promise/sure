@@ -26,6 +26,10 @@ id:
       delete_chat: "Hapus obrolan"
     status:
       retry: "Coba lagi"
+      stop: Hentikan
+      stopping: Menghentikan ...
+      queued: Menunggu dikirim
+      withdraw: Tarik kembali
     destroy:
       notice: "Obrolan berhasil dihapus"
     index:

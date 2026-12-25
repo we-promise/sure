@@ -4,6 +4,10 @@ ro:
     encryption_migration_guide: Ghid de configurare a criptării și de migrare
     settings_nav:
       accounts_label: Conturi
+      ai_section_title: Setările IA
+      ai_features_label: Funcții IA
+      ai_server_label: IA server
+      ai_documents_label: Documente
       advanced_section_title: Avansat
       auto_matches_label: Potriviri automate
       api_key_label: Cheie API
@@ -21,6 +25,7 @@ ro:
       profile_label: Informații profil
       recurring_transactions_label: Recurente
       rules_label: Reguli
+      connected_agents_label: Agenți conectați
       security_label: Securitate
       self_hosting_label: Găzduire proprie
       tags_label: Etichete

@@ -11,6 +11,29 @@ id:
       message: Diperbarui ke %{category_name}
       not_today: "Tidak hari ini"
       turn_off_suggestions: "Matikan saran aturan"
+    ai_rules:
+      categorize: Kategori AI
+      detect_merchants: Merchant AI
+    automatic_steps:
+      order_info: Aturan ini berjalan sesuai urutan yang ditampilkan, yaitu urutan aturan Anda. Ubah di halaman Aturan.
+      categorize:
+        title: Cara transaksi baru mendapat kategori
+        history: Dipelajari dari riwayat Anda
+        history_info: Mengategorikan transaksi baru seperti cara Anda mengategorikan transaksi serupa. Berjalan di server ini, tanpa AI.
+      detect_merchants:
+        title: Cara transaksi baru mendapat merchant
+        history: Disalin dari transaksi serupa
+        history_info: Memberi transaksi merchant yang dimiliki transaksi hampir duplikatnya. Berjalan di server ini, tanpa AI.
+      rules:
+        label: Aturan Anda
+        active:
+          one: "%{count} aktif"
+          other: "%{count} aktif"
+      right: Benar %{percent} dari waktu saat terakhir diuji
+      tune: Sesuaikan
+      ai: AI
+      not_set_up: Belum diatur
+      settings: Pengaturan
     classifier_rules:
       category_classifier: Pengklasifikasi kategori
       merchant_matcher: Pencocok merchant

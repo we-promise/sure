@@ -3,6 +3,9 @@ hu:
   messages:
     assistant:
       reasoning: "Asszisztens gondolkodása"
+      used_tools: "Használt: %{tools}"
+    create:
+      blank: Előbb írj egy üzenetet.
     chat_form:
       placeholder: "Kérdezz bármit..."
       disclaimer: "Az AI-válaszok csak tájékoztató jellegűek. Nem pénzügyi tanácsadás!"

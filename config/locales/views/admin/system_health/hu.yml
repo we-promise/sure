@@ -1,0 +1,11 @@
+---
+hu:
+  admin:
+    system_health:
+      ai:
+        settings:
+          one: 1 AI-beállítás igényel figyelmet.
+          other: "%{count} AI-beállítás igényel figyelmet."
+        server_ai: Szerver-AI
+      show:
+        loading_ai: AI-állapot betöltése

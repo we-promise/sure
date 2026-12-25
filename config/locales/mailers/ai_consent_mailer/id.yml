@@ -1,0 +1,12 @@
+---
+id:
+  ai_consent_mailer:
+    background_turned_on:
+      subject: Fitur AI kini berjalan pada transaksi keluarga Anda di %{product_name}
+      greeting: Halo %{name},
+      intro: "%{admin} mengaktifkan fitur AI di %{product} yang berjalan di latar belakang pada transaksi keluarga Anda, termasuk transaksi Anda. Fitur ini berjalan tanpa diminta siapa pun, jadi kami memberi tahu Anda."
+      an_admin: Seorang admin keluarga
+      sends: "Fitur ini mengirim ke model AI:"
+      own_switch: Fitur AI yang Anda mulai sendiri, seperti obrolan, tetap mengikuti setelan AI Anda sendiri.
+      settings_button: Setelan AI Anda
+      footer_note: Admin keluarga dapat mematikan fitur ini di Pengaturan → Fitur AI.

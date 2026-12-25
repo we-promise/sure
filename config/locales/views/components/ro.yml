@@ -1,0 +1,5 @@
+---
+ro:
+  ds:
+    tooltip:
+      about: Despre %{subject}

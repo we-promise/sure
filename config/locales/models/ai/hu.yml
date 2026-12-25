@@ -1,0 +1,41 @@
+---
+hu:
+  ai:
+    spend_limits:
+      endpoint: "a szerver limitje erre: %{name}"
+      operator_family: a szerver-adminisztrátorod limitje erre a háztartásra
+      own: a háztartás saját limitje
+    availability:
+      blocked_by_admin:
+        member: A családi adminisztrátor kikapcsolta neked az AI-t.
+      capability_missing:
+        admin: "%{feature} nem érhető el: a beállított AI-modellek közül egyik sem tudja. Nézd meg a modelleket a Beállítások → Szerver-AI menüpontban."
+      cost_cap_reached:
+        admin: "Elérted az AI-költési limitet: %{limit} (%{cap}). A(z) %{feature} szünetel, a fizetős modellek ekkor indulnak újra: %{resets_on}. Az ingyenes modellek továbbra is futnak."
+        member: "Elérted az AI-költési limitet: %{limit} (%{cap}). A(z) %{feature} szünetel, a fizetős modellek ekkor indulnak újra: %{resets_on}. Az ingyenes modellek továbbra is futnak."
+        without_detail: Elérted az AI-költési limitet. A(z) %{feature} szünetel, amíg a limit újra nem indul; az ingyenes modellek továbbra is futnak.
+      down:
+        admin: "%{feature} nem érhető el: %{endpoint} %{problem}. Nézd meg a Beállítások → Szerver-AI menüpontot."
+        member: "%{feature} nem érhető el: %{endpoint} %{problem}."
+      consent_outdated:
+        admin: "A(z) %{feature} szünetel: most több adatot küld, mint amennyit a háztartás jóváhagyott. Nézd át a Beállítások → AI-funkciók menüpontban."
+        member: A(z) %{feature} szünetel, amíg egy családi adminisztrátor át nem nézi, mit küld most.
+      no_family_consent:
+        admin: A(z) %{feature} ki van kapcsolva a háztartásodban. Kapcsold be a Beállítások → AI-funkciók menüpontban.
+        member: A(z) %{feature} ki van kapcsolva a háztartásodban. Egy családi adminisztrátor bekapcsolhatja.
+      not_configured:
+        admin: "A(z) %{feature} nem érhető el: nincs hozzá AI-modell beállítva. Adj hozzá egyet a Beállítások → Szerver-AI menüpontban."
+    down:
+      model_missing: nem találja a modellt
+      no_credit: elfogyott a kerete
+      rate_limited: egyelőre nem fogad több kérést
+      timeout: nem válaszolt időben
+      unauthorized: elutasította a kulcsát
+      unreachable: nem érhető el
+      upstream: hibázik
+    consent_rows:
+      shadow_categorize: "Kategóriák: összehasonlítás második modellel"
+    prompts_logged: "A promptok és a válaszok, beleértve a pénzügyi adatokat is, a Langfuse-ban is naplózhatók itt: %{host}. Aki ezt a szervert üzemelteti, ott elolvashatja őket."
+    sends:
+      document_chunks: A tárolt dokumentumaid szövegrészei, egy beágyazó modellnek
+      whole_documents: A tárolt dokumentumaid teljes fájlként, egy vektortárolónak

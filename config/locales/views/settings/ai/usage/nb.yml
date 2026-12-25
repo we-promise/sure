@@ -4,6 +4,7 @@ nb:
     ai:
       usage:
         unknown_cost: I/T
+        no_price: Ingen pris
         breakdown:
           title: Etter funksjon og modell
           feature: Funksjon
@@ -17,6 +18,8 @@ nb:
             one: "%{count} kall uten pris"
             other: "%{count} kall uten pris"
         show:
+          page_title: Brukshistorikk
+          subtitle: Hva hver AI-funksjon brukte, og hva det kostet.
           start_date: "Startdato"
           end_date: "Sluttdato"
           filter: "Filtrer"

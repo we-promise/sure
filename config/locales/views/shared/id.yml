@@ -4,6 +4,8 @@ id:
     self_hostable:
       redis_configured: "Redis sekarang telah dikonfigurasi dengan benar! Anda kini dapat menyiapkan aplikasi Sure Anda."
   shared:
+    ai_served_by:
+      switched: "%{answered} (dialihkan dari %{from})"
     preview: Pratinjau
     dot_separator: "·"
     sync_toast:
@@ -57,6 +59,12 @@ id:
       expense: Pengeluaran
       income: Pemasukan
       transfer: Transfer
+    ai_stopped_banner:
+      title:
+        one: Sebuah fitur AI berhenti berfungsi
+        other: "%{count} fitur AI berhenti berfungsi"
+      review: Tinjau fitur AI
+      dismiss: Tutup
     sidekiq_health_banner:
       title: Sebagian data mungkin belum diperbarui
       body: "Tugas latar belakang tidak sedang diproses, sehingga saldo, kekayaan bersih, dan sinkronisasi rekening mungkin usang atau belum muncul."

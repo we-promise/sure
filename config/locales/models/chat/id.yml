@@ -7,4 +7,9 @@ id:
       misconfigured: "Penyedia AI tidak dikonfigurasi dengan benar. Silakan hubungi administrator Anda."
       no_response: "Asisten tidak memberikan respons. Worker latar belakang mungkin tidak aktif atau AI belum dikonfigurasi sepenuhnya. Silakan coba lagi."
       default: "Gagal menghasilkan respons. Silakan coba lagi."
-      timed_out: "Asisten terlalu lama merespons. Silakan coba lagi."
+      no_credit: Akun penyedia AI tidak memiliki saldo lagi. Silakan hubungi administrator Anda.
+      too_long: Obrolan ini terlalu panjang untuk model. Silakan mulai obrolan baru.
+      no_answer: Model tidak mengembalikan jawaban (%{reason}). Silakan coba lagi, atau ajukan pertanyaan yang lebih singkat.
+      unavailable: Asisten tidak tersedia saat ini. Silakan hubungi administrator Anda.
+      timed_out: Asisten terlalu lama merespons. Tindakan yang sudah dimulai asisten mungkin tetap selesai. Silakan coba lagi.
+      stopped: Anda menghentikan balasan ini. Tindakan yang sudah dimulai asisten mungkin tetap selesai.

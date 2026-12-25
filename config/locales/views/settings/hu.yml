@@ -4,6 +4,10 @@ hu:
     encryption_migration_guide: Titkosítási beállítási és migrációs útmutató
     settings_nav:
       accounts_label: Számlák
+      ai_section_title: AI-beállítások
+      ai_features_label: AI-funkciók
+      ai_server_label: Szerver-AI
+      ai_documents_label: Dokumentumok
       advanced_section_title: Speciális
       auto_matches_label: Automatikus egyeztetés
       api_key_label: API-kulcs
@@ -22,6 +26,7 @@ hu:
       profile_label: Profiladatok
       recurring_transactions_label: Ismétlődő
       rules_label: Szabályok
+      connected_agents_label: Csatlakoztatott ügynökök
       security_label: Biztonság
       self_hosting_label: Saját üzemeltetés
       sso_providers_label: SSO-szolgáltatók

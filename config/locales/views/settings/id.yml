@@ -4,6 +4,10 @@ id:
     encryption_migration_guide: "Panduan penyiapan dan migrasi enkripsi"
     settings_nav:
       accounts_label: "Rekening"
+      ai_section_title: Setelan AI
+      ai_features_label: Fitur AI
+      ai_server_label: Server AI
+      ai_documents_label: Dokumen
       advanced_section_title: "Lanjutan"
       auto_matches_label: "Pencocokan Otomatis"
       background_jobs_label: "Tugas latar belakang"
@@ -23,6 +27,7 @@ id:
       profile_label: "Info Profil"
       recurring_transactions_label: "Berulang"
       rules_label: "Aturan"
+      connected_agents_label: Agen terhubung
       security_label: "Keamanan"
       self_hosting_label: "Self-Hosting"
       sso_providers_label: "Penyedia SSO"

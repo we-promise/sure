@@ -1,0 +1,44 @@
+---
+hu:
+  settings:
+    ai:
+      prompts:
+        label: Prompt
+        info: Az utasítások, amelyeket a Sure ad a modellnek. Az Automatikus a modellhez illő változatot választja. Az Egyszerű egy példaválaszt is hozzáad, kis modellekhez.
+        info_two: Az utasítások, amelyeket a Sure ad a modellnek.
+        edit: Szerkesztés
+        edit_named: A(z) %{feature} promptjának szerkesztése
+        automatic_picked: Automatikus (%{version})
+        versions:
+          automatic: Automatikus
+          standard: Standard
+          simple: Egyszerű
+          anthropic: Claude-hoz
+          own: Saját
+        prompt_field:
+          version: Változat
+          version_info: Az Automatikus a modellhez illő változatot választja. Az Egyszerű példaválaszt ad hozzá, kis modellekhez és olyan szerverekhez, amelyek figyelmen kívül hagyják a szigorú formázást.
+          version_info_two: Az Automatikus a Sure saját változata. A Saját ebből indul ki.
+          words: Utasítások
+          our_words: Saját utasításaink
+          limit: Ezek felülírják a Sure utasításait. Legfeljebb %{count} karakter.
+          limit_chat: Ezek felülírják a Sure utasításait, beleértve a pénzügyi tanácsadásra vonatkozó korlátait is. Legfeljebb %{count} karakter.
+          limit_insight: Legfeljebb %{count} karakter. A %%{title}, %%{body}, %%{period} és %%{facts} helyére kerül a tartalom.
+          format_missing: "Ez kihagyja azt a {\"%{key}\": ...} példát, amelyre a kis modelleknek szükségük van, ezért egyes válaszok használhatatlanok lehetnek."
+          insight_dig_in: Elmélyülés AI-val
+          insight_dig_in_help: A kérdés, amely csevegésben küldődik, amikor megnyitsz egy betekintést.
+          save: Mentés
+          save_named: "%{name} mentése"
+          names:
+            chat_system: a csevegés utasításai
+            insight_dig_in: a betekintések kérdése
+            categorize_transactions: A kategóriák utasításai
+            detect_merchants: A kereskedők utasításai
+        show:
+          title: "%{feature} prompt"
+          dropped:
+            title: Egy második promptot félretettünk
+            body: Mostantól funkciónként egy prompt van, bárki futtatja is. Kettő volt, ezért a használatban lévő szolgáltatóhoz tartozót megtartottuk. A másik alább látható, amíg el nem mented ezt az oldalt.
+        update:
+          saved: Prompt mentve.
+          invalid: Válassz egy változatot.

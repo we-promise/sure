@@ -8,6 +8,13 @@ id:
         date_format: "Format tanggal"
         general_subtitle: "Konfigurasikan preferensi Anda"
         general_title: "Umum"
+        ai_title: AI
+        ai_subtitle: Setelan AI Anda sendiri. Ini tidak mengubah setelan siapa pun.
+        ai_enabled: Gunakan AI
+        ai_enabled_hint: Untuk obrolan, tagihan, dan pencarian dokumen. Fitur ini mengirim pesan, transaksi, dan dokumen Anda ke penyedia AI server ini tanpa dianonimkan. Fitur AI yang diaktifkan admin keluarga untuk keluarga tetap berjalan.
+        household_ai: Keluarga Anda mengaktifkan
+        household_ai_none: Tidak ada fitur AI
+        household_ai_sends: Apa yang dikirim masing-masing
         transactions_title: "Transaksi"
         transactions_subtitle: "Konfigurasikan cara kerja transaksi"
         manual_reconciliation: "Rekonsiliasi manual"

@@ -73,10 +73,13 @@ vi:
           builtin:
             title: Trợ lý của bạn sẽ được bật.
             body: Thao tác này bật trợ lý trong ứng dụng cho tài khoản của bạn. Trợ lý dùng nhà cung cấp AI nào, và có sẵn hay không, vẫn phụ thuộc vào cài đặt AI của phiên bản này.
-            not_configured: Phiên bản này chưa thiết lập nhà cung cấp AI nào. Quản trị viên có thể thêm trong Cài đặt → Tự lưu trữ.
+            not_configured: Phiên bản này chưa thiết lập nhà cung cấp AI nào. Quản trị viên có thể thêm trong Cài đặt → Tính năng AI.
+            not_configured_config_file: Phiên bản này chưa thiết lập nhà cung cấp AI nào. AI ở đây được đặt bởi tệp cấu hình AI (AI_CONFIG), nên người vận hành máy chủ cần thêm một nhà cung cấp vào đó.
             unavailable: Cài đặt AI hiện tại của hộ gia đình bạn không chạy trợ lý trong ứng dụng, nên trợ lý sẽ không phản hồi cho đến khi quản trị viên thay đổi cài đặt.
           external:
             title: Kết nối tác nhân của bạn khi bạn sẵn sàng.
+            link: Kết nối trên Agent đã kết nối
+            body: Điều này giữ AI được bật cho tài khoản của bạn. Khi hộ gia đình của bạn được cấu hình để trò chuyện qua bên ngoài, các cuộc trò chuyện sẽ dùng trợ lý bên ngoài đã cấu hình của bạn thay vì trợ lý tích hợp của %{product_name}, trong cùng giao diện trò chuyện. %{product_name} vẫn xử lý việc nhập, phân loại và các quy trình ghi nhận dữ liệu gốc khác. Agent của bạn có thể tương tác với nó qua MCP hoặc sure-cli. Lựa chọn này không cấu hình backend trò chuyện và cũng không tạo, thay đổi hay xóa kết nối nào.
           admin_html: Điều này chỉ áp dụng cho tài khoản của bạn. Với tư cách quản trị viên, bạn chọn các tính năng AI mà hộ gia đình sử dụng và xem mỗi tính năng gửi gì trên trang %{link}.
           features_link: Tính năng AI
         household:

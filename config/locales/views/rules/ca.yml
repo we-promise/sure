@@ -100,6 +100,29 @@ ca:
       rules_heading: Regles
     no_action: Sense acció
     no_condition: Sense condició
+    ai_rules:
+      categorize: Categories d'IA
+      detect_merchants: Comerços d'IA
+    automatic_steps:
+      order_info: S'executen en l'ordre mostrat, que és l'ordre de les teves regles. Canvia'l a la pàgina de Regles.
+      categorize:
+        title: Com reben les noves transaccions una categoria
+        history: Après del teu historial
+        history_info: Categoritza les noves transaccions com has categoritzat les similars. S'executa en aquest servidor, sense IA.
+      detect_merchants:
+        title: Com reben les noves transaccions un comerç
+        history: Copiat de transaccions similars
+        history_info: Assigna a una transacció el comerç que tenen les seves quasi duplicades. S'executa en aquest servidor, sense IA.
+      rules:
+        label: Les teves regles
+        active:
+          one: "%{count} activa"
+          other: "%{count} actives"
+      right: Encertada un %{percent} de les vegades en l'última prova
+      tune: Ajusta
+      ai: IA
+      not_set_up: No configurat
+      settings: Configuració
     recent_runs:
       columns:
         date_time: Data/Hora

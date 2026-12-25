@@ -23,6 +23,10 @@ nb:
       delete_chat: Slett chat
     status:
       retry: Prøv igjen
+      stop: Stopp
+      stopping: Stopper ...
+      queued: Venter på å bli sendt
+      withdraw: Ta tilbake
     destroy:
       notice: Chatten er slettet
     index:

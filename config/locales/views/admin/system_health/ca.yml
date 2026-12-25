@@ -44,10 +44,16 @@ ca:
       push_notification:
         title: Notificació de prova de Sure
         body: Aquesta és una notificació push de prova per al teu compte de Sure.
+      ai:
+        settings:
+          one: 1 configuració d'IA necessita atenció.
+          other: "%{count} configuracions d'IA necessiten atenció."
+        server_ai: IA del servidor
       show:
         title: Estat del sistema
         tabs:
           background_jobs: Tasques en segon pla
+        loading_ai: Carregant l'estat de la IA
         alert:
           title: Les tasques en segon pla no s'estan executant
         status_section_title: Estat de Sidekiq

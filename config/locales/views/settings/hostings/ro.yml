@@ -3,6 +3,8 @@ ro:
   settings:
     hostings:
       invite_code_settings:
+        ai_shared: O gospodărie nouă poate folosi furnizorii IA ai acestui server, iar costul lor se trece pe cheile acestui server.
+        ai_limit_link: Stabilește o limită în IA server
         description: Controlează cum se înscriu noii utilizatori pentru instanța ta de %{product}.
         email_confirmation_description: Când este activată, utilizatorii trebuie să își confirme adresa de email atunci când o modifică.
         email_confirmation_title: Solicită confirmarea emailului
@@ -15,10 +17,14 @@ ro:
           invite_only: Doar pe bază de invitație
       show:
         general: Setări Generale
+        ai: IA
+        ai_moved: Furnizorii IA și modelele folosite de fiecare funcție se configurează în IA server.
+        ai_link: IA server
         financial_data_providers: Furnizori de Date Financiare
         invites: Coduri de Invitație
         title: Găzduire Proprie
         danger_zone: Zonă de Pericol
+        instance_settings_restricted: Datele de autentificare ale furnizorilor și setările de sincronizare se aplică fiecărei familii de pe această instanță, deci doar un super administrator le poate schimba. Asistentul pe care îl folosește familia ta se alege în Setări → Funcții IA. Cineva cu acces la server poate promova un utilizator la super administrator; ghidul de găzduire Docker arată comanda în notele de actualizare.
         clear_cache: Șterge cache-ul de date
         clear_cache_warning: "Ștergerea cache-ului de date recalculează soldurile și pozițiile conturilor familiei tale și reîncarcă ratele de schimb și prețurile titlurilor de valoare pe care le folosesc. Se șterg doar soldurile și pozițiile familiei tale; ratele de schimb și prețurile titlurilor de valoare sunt comune tuturor familiilor de pe această instanță și se actualizează și pentru ele. Aceasta nu va șterge conturile, tranzacțiile, categoriile sau alte date deținute de utilizator."
         clear_cache_warning_without_provider: "Ștergerea cache-ului de date recalculează soldurile și pozițiile conturilor familiei tale. Nu este configurat niciun furnizor de rate de schimb sau de prețuri ale titlurilor de valoare, așa că ratele de schimb și prețurile salvate se păstrează. Aceasta nu va șterge conturile, tranzacțiile, categoriile sau alte date deținute de utilizator."
@@ -26,6 +32,9 @@ ro:
           title: Ștergi cache-ul de date?
           body: "Ești sigur că vrei să ștergi cache-ul de date? Soldurile și pozițiile conturilor familiei tale vor fi recalculate, iar ratele de schimb și prețurile titlurilor de valoare pe care le folosesc vor fi reîncărcate. Se șterg doar soldurile și pozițiile familiei tale; ratele de schimb și prețurile titlurilor de valoare sunt comune tuturor familiilor de pe această instanță și se actualizează și pentru ele. Această acțiune nu poate fi anulată."
           body_without_provider: "Ești sigur că vrei să ștergi cache-ul de date? Soldurile și pozițiile conturilor familiei tale vor fi recalculate. Nu este configurat niciun furnizor de rate de schimb sau de prețuri ale titlurilor de valoare, așa că ratele de schimb și prețurile salvate se păstrează. Această acțiune nu poate fi anulată."
+      chat_retention_settings:
+        title: Șterge chaturile nefolosite după (zile)
+        description: În fiecare noapte, chaturile în care nimeni n-a scris de atâtea zile sunt șterse împreună cu mesajele lor. Utilizarea IA și costul ei rămân în istoricul utilizării. 0 păstrează fiecare chat.
       brand_fetch_settings:
         description: Introdu ID-ul Clientului furnizat de Brandfetch
         label: ID Client
@@ -54,6 +63,7 @@ ro:
         failure: Valoare setare invalidă
         success: Setări actualizate
         invalid_onboarding_state: Stare de integrare invalidă
+        invalid_chat_retention_days: Zilele până la ștergerea chaturilor nefolosite trebuie să fie un număr întreg de la 0 la %{maximum}.
       clear_cache:
         cache_cleared: Cache-ul de date a fost șters. Acest lucru poate dura câteva momente.
       not_authorized: Nu ești autorizat să efectuezi această acțiune

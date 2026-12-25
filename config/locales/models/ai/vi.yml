@@ -1,0 +1,41 @@
+---
+vi:
+  ai:
+    spend_limits:
+      endpoint: giới hạn của máy chủ cho %{name}
+      operator_family: giới hạn của quản trị viên máy chủ dành cho hộ gia đình này
+      own: giới hạn riêng của hộ gia đình bạn
+    availability:
+      blocked_by_admin:
+        member: Quản trị viên gia đình đã tắt AI đối với bạn.
+      capability_missing:
+        admin: "%{feature} không khả dụng: không mô hình AI nào đã cấu hình có thể thực hiện việc này. Kiểm tra các mô hình trong Cài đặt → AI máy chủ."
+      cost_cap_reached:
+        admin: "Đã đạt giới hạn chi tiêu AI: %{limit} (%{cap}). %{feature} tạm dừng đến %{resets_on}, khi các mô hình trả phí tiếp tục; các mô hình miễn phí vẫn chạy."
+        member: "Đã đạt giới hạn chi tiêu AI: %{limit} (%{cap}). %{feature} tạm dừng đến %{resets_on}, khi các mô hình trả phí tiếp tục; các mô hình miễn phí vẫn chạy."
+        without_detail: Đã đạt giới hạn chi tiêu AI. %{feature} tạm dừng cho đến khi được đặt lại; các mô hình miễn phí vẫn chạy.
+      down:
+        admin: "%{feature} không khả dụng: %{endpoint} %{problem}. Xem Cài đặt → AI máy chủ."
+        member: "%{feature} không khả dụng: %{endpoint} %{problem}."
+      consent_outdated:
+        admin: "%{feature} đang tạm dừng: giờ nó gửi nhiều dữ liệu hơn mức hộ gia đình đã đồng ý. Xem lại trong Cài đặt → Tính năng AI."
+        member: "%{feature} tạm dừng cho đến khi quản trị viên gia đình xem lại nội dung nó đang gửi."
+      no_family_consent:
+        admin: "%{feature} đang tắt cho hộ gia đình của bạn. Bật trong Cài đặt → Tính năng AI."
+        member: "%{feature} đang tắt cho hộ gia đình của bạn. Quản trị viên gia đình có thể bật."
+      not_configured:
+        admin: "%{feature} không khả dụng: chưa thiết lập mô hình AI nào cho nó. Thêm một mô hình trong Cài đặt → AI máy chủ."
+    down:
+      model_missing: không có mô hình đó
+      no_credit: đã hết tín dụng
+      rate_limited: tạm thời không nhận thêm yêu cầu
+      timeout: không trả lời kịp thời
+      unauthorized: từ chối khóa của nó
+      unreachable: không kết nối được
+      upstream: đang gặp lỗi
+    consent_rows:
+      shadow_categorize: "Danh mục: so sánh với mô hình thứ hai"
+    prompts_logged: Lời nhắc và phản hồi, kể cả dữ liệu tài chính, cũng có thể được ghi lại trong Langfuse tại %{host}. Ai vận hành máy chủ này đều có thể đọc chúng ở đó.
+    sends:
+      document_chunks: Các đoạn văn bản của tài liệu đã lưu, gửi đến mô hình nhúng
+      whole_documents: Tài liệu đã lưu của bạn, dưới dạng tệp nguyên vẹn, gửi đến kho vector

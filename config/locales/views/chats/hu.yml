@@ -22,6 +22,10 @@ hu:
       delete_chat: "Csevegés törlése"
     status:
       retry: "Újrapróbálás"
+      stop: Leállítás
+      stopping: Leállítás ...
+      queued: Küldésre vár
+      withdraw: Visszavétel
     destroy:
       notice: "A csevegés sikeresen törölve"
     index:

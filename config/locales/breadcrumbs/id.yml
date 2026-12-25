@@ -4,6 +4,9 @@ id:
     account_sharings: Berbagi rekening
     account_statements: Brankas rekening koran
     accounts: Rekening
+    ai_server: Server AI
+    ai_documents: Dokumen
+    ai_features: Fitur AI
     api_key: Kunci API
     api_keys: Kunci API
     appearance: Tampilan
@@ -45,6 +48,7 @@ id:
     kraken_items: Kraken
     loans: Pinjaman
     lunchflow_items: Lunch Flow
+    connected_agents: Agen terhubung
     merchants: Merchant
     mercury_items: Mercury
     messages: Pesan

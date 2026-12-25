@@ -73,10 +73,13 @@ nb:
           builtin:
             title: Assistenten din slås på.
             body: Dette slår på den innebygde assistenten for kontoen din. Hvilken AI-leverandør den bruker, og om den er tilgjengelig, avhenger fortsatt av AI-innstillingene til denne instansen.
-            not_configured: Ingen AI-leverandør er satt opp på denne instansen ennå. En administrator kan legge til en under Innstillinger → Selvhosting.
+            not_configured: Ingen AI-leverandør er satt opp på denne instansen ennå. En administrator kan legge til en under Innstillinger → AI-funksjoner.
+            not_configured_config_file: Ingen AI-leverandør er satt opp på denne instansen ennå. AI her settes av AI-konfigurasjonsfilen (AI_CONFIG), så den som driver serveren, må legge til en der.
             unavailable: Husholdningens nåværende AI-innstillinger kjører ikke den innebygde assistenten, så den svarer ikke før en administrator endrer dem.
           external:
             title: Koble til agenten din når du er klar.
+            link: Koble den til under Tilkoblede agenter
+            body: Dette holder AI aktivert for kontoen din. Når husholdningen din er satt opp for ekstern chat, bruker samtaler den eksterne assistenten du har konfigurert, i stedet for den innebygde assistenten i %{product_name}, i samme chatgrensesnitt. %{product_name} håndterer fortsatt import, kategorisering og andre systemprosesser. Agenten din kan bruke den via MCP eller sure-cli. Dette valget konfigurerer ikke chat-backenden og oppretter, endrer eller fjerner ingen tilkobling.
           admin_html: Dette gjelder bare din egen konto. Som administrator velger du hvilke AI-funksjoner husholdningen din bruker, og ser hva hver av dem sender på siden %{link}.
           features_link: AI-funksjoner
         household:

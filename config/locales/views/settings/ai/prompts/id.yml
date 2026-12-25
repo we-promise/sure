@@ -1,0 +1,44 @@
+---
+id:
+  settings:
+    ai:
+      prompts:
+        label: Prompt
+        info: Instruksi yang diberikan Sure kepada model. Otomatis memilih versi yang cocok untuk model. Sederhana menambahkan contoh jawaban, untuk model kecil.
+        info_two: Instruksi yang diberikan Sure kepada model.
+        edit: Edit
+        edit_named: Edit prompt untuk %{feature}
+        automatic_picked: Otomatis (%{version})
+        versions:
+          automatic: Otomatis
+          standard: Standar
+          simple: Sederhana
+          anthropic: Untuk Claude
+          own: Buatan kami sendiri
+        prompt_field:
+          version: Versi
+          version_info: Otomatis memilih versi yang cocok untuk model. Sederhana menambahkan contoh jawaban, untuk model kecil dan server yang mengabaikan format ketat.
+          version_info_two: Otomatis adalah versi bawaan Sure. Buatan kami sendiri dimulai darinya.
+          words: Instruksi
+          our_words: Instruksi kami
+          limit: Ini menggantikan instruksi Sure. Hingga %{count} karakter.
+          limit_chat: Ini menggantikan instruksi Sure, termasuk batasannya tentang saran keuangan. Hingga %{count} karakter.
+          limit_insight: Hingga %{count} karakter. %%{title}, %%{body}, %%{period} dan %%{facts} akan diisi.
+          format_missing: "Ini menghilangkan contoh {\"%{key}\": ...} yang dibutuhkan model kecil, sehingga beberapa jawaban mungkin tidak dapat digunakan."
+          insight_dig_in: Gali lebih dalam dengan AI
+          insight_dig_in_help: Pertanyaan yang dikirim saat Anda membuka wawasan di obrolan.
+          save: Simpan
+          save_named: Simpan %{name}
+          names:
+            chat_system: instruksi obrolan
+            insight_dig_in: pertanyaan untuk wawasan
+            categorize_transactions: instruksi Kategori
+            detect_merchants: instruksi Merchant
+        show:
+          title: Prompt %{feature}
+          dropped:
+            title: Prompt kedua dikesampingkan
+            body: Sekarang ada satu per fitur, siapa pun penyedianya yang menjalankannya. Anda memiliki dua, jadi yang untuk penyedia yang digunakan dipertahankan. Yang lain ada di bawah sampai Anda menyimpan halaman ini.
+        update:
+          saved: Prompt disimpan.
+          invalid: Pilih versi.
