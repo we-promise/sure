@@ -54,11 +54,18 @@ class Portfolio::DailyReturns
       value_open + external_flow + composition_flow
     end
 
+    # Whether the day had capital at work. False when nothing was held and
+    # when the scope opened overdrawn. Not the inverse of `suppressed`: a held
+    # day whose journal could not be valued is suppressed too.
+    def held?
+      denominator.positive?
+    end
+
     # Zero or negative denominators are suppressed rather than inverted.
     # `suppressed` is the answer to "does this day contribute a return?", so it
     # is what #returns must consult.
     def computable?
-      !suppressed && denominator.positive?
+      !suppressed && held?
     end
 
     def change

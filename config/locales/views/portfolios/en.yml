@@ -4,6 +4,10 @@ en:
     account_filter:
       all: All accounts
       aria_label: "Accounts shown: %{account}"
+    comparison:
+      explainer: Your largest accounts against the whole portfolio. Each line starts at 100 on the first day it held anything, with the effect of money you paid in or took out removed, so it shows how well an account did, not how big it is.
+      explainer_value_return: Your largest accounts against the whole portfolio. Each line starts at 100 on the first day it held anything, so it shows how much an account changed, not how big it is. Some accounts have no record of the money paid into or taken out of them, so that money moves their lines.
+      whole_portfolio: Whole portfolio
     drivers:
       columns:
         amount: Amount
@@ -117,6 +121,7 @@ en:
         other: From %{count} sales in this period
     sections:
       accounts: Accounts
+      comparison: Account comparison
       drivers: What moved the value
       holdings: Holdings
       index_chart: Return index
