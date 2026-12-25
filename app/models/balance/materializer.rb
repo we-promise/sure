@@ -89,6 +89,8 @@ class Balance::Materializer
     # last sync that can be the nearest stored rate rather than the trade
     # day's, and with no stored rate its cost is unknown, until the next full
     # sync converts it on its own day.
+    # This applies to every day the rebuild rewrites, which can be before
+    # the last stored day.
     # Their rows up to the last sync stand, so the rebuild writes from the
     # earliest of their last stored days on, or from the first earlier day
     # whose stored row writing would change, whatever changed it, or from a

@@ -57,7 +57,8 @@ module ExchangeRate::Provided
     # The block also reads each currency pair's stored rates once and answers
     # every lookup for that pair from them. A rebuild converts every day of a
     # history, and four queries a day made those lookups most of its work.
-    # Nothing in the block stores a rate, so the answers are the queries' own.
+    # A rate another process stores during the block is not seen until the
+    # next one.
     def with_stored_rates_only
       previous = ActiveSupport::IsolatedExecutionState[STORED_RATES_ONLY_KEY]
       previous_rates = ActiveSupport::IsolatedExecutionState[BLOCK_STORED_RATES_KEY]
@@ -326,8 +327,9 @@ module ExchangeRate::Provided
       end
 
       # The pair's usable rates, oldest first, read once per
-      # #with_stored_rates_only block; nil outside one. A date that is not a
-      # Date is left to the queries, which cast it.
+      # #with_stored_rates_only block and kept for the rest of it, so a rate
+      # stored meanwhile is not among them; nil outside a block. A date that
+      # is not a Date is left to the queries, which cast it.
       def block_stored_rates(from, to, date)
         rates = ActiveSupport::IsolatedExecutionState[BLOCK_STORED_RATES_KEY]
         return unless rates && date.instance_of?(Date)
