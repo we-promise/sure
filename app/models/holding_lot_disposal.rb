@@ -10,7 +10,10 @@ class HoldingLotDisposal < ApplicationRecord
   class << self
     # Replaces the disposals of the account's sales, within `security_ids`
     # when given. Scoped by the sales themselves, so a sale that moved to
-    # another security is restated with it.
+    # another security is restated with it. Stores nothing when the account's
+    # method was changed after `account` was loaded: the rows are then the old
+    # method's, which the change dropped (Account#drop_lot_disposals), and the
+    # sync it started stores the new one's.
     def store!(account, rows, security_ids: nil)
       # A relation, not the association: the association's delete_all would
       # nullify account_id rather than delete.
@@ -25,7 +28,10 @@ class HoldingLotDisposal < ApplicationRecord
         # sync of the same account both delete, then both insert: duplicate
         # disposals whose cost sums exceed the sale. The account row lock
         # serialises the replace, as the family advisory lock does elsewhere.
+        calculated_by = account.cost_basis_method
         account.lock!
+        next if account.cost_basis_method != calculated_by
+
         scope.delete_all
         insert_all(rows) if rows.any?
       end

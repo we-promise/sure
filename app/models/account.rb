@@ -5,6 +5,7 @@ class Account < ApplicationRecord
 
   before_destroy :capture_account_statement_ids_to_move
   before_destroy :cleanup_transfers
+  after_update :drop_lot_disposals, if: :saved_change_to_cost_basis_method?
 
   after_destroy_commit :move_account_statements_to_inbox
 
@@ -1062,6 +1063,14 @@ class Account < ApplicationRecord
   end
 
   private
+    # What each sale took from which lot follows from the method, so the old
+    # method's record does not outlive it: a sale's gain is unknown until the
+    # next sync. Not through the association, whose delete_all would nullify
+    # account_id.
+    def drop_lot_disposals
+      HoldingLotDisposal.where(account_id: id).delete_all
+    end
+
     # [date, signed amount in account currency] for each scheduled entry that
     # contributes to the projection.
     def scheduled_entry_flows
