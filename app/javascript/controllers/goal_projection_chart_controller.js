@@ -180,6 +180,9 @@ export default class extends Controller {
     const projectionEnd = target
       ? Math.max(currentAmount, currentAmount + avgMonthly * Math.max(0, monthsBetween(today, target)))
       : currentAmount;
+    // Read from the server's figure: the float sum above can end a hair under
+    // a target the pace exactly reaches.
+    const willHit = data.projection_end_value >= targetAmount;
     const projectionSeries = target && paceKnown
       ? [
           { date: today, value: currentAmount },
@@ -404,7 +407,6 @@ export default class extends Controller {
     }
 
     if (projectionSeries.length) {
-      const willHit = projectionEnd >= targetAmount;
       const projColor = willHit ? "var(--color-green-600)" : "var(--color-yellow-600)";
       svg
         .append("path")
@@ -598,7 +600,7 @@ export default class extends Controller {
     const hoverProjDot = svg
       .append("circle")
       .attr("r", 4)
-      .attr("fill", projectionSeries.length && projectionEnd >= targetAmount ? "var(--color-green-600)" : "var(--color-yellow-600)")
+      .attr("fill", projectionSeries.length && willHit ? "var(--color-green-600)" : "var(--color-yellow-600)")
       .attr("stroke", containerBg)
       .attr("stroke-width", 2)
       .attr("pointer-events", "none")

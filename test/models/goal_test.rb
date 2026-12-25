@@ -1564,6 +1564,28 @@ class GoalTest < ActiveSupport::TestCase
     assert_operator goal.projection_end_amount(as_of: Date.new(2026, 1, 31)), :<, 500
   end
 
+  # 304.40 a month over 30.44-day months is 10 a day: 600 in 60 days.
+  test "the projection ends on a target the pace exactly reaches, with no shortfall" do
+    travel_to Date.new(2026, 10, 1) do
+      goal = milestone_goal(pace: BigDecimal("304.4"))
+      goal.stubs(:current_balance).returns(BigDecimal("400"))
+      goal.target_date = Date.new(2026, 11, 30)
+
+      assert_equal 1_000, goal.projection_end_amount(as_of: Date.current)
+      assert_equal [ 1_000.0, nil ], goal.projection_payload.values_at(:projection_end_value, :projection_shortfall_label)
+
+      goal.target_amount = BigDecimal("1000.01")
+      assert_equal "$0", goal.projection_payload[:projection_shortfall_label]
+    end
+  end
+
+  test "an overdue goal projects to today's balance even while money flows out" do
+    goal = milestone_goal(pace: -50)
+    goal.target_date = Date.current - 10
+
+    assert_equal 400, goal.projection_end_amount(as_of: Date.current)
+  end
+
   # Spending from a goal lowers its balance but not its progress: the ring and
   # the milestones have to agree on what has been saved.
   test "a milestone counts money already spent toward the goal" do

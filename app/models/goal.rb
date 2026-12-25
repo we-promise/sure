@@ -1070,8 +1070,10 @@ class Goal < ApplicationRecord
   # payload's own `today`, so the end value and the line agree on the day.
   def projection_end_amount(as_of:)
     return current_balance.to_d if target_date.nil? || !pace_measurable?
-    months = ((target_date - as_of).to_f / 30.44).clamp(0.0, Float::INFINITY)
-    projected = current_balance.to_d + (pace.to_d * months)
+    days = [ (target_date - as_of).to_i, 0 ].max
+    # Multiplied before dividing, as in #milestones, so a pace that exactly
+    # reaches the target does not end a hair under it.
+    projected = current_balance.to_d + (pace.to_d * days / 30.44.to_d)
     [ current_balance.to_d, projected ].max
   end
 
