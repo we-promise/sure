@@ -187,8 +187,22 @@ class MercuryItem::AccountFlowTest < ActiveSupport::TestCase
     assert_equal I18n.t("mercury_items.errors.ip_not_allowed", ip: "unknown"), message
   end
 
+  test "an address with an octet out of range is reported as unknown" do
+    assert_equal I18n.t("mercury_items.errors.ip_not_allowed", ip: "unknown"), rejected_message(errorCode: "ipNotWhitelisted", ip: "999.1.1.1")
+    assert_equal I18n.t("mercury_items.errors.ip_not_allowed", ip: "255.1.1.1"), rejected_message(errorCode: "ipNotWhitelisted", ip: "255.1.1.1")
+  end
+
   test "a malformed token keeps Mercury's advice about the prefix" do
     assert_equal I18n.t("mercury_items.errors.malformed_token"), rejected_message(errorCode: "noTokenInDBButMaybeMalformed")
+  end
+
+  test "Mercury's advice is shown in German" do
+    I18n.with_locale(:de) do
+      assert_equal "Mercury lässt die IP-Adresse dieses Servers nicht zu (203.0.113.7). Trag sie im Mercury-Dashboard in die Whitelist des API-Tokens ein.",
+                   rejected_message(errorCode: "ipNotWhitelisted", ip: "203.0.113.7")
+      assert_equal "Mercury erkennt diesen Token nicht. Er muss mit dem Präfix 'secret-token:' beginnen.",
+                   rejected_message(errorCode: "noTokenInDBButMaybeMalformed")
+    end
   end
 
   test "any other rejected token gets the shared message" do
