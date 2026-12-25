@@ -330,11 +330,8 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
       payload = Loan::PayoffChart.new(account.loan, as_of: TODAY, period: all_time_period).payload
 
       visit account_path(account, period: "all_time")
-      find("[data-controller='loan-payoff-chart'] svg path[data-share='interest']")
       %w[interest principal].each do |share|
-        path = find("[data-controller='loan-payoff-chart'] svg path[data-share='#{share}']")
-        assert path["d"].to_s.start_with?("M"), "the #{share} shading has no geometry"
-        assert_match(/-clip-plot\)\z/, path["clip-path"].to_s, "the #{share} shading must be clipped to the plot")
+        assert_selector "[data-controller='loan-payoff-chart'] svg path[data-share='#{share}'][d^='M'][clip-path$='-clip-plot)']"
       end
 
       measured = share_extents(payload)
@@ -431,8 +428,7 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
       legend = "ul[aria-label='#{I18n.t("UI.account.chart.loan.legend")}'] li"
       assert_selector legend, text: I18n.t("UI.account.chart.loan.principal_share")
       %w[interest principal].each do |share|
-        path = find("[data-controller='loan-payoff-chart'] svg path[data-share='#{share}']")
-        assert path["d"].to_s.start_with?("M"), "the #{share} shading has no geometry"
+        assert_selector "[data-controller='loan-payoff-chart'] svg path[data-share='#{share}'][d^='M']"
       end
 
       # Just after origination, halfway up from the axis to the line, the
@@ -512,11 +508,12 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
       page.evaluate_script("getComputedStyle(document.querySelector(\"svg path[data-share='#{share}']\")).fill")
     end
 
+    # Match the geometry in the selector rather than reading it from a found
+    # path: a redraw replaces the path, and Capybara reads any attribute of a
+    # replaced element as nil.
     def assert_series_painted
       SERIES.each do |key|
-        path = find("[data-controller='loan-payoff-chart'] svg path[data-series='#{key}']")
-
-        assert path["d"].to_s.start_with?("M"), "the #{key} line has no geometry"
+        assert_selector "[data-controller='loan-payoff-chart'] svg path[data-series='#{key}'][d^='M']"
         assert_not_equal "none", stroke_of(key),
           "the #{key} line has geometry but no resolved stroke, so it does not mark the screen -- #101 exactly"
       end
