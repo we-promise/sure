@@ -1,6 +1,28 @@
 ---
 de:
   portfolios:
+    drivers:
+      columns:
+        amount: Betrag
+        component: Komponente
+      composition: Konten hinzugefügt oder entfernt
+      external_net: Einzahlungen und Entnahmen
+      fees: Gebühren
+      flows_unknown: Für einige Konten sind Ein- und Auszahlungen nicht erfasst, daher zählen sie zu den Neubewertungen.
+      fx_effect: Währungseffekt
+      income: Dividenden und Zinsen
+      incomplete_title: Einige dieser Beträge sind möglicherweise unvollständig
+      market: Marktbewegung
+      rate_missing: Für einen Teil dieses Zeitraums fehlte ein Wechselkurs. Beträge in dieser Währung sind nicht enthalten.
+      revaluations: Neubewertungen
+      unexplained: Nicht erklärt
+      unreconciled_body: Die Komponenten oben ergeben nicht die Wertänderung. Die Lücke wird gemessen und nicht angenommen und weist daher auf Daten hin, die diese Seite nicht erklären kann.
+      unreconciled_title: Diese Zahlen gehen nicht auf
+      unvalued_journal_days:
+        one: An einem Tag wurden Anteile übertragen, für die ein Kurs oder Wechselkurs fehlt. Ihr Wert zählt als Marktbewegung.
+        other: "An %{count} Tagen wurden Anteile übertragen, für die ein Kurs oder Wechselkurs fehlt. Ihr Wert zählt als Marktbewegung."
+      value_close: Schlusswert
+      value_open: Anfangswert
     empty_state:
       add_account: Anlagekonto hinzufügen
       description: Depot-, Vorsorge- und Krypto-Konten, die du in deine Finanzen und Berichte einbeziehst, erscheinen hier mit ihrem Saldo.
@@ -75,6 +97,7 @@ de:
       volatility_hint: Annualisierte Standardabweichung der Tagesrenditen, bezogen auf Kalendertage statt Handelstage.
     sections:
       accounts: Konten
+      drivers: Was den Wert bewegt hat
       holdings: Bestände
       index_chart: Rendite-Index
       kpis: Überblick

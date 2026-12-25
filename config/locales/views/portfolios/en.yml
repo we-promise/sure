@@ -4,6 +4,28 @@ en:
     account_filter:
       all: All accounts
       aria_label: "Accounts shown: %{account}"
+    drivers:
+      columns:
+        amount: Amount
+        component: Component
+      composition: Accounts added or removed
+      external_net: Contributions and withdrawals
+      fees: Fees
+      flows_unknown: Some accounts have no record of the money paid into or taken out of them, so that money is counted under Revaluations.
+      fx_effect: Currency movement
+      income: Dividends and interest
+      incomplete_title: Some of these amounts may be incomplete
+      market: Market movement
+      rate_missing: An exchange rate was missing for part of this period, so amounts in that currency are left out.
+      revaluations: Revaluations
+      unexplained: Unexplained
+      unreconciled_body: The components above do not add up to the change in value. The gap is measured rather than assumed, so it points at data this page cannot account for.
+      unreconciled_title: These figures do not reconcile
+      unvalued_journal_days:
+        one: On one day, units were transferred with no price or exchange rate to value them. Their value is counted as market movement.
+        other: "On %{count} days, units were transferred with no price or exchange rate to value them. Their value is counted as market movement."
+      value_close: Closing value
+      value_open: Opening value
     empty_state:
       add_account: Add an investment account
       description: Brokerage, retirement and crypto accounts you include in your finances and reports are listed here with their balance.
@@ -78,6 +100,7 @@ en:
       volatility_hint: Annualised standard deviation of daily returns, over calendar days rather than trading days.
     sections:
       accounts: Accounts
+      drivers: What moved the value
       holdings: Holdings
       index_chart: Return index
       kpis: Overview
