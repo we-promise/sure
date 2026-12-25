@@ -292,6 +292,25 @@ class Assistant::Function::UpdateTransactionTest < ActiveSupport::TestCase
     assert_nil transaction.reload.investment_activity_label
   end
 
+  test "relabelling a synced contribution makes it an ordinary transaction, also after the next provider import" do
+    import = { external_id: "broker_contribution_1", amount: -500, currency: "USD", date: Date.current,
+               name: "Tax refund", source: "plaid", investment_activity_label: "Contribution" }
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    transaction = adapter.import_transaction(**import).transaction
+    assert_equal "investment_contribution", transaction.kind
+
+    result = @function.call("id" => transaction.id, "investment_activity_label" => "Other")
+
+    assert_equal true, result[:success]
+    assert_equal "standard", result[:transaction][:kind]
+    assert_nil result[:transaction][:category]
+
+    adapter.import_transaction(**import)
+
+    assert_equal "standard", transaction.reload.kind
+    assert_nil transaction.category
+  end
+
   test "locks the investment activity label when tags are set in the same call" do
     transaction = investment_transaction
 

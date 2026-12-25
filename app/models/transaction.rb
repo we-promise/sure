@@ -62,14 +62,27 @@ class Transaction < ApplicationRecord
   after_save :drop_stale_contribution_category,
              if: -> { saved_change_to_kind? && !saved_change_to_category_id? }
 
+  # Account::ProviderImportAdapter derives investment_contribution from the
+  # Contribution label, so the kind goes when the label does, and the category
+  # it brought with it. A kind set in the same save, or one the user locked,
+  # stays.
+  after_save :release_contribution_kind,
+             if: -> { saved_change_to_investment_activity_label? && !saved_change_to_kind? }
+
   # Plain-transfer legs still carrying an Investment Contributions category
   # from an older kind, where the user has not locked the category. One a
   # rule of the user's set (and still holds) is theirs too: rules don't lock
   # what they set, and a rule run after the kind change would set it again.
   scope :with_stale_contribution_category, -> {
+    with_automatic_contribution_category.where(kind: UNCATEGORIZED_EXCLUDED_KINDS)
+  }
+
+  # The Investment Contributions category where neither the user nor a rule of
+  # theirs chose it, whatever the kind.
+  scope :with_automatic_contribution_category, -> {
     without_user_category_lock
       .joins(:category)
-      .where(kind: UNCATEGORIZED_EXCLUDED_KINDS, categories: { name: Category.all_investment_contributions_names })
+      .where(categories: { name: Category.all_investment_contributions_names })
       .where.not(category_from_sql("rule"))
   }
 
@@ -91,7 +104,12 @@ class Transaction < ApplicationRecord
   # categorizer's lock and claim go with the category it set, leaving the leg
   # as if never categorized. Returns how many it cleared.
   def self.drop_stale_contribution_categories!(scope = all)
-    reassign_category!(scope.with_stale_contribution_category, nil) do |ids|
+    drop_automatic_contribution_categories!(scope.where(kind: UNCATEGORIZED_EXCLUDED_KINDS))
+  end
+
+  # The same for the transactions in `scope`, whatever their kind.
+  def self.drop_automatic_contribution_categories!(scope)
+    reassign_category!(scope.with_automatic_contribution_category, nil) do |ids|
       where(id: ids).update_all("locked_attributes = locked_attributes - 'category_id'")
       drop_automatic_category_claims!(ids)
     end
@@ -162,10 +180,28 @@ class Transaction < ApplicationRecord
       return unless UNCATEGORIZED_EXCLUDED_KINDS.include?(kind)
       return if self.class.drop_stale_contribution_categories!(self.class.where(id: id)).zero?
 
-      # Mirror the cleared row, so a later save or lock_attr! on this copy
-      # does not write the category or its lock back.
-      self.category_id, self.locked_attributes = self.class.where(id: id).pick(:category_id, :locked_attributes)
-      clear_attribute_changes([ :category_id, :locked_attributes ])
+      mirror_stored_columns(:category_id, :locked_attributes)
+    end
+
+    # Written past this save's changes, so lock_saved_attributes! does not lock
+    # a kind and an empty category the user never chose. A pending match is not
+    # a transfer yet: it leaves its transactions as they were (Transfer#confirm!).
+    def release_contribution_kind
+      return unless investment_activity_label_before_last_save == "Contribution"
+      return if Transfer.confirmed.where(inflow_transaction_id: id).or(Transfer.confirmed.where(outflow_transaction_id: id)).exists?
+
+      row = self.class.where(id: id)
+      return if row.investment_contribution.enrichable(:kind).update_all(kind: "standard").zero?
+
+      self.class.drop_automatic_contribution_categories!(row) unless saved_change_to_category_id?
+      mirror_stored_columns(:kind, :category_id, :locked_attributes)
+    end
+
+    # Copies columns written straight to the row, so a later save or lock_attr!
+    # on this copy does not write the old values back.
+    def mirror_stored_columns(*columns)
+      assign_attributes(columns.zip(self.class.where(id: id).pick(*columns)).to_h)
+      clear_attribute_changes(columns)
     end
 
     def exchange_rate_must_be_valid
