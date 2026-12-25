@@ -67,6 +67,7 @@ en:
       success: "Successfully linked to SnapTrade account."
       failed: "Failed to link account: %{message}"
       not_found: "Account not found."
+      provider_account_already_linked: "This SnapTrade account is already linked to another account"
     connections:
       unknown_brokerage: "Unknown Brokerage"
     delete_connection:

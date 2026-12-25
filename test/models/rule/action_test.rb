@@ -54,8 +54,11 @@ class Rule::ActionTest < ActiveSupport::TestCase
     assert_equal @grocery_category.id, @txn1.reload.category_id
   end
 
-  test "exclude_transaction overriding an un-exclude lock drops the lock" do
+  test "exclude_transaction overriding an un-exclude lock drops only that lock" do
     @txn1.entry.lock_attr!(:excluded) # the user excluded it, then included it again
+    scope = @rule_scope.with_entry.includes(:entry).load
+    @rule_scope.stubs(:with_entry).returns(scope)
+    Entry.find(@txn1.entry.id).lock_attr!(:name) # saved after the rule loaded the entry
 
     Rule::Action.new(rule: @transaction_rule, action_type: "exclude_transaction")
       .apply(@rule_scope, ignore_attribute_locks: true)
@@ -63,6 +66,19 @@ class Rule::ActionTest < ActiveSupport::TestCase
     entry = @txn1.entry.reload
     assert entry.excluded?
     assert_not entry.user_excluded?
+    assert entry.locked?(:name)
+  end
+
+  test "exclude_transaction skips a locked transaction deleted since it was loaded" do
+    @txn1.entry.lock_attr!(:excluded)
+    scope = @rule_scope.with_entry.includes(:entry).order(Arel.sql("transactions.id = '#{@txn1.id}' DESC")).load
+    @rule_scope.stubs(:with_entry).returns(scope)
+    Entry.find(@txn1.entry.id).destroy!
+
+    Rule::Action.new(rule: @transaction_rule, action_type: "exclude_transaction")
+      .apply(@rule_scope, ignore_attribute_locks: true)
+
+    assert @txn2.entry.reload.excluded?
   end
 
   test "set_transaction_tags" do

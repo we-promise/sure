@@ -65,6 +65,7 @@ nl:
       success: "Gekoppeld aan SnapTrade-account."
       failed: "Koppelen van account mislukt: %{message}"
       not_found: "Account niet gevonden."
+      provider_account_already_linked: "Dit SnapTrade-account is al aan een ander account gekoppeld"
     connections:
       unknown_brokerage: "Onbekende broker"
     delete_connection:
