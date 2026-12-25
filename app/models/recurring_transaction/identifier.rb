@@ -44,7 +44,7 @@ class RecurringTransaction
     # keeps requiring three to act on its own).
     def candidate_patterns(sign: :outflow, min_occurrences: 2)
       wanted_negative = sign == :inflow
-      existing_by_identity = family.recurring_transactions.to_a.group_by { |recurring| identity_key(recurring) }
+      existing_by_identity = saved_series_by_identity
       patterns = collect_patterns(min_occurrences: min_occurrences)
 
       claim_patterns(patterns, existing_by_identity, min_occurrences: min_occurrences).filter_map do |pattern, claimed|
@@ -116,7 +116,7 @@ class RecurringTransaction
       # ended rows, so detection can never recreate a bill the user already
       # declared by hand or dismissed. Only an unclaimed pattern creates a
       # row, and it lands as `suggested`, awaiting confirmation.
-      existing_by_identity = family.recurring_transactions.to_a.group_by { |recurring| identity_key(recurring) }
+      existing_by_identity = saved_series_by_identity
 
       claimed_patterns, unclaimed_patterns =
         claim_patterns(recurring_patterns, existing_by_identity, min_occurrences: 3).partition { |_pattern, claimed| claimed }
@@ -199,6 +199,12 @@ class RecurringTransaction
     end
 
     private
+      # The add-bill form builds a blank bill on the family before asking for
+      # candidates, and that one must not take part in claiming.
+      def saved_series_by_identity
+        family.recurring_transactions.select(&:persisted?).group_by { |recurring| identity_key(recurring) }
+      end
+
       # Identity as the unique indexes see it, minus dedup_scope: several
       # series can legitimately share this key (subscription tiers), which is
       # exactly why claiming goes through amount-nearness rather than lookup.
