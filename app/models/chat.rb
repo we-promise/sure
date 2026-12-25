@@ -104,7 +104,6 @@ class Chat < ApplicationRecord
       next false if running? || (asked_before && messages.where(role: "user").where("messages.created_at > ?", asked_before).exists?)
 
       last = messages.last
-
       last.destroy! if placeholder?(last)
       update!(reply_error: error)
     end
@@ -148,10 +147,21 @@ class Chat < ApplicationRecord
   def correlation_id = "chat:#{id}"
 
   def messages_target = ActionView::RecordIdentifier.dom_id(self, :messages)
+
+  # A Stop or the deadline has ended the turn, which still holds the chat until RubyLLM reaches its
+  # next checkpoint: the model's next chunk, or the read timeout. Its message shows once it lets go.
+  def stopping? = reply_error.present? && running?
+
   def status_target = ActionView::RecordIdentifier.dom_id(self, :status)
 
+  # The person's language: their replies, errors and status are written in it.
+  def locale = user.locale.presence || user.family.locale
+
+  # In the person's language whatever thread it runs on (a job, the deadline's timer).
   def broadcast_status
-    broadcast_replace_to self, target: status_target, partial: "chats/status", locals: { chat: self }
+    I18n.with_locale(locale) do
+      broadcast_replace_to self, target: status_target, partial: "chats/status", locals: { chat: self }
+    end
   end
 
   private
