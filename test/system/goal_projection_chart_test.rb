@@ -155,6 +155,66 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
     end
   end
 
+  # New York loses an hour on 8 March 2026, so 1 to 9 March is 191 hours.
+  # $10,000 at $3,044 a month gains $100 a day.
+  test "the hover counts whole days after clocks go forward" do
+    travel_to Date.new(2026, 3, 1) do
+      [ "America/New_York", "UTC" ].each do |zone|
+        in_browser_time_zone(zone) do
+          visit_goal(target: 42_808, saved: 10_000, pace: 3_044, target_date: Date.new(2026, 3, 9))
+          assert_equal [ Date.new(2026, 3, 8), 10_700 ], hover_projection_at(7 / 8.0), zone
+
+          visit_goal(target: 42_808, saved: 10_000, pace: 3_044, target_date: Date.new(2026, 3, 15))
+          assert_equal [ Date.new(2026, 3, 15), 11_400 ], hover_projection_at(1.0), zone
+        end
+      end
+    end
+  end
+
+  # It gains the hour back on 1 November, so five weeks of 24-hour days from
+  # 1 October end at 23:00 on 4 November. $400 at $304.40 gains $10 a day.
+  test "the hover names the right day after clocks go back" do
+    travel_to Date.new(2026, 10, 1) do
+      [ "America/New_York", "UTC" ].each do |zone|
+        in_browser_time_zone(zone) do
+          visit_goal(target: 1_000, saved: 400, pace: 304.4, target_date: Date.new(2026, 11, 30))
+          assert_equal [ Date.new(2026, 11, 5), 750 ], hover_projection_at(35 / 60.0), zone
+        end
+      end
+    end
+  end
+
+  # West of Greenwich a UTC midnight is still the day before, east of it a
+  # local midnight is.
+  test "the axis names the same months in every time zone" do
+    travel_to TODAY do
+      [ "America/New_York", "UTC", "Australia/Sydney" ].each do |zone|
+        in_browser_time_zone(zone) do
+          visit_goal(target: 10_000, history_from: TODAY - 90.days)
+          assert_equal "Oct 2028", x_labels.last["text"], zone
+        end
+      end
+    end
+  end
+
+  # The low balance is dated 90 days back, the first day that sets the floor.
+  # In New York that span crosses the March clock change.
+  test "the axis floor counts the same 90 days in every time zone" do
+    travel_to Date.new(2026, 5, 1) do
+      labels = [ "America/New_York", "UTC" ].map do |zone|
+        in_browser_time_zone(zone) do
+          goal = visit_goal(target: 10_000, saved: 9_000, pace: 100)
+          Goal.any_instance.stubs(:balance_series_values).returns([ OpenStruct.new(date: Date.new(2026, 1, 31), value: Money.new(5_000, "USD")) ])
+          visit goal_path(goal)
+          wait_for_settled_chart
+          chart_texts.map { |t| t["text"] }
+        end
+      end
+
+      assert_equal labels.last, labels.first
+    end
+  end
+
   test "a projection ending well short of the target keeps its shortfall label above the dot" do
     travel_to TODAY do
       visit_goal(target: 10_000, saved: 3_000, pace: 200)
@@ -268,6 +328,16 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
     end
   end
 
+  # 35 days are 35/30 of a month at 0.5%, on either side of the clock change.
+  test "with an expected return the hover counts whole days after clocks go back" do
+    travel_to Date.new(2026, 10, 1) do
+      in_browser_time_zone("America/New_York") do
+        visit_goal(target: 1_100_000, saved: 1_000_000, target_date: Date.new(2026, 11, 30), annual_return: 0.06)
+        assert_equal [ Date.new(2026, 11, 5), (1_000_000 * 1.005**(35 / 30.0)).round ], hover_projection_at(35 / 60.0)
+      end
+    end
+  end
+
   # With no return the line stays straight over 30.44-day months, the months
   # Goal#projection_end_amount counts for it.
   test "without a return the hover reads the straight projection" do
@@ -338,6 +408,14 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
       [ Date.strptime(tip["date"], "%b %d, %Y"), tip["value"].delete("^0-9.").to_f ]
     end
 
+    # Runs the block with the browser's own clock in `zone`.
+    def in_browser_time_zone(zone)
+      page.driver.browser.execute_cdp("Emulation.setTimezoneOverride", timezoneId: zone)
+      assert_equal zone, page.evaluate_script("Intl.DateTimeFormat().resolvedOptions().timeZone"), "premise: the browser took the zone"
+      yield
+    ensure
+      page.driver.browser.execute_cdp("Emulation.setTimezoneOverride", timezoneId: "")
+    end
 
     # The saved history is pinned: empty by default, so the x-domain starts on
     # the day the goal was created; or one point at `history_from`, which is
