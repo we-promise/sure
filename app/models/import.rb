@@ -659,8 +659,20 @@ class Import < ApplicationRecord
           .first
   end
 
+  # Rows are built from the file and the settings in effect when the
+  # Configure step ran, so replacing either invalidates them: keeping them
+  # would let the import publish rows read under the old settings (or from
+  # the old file) without the Configure step running again.
+  def discard_generated_rows!
+    rows.destroy_all
+    update_column(:rows_count, 0) if rows_count != 0
+  end
+
   def apply_template!(import_template)
-    update!(template_attributes(import_template))
+    transaction do
+      update!(template_attributes(import_template))
+      discard_generated_rows!
+    end
   end
 
   def template_attributes(import_template)
