@@ -325,6 +325,7 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
 
     floored = scoped_result(first)
     written = @written
+    assert Balance::Materializer.private_method_defined?(:rebuild_from), "the stubbed method still exists"
     Balance::Materializer.any_instance.stubs(:rebuild_from).returns(nil)
     every_day = scoped_result(first)
     Balance::Materializer.any_instance.unstub(:rebuild_from)
@@ -357,6 +358,7 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     travel 2.days
 
     floored = scoped_result(first)
+    assert Balance::Materializer.private_method_defined?(:rebuild_from), "the stubbed method still exists"
     Balance::Materializer.any_instance.stubs(:rebuild_from).returns(nil)
     every_day = scoped_result(first)
     Balance::Materializer.any_instance.unstub(:rebuild_from)
@@ -415,6 +417,23 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     bought.entryable.update!(price: 120)
 
     assert_scoped_run_matches_full_sync(first, second)
+  end
+
+  # A position reset rebuilds the securities it touches together, so the
+  # run is scoped to two of them; a third behind today is rebuilt as well.
+  test "a run scoped to two securities rebuilds a third behind today as a full sync would" do
+    travel_to Time.zone.local(2026, 12, 10, 12)
+    @account.entries.create!(name: "Opening", date: 6.days.ago.to_date, amount: 10_000, currency: "USD",
+                             entryable: Valuation.new(kind: "opening_anchor"))
+    first, second, third = %w[FIRSTX SECONDX THIRDX].map { |ticker| Security.create!(ticker: ticker, name: ticker) }
+    [ first, second, third ].each_with_index do |security, index|
+      (6.days.ago.to_date..3.days.from_now.to_date).each { |date| Security::Price.create!(security: security, date: date, price: 50 * (index + 1) + date.day) }
+      create_trade(security, account: @account, qty: 10 + index, date: (5 - index).days.ago.to_date, price: 50 * (index + 1))
+    end
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    travel 1.day
+
+    assert_scoped_run_matches_full_sync([ first, second ], third)
   end
 
   # A sold-out security stays in the calculator's portfolio at qty 0, so a
@@ -1179,10 +1198,10 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
       [ first, second, bought ]
     end
 
-    # A run scoped to `scoped` leaves `other`'s rows and lots, and every
-    # balance, as a full sync afterwards does.
+    # A run scoped to `scoped`, one security or several, leaves `other`'s
+    # rows and lots, and every balance, as a full sync afterwards does.
     def assert_scoped_run_matches_full_sync(scoped, other)
-      Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: [ scoped.id ]).materialize_balances
+      Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: Array(scoped).map(&:id)).materialize_balances
       after_scoped = sibling_snapshot(other)
       Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
       after_full = sibling_snapshot(other)

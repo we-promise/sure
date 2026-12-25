@@ -23,6 +23,27 @@ class SecuritySplitRematerializeJobTest < ActiveJob::TestCase
     assert_equal [ 10, 20 ], quantities
   end
 
+  # The job is a run scoped to the split security, so another security whose
+  # rows stop before today is rebuilt through today with it.
+  test "the job rebuilds another security behind today as a full sync would" do
+    @security.splits.delete_all
+    other = Security.create!(ticker: "OTHJ", name: "Other Job")
+    (@ex_date - 2..Date.current + 2).each { |date| Security::Price.create!(security: other, date: date, price: 30 + date.day, currency: "USD") }
+    create_trade(other, account: @account, qty: 6, price: 30, date: @ex_date - 1)
+    Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
+    travel 1.day
+    Security::Price.create!(security: @security, date: Date.current, price: 50, currency: "USD")
+    @security.splits.create!(ex_date: @ex_date, numerator: 2, denominator: 1, source: "manual")
+    assert_empty @account.holdings.where(security: other, date: Date.current), "precondition: the other's rows stop before today"
+
+    SecuritySplitRematerializeJob.perform_now(@account.reload, @security)
+    after_job = account_snapshot
+    Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
+
+    assert_equal 20, @account.holdings.find_by!(security: @security, date: Date.current).qty, "precondition: the split applies"
+    assert_equal account_snapshot, after_job
+  end
+
   test "an account mid-sync is retried, not materialised, until its sync finishes" do
     sync = @account.syncs.create!
     sync.update_columns(status: "syncing")
@@ -160,6 +181,17 @@ class SecuritySplitRematerializeJobTest < ActiveJob::TestCase
     end
 
     # The share count the day before the ex-date and on it.
+    def account_snapshot
+      {
+        holdings: @account.holdings.order(:security_id, :date, :currency)
+          .pluck(:security_id, :date, :currency, :qty, :price, :amount, :cost_basis),
+        balances: @account.balances.order(:date, :currency)
+          .pluck(:date, :currency, :balance, :cash_balance, :end_balance, :end_cash_balance),
+        lots: @account.holding_lots.order(:security_id, :source_entry_id)
+          .pluck(:security_id, :source_entry_id, :acquired_on, :qty, :unit_cost, :currency, :clamped)
+      }
+    end
+
     def quantities
       [ @ex_date - 1, @ex_date ].map { |date| @account.holdings.find_by!(security: @security, date: date).qty.to_i }
     end

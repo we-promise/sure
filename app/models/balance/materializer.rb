@@ -83,7 +83,12 @@ class Balance::Materializer
 
     # The other securities are rebuilt without asking the exchange rate
     # provider: each price converts at the stored rate the app would show, and
-    # one with no usable stored rate at all is kept at 1:1 and marked.
+    # one with no usable stored rate at all is kept at 1:1 and marked. Their
+    # trade costs and locked figures convert the same way, unless a trade
+    # carries its own rate. For a foreign-currency trade entered since the
+    # last sync that can be the nearest stored rate rather than the trade
+    # day's, and with no stored rate its cost is unknown, until the next full
+    # sync converts it on its own day.
     # Their rows up to the last sync stand, so the rebuild writes from the
     # earliest of their last stored days on, or from an earlier day whose
     # rows a backdated trade changed since (see Holding::Materializer).
