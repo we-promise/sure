@@ -805,6 +805,93 @@ class Balance::LinkedInvestmentSeriesNormalizerTest < ActiveSupport::TestCase
     end
   end
 
+  test "a balance snapshot recorded before linking extends supported history" do
+    account = linked_investment_account
+    add_activity(account, date: 10.days.ago.to_date, source: "simplefin")
+
+    add_snapshot(account, date: 1.year.ago.to_date)
+    assert_supported_start 1.year.ago.to_date, account
+
+    add_snapshot(account, date: 2.years.ago.to_date, source: "sure_import_session:#{SecureRandom.uuid}")
+    assert_supported_start 2.years.ago.to_date, account
+  end
+
+  test "a provider's balance snapshots do not extend supported history" do
+    account = linked_investment_account
+    add_activity(account, date: 10.days.ago.to_date, source: "simplefin")
+    add_snapshot(account, date: 1.year.ago.to_date, source: "simplefin")
+    add_snapshot(account, date: 1.year.ago.to_date - 1, source: "sure-import-session:abc")
+
+    assert_supported_start 10.days.ago.to_date, account
+  end
+
+  # Each day's sync turns the previous current anchor into a reconciliation
+  # without a source.
+  test "a balance a sync left behind does not extend supported history" do
+    account = linked_investment_account
+    account.account_providers.first.update!(created_at: 10.days.ago)
+    [ 8, 6 ].each { |days| travel_to(days.days.ago) { account.set_current_balance(1_000, schedule_sync: false) } }
+    assert_equal [ [ 8.days.ago.to_date, nil ] ],
+                 account.entries.where(entryable_id: account.valuations.reconciliation.select(:id)).pluck(:date, :source)
+    add_activity(account, date: 3.days.ago.to_date, source: "simplefin")
+
+    assert_supported_start 3.days.ago.to_date, account
+  end
+
+  test "balance snapshots do not establish supported history on their own" do
+    account = linked_investment_account
+    add_snapshot(account, date: 1.year.ago.to_date)
+
+    assert_supported_start nil, account
+  end
+
+  test "a manual account's balance snapshots do not shorten a mixed group's linked history" do
+    linked = linked_investment_account
+    manual = families(:empty).accounts.create!(name: "Manual", balance: 0, currency: "USD", accountable: Investment.new)
+    add_activity(linked, date: 20.days.ago.to_date, source: "simplefin")
+    add_snapshot(manual, date: 5.days.ago.to_date)
+
+    assert_equal 20.days.ago.to_date, Balance::LinkedInvestmentSeriesNormalizer
+      .supported_history_start_for([ linked.id, manual.id ], :common)
+  end
+
+  test "history that starts with a balance snapshot opens at that balance" do
+    account = linked_investment_account
+    start = 30.days.ago.to_date
+    account.set_opening_anchor_balance(balance: 9_999, date: 2.years.ago.to_date)
+    add_snapshot(account, date: start, amount: 1_500)
+    add_activity(account, date: 5.days.ago.to_date, source: "simplefin")
+    account.balances.create!(date: start, currency: "USD", balance: 1_500, cash_balance: 900, start_cash_balance: 400,
+                             start_non_cash_balance: 600, cash_inflows: 500, flows_factor: 1)
+
+    { balance: 1_500, cash_balance: 900, holdings_balance: 600, gains: 0 }.each do |view, opening|
+      daily = normalize_series(account, view, { start - 1 => 0, start => opening, Date.current => 1_600 })
+      assert_equal [ start, Date.current ], daily.values.map(&:date), view
+      assert_equal Money.new(opening, "USD"), daily.values.first.value, view
+
+      coarse = normalize_series(account, view, { start - 10 => 0, start + 10 => 1_550, Date.current => 1_600 })
+      assert_equal [ start, start + 10, Date.current ], coarse.values.map(&:date), view
+      assert_equal Money.new(opening, "USD"), coarse.values.first.value, view
+    end
+
+    normalizer = Balance::LinkedInvestmentSeriesNormalizer.new(account: account, series: nil)
+    refute normalizer.resets_point_on?(start), "the snapshot is the day's close"
+  end
+
+  test "a transaction on the day of the first balance snapshot opens the chart before it" do
+    account = linked_investment_account
+    start = 30.days.ago.to_date
+    add_snapshot(account, date: start, amount: 1_500)
+    add_activity(account, date: start, amount: -500)
+    add_activity(account, date: 5.days.ago.to_date, source: "simplefin")
+    account.balances.create!(date: start, currency: "USD", balance: 1_500, cash_balance: 1_500, start_cash_balance: 1_000,
+                             cash_inflows: 500, flows_factor: 1)
+
+    series = normalize_series(account, :balance, { start => 1_500, Date.current => 1_600 })
+
+    assert_equal Money.new(1_000, "USD"), series.values.first.value
+  end
+
   private
     def linked_investment_account
       account = families(:empty).accounts.create!(name: "Linked", balance: 0, currency: "USD", accountable: Investment.new)
@@ -815,6 +902,11 @@ class Balance::LinkedInvestmentSeriesNormalizerTest < ActiveSupport::TestCase
 
     def add_activity(account, date:, amount: 100, source: nil)
       account.entries.create!(date: date, name: "Activity", amount: amount, currency: "USD", source: source, entryable: Transaction.new)
+    end
+
+    def add_snapshot(account, date:, amount: 1_000, source: nil)
+      account.entries.create!(date: date, name: "Balance", amount: amount, currency: "USD", source: source,
+                              entryable: Valuation.new(kind: "reconciliation"))
     end
 
     def assert_supported_start(date, account)

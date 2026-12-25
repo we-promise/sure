@@ -1,4 +1,6 @@
 class Balance::LinkedInvestmentSeriesNormalizer
+  SURE_IMPORT_SOURCE_PREFIX = "sure_import_session:".freeze
+
   attr_reader :account, :series, :view
 
   class << self
@@ -93,6 +95,17 @@ class Balance::LinkedInvestmentSeriesNormalizer
       entries.excluding_pending.where.not(entryable_type: "Valuation")
     end
 
+    # Balances the user recorded before the account was linked, by hand, through
+    # the API or restored from a Sure export. A sync leaves reconciliations
+    # without a source too (Account::CurrentBalanceManager keeps each stale
+    # current anchor as one), so the link date is what tells them apart.
+    def user_snapshot_entries(entries)
+      entries
+        .where(entryable_type: "Valuation", entryable_id: Valuation.reconciliation.select(:id))
+        .where("entries.source IS NULL OR entries.source LIKE ?", "#{Entry.sanitize_sql_like(SURE_IMPORT_SOURCE_PREFIX)}%")
+        .where("entries.date < (SELECT MIN(account_providers.created_at)::date FROM account_providers WHERE account_providers.account_id = entries.account_id)")
+    end
+
     private
       def common_supported_history_start_date(account_ids)
         supported_history_start_by_account(account_ids).values.max
@@ -121,12 +134,13 @@ class Balance::LinkedInvestmentSeriesNormalizer
         activity = activity_entries(Entry.where(account_id: account_ids)).group(:account_id)
         provider_activity_dates = activity.where.not(source: nil).minimum(:date)
         activity_dates = activity.minimum(:date)
+        snapshot_dates = user_snapshot_entries(Entry.where(account_id: account_ids)).group(:account_id).minimum(:date)
 
         stable_holding_dates = stable_provider_holding_start_dates(account_ids)
 
         account_ids.each_with_object({}) do |account_id, starts|
           provider_start = [ provider_activity_dates[account_id], stable_holding_dates[account_id] ].compact.min
-          starts[account_id] = [ provider_start, activity_dates[account_id] ].compact.min if provider_start
+          starts[account_id] = [ provider_start, activity_dates[account_id], snapshot_dates[account_id] ].compact.min if provider_start
         end
       end
 
@@ -205,32 +219,35 @@ class Balance::LinkedInvestmentSeriesNormalizer
     )
   end
 
-  # Where provider history begins, or the first transaction or trade the user
-  # imported or entered before it. Such entries only extend provider history:
-  # without any, the series is not trimmed and they must not start trimming it.
+  # Where provider history begins, or the first transaction, trade or balance
+  # snapshot the user imported or entered before it. Such entries only extend
+  # provider history: without any, the series is not trimmed and they must not
+  # start trimming it.
   def supported_history_start_date
     return @supported_history_start_date if defined?(@supported_history_start_date)
 
     @supported_history_start_date = provider_history_start_date &&
-      [ provider_history_start_date, first_activity_date ].compact.min
+      [ provider_history_start_date, first_activity_date, first_user_snapshot_date ].compact.min
   end
 
   # True when a point the balance query sampled on `date` is replaced by the
   # balance before that day's activity: the date is where supported history
   # starts and is the first activity date, the provider's or the user's. The
   # replacement can equal the day's close, so its value cannot tell it apart.
+  # A balance snapshot is itself the day's close, so its point is kept.
   def resets_point_on?(date)
     date.present? && date == supported_history_start_date &&
-      (date == first_provider_activity_date || starts_before_provider_history?)
+      (date == first_provider_activity_date || (starts_before_provider_history? && !starts_with_user_snapshot?))
   end
 
   private
 
     # The balance just before the first activity. When the user's own entries
     # start the history, the account may already have held money, so it is the
-    # stored start of that day. Otherwise: 0 for views that measure change
-    # (gains, holdings), the opening anchor balance for balance views when the
-    # anchor marks the inception date, 0 otherwise.
+    # stored start of that day, or its end for a balance snapshot. Otherwise:
+    # 0 for views that measure change (gains, holdings), the opening anchor
+    # balance for balance views when the anchor marks the inception date, 0
+    # otherwise.
     def opening_amount(first_supported_history_date)
       return user_history_opening_amount if starts_before_provider_history?
 
@@ -250,11 +267,12 @@ class Balance::LinkedInvestmentSeriesNormalizer
 
     def user_history_opening_amount
       balance = account.balances.find_by(date: supported_history_start_date, currency: account.currency)
+      moment = starts_with_user_snapshot? ? "end" : "start"
 
       case view.to_sym
-      when :balance then balance&.start_balance
-      when :cash_balance then balance&.start_cash_balance
-      when :holdings_balance then balance&.start_non_cash_balance
+      when :balance then balance&.public_send("#{moment}_balance")
+      when :cash_balance then balance&.public_send("#{moment}_cash_balance")
+      when :holdings_balance then balance&.public_send("#{moment}_non_cash_balance")
       end || 0
     end
 
@@ -283,6 +301,11 @@ class Balance::LinkedInvestmentSeriesNormalizer
       supported_history_start_date.present? && supported_history_start_date < provider_history_start_date
     end
 
+    # A same-day transaction or trade wins: the chart then opens before it.
+    def starts_with_user_snapshot?
+      starts_before_provider_history? && supported_history_start_date != first_activity_date
+    end
+
     def provider_history_start_date
       return @provider_history_start_date if defined?(@provider_history_start_date)
 
@@ -295,6 +318,10 @@ class Balance::LinkedInvestmentSeriesNormalizer
 
     def first_activity_date
       @first_activity_date ||= self.class.activity_entries(account.entries).minimum(:date)
+    end
+
+    def first_user_snapshot_date
+      @first_user_snapshot_date ||= self.class.user_snapshot_entries(account.entries).minimum(:date)
     end
 
     def provider_holdings_scope
