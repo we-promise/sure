@@ -122,6 +122,24 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
     end
   end
 
+  # 6% on $10,000 and $100 a month make exactly $10,300.75 in two months, and
+  # 1% on $12,000 with the same pace exactly $12,110 in one. The browser's own
+  # sum lands a hair under the first, so the colour follows the server's figure.
+  test "a projection that exactly reaches the target is drawn as on track, and a cent short is not" do
+    travel_to TODAY do
+      [
+        [ { target: 10_300.75, saved: 10_000, annual_return: 0.06, target_date: TODAY + 60 }, "green" ],
+        [ { target: 10_300.76, saved: 10_000, annual_return: 0.06, target_date: TODAY + 60 }, "yellow" ],
+        [ { target: 12_110, saved: 12_000, annual_return: 0.01, target_date: TODAY + 30 }, "green" ]
+      ].each do |figures, colour|
+        visit_goal(pace: 100, **figures)
+
+        assert_equal({ "line" => "var(--color-#{colour}-600)", "dots" => [ "var(--color-#{colour}-600)" ] * 2 }, projection_colours, figures.inspect)
+        assert_equal colour == "green", chart_texts.none? { |t| t["text"].end_with?(" short") }, figures.inspect
+      end
+    end
+  end
+
   # $3,000 saved at $280 a month ends about $280 short, so the end dot sits a
   # few pixels under the target line and both right-aligned labels share the
   # chart's right edge.
@@ -287,6 +305,19 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
       JS
       assert_equal 2, counts.size, "premise: the projection and required lines are drawn"
       counts
+    end
+
+    # The projection line's colour, and those of its end dot and hover dot.
+    def projection_colours
+      page.evaluate_script(<<~JS)
+        (() => {
+          const svg = document.querySelector("[data-controller='goal-projection-chart'] svg");
+          return {
+            line: svg.querySelector("path[stroke-dasharray='4 4']").getAttribute("stroke"),
+            dots: Array.from(svg.querySelectorAll("circle")).map((c) => c.getAttribute("fill")).filter((f) => /green|yellow/.test(f))
+          };
+        })()
+      JS
     end
 
     # Moves the pointer `fraction` of the way across the plot and returns the
