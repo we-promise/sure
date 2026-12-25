@@ -178,9 +178,11 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "Changed", "new-bob@example.com" ], [ @user.reload.first_name, @user.email ]
   end
 
-  test "an invalid profile field leaves the email change alone" do
+  test "an invalid profile field leaves the email and the preferences alone" do
     assert_no_enqueued_emails do
-      patch user_url(@user), params: { user: { email: "new-bob@example.com", default_period: "nope" } }
+      assert_no_changes -> { @user.reload.preferences } do
+        patch user_url(@user), params: { user: { email: "new-bob@example.com", default_period: "nope", show_balance_updates: "1" } }
+      end
     end
 
     assert_match "Default period", flash[:alert]

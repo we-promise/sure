@@ -15,9 +15,6 @@ class UsersController < ApplicationController
     return if admin_family_change_requested? && !ensure_admin
 
     was_ai_enabled = @user.ai_enabled
-    # Lives in the preferences JSON, written under a row lock so concurrent
-    # preference writes aren't lost, rather than through update below.
-    @user.update_show_balance_updates(user_params[:show_balance_updates]) if user_params.key?(:show_balance_updates)
 
     unless @user.update(profile_params)
       respond_to do |format|
@@ -27,6 +24,9 @@ class UsersController < ApplicationController
       return
     end
 
+    # Lives in the preferences JSON, written under a row lock so concurrent
+    # preference writes aren't lost, rather than through update above.
+    @user.update_show_balance_updates(user_params[:show_balance_updates]) if user_params.key?(:show_balance_updates)
     @user.profile_image.purge if should_purge_profile_image?
     return change_email if email_changed?
 
