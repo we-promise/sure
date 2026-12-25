@@ -317,6 +317,7 @@ export default class extends Controller {
           .attr("text-anchor", "end")
           .attr("font-size", 12)
           .attr("fill", textSecondary)
+          .classed("privacy-sensitive", true)
           .text(this._fmtMoneyShort(tickValue, data.currency, yStep));
       });
     }
@@ -353,6 +354,7 @@ export default class extends Controller {
         .attr("stroke", containerBg)
         .attr("stroke-width", 4)
         .attr("stroke-linejoin", "round")
+        .classed("privacy-sensitive", true)
         .text(this.targetTemplateValue.replace("{amount}", data.target_amount_label));
     }
 
@@ -447,6 +449,7 @@ export default class extends Controller {
             .attr("stroke", containerBg)
             .attr("stroke-width", 4)
             .attr("stroke-linejoin", "round")
+            .classed("privacy-sensitive", true)
             .text(labelText);
           // Both labels end at the right edge, so a dot near the target line
           // puts this one on top of the target label: measured, not guessed

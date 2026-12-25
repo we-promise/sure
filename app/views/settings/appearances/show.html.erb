@@ -28,6 +28,25 @@
   </div>
 <% end %>
 
+<%= settings_section title: t(".privacy_title"), subtitle: t(".privacy_subtitle") do %>
+  <div>
+    <%= form_with url: settings_appearance_path, method: :patch,
+          class: "p-3",
+          data: { controller: "auto-submit-form privacy-mode-preference" } do |f| %>
+      <%= render DS::SettingRow.new(label: t(".privacy_blur_charts_title"), hint: t(".privacy_blur_charts_description"), label_id: "user_privacy_mode_blur_charts_title") do |row| %>
+        <%= render DS::Toggle.new(
+              id: "user_privacy_mode_blur_charts",
+              name: "user[privacy_mode_blur_charts]",
+              checked: @user.privacy_mode_blur_charts?,
+              "aria-labelledby": row.label_id,
+              "aria-describedby": row.hint_id,
+              data: { auto_submit_form_target: "auto", action: "change->privacy-mode-preference#apply" }
+        ) %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>
+
 <%= settings_section title: t(".dashboard_title"), subtitle: t(".dashboard_subtitle") do %>
   <div>
     <%= styled_form_with model: @user, url: settings_appearance_path, method: :patch,
