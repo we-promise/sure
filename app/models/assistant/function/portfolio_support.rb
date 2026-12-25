@@ -5,14 +5,16 @@
 # Account.included_in_finances_for(user) -- the same accounts, and so the same
 # numbers, the portfolio page shows that user.
 #
-# Periods are the period picker's presets, or an explicit start_date/end_date.
-# The two month presets follow the family's custom month start, as the picker's
-# do. "all_time" starts where the history does (#measured_period), because the
-# picker's range reads Current.family, which a tool call (a job, or an MCP
-# request) does not set.
+# Periods are the presets in PERIOD_KEYS, or an explicit start_date/end_date.
+# They are the period picker's, less those of a day or a week and the ten-year
+# one. The two month presets follow the family's custom month start, as the
+# picker's do. "all_time" starts where the history does (#measured_period),
+# because the picker's range reads Current.family, which a tool call (a job, or
+# an MCP request) does not set.
 module Assistant::Function::PortfolioSupport
   PERIOD_KEYS = %w[current_month last_month last_30_days last_90_days current_year last_365_days last_5_years all_time].freeze
   DEFAULT_PERIOD_KEY = "current_year"
+  DATE_FORMAT = /\A\d{4}-\d{2}-\d{2}\z/
 
   private
     # One tool object serves a whole chat turn, so each call starts from what is
@@ -41,6 +43,9 @@ module Assistant::Function::PortfolioSupport
 
       if start_raw || end_raw
         return portfolio_error("invalid_date", "Give both start_date and end_date, in YYYY-MM-DD format.") unless start_raw && end_raw
+
+        # Date.iso8601 alone reads "2026-06" as the first of June.
+        raise Date::Error unless [ start_raw, end_raw ].all? { |raw| raw.to_s.match?(DATE_FORMAT) }
 
         start_date = Date.iso8601(start_raw.to_s)
         end_date = Date.iso8601(end_raw.to_s)

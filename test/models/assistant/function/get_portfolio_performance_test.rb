@@ -114,6 +114,17 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
     assert_equal "invalid_date", call("start_date" => @day_two.iso8601, "end_date" => @day_one.iso8601)[:error]
   end
 
+  # Each of these is a date to Date.iso8601: "2026-06" is the first of June.
+  test "a date not written YYYY-MM-DD is an error at either end" do
+    whole = [ @day_one.iso8601, @day_two.iso8601 ]
+    assert_nil call("start_date" => whole.first, "end_date" => whole.last)[:error]
+
+    [ "2026-06", "-06-01", "2026-152", "2026-W23-1", "20260601", "2026-06-01T00:00:00Z", "2026-06-01\n", " 2026-06-01" ].each do |loose|
+      assert_equal "invalid_date", call("start_date" => loose, "end_date" => whole.last)[:error], "start #{loose.inspect}"
+      assert_equal "invalid_date", call("start_date" => "2026-01-01", "end_date" => loose)[:error], "end #{loose.inspect}"
+    end
+  end
+
   test "a custom range is the period reported, down to a single day" do
     result = call("start_date" => @day_one.iso8601, "end_date" => @day_two.iso8601)
     one_day = call("start_date" => @day_one.iso8601, "end_date" => @day_one.iso8601)
