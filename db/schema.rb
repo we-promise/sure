@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_21_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -1341,6 +1341,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_120000) do
     t.string "value"
     t.index ["import_id"], name: "index_import_mappings_on_import_id"
     t.index ["mappable_type", "mappable_id"], name: "index_import_mappings_on_mappable"
+  end
+
+  create_table "import_profiles", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.uuid "family_id", null: false
+    t.string "import_type", null: false
+    t.string "name", null: false
+    t.jsonb "settings", default: {}, null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "import_type", "name"], name: "index_import_profiles_on_family_id_and_import_type_and_name", unique: true
   end
 
   create_table "import_rows", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3454,6 +3464,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_120000) do
   add_foreign_key "impersonation_session_logs", "impersonation_sessions"
   add_foreign_key "impersonation_sessions", "users", column: "impersonated_id"
   add_foreign_key "impersonation_sessions", "users", column: "impersonator_id"
+  add_foreign_key "import_profiles", "families"
   add_foreign_key "import_rows", "imports"
   add_foreign_key "import_sessions", "families"
   add_foreign_key "import_source_mappings", "families"
