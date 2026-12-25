@@ -147,7 +147,7 @@
           <% unless @entry.transaction.transfer? %>
             <%= f.select :account,
                 options_for_select(
-                  accessible_accounts.alphabetically.pluck(:name, :id),
+                  account_options(accessible_accounts.alphabetically),
                   @entry.account_id
                 ),
                 { label: t(".account_label") },

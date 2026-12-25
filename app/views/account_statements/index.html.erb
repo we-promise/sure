@@ -26,7 +26,7 @@
         <%= form.collection_select :account_id,
                                    @accounts,
                                    :id,
-                                   :name,
+                                   method(:account_option_name),
                                    { include_blank: t(".leave_unmatched"), label: t(".account_label") },
                                    { data: { testid: "account-statement-account-select" } } %>
         <div>
