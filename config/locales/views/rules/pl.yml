@@ -144,3 +144,25 @@ pl:
     ai_rules:
       categorize: Kategorie AI
       detect_merchants: Kontrahenci AI
+    automatic_steps:
+      order_info: Działają w pokazanej kolejności, czyli w kolejności Twoich reguł. Zmień ją na stronie Reguły.
+      categorize:
+        title: Jak nowe transakcje dostają kategorię
+        history: Nauczone z Twojej historii
+        history_info: Kategoryzuje nowe transakcje tak, jak skategoryzowano podobne. Działa na tym serwerze, bez AI.
+      detect_merchants:
+        title: Jak nowe transakcje dostają kontrahenta
+        history: Skopiowane z podobnych transakcji
+        history_info: Nadaje transakcji kontrahenta, jaki mają jej niemal zduplikowane odpowiedniki. Działa na tym serwerze, bez AI.
+      rules:
+        label: Twoje reguły
+        active:
+          one: 1 aktywna
+          other: "%{count} aktywnych"
+          few: "%{count} aktywne"
+          many: "%{count} aktywnych"
+      right: Trafne w %{percent} przypadków przy ostatnim teście
+      tune: Dostrój
+      ai: AI
+      not_set_up: Nieskonfigurowane
+      settings: Ustawienia

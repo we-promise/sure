@@ -71,7 +71,7 @@ pt-BR:
         ai_title: IA
         ai_subtitle: Sua própria configuração de IA. Ela não altera a de ninguém mais.
         ai_enabled: Usar IA
-        ai_enabled_hint: Para chat, contas recorrentes e busca de documentos. Eles enviam suas mensagens, transações e documentos ao provedor de IA deste servidor sem anonimizá-los. As funcionalidades de IA que um administrador da família ativou para a família continuam funcionando.
+        ai_enabled_hint: Para chat, contas a pagar e busca de documentos. Eles enviam suas mensagens, transações e documentos ao provedor de IA deste servidor sem anonimizá-los. As funcionalidades de IA que um administrador da família ativou para a família continuam funcionando.
         household_ai: Sua família tem ativado
         household_ai_none: Nenhuma funcionalidade de IA
         household_ai_sends: O que cada uma envia

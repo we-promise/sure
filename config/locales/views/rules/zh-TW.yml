@@ -103,6 +103,26 @@ zh-TW:
     ai_rules:
       categorize: AI 分類
       detect_merchants: AI 商家
+    automatic_steps:
+      order_info: 這些規則會依所示順序執行，即您的規則順序。請在規則頁面變更。
+      categorize:
+        title: 新交易如何取得分類
+        history: 從您的歷史紀錄學習
+        history_info: 依您對類似交易的分類方式，為新交易分類。在本伺服器上執行，不使用 AI。
+      detect_merchants:
+        title: 新交易如何取得商家
+        history: 從類似交易複製
+        history_info: 將近似重複交易的商家指派給該交易。在本伺服器上執行，不使用 AI。
+      rules:
+        label: 您的規則
+        active:
+          one: "%{count} 個生效中"
+          other: "%{count} 個生效中"
+      right: 上次測試時的正確率為 %{percent}
+      tune: 調整
+      ai: AI
+      not_set_up: 尚未設定
+      settings: 設定
   rule:
     conditions:
       condition_group:

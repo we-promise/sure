@@ -10,8 +10,8 @@ zh-CN:
           feature: 功能
           model: 提供商/模型
           calls: 调用次数
-          input: 输入令牌数
-          output: 输出令牌数
+          input: 输入 token 数
+          output: 输出 token 数
           cost: 费用
           cost_per_call: 每次调用
           unpriced:
@@ -33,8 +33,8 @@ zh-CN:
             one: "%{count} 次请求（含重试）"
             other: "%{count} 次请求（含重试）"
           total_tokens: Token 总数
-          prompt: 提示词
-          completion: 补全
+          prompt: 输入
+          completion: 输出
           total_cost: 总费用
           avg_cost_per_call: 平均每次调用费用
           based_on_calls: 基于 %{with_cost} / %{total} 次带费用数据的调用

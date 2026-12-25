@@ -33,7 +33,7 @@ de:
       notice: Chat gelöscht
     status:
       retry: Erneut versuchen
-      stop: Anhalten
+      stop: Stopp
       stopping: "Wird angehalten ..."
       queued: Wartet auf das Senden
       withdraw: Zurücknehmen

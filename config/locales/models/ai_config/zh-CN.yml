@@ -14,14 +14,14 @@ zh-CN:
         ai_endpoint:
           attributes:
             base_url:
-              https_required: 云端端点必须使用 https；你自己网络中的服务器可以标记为本地
+              https_required: 云端端点必须使用 https；您自己网络中的服务器可以标记为本地
             extra_headers:
               invalid_json: '必须是 JSON 对象，例如 {"X-Title": "Sure"}'
         ai_route:
           attributes:
             ai_model:
               incapable: 无法完成此功能：需要 %{needs}
-              agent_chat_only: 是智能体，仅回答聊天
+              agent_chat_only: 是代理，仅回答聊天
             position:
               one_embedding_model: 已被占用：文档使用一个嵌入模型
             prompt:

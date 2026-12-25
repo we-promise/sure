@@ -27,6 +27,7 @@ pt-PT:
         invites: Códigos de Convite
         title: Self-Hosting
         danger_zone: Zona de Perigo
+        instance_settings_restricted: As credenciais dos fornecedores e as definições de sincronização aplicam-se a todos os agregados familiares desta instância, por isso só um super administrador as pode alterar. O assistente que o seu agregado familiar usa é definido em Definições → Funcionalidades de IA. Quem tiver acesso ao servidor pode promover um utilizador a super administrador; o guia de auto-alojamento com Docker mostra o comando nas notas de atualização.
         clear_cache: Limpar cache de dados
         clear_cache_warning: "Limpar a cache de dados recalcula os saldos e as posições das contas da sua família e volta a carregar as taxas de câmbio e os preços de títulos que utilizam. Apenas os saldos e as posições da sua família são eliminados; as taxas de câmbio e os preços de títulos são partilhados com as outras famílias desta instância e também são atualizados para elas. Isto não eliminará contas, transações, categorias ou outros dados pertencentes ao utilizador."
         clear_cache_warning_without_provider: "Limpar a cache de dados recalcula os saldos e as posições das contas da sua família. Não está configurado nenhum fornecedor de taxas de câmbio ou de preços de títulos, por isso as taxas de câmbio e os preços guardados são mantidos. Isto não eliminará contas, transações, categorias ou outros dados pertencentes ao utilizador."

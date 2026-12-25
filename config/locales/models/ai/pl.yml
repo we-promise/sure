@@ -9,6 +9,8 @@ pl:
     availability:
       blocked_by_admin:
         member: Administrator rodziny wyłączył dla Ciebie AI.
+      capability_missing:
+        admin: "Niedostępne: %{feature}. Żaden ze skonfigurowanych modeli AI tego nie potrafi. Sprawdź modele w Ustawieniach → AI serwera."
       cost_cap_reached:
         admin: 'Osiągnięto limit wydatków na AI: %{limit} (%{cap}). Do %{resets_on} wstrzymano: %{feature}. Wtedy wznowią działanie modele płatne; modele bezpłatne działają dalej.'
         member: 'Osiągnięto limit wydatków na AI: %{limit} (%{cap}). Do %{resets_on} wstrzymano: %{feature}. Wtedy wznowią działanie modele płatne; modele bezpłatne działają dalej.'
@@ -21,6 +23,9 @@ pl:
         member: 'Wstrzymano: %{feature}, dopóki administrator rodziny nie sprawdzi, co teraz wysyła.'
       no_family_consent:
         admin: 'Wyłączone dla gospodarstwa domowego: %{feature}. Włącz to w Ustawieniach → Funkcje AI.'
+        member: "Wyłączone dla gospodarstwa domowego: %{feature}. Administrator rodziny może to włączyć."
+      not_configured:
+        admin: "Niedostępne: %{feature}. Dla tej funkcji nie skonfigurowano modelu AI. Dodaj go w Ustawieniach → AI serwera."
     down:
       model_missing: nie ma tego modelu
       no_credit: nie ma już środków

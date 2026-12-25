@@ -44,7 +44,7 @@ pt-PT:
           col_model: Modelo
           col_tokens: Tokens
           col_cost: Custo
-          failed: Falhadas
+          failed: Falhou
           cancelled: Cancelado
           no_usage_data: Não foram encontrados dados de utilização para o período selecionado
           cost_estimates_title: Sobre as Estimativas de Custo

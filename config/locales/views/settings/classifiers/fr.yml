@@ -131,6 +131,7 @@ fr:
         title: Classifieur
         training: Entraînement
         words: Réglage des transactions
+        page_title: Régler la façon dont Sure apprend
       training:
         max_training_transactions: Transactions d'entraînement
         max_training_transactions_hint: 'Nombre de transactions les plus récentes à utiliser (de 100 à 20 000) : les transactions catégorisées dont le classifieur apprend, et celles avec un marchand que le rapprochement copie.'

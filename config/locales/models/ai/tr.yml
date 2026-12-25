@@ -1,7 +1,7 @@
 ---
 tr:
   ai:
-    prompts_logged: "Yapay zekaya gönderilenler ve yanıtları, finansal veriler dahil, %{host} adresindeki Langfuse'a da kaydedilebilir. Bu sunucuyu yöneten kişi bunları orada okuyabilir."
+    prompts_logged: İstemler ve yanıtlar, finansal veriler dahil, %{host} adresindeki Langfuse'a da kaydedilebilir. Bu sunucuyu yöneten kişi bunları orada okuyabilir.
     spend_limits:
       endpoint: Sunucunun %{name} için sınırı
       operator_family: Bu hane için sunucu yöneticinizin sınırı
@@ -9,6 +9,8 @@ tr:
     availability:
       blocked_by_admin:
         member: Aile yöneticiniz sizin için yapay zekayı kapattı.
+      capability_missing:
+        admin: "%{feature} kullanılamıyor: yapılandırılmış yapay zeka modellerinin hiçbiri bunu yapamıyor. Ayarlar → Sunucu yapay zekası bölümündeki modelleri kontrol edin."
       cost_cap_reached:
         admin: 'Yapay zeka harcama sınırına ulaşıldı: %{limit} (%{cap}). %{feature}, ücretli modeller yeniden çalışana kadar, yani %{resets_on} tarihine kadar duraklatıldı; ücretsiz modeller çalışmaya devam ediyor.'
         member: 'Yapay zeka harcama sınırına ulaşıldı: %{limit} (%{cap}). %{feature}, ücretli modeller yeniden çalışana kadar, yani %{resets_on} tarihine kadar duraklatıldı; ücretsiz modeller çalışmaya devam ediyor.'
@@ -21,6 +23,9 @@ tr:
         member: "%{feature}, bir aile yöneticisi artık neyi gönderdiğini gözden geçirene kadar duraklatıldı."
       no_family_consent:
         admin: "%{feature} hanenizde kapalı. Ayarlar → Yapay zeka özellikleri bölümünden açın."
+        member: "%{feature} hanenizde kapalı. Bir aile yöneticisi açabilir."
+      not_configured:
+        admin: "%{feature} kullanılamıyor: bunun için hiçbir yapay zeka modeli kurulmamış. Ayarlar → Sunucu yapay zekası bölümünden bir tane ekleyin."
     down:
       model_missing: modeli yok
       no_credit: kredisi kalmadı

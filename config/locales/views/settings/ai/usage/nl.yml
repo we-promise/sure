@@ -8,7 +8,7 @@ nl:
         breakdown:
           title: Per functie en model
           feature: Functie
-          model: Aanbieder / model
+          model: Provider / model
           calls: Aanroepen
           input: Tokens in
           output: Tokens uit
@@ -34,7 +34,7 @@ nl:
             other: "%{count} verzoeken, nieuwe pogingen inbegrepen"
           total_tokens: Totaal aantal tokens
           prompt: prompt
-          completion: voltooiing
+          completion: antwoord
           total_cost: Totale kosten
           avg_cost_per_call: Gem. kosten/aanroep
           based_on_calls: Gebaseerd op %{with_cost} van %{total} aanroepen met kostengegevens
@@ -48,7 +48,7 @@ nl:
           cancelled: Geannuleerd
           no_usage_data: Geen gebruiksgegevens gevonden voor de geselecteerde periode
           cost_estimates_title: Over kostenschattingen
-          cost_estimates_prices: Kosten zijn schattingen op basis van de modelprijzen die RubyLLM publiceert, of de prijzen die op een model zijn ingesteld, op het moment van elke aanroep. Werkelijke kosten kunnen afwijken. Modellen zonder bekende prijs tonen "n.v.t." en worden niet meegenomen in de kostentotalen.
+          cost_estimates_prices: Kosten zijn schattingen op basis van de modelprijzen die RubyLLM publiceert, of de prijzen die op een model zijn ingesteld, op het moment van elke aanroep. Werkelijke kosten kunnen afwijken. Modellen zonder bekende prijs tonen ‘n.v.t.’ en worden niet meegenomen in de kostentotalen.
         requests:
           summary:
             one: "%{count} verzoek"

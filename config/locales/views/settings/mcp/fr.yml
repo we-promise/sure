@@ -5,19 +5,24 @@ fr:
       revoke:
         revoked: Connexion révoquée.
       show:
-        connect_subtitle: Collez cette URL dans Claude.ai (ou tout client compatible MCP) pour le connecter à votre compte Sure.
-        connect_title: Connecter un assistant IA
-        connected_ago: Connecté il y a %{time}
-        connected_subtitle: Ces applications ont actuellement accès à vos données Sure. Révoquez celles que vous n'utilisez plus.
-        connected_title: Clients connectés
         copied: Copié !
         copy_url: Copier
-        how_to_connect_title: Comment connecter Claude
-        page_title: Serveur MCP
         revoke: Révoquer
-        revoke_confirm: Révoquer l'accès pour ce client ?
-        step_1: Ouvrez Claude.ai et allez dans Paramètres → Personnaliser → Connecteurs.
-        step_2: Cliquez sur "Ajouter un connecteur" et collez l'URL du serveur MCP ci-dessus.
-        step_3: Cliquez sur Connecter — vous serez redirigé vers Sure pour vous connecter et autoriser l'accès.
-        step_4: Une fois autorisé, Claude peut lire vos comptes, transactions et données de solde.
-        unknown_client: Client inconnu
+        page_title: Agents connectés
+        address: Adresse MCP
+        subtitle: Donnez-la à Claude, Hermes, OpenClaw ou à toute autre application compatible MCP, pour qu'elle puisse utiliser Sure en votre nom.
+        how_to_connect_title: Comment se connecter
+        step_1: Copiez l'adresse ci-dessus.
+        step_2: Dans les paramètres de votre application, ajoutez un connecteur ou un serveur MCP et collez l'adresse. Dans Claude, c'est Paramètres → Connecteurs.
+        step_3: Choisissez Connecter. Sure s'ouvre et vous demande de vous connecter et d'autoriser l'accès.
+        other_way: 'Pour qu''un agent réponde aux discussions dans Sure, activez-le ici, sous Discussion :'
+        other_way_link: Fonctionnalités IA
+        connected_title: Connectés maintenant
+        connected_subtitle: Révoquez ceux que vous n'utilisez plus.
+        unknown_client: Application inconnue
+        since: depuis le %{date}
+        read_write: Peut lire et modifier tout ce que vous pouvez
+        read: Peut lire tout ce que vous pouvez
+        revoke_named: Révoquer %{name}
+        revoke_confirm: Révoquer %{name} ?
+        revoke_confirm_body: Elle cesse de fonctionner avec Sure jusqu'à ce que vous la reconnectiez.

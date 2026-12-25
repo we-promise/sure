@@ -7,7 +7,7 @@ pt-BR:
         no_price: Sem preço
         breakdown:
           title: Por recurso e modelo
-          feature: Recurso
+          feature: Funcionalidade
           model: Provedor / modelo
           calls: Chamadas
           input: Tokens de entrada
@@ -27,7 +27,7 @@ pt-BR:
           limits_note: Os limites mensais contam a partir do dia 1, em UTC.
           cost_by_key: "%{server} nas chaves deste servidor, %{own} nas nossas chaves"
           our_key: Nossa chave
-          col_feature: Recurso
+          col_feature: Funcionalidade
           total_calls: Total de chamadas
           requests_in_calls:
             one: "%{count} requisição, incluindo novas tentativas"

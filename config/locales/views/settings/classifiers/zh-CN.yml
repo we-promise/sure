@@ -133,6 +133,7 @@ zh-CN:
         title: 分类器
         training: 训练
         words: 交易调优
+        page_title: 调整 Sure 的学习方式
       training:
         max_training_transactions: 训练交易数
         max_training_transactions_hint: "要使用的最新交易数量（100–20,000）：包括分类器据以学习的已分类交易，以及匹配器据以复制的带有商户的交易。"

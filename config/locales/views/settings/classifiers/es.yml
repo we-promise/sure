@@ -131,6 +131,7 @@ es:
         title: Clasificador
         training: Entrenamiento
         words: Ajuste de transacciones
+        page_title: Ajusta cómo aprende Sure
       training:
         max_training_transactions: Transacciones de entrenamiento
         max_training_transactions_hint: 'Cuántas de las transacciones más recientes usar (100–20.000): las categorizadas de las que aprende el clasificador y las que tienen comercio de las que copia el emparejador.'

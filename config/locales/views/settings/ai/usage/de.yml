@@ -44,11 +44,11 @@ de:
           col_model: Modell
           col_tokens: Tokens
           col_cost: Kosten
-          failed: Fehler
+          failed: Fehlgeschlagen
           cancelled: Abgebrochen
           no_usage_data: Für den gewählten Zeitraum liegen keine Nutzungsdaten vor
           cost_estimates_title: Zur Kostenschätzung
-          cost_estimates_prices: Die Kosten sind Schätzungen auf Basis der von RubyLLM veröffentlichten Modellpreise oder der am Modell hinterlegten Preise zum Zeitpunkt jedes Aufrufs. Die tatsächlichen Kosten können abweichen. Modelle ohne bekannten Preis zeigen "k. A." und fließen nicht in die Kostensummen ein.
+          cost_estimates_prices: Die Kosten sind Schätzungen auf Basis der von RubyLLM veröffentlichten Modellpreise oder der am Modell hinterlegten Preise zum Zeitpunkt jedes Aufrufs. Die tatsächlichen Kosten können abweichen. Modelle ohne bekannten Preis zeigen „k. A.“ und fließen nicht in die Kostensummen ein.
         requests:
           summary:
             one: "%{count} Anfrage"

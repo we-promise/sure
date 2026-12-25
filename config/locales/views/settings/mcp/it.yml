@@ -3,21 +3,26 @@ it:
   settings:
     mcp:
       show:
-        page_title: Server MCP
-        connect_title: Connetti un assistente AI
-        connect_subtitle: Incolla questo URL in Claude.ai (o qualsiasi client compatibile con MCP) per collegarlo al tuo account Sure.
         copy_url: Copia
         copied: Copiato!
-        how_to_connect_title: Come connettere Claude
-        step_1: "Apri Claude.ai e vai su Impostazioni → Personalizza → Connettori."
-        step_2: Clicca "Aggiungi connettore" e incolla l'URL del server MCP sopra.
-        step_3: Clicca Connetti — verrai reindirizzato a Sure per accedere e autorizzare l'accesso.
-        step_4: Una volta autorizzato, Claude può leggere i tuoi conti, transazioni e dati di saldo.
-        connected_title: Client connessi
-        connected_subtitle: Queste app hanno attualmente accesso ai tuoi dati Sure. Revoca quelle che non usi più.
-        unknown_client: Client sconosciuto
-        connected_ago: "Connesso %{time} fa"
         revoke: Revoca
-        revoke_confirm: Revocare l'accesso per questo client?
+        page_title: Agenti collegati
+        address: Indirizzo MCP
+        subtitle: Dallo a Claude, Hermes, OpenClaw o a qualsiasi altra app che supporti MCP, così può usare Sure al posto tuo.
+        how_to_connect_title: Come collegarlo
+        step_1: Copia l'indirizzo qui sopra.
+        step_2: Nelle impostazioni della tua app, aggiungi un connettore o un server MCP e incolla l'indirizzo. In Claude è Impostazioni → Connettori.
+        step_3: Scegli Collega. Si apre Sure e ti chiede di accedere e di consentirlo.
+        other_way: 'Per far rispondere un agente alla chat di Sure, attivalo qui, in Chat:'
+        other_way_link: Funzionalità IA
+        connected_title: Collegati adesso
+        connected_subtitle: Revoca quelli che non usi più.
+        unknown_client: App sconosciuta
+        since: dal %{date}
+        read_write: Può leggere e modificare tutto ciò che puoi tu
+        read: Può leggere tutto ciò che puoi tu
+        revoke_named: Revoca %{name}
+        revoke_confirm: Revocare %{name}?
+        revoke_confirm_body: Smette di funzionare con Sure finché non lo ricolleghi.
       revoke:
         revoked: Connessione revocata.

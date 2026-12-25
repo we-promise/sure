@@ -25,7 +25,6 @@ zh-TW:
       profile_label: 個人資料
       recurring_transactions_label: 定期交易
       rules_label: 自動化規則
-      mcp_label: MCP
       security_label: 安全性
       self_hosting_label: 自行代管
       sso_providers_label: SSO 供應商
@@ -40,6 +39,7 @@ zh-TW:
       debug_label: 偵錯
       ai_section_title: AI 設定
       ai_server_label: 伺服器 AI
+      connected_agents_label: 已連線的代理
     settings_nav_link_large:
       next: 下一步
       previous: 返回

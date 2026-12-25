@@ -67,8 +67,8 @@ pt-BR:
       transfer: Transferência
     ai_stopped_banner:
       title:
-        one: Um recurso de IA parou de funcionar
-        other: "%{count} recursos de IA pararam de funcionar"
+        one: Uma funcionalidade de IA parou de funcionar
+        other: "%{count} funcionalidades de IA pararam de funcionar"
       review: Revisar recursos de IA
       dismiss: Fechar
     sidekiq_health_banner:

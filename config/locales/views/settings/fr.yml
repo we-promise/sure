@@ -21,7 +21,6 @@ fr:
       guides_label: Guides
       imports_label: Importations
       logout: Se déconnecter
-      mcp_label: MCP
       merchants_label: Marchands
       other_section_title: Plus
       payment_label: Paiement
@@ -39,9 +38,9 @@ fr:
       transactions_section_title: Transactions
       users_label: Utilisateurs
       whats_new_label: Dernières nouvelles
-      classifier_label: Classifieur
       ai_section_title: Paramètres IA
       ai_server_label: IA du serveur
+      connected_agents_label: Agents connectés
     settings_nav_link_large:
       next: Suivant
       previous: Précédent

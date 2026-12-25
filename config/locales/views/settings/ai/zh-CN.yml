@@ -51,8 +51,8 @@ zh-CN:
         no_cap: "%{spent}（本月）"
       protocols:
         compatible: 兼容 OpenAI
-        anthropic: 人择
-        jev: 杰夫
+        anthropic: Anthropic
+        jev: Jev
       json_modes:
         auto: 自动
         strict: 严格 JSON schema
@@ -77,7 +77,7 @@ zh-CN:
         vision: 读取图片，例如 PDF 页面。
         documents: 读取完整发送的 PDF。
         ocr: 将页面图片转录为文本。
-        thinking: 需要指定推理强度。
+        thinking: 可设置推理强度。
         streaming: 以流式输出回复。
         structured_output: 按给定的 JSON 结构回复。
         embedding: 将文本转换为向量，用于文档搜索。
@@ -243,7 +243,7 @@ zh-CN:
           extra_headers_info: "请以 JSON 格式输入，例如 {\"X-Organization-Id\": \"123\"}。随每个请求发送。其值之后不再显示。"
           chat_headers_info: 告知代理某条消息属于哪个聊天，使每个聊天保有自己的记忆。{session_id}会替换为聊天的 ID。其值之后不再显示。
           extra_headers_set: 已设置%{names}。输入新值即可替换。
-          extra_headers_not_saved: 您输入的标头未保存，请重新输入。
+          extra_headers_not_saved: 您输入的请求头未保存，请重新输入。
           remove_extra_headers: 移除已保存的请求头
           agent_id: 使用哪个代理
           agent_id_info: OpenClaw 可以运行多个代理。此处选择负责回答的那个。
@@ -389,7 +389,7 @@ zh-CN:
           ai_keep_document_files: 保留上传的文档
           ai_keep_document_files_help: 关闭后，上传文档的文件会在建立索引后丢弃，因此无法再用其他嵌入模型重新索引；请重新上传。已丢弃的文件不会恢复。
           ai_keep_statement_files: 保留对账单文件
-          ai_keep_statement_files_help: 关闭后，对账单的文件会在建立索引且导入完成后丢弃。你将无法再下载它、以其他方式重新阅读，或用其他嵌入模型重新索引。其交易、详情和搜索副本会保留。关闭此选项不会丢弃已存储的文件。
+          ai_keep_statement_files_help: 关闭后，对账单的文件会在建立索引且导入完成后丢弃。您将无法再下载它、以其他方式重新阅读，或用其他嵌入模型重新索引。其交易、详情和搜索副本会保留。关闭此选项不会丢弃已存储的文件。
           kept_on: 保留于：%{storage}。
         older:
           title: 较早的文档副本
@@ -431,7 +431,7 @@ zh-CN:
         unchecked: 尚未检查
         model_problem: "%{model}：%{problem}"
         provider_down: 此提供商%{problem}。暂时跳过。
-        context_too_large: 设定的上下文窗口为 %{declared} 个词元，但服务器实际以 %{served} 运行。过长的请求可能会失败：请降低模型的窗口，或提高服务器的窗口。
+        context_too_large: 设定的上下文窗口为 %{declared} 个 token，但服务器实际以 %{served} 运行。过长的请求可能会失败：请降低模型的窗口，或提高服务器的窗口。
         attention:
           count:
             one: 有 1 项需要处理
@@ -532,7 +532,7 @@ zh-CN:
           'off': 关闭
         diagnostics:
           title: 错误报告的详细信息
-          subtitle: 将此内容粘贴到错误报告中。它不包含密钥、网址、家庭名称、提示词或交易，你自己的服务器名称也会被替换。
+          subtitle: 将此内容粘贴到错误报告中。它不包含密钥、网址、家庭名称、提示词或交易，您自己的服务器名称也会被替换。
           copy: 复制详细信息
           copied: 已复制
       features:
@@ -551,6 +551,7 @@ zh-CN:
         or: 或
         show:
           title: AI 功能
+          without_ai: 分类也可以不使用 AI，根据您的历史记录填写。
         overview:
           attention:
             one: 有 1 项功能需要处理
@@ -646,7 +647,7 @@ zh-CN:
           no_endpoints: 本服务器没有可添加密钥的外部提供商。
           our_models: 我们自己的模型
           our_models_info: 它们使用您家庭的密钥运行，从不使用服务器的密钥。
-          models_need_key: 先在上方添加密钥，才能添加你自己的模型。
+          models_need_key: 先在上方添加密钥，才能添加您自己的模型。
           add_model: 从%{name}添加模型
         endpoint:
           our_key_set: 我们的密钥支付我们的使用费用
@@ -660,7 +661,7 @@ zh-CN:
           replace: 替换
           replace_for: 替换%{name}的我们的密钥
           remove: 移除
-          remove_for: 移除%{name}的我们的密钥
+          remove_for: 移除我们的%{name}密钥
           remove_title: 移除您对%{name}的密钥？
           remove_body: 这也会移除您的 %{models} 个模型，以及它们在列表中的 %{entries} 个位置。失去模型的功能将停止。
         unused:
@@ -699,8 +700,8 @@ zh-CN:
       family_models:
         new:
           title: 添加模型
-          price_input: 输入价格（每百万词元 US$）
-          price_output: 输出价格（每百万词元 US$）
+          price_input: 输入价格（每百万 token US$）
+          price_output: 输出价格（每百万 token US$）
           no_price: 没有价格时，不计算此模型的费用，达到上限时它将停止。
         create:
           added: 已添加%{name}。请在功能自己的列表中的“添加模型”下选择它。

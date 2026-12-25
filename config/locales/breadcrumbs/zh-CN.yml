@@ -19,7 +19,6 @@ zh-CN:
     categorize: 分类
     changelog: 更新日志
     chats: 聊天
-    classifier: 分类器
     coinbase_items: Coinbase
     coinstats_items: CoinStats
     credit_cards: 信用卡
@@ -48,7 +47,6 @@ zh-CN:
     kraken_items: Kraken
     loans: 贷款
     lunchflow_items: Lunch Flow
-    mcp: MCP 服务器
     merchants: 商户
     mercury_items: Mercury
     messages: 消息
@@ -94,3 +92,4 @@ zh-CN:
     valuations: 估值
     vehicles: 车辆
     ai_server: 服务器 AI
+    connected_agents: 已连接的代理

@@ -9,7 +9,7 @@ es:
         legacy_env: La IA se configura mediante las antiguas variables de entorno de IA, así que estos ajustes no se pueden cambiar aquí.
       read_only_banner:
         config_file_title: Configurado mediante el archivo de configuración de IA
-        config_file: Estos ajustes provienen del archivo de configuración de IA (AI_CONFIG) y aquí son de solo lectura. Modifica el archivo y reinicia los trabajadores de IA.
+        config_file: Estos ajustes provienen del archivo de configuración de IA (AI_CONFIG) y aquí son de solo lectura. Modifica el archivo y reinicia los workers de IA.
         legacy_env_title: Configurado mediante las antiguas variables de entorno de IA (obsoleto)
         legacy_env: Estos ajustes provienen de variables de entorno obsoletas y aquí son de solo lectura. Ejecuta `bin/rails ai:export_config > ai.yml` y monta el archivo como AI_CONFIG, o elimina las variables para gestionar la IA en estas páginas.
       'yes': Sí
@@ -51,7 +51,7 @@ es:
         no_cap: "%{spent} este mes"
       protocols:
         compatible: Compatible con OpenAI
-        anthropic: antrópico
+        anthropic: Anthropic
         jev: Jev
       json_modes:
         auto: Automático
@@ -189,7 +189,7 @@ es:
           edit_model: Editar
           edit_model_named: Editar %{name}
           delete_model: Eliminar
-          delete_model_named: Quitar %{name}
+          delete_model_named: Eliminar %{name}
           delete_model_title: "¿Eliminar %{name}?"
           delete_model_body: Cada función que lo incluya dejará de usarlo.
           add_model: Añadir un modelo
@@ -233,7 +233,7 @@ es:
           probe_check_info: Qué pide una comprobación. Un chat breve también detecta un saldo agotado, pero cuesta un poco.
           streaming: Mostrar las respuestas según se escriben
           streaming_info: Desactívalo en un servidor que no pueda transmitir. Así, cada respuesta llega completa.
-          responses_api: Respuestas API
+          responses_api: Responses API
           responses_api_info: El chat usa la Responses API de OpenAI en lugar de chat completions.
           vector_store: Guarda documentos
           vector_store_info: Este servidor guarda los documentos por sí mismo, como los almacenes vectoriales de OpenAI. Entonces aparece como un almacén en Documentos.
@@ -551,6 +551,7 @@ es:
         or: " o "
         show:
           title: Funciones de IA
+          without_ai: Las categorías también se pueden rellenar con tu historial, sin IA.
         overview:
           attention:
             one: 1 función necesita atención
@@ -684,7 +685,7 @@ es:
         family_model:
           no_abilities: Ninguna función puede usar esto
           remove: Eliminar
-          remove_named: Quitar %{name}
+          remove_named: Eliminar %{name}
           remove_title: "¿Eliminar %{name}?"
           remove_body:
             one: Está en 1 de tus listas. Una función que se quede sin modelo se detiene.

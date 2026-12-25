@@ -307,7 +307,7 @@ de:
           no_model: Noch kein Modell, daher kann das nicht laufen.
         models:
           no_model: Noch kein Modell, daher kann das nicht laufen.
-          chat_shared: Jede Funktion mit eingeschalteten „Chat-Modelle verwenden“ nutzt diese ebenfalls.
+          chat_shared: Jede Funktion mit eingeschaltetem „Chat-Modelle verwenden“ nutzt diese ebenfalls.
           chat_empty: Chat hat noch kein Modell.
           chat_cannot: Keines der Chat-Modelle kann das. Füge eines zu Chat hinzu oder schalte „Chat-Modelle verwenden“ aus, um eines zu wählen.
           chat_cannot_read_pdf: Keines der Chat-Modelle kann PDFs lesen. Füge eines zu Chat hinzu oder schalte „Chat-Modelle verwenden“ aus, um eines zu wählen.
@@ -475,7 +475,7 @@ de:
           subtitle: Wie oft die beiden in den letzten 30 Tagen übereingestimmt haben, nach Zuversicht, über alle Haushalte, die Vergleiche eingeschaltet haben.
           primary: In Benutzung
           shadow: Verglichen
-          confidence: Konfidenz
+          confidence: Sicherheit
           no_confidence: Nicht angegeben
           band: "%{floor} bis %{ceiling}"
           band_top: "%{floor} oder mehr"
@@ -551,6 +551,7 @@ de:
         or: " oder "
         show:
           title: KI-Funktionen
+          without_ai: Kategorien können auch ohne KI aus deinem Verlauf ausgefüllt werden.
         overview:
           attention:
             one: 1 Funktion braucht Aufmerksamkeit

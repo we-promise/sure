@@ -3,11 +3,11 @@ fr:
   settings:
     ai:
       prompts:
-        label: Invite
+        label: Prompt
         info: Sure fournit ces instructions au modèle. Automatique choisit la version qui convient au modèle. Simple ajoute un exemple de réponse, pour les petits modèles.
         info_two: Les instructions que Sure fournit au modèle.
         edit: Modifier
-        edit_named: Modifier l'invite pour %{feature}
+        edit_named: Modifier le prompt pour %{feature}
         automatic_picked: Automatique (%{version})
         versions:
           automatic: Automatique
@@ -35,10 +35,10 @@ fr:
             categorize_transactions: les instructions des catégories
             detect_merchants: les instructions des marchands
         show:
-          title: Invite %{feature}
+          title: Prompt %{feature}
           dropped:
-            title: Une seconde invite a été mise de côté
+            title: Un second prompt a été mis de côté
             body: 'Il y en a maintenant une par fonctionnalité, quel que soit le fournisseur qui la fait tourner. Vous en aviez deux : celle du fournisseur utilisé a été conservée. L''autre reste ci-dessous jusqu''à l''enregistrement de cette page.'
         update:
-          saved: Invite enregistrée.
+          saved: Prompt enregistré.
           invalid: Choisissez une version.

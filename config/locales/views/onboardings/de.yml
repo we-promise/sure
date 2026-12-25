@@ -92,7 +92,8 @@ de:
             not_configured_config_file: Auf dieser Instanz ist noch kein KI-Anbieter eingerichtet. KI wird hier über die KI-Konfigurationsdatei (AI_CONFIG) festgelegt, daher muss, wer den Server betreibt, dort einen hinzufügen.
           external:
             title: Verbinde deinen Agenten, wenn du so weit bist.
-            body: Damit bleibt KI für dein Konto aktiviert. Ist dein Haushalt für externen Chat eingerichtet, laufen Unterhaltungen über deinen eingerichteten externen Assistenten statt über den integrierten Assistenten von %{product_name}, in derselben Chat-Oberfläche. %{product_name} übernimmt weiterhin Importe, Kategorisierung und die übrigen Abläufe als führendes System. Dein Agent kann über MCP oder sure-cli darauf zugreifen; zum Verbinden siehe Einstellungen → MCP. Diese Auswahl richtet weder das Chat-Backend ein, noch legt sie eine Verbindung an, ändert oder entfernt sie.
+            link: Unter Verbundene Agenten verbinden
+            body: Das hält KI für dein Konto aktiviert. Wenn dein Haushalt für externen Chat eingerichtet ist, nutzen Unterhaltungen deinen konfigurierten externen Assistenten statt des eingebauten Assistenten von %{product_name}, in derselben Chat-Oberfläche. %{product_name} übernimmt weiterhin Importe, Kategorisierung und andere Abläufe. Dein Agent kann über MCP oder sure-cli damit arbeiten. Diese Wahl richtet das Chat-Backend nicht ein und erstellt, ändert oder entfernt keine Verbindung.
           admin_html: Das gilt nur für dein eigenes Konto. Als Admin legst du fest, welche KI-Funktionen dein Haushalt nutzt, und siehst auf der Seite %{link}, was jede sendet.
           features_link: KI-Funktionen
         household:

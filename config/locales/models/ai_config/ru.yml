@@ -14,7 +14,7 @@ ru:
         ai_endpoint:
           attributes:
             base_url:
-              https_required: должен использовать https для облачной конечной точки; сервер в твоей сети можно пометить как локальный
+              https_required: должен использовать https для облачной конечной точки; сервер в вашей сети можно пометить как локальный
             extra_headers:
               invalid_json: 'должен быть объектом JSON, например {"X-Title": "Sure"}'
         ai_route:
