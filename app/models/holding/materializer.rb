@@ -6,14 +6,28 @@ class Holding::Materializer
   # alongside the full @holdings collection. Reduces peak RSS during sync.
   PERSIST_BATCH_SIZE = 2_000
 
+  # A stored row, as much of it as writing a calculated holding over it reads.
+  StoredRow = Struct.new(:security_id, :date, :currency, :qty, :price, :amount, :price_at_parity, :cost_basis,
+                         :cost_basis_source, :cost_basis_locked, :cost_basis_carried, :cost_basis_locked_unit_cost,
+                         :cost_basis_locked_qty, :cost_basis_locked_at, :replaceable) do
+    def account_provider_id = nil
+    def cost_basis_locked? = cost_basis_locked
+    def cost_basis_carried? = cost_basis_carried
+    def cost_basis_replaceable_by?(source) = replaceable.cost_basis_replaceable_by?(source)
+  end
+
+  # The columns a write sets, apart from the ones that say which row it is.
+  WRITTEN_COLUMNS = %w[qty price amount price_at_parity cost_basis cost_basis_source cost_basis_locked cost_basis_carried].freeze
+
   # calculated_holdings: holdings a caller has already calculated for this
   # strategy, persisted in place of running the calculator again.
   # calculated_by: the calculator that produced them. Its lots are persisted
   # for the securities those holdings cover, and no others.
   # holdings_from: a forward run writes holding rows from this day on and
-  # leaves earlier ones as they are. It starts earlier when an earlier stored
-  # row no longer matches the trades, and no later than the latest locked row
-  # before the day it starts. Lots still come from every trade.
+  # leaves earlier ones as they are. It starts earlier when writing an
+  # earlier day's calculated row would change its stored one, and no later
+  # than the latest locked row before the day it starts. Every row and lot
+  # still comes from the calculation over every trade.
   def initialize(account, strategy:, security_ids: nil, calculated_holdings: nil, calculated_by: nil, holdings_from: nil)
     if calculated_holdings && calculated_by.nil?
       raise ArgumentError, "calculated_holdings needs the calculator that produced them (calculated_by:)"
@@ -63,63 +77,91 @@ class Holding::Materializer
 
     def calculate_holdings
       @calculator = @calculated_by || calculator
-      @holdings = @calculated_holdings ||
-        (strategy == :forward ? @calculator.calculate(holdings_from: holdings_from) : @calculator.calculate)
+      @holdings = if @calculated_holdings
+        @calculated_holdings
+      elsif @holdings_from && strategy == :forward
+        # Every row is compared as it would be written, so the full
+        # calculation stands in for the rows until the first day is known.
+        @holdings = @calculator.calculate
+        @holdings_by_key = @holdings.index_by { |holding| holding_key(holding) } if manual_cost_basis_anchors.any?
+        @written_from = first_day_written(@holdings)
+        @holdings.select { |holding| holding.date >= @written_from }
+      else
+        @calculator.calculate
+      end
     end
 
-    # The first day this run writes rows for, or nil for every day. Rows
-    # before the day asked stand only while they still match the trades, so
-    # the run starts at the first stale one. A row the run writes can also
-    # carry the user's figure from an earlier locked row, and checks it
+    # The day asked, or the first day before it whose stored row is not the
+    # one writing the calculation's row would leave. A row the run writes can
+    # also carry the user's figure from an earlier locked row, and checks it
     # against the units worked out for that row's day. So the run also starts
     # no later than the latest locked row before that day.
-    def holdings_from
-      return @effective_holdings_from if defined?(@effective_holdings_from)
+    def first_day_written(calculated)
+      from = [ @holdings_from, first_stale_day(calculated, before: @holdings_from) ].compact.min
+      anchors = manual_cost_basis_anchors
+      anchors = anchors.select { |(security_id, _), _| security_ids.include?(security_id) } if security_ids
+      anchor_dates = anchors.values.filter_map { |rows| rows.reverse_each.find { |row| row.date < from }&.date }
+      [ from, *anchor_dates ].min
+    end
 
-      @effective_holdings_from = if @holdings_from && strategy == :forward && @calculated_holdings.nil?
-        from = [ @holdings_from, first_stale_day(@holdings_from) ].compact.min
-        anchors = manual_cost_basis_anchors
-        anchors = anchors.select { |(security_id, _), _| security_ids.include?(security_id) } if security_ids
-        anchor_dates = anchors.values.filter_map { |rows| rows.reverse_each.find { |row| row.date < from }&.date }
-        [ from, *anchor_dates ].min
+    # The first day before `before` with a calculated row that has no stored
+    # row, or whose stored row writing it would change, or nil. A stored row
+    # with no calculated one counts for nothing, since writing rows does not
+    # remove it, and nor does a day a provider's row covers, whose calculated
+    # row is removed after writing. Each security's rows are checked in date
+    # order up to the earliest stale day found so far.
+    def first_stale_day(calculated, before:)
+      earlier = calculated.select { |holding| holding.date < before }
+      return if earlier.empty?
+
+      provided_days = Hash.new { |days, security_id| days[security_id] = Set.new }
+      own = Hash.new { |rows, security_id| rows[security_id] = {} }
+      account.holdings.where(security_id: earlier.map(&:security_id).uniq, date: ...before)
+        .pluck(:account_provider_id, *StoredRow.members.excluding(:replaceable)).each do |provider_id, *values|
+          row = StoredRow.new(*values)
+          if provider_id
+            provided_days[row.security_id] << row.date
+          elsif row.currency == account.currency # the currency every calculated row is in
+            own[row.security_id][row.date] = row
+          end
+        end
+
+      earlier.group_by(&:security_id).reduce(nil) do |first, (security_id, rows)|
+        provided = provided_days[security_id]
+        stored = own[security_id]
+        stale = rows.sort_by(&:date).find do |holding|
+          break if first && holding.date >= first
+          next false if provided.include?(holding.date)
+
+          row = stored[holding.date]
+          row.nil? || rewrites?(holding, row)
+        end
+        stale ? stale.date : first
       end
     end
 
-    # The first day before `from` with a stale stored row, or nil. A
-    # backdated trade entered, edited or deleted since the rows were written
-    # changes the units from its day on; the calculator finds that day by
-    # replaying the quantities. A changed price moves no units, so a trade
-    # changed after one of the rows from its day on was written also marks
-    # its day stale.
-    def first_stale_day(from)
-      rows = account.holdings.where(account_provider_id: nil, currency: account.currency, date: ...from)
-      rows = rows.where(security_id: security_ids) if security_ids
-      rows = rows.pluck(:security_id, :date, :qty, :updated_at)
+    # Whether writing the holding over its stored row changes any column, as
+    # the column stores it.
+    def rewrites?(holding, row)
+      existing = row if row.cost_basis_locked || !row.cost_basis_source.nil? || !row.cost_basis.nil?
+      row.replaceable = replaceable_by(row) if existing
+      _, attributes = holding_attributes(holding, existing, nil)
+      attributes.any? do |column, value|
+        next false unless WRITTEN_COLUMNS.include?(column)
 
-      quantities = rows.to_h { |security_id, date, qty, _| [ [ security_id, date ], qty ] }
-      [ forward_calculator.first_day_quantities_differ(quantities, before: from), first_day_changed_since_written(rows, from) ].compact.min
+        stored = row[column]
+        stored != value && stored != Holding.type_for_attribute(column).cast(value)
+      end
     end
 
-    # The earliest day of a trade before `from` that changed after one of
-    # its security's rows from that day on was written, or nil. Only rows
-    # before `from` count: this run writes the rest anyway.
-    def first_day_changed_since_written(rows, from)
-      written = rows.group_by(&:first).transform_values do |security_rows|
-        sorted = security_rows.sort_by { |row| row[1] }
-        oldest = nil
-        oldest_from = sorted.reverse_each.map { |row| oldest = [ row[3], oldest ].compact.min }.reverse
-        [ sorted.map { |row| row[1] }, oldest_from ]
+    # A holding with the stored row's source and lock, which answers whether
+    # another source may replace its figure. They are the only columns the
+    # answer reads, so one holding serves every row that shares them.
+    def replaceable_by(row)
+      @replaceable_by ||= Hash.new do |memo, (locked, source)|
+        memo[[ locked, source ]] = Holding.new(cost_basis_locked: locked, cost_basis_source: source)
       end
-
-      trades = account.entries.where(entryable_type: "Trade", date: ...from)
-        .joins("INNER JOIN trades ON trades.id = entries.entryable_id")
-      trades = trades.where(trades: { security_id: security_ids }) if security_ids
-      trades.pluck("trades.security_id", "entries.date", Arel.sql("GREATEST(entries.updated_at, trades.updated_at)"))
-        .filter_map do |security_id, date, changed_at|
-          dates, oldest = written[security_id]
-          index = dates&.bsearch_index { |row_date| row_date >= date }
-          date if index && oldest[index] < changed_at
-        end.min
+      @replaceable_by[[ row.cost_basis_locked, row.cost_basis_source ]]
     end
 
     # Lot quantities and costs come from the calculator's lot books; a derived
@@ -231,9 +273,7 @@ class Holding::Materializer
       # Separate holdings into categories based on cost_basis reconciliation.
       # Use buffers that flush at PERSIST_BATCH_SIZE so peak memory is bounded
       # rather than accumulating the full upsert payload before writing.
-      holdings_buffer_to_upsert_with_cost = []
-      holdings_buffer_to_upsert_without_cost = []
-      holdings_buffer_to_upsert_lock_state = []
+      buffers = { with_cost: [], without_cost: [], lock_state: [] }
 
       flush = ->(buf) do
         account.holdings.upsert_all(buf, unique_by: %i[account_id security_id date currency])
@@ -254,115 +294,109 @@ class Holding::Materializer
           next
         end
 
-        reconciled = Holding::CostBasisReconciler.reconcile(
-          existing_holding: existing,
-          incoming_cost_basis: holding.cost_basis,
-          incoming_source: "calculated"
-        )
-
-        base_attrs = {
-          "date" => holding.date,
-          "currency" => holding.currency,
-          "qty" => holding.qty,
-          "price" => holding.price,
-          "amount" => holding.amount,
-          "price_at_parity" => holding.price_at_parity,
-          "security_id" => holding.security_id,
-          "account_id" => account.id,
-          "updated_at" => current_time
-        }
-
-        if existing&.cost_basis_locked? && !existing.cost_basis_carried? && existing.cost_basis_locked_unit_cost
-          # A row the user locked shows their figure while it covers every unit
-          # held. Once a trade entered later adds units, it shows the blend the
-          # calculators roll forward, and stays locked to the user's figure.
-          holdings_buffer_to_upsert_lock_state << base_attrs.merge(
-            "cost_basis" => locked_row_cost_basis(existing, holding),
-            "cost_basis_source" => "manual",
-            "cost_basis_locked" => true,
-            "cost_basis_carried" => false
-          )
-          flush.call(holdings_buffer_to_upsert_lock_state) if holdings_buffer_to_upsert_lock_state.size >= PERSIST_BATCH_SIZE
-        elsif existing&.cost_basis_locked? && !existing.cost_basis_carried?
-          # A lock with no stated figure apart from cost_basis keeps every
-          # cost_basis field as it is.
-          holdings_buffer_to_upsert_without_cost << base_attrs
-          flush.call(holdings_buffer_to_upsert_without_cost) if holdings_buffer_to_upsert_without_cost.size >= PERSIST_BATCH_SIZE
-        elsif (carried = carried_manual_cost_basis(holding))
-          # The user's figure still describes this row: nothing has traded
-          # since, so it is the same units at the same cost, and stays theirs.
-          # Marked carried, it is re-derived on every run rather than kept.
-          holdings_buffer_to_upsert_lock_state << base_attrs.merge(
-            "cost_basis" => carried,
-            "cost_basis_source" => "manual",
-            "cost_basis_locked" => true,
-            "cost_basis_carried" => true
-          )
-          flush.call(holdings_buffer_to_upsert_lock_state) if holdings_buffer_to_upsert_lock_state.size >= PERSIST_BATCH_SIZE
-        elsif existing&.cost_basis_carried?
-          # A carry no longer holds (a trade landed since the user's figure),
-          # so the row is the calculation's again.
-          calculated = holding.cost_basis unless holding.cost_basis_unknown
-          holdings_buffer_to_upsert_lock_state << base_attrs.merge(
-            "cost_basis" => calculated,
-            "cost_basis_source" => calculated && "calculated",
-            "cost_basis_locked" => false,
-            "cost_basis_carried" => false
-          )
-          flush.call(holdings_buffer_to_upsert_lock_state) if holdings_buffer_to_upsert_lock_state.size >= PERSIST_BATCH_SIZE
-        elsif holding.cost_basis_unknown && clearable_calculated_basis?(existing)
-          # The position took in a transfer, so it has no cost basis this app
-          # can know. A nil from the calculator alone would leave the previous
-          # calculated figure standing — which is the stale number reporting a
-          # transferred coin as if it had been bought on arrival. Cleared, so
-          # the read path falls through and answers "unknown" rather than
-          # confidently wrong. A provider figure, or a manual one the user
-          # still locks, is somebody's assertion about what the position cost,
-          # and stays. A manual figure the user has unlocked is no longer one.
-          holdings_buffer_to_upsert_with_cost << base_attrs.merge(
-            "cost_basis" => nil,
-            "cost_basis_source" => nil
-          )
-          flush.call(holdings_buffer_to_upsert_with_cost) if holdings_buffer_to_upsert_with_cost.size >= PERSIST_BATCH_SIZE
-        elsif reconciled[:should_update] && reconciled[:cost_basis].present?
-          # Update with new cost_basis and source
-          holdings_buffer_to_upsert_with_cost << base_attrs.merge(
-            "cost_basis" => reconciled[:cost_basis],
-            "cost_basis_source" => reconciled[:cost_basis_source]
-          )
-          flush.call(holdings_buffer_to_upsert_with_cost) if holdings_buffer_to_upsert_with_cost.size >= PERSIST_BATCH_SIZE
-        else
-          # No new calculated value — fall back to the most recent provider
-          # cost_basis for this security on or before the holding date.
-          # Calculated/manual values outrank a provider carry-forward.
-          existing_source = existing&.cost_basis_source
-          preserve_existing = existing&.cost_basis.present? && %w[calculated manual].include?(existing_source)
-
-          if preserve_existing
-            holdings_buffer_to_upsert_without_cost << base_attrs
-            flush.call(holdings_buffer_to_upsert_without_cost) if holdings_buffer_to_upsert_without_cost.size >= PERSIST_BATCH_SIZE
-          else
-            carried = carry_forward_provider_cost_basis(holding)
-
-            if carried && (existing&.cost_basis != carried || existing_source != "provider")
-              holdings_buffer_to_upsert_with_cost << base_attrs.merge(
-                "cost_basis" => carried,
-                "cost_basis_source" => "provider"
-              )
-              flush.call(holdings_buffer_to_upsert_with_cost) if holdings_buffer_to_upsert_with_cost.size >= PERSIST_BATCH_SIZE
-            else
-              # No cost_basis to set, or existing is better - don't touch cost_basis fields
-              holdings_buffer_to_upsert_without_cost << base_attrs
-              flush.call(holdings_buffer_to_upsert_without_cost) if holdings_buffer_to_upsert_without_cost.size >= PERSIST_BATCH_SIZE
-            end
-          end
-        end
+        category, attributes = holding_attributes(holding, existing, current_time)
+        buffer = buffers[category]
+        buffer << attributes
+        flush.call(buffer) if buffer.size >= PERSIST_BATCH_SIZE
       end
 
       # Flush remaining items in each buffer
-      flush.call(holdings_buffer_to_upsert_with_cost) unless holdings_buffer_to_upsert_with_cost.empty?
-      flush.call(holdings_buffer_to_upsert_without_cost) unless holdings_buffer_to_upsert_without_cost.empty?
-      flush.call(holdings_buffer_to_upsert_lock_state) unless holdings_buffer_to_upsert_lock_state.empty?
+      buffers.each_value { |buffer| flush.call(buffer) unless buffer.empty? }
+    end
+
+    # The upsert category and attributes the holding is written with over
+    # `existing`, its stored row as #load_existing_holdings_map has it. The
+    # without-cost category leaves every cost_basis field as it is.
+    def holding_attributes(holding, existing, current_time)
+      reconciled = Holding::CostBasisReconciler.reconcile(
+        existing_holding: existing,
+        incoming_cost_basis: holding.cost_basis,
+        incoming_source: "calculated"
+      )
+
+      base_attrs = {
+        "date" => holding.date,
+        "currency" => holding.currency,
+        "qty" => holding.qty,
+        "price" => holding.price,
+        "amount" => holding.amount,
+        "price_at_parity" => holding.price_at_parity,
+        "security_id" => holding.security_id,
+        "account_id" => account.id,
+        "updated_at" => current_time
+      }
+
+      if existing&.cost_basis_locked? && !existing.cost_basis_carried? && existing.cost_basis_locked_unit_cost
+        # A row the user locked shows their figure while it covers every unit
+        # held. Once a trade entered later adds units, it shows the blend the
+        # calculators roll forward, and stays locked to the user's figure.
+        [ :lock_state, base_attrs.merge(
+          "cost_basis" => locked_row_cost_basis(existing, holding),
+          "cost_basis_source" => "manual",
+          "cost_basis_locked" => true,
+          "cost_basis_carried" => false
+        ) ]
+      elsif existing&.cost_basis_locked? && !existing.cost_basis_carried?
+        # A lock with no stated figure apart from cost_basis keeps every
+        # cost_basis field as it is.
+        [ :without_cost, base_attrs ]
+      elsif (carried = carried_manual_cost_basis(holding))
+        # The user's figure still describes this row: nothing has traded
+        # since, so it is the same units at the same cost, and stays theirs.
+        # Marked carried, it is re-derived on every run rather than kept.
+        [ :lock_state, base_attrs.merge(
+          "cost_basis" => carried,
+          "cost_basis_source" => "manual",
+          "cost_basis_locked" => true,
+          "cost_basis_carried" => true
+        ) ]
+      elsif existing&.cost_basis_carried?
+        # A carry no longer holds (a trade landed since the user's figure),
+        # so the row is the calculation's again.
+        calculated = holding.cost_basis unless holding.cost_basis_unknown
+        [ :lock_state, base_attrs.merge(
+          "cost_basis" => calculated,
+          "cost_basis_source" => calculated && "calculated",
+          "cost_basis_locked" => false,
+          "cost_basis_carried" => false
+        ) ]
+      elsif holding.cost_basis_unknown && clearable_calculated_basis?(existing)
+        # The position took in a transfer, so it has no cost basis this app
+        # can know. A nil from the calculator alone would leave the previous
+        # calculated figure standing — which is the stale number reporting a
+        # transferred coin as if it had been bought on arrival. Cleared, so
+        # the read path falls through and answers "unknown" rather than
+        # confidently wrong. A provider figure, or a manual one the user
+        # still locks, is somebody's assertion about what the position cost,
+        # and stays. A manual figure the user has unlocked is no longer one.
+        [ :with_cost, base_attrs.merge(
+          "cost_basis" => nil,
+          "cost_basis_source" => nil
+        ) ]
+      elsif reconciled[:should_update] && reconciled[:cost_basis].present?
+        # Update with new cost_basis and source
+        [ :with_cost, base_attrs.merge(
+          "cost_basis" => reconciled[:cost_basis],
+          "cost_basis_source" => reconciled[:cost_basis_source]
+        ) ]
+      else
+        # No new calculated value — fall back to the most recent provider
+        # cost_basis for this security on or before the holding date.
+        # Calculated/manual values outrank a provider carry-forward.
+        existing_source = existing&.cost_basis_source
+        preserve_existing = existing&.cost_basis.present? && %w[calculated manual].include?(existing_source)
+        carried = carry_forward_provider_cost_basis(holding) unless preserve_existing
+
+        if carried && (existing&.cost_basis != carried || existing_source != "provider")
+          [ :with_cost, base_attrs.merge(
+            "cost_basis" => carried,
+            "cost_basis_source" => "provider"
+          ) ]
+        else
+          # No cost_basis to set, or existing is better - don't touch cost_basis fields
+          [ :without_cost, base_attrs ]
+        end
+      end
     end
 
     def locked_row_cost_basis(existing, holding)
@@ -461,7 +495,7 @@ class Holding::Materializer
         .or(account.holdings.where.not(cost_basis_source: nil))
         .or(account.holdings.where.not(account_provider_id: nil))
         .or(account.holdings.where.not(cost_basis: nil))
-      scope = scope.where(date: holdings_from..) if holdings_from
+      scope = scope.where(date: @written_from..) if @written_from
       scope.index_by { |h| holding_key(h) }
     end
 

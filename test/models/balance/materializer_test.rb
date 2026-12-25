@@ -461,6 +461,47 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_scoped_run_matches_full_sync(first, second)
   end
 
+  # With no market prices, a purchase's own price is its day's only one.
+  # Deleted, that day has no price and is carried from the day before, so
+  # the rows from it on hold the old units at the old price.
+  test "a deleted purchase that priced its day reaches the other security's rows on a scoped run" do
+    scoped, _unpriced, (_, added) = unpriced_sibling
+    added.destroy!
+
+    assert_equal full_sync_after_scoped(scoped), scoped_result(scoped)
+  end
+
+  # A buy and a sell on one day net to no units, but the day's price and the
+  # cost carried on from it both came from them.
+  test "a deleted buy and sell that net to nothing reach the other security's rows on a scoped run" do
+    scoped, unpriced, _bought = unpriced_sibling
+    travel(-1.day)
+    pair = [ create_trade(unpriced, account: @account, qty: 6, date: 2.days.ago.to_date, price: 140),
+             create_trade(unpriced, account: @account, qty: -6, date: 2.days.ago.to_date, price: 150) ]
+    Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
+    travel 1.day
+    pair.each(&:destroy!)
+
+    assert_equal full_sync_after_scoped(scoped), scoped_result(scoped)
+  end
+
+  test "an edited purchase on a day with no market price reaches the other security's rows on a scoped run" do
+    scoped, _unpriced, (_, added) = unpriced_sibling
+    added.update!(amount: 650)
+    added.entryable.update!(qty: 5, price: 130)
+
+    assert_equal full_sync_after_scoped(scoped), scoped_result(scoped)
+  end
+
+  # Moved a day later, the purchase leaves its old day with no price, so
+  # that day is carried from the one before it.
+  test "a purchase moved to another day reaches the other security's rows on a scoped run" do
+    scoped, _unpriced, (_, added) = unpriced_sibling
+    added.update!(date: 2.days.ago.to_date)
+
+    assert_equal full_sync_after_scoped(scoped), scoped_result(scoped)
+  end
+
   # A position reset rebuilds the securities it touches together, so the
   # run is scoped to two of them; a third behind today is rebuilt as well.
   test "a run scoped to two securities rebuilds a third behind today as a full sync would" do
@@ -1238,6 +1279,26 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
       Balance::Materializer.new(@account, strategy: :forward).materialize_balances
       travel 1.day
       [ first, second, bought ]
+    end
+
+    # A full sync on the 10th of a security priced every day and one with no
+    # market prices, bought on the 7th and again on the 8th: its trades give
+    # its only prices. Then the next day. Returns the scoped security, the
+    # unpriced one and its two purchases.
+    def unpriced_sibling
+      travel_to Time.zone.local(2026, 12, 10, 12)
+      @account.entries.create!(name: "Opening", date: 6.days.ago.to_date, amount: 10_000, currency: "USD",
+                               entryable: Valuation.new(kind: "opening_anchor"))
+      scoped = Security.create!(ticker: "FIRSTX", name: "First")
+      unpriced = Security.create!(ticker: "BARE", name: "Bare")
+      (6.days.ago.to_date..3.days.from_now.to_date).each { |date| Security::Price.create!(security: scoped, date: date, price: 90 + date.day) }
+      create_trade(scoped, account: @account, qty: 10, date: 5.days.ago.to_date, price: 100)
+      bought = [ create_trade(unpriced, account: @account, qty: 10, date: 3.days.ago.to_date, price: 100),
+                 create_trade(unpriced, account: @account, qty: 5, date: 2.days.ago.to_date, price: 110) ]
+      Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+      assert_equal 15, @account.holdings.find_by!(security: unpriced, date: Date.current).qty, "precondition: both purchases held"
+      travel 1.day
+      [ scoped, unpriced, bought ]
     end
 
     # A run scoped to `scoped`, one security or several, leaves `other`'s
