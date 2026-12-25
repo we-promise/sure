@@ -1,0 +1,159 @@
+# frozen_string_literal: true
+
+# Shared plumbing for the portfolio tools. Every figure comes from
+# InvestmentStatement for the calling user, which scopes accounts with
+# Account.included_in_finances_for(user) -- the same accounts, and so the same
+# numbers, the portfolio page shows that user.
+#
+# Periods are the period picker's presets, or an explicit start_date/end_date.
+# The two month presets follow the family's custom month start, as the picker's
+# do. "all_time" starts where the history does (#measured_period), because the
+# picker's range reads Current.family, which a tool call (a job, or an MCP
+# request) does not set.
+module Assistant::Function::PortfolioSupport
+  PERIOD_KEYS = %w[current_month last_month last_30_days last_90_days current_year last_365_days last_5_years all_time].freeze
+  DEFAULT_PERIOD_KEY = "current_year"
+
+  private
+    # One tool object serves a whole chat turn, so each call starts from what is
+    # stored now, not from what an earlier call read.
+    def forget_previous_call
+      @investment_statement = @return_scopes = @history_starts = nil
+    end
+
+    def period_properties
+      {
+        period: {
+          type: "string",
+          enum: PERIOD_KEYS,
+          description: "Preset period (default #{DEFAULT_PERIOD_KEY}). Ignored when start_date and end_date are given."
+        },
+        start_date: { type: "string", description: "Custom period start (YYYY-MM-DD); needs end_date" },
+        end_date: { type: "string", description: "Custom period end (YYYY-MM-DD); needs start_date" }
+      }
+    end
+
+    # A Period, or an error hash the caller returns as is. A malformed or
+    # half-given range fails loudly: silently falling back to the default
+    # would present one period's figures as another's.
+    def resolve_period(params)
+      start_raw, end_raw = params["start_date"].presence, params["end_date"].presence
+
+      if start_raw || end_raw
+        return portfolio_error("invalid_date", "Give both start_date and end_date, in YYYY-MM-DD format.") unless start_raw && end_raw
+
+        start_date = Date.iso8601(start_raw.to_s)
+        end_date = Date.iso8601(end_raw.to_s)
+        return portfolio_error("invalid_date", "start_date must be on or before end_date.") if start_date > end_date
+        return portfolio_error("invalid_date", "start_date must not be in the future.") if start_date > Date.current
+
+        return Period.custom(start_date: start_date, end_date: end_date)
+      end
+
+      key = params["period"].presence || DEFAULT_PERIOD_KEY
+      return portfolio_error("invalid_period", "period must be one of: #{PERIOD_KEYS.join(", ")}.") unless key.in?(PERIOD_KEYS)
+
+      case key
+      when "current_month" then Period.current_month_for(family)
+      when "last_month" then Period.last_month_for(family)
+      when "all_time" then Period.new(key: key, start_date: Date.new(1), end_date: Date.current)
+      else Period.from_key(key)
+      end
+    rescue Date::Error
+      portfolio_error("invalid_date", "Dates must be valid and in YYYY-MM-DD format.")
+    end
+
+    # The part of `period` there is something to measure in: from the day the
+    # first account's history starts, up to today. nil when that leaves nothing.
+    # The days before it are not a return of zero but no record, and counting
+    # them would shrink every annual rate. A family's current month and a custom
+    # range can both end in the future.
+    def measured_period(period)
+      end_date = [ period.end_date, Date.current ].min
+      starts = history_starts.values.select { |date| date <= end_date }
+      return if starts.empty?
+
+      measured = Period.new(key: period.key, start_date: [ period.start_date, starts.min ].max, end_date: end_date)
+      measured if history_in?(measured)
+    end
+
+    # { account_id => date } for the accounts #performance measures: the first
+    # transaction, trade or value other than zero the user recorded, else the
+    # first balance that is not zero. An opening balance alone does not start an
+    # account that has activity: set without a date it is put two years back, the
+    # sync carries it forward from there, and nothing stored tells it from one
+    # the user dated. Nothing dated after today has happened yet.
+    def history_starts
+      @history_starts ||= recorded_starts_and_first_balances
+    end
+
+    def recorded_starts_and_first_balances
+      scope = investment_statement.historical_scope
+      in_time = ->(account_id, date) { (cutoff = scope.active_until_dates[account_id]).nil? || date <= cutoff }
+
+      recorded = Entry.excluding_pending.where(account_id: scope.account_ids, date: ..Date.current)
+        .joins("LEFT JOIN valuations ON entries.entryable_type = 'Valuation' AND valuations.id = entries.entryable_id")
+        .where("valuations.id IS NULL OR (valuations.kind = 'reconciliation' AND entries.amount <> 0)")
+        .group(:account_id).minimum(:date).select(&in_time)
+      held = Balance.joins(:account).where(account_id: scope.account_ids - recorded.keys, date: ..Date.current)
+        .where("balances.currency = accounts.currency AND balances.end_balance <> 0")
+        .group(:account_id).minimum(:date).select(&in_time)
+
+      recorded.merge(held)
+    end
+
+    def investment_statement
+      @investment_statement ||= InvestmentStatement.new(family, user: user)
+    end
+
+    # What return method each account's records support over the period, keyed
+    # by account id, for the same accounts #performance measures.
+    def return_scopes(period)
+      @return_scopes ||= {}
+      @return_scopes[[ period.start_date, period.end_date ]] ||= investment_statement.return_scopes(period: period)
+    end
+
+    # Whether any account in scope has a balance row in the period. The daily
+    # rows exist for every calendar day of the period whatever the accounts
+    # hold, so Portfolio::Performance#any? is true for an account with no
+    # history at all, and its return chains to 0%. That is not a measured
+    # portfolio, so the tools report it as unavailable.
+    def history_in?(period)
+      return_scopes(period).values.any? { |scope| scope.balance_days.positive? }
+    end
+
+    def unavailable(period)
+      { period: period_summary(period), available: false, message: unavailable_message(period) }
+    end
+
+    def unavailable_message(period)
+      start = history_starts.values.min
+      return "No investment or crypto account history in this period for this user." if start.nil? || start <= period.end_date
+
+      "The recorded history of this user's investment and crypto accounts starts on #{start.iso8601}, after this period. " \
+        "An account may have an opening balance dated earlier, but that date can be a default, so it is not measured."
+    end
+
+    def period_summary(period)
+      { key: period.key, start_date: period.start_date, end_date: period.end_date }.compact
+    end
+
+    # A fraction (0.21) as a rounded number and a percentage string, or nil
+    # when the model withheld the figure.
+    def percent(fraction)
+      return nil if fraction.nil?
+
+      { value: fraction.to_d.round(6).to_f, formatted: "#{(fraction.to_d * 100).round(2).to_s("F")}%" }
+    end
+
+    def money(amount)
+      return nil if amount.nil?
+
+      money = amount.is_a?(Money) ? amount : Money.new(amount, family.currency)
+      { amount: money.amount.round(money.currency.default_precision).to_f, formatted: money.format }
+    end
+
+    def portfolio_error(key, message)
+      { error: key, message: message }
+    end
+end
