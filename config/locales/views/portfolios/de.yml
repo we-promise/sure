@@ -52,6 +52,32 @@ de:
       position_missing_cost_basis_hint: Diese Position hat keine bekannte Kostenbasis, daher hat sie keine Durchschnittskosten und fließt nicht in die Rendite der Zeile ein.
       positions_caption: Positionen in %{ticker} nach Konto
       toggle_positions: Positionen in %{ticker} anzeigen
+    income:
+      card_note_html: Die Karte „Erträge“ im Überblick zeigt %{amount}. Sie lässt ausgeschlossene Buchungen und geschlossene Konten weg, zählt die Geldkonten hinter deinen Brokern mit und kann den Wechselkurs eines anderen Tages verwenden.
+      cash_received: Bar erhalten
+      chart_label: Dividenden und Zinsen
+      fee_ratio: "%{ratio} des durchschnittlichen Werts"
+      fee_ratio_hint: Im Zeitraum angefallene Gebühren als Anteil am durchschnittlichen Wert in diesem Zeitraum. Nicht auf ein Jahr hochgerechnet.
+      fees: Gebühren in diesem Zeitraum
+      no_income: In diesem Zeitraum wurden keine Dividenden oder Zinsen gezahlt.
+      payers:
+        one: Von %{count} Wertpapier
+        other: Von %{count} Wertpapieren
+      period_total: Dividenden und Zinsen in diesem Zeitraum
+      rate_missing_body: An einigen Tagen fehlte ein Wechselkurs nach %{currency}. Erträge und Gebühren in dieser Währung sind in den folgenden Werten nicht enthalten. Sie können zu niedrig ausfallen.
+      rate_missing_title: Einige Erträge fehlen möglicherweise
+      reinvested: Wieder angelegt
+      reversals: Rückbuchungen
+      securities:
+        cash: Bargeld
+        columns:
+          income: Erträge
+          security: Wertpapier
+        label: Erträge nach Wertpapier
+        total: Summe
+        unattributed: Keinem Wertpapier zugeordnet
+        unattributed_hint: Erträge, die ohne Wertpapier erfasst wurden.
+      trailing_total: Letzte 12 Monate
     index_chart:
       explainer: Zu Beginn des Zeitraums auf 100 normiert, ohne den Effekt von Ein- und Auszahlungen. Ein Stand von 121 bedeutet 21% Rendite.
       explainer_value_return: Zu Beginn des Zeitraums auf 100 normiert. Für einige Konten sind Ein- und Auszahlungen nicht erfasst, daher sind sie nicht herausgerechnet und bewegen diese Linie. Ein Stand von 121 bedeutet, dass der Wert um 21% gestiegen ist.
@@ -121,6 +147,7 @@ de:
       comparison: Kontenvergleich
       drivers: Was den Wert bewegt hat
       holdings: Bestände
+      income: Erträge
       index_chart: Rendite-Index
       kpis: Überblick
       performance: Wertentwicklung

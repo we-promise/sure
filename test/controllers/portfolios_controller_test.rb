@@ -96,7 +96,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "h1", text: I18n.t("portfolios.show.title")
     assert_select "turbo-frame#portfolio_sections"
-    assert_equal %w[kpis performance value_chart realized_gains holdings accounts], css_select("[data-section-key]").map { |node| node["data-section-key"] }
+    assert_equal %w[kpis performance value_chart realized_gains income holdings accounts], css_select("[data-section-key]").map { |node| node["data-section-key"] }
   end
 
   test "the period picker reflects the requested period" do
@@ -717,7 +717,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     # account holds a balance on two days of the period, so there is no
     # time-weighted return to draw, rather than a flat line of 100s chained
     # from calendar rows of zeros.
-    assert_equal %w[value_chart kpis performance realized_gains holdings accounts], css_select("[data-section-key]").map { |node| node["data-section-key"] }
+    assert_equal %w[value_chart kpis performance realized_gains income holdings accounts], css_select("[data-section-key]").map { |node| node["data-section-key"] }
     assert_select "[data-section-key=kpis][data-reports-section-collapsed-value=?]", "true"
     assert_select "[data-section-key=value_chart][data-reports-section-collapsed-value=?]", "false"
   end
@@ -784,7 +784,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "holdings" => true }, @user.preferences["portfolio_collapsed_sections"])
 
     get portfolio_path
-    assert_equal %w[accounts holdings kpis performance value_chart realized_gains], css_select("[data-section-key]").map { |node| node["data-section-key"] }
+    assert_equal %w[accounts holdings kpis performance value_chart realized_gains income], css_select("[data-section-key]").map { |node| node["data-section-key"] }
     assert_select "[data-section-key=holdings][data-reports-section-collapsed-value=?]", "true"
   end
 
@@ -1159,7 +1159,8 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     # holding; 68 with the KPI row and the value chart, which read the
     # family-wide figures and series once each; 75 with the performance and
     # index chart sections, which share one Portfolio::Performance; 79 with
-    # realised gains and the account comparison's one read of closing balances.
+    # realised gains and the account comparison's one read of closing balances;
+    # 87 with income, which reads the twelve months to today beside the period.
     # The ceiling is that figure plus a little headroom, not a guess; the
     # assertion below is the one that matters.
     assert_operator baseline.size, :<=, PORTFOLIO_QUERY_CEILING, "GET /portfolio issued #{baseline.size} queries"
@@ -1171,7 +1172,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal baseline.size, grown.size, "adding 20 holdings changed the query count:\n#{(grown - baseline).join("\n")}"
   end
 
-  PORTFOLIO_QUERY_CEILING = 82
+  PORTFOLIO_QUERY_CEILING = 90
 
   test "the account filter narrows the page to one account and keeps it in the period and sort links" do
     investment = accounts(:investment)
