@@ -11,7 +11,9 @@ class Holding::Materializer
   # calculated_by: the calculator that produced them. Its lots are persisted
   # for the securities those holdings cover, and no others.
   # holdings_from: a forward run writes holding rows from this day on and
-  # leaves earlier ones as they are. Lots still come from every trade.
+  # leaves earlier ones as they are. It starts earlier when an earlier stored
+  # row no longer matches the trades, and no later than the latest locked row
+  # before the day it starts. Lots still come from every trade.
   def initialize(account, strategy:, security_ids: nil, calculated_holdings: nil, calculated_by: nil, holdings_from: nil)
     if calculated_holdings && calculated_by.nil?
       raise ArgumentError, "calculated_holdings needs the calculator that produced them (calculated_by:)"

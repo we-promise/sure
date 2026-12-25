@@ -91,7 +91,8 @@ class Balance::Materializer
     # sync converts it on its own day.
     # Their rows up to the last sync stand, so the rebuild writes from the
     # earliest of their last stored days on, or from an earlier day whose
-    # rows a backdated trade changed since (see Holding::Materializer).
+    # rows a backdated trade changed since, or from a locked row before that
+    # day (see Holding::Materializer).
     def rebuild_behind_today(ids)
       ExchangeRate.with_stored_rates_only do
         Holding::Materializer.new(account, strategy: :forward, security_ids: ids,
