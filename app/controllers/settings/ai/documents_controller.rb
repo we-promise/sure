@@ -11,6 +11,7 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
 
   def show
     @breadcrumbs = ai_breadcrumbs([ t("breadcrumbs.ai_documents"), nil ])
+    @counts = Current.family.family_documents.search_copies.where.not(id: Current.family.older_documents.select(:id)).group(:status).count
     @current = AiRoute.includes(ai_model: :ai_endpoint).find_by(feature: "embed")&.ai_model
     @ready = @current.present? && (ai_config.vector_store_backend == :openai || (ai_config.vector_store_backend == :pgvector && VectorStore::Pgvector.available?))
     return unless Current.user.manages_instance_settings?
@@ -22,7 +23,7 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
     @provider = chosen_store_endpoint || (@chosen.ai_endpoint if @chosen && @store == "pgvector")
     @unsaved = @store.present? && (@store != current_store || @chosen != @current)
     @spent = Ai::Spend.by_endpoint([ @provider.name ])[@provider.name].to_f if @provider
-    @chunks = VectorStore::Pgvector.summary&.dig(:chunks)
+    @chunks = VectorStore::Pgvector.summary.sum { _1[:chunks] }
   end
 
   def update
@@ -34,8 +35,12 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
     return refuse(".model_gone") if (provider && endpoint.nil?) || (params[:store] == "pgvector" && chosen && model.nil?)
     return refuse(".model_missing") if params[:store] == "pgvector" && chosen.nil?
 
+    threshold = share_param(params[:search_threshold])
+    return refuse(".invalid_threshold") if threshold == :invalid
+
     Ai::ConfigEdit.call do
       model = store_model(endpoint) if endpoint
+      model&.update!(search_threshold: threshold) if threshold
       AiRoute.where(feature: "embed").delete_all
       AiRoute.new(feature: "embed", position: 0, ai_model: model).save!(context: :page) if model
       Setting.vector_store_backend = endpoint ? "openai" : ("pgvector" if model)
@@ -43,6 +48,24 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
     redirect_to settings_ai_documents_path, notice: t(".saved")
   rescue ActiveRecord::RecordInvalid, Ai::Config::Structure::Invalid => e
     redirect_to settings_ai_documents_path(store: params[:store]), alert: error_message(e)
+  end
+
+  # What the household keeps once its files are indexed.
+  def retention
+    Current.family.update!(params.require(:family).permit(:ai_keep_document_files, :ai_keep_statement_files))
+    redirect_to settings_ai_documents_path, notice: t(".saved")
+  end
+
+  def reindex
+    return redirect_to(settings_ai_documents_path, alert: t(".unavailable")) unless Current.family.embedding_allowed?
+
+    OlderDocumentsJob.perform_later(Current.family, "reindex")
+    redirect_to settings_ai_documents_path, notice: t(".queued")
+  end
+
+  def delete_older
+    OlderDocumentsJob.perform_later(Current.family, "delete")
+    redirect_to settings_ai_documents_path, notice: t(".queued")
   end
 
   private
@@ -57,14 +80,16 @@ class Settings::Ai::DocumentsController < Settings::Ai::BaseController
 
     # The model picked in the form, saved or not. A provider that keeps documents has none to pick.
     def chosen_model
-      return (@current if @store == current_store) unless @store == "pgvector"
+      return (@store == current_store ? @current : embedding_model_of(chosen_store_endpoint)) unless @store == "pgvector"
 
       @embedding_models.find { _1.id == params[:ai_model_id] } || (@current if @embedding_models.include?(@current))
     end
 
     def store_model(endpoint)
-      endpoint.ai_models.order(:created_at).find { _1.capable?(:embedding) } || endpoint.ai_models.create!(STORE_MODEL)
+      embedding_model_of(endpoint) || endpoint.ai_models.create!(STORE_MODEL)
     end
+
+    def embedding_model_of(endpoint) = endpoint&.ai_models&.order(:created_at)&.find { _1.capable?(:embedding) }
 
     def refuse(reason) = redirect_to(settings_ai_documents_path(store: params[:store]), alert: t(reason))
 end

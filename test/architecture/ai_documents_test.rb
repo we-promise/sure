@@ -77,7 +77,7 @@ class AiDocumentsTest < ActiveSupport::TestCase
     use_ai_routes
     requests = stub_ai
     VectorStore::Pgvector.any_instance.stubs(:ensure_schema!)
-    VectorStore::Pgvector.any_instance.stubs(:connection).returns(stub(exec_query: [], select_value: nil))
+    VectorStore::Pgvector.any_instance.stubs(:connection).returns(stub(exec_query: [], select_value: nil, quote_table_name: "chunks", table_exists?: true))
     VectorStore::Registry.stubs(:adapter).returns(VectorStore::Pgvector.new)
     @family.update!(vector_store_id: "store-1")
 

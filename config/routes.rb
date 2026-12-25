@@ -427,7 +427,11 @@ Rails.application.routes.draw do
         post :rule
       end
       resources :members, only: :update
-      resource :documents, only: %i[show update]   # saving is instance-wide
+      resource :documents, only: %i[show update] do   # saving is instance-wide
+        patch :retention
+        post :reindex
+        post :delete_older
+      end
       resources :family_routes, only: %i[update destroy], param: :feature do
         member do
           post :customise

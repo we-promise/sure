@@ -8,4 +8,16 @@
     <% names = @routes.fetch(feature.to_s, []).reject(&:agent?).map { _1.ai_model.name } %>
     <p class="text-sm text-secondary"><%= Ai::Config.current.follows_chat?(feature) ? t(".same_as_chat") : names.join(", ").presence || t(".no_model") %></p>
   <% end %>
+  <% if feature == :categorize %>
+    <% comparison = Ai::Config.current.routes_for(:shadow_categorize) %>
+    <div id="shadow_categorize" class="space-y-2">
+      <h4 class="flex items-center gap-1.5 text-sm font-medium text-primary"><%= t("settings.ai.routes.comparison.title") %>
+        <%= render DS::Tooltip.new(text: t("settings.ai.routes.comparison.info"), about: t("settings.ai.routes.comparison.title")) %></h4>
+      <% if editable %>
+        <%= render "settings/ai/routes/models", feature: :shadow_categorize %>
+      <% else %>
+        <p class="text-sm text-secondary"><%= comparison.any? ? "#{comparison.map { _1.model.name }.join(", ")} · #{number_to_percentage(Ai::Config.current.shadow_rate(:categorize) * 100, precision: 0)}" : t("settings.ai.no") %></p>
+      <% end %>
+    </div>
+  <% end %>
 </section>

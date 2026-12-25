@@ -44,7 +44,11 @@ module Settings::Ai::RoutesHelper
     models.select { |model| !(model.is_a?(AiModel) && model.ai_endpoint.agent?) && !listed.include?(model) && model.serves?(feature) }
   end
 
-  def feature_name(feature) = t("ai.consent_rows.#{Ai::Routes.row_key(feature)}")
+  # A feature's name on the settings pages; a comparison's list is named after its feature.
+  def feature_name(feature)
+    name = t("ai.consent_rows.#{Ai::Routes.row_key(feature)}")
+    Ai::Routes.fetch(feature)[:shadow_of] ? t("settings.ai.routes.comparison.name", feature: name) : name
+  end
 
   # [label, value] for the Thinking menu: the model's default, then the levels it takes. A level
   # RubyLLM's registry says it refuses is left out; one a config file set is shown whatever it is.

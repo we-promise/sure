@@ -2,6 +2,7 @@ require "test_helper"
 
 class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
   include ActionMailer::TestHelper
+  include ActiveJob::TestHelper
 
   STREAM = { "Accept" => "text/vnd.turbo-stream.html" }.freeze
 
@@ -193,7 +194,7 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "an unknown row is refused" do
-    patch settings_ai_features_url, params: { key: "shadow_categorize", on: "1" }
+    patch settings_ai_features_url, params: { key: "search_documents", on: "1" }
 
     assert_equal I18n.t("settings.ai.features.update.invalid"), flash[:alert]
   end
@@ -269,7 +270,7 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
     assert @family.reload.ai_consented?(:chat)
   end
 
-  test "the threshold shows only when a calibrated model categorizes, and both numbers are saved between 0 and 1" do
+  test "the threshold shows only when a calibrated model categorizes, and is saved between 0 and 1" do
     preview(true)
     get settings_ai_features_url
     assert_select "input[name='family[categorization_confidence_threshold]']", count: 0
@@ -281,21 +282,64 @@ class Settings::Ai::FeaturesControllerTest < ActionDispatch::IntegrationTest
 
     patch settings_ai_features_url, params: { family: { categorization_confidence_threshold: "0.6" } }
     assert_redirected_to settings_ai_features_url(anchor: "categorize")
-    patch settings_ai_features_url, params: { family: { categorization_shadow_rate: "0.25" } }
-    assert_equal [ 0.6, 0.25 ], [ @family.reload.categorization_confidence_threshold.to_f, @family.categorization_shadow_rate.to_f ]
+    assert_equal 0.6, @family.reload.categorization_confidence_threshold.to_f
 
-    patch settings_ai_features_url, params: { family: { categorization_shadow_rate: "2" } }
+    patch settings_ai_features_url, params: { family: { categorization_confidence_threshold: "2" } }
     assert_equal I18n.t("settings.ai.features.update.invalid"), flash[:alert]
-    assert_equal 0.25, @family.reload.categorization_shadow_rate.to_f
+    assert_equal 0.6, @family.reload.categorization_confidence_threshold.to_f
   end
 
-  test "without preview features the numbers are neither shown nor saved" do
+  test "comparisons with a second model are the household's own switch under Categories" do
+    @family.withdraw_ai_consent!(:shadow_categorize)
+    families(:empty).withdraw_ai_consent!(:shadow_categorize)
+    get settings_ai_features_url
+    assert_select "#categorize #ai_shadow_categorize:not([checked])"
+    place = Ai::Config.current.routes_for(:shadow_categorize).first.endpoint
+    text = css_select("#shadow_categorize").text
+    assert_includes text, I18n.t("settings.ai.places.#{place.location}", name: place.name)
+    assert_includes text, I18n.t("settings.ai.features.comparison.no_rate")
+
+    assert_enqueued_emails(@family.users.where(active: true).count - 1) do
+      patch settings_ai_features_url, params: { key: "shadow_categorize", on: "1" }
+    end
+    assert_redirected_to settings_ai_features_url(anchor: "categorize")
+    assert @family.reload.ai_consented?(:shadow_categorize)
+    assert_not families(:empty).reload.ai_consented?(:shadow_categorize), "another household is untouched"
+
+    patch settings_ai_features_url, params: { key: "shadow_categorize", on: "0" }
+    assert_not @family.reload.ai_consented?(:shadow_categorize)
+    assert @family.ai_consented?(:categorize), "Categories stays on"
+  end
+
+  test "the comparison isn't shown without a second model, nor while Categories is off" do
+    @family.withdraw_ai_consent!(:shadow_categorize)
+    AiRoute.where(feature: "shadow_categorize").delete_all
+    Ai::Config.expire
+    get settings_ai_features_url
+    assert_select "#shadow_categorize", count: 0
+
+    use_ai_routes
+    @family.withdraw_ai_consent!(:categorize)
+    get settings_ai_features_url
+    assert_select "#shadow_categorize", count: 0
+  end
+
+  test "with one household, the second model is chosen under the switch" do
+    @user.update!(role: :super_admin)
+    Family.any_instance.stubs(:only_household?).returns(true)
+    @family.consent_ai!(:shadow_categorize, by: @user)
+
+    get settings_ai_features_url
+    assert_select "#shadow_categorize form[action=?]", settings_ai_route_path(:shadow_categorize)
+  end
+
+  test "without preview features the threshold is neither shown nor saved" do
     preview(false)
 
     get settings_ai_features_url
     assert_select "input[name^='family[categorization_']", count: 0
-    patch settings_ai_features_url, params: { family: { categorization_shadow_rate: "0.5" } }
-    assert_not_equal 0.5, @family.reload.categorization_shadow_rate.to_f
+    patch settings_ai_features_url, params: { family: { categorization_confidence_threshold: "0.5" } }
+    assert_not_equal 0.5, @family.reload.categorization_confidence_threshold.to_f
   end
 
   private
