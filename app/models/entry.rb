@@ -372,8 +372,8 @@ class Entry < ApplicationRecord
         stats[:reconciled] += 1
 
         unless dry_run
-          # Drop a lock left by an earlier un-exclude, as auto_exclude_stale_pending does.
-          pending_entry.update!(excluded: true, locked_attributes: pending_entry.locked_attributes.except("excluded"))
+          # One statement, so a lock or exclusion the user committed since this row was loaded survives.
+          Entry.where(id: pending_entry.id, excluded: false).update_all([ AUTO_EXCLUDE_SQL, Time.current ])
           Rails.logger.info("Reconciled pending→posted duplicate: excluded entry #{pending_entry.id} (#{pending_entry.name}) matched to #{posted_match.id}")
         end
         next

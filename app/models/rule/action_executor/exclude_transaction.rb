@@ -20,12 +20,16 @@ class Rule::ActionExecutor::ExcludeTransaction < Rule::ActionExecutor
 
     count_modified_resources(scope) do |txn|
       # enrich_attribute returns true if the entry was actually modified, false otherwise
-      txn.entry.enrich_attribute(
+      modified = txn.entry.enrich_attribute(
         :excluded,
         true,
         source: "rule",
         ignore_locks: ignore_attribute_locks
       )
+      # A lock on an included entry is left from an un-exclude; drop it so this rule
+      # exclusion is not taken for the user's own (Entry#user_excluded?).
+      txn.entry.unlock_attr!(:excluded) if modified && txn.entry.locked?(:excluded)
+      modified
     end
   end
 end

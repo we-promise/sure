@@ -54,6 +54,17 @@ class Rule::ActionTest < ActiveSupport::TestCase
     assert_equal @grocery_category.id, @txn1.reload.category_id
   end
 
+  test "exclude_transaction overriding an un-exclude lock drops the lock" do
+    @txn1.entry.lock_attr!(:excluded) # the user excluded it, then included it again
+
+    Rule::Action.new(rule: @transaction_rule, action_type: "exclude_transaction")
+      .apply(@rule_scope, ignore_attribute_locks: true)
+
+    entry = @txn1.entry.reload
+    assert entry.excluded?
+    assert_not entry.user_excluded?
+  end
+
   test "set_transaction_tags" do
     tag = @family.tags.create!(name: "Rule test tag")
 
