@@ -5,14 +5,12 @@
 # login/link/unlink events and has a `provider` column these events have no
 # use for.
 #
-# Scope: API key create/revoke, MFA enable/disable, password changes and
-# WebAuthn credential add/remove. Deliberately not (yet) covering email
-# change, session revocation, backup-code consumption/regeneration or role
-# elevation (the latter is Rails.logger-only in Admin::UsersController) —
-# left out to keep this PR reviewable, not because they're lower value.
+# Covers API key creation and revocation, MFA changes and failed password
+# confirmations for those changes, password changes and WebAuthn credential
+# addition and removal.
 #
-# Currently console-only: nothing in app/views or the API reads this table
-# (same as SsoAuditLog). There's no retention/pruning job — rows are kept
+# The MFA password limit reads recent events. Nothing in app/views or the
+# API displays them. There's no retention/pruning job — rows are kept
 # indefinitely, including after the user they're about is deleted, which is
 # deliberate (see the FK comment in the migration) but still an open
 # decision for a future PR rather than a default to leave unexamined.
@@ -45,6 +43,8 @@ class SecurityAuditLog < ApplicationRecord
     api_key_revoked
     mfa_enabled
     mfa_disabled
+    mfa_password_failed
+    mfa_password_failures_cleared
     password_changed
     webauthn_credential_added
     webauthn_credential_removed
@@ -106,6 +106,34 @@ class SecurityAuditLog < ApplicationRecord
         ip_address: request.remote_ip,
         user_agent: request.user_agent&.truncate(500),
         metadata: actor_metadata(actor, user)
+      )
+    end
+
+    # Group by the first failure's ID so resets work even at identical
+    # timestamps. Later failures still count after the first one ages out.
+    def mfa_password_window(user_id:, since:)
+      events = where(user_id: user_id).by_event(%w[mfa_password_failed mfa_password_failures_cleared])
+        .where("created_at > ?", since).select(:id, :event_type, :metadata, :created_at)
+
+      events.group_by { |event| event.metadata.fetch("window_id", event.id) }.each do |id, window|
+        next if window.any? { |event| event.event_type == "mfa_password_failures_cleared" }
+
+        return [ id, window.size, window.map(&:created_at).min ]
+      end
+      [ nil, 0, nil ]
+    end
+
+    def log_mfa_password_failed!(user:, request:, actor: nil, window_id: nil)
+      metadata = actor_metadata(actor, user)
+      metadata[:window_id] = window_id if window_id
+
+      create!(
+        user: user,
+        user_email: user.email,
+        event_type: "mfa_password_failed",
+        ip_address: request.remote_ip,
+        user_agent: request.user_agent&.truncate(500),
+        metadata: metadata
       )
     end
 
