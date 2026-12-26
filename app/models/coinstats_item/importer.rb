@@ -55,9 +55,9 @@ class CoinstatsItem::Importer
     accounts_failed += defi_sync_failed ? 1 : failed_defi_wallet_keys.size
 
     bulk_balance_data = fetch_balances_for_accounts(wallet_accounts)
-    bulk_transactions_data = fetch_transactions_for_accounts(wallet_accounts)
+    wallet_transactions = fetch_transactions_for_accounts(wallet_accounts)
 
-    if fetch_failed?(bulk_balance_data) || fetch_failed?(bulk_transactions_data)
+    if fetch_failed?(bulk_balance_data) || fetch_failed?(wallet_transactions)
       accounts_failed += wallet_accounts.size
       Rails.logger.warn "CoinstatsItem::Importer - Wallet bulk fetch failed; preserving existing wallet snapshots for item #{coinstats_item.id}"
 
@@ -93,7 +93,7 @@ class CoinstatsItem::Importer
             update_wallet_account(
               coinstats_account,
               bulk_balance_data: bulk_balance_data,
-              bulk_transactions_data: bulk_transactions_data
+              wallet_transactions: wallet_transactions
             )
           end
         accounts_updated += 1 if result[:success]
@@ -141,16 +141,7 @@ class CoinstatsItem::Importer
     # @param linked_accounts [Array<CoinstatsAccount>] Accounts to fetch balances for
     # @return [Array<Hash>, Object] Bulk balance data, or FETCH_FAILED on error
     def fetch_balances_for_accounts(linked_accounts)
-      # Extract unique wallet addresses and blockchains
-      wallets = linked_accounts.filter_map do |account|
-        raw = account.raw_payload || {}
-        address = raw["address"] || raw[:address]
-        blockchain = raw["blockchain"] || raw[:blockchain]
-        next unless address.present? && blockchain.present?
-
-        { address: address, blockchain: blockchain }
-      end.uniq { |w| [ w[:address].downcase, w[:blockchain].downcase ] }
-
+      wallets = unique_wallets(linked_accounts)
       return [] if wallets.empty?
 
       Rails.logger.info "CoinstatsItem::Importer - Fetching balances for #{wallets.size} wallet(s) via bulk endpoint"
@@ -189,34 +180,37 @@ class CoinstatsItem::Importer
       {}
     end
 
-    # Fetch transaction data for all linked accounts using the bulk endpoint
+    # Fetches each linked wallet's transactions. One list for several wallets gives each of
+    # them all of the transactions, so each wallet is asked for on its own; CoinStats bills
+    # per wallet, so this costs the same.
     # @param linked_accounts [Array<CoinstatsAccount>] Accounts to fetch transactions for
-    # @return [Array<Hash>, Object] Bulk transaction data, or FETCH_FAILED on error
+    # @return [Hash, Object] Transaction data by wallet key, or FETCH_FAILED on error
     def fetch_transactions_for_accounts(linked_accounts)
-      # Extract unique wallet addresses and blockchains
-      wallets = linked_accounts.filter_map do |account|
-        raw = account.raw_payload || {}
-        address = raw["address"] || raw[:address]
-        blockchain = raw["blockchain"] || raw[:blockchain]
-        next unless address.present? && blockchain.present?
+      wallets = unique_wallets(linked_accounts)
+      Rails.logger.info "CoinstatsItem::Importer - Fetching transactions for #{wallets.size} wallet(s)"
 
-        { address: address, blockchain: blockchain }
-      end.uniq { |w| [ w[:address].downcase, w[:blockchain].downcase ] }
+      wallets.to_h do |wallet|
+        response = coinstats_provider.get_wallet_transactions("#{wallet[:blockchain]}:#{wallet[:address]}")
+        raise response.error unless response.success?
 
-      return [] if wallets.empty?
-
-      Rails.logger.info "CoinstatsItem::Importer - Fetching transactions for #{wallets.size} wallet(s) via bulk endpoint"
-      # Build comma-separated string in format "blockchain:address". Sort for a
-      # deterministic batch order so the request is stable regardless of the
-      # account query order (otherwise the bulk-endpoint param varies run to run).
-      wallets_param = wallets
-        .sort_by { |w| "#{w[:blockchain]}:#{w[:address]}".downcase }
-        .map { |w| "#{w[:blockchain]}:#{w[:address]}" }
-        .join(",")
-      response = coinstats_provider.get_wallet_transactions(wallets_param)
-      response.success? ? response.data : bulk_fetch_failed("transaction", wallets, response.error)
+        [ wallet_key(**wallet), response.data ]
+      end
     rescue => e
       bulk_fetch_failed("transaction", wallets, e)
+    end
+
+    # @return [Array<Hash>] The distinct wallets, as { address:, blockchain: }, behind the given accounts
+    def unique_wallets(linked_accounts)
+      linked_accounts.filter_map do |account|
+        raw = account.raw_payload.to_h.with_indifferent_access
+        next unless raw[:address].present? && raw[:blockchain].present?
+
+        { address: raw[:address], blockchain: raw[:blockchain] }
+      end.uniq { |wallet| wallet_key(**wallet) }
+    end
+
+    def wallet_key(address:, blockchain:)
+      "#{blockchain}:#{address}".downcase
     end
 
     # Records a failed wallet bulk request (e.g. 406 credits limit) in the debug
@@ -276,9 +270,9 @@ class CoinstatsItem::Importer
     # Updates a single account with balance and transaction data.
     # @param coinstats_account [CoinstatsAccount] Account to update
     # @param bulk_balance_data [Array, nil] Pre-fetched balance data
-    # @param bulk_transactions_data [Array, nil] Pre-fetched transaction data
+    # @param wallet_transactions [Hash] Pre-fetched transaction data by wallet key
     # @return [Hash] Result with :success and :transactions_count
-    def update_wallet_account(coinstats_account, bulk_balance_data:, bulk_transactions_data:)
+    def update_wallet_account(coinstats_account, bulk_balance_data:, wallet_transactions:)
       # Get the wallet address and blockchain from the raw payload
       raw = coinstats_account.raw_payload || {}
       address = raw["address"] || raw[:address]
@@ -322,8 +316,9 @@ class CoinstatsItem::Importer
         coinstats_account.upsert_coinstats_snapshot!(normalize_balance_data(balance_data, coinstats_account))
       end
 
-      # Extract and merge transactions from bulk response
-      transactions_count = fetch_and_merge_transactions(coinstats_account, address, blockchain, bulk_transactions_data)
+      transactions_count = fetch_and_merge_transactions(
+        coinstats_account, address, blockchain, wallet_transactions[wallet_key(address: address, blockchain: blockchain)]
+      )
 
       { success: true, transactions_count: transactions_count }
     end
@@ -381,17 +376,17 @@ class CoinstatsItem::Importer
       { success: true, transactions_count: transactions_count }
     end
 
-    # Extracts and merges new transactions for an account.
-    # Deduplicates by transaction ID to avoid duplicate imports.
+    # Brings an account's stored transactions in line with what was read for its wallet:
+    # the ones that involve its coin are added or replaced, and the ones CoinStats corrected
+    # to no longer involve it are dropped along with their entries.
     # @param coinstats_account [CoinstatsAccount] Account to update
     # @param address [String] Wallet address
     # @param blockchain [String] Blockchain identifier
-    # @param bulk_transactions_data [Array, nil] Pre-fetched transaction data
+    # @param wallet_transactions_data [Hash, Array, nil] Pre-fetched transaction data for this wallet
     # @return [Integer] Number of relevant transactions found
-    def fetch_and_merge_transactions(coinstats_account, address, blockchain, bulk_transactions_data)
-      # Extract transactions for this specific wallet from the bulk response
-      transactions_data = if bulk_transactions_data.present?
-        coinstats_provider.extract_wallet_transactions(bulk_transactions_data, address, blockchain)
+    def fetch_and_merge_transactions(coinstats_account, address, blockchain, wallet_transactions_data)
+      transactions_data = if wallet_transactions_data.present?
+        coinstats_provider.extract_wallet_transactions(wallet_transactions_data, address, blockchain)
       else
         []
       end
@@ -399,31 +394,40 @@ class CoinstatsItem::Importer
       new_transactions = transactions_data.is_a?(Array) ? transactions_data : (transactions_data[:result] || [])
       return 0 if new_transactions.empty?
 
-      # Filter transactions to only include those relevant to this coin/token
+      # Filter transactions to only include those relevant to this coin/token. Gas paid in
+      # this coin leaves the wallet even when the transaction moved other coins.
       coin_id = coinstats_account.account_id
       relevant_transactions = filter_transactions_by_coin(new_transactions, coin_id)
-      return 0 if relevant_transactions.empty?
-
-      # Get existing transactions (already extracted as array)
-      existing_transactions = coinstats_account.raw_transactions_payload.to_a
-
-      # Build a set of existing transaction IDs to avoid duplicates
-      existing_ids = existing_transactions.map { |tx| extract_coinstats_transaction_id(tx) }.compact.to_set
-
-      # Filter to only new transactions
-      transactions_to_add = relevant_transactions.select do |tx|
-        tx_id = extract_coinstats_transaction_id(tx)
-        tx_id.present? && !existing_ids.include?(tx_id)
+      if coin_id.present?
+        relevant_transactions |= new_transactions.select { |tx| tx.with_indifferent_access.dig(:fee, :coin, :id).to_s.casecmp?(coin_id.to_s) }
       end
 
-      if transactions_to_add.any?
-        # Merge new transactions with existing ones
-        merged_transactions = existing_transactions + transactions_to_add
-        coinstats_account.upsert_coinstats_transactions_snapshot!(merged_transactions)
-        Rails.logger.info "CoinstatsItem::Importer - Added #{transactions_to_add.count} new transactions for account #{coinstats_account.id}"
+      # A fetched transaction replaces the stored one, as CoinStats may have corrected it since.
+      stored, fetched = [ coinstats_account.raw_transactions_payload.to_a, relevant_transactions ].map do |transactions|
+        transactions.index_by { |tx| extract_coinstats_transaction_id(tx) }.except(nil)
+      end
+      # Corrected, a transaction may no longer involve this coin.
+      corrected_away = stored.keys & (new_transactions.map { |tx| extract_coinstats_transaction_id(tx) } - fetched.keys)
+      return 0 if fetched.empty? && corrected_away.empty?
+
+      # Together, so that a transaction stays listed, to be removed next time, if removing
+      # its entry fails.
+      CoinstatsAccount.transaction do
+        coinstats_account.upsert_coinstats_transactions_snapshot!(stored.except(*corrected_away).merge(fetched).values)
+        remove_imported_entries(coinstats_account, corrected_away)
       end
 
       relevant_transactions.count
+    end
+
+    # An entry the user made their own, or that holds a goal pledge claim, stays.
+    def remove_imported_entries(coinstats_account, transaction_ids)
+      entries = coinstats_account.current_account.entries.where(source: "coinstats", external_id: transaction_ids.map { |id| "coinstats_#{id}" })
+      entries.find_each do |entry|
+        next if CoinstatsEntry::Processor.users_entry?(entry) || entry.entryable.extra.to_h.dig("goal", "pledge_id").present?
+
+        entry.destroy!
+      end
     end
 
     def fetch_and_merge_portfolio_transactions(coinstats_account, portfolio_transactions_data)
@@ -515,7 +519,7 @@ class CoinstatsItem::Importer
       # CoinStats get_wallet_balance returns an array of token balances directly
       # Normalize it to match our expected schema
       # Preserve existing address/blockchain from raw_payload
-      existing_raw = coinstats_account.raw_payload || {}
+      existing_raw = coinstats_account.raw_payload.to_h.with_indifferent_access
 
       # Find the matching token for this account to extract id, logo, and balance
       matching_token = find_matching_token(balance_data, coinstats_account)
@@ -528,8 +532,9 @@ class CoinstatsItem::Importer
         name: coinstats_account.name,
         balance: coinstats_account.inferred_current_balance(source_snapshot),
         currency: coinstats_account.inferred_currency(source_snapshot),
-        address: existing_raw["address"] || existing_raw[:address],
-        blockchain: existing_raw["blockchain"] || existing_raw[:blockchain],
+        address: existing_raw[:address],
+        blockchain: existing_raw[:blockchain],
+        price_history_from: existing_raw[:price_history_from],
         # Extract logo from the matching token
         institution_logo: matching_token&.dig(:imgUrl),
         # Preserve original data

@@ -41,6 +41,12 @@ class CoinstatsItem < ApplicationRecord
     raise
   end
 
+  # Fetches past prices for wallet coins, once their transactions say how far back to go.
+  def import_price_history
+    provider = coinstats_provider
+    CoinstatsItem::PriceHistoryImporter.new(self, coinstats_provider: provider).import if provider
+  end
+
   # Processes holdings for all linked visible accounts.
   # @return [Array<Hash>] Results with success status per account
   def process_accounts

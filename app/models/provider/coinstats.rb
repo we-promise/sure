@@ -373,6 +373,26 @@ class Provider::Coinstats < Provider
     raise Error, "CoinStats API request failed: #{e.message}"
   end
 
+  # Get a coin's daily prices for its whole history, oldest first.
+  # https://coinstats.app/api-docs/openapi/get-coin-chart-by-id
+  # @param coin_id [String] CoinStats coin ID
+  # @return [Provider::Response] Response with [ Unix timestamp, USD, BTC, ETH ] rows
+  def get_coin_chart(coin_id)
+    with_provider_response do
+      with_retries("GET /coins/:id/charts") do
+        res = self.class.get(
+          "#{BASE_URL}/coins/#{ERB::Util.url_encode(coin_id)}/charts",
+          headers: auth_headers,
+          query: { period: "all" }
+        )
+        handle_response(res)
+      end
+    end
+  rescue SocketError, Net::OpenTimeout, Net::ReadTimeout => e
+    Rails.logger.error "CoinStats API: GET /coins/:id/charts failed: #{e.class}: #{e.message}"
+    raise Error, "CoinStats API request failed: #{e.message}"
+  end
+
   # Extract balance data for a specific wallet from bulk response
   # @param bulk_data [Array<Hash>] Response from get_wallet_balances
   # @param address [String] Wallet address to find

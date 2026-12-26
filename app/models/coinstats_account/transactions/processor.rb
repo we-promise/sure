@@ -104,12 +104,16 @@ class CoinstatsAccount::Transactions::Processor
             coin[:symbol]&.to_s&.downcase == account_id
         end
 
+        # Gas paid in this coin leaves the wallet even when the transaction moved other coins.
+        paid_fee = !coinstats_account.exchange_source? && tx.dig(:fee, :coin, :id).to_s.downcase == account_id
+
         # Match if coin ID equals account_id, or if symbol matches account name precisely.
         # We use strict matching to avoid false positives (e.g., "ETH" should not match
         # "Ethereum Classic" which has symbol "ETC"). The symbol must appear as:
         # - A whole word (bounded by word boundaries), OR
         # - Inside parentheses like "(ETH)" which is common in wallet naming conventions
         nested_coin_matches ||
+          paid_fee ||
           coin_identifier == account_id ||
           (coin_symbol.present? && symbol_matches_name?(coin_symbol, coinstats_account.name))
       end
