@@ -85,7 +85,7 @@ id:
         binance: Sinkronkan saldo spot Binance Anda menggunakan kunci API baca-saja.
         kraken: Sinkronkan saldo Kraken dan riwayat eksekusi perdagangan spot menggunakan kunci API baca-saja.
         coinspot: Sinkronkan saldo CoinSpot, nilai AUD, transfer, setoran, penarikan, dan riwayat pesanan menggunakan kunci API baca-saja.
-        onchain_wallet: Pantau dompet Bitcoin, EVM, Solana, Cosmos, dan Polkadot yang dikelola sendiri dari alamat publiknya.
+        onchain_wallet: Pantau dompet Bitcoin, EVM, Solana, Cosmos, Polkadot, dan Ultra yang dikelola sendiri dari alamat publiknya.
         snaptrade: Hubungkan rekening pialang melalui jaringan agregasi SnapTrade.
         trading212: Sinkronkan portofolio investasi Trading 212 Anda menggunakan kunci API baca-saja.
         sharesight: Sinkronkan portofolio yang Anda pantau di Sharesight menggunakan API-nya.
