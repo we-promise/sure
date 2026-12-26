@@ -1102,6 +1102,11 @@ class User < ApplicationRecord
     preferences&.dig("preview_features_enabled") == true
   end
 
+  # Returns whether the user has chosen to hide day-scale movement.
+  def zen_mode?
+    preferences&.dig("zen_mode") == true
+  end
+
   # The experimental Sankey comparison chart (and its feedback prompt) is
   # opt-in on top of preview features, so a user can keep preview features
   # enabled without a second chart rendering underneath the cash flow widget.
