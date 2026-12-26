@@ -1,4 +1,5 @@
 require "test_helper"
+require "ostruct"
 
 class TransfersControllerTest < ActionDispatch::IntegrationTest
   include ActionView::RecordIdentifier
@@ -36,6 +37,24 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
       }
       assert_enqueued_with job: SyncJob
     end
+  end
+
+  test "a transfer that stores a missing exchange rate queues the balance refresh" do
+    eur_account = users(:family_admin).family.accounts.create!(name: "EUR savings", balance: 0, currency: "EUR", accountable: Depository.new)
+    ExchangeRate.where(from_currency: "USD", to_currency: "EUR").delete_all
+    provider = mock("fx")
+    provider.stubs(:fetch_exchange_rate).returns(Provider::Response.new(
+      success?: true, data: OpenStruct.new(from: "USD", to: "EUR", date: Date.current, rate: 0.9), error: nil
+    ))
+    ExchangeRate.stubs(:provider).returns(provider)
+    Provider::Frankfurter.stubs(:new).returns(provider)
+
+    post transfers_url, params: {
+      transfer: { from_account_id: accounts(:depository).id, to_account_id: eur_account.id, date: Date.current, amount: 100, name: "To EUR" }
+    }
+
+    assert ExchangeRate.exists?(from_currency: "USD", to_currency: "EUR", date: Date.current)
+    assert_enqueued_with job: ExchangeRateBalanceRefreshJob
   end
 
   test "resubmitting the same idempotency key does not create a duplicate transfer" do

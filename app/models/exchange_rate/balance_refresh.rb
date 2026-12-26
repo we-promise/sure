@@ -29,7 +29,13 @@ class ExchangeRate::BalanceRefresh
   # transaction, into whoever commits it: the job is queued once every open
   # transaction has committed (as ApplicationJob would defer it), within the
   # rescue.
+  #
+  # An API read (Current.read_only_request) stores the rate but queues nothing: syncing
+  # accounts is a write. The next family sync (nightly or on login) rebuilds
+  # the accounts it reaches and refreshes the rest (.schedule_since_last_sync).
   def self.enqueue(rates, source:, provider: nil)
+    return if Current.read_only_request
+
     ActiveRecord.after_all_transactions_commit do
       attempted_job = nil
       ExchangeRateBalanceRefreshJob.perform_later(rates) { |job| attempted_job = job }
@@ -54,8 +60,31 @@ class ExchangeRate::BalanceRefresh
     end
   end
 
-  def initialize(rates)
+  # Run after a family sync, for the accounts it did not rebuild: those of a
+  # provider connection that needs reconnecting, whose item is left out of the
+  # family sync or fails before it syncs them. Each account is refreshed for
+  # the rates stored since its last sync completed, such as one a read stored;
+  # an account the family sync just rebuilt finds none.
+  def self.schedule_since_last_sync(accounts)
+    last_completed = Sync.completed.where(syncable_type: "Account", syncable_id: accounts.select(:id))
+      .group(:syncable_id).maximum(:completed_at)
+
+    accounts.visible.where(id: last_completed.compact.keys).find_each do |account|
+      since = last_completed.fetch(account.id)
+      # updated_at is never before created_at; filtering on it uses the index.
+      rates = ExchangeRate.where(to_currency: account.currency).where.not(from_currency: account.currency)
+        .where("exchange_rates.updated_at > :since AND exchange_rates.created_at > :since", since: since)
+        .pluck(:from_currency, :to_currency, :date, :created_at)
+        .map { |from, to, date, stored_at| { from: from, to: to, date: date, stored_at: stored_at } }
+
+      new(rates, account_ids: [ account.id ]).schedule if rates.any?
+    end
+  end
+
+  # `account_ids` limits the refresh to those accounts; nil means every account.
+  def initialize(rates, account_ids: nil)
     @rates = Array(rates)
+    @account_ids = account_ids
   end
 
   def schedule
@@ -68,7 +97,7 @@ class ExchangeRate::BalanceRefresh
   end
 
   private
-    attr_reader :rates
+    attr_reader :rates, :account_ids
 
     # A running sync cannot widen its window (Sync#expand_window_if_needed
     # only widens a pending one), so it is asked for a full resync once it
@@ -133,11 +162,12 @@ class ExchangeRate::BalanceRefresh
                           WHERE r.from_currency = :from AND r.to_currency = :to AND r.rate > 0
                             AND r.date BETWEEN converted.date - :lookback AND converted.date
                             AND r.date NOT IN (:dates) AND r.created_at < :stored_at)
+          #{"AND converted.account_id IN (:account_ids)" if account_ids}
         GROUP BY converted.account_id
       SQL
 
       binds = {
-        from: from, to: to, dates: dates, stored_at: stored_at, today: Date.current + 1.day,
+        from: from, to: to, dates: dates, stored_at: stored_at, today: Date.current + 1.day, account_ids: account_ids,
         lookback: ExchangeRate::Provided::NEAREST_RATE_LOOKBACK_DAYS,
         first_date: dates.min, last_date: dates.max + ExchangeRate::Provided::NEAREST_RATE_LOOKBACK_DAYS
       }

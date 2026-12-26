@@ -1,4 +1,5 @@
 require "test_helper"
+require "ostruct"
 
 class PagesControllerTest < ActionDispatch::IntegrationTest
   include EntriesTestHelper
@@ -13,6 +14,23 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
   test "dashboard" do
     get root_path
     assert_response :ok
+  end
+
+  test "a web read that stores a missing exchange rate still queues the balance refresh" do
+    @family.accounts.create!(name: "EUR checking", balance: 1000, currency: "EUR", accountable: Depository.new)
+    ExchangeRate.where(from_currency: "EUR").delete_all
+    provider = mock("fx")
+    provider.stubs(:fetch_exchange_rate).returns(Provider::Response.new(
+      success?: true, data: OpenStruct.new(from: "EUR", to: @family.currency, date: Date.current, rate: 1.1), error: nil
+    ))
+    ExchangeRate.stubs(:provider).returns(provider)
+    Provider::Frankfurter.stubs(:new).returns(provider)
+
+    get root_path
+
+    assert_response :ok
+    assert ExchangeRate.exists?(from_currency: "EUR", to_currency: @family.currency, date: Date.current)
+    assert_enqueued_with job: ExchangeRateBalanceRefreshJob
   end
 
   test "balance sheet net cash saves the accounts the user picks, including none" do

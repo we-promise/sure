@@ -25,6 +25,8 @@ class Family::Syncer
 
     Rails.logger.info("Applying rules for family #{family.id}")
     ApplyRulesJob.perform_later(family, warm_reports: true)
+
+    ExchangeRate::BalanceRefresh.schedule_since_last_sync(family.accounts)
   end
 
   # Every `*_items` association whose model is Syncable, found by reflection
