@@ -76,7 +76,13 @@ class FamilyMerchantsController < ApplicationController
       # A ProviderMerchant is shared by every family whose transactions use it,
       # so changing its name or website converts it to a FamilyMerchant for this
       # family only; editing the shared row would change it for all of them.
-      if provider_merchant_customized?
+      if @merchant.customized_by?(merchant_params)
+        # Converting moves this family's transactions and bills on the merchant,
+        # including those in accounts the user can't change.
+        unless Current.family.merchant_records_changeable_by?(Current.user, [ @merchant.id ], series: true)
+          return redirect_to family_merchants_path, alert: t(".account_access_denied")
+        end
+
         @family_merchant = @merchant.convert_to_family_merchant_for(Current.family, merchant_params)
         respond_to do |format|
           format.html { redirect_to family_merchants_path, notice: t(".converted_success") }
@@ -99,6 +105,8 @@ class FamilyMerchantsController < ApplicationController
   rescue ActiveRecord::RecordInvalid => e
     @family_merchant = e.record
     render :edit, status: :unprocessable_entity
+  rescue Merchant::RecurringSeriesConflictError
+    redirect_to family_merchants_path, alert: t(".recurring_series_conflict")
   end
 
   def destroy
@@ -140,6 +148,11 @@ class FamilyMerchantsController < ApplicationController
       return redirect_to merge_family_merchants_path, alert: t(".invalid_merchants")
     end
 
+    # Merging moves the sources' transactions and bills in every account.
+    unless Current.family.merchant_records_changeable_by?(Current.user, sources.map(&:id) - [ target.id ], series: true)
+      return redirect_to merge_family_merchants_path, alert: t(".account_access_denied")
+    end
+
     merger = Merchant::Merger.new(
       family: Current.family,
       target_merchant: target,
@@ -153,6 +166,10 @@ class FamilyMerchantsController < ApplicationController
     end
   rescue Merchant::Merger::UnauthorizedMerchantError => e
     redirect_to merge_family_merchants_path, alert: e.message
+  rescue Merchant::RecurringSeriesConflictError
+    redirect_to merge_family_merchants_path, alert: t(".recurring_series_conflict")
+  rescue Merchant::SplitRuleConflictError
+    redirect_to merge_family_merchants_path, alert: t(".split_rule_conflict")
   end
 
   private
@@ -161,14 +178,6 @@ class FamilyMerchantsController < ApplicationController
       @merchant = Current.family.merchants.find_by(id: params[:id]) ||
                   Current.family.assigned_merchants.find(params[:id])
       @family_merchant = @merchant # For backwards compatibility with views
-    end
-
-    def provider_merchant_customized?
-      name_changed = merchant_params[:name].present? && merchant_params[:name] != @merchant.name
-      website_changed = merchant_params.key?(:website_url) &&
-        merchant_params[:website_url].to_s.strip != @merchant.website_url.to_s
-
-      name_changed || website_changed
     end
 
     def updated_merchant_return_path
