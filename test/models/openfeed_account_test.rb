@@ -85,6 +85,17 @@ class OpenfeedAccountTest < ActiveSupport::TestCase
     assert_equal BigDecimal("8.25"), @openfeed_account.available_balance
   end
 
+  test "a balance that cannot be read is refused without touching the stored one" do
+    %w[NaN abc].each do |amount|
+      assert_no_changes -> { @openfeed_account.reload.attributes } do
+        error = assert_raises(Provider::Openfeed::Error) do
+          @openfeed_account.upsert_balance!({ "currentBalance" => amount, "availableBalance" => "8.25", "currency" => "NZD" }, fetched_at: 1.day.from_now)
+        end
+        assert_not_includes error.message, amount
+      end
+    end
+  end
+
   test "a currency without an amount does not relabel the stored balance" do
     @openfeed_account.upsert_balance!({ "currency" => "NZD" }, fetched_at: Time.current)
     assert_equal "AUD", @openfeed_account.currency
