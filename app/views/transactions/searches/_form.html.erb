@@ -4,10 +4,11 @@
               method: :get,
               data: { controller: "auto-submit-form" } do |form| %>
   <%= hidden_field_tag :per_page, params[:per_page] %>
+  <%= hidden_field_tag :sort, @sort, id: nil if @sort %>
   <%= form.hidden_field :budget_id, value: @q[:budget_id] if @q[:budget_id] %>
 
-  <div class="flex gap-2 <%= @compact_view ? "mb-2" : "mb-4" %>">
-    <div class="grow">
+  <div class="flex flex-wrap gap-2 <%= @compact_view ? "mb-2" : "mb-4" %>">
+    <div class="grow min-w-0">
       <div class="flex items-center px-3 py-2 gap-2 border border-secondary rounded-lg focus-within:ring-secondary focus-within:border-secondary">
         <%= icon("search") %>
         <%= form.text_field :search,
@@ -28,7 +29,7 @@
       ) %>
 
       <% popover.with_custom_content do %>
-        <%= turbo_frame_tag "transaction-filters", src: filters_transactions_path(q: @q), loading: :lazy,
+        <%= turbo_frame_tag "transaction-filters", src: filters_transactions_path(q: @q, sort: @sort), loading: :lazy,
               data: { action: "turbo:frame-load->DS--popover#focusFirstElement" } do %>
           <%# Keeps the active filters in a search submitted before the frame loads;
               the frame's editable inputs replace these. The fields above
@@ -40,6 +41,26 @@
           <% end %>
           <%= render "transactions/searches/menu_loading" %>
         <% end %>
+      <% end %>
+    <% end %>
+
+    <%= render DS::Menu.new(variant: "button") do |menu| %>
+      <% menu.with_button(
+        id: "transaction-sort-button",
+        type: "button",
+        text: t(".sort"),
+        variant: "outline",
+        icon: "arrow-up-down"
+      ) %>
+
+      <% Transaction::Search::SORTS.each do |sort| %>
+        <% menu.with_item(
+          variant: "link",
+          text: t("transactions.searches.sorts.#{sort}"),
+          href: transactions_path(request.query_parameters.except(:page).merge(sort: sort)),
+          selected: sort == (@sort || "date_desc"),
+          data: { turbo_frame: "_top", turbo_prefetch: false }
+        ) %>
       <% end %>
     <% end %>
 

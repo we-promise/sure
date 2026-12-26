@@ -61,7 +61,7 @@
             result. %>
         <%= styled_form_with model: @entry,
               url: transaction_path(@entry),
-              data: { controller: "auto-submit-form" } do |f| %>
+              data: { controller: "auto-submit-form", action: ("turbo:submit-end->DS--dialog#reloadOnCloseAfterSave" if @sort&.start_with?("name")) } do |f| %>
           <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
           <%= compact_row_context_fields %>
           <%# "change", not "blur": leaving the field untouched must not send its stale value. %>
@@ -74,7 +74,7 @@
         <%= styled_form_with model: @entry,
               url: transaction_path(@entry),
               class: "space-y-2",
-              data: { controller: "auto-submit-form" } do |f| %>
+              data: { controller: "auto-submit-form", action: ("turbo:submit-end->DS--dialog#reloadOnCloseAfterSave" if @sort&.start_with?("amount")) } do |f| %>
           <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
           <%= compact_row_context_fields %>
           <%= f.date_field :date,

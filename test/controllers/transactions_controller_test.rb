@@ -30,7 +30,35 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     page_count = queries.find { |sql| sql.start_with?('SELECT COUNT(*) FROM "transactions"') }
     assert page_count, "expected the page count query"
-    assert_equal 1, page_count.scan('JOIN "entries"').size, page_count
+    list_joins = page_count.split('FROM "transfers"').first
+    assert_equal 1, list_joins.scan('JOIN "entries"').size, page_count
+  end
+
+  test "index sorted by amount is one list without date groups, and the sort is restored on return" do
+    get transactions_url(sort: "amount_desc", q: { accounts: [ @entry.account.name ] })
+
+    assert_response :success
+    assert_select "[id^=entry-group-]", count: 0
+    amounts = css_select("#transactions .privacy-sensitive.shrink-0").map { |node| node.text[/[\d,.]+/].delete(",").to_d }
+    assert_operator amounts.size, :>, 1
+    assert_equal amounts.sort.reverse, amounts
+    assert_select "#transactions-search input[type=hidden][name=sort][value=amount_desc]"
+
+    get transactions_url
+    assert_equal "amount_desc", Rack::Utils.parse_nested_query(URI.parse(response.location).query)["sort"]
+  end
+
+  test "a row edited in a list sorted by amount keeps showing its date without a referer" do
+    get transaction_url(@entry, sort: "amount_desc")
+    assert_select "form[action='#{transaction_path(@entry)}'] input[type=hidden][name=sort][value=amount_desc]"
+
+    patch transaction_url(@entry),
+          params: { sort: "amount_desc", entry: { name: "Renamed" } },
+          headers: { "Accept" => "text/vnd.turbo-stream.html" }
+
+    assert_response :success
+    row = response.body[/<turbo-stream action="replace" target="#{dom_id(@entry)}">.*?<\/turbo-stream>/m]
+    assert_includes row, ApplicationController.helpers.format_date(@entry.date)
   end
 
   test "index keeps active filters in the search form until the filter menu loads" do

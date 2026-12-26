@@ -4,6 +4,7 @@ class Transactions::FiltersController < ApplicationController
   # lists on every request while the popover is closed.
   def show
     @q = search_params
+    assign_transactions_sort(params[:sort])
     render layout: false if turbo_frame_request?
   end
 

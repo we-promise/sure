@@ -124,8 +124,8 @@ class TransfersController < ApplicationController
     # would clobber the compact layout (e.g. after editing tags in the
     # transfer drawer, whose form auto-submits here).
     @is_compact = Current.user.preview_features_enabled? && Current.user.transactions_compact?
-    is_flat_compact = @is_compact && !Current.user.transactions_group_by_date?
     assign_compact_row_context
+    is_flat_compact = @is_compact && (@list_without_date_groups || !Current.user.transactions_group_by_date?)
     @accessible_account_ids ||= Current.user.accessible_accounts.pluck(:id) if @is_compact
     @transfer_legs = [ @transfer.outflow_transaction.entry, @transfer.inflow_transaction.entry ].map do |entry|
       entry.reload
@@ -275,6 +275,7 @@ class TransfersController < ApplicationController
       return unless require_account_permission!(unlink_permission_account, redirect_path: transactions_url)
 
       @view_ctx = view_ctx_from_referer
+      assign_transactions_sort(transactions_sort_from_params_or_referer)
       # Locked, so a confirmation landing meanwhile cannot change what the
       # rejection undoes after the response was chosen.
       begin
