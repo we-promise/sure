@@ -14,44 +14,34 @@ class UsersController < ApplicationController
     @user = Current.user
     return if admin_family_change_requested? && !ensure_admin
 
-    if email_changed?
-      if @user.initiate_email_change(user_params[:email])
-        if Rails.application.config.app_mode.self_hosted? && !Setting.require_email_confirmation
-          handle_redirect(t(".success"))
-        else
-          redirect_to settings_profile_path, notice: t(".email_change_initiated")
-        end
-      else
-        error_message = @user.errors.any? ? @user.errors.full_messages.to_sentence : t(".email_change_failed")
-        redirect_to settings_profile_path, alert: error_message
+    was_ai_enabled = @user.ai_enabled
+
+    unless @user.update(profile_params)
+      respond_to do |format|
+        format.html { redirect_to settings_profile_path, alert: @user.errors.full_messages.to_sentence }
+        format.json { render json: { errors: @user.errors.full_messages }, status: :unprocessable_entity }
       end
+      return
+    end
+
+    # Lives in the preferences JSON, written under a row lock so concurrent
+    # preference writes aren't lost, rather than through update above.
+    @user.update_show_balance_updates(user_params[:show_balance_updates]) if user_params.key?(:show_balance_updates)
+    @user.profile_image.purge if should_purge_profile_image?
+    return change_email if email_changed?
+
+    # Add a special notice if AI was just enabled or disabled
+    notice = if !was_ai_enabled && @user.ai_enabled
+      "AI Assistant has been enabled successfully."
+    elsif was_ai_enabled && !@user.ai_enabled
+      "AI Assistant has been disabled."
     else
-      was_ai_enabled = @user.ai_enabled
-      # Lives in the preferences JSON, written under a row lock so concurrent
-      # preference writes aren't lost, rather than through update below.
-      @user.update_show_balance_updates(user_params[:show_balance_updates]) if user_params.key?(:show_balance_updates)
-      if @user.update(user_params.except(:redirect_to, :delete_profile_image, :show_balance_updates))
-        @user.profile_image.purge if should_purge_profile_image?
+      t(".success")
+    end
 
-        # Add a special notice if AI was just enabled or disabled
-        notice = if !was_ai_enabled && @user.ai_enabled
-          "AI Assistant has been enabled successfully."
-        elsif was_ai_enabled && !@user.ai_enabled
-          "AI Assistant has been disabled."
-        else
-          t(".success")
-        end
-
-        respond_to do |format|
-          format.html { handle_redirect(notice) }
-          format.json { head :ok }
-        end
-      else
-        respond_to do |format|
-          format.html { redirect_to settings_profile_path, alert: @user.errors.full_messages.to_sentence }
-          format.json { render json: { errors: @user.errors.full_messages }, status: :unprocessable_entity }
-        end
-      end
+    respond_to do |format|
+      format.html { handle_redirect(notice) }
+      format.json { head :ok }
     end
   end
 
@@ -105,6 +95,20 @@ class UsersController < ApplicationController
       end
     end
 
+    # A new email has its own flow: it may have to be confirmed first.
+    def change_email
+      if @user.initiate_email_change(user_params[:email])
+        if Rails.application.config.app_mode.self_hosted? && !Setting.require_email_confirmation
+          handle_redirect(t(".success"))
+        else
+          redirect_to settings_profile_path, notice: t(".email_change_initiated")
+        end
+      else
+        error_message = @user.errors.any? ? @user.errors.full_messages.to_sentence : t(".email_change_failed")
+        redirect_to settings_profile_path, alert: error_message
+      end
+    end
+
     def should_purge_profile_image?
       user_params[:delete_profile_image] == "1" &&
         user_params[:profile_image].blank?
@@ -116,6 +120,11 @@ class UsersController < ApplicationController
 
     def rule_prompt_settings_params
       params.require(:user).permit(:rule_prompt_dismissed_at, :rule_prompts_disabled)
+    end
+
+    def profile_params
+      attributes = user_params.except(:redirect_to, :delete_profile_image, :show_balance_updates)
+      email_changed? ? attributes.except(:email) : attributes
     end
 
     def user_params
