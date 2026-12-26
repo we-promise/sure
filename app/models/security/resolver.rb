@@ -1,9 +1,13 @@
 class Security::Resolver
-  def initialize(symbol, exchange_operating_mic: nil, country_code: nil, price_provider: nil)
+  # candidates: optional preloaded securities whose UPPER(ticker) equals the
+  # symbol, ordered by id. Batch callers pass them so the exchange-less DB
+  # lookups don't query once per symbol.
+  def initialize(symbol, exchange_operating_mic: nil, country_code: nil, price_provider: nil, candidates: nil)
     @symbol = validate_symbol!(symbol)
     @exchange_operating_mic = Security.canonical_exchange_operating_mic(exchange_operating_mic)
     @country_code = country_code
     @price_provider = validated_price_provider(price_provider)
+    @candidates = candidates
   end
 
   # Attempts several paths to resolve a security:
@@ -22,7 +26,11 @@ class Security::Resolver
   end
 
   private
-    attr_reader :symbol, :exchange_operating_mic, :country_code, :price_provider
+    attr_reader :symbol, :exchange_operating_mic, :country_code, :price_provider, :candidates
+
+    def use_candidates?(ticker = symbol)
+      !candidates.nil? && exchange_operating_mic.blank? && ticker.to_s.upcase == symbol
+    end
 
     def validate_symbol!(symbol)
       raise ArgumentError, "Symbol is required and cannot be blank" if symbol.blank?
@@ -89,11 +97,15 @@ class Security::Resolver
     end
 
     def exact_match_from_db
-      security = Security.find_by_ticker_and_exchange(
-        ticker: symbol,
-        exchange_operating_mic: exchange_operating_mic,
-        country_code: country_code.presence
-      )
+      security = if use_candidates?
+        candidates.find { |candidate| country_code.blank? || candidate.country_code == country_code }
+      else
+        Security.find_by_ticker_and_exchange(
+          ticker: symbol,
+          exchange_operating_mic: exchange_operating_mic,
+          country_code: country_code.presence
+        )
+      end
 
       return nil unless security
 
@@ -263,7 +275,11 @@ class Security::Resolver
     end
 
     def pending_placeholder_for(ticker)
-      placeholder = Security.find_by_ticker_and_exchange(ticker: ticker, match_blank_mic: true)
+      placeholder = if use_candidates?(ticker)
+        candidates.find { |candidate| candidate.exchange_operating_mic.nil? || candidate.exchange_operating_mic == "" }
+      else
+        Security.find_by_ticker_and_exchange(ticker: ticker, match_blank_mic: true)
+      end
       placeholder if placeholder && resolution_pending?(placeholder)
     end
 

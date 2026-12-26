@@ -39,9 +39,7 @@ class SimplefinAccount::Investments::HoldingsProcessor
         # This allows tracking holdings like 401k funds that don't have standard symbols
         # Append a hash suffix to ensure uniqueness for similar descriptions
         if symbol.blank? && description.present?
-          normalized = description.gsub(/[^a-zA-Z0-9]/, "_").upcase.truncate(24, omission: "")
-          hash_suffix = Digest::MD5.hexdigest(description)[0..4].upcase
-          symbol = "CUSTOM:#{normalized}_#{hash_suffix}"
+          symbol = synthetic_symbol(description)
           Rails.logger.info("SimpleFin: using synthetic ticker #{symbol} for holding #{holding_id} (#{description})")
         end
 
@@ -289,7 +287,13 @@ class SimplefinAccount::Investments::HoldingsProcessor
       TOTAL_BASIS_INSTITUTIONS.any? { |needle| candidates.any? { |c| c.include?(needle) } }
     end
 
-    def resolve_security(symbol, description)
+    def synthetic_symbol(description)
+      normalized = description.gsub(/[^a-zA-Z0-9]/, "_").upcase.truncate(24, omission: "")
+      hash_suffix = Digest::MD5.hexdigest(description)[0..4].upcase
+      "CUSTOM:#{normalized}_#{hash_suffix}"
+    end
+
+    def normalized_symbol(symbol, description)
       # Normalize crypto tickers to a distinct namespace so they don't collide with equities
       sym = symbol.to_s.upcase
       is_crypto_account = account&.accountable_type == "Crypto" || simplefin_account.name.to_s.downcase.include?("crypto")
@@ -300,6 +304,40 @@ class SimplefinAccount::Investments::HoldingsProcessor
         sym = "CRYPTO:#{sym}"
       end
 
+      sym
+    end
+
+    # Existing securities for every ticker in the payload, keyed by upcased
+    # ticker, loaded in one query instead of once per holding.
+    def preloaded_securities
+      @preloaded_securities ||= begin
+        symbols = holdings_data.filter_map do |simplefin_holding|
+          next unless simplefin_holding.is_a?(Hash) && simplefin_holding["id"].present?
+
+          symbol = simplefin_holding["symbol"].presence
+          next if symbol.blank?
+
+          normalized_symbol(symbol, simplefin_holding["description"]).strip
+        end.uniq
+
+        if symbols.empty?
+          {}
+        else
+          Security.where("UPPER(ticker) IN (?)", symbols).order(:id).group_by { |security| security.ticker.to_s.upcase }
+        end
+      end
+    end
+
+    def resolve_security(symbol, description)
+      sym = normalized_symbol(symbol, description)
+
+      @resolved_securities ||= {}
+      return @resolved_securities[sym] if @resolved_securities.key?(sym)
+
+      @resolved_securities[sym] = resolve_uncached_security(sym, description)
+    end
+
+    def resolve_uncached_security(sym, description)
       # Custom tickers (from holdings without symbols) should always be offline
       is_custom = sym.start_with?("CUSTOM:")
 
@@ -309,7 +347,7 @@ class SimplefinAccount::Investments::HoldingsProcessor
           # Skip resolver for custom tickers - create offline security directly
           raise "Custom ticker - skipping resolver"
         end
-        Security::Resolver.new(sym).resolve
+        Security::Resolver.new(sym, candidates: preloaded_securities[sym.strip] || []).resolve
       rescue => e
         # If provider search fails or any unexpected error occurs, fall back to an offline security
         Rails.logger.warn "SimpleFin: resolver failed for symbol=#{sym}: #{e.class} - #{e.message}; falling back to offline security" unless is_custom
