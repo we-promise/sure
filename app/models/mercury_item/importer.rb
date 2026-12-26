@@ -21,6 +21,7 @@ class MercuryItem::Importer
   def import
     Rails.logger.info "MercuryItem::Importer - Starting import for item #{mercury_item.id}"
     @import_started_at = Time.current
+    @started_with_stamp = requires_update_at_column?
 
     # Step 1: Fetch all accounts from Mercury
     accounts_data = fetch_accounts_data
@@ -484,6 +485,9 @@ class MercuryItem::Importer
         next unless fetched_with_current_credentials?(item)
         # Without the column we can't rule out a newer rejection.
         next unless stamped?(item)
+        # An undated warning was recorded before the column existed. If this
+        # import began before then too, the warning may be newer than it.
+        next if item.requires_update_at.nil? && !@started_with_stamp
         next if item.requires_update_at && item.requires_update_at >= @import_started_at.floor(6)
 
         item.update!(status_attributes(item, status: :good, requires_update_at: nil))
@@ -500,6 +504,14 @@ class MercuryItem::Importer
       item.has_attribute?(:requires_update_at)
     end
 
+    # A worker that loaded MercuryItem's columns before the migration adding
+    # requires_update_at ran keeps that list, so it is read again until the
+    # column appears.
+    def requires_update_at_column?
+      MercuryItem.reset_column_information unless MercuryItem.column_names.include?("requires_update_at")
+      MercuryItem.column_names.include?("requires_update_at")
+    end
+
     def status_attributes(item, status:, requires_update_at:)
       stamped?(item) ? { status: status, requires_update_at: requires_update_at } : { status: status }
     end
@@ -508,10 +520,7 @@ class MercuryItem::Importer
     # write can leave mercury_item with unsaved changes, then copies the result
     # back. A failed write is captured for support, so it doesn't abort the import.
     def update_status_under_lock(status)
-      # A worker that loaded MercuryItem's columns before the migration adding
-      # requires_update_at ran keeps that list, so it is read again until the
-      # column appears.
-      MercuryItem.reset_column_information unless MercuryItem.column_names.include?("requires_update_at")
+      requires_update_at_column?
 
       item = MercuryItem.transaction do
         MercuryItem.lock.find(mercury_item.id).tap { |locked_item| yield locked_item }
