@@ -54,6 +54,15 @@ class Provider::Openai::UsageCostTest < ActiveSupport::TestCase
       Provider::Openai::UsageCost.calculate(model: "gpt-4.1", usage: usage, uri_base: @endpoint)
   end
 
+  test "fallback splits cached Mistral input out of the prompt count at the 0.1x read rate" do
+    usage = { "prompt_tokens" => 10_000, "completion_tokens" => 100, "prompt_tokens_details" => { "cached_tokens" => 8_000 } }
+
+    # 2K input * $0.70 + 8K cache read * $0.07 + 100 output * $2.10 per MTok.
+    assert_in_delta 0.00217, Provider::Openai::UsageCost.calculate(
+      model: "mistral-large-4", usage: usage, uri_base: @endpoint
+    ), 0.000001
+  end
+
   test "only official OpenRouter API endpoints supply USD costs" do
     %w[https://openrouter.ai/api/v1/ https://OPENROUTER.AI/api/v1 https://eu.openrouter.ai/api/v1 https://us.openrouter.ai/api/v1].each do |endpoint|
       assert_equal BigDecimal("0.01"), calculate({ "cost" => 0.01 }, uri_base: endpoint)

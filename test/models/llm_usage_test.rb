@@ -126,6 +126,30 @@ class LlmUsageTest < ActiveSupport::TestCase
     assert_in_delta 37.8, pro, 0.0001
   end
 
+  test "calculate_cost estimates mistral-large-4 instead of returning nil" do
+    cost = LlmUsage.calculate_cost(model: "mistral-large-4", prompt_tokens: 1_000_000, completion_tokens: 100_000)
+
+    # 1M input * $0.70/MTok + 100K output * $2.10/MTok = $0.70 + $0.21 = $0.91
+    assert_not_nil cost
+    assert_in_delta 0.91, cost, 0.000001
+  end
+
+  test "calculate_cost bills mistral cache write at 1.0x and cache read at the 0.1x default" do
+    cost = LlmUsage.calculate_cost(
+      model: "mistral-large-4", prompt_tokens: 100_000, completion_tokens: 10_000,
+      cache_creation_tokens: 20_000, cache_read_tokens: 50_000
+    )
+
+    # $0.07 input + $0.021 output + $0.014 cache write (1.0x) + $0.0035 cache read (0.1x).
+    assert_in_delta 0.1085, cost, 0.000001
+  end
+
+  test "mistral-large-latest and mistral-large-4-0 alias the same rate" do
+    %w[mistral-large-latest mistral-large-4-0].each do |model|
+      assert_in_delta 0.7, LlmUsage.calculate_cost(model: model, prompt_tokens: 1_000_000), 0.000001
+    end
+  end
+
   test "calculate_cost returns Anthropic pricing for Claude models" do
     cost = LlmUsage.calculate_cost(model: "claude-sonnet-4-6", prompt_tokens: 1_000_000, completion_tokens: 100_000)
 
