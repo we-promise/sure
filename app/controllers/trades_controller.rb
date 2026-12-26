@@ -93,6 +93,7 @@ class TradesController < ApplicationController
               partial: "entries/protection_indicator",
               locals: { entry: @entry, unlock_path: unlock_trade_path(@entry.trade) }
             ),
+            acquisition_date_stream,
             entry_row_stream
           ]
         end
@@ -119,6 +120,16 @@ class TradesController < ApplicationController
       submitted = entry_params
       submitted.keys == [ "entryable_attributes" ] &&
         submitted[:entryable_attributes].keys.excluding("id") == [ "acquired_on" ]
+    end
+
+    # Any other edit can add, clear or remove the date, so it redraws the field.
+    # A save of the date itself only clears an earlier error: the date input
+    # saves while a year is still being typed, and redrawing it would move the
+    # cursor.
+    def acquisition_date_stream
+      return turbo_stream.update(helpers.dom_id(@entry, :acquired_on_error), "") if acquisition_date_only?
+
+      turbo_stream.replace(helpers.dom_id(@entry, :acquired_on), partial: "trades/acquired_on", locals: { entry: @entry })
     end
 
     def set_entry_for_unlock
