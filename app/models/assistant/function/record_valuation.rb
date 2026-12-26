@@ -140,7 +140,7 @@ class Assistant::Function::RecordValuation < Assistant::Function
         raise ActiveRecord::Rollback
       end
 
-      entry = account.entries.valuations.find_by!(date: date)
+      entry = account.entries.valuations.excluding_cash_anchors.find_by!(date: date)
       # The row written may not be the one compared above: when the date had no
       # valuation at lookup, a person can move one there before the
       # reconciliation finds it by date. Its notes are compared too, under the
@@ -204,7 +204,7 @@ class Assistant::Function::RecordValuation < Assistant::Function
     end
 
     def find_valuation(account, date)
-      account.entries.valuations.lock.find_by(date: date)
+      account.entries.valuations.excluding_cash_anchors.lock.find_by(date: date)
     end
 
     # The stored note may be replaced when it is the note the caller read, or

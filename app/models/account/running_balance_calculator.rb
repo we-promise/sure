@@ -17,7 +17,8 @@ class Account::RunningBalanceCalculator
   # not attributable to any single trade. Distributing that day's holdings
   # value change across individual trades would be a fabricated number, so
   # for those accounts we intentionally fall back to the existing per-day
-  # balance instead of a misleading per-transaction figure.
+  # balance instead of a misleading per-transaction figure. Cash-anchored
+  # accounts do the same: their anchor valuation holds cash, not the total.
   #
   #   Account::RunningBalanceCalculator.new(entries).running_balances
   #   # => { entry_id => Money, ... }
@@ -31,7 +32,7 @@ class Account::RunningBalanceCalculator
     result = {}
 
     entries_by_account.each do |account, account_entries|
-      if account.supports_trades?
+      if account.supports_trades? || account.accounting_start_date
         result.merge!(per_day_balances(account, account_entries))
       else
         result.merge!(per_entry_balances(account, account_entries))
