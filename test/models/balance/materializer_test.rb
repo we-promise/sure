@@ -53,8 +53,9 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
 
   # Holding::PortfolioCache keeps a EUR price unconverted when the pair has no
   # rate and stores the row in USD, so the row itself says so, on its own day
-  # and on the days the calculator carries it to. A holding edit re-materializes
-  # only its own security; the other security's rows, and so the mark, stand.
+  # and on the days the calculator carries it to. A holding edit runs a
+  # materialization scoped to its own security; on the day of the last sync the
+  # other security's rows already reach today, so they, and the mark, stand.
   test "a holding priced at 1:1 marks its balances, and a partial sync of another security keeps them" do
     ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
     @account.entries.create!(name: "Opening", date: 4.days.ago.to_date, amount: 10_000, currency: "USD",
@@ -80,6 +81,475 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     Balance::Materializer.new(@account, strategy: :forward, security_ids: [ dollar.id ]).materialize_balances
 
     assert_equal expected, parity.call, "re-materializing another security keeps the mark"
+  end
+
+  # A holding edit runs a materialization scoped to one security. The day after
+  # the last full sync, the other security has no row for the new day, so the
+  # day's total must still count it.
+  test "a scoped run the day after a full sync still counts the other holdings in the total" do
+    first, _second = two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    day_one = @account.balances.find_by!(date: Date.current)
+    assert_equal 2_000, day_one.end_balance - day_one.end_cash_balance, "precondition: both holdings are worth 2000 on day 1"
+
+    travel 1.day
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    day_two = @account.balances.find_by!(date: Date.current)
+    assert_equal 2_000, day_two.end_balance - day_two.end_cash_balance,
+      "holdings value on day 2 counts both securities"
+  end
+
+  test "a scoped run on the day of a full sync rebuilds only its own security" do
+    first, second = two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    second_row = @account.holdings.find_by!(security: second, date: Date.current)
+    second_row.update_columns(price: 7, amount: 70)
+
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    assert_equal 70, second_row.reload.amount, "the other security's row was left alone"
+    assert_equal 1_000, @account.holdings.find_by!(security: first, date: Date.current).amount
+  end
+
+  test "a fully sold position in another security does not break the total after a scoped run" do
+    first, second = two_priced_securities
+    create_trade(second, account: @account, qty: -10, date: 2.days.ago.to_date, price: 100)
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+
+    travel 1.day
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    day_two = @account.balances.find_by!(date: Date.current)
+    assert_equal 1_000, day_two.end_balance - day_two.end_cash_balance
+  end
+
+  test "a locked cost basis on another holding survives a scoped run the next day" do
+    first, second = two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    locked = @account.holdings.find_by!(security: second, date: Date.current)
+    locked.update_columns(cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true)
+
+    travel 1.day
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    assert_equal 42, locked.reload.cost_basis
+    assert locked.cost_basis_locked?
+    assert_equal "manual", locked.cost_basis_source
+  end
+
+  # Clearing holdings that no trade explains is a full sync's job. A scoped run
+  # that reaches further than its own security must still leave them alone.
+  test "a scoped run the next day keeps a holding that has no trades" do
+    first, _second = two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    untraded = Security.create!(ticker: "NOTRADEX", name: "No trades")
+    entered = @account.holdings.create!(security: untraded, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD",
+                                        cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true)
+
+    travel 1.day
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    assert_equal 42, Holding.find_by(id: entered.id)&.cost_basis
+    day_two = @account.balances.find_by!(date: Date.current)
+    assert_equal 2_000, day_two.end_balance - day_two.end_cash_balance
+  end
+
+  # A security never priced whose only trades move no units (income alone)
+  # gets no row from the calculator, so it leaves the others starting at
+  # their last stored day rather than at the first.
+  test "a scoped run starts the others at their last stored day despite a security that never gets a row" do
+    first, second = two_priced_securities
+    unpriced = Security.create!(ticker: "NOPRICEX", name: "Never priced")
+    create_trade(unpriced, account: @account, qty: 0, date: 2.days.ago.to_date, price: 1)
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    synced_on = Date.current
+    assert_empty @account.holdings.where(security: unpriced), "precondition: it has no rows"
+    travel 1.day
+    written_before = @account.holdings.where(security: second, date: ...synced_on).order(:date).pluck(:date, :updated_at)
+
+    Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+    written = @account.holdings.where(security: second, date: ...synced_on).order(:date).pluck(:date, :updated_at)
+    after_scoped = sibling_snapshot([ second, unpriced ])
+    Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
+    after_full = sibling_snapshot([ second, unpriced ])
+
+    assert written_before.any?, "precondition: the other has rows before its last stored day"
+    assert_equal written_before, written, "its rows before that day are not written"
+    assert_equal after_full, after_scoped
+  end
+
+  # A held security with no trades gets no row from the calculator, so an old
+  # row of its own leaves the traded others starting at their last stored day.
+  test "a scoped run starts the others at their last stored day despite an old untraded holding" do
+    first, second = two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    synced_on = Date.current
+    untraded = Security.create!(ticker: "NOTRADEX", name: "No trades")
+    @account.holdings.create!(security: untraded, date: 3.days.ago.to_date, qty: 1, price: 50, amount: 50, currency: "USD")
+    travel 1.day
+    written_before = @account.holdings.where(security: second, date: ...synced_on).order(:date).pluck(:date, :updated_at)
+
+    Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+    written = @account.holdings.where(security: second, date: ...synced_on).order(:date).pluck(:date, :updated_at)
+    after_scoped = sibling_snapshot(second)
+    Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
+    after_full = sibling_snapshot(second)
+
+    assert written_before.any?, "precondition: the other has rows before its last stored day"
+    assert_equal written_before, written, "its rows before that day are not written"
+    assert_equal after_full[:holdings], after_scoped[:holdings], "the other security's rows"
+    assert_equal after_full[:lots], after_scoped[:lots], "the other security's lots"
+    # A full sync purges the untraded holding, so the day it was on differs.
+    untraded_day = ->(rows) { rows.reject { |row| row.first == 4.days.ago.to_date } }
+    assert_equal untraded_day.call(after_full[:balances]), untraded_day.call(after_scoped[:balances]), "the balances"
+  end
+
+  # The edited holding has no trades, so the run writes no row for it today. An
+  # entry dated today still gives the day a balance, which must count the others.
+  test "a scoped run on a holding without trades counts the others when an entry is dated today" do
+    two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    untraded = Security.create!(ticker: "NOTRADEX", name: "No trades")
+    @account.holdings.create!(security: untraded, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
+
+    travel 1.day
+    create_transaction(account: @account, amount: 10, date: Date.current, currency: "USD")
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ untraded.id ]).materialize_balances
+
+    day_two = @account.balances.find_by!(date: Date.current)
+    assert_equal 2_000, day_two.end_balance - day_two.end_cash_balance
+  end
+
+  # After a missed sync the last balance day can be an entry's date between the
+  # last holding rows and today.
+  test "a scoped run on a holding without trades counts the others when an entry follows the last rows" do
+    two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    untraded = Security.create!(ticker: "NOTRADEX", name: "No trades")
+    @account.holdings.create!(security: untraded, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
+
+    travel 1.day
+    create_transaction(account: @account, amount: 10, date: Date.current, currency: "USD")
+    travel 1.day
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ untraded.id ]).materialize_balances
+
+    latest = @account.balances.order(:date).last
+    assert_equal 2_000, latest.end_balance - latest.end_cash_balance
+  end
+
+  # A trade dated tomorrow gives its security no row for today, so a run
+  # scoped to it must not move the balance on to today without it.
+  test "a scoped run on a security whose only trade is scheduled leaves the totals as they were" do
+    two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    untraded = Security.create!(ticker: "NOTRADEX", name: "No trades")
+    held = @account.holdings.create!(security: untraded, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ untraded.id ]).materialize_balances
+    assert_equal 10_050, @account.reload.balance, "precondition: the entered holding counts"
+
+    travel 1.day
+    scheduled = Security.create!(ticker: "LATERX", name: "Later")
+    Security::Price.create!(security: scheduled, date: 1.day.from_now.to_date, price: 100)
+    create_trade(scheduled, account: @account, qty: 1, date: 1.day.from_now.to_date, price: 100)
+    held.update_columns(security_id: scheduled.id)
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ scheduled.id ]).materialize_balances
+
+    assert_nil @account.balances.find_by(date: Date.current), "the run adds no balance for today"
+    assert_equal 10_050, @account.reload.balance
+  end
+
+  # Priced through today, the same security gets a row for today at no
+  # quantity, and that gives today a balance, which must count the others.
+  test "a scoped run on a priced security whose only trade is scheduled counts the others today" do
+    two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+
+    travel 1.day
+    scheduled = Security.create!(ticker: "LATERX", name: "Later")
+    (1.day.ago.to_date..1.day.from_now.to_date).each { |date| Security::Price.create!(security: scheduled, date: date, price: 100) }
+    create_trade(scheduled, account: @account, qty: 1, date: 1.day.from_now.to_date, price: 100)
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ scheduled.id ]).materialize_balances
+
+    today = @account.balances.find_by!(date: Date.current)
+    assert_equal 2_000, today.end_balance - today.end_cash_balance
+    assert_equal 10_000, @account.reload.balance
+  end
+
+  # The other securities are rebuilt while the account row is locked, so a
+  # price in another currency uses stored rates only and is otherwise kept at
+  # 1:1, marked; the next full sync converts it.
+  test "a scoped run rebuilds the others from stored rates without asking the provider" do
+    first, _second = two_priced_securities
+    euro = euro_priced_security
+    full_sync_without_provider
+
+    travel 1.day
+    ExchangeRate.expects(:provider).never
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    row = @account.holdings.find_by!(security: euro, date: Date.current)
+    assert row.price_at_parity
+    assert_equal 1_000, row.amount
+  end
+
+  test "a scoped run on a priced security whose only trade is scheduled rebuilds the others without asking the provider" do
+    two_priced_securities
+    euro = euro_priced_security
+    full_sync_without_provider
+
+    travel 1.day
+    scheduled = Security.create!(ticker: "LATERX", name: "Later")
+    (1.day.ago.to_date..1.day.from_now.to_date).each { |date| Security::Price.create!(security: scheduled, date: date, price: 100) }
+    create_trade(scheduled, account: @account, qty: 1, date: 1.day.from_now.to_date, price: 100)
+    ExchangeRate.expects(:provider).never
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ scheduled.id ]).materialize_balances
+
+    row = @account.holdings.find_by!(security: euro, date: Date.current)
+    assert row.price_at_parity
+    assert_equal 1_000, row.amount
+  end
+
+  test "a scoped run converts the others at a stored rate" do
+    first, _second = two_priced_securities
+    euro = euro_priced_security
+    (4.days.ago.to_date..2.days.from_now.to_date).each do |date|
+      ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: date, rate: 1.1)
+    end
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+
+    travel 1.day
+    ExchangeRate.expects(:provider).never
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    row = @account.holdings.find_by!(security: euro, date: Date.current)
+    refute row.price_at_parity
+    assert_equal 1_100, row.amount
+  end
+
+  test "a scoped run converts the others at an older stored rate rather than at 1:1" do
+    first, _second = two_priced_securities
+    euro = euro_priced_security
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: 10.days.ago.to_date, rate: 1.1)
+    full_sync_without_provider
+
+    travel 1.day
+    ExchangeRate.expects(:provider).never
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    row = @account.holdings.find_by!(security: euro, date: Date.current)
+    refute row.price_at_parity
+    assert_equal 1_100, row.amount
+  end
+
+  # A purchase saved before its first sync has a trade but no holding rows yet.
+  # A run scoped to another security must still give it a row for today, as
+  # the day's cash already has the purchase taken out.
+  test "a scoped run counts a purchase that has not been synced yet" do
+    first, _second = two_priced_securities
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+
+    travel 1.day
+    unsynced = Security.create!(ticker: "UNSYNCX", name: "Unsynced")
+    (1.day.ago.to_date..1.day.from_now.to_date).each { |date| Security::Price.create!(security: unsynced, date: date, price: 100) }
+    create_trade(unsynced, account: @account, qty: 10, date: Date.current, price: 100)
+    Balance::Materializer.new(@account, strategy: :forward, security_ids: [ first.id ]).materialize_balances
+
+    assert_equal 1_000, @account.holdings.find_by(security: unsynced, date: Date.current)&.amount
+    assert_equal 10_000, @account.reload.balance
+  end
+
+  # The others are rebuilt from the earliest of their last stored days on.
+  # Their rows before it stand as the last sync wrote them, and every row,
+  # lot and balance comes out as a rebuild of every day leaves them: a price
+  # gap across that day is carried from the last priced row before it,
+  # through a split inside the gap, and the lots still replay every trade.
+  test "a scoped run rebuilds the others from their last stored day as a full rebuild would" do
+    first, gappy, steady = stale_siblings
+    opening = @account.holding_lots.create!(security: steady, qty: 2, unit_cost: 30, currency: "USD")
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    synced_on = Date.current
+    travel 2.days
+    before = holding_rows
+    written_before = holding_rows(%i[security_id date updated_at])
+    lots_before = lot_rows
+
+    floored, written = scoped_result_and_writes(first)
+
+    assert_equal full_sync_after_scoped(first), floored
+    siblings = [ gappy.id, steady.id ]
+    stored = ->(rows) { rows.select { |row| siblings.include?(row[:security_id]) && row[:date] < synced_on } }
+    assert_equal stored.call(before), stored.call(floored[:holdings])
+    assert_equal stored.call(written_before), stored.call(written), "their rows before that day are not written"
+    rebuilt = written.select { |row| siblings.include?(row[:security_id]) && row[:date] >= synced_on }
+    assert_equal 6, rebuilt.size
+    assert rebuilt.all? { |row| row[:updated_at] == Time.current }, "their rows from that day on are written"
+
+    carried = floored[:holdings].find { |row| row[:security_id] == gappy.id && row[:date] == 1.day.ago.to_date }
+    assert_equal [ 16, 54 ], [ carried[:qty], carried[:price] ], "precondition: carried across the gap and through the split"
+
+    steady_lots = ->(rows) { rows.select { |row| row[:security_id] == steady.id } }
+    assert_equal steady_lots.call(lots_before), steady_lots.call(floored[:lots]), "the stale sibling's lots stand"
+    assert_includes floored[:lots], lots_before.find { |row| row[:id] == opening.id }, "its opening lot stands"
+    assert_equal full_sync_result.slice(:lots, :disposals), floored.slice(:lots, :disposals)
+  end
+
+  # A figure the user locked before the others' last stored day carries onto
+  # the rows the run rebuilds, as a full sync afterwards leaves them.
+  test "a scoped run with a locked row before the others' last stored day matches a full sync" do
+    first, _gappy, steady = stale_siblings
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    locked = @account.holdings.find_by!(security: steady, date: 4.days.ago.to_date)
+    locked.update_columns(cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true)
+    travel 2.days
+
+    floored = scoped_result(first)
+
+    assert_equal full_sync_after_scoped(first), floored
+    assert floored[:holdings].any? { |row| row[:security_id] == steady.id && row[:cost_basis_carried] },
+      "precondition: the locked figure carries onto the rebuilt rows"
+  end
+
+  # A trade on another security dated before its last stored day, entered
+  # after the last sync, reaches that security's rows and the balances on a
+  # scoped run of a different security, as a full sync afterwards leaves them.
+  test "a backdated trade on another security reaches its rows and balances on a scoped run" do
+    first, second, _bought = backdated_sibling
+    create_trade(second, account: @account, qty: 5, date: 2.days.ago.to_date, price: 100)
+
+    assert_scoped_run_matches_full_sync(first, second)
+  end
+
+  test "a backdated trade on another security edited to a new quantity reaches its rows on a scoped run" do
+    first, second, bought = backdated_sibling
+    bought.update!(amount: 1_500)
+    bought.entryable.update!(qty: 15)
+
+    assert_scoped_run_matches_full_sync(first, second)
+  end
+
+  test "a backdated trade on another security moved earlier reaches its rows on a scoped run" do
+    first, second, bought = backdated_sibling
+    bought.update!(date: 5.days.ago.to_date)
+
+    assert_scoped_run_matches_full_sync(first, second)
+  end
+
+  # Moved past the other security's last stored day, the trade is no longer
+  # dated before it, yet the rows between its old day and that one held it.
+  test "a backdated trade on another security moved later reaches its rows on a scoped run" do
+    first, second, bought = backdated_sibling
+    bought.update!(date: Date.current)
+
+    assert_scoped_run_matches_full_sync(first, second)
+  end
+
+  test "a backdated trade on another security deleted leaves its rows on a scoped run" do
+    first, second, bought = backdated_sibling
+    bought.destroy!
+
+    assert_scoped_run_matches_full_sync(first, second)
+  end
+
+  # A new price moves no units, so only the trade having changed after the
+  # rows were written says they are stale.
+  test "a backdated trade on another security repriced reaches its cost basis on a scoped run" do
+    first, second, bought = backdated_sibling
+    bought.update!(amount: 1_200)
+    bought.entryable.update!(price: 120)
+
+    assert_scoped_run_matches_full_sync(first, second)
+  end
+
+  # With no market prices, a purchase's own price is its day's only one.
+  # Deleted, that day has no price and is carried from the day before, so
+  # the rows from it on hold the old units at the old price.
+  test "a deleted purchase that priced its day reaches the other security's rows on a scoped run" do
+    scoped, _unpriced, (_, added) = unpriced_sibling
+    added.destroy!
+
+    assert_equal full_sync_after_scoped(scoped), scoped_result(scoped)
+  end
+
+  # A day a provider's row covers has no row of the account's own, and the
+  # run does not take that for a stale one.
+  test "a day covered by a provider's row does not start the others' rebuild earlier on a scoped run" do
+    scoped, unpriced, _bought = unpriced_sibling
+    provider = @account.account_providers.create!(provider: @account.family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      .coinstats_accounts.create!(name: "Provider", currency: "USD"))
+    covered = @account.holdings.find_by!(security: unpriced, date: 4.days.ago.to_date)
+    covered.update_columns(account_provider_id: provider.id)
+    quiet_day = 3.days.ago.to_date
+    before = holding_rows(%i[security_id date updated_at])
+
+    result, written = scoped_result_and_writes(scoped)
+
+    assert_equal full_sync_after_scoped(scoped), result
+    quiet = ->(rows) { rows.find { |row| row[:security_id] == unpriced.id && row[:date] == quiet_day } }
+    assert_equal quiet.call(before), quiet.call(written), "the day after the covered one is not written"
+  end
+
+  # Rows in another currency are not the account's own, whatever they hold.
+  test "a stored row in another currency does not start the others' rebuild earlier on a scoped run" do
+    scoped, unpriced, _bought = unpriced_sibling
+    stored = @account.holdings.find_by!(security: unpriced, date: 4.days.ago.to_date)
+    stored.dup.tap { |row| row.assign_attributes(currency: "EUR", qty: 999) }.save!
+    quiet_day = 3.days.ago.to_date
+    before = holding_rows(%i[security_id date updated_at])
+
+    result, written = scoped_result_and_writes(scoped)
+
+    assert_equal full_sync_after_scoped(scoped), result
+    quiet = ->(rows) { rows.find { |row| row[:security_id] == unpriced.id && row[:date] == quiet_day } }
+    assert_equal quiet.call(before), quiet.call(written), "the day after the EUR one is not written"
+  end
+
+  # A buy and a sell on one day net to no units, but the day's price and the
+  # cost carried on from it both came from them.
+  test "a deleted buy and sell that net to nothing reach the other security's rows on a scoped run" do
+    scoped, unpriced, _bought = unpriced_sibling
+    travel(-1.day)
+    pair = [ create_trade(unpriced, account: @account, qty: 6, date: 2.days.ago.to_date, price: 140),
+             create_trade(unpriced, account: @account, qty: -6, date: 2.days.ago.to_date, price: 150) ]
+    Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
+    travel 1.day
+    pair.each(&:destroy!)
+
+    assert_equal full_sync_after_scoped(scoped), scoped_result(scoped)
+  end
+
+  test "an edited purchase on a day with no market price reaches the other security's rows on a scoped run" do
+    scoped, _unpriced, (_, added) = unpriced_sibling
+    added.update!(amount: 650)
+    added.entryable.update!(qty: 5, price: 130)
+
+    assert_equal full_sync_after_scoped(scoped), scoped_result(scoped)
+  end
+
+  # Moved a day later, the purchase leaves its old day with no price, so
+  # that day is carried from the one before it.
+  test "a purchase moved to another day reaches the other security's rows on a scoped run" do
+    scoped, _unpriced, (_, added) = unpriced_sibling
+    added.update!(date: 2.days.ago.to_date)
+
+    assert_equal full_sync_after_scoped(scoped), scoped_result(scoped)
+  end
+
+  # A position reset rebuilds the securities it touches together, so the
+  # run is scoped to two of them; a third behind today is rebuilt as well.
+  test "a run scoped to two securities rebuilds a third behind today as a full sync would" do
+    travel_to Time.zone.local(2026, 12, 10, 12)
+    @account.entries.create!(name: "Opening", date: 6.days.ago.to_date, amount: 10_000, currency: "USD",
+                             entryable: Valuation.new(kind: "opening_anchor"))
+    first, second, third = %w[FIRSTX SECONDX THIRDX].map { |ticker| Security.create!(ticker: ticker, name: ticker) }
+    [ first, second, third ].each_with_index do |security, index|
+      (6.days.ago.to_date..3.days.from_now.to_date).each { |date| Security::Price.create!(security: security, date: date, price: 50 * (index + 1) + date.day) }
+      create_trade(security, account: @account, qty: 10 + index, date: (5 - index).days.ago.to_date, price: 50 * (index + 1))
+    end
+    Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+    travel 1.day
+
+    assert_scoped_run_matches_full_sync([ first, second ], third)
   end
 
   # A sold-out security stays in the calculator's portfolio at qty 0, so a
@@ -782,5 +1252,182 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
       create_trade(security, account: account, qty: 2, date: 5.days.ago.to_date, price: 200)
       create_valuation(account: account, amount: 10_000, date: 1.day.ago.to_date, kind: "current_anchor")
       [ account, security ]
+    end
+
+    def euro_priced_security
+      security = Security.create!(ticker: "EUROX", name: "Euro listed")
+      (4.days.ago.to_date..2.days.from_now.to_date).each { |date| Security::Price.create!(security: security, date: date, price: 100, currency: "EUR") }
+      create_trade(security, account: @account, qty: 10, date: 3.days.ago.to_date, price: 100)
+      security
+    end
+
+    def full_sync_without_provider
+      ExchangeRate.stubs(:provider).returns(nil)
+      Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+      ExchangeRate.unstub(:provider)
+    end
+
+    # A full sync on the 10th, under fifo: the scoped security, one whose
+    # prices stop two days before and resume two days after, with a split in
+    # between, and one priced every day that was sold from.
+    def stale_siblings
+      travel_to Time.zone.local(2026, 12, 10, 12)
+      @account.update!(cost_basis_method: "fifo")
+      @account.entries.create!(name: "Opening", date: 12.days.ago.to_date, amount: 10_000, currency: "USD",
+                               entryable: Valuation.new(kind: "opening_anchor"))
+      first = Security.create!(ticker: "FIRSTX", name: "First")
+      gappy = Security.create!(ticker: "GAPX", name: "Gappy")
+      steady = Security.create!(ticker: "STEADYX", name: "Steady")
+      (12.days.ago.to_date..4.days.from_now.to_date).each do |date|
+        Security::Price.create!(security: first, date: date, price: 100)
+        Security::Price.create!(security: steady, date: date, price: 40 + date.day)
+        next if date.between?(1.day.ago.to_date, 1.day.from_now.to_date)
+
+        Security::Price.create!(security: gappy, date: date, price: 100 + date.day)
+      end
+      Security::Split.create!(security: gappy, ex_date: 1.day.from_now.to_date, numerator: 2, denominator: 1, source: "manual")
+      create_trade(first, account: @account, qty: 10, date: 10.days.ago.to_date, price: 100)
+      create_trade(gappy, account: @account, qty: 10, date: 9.days.ago.to_date, price: 95)
+      create_trade(gappy, account: @account, qty: -2, date: 6.days.ago.to_date, price: 105)
+      create_trade(steady, account: @account, qty: 10, date: 10.days.ago.to_date, price: 40)
+      create_trade(steady, account: @account, qty: 5, date: 7.days.ago.to_date, price: 45)
+      create_trade(steady, account: @account, qty: -4, date: 5.days.ago.to_date, price: 50)
+      [ first, gappy, steady ]
+    end
+
+    # A full sync on the 10th of two securities priced every day, each
+    # bought on the 5th, the second bought again on the 7th, then the next
+    # day: the second's rows stop on the 10th. Returns the 7th's purchase.
+    def backdated_sibling
+      travel_to Time.zone.local(2026, 12, 10, 12)
+      @account.entries.create!(name: "Opening", date: 6.days.ago.to_date, amount: 10_000, currency: "USD",
+                               entryable: Valuation.new(kind: "opening_anchor"))
+      first = Security.create!(ticker: "FIRSTX", name: "First")
+      second = Security.create!(ticker: "SECONDX", name: "Second")
+      [ first, second ].each do |security|
+        (6.days.ago.to_date..3.days.from_now.to_date).each { |date| Security::Price.create!(security: security, date: date, price: 90 + date.day) }
+        create_trade(security, account: @account, qty: 10, date: 5.days.ago.to_date, price: 100)
+      end
+      bought = create_trade(second, account: @account, qty: 4, date: 3.days.ago.to_date, price: 110)
+      Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+      travel 1.day
+      [ first, second, bought ]
+    end
+
+    # A full sync on the 10th of a security priced every day and one with no
+    # market prices, bought on the 7th and again on the 8th: its trades give
+    # its only prices. Then the next day. Returns the scoped security, the
+    # unpriced one and its two purchases.
+    def unpriced_sibling
+      travel_to Time.zone.local(2026, 12, 10, 12)
+      @account.entries.create!(name: "Opening", date: 6.days.ago.to_date, amount: 10_000, currency: "USD",
+                               entryable: Valuation.new(kind: "opening_anchor"))
+      scoped = Security.create!(ticker: "FIRSTX", name: "First")
+      unpriced = Security.create!(ticker: "BARE", name: "Bare")
+      (6.days.ago.to_date..3.days.from_now.to_date).each { |date| Security::Price.create!(security: scoped, date: date, price: 90 + date.day) }
+      create_trade(scoped, account: @account, qty: 10, date: 5.days.ago.to_date, price: 100)
+      bought = [ create_trade(unpriced, account: @account, qty: 10, date: 3.days.ago.to_date, price: 100),
+                 create_trade(unpriced, account: @account, qty: 5, date: 2.days.ago.to_date, price: 110) ]
+      Balance::Materializer.new(@account, strategy: :forward).materialize_balances
+      assert_equal 15, @account.holdings.find_by!(security: unpriced, date: Date.current).qty, "precondition: both purchases held"
+      travel 1.day
+      [ scoped, unpriced, bought ]
+    end
+
+    # A run scoped to `scoped`, one security or several, leaves `other`'s
+    # rows and lots, and every balance, as a full sync afterwards does.
+    def assert_scoped_run_matches_full_sync(scoped, other)
+      Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: Array(scoped).map(&:id)).materialize_balances
+      after_scoped = sibling_snapshot(other)
+      Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
+      after_full = sibling_snapshot(other)
+
+      assert after_full[:holdings].any?, "precondition: the other security has rows"
+      assert_equal after_full[:holdings], after_scoped[:holdings], "the other security's rows"
+      assert_equal after_full[:balances], after_scoped[:balances], "the balances"
+      assert_equal after_full[:lots], after_scoped[:lots], "the other security's lots"
+    end
+
+    def sibling_snapshot(security)
+      {
+        holdings: @account.holdings.where(security: security).order(:security_id, :date, :currency)
+          .pluck(:security_id, :date, :currency, :qty, :price, :amount, :cost_basis),
+        balances: @account.balances.order(:date, :currency)
+          .pluck(:date, :currency, :balance, :cash_balance, :end_balance, :end_cash_balance),
+        lots: @account.holding_lots.where(security: security).order(:security_id, :source_entry_id)
+          .pluck(:security_id, :source_entry_id, :acquired_on, :qty, :unit_cost, :currency, :clamped)
+      }
+    end
+
+    HOLDING_COLUMNS = %i[security_id date currency qty price amount cost_basis cost_basis_source price_at_parity
+                         cost_basis_locked cost_basis_carried].freeze
+
+    def holding_rows(columns = HOLDING_COLUMNS)
+      @account.holdings.order(:security_id, :date, :currency).pluck(*columns).map { |row| columns.zip(row).to_h }
+    end
+
+    def lot_rows
+      columns = %i[id security_id source_entry_id origin_security_id acquired_on qty unit_cost currency clamped]
+      @account.holding_lots.order(:security_id, :source_entry_id).pluck(*columns).map { |row| columns.zip(row).to_h }
+    end
+
+    def disposal_rows
+      columns = %i[sale_entry_id lot_source_entry_id qty unit_cost currency]
+      @account.holding_lot_disposals.order(:sale_entry_id, :lot_source_entry_id).pluck(*columns)
+    end
+
+    def balance_rows
+      @account.balances.order(:date, :currency)
+        .pluck(:date, :balance, :cash_balance, :start_cash_balance, :start_non_cash_balance, :non_cash_inflows,
+               :non_cash_outflows, :net_market_flows, :holdings_valued_at_parity)
+    end
+
+    # What a run scoped to `security` leaves, rolled back after.
+    def scoped_result(security)
+      scoped_result_and_writes(security).first
+    end
+
+    # The same, with each holding row's updated_at, to tell which rows it wrote.
+    def scoped_result_and_writes(security)
+      run_and_roll_back do
+        Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: [ security.id ]).materialize_balances
+      end
+    end
+
+    def full_sync_result
+      run_and_roll_back { Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances }.first
+    end
+
+    # What a full sync leaves after a run scoped to `security`, rolled back after.
+    def full_sync_after_scoped(security)
+      run_and_roll_back do
+        Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: [ security.id ]).materialize_balances
+        Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
+      end.first
+    end
+
+    # The rows the block leaves, and when each holding row was written.
+    def run_and_roll_back
+      result = written = nil
+      ActiveRecord::Base.transaction(requires_new: true) do
+        yield
+        result = { holdings: holding_rows, lots: lot_rows, disposals: disposal_rows, balances: balance_rows,
+                   account: @account.reload.slice(:balance, :cash_balance) }
+        written = holding_rows(%i[security_id date updated_at])
+        raise ActiveRecord::Rollback
+      end
+      [ result, written ]
+    end
+
+    def two_priced_securities
+      travel_to Time.zone.local(2026, 12, 10, 12)
+      @account.entries.create!(name: "Opening", date: 4.days.ago.to_date, amount: 10_000, currency: "USD",
+                               entryable: Valuation.new(kind: "opening_anchor"))
+      securities = [ Security.create!(ticker: "FIRSTX", name: "First"), Security.create!(ticker: "SECONDX", name: "Second") ]
+      securities.each do |security|
+        (4.days.ago.to_date..2.days.from_now.to_date).each { |date| Security::Price.create!(security: security, date: date, price: 100) }
+        create_trade(security, account: @account, qty: 10, date: 3.days.ago.to_date, price: 100)
+      end
+      securities
     end
 end

@@ -499,6 +499,98 @@ class ExchangeRateTest < ActiveSupport::TestCase
     assert_equal({ "USD" => 1 }, ExchangeRate.rates_for(%w[USD], to: "USD"))
   end
 
+  test "with stored rates only, an older stored rate answers and the provider is not asked" do
+    old_date = (ExchangeRate::NEAREST_RATE_LOOKBACK_DAYS + 3).days.ago.to_date
+    ExchangeRate.create!(from_currency: "USD", to_currency: "JPY", date: old_date, rate: 140.0)
+    @provider.expects(:fetch_exchange_rate).never
+
+    ExchangeRate.with_stored_rates_only do
+      assert_equal 140.0, ExchangeRate.find_or_fetch_rate(from: "USD", to: "JPY", date: Date.current).rate
+      assert_nil ExchangeRate.find_or_fetch_rate(from: "USD", to: "XAG", date: Date.current)
+    end
+  end
+
+  test "with stored rates only ends with its block, even when the block raises" do
+    ExchangeRate.delete_all
+    @provider.expects(:fetch_exchange_rate).once
+      .returns(provider_success_response(OpenStruct.new(from: "USD", to: "JPY", date: Date.current, rate: 155.0)))
+
+    assert_raises(RuntimeError) do
+      ExchangeRate.with_stored_rates_only do
+        assert_nil ExchangeRate.find_or_fetch_rate(from: "USD", to: "JPY", date: Date.current)
+        raise "boom"
+      end
+    end
+
+    assert_equal 155.0, ExchangeRate.find_or_fetch_rate(from: "USD", to: "JPY", date: Date.current).rate
+  end
+
+  test "with stored rates only stays on until the outermost block ends" do
+    ExchangeRate.delete_all
+    @provider.expects(:fetch_exchange_rate).once
+      .returns(provider_success_response(OpenStruct.new(from: "USD", to: "JPY", date: Date.current, rate: 155.0)))
+
+    ExchangeRate.with_stored_rates_only do
+      ExchangeRate.with_stored_rates_only { }
+      assert_nil ExchangeRate.find_or_fetch_rate(from: "USD", to: "JPY", date: Date.current)
+    end
+
+    assert_equal 155.0, ExchangeRate.find_or_fetch_rate(from: "USD", to: "JPY", date: Date.current).rate
+  end
+
+  # The block reads a pair's rates once and answers from them as the queries
+  # would: across gaps shorter and longer than the lookback, before the
+  # first rate and after the last, and with the inverse pair's rates left out.
+  # A rate of zero or below cannot be stored (see the constraint tests below).
+  test "with stored rates only, a pair's rates are read once and answer as the queries do" do
+    ExchangeRate.delete_all
+    @provider.expects(:fetch_exchange_rate).never
+    start = Date.new(2026, 11, 1)
+    [ 0, 1, 2, 9, 10, 25 ].each { |offset| ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: start + offset, rate: 1 + offset / 100.0) }
+    [ -3, 5, 30 ].each { |offset| ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: start + offset, rate: 0.9) }
+    dates = (start - 3..start + 30).to_a
+
+    lookups = -> do
+      dates.to_h do |date|
+        [ date, [ ExchangeRate.find_or_fetch_rate(from: "EUR", to: "USD", date: date),
+                  ExchangeRate.find_stored_rate(from: "EUR", to: "USD", date: date) ] ]
+      end
+    end
+    # The queries' own answers: the same block, with its memo set aside.
+    queried = ExchangeRate.with_stored_rates_only do
+      ActiveSupport::IsolatedExecutionState[ExchangeRate::BLOCK_STORED_RATES_KEY] = nil
+      lookups.call
+    end
+
+    queries = 0
+    counter = ->(*, payload) { queries += 1 if payload[:sql].include?("exchange_rates") }
+    answered = ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+      ExchangeRate.with_stored_rates_only { lookups.call }
+    end
+
+    assert_equal queried, answered
+    assert_equal 1, queries, "one query for the pair"
+    assert_equal start, answered[start - 1].first.date, "before the first rate, the earliest"
+    assert_equal start + 2, answered[start + 8].first.date, "across a gap longer than the lookback"
+    assert_equal start + 25, answered[start + 30].first.date, "after the last rate, the latest"
+  end
+
+  test "with stored rates only reads the rates again in a later block" do
+    ExchangeRate.delete_all
+    @provider.expects(:fetch_exchange_rate).never
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.current, rate: 1.1)
+
+    ExchangeRate.with_stored_rates_only do
+      assert_equal 1.1, ExchangeRate.find_or_fetch_rate(from: "EUR", to: "USD", date: Date.current).rate
+    end
+    ExchangeRate.where(from_currency: "EUR").update_all(rate: 1.2)
+
+    ExchangeRate.with_stored_rates_only do
+      assert_equal 1.2, ExchangeRate.find_or_fetch_rate(from: "EUR", to: "USD", date: Date.current).rate
+    end
+    assert_nil ActiveSupport::IsolatedExecutionState[ExchangeRate::BLOCK_STORED_RATES_KEY], "nothing kept after the block"
+  end
+
   test "does not reuse cached rate outside lookback window" do
     old_date = (ExchangeRate::NEAREST_RATE_LOOKBACK_DAYS + 1).days.ago.to_date
     ExchangeRate.create!(from_currency: "USD", to_currency: "JPY", date: old_date, rate: 140.0)

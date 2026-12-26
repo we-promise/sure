@@ -41,13 +41,44 @@ module ExchangeRate::Provided
     # provider, so it is safe to use while rendering a page; nil when no
     # usable rate is stored at all.
     def find_stored_rate(from:, to:, date: Date.current)
+      rates = block_stored_rates(from, to, date)
+      return stored_rate_on_or_around(rates, date) if rates
+
       any_stored_rates([ from ], to: to, date: date)[from]
+    end
+
+    STORED_RATES_ONLY_KEY = :exchange_rate_stored_rates_only
+    BLOCK_STORED_RATES_KEY = :exchange_rate_block_stored_rates
+
+    # Inside the block, #find_or_fetch_rate never calls the provider. Past the
+    # exact and nearest lookups it answers with #find_stored_rate, the rate the
+    # app would show, and nil only when no usable rate is stored at all.
+    #
+    # The block also reads each currency pair's stored rates once and answers
+    # every lookup for that pair from them. A rebuild converts every day of a
+    # history, and four queries a day made those lookups most of its work.
+    # A rate another process stores during the block is not seen until the
+    # next one.
+    def with_stored_rates_only
+      previous = ActiveSupport::IsolatedExecutionState[STORED_RATES_ONLY_KEY]
+      previous_rates = ActiveSupport::IsolatedExecutionState[BLOCK_STORED_RATES_KEY]
+      ActiveSupport::IsolatedExecutionState[STORED_RATES_ONLY_KEY] = true
+      ActiveSupport::IsolatedExecutionState[BLOCK_STORED_RATES_KEY] = {}
+      yield
+    ensure
+      ActiveSupport::IsolatedExecutionState[STORED_RATES_ONLY_KEY] = previous
+      ActiveSupport::IsolatedExecutionState[BLOCK_STORED_RATES_KEY] = previous_rates
     end
 
     # A stored rate of zero or below is skipped, as everywhere else (see
     # #usable_rates), so the provider is still asked; its answer replaces the
     # unusable row rather than leaving it to be skipped on every request.
     def find_or_fetch_rate(from:, to:, date: Date.current, cache: true)
+      # The exact, nearest and stored lookups below, from the pair's rates:
+      # each finds the latest rate on or before the date if there is one.
+      rates = block_stored_rates(from, to, date)
+      return stored_rate_on_or_around(rates, date) if rates
+
       rate = usable_rates.find_by(from_currency: from, to_currency: to, date: date)
       return rate if rate.present?
 
@@ -61,6 +92,7 @@ module ExchangeRate::Provided
                   .order(date: :desc)
                   .first
       return nearest if nearest.present?
+      return find_stored_rate(from: from, to: to, date: date) if ActiveSupport::IsolatedExecutionState[STORED_RATES_ONLY_KEY]
 
       fx_provider = provider
       return nil unless fx_provider.present? # No provider configured (some self-hosted apps)
@@ -292,6 +324,27 @@ module ExchangeRate::Provided
       # provider or an import can leave a 0 behind.
       def usable_rates
         where("exchange_rates.rate > 0")
+      end
+
+      # The pair's usable rates, oldest first, read once per
+      # #with_stored_rates_only block and kept for the rest of it, so a rate
+      # stored meanwhile is not among them; nil outside a block. A date that
+      # is not a Date is left to the queries, which cast it.
+      def block_stored_rates(from, to, date)
+        rates = ActiveSupport::IsolatedExecutionState[BLOCK_STORED_RATES_KEY]
+        return unless rates && date.instance_of?(Date)
+
+        rates[[ from, to ]] ||= usable_rates.where(from_currency: from, to_currency: to).order(:date).to_a
+      end
+
+      # As #any_stored_rates picks for one currency: the latest rate on or
+      # before the date, else the earliest after it. A pair has one rate a
+      # day, so there are no ties.
+      def stored_rate_on_or_around(rates, date)
+        after = rates.bsearch_index { |rate| rate.date > date }
+        return rates.last if after.nil?
+
+        after.zero? ? rates.first : rates[after - 1]
       end
 
       # The latest stored rate on or before `date` for each currency, else the
