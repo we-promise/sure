@@ -58,6 +58,18 @@ class Account::ProviderImportAdapter
       # the protection check (pending→booked bypass) and the auto-claim path below.
       incoming_pending = extra.is_a?(Hash) && Transaction.pending_extra?(extra.with_indifferent_access)
 
+      # A concurrent sync can book a pending payment under a new id while we
+      # wait. Never apply the old payload to that booking, even on paths that
+      # only refresh metadata or reactivate an automatically excluded entry.
+      if entry.persisted?
+        begin
+          entry.lock_with_entryable!
+          return entry unless entry.source == source.to_s && entry.external_id == external_id.to_s
+        rescue ActiveRecord::RecordNotFound
+          entry = account.entries.new(external_id: external_id, source: source, entryable: Transaction.new)
+        end
+      end
+
       # An automatically excluded pending (see Entry#auto_excluded_pending?) that
       # the provider now delivers as booked under the same id becomes a normal
       # entry again. Entries the user excluded are never touched. An import_locked
@@ -73,21 +85,6 @@ class Account::ProviderImportAdapter
       # This prevents sync from overwriting user edits, CSV imports, or excluded entries.
       if entry.persisted?
         skip_reason = determine_skip_reason(entry)
-        # The entry was read without a row lock, so a user edit can commit its
-        # flags and locks right after. Skipping on a stale flag only defers the
-        # import to the next sync, but writing needs the current state: lock the
-        # rows and check again, which also waits for an edit still in progress
-        # (Entry#save_and_lock_attributes).
-        unless skip_reason
-          begin
-            entry.lock_with_entryable!
-          rescue ActiveRecord::RecordNotFound
-            # Deleted since it was loaded: import it as a new entry, as the
-            # next sync would, rather than return a row that no longer exists.
-            entry = account.entries.new(external_id: external_id, source: source, entryable: Transaction.new)
-          end
-          skip_reason = determine_skip_reason(entry) if entry.persisted?
-        end
         if skip_reason
           # Pending→booked bypass for user_modified entries: clear the stale pending flag
           # when the provider delivers a booked version of the same transaction.
@@ -191,9 +188,13 @@ class Account::ProviderImportAdapter
           if linked && lock_unclaimed_pending(linked)
             pending_match = linked
             Rails.logger.info("Reconciling pending→posted via Plaid pending_transaction_id: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
-          elsif linked&.external_id == external_id
-            # A concurrent import of this same posted transaction claimed it.
-            return linked
+          elsif linked
+            # We found an explicit link, but it was claimed or deleted while
+            # we waited. Another payment of the same amount is not a fallback.
+            posted = Entry.uncached { account.entries.where(source: source, external_id: external_id).take }
+            return posted if posted
+
+            allow_heuristic_matching = false
           end
         end
 
@@ -207,7 +208,7 @@ class Account::ProviderImportAdapter
           if candidate && lock_unclaimed_pending(candidate) && candidate.transaction.pending? && !candidate.excluded?
             pending_match = candidate
             Rails.logger.info("Reconciling pending→posted via exact amount match: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
-          elsif candidate&.external_id == external_id
+          elsif candidate && candidate.source == source.to_s && candidate.external_id == external_id.to_s
             # A concurrent import of this same posted transaction claimed it.
             return candidate
           end
@@ -1286,9 +1287,10 @@ class Account::ProviderImportAdapter
     #
     # @return [Boolean] false when the entry was claimed or deleted meanwhile
     def lock_unclaimed_pending(entry)
+      found_source = entry.source
       found_external_id = entry.external_id
       entry.lock_with_entryable!
-      return true if entry.external_id == found_external_id
+      return true if entry.source == found_source && entry.external_id == found_external_id
 
       Rails.logger.info("Skipping pending entry #{entry.id}: another import claimed it meanwhile")
       false

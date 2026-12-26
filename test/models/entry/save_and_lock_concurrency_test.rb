@@ -21,11 +21,13 @@ class Entry::SaveAndLockConcurrencyTest < ActiveSupport::TestCase
   end
 
   teardown do
-    if @entry
-      DataEnrichment.where(enrichable_type: "Entry", enrichable_id: @entry.id).delete_all
-      DataEnrichment.where(enrichable_type: "Transaction", enrichable_id: @entry.entryable_id).delete_all
-      Entry.where(id: @entry.id).delete_all
-      Transaction.where(id: @entry.entryable_id).delete_all
+    if @account
+      entries = Entry.where(account: @account, entryable_type: "Transaction")
+      transaction_ids = entries.pluck(:entryable_id)
+      DataEnrichment.where(enrichable_type: "Entry", enrichable_id: entries.select(:id)).delete_all
+      DataEnrichment.where(enrichable_type: "Transaction", enrichable_id: transaction_ids).delete_all
+      entries.delete_all
+      Transaction.where(id: transaction_ids).delete_all
     end
     Category.where(family_id: @family.id).delete_all if @family
     if @account
@@ -35,6 +37,46 @@ class Entry::SaveAndLockConcurrencyTest < ActiveSupport::TestCase
     end
     Rule.where(family_id: @family.id).destroy_all if @family
     Family.where(id: @family.id).delete_all if @family
+  end
+
+  test "replaying a pending payment cannot overwrite the booking that claimed it" do
+    pending = { source: "plaid", external_id: "P", amount: 40, currency: "USD", date: Date.current,
+                name: "Card", extra: { "plaid" => { "pending" => true } } }
+    adapter = Account::ProviderImportAdapter.new(@account)
+    payment = adapter.import_transaction(**pending)
+
+    race_with_sync(sync: -> { adapter.import_transaction(**pending) }) do |wait|
+      Entry.transaction do
+        adapter.import_transaction(**pending.merge(external_id: "Q", pending_transaction_id: "P", amount: 45, extra: nil))
+        wait.call
+      end
+    end
+
+    assert_equal "Q", payment.reload.external_id
+    assert_equal 45, payment.amount
+    assert_not payment.transaction.pending?
+    assert_not @account.entries.exists?(external_id: "P")
+  end
+
+  test "a stale explicit Plaid link cannot claim a different payment of the same amount" do
+    attrs = { source: "plaid", amount: 40, currency: "USD", date: Date.current, name: "Card" }
+    adapter = Account::ProviderImportAdapter.new(@account)
+    pending = attrs.merge(extra: { "plaid" => { "pending" => true } })
+    first = adapter.import_transaction(**pending, external_id: "A")
+    second = adapter.import_transaction(**pending, external_id: "B")
+    posted = attrs.merge(pending_transaction_id: "A")
+
+    result = race_with_sync(sync: -> { adapter.import_transaction(**posted, external_id: "second-post") }) do |wait|
+      Entry.transaction do
+        adapter.import_transaction(**posted, external_id: "first-post")
+        wait.call
+      end
+    end
+
+    assert_equal "first-post", first.reload.external_id
+    assert_equal "B", second.reload.external_id
+    assert second.transaction.pending?
+    assert_equal "second-post", result.reload.external_id
   end
 
   test "a provider sync waits for a user edit in progress and keeps it" do
@@ -151,6 +193,15 @@ class Entry::SaveAndLockConcurrencyTest < ActiveSupport::TestCase
     # written. The sync runs in another connection meanwhile; the edit
     # continues once the sync waits on it (or has finished without waiting).
     def race_with_user_edit(edit:, sync:, lock_tags: nil, must_wait: false)
+      race_with_sync(sync: sync, must_wait: must_wait) do |wait|
+        entry = Entry.find(@entry.id)
+        entry.save_and_lock_attributes(user_modified: true, lock_tags: lock_tags) do
+          edit.call(entry).tap { wait.call }
+        end
+      end
+    end
+
+    def race_with_sync(sync:, must_wait: true)
       pool = ActiveRecord::Base.connection_pool
       assert_operator pool.size, :>=, 3, "race regression needs user, sync and observer connections"
       observer = Entry.connection
@@ -162,19 +213,16 @@ class Entry::SaveAndLockConcurrencyTest < ActiveSupport::TestCase
       user_thread = Thread.new do
         pool.with_connection do |connection|
           connection.execute("SET statement_timeout = '30s'")
-          entry = Entry.find(@entry.id)
-          entry.save_and_lock_attributes(user_modified: true, lock_tags: lock_tags) do
-            edit.call(entry).tap do
-              saved << connection.select_value("SELECT pg_backend_pid()")
-              resume.pop
-            end
-          end
+          yield -> {
+            saved << connection.select_value("SELECT pg_backend_pid()")
+            resume.pop
+          }
         ensure
           connection.execute("SET statement_timeout = 0")
         end
       end
       user_thread.report_on_exception = false
-      user_pid = pop_with_timeout(saved, user_thread, "user edit did not save")
+      user_pid = pop_with_timeout(saved, user_thread, "first transaction did not acquire its locks")
 
       sync_thread = Thread.new do
         pool.with_connection do |connection|
@@ -191,9 +239,9 @@ class Entry::SaveAndLockConcurrencyTest < ActiveSupport::TestCase
       wait_until_blocked_or_done(observer, sync_thread, sync_pid, user_pid, must_wait: must_wait)
       resume << true
 
-      assert user_thread.join(10), "user edit did not finish"
-      assert sync_thread.join(10), "sync did not finish after the user edit committed"
-      assert user_thread.value, "user edit was not saved"
+      assert user_thread.join(10), "first transaction did not finish"
+      assert sync_thread.join(10), "sync did not finish after the first transaction committed"
+      assert user_thread.value, "first transaction did not commit"
       sync_thread.value
     ensure
       resume << true
@@ -221,7 +269,7 @@ class Entry::SaveAndLockConcurrencyTest < ActiveSupport::TestCase
         unless sync_thread.alive?
           if must_wait
             sync_thread.value # Propagate the sync's own failure first.
-            flunk "sync finished without waiting on the user edit"
+            flunk "sync finished without waiting on the first transaction"
           end
           return
         end
@@ -231,7 +279,7 @@ class Entry::SaveAndLockConcurrencyTest < ActiveSupport::TestCase
         end
         return if blocked
 
-        flunk "sync neither finished nor waited on the user edit" if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+        flunk "sync neither finished nor waited on the first transaction" if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
         sleep 0.01
       end
     end

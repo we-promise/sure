@@ -59,6 +59,38 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_not Entry.exists?(entry.id)
   end
 
+  test "a source change under the same external id stops a stale import" do
+    attrs = { source: "plaid", external_id: "same", amount: 40, currency: "USD", date: Date.current, name: "Card" }
+    entry = @adapter.import_transaction(**attrs)
+    stale = Entry.find(entry.id)
+    entry.update!(source: "simplefin", amount: 45)
+    @account.entries.stubs(:find_or_initialize_by).returns(stale)
+
+    @adapter.import_transaction(**attrs)
+
+    assert_equal "simplefin", entry.reload.source
+    assert_equal 45, entry.amount
+  end
+
+  test "a deleted Plaid link suppresses matching but an initial lookup miss still permits it" do
+    attrs = { source: "plaid", amount: 40, currency: "USD", date: Date.current, name: "Card" }
+    pending = attrs.merge(extra: { "plaid" => { "pending" => true } })
+    first = @adapter.import_transaction(**pending, external_id: "deleted")
+    second = @adapter.import_transaction(**pending, external_id: "other")
+    stale = Entry.find(first.id)
+    first.destroy!
+    @account.entries.stubs(:find_by).returns(nil)
+    @account.entries.stubs(:find_by).with(external_id: "deleted", source: "plaid").returns(stale, nil)
+
+    separate = @adapter.import_transaction(**attrs, external_id: "separate", pending_transaction_id: "deleted")
+    assert_not_equal second.id, separate.id
+    assert second.reload.transaction.pending?
+
+    matched = @adapter.import_transaction(**attrs, external_id: "matched", pending_transaction_id: "deleted")
+    assert_equal second.id, matched.id
+    assert_not second.reload.transaction.pending?
+  end
+
   test "does not claim a manual duplicate the user protected during the import" do
     manual = @account.entries.create!(
       name: "Manual", date: Date.current, amount: 42, currency: "USD", entryable: Transaction.new
