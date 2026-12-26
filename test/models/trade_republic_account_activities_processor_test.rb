@@ -693,6 +693,134 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("1.00"), trade.entryable.fee
   end
 
+  test "buy rescales a thousands-separator quantity parsed 1000x too small" do
+    import_event(order_execution_detail(
+      quantity: "1.5",
+      isin: "IE00B5BMR087",
+      amount: "15000.00"
+    ).deep_merge(detail: { fees: "1.00", price: "10.00", price_source: "detail", name: "Core S&P 500" }))
+
+    trade = find_trade("trade_republic_event_evt_buy")
+    assert_equal BigDecimal("1500"), trade.entryable.qty
+    assert_equal BigDecimal("10.00"), trade.entryable.price
+    assert_equal BigDecimal("15000.00"), trade.amount
+  end
+
+  test "sell rescales a thousands-separator quantity parsed 1000x too small" do
+    import_event(order_execution_detail(
+      event_id: "evt_sell_thousands",
+      quantity: "-1.5",
+      isin: "IE00B5BMR087",
+      amount: "14998.00"
+    ).deep_merge(detail: { fees: "1.00", taxes: "1.00", price: "10.00", price_source: "detail", name: "Core S&P 500" }))
+
+    trade = find_trade("trade_republic_event_evt_sell_thousands")
+    assert_equal BigDecimal("-1500"), trade.entryable.qty
+    assert_equal BigDecimal("10.00"), trade.entryable.price
+    assert_equal BigDecimal("-14998.00"), trade.amount
+  end
+
+  test "genuine fractional quantity is not rescaled" do
+    import_event(order_execution_detail(
+      quantity: "1.5",
+      isin: "IE00B5BMR087",
+      amount: "15.00"
+    ).deep_merge(detail: { price: "10.00", price_source: "detail", name: "Core S&P 500" }))
+
+    trade = find_trade("trade_republic_event_evt_buy")
+    assert_equal BigDecimal("1.5"), trade.entryable.qty
+    assert_equal BigDecimal("10.00"), trade.entryable.price
+  end
+
+  test "quantity stays parsed when no thousands rescale fits the booked amount" do
+    import_event(order_execution_detail(
+      quantity: "1.5",
+      isin: "IE00B5BMR087",
+      amount: "100.00"
+    ).deep_merge(detail: { price: "10.00", price_source: "detail", name: "Core S&P 500" }))
+
+    trade = find_trade("trade_republic_event_evt_buy")
+    assert_equal BigDecimal("1.5"), trade.entryable.qty
+  end
+
+  test "buy rescales a quantity parsed 1,000,000x too small" do
+    import_event(order_execution_detail(
+      quantity: "1.5",
+      isin: "IE00B5BMR087",
+      amount: "15000000.00"
+    ).deep_merge(detail: { price: "10.00", price_source: "detail", name: "Core S&P 500" }))
+
+    trade = find_trade("trade_republic_event_evt_buy")
+    assert_equal BigDecimal("1500000"), trade.entryable.qty
+    assert_equal BigDecimal("10.00"), trade.entryable.price
+  end
+
+  # Without an independently sourced share price there is nothing to
+  # cross-check the quantity against: a price derived from the booked
+  # amount and the parsed quantity implies that same quantity, so the
+  # rescale check must stay a no-op rather than guess. The client's
+  # price backfill later supplies the detail price, and the next sync
+  # rescales then.
+  test "quantity is not rescaled when the price is missing or zero" do
+    import_event(order_execution_detail(
+      event_id: "evt_buy_no_price",
+      quantity: "1.5",
+      isin: "IE00B5BMR087",
+      amount: "15000.00"
+    ).deep_merge(detail: { name: "Core S&P 500" }))
+
+    trade = find_trade("trade_republic_event_evt_buy_no_price")
+    assert_equal BigDecimal("1.5"), trade.entryable.qty
+    assert_equal BigDecimal("10000"), trade.entryable.price
+
+    import_event(order_execution_detail(
+      event_id: "evt_buy_zero_price",
+      quantity: "1.5",
+      isin: "IE00B5BMR087",
+      amount: "15000.00"
+    ).deep_merge(detail: { price: "0", name: "Core S&P 500" }))
+
+    trade = find_trade("trade_republic_event_evt_buy_zero_price")
+    assert_equal BigDecimal("1.5"), trade.entryable.qty
+    assert_equal BigDecimal("10000"), trade.entryable.price
+  end
+
+  # normalize_event_detail derives price as gross / quantity when the
+  # detail has no share price row. That price implies the parsed
+  # quantity by construction (15000 / 1.5 = 10000), so it must not be
+  # treated as an independent cross-check: the row stays as parsed
+  # until the price backfill supplies a detail price.
+  test "quantity is not rescaled against a derived price" do
+    import_event(order_execution_detail(
+      event_id: "evt_buy_derived_price",
+      quantity: "1.5",
+      isin: "IE00B5BMR087",
+      amount: "15000.00"
+    ).deep_merge(detail: { price: "10000", name: "Core S&P 500" }))
+
+    trade = find_trade("trade_republic_event_evt_buy_derived_price")
+    assert_equal BigDecimal("1.5"), trade.entryable.qty
+    assert_equal BigDecimal("10000"), trade.entryable.price
+  end
+
+  # Without a provider-booked amount the cash total is synthesized from
+  # the parsed quantity, so it cannot cross-check that quantity: here
+  # the fee makes the synthesized gross (1.998) imply 0.1998 shares,
+  # within tolerance of -0.0002 x 1000, and a genuine fractional sell
+  # would wrongly rescale to -0.2.
+  test "quantity is not rescaled against a synthesized amount" do
+    import_event(order_execution_detail(
+      event_id: "evt_sell_synthesized_amount",
+      quantity: "-0.0002",
+      isin: "IE00B5BMR087",
+      amount: nil
+    ).deep_merge(detail: { fees: "1.00", price: "10.00", price_source: "detail", name: "Core S&P 500" }))
+
+    trade = find_trade("trade_republic_event_evt_sell_synthesized_amount")
+    assert_equal BigDecimal("-0.0002"), trade.entryable.qty
+    assert_equal BigDecimal("10.00"), trade.entryable.price
+  end
+
   test "sell fallback amount subtracts fee from proceeds" do
     Security.stubs(:search_provider).returns([])
 
