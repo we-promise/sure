@@ -26,6 +26,17 @@
     </div>
 
     <div class="flex items-center gap-2">
+      <% if balance_view_toggle? %>
+        <%= render DS::SegmentedControl.new(aria_label: t("UI.account.chart.balance_view.label")) do |control| %>
+          <% control.with_segment(t("UI.account.chart.balance_view.current"),
+                active: !projected_balance_view?, href: balance_view_href(projected: false),
+                data: { turbo_action: projected_balance_view? ? "advance" : "replace" }) %>
+          <% control.with_segment(t("UI.account.chart.balance_view.projected"),
+                active: projected_balance_view?, href: balance_view_href(projected: true),
+                data: { turbo_action: projected_balance_view? ? "replace" : "advance" }) %>
+        <% end %>
+      <% end %>
+
       <% if account.supports_trades? %>
         <%= form_with url: account_path(account), method: :get, data: { controller: "auto-submit-form" } do |form| %>
           <% chart_view_hidden_fields.each do |name, value| %>

@@ -1209,6 +1209,26 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
                                                start_date: "2026-01-05", end_date: "2026-02-10", chart_view: "balance")
   end
 
+  test "show opens on the projected balance, and its activity search keeps it" do
+    account = accounts(:depository)
+    account.entries.create!(name: "Rent", date: 3.days.from_now.to_date, amount: 200, currency: account.currency, entryable: Transaction.new)
+
+    get account_url(account, balance_view: "projected")
+
+    assert_response :success
+    assert_select "a.segmented-control__segment--active", text: I18n.t("UI.account.chart.balance_view.projected")
+    assert_select "##{dom_id(account, :chart)} p", text: account.projected_balance_money.format
+    assert_select "form#entries-search input[type='hidden'][name='balance_view'][value='projected']"
+  end
+
+  test "clear_filter keeps the projected balance" do
+    delete clear_filter_account_url(@account), params: {
+      q: { search: "grocery" }, balance_view: "projected", param_key: "search", param_value: "grocery"
+    }
+
+    assert_redirected_to account_url(@account, tab: "activity", balance_view: "projected")
+  end
+
   test "show's period links keep the activity filters but not the dates of the range they replace" do
     get account_url(@account), params: {
       start_date: "2026-01-05", end_date: "2026-02-10",
