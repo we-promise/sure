@@ -1191,7 +1191,8 @@ class Family::DataImporter
           @created_entry_ids << entry.id if created
           import_split_lines!(entry, split_rows, fallback_tag_ids: new_tag_ids)
         else
-          transaction.tag_ids = new_tag_ids
+          # A new transaction has no tags to clear, so an empty list needs no lookup.
+          transaction.tag_ids = new_tag_ids unless created && new_tag_ids.empty?
 
           @created_entry_ids << entry.id if created
         end

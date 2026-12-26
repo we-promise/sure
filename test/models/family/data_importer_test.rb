@@ -1987,6 +1987,28 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_empty @family.entries.find_by!(name: "New untagged").transaction.taggings
   end
 
+  test "a new transaction or split line without tags does not look up its tags" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "acct-1", name: "Untagged Checking", balance: "100", currency: "USD", accountable_type: "Depository" } },
+      {
+        type: "Transaction",
+        data: { id: "txn-1", account_id: "acct-1", date: "2024-02-02", amount: "1.00", currency: "USD", name: "Untagged" }
+      },
+      {
+        type: "Transaction",
+        data: {
+          id: "txn-2", account_id: "acct-1", date: "2024-02-03", amount: "10.00", currency: "USD", name: "Untagged split",
+          split_lines: [ { id: "line-1", amount: "6.00", name: "Untagged line A" }, { id: "line-2", amount: "4.00", name: "Untagged line B" } ]
+        }
+      }
+    ])
+
+    assert_no_queries_match(/"taggings"/) { Family::DataImporter.new(@family, ndjson).import! }
+
+    names = [ "Untagged", "Untagged line A", "Untagged line B" ]
+    assert_equal names, @family.entries.where(name: names).order(:name).pluck(:name)
+  end
+
   test "imports trades with securities" do
     ndjson = build_ndjson([
       {
