@@ -94,6 +94,10 @@ class Account::ReconciliationManager
         currency: account.currency
       )
 
+      # A provider's opening balance somebody sets here is theirs from now on,
+      # even at the same value.
+      valuation_record.user_modified = true if valuation_record.source.present?
+
       # A provider may have labelled this day's reconciliation (see
       # Property#name_avm_valuation!); a later write — e.g. a manual edit —
       # goes back to the default name, and providers relabel after their own.
