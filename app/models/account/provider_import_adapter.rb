@@ -50,13 +50,25 @@ class Account::ProviderImportAdapter
       # === TYPE COLLISION CHECK: Must happen before protection check ===
       # If entry exists but is a different type (e.g., Trade), that's an error.
       # This prevents external_id collisions across different entryable types.
-      if entry.persisted? && !entry.entryable.is_a?(Transaction)
+      if entry.persisted? && entry.entryable_type != "Transaction"
         raise ArgumentError, "Entry with external_id '#{external_id}' already exists with different entryable type: #{entry.entryable_type}"
       end
 
       # Determine early whether the incoming transaction is pending — needed by both
       # the protection check (pending→booked bypass) and the auto-claim path below.
       incoming_pending = extra.is_a?(Hash) && Transaction.pending_extra?(extra.with_indifferent_access)
+
+      # A concurrent sync can book a pending payment under a new id while we
+      # wait. Never apply the old payload to that booking, even on paths that
+      # only refresh metadata or reactivate an automatically excluded entry.
+      if entry.persisted?
+        begin
+          entry.lock_with_entryable!
+          return entry unless entry.source == source.to_s && entry.external_id == external_id.to_s
+        rescue ActiveRecord::RecordNotFound
+          entry = account.entries.new(external_id: external_id, source: source, entryable: Transaction.new)
+        end
+      end
 
       # An automatically excluded pending (see Entry#auto_excluded_pending?) that
       # the provider now delivers as booked under the same id becomes a normal
@@ -125,6 +137,23 @@ class Account::ProviderImportAdapter
         scheduled = find_scheduled_transaction(date: date, amount: amount, currency: currency)
         duplicate = find_duplicate_transaction(date: date, amount: amount, currency: currency) unless scheduled
 
+        # Same as above: claiming writes, so check protection again under a row
+        # lock. Linking a protected duplicate writes its external_id too.
+        unless duplicate.nil?
+          begin
+            duplicate.lock_with_entryable!
+            # Another import may have claimed it since it was found. A concurrent
+            # import of this same transaction has done the work already.
+            if duplicate.external_id.present?
+              return duplicate if duplicate.external_id == external_id && duplicate.source == source
+
+              duplicate = nil
+            end
+          rescue ActiveRecord::RecordNotFound
+            duplicate = nil
+          end
+        end
+
         if scheduled
           # A bill or paycheck the user entered ahead of time has now been
           # booked. Claim it even when the user's edits protect it: the
@@ -155,18 +184,33 @@ class Account::ProviderImportAdapter
         # PRIORITY 1: Use Plaid's pending_transaction_id if provided (most reliable)
         # Plaid explicitly links pending→posted with this ID - no guessing required
         if pending_transaction_id.present?
-          pending_match = account.entries.find_by(external_id: pending_transaction_id, source: source)
-          if pending_match
+          linked = account.entries.find_by(external_id: pending_transaction_id, source: source)
+          if linked && lock_unclaimed_pending(linked)
+            pending_match = linked
             Rails.logger.info("Reconciling pending→posted via Plaid pending_transaction_id: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
+          elsif linked
+            # We found an explicit link, but it was claimed or deleted while
+            # we waited. Another payment of the same amount is not a fallback.
+            posted = Entry.uncached { account.entries.where(source: source, external_id: external_id).take }
+            return posted if posted
+
+            allow_heuristic_matching = false
           end
         end
 
         # PRIORITY 2: Fallback to EXACT amount match (for SimpleFIN and providers without linking IDs)
         # Only searches backward in time - pending date must be <= posted date
         if pending_match.nil? && allow_heuristic_matching
-          pending_match = find_pending_transaction(date: date, amount: amount, currency: currency, source: source)
-          if pending_match
+          # find_pending_transaction only returns a unique match, so there is
+          # no second candidate to fall back to: when this one was claimed
+          # meanwhile, the posted transaction is imported as a new entry.
+          candidate = find_pending_transaction(date: date, amount: amount, currency: currency, source: source)
+          if candidate && lock_unclaimed_pending(candidate) && candidate.transaction.pending? && !candidate.excluded?
+            pending_match = candidate
             Rails.logger.info("Reconciling pending→posted via exact amount match: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
+          elsif candidate && candidate.source == source.to_s && candidate.external_id == external_id.to_s
+            # A concurrent import of this same posted transaction claimed it.
+            return candidate
           end
         end
 
@@ -1234,6 +1278,24 @@ class Account::ProviderImportAdapter
         corrections[:cost_basis_locked] = true
       end
       corrections
+    end
+
+    # Claiming overwrites the amount and date unless they are locked, so those
+    # locks are read under a row lock. The entry was found without one, and
+    # another import may have claimed it meanwhile, which replaces its
+    # external_id (and clears its pending flag).
+    #
+    # @return [Boolean] false when the entry was claimed or deleted meanwhile
+    def lock_unclaimed_pending(entry)
+      found_source = entry.source
+      found_external_id = entry.external_id
+      entry.lock_with_entryable!
+      return true if entry.source == found_source && entry.external_id == found_external_id
+
+      Rails.logger.info("Skipping pending entry #{entry.id}: another import claimed it meanwhile")
+      false
+    rescue ActiveRecord::RecordNotFound
+      false
     end
 
     # The latest earlier holding of the security the provider reports. A

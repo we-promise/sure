@@ -41,6 +41,7 @@ class TradeRepublicAccount::ActivitiesProcessor
     trade_count = 0
     transaction_count = 0
     @failed_count = 0
+    lock_timeline_transactions! if Transaction.current_transaction.open?
 
     # Also before the events: a trade that moved to the Crypto account has to
     # lose its portfolio counterpart before its settlement can link to a new
@@ -100,6 +101,28 @@ class TradeRepublicAccount::ActivitiesProcessor
 
     def currency
       @trade_republic_account.currency
+    end
+
+    # The account import holds locks across events. Take existing transaction
+    # rows in the same order as Entry.lock_for_bulk_update! before replaying
+    # the timeline, including the other legs of cash settlements.
+    def lock_timeline_transactions!
+      ids = timeline_events.filter_map do |event|
+        next unless event.is_a?(Hash)
+
+        id = event["id"] || event[:id]
+        "trade_republic_event_#{id}" if id.present?
+      end
+      return if ids.empty?
+
+      entries = Entry.where(source: "trade_republic", entryable_type: "Transaction")
+      matches = entries.where(account_id: account.id, external_id: ids)
+      if @trade_republic_account.cash? && linked_securities_accounts.any?
+        counterparts = ids.map { |id| settlement_counterpart_external_id(id) }
+        matches = matches.or(entries.where(account_id: linked_securities_accounts.map(&:id), external_id: counterparts))
+      end
+
+      Transaction.where(id: matches.select(:entryable_id)).order(:id).lock.pluck(:id)
     end
 
     # Trade Republic settles trades directly against the cash balance. The

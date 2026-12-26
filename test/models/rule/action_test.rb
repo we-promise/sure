@@ -582,6 +582,22 @@ class Rule::ActionTest < ActiveSupport::TestCase
     assert_equal "Mine\nReimbursable", @txn1.reload.entry.notes
   end
 
+  test "append_transaction_notes reapplied explicitly sees a line removed after the entry was loaded" do
+    @txn2.entry.update!(notes: "Reimbursable")
+    stale_entry = Entry.find(@txn2.entry.id)
+    Entry.where(id: stale_entry.id).update_all(notes: "Edited by hand")
+    Transaction.any_instance.stubs(:entry).returns(stale_entry)
+
+    action = Rule::Action.new(
+      rule: @transaction_rule,
+      action_type: "append_transaction_notes",
+      value: "Reimbursable"
+    )
+
+    assert_equal 1, action.apply(Transaction.where(id: @txn2.id), ignore_attribute_locks: true)
+    assert_equal "Edited by hand\nReimbursable", Entry.find(stale_entry.id).notes
+  end
+
   test "set as transfer into a pledged account resolves the pledge" do
     investment = accounts(:investment)
     pledge = open_transfer_pledge(investment, amount: 100)

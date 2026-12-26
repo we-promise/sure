@@ -181,7 +181,10 @@ class Trade::CreateForm
 
       Entry.transaction(requires_new: true) do
         entry = yield
-        raise ActiveRecord::Rollback unless entry.errors.empty? && entry.save
+        # The edit and its attribute locks commit together, so a sync never
+        # sees the entry without its locks (see Enrichable#save_and_lock_attributes).
+        # Marked user-modified to protect it from sync.
+        raise ActiveRecord::Rollback unless entry.errors.empty? && entry.save_and_lock_attributes(user_modified: true) { entry.save }
       end
 
       entry
@@ -190,7 +193,6 @@ class Trade::CreateForm
     def run_saved_entry_steps(entry)
       return unless entry.persisted?
 
-      entry.lock_saved_attributes!
       account.sync_later
     end
 
@@ -239,8 +241,7 @@ class Trade::CreateForm
         entryable: Transaction.new
       )
 
-      if entry.save
-        entry.lock_saved_attributes!
+      if entry.save_and_lock_attributes(user_modified: true) { entry.save }
         account.sync_later
         GoalPledge::Reconciler.run_after_commit(entry) if signed_amount.negative?
       end
