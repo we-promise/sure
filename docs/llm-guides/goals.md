@@ -238,7 +238,27 @@ query per goal. That method reads the linked account ids once
 clamped at zero. Calendar-month math is wrong here — it produces a cliff
 in the last 30 days where the required monthly rate spikes.
 
-`Goal#catch_up_delta_money` returns `max(0, monthly_target - pace -
+A goal may carry an `expected_annual_return` (a fraction, -0.5 to 0.5; blank
+assumes none). With one, the balance compounds monthly at the rate / 12, over
+the same 30-day months (without one, the projection stays a straight line over
+30.44-day months, as the chart draws it):
+`projection_end_amount`, the required monthly, the on-track date and the
+chart's projection, required line and hover all read it. `required_monthly` is
+the solved amount, negative when growth alone would overshoot; status and the
+catch-up compare the pace with it. `monthly_target_amount` floors it at zero,
+and every figure shown as "required" uses that; the projection panel states the
+gap beside it from the catch-up. Blank or 0% keeps the
+linear figures. `return_assumed?` decides where a return applies: a target
+date, not a reserve, and the balance basis (on the contributions basis growth
+is not progress). Where it applies, a balance-measured pace leaves market
+movement out so growth is not counted twice. A return is refused when a
+linked account is measured from its balance updates with no market flows to
+take out (`balance_trend_includes_growth?`): its trend already holds its
+growth. It is checked only where the return applies, and only when a save
+changes the return, the target date, the basis or the links, so a goal whose
+account has since become balance-measured can still be consumed or renamed.
+
+`Goal#catch_up_delta_money` returns `max(0, required_monthly - pace -
 sum_of_open_pledges)`. The show-page catch-up alert hides when this is
 zero; the pledge CTA inside the alert pre-fills with this delta, so
 accepting it once funds the gap rather than stacking the full required
