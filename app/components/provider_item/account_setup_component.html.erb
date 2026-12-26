@@ -42,6 +42,9 @@
                 <h3 class="font-medium text-primary">
                   <%= provider_account.name %>
                 </h3>
+                <% if metadata %>
+                  <p class="text-xs text-secondary"><%= metadata.call(provider_account) %></p>
+                <% end %>
               </div>
             </div>
 
@@ -82,6 +85,8 @@
                   </div>
                 <% end %>
               </div>
+
+              <%= extra_fields.call(provider_account) if extra_fields %>
             </div>
           </div>
           <% end %>

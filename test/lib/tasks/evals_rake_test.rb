@@ -23,6 +23,15 @@ class EvalsRakeTest < ActiveSupport::TestCase
     end
   end
 
+  test "check_answers lists each problem and how the check did against the labels" do
+    RakeTaskTestHelper.prepare("evals:check_answers")
+    out, = capture_io { Rake::Task["evals:check_answers"].invoke(file_fixture("eval/assistant_answers.yaml").to_s) }
+
+    assert_match(/wrong_currency: €472\.37 is USD in get_income_statement#1\.expense\.total/, out)
+    assert_match "78 answers, 37 with a problem", out
+    assert_match "Against 78 labels: 3 wrong answers passed, 1 right answers failed", out
+  end
+
   test "the recorder's OpenAI organization and project are redacted in any header case" do
     headers = { "openai-organization" => [ "org-real" ], "Openai-Project" => [ "proj_real" ], "X-Request-Id" => [ "req_1" ] }
 

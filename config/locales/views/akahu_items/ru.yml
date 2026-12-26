@@ -13,7 +13,6 @@ ru:
       account_processing_failed: Не удалось синхронизировать счёт Akahu
       account_sync_schedule_failed: Не удалось запланировать синхронизацию счёта Akahu
       pending_transactions_failed: Не удалось получить ожидающие операции Akahu
-      sync_failed: Не удалось синхронизировать подключение Akahu
       transactions_failed: Не удалось получить операции Akahu
     institution_summary:
       count:
@@ -32,6 +31,9 @@ ru:
       no_accounts: Счета не найдены
       partial: 'Синхронизировано: %{linked}, требуют настройки: %{unlinked}'
   akahu_items:
+    default_connection_name: Подключение Akahu
+    syncer:
+      failed: Не удалось синхронизировать подключение Akahu
     akahu_item:
       delete: Удалить
       deletion_in_progress: Идёт удаление
@@ -58,20 +60,19 @@ ru:
       success: Подключение Akahu сохранено.
     destroy:
       success: Подключение Akahu запланировано на удаление.
-      unlink_failed: Не удалось отключить подключение Akahu
     link_accounts:
       link_failed: Ни один счёт не был связан.
       no_accounts_selected: Выберите хотя бы один счёт.
-      no_credentials_configured: Сначала настройте Akahu в настройках провайдеров.
+      no_api_token: Сначала настройте Akahu в настройках провайдеров.
       success:
         one: Связан %{count} счёт Akahu.
         other: Связано %{count} счёта Akahu.
         few: Связано %{count} счёта Akahu.
         many: Связано %{count} счетов Akahu.
-      unsupported_account_type: Akahu не поддерживает этот тип счёта.
+      invalid_account_type: Akahu не поддерживает этот тип счёта.
     link_existing_account:
       account_already_linked: Этот счёт уже связан с провайдером.
-      akahu_account_already_linked: Этот счёт Akahu уже связан.
+      provider_account_already_linked: Этот счёт Akahu уже связан.
       success: Счёт Akahu связан с %{account_name}.
     provider_panel:
       add_connection: Добавить подключение Akahu
@@ -79,7 +80,6 @@ ru:
       app_token_placeholder: Вставьте токен приложения Akahu
       connection_name_label: Название подключения
       connection_name_placeholder: Основной Akahu
-      default_connection_name: Подключение Akahu
       disconnect: Отключить
       disconnect_confirm: Вы уверены, что хотите отключить %{name}?
       keep_app_token_placeholder: Оставьте пустым, чтобы сохранить текущий токен приложения
@@ -102,7 +102,7 @@ ru:
       cancel: Отмена
       description: Выберите несвязанный счёт Akahu, чтобы связать его с этим счётом.
       link_account: Связать счёт
-      no_accounts_found: Несвязанные счета Akahu не найдены.
+      all_accounts_already_linked: Несвязанные счета Akahu не найдены.
       no_credentials_configured: Сначала настройте Akahu в настройках провайдеров.
       title: Связать счёт Akahu с %{account_name}
     setup_accounts:
@@ -117,11 +117,10 @@ ru:
       api_error: Не удалось получить счета Akahu.
       cancel: Отмена
       choose_account_type: Выберите тип счёта
-      choose_account_type_description: Пропустите счета, которые не хотите отслеживать.
       create_accounts: Создать счета
       fetch_failed: Не удалось получить счета
       no_accounts_to_setup: Нет счетов для настройки
-      no_credentials: Сначала настройте учётные данные Akahu.
+      no_api_token: Сначала настройте учётные данные Akahu.
       subtitle: Выберите, как каждый счёт Akahu будет отображаться в Sure.
       title: Настройка счетов Akahu
     update:
