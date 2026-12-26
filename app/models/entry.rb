@@ -284,7 +284,9 @@ class Entry < ApplicationRecord
           count = Entry.where(id: ids).update_all(excluded: true, updated_at: Time.current)
         end
       else
-        stale_entries.update_all(excluded: true, updated_at: Time.current)
+        # With no mark to tell this from a user's exclusion (user_excluded?), drop
+        # the `excluded` lock an earlier un-exclude may have left.
+        stale_entries.update_all([ "excluded = TRUE, locked_attributes = entries.locked_attributes - 'excluded', updated_at = ?", Time.current ])
       end
       Rails.logger.info("Auto-excluded #{count} stale pending transaction(s) for account #{account.id} (#{account.name})") if count > 0
     end
@@ -301,6 +303,13 @@ class Entry < ApplicationRecord
   # reconcile_pending_duplicates excluded.
   def auto_excluded_pending?
     excluded? && entryable.is_a?(Transaction) && entryable.extra&.dig(AUTO_EXCLUDED_PENDING_KEY) == true
+  end
+
+  # Excluded by hand, not by Sure's pending cleanups. Excluding a transaction by
+  # hand locks the attribute and those cleanups never add a lock; the mark check
+  # covers an automatic exclusion of an entry still locked from an earlier un-exclude.
+  def user_excluded?
+    excluded? && !auto_excluded_pending? && locked?(:excluded)
   end
 
   # Excludes a pending that looks like the duplicate of a booking, and marks the
@@ -668,6 +677,16 @@ class Entry < ApplicationRecord
       end
 
     where(entryable_type: "Transaction", entryable_id: entryable_ids).update_all(user_modified: true)
+  end
+
+  # Takes FOR UPDATE on the transaction row, then on this entry (lock! also reloads both). Splits
+  # and imports lock through here: in one order they cannot deadlock each other. Call it inside a
+  # database transaction. Returns the transaction, or nil for other entryables.
+  def lock_with_transaction!
+    txn = entryable if entryable.is_a?(Transaction)
+    txn&.lock!
+    lock!
+    txn
   end
 
   # Marks entry as user-modified after manual edit.
@@ -1144,19 +1163,12 @@ class Entry < ApplicationRecord
       end
     end
 
-    # Takes FOR UPDATE on the transaction row, then on this entry (lock! also reloads both), always
-    # in that order so the split methods can't deadlock each other. Yields the transaction, or nil
-    # for other entryables.
+    # Runs the block under lock_with_transaction!, yielding the transaction.
     #
     # Explicit transaction + lock!, not with_lock: Entry#transaction is the delegated_type
     # accessor for the Transaction entryable, so with_lock silently never yields.
     def with_split_lock
-      self.class.transaction do
-        txn = entryable if entryable.is_a?(Transaction)
-        txn&.lock!
-        lock!
-        yield txn
-      end
+      self.class.transaction { yield lock_with_transaction! }
     end
 
     # Locks the parts' transfers and then the parts, the order Transfer#confirm!

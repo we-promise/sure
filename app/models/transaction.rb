@@ -680,7 +680,8 @@ class Transaction < ApplicationRecord
   # Merge this pending transaction with its suggested posted match.
   # The pending entry is destroyed; the posted entry survives with attributes inherited from both sides.
   # Attribute inheritance: Date + Category from pending, Name + Merchant from posted (booked).
-  def merge_with_duplicate!
+  # carry_exclusion: false for a user who may not exclude transactions on this account.
+  def merge_with_duplicate!(carry_exclusion: true)
     return false unless pending?
     return false unless has_potential_duplicate?
 
@@ -723,6 +724,8 @@ class Transaction < ApplicationRecord
 
       # Abort if either entry now points at a different transaction.
       raise ActiveRecord::Rollback if pending_entry.entryable_id != id || posted_entry.entryable_id != posted_tx_id
+      # Or if an import settled the pending entry before the locks: it is a booking now, not a duplicate.
+      raise ActiveRecord::Rollback unless pending_entry.entryable.pending?
 
       # Capture after lock! (which reloads) to guarantee DB-fresh values and avoid
       # stale in-memory cached associations (e.g., loaded via touch: true).
@@ -791,6 +794,14 @@ class Transaction < ApplicationRecord
       # Notes are the user's own text, so they are kept even on a protected entry.
       notes = merged_notes(posted_entry.notes, pending_entry.notes)
       entry_attrs[:notes] = notes if notes != posted_entry.notes
+
+      # So is an exclusion (a refunded charge, say): the booking is the same
+      # transaction, so it stays out of reports and budgets too. Not if the user
+      # un-excluded the booking itself, which leaves it included but locked.
+      if carry_exclusion && pending_entry.user_excluded? && !posted_entry.locked?(:excluded)
+        entry_attrs[:excluded] = true
+        entry_attrs[:locked_attributes] = posted_entry.locked_attributes.merge("excluded" => Time.current)
+      end
 
       posted_entry.update!(entry_attrs) if entry_attrs.any?
 

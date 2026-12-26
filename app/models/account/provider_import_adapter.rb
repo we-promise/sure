@@ -74,20 +74,24 @@ class Account::ProviderImportAdapter
       if entry.persisted?
         skip_reason = determine_skip_reason(entry)
         if skip_reason
-          # Pending→booked bypass for user_modified entries: clear the stale pending flag
+          # Pending→booked bypass for entries the user edited or excluded: clear the stale pending flag
           # when the provider delivers a booked version of the same transaction.
           # Some ASPSPs (e.g. Revolut Italy via Enable Banking) reuse the same transaction_id
           # for pending and booked, so the entry is found by external_id rather than going
           # through the auto-claim path. Without this, a user who categorised a pending entry
           # (setting user_modified=true) would see the pending badge stuck forever.
-          # Excluded and import_locked entries are intentionally left untouched.
+          # An excluded pending left pending would be suggested as the duplicate of a different
+          # booking of the same amount; it stays excluded.
+          # Automatically excluded and import_locked entries are intentionally left untouched.
           #
           # Load-bearing even though the namespace refresh below usually rewrites the
           # same branch: an entry that is both user_modified and import_locked reaches
           # here (determine_skip_reason reports user_modified first) but is excluded
           # from that refresh, so this is the only thing that clears its pending flag.
-          if skip_reason == "user_modified" && !incoming_pending && entry.entryable.is_a?(Transaction)
+          if (skip_reason == "user_modified" || entry.user_excluded?) && !incoming_pending && entry.entryable.is_a?(Transaction)
             if entry.transaction.pending?
+              # Reload under a lock: `extra` is written whole, so a stale copy would undo a concurrent edit.
+              entry.transaction.lock!
               entry.transaction.update!(extra: clear_pending_flags_from_extra(entry.transaction.extra))
             end
           end
@@ -155,7 +159,7 @@ class Account::ProviderImportAdapter
         # PRIORITY 1: Use Plaid's pending_transaction_id if provided (most reliable)
         # Plaid explicitly links pending→posted with this ID - no guessing required
         if pending_transaction_id.present?
-          pending_match = account.entries.find_by(external_id: pending_transaction_id, source: source)
+          pending_match = lock_pending_match { account.entries.find_by(external_id: pending_transaction_id, source: source) }
           if pending_match
             Rails.logger.info("Reconciling pending→posted via Plaid pending_transaction_id: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
           end
@@ -164,7 +168,7 @@ class Account::ProviderImportAdapter
         # PRIORITY 2: Fallback to EXACT amount match (for SimpleFIN and providers without linking IDs)
         # Only searches backward in time - pending date must be <= posted date
         if pending_match.nil? && allow_heuristic_matching
-          pending_match = find_pending_transaction(date: date, amount: amount, currency: currency, source: source)
+          pending_match = lock_pending_match { find_pending_transaction(date: date, amount: amount, currency: currency, source: source) }
           if pending_match
             Rails.logger.info("Reconciling pending→posted via exact amount match: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
           end
@@ -333,6 +337,9 @@ class Account::ProviderImportAdapter
           merchant_id: merchant&.id,
           name: name
         )
+        # An excluded pending of the same amount may be another purchase, which must not
+        # disappear from reports, so it is only suggested. Merging keeps the exclusion.
+        fuzzy_suggestion ||= find_pending_transaction(date: date, amount: amount, currency: currency, source: source, user_excluded: true)
         if fuzzy_suggestion
           # Store suggestion on the PENDING entry for user to review
           begin
@@ -910,8 +917,9 @@ class Account::ProviderImportAdapter
   # @param currency [String] Currency code
   # @param source [String] Provider name (e.g., "simplefin")
   # @param date_window [Integer] Days to search around the posted date (default: 8)
+  # @param user_excluded [Boolean] Look among the pendings the user excluded instead of the live ones
   # @return [Entry, nil] The pending entry, or nil when none or several match
-  def find_pending_transaction(date:, amount:, currency:, source:, date_window: 8)
+  def find_pending_transaction(date:, amount:, currency:, source:, date_window: 8, user_excluded: false)
     date = Date.parse(date.to_s) unless date.is_a?(Date)
 
     # Look for entries that:
@@ -930,9 +938,8 @@ class Account::ProviderImportAdapter
       .where(currency: currency)
       .where(date: (date - date_window.days)..date) # Pending must be ON or BEFORE posted date
       .where(Transaction.pending_sql("transactions"))
-      .where(excluded: false)
-      .limit(2)
-      .to_a
+      .where(excluded: user_excluded)
+    candidates = user_excluded ? candidates.includes(:entryable).select(&:user_excluded?) : candidates.limit(2).to_a
 
     # Amount, currency and date alone cannot tell two same-amount pendings apart,
     # so only claim when the match is unambiguous (#2013). Otherwise the posted
@@ -1073,7 +1080,11 @@ class Account::ProviderImportAdapter
   def store_duplicate_suggestion(pending_entry:, posted_entry:, reason:, posted_amount:, confidence: "medium")
     return unless pending_entry&.entryable.is_a?(Transaction)
 
-    pending_transaction = pending_entry.entryable
+    # Reload under a lock: an import may have settled the pending since it was found, and
+    # writing the stale `extra` back would make it pending again.
+    pending_transaction = pending_entry.entryable.lock!
+    return unless pending_transaction.pending?
+
     existing_extra = pending_transaction.extra || {}
 
     # Don't overwrite if already has a suggestion (keep first one found)
@@ -1095,6 +1106,8 @@ class Account::ProviderImportAdapter
         }
       )
     )
+  rescue ActiveRecord::RecordNotFound
+    nil # merged away since it was found
   end
 
   # Auto-detects investment activity label from transaction name and amount
@@ -1187,6 +1200,20 @@ class Account::ProviderImportAdapter
   end
 
   private
+    # Locks the pending the block finds, then runs the block again: another import may have
+    # claimed it, or a merge removed it, before the lock was granted.
+    #
+    # @return [Entry, nil] the locked pending, or nil when it no longer matches
+    def lock_pending_match
+      match = yield
+      return unless match
+
+      match.lock_with_transaction!
+      match if yield == match
+    rescue ActiveRecord::RecordNotFound
+      nil
+    end
+
     # Folds `holding` into `existing`, a row of another security on the same
     # date and currency, with the arithmetic of Holding#remap_security!'s
     # collision merge: quantities and amounts add, cost basis is the weighted
@@ -1358,6 +1385,8 @@ class Account::ProviderImportAdapter
         ex[provider].delete("pending")
         ex.delete(provider) if ex[provider].empty?
       end
+      # Only a pending can be merged into a booking, so a settled one drops its suggestion.
+      ex.delete("potential_posted_match")
       ex
     end
 end
