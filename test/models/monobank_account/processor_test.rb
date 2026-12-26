@@ -193,6 +193,70 @@ class MonobankAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ [ Date.new(2026, 11, 1), 9_000 ] ], account.entries.valuations.pluck(:date, :amount)
   end
 
+  test "an opening balance the user edits right after linking stays" do
+    account = link
+    travel_to Time.utc(2026, 12, 26, 12, 0, 5)
+    assert_predicate account.set_opening_anchor_balance(balance: 9_000, date: Date.new(2026, 11, 1)), :success?
+    sync
+
+    assert_equal [ [ Date.new(2026, 11, 1), 9_000 ] ], account.entries.valuations.pluck(:date, :amount)
+  end
+
+  test "an opening balance the user edits while a sync corrects it stays" do
+    account = link
+    sync
+    travel_to Time.utc(2026, 12, 27, 12)
+
+    process_while(account) { account.set_opening_anchor_balance(balance: 9_000, date: Date.new(2026, 11, 1)) }
+
+    assert_equal [ [ Date.new(2026, 11, 1), 9_000 ] ], account.entries.valuations.pluck(:date, :amount)
+  end
+
+  test "an opening balance the user deletes while a sync corrects it stays deleted" do
+    account = link
+    sync
+
+    process_while(account) { account.entries.valuations.sole.destroy! }
+
+    assert_empty account.entries.valuations
+  end
+
+  test "a payment that fails to import leaves the opening balance as it was" do
+    @item.update!(sync_start_date: Date.new(2026, 11, 1))
+    account = link
+    sync
+    @bank.accounts = [ card(11_800) ]
+    @bank.statement += lines({ "2026-12-27" => -200 })
+    travel_to Time.utc(2026, 12, 27, 12)
+    MonobankEntry::Processor.any_instance.stubs(:process).raises(ArgumentError, "bad line")
+    assert_predicate sync, :failed?
+
+    assert_equal [ [ Date.new(2026, 11, 30), 14_000 ] ], account.entries.valuations.pluck(:date, :amount)
+
+    MonobankEntry::Processor.any_instance.unstub(:process)
+    @bank.statement += lines({ "2026-11-29" => 1_000 })
+    @item.monobank_accounts.sole.update!(history_synced_from: Time.utc(2026, 12, 1))
+    assert_predicate sync, :completed?
+
+    assert_equal [ [ Date.new(2026, 11, 28), 13_000 ] ], account.entries.valuations.pluck(:date, :amount)
+  end
+
+  # The other tests stop the clock, which would hide a second write of the entry.
+  %i[link set_up].each do |way|
+    test "with a running clock, the opening balance of an account made through #{way} is Sure's own" do
+      travel_back
+      @bank.statement = []
+      account = send(way)
+
+      2.times do
+        sync
+        anchor = account.entries.valuations.sole
+        assert_equal account.created_at.utc.to_date.prev_day, anchor.date
+        assert_equal anchor.created_at, anchor.updated_at
+      end
+    end
+  end
+
   test "a balance the user recorded on the day of a sync stays, and the days around it are kept" do
     account = link
     sync
@@ -231,6 +295,17 @@ class MonobankAccount::ProcessorTest < ActiveSupport::TestCase
       MonobankItem.find(@item.id).syncs.create!.tap(&:perform).tap do |item_sync|
         item_sync.children.reload.each(&:perform)
       end.reload
+    end
+
+    # Processes a changed balance, and runs the block between reading the entries
+    # and saving the opening balance.
+    def process_while(account, &edit)
+      cache = Balance::SyncCache.new(Account.find(account.id), report_missing_rates: false)
+      entries = cache.entries
+      cache.define_singleton_method(:entries) { edit.call && entries }
+      Balance::SyncCache.stubs(:new).returns(cache)
+      @item.monobank_accounts.sole.update!(current_balance: 11_800)
+      MonobankAccount::Processor.new(@item.monobank_accounts.sole).process
     end
 
     # Disconnects as deleting the connection does, then syncs as the nightly family sync does.

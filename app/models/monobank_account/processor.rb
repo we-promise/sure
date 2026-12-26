@@ -19,7 +19,7 @@ class MonobankAccount::Processor
     end
 
     process_account!
-    process_transactions.tap { correct_opening_anchor }
+    process_transactions.tap { |result| correct_opening_anchor if result[:success] }
   rescue StandardError => e
     Rails.logger.error "MonobankAccount::Processor - Failed to process account monobank_account_id=#{monobank_account.id} error_class=#{e.class.name}"
     report_exception(e, "account")
@@ -49,22 +49,28 @@ class MonobankAccount::Processor
     # the day before it starts. Moved again as each sync reaches further back.
     def correct_opening_anchor
       account = monobank_account.current_account
-      anchor = account.valuations.opening_anchor.first&.entry
-      return unless anchor && set_by_sure?(account, anchor)
-
-      entries = Balance::SyncCache.new(account, report_missing_rates: false).entries.reject { |entry| entry.id == anchor.id }
+      entries = Balance::SyncCache.new(account, report_missing_rates: false).entries.reject { |entry| entry.valuation? && entry.entryable.opening_anchor? }
       recorded = entries.find(&:valuation?)
       flows = entries.reject { |entry| entry.valuation? || (recorded && entry.date > recorded.date) }
 
-      anchor.amount = (recorded || account.balance_money).amount + flows.sum(&:amount)
-      anchor.date = [ account.created_at.to_date, *entries.map(&:date) ].min.prev_day
-      anchor.save!(touch: false) # updated_at stays the mark of a person's edit
+      # Read under a lock, so an edit made meanwhile is seen. Not with_lock,
+      # which never yields on an entry (see Entry#with_split_lock).
+      Entry.transaction do
+        anchor = account.entries.valuations.where(entryable_id: account.valuations.opening_anchor.select(:id)).lock.first
+
+        if anchor && set_by_sure?(account, anchor)
+          anchor.amount = (recorded || account.balance_money).amount + flows.sum(&:amount)
+          anchor.date = [ account.created_at.to_date, *entries.map(&:date) ].min.prev_day
+          anchor.save!(touch: false) # a later updated_at is the mark of a person's edit
+        end
+      end
     end
 
-    # Whether the link created the account, and nobody edited or replaced the
-    # opening anchor it was created with.
+    # Whether the link created the account and this opening anchor with it, and
+    # nobody saved the anchor since.
     def set_by_sure?(account, anchor)
-      [ monobank_account.account_provider.created_at, anchor.updated_at ].all? { |time| time - account.created_at < 10.seconds }
+      anchor.updated_at == anchor.created_at &&
+        [ monobank_account.account_provider.created_at, anchor.created_at ].all? { |time| time - account.created_at < 10.seconds }
     end
 
     # Delegate to the transactions processor, capturing and logging failures.
