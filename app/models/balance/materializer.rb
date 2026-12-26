@@ -93,8 +93,7 @@ class Balance::Materializer
     # the last stored day.
     # Their rows up to the last sync stand, so the rebuild writes from the
     # earliest of their last stored days on, or from the first earlier day
-    # whose stored row writing would change, whatever changed it, or from a
-    # locked row before that day (see Holding::Materializer).
+    # whose stored row writing would change, whatever changed it.
     def rebuild_behind_today(ids)
       ExchangeRate.with_stored_rates_only do
         Holding::Materializer.new(account, strategy: :forward, security_ids: ids,

@@ -394,9 +394,9 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
     assert_equal full_sync_result.slice(:lots, :disposals), floored.slice(:lots, :disposals)
   end
 
-  # The run checks a figure the user locked before that day against the units
-  # it works out for the locked row's day, so it starts there instead.
-  test "a scoped run starts the others no later than a locked row before their last stored day" do
+  # A figure the user locked before the others' last stored day carries onto
+  # the rows the run rebuilds, as a full sync afterwards leaves them.
+  test "a scoped run with a locked row before the others' last stored day matches a full sync" do
     first, _gappy, steady = stale_siblings
     Balance::Materializer.new(@account, strategy: :forward).materialize_balances
     locked = @account.holdings.find_by!(security: steady, date: 4.days.ago.to_date)

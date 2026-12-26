@@ -25,8 +25,7 @@ class Holding::Materializer
   # for the securities those holdings cover, and no others.
   # holdings_from: a forward run writes holding rows from this day on and
   # leaves earlier ones as they are. It starts earlier when writing an
-  # earlier day's calculated row would change its stored one, and no later
-  # than the latest locked row before the day it starts. Every row and lot
+  # earlier day's calculated row would change its stored one. Every row and lot
   # still comes from the calculation over every trade.
   def initialize(account, strategy:, security_ids: nil, calculated_holdings: nil, calculated_by: nil, holdings_from: nil)
     if calculated_holdings && calculated_by.nil?
@@ -92,16 +91,11 @@ class Holding::Materializer
     end
 
     # The day asked, or the first day before it whose stored row is not the
-    # one writing the calculation's row would leave. A row the run writes can
-    # also carry the user's figure from an earlier locked row, and checks it
-    # against the units worked out for that row's day. So the run also starts
-    # no later than the latest locked row before that day.
+    # one writing the calculation's row would leave. A row carrying the
+    # user's figure from an earlier locked row needs no earlier start: the
+    # calculation covers every day, so the locked row's units are known.
     def first_day_written(calculated)
-      from = [ @holdings_from, first_stale_day(calculated, before: @holdings_from) ].compact.min
-      anchors = manual_cost_basis_anchors
-      anchors = anchors.select { |(security_id, _), _| security_ids.include?(security_id) } if security_ids
-      anchor_dates = anchors.values.filter_map { |rows| rows.reverse_each.find { |row| row.date < from }&.date }
-      [ from, *anchor_dates ].min
+      [ @holdings_from, first_stale_day(calculated, before: @holdings_from) ].compact.min
     end
 
     # The first day before `before` with a calculated row that has no stored
