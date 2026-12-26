@@ -89,7 +89,7 @@ class Portfolio::RebalancePlan
       room = sellable.merge(required_sales) { |_, most, required| most - required }
       from_cash = [ short, room[LIQUIDITY], [ spendable - required_sales[LIQUIDITY], 0 ].max ].min
       room[LIQUIDITY] -= from_cash
-      extra = apportion(short - from_cash, room)
+      extra = apportion([ short - from_cash, room.values.sum ].min, room)
       extra[LIQUIDITY] += from_cash
 
       required_sales.merge(extra) { |_, required, more| required + more }
@@ -114,11 +114,16 @@ class Portfolio::RebalancePlan
     end
 
     # The most each class may give up: down to its target, and only cash when
-    # the strategy never sells.
+    # the strategy never sells. Liquidity gives up whole units of its cash and of
+    # its fund: the fractions of both can make one more, which neither holds.
     def sellable
       @sellable ||= begin
         excess = held.to_h { |bucket, units| [ bucket, [ units - goals[bucket], 0 ].max ] }
-        strategy == "cash_flow" ? { LIQUIDITY => [ excess[LIQUIDITY], spendable ].min } : excess
+        if strategy == "cash_flow"
+          { LIQUIDITY => [ excess[LIQUIDITY], spendable ].min }
+        else
+          excess.merge(LIQUIDITY => [ excess[LIQUIDITY], spendable + to_units(fund_held) ].min)
+        end
       end
     end
 
@@ -155,19 +160,28 @@ class Portfolio::RebalancePlan
     end
 
     def held
-      @held ||= weights.to_h { |bucket, _| [ bucket, held_units(drift.targets.grouping, bucket) ] }
+      @held ||= weights.to_h { |bucket, _| [ bucket, to_units(amount_held(drift.targets.grouping, bucket)) ] }
+    end
+
+    # The fund in the liquidity class, if any: what it holds beside the cash.
+    def fund_held
+      amount_held(drift.targets.grouping, LIQUIDITY) - cash_held
+    end
+
+    def cash_held
+      amount_held("kind", "cash")
     end
 
     # Cash that is spent without selling a security, as the statement counts it
     # (InvestmentStatement#allocation_by_kind): what accounts hold beside their
     # positions, and positions in a currency itself, which need only exchanging.
     def spendable
-      @spendable ||= held_units("kind", "cash")
+      @spendable ||= to_units(cash_held)
     end
 
-    def held_units(grouping, id)
+    def amount_held(grouping, id)
       segment = drift.statement.allocation_by(grouping).find { |candidate| candidate.id == id }
-      segment ? to_units(segment.amount.amount) : 0
+      segment ? segment.amount.amount : 0
     end
 
     # Splits whole units in proportion to `shares` without losing any: each

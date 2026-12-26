@@ -303,6 +303,34 @@ class Portfolio::RebalancePlanTest < ActiveSupport::TestCase
     assert_equal [ "equity", :buy, 13.20.to_d ], [ bought.bucket, bought.side, bought.amount.amount ]
   end
 
+  # Together the two make 23.2134: less the 10.00 of cash, 13.21 of the fund.
+  test "a fund beside account cash is not oversold by the fractions of both" do
+    hold equity: 10, liquidity: 13.2067, cash: 10.0067
+
+    assert_plan [ [ "liquidity", :deploy, 10 ], [ "liquidity", :sell, "13.20" ], [ "equity", :buy, "23.20" ] ],
+                plan("sell_to_rebalance", targets: { equity: 100 })
+  end
+
+  # Counted apart, the fund and the cash make 9.99, and a class is sold to add a cent.
+  test "a fund and cash that make a whole cent together leave an on-target portfolio alone" do
+    hold equity: 60, fixed_income: 30, liquidity: 5.005, cash: 4.995
+
+    Portfolio::RebalancePlan::STRATEGIES.each do |strategy|
+      assert_plan [], plan(strategy, targets: { equity: 60, fixed_income: 30, liquidity: 10 })
+    end
+  end
+
+  # Liquidity counts as 40.41 and can give up 40.40; no other class makes up the cent.
+  test "to the band edge, the cent a fund and cash cannot give up is not sold from another class" do
+    hold equity: 24.53, fixed_income: 17.26, real_estate: 35.11, liquidity: 0.6546, cash: 39.7564
+
+    sold = plan("hybrid", stop_at: "band_edge", band: "0.01", targets: { equity: "74.83", fixed_income: "13.34", real_estate: "11.83" })
+             .rows.select { |row| row.side == :sell }.to_h { |row| [ row.bucket, row.amount.amount ] }
+
+    assert_equal 1.61.to_d, sold["fixed_income"]
+    assert_equal 0.65.to_d, sold["liquidity"]
+  end
+
   test "new cash finer than a cent is rounded down, never spent past" do
     hold equity: 60, fixed_income: 40
 
