@@ -1,0 +1,38 @@
+---
+tr:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "Tarih"
+        received_qty: "Alınan miktar"
+        security: "Varlık"
+        sent_qty: "Gönderilen miktar"
+        to_account: "Hedef hesap"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "eldeki miktardan fazla (%{date} tarihinde %{held})"
+  crypto_transfers:
+    create:
+      success: "Kripto transferi oluşturuldu"
+    entry_name:
+      received: "%{quantity} %{symbol} alındı"
+      sent: "%{quantity} %{symbol} gönderildi"
+    form:
+      asset: "Varlık"
+      asset_option: "%{ticker} (mevcut: %{quantity})"
+      date: "Tarih"
+      received_qty: "Alınan miktar"
+      received_qty_hint: "Tamamı ulaştıysa boş bırakın. Ağ ücreti gönderilen miktardan kesildiyse daha azını girin."
+      select_account: "Hesap seçin"
+      select_asset: "Varlık seçin"
+      sent_qty: "Gönderilen miktar"
+      submit: "Transfer oluştur"
+      to: "Hedef"
+    new:
+      no_assets: "Bu hesapta transfer edilecek varlık yok."
+      no_destinations: "Transfer için başka bir manuel kripto hesabı ekleyin."
+      subtitle: "Kaynak: %{account}"
+      title: "Kripto transfer et"

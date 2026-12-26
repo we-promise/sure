@@ -102,6 +102,7 @@ nb:
         entry: oppføring
         new: Ny
         new_balance: Ny saldo
+        new_crypto_transfer: "Overfør krypto"
         new_transaction: Ny transaksjon
         no_entries: Ingen oppføringer funnet
         title: Aktivitet

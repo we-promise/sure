@@ -1,0 +1,38 @@
+---
+it:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "Data"
+        received_qty: "Quantità ricevuta"
+        security: "Asset"
+        sent_qty: "Quantità inviata"
+        to_account: "Conto di destinazione"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "supera la quantità di %{held} detenuta in data %{date}"
+  crypto_transfers:
+    create:
+      success: "Trasferimento di cripto creato"
+    entry_name:
+      received: "Ricevuti %{quantity} %{symbol}"
+      sent: "Inviati %{quantity} %{symbol}"
+    form:
+      asset: "Asset"
+      asset_option: "%{ticker} (%{quantity} disponibili)"
+      date: "Data"
+      received_qty: "Quantità ricevuta"
+      received_qty_hint: "Lascia vuoto se è arrivato tutto. Indica una quantità inferiore se una commissione di rete è stata detratta da quella inviata."
+      select_account: "Seleziona conto"
+      select_asset: "Seleziona asset"
+      sent_qty: "Quantità inviata"
+      submit: "Crea trasferimento"
+      to: "A"
+    new:
+      no_assets: "Questo conto non contiene asset da trasferire."
+      no_destinations: "Aggiungi un altro conto crypto manuale come destinazione."
+      subtitle: "Da %{account}"
+      title: "Trasferisci cripto"

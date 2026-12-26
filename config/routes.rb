@@ -609,6 +609,7 @@ Rails.application.routes.draw do
       post :unlock
     end
   end
+  resources :crypto_transfers, only: %i[new create]
   resources :valuations, only: %i[show new create update destroy] do
     post :confirm_create, on: :collection
     post :confirm_update, on: :member

@@ -1,0 +1,38 @@
+---
+en:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: Date
+        received_qty: Quantity received
+        security: Asset
+        sent_qty: Quantity sent
+        to_account: To account
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: is more than the %{held} held on %{date}
+  crypto_transfers:
+    create:
+      success: Crypto transfer created
+    entry_name:
+      received: Received %{quantity} %{symbol}
+      sent: Sent %{quantity} %{symbol}
+    form:
+      asset: Asset
+      asset_option: "%{ticker} (%{quantity} held)"
+      date: Date
+      received_qty: Quantity received
+      received_qty_hint: Leave blank if everything arrived. Enter less if a network fee was taken from the amount sent.
+      select_account: Select account
+      select_asset: Select asset
+      sent_qty: Quantity sent
+      submit: Create transfer
+      to: To
+    new:
+      no_assets: This account does not hold any assets to transfer.
+      no_destinations: Add another manual crypto account to transfer to.
+      subtitle: From %{account}
+      title: Transfer crypto

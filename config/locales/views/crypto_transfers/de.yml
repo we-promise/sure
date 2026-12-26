@@ -1,0 +1,38 @@
+---
+de:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "Datum"
+        received_qty: "Empfangene Menge"
+        security: "Vermögenswert"
+        sent_qty: "Gesendete Menge"
+        to_account: "Zielkonto"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "ist größer als der Bestand von %{held} am %{date}"
+  crypto_transfers:
+    create:
+      success: "Krypto-Übertragung erstellt"
+    entry_name:
+      received: "Eingang: %{quantity} %{symbol}"
+      sent: "Ausgang: %{quantity} %{symbol}"
+    form:
+      asset: "Vermögenswert"
+      asset_option: "%{ticker} (Bestand: %{quantity})"
+      date: "Datum"
+      received_qty: "Empfangene Menge"
+      received_qty_hint: "Leer lassen, wenn alles angekommen ist. Eine kleinere Menge angeben, wenn eine Netzwerkgebühr von der gesendeten Menge abgezogen wurde."
+      select_account: "Konto auswählen"
+      select_asset: "Vermögenswert auswählen"
+      sent_qty: "Gesendete Menge"
+      submit: "Übertragung erstellen"
+      to: "An"
+    new:
+      no_assets: "Dieses Konto enthält keine Vermögenswerte, die übertragen werden können."
+      no_destinations: "Füge ein weiteres manuelles Kryptokonto als Ziel hinzu."
+      subtitle: "Von %{account}"
+      title: "Krypto übertragen"

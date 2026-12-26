@@ -157,6 +157,17 @@ You will now see the transaction you added in your **transaction history**, as w
 
 <img width="566" height="587" alt="Filled-out expense form" src="assets/guide-expense-form.png" />
 
+### Transferring crypto between your accounts
+
+When you move coins between two crypto accounts you update by hand, such as an exchange and a wallet:
+
+1. Open the account the coins left, then choose **New → Transfer crypto** under **Activity**
+2. Choose the asset, the account it went to and the date
+3. Enter the **quantity sent**. If a network fee was taken from it, also enter the **quantity received**
+4. Click **Create transfer**
+
+Each account gets an entry labelled **Transfer**. No cash moves, and it does not count as a sale. The coins arrive without a cost basis, which you can [set manually](#setting-cost-basis-manually).
+
 ### Uploading statements
 
 You can keep your bank's statements next to an account and let Sure check its balances against them. Open an account and upload the PDF, CSV or XLSX files in **Statements**, or use **Settings → Statement Vault** to upload first and link later.

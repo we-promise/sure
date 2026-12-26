@@ -25,6 +25,53 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_select "span.text-secondary.text-sm", text: I18n.t("trades.header.buy"), count: 0
   end
 
+  test "editing a transfer that moved no cash keeps it cashless" do
+    @entry.update!(amount: 0)
+    @entry.trade.update!(investment_activity_label: "Transfer")
+
+    patch trade_url(@entry), params: { entry: {
+      nature: "outflow", entryable_attributes: { id: @entry.entryable_id, qty: 3, price: 200 }
+    } }
+
+    assert_equal [ 0, 3, 200 ], [ @entry.reload.amount, @entry.trade.qty, @entry.trade.price ]
+
+    [ "Buy", "" ].each do |label|
+      @entry.update!(amount: 0)
+      @entry.trade.update!(investment_activity_label: "Transfer")
+
+      patch trade_url(@entry), params: { entry: {
+        nature: "outflow", entryable_attributes: { id: @entry.entryable_id, qty: 3, price: 200, fee: 0, investment_activity_label: label }
+      } }
+
+      assert_equal 600, @entry.reload.amount
+    end
+  end
+
+  test "relabelling a transfer that moved no cash gives it an amount only when it becomes a buy or a sale" do
+    { "" => 600, "Buy" => 600, "Sweep In" => 0 }.each do |label, amount|
+      @entry.update!(amount: 0)
+      @entry.trade.update!(investment_activity_label: "Transfer", qty: 3, price: 200, fee: 0)
+
+      patch trade_url(@entry), params: { entry: { entryable_attributes: { id: @entry.entryable_id, investment_activity_label: label } } }
+
+      assert_equal amount, @entry.reload.amount, label
+    end
+
+    @entry.update!(amount: 0)
+    @entry.trade.update!(investment_activity_label: "Transfer")
+    patch trade_url(@entry), params: { entry: { entryable_attributes: { id: @entry.entryable_id, investment_activity_label: "Buy", qty: 4 } } }
+
+    assert_equal [ 4, 800 ], [ @entry.reload.trade.qty, @entry.amount ]
+
+    { {} => 0, { price: 200 } => 600 }.each do |submitted, amount|
+      @entry.update!(amount: 0)
+      @entry.trade.update!(investment_activity_label: "Transfer", qty: 3, price: 0)
+      patch trade_url(@entry), params: { entry: { entryable_attributes: { id: @entry.entryable_id, investment_activity_label: "Buy", **submitted } } }
+
+      assert_equal amount, @entry.reload.amount
+    end
+  end
+
   # A quote in the listing's currency was shown and netted against the trade's
   # price as if both were in the trade's currency. 10 bought at 180 EUR, quoted
   # at 200 USD, USD->EUR 0.9: the position is worth what it cost.

@@ -158,6 +158,7 @@ zh-CN:
         new: 新建
         new_activity: 新活动
         new_balance: 新余额
+        new_crypto_transfer: "转移加密资产"
         new_trade: 新交易
         new_transaction: 新交易记录
         new_transfer: 新转账

@@ -1,0 +1,38 @@
+---
+nb:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "Dato"
+        received_qty: "Mottatt antall"
+        security: "Eiendel"
+        sent_qty: "Sendt antall"
+        to_account: "Til konto"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "er mer enn beholdningen på %{held} den %{date}"
+  crypto_transfers:
+    create:
+      success: "Kryptooverføring opprettet"
+    entry_name:
+      received: "Mottok %{quantity} %{symbol}"
+      sent: "Sendte %{quantity} %{symbol}"
+    form:
+      asset: "Eiendel"
+      asset_option: "%{ticker} (beholdning: %{quantity})"
+      date: "Dato"
+      received_qty: "Mottatt antall"
+      received_qty_hint: "La stå tomt hvis alt kom frem. Oppgi mindre hvis et nettverksgebyr ble trukket fra det sendte antallet."
+      select_account: "Velg konto"
+      select_asset: "Velg eiendel"
+      sent_qty: "Sendt antall"
+      submit: "Opprett overføring"
+      to: "Til"
+    new:
+      no_assets: "Denne kontoen har ingen eiendeler å overføre."
+      no_destinations: "Legg til en annen manuell kryptokonto å overføre til."
+      subtitle: "Fra %{account}"
+      title: "Overfør krypto"

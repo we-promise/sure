@@ -161,12 +161,17 @@ class TradesController < ApplicationController
         qty = is_sell ? -qty.to_d.abs : qty.to_d.abs
         fee_val = fee.present? ? fee.to_d : (@entry.trade&.fee || 0)
         update_params[:entryable_attributes][:qty] = qty
-        update_params[:amount] = qty * price.to_d + fee_val
-
         # Sync investment_activity_label with Buy/Sell type if not explicitly set to something else
         # Check both the submitted param and the existing record's label
         current_label = update_params[:entryable_attributes][:investment_activity_label].presence ||
                         @entry.trade&.investment_activity_label
+
+        # A transfer that moved no cash has a price only to value the units. A
+        # label submitted empty clears it, so it is no longer a transfer.
+        resulting_label = update_params[:entryable_attributes].fetch(:investment_activity_label, current_label)
+        cashless_transfer = Trade::INTERNAL_MOVEMENT_LABELS.include?(resulting_label) && @entry.amount.zero?
+        update_params[:amount] = cashless_transfer ? 0 : qty * price.to_d + fee_val
+
         if current_label.blank? || current_label == "Buy" || current_label == "Sell"
           update_params[:entryable_attributes][:investment_activity_label] = is_sell ? "Sell" : "Buy"
         end
@@ -176,8 +181,22 @@ class TradesController < ApplicationController
         if ticker.present?
           update_params[:name] = Trade.build_name(is_sell ? "sell" : "buy", qty.abs, ticker)
         end
+      elsif cashless_transfer_becomes_trade?(update_params)
+        qty, price, fee = %i[qty price fee].map { |name| (update_params[:entryable_attributes][name].presence || @entry.trade[name]).to_d }
+        # Without a price there is nothing to work the amount out from.
+        update_params[:amount] = qty * price + fee if price.positive?
       end
 
       update_params.except(:nature)
+    end
+
+    # The activity badge sends the label alone. A buy or a sale moves cash, so
+    # the amount a transfer kept at zero has to follow.
+    def cashless_transfer_becomes_trade?(update_params)
+      attributes = update_params[:entryable_attributes]
+      return false unless attributes.key?(:investment_activity_label) && update_params[:amount].blank?
+
+      label = attributes[:investment_activity_label]
+      (label.blank? || Trade::SIDE_LABELS.include?(label)) && @entry.trade.internal_movement? && @entry.amount.zero?
     end
 end

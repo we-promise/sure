@@ -1,0 +1,38 @@
+---
+ro:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "Dată"
+        received_qty: "Cantitate primită"
+        security: "Activ"
+        sent_qty: "Cantitate trimisă"
+        to_account: "Cont destinație"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "depășește cantitatea de %{held} deținută la %{date}"
+  crypto_transfers:
+    create:
+      success: "Transfer de cripto creat"
+    entry_name:
+      received: "Primit: %{quantity} %{symbol}"
+      sent: "Trimis: %{quantity} %{symbol}"
+    form:
+      asset: "Activ"
+      asset_option: "%{ticker} (%{quantity} disponibil)"
+      date: "Dată"
+      received_qty: "Cantitate primită"
+      received_qty_hint: "Lasă necompletat dacă a ajuns totul. Introdu mai puțin dacă s-a reținut o taxă de rețea din cantitatea trimisă."
+      select_account: "Selectează cont"
+      select_asset: "Selectează activ"
+      sent_qty: "Cantitate trimisă"
+      submit: "Creează transfer"
+      to: "Către"
+    new:
+      no_assets: "Acest cont nu deține active de transferat."
+      no_destinations: "Adaugă un alt cont cripto manual ca destinație."
+      subtitle: "Din %{account}"
+      title: "Transferă cripto"

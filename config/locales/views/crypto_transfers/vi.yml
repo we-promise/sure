@@ -1,0 +1,38 @@
+---
+vi:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "Ngày"
+        received_qty: "Số lượng nhận"
+        security: "Tài sản"
+        sent_qty: "Số lượng gửi"
+        to_account: "Tài khoản đích"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "lớn hơn số dư %{held} vào ngày %{date}"
+  crypto_transfers:
+    create:
+      success: "Đã tạo giao dịch chuyển tiền mã hóa"
+    entry_name:
+      received: "Đã nhận %{quantity} %{symbol}"
+      sent: "Đã gửi %{quantity} %{symbol}"
+    form:
+      asset: "Tài sản"
+      asset_option: "%{ticker} (đang có %{quantity})"
+      date: "Ngày"
+      received_qty: "Số lượng nhận"
+      received_qty_hint: "Để trống nếu đã nhận đủ. Nhập ít hơn nếu phí mạng được trừ vào số lượng gửi."
+      select_account: "Chọn tài khoản"
+      select_asset: "Chọn tài sản"
+      sent_qty: "Số lượng gửi"
+      submit: "Tạo chuyển khoản"
+      to: "Đến"
+    new:
+      no_assets: "Tài khoản này không có tài sản nào để chuyển."
+      no_destinations: "Thêm một tài khoản tiền mã hóa thủ công khác để chuyển đến."
+      subtitle: "Từ %{account}"
+      title: "Chuyển tiền mã hóa"

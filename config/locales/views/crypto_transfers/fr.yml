@@ -1,0 +1,38 @@
+---
+fr:
+  activemodel:
+    attributes:
+      crypto/transfer_form:
+        date: "Date"
+        received_qty: "Quantité reçue"
+        security: "Actif"
+        sent_qty: "Quantité envoyée"
+        to_account: "Compte de destination"
+    errors:
+      models:
+        crypto/transfer_form:
+          attributes:
+            sent_qty:
+              not_held: "dépasse les %{held} détenus le %{date}"
+  crypto_transfers:
+    create:
+      success: "Transfert de cryptos créé"
+    entry_name:
+      received: "Réception de %{quantity} %{symbol}"
+      sent: "Envoi de %{quantity} %{symbol}"
+    form:
+      asset: "Actif"
+      asset_option: "%{ticker} (%{quantity} détenus)"
+      date: "Date"
+      received_qty: "Quantité reçue"
+      received_qty_hint: "Laissez vide si tout est arrivé. Indiquez moins si des frais de réseau ont été prélevés sur la quantité envoyée."
+      select_account: "Sélectionner un compte"
+      select_asset: "Sélectionner un actif"
+      sent_qty: "Quantité envoyée"
+      submit: "Créer le transfert"
+      to: "Vers"
+    new:
+      no_assets: "Ce compte ne détient aucun actif à transférer."
+      no_destinations: "Ajoutez un autre compte crypto manuel comme destination."
+      subtitle: "Depuis %{account}"
+      title: "Transférer des cryptos"

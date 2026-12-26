@@ -36,6 +36,15 @@
             <% end %>
           <% end %>
 
+          <% if account.crypto? %>
+            <% menu.with_item(
+                variant: "link",
+                text: t("accounts.show.activity.new_crypto_transfer"),
+                icon: "bitcoin",
+                href: new_crypto_transfer_path(account_id: account.id),
+                data: { turbo_frame: :modal }) %>
+          <% end %>
+
           <% menu.with_item(
               variant: "link",
               text: t("accounts.show.activity.new_transfer"),

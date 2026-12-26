@@ -118,6 +118,7 @@ ca:
         new: Nou
         new_activity: Nova activitat
         new_balance: Nou saldo
+        new_crypto_transfer: "Transfereix criptomonedes"
         new_trade: Nova operació
         new_transaction: Nova transacció
         new_transfer: Nova transferència
