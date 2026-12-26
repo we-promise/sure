@@ -39,7 +39,9 @@
 #
 # Under a lot method the figure is the mean of the open lots a trade acquired
 # rather than the pool, since what remains is no longer a pro-rata share of
-# what was bought. The opening lot stays out of it, as it stays out of the pool.
+# what was bought. The opening lot stays out of it, as it stays out of the pool,
+# until it is all that is left: then its own cost is the figure, when a user's
+# figure gave it one (#restate).
 #
 # A sale under a lot method can name the acquisition it sold from: every open
 # lot of it is consumed first (#restate can leave it in more than one), and
@@ -310,10 +312,10 @@ class Holding::LotBook
     end
 
     def lot_average_cost
-      acquired = @lots.select(&:source_id)
-      return nil if acquired.empty? || unknown_cost?
+      counted = @lots.select(&:source_id).presence || @lots
+      return nil if counted.empty? || counted.any? { |lot| lot.unit_cost.nil? }
 
-      acquired.sum(BigDecimal("0")) { |lot| lot.qty * lot.unit_cost } / acquired.sum(BigDecimal("0"), &:qty)
+      counted.sum(BigDecimal("0")) { |lot| lot.qty * lot.unit_cost } / counted.sum(BigDecimal("0"), &:qty)
     end
 
     # A named acquisition's lots are taken out of turn, and what is left of

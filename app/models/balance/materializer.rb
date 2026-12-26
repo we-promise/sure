@@ -24,6 +24,8 @@ class Balance::Materializer
       @had_calculated_position = calculated_position?
       clear_derived_holdings
       materialize_holdings
+      # The row lock keeps the method the lots were just written under in place.
+      account.update_columns(lots_outdated: false) if account.lots_outdated? && security_ids.nil?
       calculate_balances
 
       Rails.logger.info("Persisting #{@balances.size} balances")

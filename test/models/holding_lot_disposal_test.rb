@@ -803,6 +803,39 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
     end
   end
 
+  test "a position no trade bought into takes no cost from its opening lot" do
+    travel_to TODAY do
+      setup_account(method: "fifo")
+      link_account
+      @security = priced_security("HELD", 30)
+      [ [ 8, 10, 8 ], [ 10, 20, nil ] ].each do |day, qty, cost|
+        @account.holdings.create!(security: @security, date: d(day), qty: qty, price: 30, amount: qty * 30, currency: "USD",
+          account_provider: @account_provider, cost_basis: cost, cost_basis_source: ("provider" if cost))
+      end
+      materialize(:reverse)
+      assert_equal 8, HoldingLot.opening.where(account: @account).sole.unit_cost
+
+      assert_nil fallback_cost(current_row), "nothing knows what the other 10 cost"
+    end
+  end
+
+  test "a method change marks the lots of an account with only opening lots too" do
+    travel_to TODAY do
+      setup_account(method: "fifo")
+      @account.update!(cost_basis_method: "hifo")
+      assert_not @account.reload.lots_outdated?, "nothing has been calculated"
+
+      link_account
+      @security = priced_security("OPEN", 30)
+      trade(@security, -10, 25, 6)
+      @account.holdings.create!(security: @security, date: d(10), qty: 10, price: 30, amount: 300, currency: "USD", account_provider: @account_provider)
+      materialize(:reverse)
+      @account.update!(cost_basis_method: "lifo")
+
+      assert_predicate @account.reload, :lots_outdated?
+    end
+  end
+
   test "a clamped fifo position stays unknown" do
     travel_to TODAY do
       setup_account(method: "fifo")
@@ -1099,6 +1132,28 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
     end
   end
 
+  # The figure covers the units from before the history as well as the bought ones.
+  test "an opening lot the user costed keeps that cost when it is all that is left" do
+    travel_to TODAY do
+      %w[lifo fifo].each do |method|
+        opening_position(method: "fifo", sold: 10)
+        materialize(:reverse)
+        @account.holdings.find_by!(security: @security, date: d(5)).set_manual_cost_basis!(12)
+        materialize(:reverse)
+
+        @account.update!(cost_basis_method: method)
+        2.times { materialize(:reverse) }
+
+        assert_equal [ 12, "calculated" ], stored_cost_on(d(9)), method
+        assert_equal 12, fallback_cost(current_row), "#{method}: the provider's row, which stores none"
+      end
+
+      @account.holdings.find_by!(security: @security, date: d(5)).set_manual_cost_basis!(0)
+      2.times { materialize(:reverse) }
+      assert_equal 0, fallback_cost(current_row), "a zero the user set is a cost"
+    end
+  end
+
   test "a sale edited to leave only the opening lot clears the cost without a switch" do
     travel_to TODAY do
       %w[lifo average].each do |method|
@@ -1172,6 +1227,92 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
 
       materialize(:forward)
       assert_equal 800, gain(sale)
+    end
+  end
+
+  # The old method's lots say nothing about what is open under the new one.
+  test "a sale takes no new lot choice between a method change and the sync that recalculates" do
+    travel_to TODAY do
+      setup_account(method: "fifo")
+      security = priced_security("PEND", 30)
+      ten, thirty, twenty = trade(security, 2, 10, 2), trade(security, 3, 30, 3), trade(security, 2, 20, 4)
+      first = trade(security, -3, 25, 5)
+      sale = trade(security, -1, 25, 6)
+      recalculate
+      assert_equal [ thirty, twenty ], lot_choices(sale)
+
+      @account.update!(cost_basis_method: "hifo")
+      [ first, sale ].each { |entry| assert_empty lot_choices(entry) }
+      assert_not Trade.find(sale.entryable_id).update(lot_source_entry: thirty)
+
+      recalculate
+      assert_equal [ ten, thirty, twenty ], lot_choices(first)
+      assert_equal [ ten, twenty ], lot_choices(sale)
+      name_lot(sale, ten)
+      recalculate
+      assert_equal [ ten.id ], HoldingLotDisposal.where(sale_entry: sale).pluck(:lot_source_entry_id)
+    end
+  end
+
+  test "a choice saved before a method change is the only one until the sync" do
+    travel_to TODAY do
+      setup_account(method: "fifo")
+      security = priced_security("KEEP", 30)
+      trade(security, 2, 10, 2)
+      later = trade(security, 2, 20, 3)
+      sale = trade(security, -1, 25, 5)
+      name_lot(sale, later)
+      recalculate
+      assert_equal 2, lot_choices(sale).size
+
+      @account.update!(cost_basis_method: "hifo")
+
+      assert_equal [ later ], lot_choices(sale)
+    end
+  end
+
+  test "a sale after a transfer out waits for the sync too, and only after a method change" do
+    travel_to TODAY do
+      setup_account(method: "fifo")
+      security = priced_security("MOVE", 30)
+      first, second = trade(security, 10, 10, 2), trade(security, 10, 20, 3)
+      transfer_out(security, -10, 5)
+      sale = trade(security, -5, 25, 6)
+      assert_equal [ first, second ], lot_choices(sale), "not synced yet"
+      recalculate
+      assert_equal [ second ], lot_choices(sale)
+
+      @account.update!(cost_basis_method: "lifo")
+      assert_empty lot_choices(sale)
+
+      recalculate
+      assert_equal [ first ], lot_choices(sale)
+    end
+  end
+
+  test "a method changed and changed back still waits for the sync" do
+    travel_to TODAY do
+      sale = worked_example(method: "fifo")
+      recalculate
+
+      @account.update!(cost_basis_method: "hifo")
+      @account.update!(cost_basis_method: "fifo")
+      assert_empty lot_choices(sale)
+
+      recalculate
+      assert_equal 2, lot_choices(sale).size
+    end
+  end
+
+  test "recalculating one security does not end the wait" do
+    travel_to TODAY do
+      sale = worked_example(method: "fifo")
+      recalculate
+      @account.update!(cost_basis_method: "hifo")
+
+      Balance::Materializer.new(@account.reload, strategy: :forward, security_ids: [ @security.id ]).materialize_balances
+
+      assert_empty lot_choices(sale)
     end
   end
 
@@ -1386,6 +1527,15 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
 
     def stored_cost_on(date)
       stored_costs.assoc(date).drop(1)
+    end
+
+    # What an account sync does with the holdings and balances.
+    def recalculate
+      Balance::Materializer.new(@account.reload, strategy: :forward).materialize_balances
+    end
+
+    def lot_choices(sale)
+      Trade.find(sale.entryable_id).lot_choices.to_a
     end
 
     def materialize(strategy)

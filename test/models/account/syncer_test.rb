@@ -65,6 +65,19 @@ class Account::SyncerTest < ActiveSupport::TestCase
     assert sync.reload.failed?
   end
 
+  # The method reads the same as when the run started, but the lots are the other's.
+  test "a method changed and changed back while the sync ran starts another sync" do
+    account = accounts(:investment)
+    sync = account.syncs.create!
+    Account::MarketDataImporter.any_instance.stubs(:import_all)
+    Account::Syncer.any_instance.stubs(:apply_provider_balance_overrides).with do
+      %w[fifo average].each { |method| Account.find(account.id).update!(cost_basis_method: method) }
+      true
+    end
+
+    assert_difference(-> { account.syncs.count }, 1) { sync.perform }
+  end
+
   test "an unchanged cost basis method starts no further sync" do
     account = accounts(:investment)
     sync = account.syncs.create!

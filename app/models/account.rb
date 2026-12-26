@@ -1066,9 +1066,12 @@ class Account < ApplicationRecord
     # What each sale took from which lot follows from the method, so the old
     # method's record does not outlive it: a sale's gain is unknown until the
     # next sync. Not through the association, whose delete_all would nullify
-    # account_id.
+    # account_id. The stored lots stay, marked as the old method's until
+    # Balance::Materializer has written them all again; not part of the save, as
+    # a form locks what its save changed.
     def drop_lot_disposals
-      HoldingLotDisposal.where(account_id: id).delete_all
+      dropped = HoldingLotDisposal.where(account_id: id).delete_all
+      update_columns(lots_outdated: true) if dropped.positive? || HoldingLot.where(account_id: id).exists?
     end
 
     # [date, signed amount in account currency] for each scheduled entry that

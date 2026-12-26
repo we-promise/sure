@@ -123,16 +123,21 @@ class Trade < ApplicationRecord
   # average a sale relieves every lot pro rata. The choice the sale already
   # holds is always among them, so an edit keeps it, and is replayed only
   # while it names a lot that is still open; a new choice must be open by then.
+  # Between a change of method and the sync after it, it is the only one: the
+  # stored lots are the old method's.
   def lot_choices
     return Entry.none unless disposal? && entry&.account&.cost_basis_by_lots?
 
     acquisitions = entry.account.entries
       .where(entryable_type: "Trade", entryable_id: Trade.where(security_id: security_id).where("qty > 0").select(:id))
+    kept = acquisitions.where(id: attribute_in_database(:lot_source_entry_id))
+    return kept if entry.account.lots_outdated?
+
     before_sale = acquisitions
       .where("(entries.date, entries.created_at) <= (:date, :created_at)",
              date: entry.date, created_at: entry.created_at || Time.current)
       .where.not(id: lots_emptied_before_sale)
-    before_sale.or(acquisitions.where(id: attribute_in_database(:lot_source_entry_id))).chronological
+    before_sale.or(kept).chronological
   end
 
   class << self

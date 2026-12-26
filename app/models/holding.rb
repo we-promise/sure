@@ -106,14 +106,15 @@ class Holding < ApplicationRecord
   # holding id.
   # What a lot-method position holds is its open lots, not a share of every
   # purchase, so the figure is their mean, as Holding::LotBook#average_cost
-  # gives it; the opening lot stays out, as it does there. The stored lots
-  # are the position as it stands, so they answer only for its latest row,
-  # and only while they add up to it (HoldingLot.in_partition). Any other
-  # row, or an open lot with no cost, is unknown: the trades' pooled average
-  # is the average method's figure, not this one.
+  # gives it; the opening lot stays out while another is open, as it does
+  # there. The stored lots are the position as it stands, so they answer only
+  # for its latest row, and only while they add up to it
+  # (HoldingLot.in_partition). Any other row, or an open lot with no cost, is
+  # unknown: the trades' pooled average is the average method's figure, not this
+  # one.
   def self.fifo_avg_costs(holdings, open_lots: nil)
     open_lots ||= open_lots_for(holdings)
-    open_by_holding = holdings.to_h { |holding| [ holding, open_lots[holding.id]&.reject(&:opening?) ] }
+    open_by_holding = counted_lots(holdings.to_h { |holding| [ holding, open_lots[holding.id] ] })
     rates = lot_rates(open_by_holding)
 
     open_by_holding.to_h do |holding, open|
@@ -124,6 +125,25 @@ class Holding < ApplicationRecord
       [ holding.id, value ]
     end
   end
+
+  # Each holding's acquired lots, or its opening lot when that is all that is
+  # open of a position a trade has bought into: only a user's figure can have
+  # given that one a cost (Holding::LotBook#restate). Without such a trade the
+  # opening lot holds an earlier cost the provider gave, for units that can have
+  # changed since.
+  def self.counted_lots(open_by_holding)
+    opening_only = open_by_holding.select { |_holding, lots| lots&.any? && lots.all?(&:opening?) }.keys
+    bought = if opening_only.any?
+      HoldingLot.derived.where(account_id: opening_only.map(&:account_id).uniq, security_id: opening_only.map(&:security_id).uniq)
+        .distinct.pluck(:account_id, :security_id).to_set
+    end
+
+    open_by_holding.to_h do |holding, lots|
+      counted = lots&.reject(&:opening?)
+      [ holding, opening_only.include?(holding) && bought.include?([ holding.account_id, holding.security_id ]) ? lots : counted ]
+    end
+  end
+  private_class_method :counted_lots
 
   # What an open lot cost, in `currency`. A provider can report a holding in
   # another currency than its lots, and a cost basis is what was paid then, so

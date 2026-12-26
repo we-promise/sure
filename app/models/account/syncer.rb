@@ -44,13 +44,16 @@ class Account::Syncer
     # old one, and the form's sync_later folded into this run. Once it has
     # completed, a new sync restates them. Post-sync also runs after a failed
     # sync; that one queues nothing, since each failure would queue another,
-    # and the next sync to complete restates the figures.
+    # and the next sync to complete restates the figures. Lots still outdated
+    # mean the method changed after this run wrote them, even if it was then
+    # changed back.
     def restate_if_cost_basis_method_changed
       latest = account.syncs.ordered.first
       return unless latest&.completed?
 
       used = latest.data&.dig("cost_basis_method")
-      return if used.nil? || used == Account.where(id: account.id).pick(:cost_basis_method)
+      method, lots_outdated = Account.where(id: account.id).pick(:cost_basis_method, :lots_outdated)
+      return if used.nil? || (used == method && !lots_outdated)
 
       account.sync_later
     end
