@@ -67,6 +67,15 @@ class Family < ApplicationRecord
 
   has_many :goals, dependent: :destroy
 
+  # Countries where home sizes are quoted in square feet.
+  SQUARE_FEET_COUNTRIES = %w[US GB LR MM].freeze
+
+  # The area unit a new property form starts on. `country` defaults to "US", so
+  # a family that reads Sure in another language is taken to be metric.
+  def default_area_unit
+    SQUARE_FEET_COUNTRIES.include?(country) && locale.to_s.start_with?("en") ? "sqft" : "sqm"
+  end
+
   def categorization_comparisons = ai_comparisons.for_feature(:categorize)
 
   # Net inflow into every depository account linked to any primary-currency
