@@ -168,6 +168,13 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
     end
   end
 
+  test "the description says the page counts the days without history on both sides" do
+    description = Assistant::Function::GetPortfolioPerformance.description.squish
+
+    assert_match(/empty days before that start and after that closing/, description)
+    assert_match(/drivers\.value_close is the value at that end, not what is held now/, description)
+  end
+
   test "the description says why a year of history can still have no annualised return" do
     assert_match(/a loss of more than everything has no yearly rate/, Assistant::Function::GetPortfolioPerformance.description.squish)
   end
@@ -313,6 +320,82 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
     result = call(range, @member)
     assert_equal false, result[:available]
     assert_match(/leaving out any closed before this period, starts on #{@day_one.iso8601}, after this period/, result[:message])
+  end
+
+  # $1,000 in on 1 January, $1,100 on the 31st, closed the day after: 10% over 31 days.
+  test "the period ends when the last account closes" do
+    one_month_in_2025 do |year, first, last|
+      closed = call(year, @member)
+
+      assert_equal({ start_date: first, end_date: last }, closed[:period])
+      assert_equal 0.1, closed[:time_weighted_return][:value]
+      assert_equal 0.1, closed[:money_weighted_return][:value]
+      assert_nil closed[:annualized_time_weighted_return]
+      assert_nil closed[:annualized_money_weighted_return]
+      assert_equal [ 1_100, 1_000, 100 ], closed[:drivers].values_at(:value_close, :external_net, :market).map { |driver| driver[:amount] }
+    end
+  end
+
+  test "an account that holds something in the period keeps it going to the end asked for, or to its own closing" do
+    {
+      "in the period" => [ Date.new(2025, 6, 1), Date.new(2025, 6, 2) ],
+      "since before it" => [ Date.new(2024, 12, 1) ]
+    }.each do |held, dates|
+      one_month_in_2025 do |year, _first, _last|
+        other = second_account(dates, 500)
+        deposit account: other, date: Date.new(2026, 3, 1), amount: 1
+        assert_equal Date.new(2025, 12, 31), call(year, @member)[:period][:end_date], held
+
+        other.update_columns(status: "disabled", disabled_at: Date.new(2025, 7, 1).in_time_zone.noon)
+        assert_equal Date.new(2025, 6, 30), call(year, @member)[:period][:end_date], "#{held}, then closed"
+        other.destroy!
+      end
+    end
+  end
+
+  test "an account that ends every day at zero counts by its entries, open or since closed" do
+    one_month_in_2025 do |year, _first, _last|
+      swept = second_account([ Date.new(2025, 1, 1), Date.new(2025, 12, 31) ], 0)
+      lay_balance account: swept, date: Date.new(2025, 6, 10), opening: 0, closing: 0, market_flow: 50, cash_flow: -50
+      deposit account: swept, date: Date.new(2025, 6, 10), amount: -50
+      result = call(year, @member)
+      assert_equal [ Date.new(2025, 12, 31), 150 ], [ result[:period][:end_date], result[:drivers][:market][:amount] ]
+
+      swept.update_columns(status: "disabled", disabled_at: Date.new(2025, 10, 1).in_time_zone.noon)
+      result = call(year, @member)
+      assert_equal [ Date.new(2025, 9, 30), 150 ], [ result[:period][:end_date], result[:drivers][:market][:amount] ]
+    end
+  end
+
+  test "a period cut short to days without a balance is not available" do
+    travel_to Time.zone.local(2026, 3, 15, 12) do
+      @shared.balances.delete_all
+      @shared.entries.destroy_all
+      deposit account: @shared, date: Date.new(2025, 12, 1), amount: 1_000
+      lay_balance account: @shared, date: Date.new(2025, 12, 20), opening: 1_000, closing: 1_000, start_non_cash: 1_000
+      @shared.update_columns(status: "disabled", disabled_at: Date.new(2026, 1, 20).in_time_zone.noon)
+      second_account([ Date.new(2026, 2, 1) ], 0)
+
+      result = call({ "start_date" => "2026-01-01", "end_date" => "2026-03-15" }, @member)
+      assert_equal false, result[:available]
+      assert_match(/balances are recorded in this period/, result[:message])
+    end
+  end
+
+  test "an account that holds nothing in the period does not keep it going" do
+    one_month_in_2025 do |year, _first, last|
+      others = {
+        "never used" => -> { second_account([ Date.new(2025, 1, 1), Date.new(2025, 12, 31) ], 0) },
+        "emptied years ago" => -> { second_account([ Date.new(2019, 1, 1) ], 500).tap { |account| lay_balance account: account, date: Date.new(2020, 1, 1), opening: 500, closing: 0, cash_flow: -500 } },
+        "only in a currency it no longer uses" => -> { second_account([ Date.new(2025, 6, 1) ], 500).tap { |account| account.balances.update_all(currency: "EUR") } },
+        "funded on the day it closed" => -> { second_account([ Date.new(2025, 7, 1) ], 500).tap { |account| account.update_columns(status: "disabled", disabled_at: Date.new(2025, 7, 1).in_time_zone.noon) } }
+      }
+      others.each do |what, build|
+        account = build.call
+        assert_equal last, call(year, @member)[:period][:end_date], what
+        account.destroy!
+      end
+    end
   end
 
   test "an account closed on the day it first held money does not start the history" do
@@ -544,6 +627,28 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
   end
 
   private
+    # The shared brokerage as the only account, held for January 2025 alone.
+    def one_month_in_2025
+      travel_to Time.zone.local(2026, 3, 15, 12) do
+        @shared.balances.delete_all
+        @shared.entries.destroy_all
+        first, last = Date.new(2025, 1, 1), Date.new(2025, 1, 31)
+        deposit account: @shared, date: first, amount: 1_000
+        lay_balance account: @shared, date: first, opening: 0, closing: 1_000, cash_flow: 1_000
+        (first + 1..last - 1).each { |date| lay_balance account: @shared, date: date, opening: 1_000, closing: 1_000, start_non_cash: 1_000 }
+        lay_balance account: @shared, date: last, opening: 1_000, closing: 1_100, market_flow: 100, start_non_cash: 1_000
+        @shared.update_columns(status: "disabled", disabled_at: (last + 1).in_time_zone.noon)
+        yield({ "start_date" => "2025-01-01", "end_date" => "2025-12-31" }, first, last)
+      end
+    end
+
+    def second_account(dates, balance)
+      account = create_portfolio_account(family: @family, name: "Second", balance: balance)
+      account.update!(owner: @member)
+      dates.each { |date| lay_balance account: account, date: date, opening: balance, closing: balance, start_non_cash: balance }
+      account
+    end
+
     def valuation(account:, date:, amount:, kind: "reconciliation")
       account.entries.create!(name: "Valuation", date: date, amount: amount, currency: account.currency, entryable: Valuation.new(kind: kind))
     end

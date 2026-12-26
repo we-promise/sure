@@ -20,9 +20,11 @@ class Assistant::Function::GetPortfolioPerformance < Assistant::Function
 
         period is the range measured, which can be shorter than the one asked for:
         it starts where the accounts' recorded history does and ends no later than
-        today. Name these dates with the figures. The page counts the empty days
-        before that start, so its volatility and money-weighted return can differ
-        when history begins inside the period.
+        today, or the last day before all of them were closed. Name these dates with
+        the figures. drivers.value_close is the value at that end, not what is held
+        now. The page counts the empty days before that start and after that closing,
+        so its volatility, money-weighted and annualised returns can differ when
+        history begins or ends inside the period.
         Use period "all_time" for everything since the beginning.
 
         drivers.external_net is the money and securities that crossed the boundary

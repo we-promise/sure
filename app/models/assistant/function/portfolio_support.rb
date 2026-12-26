@@ -70,24 +70,33 @@ module Assistant::Function::PortfolioSupport
     end
 
     # The part of `period` there is something to measure in: from the day the
-    # first account's history starts, up to today. nil when that leaves nothing.
-    # The days before it are not a return of zero but no record, and counting
-    # them would shrink every annual rate. A family's current month and a custom
+    # first account's history starts, up to today, or to the last day one was
+    # open when every account active in it has closed. nil when that leaves
+    # nothing. The days outside it are not a return of zero but no record: they
+    # would shrink or stretch every rate. A family's current month and a custom
     # range can both end in the future.
     def measured_period(period)
       end_date = [ period.end_date, Date.current ].min
-      starts = history_starts_open_in(period).select { |date| date <= end_date }
+      starts = history_starts_open_in(period).select { |_account_id, date| date <= end_date }
       return if starts.empty?
 
-      measured = Period.new(key: period.key, start_date: [ period.start_date, starts.min ].max, end_date: end_date)
+      start_date = [ period.start_date, starts.values.min ].max
+      closings = active_in(start_date, end_date).map { |account_id| closing_dates[account_id] }
+      end_date = [ end_date, closings.max ].min if closings.any? && closings.all?
+
+      measured = Period.new(key: period.key, start_date: start_date, end_date: end_date)
       measured if history_in?(measured)
     end
 
     # Where history starts for each account still open in `period`. One closed
     # before it adds nothing to it, so it cannot say when it starts.
     def history_starts_open_in(period)
-      cutoffs = investment_statement.historical_scope.active_until_dates
-      history_starts.reject { |account_id, _| cutoffs[account_id]&.before?(period.start_date) }.values
+      history_starts.reject { |account_id, _| closing_dates[account_id]&.before?(period.start_date) }
+    end
+
+    # { account_id => the last day it counts } for the closed accounts.
+    def closing_dates
+      investment_statement.historical_scope.active_until_dates
     end
 
     # { account_id => date } for the accounts #performance measures: the first
@@ -135,13 +144,30 @@ module Assistant::Function::PortfolioSupport
       return_scopes(period).values.any? { |scope| scope.balance_days.positive? }
     end
 
+    # The accounts that count toward the figures between the dates: one with an
+    # entry in them, or a value on some day of them, a balance that is not zero or
+    # one carried in from before. Balances are read as Portfolio::DailyReturns
+    # reads them: in the account's currency, and up to the day it closed.
+    def active_in(start_date, end_date)
+      ids = investment_statement.historical_scope.account_ids
+      balances = Balance.joins(:account).where(account_id: ids).where("balances.currency = accounts.currency")
+      first_value = balances.where(date: start_date..end_date).where.not(end_balance: 0).group(:account_id).minimum(:date)
+      first_entry = Entry.excluding_pending.where(account_id: ids, date: start_date..end_date).group(:account_id).minimum(:date)
+      carried = balances.where(date: ...start_date).order(:account_id, date: :desc)
+        .pluck(Arel.sql("DISTINCT ON (balances.account_id) balances.account_id"), :end_balance)
+        .filter_map { |account_id, balance| [ account_id, start_date ] unless balance.zero? }.to_h
+
+      first_value.merge(first_entry, carried) { |_account_id, one, other| [ one, other ].min }
+        .filter_map { |account_id, date| account_id unless closing_dates[account_id]&.before?(date) }
+    end
+
     def unavailable(period)
       { period: period_summary(period), available: false, message: unavailable_message(period) }
     end
 
     def unavailable_message(period)
-      start = history_starts_open_in(period).min
-      return "No investment or crypto account history in this period for this user." if start.nil? || start <= period.end_date
+      start = history_starts_open_in(period).values.min
+      return "No investment or crypto account balances are recorded in this period for this user." if start.nil? || start <= period.end_date
 
       "The recorded history of this user's investment and crypto accounts, leaving out any closed before this period, " \
         "starts on #{start.iso8601}, after this period. " \
