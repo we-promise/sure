@@ -355,6 +355,56 @@ class SyncTest < ActiveSupport::TestCase
     assert_equal "stale", family_sync.reload.status
   end
 
+  test "a request whose job the queue refused is not joined by the next one" do
+    account = accounts(:depository)
+    Sync.where(syncable: account).destroy_all
+    SyncJob.queue_adapter.stubs(:enqueue).raises(RedisClient::CannotConnectError, "queue down")
+    assert_raises(RedisClient::CannotConnectError) { account.sync_later }
+    SyncJob.queue_adapter.unstub(:enqueue)
+
+    refused = account.syncs.sole
+    assert_equal [ "failed", "The sync job could not be queued" ], [ refused.status, refused.error ]
+    assert_enqueued_with(job: SyncJob) { assert_not_equal refused, account.sync_later }
+  end
+
+  # Most connections rescue a scheduling error per account and carry on.
+  test "a connection that ignores a refused account job still fails" do
+    item = plaid_items(:one)
+    account = accounts(:connected)
+    item.syncs.create!(status: :completed, completed_at: 2.days.ago, created_at: 2.days.ago)
+    last_synced_at = item.last_synced_at
+    SyncJob.queue_adapter.stubs(:enqueue).raises(RedisClient::CannotConnectError, "queue down")
+    item.define_singleton_method(:perform_sync) do |item_sync|
+      account.sync_later(parent_sync: item_sync)
+    rescue RedisClient::CannotConnectError
+      nil
+    end
+
+    sync = item.syncs.create!.tap(&:perform)
+
+    assert_equal "failed", sync.reload.status
+    assert_equal last_synced_at, item.reload.last_synced_at
+  end
+
+  # Redis can take the job and time out on the reply.
+  test "a sync a worker already took is left alone when the queue reports an error" do
+    account = accounts(:depository)
+    adapter = SyncJob.queue_adapter
+    %w[syncing completed].each do |status|
+      Sync.where(syncable: account).destroy_all
+      adapter.define_singleton_method(:enqueue) do |*|
+        Sync.where(syncable: account).update_all(status: status)
+        raise RedisClient::ReadTimeoutError, "no reply"
+      end
+
+      assert_raises(RedisClient::ReadTimeoutError) { account.sync_later }
+
+      assert_equal [ status, nil ], account.syncs.sole.then { |sync| [ sync.status, sync.error ] }
+    end
+  ensure
+    adapter.singleton_class.remove_method(:enqueue)
+  end
+
   test "cancel-requested syncs are not visible and do not swallow new sync requests" do
     account = accounts(:depository)
     Sync.where(syncable: account).destroy_all

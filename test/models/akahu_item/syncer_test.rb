@@ -147,6 +147,19 @@ class AkahuItem::SyncerTest < ActiveSupport::TestCase
     assert_equal [ message ], sync.reload.sync_stats["errors"].map { |error| error["message"] }
   end
 
+  test "an account whose balance sync could not be scheduled fails the sync" do
+    link_account("acc_linked")
+    AkahuItem::Importer.any_instance.stubs(:import).returns(success: true)
+    @akahu_item.stubs(:process_accounts).returns([])
+    SyncJob.stubs(:perform_later).raises(ActiveRecord::LockWaitTimeout, "lock timeout")
+
+    sync = @akahu_item.syncs.create!.tap(&:perform).reload
+
+    assert_predicate sync, :failed?
+    assert_equal I18n.t("akahu_items.syncer.account_sync_failed", count: 1), sync.error
+    assert_nil @akahu_item.reload.last_synced_at
+  end
+
   # Every locale that translated the old sync failure keeps it under the kit's key.
   test "the translated sync failure carries over to the syncer key" do
     locales = Dir[Rails.root.join("config/locales/views/akahu_items/*.yml")].map { |path| File.basename(path, ".yml").to_sym }

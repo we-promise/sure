@@ -17,8 +17,8 @@ class ProviderItem::Syncer
   # An import result that prevents the sync from continuing.
   class ImportFailedError < StandardError; end
 
-  # An account that failed processing, for a provider whose balances need
-  # complete transactions.
+  # An account that failed processing, or whose balance sync could not be
+  # scheduled, for a provider whose balances need complete transactions.
   class ProcessingFailedError < StandardError; end
 
   attr_reader :provider_item
@@ -80,7 +80,9 @@ class ProviderItem::Syncer
         window_start_date: sync.window_start_date,
         window_end_date: sync.window_end_date
       )
-      sync_errors.concat(result_failure_errors(schedule_results, category: :account_sync_error, message_key: :account_sync_failed))
+      schedule_errors = result_failure_errors(schedule_results, category: :account_sync_error, message_key: :account_sync_failed)
+      sync_errors.concat(schedule_errors)
+      raise ProcessingFailedError, schedule_errors.first[:message] if requires_complete_transactions? && schedule_errors.any?
 
       # Phase 5: Collect transaction statistics
       account_ids = linked_accounts
@@ -202,8 +204,8 @@ class ProviderItem::Syncer
     end
 
     # Some providers cannot safely process balances or advance the sync date
-    # when a transaction fetch or an account's processing fails, even for a
-    # single account.
+    # when a transaction fetch, an account's processing or the scheduling of
+    # its balance sync fails, even for a single account.
     def requires_complete_transactions?
       false
     end
