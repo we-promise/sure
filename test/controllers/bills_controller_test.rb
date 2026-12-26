@@ -400,6 +400,27 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a paid historical cycle stays out of the overview and paid KPI" do
+    travel_to Date.new(2026, 8, 10) do
+      bill = create_bill(
+        name: "Backdated paid", amount: 80, manual: true,
+        anchor_date: Date.new(2026, 8, 9), expected_day_of_month: 9,
+        next_expected_date: Date.new(2026, 8, 9)
+      )
+      historical = bill.recurring_occurrences.create!(
+        family: @family, original_due_on: Date.new(2026, 8, 5), due_on: Date.new(2026, 8, 5),
+        currency: "USD", status: "scheduled", historical: true, expected_amount: 80
+      )
+      pay(historical)
+      assert historical.reload.paid?, "premise: the historical cycle is paid"
+
+      get bills_url
+
+      assert_not_includes @controller.view_assigns["month_rows"].map(&:id), historical.id
+      assert_nil @controller.view_assigns["paid_this_month_total"]
+    end
+  end
+
   # The row drops Autopay once a bill is paused, and the drawer's schedule
   # line still claimed it.
   test "a paused bill's drawer schedule leaves out autopay" do

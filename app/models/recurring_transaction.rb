@@ -361,13 +361,26 @@ class RecurringTransaction < ApplicationRecord
   # and so does a closed row the user acted on; an open historical row with no
   # confirmed payment is safe to remove because it represented no money.
   def trim_unallocated_history_before_started_on!
+    cutoff = started_on
     scope = recurring_occurrences
             .where(historical: true)
             .open_status
             .where.not(id: RecurringAllocation.confirmed.select(:recurring_occurrence_id))
-    scope = scope.where("due_on < ?", started_on) if started_on.present?
+    scope = scope.where("due_on < ?", cutoff) if cutoff.present?
 
-    scope.delete_all
+    scope.pluck(:id).each do |occurrence_id|
+      RecurringOccurrence.transaction do
+        occurrence = RecurringOccurrence.lock.find_by(id: occurrence_id)
+        next unless occurrence
+        next unless occurrence.recurring_transaction_id == id
+        next unless occurrence.historical?
+        next unless occurrence.status == "scheduled"
+        next if cutoff.present? && !(occurrence.due_on < cutoff)
+        next if RecurringAllocation.confirmed.exists?(recurring_occurrence_id: occurrence.id)
+
+        occurrence.delete
+      end
+    end
   end
 
   # Read from the saved change rather than the current status: update_bill
@@ -383,7 +396,9 @@ class RecurringTransaction < ApplicationRecord
   def resumed_declared_bill?
     return false if restoring_from_export || skip_started_on_backfill
 
-    saved_change_to_status?(from: "paused", to: "active") && (declared_on.present? || started_on.present?)
+    saved_change_to_status?(to: "active") &&
+      saved_change_to_status.first.in?(%w[paused inactive]) &&
+      (declared_on.present? || started_on.present?)
   end
 
   def declared_active?
@@ -408,6 +423,7 @@ class RecurringTransaction < ApplicationRecord
     BackfillRecurringHistoryJob.perform_later(id, Date.current)
   rescue StandardError => e
     Rails.error.report(e, handled: true, context: { recurring_transaction_id: id })
+    reconstruct_declared_history_now
   end
 
   # Skipping under a held lock used to leave the bill without history for
@@ -598,9 +614,10 @@ class RecurringTransaction < ApplicationRecord
         if new_record?
           next_expected_date
         elsif schedule_dates_changing?
-          schedule.first_occurrence_after(Date.current)
+          schedule.first_occurrence_after(Date.current) if schedule_ready_for_boundary?
         else
-          next_open_occurrence&.effective_due_on || schedule.first_occurrence_after(Date.current)
+          next_open_occurrence&.effective_due_on ||
+            (schedule.first_occurrence_after(Date.current) if schedule_ready_for_boundary?)
         end
 
       errors.add(:started_on, :after_next_due) if boundary.present? && started_on > boundary
@@ -611,6 +628,22 @@ class RecurringTransaction < ApplicationRecord
     return unless started_on < anchor_date
 
     errors.add(:started_on, :before_anchor)
+  end
+
+  # The schedule engine raises on incomplete or invalid prerequisites. Those
+  # fields already have their own validators, so skip the boundary check and
+  # let the validation response report them instead of raising.
+  def schedule_ready_for_boundary?
+    return false if expected_day_of_month.blank?
+    return false if ends_after_count? && (end_after_count.blank? || end_after_count.to_i < 1)
+
+    anchor = anchor_date || last_occurrence_date
+    rules = recurrence_rules.reject(&:marked_for_destruction?)
+    needs_anchor = ends_after_count? ||
+                   rules.any? { |rule| rule.interval.to_i > 1 || (rule.frequency == "weekly" && rule.weekday.blank?) }
+    return false if needs_anchor && anchor.blank?
+
+    true
   end
 
   def amount_variance_consistency

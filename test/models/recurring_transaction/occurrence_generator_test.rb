@@ -170,6 +170,27 @@ class RecurringTransaction::OccurrenceGeneratorTest < ActiveSupport::TestCase
     end
   end
 
+  test "history cap keeps a partially paid historical occurrence" do
+    travel_to Date.new(2026, 8, 10) do
+      series = @family.recurring_transactions.create!(
+        name: "Capped", account: accounts(:depository), amount: 80, currency: "USD",
+        expected_day_of_month: 9, anchor_date: Date.new(2026, 8, 9),
+        last_occurrence_date: Date.new(2026, 7, 9), next_expected_date: Date.new(2026, 8, 9),
+        status: "active", manual: true
+      )
+      series.update_column(:started_on, Date.new(2026, 1, 1))
+      Generator.new(series).backfill!(from: Date.new(2026, 1, 1), historical: true, history_cycles: 12)
+      older = series.recurring_occurrences.where(historical: true).order(:due_on).first
+      RecurringTransaction::Allocator.new(older).allocate!(amount: 30)
+      assert_equal "scheduled", older.reload.status, "premise: a partial payment leaves the cycle open"
+
+      Generator.new(series).backfill!(from: Date.new(2026, 1, 1), historical: true, history_cycles: 1)
+
+      assert RecurringOccurrence.exists?(older.id)
+      assert RecurringAllocation.confirmed.exists?(recurring_occurrence_id: older.id)
+    end
+  end
+
   test "suggested series generate nothing" do
     @series.update!(status: "suggested")
     assert_equal 0, Generator.new(@series).generate!.to_i

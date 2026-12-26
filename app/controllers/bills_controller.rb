@@ -494,9 +494,9 @@ class BillsController < ApplicationController
       # snoozed date, the one index lists them by.
       Current.family.recurring_occurrences
              .where(recurring_transaction_id: payable_series_ids)
-             # Backdated open months stay out of the worklist, but a historical
-             # cycle that was actually paid is still a paid row in its month.
-             .where("historical = FALSE OR status <> 'scheduled'")
+             # Backdated cycles stay out of the worklist and current-cycle
+             # figures even when they have been paid.
+             .where(historical: false)
              .where("#{RecurringOccurrence::EFFECTIVE_DUE_ON_SQL} >= ? OR status = 'scheduled'", Date.current.beginning_of_month)
              .where("due_on <= ?", Date.current + 90)
              .includes(recurring_transaction: [ { merchant: { logo_attachment: :blob } }, :recurring_price_changes, :recurrence_rules ])

@@ -561,6 +561,75 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     end
   end
 
+  test "resuming an inactive bill with a start date queues its history reconstruction" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Resumed inactive", amount: 80, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "inactive", manual: true
+    )
+    series.update_column(:started_on, 2.months.ago.to_date)
+
+    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ series.id, Date.current ]) do
+      series.update!(status: "active")
+    end
+  end
+
+  test "clearing or negating end_after_count returns validation errors instead of raising" do
+    travel_to Date.new(2026, 11, 10) do
+      series = @family.recurring_transactions.create!(
+        account: @account, name: "Installment", amount: 80, currency: "USD",
+        bill_type: "installment", end_mode: "after_count", end_after_count: 6,
+        anchor_date: Date.new(2026, 11, 15), expected_day_of_month: 15,
+        last_occurrence_date: Date.new(2026, 10, 15), next_expected_date: Date.new(2026, 11, 15),
+        status: "active", manual: true, started_on: Date.new(2026, 11, 15)
+      )
+
+      series.end_after_count = nil
+      assert_nothing_raised { series.valid? }
+      assert series.errors.key?(:end_after_count)
+
+      series.end_after_count = -1
+      assert_nothing_raised { series.valid? }
+      assert series.errors.key?(:end_after_count)
+    end
+  end
+
+  test "started_on validates against replacement rules only during a frequency edit" do
+    travel_to Date.new(2026, 11, 10) do
+      series = @family.recurring_transactions.create!(
+        account: @account, name: "Weekly", amount: 80, currency: "USD",
+        expected_day_of_month: 9, anchor_date: Date.new(2026, 11, 9),
+        last_occurrence_date: Date.new(2026, 11, 9), next_expected_date: Date.new(2026, 11, 16),
+        status: "active", manual: true
+      )
+      series.recurrence_rules.create!(frequency: "weekly", interval: 1, weekday: 1, position: 0)
+      series.reload
+
+      RecurringTransaction::FrequencyPreset.apply(series, preset: "monthly", day_of_month: 25)
+      series.started_on = Date.new(2026, 11, 20)
+
+      assert series.valid?, series.errors.full_messages.to_sentence
+      series.save!
+    end
+  end
+
+  test "a failed history enqueue reconciles the start date in the request" do
+    past_payments("CITY WATER", 3)
+    series = @family.recurring_transactions.create!(
+      name: "CITY WATER", account: @account, amount: 80, currency: "USD",
+      expected_day_of_month: 9, anchor_date: Date.current.next_month.change(day: 9),
+      last_occurrence_date: Date.current, next_expected_date: Date.current.next_month.change(day: 9),
+      status: "active", manual: true
+    )
+    BackfillRecurringHistoryJob.stubs(:perform_later).raises(StandardError, "queue down")
+
+    assert_nothing_raised { series.update!(started_on: 4.months.ago.to_date) }
+
+    assert_operator confirmed_allocations_for(series), :>, 0,
+      "the history runs in the request when it cannot be queued"
+  end
+
   test "a stale next expected date does not reject a persisted start date" do
     series = @family.recurring_transactions.create!(
       account: @account, name: "Dated", amount: 80, currency: "USD",

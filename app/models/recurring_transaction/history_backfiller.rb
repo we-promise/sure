@@ -19,6 +19,7 @@ class RecurringTransaction
     def initialize(family, months: 6, from: nil, series_scope: nil, as_of: Date.current, keep_history: false)
       @family = family
       @months = months
+      @explicit_from = from.present?
       @from = from || (as_of - months.months)
       @series_scope = series_scope
       @as_of = as_of
@@ -28,11 +29,19 @@ class RecurringTransaction
     # Returns the number of pruned occurrences.
     def run!
       series_scope.find_each do |series|
-        OccurrenceGenerator.new(series).backfill!(
-          from: from,
-          historical: keep_history,
-          history_cycles: keep_history ? HISTORY_CYCLES : nil
-        )
+        if per_series_started_on?(series)
+          OccurrenceGenerator.new(series).backfill!(
+            from: series.started_on,
+            historical: true,
+            history_cycles: HISTORY_CYCLES
+          )
+        else
+          OccurrenceGenerator.new(series).backfill!(
+            from: from,
+            historical: keep_history,
+            history_cycles: keep_history ? HISTORY_CYCLES : nil
+          )
+        end
       end
 
       # Family-wide even when series_scope narrows generation: exact-tier
@@ -50,6 +59,14 @@ class RecurringTransaction
 
       def series_scope
         @series_scope || family.recurring_transactions.active
+      end
+
+      # A family-wide backfill (Identify Patterns, the rake task) must respect
+      # each bill's own start date instead of reaching back six months and
+      # creating non-historical cycles before it. Explicit from:/keep_history:
+      # callers keep their existing semantics.
+      def per_series_started_on?(series)
+        !@explicit_from && !keep_history && series.started_on.present?
       end
 
       # Uncovered past occurrences (before the current cycle, no payments)

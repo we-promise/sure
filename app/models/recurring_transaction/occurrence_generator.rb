@@ -189,11 +189,25 @@ class RecurringTransaction
                          .limit(limit)
                          .pluck(:id)
 
-        series.recurring_occurrences
-              .where(historical: true, status: "scheduled")
-              .where.not(id: keep_ids)
-              .where.not(id: RecurringAllocation.confirmed.select(:recurring_occurrence_id))
-              .delete_all
+        candidate_ids = series.recurring_occurrences
+                              .where(historical: true, status: "scheduled")
+                              .where.not(id: keep_ids)
+                              .where.not(id: RecurringAllocation.confirmed.select(:recurring_occurrence_id))
+                              .pluck(:id)
+
+        candidate_ids.each do |occurrence_id|
+          RecurringOccurrence.transaction do
+            occurrence = RecurringOccurrence.lock.find_by(id: occurrence_id)
+            next unless occurrence
+            next unless occurrence.recurring_transaction_id == series.id
+            next unless occurrence.historical?
+            next unless occurrence.status == "scheduled"
+            next if keep_ids.include?(occurrence_id)
+            next if RecurringAllocation.confirmed.exists?(recurring_occurrence_id: occurrence.id)
+
+            occurrence.delete
+          end
+        end
       end
 
       # Rows a schedule edit kept from the previous rule are paid or past-due

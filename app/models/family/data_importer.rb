@@ -16,6 +16,8 @@ class Family::DataImporter
     end
   end
 
+  UnsupportedExportVersionError = Class.new(StandardError)
+
   InvalidRecordError = Class.new(StandardError) do
     attr_reader :code, :details
 
@@ -58,6 +60,11 @@ class Family::DataImporter
 
   def self.accountable_class_for(type)
     ACCOUNTABLE_TYPE_CLASSES[type.to_s]
+  end
+
+  def self.supported_export_version?(version)
+    parsed = Integer(version.to_s, exception: false)
+    parsed.present? && parsed.between?(1, Family::DataExporter::EXPORT_VERSION)
   end
 
   MAPPING_TYPES = {
@@ -197,6 +204,15 @@ class Family::DataImporter
 
         begin
           record = JSON.parse(line)
+          if Family::DataExporter.version_marker?(record)
+            version = record.dig("data", "export_version")
+            unless self.class.supported_export_version?(version)
+              raise UnsupportedExportVersionError,
+                "Export version #{version} is newer than supported version #{Family::DataExporter::EXPORT_VERSION}"
+            end
+            next
+          end
+
           type = record["type"]
           next unless SUPPORTED_TYPES.include?(type)
 

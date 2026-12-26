@@ -177,7 +177,7 @@ class Family::DataExporterTest < ActiveSupport::TestCase
 
       # Check version marker
       version_txt = zip.read("version.txt")
-      assert_includes version_txt, "export_version: 2"
+      assert_includes version_txt, "export_version: 3"
       refute_includes version_txt, "csv_export_version"
 
       # Check transactions.csv

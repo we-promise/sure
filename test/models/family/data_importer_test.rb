@@ -4389,6 +4389,31 @@ class Family::DataImporterTest < ActiveSupport::TestCase
   # Everything below the series was silently absent from an export: a restored
   # bill kept its name and amount and lost its cadence, its payment history and
   # every setting that decides how it behaves.
+  test "rejects an export from a newer version instead of dropping its new fields" do
+    ndjson = build_ndjson([
+      { type: "RecurringTransaction", data: { export_version: Family::DataExporter::EXPORT_VERSION + 1 } },
+      { type: "Account", data: { id: "acct-1", name: "Checking", balance: "100", currency: "USD", accountable_type: "Depository" } }
+    ])
+
+    error = assert_raises(Family::DataImporter::UnsupportedExportVersionError) do
+      Family::DataImporter.new(@family, ndjson).import!
+    end
+    assert_includes error.message, "newer than supported version"
+    assert_not @family.accounts.exists?(name: "Checking")
+  end
+
+  test "skips the export version marker when importing a supported export" do
+    ndjson = build_ndjson([
+      { type: "RecurringTransaction", data: { export_version: Family::DataExporter::EXPORT_VERSION } },
+      { type: "Account", data: { id: "acct-1", name: "Checking", balance: "100", currency: "USD", accountable_type: "Depository" } }
+    ])
+
+    result = Family::DataImporter.new(@family, ndjson).import!
+
+    assert_equal 1, result[:account_ids].count
+    assert_not @family.recurring_transactions.exists?
+  end
+
   test "imports the bills subsystem, reattaching payments to their transactions" do
     importer = Family::DataImporter.new(@family, build_ndjson(bills_ndjson_records))
     importer.import!

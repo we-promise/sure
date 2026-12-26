@@ -145,8 +145,19 @@ class SureImport::Preflight
     def parse_records
       @content.each_line.with_index(1) do |line, line_number|
         next if line.strip.blank?
-        @rows_count += 1
         record = JSON.parse(line)
+        if Family::DataExporter.version_marker?(record)
+          version = record.dig("data", "export_version")
+          unless Family::DataImporter.supported_export_version?(version)
+            add_error(
+              :unsupported_export_version,
+              "Line #{line_number} requires export version #{version}, newer than supported version #{Family::DataExporter::EXPORT_VERSION}."
+            )
+          end
+          next
+        end
+
+        @rows_count += 1
         unless record.is_a?(Hash)
           add_error(:invalid_ndjson_record, "Line #{line_number} must be a JSON object.")
           next
@@ -176,6 +187,7 @@ class SureImport::Preflight
         track_source_id(mapping_key, data["id"], "Line #{line_number} #{type}") if mapping_key && data["id"].present?
         add_split_line_source_ids(data, line_number) if type == "Transaction"
       rescue JSON::ParserError => e
+        @rows_count += 1
         add_error(:invalid_json, "Line #{line_number} is not valid JSON: #{e.message}")
       end
 

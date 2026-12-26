@@ -113,6 +113,24 @@ class RecurringTransaction::HistoryBackfillerTest < ActiveSupport::TestCase
     end
   end
 
+  test "family-wide backfill respects each series started_on" do
+    travel_to Date.new(2026, 11, 2) do
+      series = create_series(name: "CITY WATER", amount: 80, day_offset: -1)
+      series.update_columns(started_on: Date.new(2026, 10, 1), matcher_hints: { "bank_reference" => "VN 4711" })
+      june = create_entry(amount: 80, date: Date.new(2026, 6, 1), name: "CITY WATER", notes: "VN 4711")
+
+      Backfiller.new(@family).run!
+
+      assert_not series.recurring_occurrences.exists?(original_due_on: Date.new(2026, 6, 1)),
+        "a cycle before started_on must not be generated"
+      assert_not RecurringAllocation.exists?(entry_id: june.id),
+        "an unallocated pre-start entry must not be linked"
+      historical = series.recurring_occurrences.where(historical: true)
+      assert historical.exists?
+      assert historical.all? { |occurrence| occurrence.due_on >= Date.new(2026, 10, 1) }
+    end
+  end
+
   test "declared history keeps 12 past cycles and does not prune them" do
     travel_to Date.new(2026, 8, 10) do
       series = create_series(name: "CITY WATER", amount: 80, day_offset: -1)

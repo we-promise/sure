@@ -2,8 +2,20 @@ require "zip"
 require "csv"
 
 class Family::DataExporter
-  EXPORT_VERSION = 2
+  EXPORT_VERSION = 3
+  NDJSON_VERSION_MARKER_TYPE = "RecurringTransaction"
   TRANSACTIONS_CSV_HEADERS = [ "date", "account_name", "amount", "name", "category", "tags", "notes", "currency" ].freeze
+
+  def self.version_marker(version = EXPORT_VERSION)
+    { type: NDJSON_VERSION_MARKER_TYPE, data: { export_version: version } }
+  end
+
+  def self.version_marker?(record)
+    record.is_a?(Hash) &&
+      record["type"] == NDJSON_VERSION_MARKER_TYPE &&
+      record["data"].is_a?(Hash) &&
+      record["data"].key?("export_version")
+  end
 
   def initialize(family)
     @family = family
@@ -285,7 +297,11 @@ class Family::DataExporter
     end
 
     def ndjson_lines
-      lines = []
+      # The marker is deliberately shaped as a RecurringTransaction without an
+      # id: older workers reject it (preflight missing fields, or strict
+      # reference failure in a session) instead of silently dropping the new
+      # started_on/historical fields and completing a lossy restore.
+      lines = [ self.class.version_marker.to_json ]
 
       # Export accounts with full accountable data
       @family.accounts.includes(:accountable).find_each do |account|
