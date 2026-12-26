@@ -440,6 +440,24 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
                  @item.simplefin_accounts.find_by!(account_id: "sf_v1_org").org_data)
   end
 
+  test "balances-only import resolves linked accounts without a query per account" do
+    ids = %w[sf_bulk_1 sf_bulk_2 sf_bulk_3]
+    ids.each_with_index { |id, i| create_simplefin_account(id, "Checking #{i}", "checking", 10) }
+    provider = mock
+    provider.expects(:get_accounts).returns(
+      accounts: ids.map { |id| { id: id, name: id, currency: "USD", balance: "20" } }
+    )
+
+    account_lookups = []
+    callback = ->(*, payload) { account_lookups << payload[:sql] if payload[:sql].include?(%(INNER JOIN "account_providers")) }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      SimplefinItem::Importer.new(@item, simplefin_provider: provider).import_balances_only
+    end
+
+    assert_empty account_lookups
+    assert_equal [ "20.0" ], @item.simplefin_accounts.where(account_id: ids).pluck(:current_balance).map(&:to_s).uniq
+  end
+
   test "a regular sync after a long gap splits the range into requests the Bridge accepts" do
     travel_to Time.zone.parse("2026-11-07 12:00") do
       @item.stubs(:last_synced_at).returns(100.days.ago)
