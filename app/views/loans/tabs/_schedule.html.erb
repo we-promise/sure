@@ -21,7 +21,8 @@
     <% end %>
 
     <%= summary_card title: t(".total_cost") do %>
-      <%= format_money schedule.total_paid %>
+      <% total_paid = schedule.total_paid %>
+      <%= total_paid ? format_money(total_paid) : t(".unknown") %>
     <% end %>
 
     <%# When the loan will actually be paid off: the projection from today's
@@ -40,12 +41,16 @@
   </div>
 
   <p class="text-sm text-secondary">
-    <%= t(".description", start_date: l(account.loan.origination_date, format: :long)) %>
+    <% if account.loan.term_changes? %>
+      <%= t(".description_with_term_changes", start_date: l(account.loan.origination_date, format: :long)) %>
+    <% else %>
+      <%= t(".description", start_date: l(account.loan.origination_date, format: :long)) %>
+    <% end %>
   </p>
 
   <% if account.loan.variable_rate_type? %>
     <p class="text-sm text-secondary"><%= t(".variable_rate_notice") %></p>
   <% end %>
 
-  <%= render "loans/tabs/payments_table", payments: payments, label: t("accounts.show.tabs.schedule"), as_of: today %>
+  <%= render "loans/tabs/payments_table", payments: payments, label: t("accounts.show.tabs.schedule"), as_of: today, schedule: schedule %>
 </div>
