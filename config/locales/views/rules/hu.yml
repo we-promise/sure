@@ -1,6 +1,9 @@
 ---
 hu:
   rules:
+    value_picker:
+      unavailable: Nem elérhető
+      merchant_prompt: Válassz kereskedőt
     no_action: Nincs művelet
     no_condition: Nincs feltétel
     rule:

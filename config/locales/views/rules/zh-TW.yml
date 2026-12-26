@@ -1,6 +1,9 @@
 ---
 zh-TW:
   rules:
+    value_picker:
+      unavailable: 無法使用
+      merchant_prompt: 選擇商家
     no_action: 無動作
     no_condition: 無條件
     notification_baseline_timed_out: 這條規則仍處於關閉狀態。檢查它目前已符合哪些交易花了太久時間，而少了這項檢查，它會針對所有這些交易寄出電子郵件。請簡化它的條件，然後再重新開啟。

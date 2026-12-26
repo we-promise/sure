@@ -1,6 +1,9 @@
 ---
 nl:
   rules:
+    value_picker:
+      unavailable: Niet beschikbaar
+      merchant_prompt: Selecteer een handelaar
     no_action: "Geen actie"
     no_condition: "Geen voorwaarde"
     notification_baseline_timed_out: "Deze regel staat nog uit. Controleren met welke transacties de regel al overeenkomt duurde te lang, en zonder die controle zou de regel voor al die transacties een e-mail sturen. Vereenvoudig de voorwaarden en zet de regel daarna weer aan."
