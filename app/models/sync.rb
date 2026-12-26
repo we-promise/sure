@@ -290,15 +290,17 @@ class Sync < ApplicationRecord
   end
 
   # Fails a sync whose job the queue refused. The queue can also take the job and
-  # only fail to say so, so a sync a worker has started is left to it.
+  # only fail to say so, so a sync a worker has started is left to it. A parent can
+  # have adopted the sync before the queue answered, and no job is left to tell it.
   def fail_unqueued
-    with_lock do
+    failed = with_lock do
       next unless may_start?
 
       start!
       fail!
       update!(error: "The sync job could not be queued")
     end
+    parent&.finalize_if_all_children_finalized if failed
   end
 
   # Requests cooperative cancellation of this sync tree. Only this sync
@@ -483,8 +485,9 @@ class Sync < ApplicationRecord
       starts_inside && ends_inside
     end
 
+    # Finished children are walked too: a failed connection can leave accounts pending.
     def cancel_pending_descendants!
-      children.incomplete.find_each do |child|
+      children.find_each do |child|
         child.with_lock { child.mark_stale! if child.pending? }
         child.cancel_pending_descendants!
       end

@@ -516,6 +516,78 @@ class SyncTest < ActiveSupport::TestCase
     adapter.singleton_class.remove_method(:enqueue)
   end
 
+  # Sharing the first attempt's sync, the retry would complete without that account.
+  test "a retry queues its own sync for an account a failed or cancelled attempt left unfinished" do
+    item = plaid_items(:one)
+    leftover, other = accounts(:connected), accounts(:depository)
+    Sync.where(syncable: [ item, leftover, other ]).destroy_all
+    Account.any_instance.stubs(:perform_sync)
+    item.define_singleton_method(:perform_sync) do |sync|
+      [ leftover, other ].each { |account| account.sync_later(parent_sync: sync) }
+    end
+
+    %i[pending syncing].product(%i[failed stale]).each do |status, outcome|
+      failed = item.syncs.create!(status: outcome)
+      unfinished = leftover.syncs.create!(parent: failed, status: status)
+      retried = item.syncs.create!.tap(&:perform)
+
+      assert_equal [ leftover, other ].to_set, retried.children.map(&:syncable).to_set
+      retried.children.find_by!(syncable: other).perform
+      assert_equal "syncing", retried.reload.status
+      assert_equal [ failed.id, status.to_s ], [ unfinished.reload.parent_id, unfinished.status ]
+
+      unfinished.update_columns(status: "completed")
+      retried.children.find_by!(syncable: leftover).perform
+      assert_equal "completed", retried.reload.status
+    end
+  end
+
+  test "a sync is still shared with a parent that is running, and with a standalone request" do
+    account = accounts(:connected)
+    Sync.where(syncable: account).destroy_all
+    running = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    shared = account.syncs.create!(parent: running)
+
+    assert_equal shared, account.sync_later(parent_sync: Sync.create!(syncable: families(:dylan_family), status: :syncing))
+
+    running.update_columns(status: "failed")
+    assert_equal shared, account.sync_later
+  end
+
+  test "cancelling a family stops the pending accounts of a failed connection" do
+    family_sync = Sync.create!(syncable: families(:dylan_family), status: :syncing)
+    failed = Sync.create!(syncable: plaid_items(:one), parent: family_sync, status: :failed)
+    pending = Sync.create!(syncable: accounts(:connected), parent: failed)
+    done = Sync.create!(syncable: accounts(:depository), parent: failed, status: :completed)
+    Account.any_instance.expects(:perform_sync).never
+
+    assert family_sync.request_cancel!
+
+    assert_equal %w[stale failed stale completed], [ family_sync, failed, pending, done ].map { |sync| sync.reload.status }
+    pending.perform
+    assert_equal "stale", pending.reload.status
+  end
+
+  # The sync is visible to a connection before the queue has answered.
+  test "a refused account sync finalizes the connection that adopted it meanwhile" do
+    account = accounts(:connected)
+    Sync.where(syncable: account).destroy_all
+    PlaidItem.any_instance.expects(:perform_post_sync).once
+    parent = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    adapter = SyncJob.queue_adapter
+    adapter.define_singleton_method(:enqueue) do |*|
+      Account.find(account.id).sync_later(parent_sync: parent)
+      raise RedisClient::CannotConnectError, "queue down"
+    end
+
+    assert_raises(RedisClient::CannotConnectError) { account.sync_later }
+
+    assert_equal [ parent.id, "failed" ], account.syncs.sole.then { |sync| [ sync.parent_id, sync.status ] }
+    assert_equal "failed", parent.reload.status
+  ensure
+    adapter.singleton_class.remove_method(:enqueue)
+  end
+
   test "cancel-requested syncs are not visible and do not swallow new sync requests" do
     account = accounts(:depository)
     Sync.where(syncable: account).destroy_all
