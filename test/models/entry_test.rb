@@ -756,6 +756,24 @@ class EntryTest < ActiveSupport::TestCase
       account.entries.excluding_balance_updates.pluck(:id).sort
   end
 
+  test "moving a pin drops its old address and looks up the new one" do
+    entry = entries(:transaction)
+    entry.update_columns(location_lat: 41.3851, location_lng: 2.1734, location_address: { "city" => "Barcelona" })
+
+    assert_enqueued_with(job: LocationAddressJob, args: [ entry ]) do
+      entry.update!(location_lat: 36.72, location_lng: -4.42)
+    end
+    assert_nil entry.reload.location_address
+  end
+
+  test "editing anything but the pin keeps its address" do
+    entry = entries(:transaction)
+    entry.update_columns(location_lat: 41.3851, location_lng: 2.1734, location_address: { "city" => "Barcelona" })
+
+    assert_no_enqueued_jobs(only: LocationAddressJob) { entry.update!(notes: "tapas") }
+    assert_equal({ "city" => "Barcelona" }, entry.reload.location_address)
+  end
+
   test "location lat/lng must be set as a pair" do
     entry = entries(:transaction).dup
     entry.location_lat = 41.3851

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -754,6 +754,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
     t.string "source"
     t.datetime "updated_at", null: false
     t.boolean "user_modified", default: false, null: false
+    t.jsonb "location_address"
     t.decimal "location_lat", precision: 10, scale: 6
     t.decimal "location_lng", precision: 10, scale: 6
     t.string "location_name"

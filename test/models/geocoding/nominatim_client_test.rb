@@ -49,6 +49,39 @@ class Geocoding::NominatimClientTest < ActiveSupport::TestCase
     end
   end
 
+  test "reverse returns the place's address at each level" do
+    VCR.use_cassette("nominatim/reverse_41_3851_2_1734") do
+      address = @client.reverse(41.3851, 2.1734).address
+
+      assert_equal({ "city" => "Barcelona", "county" => "Barcelonès", "state" => "Catalunya", "country" => "España" }, address)
+    end
+  end
+
+  test "address takes the region from a region-level lookup when the place names none" do
+    stub_request(:get, /nominatim.openstreetmap.org\/reverse/)
+      .with { |request| !request.uri.query.include?("zoom=") }
+      .to_return(body: { lat: "35.695", lon: "139.702", display_name: "Kabukicho", address: { city: "Shinjuku", country: "Japan" } }.to_json)
+    stub_request(:get, /nominatim.openstreetmap.org\/reverse.*zoom=5/)
+      .to_return(body: { name: "Tokyo" }.to_json)
+
+    assert_equal({ "city" => "Shinjuku", "state" => "Tokyo", "country" => "Japan" }, @client.address(35.695, 139.702))
+  end
+
+  test "a cache miss fails when the shared request slot stays busy" do
+    Rails.cache.write(Geocoding::NominatimClient::SLOT_CACHE_KEY, true, expires_in: 1.minute)
+
+    assert_raises(Geocoding::NominatimClient::RequestFailed) do
+      Geocoding::NominatimClient.new(wait: 0).search("Malaga, Spain")
+    end
+  end
+
+  test "a cache hit doesn't need the request slot" do
+    VCR.use_cassette("nominatim/search_malaga") { @client.search("Malaga, Spain") }
+    Rails.cache.write(Geocoding::NominatimClient::SLOT_CACHE_KEY, true, expires_in: 1.minute)
+
+    assert_not_empty Geocoding::NominatimClient.new(wait: 0).search("Malaga, Spain")
+  end
+
   test "search results are cached" do
     VCR.use_cassette("nominatim/search_malaga") do
       @client.search("Malaga, Spain")

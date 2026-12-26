@@ -152,7 +152,7 @@ export default class extends Controller {
 
     const places = document.createElement("p");
     places.className = "truncate";
-    places.textContent = [...new Set(points.map((p) => p.name))].join(", ");
+    places.textContent = this.#placeLabel(points);
 
     const total = document.createElement("p");
     total.className = "whitespace-nowrap privacy-sensitive";
@@ -187,6 +187,23 @@ export default class extends Controller {
       className: `marker-cluster marker-cluster-${size}`,
       iconSize: L.point(40, 40),
     });
+  }
+
+  // Names a group at the most specific level all its points share (a city,
+  // then county, state, country), so zooming out moves from cities to
+  // countries. Points without a looked-up address fall back to their names.
+  #placeLabel(points) {
+    for (const level of ["city", "county", "state", "country"]) {
+      const values = new Set(points.map((p) => p.address?.[level]));
+      const [value] = values;
+      if (values.size === 1 && value) {
+        const country = points[0].address.country;
+        return level === "country" || !country ? value : `${value}, ${country}`;
+      }
+    }
+
+    const names = points.map((p) => p.address?.country || p.name);
+    return [...new Set(names)].join(", ");
   }
 
   #formatTotals(points) {

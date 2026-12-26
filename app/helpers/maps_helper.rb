@@ -7,6 +7,7 @@ module MapsHelper
         lat: entry.location_lat.to_f,
         lng: entry.location_lng.to_f,
         name: entry.location_name,
+        address: entry.location_address,
         transaction_name: entry.name,
         amount: entry.amount_money.format,
         value: entry.amount.to_f,
