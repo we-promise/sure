@@ -74,6 +74,21 @@ it:
       create_accounts: Crea conti
       creating_accounts: Creazione conti in corso...
       cancel: Annulla
+    new_application:
+      title: Aggiungi un'altra applicazione Enable Banking
+      description: Inserisci ID applicazione e certificato di un'altra applicazione Enable Banking, ad esempio quella collegata a un conto carta. La nuova connessione userà sempre queste credenziali.
+      callback_hint: "Nelle impostazioni di quell'applicazione su Enable Banking il redirect URL deve essere %{callback_url}."
+    application_form:
+      country_label: Paese
+      select_country: Seleziona paese...
+      application_id_label: ID applicazione
+      application_id_placeholder: Inserisci ID applicazione
+      client_certificate_label: Certificato client (con chiave privata)
+      client_certificate_placeholder: Incolla la chiave privata seguita dal certificato (formato PEM)
+      submit: Aggiungi applicazione
+    connection_actions:
+      use_other_application: "Usa un'altra applicazione"
+      add_connection_hint: "Aggiungi connessione usa l'applicazione già configurata (App %{id})."
     new:
       link_enable_banking_title: Collega Enable Banking
       session_expired: Sessione scaduta - è necessaria la riautorizzazione
@@ -101,6 +116,7 @@ it:
       invalid_redirect: L'URL di autorizzazione ricevuto non è valido. Riprova.
       reauthorization_failed: Riautorizzazione fallita
     select_bank:
+      auth_method_label: "Accesso: %{method}"
       beta_label: Beta
       cancel: Annulla
       check_country: Controlla le impostazioni del tuo codice paese.

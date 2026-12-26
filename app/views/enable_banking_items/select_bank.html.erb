@@ -27,10 +27,12 @@
 
           <div class="space-y-2 max-h-80 overflow-y-auto">
             <% @aspsps.each do |aspsp| %>
-              <div data-bank-search-target="item" data-bank-search="<%= [ aspsp[:name], aspsp[:bic] ].compact_blank.join(" ").downcase(:fold) %>">
+              <% (@auth_method_choices[aspsp[:name]].presence || [ nil ]).each do |auth_method| %>
+              <% auth_method_label = auth_method && (auth_method[:title].presence || auth_method[:name]) %>
+              <div data-bank-search-target="item" data-bank-search="<%= [ aspsp[:name], aspsp[:bic], auth_method_label ].compact_blank.join(" ").downcase(:fold) %>">
                 <%= button_to authorize_enable_banking_item_path(@enable_banking_item),
                               method: :post,
-                              params: { aspsp_name: aspsp[:name], new_connection: @new_connection, country_code: @country_code },
+                              params: { aspsp_name: aspsp[:name], new_connection: @new_connection, country_code: @country_code, auth_method: auth_method&.dig(:name).to_s }.compact,
                               class: "w-full flex items-center gap-4 p-3 rounded-lg border border-primary bg-container hover:bg-subtle transition-colors text-left",
                               data: { turbo: false } do %>
                   <% if aspsp[:logo].present? %>
@@ -47,6 +49,9 @@
                         <%= render DS::Pill.new(label: t(".beta_label"), tone: :warning, marker: false) %>
                       <% end %>
                     </div>
+                    <% if auth_method.present? %>
+                      <p class="text-xs text-primary break-words"><%= t(".auth_method_label", method: auth_method_label) %></p>
+                    <% end %>
                     <% if aspsp[:bic].present? %>
                       <p class="text-xs text-secondary truncate">BIC: <%= aspsp[:bic] %></p>
                     <% end %>
@@ -54,6 +59,7 @@
                   <%= icon "chevron-right", class: "w-5 h-5 text-secondary flex-shrink-0" %>
                 <% end %>
               </div>
+              <% end %>
             <% end %>
             <div data-bank-search-target="emptyState" class="hidden py-4 text-center text-sm text-secondary">
               <%= t(".no_search_results") %>

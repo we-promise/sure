@@ -234,7 +234,6 @@ es:
         connect_bank: Conectar banco
         remove: Quitar
         remove_confirm: ¿Seguro que quieres quitar esta conexión?
-        add_connection: Añadir conexión
         syncing: Sincronizando
         select_country: Selecciona un país...
         country_label: País

@@ -1,0 +1,29 @@
+<%= styled_form_with model: enable_banking_item,
+                     url: enable_banking_items_path,
+                     scope: :enable_banking_item,
+                     method: :post,
+                     data: { turbo: false },
+                     class: "space-y-3" do |form| %>
+  <%= form.select :country_code,
+                  options_for_select(EnableBankingItem::COUNTRIES, enable_banking_item.country_code),
+                  { label: t("enable_banking_items.application_form.country_label"), include_blank: t("enable_banking_items.application_form.select_country") },
+                  { class: "form-field__input" } %>
+
+  <%= form.text_field :application_id,
+                      label: t("enable_banking_items.application_form.application_id_label"),
+                      placeholder: t("enable_banking_items.application_form.application_id_placeholder"),
+                      value: nil,
+                      required: true %>
+
+  <%= form.text_area :client_certificate,
+                      label: t("enable_banking_items.application_form.client_certificate_label"),
+                      placeholder: t("enable_banking_items.application_form.client_certificate_placeholder"),
+                      value: "",
+                      rows: 6,
+                      required: true,
+                      class: "form-field__input font-mono text-xs" %>
+
+  <div class="flex justify-end">
+    <%= form.submit t("enable_banking_items.application_form.submit") %>
+  </div>
+<% end %>
