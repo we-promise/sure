@@ -6,9 +6,10 @@ class Account::ReconciliationManager
   end
 
   # Reconciles balance by creating a Valuation entry. If existing valuation is provided, it will be updated instead of creating a new one.
-  def reconcile_balance(balance:, date: Date.current, dry_run: false, existing_valuation_entry: nil)
+  # `origin` records who reported the balance, "user" or "provider".
+  def reconcile_balance(balance:, date: Date.current, dry_run: false, existing_valuation_entry: nil, origin: nil)
     old_balance_components = old_balance_components(reconciliation_date: date, existing_valuation_entry: existing_valuation_entry)
-    prepared_valuation = prepare_reconciliation(balance, date, existing_valuation_entry)
+    prepared_valuation = prepare_reconciliation(balance, date, existing_valuation_entry, origin)
     # Captured before save!: the amount this valuation already had on disk
     # (nil when this reconciliation creates it). See valuation_contribution.
     prior_valuation_amount = prepared_valuation.amount_in_database
@@ -80,7 +81,7 @@ class Account::ReconciliationManager
       valuation.amount.to_d - prior_balance.to_d
     end
 
-    def prepare_reconciliation(balance, date, existing_valuation)
+    def prepare_reconciliation(balance, date, existing_valuation, origin)
       valuation_record = existing_valuation ||
                          account.entries.valuations.find_by(date: date) || # In case of conflict, where existing valuation is not passed as arg, but one exists
                          account.entries.build(
@@ -99,6 +100,12 @@ class Account::ReconciliationManager
       # goes back to the default name, and providers relabel after their own.
       if valuation_record.entryable.is_a?(Valuation) && valuation_record.entryable.reconciliation?
         valuation_record.name = Valuation.build_reconciliation_name(account.accountable_type)
+      end
+
+      # A current anchor keeps who last set it, so it carries that over when it
+      # becomes a reconciliation.
+      if valuation_record.entryable.is_a?(Valuation) && (valuation_record.entryable.reconciliation? || valuation_record.entryable.current_anchor?)
+        valuation_record.entryable.origin = origin if origin
       end
 
       valuation_record

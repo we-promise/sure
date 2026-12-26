@@ -81,6 +81,36 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to account_path(created) # not the external URL
   end
 
+  test "a balance typed on a linked account is the user's, and stays the user's when it rotates" do
+    account = accounts(:connected)
+    account.set_current_balance(5000, schedule_sync: false)
+
+    patch depository_path(account), params: { account: { balance: 4321, accountable_type: "Depository" } }
+
+    anchor = account.valuations.current_anchor.first
+    assert_equal 4321, anchor.entry.amount
+    assert_equal "user", anchor.origin
+
+    travel_to Date.current + 1.day do
+      account.reload.set_current_balance(4400, schedule_sync: false, reuse_explained_anchor: false)
+    end
+
+    assert_equal "reconciliation", anchor.reload.kind
+    assert_equal "user", anchor.origin
+    assert_equal "provider", account.valuations.current_anchor.first.origin
+  end
+
+  test "a balance typed on a linked account behind a newer anchor is the user's" do
+    account = accounts(:connected)
+    account.set_current_balance(5000, date: Date.current + 1.day, schedule_sync: false)
+
+    patch depository_path(account), params: { account: { balance: 4321, accountable_type: "Depository" } }
+
+    valuation = account.entries.valuations.find_by!(date: Date.current).entryable
+    assert_equal "reconciliation", valuation.kind
+    assert_equal "user", valuation.origin
+  end
+
   test "an edit saved through Turbo returns to the page it was opened on with a refresh" do
     patch depository_path(@account),
       params: { account: { name: "Renamed", accountable_type: "Depository" } },

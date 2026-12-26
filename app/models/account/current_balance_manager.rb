@@ -36,13 +36,15 @@ class Account::CurrentBalanceManager
   # `date` is the day the balance describes, for a provider whose figures are
   # as of a statement rather than of this moment. It only applies to a linked
   # account: a manual one has no statement, and its strategies reconcile against
-  # today by design.
-  def set_current_balance(balance, date: nil, reuse_explained_anchor: true)
+  # today by design. `origin` is who reported the balance, "provider" or "user",
+  # recorded on a linked account's current anchor.
+  def set_current_balance(balance, date: nil, reuse_explained_anchor: true, origin: "provider")
     if account.linked?
       set_current_balance_for_linked_account(
         balance,
         date || Date.current,
-        reuse_explained_anchor: reuse_explained_anchor
+        reuse_explained_anchor: reuse_explained_anchor,
+        origin: origin
       )
     else
       result = set_current_balance_for_manual_account(balance)
@@ -107,7 +109,7 @@ class Account::CurrentBalanceManager
     # A stale anchor the imported ledger explains moves forward in place. Otherwise it is
     # preserved as a reconciliation waypoint (#1492, #1484). Gated on
     # BALANCE_REUSE_EXPLAINED_ANCHOR; when off, every stale anchor is preserved.
-    def set_current_balance_for_linked_account(balance, date, reuse_explained_anchor: true)
+    def set_current_balance_for_linked_account(balance, date, reuse_explained_anchor: true, origin: "provider")
       changes_made = false
       error = nil
       historical = false
@@ -123,7 +125,7 @@ class Account::CurrentBalanceManager
           # day gone by, not the balance now. It is recorded on its own date,
           # the newer anchor is left where it stands, and the cached balance --
           # which is the balance now -- is not touched.
-          result = record_historical_balance(balance, date)
+          result = record_historical_balance(balance, date, origin)
           changes_made = result.changes_made?
           error = result.error
           historical = true
@@ -137,9 +139,9 @@ class Account::CurrentBalanceManager
           end
 
           if anchor
-            changes_made = update_current_anchor(balance, date)
+            changes_made = update_current_anchor(balance, date, origin)
           else
-            create_current_anchor(balance, date)
+            create_current_anchor(balance, date, origin)
             changes_made = true
           end
 
@@ -155,11 +157,12 @@ class Account::CurrentBalanceManager
       current_anchor_valuation.present? && current_anchor_valuation.entry.date > date
     end
 
-    def record_historical_balance(balance, date)
+    def record_historical_balance(balance, date, origin)
       result = reconciliation_manager.reconcile_balance(
         balance: balance,
         date: date,
-        existing_valuation_entry: account.entries.valuations.find_by(date: date)
+        existing_valuation_entry: account.entries.valuations.find_by(date: date),
+        origin: origin
       )
 
       Result.new(success?: result.success?, changes_made?: result.success?, error: result.error_message)
@@ -181,7 +184,7 @@ class Account::CurrentBalanceManager
       entry = current_anchor_valuation.entry
       return if entry.date == date # Same-day update — nothing to preserve
 
-      current_anchor_valuation.update!(kind: "reconciliation")
+      current_anchor_valuation.update!(kind: "reconciliation", origin: current_anchor_valuation.origin || "provider")
       entry.update!(name: Valuation.build_reconciliation_name(account.accountable_type))
       Rails.logger.info("[AnchorRotation] Converted current_anchor to reconciliation for account #{account.id}, date=#{entry.date}, entry_id=#{entry.id}")
 
@@ -205,20 +208,20 @@ class Account::CurrentBalanceManager
       (expected - new_balance).abs <= tolerance
     end
 
-    def create_current_anchor(balance, date)
+    def create_current_anchor(balance, date, origin)
       account.entries.create!(
         date: date,
         name: Valuation.build_current_anchor_name(account.accountable_type),
         amount: balance,
         currency: account.currency,
-        entryable: Valuation.new(kind: "current_anchor")
+        entryable: Valuation.new(kind: "current_anchor", origin: origin)
       )
 
       # Clear memoized value so it picks up the new anchor on next access.
       @current_anchor_valuation = nil
     end
 
-    def update_current_anchor(balance, date)
+    def update_current_anchor(balance, date, origin)
       changes_made = false
 
       # Update associated entry attributes
@@ -234,7 +237,10 @@ class Account::CurrentBalanceManager
         changes_made = true
       end
 
-      entry.save! if entry.changed?
+      if changes_made
+        entry.save!
+        current_anchor_valuation.update!(origin: origin)
+      end
 
       changes_made
     end
