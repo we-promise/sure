@@ -837,6 +837,41 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
       account.account_providers.where(provider_type: "SimplefinAccount").first&.provider_id
   end
 
+  test "link_existing_account moves existing entries onto the replacement feed's ids" do
+    day = 10.days.ago.beginning_of_day.to_i
+    row = ->(id, amount) { { id: id, posted: day, transacted_at: day, amount: amount, description: "BOOKSHOP", payee: "Shop", memo: "" } }
+    account = @family.accounts.create!(name: "Card", balance: 0, currency: "USD", accountable: CreditCard.create!(subtype: "credit_card"))
+    sfa_old = @simplefin_item.simplefin_accounts.create!(name: "Card OLD", account_id: "carry_old", currency: "USD", account_type: "credit", current_balance: 0, raw_transactions_payload: [ row.call("O1", "-18.00"), row.call("O2", "-5.00") ])
+    sfa_new = @simplefin_item.simplefin_accounts.create!(name: "Card NEW", account_id: "carry_new", currency: "USD", account_type: "credit", current_balance: 0, raw_transactions_payload: [ row.call("N1", "-18.00"), row.call("N2", "-5.00") ])
+    AccountProvider.create!(account: account, provider: sfa_old)
+    SimplefinAccount::Transactions::Processor.new(sfa_old).process
+    other_account = families(:empty).accounts.create!(name: "Other", balance: 0, currency: "USD", accountable: Depository.create!)
+    other_entry = other_account.entries.create!(name: "Other", date: Date.current, amount: 18, currency: "USD", external_id: "simplefin_O1", source: "simplefin", entryable: Transaction.new)
+
+    post link_existing_account_simplefin_items_path, params: { account_id: account.id, simplefin_account_id: sfa_new.id }
+
+    assert_response :see_other
+    assert_equal "Account successfully linked to SimpleFIN. Matched 2 existing transactions, so they won't be imported again.", flash[:notice]
+    assert_equal %w[simplefin_N1 simplefin_N2], account.entries.order(:external_id).pluck(:external_id)
+    assert_equal "simplefin_O1", other_entry.reload.external_id
+  end
+
+  test "link_existing_account pairs a row held by both a legacy and a provider link once" do
+    day = 10.days.ago.beginning_of_day.to_i
+    row = ->(id) { { id: id, posted: day, transacted_at: day, amount: "-5.00", description: "COFFEE", payee: "Cafe", memo: "" } }
+    account = @family.accounts.create!(name: "Card", balance: 0, currency: "USD", accountable: CreditCard.create!(subtype: "credit_card"))
+    sfa_legacy = @simplefin_item.simplefin_accounts.create!(name: "Card LEGACY", account_id: "dup_legacy", currency: "USD", account_type: "credit", current_balance: 0, raw_transactions_payload: [ row.call("O1") ])
+    sfa_old = @simplefin_item.simplefin_accounts.create!(name: "Card OLD", account_id: "dup_old", currency: "USD", account_type: "credit", current_balance: 0, raw_transactions_payload: [ row.call("O1"), row.call("O2") ])
+    sfa_new = @simplefin_item.simplefin_accounts.create!(name: "Card NEW", account_id: "dup_new", currency: "USD", account_type: "credit", current_balance: 0, raw_transactions_payload: [ row.call("N1"), row.call("N2") ])
+    AccountProvider.create!(account: account, provider: sfa_old)
+    SimplefinAccount::Transactions::Processor.new(sfa_old).process
+    account.update!(simplefin_account_id: sfa_legacy.id)
+
+    post link_existing_account_simplefin_items_path, params: { account_id: account.id, simplefin_account_id: sfa_new.id }
+
+    assert_equal %w[simplefin_N1 simplefin_N2], account.entries.order(:external_id).pluck(:external_id)
+  end
+
   test "link_existing_account rejects when account is linked to a foreign provider (Plaid)" do
     account = Account.create!(
       family: @family,
