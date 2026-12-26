@@ -278,6 +278,7 @@ class Family::FinancialDataResetTest < ActiveSupport::TestCase
         name: "#{label} Imported Transaction"
       )
       import_mapping = Import::AccountMapping.create!(import: import, key: "#{label} Checking", mappable: account)
+      import_profile = ImportProfile.from_import(import, name: "#{label} Profile").tap(&:save!)
       family_export = family.family_exports.create!(status: "completed")
       family_export.export_file.attach(io: StringIO.new("zip"), filename: "#{safe_label}.zip", content_type: "application/zip")
       plaid_item = family.plaid_items.create!(
@@ -328,6 +329,7 @@ class Family::FinancialDataResetTest < ActiveSupport::TestCase
         import: import,
         import_row: import_row,
         import_mapping: import_mapping,
+        import_profile: import_profile,
         family_export: family_export,
         account_statement: account_statement,
         plaid_item: plaid_item,
