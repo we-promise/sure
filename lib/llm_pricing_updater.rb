@@ -76,8 +76,8 @@ class LlmPricingUpdater
       next line unless match && LITELLM.key?(provider)
 
       model = match[:model]
-      row = litellm_row(provider, model)
       current = YAML.safe_load(match[:row])
+      row = litellm_row(provider, model, current: current)
 
       if row.nil?
         missing << "`#{provider}/#{model}`: not in LiteLLM, or its entry is incomplete"
@@ -123,7 +123,7 @@ class LlmPricingUpdater
       end
     end
 
-    def litellm_row(provider, model)
+    def litellm_row(provider, model, current: {})
       prefix, litellm_provider = LITELLM.fetch(provider)
       entry = @prices["#{prefix}#{model}"]
       return unless entry.is_a?(Hash) && entry["litellm_provider"] == litellm_provider
@@ -133,13 +133,16 @@ class LlmPricingUpdater
       return unless prompt && completion
 
       row = { "prompt" => prompt, "completion" => completion }
-      # A reviewed cache_read must not silently revert to 0.1x, so it is carried
-      # whenever the provider publishes one and falls back to 0.1x when not.
       if %w[anthropic mistral].include?(provider)
-        cache_read = per_million(entry["cache_read_input_token_cost"])
-        return unless cache_read
+        if entry.key?("cache_read_input_token_cost")
+          cache_read = per_million(entry["cache_read_input_token_cost"])
+          return unless cache_read
 
-        row["cache_read"] = cache_read if cache_read != (prompt * 0.1).round(6)
+          row["cache_read"] = cache_read if cache_read != (prompt * 0.1).round(6)
+        elsif provider != "mistral" || current.key?("cache_read")
+          # Only Mistral's implicit 0.1x rate can follow a prompt price without a cache quote.
+          return
+        end
       end
 
       threshold = entry.keys.filter_map { |key| key[/\Ainput_cost_per_token_above_(\d+)k_tokens\z/, 1]&.to_i }.min

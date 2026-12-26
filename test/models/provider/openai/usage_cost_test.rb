@@ -41,6 +41,22 @@ class Provider::Openai::UsageCostTest < ActiveSupport::TestCase
       Provider::Openai::UsageCost.calculate(model: "gpt-4.1", usage: usage, uri_base: @endpoint)
   end
 
+  test "fallback parses integer strings in both usage formats before splitting cached tokens" do
+    [
+      { "prompt_tokens" => "1000", "completion_tokens" => "100", "prompt_tokens_details" => { "cached_tokens" => "800" } },
+      { "input_tokens" => "1000", "output_tokens" => "100", "input_tokens_details" => { "cached_tokens" => "800" } }
+    ].each do |usage|
+      assert_in_delta 0.000406, Provider::Openai::UsageCost.calculate(
+        model: "mistral-large-4", usage: usage, uri_base: @endpoint
+      ), 0.000001
+    end
+  end
+
+  test "invalid aggregate counts leave the estimate unknown" do
+    assert_nil calculate({ "prompt_tokens" => "unknown" }, model: "gpt-4.1")
+    assert_nil calculate({ "completion_tokens" => -1 }, model: "gpt-4.1")
+  end
+
   test "fallback prices cached Claude input at the cache read rate" do
     usage = { "prompt_tokens" => 10_000, "completion_tokens" => 100, "prompt_tokens_details" => { "cached_tokens" => 8_000 } }
 

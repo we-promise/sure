@@ -3,17 +3,28 @@ class Provider::Openai::UsageCost
     reported_cost = openrouter_cost(usage["cost"], uri_base)
     return reported_cost unless reported_cost.nil?
 
-    prompt_tokens = usage["prompt_tokens"] || usage["input_tokens"] || 0
+    prompt_tokens = token_count(usage["prompt_tokens"], usage["input_tokens"])
+    completion_tokens = token_count(usage["completion_tokens"], usage["output_tokens"])
+    return unless prompt_tokens && completion_tokens
+
     cache_read_tokens = split_cache_read_tokens(model, usage)
     # An invalid cache split leaves the price unknown, but the aggregate usage is still valid.
-    return unless cache_read_tokens&.between?(0, prompt_tokens)
+    return unless cache_read_tokens && cache_read_tokens <= prompt_tokens
 
     LlmUsage.calculate_cost(
       model: model,
       prompt_tokens: prompt_tokens - cache_read_tokens,
-      completion_tokens: usage["completion_tokens"] || usage["output_tokens"] || 0,
+      completion_tokens: completion_tokens,
       cache_read_tokens: cache_read_tokens
     )
+  end
+
+  private_class_method def self.token_count(value, fallback = nil)
+    value = fallback if value.nil?
+    return 0 if value.nil?
+
+    value = Integer(value, 10, exception: false) if value.is_a?(String)
+    value if value.is_a?(Integer) && value >= 0
   end
 
   # OpenAI-compatible usage counts cached input inside prompt_tokens. Anthropic
@@ -26,11 +37,7 @@ class Provider::Openai::UsageCost
     return 0 if details.nil?
     return unless details.is_a?(Hash)
 
-    case count = details["cached_tokens"]
-    when nil then 0
-    when Integer then count
-    when String then Integer(count, 10, exception: false)
-    end
+    token_count(details["cached_tokens"])
   end
 
   private_class_method def self.openrouter_cost(value, uri_base)
