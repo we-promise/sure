@@ -137,6 +137,29 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_nil flash[:notice]
   end
 
+  test "a cost basis for a row removed before the request goes back to the account it was opened on" do
+    get holding_path(@holding)
+    assert_select "form[action='#{holding_path(@holding)}'] input[type=hidden][name=account_id][value='#{@account.id}']"
+    @holding.delete
+
+    patch holding_path(@holding), params: { account_id: @account.id, holding: { per_share_cost_basis: "12" } }
+
+    assert_redirected_to account_path(@account, tab: "holdings")
+    assert_equal I18n.t("holdings.update.stale"), flash[:alert]
+  end
+
+  test "a cost basis for a removed row does not lead to an account the user cannot access" do
+    @holding.delete
+    foreign = Account.create!(family: families(:empty), name: "Elsewhere", balance: 0, currency: "USD", accountable: Investment.new)
+
+    [ foreign.id, nil ].each do |account_id|
+      patch holding_path(@holding), params: { account_id: account_id, holding: { per_share_cost_basis: "12" } }.compact
+
+      assert_redirected_to accounts_path
+      assert_equal I18n.t("holdings.update.stale"), flash[:alert]
+    end
+  end
+
   test "an empty cost basis is not saved as zero" do
     @holding.update!(qty: 10, cost_basis: nil, cost_basis_source: nil, cost_basis_locked: false)
 

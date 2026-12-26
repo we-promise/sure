@@ -67,7 +67,7 @@ class Security::ResolverTest < ActiveSupport::TestCase
             .returns([ unrelated ])
 
     assert_no_difference "Security.count" do
-      assert_equal listed, Security::Resolver.new("ACME", exchange_operating_mic: "XNAS").resolve
+      assert_equal listed, Security::Resolver.new("ACME", exchange_operating_mic: "XNAS", reuse_other_listing: true).resolve
     end
   end
 
@@ -89,7 +89,21 @@ class Security::ResolverTest < ActiveSupport::TestCase
     Security.expects(:search_provider).returns([])
 
     assert_no_difference "Security.count" do
-      assert_equal listed, Security::Resolver.new("ACME", exchange_operating_mic: "XNAS").resolve
+      assert_equal listed, Security::Resolver.new("ACME", exchange_operating_mic: "XNAS", reuse_other_listing: true).resolve
+    end
+  end
+
+  test "a listed row on another exchange does not replace the exchange a user chose" do
+    listed = Security.create!(ticker: "ACME", exchange_operating_mic: "IEXG", country_code: "US", price_provider: "yahoo_finance")
+    Setting.stubs(:enabled_securities_providers).returns([ "twelve_data", "yahoo_finance" ])
+    Security.stubs(:search_provider).returns([])
+
+    [ "twelve_data", nil ].each do |price_provider|
+      resolved = Security::Resolver.new("ACME", exchange_operating_mic: "XNAS", price_provider: price_provider).resolve
+
+      assert_not_equal listed, resolved
+      assert_equal "XNAS", resolved.exchange_operating_mic
+      assert_equal "yahoo_finance", listed.reload.price_provider
     end
   end
 
@@ -98,7 +112,7 @@ class Security::ResolverTest < ActiveSupport::TestCase
     second = Security.create!(ticker: "ACME", exchange_operating_mic: "XNYS", country_code: "US")
     Security.expects(:search_provider).returns([])
 
-    resolved = Security::Resolver.new("ACME", exchange_operating_mic: "XNAS").resolve
+    resolved = Security::Resolver.new("ACME", exchange_operating_mic: "XNAS", reuse_other_listing: true).resolve
 
     assert_not_includes [ first, second ], resolved
     assert resolved.offline?
@@ -108,7 +122,7 @@ class Security::ResolverTest < ActiveSupport::TestCase
     canadian = Security.create!(ticker: "SHOPX", exchange_operating_mic: "XTSE", country_code: "CA")
     Security.expects(:search_provider).returns([])
 
-    resolved = Security::Resolver.new("SHOPX", exchange_operating_mic: "XNAS").resolve
+    resolved = Security::Resolver.new("SHOPX", exchange_operating_mic: "XNAS", reuse_other_listing: true).resolve
 
     assert_not_equal canadian, resolved
     assert resolved.offline?

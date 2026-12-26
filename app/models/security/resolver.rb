@@ -1,9 +1,13 @@
 class Security::Resolver
-  def initialize(symbol, exchange_operating_mic: nil, country_code: nil, price_provider: nil)
+  # reuse_other_listing: accept the ticker's row on another exchange in the
+  # same country when the search misses. For syncs, whose exchange is the
+  # provider's report; a user who chose an exchange gets that exchange.
+  def initialize(symbol, exchange_operating_mic: nil, country_code: nil, price_provider: nil, reuse_other_listing: false)
     @symbol = validate_symbol!(symbol)
     @exchange_operating_mic = Security.canonical_exchange_operating_mic(exchange_operating_mic)
     @country_code = country_code
     @price_provider = validated_price_provider(price_provider)
+    @reuse_other_listing = reuse_other_listing
   end
 
   # Attempts several paths to resolve a security:
@@ -135,6 +139,8 @@ class Security::Resolver
     # same ticker in another country can be a different company, and so can
     # two listed rows in one country, so only a single candidate is reused.
     def listed_row_on_another_exchange
+      return nil unless @reuse_other_listing
+
       market = Security.exchange_country_for(exchange_operating_mic) or return nil
 
       candidates = Security.where("UPPER(ticker) = ?", symbol).where(offline: false)

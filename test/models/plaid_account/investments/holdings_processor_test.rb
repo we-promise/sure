@@ -783,7 +783,7 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal [ 10, 0, 0 ], [ holding.qty, holding.amount, holding.price ]
   end
 
-  test "a carry that fails keeps the corrected row" do
+  test "a carry that fails keeps the corrected row, and a retry moves its correction" do
     snapshot_date = Date.current - 1
     iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
     nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
@@ -798,8 +798,64 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
       process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
     end
 
+    rows = account.holdings.where(account_provider_id: account_provider.id, date: snapshot_date)
+    assert_equal earlier, rows.sole
+    assert_equal 42, rows.sole.cost_basis
+
+    Account::ProviderImportAdapter.any_instance.unstub(:carry_corrections_onto)
+    process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+
+    assert_equal [ nasdaq, 42, true ], [ rows.reload.sole.security, rows.sole.cost_basis, rows.sole.cost_basis_locked? ]
+  end
+
+  test "an incomplete sync keeps the old row, and the next complete one moves its correction" do
+    snapshot_date = Date.current - 1
+    iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
+    nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
+    account_provider = link_account_provider!
+    earlier = account.holdings.create!(
+      security: iex, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD",
+      account_provider_id: account_provider.id, cost_basis: 42, cost_basis_source: "manual", cost_basis_locked: true
+    )
+    dated = { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s }
+    acme, other = [ nasdaq, dated ], [ securities(:msft), dated ]
+    rows = account.holdings.where(account_provider_id: account_provider.id, date: snapshot_date)
+
+    assert_difference -> { DebugLogEntry.where(category: "provider_sync", provider_key: "plaid").count }, 1 do
+      process_holdings("acme" => acme, "other" => other, "unresolved" => [ nil, dated ])
+    end
+    assert_equal [ iex.id, securities(:msft).id ].sort, rows.pluck(:security_id).sort
     assert Holding.exists?(earlier.id)
-    assert_equal 42, earlier.reload.cost_basis
+
+    process_holdings("acme" => acme, "other" => other)
+    assert_equal [ nasdaq.id, securities(:msft).id ].sort, rows.pluck(:security_id).sort
+    assert_equal [ 42, true ], rows.find_by!(security: nasdaq).then { |row| [ row.cost_basis, row.cost_basis_locked? ] }
+  end
+
+  test "an incomplete sync writes a second listing reported beside the first" do
+    snapshot_date = Date.current - 1
+    nasdaq, nyse = %w[XNAS XNYS].map do |mic|
+      Security.create!(ticker: "ACME", name: "Acme #{mic}", exchange_operating_mic: mic, country_code: "US")
+    end
+    account_provider = link_account_provider!
+    dated = { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s }
+    account.holdings.create!(security: nasdaq, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD", account_provider_id: account_provider.id)
+
+    process_holdings("nasdaq" => [ nasdaq, dated ], "nyse" => [ nyse, dated ], "unresolved" => [ nil, dated ])
+
+    assert_equal [ nasdaq.id, nyse.id ].sort, account.holdings.where(account_provider_id: account_provider.id, date: snapshot_date).pluck(:security_id).sort
+  end
+
+  test "the account is locked before the day's rows are written, as a remap locks it" do
+    link_account_provider!
+
+    queries = capture_sql_queries do
+      process_holdings("a" => [ securities(:aapl), { "quantity" => 10, "institution_price_as_of" => (Date.current - 1).to_s } ])
+    end
+
+    lock = queries.index { |sql| sql.match?(/\ASELECT "accounts"\."id" .*FOR UPDATE\z/) }
+    assert lock
+    assert_operator lock, :<, queries.index { |sql| sql.match?(/\A(INSERT INTO|UPDATE|DELETE FROM) "holdings"/) }
   end
 
   test "a locked row for a position Plaid no longer reports is retired" do
