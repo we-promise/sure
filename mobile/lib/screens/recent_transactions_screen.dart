@@ -163,7 +163,6 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
                         ),
                         accountName:
                             account?.name ?? l.recentTransactionsUnknownAccount,
-                        showNotes: true,
                         isSplitParent: transaction.splitParent == true,
                         onEdit: () => _editTransaction(transaction),
                       );

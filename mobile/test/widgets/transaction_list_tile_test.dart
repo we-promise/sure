@@ -11,6 +11,7 @@ void main() {
     SyncStatus syncStatus = SyncStatus.synced,
     String? kind,
     String? notes,
+    bool? excluded,
   }) {
     return OfflineTransaction(
       id: 'txn-1',
@@ -26,6 +27,7 @@ void main() {
       syncStatus: syncStatus,
       kind: kind,
       notes: notes,
+      excluded: excluded,
     );
   }
 
@@ -95,28 +97,28 @@ void main() {
     });
   }
 
-  testWidgets('notes show only when requested', (tester) async {
-    final transaction = buildTransaction(notes: 'Team lunch');
+  testWidgets('shows notes under the date', (tester) async {
     await pumpTile(
       tester,
       TransactionListTile(
-        transaction: transaction,
+        transaction: buildTransaction(notes: 'Team lunch'),
         flipSign: false,
         hideAmounts: false,
-      ),
-    );
-    expect(find.text('Team lunch'), findsNothing);
-
-    await pumpTile(
-      tester,
-      TransactionListTile(
-        transaction: transaction,
-        flipSign: false,
-        hideAmounts: false,
-        showNotes: true,
       ),
     );
     expect(find.text('Team lunch'), findsOneWidget);
+  });
+
+  testWidgets('excluded rows are dimmed', (tester) async {
+    await pumpTile(
+      tester,
+      TransactionListTile(
+        transaction: buildTransaction(excluded: true),
+        flipSign: false,
+        hideAmounts: false,
+      ),
+    );
+    expect(tester.widget<Opacity>(find.byType(Opacity).first).opacity, 0.5);
   });
 
   testWidgets('a split parent without a category gets no fallback pill',

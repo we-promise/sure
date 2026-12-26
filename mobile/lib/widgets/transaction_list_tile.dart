@@ -80,9 +80,6 @@ class TransactionListTile extends StatelessWidget {
   /// Shown under the name when the list spans several accounts.
   final String? accountName;
 
-  /// Shows the transaction's notes, if any, as one line under the date.
-  final bool showNotes;
-
   final bool isSplitParent;
   final bool isSplitChild;
 
@@ -107,7 +104,6 @@ class TransactionListTile extends StatelessWidget {
     required this.hideAmounts,
     this.categoryLabel,
     this.accountName,
-    this.showNotes = false,
     this.isSplitParent = false,
     this.isSplitChild = false,
     this.grouped = false,
@@ -170,8 +166,11 @@ class TransactionListTile extends StatelessWidget {
     );
 
     return Opacity(
-      // Split parents are dimmed: their children carry the amounts.
-      opacity: hasPendingStatus || isSplitParent ? 0.5 : 1.0,
+      // Dimmed like the web list: split parents (their children carry the
+      // amounts) and excluded rows, plus rows with a pending local change.
+      opacity: hasPendingStatus || isSplitParent || transaction.excluded == true
+          ? 0.5
+          : 1.0,
       child: Card(
         margin: EdgeInsets.only(bottom: 12, left: grouped ? 24 : 0),
         child: InkWell(
@@ -246,8 +245,7 @@ class TransactionListTile extends StatelessWidget {
                           color: colorScheme.onSurfaceVariant,
                         ),
                       ),
-                      if (showNotes &&
-                          transaction.notes != null &&
+                      if (transaction.notes != null &&
                           transaction.notes!.isNotEmpty) ...[
                         const SizedBox(height: 2),
                         Text(
