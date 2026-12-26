@@ -622,8 +622,10 @@ class Account::ProviderImportAdapter
         # that can occur when another provider (or concurrent import) already
         # created a row for this composite key. Use the existing row and keep
         # the outer transaction valid by isolating the error in a savepoint.
+        # The row being written may carry a security the user remapped to, not the one
+        # the provider reported, so the collision is on that one.
         existing = account.holdings.find_by(
-          security: security,
+          security_id: holding.security_id,
           date: date,
           currency: currency
         )
@@ -652,10 +654,17 @@ class Account::ProviderImportAdapter
               incoming_source: "provider"
             )
 
-            if collision_reconciled[:should_update]
+            if corrections.key?(:cost_basis) && !existing.cost_basis_locked?
+              # The user's lock outranks any figure on a row they did not lock.
+              # Marked as a copy of it, as on a row this import creates.
+              updates.merge!(corrections.slice(:cost_basis, :cost_basis_source, :cost_basis_locked), cost_basis_carried: true)
+            elsif collision_reconciled[:should_update]
               updates[:cost_basis] = collision_reconciled[:cost_basis]
               updates[:cost_basis_source] = collision_reconciled[:cost_basis_source]
             end
+
+            # A remap the user made still applies to the row this import adopts
+            updates.merge!(corrections.slice(:provider_security_id, :security_locked)) if corrections.key?(:security)
 
             # Adopt the row to this provider if it's currently unowned
             if account_provider_id.present? && existing.account_provider_id.nil?
