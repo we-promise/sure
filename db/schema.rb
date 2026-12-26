@@ -580,6 +580,30 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
     t.index ["status"], name: "index_coinstats_items_on_status"
   end
 
+  create_table "contribution_limit_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "account_id", null: false
+    t.uuid "contribution_limit_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_contribution_limit_accounts_on_account_id", unique: true
+    t.index ["contribution_limit_id"], name: "index_contribution_limit_accounts_on_contribution_limit_id"
+  end
+
+  create_table "contribution_limits", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.decimal "amount", precision: 19, scale: 4, null: false
+    t.datetime "created_at", null: false
+    t.string "currency", null: false
+    t.uuid "family_id", null: false
+    t.string "name", null: false
+    t.datetime "updated_at", null: false
+    t.integer "year_start_day", default: 1, null: false
+    t.integer "year_start_month", default: 1, null: false
+    t.index ["family_id"], name: "index_contribution_limits_on_family_id"
+    t.check_constraint "amount >= 0::numeric", name: "chk_contribution_limits_amount_non_negative"
+    t.check_constraint "year_start_day >= 1 AND year_start_day <=\nCASE\n    WHEN year_start_month = 2 THEN 28\n    WHEN year_start_month = ANY (ARRAY[4, 6, 9, 11]) THEN 30\n    ELSE 31\nEND", name: "chk_contribution_limits_year_start_day"
+    t.check_constraint "year_start_month >= 1 AND year_start_month <= 12", name: "chk_contribution_limits_year_start_month"
+  end
+
   create_table "credit_cards", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.decimal "after_intro_apr", precision: 10, scale: 2
     t.decimal "annual_fee", precision: 10, scale: 2
@@ -3403,6 +3427,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
   add_foreign_key "coinspot_items", "families"
   add_foreign_key "coinstats_accounts", "coinstats_items"
   add_foreign_key "coinstats_items", "families"
+  add_foreign_key "contribution_limit_accounts", "accounts", on_delete: :cascade
+  add_foreign_key "contribution_limit_accounts", "contribution_limits", on_delete: :cascade
+  add_foreign_key "contribution_limits", "families", on_delete: :cascade
   add_foreign_key "debug_log_entries", "account_providers", on_delete: :nullify
   add_foreign_key "debug_log_entries", "accounts", on_delete: :nullify
   add_foreign_key "debug_log_entries", "families", on_delete: :nullify

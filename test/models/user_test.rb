@@ -1248,6 +1248,25 @@ class UserTest < ActiveSupport::TestCase
     assert_equal user, plaid_item.owner
   end
 
+  test "transfer_to_family! releases moved accounts from the old family's contribution limits" do
+    user = users(:family_member)
+    source_family = user.family
+    new_family = Family.create!(name: "Transferred Limit Family")
+    moving = Account.create!(family: source_family, owner: user, name: "Moving ISA", balance: 0, currency: "GBP", accountable: Investment.new)
+    staying = accounts(:investment)
+    assert_not_equal user, staying.owner
+    limit = source_family.contribution_limits.create!(name: "ISA", amount: 20_000, currency: "GBP")
+    limit.accounts << moving << staying
+
+    assert_difference -> { ContributionLimitAccount.count }, -1 do
+      user.transfer_to_family!(new_family, role: "admin")
+    end
+
+    assert_equal new_family, moving.reload.family
+    assert_equal [ staying ], limit.reload.accounts
+    assert ContributionLimit.exists?(limit.id)
+  end
+
   test "transfer_to_family! moves unmapped FinanceKit items owned by the user" do
     user = users(:family_member)
     source_family = user.family
