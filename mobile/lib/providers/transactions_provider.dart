@@ -166,11 +166,20 @@ class TransactionsProvider with ChangeNotifier {
           } else {
             _accountsNeedingResync.remove(accountId);
           }
+          if (!isCurrent()) {
+            // A newer fetch already published its list; give it the synced
+            // data without publishing this fetch's scope.
+            await _reloadCurrentScope();
+            return;
+          }
           // Reload from local storage after sync
           final updatedTransactions = await _offlineStorage.getTransactions(
             accountId: accountId,
           );
-          if (!isCurrent()) return;
+          if (!isCurrent()) {
+            await _reloadCurrentScope();
+            return;
+          }
           _log.debug('TransactionsProvider',
               'After sync, loaded ${updatedTransactions.length} transactions from local storage');
           _transactions = updatedTransactions;
@@ -192,6 +201,18 @@ class TransactionsProvider with ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  /// Republishes the list for the scope the screen currently shows, unless
+  /// another fetch starts meanwhile.
+  Future<void> _reloadCurrentScope() async {
+    final generation = _fetchGeneration;
+    final transactions = await _offlineStorage.getTransactions(
+      accountId: _currentAccountId,
+    );
+    if (_isDisposed || generation != _fetchGeneration) return;
+    _transactions = transactions;
+    notifyListeners();
   }
 
   /// Create a new transaction (offline-first)
@@ -443,11 +464,17 @@ class TransactionsProvider with ChangeNotifier {
         } else {
           _error = result.error;
         }
+        if (_isDisposed) return;
+        _transactions = await _offlineStorage.getTransactions(
+          accountId: _currentAccountId,
+        );
+        if (result.success) _error = null;
+      } else {
+        if (_isDisposed) return;
+        _transactions = await _offlineStorage.getTransactions(
+          accountId: _currentAccountId,
+        );
       }
-      if (_isDisposed) return;
-      _transactions = await _offlineStorage.getTransactions(
-        accountId: _currentAccountId,
-      );
     } catch (e) {
       _log.error(
         'TransactionsProvider',

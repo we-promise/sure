@@ -580,25 +580,30 @@ class AuthProvider with ChangeNotifier {
   Future<bool> _performRefresh() async {
     final usedTokens = _tokens;
     if (usedTokens == null) return false;
+    // Logout or a new sign-in while this refresh is in flight replaces
+    // _tokens; the refresh must then neither restore nor clear the session.
+    bool stillCurrent() => identical(_tokens, usedTokens);
 
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
+      if (!stillCurrent()) return false;
       final result = await _authService.refreshToken(
         refreshToken: usedTokens.refreshToken,
         deviceInfo: deviceInfo,
       );
+      if (!stillCurrent()) return false;
 
-      if (result['success'] == true) {
-        _tokens = result['tokens'] as AuthTokens?;
+      final newTokens = result['tokens'];
+      if (result['success'] == true && newTokens is AuthTokens) {
+        _tokens = newTokens;
+        await _authService.saveTokens(newTokens);
         return true;
       }
     } catch (e) {
       // Treated as a failed refresh below.
     }
 
-    // Only clear the session if no other sign-in or refresh replaced the
-    // tokens this request used.
-    if (identical(_tokens, usedTokens)) await logout();
+    if (stillCurrent()) await logout();
     return false;
   }
 

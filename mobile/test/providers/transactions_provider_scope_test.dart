@@ -45,9 +45,15 @@ class _FakeStorage implements OfflineStorageService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// Succeeds without changing the cache; each call can be held open.
+/// Adds [serverIds] to the cache when it succeeds; each call can be held
+/// open.
 class _FakeSync implements SyncService {
+  _FakeSync(this.storage);
+
+  final _FakeStorage storage;
   final List<Completer<void>> gates = [];
+  Map<String, Set<String>> serverIds = {};
+  bool succeed = true;
 
   @override
   Future<SyncResult> syncFromServer({
@@ -55,6 +61,12 @@ class _FakeSync implements SyncService {
     String? accountId,
   }) async {
     if (gates.isNotEmpty) await gates.removeAt(0).future;
+    if (!succeed) return SyncResult(success: false, error: 'offline');
+    serverIds.forEach((account, ids) {
+      if (accountId == null || account == accountId) {
+        storage.idsByAccount.putIfAbsent(account, () => {}).addAll(ids);
+      }
+    });
     return SyncResult(success: true, syncedCount: 0);
   }
 
@@ -81,9 +93,10 @@ void main() {
       provider.offlineTransactions.map((t) => t.id!).toSet();
 
   setUp(() {
-    sync = _FakeSync();
+    final storage = _FakeStorage();
+    sync = _FakeSync(storage);
     provider = TransactionsProvider(
-      offlineStorage: _FakeStorage(),
+      offlineStorage: storage,
       syncService: sync,
     )..setConnectivityService(_Online());
   });
@@ -119,5 +132,39 @@ void main() {
 
     expect(shownIds(), {'rent', 'coffee'});
     expect(provider.isLoading, isFalse);
+  });
+
+  test('a superseded sync still hands its new data to the current list',
+      () async {
+    sync.serverIds = {
+      'card': {'refund'},
+    };
+    final gate = Completer<void>();
+    sync.gates.add(gate);
+    final pullToRefresh =
+        provider.fetchTransactions(accessToken: 't', forceSync: true);
+    await Future<void>.delayed(Duration.zero);
+
+    // The screen is reopened and shows the cache before the sync lands.
+    await provider.fetchTransactions(accessToken: 't');
+    expect(shownIds(), {'rent', 'coffee'});
+
+    gate.complete();
+    await pullToRefresh;
+
+    expect(shownIds(), {'rent', 'coffee', 'refund'});
+  });
+
+  test('a successful split refresh clears an earlier error', () async {
+    await provider.fetchTransactions(accessToken: 't');
+    sync.succeed = false;
+    await provider.refreshAfterSplitChange(accessToken: 't', accountId: 'card');
+    expect(provider.error, isNotNull);
+
+    sync.succeed = true;
+    await provider.refreshAfterSplitChange(accessToken: 't', accountId: 'card');
+
+    expect(provider.error, isNull);
+    expect(shownIds(), {'rent', 'coffee'});
   });
 }
