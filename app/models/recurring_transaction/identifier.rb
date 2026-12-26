@@ -145,6 +145,7 @@ class RecurringTransaction
           racer = family.recurring_transactions.find_by(identity_conditions(pattern, scoped: candidates.any?))
           next unless racer && refreshable?(racer)
 
+          claimed_series_ids << racer.id
           update_claimed_series(racer, pattern)
         end
       end
@@ -351,7 +352,7 @@ class RecurringTransaction
       # with, and what is left has to form a pattern of its own: one merchant's
       # charges can carry several bank texts, only some of which a bill knows.
       # A suggestion may have been made for just that remainder, so it does not
-      # take the whole pattern while the rest still forms one.
+      # take the whole pattern while a bill covers part of it.
       def claim_patterns(patterns, existing_by_identity, min_occurrences:)
         # A note naming one active bill's reference rules out the others, as in
         # the matcher.
@@ -379,11 +380,7 @@ class RecurringTransaction
             [ part, series || nearest_within_tolerance(own_series, part[:expected_amount_avg]) ] if part
           end
 
-          if same_identity && parts.none? { |_part, series| own_series.include?(series) }
-            [ [ pattern, same_identity ] ]
-          else
-            parts
-          end
+          same_identity && parts.empty? ? [ [ pattern, same_identity ] ] : parts
         end
       end
 
@@ -399,14 +396,14 @@ class RecurringTransaction
       end
 
       # The matcher's own rules for a series without a merchant: the amount
-      # inside its effective tolerance, and the reference alone when it matches
-      # by reference only, else a name it knows.
+      # inside its effective tolerance, and its reference in the note or, unless
+      # it matches by reference only, a name it knows.
       def payable_with?(recurring, entry)
         band = recurring.amount.abs * recurring.effective_amount_tolerance_pct / 100
         return false if (entry.amount - recurring.amount).abs > band
-        return recurring.note_carries_reference?(entry.notes) if recurring.reference_only?
+        return true if recurring.reference_effective? && recurring.note_carries_reference?(entry.notes)
 
-        recurring.named_on?(entry)
+        !recurring.reference_only? && recurring.named_on?(entry)
       end
 
       def nearest_within_tolerance(candidates, target_amount)
@@ -427,6 +424,7 @@ class RecurringTransaction
       # Refreshes each series once, whatever order its patterns came in. Its own
       # identity decides the schedule; without one, the pattern charged last.
       def refresh_claimed_series(claimed_patterns)
+        claimed_series_ids.concat(claimed_patterns.map { |_pattern, series| series.id }.uniq)
         to_refresh = claimed_patterns.group_by(&:last).select { |series, _pairs| refreshable?(series) }
         preload_series_to_refresh(to_refresh.keys)
 
@@ -466,7 +464,6 @@ class RecurringTransaction
       # PriceChangeDetector), and so is the due day once the user has pinned
       # the schedule.
       def update_claimed_series(recurring, pattern)
-        claimed_series_ids << recurring.id
         # A detected day shift lands before the date math, so the persisted
         # next_expected_date agrees with the regenerated occurrences instead
         # of keeping the old day for a cycle.

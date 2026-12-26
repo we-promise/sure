@@ -1076,6 +1076,7 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
         @identifier.identify_recurring_patterns
       end
     end
+    assert_includes @identifier.claimed_series_ids, series.id
   end
 
   test "a learned bank text claims no charge whose note names another bill's reference" do
@@ -1091,6 +1092,10 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
     account.entries.where(name: "EXAMPLE UTILITIES").update_all(notes: "Ref CONTRACT-123")
 
     assert_equal [ "EXAMPLE UTILITIES" ], outflow_candidate_names
+
+    other.update!(amount: 40)
+
+    assert_empty outflow_candidate_names, "the bill the note names claims them once the amount fits"
   end
 
   test "a suggestion for the charges a bill does not know keeps to them on the next run" do
@@ -1108,6 +1113,12 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
       RecurringTransaction::Identifier.new(Family.find(@family.id)).identify_recurring_patterns
     end
     assert_equal 3, suggestion.reload.occurrence_count
+    assert_equal 7, suggestion.expected_day_of_month
+
+    account.entries.where(name: "EXAMPLE SERVICE B").order(:date).first.destroy!
+    RecurringTransaction::Identifier.new(Family.find(@family.id)).identify_recurring_patterns
+
+    assert_equal 3, suggestion.reload.occurrence_count, "two charges left over do not hand it the bill's charges"
     assert_equal 7, suggestion.expected_day_of_month
   end
 
