@@ -4102,13 +4102,13 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     @statement.current_holdings.to_a
 
     queries = capture_sql_queries { @statement.data_quality_issues(as_of: Date.current) }
-    # Four: the cost-basis preload, the read of which accounts use FIFO (these
+    # Four: the cost-basis preload, the read of which accounts sell by lots (these
     # holdings have no buy on record, so Holding.preload_avg_costs asks), the
     # latest prices, and one settings read for the enabled securities
     # providers, which is cached after the first. Then three for negative
     # positions: the investment accounts, and for this one account whether
     # it is linked and its holdings below zero.
-    assert_operator queries.size, :<=, 7, "expected the cost-basis preload, FIFO accounts, latest prices, settings and negative-position queries only, got:\n#{queries.join("\n")}"
+    assert_operator queries.size, :<=, 7, "expected the cost-basis preload, lot-method accounts, latest prices, settings and negative-position queries only, got:\n#{queries.join("\n")}"
   end
 
   # With a securities provider configured, a healthy link is not flagged, so

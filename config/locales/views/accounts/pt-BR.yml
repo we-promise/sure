@@ -108,6 +108,8 @@ pt-BR:
       cost_basis_methods:
         average: Custo médio
         fifo: Primeiro a entrar, primeiro a sair (FIFO)
+        hifo: Maior custo primeiro (HIFO)
+        lifo: Último a entrar, primeiro a sair (LIFO)
     index:
       accounts: Contas
       financekit_accounts:

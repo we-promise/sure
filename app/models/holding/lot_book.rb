@@ -5,8 +5,10 @@
 # quantity, acquisition date and per-unit cost. A transfer-in is a lot whose
 # cost nothing here knows. Under the average method a disposal relieves every
 # open lot pro rata, so each lot keeps its own cost and only its quantity
-# shrinks. Under fifo it consumes the oldest lot first, and each sale records
-# what it took from which lot as a disposal.
+# shrinks. Under a lot method a sale consumes whole lots in that method's order
+# (#relief_order): oldest first under fifo, highest cost first under hifo,
+# newest first under lifo. Each sale records what it took from which lot as a
+# disposal.
 #
 # The figure the calculators report, #average_cost, comes from a running pool
 # of priced acquisitions rather than from the lots. The two agree, but pro-rata
@@ -17,8 +19,8 @@
 # Lot quantities are kept at the precision they are stored at, and a sale
 # beyond the open lots is a shortfall the next acquisitions fill before they
 # open a lot, so the open lots always sum to the position. Units that fill a
-# shortfall stay out of the pool, and under fifo they price the part of the
-# sale that went beyond the lots, oldest sale first.
+# shortfall stay out of the pool, and under a lot method they price the part
+# of the sale that went beyond the lots, oldest sale first.
 #
 # Buys add to the running cost and quantity. Sells relieve quantity at the
 # current average cost (leaving the per-share average unchanged), and once the
@@ -35,21 +37,24 @@
 # Prices are expected in the account's currency (callers convert before
 # applying), so the book itself is currency-agnostic.
 #
-# Under fifo the figure is the mean of the open lots a trade acquired rather
-# than the pool, since what remains is no longer a pro-rata share of what was
-# bought. The opening lot stays out of it, as it stays out of the pool.
+# Under a lot method the figure is the mean of the open lots a trade acquired
+# rather than the pool, since what remains is no longer a pro-rata share of
+# what was bought. The opening lot stays out of it, as it stays out of the pool,
+# until it is all that is left: then its own cost is the figure, when a user's
+# figure gave it one (#restate).
 #
-# A sale under fifo can name the lot it sold from: that lot is consumed first,
-# and the rest oldest first. A name that matches no open lot is ignored, and
-# under average there is no per-lot consumption to direct.
+# A sale under a lot method can name the acquisition it sold from: every open
+# lot of it is consumed first (#restate can leave it in more than one), and
+# the rest after, each in the method's order. A name that matches no open lot
+# is ignored, and under average there is no per-lot consumption to direct.
 #
 # A caller that reads only the figures (#average_cost, #open_qty, #shortfall,
 # #unpriced?) can build the book with `track_lots: false`. A pro-rata relief
 # restates every open lot, so replaying many trades through the lots costs the
 # square of their number. Without lots the book keeps the open quantity as one
 # figure instead: the exact total the lots are settled to after every relief
-# and split. Only the average method can drop its lots, since fifo figures are
-# read from them.
+# and split. Only the average method can drop its lots, since a lot method's
+# figures are read from them.
 class Holding::LotBook
   Lot = Data.define(:source_id, :acquired_on, :qty, :unit_cost)
   # `lot_source_id` and `unit_cost` are nil for the opening lot and for units
@@ -69,8 +74,9 @@ class Holding::LotBook
   attr_reader :shortfall
 
   def initialize(method: "average", track_lots: true)
-    @fifo = method.to_s == "fifo"
-    raise ArgumentError, "a fifo book reads its figures from its lots" if @fifo && !track_lots
+    @method = method.to_s
+    @by_lots = Account::LOT_COST_BASIS_METHODS.include?(@method)
+    raise ArgumentError, "a #{@method} book reads its figures from its lots" if @by_lots && !track_lots
 
     @track_lots = track_lots
     @lots = []
@@ -135,7 +141,7 @@ class Holding::LotBook
     qty = qty&.to_d
     return if qty.nil? || qty.zero?
 
-    @fifo ? consume_oldest(qty.abs, sale_id, lot_source_id) : relieve_lots(qty.abs)
+    @by_lots ? consume_lots(qty.abs, sale_id, lot_source_id) : relieve_lots(qty.abs)
     return if @total_qty.zero?
 
     # Relieve at the current average cost so the per-share average is unchanged.
@@ -172,9 +178,9 @@ class Holding::LotBook
       scaled_total = Security::Split.scale(total, ratio)
       [ nil, scaled_total - before ]
     end
-    # Under fifo every shortfall is queued, so the queue's total is the
-    # shortfall; under average nothing is queued.
-    @shortfall = @fifo ? scaled_total : Security::Split.scale(@shortfall, ratio)
+    # Under a lot method every shortfall is queued, so the queue's total is
+    # the shortfall; under average nothing is queued.
+    @shortfall = @by_lots ? scaled_total : Security::Split.scale(@shortfall, ratio)
     target = Security::Split.scale(open_qty, ratio)
     return @open_qty = target unless @track_lots
 
@@ -228,7 +234,7 @@ class Holding::LotBook
   # Current weighted-average cost per share, or nil when nothing is held or
   # the cost of what is held is unknown.
   def average_cost
-    return lot_average_cost if @fifo
+    return lot_average_cost if @by_lots
     return nil if @total_qty.zero? || @unknown
 
     @average || @total_cost / @total_qty
@@ -306,21 +312,19 @@ class Holding::LotBook
     end
 
     def lot_average_cost
-      acquired = @lots.select(&:source_id)
-      return nil if acquired.empty? || unknown_cost?
+      counted = @lots.select(&:source_id).presence || @lots
+      return nil if counted.empty? || counted.any? { |lot| lot.unit_cost.nil? }
 
-      acquired.sum(BigDecimal("0")) { |lot| lot.qty * lot.unit_cost } / acquired.sum(BigDecimal("0"), &:qty)
+      counted.sum(BigDecimal("0")) { |lot| lot.qty * lot.unit_cost } / counted.sum(BigDecimal("0"), &:qty)
     end
 
-    # Lots are booked in the order they were acquired, the opening lot first,
-    # so the oldest is the first open one. A named lot is taken out of turn,
-    # and what is left of it keeps its place.
-    def consume_oldest(qty, sale_id, named = nil)
-      named_index = named && @lots.index { |lot| lot.source_id == named }
-      order = [ named_index, *@lots.each_index.reject { |i| i == named_index } ].compact
+    # A named acquisition's lots are taken out of turn, and what is left of
+    # them keeps its place.
+    def consume_lots(qty, sale_id, named = nil)
+      named_lots, others = relief_order.partition { |i| named && @lots[i].source_id == named }
       left = qty
       taken = Array.new(@lots.size, BigDecimal("0"))
-      order.each do |i|
+      (named_lots + others).each do |i|
         lot = @lots[i]
         taken[i] = [ left, lot.qty ].min
         left -= taken[i]
@@ -337,6 +341,20 @@ class Holding::LotBook
 
       @shortfall += left
       @uncovered << [ record_disposal(sale_id, nil, left, nil), left ]
+    end
+
+    # The open lots' indexes in the order a sale takes them. Lots are booked in
+    # the order they were acquired, the opening lot first, so book order is
+    # fifo's and its reverse is lifo's. Under hifo a lot of unknown cost comes
+    # first, so a sale that reaches one has an unknown gain as it would under
+    # fifo, then the highest cost; equal costs go in book order.
+    def relief_order
+      indexes = @lots.each_index.to_a
+      case @method
+      when "lifo" then indexes.reverse
+      when "hifo" then indexes.sort_by { |i| [ @lots[i].unit_cost ? 1 : 0, -(@lots[i].unit_cost || 0), i ] }
+      else indexes
+      end
     end
 
     # Returns the disposal's index, or nil when nothing was recorded.

@@ -767,21 +767,23 @@ class HoldingTest < ActiveSupport::TestCase
     assert_equal queries_for.(1), queries_for.(3)
   end
 
-  # The account decides fifo, not the trades joined up to the holding's date:
+  # The account decides the lot method, not the trades joined up to the holding's date:
   # a provider's row can predate the trade behind lots it already holds.
-  test "the batch answers a fifo holding whose row predates its trades" do
-    @account.update!(cost_basis_method: "fifo")
-    security = create_security("FIFOE", prices: [ { date: Date.current, price: 30 } ])
-    buy = create_trade(security, account: @account, qty: 10, price: 20, date: Date.current)
-    HoldingLot.create!(account: @account, security: security, source_entry: buy, qty: 10, unit_cost: 20,
-                       currency: "USD", acquired_on: Date.current)
-    holding = @account.holdings.create!(security: security, date: 1.day.ago.to_date, qty: 10, price: 30, amount: 300, currency: "USD")
+  test "the batch answers a lot-method holding whose row predates its trades" do
+    %w[fifo hifo lifo].each do |method|
+      @account.update!(cost_basis_method: method)
+      security = create_security("FIFOE#{method}", prices: [ { date: Date.current, price: 30 } ])
+      buy = create_trade(security, account: @account, qty: 10, price: 20, date: Date.current)
+      HoldingLot.create!(account: @account, security: security, source_entry: buy, qty: 10, unit_cost: 20,
+                         currency: "USD", acquired_on: Date.current)
+      holding = @account.holdings.create!(security: security, date: 1.day.ago.to_date, qty: 10, price: 30, amount: 300, currency: "USD")
 
-    batch = [ Holding.find(holding.id) ]
-    Holding.preload_avg_costs(batch)
+      batch = [ Holding.find(holding.id) ]
+      Holding.preload_avg_costs(batch)
 
-    assert_equal BigDecimal("20"), Holding.find(holding.id).avg_cost&.amount, "#avg_cost"
-    assert_equal BigDecimal("20"), batch.first.avg_cost&.amount, "the batch's figure"
+      assert_equal BigDecimal("20"), Holding.find(holding.id).avg_cost&.amount, "#{method}: #avg_cost"
+      assert_equal BigDecimal("20"), batch.first.avg_cost&.amount, "#{method}: the batch's figure"
+    end
   end
 
   # The open lots are the position as it stands, so under fifo they say

@@ -102,18 +102,19 @@ class Holding < ApplicationRecord
     calculate_avg_cost(through: entry.date, before: entry)
   end
 
-  # The avg-cost fallback for holdings in accounts that sell by fifo, by
+  # The avg-cost fallback for holdings in accounts that sell by lots, by
   # holding id.
-  # What a fifo position holds is its open lots, not a share of every
+  # What a lot-method position holds is its open lots, not a share of every
   # purchase, so the figure is their mean, as Holding::LotBook#average_cost
-  # gives it; the opening lot stays out, as it does there. The stored lots
-  # are the position as it stands, so they answer only for its latest row,
-  # and only while they add up to it (HoldingLot.in_partition). Any other
-  # row, or an open lot with no cost, is unknown: the trades' pooled average
-  # is the average method's figure, not this one.
+  # gives it; the opening lot stays out while another is open, as it does
+  # there. The stored lots are the position as it stands, so they answer only
+  # for its latest row, and only while they add up to it
+  # (HoldingLot.in_partition). Any other row, or an open lot with no cost, is
+  # unknown: the trades' pooled average is the average method's figure, not this
+  # one.
   def self.fifo_avg_costs(holdings, open_lots: nil)
     open_lots ||= open_lots_for(holdings)
-    open_by_holding = holdings.to_h { |holding| [ holding, open_lots[holding.id]&.reject(&:opening?) ] }
+    open_by_holding = counted_lots(holdings.to_h { |holding| [ holding, open_lots[holding.id] ] })
     rates = lot_rates(open_by_holding)
 
     open_by_holding.to_h do |holding, open|
@@ -124,6 +125,25 @@ class Holding < ApplicationRecord
       [ holding.id, value ]
     end
   end
+
+  # Each holding's acquired lots, or its opening lot when that is all that is
+  # open of a position a trade has bought into: only a user's figure can have
+  # given that one a cost (Holding::LotBook#restate). Without such a trade the
+  # opening lot holds an earlier cost the provider gave, for units that can have
+  # changed since.
+  def self.counted_lots(open_by_holding)
+    opening_only = open_by_holding.select { |_holding, lots| lots&.any? && lots.all?(&:opening?) }.keys
+    bought = if opening_only.any?
+      HoldingLot.derived.where(account_id: opening_only.map(&:account_id).uniq, security_id: opening_only.map(&:security_id).uniq)
+        .distinct.pluck(:account_id, :security_id).to_set
+    end
+
+    open_by_holding.to_h do |holding, lots|
+      counted = lots&.reject(&:opening?)
+      [ holding, opening_only.include?(holding) && bought.include?([ holding.account_id, holding.security_id ]) ? lots : counted ]
+    end
+  end
+  private_class_method :counted_lots
 
   # What an open lot cost, in `currency`. A provider can report a holding in
   # another currency than its lots, and a cost basis is what was paid then, so
@@ -180,7 +200,7 @@ class Holding < ApplicationRecord
   # #calculate_avg_cost for every holding given: the same trades, read through
   # the same SQL (.avg_cost_row_sql), replayed by the same code
   # (.replay_avg_cost), with the same lot rules (a clamped position has no
-  # cost; a fifo one reads its open lots, all of them together through
+  # cost; a lot-method one reads its open lots, all of them together through
   # .fifo_avg_costs), so the batch cannot answer differently from the
   # holding on its own. The trades of every holding come back in one query and
   # the splits in another, however many holdings there are. Holdings with a
@@ -212,7 +232,7 @@ class Holding < ApplicationRecord
       .where("cur.id IN (?)", pending.map(&:id))
       .reorder(Arel.sql("cur.id, #{AVG_COST_REPLAY_ORDER}"))
       .pluck(Arel.sql("cur.id"), Arel.sql("entries.date"), Arel.sql("trades.qty"), Arel.sql(unit_cost), Arel.sql(internal_movement),
-             Arel.sql("accounts.cost_basis_method = 'fifo'"), Arel.sql(<<~SQL.squish))
+             Arel.sql(Account.sanitize_sql_array([ "accounts.cost_basis_method IN (?)", Account::LOT_COST_BASIS_METHODS ])), Arel.sql(<<~SQL.squish))
                EXISTS (
                  SELECT 1 FROM holding_lots clamped_lots
                  WHERE clamped_lots.account_id = cur.account_id
@@ -227,12 +247,12 @@ class Holding < ApplicationRecord
     splits = traded.empty? ? {} : Security::Split.where(security_id: traded.map(&:security_id).uniq, ex_date: ..traded.map(&:date).max)
       .order(:ex_date).to_a.group_by(&:security_id)
 
-    # The account decides fifo. A holding with no row (no buy dated on or
+    # The account decides whether it sells by lots. A holding with no row (no buy dated on or
     # before it, as with a provider row that predates its trade) still reads
     # its lots, so its account is looked up; nothing extra runs otherwise.
     unrowed = pending.reject { |holding| rows.key?(holding.id) }
-    fifo_account_ids = unrowed.any? ? Account.where(id: unrowed.map(&:account_id).uniq, cost_basis_method: "fifo").pluck(:id).to_set : Set.new
-    lot_costs = fifo_avg_costs(pending.select { |holding| rows.key?(holding.id) ? rows[holding.id].first[5] : fifo_account_ids.include?(holding.account_id) },
+    lot_account_ids = unrowed.any? ? Account.where(id: unrowed.map(&:account_id).uniq, cost_basis_method: Account::LOT_COST_BASIS_METHODS).pluck(:id).to_set : Set.new
+    lot_costs = fifo_avg_costs(pending.select { |holding| rows.key?(holding.id) ? rows[holding.id].first[5] : lot_account_ids.include?(holding.account_id) },
                                open_lots: open_lots)
 
     pending.each do |holding|
@@ -698,7 +718,7 @@ class Holding < ApplicationRecord
   end
 
   # What `short` units sold beyond the position cost, priced as
-  # Holding::LotBook prices a fifo sale's shortfall (#add_lot and #cover): the
+  # Holding::LotBook prices a lot sale's shortfall (#add_lot and #cover): the
   # acquisitions in `rows`, those after the sale, fill the oldest shortfall
   # first, `ahead` being what earlier sales left uncovered, each at its own
   # cost. nil when an acquisition that covers it has no known cost (a transfer
@@ -841,13 +861,13 @@ class Holding < ApplicationRecord
     #
     # Two lot rules come first. A clamped position holds fewer units than the
     # trades bought (see Holding::ReverseCalculator), so no figure drawn from
-    # those trades is its cost. A fifo position holds its open lots
+    # those trades is its cost. A lot-method position holds its open lots
     # (.fifo_avg_costs), which are the position as it stands, so they say
     # nothing about the cost just before an earlier sale, and the trades'
-    # pooled average is the average method's figure, not fifo's.
+    # pooled average is the average method's figure, not a lot method's.
     def calculate_avg_cost(through: date, before: nil)
       return nil if HoldingLot.where(account_id: account_id, security_id: security_id, clamped: true).exists?
-      return before ? nil : self.class.fifo_avg_costs([ self ])[id] if account.cost_basis_fifo?
+      return before ? nil : self.class.fifo_avg_costs([ self ])[id] if account.cost_basis_by_lots?
 
       splits = Security::Split.where(security_id: security_id).order(:ex_date)
       splits = splits.where(ex_date: ..[ through, date ].max) unless before

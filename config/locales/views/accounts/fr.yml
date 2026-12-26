@@ -88,6 +88,8 @@ fr:
       cost_basis_methods:
         average: Coût moyen
         fifo: Premier entré, premier sorti (FIFO)
+        hifo: Coût le plus élevé en premier (HIFO)
+        lifo: Dernier entré, premier sorti (LIFO)
       enable_category_matcher_hint: Lorsque cette option est activée, la catégorie suggérée par le fournisseur est appliquée aux transactions importées. Désactivez-la pour laisser les nouvelles transactions sans catégorie.
       enable_category_matcher_label: Activer l'attribution automatique de catégorie
       exclude_from_reports: Exclure de tous les rapports

@@ -10,6 +10,54 @@ class AccountTest < ActiveSupport::TestCase
     @member = users(:family_member)
   end
 
+  test "every lot method saves, and the database still refuses a method it does not know" do
+    account = accounts(:investment)
+
+    %w[fifo hifo lifo average].each do |method|
+      assert account.update(cost_basis_method: method), method
+      assert_equal method, Account.where(id: account.id).pick(:cost_basis_method)
+    end
+    assert_equal %w[fifo hifo lifo], Account.cost_basis_methods.keys.select { |method| Account.new(cost_basis_method: method).cost_basis_by_lots? }
+
+    assert_raises(ActiveRecord::StatementInvalid) { account.update_column(:cost_basis_method, "lofo") }
+  end
+
+  test "the form offers the preview methods only with preview features on, or to an account already using one" do
+    account = accounts(:investment)
+    assert_equal %w[average fifo], account.offered_cost_basis_methods(preview: false)
+    assert_equal %w[average fifo hifo lifo], account.offered_cost_basis_methods(preview: true)
+
+    account.cost_basis_method = "lifo"
+    assert_equal %w[average fifo lifo], account.offered_cost_basis_methods(preview: false)
+  end
+
+  test "changing the cost basis method drops the account's disposals and no other account's" do
+    account, other = accounts(:investment), accounts(:crypto)
+    [ account, other ].each { |sold| sold.update_columns(cost_basis_method: "fifo") }
+    record_disposal(account)
+    record_disposal(other)
+
+    assert_no_difference "HoldingLotDisposal.count" do
+      account.update!(name: "Renamed", cost_basis_method: "fifo")
+    end
+
+    account.update!(cost_basis_method: "hifo")
+    assert_equal [ other.id ], HoldingLotDisposal.pluck(:account_id)
+  end
+
+  test "a method change that is rolled back keeps the disposals" do
+    account = accounts(:investment)
+    account.update_columns(cost_basis_method: "fifo")
+    record_disposal(account)
+
+    Account.transaction do
+      account.update!(cost_basis_method: "lifo")
+      raise ActiveRecord::Rollback
+    end
+
+    assert_equal 1, HoldingLotDisposal.where(account: account).count
+  end
+
   test "negative_positions lists calculated positions below zero" do
     account = accounts(:investment)
     msft = securities(:msft)
@@ -1618,6 +1666,12 @@ class AccountTest < ActiveSupport::TestCase
   end
 
   private
+    def record_disposal(account)
+      sale = account.entries.create!(name: "Sale", date: Date.current, amount: -10, currency: account.currency,
+        entryable: Trade.new(security: securities(:aapl), qty: -1, price: 10, currency: account.currency, investment_activity_label: "Sell"))
+      HoldingLotDisposal.create!(account: account, sale_entry: sale, qty: 1, unit_cost: 5, currency: account.currency)
+    end
+
     def create_loan_with_start_date(start_date, opening_balance_date)
       Account.create_and_sync(
         {

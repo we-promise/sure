@@ -58,6 +58,8 @@ de:
       cost_basis_methods:
         average: "Durchschnittlicher Einstandspreis"
         fifo: "Zuerst gekauft, zuerst verkauft (FIFO)"
+        hifo: "Höchster Einstandspreis zuerst (HIFO)"
+        lifo: "Zuletzt gekauft, zuerst verkauft (LIFO)"
     index:
       accounts: Konten
       manual_accounts:

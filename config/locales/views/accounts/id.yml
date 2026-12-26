@@ -64,6 +64,8 @@ id:
       cost_basis_methods:
         average: "Biaya rata-rata"
         fifo: "Masuk pertama, keluar pertama (FIFO)"
+        hifo: "Biaya tertinggi pertama (HIFO)"
+        lifo: "Masuk terakhir, keluar pertama (LIFO)"
     index:
       accounts: Rekening
       financekit_accounts:

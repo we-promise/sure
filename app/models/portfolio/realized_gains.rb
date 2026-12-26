@@ -18,7 +18,7 @@
 #    old disposal to today's rate restates a figure the user may already have
 #    reported.
 #    The figure is the gain in the currency its cost is carried in (the
-#    holding's own, or under fifo the consumed lots'), converted at the sale
+#    holding's own, or under a lot method the consumed lots'), converted at the sale
 #    date's rate: the foreign-exchange move on the cost while the position
 #    was held is not part of it, so it is not a home-currency cost basis gain
 #    and can differ from a tax figure computed that way.
@@ -38,9 +38,9 @@
 # A disposal is a sell trade on an entry that is not excluded: an excluded
 # entry is left out of reports, as InvestmentStatement::Totals and the
 # Reports card's realised list leave it out. The gain is the one
-# Trade#realized_gain_loss gives: in an account that sells by fifo, the cost
+# Trade#realized_gain_loss gives: in an account that sells by lots, the cost
 # of the lots the sale consumed; otherwise the holding's average cost at the
-# time of the sale. A fifo sale whose stored lots do not add up to its
+# time of the sale. A lot-method sale whose stored lots do not add up to its
 # position (HoldingLot.in_partition) has no readable record of what it
 # consumed, so its gain is unknown and it is excluded as gain_unknown, as the
 # Reports card leaves it out, rather than priced off the snapshot.
@@ -166,8 +166,8 @@ class Portfolio::RealizedGains
         # Rule 4. Not a zero gain.
         next exclusions << :gain_unknown if gain.nil?
 
-        # The gain is Money in the basis currency (the holding's, or under fifo
-        # the consumed lots'), which Trade#realized_gain_loss has already
+        # The gain is Money in the basis currency (the holding's, or under a
+        # lot method the consumed lots'), which Trade#realized_gain_loss has already
         # converted the proceeds into.
         amount = converted(gain.value, trade.entry.date, rates)
         next exclusions << :missing_exchange_rate if amount.nil?
