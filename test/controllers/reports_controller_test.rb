@@ -835,6 +835,92 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes @response.body, I18n.t("reports.summary.vs_previous")
   end
 
+  test "a month is compared with the whole calendar month before it" do
+    pay_on_last_day(Date.new(2021, 8, 1), Date.new(2021, 10, 1))
+    # September has 30 days: 31 days back from October 1 also reaches August's pay
+    assert_changes_shown({ income: "+0.0%" }, period_type: :monthly, start_date: "2021-10-01", end_date: "2021-10-31")
+  end
+
+  test "a month is compared with the month before it from the 1st" do
+    create_transaction(date: Date.new(2021, 3, 1), amount: 1000)
+    create_transaction(date: Date.new(2021, 4, 1), amount: 1100)
+    # March has 31 days: 30 days back from April 1 misses the rent on March 1
+    assert_changes_shown({ expenses: "+10.0%" }, period_type: :monthly, start_date: "2021-04-01", end_date: "2021-04-30")
+  end
+
+  test "March is compared with the whole of February and nothing of January" do
+    [ 2020, 2021 ].each do |year|
+      pay_on_last_day(Date.new(year, 1, 1), Date.new(year, 3, 1))
+      assert_changes_shown({ income: "+0.0%" }, period_type: :monthly, start_date: "#{year}-03-01", end_date: "#{year}-03-31")
+    end
+  end
+
+  test "quarters, years and runs of months are compared with the same number of months before" do
+    pay_on_last_day(Date.new(2018, 1, 1), Date.new(2021, 12, 1))
+
+    {
+      quarterly: [ "2021-04-01", "2021-06-30" ],
+      ytd: [ "2020-01-01", "2020-12-31" ],
+      last_6_months: [ "2021-07-01", "2021-12-31" ],
+      last_12_months: [ "2019-03-01", "2020-02-29" ]
+    }.each do |period_type, (start_date, end_date)|
+      assert_changes_shown({ income: "+0.0%" }, period_type: period_type, start_date: start_date, end_date: end_date)
+    end
+  end
+
+  test "a month in progress is compared with the same days of the month before" do
+    create_transaction(date: Date.new(2020, 9, 1), amount: 1000)
+    create_transaction(date: Date.new(2020, 9, 15), amount: 200)
+    create_transaction(date: Date.new(2020, 9, 16), amount: 800)
+    create_transaction(date: Date.new(2020, 10, 1), amount: 1000)
+    create_transaction(date: Date.new(2020, 10, 15), amount: 500)
+
+    travel_to Date.new(2020, 10, 15).noon do
+      # 1,500 against the 1,200 spent by September 15
+      assert_changes_shown({ expenses: "+25.0%" }, period_type: :monthly)
+    end
+  end
+
+  test "a month in progress past the end of the month before is compared with all of it" do
+    pay_on_last_day(Date.new(2021, 1, 1), Date.new(2021, 2, 1))
+    create_transaction(date: Date.new(2021, 3, 30), amount: -3000)
+
+    travel_to Date.new(2021, 3, 30).noon do
+      assert_changes_shown({ income: "+0.0%" }, period_type: :monthly)
+    end
+  end
+
+  test "a month is still in progress on its last day, as in the spending widget" do
+    create_transaction(date: Date.new(2020, 8, 30), amount: 1000)
+    create_transaction(date: Date.new(2020, 8, 31), amount: 400)
+    create_transaction(date: Date.new(2020, 9, 30), amount: 1400)
+    september = { period_type: :monthly, start_date: "2020-09-01", end_date: "2020-09-30" }
+
+    travel_to(Date.new(2020, 9, 30).noon) { assert_changes_shown({ expenses: "+40.0%" }, **september) }
+    travel_to(Date.new(2020, 10, 1).noon) { assert_changes_shown({ expenses: "+0.0%" }, **september) }
+  end
+
+  test "a quarter or year in progress is compared up to the same date" do
+    [ Date.new(2019, 1, 1), Date.new(2019, 2, 1), Date.new(2019, 3, 1), Date.new(2020, 1, 1), Date.new(2020, 2, 1) ].each do |date|
+      create_transaction(date: date, amount: 1000)
+    end
+    { Date.new(2019, 10, 1) => 500, Date.new(2019, 11, 1) => 500, Date.new(2019, 12, 1) => 700 }.each do |date, amount|
+      create_transaction(date: date, amount: amount)
+    end
+
+    # The leap day: 60 days into 2019 is already March 1, after a third rent
+    travel_to Date.new(2020, 2, 29).noon do
+      assert_changes_shown({ expenses: "+0.0%" }, period_type: :ytd)
+      # Two rents of 1,000 against the two of 500 paid by November 29
+      assert_changes_shown({ expenses: "+100.0%" }, period_type: :quarterly)
+    end
+  end
+
+  test "a custom range is compared with the same number of days before it" do
+    pay_on_last_day(Date.new(2021, 8, 1), Date.new(2021, 10, 1))
+    assert_changes_shown({ income: "-50.0%" }, period_type: :custom, start_date: "2021-10-01", end_date: "2021-10-31")
+  end
+
   test "index with last 6 months period" do
     get reports_path(period_type: :last_6_months)
     assert_response :ok
@@ -2654,6 +2740,34 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # A salary of 3,000 on the last day of each month from `first` to `last`.
+    def pay_on_last_day(first, last)
+      month = first
+      while month <= last
+        create_transaction(date: month.end_of_month, amount: -3000)
+        month = month.next_month
+      end
+    end
+
+    # The change each summary card shows against the previous period, on the
+    # page and in print (print leaves out a change of zero).
+    def assert_changes_shown(expected, **params)
+      get reports_path(params)
+      assert_response :success
+      expected.each do |card, change|
+        heading = css_select("h3").find { |h3| h3.text.strip == I18n.t("reports.summary.total_#{card}") }
+        assert_equal change, heading.ancestors("div")[2].text[/[+-][\d.]+%/], "#{card} on the page, #{params}"
+      end
+
+      get print_reports_path(params)
+      assert_response :success
+      expected.each do |card, change|
+        label = css_select(".tufte-metric-card-label").find { |span| span.text == I18n.t("reports.print.summary.#{card}") }
+        in_print = label.parent.at_css(".tufte-metric-card-change")&.text.to_s[/[+-][\d.]+%/] || "+0.0%"
+        assert_equal change, in_print, "#{card} in print, #{params}"
+      end
+    end
+
     def with_memory_cache
       Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
       yield
