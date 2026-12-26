@@ -161,6 +161,19 @@ class Assistant::Function::GetDocumentTextTest < ActiveSupport::TestCase
     assert_match(/too large/, result[:note])
   end
 
+  test "a PDF whose text is only zero-width characters is reported as a scan" do
+    use_ai_routes
+    statement = create_statement
+    PDF::Reader.stubs(:new).returns(stub(pages: [ stub(text: "\u200B\u2060\uFEFF\n") ]))
+    Ai::PdfReading.any_instance.stubs(:ways).returns({ pdf: :needs_documents, text: :no_text_layer, images: :needs_vision, ocr: :needs_ocr_route })
+
+    result = @fn.call("account_statement_id" => statement.id)
+
+    assert_equal false, result[:extractable]
+    assert_match(/no extractable text layer/, result[:note])
+    assert_nil result[:pages]
+  end
+
   test "refuses a malformed id without raising" do
     result = @fn.call("account_statement_id" => "not-a-uuid")
 

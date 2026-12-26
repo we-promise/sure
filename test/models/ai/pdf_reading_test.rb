@@ -211,6 +211,28 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
     assert_equal [ 1 ], units.map(&:first_page).uniq
   end
 
+  test "a page whose text layer holds only zero-width characters counts as blank, with no unit built for it" do
+    units, _source, blank_pages = reading(@bac).send(:text_units, [ "Statement body", "\u200B\u2060\uFEFF\n" ])
+
+    assert_equal [ 2 ], blank_pages
+    assert_equal [ 1 ], units.map(&:first_page).uniq
+  end
+
+  test "a scan with a zero-width text layer goes to the vision model under Auto" do
+    requests = stub_ai(:extract_pdf, returns: { document_type: "bank_statement", summary: "YourBank", extracted_data: nil })
+    DocumentFile::TextLayer.stubs(:pages).returns([ "\u200B\u2060\uFEFF\n" ])
+    DocumentFile::PageImages.stubs(:page_count).returns(1)
+    DocumentFile::PageImages.stubs(:render).returns([ "png" ])
+
+    with_reading_routes(vision_model) do
+      reader = reading(@scan)
+
+      assert_equal :no_text_layer, reader.ways[:text]
+      assert_equal :images, reader.read.way
+    end
+    assert_equal 1, requests.sole.attachments.size
+  end
+
   test "a text layer whose scanned page holds only a no-break space keeps the extraction incomplete" do
     stub_ai(:extract_pdf, returns: statement(BAC_ROWS))
     DocumentFile::TextLayer.stubs(:pages).returns([ "Cardpayment-HighStPetrolStation", " " ])
@@ -430,6 +452,23 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
       transcription = reader.send(:transcribe)
 
       assert_equal [ "text from page-1.png", "", "text from page-3.png" ], transcription.pages
+      assert_equal [ 2 ], transcription.untranscribed_pages
+    end
+  end
+
+  test "an OCR answer of only zero-width characters goes to the next route, or leaves the page untranscribed" do
+    DocumentFile::PageImages.stubs(:page_count).returns(2)
+    DocumentFile::PageImages.stubs(:render).returns([ "png" ])
+    stub_ai(:extract_pdf) do |request|
+      next "\u200B\uFEFF" if request.model.name == "unlimited-ocr-2" || request.pages.first.filename == "page-2.png"
+
+      "1 February Cardpayment 24.50"
+    end
+
+    with_reading_routes(text_model, ocr_model, backup_ocr_model) do
+      transcription = reading(@scan).send(:transcribe)
+
+      assert_equal [ "1 February Cardpayment 24.50", "" ], transcription.pages
       assert_equal [ 2 ], transcription.untranscribed_pages
     end
   end

@@ -39,7 +39,7 @@ class AccountStatement
       def extract_pdf(content)
         pages = DocumentFile::TextLayer.pages(content).map { |text| encode(text) }
 
-        if pages.all?(&:blank?)
+        if pages.all? { DocumentFile::TextLayer.blank?(_1) }
           return Result.new(
             pages: [],
             page_count: pages.size,
