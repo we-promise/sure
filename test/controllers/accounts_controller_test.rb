@@ -3318,6 +3318,22 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "zen mode leaves the group and account sparklines out of the sidebar" do
+    get root_path
+    assert_response :success
+    assert_operator css_select("turbo-frame[id$='_sparkline']").size, :>, 0
+    assert_operator css_select("turbo-frame[id^='sparkline_account_']").size, :>, 0
+
+    @user.update!(preferences: @user.preferences.merge("zen_mode" => true))
+    get root_path
+    assert_response :success
+
+    assert_select "turbo-frame[id$='_sparkline']", 0
+    assert_select "turbo-frame[id^='sparkline_account_']", 0
+    assert_select "[id^='sparkline_keep_']", 0
+    assert_select "#account-sidebar-tabs p.privacy-sensitive", text: ApplicationController.helpers.format_money(@account.balance_money)
+  end
+
   test "a sparkline URL with an outdated version must be revalidated" do
     get sparkline_account_url(@account, v: "outdated")
     assert_response :success

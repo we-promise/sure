@@ -128,6 +128,17 @@ class AccountsHelperTest < ActionView::TestCase
     assert_not_equal before, sidebar_key
   end
 
+  test "sidebar cache key changes when zen mode is toggled" do
+    before = sidebar_key
+
+    @user.update!(preferences: @user.preferences.merge("zen_mode" => true))
+    on = sidebar_key
+    assert_not_equal before, on
+
+    @user.update!(preferences: @user.preferences.merge("zen_mode" => false))
+    assert_not_equal on, sidebar_key
+  end
+
   private
     def sidebar_key
       account_sidebar_tabs_cache_key(family: @user.family, active_tab: "all", mobile: false)

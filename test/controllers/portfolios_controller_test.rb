@@ -1149,6 +1149,78 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
       text: I18n.t("portfolios.holdings.day_change_partial", covered: 1, total: 2)
   end
 
+  test "zen mode leaves the day change column out of the holdings table and keeps the rest" do
+    columns = I18n.t("portfolios.holdings.columns")
+    get portfolio_path
+    assert_response :success
+    assert_equal columns.values_at(:security, :accounts, :qty, :avg_cost, :value, :weight, :unrealized, :day_change), holdings_headers
+
+    set_zen_mode(true)
+    get portfolio_path
+    assert_response :success
+
+    assert_equal columns.values_at(:security, :accounts, :qty, :avg_cost, :value, :weight, :unrealized), holdings_headers
+    assert_select "#portfolio-holdings th a[href*=?]", "sort=day_change", count: 0
+  end
+
+  test "zen mode leaves the Day change card out of the KPI row and keeps the period cards" do
+    get portfolio_path
+    assert_response :success
+    assert kpi_card("day_change")
+
+    set_zen_mode(true)
+    get portfolio_path
+    assert_response :success
+
+    assert_not kpi_card_labels.include?(I18n.t("portfolios.kpi_row.day_change")), "the Day change card should be gone"
+    %w[value unrealized_pnl period_return net_contributions income].each { |key| assert kpi_card(key) }
+  end
+
+  test "zen mode leaves out a partial day change note along with its column" do
+    security = Security.create!(ticker: "HALF", name: "Half covered")
+    second_broker = @family.accounts.create!(name: "Second broker", balance: 900, cash_balance: 0, currency: "USD", accountable: Investment.new)
+    Holding.create!(account: accounts(:investment), security: security, date: 1.day.ago.to_date, qty: 1, price: 100, amount: 100, currency: "USD")
+    Holding.create!(account: accounts(:investment), security: security, date: Date.current, qty: 1, price: 120, amount: 120, currency: "USD")
+    Holding.create!(account: second_broker, security: security, date: Date.current, qty: 9, price: 100, amount: 900, currency: "USD")
+
+    get portfolio_path
+    assert_select "[data-day-change-partial]", count: 1
+
+    set_zen_mode(true)
+    get portfolio_path
+    assert_response :success
+    assert_select "tr[data-portfolio-holding='HALF']", count: 1
+    assert_select "[data-day-change-partial]", count: 0
+  end
+
+  test "with zen mode on, a day change sort falls back to the default value sort" do
+    big = Security.create!(ticker: "BIGV", name: "Big flat")
+    small = Security.create!(ticker: "SMLV", name: "Small mover")
+    Holding.create!(account: accounts(:investment), security: big, date: 1.day.ago.to_date, qty: 1, price: 10_000, amount: 10_000, currency: "USD")
+    Holding.create!(account: accounts(:investment), security: big, date: Date.current, qty: 1, price: 10_000, amount: 10_000, currency: "USD")
+    Holding.create!(account: accounts(:investment), security: small, date: 1.day.ago.to_date, qty: 1, price: 1, amount: 1, currency: "USD")
+    Holding.create!(account: accounts(:investment), security: small, date: Date.current, qty: 1, price: 10, amount: 10, currency: "USD")
+
+    get portfolio_path
+    by_value = holdings_order
+    get portfolio_path(sort: "day_change")
+    assert_not_equal by_value, holdings_order, "with zen off, sorting by day change must reorder the rows"
+
+    set_zen_mode(true)
+    get portfolio_path
+    zen_default = holdings_order
+    get portfolio_path(sort: "day_change")
+    assert_response :success
+
+    assert_equal by_value, zen_default
+    assert_equal zen_default, holdings_order
+    assert_not_includes holdings_headers, I18n.t("portfolios.holdings.columns.day_change")
+    assert_select "#portfolio-holdings th[aria-sort='descending'] a[href=?]", "#{portfolio_path}?dir=asc&sort=value"
+
+    get portfolio_path(sort: "day_change", dir: "asc")
+    assert_equal zen_default, holdings_order, "a day change sort's direction must fall back with it"
+  end
+
   test "the page's query count is bounded and does not grow with holdings" do
     build_portfolio(accounts: 10, securities: 6)
     baseline = capture_sql_queries { get portfolio_path }
@@ -1255,6 +1327,23 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
 
     def kpi_card_hint(label_key)
       kpi_card(label_key).css("p")[1]&.text&.squish
+    end
+
+    def kpi_card_labels
+      css_select("[data-section-key=kpis] span").map { |span| span.text.strip }
+    end
+
+    def holdings_headers
+      # The first table is the holdings table; the per-account tables nest in its detail rows.
+      css_select("#portfolio-holdings table").first.css("> thead th").map { |th| th.text.squish }
+    end
+
+    def holdings_order
+      css_select("#portfolio-holdings tr[data-portfolio-holding]").map { |row| row["data-portfolio-holding"] }
+    end
+
+    def set_zen_mode(on)
+      @user.update!(preferences: @user.preferences.merge("zen_mode" => on))
     end
 
     def provider_queries(&block)
