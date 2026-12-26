@@ -21,16 +21,24 @@ class Provider::Simplefin
   # relative Location for the same request, and the repeated request attaches
   # to the job already in progress. The bridge may do this repeatedly, so
   # same-origin redirects are followed with both a hop cap and a time budget.
+  # The time budget is meant to be the main limit; the cap bounds how many
+  # requests a slow fetch can add. SIMPLEFIN_MAX_REDIRECTS overrides it.
   REDIRECT_STATUSES = [ 301, 302, 303, 307, 308 ].freeze
-  MAX_REDIRECTS = 5
+  DEFAULT_MAX_REDIRECTS = 10
   # Seconds from the first redirect of a get_accounts call, shared by all
   # later hops and retries. A call that is never redirected has no deadline,
   # so its 5xx/network retries are not cut short. It is checked before each
   # request is sent; a request already in flight runs to the client timeout
   # (120 s) and a late 200 is still used, since that is the data the bridge
   # was preparing. Worst case after the first redirect: budget + timeout.
-  REDIRECT_TIME_BUDGET = 360
-  MAX_REDIRECT_WAIT = 30 # seconds; cap on an honored Retry-After
+  # SIMPLEFIN_REDIRECT_TIME_BUDGET overrides it.
+  DEFAULT_REDIRECT_TIME_BUDGET = 360
+  # Seconds to wait before following a redirect. The bridge usually holds a
+  # request before redirecting, but sometimes answers within a second or two;
+  # the minimum keeps a run of those from using up the cap. A Retry-After
+  # between the two is honored.
+  MIN_REDIRECT_WAIT = 5
+  MAX_REDIRECT_WAIT = 30
 
   # Errors that are safe to retry (transient network issues)
   RETRYABLE_ERRORS = [
@@ -203,11 +211,12 @@ class Provider::Simplefin
       current_url = url
 
       loop do
-        # The address check (and its DNS lookup) runs first, so the deadline
-        # check sits right before the request is sent. It also stops a
-        # 5xx/network retry that would start after the deadline.
+        # Checked before the address check, so an expired deadline is reported
+        # as such and not as a failed lookup, and again right before sending,
+        # since the DNS lookup can be slow.
+        ensure_redirect_time_left!(redirects)
         options = guarded_request_options(current_url, attempt: attempt)
-        redirect_budget_spent!(redirects[:followed], reason: "time_budget") if redirects[:deadline] && monotonic_now >= redirects[:deadline]
+        ensure_redirect_time_left!(redirects)
 
         response = self.class.get(current_url, **options)
         return response unless REDIRECT_STATUSES.include?(response.code)
@@ -221,15 +230,29 @@ class Provider::Simplefin
 
         now = monotonic_now
         redirects[:followed] += 1
-        redirects[:deadline] ||= now + REDIRECT_TIME_BUDGET
-        wait = retry_after_seconds(response)
-        redirect_budget_spent!(redirects[:followed], reason: "max_redirects") if redirects[:followed] > MAX_REDIRECTS
+        redirects[:deadline] ||= now + redirect_time_budget
+        wait = redirect_wait_seconds(response)
+        redirect_budget_spent!(redirects[:followed], reason: "max_redirects") if redirects[:followed] > max_redirects
         redirect_budget_spent!(redirects[:followed], reason: "time_budget") if now + wait >= redirects[:deadline]
 
-        Rails.logger.info "SimpleFin API: GET /accounts not ready yet (#{response.code}); following same-origin redirect (#{redirects[:followed]}/#{MAX_REDIRECTS})"
-        sleep(wait) if wait.positive?
+        Rails.logger.info "SimpleFin API: GET /accounts not ready yet (#{response.code}); following same-origin redirect (#{redirects[:followed]}/#{max_redirects})"
+        sleep(wait)
         current_url = next_url
       end
+    end
+
+    def max_redirects
+      Rails.configuration.x.simplefin.max_redirects || DEFAULT_MAX_REDIRECTS
+    end
+
+    def redirect_time_budget
+      Rails.configuration.x.simplefin.redirect_time_budget || DEFAULT_REDIRECT_TIME_BUDGET
+    end
+
+    def ensure_redirect_time_left!(redirects)
+      return if redirects[:deadline].nil? || monotonic_now < redirects[:deadline]
+
+      redirect_budget_spent!(redirects[:followed], reason: "time_budget")
     end
 
     def redirect_budget_spent!(redirects, reason:)
@@ -279,11 +302,11 @@ class Provider::Simplefin
       nil
     end
 
-    def retry_after_seconds(response)
+    def redirect_wait_seconds(response)
       value = response_header(response, "retry-after").to_s.strip
-      return 0 unless value.match?(/\A\d+\z/)
+      return MIN_REDIRECT_WAIT unless value.match?(/\A\d+\z/)
 
-      [ value.to_i, MAX_REDIRECT_WAIT ].min
+      value.to_i.clamp(MIN_REDIRECT_WAIT, MAX_REDIRECT_WAIT)
     end
 
     def response_header(response, name)

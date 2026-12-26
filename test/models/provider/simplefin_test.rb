@@ -357,7 +357,7 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
       .returns(redirect_response("/simplefin/accounts?version=2&pending=1"))
     Provider::Simplefin.expects(:get).with(accounts_url, has_entry(follow_redirects: false)).in_sequence(sequence)
       .returns(OpenStruct.new(code: 200, body: '{"accounts": [{"id": "a1"}]}'))
-    @provider.expects(:sleep).never
+    @provider.expects(:sleep).with(Provider::Simplefin::MIN_REDIRECT_WAIT).once
 
     result = @provider.get_accounts(access_url, pending: true)
 
@@ -365,6 +365,7 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
   end
 
   test "get_accounts follows several redirects in a row" do
+    @provider.expects(:sleep).with(Provider::Simplefin::MIN_REDIRECT_WAIT).twice
     Provider::Simplefin.expects(:get).times(3)
       .returns(redirect_response("/simplefin/access/accounts?version=2"))
       .then.returns(redirect_response("/simplefin/access/accounts?version=2"))
@@ -374,6 +375,7 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
   end
 
   test "get_accounts copies the credentials onto an absolute same-origin redirect" do
+    @provider.stubs(:sleep)
     access_url = "https://user:secret@bridge.example.com/simplefin"
     Provider::Simplefin.expects(:get).twice
       .returns(redirect_response("https://bridge.example.com/simplefin/accounts?version=2&retry=1"))
@@ -419,13 +421,14 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
     assert_equal :fetch_failed, error.error_type
   end
 
-  test "get_accounts gives up after MAX_REDIRECTS follows and records it in the debug log" do
-    Provider::Simplefin.expects(:get).times(Provider::Simplefin::MAX_REDIRECTS + 1)
+  test "get_accounts gives up after the default redirect cap and records it in the debug log" do
+    @provider.stubs(:sleep)
+    Provider::Simplefin.expects(:get).times(Provider::Simplefin::DEFAULT_MAX_REDIRECTS + 1)
       .returns(redirect_response("/simplefin/access/accounts?version=2"))
     DebugLogEntry.expects(:capture).with(has_entries(
       category: "provider_sync",
       provider_key: "simplefin",
-      metadata: has_entries(reason: "max_redirects", redirects: Provider::Simplefin::MAX_REDIRECTS + 1)
+      metadata: has_entries(reason: "max_redirects", redirects: Provider::Simplefin::DEFAULT_MAX_REDIRECTS + 1)
     ))
 
     error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
@@ -446,9 +449,10 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
   end
 
   test "get_accounts stops following redirects once the time budget is spent" do
-    budget = Provider::Simplefin::REDIRECT_TIME_BUDGET
-    # first redirect (starts the budget), second request sent, second redirect
-    stub_clock(0, 10, budget + 1)
+    budget = Provider::Simplefin::DEFAULT_REDIRECT_TIME_BUDGET
+    # first redirect (starts the budget), two checks before the second request, second redirect
+    stub_clock(0, 10, 11, budget + 1)
+    @provider.stubs(:sleep)
     Provider::Simplefin.expects(:get).twice.returns(redirect_response("/simplefin/access/accounts?version=2"))
 
     error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
@@ -458,10 +462,10 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
   end
 
   test "get_accounts does not back off from a 5xx past the time budget" do
-    budget = Provider::Simplefin::REDIRECT_TIME_BUDGET
-    # first redirect (starts the budget), second request sent (503), backoff would end after the deadline
-    stub_clock(0, 10, budget - 5)
-    @provider.expects(:sleep).never
+    budget = Provider::Simplefin::DEFAULT_REDIRECT_TIME_BUDGET
+    # first redirect (starts the budget), two checks before the second request (503), backoff would end after the deadline
+    stub_clock(0, 10, 11, budget - 5)
+    @provider.expects(:sleep).with(Provider::Simplefin::MIN_REDIRECT_WAIT).once
     Provider::Simplefin.expects(:get).twice
       .returns(redirect_response("/simplefin/access/accounts?version=2"))
       .then.returns(OpenStruct.new(code: 503, body: "Service Unavailable"))
@@ -472,10 +476,10 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
   end
 
   test "get_accounts does not back off from a network error past the time budget" do
-    budget = Provider::Simplefin::REDIRECT_TIME_BUDGET
-    # first redirect (starts the budget), second request sent (times out), backoff would end after the deadline
-    stub_clock(0, 10, budget - 1)
-    @provider.expects(:sleep).never
+    budget = Provider::Simplefin::DEFAULT_REDIRECT_TIME_BUDGET
+    # first redirect (starts the budget), two checks before the second request (times out), backoff would end after the deadline
+    stub_clock(0, 10, 11, budget - 1)
+    @provider.expects(:sleep).with(Provider::Simplefin::MIN_REDIRECT_WAIT).once
     Provider::Simplefin.expects(:get).twice
       .returns(redirect_response("/simplefin/access/accounts?version=2"))
       .then.raises(Net::ReadTimeout)
@@ -486,7 +490,7 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
   end
 
   test "get_accounts keeps every 5xx and network retry when there is no redirect, however slow" do
-    budget = Provider::Simplefin::REDIRECT_TIME_BUDGET
+    budget = Provider::Simplefin::DEFAULT_REDIRECT_TIME_BUDGET
     attempts = Provider::Simplefin::MAX_RETRIES + 1
     @provider.stubs(:sleep)
 
@@ -502,7 +506,7 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
   end
 
   test "get_accounts shares the redirect cap across 5xx retries" do
-    max = Provider::Simplefin::MAX_REDIRECTS
+    max = Provider::Simplefin::DEFAULT_MAX_REDIRECTS
     @provider.stubs(:sleep)
     responses = Array.new(max) { redirect_response("/simplefin/access/accounts?version=2") } +
       [ OpenStruct.new(code: 503, body: "Service Unavailable"), redirect_response("/simplefin/access/accounts?version=2") ]
@@ -516,6 +520,7 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
   end
 
   test "get_accounts ignores credentials in a redirect Location" do
+    @provider.stubs(:sleep)
     access_url = "https://user:secret@bridge.example.com/simplefin"
     Provider::Simplefin.expects(:get).twice
       .returns(redirect_response("https://other:creds@bridge.example.com/simplefin/accounts?version=2"))
@@ -535,9 +540,10 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
   end
 
   test "get_accounts still uses a 200 that arrives after the time budget" do
-    budget = Provider::Simplefin::REDIRECT_TIME_BUDGET
-    # first redirect (starts the budget), second request sent just before the deadline; its 200 lands after it
-    stub_clock(0, budget - 10, budget + 60)
+    budget = Provider::Simplefin::DEFAULT_REDIRECT_TIME_BUDGET
+    # first redirect (starts the budget), two checks just before the deadline; the 200 lands after it
+    stub_clock(0, budget - 10, budget - 9, budget + 60)
+    @provider.stubs(:sleep)
     Provider::Simplefin.expects(:get).twice
       .returns(redirect_response("/simplefin/access/accounts?version=2"))
       .then.returns(OpenStruct.new(code: 200, body: '{"accounts": [{"id": "late"}]}'))
@@ -554,7 +560,86 @@ class Provider::SimplefinTest < ActiveSupport::TestCase
     @provider.get_accounts(@access_url)
   end
 
+  test "get_accounts waits at least the minimum when Retry-After is shorter" do
+    Provider::Simplefin.expects(:get).twice
+      .returns(redirect_response("/simplefin/access/accounts?version=2", "retry-after" => "1"))
+      .then.returns(OpenStruct.new(code: 200, body: '{"accounts": []}'))
+    @provider.expects(:sleep).with(Provider::Simplefin::MIN_REDIRECT_WAIT).once
+
+    @provider.get_accounts(@access_url)
+  end
+
+  test "get_accounts does not look up the address once the time budget is spent" do
+    # first redirect (starts the budget), then the check before the next lookup
+    stub_clock(0, Provider::Simplefin::DEFAULT_REDIRECT_TIME_BUDGET + 1)
+    @provider.stubs(:sleep)
+    @provider.expects(:resolve_addresses).once.returns([ "93.184.216.34" ])
+    Provider::Simplefin.expects(:get).once.returns(redirect_response("/simplefin/access/accounts?version=2"))
+
+    error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
+
+    assert_equal :fetch_failed, error.error_type
+  end
+
+  test "get_accounts uses the configured redirect cap" do
+    @provider.stubs(:sleep)
+
+    [ 0, 2 ].each do |cap|
+      Rails.configuration.x.simplefin.stubs(:max_redirects).returns(cap)
+      Provider::Simplefin.expects(:get).times(cap + 1).returns(redirect_response("/simplefin/access/accounts?version=2"))
+
+      error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
+
+      assert_equal :fetch_failed, error.error_type
+    end
+  end
+
+  test "get_accounts uses the configured redirect time budget" do
+    Rails.configuration.x.simplefin.stubs(:redirect_time_budget).returns(60)
+    # first redirect (starts the budget), two checks before the second request, second redirect
+    stub_clock(0, 10, 11, 61)
+    @provider.stubs(:sleep)
+    Provider::Simplefin.expects(:get).twice.returns(redirect_response("/simplefin/access/accounts?version=2"))
+
+    error = assert_raises(Provider::Simplefin::SimplefinError) { @provider.get_accounts(@access_url) }
+
+    assert_equal :fetch_failed, error.error_type
+  end
+
+  test "SIMPLEFIN_REDIRECT_TIME_BUDGET sets the time budget and ignores invalid values" do
+    initializer = Rails.root.join("config/initializers/simplefin.rb")
+
+    { "600" => 600, " 90 " => 90, "" => nil, "0" => nil, "-1" => nil, "10m" => nil }.each do |value, expected|
+      with_env_overrides(SIMPLEFIN_REDIRECT_TIME_BUDGET: value) { load initializer }
+
+      if expected.nil?
+        assert_nil Rails.configuration.x.simplefin.redirect_time_budget, "for #{value.inspect}"
+      else
+        assert_equal expected, Rails.configuration.x.simplefin.redirect_time_budget
+      end
+    end
+  ensure
+    load initializer
+  end
+
+  test "SIMPLEFIN_MAX_REDIRECTS sets the redirect cap and ignores invalid values" do
+    initializer = Rails.root.join("config/initializers/simplefin.rb")
+
+    { "3" => 3, " 0 " => 0, "" => nil, "-1" => nil, "many" => nil }.each do |value, expected|
+      with_env_overrides(SIMPLEFIN_MAX_REDIRECTS: value) { load initializer }
+
+      if expected.nil?
+        assert_nil Rails.configuration.x.simplefin.max_redirects, "for #{value.inspect}"
+      else
+        assert_equal expected, Rails.configuration.x.simplefin.max_redirects
+      end
+    end
+  ensure
+    load initializer
+  end
+
   test "get_accounts re-checks the address on every redirect hop" do
+    @provider.stubs(:sleep)
     @provider.stubs(:resolve_addresses).with("example.com")
       .returns([ "93.184.216.34" ])
       .then.returns([ "169.254.169.254" ])
