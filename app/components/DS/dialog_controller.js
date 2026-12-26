@@ -94,6 +94,10 @@ export default class extends Controller {
     }
   }
 
+  reloadOnCloseAfterSave(e) {
+    if (e.detail.success) this.reloadOnCloseValue = true;
+  }
+
   // Whatever had focus as this opened, unless that went with the dialog this
   // one replaced.
   #returnFocusTarget() {

@@ -275,7 +275,7 @@ class TransfersController < ApplicationController
       return unless require_account_permission!(unlink_permission_account, redirect_path: transactions_url)
 
       @view_ctx = view_ctx_from_referer
-      @list_without_date_groups = referer_lists_transactions_without_date_groups?
+      assign_transactions_sort(transactions_sort_from_params_or_referer)
       # Locked, so a confirmation landing meanwhile cannot change what the
       # rejection undoes after the response was chosen.
       begin

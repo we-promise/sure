@@ -179,8 +179,8 @@ class Transaction::Search
 
   ATTACHMENT_STATUSES = %w[with without].freeze
 
-  SORTS = %w[date_desc date_asc amount_desc amount_asc name_asc name_desc].freeze
-  DATE_SORTS = %w[date_desc date_asc].freeze
+  SORTS_WITHOUT_DATE_GROUPS = %w[amount_desc amount_asc name_asc name_desc].freeze
+  SORTS = (%w[date_desc date_asc] + SORTS_WITHOUT_DATE_GROUPS).freeze
 
   attribute :search, :string
   attribute :amount, :string
@@ -272,16 +272,20 @@ class Transaction::Search
 
   # Amounts are ordered by size, ignoring direction, in the family's currency.
   # Ones with no exchange rate go last either way.
+  # A transfer is listed once, by its outflow, unless only its inflow matches.
   def sorted_transactions_scope(sort)
+    transfer_with_listed_outflow = Transfer.where("transfers.inflow_transaction_id = transactions.id")
+                                           .where(outflow_transaction_id: transactions_scope.select(:id))
+    scope = transactions_scope.where.not(transfer_with_listed_outflow.arel.exists)
     amount_sql = "ABS(entries.amount * #{family_currency_rate_sql})"
 
     sorted = case sort
-    when "date_asc" then return transactions_scope.merge(Entry.chronological)
-    when "amount_desc" then transactions_scope.order(Arel.sql("#{amount_sql} DESC NULLS LAST"))
-    when "amount_asc" then transactions_scope.order(Arel.sql("#{amount_sql} ASC NULLS LAST"))
-    when "name_asc" then transactions_scope.order(Arel.sql("LOWER(entries.name) ASC"))
-    when "name_desc" then transactions_scope.order(Arel.sql("LOWER(entries.name) DESC"))
-    else transactions_scope
+    when "date_asc" then return scope.merge(Entry.chronological)
+    when "amount_desc" then scope.order(Arel.sql("#{amount_sql} DESC NULLS LAST"))
+    when "amount_asc" then scope.order(Arel.sql("#{amount_sql} ASC NULLS LAST"))
+    when "name_asc" then scope.order(Arel.sql("LOWER(entries.name) ASC"))
+    when "name_desc" then scope.order(Arel.sql("LOWER(entries.name) DESC"))
+    else scope
     end
 
     sorted.merge(Entry.reverse_chronological)

@@ -54,7 +54,7 @@
       <% if @list_without_date_groups %>
         <div class="bg-container-inset rounded-xl p-1">
           <div class="bg-container shadow-border-xs rounded-lg">
-            <% dedupe_transfer_entries(@transactions.map(&:entry)).each do |entry| %>
+            <% @transactions.map(&:entry).each do |entry| %>
               <%= render entry, view_ctx: "global", is_filtered: q.present? %>
             <% end %>
           </div>
