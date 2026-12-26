@@ -7,17 +7,31 @@ import '../services/offline_storage_service.dart';
 import '../services/sync_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/log_service.dart';
+import '../services/session_guard.dart';
 
 class TransactionsProvider with ChangeNotifier {
   TransactionsProvider({
     OfflineStorageService? offlineStorage,
     SyncService? syncService,
-  })  : _offlineStorage = offlineStorage ?? OfflineStorageService(),
-        _syncService = syncService ?? SyncService();
+    SessionGuard? sessionGuard,
+  }) : this._(
+          offlineStorage ?? OfflineStorageService(),
+          sessionGuard ?? SessionGuard(),
+          syncService,
+        );
+
+  TransactionsProvider._(
+    OfflineStorageService offlineStorage,
+    SessionGuard sessionGuard,
+    SyncService? syncService,
+  )   : _offlineStorage = offlineStorage,
+        _sessionGuard = sessionGuard,
+        _syncService = syncService ?? SyncService(sessionGuard: sessionGuard);
 
   final TransactionsService _transactionsService = TransactionsService();
   final OfflineStorageService _offlineStorage;
   final SyncService _syncService;
+  final SessionGuard _sessionGuard;
   final LogService _log = LogService.instance;
 
   List<OfflineTransaction> _transactions = [];
@@ -81,6 +95,10 @@ class TransactionsProvider with ChangeNotifier {
       _log.info('TransactionsProvider',
           'Connectivity restored, auto-syncing $pendingCount pending transactions');
       _isAutoSyncing = true;
+      // Capture the session that owns this auto-sync so its completion only
+      // clears the flag if that same session still holds it; a logout that
+      // reset the flag (and a newer session's auto-sync) must not be clobbered.
+      final session = _sessionGuard.current;
 
       // Fire and forget - we don't await to avoid blocking connectivity listener
       // Use callbacks to handle completion and errors asynchronously
@@ -96,7 +114,7 @@ class TransactionsProvider with ChangeNotifier {
           );
         }
       }).whenComplete(() {
-        if (!_isDisposed) {
+        if (!_isDisposed && _sessionGuard.isCurrent(session)) {
           _isAutoSyncing = false;
         }
       });
@@ -112,6 +130,7 @@ class TransactionsProvider with ChangeNotifier {
     String? accountId,
     bool forceSync = false,
   }) async {
+    final session = _sessionGuard.current;
     _lastAccessToken = accessToken; // Store for auto-sync
     _currentAccountId = accountId; // Track current account
     _isLoading = true;
@@ -123,6 +142,7 @@ class TransactionsProvider with ChangeNotifier {
       final localTransactions = await _offlineStorage.getTransactions(
         accountId: accountId,
       );
+      if (!_sessionGuard.isCurrent(session)) return;
 
       _log.debug(
         'TransactionsProvider',
@@ -140,8 +160,7 @@ class TransactionsProvider with ChangeNotifier {
       final needsResync = accountId == null
           ? _accountsNeedingResync.isNotEmpty
           : _accountsNeedingResync.contains(accountId);
-      if (isOnline &&
-          (forceSync || needsResync || localTransactions.isEmpty)) {
+      if (isOnline && (forceSync || needsResync || localTransactions.isEmpty)) {
         _log.debug(
           'TransactionsProvider',
           'Syncing transactions from server${accountId != null ? " with account filter" : ""}',
@@ -150,11 +169,13 @@ class TransactionsProvider with ChangeNotifier {
           accessToken: accessToken,
           accountId: accountId,
         );
+        if (!_sessionGuard.isCurrent(session)) return;
 
         if (result.success) {
           _log.info('TransactionsProvider',
               'Sync successful, synced ${result.syncedCount} transactions');
-          await _dropDestroyedSplitChildren();
+          await _dropDestroyedSplitChildren(session);
+          if (!_sessionGuard.isCurrent(session)) return;
           if (accountId == null) {
             _accountsNeedingResync.clear();
           } else {
@@ -164,6 +185,7 @@ class TransactionsProvider with ChangeNotifier {
           final updatedTransactions = await _offlineStorage.getTransactions(
             accountId: accountId,
           );
+          if (!_sessionGuard.isCurrent(session)) return;
           _log.debug('TransactionsProvider',
               'After sync, loaded ${updatedTransactions.length} transactions from local storage');
           _transactions = updatedTransactions;
@@ -174,14 +196,17 @@ class TransactionsProvider with ChangeNotifier {
         }
       }
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return;
       _log.error(
         'TransactionsProvider',
         'fetchTransactions failed with ${e.runtimeType}',
       );
       _error = 'Something went wrong. Please try again.';
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (_sessionGuard.isCurrent(session)) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -202,6 +227,7 @@ class TransactionsProvider with ChangeNotifier {
     List<String>? tagIds,
     List<String>? tagNames,
   }) async {
+    final session = _sessionGuard.current;
     _lastAccessToken = accessToken; // Store for auto-sync
 
     try {
@@ -229,11 +255,13 @@ class TransactionsProvider with ChangeNotifier {
         tagNames: tagNames ?? const [],
         syncStatus: SyncStatus.pending, // Start as pending
       );
+      if (!_sessionGuard.isCurrent(session)) return false;
 
       _log.info('TransactionsProvider', 'Transaction saved locally');
 
       // Reload transactions to show the new one immediately
       await fetchTransactions(accessToken: accessToken, accountId: accountId);
+      if (!_sessionGuard.isCurrent(session)) return false;
 
       // If online, try to upload in background
       if (isOnline) {
@@ -258,7 +286,7 @@ class TransactionsProvider with ChangeNotifier {
           source: TransactionsService.mobileIdempotencySource,
         )
             .then((result) async {
-          if (_isDisposed) return;
+          if (_isDisposed || !_sessionGuard.isCurrent(session)) return;
 
           if (result['success'] == true) {
             _log.info(
@@ -269,6 +297,7 @@ class TransactionsProvider with ChangeNotifier {
               localId: localTransaction.localId,
               serverId: serverTransaction.id!,
             );
+            if (!_sessionGuard.isCurrent(session)) return;
             // Reload to update UI
             await fetchTransactions(
                 accessToken: accessToken, accountId: accountId);
@@ -277,7 +306,7 @@ class TransactionsProvider with ChangeNotifier {
                 'Server upload failed: ${result['error']}. Transaction will sync later.');
           }
         }).catchError((e) {
-          if (_isDisposed) return;
+          if (_isDisposed || !_sessionGuard.isCurrent(session)) return;
 
           _log.error(
             'TransactionsProvider',
@@ -293,6 +322,7 @@ class TransactionsProvider with ChangeNotifier {
 
       return true; // Always return true because it's saved locally
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return false;
       _log.error(
         'TransactionsProvider',
         'Failed to create transaction with ${e.runtimeType}',
@@ -314,6 +344,7 @@ class TransactionsProvider with ChangeNotifier {
     String? merchantId,
     List<String>? tagIds,
   }) async {
+    final session = _sessionGuard.current;
     _lastAccessToken = accessToken;
     _currentAccountId = transaction.accountId;
     _isLoading = true;
@@ -342,6 +373,7 @@ class TransactionsProvider with ChangeNotifier {
         merchantId: merchantId,
         tagIds: tagIds,
       );
+      if (!_sessionGuard.isCurrent(session)) return false;
 
       if (result['success'] == true) {
         var updatedTransaction = result['transaction'];
@@ -350,6 +382,7 @@ class TransactionsProvider with ChangeNotifier {
             accessToken: accessToken,
             transactionId: transactionId,
           );
+          if (!_sessionGuard.isCurrent(session)) return false;
           updatedTransaction = refreshed['transaction'];
         }
 
@@ -367,9 +400,11 @@ class TransactionsProvider with ChangeNotifier {
           transactionToCache,
           accountId: transaction.accountId,
         );
+        if (!_sessionGuard.isCurrent(session)) return false;
         final updatedTransactions = await _offlineStorage.getTransactions(
           accountId: transaction.accountId,
         );
+        if (!_sessionGuard.isCurrent(session)) return false;
         _transactions = updatedTransactions;
         _error = null;
         return true;
@@ -378,6 +413,7 @@ class TransactionsProvider with ChangeNotifier {
       _error = result['error'] as String? ?? 'Failed to update transaction';
       return false;
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return false;
       _log.error(
         'TransactionsProvider',
         'Failed to update transaction with ${e.runtimeType}',
@@ -385,8 +421,10 @@ class TransactionsProvider with ChangeNotifier {
       _error = 'Something went wrong. Please try again.';
       return false;
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (_sessionGuard.isCurrent(session)) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -400,12 +438,18 @@ class TransactionsProvider with ChangeNotifier {
     required String accountId,
     List<String> removedChildIds = const [],
   }) {
+    // Capture the session at enqueue time so a refresh that waits its turn in
+    // the chain is rejected if the session changed before it runs, rather than
+    // binding to whatever session happens to be current when it reaches the
+    // front of the queue.
+    final session = _sessionGuard.current;
     _destroyedSplitChildIds.addAll(removedChildIds);
     _accountsNeedingResync.add(accountId);
     final run = _splitRefreshTail.catchError((Object _) {}).then(
           (_) => _refreshAfterSplitChange(
             accessToken: accessToken,
             accountId: accountId,
+            session: session,
           ),
         );
     _splitRefreshTail = run;
@@ -415,9 +459,12 @@ class TransactionsProvider with ChangeNotifier {
   Future<void> _refreshAfterSplitChange({
     required String accessToken,
     required String accountId,
+    required int session,
   }) async {
     if (_isDisposed) return;
-    await _dropDestroyedSplitChildren();
+    if (!_sessionGuard.isCurrent(session)) return;
+    await _dropDestroyedSplitChildren(session);
+    if (!_sessionGuard.isCurrent(session)) return;
     await fetchTransactions(
       accessToken: accessToken,
       accountId: accountId,
@@ -427,10 +474,12 @@ class TransactionsProvider with ChangeNotifier {
 
   /// Removes every known-destroyed split child from local storage. Each id is
   /// handled on its own, so one failure does not leave the rest behind.
-  Future<void> _dropDestroyedSplitChildren() async {
+  Future<void> _dropDestroyedSplitChildren(int session) async {
     for (final id in _destroyedSplitChildIds.toList()) {
+      if (!_sessionGuard.isCurrent(session)) return;
       try {
         await _offlineStorage.deleteTransactionByServerId(id);
+        if (!_sessionGuard.isCurrent(session)) return;
       } catch (e) {
         _log.error(
           'TransactionsProvider',
@@ -445,6 +494,7 @@ class TransactionsProvider with ChangeNotifier {
     required String accessToken,
     required String transactionId,
   }) async {
+    final session = _sessionGuard.current;
     try {
       final isOnline = _connectivityService?.isOnline ?? false;
 
@@ -454,10 +504,12 @@ class TransactionsProvider with ChangeNotifier {
           accessToken: accessToken,
           transactionId: transactionId,
         );
+        if (!_sessionGuard.isCurrent(session)) return false;
 
         if (result['success'] == true) {
           // Delete from local storage
           await _offlineStorage.deleteTransactionByServerId(transactionId);
+          if (!_sessionGuard.isCurrent(session)) return false;
           _transactions.removeWhere((t) => t.id == transactionId);
           notifyListeners();
           return true;
@@ -471,16 +523,19 @@ class TransactionsProvider with ChangeNotifier {
         _log.info('TransactionsProvider',
             'Offline: Marking transaction for deletion');
         await _offlineStorage.markTransactionForDeletion(transactionId);
+        if (!_sessionGuard.isCurrent(session)) return false;
 
         // Reload from storage to update UI with pending delete status
         final updatedTransactions = await _offlineStorage.getTransactions(
           accountId: _currentAccountId,
         );
+        if (!_sessionGuard.isCurrent(session)) return false;
         _transactions = updatedTransactions;
         notifyListeners();
         return true;
       }
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return false;
       _log.error(
         'TransactionsProvider',
         'Failed to delete transaction with ${e.runtimeType}',
@@ -496,6 +551,7 @@ class TransactionsProvider with ChangeNotifier {
     required String accessToken,
     required List<String> transactionIds,
   }) async {
+    final session = _sessionGuard.current;
     try {
       final isOnline = _connectivityService?.isOnline ?? false;
 
@@ -504,11 +560,14 @@ class TransactionsProvider with ChangeNotifier {
           accessToken: accessToken,
           transactionIds: transactionIds,
         );
+        if (!_sessionGuard.isCurrent(session)) return false;
 
         if (result['success'] == true) {
           // Delete from local storage
           for (final id in transactionIds) {
+            if (!_sessionGuard.isCurrent(session)) return false;
             await _offlineStorage.deleteTransactionByServerId(id);
+            if (!_sessionGuard.isCurrent(session)) return false;
           }
           _transactions.removeWhere((t) => transactionIds.contains(t.id));
           notifyListeners();
@@ -524,18 +583,22 @@ class TransactionsProvider with ChangeNotifier {
         _log.info('TransactionsProvider',
             'Offline: Marking ${transactionIds.length} transactions for deletion');
         for (final id in transactionIds) {
+          if (!_sessionGuard.isCurrent(session)) return false;
           await _offlineStorage.markTransactionForDeletion(id);
+          if (!_sessionGuard.isCurrent(session)) return false;
         }
 
         // Reload from storage to update UI with pending delete status
         final updatedTransactions = await _offlineStorage.getTransactions(
           accountId: _currentAccountId,
         );
+        if (!_sessionGuard.isCurrent(session)) return false;
         _transactions = updatedTransactions;
         notifyListeners();
         return true;
       }
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return false;
       _log.error(
         'TransactionsProvider',
         'Failed to delete multiple transactions with ${e.runtimeType}',
@@ -551,6 +614,7 @@ class TransactionsProvider with ChangeNotifier {
     required String localId,
     required SyncStatus syncStatus,
   }) async {
+    final session = _sessionGuard.current;
     _log.info(
       'TransactionsProvider',
       'Undoing transaction with status $syncStatus',
@@ -559,12 +623,14 @@ class TransactionsProvider with ChangeNotifier {
     try {
       final success =
           await _offlineStorage.undoPendingTransaction(localId, syncStatus);
+      if (!_sessionGuard.isCurrent(session)) return false;
 
       if (success) {
         // Reload from storage to update UI
         final updatedTransactions = await _offlineStorage.getTransactions(
           accountId: _currentAccountId,
         );
+        if (!_sessionGuard.isCurrent(session)) return false;
         _transactions = updatedTransactions;
         _error = null;
         notifyListeners();
@@ -575,6 +641,7 @@ class TransactionsProvider with ChangeNotifier {
         return false;
       }
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return false;
       _log.error(
         'TransactionsProvider',
         'Failed to undo transaction with ${e.runtimeType}',
@@ -589,6 +656,7 @@ class TransactionsProvider with ChangeNotifier {
   Future<void> syncTransactions({
     required String accessToken,
   }) async {
+    final session = _sessionGuard.current;
     if (_connectivityService?.isOffline == true) {
       _error = 'Cannot sync while offline';
       notifyListeners();
@@ -600,33 +668,47 @@ class TransactionsProvider with ChangeNotifier {
 
     try {
       final result = await _syncService.performFullSync(accessToken);
+      if (!_sessionGuard.isCurrent(session)) return;
 
       if (result.success) {
         // Reload from local storage
         final updatedTransactions = await _offlineStorage.getTransactions();
+        if (!_sessionGuard.isCurrent(session)) return;
         _transactions = updatedTransactions;
         _error = null;
       } else {
         _error = result.error;
       }
     } catch (e) {
+      if (!_sessionGuard.isCurrent(session)) return;
       _log.error(
         'TransactionsProvider',
         'Failed to sync transactions with ${e.runtimeType}',
       );
       _error = 'Something went wrong. Please try again.';
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (_sessionGuard.isCurrent(session)) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
-  void clearTransactions() {
+  void clearSessionData() {
+    _syncService.clearSessionData();
     _transactions = [];
+    _isLoading = false;
+    _lastAccessToken = null;
+    _currentAccountId = null;
+    _destroyedSplitChildIds.clear();
     _accountsNeedingResync.clear();
+    _splitRefreshTail = Future<void>.value();
+    _isAutoSyncing = false;
     _error = null;
     notifyListeners();
   }
+
+  void clearTransactions() => clearSessionData();
 
   void clearError() {
     _error = null;
