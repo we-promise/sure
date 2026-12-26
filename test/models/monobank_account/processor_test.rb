@@ -39,7 +39,6 @@ class MonobankAccount::ProcessorTest < ActiveSupport::TestCase
 
     assert_balances({ "2026-11-30" => 14_000, "2026-12-01" => 17_000, "2026-12-10" => 13_000, "2026-12-20" => 12_000, "2026-12-26" => 12_000 }, account)
     assert_equal Date.new(2026, 11, 30), account.balances.minimum(:date)
-    assert_not account.has_opening_anchor?
   end
 
   test "an account set up from the card has the same history" do
@@ -57,9 +56,18 @@ class MonobankAccount::ProcessorTest < ActiveSupport::TestCase
     @bank.statement += lines({ "2023-06-01" => 5_000 })
     # As if the syncs in between had walked back this far.
     @item.monobank_accounts.sole.update!(history_synced_from: Time.utc(2023, 6, 20))
+    travel_to Time.utc(2026, 12, 27, 12)
     sync
 
-    assert_balances({ "2023-05-31" => 9_000, "2023-06-01" => 14_000, "2024-12-26" => 14_000, "2026-11-30" => 14_000, "2026-12-26" => 12_000 }, account)
+    assert_balances({ "2023-05-31" => 9_000, "2023-06-01" => 14_000, "2024-12-26" => 14_000, "2026-11-30" => 14_000, "2026-12-27" => 12_000 }, account)
+    assert_equal [ [ Date.new(2023, 5, 31), 9_000 ] ], account.entries.valuations.pluck(:date, :amount)
+
+    @bank.statement += lines({ "2023-05-25" => 1_000 })
+    @item.monobank_accounts.sole.update!(history_synced_from: Time.utc(2023, 6, 20))
+    travel_to Time.utc(2026, 12, 28, 12)
+    sync
+
+    assert_equal [ [ Date.new(2023, 5, 24), 8_000 ] ], account.entries.valuations.pluck(:date, :amount)
   end
 
   test "a payment made after a sync does not shift the days before it" do
@@ -71,7 +79,6 @@ class MonobankAccount::ProcessorTest < ActiveSupport::TestCase
     sync
 
     assert_balances({ "2026-11-30" => 14_000, "2026-12-20" => 12_000, "2026-12-26" => 11_800, "2026-12-27" => 11_800 }, account)
-    assert_equal [ Date.new(2026, 12, 27) ], account.entries.valuations.pluck(:date)
   end
 
   test "a card's credit limit stays out of its history" do
@@ -95,30 +102,69 @@ class MonobankAccount::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
-  test "a jar without transactions keeps its balance, also once disconnected" do
+  test "a hold counts once it settles, without a jump before that" do
+    @bank.statement += lines({ "2026-12-26" => -500 }).map { |line| line.merge(hold: true) }
+    account = link
+    sync
+    assert_balances({ "2026-11-30" => 14_000, "2026-12-01" => 17_000, "2026-12-26" => 12_000 }, account)
+
+    @bank.statement.last[:hold] = false
+    travel_to Time.utc(2026, 12, 27, 12)
+    sync
+
+    assert_balances({ "2026-11-30" => 14_500, "2026-12-01" => 17_500, "2026-12-26" => 12_000 }, account)
+  end
+
+  test "a jar without transactions keeps each day's balance, also once disconnected" do
     @bank.accounts = [ { id: "card", kind: "jar", title: "Holiday", balance: 5_000_000, currencyCode: 980 } ]
     @bank.statement = []
     account = link
     sync
-    assert_balances({ "2026-12-26" => 50_000 }, account)
+    travel_to Time.utc(2026, 12, 27, 12)
+    sync
+    assert_balances({ "2026-12-25" => 50_000, "2026-12-26" => 50_000, "2026-12-27" => 50_000 }, account)
 
     disconnect(account)
 
     assert_equal 50_000, account.reload.balance
   end
 
-  test "a disconnected card keeps its last balance" do
+  test "a disconnected card keeps its last balance and its history" do
     account = link
     sync
 
     disconnect(account)
 
     assert_equal 12_000, account.reload.balance
+    assert_balances({ "2026-11-30" => 14_000, "2026-12-01" => 17_000, "2026-12-10" => 13_000, "2026-12-20" => 12_000 }, account)
   end
 
-  test "an account that has an opening balance keeps it and gets no current anchor" do
+  test "an account disconnected after a failed first sync keeps the balance it was set up with" do
+    @bank.stubs(:get_statement).raises(Provider::Monobank::Error.new("down", failure_code: :server_error))
+    account = set_up
+    assert_predicate sync, :failed?
+
+    disconnect(account)
+
+    assert_equal 12_000, account.reload.balance
+  end
+
+  test "an account linked before its opening balance was corrected is repaired" do
+    account = link
+    sync
+    account.entries.valuations.sole.update_columns(date: Date.new(2024, 12, 26), amount: 12_000)
+    travel_to Time.utc(2026, 12, 27, 12)
+    sync
+
+    assert_balances({ "2026-11-30" => 14_000, "2026-12-01" => 17_000, "2026-12-27" => 12_000 }, account)
+    assert_equal Date.new(2026, 11, 30), account.balances.minimum(:date)
+  end
+
+  test "an account the user made and linked later keeps its opening balance" do
+    travel_to Time.utc(2026, 12, 26, 11)
     account = @family.accounts.create!(name: "Card", balance: 12_000, currency: "UAH", accountable: Depository.new)
     Account::OpeningBalanceManager.new(account).set_opening_balance(balance: 12_000, date: Date.new(2024, 12, 26))
+    travel_to Time.utc(2026, 12, 26, 12)
     flow.link_existing_account!(account: account, provider_account_id: "card")
     sync
 
@@ -126,28 +172,45 @@ class MonobankAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ [ Date.new(2024, 12, 26), 12_000 ] ], account.entries.valuations.pluck(:date, :amount)
   end
 
-  test "an opening balance the user sets later stays, and the balance still follows Monobank" do
+  test "an opening balance the user sets later stays" do
     account = link
     sync
-    assert_predicate account.set_opening_anchor_balance(balance: 9_000, date: Date.new(2026, 11, 1)), :success?
-    @bank.accounts = [ card(11_800) ]
-    @bank.statement += lines({ "2026-12-27" => -200 })
     travel_to Time.utc(2026, 12, 27, 12)
+    assert_predicate account.set_opening_anchor_balance(balance: 9_000, date: Date.new(2026, 11, 1)), :success?
     sync
 
-    assert_balances({ "2026-11-01" => 9_000, "2026-11-30" => 14_000, "2026-12-26" => 12_000, "2026-12-27" => 11_800 }, account)
+    assert_balances({ "2026-11-01" => 9_000, "2026-11-30" => 14_000, "2026-12-27" => 12_000 }, account)
   end
 
-  test "a balance the user recorded today does not fail the sync" do
+  test "an opening balance the user deletes and sets again stays" do
+    account = link
+    sync
+    travel_to Time.utc(2026, 12, 27, 12)
+    account.entries.valuations.sole.destroy!
+    assert_predicate account.set_opening_anchor_balance(balance: 9_000, date: Date.new(2026, 11, 1)), :success?
+    sync
+
+    assert_equal [ [ Date.new(2026, 11, 1), 9_000 ] ], account.entries.valuations.pluck(:date, :amount)
+  end
+
+  test "a balance the user recorded on the day of a sync stays, and the days around it are kept" do
     account = link
     sync
     travel_to Time.utc(2026, 12, 27, 12)
     account.create_reconciliation(balance: 12_500, date: Date.current)
-
+    @bank.accounts = [ card(11_800) ]
+    @bank.statement += lines({ "2026-12-27" => -200 })
     assert_predicate sync, :completed?
-    assert_equal 12_000, account.reload.balance
-    assert_equal [ [ Date.new(2026, 12, 26), 12_000 ], [ Date.new(2026, 12, 27), 12_500 ] ],
-                 account.entries.valuations.order(:date).pluck(:date, :amount)
+
+    assert_equal 11_800, account.reload.balance
+    assert_balances({ "2026-11-30" => 14_700, "2026-12-01" => 17_700, "2026-12-26" => 12_700, "2026-12-27" => 12_500 }, account)
+
+    @bank.accounts = [ card(11_500) ]
+    @bank.statement += lines({ "2026-12-28" => -300 })
+    travel_to Time.utc(2026, 12, 28, 12)
+    sync
+
+    assert_balances({ "2026-11-30" => 14_700, "2026-12-01" => 17_700, "2026-12-27" => 12_500, "2026-12-28" => 11_500 }, account)
   end
 
   private

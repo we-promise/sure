@@ -76,11 +76,4 @@ class MonobankItem::AccountFlow < ProviderItem::AccountFlow
     def remember_skipped_account(monobank_account)
       monobank_account.update!(ignored: true)
     end
-
-    # The import brings the account's history, so the balances run back from
-    # the one Monobank reports today; an opening anchor of today's balance
-    # would reset them part way through.
-    def anchor_new_accounts?
-      false
-    end
 end

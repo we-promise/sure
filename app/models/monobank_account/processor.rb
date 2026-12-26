@@ -18,10 +18,8 @@ class MonobankAccount::Processor
       return
     end
 
-    # Capture the reading's date before the import can cross midnight.
-    date = Date.current
     process_account!
-    process_transactions.tap { anchor_current_balance(date) }
+    process_transactions.tap { correct_opening_anchor }
   rescue StandardError => e
     Rails.logger.error "MonobankAccount::Processor - Failed to process account monobank_account_id=#{monobank_account.id} error_class=#{e.class.name}"
     report_exception(e, "account")
@@ -45,16 +43,28 @@ class MonobankAccount::Processor
       )
     end
 
-    # An account without an opening anchor keeps today's balance as its current
-    # anchor, so disconnecting it does not rebuild its balance from 0. The anchor
-    # moves forward in place: kept as a waypoint, it would shift all earlier days
-    # when a payment lands later on its date.
-    def anchor_current_balance(date)
+    # A new account opens at the balance it was linked with, two years back. With
+    # its history imported, the opening anchor becomes the balance that history
+    # leads back to (from today's, or from the first one the user recorded), on
+    # the day before it starts. Moved again as each sync reaches further back.
+    def correct_opening_anchor
       account = monobank_account.current_account
-      return if account.has_opening_anchor? && !account.has_current_anchor?
+      anchor = account.valuations.opening_anchor.first&.entry
+      return unless anchor && set_by_sure?(account, anchor)
 
-      account.valuations.current_anchor.first&.entry&.update(date: date)
-      account.set_current_balance(account.balance, date: date, schedule_sync: false)
+      entries = Balance::SyncCache.new(account, report_missing_rates: false).entries.reject { |entry| entry.id == anchor.id }
+      recorded = entries.find(&:valuation?)
+      flows = entries.reject { |entry| entry.valuation? || (recorded && entry.date > recorded.date) }
+
+      anchor.amount = (recorded || account.balance_money).amount + flows.sum(&:amount)
+      anchor.date = [ account.created_at.to_date, *entries.map(&:date) ].min.prev_day
+      anchor.save!(touch: false) # updated_at stays the mark of a person's edit
+    end
+
+    # Whether the link created the account, and nobody edited or replaced the
+    # opening anchor it was created with.
+    def set_by_sure?(account, anchor)
+      [ monobank_account.account_provider.created_at, anchor.updated_at ].all? { |time| time - account.created_at < 10.seconds }
     end
 
     # Delegate to the transactions processor, capturing and logging failures.
