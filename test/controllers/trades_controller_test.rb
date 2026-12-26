@@ -849,6 +849,42 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal Date.new(2019, 3, 4), buy.trade.reload.acquired_on
   end
 
+  test "a refused acquisition date says why beside the field and keeps the stored date" do
+    _account, buy, _sale = lot_choice_account
+    buy.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL, acquired_on: Date.new(2019, 3, 4))
+    error = "##{dom_id(buy, :acquired_on_error)}"
+
+    patch trade_url(buy), params: { entry: { entryable_attributes: { id: buy.entryable_id, acquired_on: Date.current.iso8601 } } }
+
+    assert_response :unprocessable_entity
+    assert_select error, text: "Original acquisition date must be on or before the transfer date"
+    assert_equal Date.new(2019, 3, 4), buy.trade.reload.acquired_on
+
+    patch trade_url(buy), params: { entry: { entryable_attributes: { id: buy.entryable_id, acquired_on: "2019-03-05" } } }, as: :turbo_stream
+
+    assert_response :success
+    assert_select "turbo-stream[action='update'][target='#{dom_id(buy, :acquired_on_error)}']", count: 1
+    assert_select "turbo-stream[target='#{dom_id(buy, :acquired_on)}']", count: 0, message: "the field being typed in is left alone"
+  end
+
+  test "changing a transfer's direction redraws the acquisition date from the saved trade" do
+    _account, buy, _sale = lot_choice_account
+    buy.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL, acquired_on: Date.new(2019, 3, 4))
+    target = "turbo-stream[action='replace'][target='#{dom_id(buy, :acquired_on)}']"
+    date_field = "input[name='entry[entryable_attributes][acquired_on]']"
+    switch_to = ->(nature) do
+      patch trade_url(buy), params: { entry: { nature: nature, entryable_attributes: { id: buy.entryable_id, qty: 40, price: 20 } } }, as: :turbo_stream
+      Nokogiri::HTML5.fragment(Nokogiri::HTML5.fragment(response.body).at_css(target).at_css("template").inner_html)
+    end
+
+    assert_empty switch_to.call("inflow").css(date_field), "a transfer out has no acquisition date"
+    assert_nil buy.trade.reload.acquired_on
+
+    field = switch_to.call("outflow").at_css(date_field)
+    assert field, "the field is back on a transfer-in"
+    assert_nil field["value"]
+  end
+
   test "setting only the acquisition date leaves a linked transfer-in open to sync" do
     _account, buy, _sale = lot_choice_account
     buy.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL)
