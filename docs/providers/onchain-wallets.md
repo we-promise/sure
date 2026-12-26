@@ -1,7 +1,7 @@
 # On-chain (self-custody) wallets
 
 Sure can track wallets you hold the keys to — Bitcoin, six EVM networks,
-Solana, Polkadot and six Cosmos SDK chains (Cosmos Hub, Osmosis, Injective,
+Solana, Polkadot, Cardano and six Cosmos SDK chains (Cosmos Hub, Osmosis, Injective,
 Neutron, dYdX and Celestia) — from their **public addresses only**. Nothing is signed, no key or seed
 phrase is ever entered, and no API key is required for any chain.
 
@@ -89,6 +89,7 @@ listed, so the cause is visible without having to reproduce it.
 | dYdX | Public REST node (`dydx-rest.publicnode.com`) | No | `DYDX_REST_URL` |
 | Celestia | Public REST node (`celestia-rest.publicnode.com`) | No | `CELESTIA_REST_URL` |
 | Polkadot | Parity's public Asset Hub Sidecar | No | `POLKADOT_SIDECAR_URL` (must be an Asset Hub Sidecar) |
+| Cardano | [Koios](https://koios.rest) (`api.koios.rest`) | No (optional token: `KOIOS_API_TOKEN`) | `KOIOS_URL` (Koios v1 base, e.g. `https://api.koios.rest/api/v1`) |
 
 Every override expects the base URL of a compatible instance, without a trailing
 slash — useful if you run your own indexer or node, or if a public endpoint rate
@@ -123,6 +124,7 @@ address, the cost is roughly:
 | Solana | ~4 + up to 25 transaction reads |
 | Cosmos SDK chains | 4, plus a page per extra 200 validators staked with |
 | Polkadot | 1 |
+| Cardano | 1 |
 
 History is capped by default at 10 pages per source — 250 transactions for
 Bitcoin, 10 pages per EVM collection (Avalanche's token list included) — and at
@@ -315,6 +317,22 @@ Ethereum key, so the same key's `0x` address is a separate wallet on the EVM sid
 **Polkadot has no transfer history.** No keyless source indexes transfers, so
 only the DOT balance on Asset Hub is read, staked DOT included. Other Asset Hub
 tokens are not. Past transfers are not imported.
+
+**Cardano is read per stake account, without history.** A Cardano wallet
+spreads its ADA over many addresses that share one stake key, so a base
+address (`addr1q…`) is linked as its stake address (`stake1…`), which can also
+be entered directly. The balance is the UTxOs of every address carrying that
+stake key plus what the key can still withdraw (`utxo` plus `rewards_available`:
+staking rewards and governance deposit refunds, counted whether or not they
+were withdrawn yet), so it does not depend on how a Koios version computes
+`total_balance`. Delegated ADA never leaves the wallet, so it is counted once.
+The 2 ADA stake key deposit is not counted. Addresses without a stake key
+(enterprise `addr1v…`, pointer) are read on their own; Byron (`Ae2…`, `DdzFF…`)
+and testnet addresses are refused. Native tokens are not tracked, and past
+transfers are not imported. Koios' public tier allows 5,000 requests a day per
+IP without a token; set `KOIOS_API_TOKEN` to a free Koios token for 50,000. With
+a token set, `KOIOS_URL` must use `https`, and redirects are not followed, so
+the token never leaves the configured host.
 
 **Fees are not itemised.** Network fees are included in the net effect of each
 transfer rather than recorded separately. On Solana, native balance changes below
