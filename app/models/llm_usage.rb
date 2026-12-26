@@ -95,9 +95,7 @@ class LlmUsage < ApplicationRecord
 
     provider_pricing = PRICING[provider]
     # Mistral uses hyphenated minor versions. Only price explicitly listed IDs and aliases.
-    if provider == "mistral"
-      return provider_pricing[model.sub(%r{\A(?:mistral|mistralai)/}, "")]
-    end
+    return provider_pricing[mistral_pricing_id(model)] if provider == "mistral"
 
     model = model.delete_prefix("#{provider}/")
 
@@ -123,6 +121,14 @@ class LlmUsage < ApplicationRecord
 
     tier = model[/\Agpt-[\d.]+-(astra|sol|terra|luna)\b/, 1]
     tier && provider_pricing["gpt-#{tier}"]
+  end
+
+  private_class_method def self.mistral_pricing_id(model)
+    return model.delete_prefix("mistral/") unless model.start_with?("mistralai/")
+
+    # OpenRouter routing variants share the base model's catalog entry. Keep
+    # catalog variants such as :free distinct, even when combined with :nitro.
+    model.delete_prefix("mistralai/").gsub(/:(?:nitro|floor|exacto|online)(?=:|\z)/, "")
   end
 
   # Infer provider from model name by checking which provider has pricing for it

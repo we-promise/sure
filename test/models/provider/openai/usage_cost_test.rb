@@ -58,7 +58,8 @@ class Provider::Openai::UsageCostTest < ActiveSupport::TestCase
     usage = { "prompt_tokens" => 10_000, "completion_tokens" => 100, "prompt_tokens_details" => { "cached_tokens" => 8_000 } }
 
     # 2K input * $0.70 + 8K cache read * $0.07 + 100 output * $2.10 per MTok.
-    %w[mistral-large-4 mistralai/mistral-large-4-0 mistral/mistral-large-4 mistral/mistral-large-4-0].each do |model|
+    %w[mistral-large-4 mistralai/mistral-large-4-0 mistralai/mistral-large-4-0:nitro
+       mistral/mistral-large-4 mistral/mistral-large-4-0].each do |model|
       assert_in_delta 0.00217, Provider::Openai::UsageCost.calculate(
         model: model, usage: usage, uri_base: @endpoint
       ), 0.000001

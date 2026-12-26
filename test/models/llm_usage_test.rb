@@ -167,6 +167,23 @@ class LlmUsageTest < ActiveSupport::TestCase
     end
   end
 
+  test "OpenRouter routing shortcuts keep the listed Mistral model's estimate" do
+    %w[nitro floor exacto online nitro:exacto].each do |routing|
+      model = "mistralai/mistral-large-4-0:#{routing}"
+      assert_in_delta 0.000455, LlmUsage.estimate_auto_categorize_cost(
+        model: model, transaction_count: 1, category_count: 5
+      ), 0.000001, model
+    end
+  end
+
+  test "OpenRouter routing shortcuts do not give unlisted models or catalog variants a price" do
+    %w[mistralai/mistral-large-4-1:nitro mistralai/mistral-large-4-0:free:floor
+       mistralai/mistral-large-4-0:nitro:batch mistralai/mistral-large-4-0:nitrogen
+       mistral/mistral-large-4-0:nitro].each do |model|
+      assert_nil LlmUsage.calculate_cost(model: model, prompt_tokens: 1_000, completion_tokens: 100), model
+    end
+  end
+
   test "calculate_cost returns Anthropic pricing for Claude models" do
     cost = LlmUsage.calculate_cost(model: "claude-sonnet-4-6", prompt_tokens: 1_000_000, completion_tokens: 100_000)
 
