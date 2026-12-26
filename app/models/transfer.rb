@@ -37,6 +37,26 @@ class Transfer < ApplicationRecord
   class Removed < StandardError; end
 
   class << self
+    # Deleting a leg cascades to its transfer. Match unlink's lock order
+    # across the whole batch, including when two removals share a transfer.
+    def lock_for_leg_deletion!(transaction_ids)
+      return [] if transaction_ids.empty?
+
+      legs = where(inflow_transaction_id: transaction_ids).or(where(outflow_transaction_id: transaction_ids))
+      loop do
+        locked_ids = transaction(requires_new: true) do
+          ids = legs.order(:id).lock.pluck(:id)
+          Transaction.where(id: transaction_ids).order(:id).lock.pluck(:id)
+
+          # A match can commit while we wait for a transaction. Release the
+          # savepoint's locks and start transfer-first again if that happened.
+          raise ActiveRecord::Rollback if uncached { legs.where.not(id: ids).exists? }
+          ids
+        end
+        return locked_ids if locked_ids
+      end
+    end
+
     # How long an edit waits for any row lock before giving up.
     def edit_lock_timeout
       "5s"
@@ -75,6 +95,23 @@ class Transfer < ApplicationRecord
     return fee_transactions unless matched_fee?
 
     Transaction.where(transfer_id: id).or(Transaction.where(id: matched_fee_transaction_id))
+  end
+
+  # Ordinary matches allow one-sided undo. Unlinking a matched fee also
+  # releases its sync protection, so require the same access as confirmation.
+  # Transfer-owned fees are deleted and always need write access.
+  def unlink_permission_account(user)
+    endpoints = [ from_account, to_account ].compact
+    fee_accounts = Account.where(id: all_fee_transactions.joins(:entry).select("entries.account_id")).to_a
+    writable_ids = user.family.accounts.writable_by(user)
+                     .where(id: (endpoints + fee_accounts).map(&:id))
+                     .pluck(:id).to_set
+
+    writable_endpoint = endpoints.find { |account| writable_ids.include?(account.id) }
+    return endpoints.first unless writable_endpoint
+
+    required = matched_fee? ? endpoints + fee_accounts : fee_accounts
+    required.find { |account| !writable_ids.include?(account.id) } || writable_endpoint
   end
 
   def has_source_fee?

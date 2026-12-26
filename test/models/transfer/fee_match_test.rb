@@ -12,6 +12,19 @@ class Transfer::FeeMatchTest < ActiveSupport::TestCase
     @credit = create_transaction(account: @destination, amount: -100, currency: "EUR")
   end
 
+  test "deleting a leg takes the transfer lock before the transaction lock" do
+    match = suggestions(@debit).sole
+    fee = create_transaction(account: @source, amount: 2, currency: "EUR")
+    transfer = match.confirm!(review: match.review_for(@debit, existing: fee))
+
+    queries = capture_sql_queries { @credit.destroy! }
+    transfer_lock = queries.index { |sql| sql.match?(/FROM "transfers".*FOR UPDATE/) }
+    transaction_lock = queries.index { |sql| sql.match?(/FROM "transactions".*FOR UPDATE/) }
+    assert_operator transfer_lock, :<, transaction_lock
+    assert_not Transfer.exists?(transfer.id)
+    assert Entry.exists?(fee.id)
+  end
+
   test "a description-only refresh locks the transaction before saving the entry" do
     @debit.update!(external_id: "wire", source: "plaid")
     queries = capture_sql_queries do

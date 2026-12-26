@@ -46,7 +46,7 @@ class PlaidAccount::Transactions::Processor
         # An entry can become a fee or be claimed by a posted transaction
         # after selection. Lock in confirmation order, then recheck both.
         candidates = plaid_account.removal_candidates(ids)
-        locked = Entry.lock_for_bulk_update!(candidates.pluck(:id))
+        locked = Entry.lock_for_bulk_update!(candidates.pluck(:id), deleting: true)
         Transfer.uncached do
           candidates.where(id: locked.map(&:id))
                     .where.not(entryable_id: Transfer.where.not(matched_fee_transaction_id: nil).select(:matched_fee_transaction_id))

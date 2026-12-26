@@ -1332,6 +1332,12 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_equal "validation_failed", JSON.parse(response.body)["error"]
     assert_equal 2, transfer.reload.total_fee
+
+    debit.account.update!(owner: users(:family_member))
+    delete api_v1_transaction_url(credit.transaction), headers: api_headers(@api_key)
+    assert_response :unprocessable_entity
+    assert_equal fee.entryable_id, transfer.reload.matched_fee_transaction_id
+    debit.account.update!(owner: @user)
     transfer.destroy!
     delete api_v1_transaction_url(fee.transaction), headers: api_headers(@api_key)
     assert_response :success

@@ -9,6 +9,38 @@ class TransferFeeMatchesTest < ActionDispatch::IntegrationTest
     @credit = create_transaction(account: accounts(:connected), amount: -100)
   end
 
+  test "deleting the other leg cannot release a fee in a non-writable account" do
+    fee = create_transaction(account: @debit.account, amount: 2)
+    match = Transfer::FeeMatch.suggestions(@debit, user: users(:family_admin)).sole
+    transfer = match.confirm!(review: match.review_for(@debit, existing: fee))
+    @debit.account.update!(owner: users(:family_member))
+
+    delete transaction_url(@credit)
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    assert_equal fee.entryable_id, transfer.reload.matched_fee_transaction_id
+    assert Entry.exists?(@credit.id)
+
+    @debit.account.account_shares.create!(user: users(:family_admin), permission: "full_control")
+    delete transaction_url(@credit)
+    assert_not Entry.exists?(@credit.id)
+    assert_not Transfer.exists?(transfer.id)
+    assert Entry.exists?(fee.id)
+  end
+
+  test "bulk deletion keeps a fee transfer when only the fee side is writable" do
+    fee = create_transaction(account: @debit.account, amount: 2)
+    match = Transfer::FeeMatch.suggestions(@debit, user: users(:family_admin)).sole
+    transfer = match.confirm!(review: match.review_for(@debit, existing: fee))
+    @credit.account.update!(owner: users(:family_member))
+    other = create_transaction(account: @debit.account, amount: 10)
+
+    post transactions_bulk_deletion_url, params: { bulk_delete: { entry_ids: [ @debit.id, other.id ] } }
+    assert_includes flash[:alert].to_s, I18n.t("accounts.not_authorized")
+    assert_not Entry.exists?(other.id)
+    assert Entry.exists?(@debit.id)
+    assert_equal fee.entryable_id, transfer.reload.matched_fee_transaction_id
+  end
+
   test "unlinking or rejecting a matched fee requires write access to both sides" do
     fee = create_transaction(account: @debit.account, amount: 2)
     match = Transfer::FeeMatch.suggestions(@debit, user: users(:family_admin)).sole

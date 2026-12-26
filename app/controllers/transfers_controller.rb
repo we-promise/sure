@@ -172,7 +172,7 @@ class TransfersController < ApplicationController
   end
 
   def destroy
-    return unless require_account_permission!(unlink_permission_account, redirect_path: transactions_url)
+    return unless require_account_permission!(@transfer.unlink_permission_account(Current.user), redirect_path: transactions_url)
 
     # Records a rejection, so neither the next sync's auto-match nor a
     # provider's linker pairs the same two transactions again. Locked first, in
@@ -272,7 +272,7 @@ class TransfersController < ApplicationController
     end
 
     def reject_transfer
-      return unless require_account_permission!(unlink_permission_account, redirect_path: transactions_url)
+      return unless require_account_permission!(@transfer.unlink_permission_account(Current.user), redirect_path: transactions_url)
 
       @view_ctx = view_ctx_from_referer
       # Locked, so a confirmation landing meanwhile cannot change what the
@@ -357,23 +357,6 @@ class TransfersController < ApplicationController
       leg_account_ids.any? { |id| path == account_path(id) } ? "account" : "global"
     rescue URI::InvalidURIError
       "global"
-    end
-
-    # Ordinary matches allow one-sided undo. Unlinking a matched fee also
-    # releases its sync protection, so require the same access as confirmation.
-    # Transfer-owned fees are deleted and always need write access.
-    def unlink_permission_account
-      endpoints = [ @transfer.from_account, @transfer.to_account ].compact
-      fee_accounts = Account.where(id: @transfer.all_fee_transactions.joins(:entry).select("entries.account_id")).to_a
-      writable_ids = Current.family.accounts.writable_by(Current.user)
-                       .where(id: (endpoints + fee_accounts).map(&:id))
-                       .pluck(:id).to_set
-
-      writable_endpoint = endpoints.find { |account| writable_ids.include?(account.id) }
-      return endpoints.first unless writable_endpoint
-
-      required = @transfer.matched_fee? ? endpoints + fee_accounts : fee_accounts
-      required.find { |account| !writable_ids.include?(account.id) } || writable_endpoint
     end
 
     def transfer_params

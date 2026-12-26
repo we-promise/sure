@@ -7,6 +7,24 @@ class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     @plaid_account = plaid_accounts(:one)
   end
 
+  test "a removal batch locks all affected transfers in order before their legs" do
+    account = @plaid_account.current_account
+    legs = [ 17, 23 ].map do |amount|
+      debit = create_transaction(account: account, amount: amount, external_id: "wire-#{amount}", source: "plaid")
+      credit = create_transaction(account: accounts(:depository), amount: -amount)
+      Transfer.create!(outflow_transaction: debit.transaction, inflow_transaction: credit.transaction).confirm!
+      debit
+    end
+    @plaid_account.update!(raw_transactions_payload: { removed: legs.map { |leg| { transaction_id: leg.external_id } } })
+
+    queries = capture_sql_queries { process_snapshot }
+    transfer_lock = queries.index { |sql| sql.match?(/FROM "transfers".*ORDER BY "transfers"."id".*FOR UPDATE/) }
+    transaction_lock = queries.index { |sql| sql.match?(/FROM "transactions".*FOR UPDATE/) }
+    assert transfer_lock, "expected a sorted lock on the transfers before removing their legs"
+    assert_operator transfer_lock, :<, transaction_lock
+    assert_not Entry.exists?(id: legs.map(&:id))
+  end
+
   test "retries a deferred fee removal after unlink even across new snapshots" do
     fee = match_statement_charge
     transfer = fee.transaction.reload.transfer_as_matched_fee

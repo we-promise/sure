@@ -89,7 +89,7 @@ class Assistant::Function::DeleteTransaction < Assistant::Function
     #    This is the exact record and the same refusal as the native destroy
     #    action: a split whose part is a transfer leg is not deleted.
     begin
-      entry.destroy_unless_split_part_transferred!
+      entry.destroy_unless_split_part_transferred!(user: user)
     rescue Entry::MatchedFeeError => e
       return error("matched_transfer_fee", e.message)
     rescue Entry::SplitPartTransferredError

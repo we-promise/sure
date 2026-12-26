@@ -778,13 +778,16 @@ class Entry < ApplicationRecord
   # is a leg of a confirmed transfer: deleting the parent takes the part and its
   # transfer with it and leaves the other leg behind as a standalone entry.
   # Syncs and imports that remove entries call destroy! directly.
-  def destroy_unless_split_part_transferred!
+  def destroy_unless_split_part_transferred!(user: Current.user)
+    @deletion_user = user
     return destroy! unless split_parent?
 
     with_split_lock do
       refuse_while_split_part_transferred! if split_parent?
       destroy!
     end
+  ensure
+    @deletion_user = nil
   end
 
   # bulk_update! already locked the selected rows, checked transfer membership
@@ -908,12 +911,16 @@ class Entry < ApplicationRecord
     # different orders across concurrent requests.
     #
     # The ids must already be authorized by the caller.
-    def lock_for_bulk_update!(entry_ids)
+    def lock_for_bulk_update!(entry_ids, deleting: false)
       ids = Array.wrap(entry_ids).compact.uniq
       return [] if ids.empty?
 
       transaction_ids = unscoped.where(id: ids, entryable_type: "Transaction").distinct.pluck(:entryable_id)
-      Transaction.where(id: transaction_ids).order(:id).lock.pluck(:id)
+      if deleting
+        Transfer.lock_for_leg_deletion!(transaction_ids)
+      else
+        Transaction.where(id: transaction_ids).order(:id).lock.pluck(:id)
+      end
       unscoped.where(id: ids).reorder(:id).lock("FOR UPDATE OF entries").to_a
     end
 
@@ -1156,9 +1163,21 @@ class Entry < ApplicationRecord
     end
 
     def prevent_matched_fee_deletion
-      return unless transaction&.matched_transfer_fee_under_lock?
+      transfer_ids = Transfer.lock_for_leg_deletion!([ entryable_id ])
+      if Transfer.uncached { Transfer.exists?(matched_fee_transaction_id: entryable_id) }
+        raise MatchedFeeError.new(I18n.t("transfers.update.matched_fee"), self)
+      end
 
-      raise MatchedFeeError.new(I18n.t("transfers.update.matched_fee"), self)
+      # A user deleting either leg also unlinks the transfer. Provider
+      # removals have no acting user and still respect the fee guard above.
+      return unless @deletion_user && transfer_ids.any?
+
+      Transfer.where(id: transfer_ids).where.not(matched_fee_transaction_id: nil).each do |transfer|
+        account = transfer.unlink_permission_account(@deletion_user)
+        unless AccountPolicy.new(@deletion_user, account).update?
+          raise MatchedFeeError.new(I18n.t("accounts.not_authorized"), self)
+        end
+      end
     end
 
     # Works on the stored row: the loaded transaction may predate the sync
