@@ -2,6 +2,7 @@
 fr:
   settings:
     hostings:
+      save_credentials: "Enregistrer"
       alpha_vantage_settings:
         description: Saisissez la clé API d'Alpha Vantage. Prend en charge les ETF de l'UE sur la Bourse de Londres, XETRA et d'autres places boursières.
         env_configured_message: Configuré avec succès via la variable d'environnement ALPHA_VANTAGE_API_KEY.

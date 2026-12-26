@@ -11,20 +11,14 @@
     <% end %>
   </div>
 
-  <%= styled_form_with model: Setting.new,
-                       url: settings_hosting_path,
-                       method: :patch,
-                       data: {
-                         controller: "auto-submit-form",
-                         "auto-submit-form-trigger-event-value": "blur"
-                       } do |form| %>
+  <%= hosting_credentials_form(locked: ENV["REALIE_API_KEY"].present?) do |form| %>
     <% has_key = ENV["REALIE_API_KEY"].present? || Setting.realie_api_key.present? %>
     <%= form.text_field :realie_api_key,
                         label: t(".label"),
                         type: "password",
+                        autocomplete: "new-password",
                         placeholder: t(".placeholder"),
                         value: has_key ? "********" : "",
-                        disabled: ENV["REALIE_API_KEY"].present?,
-                        data: { "auto-submit-form-target": "auto" } %>
+                        disabled: ENV["REALIE_API_KEY"].present? %>
   <% end %>
 </div>

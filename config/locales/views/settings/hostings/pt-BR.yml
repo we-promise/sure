@@ -2,6 +2,7 @@
 pt-BR:
   settings:
     hostings:
+      save_credentials: "Salvar"
       invite_code_settings:
         description: Controle como novas pessoas se cadastram na sua instância do %{product}.
         email_confirmation_description: Quando ativado, os usuários devem confirmar o endereço de

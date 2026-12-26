@@ -2,6 +2,7 @@
 nl:
   settings:
     hostings:
+      save_credentials: "Opslaan"
       invite_code_settings:
         description: "Bepaal hoe nieuwe mensen zich aanmelden voor uw instantie van %{product}."
         email_confirmation_description: "Wanneer ingeschakeld, moeten gebruikers hun e-mailadres bevestigen bij het wijzigen ervan."

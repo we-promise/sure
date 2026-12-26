@@ -8,24 +8,16 @@
     <% end %>
   </div>
 
-  <%= styled_form_with model: Setting.new,
-                       url: settings_hosting_path,
-                       method: :patch,
-                       class: "space-y-4",
-                       data: {
-                         controller: "auto-submit-form",
-                         "auto-submit-form-trigger-event-value": "blur"
-                       } do |form| %>
+  <%= hosting_credentials_form do |form| %>
     <%= form.password_field :anthropic_access_token,
                             label: t(".access_token_label"),
                             placeholder: t(".access_token_placeholder"),
                             value: (Setting.anthropic_access_token.present? ? "********" : nil),
-                            autocomplete: "off",
+                            autocomplete: "new-password",
                             autocapitalize: "none",
                             spellcheck: "false",
                             inputmode: "text",
-                            disabled: ENV["ANTHROPIC_ACCESS_TOKEN"].present? || ENV["ANTHROPIC_API_KEY"].present?,
-                            data: { "auto-submit-form-target": "auto" } %>
+                            disabled: ENV["ANTHROPIC_ACCESS_TOKEN"].present? || ENV["ANTHROPIC_API_KEY"].present? %>
 
     <%= form.text_field :anthropic_base_url,
                         label: t(".base_url_label"),
@@ -35,8 +27,7 @@
                         autocapitalize: "none",
                         spellcheck: "false",
                         inputmode: "url",
-                        disabled: ENV["ANTHROPIC_BASE_URL"].present?,
-                        data: { "auto-submit-form-target": "auto" } %>
+                        disabled: ENV["ANTHROPIC_BASE_URL"].present? %>
 
     <%= form.text_field :anthropic_model,
                         label: t(".model_label"),
@@ -46,8 +37,7 @@
                         autocapitalize: "none",
                         spellcheck: "false",
                         inputmode: "text",
-                        disabled: ENV["ANTHROPIC_MODEL"].present?,
-                        data: { "auto-submit-form-target": "auto" } %>
+                        disabled: ENV["ANTHROPIC_MODEL"].present? %>
     <p class="text-xs text-secondary mt-1"><%= t(".model_help") %></p>
   <% end %>
 </div>
