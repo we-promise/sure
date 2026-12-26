@@ -5,10 +5,13 @@ import { test } from "node:test";
 import vm from "node:vm";
 
 const source = (await readFile(new URL("../../app/javascript/controllers/web_push_controller.js", import.meta.url), "utf8"))
-  .replace(/^import .*;\n/m, "")
+  .replace(/^import .*;\n/gm, "")
   .replace("export default class extends Controller", "globalThis.WebPushController = class extends Controller");
+// The controller's import, run against the same stubbed window and navigator.
+const standaloneDisplaySource = (await readFile(new URL("../../app/javascript/utils/standalone_display.js", import.meta.url), "utf8"))
+  .replace("export function", "function");
 
-async function controller({ endpoint, registrations, subscriptionKey = [1, 2, 3], unsubscribeSucceeds = true }) {
+async function controller({ endpoint, registrations, subscriptionKey = [1, 2, 3], unsubscribeSucceeds = true, userAgent = "Desktop", standalone }) {
   const calls = { permission: 0, subscribe: 0, fetch: 0, unsubscribe: 0 };
   const posts = [];
   const timers = new Map();
@@ -35,7 +38,7 @@ async function controller({ endpoint, registrations, subscriptionKey = [1, 2, 3]
   const context = vm.createContext({
     Controller: class {},
     window: { isSecureContext: true, PushManager: class {}, Notification: {}, matchMedia: () => ({ matches: false }) },
-    navigator: { userAgent: "Desktop", platform: "Linux", maxTouchPoints: 0, serviceWorker: {
+    navigator: { userAgent, standalone, platform: "Linux", maxTouchPoints: 0, serviceWorker: {
       getRegistration: async () => registration,
       ready: Promise.resolve(registration),
     } },
@@ -53,13 +56,14 @@ async function controller({ endpoint, registrations, subscriptionKey = [1, 2, 3]
       return { status: options.method === "DELETE" ? 204 : 201, ok: true, json: async () => ({ id: "new-id" }) };
     },
   });
+  vm.runInContext(standaloneDisplaySource, context);
   vm.runInContext(source, context);
   const instance = new context.WebPushController();
   instance.publicKeyValue = "AQID";
   instance.registrationsValue = registrations;
   instance.subscriptionIdValue = Object.keys(registrations)[0] || "";
   instance.urlValue = "/web_push_subscriptions";
-  instance.messagesValue = { accepted: "accepted", pending: "pending", enabled: "enabled", disabled: "disabled", request: "Localized retry guidance" };
+  instance.messagesValue = { accepted: "accepted", pending: "pending", enabled: "enabled", disabled: "disabled", request: "Localized retry guidance", unsupported: "unsupported" };
   instance.iosGuidanceTarget = { classList: { toggle() {} } };
   instance.statusTarget = {};
   instance.enableTarget = {};
@@ -96,6 +100,15 @@ test("the local endpoint matches its own record rather than the newest session r
   assert.equal(instance.testTarget.disabled, false);
   assert.equal(instance.disableTarget.disabled, false);
   assert.equal(instance.statusTarget.textContent, "enabled");
+});
+
+// iOS allows web push only in a home-screen app, which Safari reports
+// through navigator.standalone.
+test("an iPhone offers notifications only from the home screen", async () => {
+  for (const [standalone, status] of [[undefined, "unsupported"], [true, "disabled"]]) {
+    const { instance } = await controller({ endpoint: "https://web.push.apple.com/local", registrations: {}, userAgent: "iPhone", standalone });
+    assert.equal(instance.statusTarget.textContent, status, `standalone ${standalone}`);
+  }
 });
 
 test("native browser failures display localized guidance without raw exception details", async () => {
