@@ -399,6 +399,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
     t.uuid "category_id", null: false
     t.datetime "created_at", null: false
     t.string "currency", null: false
+    t.boolean "left_out", default: false, null: false
     t.decimal "rolled_over_amount", precision: 19, scale: 4, default: "0.0", null: false
     t.boolean "rollover_enabled", default: false, null: false
     t.datetime "updated_at", null: false

@@ -1504,6 +1504,36 @@ class IncomeStatementTest < ActiveSupport::TestCase
     end
   end
 
+
+  test "excluding categories leaves their transactions out of the period totals and keeps uncategorized ones" do
+    create_transaction(account: @checking_account, amount: 50)
+    statement = IncomeStatement.new(@family, excluding_category_ids: [ @food_category.id, @groceries_category.id ])
+
+    assert_equal 50, statement.expense_totals(period: Period.current_month).total
+    assert_equal 1000, statement.income_totals(period: Period.current_month).total
+    assert_equal 950, IncomeStatement.new(@family).expense_totals(period: Period.current_month).total
+  end
+
+  test "no excluded categories leaves the transactions query, and so its cache key, unchanged" do
+    period = Period.current_month
+
+    assert_equal IncomeStatement.new(@family).send(:period_transactions, period).to_sql,
+                 IncomeStatement.new(@family, excluding_category_ids: []).send(:period_transactions, period).to_sql
+  end
+
+  test "filtered and unfiltered statements never share cached rows" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    period = Period.current_month
+    excluded = [ @food_category.id, @groceries_category.id ]
+
+    assert_equal 0, IncomeStatement.new(@family, excluding_category_ids: excluded).median_expense
+    assert_equal 900, IncomeStatement.new(@family).median_expense
+
+    filtered_daily = IncomeStatement.new(@family, excluding_category_ids: excluded).daily_expense_series(period: period)
+    unfiltered_daily = IncomeStatement.new(@family).daily_expense_series(period: period)
+    assert_not_equal filtered_daily, unfiltered_daily
+  end
+
   private
     # Adds a 250 grocery expense whose pending flag is +flag+ and asserts every
     # figure is the one without it: totals (Transaction.excluding_pending), the

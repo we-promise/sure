@@ -3124,6 +3124,19 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert @family.budgets.first.budget_categories.first.rollover_enabled?
   end
 
+  test "imports a budget category's left-out flag and keeps it when a later line omits it" do
+    ndjson = build_ndjson([
+      { type: "Category", data: { id: "cat-business", name: "Business", color: "#00FF00", classification: "expense" } },
+      { type: "Budget", data: { id: "budget-1", start_date: "2024-01-01", end_date: "2024-01-31", currency: "USD" } },
+      { type: "BudgetCategory", data: { id: "bc-1", budget_id: "budget-1", category_id: "cat-business", budgeted_spending: "500.00", left_out: true } },
+      { type: "BudgetCategory", data: { id: "bc-2", budget_id: "budget-1", category_id: "cat-business" } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert @family.budgets.first.budget_categories.first.left_out?
+  end
+
   test "recomputes the carried-over amount of restored rollover budgets" do
     ndjson = build_ndjson([
       { type: "Category", data: { id: "cat-groceries", name: "Groceries", color: "#00FF00", classification: "expense" } },

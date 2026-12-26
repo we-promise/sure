@@ -30,4 +30,15 @@
     show_uncategorized: show_on_track_uncategorized,
     over_budget_mode: false %>
 
+  <% if categories_state[:left_out_count].positive? %>
+    <%= render "budgets/category_section",
+      budget: budget,
+      count: categories_state[:left_out_count],
+      groups: categories_state[:left_out_groups],
+      uncategorized: uncategorized_budget_category,
+      show_uncategorized: false,
+      over_budget_mode: false,
+      left_out_mode: true %>
+  <% end %>
+
 </div>

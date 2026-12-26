@@ -92,6 +92,7 @@ class BudgetCategory < ApplicationRecord
 
         # Re-checked under the lock: the balance read before it may be stale.
         raise InvalidMove.new(:insufficient_funds) if amount > movable_from(from)
+        raise InvalidMove.new(:left_out) if left_out_now?(from) || left_out_now?(to)
 
         from.update_budgeted_spending!((from[:budgeted_spending] || 0) - amount)
         to.update_budgeted_spending!((to[:budgeted_spending] || 0) + amount)
@@ -110,6 +111,7 @@ class BudgetCategory < ApplicationRecord
         raise InvalidMove.new(:different_budgets) unless from.budget_id == to.budget_id
         raise InvalidMove.new(:same_category) if from.id == to.id
         raise InvalidMove.new(:parent_child) if direct_lineage?(from, to)
+        raise InvalidMove.new(:left_out) unless from.movable? && to.movable?
         raise InvalidMove.new(:insufficient_funds) if amount > movable_from(from)
       end
 
@@ -132,6 +134,16 @@ class BudgetCategory < ApplicationRecord
                                      .sum { |child| child[:budgeted_spending] || 0 }
 
         [ gross - ring_fenced, 0 ].max
+      end
+
+      # The stored flag of the line that decides, the parent's for a
+      # subcategory, read from the rows the move has locked. A parent with no
+      # line yet (a budget reached through a share, not synced since the
+      # category appeared) counts as left out, since the line it gets may
+      # inherit Leave out.
+      def left_out_now?(budget_category)
+        category_id = budget_category.category.parent_id || budget_category.category_id
+        where(budget_id: budget_category.budget_id, category_id: category_id).pick(:left_out) != false
       end
 
       # sync_parent_budgeted_spending! rebuilds a parent from the sum of its
@@ -178,8 +190,8 @@ class BudgetCategory < ApplicationRecord
     budget.budget_category_bills_paid(self)
   end
 
-  # The toggle is a standing choice about the envelope, and the comment on
-  # Budget#inherited_rollover_flags already says so: "turning it off on a given
+  # Both toggles are standing choices about the envelope, and the comment on
+  # Budget#inherited_line_flags already says so: "turning it off on a given
   # month still overrides it from there on."
   #
   # Inheritance at row creation only covers months that do not exist yet. A
@@ -189,14 +201,29 @@ class BudgetCategory < ApplicationRecord
   # forward closes that hole without a tri-state column: later months carry the
   # most recent decision, which is the one the user just made.
   def propagate_rollover_choice_forward!
-    later = BudgetCategory
-      .joins(:budget)
-      .where(category_id: category_id)
-      .where(budgets: { family_id: budget.family_id, user_id: budget.user_id })
-      .where("budgets.start_date > ?", budget.start_date)
-      .where.not(rollover_enabled: rollover_enabled)
+    propagate_choice_forward!(:rollover_enabled)
+  end
 
-    later.update_all(rollover_enabled: rollover_enabled, updated_at: Time.current)
+  def propagate_left_out_choice_forward!
+    propagate_choice_forward!(:left_out)
+  end
+
+  # Left out of this budget's totals, allocation and suggestions; reports still
+  # count the category. Chosen on a parent line, and a subcategory line follows
+  # its parent, so a category's spending is never split between counted and not.
+  def left_out?
+    return parent_budget_category&.left_out? || false if subcategory?
+
+    super
+  end
+
+  # Whether money can move to or from this line: it counts in the budget, and
+  # a subcategory's parent has a line here (until a sync adds it, that line may
+  # still inherit Leave out). The move dialog and the move both ask this.
+  def movable?
+    return false if left_out?
+
+    !subcategory? || parent_budget_category.present?
   end
 
   def update_budgeted_spending!(new_budgeted_spending)
@@ -240,7 +267,7 @@ class BudgetCategory < ApplicationRecord
   # outlives the toggle that produced it.
   def rolled_over_amount
     return 0 unless rollover_enabled?
-    return 0 if inherits_parent_budget?
+    return 0 if inherits_parent_budget? || left_out?
 
     super || 0
   end
@@ -270,6 +297,12 @@ class BudgetCategory < ApplicationRecord
   def parent_budget_category
     return nil unless subcategory?
     @parent_budget_category ||= budget.budget_categories.find { |bc| bc.category.id == category.parent_id }
+  end
+
+  # A move saves the parent's new amount, then redraws the parent from here.
+  def reload(*)
+    @parent_budget_category = nil
+    super
   end
 
   def available_to_spend
@@ -460,6 +493,17 @@ class BudgetCategory < ApplicationRecord
 
         [ total, unconvertible ]
       end
+    end
+
+    def propagate_choice_forward!(attribute)
+      later = BudgetCategory
+        .joins(:budget)
+        .where(category_id: category_id)
+        .where(budgets: { family_id: budget.family_id, user_id: budget.user_id })
+        .where("budgets.start_date > ?", budget.start_date)
+        .where.not(attribute => self[attribute])
+
+      later.update_all(attribute => self[attribute], updated_at: Time.current)
     end
 
     def sync_parent_budgeted_spending!(previous_budgeted_spending:)

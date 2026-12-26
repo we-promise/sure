@@ -1588,6 +1588,24 @@ class Transaction::SearchTest < ActiveSupport::TestCase
     assert_equal [ 0, 0, Money.new(0, "USD") ], [ member_count, member_totals.count, member_totals.expense_money ]
   end
 
+  test "cached budget totals drop a category once the budget leaves it out" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    budget = @family.budgets.create!(start_date: 7.months.ago.beginning_of_month.to_date,
+      end_date: 7.months.ago.end_of_month.to_date, budgeted_spending: 1000, currency: "USD")
+    category = categories(:food_and_drink)
+    create_transaction(account: @checking_account, amount: 40, category:, date: budget.start_date + 3.days)
+    line = budget.budget_categories.create!(category:, budgeted_spending: 0, currency: "USD")
+
+    expense_total = -> do
+      viewer_budget = Budget.find(budget.id).tap { |b| b.current_user = users(:family_admin) }
+      Transaction::Search.new(@family, budget: viewer_budget).totals.expense_money
+    end
+
+    assert_equal Money.new(40, "USD"), expense_total.()
+    line.update!(left_out: true)
+    assert_equal Money.new(0, "USD"), expense_total.()
+  end
+
   private
     def search_ids(filters = {})
       Transaction::Search.new(@family, filters:).transactions_scope.pluck(:id).sort

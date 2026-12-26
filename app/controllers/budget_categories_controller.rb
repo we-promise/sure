@@ -35,19 +35,32 @@ class BudgetCategoriesController < ApplicationController
 
   def update
     @budget_category = @budget.budget_categories.find(params[:id])
-    unless rollover_enabled_param.nil?
-      # One transaction: a change saved without its propagation would never be
-      # carried forward, since a retry no longer changes anything.
-      BudgetCategory.transaction do
+
+    # The page saves each switch and the amount on its own; whatever a request
+    # leaves out stays as stored. One transaction for what it sends: a failed
+    # amount save must not leave a switch saved, and a switch saved without its
+    # propagation would never be carried forward, since a retry no longer
+    # changes anything.
+    BudgetCategory.transaction do
+      unless rollover_enabled_param.nil?
         @budget_category.update!(rollover_enabled: rollover_enabled_param)
         # A month the user opened before making this choice was created with the
-        # flag off and had nothing to inherit, so the chain stopped there. The
-        # switch's hidden off-field comes with every save of the line, so only a
-        # real change is carried forward.
+        # flag off and had nothing to inherit, so the chain stopped there. Only
+        # a real change is carried forward: a save that repeats the stored value
+        # must not reset later months that chose otherwise.
         @budget_category.propagate_rollover_choice_forward! if @budget_category.saved_change_to_rollover_enabled?
       end
+      # Chosen on parent lines only; a subcategory line follows its parent. Only
+      # a real change is carried forward, as above, but every Leave out save
+      # redraws the line: when another tab saved the same choice first, this
+      # page still shows the controls from before it.
+      unless left_out_param.nil? || @budget_category.subcategory?
+        @budget_category.update!(left_out: left_out_param)
+        @budget_category.propagate_left_out_choice_forward! if @budget_category.saved_change_to_left_out?
+        @redraw_line = true
+      end
+      @budget_category.update_budgeted_spending!(budgeted_spending_param) unless budgeted_spending_param.nil?
     end
-    @budget_category.update_budgeted_spending!(budgeted_spending_param)
 
     # Allocations and the rollover toggle both feed the chain, so recompute
     # it here rather than on every transaction change: the budget page is
@@ -108,11 +121,19 @@ class BudgetCategoriesController < ApplicationController
       ActiveModel::Type::Boolean.new.cast(permitted[:rollover_enabled])
     end
 
+    def left_out_param
+      permitted = params.require(:budget_category).permit(:left_out)
+      return nil unless permitted.key?(:left_out)
+
+      ActiveModel::Type::Boolean.new.cast(permitted[:left_out])
+    end
+
+    # A cleared amount field saves zero.
     def budgeted_spending_param
-      params.require(:budget_category)
-        .permit(:budgeted_spending)
-        .fetch(:budgeted_spending, nil)
-        .presence || 0
+      permitted = params.require(:budget_category).permit(:budgeted_spending)
+      return nil unless permitted.key?(:budgeted_spending)
+
+      permitted[:budgeted_spending].presence || 0
     end
 
     def set_budget

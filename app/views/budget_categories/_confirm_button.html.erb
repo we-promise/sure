@@ -1,4 +1,4 @@
-<div id="<%= dom_id(budget, :confirm_button) %>">
+<div id="<%= dom_id(budget, :confirm_button) %>" data-budget-saves-target="confirm">
   <%= render DS::Button.new(
     text: t(".confirm"),
     variant: "primary",
