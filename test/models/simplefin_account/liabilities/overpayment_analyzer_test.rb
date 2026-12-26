@@ -66,6 +66,18 @@ class SimplefinAccount::Liabilities::OverpaymentAnalyzerTest < ActiveSupport::Te
     assert_equal :credit, result.classification, "expected classification to be credit"
   end
 
+  test "counts a split transaction once" do
+    @acct.entries.delete_all
+    purchase = @acct.entries.create!(date: 10.days.ago.to_date, name: "Store A", amount: 50, currency: "USD", entryable: Transaction.new)
+    @acct.entries.create!(date: 8.days.ago.to_date, name: "Payment", amount: -75, currency: "USD", entryable: Transaction.new)
+    purchase.split!([ { name: "Groceries", amount: 30 }, { name: "Household", amount: 20 } ])
+
+    result = SimplefinAccount::Liabilities::OverpaymentAnalyzer.new(@sfa, observed_balance: @sfa.current_balance).call
+
+    assert_equal 50, result.metrics[:charges_total]
+    assert_equal :credit, result.classification
+  end
+
   test "classifies debt when charges exceed payments" do
     @acct.entries.delete_all
     @acct.entries.create!(date: 12.days.ago.to_date, name: "Groceries", amount: 120, currency: "USD", entryable: Transaction.new)

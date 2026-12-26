@@ -17,6 +17,7 @@ namespace :simplefin do
       "INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'"
     ).where(source: "simplefin")
      .where(Transaction.pending_sql("transactions", providers: %w[simplefin]))
+     .excluding_split_parents # deleting one would delete the user's split
      .includes(:account)
 
     puts "Found #{pending_entries.count} pending SimpleFIN transactions"
@@ -87,6 +88,8 @@ namespace :simplefin do
       "INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'"
     ).where(excluded: true)
      .where(Transaction.pending_sql("transactions", providers: %w[simplefin plaid]))
+     .excluding_split_parents # excluded on purpose: their parts count instead
+     .excluding_split_children # excluded only by the user
 
     puts "Found #{excluded_pending.count} excluded pending transactions to evaluate"
     puts ""
@@ -123,7 +126,11 @@ namespace :simplefin do
         puts "To restore these transactions, run:"
         puts "  rails simplefin:pending_restore DRY_RUN=false"
       else
-        Entry.where(id: to_restore.map(&:id)).update_all(excluded: false)
+        # Stamp updated_at too: update_all bypasses the timestamp bump that
+        # Family#entries_cache_version keys on, so without it the cached
+        # totals keep serving the pre-restore sums until the key rolls over
+        # (Date.current) the next day.
+        Entry.where(id: to_restore.map(&:id)).update_all(excluded: false, updated_at: Time.current)
         puts "Restored #{to_restore.count} transactions!"
       end
     else

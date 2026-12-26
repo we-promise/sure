@@ -148,12 +148,40 @@ class AiHealthTest < ActiveSupport::TestCase
     assert_equal :pgvector_probe_failed, health.vector_store_failure_kind
   end
 
+  test "the page's stored-only view reads every unchecked probe as not checked, never as failing" do
+    with_openai_endpoint(nil) do |health|
+      assert_equal :not_checked, health.llm_status
+      assert_equal :not_checked, health.function_calling_status
+      assert_nil health.last_checked_at
+    end
+  end
+
+  test "a pgvector store with an unchecked embedding probe is not checked" do
+    health = probed_pgvector_health(vector_store: result(:passing), embedding: AiHealth::Probe.not_checked)
+
+    assert_equal :not_checked, health.vector_store_status
+  end
+
+  test "a model that takes no images is unsupported, and doesn't make the worker unhealthy" do
+    refused = failing_result(:images_refused)
+    health = probed_health(llm: :passing, function_calling: result(:passing), pdf_vision: refused)
+
+    assert_equal :unsupported, health.pdf_vision_processing_status
+    assert_equal :supported, health.pdf_text_extraction_status
+    assert_empty WorkerAiHealth::Snapshot.of(health).failure_codes
+
+    health = probed_health(llm: :passing, function_calling: result(:passing), pdf_vision: failing_result(:invalid_response))
+
+    assert_equal :failing, health.pdf_vision_processing_status
+    assert_equal [ :invalid_response ], WorkerAiHealth::Snapshot.of(health).failure_codes
+  end
+
   private
-    def probed_health(llm:, function_calling:)
+    def probed_health(llm:, function_calling:, pdf_vision: result(:passing))
       AiHealth::Probe.any_instance.stubs(:llm).returns(result(llm))
       AiHealth::Probe.any_instance.stubs(:function_calling).returns(function_calling)
       AiHealth::Probe.any_instance.stubs(:pdf_text_extraction).returns(result(:passing))
-      AiHealth::Probe.any_instance.stubs(:pdf_vision_processing).returns(result(:passing))
+      AiHealth::Probe.any_instance.stubs(:pdf_vision_processing).returns(pdf_vision)
 
       ClimateControl.modify(
         AI_ENVIRONMENT.merge(
@@ -214,7 +242,7 @@ class AiHealthTest < ActiveSupport::TestCase
           "VECTOR_STORE_PROVIDER" => "qdrant"
         )
       ) do
-        yield AiHealth.new(run_probes: false)
+        yield AiHealth.new
       end
     end
 end

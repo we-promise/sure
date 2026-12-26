@@ -27,6 +27,26 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert @entry.split_parent?
   end
 
+  test "split! gives each part the parent's activity label" do
+    @entry.transaction.update!(investment_activity_label: "Dividend")
+
+    children = @entry.split!([
+      { name: "Net", amount: 70 },
+      { name: "Withholding", amount: 30 }
+    ])
+
+    assert_equal %w[Dividend Dividend], children.map { |child| child.transaction.investment_activity_label }
+  end
+
+  test "split! leaves the parts unlabelled when the parent has no activity label" do
+    children = @entry.split!([
+      { name: "Groceries", amount: 70 },
+      { name: "Household", amount: 30 }
+    ])
+
+    assert children.all? { |child| child.transaction.investment_activity_label.nil? }
+  end
+
   test "split! locks only the fields a split sets when asked to" do
     merchant = @entry.account.family.merchants.create!(name: "Lock merchant", type: "FamilyMerchant")
     splits = [
@@ -432,13 +452,40 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert_not @entry.reload.split_parent?
   end
 
-  test "split_once! skips a transaction that became pending in the meantime" do
-    stale = Entry.find(@entry.id)
-    Transaction.where(id: @entry.entryable_id).update_all(extra: { "plaid" => { "pending" => true } })
-    assert Transaction.find(@entry.entryable_id).pending?, "fixture must read as pending"
+  test "split_once! and resplit! keep the parts of a pending transaction pending" do
+    @entry.transaction.update!(extra: { "plaid" => { "pending" => true } })
 
-    assert_not stale.split_once!([ { name: "A", amount: 60 }, { name: "B", amount: 40 } ])
-    assert_not @entry.reload.split_parent?
+    assert @entry.split_once!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ])
+    assert @entry.reload.resplit!([ { name: "Part 1", amount: 30 }, { name: "Part 2", amount: 70 } ])
+
+    parts = @entry.reload.child_entries
+    assert_equal [ 30, 70 ], parts.map { |part| part.amount.to_i }.sort
+    assert parts.all? { |part| part.entryable.pending? }
+  end
+
+  test "clearing the parts' pending flag touches their entries so cached rows expire" do
+    @entry.transaction.update!(extra: { "plaid" => { "pending" => true } })
+    part = @entry.split!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ]).first
+    part.update_columns(updated_at: 1.day.ago)
+
+    @entry.reload.clear_split_parts_pending!
+
+    assert_not part.reload.entryable.pending?
+    assert_operator part.updated_at, :>, 1.minute.ago
+  end
+
+  test "reconcile_pending_duplicates counts a pending split as a rival for the same booking" do
+    [ @entry, create_transaction(amount: 100, name: "Other", account: accounts(:depository)) ].each do |entry|
+      entry.update!(source: "simplefin")
+      entry.transaction.update!(extra: { "simplefin" => { "pending" => true } })
+    end
+    other = accounts(:depository).entries.find_by!(name: "Other")
+    @entry.split!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ])
+    create_transaction(amount: 100, name: "Booked", account: accounts(:depository), source: "simplefin")
+
+    Entry.reconcile_pending_duplicates(account: accounts(:depository))
+
+    assert_not other.reload.excluded?, "either pending could be the one that booked"
   end
 
   test "split_once! skips a transaction that became a transfer in the meantime" do
@@ -475,5 +522,61 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert @entry.unsplit_once!
     assert_not stale.unsplit_once!
     assert_not @entry.reload.split_parent?
+  end
+
+  test "unsplit_once! refuses while a part is a confirmed transfer leg" do
+    part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    link_split_part_to_loan(part)
+
+    assert_raises(Entry::SplitPartTransferredError) { @entry.unsplit_once! }
+    assert @entry.reload.split_parent?
+    assert part.reload.transaction.transfer.present?
+  end
+
+  test "resplit! refuses while a part is a confirmed transfer leg" do
+    part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    link_split_part_to_loan(part)
+
+    assert_raises(Entry::SplitPartTransferredError) do
+      @entry.resplit!([ { name: "C", amount: 30 }, { name: "D", amount: 70 } ])
+    end
+    assert_equal %w[Interest Principal], @entry.reload.child_entries.order(:name).pluck(:name)
+  end
+
+  test "unsplit_once! refuses while a part is the receiving leg of a confirmed transfer" do
+    income = create_transaction(amount: -100, name: "Refund", account: accounts(:depository))
+    part = income.split!([ { name: "A", amount: -60 }, { name: "B", amount: -40 } ]).first
+    savings_entry = create_transaction(account: accounts(:investment), amount: 60, name: "Transfer out")
+    Transfer.create!(inflow_transaction: part.transaction, outflow_transaction: savings_entry.transaction, status: "confirmed", amount: 60)
+
+    assert_raises(Entry::SplitPartTransferredError) { income.unsplit_once! }
+    assert income.reload.split_parent?
+  end
+
+  test "a pending transfer suggestion on a part does not block unsplitting" do
+    part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    link_split_part_to_loan(part, status: "pending")
+
+    assert @entry.unsplit_once!
+    assert_not @entry.reload.split_parent?
+  end
+
+  test "deleting a split is refused while a part is a confirmed transfer leg" do
+    part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    transfer = link_split_part_to_loan(part)
+
+    assert_raises(Entry::SplitPartTransferredError) { @entry.destroy_unless_split_part_transferred! }
+    assert Entry.exists?(@entry.id)
+    assert Transfer.exists?(transfer.id)
+  end
+
+  test "deleting a split with only a pending transfer suggestion on a part removes it" do
+    part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    link_split_part_to_loan(part, status: "pending")
+
+    @entry.destroy_unless_split_part_transferred!
+
+    assert_not Entry.exists?(@entry.id)
+    assert_not Entry.exists?(part.id)
   end
 end

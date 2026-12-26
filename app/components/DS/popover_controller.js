@@ -6,6 +6,7 @@ import {
   shift,
 } from "@floating-ui/dom";
 import { Controller } from "@hotwired/stimulus";
+import { floatingStrategy } from "utils/floating_strategy";
 
 /**
  * Positioned panel for mixed content (forms, pickers, account menus).
@@ -15,19 +16,22 @@ import { Controller } from "@hotwired/stimulus";
  * "collapsed" as the panel opens / closes.
  */
 export default class extends Controller {
-  static targets = ["button", "content"];
+  static targets = ["button", "content", "frame"];
 
   static values = {
     show: Boolean,
     placement: { type: String, default: "bottom-end" },
     offset: { type: Number, default: 6 },
     mobileFullwidth: { type: Boolean, default: true },
+    frameId: String,
+    frameSrc: String,
   };
 
   connect() {
     this.boundUpdate = this.update.bind(this);
     this.addEventListeners();
-    this.startAutoUpdate();
+    // A copy Turbo cached while open comes back visible without toggle() running.
+    if (this.show) this.startAutoUpdate();
   }
 
   // Derived from the content element's own class rather than tracked as
@@ -85,16 +89,44 @@ export default class extends Controller {
     this.contentTarget.classList.toggle("hidden", !nextShow);
     this.buttonTarget.setAttribute("aria-expanded", nextShow.toString());
     if (nextShow) {
+      this.mountFrame();
+      // Resolve the positioning mode once, as the panel opens. The layout
+      // around the trigger is stable for the life of the open panel.
+      this.positionStrategy = floatingStrategy(this.element);
       this.update();
+      this.startAutoUpdate();
       this.focusFirstElement();
+    } else {
+      this.stopAutoUpdate();
     }
   };
+
+  // Lazy panels (frameSrc value) get their <turbo-frame> on first open only;
+  // connecting it with a src makes Turbo fetch it. Until then the panel is an
+  // empty slot, so a page with hundreds of popovers ships no frame markup
+  // for the ones never opened. Turbo marks the frame aria-busy while loading.
+  mountFrame() {
+    if (!this.hasFrameTarget || !this.frameSrcValue) return;
+    if (this.frameTarget.childElementCount > 0) return;
+
+    const frame = document.createElement("turbo-frame");
+    frame.id = this.frameIdValue;
+    frame.setAttribute("src", this.frameSrcValue);
+    const placeholder = document.createElement("div");
+    placeholder.className = "p-6 flex items-center justify-center";
+    const skeleton = document.createElement("div");
+    skeleton.className = "h-4 w-24 rounded-md bg-container-inset animate-pulse";
+    placeholder.append(skeleton);
+    frame.append(placeholder);
+    this.frameTarget.replaceChildren(frame);
+  }
 
   // Used as an action (a Cancel button in the panel), close() returns focus
   // to the trigger like Escape does, instead of dropping it to <body>.
   close(event) {
     this.contentTarget.classList.add("hidden");
     this.buttonTarget.setAttribute("aria-expanded", "false");
+    this.stopAutoUpdate();
     if (event) this.buttonTarget.focus();
   }
 
@@ -130,22 +162,26 @@ export default class extends Controller {
 
     const isSmallScreen = !window.matchMedia("(min-width: 768px)").matches;
     const useMobileFullwidth = isSmallScreen && this.mobileFullwidthValue;
+    const strategy = this.positionStrategy || floatingStrategy(this.element);
+    // Commit the positioning mode before measuring so Floating UI resolves
+    // the offset parent under the same mode the coordinates are applied in.
+    this.contentTarget.style.position = strategy;
 
     computePosition(this.buttonTarget, this.contentTarget, {
       placement: useMobileFullwidth ? "bottom" : this.placementValue,
       middleware: [offset(this.offsetValue), flip({ padding: 5 }), shift({ padding: 5 })],
-      strategy: "fixed",
+      strategy,
     }).then(({ x, y }) => {
       if (useMobileFullwidth) {
         Object.assign(this.contentTarget.style, {
-          position: "fixed",
+          position: strategy,
           left: "0px",
           width: "100vw",
           top: `${y}px`,
         });
       } else {
         Object.assign(this.contentTarget.style, {
-          position: "fixed",
+          position: strategy,
           left: `${x}px`,
           top: `${y}px`,
           width: "",

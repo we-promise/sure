@@ -45,6 +45,9 @@ class PlaidAccount::Transactions::Processor
     # Entries are imported through Account::ProviderImportAdapter, which keys them
     # on external_id + source and leaves plaid_id empty. Only entries that predate
     # the adapter carry plaid_id, so a removal has to look in both places.
+    #
+    # Plaid also removes a hold when it books. A pending split still here was booked for
+    # another amount and awaits the user's review, so it is kept with its parts.
     def remove_plaid_transaction(raw_transaction)
       transaction_id = raw_transaction["transaction_id"]
       return if transaction_id.blank?
@@ -52,7 +55,8 @@ class PlaidAccount::Transactions::Processor
       account.entries
              .where(external_id: transaction_id, source: PlaidEntry::Processor::SOURCE)
              .or(account.entries.where(plaid_id: transaction_id))
-             .destroy_all
+             .reject { |entry| entry.entryable.try(:pending?) && entry.split_parent? }
+             .each(&:destroy)
     end
 
     # Since we find_or_create_by transactions, we don't need a distinction between added/modified

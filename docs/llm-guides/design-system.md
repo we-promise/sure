@@ -8,6 +8,10 @@ and existing [`DS::*` components](../../app/components/DS/) before building UI.
 - Reach for `DS::Alert`, `DS::Button`, `DS::Disclosure`, `DS::Dialog`, `DS::Menu`
   and other existing primitives before making an alert, badge, button, disclosure,
   dialog or input shape.
+- For a setting row (label, optional hint, and a switch, button or link on the
+  right), use [`DS::SettingRow`](../../app/components/DS/setting_row.rb) and pass
+  the control as its block. Give a switch `"aria-labelledby": row.label_id` and,
+  when the row has a hint, `"aria-describedby": row.hint_id`.
 - If a diff contains the same hand-built shape at least twice and no DS equivalent
   exists, propose a new DS primitive before introducing the second copy.
 - Use the `icon` helper from [`ApplicationHelper`](../../app/helpers/application_helper.rb),
@@ -36,8 +40,9 @@ header and every cell with the standard padding, header style and row rules.
 
 - `numeric: true` for figures (right-aligned, tabular digits, no wrapping);
   `align: :right` for other right-hand columns such as actions.
-- `inset: true` when the table sits inside a card. On the page background the
-  table is a card of its own.
+- `inset: true` when the table sits inside a card; its header row takes the
+  frame's container-inset. On the page background the table is a card of its
+  own.
 - `sticky_header: true` for long tables.
 - Pass `label:` whenever the table can scroll, including sideways on a narrow
   screen, so keyboard users can reach it.

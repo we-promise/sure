@@ -553,4 +553,25 @@ class Financekit::MappingTest < ActiveSupport::TestCase
     assert_equal 2, @source.financekit_balance_observations.count
     assert_equal BigDecimal("111.25"), @source.account.reload.balance
   end
+
+  { "same amount" => "12.34", "another amount" => "15.00" }.each do |label, booked_amount|
+    test "a pending split booked for the #{label} #{booked_amount == "12.34" ? "settles" : "stays pending"} with its parts" do
+      event = financekit_events.last
+      event["transaction"]["status"] = "pending"
+      event["transaction"].delete("posted_at")
+      first = accept_and_apply(financekit_payload(events: [ event ]))
+      entry = @source.account.entries.sole
+      half = entry.amount / 2
+      entry.split!([ { name: "A", amount: half }, { name: "B", amount: half } ])
+
+      booked = financekit_events.last
+      booked["transaction"]["amount"]["amount"] = booked_amount
+      accept_and_apply(financekit_payload(sequence: 2, predecessor_digest: first.payload_digest, events: [ booked ]))
+
+      pending = booked_amount != "12.34"
+      assert_equal pending, entry.reload.transaction.pending?
+      assert_equal [ pending, pending ], entry.child_entries.map { |part| part.entryable.pending? }
+      assert_equal 1, @item.financekit_conflicts.open.count
+    end
+  end
 end

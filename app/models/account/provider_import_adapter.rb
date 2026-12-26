@@ -1,4 +1,6 @@
 class Account::ProviderImportAdapter
+  SCHEDULED_MATCH_WINDOW_DAYS = 7
+
   attr_reader :account, :skipped_entries
 
   # @param account [Account] the account every import through this adapter lands on
@@ -38,13 +40,6 @@ class Account::ProviderImportAdapter
     raise ArgumentError, "external_id is required" if external_id.blank?
     raise ArgumentError, "source is required" if source.blank?
 
-    # Normalize amount to BigDecimal to prevent Float vs BigDecimal comparison failures.
-    # Plaid amounts arrive as JSON floats (e.g. 50.01 as IEEE 754), which compare unequal
-    # to the exact BigDecimal stored in the DB, causing the split-parent amount gate
-    # (pending_match.amount != amount, below) to always misfire for non-terminating
-    # binary-fraction amounts.
-    amount = BigDecimal(amount.to_s)
-
     Account.transaction do
       # Find or initialize by both external_id AND source
       # This allows multiple providers to sync same account with separate entries
@@ -63,46 +58,43 @@ class Account::ProviderImportAdapter
       # the protection check (pending→booked bypass) and the auto-claim path below.
       incoming_pending = extra.is_a?(Hash) && Transaction.pending_extra?(extra.with_indifferent_access)
 
+      # Booking a pending entry depends on whether it is split, so hold its rows
+      # first: a split landing in between would leave its new parts pending forever.
+      lock_pending_entry!(entry) if entry.persisted? && !incoming_pending && entry.transaction.pending?
+
+      # An automatically excluded pending (see Entry#auto_excluded_pending?) that
+      # the provider now delivers as booked under the same id becomes a normal
+      # entry again. Entries the user excluded are never touched. An import_locked
+      # entry that is not user_modified keeps its pending flag below, so it stays
+      # excluded rather than being re-excluded on every sync.
+      if entry.persisted? && !incoming_pending && entry.auto_excluded_pending? &&
+          (entry.user_modified? || !entry.import_locked?)
+        entry.reactivate_auto_excluded_pending!
+      end
+
       # === PROTECTION CHECK: Skip entries that should not be overwritten ===
       # Check persisted Transaction entries for protection flags before making changes.
       # This prevents sync from overwriting user edits, CSV imports, or excluded entries.
       if entry.persisted?
         skip_reason = determine_skip_reason(entry)
         if skip_reason
-          # Pending→booked bypass: clear stale pending flags when the provider delivers a booked
-          # version of the same transaction via same-external-id reuse (e.g. Enable Banking/Revolut).
-          # Applies to both user_modified entries (categorised pending) and excluded split parents.
-          # import_locked entries are intentionally left untouched.
+          # Pending→booked bypass for user_modified entries and split parents: clear the stale
+          # pending flag when the provider delivers a booked version of the same transaction.
+          # Some ASPSPs (e.g. Revolut Italy via Enable Banking) reuse the same transaction_id
+          # for pending and booked, so the entry is found by external_id rather than going
+          # through the auto-claim path. Without this, a user who categorised a pending entry
+          # (setting user_modified=true) would see the pending badge stuck forever.
+          # Entries the user excluded and import_locked entries are intentionally left untouched.
+          # So is a split booked for another amount: its parts no longer add up to the charge.
           #
           # Load-bearing even though the namespace refresh below usually rewrites the
           # same branch: an entry that is both user_modified and import_locked reaches
           # here (determine_skip_reason reports user_modified first) but is excluded
           # from that refresh, so this is the only thing that clears its pending flag.
-          if %w[user_modified excluded].include?(skip_reason) && !incoming_pending && entry.entryable.is_a?(Transaction)
-            # Acquire row-level lock before checking split state or clearing child flags.
-            # Mirrors the lock! in the auto-claim path; prevents a concurrent split! from
-            # creating children between our split_parent? check and the child-clearing loop.
-            entry.lock!
-            # A plain "excluded" entry is one the user deliberately excluded (not a split
-            # parent). Leave those untouched — only split parents, which are also excluded,
-            # should have their pending flag cleared when the booked version arrives.
-            # "user_modified" entries keep the original bypass behavior.
-            #
-            # For an excluded split parent, only clear pending flags when the booked amount
-            # matches the parent exactly. A tip/FX/partial-post amount change must not silently
-            # re-enter split children into analytics against stale split amounts; leave the
-            # parent pending so the mismatch surfaces for review (mirrors the auto-claim gate).
-            split_parent_amount_mismatch =
-              skip_reason == "excluded" && entry.split_parent? && entry.amount != amount
-
-            unless (skip_reason == "excluded" && !entry.split_parent?) || split_parent_amount_mismatch
-              if entry.transaction.pending?
-                entry.transaction.update!(extra: clear_pending_flags_from_extra(entry.transaction.extra))
-
-                # For split parents, also clear the inherited pending flag from every child so
-                # they stop showing the pending badge and re-enter analytics.
-                clear_split_child_pending_flags(entry)
-              end
+          if !incoming_pending && entry.transaction.pending?
+            if skip_reason == "user_modified" || (entry.split_parent? && !entry.split_amount_changed?(amount: amount, currency: currency))
+              entry.transaction.update!(extra: clear_pending_flags_from_extra(entry.transaction.extra))
+              entry.clear_split_parts_pending!
             end
           end
           # Refresh the provider's own namespaces on a protected entry. Without this
@@ -136,8 +128,19 @@ class Account::ProviderImportAdapter
       # before linking their account to a provider
       # Note: We don't pass name here to allow matching even when provider formats names differently
       if entry.new_record? && allow_heuristic_matching
-        duplicate = find_duplicate_transaction(date: date, amount: amount, currency: currency)
-        if duplicate
+        scheduled = find_scheduled_transaction(date: date, amount: amount, currency: currency)
+        duplicate = find_duplicate_transaction(date: date, amount: amount, currency: currency) unless scheduled
+
+        if scheduled
+          # A bill or paycheck the user entered ahead of time has now been
+          # booked. Claim it even when the user's edits protect it: the
+          # enrichment below still respects their locks (name, category, notes),
+          # but the provider's date and pending state must apply -- otherwise
+          # the entry stays on its expected day, and a pending claim would never
+          # be recognized when the booked version arrives under a new id.
+          entry = scheduled
+          entry.assign_attributes(external_id: external_id, source: source, date: date)
+        elsif duplicate
           # Check if duplicate is protected - if so, link but don't modify
           if duplicate.protected_from_sync?
             duplicate.update!(external_id: external_id, source: source)
@@ -152,12 +155,8 @@ class Account::ProviderImportAdapter
         end
       end
 
-      # When the gate below skips auto-claiming a pending split parent (amount mismatch),
-      # we remember it here so the post-save suggestion path can store a high-confidence
-      # potential_posted_match using the authoritative match we already found — instead of
-      # falling back to fuzzy name matching, which can silently miss when the pending and
-      # posted names differ (e.g. "SQ *MERCHANT" → "MERCHANT INC").
-      skipped_split_parent_match = nil
+      # A pending split the posted transaction belongs to but cannot claim; see below.
+      unclaimed_split_parent = nil
 
       if entry.new_record? && !incoming_pending
         pending_match = nil
@@ -181,58 +180,44 @@ class Account::ProviderImportAdapter
         end
 
         if pending_match
-          # Acquire a row-level lock before inspecting split state or clearing child flags.
-          # Without this, a concurrent split! that runs between our find and our read can
-          # create children from the still-pending parent while we claim it, leaving those
-          # children with permanent pending flags.
-          pending_match.lock! if pending_match.persisted?
+          lock_pending_entry!(pending_match)
 
-          # Split-parent pending: only auto-claim when the posted amount matches exactly.
-          # If amounts differ (tip adjustment, FX rounding, partial post), fall through so
-          # the post-save fuzzy-suggestion path stores a potential_posted_match for user review.
-          # Note: Plaid's pending_transaction_id link (priority 1 above) does NOT verify
-          # amount equality, so this gate is required for both priority-1 and priority-2 paths.
-          if pending_match.split_parent? && pending_match.amount != amount
-            # Keep monetary amounts and transaction names out of info logs; record the skip
-            # as a support-visible diagnostic with non-sensitive identifiers only.
+          # Plaid's link does not verify the amount. Claiming a split for another amount (a tip,
+          # say) would leave parts that no longer add up to it, so the posted transaction is
+          # imported on its own and suggested as a duplicate for the user to review.
+          if pending_match.split_amount_changed?(amount: amount, currency: currency)
             DebugLogEntry.capture(
               category: "provider_import",
               level: "info",
-              message: "Skipped pending→posted auto-claim for split parent amount mismatch; storing suggestion instead",
-              source: "account.provider_import_adapter",
+              message: "Pending split not claimed: posted amount differs, suggesting a duplicate instead",
+              source: self.class.name,
               provider_key: source,
               family: account.family,
-              metadata: {
-                pending_entry_id: pending_match.id,
-                posted_external_id: external_id
-              }
+              metadata: { pending_entry_id: pending_match.id, posted_external_id: external_id }
             )
-            skipped_split_parent_match = pending_match
+            unclaimed_split_parent = pending_match
             pending_match = nil
-            # entry remains a new record; is_new_posted stays true so the fuzzy-suggestion
-            # block below fires after save and writes the suggestion onto the split parent.
-          else
-            old_pending_external_id = pending_match.external_id
-            pending_entry_date      = pending_match.date
-            entry = pending_match
-            entry.assign_attributes(external_id: external_id)
+          end
+        end
 
-            # Clear the pending flag so this entry no longer shows as pending after being claimed
-            # by a booked transaction. Also record the old external_id so the sync engine can
-            # exclude it from re-import (preventing the old pending from being recreated on the
-            # next sync when the stored raw payload still contains the pending transaction data).
-            if entry.entryable.is_a?(Transaction)
-              ex = clear_pending_flags_from_extra(entry.transaction.extra)
-              if old_pending_external_id.present?
-                existing_claims = Array.wrap(ex["auto_claimed_pending_ids"])
-                ex["auto_claimed_pending_ids"] = (existing_claims + [ old_pending_external_id ]).uniq
-              end
-              entry.transaction.extra = ex
+        if pending_match
+          old_pending_external_id = pending_match.external_id
+          pending_entry_date      = pending_match.date
+          entry = pending_match
+          entry.assign_attributes(external_id: external_id)
 
-              # If this was a split parent, clear the inherited pending flags from all children
-              # so they appear in analytics and drop the pending badge once the parent books.
-              clear_split_child_pending_flags(entry)
+          # Clear the pending flag so this entry no longer shows as pending after being claimed
+          # by a booked transaction. Also record the old external_id so the sync engine can
+          # exclude it from re-import (preventing the old pending from being recreated on the
+          # next sync when the stored raw payload still contains the pending transaction data).
+          if entry.entryable.is_a?(Transaction)
+            ex = clear_pending_flags_from_extra(entry.transaction.extra)
+            if old_pending_external_id.present?
+              existing_claims = Array.wrap(ex["auto_claimed_pending_ids"])
+              ex["auto_claimed_pending_ids"] = (existing_claims + [ old_pending_external_id ]).uniq
             end
+            entry.transaction.extra = ex
+            entry.clear_split_parts_pending!
           end
         end
       end
@@ -244,17 +229,8 @@ class Account::ProviderImportAdapter
       # must clear the stale pending flag here before the final save.
       # (The auto-claim path already clears it in-memory, so this is a no-op there.)
       if !incoming_pending && entry.entryable.is_a?(Transaction)
-        # Lock before clearing so a concurrent split! cannot copy pending flags onto freshly
-        # created children between our check and the parent booking, which would otherwise
-        # strand those children as permanently pending (mirrors the auto-claim lock above).
-        # Skip when the entry already has unpersisted changes: that only happens on the
-        # auto-claim path, which already acquired the row lock earlier.
-        entry.lock! if entry.persisted? && !entry.changed?
         if entry.transaction.pending?
           entry.transaction.extra = clear_pending_flags_from_extra(entry.transaction.extra)
-          # Defensive: if this entry became a split parent, drop the inherited pending flag
-          # from its children too (no-op when there are no children).
-          clear_split_child_pending_flags(entry)
         end
       end
 
@@ -323,7 +299,10 @@ class Account::ProviderImportAdapter
       auto_category = nil
       if Transaction::INTERNAL_MOVEMENT_LABELS.include?(detected_label)
         auto_kind = "funds_movement"
-      elsif detected_label == "Contribution"
+      elsif detected_label == "Contribution" && (account.investment? || account.crypto?)
+        # Some providers (SnapTrade for Wealthsimple cash accounts) label every
+        # deposit on a bank account CONTRIBUTION. There it is salary or another
+        # inflow, not money moving into an investment, so it keeps its own kind.
         auto_kind = "investment_contribution"
         auto_category = account.family.investment_contributions_category
       elsif account.accountable_type == "Loan" && entry.amount.negative?
@@ -350,7 +329,9 @@ class Account::ProviderImportAdapter
           entry.transaction.assign_attributes(kind: transfer ? transfer.kind_for_leg(entry.transaction) : auto_kind)
         end
 
-        if auto_category.present? && entry.transaction.category_id.blank?
+        # Only while the leg is a contribution: a matched transfer can make it
+        # a plain transfer above, which carries no category.
+        if auto_category.present? && entry.transaction.category_id.blank? && entry.transaction.kind == "investment_contribution"
           entry.transaction.assign_attributes(category: auto_category)
         end
       end
@@ -373,33 +354,18 @@ class Account::ProviderImportAdapter
 
       # AFTER save: For NEW posted transactions, check for fuzzy matches to SUGGEST (not auto-claim)
       # This handles tip adjustments where auto-matching is too risky
-      if is_new_posted && skipped_split_parent_match.present?
-        # PRIORITY 0: We already found this split parent via an authoritative match
-        # (Plaid's pending_transaction_id) but skipped the auto-claim because the amount
-        # differs. Store the suggestion directly using that known match so a name change
-        # between pending and posted cannot strand the parent as pending forever.
+      if is_new_posted && unclaimed_split_parent
+        # Already matched above, so no name comparison that could miss it.
         begin
           store_duplicate_suggestion(
-            pending_entry: skipped_split_parent_match,
+            pending_entry: unclaimed_split_parent,
             posted_entry: entry,
             reason: "split_parent_amount_mismatch",
             posted_amount: amount,
             confidence: "high"
           )
-          DebugLogEntry.capture(
-            category: "provider_import",
-            level: "info",
-            message: "Stored authoritative split-parent duplicate suggestion",
-            source: "account.provider_import_adapter",
-            provider_key: source,
-            family: account.family,
-            metadata: {
-              pending_entry_id: skipped_split_parent_match.id,
-              posted_entry_id: entry.id
-            }
-          )
         rescue ActiveRecord::RecordInvalid => e
-          Rails.logger.warn("Failed to store split-parent duplicate suggestion for entry #{skipped_split_parent_match.id}: #{e.message}")
+          Rails.logger.warn("Failed to store duplicate suggestion for entry #{unclaimed_split_parent.id}: #{e.message}")
         end
       elsif is_new_posted && allow_heuristic_matching
         # PRIORITY 1: Try medium-confidence fuzzy match (≤30% amount difference)
@@ -561,13 +527,26 @@ class Account::ProviderImportAdapter
           # Security::Resolver returns a different security instance for the same ticker)
           # Scope by account_provider_id to avoid cross-provider overwrites
           # Skip if ticker is blank to avoid matching NULL tickers
+          # External ids are unique per account, so a same-day row with an id of
+          # its own is another of the provider's positions, not this one under
+          # another security: only a row stored without an id (nil, or blank as
+          # the branch below stores a blank one) can match.
+          # The same ticker on another exchange can be a different company, so a
+          # known exchange has to agree with this one's, the same listing coming
+          # before one stored without an exchange. A row matches only when no
+          # other candidate is as good a match: two rows on the same exchange,
+          # or two without one, leave the holding unmatched.
           unless holding || security.ticker.blank?
             scope = account.holdings
               .joins("INNER JOIN securities AS ps ON ps.id = holdings.provider_security_id")
-              .where(date: date, currency: currency)
+              .where(date: date, currency: currency, external_id: [ nil, "" ])
               .where("ps.ticker = ?", security.ticker)
+            venues = Security.exchange_operating_mic_lookup_values(security.exchange_operating_mic)
+            scope = scope.where("COALESCE(ps.exchange_operating_mic, '') = '' OR UPPER(ps.exchange_operating_mic) IN (?)", venues) if venues.any?
             scope = scope.where(account_provider_id: account_provider_id) if account_provider_id.present?
-            holding = scope.first
+            first, second = scope.select("holdings.*, COALESCE(ps.exchange_operating_mic, '') AS provider_mic")
+                                 .order(Arel.sql("COALESCE(ps.exchange_operating_mic, '') = ''"), :id).limit(2).to_a
+            holding = first if first && (second.nil? || (venues.any? && first.provider_mic.present? && second.provider_mic.blank?))
           end
 
           # Fallback path 2: match by (security, date, currency) — and when provided,
@@ -588,7 +567,11 @@ class Account::ProviderImportAdapter
           end
         end
 
-        holding ||= account.holdings.new(
+        # Built outside account.holdings, as below: a record built there joins
+        # the account's holdings unsaved, and an import that fails after that
+        # (a collision, a validation) would leave the account unable to save.
+        holding ||= Holding.new(
+          account: account,
           security: security,
           date: date,
           currency: currency,
@@ -603,11 +586,8 @@ class Account::ProviderImportAdapter
         remapped_attrs[:account_provider_id] = account_provider_id if account_provider_id.present?
         holding = account.holdings.find_by(remapped_attrs)
 
-        holding ||= account.holdings.find_or_initialize_by(
-          security: security,
-          date: date,
-          currency: currency
-        )
+        holding ||= account.holdings.find_by(security: security, date: date, currency: currency) ||
+          Holding.new(account: account, security: security, date: date, currency: currency)
       end
 
       # Early cross-provider composite-key conflict guard: avoid attempting a write
@@ -649,15 +629,16 @@ class Account::ProviderImportAdapter
         price: price,
         amount: amount,
         account_provider_id: account_provider_id,
-        external_id: external_id
+        external_id: external_id,
+        # The provider's own price replaces any calculated one priced at 1:1.
+        price_at_parity: false
       }
 
+      corrections = corrections_from(carried, provider_security_id: security.id)
+      attributes.merge!(corrections)
+
       # Only update security if not locked by user
-      if carried&.security_locked?
-        attributes[:security] = carried.security
-        attributes[:provider_security_id] = carried.provider_security_id || security.id
-        attributes[:security_locked] = true
-      elsif holding.new_record? || holding.security_replaceable_by_provider?
+      if !corrections.key?(:security) && (holding.new_record? || holding.security_replaceable_by_provider?)
         attributes[:security] = security
         # Track the provider's original security so reset_security_to_provider! works
         # Only set if not already set (preserves original if user remapped then unlocked)
@@ -665,10 +646,10 @@ class Account::ProviderImportAdapter
       end
 
       # Only update cost_basis if reconciliation says to
-      if carried&.cost_basis_locked?
-        attributes[:cost_basis] = carried.cost_basis
-        attributes[:cost_basis_source] = carried.cost_basis_source
-        attributes[:cost_basis_locked] = true
+      if corrections.key?(:cost_basis)
+        # A copy of the user's lock, not a new statement of theirs: released
+        # with it, and never an anchor the calculators roll forward from.
+        attributes[:cost_basis_carried] = true
       elsif reconciled[:should_update]
         attributes[:cost_basis] = reconciled[:cost_basis]
         attributes[:cost_basis_source] = reconciled[:cost_basis_source]
@@ -704,7 +685,8 @@ class Account::ProviderImportAdapter
             updates = {
               qty: quantity,
               price: price,
-              amount: amount
+              amount: amount,
+              price_at_parity: false
             }
 
             # Reconcile cost_basis to respect priority hierarchy
@@ -820,13 +802,16 @@ class Account::ProviderImportAdapter
         raise ArgumentError, "Entry with external_id '#{external_id}' already exists with different entryable type: #{entry.entryable_type}"
       end
 
-      # Always update Trade attributes (works for both new and existing records)
+      # Always update Trade attributes (works for both new and existing records),
+      # except a label the user set by editing the trade.
+      label = activity_label || (quantity > 0 ? "Buy" : "Sell")
+      label = entry.entryable.investment_activity_label if entry.user_modified? && entry.entryable.investment_activity_label.present?
       trade_attributes = {
         security: security,
         qty: quantity,
         price: price,
         currency: currency,
-        investment_activity_label: activity_label || (quantity > 0 ? "Buy" : "Sell")
+        investment_activity_label: label
       }
       trade_attributes[:exchange_rate] = exchange_rate unless exchange_rate.nil?
       trade_attributes[:fee] = fee unless fee.nil?
@@ -841,6 +826,15 @@ class Account::ProviderImportAdapter
       )
 
       entry.save!
+
+      # Coins arriving in a wallet are its deposits (GoalPledge.deposit_trade?).
+      # After commit, because a wallet writes the trade inside its own
+      # transaction. A re-imported trade is skipped by the reconciler once
+      # stamped.
+      if GoalPledge.deposit_trade?(entry) && account_linked_to_any_goal?
+        GoalPledge::Reconciler.run_after_commit(entry)
+      end
+
       entry
     end
   end
@@ -900,10 +894,13 @@ class Account::ProviderImportAdapter
     # 5. Entry type is Transaction (not Trade or Valuation)
     # 6. Optionally same name (if name parameter is provided)
     # 7. Not in the excluded IDs list (if provided)
+    # 8. Not a part of a split entry: a person's share of another movement,
+    #    never a copy of the incoming one
     query = account.entries
                    .where(entryable_type: "Transaction")
                    .where(amount: amount)
                    .where(currency: currency)
+                   .where(parent_entry_id: nil)
 
     query = if date_window.to_i.zero?
       query.where(date: date)
@@ -930,6 +927,25 @@ class Account::ProviderImportAdapter
     candidates.to_a.min_by { |entry| [ (entry.date - date).abs, entry.created_at ] }
   end
 
+  # Finds a manual transaction the user entered ahead of its date -- an
+  # upcoming bill or paycheck (see Entry#scheduled?) -- that the provider has
+  # now booked. Providers rarely book on exactly the expected day, so this
+  # allows a few days either side of it, but still requires the exact amount
+  # and currency. Only entries created before their own date qualify, so
+  # ordinary manual entries keep find_duplicate_transaction's exact-date rule.
+  #
+  # @return [Entry, nil] the closest-dated match, or nil
+  def find_scheduled_transaction(date:, amount:, currency:, date_window: SCHEDULED_MATCH_WINDOW_DAYS)
+    date = Date.parse(date.to_s) unless date.is_a?(Date)
+
+    account.entries
+      .where(entryable_type: "Transaction", external_id: nil, amount: amount, currency: currency)
+      .where(date: (date - date_window.days)..(date + date_window.days))
+      .where("entries.created_at < entries.date")
+      .to_a
+      .min_by { |entry| [ (entry.date - date).abs, entry.created_at ] }
+  end
+
   # Finds a pending transaction that likely matches a newly posted transaction
   # Used to reconcile pending→posted when SimpleFIN gives different IDs for the same transaction
   #
@@ -938,7 +954,7 @@ class Account::ProviderImportAdapter
   # @param currency [String] Currency code
   # @param source [String] Provider name (e.g., "simplefin")
   # @param date_window [Integer] Days to search around the posted date (default: 8)
-  # @return [Entry, nil] The pending entry or nil if not found
+  # @return [Entry, nil] The pending entry, or nil when none or several match
   def find_pending_transaction(date:, amount:, currency:, source:, date_window: 8)
     date = Date.parse(date.to_s) unless date.is_a?(Date)
 
@@ -958,10 +974,16 @@ class Account::ProviderImportAdapter
       .where(currency: currency)
       .where(date: (date - date_window.days)..date) # Pending must be ON or BEFORE posted date
       .where(Transaction.pending_sql("transactions"))
-      .where(parent_entry_id: nil) # Never match split children; their pending flag is inherited, not authoritative
-      .order(date: :desc) # Prefer most recent pending transaction
+      .not_excluded_or_split_parent
+      .excluding_split_children # parts only copy the pending flag; the parent is the charge
+      .limit(2)
+      .to_a
 
-    candidates.first
+    # Amount, currency and date alone cannot tell two same-amount pendings apart,
+    # so only claim when the match is unambiguous (#2013). Otherwise the posted
+    # transaction is imported as a new entry and the pendings stay for the
+    # stale-pending cleanup.
+    candidates.size == 1 ? candidates.first : nil
   end
 
   # Finds a pending transaction using fuzzy amount matching for tip adjustments
@@ -1001,7 +1023,7 @@ class Account::ProviderImportAdapter
       .where(date: (date - date_window.days)..date) # Pending ON or BEFORE posted
       .where("ABS(entries.amount) BETWEEN ? AND ?", min_pending_abs, max_pending_abs)
       .where(Transaction.pending_sql("transactions"))
-      .where(parent_entry_id: nil) # Never match split children; their pending flag is inherited, not authoritative
+      .excluding_split_children
 
     # If merchant_id is provided, prioritize matching by merchant
     if merchant_id.present?
@@ -1067,7 +1089,7 @@ class Account::ProviderImportAdapter
       .where(date: (date - date_window.days)..date)
       .where("ABS(entries.amount) BETWEEN ? AND ?", min_pending_abs, max_pending_abs)
       .where(Transaction.pending_sql("transactions"))
-      .where(parent_entry_id: nil) # Never match split children; their pending flag is inherited, not authoritative
+      .excluding_split_children
 
     # For low confidence, require BOTH merchant AND name match (stronger signal needed)
     if merchant_id.present? && name.present?
@@ -1094,7 +1116,7 @@ class Account::ProviderImportAdapter
   # @param posted_entry [Entry] The posted entry it may match
   # @param reason [String] Why this was flagged (e.g., "fuzzy_amount_match", "low_confidence_match", "split_parent_amount_mismatch")
   # @param posted_amount [BigDecimal] The posted transaction amount
-  # @param confidence [String] Confidence level: "high" (authoritative pending_transaction_id link), "medium" (≤30% diff), or "low" (>30% diff)
+  # @param confidence [String] Confidence level: "high" (linked by the provider), "medium" (≤30% diff) or "low" (>30% diff)
   def store_duplicate_suggestion(pending_entry:, posted_entry:, reason:, posted_amount:, confidence: "medium")
     return unless pending_entry&.entryable.is_a?(Transaction)
 
@@ -1178,7 +1200,88 @@ class Account::ProviderImportAdapter
     }
   end
 
+  # Moves the user's corrections on a provider row that is about to be removed
+  # onto the row import_holding carries corrections from: the latest one of
+  # the same provider security on or before `date`. Returns that row, or nil
+  # when there is none or nothing to move.
+  def carry_corrections_back(from:, date:)
+    corrections = corrections_from(from, provider_security_id: from.provider_security_id || from.security_id)
+    return if corrections.empty?
+
+    target = previous_holding_for(security: from.provider_security || from.security, currency: from.currency,
+                                  date: date + 1, account_provider_id: from.account_provider_id)
+    return if target.nil?
+
+    # A remap onto a security the target's date already holds would break the
+    # unique (account, security, date, currency) index. The target folds into
+    # that row instead, as Holding#remap_security! merges a collision. Another
+    # provider's row is that provider's position and is never folded into: the
+    # target keeps its own security and the remap is dropped, which is logged.
+    collision = corrections.key?(:security) &&
+      account.holdings.where.not(id: target.id)
+        .find_by(security: corrections[:security], date: target.date, currency: target.currency)
+    return target.tap { |row| row.update!(corrections) } unless collision
+
+    if collision.account_provider_id.present? && collision.account_provider_id != target.account_provider_id
+      Rails.logger.warn(
+        "ProviderImportAdapter: cross-provider remap collision for account=#{account.id} security=#{corrections[:security].id} date=#{target.date} currency=#{target.currency}; keeping existing id=#{collision.id}"
+      )
+      return target.tap { |row| row.update!(corrections.except(:security, :provider_security_id, :security_locked)) }
+    end
+
+    target.assign_attributes(corrections.except(:security, :provider_security_id, :security_locked))
+    merge_holding_into!(target, collision)
+  end
+
   private
+    # Folds `holding` into `existing`, a row of another security on the same
+    # date and currency, with the arithmetic of Holding#remap_security!'s
+    # collision merge: quantities and amounts add, cost basis is the weighted
+    # average when both have one, and the provider tracking moves across.
+    # Returns `existing`.
+    def merge_holding_into!(holding, existing)
+      merged_qty = existing.qty + holding.qty
+      merged_amount = existing.amount + holding.amount
+      merged_cost_basis = if existing.cost_basis.present? && holding.cost_basis.present? && merged_qty.positive?
+        ((existing.cost_basis * existing.qty) + (holding.cost_basis * holding.qty)) / merged_qty
+      else
+        existing.cost_basis
+      end
+
+      merge_attrs = {
+        qty: merged_qty,
+        amount: merged_amount,
+        price: merged_qty.positive? ? merged_amount / merged_qty : 0,
+        cost_basis: merged_cost_basis,
+        security_locked: true
+      }
+      merge_attrs[:external_id] = holding.external_id if existing.external_id.blank? && holding.external_id.present?
+      merge_attrs[:provider_security_id] = holding.provider_security_id || holding.security_id if existing.provider_security_id.blank?
+      merge_attrs[:account_provider_id] = holding.account_provider_id if existing.account_provider_id.blank? && holding.account_provider_id.present?
+
+      Holding.transaction(requires_new: true) do
+        holding.destroy!
+        existing.update!(merge_attrs)
+      end
+      existing
+    end
+
+    # The user's corrections a row holds: a remapped security and a locked
+    # cost basis, as attributes for the row that takes them over.
+    def corrections_from(holding, provider_security_id:)
+      corrections = {}
+      if holding&.security_locked?
+        corrections[:security] = holding.security
+        corrections[:provider_security_id] = holding.provider_security_id || provider_security_id
+        corrections[:security_locked] = true
+      end
+      if holding&.cost_basis_locked?
+        corrections[:cost_basis] = holding.cost_basis
+        corrections[:cost_basis_source] = holding.cost_basis_source
+        corrections[:cost_basis_locked] = true
+      end
+      corrections
+    end
 
     # The latest earlier holding of the security the provider reports. A
     # remapped row records that security in provider_security_id; an
@@ -1230,7 +1333,7 @@ class Account::ProviderImportAdapter
     def account_linked_to_any_goal?
       return @account_linked_to_any_goal if defined?(@account_linked_to_any_goal)
 
-      @account_linked_to_any_goal = account.goal_accounts.exists?
+      @account_linked_to_any_goal = account.linked_to_goal?
     end
 
     # Writes provider-owned metadata onto the transaction.
@@ -1287,6 +1390,13 @@ class Account::ProviderImportAdapter
       owned
     end
 
+    # Transaction row first, then the entry, the order Entry's split methods lock in,
+    # so an import and a split cannot deadlock. lock! also reloads both.
+    def lock_pending_entry!(entry)
+      entry.entryable.lock!
+      entry.lock!
+    end
+
     # Removes the pending flag every provider writes under its own namespace,
     # dropping a namespace that held nothing else. Used when a booked version of
     # a transaction arrives and the stale flag would otherwise stick forever.
@@ -1303,23 +1413,5 @@ class Account::ProviderImportAdapter
         ex.delete(provider) if ex[provider].empty?
       end
       ex
-    end
-
-    # Clear the inherited pending flag from every split child of +parent_entry+ so they
-    # drop the pending badge and re-enter analytics once the parent books. Uses
-    # update_columns deliberately: only the +extra+ JSON flag is flipped, and we do not
-    # want to re-fire Transaction save callbacks (merchant unlink, sync) for a child whose
-    # only change is losing a pending marker. updated_at is set manually since
-    # update_columns skips automatic timestamping.
-    def clear_split_child_pending_flags(parent_entry)
-      return unless parent_entry.split_parent?
-
-      parent_entry.child_entries.includes(:entryable).each do |child|
-        next unless child.entryable.is_a?(Transaction)
-        child.transaction.update_columns(
-          extra: clear_pending_flags_from_extra(child.transaction.extra),
-          updated_at: Time.current
-        )
-      end
     end
 end

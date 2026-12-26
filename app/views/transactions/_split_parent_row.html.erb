@@ -1,7 +1,7 @@
-<%# locals: (entry:) %>
+<%# locals: (entry:, view_ctx: "global", is_filtered: false) %>
 <% transaction = entry.entryable %>
 
-<div class="group flex lg:grid lg:grid-cols-12 items-center text-sm font-medium p-3 lg:p-4 opacity-50 text-secondary"
+<div class="group flex lg:grid lg:grid-cols-12 items-center text-sm font-medium p-3 lg:p-4 opacity-50 text-secondary [html[data-layout-animating]_&:not(:has([aria-expanded=true])):not(:has([role=tooltip]:not(.hidden)))]:[content-visibility:auto] [contain-intrinsic-size:auto_--spacing(18)]"
      data-controller="clickable-row"
      data-action="click->clickable-row#open">
   <div class="pr-4 lg:pr-10 flex items-center gap-3 lg:gap-4 col-span-8 min-w-0">
@@ -32,16 +32,14 @@
             <div class="flex items-center gap-1 min-w-0">
               <div class="truncate flex-shrink">
                 <%= link_to entry.name,
-                    entry_path(entry),
+                    entry_path(entry, view_ctx: view_ctx, is_filtered: is_filtered),
                     data: { turbo_frame: "drawer", turbo_prefetch: false, clickable_row_target: "link" },
                     class: "hover:underline" %>
               </div>
 
               <div class="flex items-center gap-1 flex-shrink-0">
                 <% if transaction.pending? %>
-                  <%= render DS::Tooltip.new(text: t("transactions.transaction.pending_tooltip"), as: :span) do %>
-                    <%= render DS::Pill.new(label: t("transactions.transaction.pending"), tone: :neutral, marker: false, icon: "clock") %>
-                  <% end %>
+                  <%= render DS::Pill.new(label: t("transactions.transaction.pending"), tone: :neutral, marker: false, icon: "clock", title: t("transactions.transaction.pending_tooltip")) %>
                 <% end %>
 
                 <%= render DS::Pill.new(
@@ -64,6 +62,8 @@
                     class: "hover:underline" %>
               </span>
             </div>
+
+            <%= render "transactions/note", entry: entry %>
           </div>
         </div>
       </div>

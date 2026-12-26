@@ -49,7 +49,9 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "input[data-money-field-target=?][data-action=?]", "amount",
-                  "input->goal-form#suggestedChanged paste->money-field#pasteAmount blur->money-field#normalizeAmount"
+                  "input->goal-form#suggestedChanged paste->money-field#pasteAmount blur->money-field#normalizeAmount " \
+                  "input->money-field#updatePreview input->money-field#updateOverflow " \
+                  "scroll->money-field#updateOverflow keyup->money-field#updateOverflow click->money-field#updateOverflow"
   end
 
   test "create persists a goal with linked accounts" do
@@ -264,6 +266,292 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     assert_includes linked, @depository.id
   end
 
+  # The user chooses what progress counts.
+  test "create saves the progress basis the user chose" do
+    account = unclaimed_account("Basis Pot")
+
+    post goals_url, params: {
+      goal: { name: "Discipline goal", target_amount: "1000", progress_basis: "contributions", account_ids: [ account.id ] }
+    }
+
+    goal = @user.family.goals.find_by!(name: "Discipline goal")
+    assert_redirected_to goal_path(goal)
+    assert_equal "contributions", goal.progress_basis
+  end
+
+  test "create without a basis counts market value" do
+    account = unclaimed_account("Default Basis Pot")
+
+    post goals_url, params: { goal: { name: "Plain goal", target_amount: "1000", account_ids: [ account.id ] } }
+
+    goal = @user.family.goals.find_by!(name: "Plain goal")
+    assert_redirected_to goal_path(goal)
+    assert_equal "balance", goal.progress_basis
+  end
+
+  test "update changes the progress basis" do
+    assert_equal "balance", @goal.progress_basis
+
+    patch goal_url(@goal), params: { goal: { progress_basis: "contributions" } }
+
+    assert_redirected_to goal_path(@goal)
+    assert_equal "contributions", @goal.reload.progress_basis
+  end
+
+  test "create saves the expected return as a fraction" do
+    account = unclaimed_account("Return Pot")
+
+    post goals_url, params: {
+      goal: { name: "Growing goal", target_amount: "1000", expected_annual_return_percent: "6.5", account_ids: [ account.id ] }
+    }
+
+    goal = @user.family.goals.find_by!(name: "Growing goal")
+    assert_redirected_to goal_path(goal)
+    assert_equal BigDecimal("0.065"), goal.expected_annual_return
+  end
+
+  test "update sets and clears the expected return" do
+    assert_nil @goal.expected_annual_return
+
+    patch goal_url(@goal), params: { goal: { expected_annual_return_percent: "4" } }
+    assert_redirected_to goal_path(@goal)
+    assert_equal BigDecimal("0.04"), @goal.reload.expected_annual_return
+
+    patch goal_url(@goal), params: { goal: { expected_annual_return_percent: "" } }
+    assert_redirected_to goal_path(@goal)
+    assert_nil @goal.reload.expected_annual_return
+  end
+
+  # The column keeps hundredths of a percent. A stored value off the field's
+  # step would fail the browser's validation and block every later submit.
+  test "the edit form steps the expected return in the stored precision" do
+    @goal.update_column(:expected_annual_return, BigDecimal("0.0655"))
+
+    get edit_goal_url(@goal)
+    field = css_select("input[name='goal[expected_annual_return_percent]']").first
+    assert_equal BigDecimal("6.55"), BigDecimal(field["value"])
+    assert_equal 0, BigDecimal(field["value"]) % BigDecimal(field["step"]),
+                 "#{field['value']} is off the field's step of #{field['step']}"
+  end
+
+  test "update refuses an expected return past 50%" do
+    patch goal_url(@goal), params: { goal: { expected_annual_return_percent: "51" } }
+
+    assert_response :unprocessable_entity
+    assert_nil @goal.reload.expected_annual_return
+    assert_select "input[name='goal[expected_annual_return_percent]']", 1
+    assert_select "p.text-destructive", text: "must be 50% or less"
+  end
+
+  test "the edit form notes a balance trend that already includes growth" do
+    note = I18n.t("goals.form.fields.expected_annual_return_balance_trend")
+    account = unclaimed_account("Trend Pot")
+    goal = @user.family.goals.create!(
+      name: "Trend goal", target_amount: 5_000, target_date: 2.years.from_now.to_date, currency: "USD"
+    ) { |g| g.goal_accounts.build(account: account) }
+
+    get edit_goal_url(goal)
+    assert_select "p", text: note, count: 0
+
+    # A year of balance history and a recorded value: now measured from its trend.
+    account.balances.create!(date: 400.days.ago.to_date, balance: 900, start_cash_balance: 900, currency: "USD")
+    create_valuation(account: account, amount: 1_000, date: 30.days.ago.to_date)
+
+    get edit_goal_url(goal)
+    assert_select "p", text: note
+  end
+
+  test "update refuses a return on an account tracked only by balance updates" do
+    account = unclaimed_account("Trend Refusal Pot")
+    account.balances.create!(date: 400.days.ago.to_date, balance: 900, start_cash_balance: 900, currency: "USD")
+    create_valuation(account: account, amount: 1_000, date: 30.days.ago.to_date)
+    goal = @user.family.goals.create!(
+      name: "Trend refusal", target_amount: 5_000, target_date: 2.years.from_now.to_date, currency: "USD"
+    ) { |g| g.goal_accounts.build(account: account) }
+
+    patch goal_url(goal), params: { goal: { expected_annual_return_percent: "5" } }
+
+    assert_response :unprocessable_entity
+    assert_nil goal.reload.expected_annual_return
+    assert_select "p.text-destructive", text: I18n.t("activerecord.errors.models.goal.attributes.expected_annual_return.growth_in_balance_trend")
+  end
+
+  test "update refuses an unknown progress basis" do
+    patch goal_url(@goal), params: { goal: { progress_basis: "speculative" } }
+
+    assert_response :unprocessable_entity
+    assert_equal "balance", @goal.reload.progress_basis
+    # The re-rendered form still shows the stored basis, not two blank radios.
+    assert_select "input[type=radio][name='goal[progress_basis]'][value=balance][checked]", 1
+    assert_select "input[type=radio][name='goal[progress_basis]'][checked]", 1
+  end
+
+  test "an unknown basis re-renders the stored basis after a valid one was saved" do
+    @goal.update!(progress_basis: "contributions")
+
+    patch goal_url(@goal), params: { goal: { progress_basis: "speculative" } }
+
+    assert_response :unprocessable_entity
+    assert_select "input[type=radio][name='goal[progress_basis]'][value=contributions][checked]", 1
+    assert_select "input[type=radio][name='goal[progress_basis]'][checked]", 1
+  end
+
+  test "create with an unknown basis re-renders with the default basis selected" do
+    account = unclaimed_account("Unknown Basis Pot")
+
+    assert_no_difference "Goal.count" do
+      post goals_url, params: {
+        goal: { name: "Unknown basis", target_amount: "1000", progress_basis: "speculative", account_ids: [ account.id ] }
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "input[type=radio][name='goal[progress_basis]'][value=balance][checked]", 1
+    assert_select "input[type=radio][name='goal[progress_basis]'][checked]", 1
+  end
+
+  test "update refuses a basis change on a completed goal" do
+    @goal.complete!
+    snapshot = @goal.reload.completed_amount
+
+    patch goal_url(@goal), params: { goal: { progress_basis: "contributions" } }
+
+    assert_response :unprocessable_entity
+    assert_equal "balance", @goal.reload.progress_basis
+    assert_equal snapshot, @goal.completed_amount
+    # The refusal has to reach the user: the re-rendered form names it, and
+    # the locked radios show the basis that was kept, not the one refused.
+    assert_select "p.text-destructive", text: I18n.t("activerecord.errors.models.goal.attributes.progress_basis.locked_once_completed")
+    assert_select "input[type=radio][name='goal[progress_basis]'][value=balance][checked]", 1
+    assert_select "input[type=radio][name='goal[progress_basis]'][value=contributions][checked]", 0
+  end
+
+  # A completed goal's basis is frozen with its snapshot, so the form must not
+  # offer a choice the model will refuse. Disabled radios are not submitted.
+  test "the form locks the basis on a completed goal and says how to unlock it" do
+    @goal.complete!
+
+    get edit_goal_url(@goal)
+
+    assert_response :success
+    assert_select "input[type=radio][name='goal[progress_basis]'][disabled]", 2
+    assert_select "p.text-secondary", text: "This goal's progress was frozen when it was completed. Reopen or restore it to change what counts toward it."
+  end
+
+  # Archiving a completed goal keeps its snapshot, so the basis stays locked,
+  # but the page offers Restore rather than Reopen. The note has to name a
+  # way out that the page actually shows.
+  test "the form locks the basis on an archived completed goal and names restore" do
+    @goal.complete!
+    @goal.archive!
+
+    get edit_goal_url(@goal)
+
+    assert_response :success
+    assert_select "input[type=radio][name='goal[progress_basis]'][disabled]", 2
+    assert_select "p.text-secondary", text: "This goal's progress was frozen when it was completed. Reopen or restore it to change what counts toward it."
+  end
+
+  test "update refuses a basis change on an archived completed goal and names restore" do
+    @goal.complete!
+    @goal.archive!
+
+    patch goal_url(@goal), params: { goal: { progress_basis: "contributions" } }
+
+    assert_response :unprocessable_entity
+    assert_equal "balance", @goal.reload.progress_basis
+    assert_select "p.text-destructive", text: "Reopen or restore this goal before changing what counts toward it."
+  end
+
+  test "the form leaves the basis editable on an active goal" do
+    get edit_goal_url(@goal)
+
+    assert_response :success
+    assert_select "input[type=radio][name='goal[progress_basis]']", 2
+    assert_select "input[type=radio][name='goal[progress_basis]'][disabled]", 0
+    assert_not_includes response.body, I18n.t("goals.form.progress_basis_locked")
+  end
+
+  # What the locked form actually submits: everything but the basis.
+  test "an ordinary edit of a completed goal still saves" do
+    @goal.complete!
+
+    patch goal_url(@goal), params: { goal: { name: "Italy, done" } }
+
+    assert_redirected_to goal_path(@goal)
+    assert_equal "Italy, done", @goal.reload.name
+    assert_equal "balance", @goal.progress_basis
+  end
+
+  test "the basis of another family's goal cannot be changed" do
+    other_family = families(:empty)
+    account = Account.create!(family: other_family, accountable: Depository.new, name: "Theirs", currency: "USD", balance: 500)
+    theirs = other_family.goals.create!(name: "Theirs", target_amount: 1_000, currency: "USD") { |g| g.goal_accounts.build(account: account) }
+
+    patch goal_url(theirs), params: { goal: { progress_basis: "contributions" } }
+
+    assert_redirected_to goals_path
+    assert_equal "balance", theirs.reload.progress_basis
+  end
+
+  test "the form offers both progress bases with the current one selected" do
+    @goal.update_columns(progress_basis: "contributions")
+
+    get edit_goal_url(@goal)
+
+    assert_response :success
+    assert_select "input[type=radio][name='goal[progress_basis]']", 2
+    assert_select "input[type=radio][name='goal[progress_basis]'][value=contributions][checked]", 1
+    assert_includes response.body, I18n.t("goals.form.progress_bases.balance.label")
+    assert_includes response.body, I18n.t("goals.form.progress_bases.contributions.label")
+  end
+
+  test "the goal page says which basis its progress counts" do
+    get goal_url(@goal)
+    assert_includes response.body, I18n.t("goals.show.ring.basis.balance")
+    assert_not_includes response.body, I18n.t("goals.show.ring.basis.contributions")
+
+    @goal.update_columns(progress_basis: "contributions")
+    get goal_url(@goal)
+    assert_includes response.body, I18n.t("goals.show.ring.basis.contributions")
+    assert_not_includes response.body, I18n.t("goals.show.ring.basis.balance")
+  end
+
+  # A completed goal shows its frozen snapshot, so its caption must not say
+  # the figure is what the accounts are worth today.
+  test "a completed goal's basis caption describes the completion snapshot" do
+    get goal_url(@goal)
+    assert_includes response.body, I18n.t("goals.show.ring.basis.balance")
+    assert_not_includes response.body, I18n.t("goals.show.ring.basis_at_completion.balance")
+
+    @goal.complete!
+    assert @goal.reload.completed_amount.present?
+    get goal_url(@goal)
+    assert_includes response.body, I18n.t("goals.show.ring.basis_at_completion.balance")
+    assert_not_includes response.body, I18n.t("goals.show.ring.basis.balance")
+
+    # The basis can't change on a completed goal, so reach a contributions
+    # snapshot the way a user would: reopen, switch, complete again.
+    @goal.reopen!
+    @goal.update!(progress_basis: "contributions")
+    @goal.complete!
+    assert @goal.reload.completed_amount.present?
+    get goal_url(@goal)
+    assert_includes response.body, I18n.t("goals.show.ring.basis_at_completion.contributions")
+    assert_not_includes response.body, I18n.t("goals.show.ring.basis.contributions")
+  end
+
+  # `archive` accepts an active goal, which then has no snapshot and keeps the
+  # live figure, so it keeps the live wording too.
+  test "an archived goal that never completed keeps the live basis caption" do
+    @goal.archive!
+    assert_nil @goal.reload.completed_amount
+
+    get goal_url(@goal)
+    assert_includes response.body, I18n.t("goals.show.ring.basis.balance")
+    assert_not_includes response.body, I18n.t("goals.show.ring.basis_at_completion.balance")
+  end
+
   test "update with empty account_ids re-renders with error" do
     patch goal_url(@goal), params: { goal: { account_ids: [ "" ] } }
     assert_response :unprocessable_entity
@@ -452,7 +740,11 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     # One trackable goal (has target_date) + one open-ended (no target_date).
     # The trackable one should be the only thing in the denominator;
     # open-ended goals can't be off pace because they have no required pace.
-    build_goal(family, "House", target_amount: 1_000_000, target_date: 1.year.from_now)
+    house = build_goal(family, "House", target_amount: 1_000_000, target_date: 1.year.from_now)
+    # An account with no history at all has no measurable pace, and a goal
+    # without one leaves the fraction too. A deposit long ago gives it a
+    # measured pace of zero, which keeps it trackable (and behind).
+    create_transaction(account: house.linked_accounts.first, amount: -100, date: 200.days.ago.to_date)
     build_goal(family, "Emergency", target_amount: 1_000_000, target_date: nil)
 
     get goals_url
@@ -972,6 +1264,70 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     assert goal.current_balance.to_d.positive?, "the goal is backed, just not for this reader"
     assert_empty css_select("a[href='#{consume_goal_path(goal)}']"),
       "a spend was still offered against money the reader cannot see"
+  end
+
+  # A goal whose pace cannot be measured has no benchmark to be on track or
+  # behind against, so it belongs in neither the fraction nor the behind count
+  # -- the same treatment an open-ended goal gets.
+  test "an unmeasurable goal is not counted against the on-track tile" do
+    @goal.pause! # the fixture goal links an account with no history at all
+
+    paid = unclaimed_account("Paid Pot")
+    create_transaction(account: paid, amount: -3_000, date: 10.days.ago.to_date) # 1,000/mo
+    @user.family.goals.create!(
+      name: "On track", target_amount: 1_500, target_date: 300.days.from_now.to_date, currency: "USD"
+    ) { |g| g.goal_accounts.build(account: paid) }
+
+    anchored = unclaimed_account("Anchored Pot")
+    create_valuation(account: anchored, amount: 1_000, date: 30.days.ago.to_date, kind: "opening_anchor")
+    unknown = @user.family.goals.create!(
+      name: "Unknown", target_amount: 5_000, target_date: 300.days.from_now.to_date, currency: "USD"
+    ) { |g| g.goal_accounts.build(account: anchored) }
+
+    get goals_url
+
+    assert_response :success
+    assert_select "p", text: I18n.t("goals.index.kpi.on_track_value", on_track: 1, total: 1)
+    assert_select "p", text: I18n.t("goals.index.kpi.needs_this_month_zero_sub")
+    assert_no_match I18n.t("goals.index.kpi.on_track_sub_parts.behind", count: 1), response.body
+    assert_equal :pace_unknown, unknown.status
+    # Left out of the fraction, but not hidden: the tile must not call every
+    # goal on pace while one of them cannot be measured.
+    assert_select "p", text: /#{Regexp.escape(I18n.t("goals.index.kpi.on_track_sub_parts.pace_unknown", count: 1))}/
+    assert_no_match I18n.t("goals.index.kpi.on_track_sub_all_good"), response.body
+  end
+
+  test "a family whose only dated goal is unmeasurable is not told every goal is on pace" do
+    # Destroyed rather than paused: a paused goal at its target still counts as
+    # reached, which takes the tile to its "All caught up" branch instead.
+    @goal.destroy!
+    anchored = unclaimed_account("Anchored Pot")
+    create_valuation(account: anchored, amount: 1_000, date: 30.days.ago.to_date, kind: "opening_anchor")
+    @user.family.goals.create!(
+      name: "Unknown", target_amount: 5_000, target_date: 300.days.from_now.to_date, currency: "USD"
+    ) { |g| g.goal_accounts.build(account: anchored) }
+
+    get goals_url
+
+    assert_response :success
+    assert_select "p", text: /#{Regexp.escape(I18n.t("goals.index.kpi.on_track_sub_parts.pace_unknown", count: 1))}/
+    assert_no_match I18n.t("goals.index.kpi.on_track_sub_all_good"), response.body
+  end
+
+  test "a family with every tracked goal reached still hears about an unmeasurable one" do
+    @user.family.goals.where.not(id: @goal.id).destroy_all
+    @goal.update!(target_amount: 1) # reached against the depository balance
+    anchored = unclaimed_account("Anchored Pot")
+    create_valuation(account: anchored, amount: 1_000, date: 30.days.ago.to_date, kind: "opening_anchor")
+    @user.family.goals.create!(
+      name: "Unknown", target_amount: 5_000, target_date: 300.days.from_now.to_date, currency: "USD"
+    ) { |g| g.goal_accounts.build(account: anchored) }
+
+    get goals_url
+
+    assert_response :success
+    assert_select "p", text: I18n.t("goals.index.kpi.on_track_all_caught_up")
+    assert_select "p", text: /#{Regexp.escape(I18n.t("goals.index.kpi.on_track_sub_parts.pace_unknown", count: 1))}/
   end
 
   private

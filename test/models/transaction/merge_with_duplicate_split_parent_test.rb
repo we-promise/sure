@@ -80,4 +80,22 @@ class Transaction::MergeWithDuplicateSplitParentTest < ActiveSupport::TestCase
 
     assert Entry.exists?(posted_id)
   end
+
+  test "a split that lands after the first check still blocks the merge" do
+    transaction = @pending_entry.transaction
+    transaction.entry.stubs(:split_parent?).returns(false, true)
+
+    assert_no_difference "Entry.count" do
+      refute transaction.merge_with_duplicate!
+    end
+  end
+
+  test "a part of a split cannot be merged on its own" do
+    part = @pending_entry.child_entries.first.entryable
+    part.update!(extra: part.extra.merge("potential_posted_match" => { "entry_id" => @posted_entry.id }))
+
+    assert_no_difference "Entry.count" do
+      refute part.merge_with_duplicate!
+    end
+  end
 end

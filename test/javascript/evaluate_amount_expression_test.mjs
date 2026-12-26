@@ -12,6 +12,10 @@ const {
   default: evaluateAmountExpression,
   amountBoundViolation,
   formatAmountForDisplay,
+  fixedAmountText,
+  formatFixedAmount,
+  hasWholeNumberGrouping,
+  isAmountExpression,
   precisionFromStep,
 } = await import(MODULE_URL)
 
@@ -403,6 +407,144 @@ describe("evaluateAmountExpression", () => {
   })
 })
 
+describe("whole-number fields (precision 0, e.g. PYG, CLP, JPY)", () => {
+  // A currency with no decimals has no decimal point to type, so a dot or
+  // comma there can only be grouping. Without this, "150.000.000" typed into
+  // a PYG field was read as 150.000000, i.e. 150.
+  const whole = { precision: 0 }
+
+  it("reads dot-grouped thousands as one whole amount", () => {
+    assert.equal(evaluateAmountExpression("150.000.000", whole), 150000000)
+    assert.equal(evaluateAmountExpression("500.000", whole), 500000)
+    assert.equal(evaluateAmountExpression("1.500", whole), 1500)
+  })
+
+  it("reads comma-grouped thousands as one whole amount", () => {
+    assert.equal(evaluateAmountExpression("150,000,000", whole), 150000000)
+    assert.equal(evaluateAmountExpression("1,500", whole), 1500)
+  })
+
+  it("groups every added or subtracted term in an expression", () => {
+    assert.equal(evaluateAmountExpression("150.000.000+5.000", whole), 150005000)
+    assert.equal(evaluateAmountExpression("1.000-500", whole), 500)
+  })
+
+  it("keeps the decimal reading for a factor of * or /", () => {
+    // 10% consumption tax on a JPY amount; on main this gave 1100.
+    assert.equal(Math.round(evaluateAmountExpression("1000*1.1", whole)), 1100)
+    assert.equal(evaluateAmountExpression("10000*1.5", whole), 15000)
+    assert.equal(evaluateAmountExpression("3000/1,5", whole), 2000)
+    assert.equal(evaluateAmountExpression("1.000+1000*1.5", whole), 2500)
+  })
+
+  it("rejects a factor of * or / that reads both as grouping and as a decimal", () => {
+    // "150.000*12" could be 150000 a month for a year or 150 times 12.
+    assert.equal(evaluateAmountExpression("150.000*12", whole), null)
+    assert.equal(evaluateAmountExpression("12*150.000", whole), null)
+    assert.equal(evaluateAmountExpression("150.000+150.000*2", whole), null)
+    assert.equal(evaluateAmountExpression("1.000*1.1", whole), null)
+    assert.equal(evaluateAmountExpression("1,500/3", whole), null)
+    assert.equal(evaluateAmountExpression("-1.500*2", whole), null)
+    // Not a thousands group, so still a plain decimal factor.
+    assert.equal(evaluateAmountExpression("1000*0.125", whole), 125)
+    assert.equal(evaluateAmountExpression("1000*1.25", whole), 1250)
+    // Fields with decimals are unaffected.
+    assert.equal(evaluateAmountExpression("1.500*2", { precision: 2 }), 3)
+  })
+
+  it("accepts only a plain decimal multiplier as a factor", () => {
+    // The same text as an amount is a likely typo, so it is not a multiplier.
+    assert.equal(evaluateAmountExpression("150.00*12", whole), null)
+    assert.equal(evaluateAmountExpression("150,00*12", whole), null)
+    assert.equal(evaluateAmountExpression("10.00*12", whole), null)
+    assert.equal(evaluateAmountExpression("150.000+150.00*12", whole), null)
+    assert.equal(evaluateAmountExpression("05.000*2", whole), null)
+    assert.equal(evaluateAmountExpression("00.000*2", whole), null)
+    assert.equal(evaluateAmountExpression("1500.000*2", whole), null)
+    assert.equal(evaluateAmountExpression("1500,000*2", whole), null)
+    assert.equal(evaluateAmountExpression("150.0000*12", whole), null)
+    assert.equal(evaluateAmountExpression("1000*1.125", whole), null)
+    assert.equal(evaluateAmountExpression("1000*1.0", whole), null)
+    // Plain decimal multipliers.
+    assert.equal(evaluateAmountExpression("1000*1.10", whole), 1100)
+    assert.equal(evaluateAmountExpression("1000*0.5", whole), 500)
+    assert.equal(evaluateAmountExpression("1000*0,125", whole), 125)
+    assert.equal(evaluateAmountExpression("2*1500", whole), 3000)
+    // Fields with decimals are unaffected.
+    assert.equal(evaluateAmountExpression("150.00*12", { precision: 2 }), 1800)
+  })
+
+  it("rejects a factor whose decimal point is the currency's thousands delimiter", () => {
+    // PYG writes a hundred and fifty thousand as 150.000, so a dot is never
+    // its decimal point. Without the delimiter, "150.50*12" was 1806.
+    const pyg = { precision: 0, delimiter: "." }
+    assert.equal(evaluateAmountExpression("150.50*12", pyg), null)
+    assert.equal(evaluateAmountExpression("1000*1.1", pyg), null)
+    assert.equal(evaluateAmountExpression("150,50*12", pyg), 1806)
+    assert.equal(Math.round(evaluateAmountExpression("1000*1,1", pyg)), 1100)
+    assert.equal(evaluateAmountExpression("150.000.000", pyg), 150000000)
+    assert.equal(evaluateAmountExpression("150.000*12", pyg), null)
+    // JPY groups with a comma, so a dot stays a decimal there.
+    const jpy = { precision: 0, delimiter: "," }
+    assert.equal(evaluateAmountExpression("165.5*40", jpy), 6620)
+    assert.equal(evaluateAmountExpression("165,5*40", jpy), null)
+    assert.equal(Math.round(evaluateAmountExpression("1000*1.1", jpy)), 1100)
+    // HUF groups with a space, so neither character is ruled out.
+    const huf = { precision: 0, delimiter: " " }
+    assert.equal(evaluateAmountExpression("165.5*40", huf), 6620)
+    assert.equal(evaluateAmountExpression("165,5*40", huf), 6620)
+    // Fields with decimals are unaffected.
+    assert.equal(evaluateAmountExpression("165.5*40", { precision: 2, delimiter: "." }), 6620)
+  })
+
+  it("rejects a leading zero group instead of reading it as grouping", () => {
+    assert.equal(evaluateAmountExpression("0.500", whole), null)
+    assert.equal(evaluateAmountExpression("05.000", whole), null)
+    assert.equal(evaluateAmountExpression("0.500,00", whole), null)
+    assert.equal(evaluateAmountExpression("01,00,000", whole), null)
+    assert.equal(evaluateAmountExpression("0", whole), 0)
+  })
+
+  it("accepts a zero cents part on a whole amount", () => {
+    assert.equal(evaluateAmountExpression("1.500.000,00", whole), 1500000)
+    assert.equal(evaluateAmountExpression("1500.00", whole), 1500)
+    assert.equal(evaluateAmountExpression("1,000.00", whole), 1000)
+    assert.equal(evaluateAmountExpression("1.000.00", whole), null)
+    assert.equal(evaluateAmountExpression("1.50", whole), null)
+    // Up to three ungrouped digits could be a mistyped group ("150.000").
+    assert.equal(evaluateAmountExpression("150.00", whole), null)
+    assert.equal(evaluateAmountExpression("150,00", whole), null)
+  })
+
+  it("rejects a separator that is not a three-digit group instead of rounding it", () => {
+    assert.equal(evaluateAmountExpression("150.5", whole), null)
+    assert.equal(evaluateAmountExpression("150.000000", whole), null)
+    assert.equal(evaluateAmountExpression("1.23.456", whole), null)
+    assert.equal(evaluateAmountExpression("1234.567", whole), null)
+    assert.equal(evaluateAmountExpression("12.", whole), null)
+  })
+
+  it("rejects mixed grouping characters", () => {
+    assert.equal(evaluateAmountExpression("1.234,567", whole), null)
+  })
+
+  it("reads Indian grouping the same as a paste does", () => {
+    assert.equal(evaluateAmountExpression("1,00,000", whole), 100000)
+    assert.equal(evaluateAmountExpression("12,34,567.00", whole), 1234567)
+    assert.equal(evaluateAmountExpression("1.00.000", whole), null)
+  })
+
+  it("leaves plain integers alone", () => {
+    assert.equal(evaluateAmountExpression("150000000", whole), 150000000)
+  })
+
+  it("keeps the decimal reading for fields with decimals", () => {
+    assert.equal(evaluateAmountExpression("1.500", { precision: 2 }), 1.5)
+    assert.equal(evaluateAmountExpression("150.000.000", { precision: 2 }), null)
+    assert.equal(evaluateAmountExpression("1.500", { precision: null }), 1.5)
+  })
+})
+
 describe("formatAmountForDisplay", () => {
   it("renders a dot when the raw text had no comma", () => {
     assert.equal(formatAmountForDisplay(12.5, 2, "12.50"), "12.50")
@@ -512,5 +654,154 @@ describe("amountBoundViolation", () => {
 
   it("checks the unrounded amount when the field has no precision", () => {
     assert.equal(amountBoundViolation(-0.001, { min: 0, precision: null }), "min")
+  })
+
+  it("rounds a half the way the submitted value is rounded", () => {
+    // 1.005 is submitted as 1.01 (formatFixedAmount), so it is above max 1.
+    assert.equal(amountBoundViolation(1.005, { max: 1, precision: 2 }), "max")
+    // 0.995 is submitted as 1.00, so it meets min 1.
+    assert.equal(amountBoundViolation(0.995, { min: 1, precision: 2 }), null)
+  })
+})
+
+describe("hasWholeNumberGrouping", () => {
+  // Decides whether text a whole-number currency rejected still has a
+  // grouping reading that a switch to a currency with decimals would change.
+  it("is true when a number reads as thousands grouping", () => {
+    assert.equal(hasWholeNumberGrouping("150.000*12"), true)
+    assert.equal(hasWholeNumberGrouping("12*-1.500"), true)
+    assert.equal(hasWholeNumberGrouping("1,500/3"), true)
+    assert.equal(hasWholeNumberGrouping("1.500,00*2"), true)
+  })
+
+  it("is false for text that is only invalid", () => {
+    assert.equal(hasWholeNumberGrouping("25.50"), false)
+    assert.equal(hasWholeNumberGrouping("1000*1.1"), false)
+    assert.equal(hasWholeNumberGrouping("150.00*12"), false)
+    // A zero cents part alone is 1500 in either currency.
+    assert.equal(hasWholeNumberGrouping("1500,00*12"), false)
+    assert.equal(hasWholeNumberGrouping("abc"), false)
+    assert.equal(hasWholeNumberGrouping(null), false)
+  })
+})
+
+describe("isAmountExpression", () => {
+  it("is true for operands joined by an operator", () => {
+    assert.equal(isAmountExpression("12.50+4.30"), true)
+    assert.equal(isAmountExpression("12,50 * 3"), true)
+    assert.equal(isAmountExpression("100/3"), true)
+    assert.equal(isAmountExpression("-5-3"), true)
+  })
+
+  it("is false for a single amount, signed or not", () => {
+    assert.equal(isAmountExpression("16.80"), false)
+    assert.equal(isAmountExpression("-12,50"), false)
+    assert.equal(isAmountExpression("+7"), false)
+  })
+
+  it("is false for empty or missing text", () => {
+    assert.equal(isAmountExpression(""), false)
+    assert.equal(isAmountExpression("   "), false)
+    assert.equal(isAmountExpression(undefined), false)
+  })
+
+  it("is true while an operator still waits for its operand", () => {
+    assert.equal(isAmountExpression("12+"), true)
+  })
+})
+
+describe("formatFixedAmount", () => {
+  it("rounds a half up as written, though the float stores it a little below", () => {
+    assert.equal(formatFixedAmount(12.505 + 4.3, 2), "16.81")
+    assert.equal(formatFixedAmount(1.005, 2), "1.01")
+    assert.equal(formatFixedAmount(8.345, 2), "8.35")
+    assert.equal(formatFixedAmount(2.23456789, 3), "2.235")
+    assert.equal(formatFixedAmount(37.5, 0), "38")
+  })
+
+  it("rounds negative halves away from zero and never shows -0", () => {
+    assert.equal(formatFixedAmount(-1.005, 2), "-1.01")
+    assert.equal(formatFixedAmount(-0.004, 2), "0.00")
+  })
+
+  it("keeps float drift out of the result", () => {
+    assert.equal(formatFixedAmount(0.1 + 0.2, 2), "0.30")
+    assert.equal(formatFixedAmount(1e-7, 2), "0.00")
+  })
+
+  it("rounds amounts with many digits exactly", () => {
+    assert.equal(formatFixedAmount(50000000000000.125, 2), "50000000000000.13")
+    assert.equal(formatFixedAmount(-50000000000000.125, 2), "-50000000000000.13")
+    assert.equal(formatFixedAmount(99999999999999, 2), "99999999999999.00")
+  })
+
+  it("formats numbers String() writes with an exponent", () => {
+    assert.equal(formatFixedAmount(-1e-7, 2), "0.00")
+    assert.equal(formatFixedAmount(5e-7, 6), "0.000001")
+    assert.equal(formatFixedAmount(1.5e-7, 8), "0.00000015")
+    assert.equal(formatFixedAmount(1e21, 2), "1000000000000000000000.00")
+  })
+
+  it("rounds an expression's exact decimal result, not its float", () => {
+    // 1.005+0.2 adds to 1.2049999999999998 in binary; written it is 1.205.
+    const sum = evaluateAmountExpression("1.005+0.2")
+    assert.equal(sum, 1.205)
+    assert.equal(formatFixedAmount(sum, 2), "1.21")
+    assert.equal(formatFixedAmount(evaluateAmountExpression("1,005+0,2"), 2), "1.21")
+    assert.equal(formatFixedAmount(evaluateAmountExpression("-1.005-0.2"), 2), "-1.21")
+    assert.equal(formatFixedAmount(evaluateAmountExpression("0.335*3"), 2), "1.01")
+    assert.equal(evaluateAmountExpression("0.1+0.2"), 0.3)
+    // Trailing zeros add no decimal places, so they do not change the result.
+    assert.equal(evaluateAmountExpression("1.005000000000000000000+0.2"), 1.205)
+    assert.equal(formatFixedAmount(evaluateAmountExpression("1,00500+0,20"), 2), "1.21")
+    assert.equal(evaluateAmountExpression("100/3+1"), 100 / 3 + 1)
+  })
+})
+
+describe("operator glyphs", () => {
+  it("reads the glyphs on the operator row as their operators", () => {
+    assert.equal(evaluateAmountExpression("12×4"), 48)
+    assert.equal(evaluateAmountExpression("12÷4"), 3)
+    assert.equal(evaluateAmountExpression("12−4"), 8)
+    assert.equal(evaluateAmountExpression("12–4"), 8)
+    assert.equal(evaluateAmountExpression("12x4"), 48)
+    assert.equal(evaluateAmountExpression("12 X 4"), 48)
+    assert.equal(isAmountExpression("12×4"), true)
+  })
+
+  it("never turns a glyph expression into a plain amount", () => {
+    assert.notEqual(evaluateAmountExpression("12×4"), 124)
+  })
+})
+
+describe("terminating quotients", () => {
+  it("rounds equivalent expressions to the same cent", () => {
+    assert.equal(evaluateAmountExpression("0.35/10"), 0.035)
+    assert.equal(formatFixedAmount(evaluateAmountExpression("0.35/10"), 2), "0.04")
+    assert.equal(formatFixedAmount(evaluateAmountExpression("0.35*0.1"), 2), "0.04")
+    assert.equal(formatFixedAmount(evaluateAmountExpression("-0.35/10"), 2), "-0.04")
+    assert.equal(evaluateAmountExpression("1/8"), 0.125)
+  })
+
+  it("leaves a quotient that does not terminate as computed", () => {
+    assert.equal(evaluateAmountExpression("100/3"), 100 / 3)
+    assert.equal(evaluateAmountExpression("1/3"), 1 / 3)
+  })
+})
+
+describe("fixedAmountText", () => {
+  it("rounds a typed plain number on its own digits", () => {
+    const raw = "1.00499999999999999999999"
+    const amount = evaluateAmountExpression(raw)
+    assert.equal(amount, 1.005)
+    assert.equal(fixedAmountText(amount, 2, raw), "1.00")
+    assert.equal(formatAmountForDisplay(amount, 2, raw), "1.00")
+    assert.equal(fixedAmountText(1.005, 2, "1.005"), "1.01")
+    assert.equal(fixedAmountText(1.005, 2, "1,005"), "1.01")
+  })
+
+  it("rounds an expression or a grouped amount through its value", () => {
+    assert.equal(fixedAmountText(16.805, 2, "12.505+4.3"), "16.81")
+    assert.equal(fixedAmountText(150000, 0, "150.000"), "150000")
   })
 })

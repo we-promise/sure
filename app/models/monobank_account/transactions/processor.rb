@@ -110,9 +110,8 @@ class MonobankAccount::Transactions::Processor
     #
     # An entry the user has touched is never destroyed: the same three flags
     # Account::ProviderImportAdapter refuses to overwrite (excluded, user-modified,
-    # import-locked) protect it here too, because destroying one would take its splits
-    # (has_many :child_entries, dependent: :destroy) and any transfer it belongs to
-    # (transfers.on_delete: :cascade) with it. Those entries just lose the pending flag,
+    # import-locked) protect it here too, because destroying one would take any transfer
+    # it belongs to (transfers.on_delete: :cascade) with it. Those entries just lose the pending flag,
     # which is what the hold disappearing actually tells us.
     def prune_stale_pending_entries(current_pending_external_ids)
       account = monobank_account.current_account
@@ -122,6 +121,7 @@ class MonobankAccount::Transactions::Processor
         .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
         .where(source: "monobank")
         .where(Transaction.pending_sql("transactions", providers: [ "monobank" ]))
+        .excluding_split_parents # stays pending with its parts, so neither counts next to a booking under another id
       stale_pending_entries = stale_pending_entries.where.not(external_id: current_pending_external_ids) if current_pending_external_ids.any?
 
       pruned = 0

@@ -306,13 +306,22 @@ class Financekit::Processor
 
       Entry.transaction do
         entry.lock!
-        return unless entry.user_modified? && !entry.excluded? && !entry.import_locked?
+        return if entry.import_locked?
+        return unless entry.excluded? ? settles_split?(entry, record) : entry.user_modified?
 
         transaction = entry.transaction
         if transaction.extra&.dig("financekit", "pending")
           transaction.update!(extra: transaction.extra.deep_merge("financekit" => { "pending" => false }))
+          entry.clear_split_parts_pending!
         end
       end
+    end
+
+    # A split is excluded by design, not by the user. It settles only when it
+    # booked for the amount it was split at; otherwise the open conflict covers it.
+    def settles_split?(entry, record)
+      entry.split_parent? &&
+        !entry.split_amount_changed?(amount: Financekit::Mapping.transaction_amount(record), currency: record.dig("amount", "currency"))
     end
 
     # Balance observations have no source transaction, so the conflict hangs off

@@ -73,6 +73,21 @@ class SimplefinPendingCleanupTest < ActiveSupport::TestCase
     assert_includes output, "Summary: 2 duplicate pending transactions found"
     assert_equal 9, @account.entries.count, "dry run must not delete anything"
   end
+  test "cleanup and restore leave a pending split alone" do
+    ENV["DRY_RUN"] = "false"
+    split = create_entry("simplefin", true, 40)
+    parts = split.split!([ { name: "A", amount: 30 }, { name: "B", amount: 10, excluded: true } ])
+
+    capture_io { Rake::Task["simplefin:pending_restore"].invoke }
+    assert split.reload.excluded?, "restoring the parent would count the charge twice"
+    assert parts.last.reload.excluded?
+
+    create_entry("simplefin", false, 40, date: 9.days.ago.to_date)
+    assert_no_difference "Entry.count" do
+      capture_io { Rake::Task["simplefin:pending_cleanup"].invoke }
+    end
+  end
+
 
   private
     def create_entry(provider, pending, amount, date: 10.days.ago.to_date, flagless: false)

@@ -62,13 +62,11 @@ class Account::ProviderImportAdapterSplitReconciliationTest < ActiveSupport::Tes
     end
   end
 
-  # --- Non-terminating binary fraction: the BigDecimal-normalization regression ---
+  # --- Non-terminating binary fraction ---
 
   test "claims pending split parent when Plaid float amount is a non-terminating binary fraction" do
-    # 50.01 is not exactly representable in IEEE 754. Without the BigDecimal(amount.to_s)
-    # normalization at import_transaction's entry point, the gate `pending_match.amount != amount`
-    # compares a Float (50.01) against the exact BigDecimal in the DB and ALWAYS reports a
-    # mismatch — incorrectly skipping the auto-claim and creating a duplicate posted entry.
+    # 50.01 is not exactly representable in IEEE 754. Compared raw against the stored
+    # BigDecimal it always differs, which would skip the claim and create a duplicate.
     pending_entry = create_split_pending(amount: 50.01, external_id: "plaid_pending_5001", source: "plaid")
     child_ids = pending_entry.child_entries.pluck(:id)
 
@@ -380,5 +378,29 @@ class Account::ProviderImportAdapterSplitReconciliationTest < ActiveSupport::Tes
     assert entry.transaction.pending?,
       "a user-excluded standalone pending entry must keep its pending flag; only split parents are cleared by the bypass"
     assert entry.reload.excluded?, "entry should remain excluded"
+  end
+
+  test "does not claim when a split and an unsplit pending both match the posted amount" do
+    split = create_split_pending(amount: 80.00, external_id: "sf_pending_split", source: "simplefin")
+    plain = create_transaction(account: @account, amount: 80.00, date: 2.days.ago.to_date, external_id: "sf_pending_plain", source: "simplefin")
+    plain.transaction.update!(extra: { "simplefin" => { "pending" => true } })
+
+    assert_difference "@account.entries.count", 1 do
+      @adapter.import_transaction(external_id: "sf_posted", amount: 80.00, currency: "USD", date: Date.current, name: "SHOP", source: "simplefin")
+    end
+
+    assert split.reload.transaction.pending?
+    assert plain.reload.transaction.pending?
+  end
+
+  test "does not claim a linked split booked in another currency" do
+    split = create_split_pending(amount: 50.00, external_id: "plaid_pending_fx", source: "plaid")
+
+    posted = @adapter.import_transaction(external_id: "plaid_posted_fx", amount: 50.00, currency: "EUR", date: Date.current,
+      name: "SHOP", source: "plaid", pending_transaction_id: "plaid_pending_fx")
+
+    assert_not_equal split.id, posted.id
+    assert_equal "USD", split.reload.currency
+    assert split.child_entries.all? { |part| part.entryable.pending? }
   end
 end

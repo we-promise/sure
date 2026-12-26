@@ -113,4 +113,24 @@ class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
 
     assert_nil Entry.find_by(plaid_id: destroyable_transaction_id)
   end
+
+  test "keeps a pending split that plaid removes because it booked for another amount" do
+    account = @plaid_account.current_account
+    pending = Account::ProviderImportAdapter.new(account).import_transaction(
+      external_id: "hold", amount: 100, currency: "USD", date: Date.current, name: "Restaurant",
+      source: "plaid", extra: { "plaid" => { "pending" => true } }
+    )
+    pending.split!([ { name: "A", amount: 60 }, { name: "B", amount: 40 } ])
+    @plaid_account.update!(raw_transactions_payload: { added: [], modified: [], removed: [ { "transaction_id" => "hold" } ] })
+
+    assert_no_difference "Entry.count" do
+      PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    end
+
+    # Once booked, a retraction removes the split like any other transaction.
+    pending.transaction.update!(extra: {})
+    assert_difference "Entry.count", -3 do
+      PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    end
+  end
 end
