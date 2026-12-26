@@ -16,7 +16,14 @@ zh-TW:
           open: 開放註冊
           closed: 關閉註冊
           invite_only: 僅限邀請
+      demo_refresh_settings:
+        description: 僅自動重新整理所選的示範家庭。其所有資料與登入都會被移除，其他家庭不受影響。需要一個至少有 2 GiB RAM 的 worker 正在執行。請先使用示範產生器建立一個用完即棄的示範家庭，再在此選取它。請勿選擇真實使用者的家庭。
+        none: 尚未選取示範家庭
+        family_label: 用完即棄的示範家庭
+        save_family: 儲存示範家庭
+        enabled_label: 啟用每日示範家庭重新整理
       show:
+        demo_refresh: 示範資料重新整理
         general: 一般設定
         ai_assistant: AI 助手
         financial_data_providers: 金融資料供應商
@@ -25,13 +32,19 @@ zh-TW:
         invites: 邀請碼
         title: 自行代管 (Self-Hosting)
         danger_zone: 危險區域
+        instance_settings_restricted: 供應商憑證、共用的 AI 連線與同步設定適用於此執行個體上的每個家庭，因此只有超級管理員能更改它們。您的家庭使用哪個助手仍按家庭設定。能存取伺服器的人可以將使用者提升為超級管理員；Docker 自行代管指南的升級說明中有該指令。
         clear_cache: 清除資料快取
-        clear_cache_warning: "清除資料快取會重新計算您家庭帳戶的餘額與持倉，並重新載入它們使用的匯率與證券價格。只會刪除您家庭的餘額與持倉；匯率與證券價格由此執行個體上的所有家庭共用，也會為他們更新。您自己的帳戶、交易紀錄、分類等資料都不會被刪除。"
-        clear_cache_warning_without_provider: "清除資料快取會重新計算您家庭帳戶的餘額與持倉。由於未設定匯率或證券價格提供者，已儲存的匯率與證券價格將保持不變。您自己的帳戶、交易紀錄、分類等資料都不會被刪除。"
+        clear_cache_warning: 清除資料快取會重新計算您家庭帳戶的餘額與持倉，並重新載入它們使用的匯率與證券價格。只會刪除您家庭的餘額與持倉；匯率與證券價格由此執行個體上的所有家庭共用，也會為他們更新。您自己的帳戶、交易紀錄、分類等資料都不會被刪除。
+        clear_cache_warning_without_provider: 清除資料快取會重新計算您家庭帳戶的餘額與持倉。由於未設定匯率或證券價格提供者，已儲存的匯率與證券價格將保持不變。您自己的帳戶、交易紀錄、分類等資料都不會被刪除。
         confirm_clear_cache:
           title: 清除資料快取？
-          body: "您確定要清除資料快取嗎？您家庭帳戶的餘額與持倉將重新計算，並重新載入它們使用的匯率與證券價格。只會刪除您家庭的餘額與持倉；匯率與證券價格由此執行個體上的所有家庭共用，也會為他們更新。此操作無法復原。"
-          body_without_provider: "您確定要清除資料快取嗎？您家庭帳戶的餘額與持倉將重新計算。由於未設定匯率或證券價格提供者，已儲存的匯率與證券價格將保持不變。此操作無法復原。"
+          body: 您確定要清除資料快取嗎？您家庭帳戶的餘額與持倉將重新計算，並重新載入它們使用的匯率與證券價格。只會刪除您家庭的餘額與持倉；匯率與證券價格由此執行個體上的所有家庭共用，也會為他們更新。此操作無法復原。
+          body_without_provider: 您確定要清除資料快取嗎？您家庭帳戶的餘額與持倉將重新計算。由於未設定匯率或證券價格提供者，已儲存的匯率與證券價格將保持不變。此操作無法復原。
+        reset_market_data: 重設所有家庭的市場資料
+        reset_market_data_warning: 刪除您的供應商可重新載入的匯率與證券價格，重新匯入它們，然後同步每個帳戶。匯入完成前，外幣總額可能顯示為未換算。
+        confirm_reset_market_data:
+          title: 要重設所有家庭的市場資料嗎？
+          body: 這會刪除此執行個體上每個家庭中、供應商可重新載入的匯率與證券價格，並重新匯入它們。匯入完成前，外幣金額可能顯示為未換算。此操作無法復原。
       provider_selection:
         exchange_rate_title: 匯率資料供應商
         exchange_rate_description: 選擇單一供應商來取得貨幣匯率。
@@ -48,6 +61,7 @@ zh-TW:
         binance_public_hint: 免費，不需要 API 金鑰 - 僅限加密貨幣（BTC、ETH 等）
         moex_public_hint: 免費，不需要 API 金鑰 - 俄羅斯股票、基金與債券（MOEX），含盧布匯率
         tinkoff_invest_hint: 需要唯讀 Token - 俄羅斯股票/基金/債券價格 + 品牌標誌
+        requires_api_key_mansa: 需要 API 金鑰，免費方案每天 100 次呼叫 -- 非洲交易所（NGX、JSE、NSE、GSE、BRVM 等）
         providers:
           twelve_data: Twelve Data
           yahoo_finance: Yahoo Finance
@@ -59,6 +73,7 @@ zh-TW:
           moex_public: MOEX
           tinkoff_invest: T-Invest (T-Bank)
           frankfurter: Frankfurter
+          mansa: Mansa
         title: 供應商選擇
         description: 選擇用於取得匯率和證券價格的服務。Yahoo Finance 是免費的且不需要 API 金鑰。Twelve Data 需要免費的 API 金鑰，但可能提供更廣的資料涵蓋範圍。
         securities_provider_label: 證券（股價）資料供應商
@@ -68,6 +83,8 @@ zh-TW:
         type_label: 助手類型
         type_builtin: 內建（直接使用 LLM）
         type_external: 外部（遠端代理）
+        type_mcp_only: 應用程式內不啟用（透過 MCP 連結您自己的代理）
+        mcp_only_help: 此家庭所有成員的應用程式內助手都會關閉。帳單 AI 快捷功能與洞察中的「用 AI 深入了解」也會停止。MCP 與背景分類仍可使用；請在「設定 > MCP」中連結外部代理。
         external_status: 外部助手端點
         external_configured: 已設定
         external_not_configured: 尚未設定。請在下方輸入網址與 Token，或設定 EXTERNAL_ASSISTANT_URL 與 EXTERNAL_ASSISTANT_TOKEN 環境變數。
@@ -82,12 +99,28 @@ zh-TW:
         agent_id_label: Agent ID（選填）
         agent_id_placeholder: main（預設）
         agent_id_help: 當供應商託管多個代理時，用來指定其中一個。留白即使用預設值。
+        agent_discovery_configure_first: 儲存有效的端點 URL 與 API Token 以載入可用代理。
+        external_agent_required: 儲存前請先選取外部代理。
+        external_agent_invalid: 請選取所設定端點回傳的代理。
+        external_agent_reselect: 端點已更改，先前選取的代理在該處無法使用。請從新端點選取代理。
+        agent_discovery_error: 無法載入代理：%{error}
+        external_info:
+          title: 外部 AI 設定
+          items:
+            - 輸入以 /v1/chat/completions 結尾的完整 OpenAI 相容端點 URL。
+            - 儲存端點與 Token 後，Sure 會從 /v1/models 探索可用代理。
+            - 外部服務決定每個代理背後的模型；Sure 只選取代理路由。
+            - 驗證、端點或代理錯誤由外部服務回傳。要求失敗時，請查看其記錄。
         disconnect_title: 外部連線
         disconnect_description: 移除外部助手連線，改回使用內建助手。
         disconnect_button: 中斷連線
         confirm_disconnect:
           title: 要中斷外部助手嗎？
           body: 這會移除已儲存的網址、Token 與 Agent ID，並切換回內建助手。日後輸入新的憑證就能重新連線。
+      ai_local_chat_first_settings:
+        title: 本機模型，單一家庭
+        description: 適用於在自有硬體上執行本機模型、只有一個 worker 程序的單一家庭。會先讀取上傳的 PDF 並為文件建立索引，再分類交易或偵測商家，並讓聊天與其他等待中的要求中斷本機模型上的這些工作；在聊天框輸入時，也會將該工作延後一分鐘。當許多家庭或使用者共用 AI 時請保持關閉，讓背景工作持續進行。
+        env_configured_message: 由 AI_LOCAL_CHAT_FIRST 環境變數設定。
       brand_fetch_settings:
         description: 輸入 Brandfetch 提供的 Client ID
         env_configured_message: 您已透過 BRAND_FETCH_CLIENT_ID 環境變數成功設定 Brandfetch Client ID。
@@ -100,6 +133,26 @@ zh-TW:
         title: Brandfetch 設定
         high_res_label: 啟用高解析度標誌
         high_res_description: 啟用後，標誌會以 120x120 而非 40x40 的解析度取得，在高 DPI 螢幕上會更清晰。
+      web_push_settings:
+        title: 瀏覽器通知
+        description: 瀏覽器推播通知需要一組 VAPID 金鑰對與聯絡 URI。在此產生一組，或貼上您自己的。若有設定環境變數，會以環境變數為優先。
+        env_configured_message: 您已成功透過 WEB_PUSH_VAPID_PUBLIC_KEY、WEB_PUSH_VAPID_PRIVATE_KEY 與 WEB_PUSH_VAPID_SUBJECT 環境變數設定瀏覽器通知。
+        generate_label: 產生金鑰對
+        generate_description: 在此伺服器上建立新的金鑰對。現有的聯絡 URI 會保留；否則會設定為您的執行個體 URL，或在此頁面透過純 HTTP 提供時設定為您的電子郵件地址。不需要命令列。
+        generate_button: 產生金鑰對
+        regenerate_button: 重新產生金鑰對
+        replace_button: 取代金鑰對
+        rotation_warning: 重新產生會取代目前的金鑰對。使用舊金鑰對啟用通知的裝置會停止收到通知，直到它們在「偏好設定」中再次使用「啟用此裝置」。
+        confirm_regenerate:
+          title: 要取代金鑰對嗎？
+          body: 使用目前金鑰對啟用通知的裝置會停止收到通知，直到每個裝置再次啟用通知。
+        public_key_label: 公開金鑰
+        public_key_placeholder: URL 安全的 Base64 公開金鑰
+        private_key_label: 私密金鑰
+        private_key_placeholder: URL 安全的 Base64 私密金鑰
+        save_keys: 儲存瀏覽器通知設定
+        subject_label: 聯絡 URI
+        subject_placeholder: mailto:you@example.com 或 https://sure.example.com
       llm_provider_selector:
         title: AI 供應商
         description: 選擇由哪一個 LLM 驅動 AI 聊天。批次作業（交易分類、商家辨識與 PDF 處理）目前一律使用 OpenAI。
@@ -112,7 +165,7 @@ zh-TW:
         data_retention_heading: 資料處理方式
         data_retention: API 輸入預設不會用於訓練模型；各供應商託管的 API 會為了信任與安全用途保留資料約 30 天。自訂或自行代管的端點則依照您自己的政策。
         max_items_per_call_label: 每批項目數上限（選填）
-        max_items_per_call_help: "自動分類／商家辨識每批次的上限。預設值：25。使用 OpenAI 相容服務時，過大的批次會自動切分以符合上下文視窗。"
+        max_items_per_call_help: 自動分類／商家辨識每批次的上限。預設值：25。使用 OpenAI 相容服務時，過大的批次會自動切分以符合上下文視窗。
       anthropic_settings:
         title: Anthropic (Claude)
         description: 輸入您的 Anthropic API 金鑰。您也可以把 Base URL 指向 AWS Bedrock 或 GCP Vertex。
@@ -124,6 +177,45 @@ zh-TW:
         model_label: 預設模型（選填）
         model_placeholder: claude-sonnet-4-6（預設）
         model_help: 用於聊天與 PDF 處理。批次作業（自動分類、商家辨識）為了成本考量預設使用 Haiku。
+      categorization_provider_selector:
+        title: 交易分類
+        preview_pill: 預覽
+        description: 選擇由哪個供應商為此執行個體上的每個家庭分類交易。這與上方處理聊天與 PDF 的 AI 供應商分開。
+        env_notice: 已透過環境變數設定為 %{type}。
+        provider_label: 分類供應商
+        provider_llm: AI 供應商（OpenAI 或 Anthropic）
+        provider_jev: Jev (TypeSafe)
+        provider_help: AI 供應商會讀取一批交易並寫回分類名稱。Jev 會從您的分類清單中挑選，並為每筆交易回傳校準後的信心水準。
+        jev_configured: 已設定 Jev API 金鑰。
+        jev_not_configured: 已選取 Jev，但尚未設定 API 金鑰。在下方加入金鑰之前，分類會繼續使用 AI 供應商。
+        data_retention_heading: 資料分享
+        data_retention_direct: 交易描述、金額與您的分類名稱會傳送到 TypeSafe 進行分類。在真實資料上啟用之前，請先查看其資料保留政策。
+        data_retention_proxied: 交易描述、金額與您的分類名稱會傳送到 %{host}。它是否會再轉傳、以及轉傳給誰，取決於其營運者 — 在真實資料上啟用之前，請先查看該營運者的資料保留政策。
+        confidence_threshold_label: 最低信心水準（0–1）
+        confidence_threshold_help: 低於此信心水準時不會套用分類，交易會保持未分類，讓後續執行可以再試。沒有任何資料會被丟棄。設定為 0 可套用每個答案。
+        confidence_threshold_env_notice: 已由 CATEGORIZATION_CONFIDENCE_THRESHOLD 環境變數鎖定。
+        shadow_rate_label: 影子比較率（0–1）
+        shadow_rate_help: 在執行您選取的供應商的同時，也執行您未選取的供應商，記錄兩者不一致之處，但不更改任何分類。這會讓它抽樣的每次分類執行的 API 費用加倍。設定為 0 可關閉。
+        shadow_rate_env_notice: 已由 CATEGORIZATION_SHADOW_RATE 環境變數鎖定。
+        unsupported_env_endpoint: 此 Jev 端點不受支援，會被忽略（它必須以 /v1/systemone 或 /alpha/decisions 結尾）。修正之前，分類會繼續使用 AI 供應商。
+      categorization_shadow_results:
+        shadow_results_heading: 影子比較
+        shadow_results_empty: 尚未記錄任何比較。將影子比較率設定為大於 0 並執行分類，以收集一些資料。
+        shadow_results_summary: 在 %{count} 筆抽樣交易中，一致率為 %{agreement}%%。
+        shadow_disagreements_heading: 最近的不一致之處
+        shadow_disagreement_row: '%{applied_provider} 選了 %{applied_category}；%{shadow_provider} 選了 %{shadow_category}。'
+        shadow_disagreement_confidence: （信心水準 %{confidence}）
+        shadow_no_disagreements: 兩個供應商在每筆抽樣交易上都一致。
+        shadow_no_category: 無分類
+      jev_settings:
+        env_configured_message: 已成功透過環境變數設定。
+        api_key_label: API 金鑰
+        api_key_placeholder: 輸入您的 TypeSafe API 金鑰
+        endpoint_label: 端點（選填）
+        endpoint_placeholder: https://api.typesafe.ai/v1/systemone（預設）
+        model_label: 模型（選填）
+        model_placeholder: jev-latest（預設）
+        model_help: 預設直接連接 TypeSafe。自行代管的伺服器也可以，只要其 URL 以 /v1/systemone 結尾。透過 OpenRouter 使用 Jev 時，網址為 https://openrouter.ai/api/alpha/decisions，並使用您的 OpenRouter 金鑰與模型 ~typesafe/jev-latest。
       openai_settings:
         description: 輸入存取權杖 (Access Token)，並可選擇設定自訂的 OpenAI 相容供應商。
         env_configured_message: 已透過環境變數成功設定。
@@ -131,10 +223,12 @@ zh-TW:
         access_token_placeholder: 在此輸入您的 Access Token
         uri_base_label: API 基礎 URL（選填）
         uri_base_placeholder: 預設為 https://api.openai.com/v1
-        uri_base_local_help: "如果模型執行在您自己的電腦上，請填寫其相容 OpenAI 的端點，例如 Ollama 的 http://localhost:11434/v1；如果 Sure 和 Ollama 以 Docker Compose 服務執行，則填寫 http://ollama:11434/v1。"
+        uri_base_local_help: 如果模型執行在您自己的電腦上，請填寫其相容 OpenAI 的端點，例如 Ollama 的 http://localhost:11434/v1；如果 Sure 和 Ollama 以 Docker Compose 服務執行，則填寫 http://ollama:11434/v1。
         model_label: 模型名稱（選填）
         model_placeholder: 預設為 gpt-4.1
-        model_required_help: "設定了 API 基礎 URL 時必填：填寫您的伺服器使用的模型名稱，例如 Ollama 的 llama3.1。"
+        model_function_calling_help: AI 助手透過函式呼叫讀取您的資料，因此請挑選供應商文件記載支援工具／函式呼叫的模型。不支援的模型會讓聊天失敗，並出現難以理解的供應商錯誤。
+        model_function_calling_link: 檢查所設定的模型
+        model_required_help: 設定了 API 基礎 URL 時必填：填寫您的伺服器使用的模型名稱，例如 Ollama 的 llama3.1。
         json_mode_label: JSON 模式
         json_mode_auto: 自動（建議）
         json_mode_strict: 嚴格 (Strict) - 最適合思考模型
@@ -147,6 +241,14 @@ zh-TW:
         context_window_help: 模型可接受的 Token 總數。預設值：2048 - 使用雲端 OpenAI 或大上下文的本機模型時請提高到 8192 以上。
         max_response_tokens_label: 回應 Token 數上限（選填）
         max_response_tokens_help: 保留給模型回覆的 Token 數。預設值：512。調低可以空出更多空間給較長的對話紀錄。
+        timeout_heading: 逾時
+        timeout_description: 控制 OpenAI 相容模型呼叫在 Sure 放棄之前可以執行多久。如果您在速度較慢的硬體上執行本機模型，請提高這些值。
+        openai_request_timeout_label: 要求逾時秒數（選填）
+        openai_request_timeout_help: 預設值：60。適用於每個 OpenAI 相容的 HTTP 要求，包括自動分類、商家偵測、聊天、PDF 處理與向量存放區呼叫。OPENAI_REQUEST_TIMEOUT 會覆寫此欄位。
+        ai_response_timeout_label: 回應逾時秒數（選填）
+        ai_response_timeout_help: 預設值：90。僅適用於聊天整輪的看門狗計時，因此請以總和估算：（1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS）× 要求逾時，再加上工具執行時間。它從回覆開始時起算。AI_RESPONSE_TIMEOUT 會覆寫此欄位。
+        ai_health_probe_timeout_label: 健康檢查逾時秒數（選填）
+        ai_health_probe_timeout_help: 預設值：5。僅適用於「設定 → 系統健康狀態」下的即時 AI 檢查，絕不適用於真實的 AI 呼叫。如果使用雲端模型時 PDF 檢查回報逾時，請提高此值。AI_HEALTH_PROBE_TIMEOUT 會覆寫此欄位。
         title: OpenAI
       yahoo_finance_settings:
         title: Yahoo Finance
@@ -177,6 +279,19 @@ zh-TW:
         label: API 金鑰
         placeholder: 在此輸入您的 Realie API 金鑰
         usage: 本月已使用 %{used} / %{limit} 次請求
+      chimnie_settings:
+        title: Chimnie
+        description: 輸入您的 Chimnie API 金鑰，以 UPRN 為英國住宅房產估值。在 dashboard.chimnie.com 建立免費金鑰（註冊需要企業或自訂網域電子郵件地址；不接受 Gmail、Outlook 等類似地址）。UPRN 估值免費且每月重新整理；Sure 將其上限設為每月 1,000 次要求，您可以使用 CHIMNIE_MAX_REQUESTS_PER_MONTH 環境變數更改。
+        env_configured_message: 已成功透過 CHIMNIE_API_KEY 環境變數設定。
+        label: API 金鑰
+        placeholder: 在此輸入您的 Chimnie API 金鑰
+      terrascoutx_settings:
+        title: TerraScoutX
+        description: 輸入您的 TerraScoutX API 金鑰，以便在新增房產時查詢美國房產的詳細資料與價值。該價值是 TerraScoutX 所持有最新稅冊中郡估價員的評估價值，而不是自動市場估計，因此會落後於市場，在加州等限制評估的州可能遠低於市場。涵蓋範圍因郡而異。金鑰免費，每月限 2,000 次 API 要求，由房產查詢與每日估值重新整理共用。如果您的金鑰允許更多，請使用 TERRASCOUTX_MAX_REQUESTS_PER_MONTH 環境變數提高上限。
+        env_configured_message: 已成功透過 TERRASCOUTX_API_KEY 環境變數設定。
+        label: API 金鑰
+        placeholder: 在此輸入您的 TerraScoutX API 金鑰
+        usage: 本月已使用 %{limit} 次要求中的 %{used} 次
       tiingo_settings:
         title: Tiingo
         description: 輸入 Tiingo 提供的 API Token。免費方案每小時支援 50 個不重複的代碼，並提供 30 年以上的歷史資料。
@@ -190,6 +305,7 @@ zh-TW:
       tinkoff_invest_settings:
         title: T-Invest (T-Bank)
         description: 輸入唯讀的 T-Invest API Token。用於取得證券的品牌標誌（包含基金與債券，即使價格來自 MOEX），並在上方啟用時提供俄羅斯金融商品的價格。
+        moex_only_notice: 未啟用上方價格 — 只要設定了 Token，無論上方核取方塊如何，T-Invest 都會用於為您所有證券取得品牌標誌。
         env_configured_message: 已透過 TINKOFF_INVEST_API_KEY 環境變數成功設定。
         label: API 權杖 (API Token)
         placeholder: 在此輸入您的 T-Invest API Token
@@ -208,6 +324,16 @@ zh-TW:
         step_2_html: 前往您的 <a href="https://eodhd.com/cp/dashboard" target="_blank" rel="noopener noreferrer" class="underline">Dashboard</a> 找到您的 API Token。
         step_3: 複製您的 API Token 並貼到下方。
         rate_limit_warning: EODHD 免費方案每天限用 20 次 API 呼叫，最適合當作補充用的供應商，處理其他供應商查不到的歐洲 ETF。
+      mansa_settings:
+        title: Mansa
+        description: 輸入 Mansa API 的 API 金鑰。支援 20 家非洲證券交易所，包括 NGX（奈及利亞交易所）、JSE、NSE（肯亞）、GSE（迦納）與 BRVM -- 其中數家是此處其他供應商未涵蓋的。
+        env_configured_message: 已成功透過 MANSA_API_KEY 環境變數設定。
+        label: API 金鑰
+        placeholder: 在此輸入您的 Mansa API 金鑰
+        show_details: （顯示詳細資料）
+        step_1_html: 前往 <a href="https://mansaapi.com" target="_blank" rel="noopener noreferrer" class="underline">mansaapi.com</a> 並領取您的免費 API 金鑰 -- 不需要信用卡。
+        step_2: 複製您的 API 金鑰並貼在下方。
+        rate_limit_warning: Mansa 的免費方案限制為每天 100 次 API 呼叫，且僅提供目前報價 -- 歷史價格需要付費方案。
       alpha_vantage_settings:
         title: Alpha Vantage
         description: 輸入 Alpha Vantage 的 API 金鑰。支援倫敦證券交易所、XETRA 與其他交易所的歐洲 ETF。
@@ -236,18 +362,37 @@ zh-TW:
         view_pricing: 查看 Twelve Data 價格方案
         title: Twelve Data
       update:
+        invalid_demo_family: 所選家庭必須擁有已設定的示範電子郵件。
+        select_demo_family: 請先選取一個用完即棄的示範家庭。
         failure: 設定值無效
         success: 設定已更新
         invalid_onboarding_state: 註冊狀態無效
         invalid_sync_time: 同步時間格式無效，請使用 HH:MM 格式（例如 02:30）。
+        invalid_plaid_refresh_mode: Plaid 交易重新整理模式無效。
         invalid_llm_budget: '%{field} 必須是大於或等於 %{minimum} 的整數。'
+        invalid_page_cache_days: 保留快取頁面的天數必須是 %{minimum} 到 %{maximum} 之間的整數。
+        invalid_page_cache_max_mb: 快取大小上限必須是 %{minimum} 到 %{maximum} 之間的整數 MB。
+        invalid_page_cache_cooldown_minutes: 重新建置之間的分鐘數必須是 %{minimum} 到 %{maximum} 之間的整數。
         invalid_anthropic_base_url: Anthropic Base URL 必須是 http(s) 網址。
         anthropic_model_required_for_base_url: 設定自訂 Base URL 時，必須一併指定 Anthropic 模型。
+        invalid_jev_endpoint: Jev 端點必須是 http 或 https URL。http 僅可用於您自己網路上的伺服器。
+        unsupported_jev_endpoint: Jev 端點必須是以 /v1/systemone（TypeSafe，或使用其協定的伺服器）或 /alpha/decisions（透過 OpenRouter 使用 Jev）結尾的 http(s) URL。
+        invalid_categorization_rate: '%{field} 必須是 0 到 1 之間的數字。'
+        web_push_key_mismatch: 瀏覽器推播金鑰無法組成相符的配對。請貼上同一組配對的兩把金鑰。
+        web_push_private_key_invalid: 瀏覽器推播私密金鑰無效。請貼上 VAPID 金鑰對中 URL 安全的 Base64 私密金鑰。
+        web_push_subject_invalid: '瀏覽器推播聯絡 URI 必須是 mailto: 電子郵件地址或 https:// URL。'
         scheduler_sync_failed: 設定已儲存，但同步排程更新失敗。請再試一次，或查看伺服器紀錄檔。
+      generate_web_push_keys:
+        success: 瀏覽器通知金鑰已產生。開啟「偏好設定」，如有需要啟用預覽功能，並選取「啟用此裝置」以開啟通知。
+        env_configured: 瀏覽器通知金鑰已透過環境變數設定。移除它們才能在此產生金鑰。
       disconnect_external_assistant:
         external_assistant_disconnected: 外部助手已中斷連線
       clear_cache:
         cache_cleared: 資料快取已清除。這可能需要一點時間才會完成。
+      reset_market_data:
+        market_data_reset: 市場資料重設已排入佇列。匯率與價格會重新匯入，然後所有帳戶都會同步。
+        market_data_reset_already_queued: 市場資料重設已在佇列中或正在執行。
+        market_data_reset_failed: 無法將市場資料重設排入佇列。未刪除任何資料，請再試一次。
       not_authorized: 您沒有權限執行此操作
       ensure_admin:
         not_authorized: 您沒有權限執行此操作
@@ -260,6 +405,23 @@ zh-TW:
         auto_sync_description: 啟用後，所有帳戶都會在指定時間每天自動同步。
         auto_sync_time_label: 同步時間 (HH:MM)
         auto_sync_time_description: 指定每天要進行自動同步的時間。
+        market_data_sync_label: 啟用每日市場資料匯入
+        market_data_sync_description: 啟用後，證券價格會在指定時間每天（星期一至星期五）自動匯入一次。
+        market_data_sync_time_label: 市場資料匯入時間（HH:MM）
+        market_data_sync_time_description: 指定每日證券價格匯入應執行的時間 — 例如在您的主要交易所收盤後不久。
+        page_cache_days_label: 保留快取頁面（天）
+        page_cache_days_description: 每次同步後，報表會事先建置；若無人開啟，會保留這麼多天。預設值：%{default_days}。PAGE_CACHE_DAYS 會覆寫此欄位。
+        page_cache_cooldown_minutes_label: 快取頁面重新建置的最短間隔（分鐘）
+        page_cache_cooldown_minutes_description: 當快取頁面背後的資料變更時，在背景建置新頁面期間仍會顯示您原有的頁面，且最多每這麼多分鐘建置一次。在頁面上重新整理可立即重新建置。0 表示每次變更後都重新建置。預設值：%{default_minutes}。PAGE_CACHE_COOLDOWN_MINUTES 會覆寫此欄位。
+        page_cache_max_mb_label: 快取大小上限（MB）
+        page_cache_max_mb_description: 快取頁面合計可占用的最大空間。當新頁面會超出上限時，最久未開啟的頁面會先被移除；比整個上限還大的頁面會顯示但不保留。目前使用 %{limit} 中的 %{used}。預設值：%{default_mb}。PAGE_CACHE_MAX_MB 會覆寫此欄位。
         include_pending_label: 納入待處理交易
         include_pending_description: 啟用後，待處理（尚未清算）的交易會被匯入，並在入帳時自動核對。如果您的銀行提供的待處理資料不可靠，請關閉這個選項。
         env_configured_message: 這項設定已停用，因為系統設定了供應商的環境變數（SIMPLEFIN_INCLUDE_PENDING 或 PLAID_INCLUDE_PENDING）。移除它才能啟用這項設定。
+        plaid_transactions_refresh_mode_label: Plaid 隨選交易重新整理
+        plaid_transactions_refresh_mode_description: 控制 Sure 何時呼叫 Plaid 需付費的 /transactions/refresh 端點（按要求計費）。一般的 /transactions/sync 一律執行，不收每次呼叫費用。
+        plaid_transactions_refresh_modes:
+          never: 從不
+          manual: 僅手動同步
+          all: 手動與自動同步
+        plaid_refresh_mode_env_configured_message: 此設定已停用，因為已設定 PLAID_TRANSACTIONS_REFRESH_MODE 環境變數。移除它才能在此管理此設定。
