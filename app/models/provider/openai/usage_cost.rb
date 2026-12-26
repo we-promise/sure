@@ -3,12 +3,10 @@ class Provider::Openai::UsageCost
     reported_cost = openrouter_cost(usage["cost"], uri_base)
     return reported_cost unless reported_cost.nil?
 
-    prompt_tokens = token_count(usage["prompt_tokens"], usage["input_tokens"])
-    completion_tokens = token_count(usage["completion_tokens"], usage["output_tokens"])
+    # Input and output have different rates, so a total cannot replace a missing count.
+    prompt_tokens = token_count(usage["prompt_tokens"], fallback: usage["input_tokens"])
+    completion_tokens = token_count(usage["completion_tokens"], fallback: usage["output_tokens"])
     return unless prompt_tokens && completion_tokens
-
-    # A positive total alone doesn't tell us which input or output rate to apply.
-    return if prompt_tokens.zero? && completion_tokens.zero? && token_count(usage["total_tokens"])&.positive?
 
     cache_read_tokens = split_cache_read_tokens(model, usage)
     # An invalid cache split leaves the price unknown, but the aggregate usage is still valid.
@@ -22,10 +20,8 @@ class Provider::Openai::UsageCost
     )
   end
 
-  private_class_method def self.token_count(value, fallback = nil)
+  private_class_method def self.token_count(value, fallback:)
     value = fallback if value.nil?
-    return 0 if value.nil?
-
     value = Integer(value, 10, exception: false) if value.is_a?(String)
     value if value.is_a?(Integer) && value >= 0
   end
@@ -40,7 +36,7 @@ class Provider::Openai::UsageCost
     return 0 if details.nil?
     return unless details.is_a?(Hash)
 
-    token_count(details["cached_tokens"])
+    token_count(details["cached_tokens"], fallback: 0)
   end
 
   private_class_method def self.openrouter_cost(value, uri_base)
