@@ -94,6 +94,7 @@ class LlmUsage < ApplicationRecord
     return nil unless PRICING.key?(provider)
 
     model = model.delete_prefix("#{provider}/")
+    model = model.delete_prefix("mistralai/") if provider == "mistral"
 
     provider_pricing = PRICING[provider]
 
@@ -133,6 +134,7 @@ class LlmUsage < ApplicationRecord
     # bill via their own provider, not Anthropic directly).
     return "anthropic" if model.start_with?("anthropic.", "anthropic/")
     return "google" if model.start_with?("gemini-", "google/")
+    return "mistral" if model.start_with?("mistralai/")
 
     # Check each provider to see if they have pricing for this model
     PRICING.each do |provider_name, provider_pricing|

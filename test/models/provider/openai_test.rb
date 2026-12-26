@@ -708,34 +708,37 @@ class Provider::OpenaiTest < ActiveSupport::TestCase
     assert_match(/previous_response_not_found/, response.error.message)
   end
 
-  test "streaming records the billed usage of a response.incomplete event" do
+  test "streaming records the full token counts and discounted cache cost of an incomplete Mistral response" do
     family = families(:dylan_family)
-    fake_responses = mock
-    fake_client = mock
-    fake_client.stubs(:responses).returns(fake_responses)
-    @subject.stubs(:client).returns(fake_client)
+    model = "mistral-large-4"
+    provider = Provider::Openai.new("test-token", uri_base: "https://api.mistral.ai/v1", model: model)
+    provider.stubs(:supports_responses_endpoint?).returns(true)
 
-    fake_responses.expects(:create).with do |*_args, **kwargs|
-      kwargs.dig(:parameters, :stream).call({
+    provider.send(:client).responses.expects(:create).with do |parameters:|
+      parameters[:stream].call({
         "type" => "response.incomplete",
         "response" => {
           "incomplete_details" => { "reason" => "max_output_tokens" },
-          "usage" => { "input_tokens" => 120, "output_tokens" => 80, "total_tokens" => 200 }
+          "usage" => {
+            "input_tokens" => 10_000, "output_tokens" => 100, "total_tokens" => 10_100,
+            "input_tokens_details" => { "cached_tokens" => 8_000 }
+          }
         }
       })
       true
     end.returns(nil)
 
     assert_difference -> { family.llm_usages.count }, 1 do
-      response = @subject.chat_response("hi", model: @subject_model, streamer: proc { |_| }, family: family)
+      response = provider.chat_response("hi", model: model, streamer: proc { |_| }, family: family)
 
       assert_not response.success?
     end
 
     usage = family.llm_usages.order(:created_at).last
-    assert_equal 120, usage.prompt_tokens
-    assert_equal 80, usage.completion_tokens
-    assert_equal 200, usage.total_tokens
+    assert_equal 10_000, usage.prompt_tokens
+    assert_equal 100, usage.completion_tokens
+    assert_equal 10_100, usage.total_tokens
+    assert_equal BigDecimal("0.002170"), usage.estimated_cost
     assert_match(/incomplete/, usage.metadata["error"])
   end
 
@@ -760,6 +763,7 @@ class Provider::OpenaiTest < ActiveSupport::TestCase
 
     usage = family.llm_usages.order(:created_at).last
     assert_equal 0, usage.total_tokens
+    assert_nil usage.estimated_cost
   end
 
   test "streaming surfaces a useful error when the stream ends with no response and no error event" do
