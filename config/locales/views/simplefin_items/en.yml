@@ -159,6 +159,7 @@ en:
         only_manual: Only manual accounts can be linked
         different_provider: This account is linked to a different provider. Unlink it from that provider first, then link to SimpleFIN.
         invalid_simplefin_account: Invalid SimpleFIN account selected
+        busy: Another change to this account's link was in progress. Please try again.
     dismiss_replacement_suggestion:
       dismissed: Replacement suggestion dismissed
     replacement_prompt:

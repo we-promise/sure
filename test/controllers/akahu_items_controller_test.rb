@@ -256,6 +256,27 @@ class AkahuItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select %(input[name="return_to"][value="/accounts?tab=manual"])
   end
 
+  include ProviderLinkAuthorizationTests
+  provider_link_authorization_tests(
+    select_url: :select_existing_account_akahu_items_url,
+    link_url: :link_existing_account_akahu_items_url,
+    target: ->(owner) {
+      @family.accounts.create!(owner: owner, name: "Manual Checking", balance: 0, currency: "NZD",
+                               accountable: Depository.new)
+    },
+    provider_account: -> {
+      id = SecureRandom.uuid
+      @akahu_item.akahu_accounts.create!(id: id, account_id: id, name: "Akahu Checking", currency: "NZD")
+    },
+    provider_param: :akahu_account_id,
+    params: -> { { akahu_item_id: @akahu_item.id } },
+    prepare: -> {
+      accounts = @akahu_item.akahu_accounts.reload.map { |account| akahu_payload(account.account_id, account.name, "CHECKING") }
+      Provider::Akahu.any_instance.stubs(:get_accounts).returns(accounts)
+    },
+    refused_as_missing: "akahu_items"
+  )
+
   test "linking rejects unsafe return paths" do
     AkahuItem.any_instance.stubs(:sync_later)
     payloads = unsafe_return_paths.each_index.map { |index| akahu_payload("acc_unsafe_#{index}", "Checking #{index}", "CHECKING") }

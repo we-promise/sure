@@ -67,7 +67,9 @@ class KrakenItemsController < ApplicationController
   end
 
   def select_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
+    return unless require_linkable_account!(@account)
+
     account_flow = kraken_item_account_flow_context
     @kraken_item = account_flow[:kraken_item]
 
@@ -90,7 +92,9 @@ class KrakenItemsController < ApplicationController
   end
 
   def link_existing_account
-    @account = Current.family.accounts.find(params[:account_id])
+    @account = Current.user.accessible_accounts.find(params[:account_id])
+    return unless require_linkable_account!(@account)
+
     kraken_item = kraken_item_account_flow_context[:kraken_item]
 
     unless manual_crypto_exchange_account?(@account)
