@@ -60,6 +60,37 @@ zh-TW:
           start_principal: 這一天開始時的本金餘額
           start_value: 這一天開始時的資產價值
       chart:
+        credit_card:
+          balance: 餘額
+          credit_limit: 信用額度
+          legend: 圖表系列
+          near_limit: 達額度的 %{share} 以上
+        loan:
+          actual: 記錄的餘額
+          scheduled: 原定還款計畫
+          projected: 從今天起推估
+          today: 今天
+          interactive_chart: 互動式圖表
+          no_payoff: 依目前的還款額無法還清
+          aria_description: 貸款餘額圖表。記錄的餘額：%{current_balance}。原定還清日期：%{scheduled_payoff_date}。依今天餘額推估的還清日期：%{projected_payoff_date}。
+          aria_extra_payoff: 加上額外還款後的預計還清日期：%{date}。
+          extra: 加上額外還款
+          aria_actual_history_starts: 餘額歷史紀錄始於 %{date}。
+          aria_interest_share: 第一年的還款中約有 %{first}% 是利息；最後一年約有 %{last}%。
+          aria_interest_share_overall: 所有還款中約有 %{share}% 是利息。
+          aria_composition: 每一期排定還款的工具提示會將金額拆分為%{principal}與%{interest}。
+          interest_share: 利息占比
+          principal_share: 本金占比
+          projected_payoff: 預計還清日期
+          months_saved:
+            one: 比原定提早 %{count} 個月
+            other: 比原定提早 %{count} 個月
+          on_schedule: 符合原定計畫
+          interest_saved: 節省的利息
+          not_converged: 依目前的還款額，此貸款在原定到期日前無法還清，屆時仍欠 %{balloon}。
+          projection_basis: 將今天記錄的餘額與還款計畫中同一天的餘額相比。若還款在排定日期前入帳，在該日期之前會顯示為提早；若在排定日期後才入帳，則會顯示為落後。
+          legend: 圖表系列
+          since_start: （自貸款開始以來）
         no_data_available: 沒有可用的資料
         title:
           balance: 餘額
@@ -68,6 +99,7 @@ zh-TW:
           estimated_property_value: 房地產估計價值
           estimated_vehicle_value: 車輛估計價值
           holdings_value: 持股價值
+          loan_remaining_balance: 剩餘餘額
           remaining_principal_balance: 剩餘本金餘額
           total_account_value: 帳戶總價值
           total_gains: 總獲利
@@ -85,6 +117,8 @@ zh-TW:
       activity_date:
         balance_tooltip: 計入所有交易與調整之後的當日結束餘額
         no_balance_data: 這一天沒有可用的餘額資料
+        projected: 預估
+        projected_balance_tooltip: 估計值：目前餘額加上截至這一天的已排程項目
   ds:
     alert:
       variants:
@@ -104,6 +138,9 @@ zh-TW:
       trigger_label: 更多資訊
     link:
       opens_in_new_tab: （在新分頁開啟）
+    icon_picker:
+      no_matching_icons: 沒有符合的圖示
+      search_placeholder: 搜尋圖示...
   provider_sync_summary:
     title: 同步摘要
     last_sync: 上次同步：%{time_ago}前

@@ -404,15 +404,13 @@ pl:
           niezależnie.
         rate_limited_title: Osiągnięto limit zapytań Yahoo Finance.
         status_active: Yahoo Finance jest aktywne i działa
-        status_healthy: Yahoo Finance działa poprawnie.
+        status_healthy: Publiczny wykres AAPL jest dostępny. Osobno sprawdź notowania wymagające uwierzytelnienia.
         status_inactive: Połączenie z Yahoo Finance nie powiodło się
         status_rate_limited: Yahoo Finance tymczasowo ogranicza liczbę zapytań.
-        status_unavailable: Yahoo Finance jest obecnie niedostępne.
+        status_unavailable: Nie udało się sprawdzić publicznego wykresu AAPL.
         status_unknown: Trwa sprawdzanie stanu Yahoo Finance.
         title: Yahoo Finance
         troubleshooting: Sprawdź połączenie internetowe i ustawienia zapory. Yahoo
           Finance może być tymczasowo niedostępne.
-        unavailable_message: Nie udało się połączyć z Yahoo Finance albo otrzymano
-          nieoczekiwaną odpowiedź. Sprawdź połączenie internetowe i spróbuj ponownie
-          później.
-        unavailable_title: Nie udało się zweryfikować Yahoo Finance.
+        unavailable_message: Sprawdź osobno odpowiednie notowanie, cenę lub kurs wymiany.
+        unavailable_title: Inne zapytania mogą nadal działać.
