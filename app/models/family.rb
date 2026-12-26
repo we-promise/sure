@@ -69,6 +69,22 @@ class Family < ApplicationRecord
 
   has_many :goals, dependent: :destroy
 
+  # The date format onboarding suggests, by the usual writing in each country.
+  # A country not listed keeps the family's current format.
+  DATE_FORMAT_COUNTRIES = {
+    "%m-%d-%Y" => %w[US],
+    "%d/%m/%Y" => %w[AR AU BE BR CL CO ES FR GB GR IE IN IT MX NZ PE PT],
+    "%d.%m.%Y" => %w[AT CH CZ DE FI NO PL RO RU TR UA],
+    "%d-%m-%Y" => %w[DK NL],
+    "%Y-%m-%d" => %w[CA KR LT SE ZA],
+    "%Y/%m/%d" => %w[CN JP TW],
+    "%Y.%m.%d" => %w[HU]
+  }.freeze
+
+  def default_date_format_for_country
+    DATE_FORMAT_COUNTRIES.find { |_format, countries| countries.include?(country) }&.first || date_format
+  end
+
   def categorization_comparisons = ai_comparisons.for_feature(:categorize)
 
   # Net inflow into every depository account linked to any primary-currency
