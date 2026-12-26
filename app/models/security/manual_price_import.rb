@@ -36,9 +36,13 @@ class Security::ManualPriceImport
     # currencies would not conflict. The security's row lock is held from the
     # eligibility and currency checks through the upsert, so a resolver that
     # assigns a provider, or another import, cannot slip in between.
+    #
+    # Only an untracked security qualifies: the importer keeps real (not
+    # carried-forward) rows, so closes written to one that is down for now
+    # would outlast its provider's own once it came back.
     security.with_lock do
       raise Invalid.new([ error(nil, "prices cannot be imported for a cash position") ]) if security.cash?
-      raise Invalid.new([ error(nil, "prices can only be imported for a security no provider tracks") ]) unless untracked?
+      raise Invalid.new([ error(nil, "prices can only be imported for a security no provider tracks") ]) unless security.untracked?
       # Every bad row is reported at once: a row that parsed can still carry
       # the wrong currency beside one that did not parse.
       errors = (errors + currency_errors(parsed)).sort_by { |e| e[:index] || -1 }
@@ -52,16 +56,6 @@ class Security::ManualPriceImport
     attr_reader :security, :rows, :accounts
 
     ParsedRow = Data.define(:index, :date, :price, :currency)
-
-    # Offline with no reason and no assigned provider means no provider ever
-    # matched the ticker. Any other offline security is a listed one that is
-    # down for now ("health_check_failed", "provider_disabled",
-    # "resolution_pending"). The importer keeps real (not carried-forward)
-    # rows, so closes written there would outlast the provider's own once it
-    # came back.
-    def untracked?
-      security.offline? && security.offline_reason.blank? && security.price_provider.blank?
-    end
 
     def parse_rows
       errors = []
@@ -174,9 +168,9 @@ class Security::ManualPriceImport
       # xmax is 0 only on a row this statement inserted, so the counts hold
       # even when another request writes the same dates concurrently.
       inserted = Security::Price.upsert_all(
-        parsed.map { |row| { security_id: security.id, date: row.date, price: row.price, currency: currency, provisional: false, carried_forward: false } },
+        parsed.map { |row| { security_id: security.id, date: row.date, price: row.price, currency: currency, provisional: false, carried_forward: false, manual: true } },
         unique_by: %i[security_id date currency],
-        update_only: %i[price provisional carried_forward],
+        update_only: %i[price provisional carried_forward manual],
         returning: Arel.sql("(xmax = 0) AS inserted")
       ).rows.flatten
       created = inserted.count(true)

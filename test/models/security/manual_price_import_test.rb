@@ -20,6 +20,7 @@ class Security::ManualPriceImportTest < ActiveSupport::TestCase
     assert_equal 2.days.ago.to_date, result.start_date
     assert_equal 1.day.ago.to_date, result.end_date
     assert_equal [ BigDecimal("21.5"), BigDecimal("22.25") ], @security.prices.order(:date).pluck(:price)
+    assert_equal [ true ], @security.prices.distinct.pluck(:manual)
   end
 
   test "a resubmitted date replaces the earlier close and clears provisional" do
@@ -35,6 +36,7 @@ class Security::ManualPriceImportTest < ActiveSupport::TestCase
 
   test "a close over a carried-forward price counts as a real quote" do
     existing = @security.prices.create!(date: 1.day.ago.to_date, price: 20, currency: "AUD", carried_forward: true)
+    assert_not existing.manual
 
     import([ row(1.day.ago, "23") ])
 

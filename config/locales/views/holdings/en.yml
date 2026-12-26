@@ -18,6 +18,31 @@ en:
     reset_security:
       success: Security reset to provider value.
       failed: Couldn't reset the security. Nothing was changed, please try again.
+    price_providers:
+      edit:
+        title: Change price provider
+        subtitle: "%{name} (%{ticker}) is priced by %{provider}."
+        no_provider: no provider
+        no_other_provider: No other securities provider is enabled. Enable one in your market data settings first.
+        provider_label: New provider
+        listing_label: Listing on %{provider}
+        listing_placeholder: Search by name, ticker or ISIN
+        explain_history: The security's price history is replaced with %{provider}'s, and your accounts are recalculated. Prices you entered by hand, and those from before %{provider}'s history starts, are kept.
+        explain_listing: If the listing has a different ticker or exchange, your holdings, trades and lots move to it in every account you can edit. A connected account with trades but no holding yet keeps the old listing. If accounts already use the new listing, its own prices are used instead of the ones you entered by hand.
+        explain_rollback: If %{provider} returns no prices, nothing changes.
+        submit: Switch to %{provider}
+      update:
+        success: "%{name} now gets its prices from %{provider}."
+        listing_required: Pick a listing from %{provider}'s search results.
+        errors:
+          cash: Cash positions don't have a price provider.
+          holding_changed: This holding was moved to another listing in the meantime. Nothing was changed. Close this dialog and open the holding again to check it.
+          provider_unavailable: "%{provider} is not enabled or has no API key."
+          unchanged: "%{name} already gets its prices from %{provider}."
+          shared: Accounts you can't edit also hold this listing, so its price provider can't be changed here.
+          splits_differ: The share splits recorded for the two listings don't match, so your share count would change. Nothing was changed.
+          no_prices: "%{provider} returned no prices for this listing. Nothing was changed."
+          failed: The price provider couldn't be changed. Nothing was changed.
     sync_prices:
       success: Market data synced successfully.
       unavailable: Market data sync is not available for offline securities.
@@ -114,6 +139,10 @@ en:
       book_value_label: Book Value
       market_value_label: Market Value
       market_data_label: Market data
+      price_provider_label: Price provider
+      price_provider_description: Prices come from %{provider}.
+      price_provider_none: No provider prices this security.
+      change_price_provider: Change
       market_data_sync_button: Refresh
       last_price_update: Last price update
       syncing: Syncing...

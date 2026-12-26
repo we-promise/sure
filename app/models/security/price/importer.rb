@@ -11,19 +11,26 @@ class Security::Price::Importer
 
   attr_reader :provider_error
 
-  def initialize(security:, security_provider:, start_date:, end_date:, clear_cache: false)
+  # With missing_only, the dates that have a stored price are left exactly as
+  # they are, also the provisional and carried-forward ones a sync recomputes.
+  # With full_range, the provider is asked for every date from start_date,
+  # also those with a stored price, which is kept as without it.
+  def initialize(security:, security_provider:, start_date:, end_date:, clear_cache: false, missing_only: false, full_range: false)
     @security          = security
     @security_provider = security_provider
     @start_date        = start_date
     @end_date          = normalize_end_date(end_date)
     @clear_cache       = clear_cache
+    @missing_only      = missing_only
+    @full_range        = full_range
   end
 
   # Constructs a daily series of prices for a single security over the date range.
   # Returns the number of rows upserted.
   def import_provider_prices
-    if !clear_cache && all_prices_exist?
+    if !clear_cache && !full_range && all_prices_exist?
       Rails.logger.info("No new prices to sync for #{security.ticker} between #{start_date} and #{end_date}, skipping")
+      @already_complete = true
       return 0
     end
 
@@ -49,10 +56,6 @@ class Security::Price::Importer
     # single listing-day / halt-day row with a nil or zero price would
     # cause us to fall through to the MissingStartPriceError bail even
     # when plenty of valid prices exist later in the window.
-    earliest_provider_price = provider_prices.values
-      .select { |p| p.price.present? && p.price.to_f > 0 }
-      .min_by(&:date)
-
     if prev_price_value.blank?
       if earliest_provider_price
         Rails.logger.info(
@@ -96,6 +99,7 @@ class Security::Price::Importer
       # stored history before its first price is kept.
       replace_db_price = clear_cache && earliest_provider_price.present? && date >= earliest_provider_price.date
 
+      keeps_db_price = false
       chosen_price, chosen_currency = if replace_db_price || is_provisional || db_price&.carried_forward
         # For provisional/carried-forward/cache clear: only use provider price, let gap-fill handle missing.
         # A carried-forward row is recomputed, so it follows a corrected price before it.
@@ -103,6 +107,7 @@ class Security::Price::Importer
         [ provider_price_value, provider_currency ]
       elsif has_db_price
         # For a real DB price: preserve existing value (user edits)
+        keeps_db_price = true
         [ db_price_value, db_price&.currency ]
       else
         # Fill gaps with provider data
@@ -133,48 +138,47 @@ class Security::Price::Importer
         price:       chosen_price,
         currency:    chosen_currency || "USD",
         provisional: provisional,
-        carried_forward: used_locf
+        carried_forward: used_locf,
+        manual: keeps_db_price && db_price.manual
       }
     end
 
-    result = upsert_rows(gapfilled_prices)
-
-    # Persist the advanced start date so subsequent syncs can clamp
-    # expected_count and short-circuit via all_prices_exist? instead of
-    # re-iterating the full (start_date..end_date) range every time.
-    #
-    # Update when the column is currently blank, OR when we've discovered
-    # an EARLIER date than the stored one — the latter covers the
-    # clear_cache-driven case where a provider has extended its backward
-    # coverage (e.g. Binance backfilling older BTCEUR history) and we
-    # want subsequent syncs to reflect the new earlier clamp. We never
-    # move the column forward from a previously-discovered earlier value,
-    # since that would silently hide older rows already in the DB.
-    #
-    # The date is stored with the provider that found it. A date another
-    # provider found (Yahoo standing in before a key was added) is replaced
-    # only by a fetch that reaches back to it, as the clearing below requires.
-    if advanced_first_price_on.present? &&
-       (provider_first_price_on.blank? || advanced_first_price_on < provider_first_price_on) &&
-       (!first_price_from_another_provider? ||
-        (provider_fetch_start_date <= start_date && start_date <= security.first_provider_price_on))
-      security.update_columns(first_provider_price_on: advanced_first_price_on,
-                              first_provider_price_source: provider_key)
-    elsif advanced_first_price_on.nil? && fill_start_date <= start_date && first_price_from_another_provider? &&
-          start_date <= security.first_provider_price_on
-      # This provider anchored a price at the requested start, on or before
-      # the date another provider found, so the history no longer starts
-      # there. A fill that starts later (capped history, an incremental sync,
-      # or a refresh of recent prices) leaves the earlier gap as it was, so
-      # the date still describes it.
-      security.update_columns(first_provider_price_on: nil, first_provider_price_source: nil)
+    # The history start goes with the prices, so both are written under the
+    # lock or neither is.
+    result = security.with_unchanged_price_provider do
+      upsert_rows(gapfilled_prices).tap { update_first_provider_price(advanced_first_price_on) }
     end
+    return result if result
 
-    result
+    Rails.logger.info("#{security.ticker} moved to another price provider during the fetch, discarding its prices")
+    0
+  end
+
+  # True when every date had a stored price, so the provider was not asked.
+  def already_complete?
+    @already_complete == true
+  end
+
+  # The date the new history starts on: the first quote among the dates the
+  # import fills, also one a stored close it keeps hides, or the first
+  # filled date when only a quote before them anchors the fill. Nil when the
+  # provider gave no positive quote at all.
+  def history_start_on
+    return unless earliest_provider_price
+
+    provider_prices.values
+      .select { |p| p.price.present? && p.price.to_f > 0 && p.date >= fill_start_date }
+      .min_by(&:date)&.date || fill_start_date
   end
 
   private
-    attr_reader :security, :security_provider, :start_date, :end_date, :clear_cache
+    attr_reader :security, :security_provider, :start_date, :end_date, :clear_cache, :missing_only, :full_range
+
+    def earliest_provider_price
+      @earliest_provider_price ||= provider_prices.values
+        .select { |p| p.price.present? && p.price.to_f > 0 }
+        .min_by(&:date)
+    end
 
     def provider_key
       security_provider.class.name.demodulize.underscore
@@ -326,7 +330,7 @@ class Security::Price::Importer
     # post-listing range. clear_cache bypasses the clamp so a user-triggered
     # refresh can rediscover earlier provider history.
     def effective_start_date
-      return start_date if clear_cache
+      return start_date if clear_cache || full_range
 
       (clamped_start_date..end_date).detect do |d|
         !db_prices.key?(d) || refetchable_dates.include?(d)
@@ -417,10 +421,50 @@ class Security::Price::Importer
       existing_provisional || false
     end
 
+    def update_first_provider_price(advanced_first_price_on)
+      # Persist the advanced start date so subsequent syncs can clamp
+      # expected_count and short-circuit via all_prices_exist? instead of
+      # re-iterating the full (start_date..end_date) range every time.
+      #
+      # Update when the column is currently blank, OR when we've discovered
+      # an EARLIER date than the stored one — the latter covers the
+      # clear_cache-driven case where a provider has extended its backward
+      # coverage (e.g. Binance backfilling older BTCEUR history) and we
+      # want subsequent syncs to reflect the new earlier clamp. We never
+      # move the column forward from a previously-discovered earlier value,
+      # since that would silently hide older rows already in the DB.
+      #
+      # The date is stored with the provider that found it. A date another
+      # provider found (Yahoo standing in before a key was added) is replaced
+      # only by a fetch that reaches back to it, as the clearing below requires.
+      if advanced_first_price_on.present? &&
+         (provider_first_price_on.blank? || advanced_first_price_on < provider_first_price_on) &&
+         (!first_price_from_another_provider? ||
+          (provider_fetch_start_date <= start_date && start_date <= security.first_provider_price_on))
+        security.update_columns(first_provider_price_on: advanced_first_price_on,
+                                first_provider_price_source: provider_key)
+      elsif advanced_first_price_on.nil? && fill_start_date <= start_date && first_price_from_another_provider? &&
+            start_date <= security.first_provider_price_on
+        # This provider anchored a price at the requested start, on or before
+        # the date another provider found, so the history no longer starts
+        # there. A fill that starts later (capped history, an incremental sync,
+        # or a refresh of recent prices) leaves the earlier gap as it was, so
+        # the date still describes it.
+        security.update_columns(first_provider_price_on: nil, first_provider_price_source: nil)
+      end
+    end
+
     def upsert_rows(rows)
       batch_size         = 200
       total_upsert_count = 0
       now = Time.current
+
+      # Read again under the lock. By date alone: a price in a second currency
+      # would compete with the stored one.
+      if missing_only
+        stored_dates = Security::Price.where(security_id: security.id, date: rows.map { |row| row[:date] }).pluck(:date).to_set
+        rows = rows.reject { |row| stored_dates.include?(row[:date]) }
+      end
 
       rows_with_timestamps = rows.map { |row| row.merge(updated_at: now) }
 

@@ -600,6 +600,8 @@ Rails.application.routes.draw do
       post :sync_prices
     end
 
+    resource :price_provider, only: %i[edit update], controller: "holdings/price_providers"
+
     resources :lots, only: :update, controller: "holding_lots" do
       post :unlock, on: :member
     end

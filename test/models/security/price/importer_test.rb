@@ -36,6 +36,69 @@ class Security::Price::ImporterTest < ActiveSupport::TestCase
     assert_equal [ 150, 155, 160 ], db_prices.map(&:price)
   end
 
+  test "discards prices fetched before the security moved to another provider" do
+    Security::Price.delete_all
+    @security.update!(price_provider: "yahoo_finance")
+
+    @provider.expects(:fetch_security_prices).with do |**|
+      Security.where(id: @security.id).update_all(price_provider: "eodhd")
+      true
+    end.returns(provider_success_response([
+      OpenStruct.new(security: @security, date: Date.current, price: 160, currency: "USD")
+    ]))
+
+    imported = Security::Price::Importer.new(
+      security: @security,
+      security_provider: @provider,
+      start_date: 2.days.ago.to_date,
+      end_date: Date.current
+    ).import_provider_prices
+
+    assert_equal 0, imported
+    assert_not Security::Price.where(security: @security).exists?
+    assert_nil @security.reload.first_provider_price_on
+  end
+
+  # Any write to the history start after the lock is released could land on a
+  # security another provider has taken over.
+  test "writes the history start under the same lock as the prices" do
+    Security::Price.delete_all
+    @security.update!(first_provider_price_on: nil, first_provider_price_source: nil)
+    @provider.expects(:fetch_security_prices).returns(provider_success_response([
+      OpenStruct.new(security: @security, date: 1.day.ago.to_date, price: 160, currency: "USD")
+    ]))
+    start_during_lock = nil
+    @security.define_singleton_method(:with_unchanged_price_provider) do |**options, &block|
+      super(**options) { block.call.tap { start_during_lock = self.class.where(id: id).pick(:first_provider_price_on) } }
+    end
+
+    Security::Price::Importer.new(
+      security: @security, security_provider: @provider, start_date: 20.days.ago.to_date, end_date: Date.current
+    ).import_provider_prices
+
+    assert_equal 1.day.ago.to_date, start_during_lock
+  end
+
+  test "a hand-entered close stays marked until a cache clear replaces it" do
+    Security::Price.delete_all
+    close = Security::Price.create!(security: @security, date: 1.day.ago.to_date, price: 150, currency: "USD", manual: true)
+    @provider.stubs(:fetch_security_prices).returns(provider_success_response(
+      (3.days.ago.to_date..Date.current).map { |date| OpenStruct.new(security: @security, date: date, price: 160, currency: "USD") }
+    ))
+    import = ->(clear_cache) do
+      Security::Price::Importer.new(
+        security: @security, security_provider: @provider, start_date: 3.days.ago.to_date, end_date: Date.current, clear_cache: clear_cache
+      ).import_provider_prices
+    end
+
+    import.call(false)
+    assert_equal [ 150, true ], [ close.reload.price.to_i, close.manual ]
+    assert_equal 1, @security.prices.where(manual: true).count
+
+    import.call(true)
+    assert_equal [ 160, false ], [ close.reload.price.to_i, close.manual ]
+  end
+
   test "syncs diff when some prices already exist" do
     Security::Price.delete_all
 
