@@ -1,5 +1,7 @@
 import { Controller } from "@hotwired/stimulus";
 import { shouldCloseOnClick } from "utils/dialog_click_outside";
+import { formValues } from "utils/form_values";
+import { leavesPage } from "utils/leaves_page";
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -14,6 +16,9 @@ const FOCUSABLE_SELECTOR = [
 // one that takes its place in the same frame.
 const returnFocusByFrame = new WeakMap();
 
+// Assistive technology can send a click with nothing before it.
+const INTERACTIONS = ["pointerdown", "keydown", "beforeinput", "click"];
+
 // Connects to data-controller="dialog"
 export default class extends Controller {
   static targets = ["content"]
@@ -22,17 +27,41 @@ export default class extends Controller {
     autoOpen: { type: Boolean, default: false },
     reloadOnClose: { type: Boolean, default: false },
     disableClickOutside: { type: Boolean, default: false },
+    refusedAction: String,
   };
 
   connect() {
     this._priorFocus = null;
     this._frame = this.element.closest("turbo-frame");
     this._onKeydown = this.#onKeydown.bind(this);
+    this._onEscape = this.#onEscape.bind(this);
     this._onClose = this.#onClose.bind(this);
     this._pressTarget = null;
+    this._onCancel = this.#onCancel.bind(this);
+    this._onSubmit = this.#onSubmit.bind(this);
+    this._onSubmitEnd = this.#onSubmitEnd.bind(this);
+    this._onLinkClick = this.#onLinkClick.bind(this);
+    this._onBeforeUnload = this.#onBeforeUnload.bind(this);
+    this._rememberValues = this.#rememberValues.bind(this);
+    this._initialValues = new WeakMap();
+    this._sending = false;
+    // The action of a form whose save was refused.
+    this._refusedAction = this.refusedActionValue || undefined;
 
     this.element.addEventListener("keydown", this._onKeydown);
+    document.addEventListener("keydown", this._onEscape);
     this.element.addEventListener("close", this._onClose);
+    this.element.addEventListener("cancel", this._onCancel);
+    this.element.addEventListener("submit", this._onSubmit);
+    this.element.addEventListener("turbo:submit-end", this._onSubmitEnd);
+    this.element.addEventListener("click", this._onLinkClick);
+    // Only where there can be something to lose; see #hasUnsavedEntries.
+    if (this.autoOpenValue) {
+      window.addEventListener("beforeunload", this._onBeforeUnload);
+    }
+    for (const type of INTERACTIONS) {
+      this.element.addEventListener(type, this._rememberValues, true);
+    }
 
     if (this.element.matches(":modal")) return;
     // Back restores a dialog cached open as a plain open one: no backdrop, no
@@ -48,7 +77,16 @@ export default class extends Controller {
 
   disconnect() {
     this.element.removeEventListener("keydown", this._onKeydown);
+    document.removeEventListener("keydown", this._onEscape);
     this.element.removeEventListener("close", this._onClose);
+    this.element.removeEventListener("cancel", this._onCancel);
+    this.element.removeEventListener("submit", this._onSubmit);
+    this.element.removeEventListener("turbo:submit-end", this._onSubmitEnd);
+    this.element.removeEventListener("click", this._onLinkClick);
+    window.removeEventListener("beforeunload", this._onBeforeUnload);
+    for (const type of INTERACTIONS) {
+      this.element.removeEventListener(type, this._rememberValues, true);
+    }
 
     // Replaced while still open: one drawer linking to the next inside the
     // same frame. The link that did it left with this dialog, so focus would
@@ -79,11 +117,22 @@ export default class extends Controller {
     const pressTarget = e.detail === 0 ? null : this._pressTarget;
     this._pressTarget = null;
     if (shouldCloseOnClick(pressTarget, e.target, this.contentTarget)) {
-      this.close();
+      this.close(e);
     }
   }
 
-  close() {
+  // With the event of the person closing it, asks before losing what they
+  // entered. Without one, as code does after a save, closes right away.
+  close(event) {
+    if (event && this.#hasUnsavedEntries()) {
+      event.preventDefault();
+      const { currentTarget } = event;
+      // A Cancel link still has to lead where it goes, so it is clicked again.
+      const link = currentTarget.closest?.("a[href]");
+      this.#askToDiscard(() => (link ? link.click() : this.close()));
+      return;
+    }
+
     this.element.close();
     // Now as well as on the close event: a reload-on-close visit can cache
     // the page before that event fires.
@@ -131,7 +180,133 @@ export default class extends Controller {
     }
   }
 
+  // Browsers let a page refuse only the first of several Escapes on the cancel
+  // event, but every one here. A picker that took it to close its own list has
+  // already prevented it. On the document, as closing a dialog opened over this
+  // one can leave the focus on the page.
+  #onEscape(e) {
+    if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+    if (this.#isOnTop() && this.#hasUnsavedEntries()) this.close(e);
+  }
+
+  // The dialog opened last covers the others, and the middle of the window.
+  #isOnTop() {
+    const middle = document.elementFromPoint(
+      window.innerWidth / 2,
+      window.innerHeight / 2,
+    );
+    return this.element.open && this.element.contains(middle);
+  }
+
+  // Other ways a browser asks to close, such as Android's back gesture. A file
+  // field's own cancel event bubbles up to here too.
+  #onCancel(e) {
+    if (e.target !== this.element || !e.cancelable) return;
+    if (this.#hasUnsavedEntries()) this.close(e);
+  }
+
+  // The browser leaves the page to send a form that Turbo does not.
+  #onSubmit({ target, submitter, defaultPrevented }) {
+    this._sending =
+      !defaultPrevented &&
+      [target, submitter].some(
+        (element) => element?.closest("[data-turbo]")?.dataset.turbo === "false",
+      );
+  }
+
+  // The answer to a refused save can bring its entries back in a new form, known
+  // by its action. The dialog's other forms keep what was entered in them.
+  #onSubmitEnd({ target, detail }) {
+    if (!this.#isEntryForm(target) || this.#opensElsewhere(target)) return;
+    const action = target.getAttribute("action");
+    if (!detail.success && this.#isChanged(target)) this._refusedAction = action;
+    else if (action === this._refusedAction) this._refusedAction = undefined;
+    if (detail.success) this._initialValues.delete(target);
+  }
+
+  // An answer shown in another window, like the preview of a new balance, saves
+  // nothing yet.
+  #opensElsewhere(form) {
+    const frame = form.dataset.turboFrame;
+    return frame && frame !== "_top" && frame !== this._frame?.id;
+  }
+
+  // A link with close() as its action has already asked by the time its click
+  // gets here.
+  #onLinkClick(e) {
+    const link = e.target.closest("a[href]");
+    if (!link || !leavesPage(link, e) || !this.#hasUnsavedEntries()) return;
+    e.preventDefault();
+    this.#askToDiscard(() => link.click());
+  }
+
+  // A refresh or a closed tab: the browser asks, in its own words.
+  #onBeforeUnload(e) {
+    if (this.element.open && !this._sending && this.#hasUnsavedEntries()) {
+      e.preventDefault();
+    }
+  }
+
+  // Before the first key press or click changes anything, but after the page's
+  // own scripts have filled in the fields. A form that comes back from a refused
+  // save already holds entries, so whatever is in it counts as changed.
+  #rememberValues() {
+    this._sending = false;
+    for (const form of this.#entryForms()) {
+      if (this._initialValues.has(form)) continue;
+      const refused = form.getAttribute("action") === this._refusedAction;
+      this._initialValues.set(form, refused ? null : formValues(form));
+    }
+  }
+
+  #hasUnsavedEntries() {
+    // Closing one that is part of the page only hides it, so there is nothing
+    // to discard.
+    if (!this.autoOpenValue) return false;
+    // A form nobody has touched yet still has to be told from a refused one.
+    this.#rememberValues();
+    return this.#entryForms().some((form) => this.#isChanged(form));
+  }
+
+  #isChanged(form) {
+    return (
+      this._initialValues.has(form) &&
+      this._initialValues.get(form) !== formValues(form)
+    );
+  }
+
+  #entryForms() {
+    return Array.from(this.element.querySelectorAll("form")).filter((form) =>
+      this.#isEntryForm(form),
+    );
+  }
+
+  // A form with a save button. Searches and forms that save as you type have
+  // nothing to lose.
+  #isEntryForm(form) {
+    return (
+      form.getAttribute("method")?.toLowerCase() === "post" &&
+      !form.matches("[data-controller~='auto-submit-form']") &&
+      Array.from(form.elements).some((field) => field.type === "submit")
+    );
+  }
+
+  async #askToDiscard(discard) {
+    const question =
+      document.getElementById("confirm-dialog")?.dataset.discardQuestion;
+    if (question && !(await Turbo.config.forms.confirm(question))) return;
+
+    this.#forgetEntries();
+    discard();
+  }
+
+  #forgetEntries() {
+    this._initialValues = new WeakMap();
+    this._refusedAction = undefined;
+  }
+
   #onClose() {
+    this.#forgetEntries();
     const prior = this._priorFocus;
     this._priorFocus = null;
     if (prior && typeof prior.focus === "function" && document.body.contains(prior)) {

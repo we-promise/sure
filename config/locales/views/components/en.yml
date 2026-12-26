@@ -132,6 +132,11 @@ en:
       default_label: Preview
     dialog:
       close: Close
+      discard:
+        body: It hasn't been saved.
+        cancel: Keep editing
+        confirm: Discard
+        title: Discard what you typed?
     popover:
       avatar_default_label: Open menu
     tooltip:
