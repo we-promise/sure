@@ -660,4 +660,53 @@ SSO-only users (no password) cannot unlink their last identity.
 
 ---
 
+## 13. Local OAuth Testing Without Registering an App
+
+To try Google or GitHub sign-in in development or CI, you don't need to register a real OAuth app. You can point OmniAuth at [Mockatoo](https://mockatoo.globalunderdog.com/docs/rails), a free mock OAuth server.
+
+`OmniauthProviderRegistry` (`app/models/omniauth_provider_registry.rb`, driven by `config/auth.yml`) currently registers `google_oauth2` and `github` with the default provider URLs. Only `name` and `scope` are set. Unit and integration tests use `OmniAuth.config.test_mode = true` and never reach a provider.
+
+To run the real redirect flow locally, override the provider endpoints whenever the app is not in production:
+
+```ruby
+use_mock = !Rails.env.production?
+origin   = "https://app.mockatoo.globalunderdog.com"
+
+if use_mock
+  google = {
+    client_id: "mockatoo",
+    client_secret: "mockatoo-secret",
+    skip_jwt: true,
+    client_options: {
+      site: "#{origin}/google",
+      authorize_url: "#{origin}/google/o/oauth2/v2/auth",
+      token_url: "#{origin}/google/token"
+    }
+  }
+
+  github = {
+    client_id: "mockatoo",
+    client_secret: "mockatoo-secret",
+    client_options: {
+      site: "#{origin}/github/api/v3",
+      authorize_url: "#{origin}/github/login/oauth/authorize",
+      token_url: "#{origin}/github/login/oauth/access_token"
+    }
+  }
+else
+  google = { client_id: ENV["GOOGLE_OAUTH_CLIENT_ID"], client_secret: ENV["GOOGLE_OAUTH_CLIENT_SECRET"] }
+  github = { client_id: ENV["GITHUB_CLIENT_ID"], client_secret: ENV["GITHUB_CLIENT_SECRET"] }
+end
+```
+
+Pass these options to the matching providers when they are registered.
+
+`omniauth-google-oauth2` also fetches the user profile from `#{site}/v1/userinfo` (so `/google/v1/userinfo` on Mockatoo). It calls `token_info` too, so stub that method with a no-op for the mock. The linked example shows the full setup.
+
+Production is unchanged: with `use_mock` false, the real `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` apply. No real OAuth credentials are needed in development or test.
+
+See the [Rails guide](https://mockatoo.globalunderdog.com/docs/rails) and the [Rails + OmniAuth example](https://github.com/mockatoo/examples/tree/main/omniauth-rails).
+
+---
+
 For additional help, see the main [hosting documentation](../../README.md#hosting-sure) or open an issue on GitHub.
