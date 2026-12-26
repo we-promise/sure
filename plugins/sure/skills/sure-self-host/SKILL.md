@@ -39,6 +39,11 @@ docker compose up -d
 
 Open `http://localhost:3000` and create the account.
 
+If nobody else should sign up, set **Settings > Self-Hosting > Onboarding**
+to Invite-only or Closed
+([step 5a](https://github.com/we-promise/sure/blob/main/docs/hosting/docker.md#step-5a-restrict-future-signups-optional)).
+Then change the port back if other devices need to reach the instance.
+
 ## AI features
 
 See [Using the AI compose file](https://github.com/we-promise/sure/blob/main/docs/hosting/docker.md#using-the-ai-compose-file),
