@@ -19,7 +19,7 @@ class MonobankAccount::Processor
     end
 
     process_account!
-    process_transactions
+    process_transactions.tap { |result| correct_opening_anchor if result[:success] }
   rescue StandardError => e
     Rails.logger.error "MonobankAccount::Processor - Failed to process account monobank_account_id=#{monobank_account.id} error_class=#{e.class.name}"
     report_exception(e, "account")
@@ -41,6 +41,36 @@ class MonobankAccount::Processor
         cash_balance: balance,
         currency: currency
       )
+    end
+
+    # A new account opens at the balance it was linked with, two years back. With
+    # its history imported, the opening anchor becomes the balance that history
+    # leads back to (from today's, or from the first one the user recorded), on
+    # the day before it starts. Moved again as each sync reaches further back.
+    def correct_opening_anchor
+      account = monobank_account.current_account
+      entries = Balance::SyncCache.new(account, report_missing_rates: false).entries.reject { |entry| entry.valuation? && entry.entryable.opening_anchor? }
+      recorded = entries.find(&:valuation?)
+      flows = entries.reject { |entry| entry.valuation? || (recorded && entry.date > recorded.date) }
+
+      # Read under a lock, so an edit made meanwhile is seen. Not with_lock,
+      # which never yields on an entry (see Entry#with_split_lock).
+      Entry.transaction do
+        anchor = account.entries.valuations.where(entryable_id: account.valuations.opening_anchor.select(:id)).lock.first
+
+        if anchor && set_by_sure?(account, anchor)
+          anchor.amount = (recorded || account.balance_money).amount + flows.sum(&:amount)
+          anchor.date = [ account.created_at.to_date, *entries.map(&:date) ].min.prev_day
+          anchor.save!(touch: false) # a later updated_at is the mark of a person's edit
+        end
+      end
+    end
+
+    # Whether the link created the account and this opening anchor with it, and
+    # nobody saved the anchor since.
+    def set_by_sure?(account, anchor)
+      anchor.updated_at == anchor.created_at &&
+        [ monobank_account.account_provider.created_at, anchor.created_at ].all? { |time| time - account.created_at < 10.seconds }
     end
 
     # Delegate to the transactions processor, capturing and logging failures.
