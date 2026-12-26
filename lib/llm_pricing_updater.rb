@@ -13,7 +13,8 @@ class LlmPricingUpdater
   LITELLM = {
     "openai" => [ "", "openai" ],
     "google" => [ "gemini/", "gemini" ],
-    "anthropic" => [ "", "anthropic" ]
+    "anthropic" => [ "", "anthropic" ],
+    "mistral" => [ "mistral/", "mistral" ]
   }.freeze
 
   # Releases the fallback rows would otherwise only estimate. Dated snapshots
@@ -132,9 +133,9 @@ class LlmPricingUpdater
       return unless prompt && completion
 
       row = { "prompt" => prompt, "completion" => completion }
-      # Sure prices cache reads for Anthropic only, at 0.1x input unless set.
-      # Without a source rate, a reviewed cache_read would silently revert to 0.1x.
-      if provider == "anthropic"
+      # A reviewed cache_read must not silently revert to 0.1x, so it is carried
+      # whenever the provider publishes one and falls back to 0.1x when not.
+      if %w[anthropic mistral].include?(provider)
         cache_read = per_million(entry["cache_read_input_token_cost"])
         return unless cache_read
 
