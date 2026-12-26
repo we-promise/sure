@@ -121,7 +121,7 @@ class Transfer::FeeMatch
     raise Invalid unless data && data["user"] == @user.id
     raise Invalid if data["existing"] && existing_fees.none? { |fee| fee.id == data["existing"] }
 
-    transfer = Transfer.uncached do
+    Transfer.uncached do
       Transfer.transaction(requires_new: true) do
         Entry.lock_for_bulk_update!([ debit.id, credit.id, data["existing"] ].compact)
         anchor = counterpart == debit ? credit : debit
@@ -131,8 +131,6 @@ class Transfer::FeeMatch
         fresh.apply_review!(data)
       end
     end
-    transfer.sync_account_later
-    transfer
   rescue ActiveRecord::RecordNotFound, ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked
     raise Invalid
   end

@@ -9,6 +9,48 @@ class TransferFeeMatchesTest < ActionDispatch::IntegrationTest
     @credit = create_transaction(account: accounts(:connected), amount: -100)
   end
 
+  test "a confirmed transfer stays successful when scheduling a refresh fails" do
+    match = Transfer::FeeMatch.suggestions(@debit, user: users(:family_admin)).sole
+    Transfer.any_instance.stubs(:sync_account_later).raises(ActiveRecord::LockWaitTimeout)
+
+    assert_difference "Transfer.count", 1 do
+      post_review(match.review_for(@debit))
+    end
+    assert_equal I18n.t("transfer_matches.create.success"), flash[:notice]
+    assert_equal I18n.t("transfer_matches.create.refresh_failed"), flash[:alert]
+  end
+
+  test "bulk edits allow a matched fee merchant but keep its date" do
+    fee = create_transaction(account: @debit.account, amount: 2)
+    match = Transfer::FeeMatch.suggestions(@debit, user: users(:family_admin)).sole
+    match.confirm!(review: match.review_for(@debit, existing: fee))
+    merchant = Merchant.second
+    post transactions_bulk_update_url, params: {
+      bulk_update: { entry_ids: [ fee.id ], date: Date.yesterday, merchant_id: merchant.id }
+    }
+
+    assert_equal merchant, fee.reload.transaction.merchant
+    assert_equal Date.current, fee.date
+  end
+
+  test "mixed bulk deletion shows both split and fee refusals and deletes unrelated entries" do
+    fee = create_transaction(account: @debit.account, amount: 2)
+    match = Transfer::FeeMatch.suggestions(@debit, user: users(:family_admin)).sole
+    match.confirm!(review: match.review_for(@debit, existing: fee))
+    parent = create_transaction(amount: 100)
+    part = parent.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    link_split_part_to_loan(part)
+    other = create_transaction(amount: 20)
+
+    post transactions_bulk_deletion_url, params: { bulk_delete: { entry_ids: [ fee.id, parent.id, other.id ] } }
+    assert_includes flash[:alert], I18n.t("transfers.update.matched_fee")
+    assert_includes flash[:alert], I18n.t("transactions.bulk_deletions.create.part_transferred", count: 1)
+    assert_equal "1 transaction deleted", flash[:notice]
+    assert_not Entry.exists?(other.id)
+    assert Entry.exists?(fee.id)
+    assert Entry.exists?(parent.id)
+  end
+
   test "a writable exact match takes priority over a fee suggestion" do
     exact = create_transaction(account: accounts(:investment), amount: -102)
     get new_transaction_transfer_match_path(@debit)

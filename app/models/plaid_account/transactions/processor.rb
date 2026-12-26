@@ -52,6 +52,7 @@ class PlaidAccount::Transactions::Processor
       account.entries
              .where(external_id: transaction_id, source: PlaidEntry::Processor::SOURCE)
              .or(account.entries.where(plaid_id: transaction_id))
+             .where.not(entryable_id: Transfer.where.not(matched_fee_transaction_id: nil).select(:matched_fee_transaction_id))
              .destroy_all
     end
 

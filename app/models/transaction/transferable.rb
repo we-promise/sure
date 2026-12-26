@@ -28,6 +28,13 @@ module Transaction::Transferable
     persisted? && Transfer.exists?(matched_fee_transaction_id: id)
   end
 
+  # Confirmation locks this row before it links a fee. Recheck membership
+  # after acquiring the same lock, even on an edit that only changes kind.
+  def matched_transfer_fee_under_lock?
+    self.class.unscoped.where(id: id).lock.pick(:id)
+    Transfer.uncached { matched_transfer_fee? }
+  end
+
   def transfer_match_candidates(
     date_window: 30,
     exchange_rate_tolerance: Family::AutoTransferMatchable.manual_match_exchange_rate_tolerance
@@ -50,7 +57,7 @@ module Transaction::Transferable
 
   private
     def keep_matched_fee_independent
-      errors.add(:base, I18n.t("transfers.update.matched_fee")) if matched_transfer_fee?
+      errors.add(:base, I18n.t("transfers.update.matched_fee")) if matched_transfer_fee_under_lock?
     end
 
     # A pair the user already rejected goes last, and a counterpart in this

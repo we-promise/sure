@@ -996,23 +996,19 @@ class Entry < ApplicationRecord
 
         # Resolve the matched-transfer set inside the transaction, after the
         # locks, so it reflects a match that committed before the lock.
-        transfer_leg_entry_ids =
-          if bulk_attributes[:date].present? || bulk_attributes[:entryable_attributes].present?
-            Entry.unscoped.where(id: locked_entries.map(&:id), entryable_type: "Transaction")
-              .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id")
-              .where(<<~SQL.squish)
-                EXISTS (
-                  SELECT 1 FROM transfers
-                  WHERE transfers.inflow_transaction_id = transactions.id
-                     OR transfers.outflow_transaction_id = transactions.id
-                     OR transfers.matched_fee_transaction_id = transactions.id
-                )
-              SQL
-              .pluck("entries.id")
-              .to_set
-          else
-            Set.new
-          end
+        leg_ids = Set.new
+        fee_ids = Set.new
+        if bulk_attributes[:date].present? || bulk_attributes[:entryable_attributes].present?
+          ids = locked_entries.select(&:transaction?).map(&:entryable_id)
+          Transfer.where(inflow_transaction_id: ids)
+            .or(Transfer.where(outflow_transaction_id: ids))
+            .or(Transfer.where(matched_fee_transaction_id: ids))
+            .pluck(:inflow_transaction_id, :outflow_transaction_id, :matched_fee_transaction_id)
+            .each do |inflow, outflow, fee|
+              leg_ids << inflow << outflow
+              fee_ids << fee if fee
+            end
+        end
 
         # Tags before the edit for all entries in one query, not one per entry.
         tag_ids_before = if block_given?
@@ -1052,17 +1048,17 @@ class Entry < ApplicationRecord
             # to a transfer. This also preserves the categorize wizard, which
             # intentionally includes loan_payment and investment_contribution
             # outflows.
-            if transfer_leg_entry_ids.include?(entry.id)
-              attrs.delete(:date)
+            # Statement fees keep their date but can still have a merchant.
+            leg = entry.transaction? && leg_ids.include?(entry.entryable_id)
+            attrs.delete(:date) if leg || (entry.transaction? && fee_ids.include?(entry.entryable_id))
 
-              if attrs[:entryable_attributes].present?
-                category_id = attrs[:entryable_attributes][:category_id]
+            if leg && attrs[:entryable_attributes].present?
+              category_id = attrs[:entryable_attributes][:category_id]
 
-                if category_id.present? && entry.transaction.category_editable?
-                  attrs[:entryable_attributes] = { category_id: category_id }
-                else
-                  attrs.delete(:entryable_attributes)
-                end
+              if category_id.present? && entry.transaction.category_editable?
+                attrs[:entryable_attributes] = { category_id: category_id }
+              else
+                attrs.delete(:entryable_attributes)
               end
             end
 

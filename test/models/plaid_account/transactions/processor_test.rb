@@ -1,8 +1,36 @@
 require "test_helper"
 
 class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
   setup do
     @plaid_account = plaid_accounts(:one)
+  end
+
+  test "a fee correction does not interrupt the rest of the Plaid update" do
+    fee = match_statement_charge
+    other = create_transaction(account: fee.account, amount: 18, external_id: "other", source: "plaid")
+    changes = [ fee, other ].map do |entry|
+      { "transaction_id" => entry.external_id, "date" => Date.yesterday.iso8601, "amount" => 9,
+        "iso_currency_code" => "USD", "original_description" => "Corrected" }
+    end
+    @plaid_account.update!(raw_transactions_payload: { modified: changes })
+
+    PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    assert_equal 2, fee.reload.amount
+    assert_equal Date.current, fee.date
+    assert_equal 9, other.reload.amount
+    assert_equal Date.yesterday, other.date
+  end
+
+  test "a fee removal preserves the fee and still removes unrelated Plaid transactions" do
+    fee = match_statement_charge
+    other = create_transaction(account: fee.account, amount: 18, external_id: "other", source: "plaid")
+    @plaid_account.update!(raw_transactions_payload: { removed: [ { transaction_id: fee.external_id }, { transaction_id: other.external_id } ] })
+
+    PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    assert_predicate fee.reload.transaction, :matched_transfer_fee?
+    assert_not Entry.exists?(other.id)
   end
 
   test "processes added and modified plaid transactions" do
@@ -113,4 +141,15 @@ class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
 
     assert_nil Entry.find_by(plaid_id: destroyable_transaction_id)
   end
+
+  private
+    def match_statement_charge
+      account = @plaid_account.current_account
+      fee = create_transaction(account: account, amount: 2, external_id: "bank-fee", source: "plaid")
+      debit = create_transaction(account: account, amount: 102)
+      create_transaction(account: accounts(:depository), amount: -100)
+      match = Transfer::FeeMatch.suggestions(debit, user: users(:family_admin)).sole
+      match.confirm!(review: match.review_for(debit, existing: fee))
+      fee
+    end
 end

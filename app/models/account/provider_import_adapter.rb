@@ -232,6 +232,19 @@ class Account::ProviderImportAdapter
       end
       entry.assign_attributes(financial_attributes)
 
+      # Enrichment can save the whole entry. Recheck before the first save,
+      # locking transaction then entry in the same order as fee confirmation.
+      if entry.persisted? && (entry.will_save_change_to_amount? || entry.will_save_change_to_currency? || entry.will_save_change_to_date?)
+        if entry.transaction.matched_transfer_fee_under_lock?
+          entry.restore_attributes(%w[amount currency date])
+        elsif !entry.user_modified? && Entry.unscoped.where(id: entry.id).lock.pick(:user_modified)
+          # A confirmation adjusted the principal after the initial check.
+          # A scheduled bill already marked as edited can still be claimed.
+          record_skip(entry.reload, "user_modified")
+          return entry
+        end
+      end
+
       # Use enrichment pattern to respect user overrides
       entry.enrich_attribute(:name, name, source: source)
 
@@ -295,7 +308,10 @@ class Account::ProviderImportAdapter
         if auto_kind.present?
           transfer = matched_transfer_for(entry)
           transfer = nil if transfer&.pending?
-          entry.transaction.assign_attributes(kind: transfer ? transfer.kind_for_leg(entry.transaction) : auto_kind)
+          new_kind = transfer ? transfer.kind_for_leg(entry.transaction) : auto_kind
+          unless entry.transaction.kind == new_kind || entry.transaction.matched_transfer_fee_under_lock?
+            entry.transaction.assign_attributes(kind: new_kind)
+          end
         end
 
         # Only while the leg is a contribution: a matched transfer can make it

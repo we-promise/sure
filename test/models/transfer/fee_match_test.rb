@@ -12,6 +12,69 @@ class Transfer::FeeMatchTest < ActiveSupport::TestCase
     @credit = create_transaction(account: @destination, amount: -100, currency: "EUR")
   end
 
+  test "an in-flight import cannot overwrite the principal adjusted after its protection check" do
+    @debit.update!(external_id: "wire", source: "plaid")
+    fee = create_transaction(account: @source, amount: 2, currency: "EUR")
+    match = suggestions(@debit).sole
+    review = match.review_for(@debit, existing: fee)
+    adapter = Account::ProviderImportAdapter.new(@source)
+    adapter.define_singleton_method(:determine_skip_reason) do |entry|
+      super(entry).tap { match.confirm!(review: review) }
+    end
+
+    adapter.import_transaction(external_id: "wire", amount: 103, currency: "EUR",
+      date: Date.yesterday, name: "Wire", source: "plaid")
+
+    assert_equal 100, @debit.reload.amount
+    assert_equal Date.current, @debit.date
+    assert_equal 2, @debit.transaction.transfer.total_fee
+  end
+
+  test "deleting the fee account unlinks the transfer before destroying the charge" do
+    fee = create_transaction(account: @source, amount: 2, currency: "EUR")
+    match = suggestions(@debit).sole
+    transfer = match.confirm!(review: match.review_for(@debit, existing: fee))
+    @source.mark_for_deletion!
+    DestroyJob.perform_now(@source)
+
+    assert_not Account.exists?(@source.id)
+    assert_not Transfer.exists?(transfer.id)
+    assert_not Entry.exists?(fee.id)
+    assert Entry.exists?(@credit.id)
+  end
+
+  test "auto matching skips stale exact and FX candidates after a fee claim" do
+    fee = create_transaction(account: @source, amount: 2, currency: "EUR")
+    counter = create_transaction(account: @destination, amount: -2, currency: "EUR")
+    family = @user.family
+    candidate = family.transfer_match_candidates(outflow_transaction_id: fee.entryable_id, inflow_transaction_id: counter.entryable_id).sole
+    match = suggestions(@debit).sole
+    match.confirm!(review: match.review_for(@debit, existing: fee))
+
+    [ 0, 1 ].each do |rank|
+      candidate.match_rank = rank
+      queries = capture_sql_queries { assert_nil family.send(:find_or_create_transfer!, candidate) }
+      lock = queries.index { |sql| sql.match?(/FROM "transactions".*FOR KEY SHARE NOWAIT/) }
+      check = queries.index { |sql| sql.match?(/FROM "transfers".*matched_fee_transaction_id/) }
+      assert lock, "expected a non-blocking key lock before accepting a candidate"
+      assert_operator lock, :<, check
+    end
+    assert_not counter.transaction.reload.transfer
+  end
+
+  test "a kind edit locks the transaction before checking for a fee claim" do
+    fee = create_transaction(account: @source, amount: 2, currency: "EUR")
+    stale = Transaction.find(fee.entryable_id)
+    match = suggestions(@debit).sole
+    match.confirm!(review: match.review_for(@debit, existing: fee))
+
+    queries = capture_sql_queries { assert_not stale.update(kind: :funds_movement) }
+    lock = queries.index { |sql| sql.match?(/FROM "transactions".*FOR UPDATE/) }
+    check = queries.index { |sql| sql.match?(/FROM "transfers".*matched_fee_transaction_id/) }
+    assert lock, "expected the transaction row to be locked"
+    assert_operator lock, :<, check
+  end
+
   test "splits a debit into principal and one fee without rewriting the original statement" do
     match = suggestions(@debit).sole
     assert_equal @credit, match.counterpart

@@ -340,6 +340,15 @@ module Family::AutoTransferMatchable
           raise ActiveRecord::Rollback
         end
 
+        # Take the foreign key's KEY SHARE lock before rechecking membership.
+        # It conflicts with fee confirmation's FOR UPDATE but still lets
+        # ordinary non-key edits through. Skip busy pairs until the next run.
+        ids = transfer_match_legs(match)
+        Transaction.where(id: ids).order(:id).lock("FOR KEY SHARE NOWAIT").pluck(:id)
+        if Transfer.uncached { Transfer.exists?(matched_fee_transaction_id: ids) }
+          raise ActiveRecord::Rollback
+        end
+
         Transfer.find_or_create_by!(
           inflow_transaction_id: match.inflow_transaction_id,
           outflow_transaction_id: match.outflow_transaction_id,
@@ -395,8 +404,7 @@ module Family::AutoTransferMatchable
           .lock("FOR UPDATE NOWAIT")
           .pluck(:id)
 
-        # Nothing holds either leg, so there is nothing to displace: the pair is
-        # inserted as any exact match is, without locking its legs.
+        # With no guess to displace, the caller locks the legs before inserting.
         return true if locked_ids.empty?
 
         # The guesses' own legs are locked too: a leg can be edited (its kind

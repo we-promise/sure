@@ -72,7 +72,14 @@ class TransferMatchesController < ApplicationController
       end
       raise Transfer::FeeMatch::Invalid unless match
 
-      match.confirm!(review: transfer_match_params[:review])
+      transfer = match.confirm!(review: transfer_match_params[:review])
+      begin
+        transfer.sync_account_later
+      rescue StandardError => error
+        # The ledger already accepted the match. A retry needs only a refresh.
+        Rails.error.report(error, handled: true, context: { transfer_id: transfer.id })
+        flash[:alert] = t(".refresh_failed")
+      end
       redirect_back_or_to transactions_path, notice: t(".success")
     rescue Transfer::FeeMatch::Invalid
       redirect_back_or_to transactions_path, alert: t("transfer_matches.new.stale")

@@ -3,6 +3,7 @@ en:
   transfer_matches:
     create:
       success: Transfer created
+      refresh_failed: The transfer was saved. Refresh the accounts to update their balances.
     new:
       header:
         title: Match transfer or payment
