@@ -146,7 +146,8 @@ class LlmUsageTest < ActiveSupport::TestCase
 
   test "mistral-large-latest and mistral-large-4-0 alias the same rate" do
     %w[mistral-large-latest mistral-large-4-0].each do |model|
-      assert_in_delta 0.7, LlmUsage.calculate_cost(model: model, prompt_tokens: 1_000_000), 0.000001
+      assert_in_delta 0.7, LlmUsage.calculate_cost(model: model, prompt_tokens: 1_000_000, completion_tokens: 0),
+        0.000001
     end
   end
 
