@@ -37,14 +37,14 @@ class MercuryItemsSetupTest < ActionDispatch::IntegrationTest
     assert_equal "Kept locally", account.reload.name
   end
 
-  test "an unexpected fetch error shows the translated message, not the raw one" do
+  test "an unexpected fetch error shows the translated message, not the raw one, and hides stored accounts" do
     MercuryItem.any_instance.stubs(:mercury_provider).raises(StandardError, "raw internal detail")
 
     get setup_accounts_mercury_item_url(@item)
 
     assert_includes response.body, I18n.t("mercury_items.setup_accounts.api_error", message: I18n.t("mercury_items.errors.unexpected_error"))
-    assert_select "input[name='account_types[#{@account.id}]']"
-    assert_select "button[type=submit]:not([disabled])"
+    assert_select "input[name='account_types[#{@account.id}]']", count: 0
+    assert_select "form[action=?] button[type=submit][disabled]", complete_account_setup_mercury_item_path(@item)
     assert_not_includes response.body, "raw internal detail"
   end
 

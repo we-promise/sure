@@ -17,6 +17,7 @@ class BrexAccount::Transactions::Processor
     imported_count = 0
     failed_count = 0
     skipped_count = 0
+    processed = []
     errors = []
     skipped = []
 
@@ -37,6 +38,7 @@ class BrexAccount::Transactions::Processor
           errors << { index: index, transaction_id: transaction_id_for(transaction_data), error: "No transaction imported" }
         else
           imported_count += 1
+          processed << transaction_data
         end
       rescue ArgumentError => e
         # Validation error - log and continue
@@ -55,6 +57,8 @@ class BrexAccount::Transactions::Processor
         errors << { index: index, transaction_id: transaction_id, error: error_message }
       end
     end
+
+    brex_account.mark_transactions_processed!(processed)
 
     result = {
       success: failed_count == 0,

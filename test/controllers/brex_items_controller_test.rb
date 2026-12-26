@@ -463,6 +463,18 @@ class BrexItemsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "setup hides stored accounts when the refresh fails" do
+    Provider::Brex.any_instance.stubs(:get_accounts)
+                  .raises(Provider::Brex::BrexError.new("Brex is down", :server_error))
+
+    get setup_accounts_brex_item_url(@existing_item)
+
+    assert_response :success
+    assert_includes response.body, I18n.t("brex_items.setup_accounts.fetch_failed")
+    assert_select "input[name='account_types[#{brex_accounts(:checking_account).id}]']", count: 0
+    assert_select "form[action=?] button[type=submit][disabled]", complete_account_setup_brex_item_path(@existing_item)
+  end
+
   test "complete account setup ignores unsupported account type and subtype params" do
     valid_brex_account = @second_item.brex_accounts.create!(
       account_id: "setup_valid",
