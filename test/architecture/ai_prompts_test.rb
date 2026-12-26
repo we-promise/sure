@@ -79,6 +79,14 @@ class AiPromptsTest < ActiveSupport::TestCase
     end
   end
 
+  test "the simple categorize prompt sends the merchant as the description when there is none" do
+    transactions = [ { id: "txn_3", amount: 15.49, classification: "expense", description: "", merchant: "Netflix" } ]
+
+    rendered = render("categorize_transactions_simple", :categorize, transactions:, categories: CATEGORIES)
+
+    assert_includes rendered.input, %(- ID: txn_3, Amount: 15.49, Type: expense, Description: "Netflix"\n)
+  end
+
   test "a family override replaces the instructions as plain text, never compiled" do
     family = families(:dylan_family)
     family.stubs(:ai_prompt).with(:categorize_transactions).returns("Sort these. <%= ENV.keys %>")

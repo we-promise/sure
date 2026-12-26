@@ -21,6 +21,9 @@ class Eval::Runners::BayesRunner < Eval::Runners::CategorizationRunner
   # behind rather than a family that looks real.
   FAMILY_NAME_PREFIX = "[eval] bayes fixture".freeze
 
+  # Bayes classifies its own train/test split, so it never goes through #each_batch.
+  def self.fail_fast_supported? = false
+
   def run
     super
   ensure
