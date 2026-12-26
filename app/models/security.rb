@@ -197,7 +197,18 @@ class Security < ApplicationRecord
   end
 
   def exchange_country
-    EXCHANGES.dig(self.class.canonical_exchange_operating_mic(exchange_operating_mic), "country")
+    self.class.exchange_country_for(exchange_operating_mic)
+  end
+
+  # The country an exchange MIC maps to, for a raw mic with no row loaded yet.
+  def self.exchange_country_for(mic)
+    EXCHANGES.dig(canonical_exchange_operating_mic(mic), "country")
+  end
+
+  # Every MIC, legacy aliases included, whose exchange is in `country`.
+  def self.exchange_operating_mics_in(country)
+    mics = EXCHANGES.select { |_mic, exchange| exchange["country"] == country }.keys
+    mics + MIC_ALIASES.select { |_legacy, canonical| mics.include?(canonical) }.keys
   end
 
   # Derived rather than stored: developed/emerging is a property of the country,

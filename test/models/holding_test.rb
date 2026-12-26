@@ -1053,6 +1053,13 @@ class HoldingTest < ActiveSupport::TestCase
     assert @amzn.cost_basis_locked?
   end
 
+  test "a manual cost basis for a row deleted meanwhile raises instead of being lost" do
+    holding = holdings(:one)
+    Holding.where(id: holding.id).delete_all
+
+    assert_raises(ActiveRecord::RecordNotFound) { holding.set_manual_cost_basis!(12) }
+  end
+
   test "unlock_cost_basis! allows future updates" do
     @amzn.set_manual_cost_basis!(BigDecimal("175.50"))
     @amzn.unlock_cost_basis!

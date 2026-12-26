@@ -9,6 +9,7 @@ en:
     update:
       success: Cost basis saved.
       error: Invalid cost basis value.
+      stale: This holding was just updated by a sync, so the cost basis wasn't saved. Please try again.
     unlock_cost_basis:
       success: Cost basis unlocked. It may be updated on next sync.
     remap_security:

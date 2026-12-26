@@ -22,7 +22,8 @@ class PlaidAccount::Investments::SecurityResolver
     else
       security = Security::Resolver.new(
         plaid_security["ticker_symbol"],
-        exchange_operating_mic: plaid_security["market_identifier_code"]
+        exchange_operating_mic: plaid_security["market_identifier_code"],
+        reuse_other_listing: true
       ).resolve
 
       response = Response.new(
