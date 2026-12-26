@@ -5,6 +5,13 @@ fr:
       title: Nouveautés
     dashboard:
       balance_sheet:
+        search_accounts: "Rechercher des comptes"
+        net_cash_hint: "Liquidités des comptes choisis, moins leurs dettes"
+        net_cash_accounts:
+          other: "%{count} comptes"
+          one: "1 compte"
+        net_cash: "Trésorerie nette"
+        apply: "Appliquer"
         add_accounts: Ajoutez vos comptes %{name} pour voir une ventilation complète
         add_asset_accounts: Ajoutez vos comptes d'actifs pour voir une répartition complète
         add_liability_accounts: Ajoutez vos comptes de passif pour voir une répartition complète
@@ -67,6 +74,8 @@ fr:
         sort_label: Trier les flux
         title: Nouveau diagramme de Sankey
       cashflow_sankey:
+        show_all_labels: "Étiqueter toutes les catégories"
+        compact_labels: "Vue compacte"
         add_transaction: Ajouter une transaction
         load_error: Impossible de charger les flux de trésorerie. Veuillez réessayer.
         loading: Chargement des flux de trésorerie…
@@ -87,6 +96,7 @@ fr:
       insights_feed:
         title: Analyses
       investment_summary:
+        top_holdings_label: "Principales positions"
         add_investment: Ajoutez un compte d'investissement pour suivre votre portefeuille
         contributions: Apports
         holding: Holding

@@ -45,6 +45,11 @@ fr:
       other: Attendue dans %{count} jours
     expected_today: Attendue aujourd'hui
     form:
+      bank_reference_hint: "Un identifiant stable présent dans le libellé du paiement. Les paiements de ce compte dont le libellé le contient correspondent à cette facture quels que soient le montant et la date, sauf si le paiement porte un autre marchand que celui de la facture. Choisissez un texte distinctif d'au moins 3 caractères."
+      reference_only_hint: "Ignore le nom de la facture et le bénéficiaire ; seuls les paiements dont le libellé contient la référence correspondent. Nécessite une référence bancaire."
+      reference_only_label: "Rapprocher par la référence uniquement"
+      bank_reference_placeholder: "Numéro de contrat ou de client"
+      bank_reference_label: "Référence bancaire"
       account_blank: N'importe quel compte
       account_label: Payée depuis
       amount_edit_hint: S'applique aux factures dues à partir de maintenant. Celles déjà dues conservent leur montant.

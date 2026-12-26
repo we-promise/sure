@@ -11,6 +11,12 @@ fr:
         number_format: Format numérique
     errors:
       models:
+        import/row:
+          attributes:
+            entity_type:
+              unsupported_trade_activity: "doit être Achat, Vente, Dividende, Intérêts ou Frais"
+            amount:
+              required_for_trade_activity: "est obligatoire pour les lignes de dividende, d'intérêts et de frais"
         import:
           attributes:
             raw_file_str:

@@ -62,6 +62,8 @@ fr:
     cancelled_still_scheduled: "Vous l'avez marquée comme annulée le %{date}, mais elle reste programmée : de nouvelles factures continueront donc d'apparaître."
     debt_payment: Remboursement de dette
     detail:
+      rule_reference_only: "Seuls les paiements dont le libellé contient « %{reference} » correspondent à cette facture, quels que soient le montant et la date"
+      rule_reference: "Les paiements dont le libellé contient « %{reference} » correspondent à cette facture, quels que soient le montant et la date"
       annualized: Par an
       around: vers le %{date}
       average: Moyenne payée
@@ -182,6 +184,7 @@ fr:
     manage: Voir
     manage_payments: Gérer les paiements
     match:
+      reference: "Le libellé du paiement contient « %{reference} »"
       amount_off: "%{amount} d'écart"
       days_after:
         one: 1 jour après l'échéance
