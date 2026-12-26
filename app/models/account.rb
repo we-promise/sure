@@ -862,11 +862,9 @@ class Account < ApplicationRecord
 
   def current_holdings
     if holdings.where.not(account_provider_id: nil).exists?
-      closed_provider_ids = account_providers.where(provider_type: "SimplefinAccount").includes(:provider).filter_map do |link|
-        link.id if link.provider.raw_holdings_payload == []
-      end
-
-      eligible_holdings = holdings.where.not(account_provider_id: [ nil, *closed_provider_ids ])
+      eligible_holdings = holdings
+        .where.not(account_provider_id: nil)
+        .where.not(account_provider_id: account_providers.reporting_no_holdings.select(:id))
       eligible_holdings
         .where(date: eligible_holdings.maximum(:date))
         .where.not(qty: 0)

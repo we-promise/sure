@@ -38,9 +38,14 @@ class Holding::PortfolioSnapshot
         .each_with_object({}) { |security_id, hash| hash[security_id] = 0 }
       @effective_dates = {}
 
+      # A security can have one row per currency on the same date, e.g. a
+      # position in EUR beside a closed one in USD: its quantity is their sum,
+      # not whichever row is read last.
+      observed = Set.new
       latest_holdings_scope.each do |holding|
-        @portfolio[holding.security_id] = holding.qty
-        @effective_dates[holding.security_id] = holding.date
+        security_id = holding.security_id
+        @portfolio[security_id] = observed.add?(security_id) ? holding.qty : @portfolio[security_id] + holding.qty
+        @effective_dates[security_id] = holding.date
       end
     end
 

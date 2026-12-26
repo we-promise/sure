@@ -524,8 +524,11 @@ class Holding::Materializer
         account.holdings
           .where.not(account_provider_id: nil)
           .where.not(cost_basis: nil)
+          # A row with nothing held (a closed position) describes no units, so its figure and
+          # currency must not stand for the ones still held or bought later.
+          .where.not(qty: 0)
           .where(security_id: costed_security_ids)
-          .order(:date) # ascending required: carry_forward_provider_cost_basis scans and breaks on snap_date > holding.date
+          .order(:date, :id) # ascending required: carry_forward_provider_cost_basis scans and breaks on snap_date > holding.date
           .pluck(:security_id, :currency, :date, :cost_basis)
           .each_with_object(Hash.new { |h, k| h[k] = [] }) do |(security_id, currency, date, cost_basis), memo|
             memo[security_id] << [ date, cost_basis, currency ]

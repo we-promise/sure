@@ -1031,10 +1031,19 @@ class AccountTest < ActiveSupport::TestCase
     holding = account.holdings.create!(account_provider: active_link, security: securities(:aapl), date: Date.yesterday,
       qty: 2, amount: 200, price: 100, currency: "USD")
 
+    dashboard = -> { Holding::CurrentForInvestmentAccounts.new([ account.id ]).relation.pluck(:id) }
     assert_equal [ holding.id ], account.current_holdings.pluck(:id)
+    assert_equal [ holding.id ], dashboard.call
 
+    # Unknown is not empty: a link whose holdings were not fetched still counts
+    closed.update!(raw_holdings_payload: nil)
+    assert_empty account.current_holdings
+    assert_empty dashboard.call
+
+    closed.update!(raw_holdings_payload: [])
     holding.update!(account_provider: nil)
     assert_empty account.current_holdings
+    assert_empty dashboard.call
   end
 
   test "on account destroyed cascade transfer destroyed" do
