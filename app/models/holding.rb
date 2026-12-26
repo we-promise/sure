@@ -631,11 +631,12 @@ class Holding < ApplicationRecord
   # cost per unit: the average for the units held and the covering
   # acquisitions' cost for the rest.
   #
-  # Only the book's figures are read, so it keeps no lots: a sale relieves no
-  # lot and leaves the pool's average as it stood (see Holding::LotBook), so a
-  # position with thousands of trades replays in time linear in its trades.
+  # Only the book's figures are read, so it keeps no lots
+  # (Holding::AverageFigures): a sale relieves no lot and leaves the pool's
+  # average as it stood, so a position with thousands of trades replays in
+  # time linear in its trades.
   def self.replay_avg_cost(rows, all_splits, qty:, date:, through:, currency:, sale_qty: nil)
-    book = Holding::LotBook.new(track_lots: false)
+    book = Holding::AverageFigures.new
     transferred = false
     position = opening_position(rows, all_splits, qty: qty, date: date)
     # The opening position and each transfer in are lots of unknown cost, as
