@@ -1,0 +1,5 @@
+zh-TW:
+  admin:
+    sso_identity_blocks:
+      destroy:
+        success: "這個 SSO 身分現在可以重新登入或建立帳號。"

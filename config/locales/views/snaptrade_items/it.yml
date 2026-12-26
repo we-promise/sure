@@ -61,6 +61,7 @@ it:
       success: "Collegato con successo al conto SnapTrade."
       failed: "Collegamento conto fallito: %{message}"
       not_found: "Conto non trovato."
+      provider_account_already_linked: "Questo conto SnapTrade è già collegato a un altro conto"
     connections:
       unknown_brokerage: "Brokerage sconosciuto"
     delete_connection:
@@ -112,6 +113,7 @@ it:
       requires_update: "La connessione necessita di aggiornamento"
       error: "Errore di sincronizzazione"
       status: "Ultima sincronizzazione %{timestamp} fa - %{summary}"
+      status_without_summary: "Ultima sincronizzazione %{timestamp} fa"
       status_never: "Mai sincronizzato"
       reconnect: "Riconnetti"
       connect_brokerage: "Connetti Brokerage"

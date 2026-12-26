@@ -1,5 +1,5 @@
-class AkahuItem < ApplicationRecord
-  include Syncable, Provided, Unlinking, Encryptable, DestroyableLater
+class AkahuItem < ProviderItem
+  include Provided, Encryptable, DestroyableLater
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
@@ -22,6 +22,7 @@ class AkahuItem < ApplicationRecord
   scope :syncable, -> { active }
   scope :ordered, -> { order(created_at: :desc) }
   scope :needs_update, -> { where(status: :requires_update) }
+  scope :with_credentials, -> { where.not(app_token: [ nil, "" ]).where.not(user_token: [ nil, "" ]) }
 
   def import_latest_akahu_data
     provider = akahu_provider
@@ -95,8 +96,9 @@ class AkahuItem < ApplicationRecord
     akahu_accounts.joins(:account_provider).count
   end
 
+  # Unlinked accounts still awaiting setup: one the user skipped is not.
   def unlinked_accounts_count
-    akahu_accounts.left_joins(:account_provider).where(account_providers: { id: nil }).count
+    akahu_accounts.needs_setup.count
   end
 
   def total_accounts_count
@@ -124,6 +126,11 @@ class AkahuItem < ApplicationRecord
     else
       I18n.t("akahu_item.institution_summary.count", count: institutions.count)
     end
+  end
+
+  # Akahu rejected the tokens: the card asks for new ones.
+  def credentials_update_required?
+    requires_update?
   end
 
   def credentials_configured?

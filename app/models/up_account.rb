@@ -1,4 +1,4 @@
-class UpAccount < ApplicationRecord
+class UpAccount < ProviderAccount
   include CurrencyNormalizable, Encryptable
 
   # Maps Up `accountType` values to Sure accountable types/subtypes.
@@ -18,8 +18,6 @@ class UpAccount < ApplicationRecord
 
   belongs_to :up_item
 
-  has_one :account_provider, as: :provider, dependent: :destroy
-  has_one :account, through: :account_provider, source: :account
   has_one :linked_account, through: :account_provider, source: :account
 
   validates :name, :currency, presence: true
@@ -30,9 +28,33 @@ class UpAccount < ApplicationRecord
   # Unlinked accounts that still need a setup decision (i.e. not explicitly skipped).
   scope :needs_setup, -> { unlinked.where(ignored: false) }
 
-  # The linked Sure account, if any.
-  def current_account
-    account
+  # The name an account is linked under: its display name.
+  def self.name_for(account_data)
+    account_data.with_indifferent_access[:displayName]
+  end
+
+  # Only a fallback: linking uses the currency the snapshot upsert settled on.
+  def self.currency_for(account_data)
+    account_data.with_indifferent_access.dig(:balance, :currencyCode).presence || "AUD"
+  end
+
+  def self.default_accountable_attributes(_accountable_type)
+    {}
+  end
+
+  # A loan starts at the amount owed, and cash starts as all of the balance.
+  # An account of the type Up suggests takes its suggested subtype, unless setup chose one.
+  def new_account_attributes(accountable_type, attributes)
+    balance = current_balance || 0
+    balance = balance.abs if accountable_type == "Loan"
+    subtype = suggested_subtype if accountable_type == suggested_account_type
+
+    attributes.merge(
+      balance: balance,
+      cash_balance: balance,
+      currency: currency.presence || "AUD",
+      accountable_attributes: attributes[:accountable_attributes].presence || (subtype.present? ? { subtype: subtype } : {})
+    )
   end
 
   # Suggested Sure accountable type derived from Up's account type, or nil.

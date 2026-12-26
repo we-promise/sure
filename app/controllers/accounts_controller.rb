@@ -95,8 +95,12 @@ class AccountsController < ApplicationController
     @q = activity_search_params
     # The account and its provider links are preloaded once for every row: a
     # balance update's label depends on whether the account is linked.
-    entries = @account.entries.excluding_split_parents.search(@q.except(:balance_updates), family).reverse_chronological
+    filters = @q.except(:balance_updates)
+    unread_only = filters[:status]&.include?("unread")
+    filters[:status] -= [ "unread" ] if unread_only
+    entries = @account.entries.excluding_split_parents.search(filters, family).reverse_chronological
       .includes(:entryable, account: [ :account_providers, :plaid_account, :simplefin_account ])
+    entries = entries.unread_by(Current.user) if unread_only
     entries = entries.excluding_balance_updates unless show_balance_updates?
     if statement_tab_active?
       build_statement_tab_data
@@ -125,14 +129,34 @@ class AccountsController < ApplicationController
     @loan_chart = loan_payoff_chart(@account, as_of: @as_of, period: @period, projection: @loan_projection,
                                     extra_projection: @loan_extra_projection) if @chart_card_requested
 
-    per_page = safe_per_page(stored_per_page_default)
-    store_per_page!(per_page) if params[:per_page].present?
+    effective_default = if Current.user.preview_features_enabled? && Current.user.transactions_per_page.present?
+      Current.user.transactions_per_page
+    else
+      stored_per_page_default
+    end
+    per_page = safe_per_page(effective_default)
+    if params[:per_page].present?
+      store_per_page!(per_page)
+      if Current.user.preview_features_enabled? && per_page.to_s == params[:per_page].to_s && Current.user.transactions_per_page != per_page
+        begin
+          Current.user.update_transaction_preferences("transactions_per_page" => per_page)
+        rescue ActiveRecord::ActiveRecordError => e
+          Rails.logger.warn("Failed to persist transactions_per_page preference for user=#{Current.user.id}: #{e.class}: #{e.message}")
+        end
+      end
+    end
 
+    # Displayed rows leave the unread results, so the next batch starts at page one.
+    page_override = unread_only ? { page: 1 } : {}
     @pagy, @entries = pagy(
       entries,
       limit: per_page,
-      params: request.query_parameters.except("tab").merge("tab" => "activity")
+      params: request.query_parameters.except("tab").merge("tab" => "activity"),
+      **page_override
     )
+
+    @compact_view = Current.user.preview_features_enabled? && Current.user.transactions_compact?
+    @group_by_date = Current.user.transactions_group_by_date?
 
     # Preload transfer associations only for Transaction entries
     txn_entryables = @entries.filter_map { |e| e.entryable if e.entryable_type == "Transaction" }
@@ -191,6 +215,18 @@ class AccountsController < ApplicationController
     if @tab.blank? || @tab == "activity"
       track_unread_entries(@entries)
       @has_unread = Current.user.unread_entries.where(account_id: @account.id).exists?
+    end
+
+    # Running balance per entry for flat compact view only (when not grouped by date).
+    # Walks entries forward per account (Account::RunningBalanceCalculator) so
+    # each row reflects the balance immediately after that specific transaction,
+    # rather than the day's closing balance shared by every entry on the same date.
+    # Investment/holdings accounts intentionally keep the coarser per-day figure
+    # (see the calculator's docs) since intra-day holdings value can't be
+    # attributed to a single trade.
+    @running_balances = {}
+    if @compact_view && !@group_by_date && @entries.any?
+      @running_balances = Account::RunningBalanceCalculator.new(@entries + @split_parents.values).running_balances
     end
   end
 
@@ -475,7 +511,7 @@ class AccountsController < ApplicationController
     def activity_search_params
       q = params.fetch(:q, {}).permit(
         :search, :start_date, :end_date, :amount, :amount_operator, :balance_updates,
-        categories: [], tags: [], merchants: [], types: [], status: [], reconcile_status: []
+        categories: [], tags: [], merchants: [], types: [], status: [], reconcile_status: [], ai_status: []
       )
       # Manual reconciliation only applies to accounts without a live sync.
       # Ignore a stale or crafted filter on a synced account page.
