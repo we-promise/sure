@@ -3,7 +3,7 @@
 class OpenfeedAccount::Processor
   attr_reader :openfeed_account, :as_of
 
-  def initialize(openfeed_account, as_of: Date.current)
+  def initialize(openfeed_account, as_of: openfeed_account.openfeed_item.local_date)
     @openfeed_account = openfeed_account
     @as_of = as_of
   end
@@ -49,7 +49,7 @@ class OpenfeedAccount::Processor
     # A balance kept after a failed fetch still describes the day it was read
     def balance_date
       fetched_at = openfeed_account.balance_fetched_at
-      fetched_at.in_time_zone(openfeed_account.openfeed_item.time_zone).to_date if fetched_at
+      openfeed_account.openfeed_item.local_date(fetched_at) if fetched_at
     end
 
     # set_current_balance reports a failed write only through its result

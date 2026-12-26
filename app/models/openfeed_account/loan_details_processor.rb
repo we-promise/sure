@@ -38,7 +38,7 @@ class OpenfeedAccount::LoanDetailsProcessor
     # could undo a correction the user has made since.
     def details_fetched_this_sync?
       fetched_at = openfeed_account.account_details_fetched_at
-      fetched_at.present? && openfeed_account.openfeed_item.family.local_date(fetched_at) == as_of
+      fetched_at.present? && openfeed_account.openfeed_item.local_date(fetched_at) == as_of
     end
 
     def details

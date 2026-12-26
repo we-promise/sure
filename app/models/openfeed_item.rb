@@ -55,10 +55,14 @@ class OpenfeedItem < ProviderItem
     JSON.pretty_generate(Provider::Openfeed::Keys.jwks(app_private_key))
   end
 
-  # The zone transactions and balances are dated in. openfeed covers only Australian
+  # The zone this connection's data is dated in. openfeed covers only Australian
   # banks, so a family without a usable zone gets an Australian one rather than UTC.
   def time_zone
     ActiveSupport::TimeZone[family.timezone.to_s] || ActiveSupport::TimeZone[DEFAULT_TIME_ZONE]
+  end
+
+  def local_date(time = Time.current)
+    time.in_time_zone(time_zone).to_date
   end
 
   def store_tokens!(tokens)
@@ -101,7 +105,7 @@ class OpenfeedItem < ProviderItem
     raise
   end
 
-  def process_accounts(as_of: Date.current)
+  def process_accounts(as_of: local_date)
     linked_openfeed_accounts.includes(account_provider: :account).map do |openfeed_account|
       result = OpenfeedAccount::Processor.new(openfeed_account, as_of: as_of).process
       { openfeed_account_id: openfeed_account.id, success: result[:success], result: result }

@@ -12,15 +12,14 @@ class OpenfeedItem::SyncerTest < ActiveSupport::TestCase
 
   test "dates what it finds by the family's calendar" do
     @item.family.update!(timezone: "Australia/Sydney")
-    AccountProvider.create!(account: accounts(:depository), provider: openfeed_accounts(:everyday))
-    sync = Sync.create!(syncable: @item)
 
-    travel_to Time.utc(2026, 3, 10, 20) do
-      @item.expects(:import_latest_openfeed_data).with(sync: sync, fetched_at: Time.current).returns(success: true)
-      @item.expects(:process_accounts).with(as_of: Date.new(2026, 3, 11)).returns([])
+    assert_processes_as_of Date.new(2026, 3, 11), at: Time.utc(2026, 3, 10, 20)
+  end
 
-      @syncer.perform_sync(sync)
-    end
+  test "dates what it finds by Sydney's calendar when the family has no zone" do
+    @item.family.update!(timezone: nil)
+
+    assert_processes_as_of Date.new(2026, 3, 11), at: Time.utc(2026, 3, 10, 20)
   end
 
   test "a sign-in failure is a credentials error" do
@@ -136,4 +135,18 @@ class OpenfeedItem::SyncerTest < ActiveSupport::TestCase
     @syncer.perform_sync(Sync.create!(syncable: @item))
     assert @item.reload.pending_account_setup?
   end
+
+  private
+
+    def assert_processes_as_of(date, at:)
+      AccountProvider.create!(account: accounts(:depository), provider: openfeed_accounts(:everyday))
+      sync = Sync.create!(syncable: @item)
+
+      travel_to at do
+        @item.expects(:import_latest_openfeed_data).with(sync: sync, fetched_at: at).returns(success: true)
+        @item.expects(:process_accounts).with(as_of: date).returns([])
+
+        @syncer.perform_sync(sync)
+      end
+    end
 end

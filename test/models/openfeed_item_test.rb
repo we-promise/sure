@@ -105,6 +105,17 @@ class OpenfeedItemTest < ActiveSupport::TestCase
     end
   end
 
+  test "finds the date by the family's calendar, or Sydney's without a usable zone" do
+    time = Time.utc(2026, 3, 10, 20)
+
+    { "America/New_York" => Date.new(2026, 3, 10), nil => Date.new(2026, 3, 11) }.each do |zone, date|
+      @item.family.update_columns(timezone: zone)
+
+      assert_equal date, @item.local_date(time), zone.inspect
+      travel_to(time) { assert_equal date, @item.local_date, zone.inspect }
+    end
+  end
+
   test "builds its clients only once they can be used" do
     assert_instance_of Provider::Openfeed::Auth, @item.openfeed_auth
     assert_instance_of Provider::Openfeed, @item.openfeed_provider

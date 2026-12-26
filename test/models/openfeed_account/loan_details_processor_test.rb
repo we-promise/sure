@@ -273,6 +273,25 @@ class OpenfeedAccount::LoanDetailsProcessorTest < ActiveSupport::TestCase
     assert_equal [ nil, nil, nil ], terms
   end
 
+  test "applies details from this sync when the family has no zone" do
+    @loan.account.family.update!(timezone: nil)
+    detail rates: [ { "rate" => "0.0635" } ], fetched_at: Time.utc(2026, 9, 20, 20)
+
+    process
+
+    assert_equal({ "2026-09-21" => "6.35" }, schedule)
+  end
+
+  test "dates a rate change by Sydney's calendar when the family has no zone" do
+    @loan.account.family.update!(timezone: nil)
+
+    travel_to Time.utc(2026, 9, 20, 20)
+    detail rates: [ { "rate" => "0.0635" } ], fetched_at: Time.current
+    @openfeed_account.openfeed_item.process_accounts
+
+    assert_equal({ "2026-09-21" => "6.35" }, schedule)
+  end
+
   test "does nothing for an account that is not a loan" do
     openfeed_account = openfeed_accounts(:everyday)
     AccountProvider.create!(account: accounts(:depository), provider: openfeed_account)
