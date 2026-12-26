@@ -44,6 +44,10 @@ class MapPageTest < ApplicationSystemTestCase
     assert_selector ".marker-cluster", text: "2"
     assert_selector ".marker-cluster p", text: "$150"
     assert_selector "li[data-map-group]", text: /Malaga, Spain\s*\$150/
+
+    assert_no_selector ".leaflet-overlay-pane path"
+    find("li[data-map-group]").hover
+    assert_selector ".leaflet-overlay-pane path"
   end
 
   test "hovering a list row highlights its location on the map" do
