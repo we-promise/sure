@@ -54,14 +54,15 @@ module ProviderItemLifecycleTests
       end
     end
 
-    test "lifecycle: a provider API error reaches the flow as an api_error" do
+    test "lifecycle: a provider API error reaches the flow as an api_error with a translated message" do
+      message = I18n.t("provider_items.provider_errors.unavailable")
       account_flow_class.any_instance.stubs(:fetch_accounts).raises(provider_api_error)
 
       with_memory_cache do
-        assert_equal [ "api_error", provider_api_error.message ], account_flow.preload_payload.values_at(:error, :error_message)
+        assert_equal [ "api_error", message ], account_flow.preload_payload.values_at(:error, :error_message)
 
         result = account_flow.select_accounts_result(accountable_type: selectable_accountable_type)
-        assert_equal [ :api_error, provider_api_error.message ], [ result.status, result.message ]
+        assert_equal [ :api_error, message ], [ result.status, result.message ]
         assert result.provider_error?
       end
     end

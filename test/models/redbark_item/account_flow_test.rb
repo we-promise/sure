@@ -38,7 +38,7 @@ class RedbarkItem::AccountFlowTest < ActiveSupport::TestCase
     with_memory_cache do
       result = assert_difference("DebugLogEntry.count", 1) { @flow.select_accounts_result(accountable_type: "Depository") }
 
-      assert_equal [ :api_error, "connections down", [] ], [ result.status, result.message, result.available_accounts ]
+      assert_equal [ :api_error, I18n.t("provider_items.provider_errors.unavailable"), [] ], [ result.status, result.message, result.available_accounts ]
       assert_nil Rails.cache.read(RedbarkItem::AccountFlow.cache_key(@item.family, @item))
     end
 
@@ -55,7 +55,7 @@ class RedbarkItem::AccountFlowTest < ActiveSupport::TestCase
       assert_difference("DebugLogEntry.count", 1) { @flow.import_accounts_with_user_facing_error }
     end
 
-    assert_equal "API error: connections down", message
+    assert_equal "API error: #{I18n.t("provider_items.provider_errors.unavailable")}", message
   end
 
   test "a rejected API key while fetching connections still fails the listing" do
@@ -66,7 +66,7 @@ class RedbarkItem::AccountFlowTest < ActiveSupport::TestCase
       with_memory_cache { @flow.select_accounts_result(accountable_type: "Depository") }
     end
 
-    assert_equal [ :api_error, "bad key" ], [ result.status, result.message ]
+    assert_equal [ :api_error, I18n.t("provider_items.provider_errors.unauthorized") ], [ result.status, result.message ]
     assert_equal "Provider::Redbark::AuthenticationError", DebugLogEntry.order(:created_at).last.metadata["error_class"]
   end
 
@@ -161,7 +161,7 @@ class RedbarkItem::AccountFlowTest < ActiveSupport::TestCase
 
     message = @flow.import_accounts_with_user_facing_error
 
-    assert_equal "API error: bad key", message
+    assert_equal "API error: #{I18n.t("provider_items.provider_errors.unauthorized")}", message
     assert @item.reload.requires_update?
   end
 

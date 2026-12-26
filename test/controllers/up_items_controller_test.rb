@@ -286,7 +286,8 @@ class UpItemsControllerTest < ActionDispatch::IntegrationTest
     get select_accounts_up_items_url, params: { up_item_id: @up_item.id }
 
     assert_response :success
-    assert_includes response.body, "Up is down"
+    assert_not_includes response.body, "Up is down"
+    assert_includes response.body, I18n.t("provider_items.provider_errors.unavailable")
     assert_includes response.body, I18n.t("up_items.api_error.heading")
   end
 

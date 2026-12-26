@@ -5,3 +5,8 @@ de:
       unlink_failed:
         one: "%{count} Konto ließ sich nicht trennen. Versuch es noch einmal."
         other: "%{count} Konten ließen sich nicht trennen. Versuch es noch einmal."
+    provider_errors:
+      access_forbidden: Mit den gespeicherten Zugangsdaten lassen sich diese Konten nicht abrufen. Prüf ihre Berechtigungen und deinen Tarif beim Anbieter.
+      rate_limited: Der Anbieter begrenzt gerade die Anfragen. Warte ein paar Minuten und versuch es noch einmal.
+      unauthorized: Der Anbieter hat die gespeicherten Zugangsdaten abgelehnt. Aktualisier sie in den Anbieter-Einstellungen.
+      unavailable: Die Konten konnten nicht vom Anbieter geladen werden. Versuch es später noch einmal.

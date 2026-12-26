@@ -184,8 +184,8 @@ class Provider::Mercury
         raise MercuryError.new("Bad request to Mercury API: #{response.body}", :bad_request)
       when 401
         # Parse the error response for more specific messages
-        error_message = parse_error_message(response.body)
-        raise MercuryError.new(error_message, :unauthorized)
+        errors = parse_errors(response.body)
+        raise MercuryError.new(unauthorized_message(errors), :unauthorized, api_code: errors[:errorCode], ip: errors[:ip])
       when 403
         raise MercuryError.new("Access forbidden - check your API token permissions", :access_forbidden)
       when 404
@@ -198,10 +198,13 @@ class Provider::Mercury
       end
     end
 
-    def parse_error_message(body)
-      parsed = JSON.parse(body, symbolize_names: true)
-      errors = parsed[:errors] || {}
+    def parse_errors(body)
+      JSON.parse(body, symbolize_names: true)[:errors] || {}
+    rescue JSON::ParserError
+      {}
+    end
 
+    def unauthorized_message(errors)
       case errors[:errorCode]
       when "ipNotWhitelisted"
         ip = errors[:ip] || "unknown"
@@ -211,16 +214,17 @@ class Provider::Mercury
       else
         errors[:message] || "Invalid API token"
       end
-    rescue JSON::ParserError
-      "Invalid API token"
     end
 
     class MercuryError < StandardError
-      attr_reader :error_type
+      # `api_code` and `ip` are Mercury's own reason for rejecting a token.
+      attr_reader :error_type, :api_code, :ip
 
-      def initialize(message, error_type = :unknown)
+      def initialize(message, error_type = :unknown, api_code: nil, ip: nil)
         super(message)
         @error_type = error_type
+        @api_code = api_code
+        @ip = ip
       end
     end
 end
