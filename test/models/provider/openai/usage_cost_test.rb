@@ -41,6 +41,52 @@ class Provider::Openai::UsageCostTest < ActiveSupport::TestCase
       Provider::Openai::UsageCost.calculate(model: "gpt-4.1", usage: usage, uri_base: @endpoint)
   end
 
+  test "fallback parses integer strings in both usage formats before splitting cached tokens" do
+    [
+      { "prompt_tokens" => "1000", "completion_tokens" => "100", "prompt_tokens_details" => { "cached_tokens" => "800" } },
+      { "input_tokens" => "1000", "output_tokens" => "100", "input_tokens_details" => { "cached_tokens" => "800" } }
+    ].each do |usage|
+      assert_in_delta 0.000406, Provider::Openai::UsageCost.calculate(
+        model: "mistral-large-4", usage: usage, uri_base: @endpoint
+      ), 0.000001
+    end
+  end
+
+  test "invalid aggregate counts leave the estimate unknown" do
+    assert_nil calculate({ "prompt_tokens" => "unknown" }, model: "gpt-4.1")
+    assert_nil calculate({ "completion_tokens" => -1 }, model: "gpt-4.1")
+  end
+
+  test "missing or null token counts leave the estimate unknown" do
+    [
+      {},
+      { "total_tokens" => "5" },
+      { "input_tokens" => 1000, "total_tokens" => 1100 },
+      { "output_tokens" => 100 },
+      { "prompt_tokens" => nil, "completion_tokens" => 100 },
+      { "prompt_tokens" => 1000, "completion_tokens" => nil }
+    ].each do |usage|
+      assert_nil Provider::Openai::UsageCost.calculate(model: "mistral-large-4", usage: usage, uri_base: @endpoint), usage.inspect
+    end
+  end
+
+  test "OpenRouter charges still apply without a token breakdown" do
+    model = "mistral-large-4"
+    usage = { "total_tokens" => "5" }
+    assert_equal BigDecimal("0.01"), Provider::Openai::UsageCost.calculate(
+      model: model, usage: usage.merge("cost" => 0.01), uri_base: @endpoint
+    )
+    assert_equal 0, Provider::Openai::UsageCost.calculate(
+      model: model, usage: usage.merge("cost" => 0), uri_base: @endpoint
+    )
+  end
+
+  test "explicit zero counts still allow an estimate" do
+    usage = { "input_tokens" => 0, "output_tokens" => 0, "total_tokens" => 0 }
+    assert_equal 0, Provider::Openai::UsageCost.calculate(model: "mistral-large-4", usage: usage, uri_base: @endpoint)
+    assert_in_delta 0.0007, calculate({ "completion_tokens" => 0, "total_tokens" => 1000 }, model: "mistral-large-4"), 0.000001
+  end
+
   test "fallback prices cached Claude input at the cache read rate" do
     usage = { "prompt_tokens" => 10_000, "completion_tokens" => 100, "prompt_tokens_details" => { "cached_tokens" => 8_000 } }
 
@@ -52,6 +98,45 @@ class Provider::Openai::UsageCostTest < ActiveSupport::TestCase
     # Other providers keep the inclusive prompt count.
     assert_equal LlmUsage.calculate_cost(model: "gpt-4.1", prompt_tokens: 10_000, completion_tokens: 100),
       Provider::Openai::UsageCost.calculate(model: "gpt-4.1", usage: usage, uri_base: @endpoint)
+  end
+
+  test "fallback splits cached Mistral input out of the prompt count at the 0.1x read rate" do
+    usage = { "prompt_tokens" => 10_000, "completion_tokens" => 100, "prompt_tokens_details" => { "cached_tokens" => 8_000 } }
+
+    # 2K input * $0.70 + 8K cache read * $0.07 + 100 output * $2.10 per MTok.
+    %w[mistral-large-4 mistralai/mistral-large-4-0 mistralai/mistral-large-4-0:nitro
+       mistral/mistral-large-4 mistral/mistral-large-4-0].each do |model|
+      assert_in_delta 0.00217, Provider::Openai::UsageCost.calculate(
+        model: model, usage: usage, uri_base: @endpoint
+      ), 0.000001
+    end
+  end
+
+  test "missing cache counts use the full prompt and integer strings still receive the discount" do
+    model = "mistral-large-4"
+    assert_in_delta 0.00091, calculate({}, model: model), 0.000001
+    assert_in_delta 0.00091, calculate({ "prompt_tokens_details" => {} }, model: model), 0.000001
+    assert_in_delta 0.000406, calculate({ "prompt_tokens_details" => { "cached_tokens" => "800" } }, model: model), 0.000001
+  end
+
+  test "false token details invalidate the cache split in either usage format" do
+    model = "mistral-large-4"
+    assert_nil calculate({ "prompt_tokens_details" => false }, model: model)
+    assert_nil calculate({ "input_tokens_details" => false }, model: model)
+
+    usage = { "prompt_tokens_details" => nil, "input_tokens_details" => { "cached_tokens" => 800 } }
+    assert_in_delta 0.000406, calculate(usage, model: model), 0.000001
+    assert_nil calculate(usage.merge("prompt_tokens_details" => false), model: model)
+  end
+
+  test "invalid cache counts leave the estimate unknown but preserve an OpenRouter charge" do
+    model = "mistral-large-4"
+    assert_nil calculate({ "prompt_tokens_details" => [] }, model: model)
+    [ {}, [], true, false, "bad", 1.5, -1, 1_001 ].each do |count|
+      usage = { "prompt_tokens_details" => { "cached_tokens" => count } }
+      assert_nil calculate(usage, model: model), count.inspect
+      assert_equal BigDecimal("0.012345"), calculate(usage.merge("cost" => 0.012345), model: model)
+    end
   end
 
   test "only official OpenRouter API endpoints supply USD costs" do

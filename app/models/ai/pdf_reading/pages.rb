@@ -14,13 +14,17 @@ module Ai::PdfReading::Pages
 
   attr_reader :file
 
-  # units: Ai::PdfReading::Unit, all one way; file: the DocumentFile they come from.
-  def initialize(units:, file:, family:, user: nil)
+  # units: Ai::PdfReading::Unit, all one way; file: the DocumentFile they come from. document_units:
+  # every unit of the document, when `units` is only what's left of it (Ai::PdfReading#read's
+  # lookahead), so the label never calls a part the whole document and its count the statement's.
+  # all_pages: false when some page isn't among document_units (a blank text page that may be a
+  # scan, or one OCR couldn't read), so even all the units are not the whole document.
+  def initialize(units:, file:, family:, user: nil, document_units: units, all_pages: true)
     super(family:, user:)
-    @units, @file = units, file
+    @units, @file, @document_units, @all_pages = units, file, document_units, all_pages
   end
 
-  def arguments = { units: @units, file: @file }
+  def arguments = { units: @units, file: @file, document_units: @document_units, all_pages: @all_pages }
 
   def way = items.first&.way
 
@@ -50,6 +54,11 @@ module Ai::PdfReading::Pages
   private
     def page_label
       first, last = items.first&.first_page, items.last&.last_page
-      first == last ? "page #{first}" : "pages #{first}-#{last}"
+      pages = first == last ? "page #{first}" : "pages #{first}-#{last}"
+      return "#{pages}, the whole document" if @all_pages && items.size == @document_units.size
+
+      # The total is only known when every page is among the units.
+      total = " of #{@document_units.filter_map(&:last_page).max}" if @all_pages
+      "#{pages}#{total}, part of the document"
     end
 end

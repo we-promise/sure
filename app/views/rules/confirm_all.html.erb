@@ -8,7 +8,9 @@
             transactions: @total_affected_count) %>
     </p>
 
-    <% if @rules.any? { |r| r.actions.any? { |a| a.action_type == "auto_categorize" } } %>
+    <%= render "rules/ai_unavailable", availabilities: @unavailable_ai %>
+
+    <% if @quote_ai_cost %>
       <div class="mb-4">
         <%= render DS::Alert.new(title: t("rules.apply_all.ai_cost_title"), variant: :info) do %>
           <% if @estimated_cost.present? %>

@@ -112,7 +112,7 @@ class Ai::PdfReading
     attempts = []
     best = nil
     each_way(read_as, start:, attempts:, cancelled:, keep: -> { best }) do |way, units, source, untranscribed_pages|
-      result = Ai::Generations::ExtractBankStatement.new(units:, file:, family:, user:).call(plan: plan_for(way), cancelled:)
+      result = Ai::Generations::ExtractBankStatement.new(units:, file:, all_pages: untranscribed_pages.blank?, family:, user:).call(plan: plan_for(way), cancelled:)
       result.value!
 
       balances = printed_balances(source)
@@ -137,11 +137,13 @@ class Ai::PdfReading
   # CLASSIFY_BATCHES, until one says it's a statement. Otherwise the first batch's answer stands.
   def read(read_as: :auto, cancelled: nil)
     attempts = []
-    each_way(read_as, attempts:, cancelled:) do |way, units, _source|
+    each_way(read_as, attempts:, cancelled:) do |way, units, _source, untranscribed_pages|
       first = nil
+      document_units = units
       CLASSIFY_BATCHES.times do
         begin
-          result = Ai::Generations::ReadPdf.new(units:, file:, family:, user:).call(batches: 1, plan: plan_for(way), cancelled:)
+          result = Ai::Generations::ReadPdf.new(units:, document_units:, file:, all_pages: untranscribed_pages.blank?, family:, user:)
+                                           .call(batches: 1, plan: plan_for(way), cancelled:)
           result.value!
         rescue Ai::Error::Cancelled
           raise

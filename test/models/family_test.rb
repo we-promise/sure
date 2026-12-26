@@ -360,6 +360,19 @@ class FamilyTest < ActiveSupport::TestCase
     assert_equal key1, key2
   end
 
+  test "build_cache_key distinguishes syncs completed within the same second" do
+    family = families(:dylan_family)
+    completed_at = Time.current.change(usec: 100_000)
+
+    family.update!(latest_sync_completed_at: completed_at)
+    before = family.reload.build_cache_key("test_key", invalidate_on_data_updates: true)
+
+    family.update!(latest_sync_completed_at: completed_at + 0.15.seconds)
+    after = family.reload.build_cache_key("test_key", invalidate_on_data_updates: true)
+
+    assert_not_equal before, after
+  end
+
   test "accounts_status_version fetches count and max updated_at in a single query" do
     family = families(:dylan_family)
     queries = capture_sql_queries do
@@ -745,14 +758,25 @@ class FamilyTest < ActiveSupport::TestCase
 
   test "requests transaction refreshes for syncable Plaid items" do
     family = families(:dylan_family)
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(true)
 
     assert_enqueued_with job: PlaidTransactionsRefreshAllJob, args: [ family, { source: "TestSync" } ] do
       family.request_plaid_transactions_refreshes_later(source: "TestSync")
     end
   end
 
+  test "skips Plaid transaction refreshes when refresh mode is never" do
+    family = families(:dylan_family)
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(false)
+
+    assert_no_enqueued_jobs only: PlaidTransactionsRefreshAllJob do
+      assert_nil family.request_plaid_transactions_refreshes_later(source: "TestSync")
+    end
+  end
+
   test "records a sanitized diagnostic and returns when Plaid refresh orchestration cannot be enqueued" do
     family = families(:dylan_family)
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(true)
 
     PlaidTransactionsRefreshAllJob.stubs(:perform_later).raises(RedisClient::Error, "Redis unavailable")
 

@@ -206,4 +206,203 @@ class EnrichableTest < ActiveSupport::TestCase
     assert_equal "tag_ids", de.attribute_name
     assert_equal "rule", de.source
   end
+
+  # enrich_attributes_unless_refused returns nil, or the messages of a save the
+  # record refused. A refusal leaves the record as it was loaded, so a later
+  # write in the same sync is judged on its own values.
+
+  test "an accepted write through enrich_attributes_unless_refused returns nil" do
+    result = nil
+    assert_difference "DataEnrichment.count", 1 do
+      result = @enrichable.enrich_attributes_unless_refused({ name: "Accepted" }, source: "plaid")
+    end
+
+    assert_nil result
+    assert_equal "Accepted", Account.find(@enrichable.id).name
+  end
+
+  test "a refused write returns its messages and leaves the record as loaded" do
+    stored_name = @enrichable.name
+
+    result = nil
+    assert_no_difference "DataEnrichment.count" do
+      result = @enrichable.enrich_attributes_unless_refused({ name: "" }, source: "plaid")
+    end
+
+    assert_equal [ "Name can't be blank" ], result
+    assert_equal stored_name, @enrichable.name, "the refused value is still assigned"
+    assert_empty @enrichable.errors, "the refusal's errors were left behind"
+    assert_equal stored_name, Account.find(@enrichable.id).name
+  end
+
+  test "a refusal inside a caller's transaction rolls back only its own writes" do
+    Account.transaction do
+      @enrichable.enrich_attribute(:balance, 7_000, source: "plaid")
+      assert_not_nil @enrichable.enrich_attributes_unless_refused({ name: "" }, source: "plaid")
+    end
+
+    assert_equal 7_000, Account.find(@enrichable.id).balance.to_d, "the caller's earlier write was rolled back"
+    assert DataEnrichment.exists?(enrichable: @enrichable, attribute_name: "balance", source: "plaid")
+  end
+
+  # enrich_attributes returns early when every attribute is locked or
+  # unchanged, so errors left by a refusal would read as a second one. Locked
+  # first: lock_attr! validates, which would clear the errors on its own.
+  test "a locked write after a refusal returns nil" do
+    @enrichable.lock_attr!(:balance)
+    assert_not_nil @enrichable.enrich_attributes_unless_refused({ name: "" }, source: "plaid")
+
+    assert_nil @enrichable.enrich_attributes_unless_refused({ balance: 7_000 }, source: "plaid")
+  end
+
+  # The steps run in order and land together. A later step may be a callable,
+  # evaluated once the earlier ones have saved.
+  test "a refused later step rolls back the earlier step's save, in memory too" do
+    stored_balance = @enrichable.balance.to_d
+    seen_balance = nil
+
+    result = nil
+    assert_no_difference "DataEnrichment.count" do
+      result = @enrichable.enrich_attributes_unless_refused(
+        { balance: 7_000 },
+        -> { seen_balance = @enrichable.balance.to_d; { name: "" } },
+        source: "plaid"
+      )
+    end
+
+    assert_equal 7_000, seen_balance, "the callable ran before the earlier step saved"
+    assert_equal [ "Name can't be blank" ], result
+    assert_equal stored_balance, Account.find(@enrichable.id).balance.to_d, "the earlier step landed without the later one"
+    assert_equal stored_balance, @enrichable.balance.to_d, "the rolled-back save's value is still in memory"
+    assert_empty @enrichable.errors
+  end
+
+  test "blank steps are skipped" do
+    assert_difference "DataEnrichment.count", 1 do
+      assert_nil @enrichable.enrich_attributes_unless_refused({}, -> { nil }, { name: "Accepted" }, source: "plaid")
+    end
+  end
+
+  # tag_ids= stores a repeated tag once, so a repeated id is not a change.
+  test "a repeated tag id the transaction already carries is not an enrichment" do
+    txn = transactions(:transfer_out)
+    tag = tags(:one)
+    txn.update!(tag_ids: [ tag.id ])
+
+    assert_no_difference "DataEnrichment.count" do
+      refute txn.enrich_attribute(:tag_ids, [ tag.id, tag.id ], source: "rule")
+    end
+  end
+
+  # tag_ids= also treats ids that differ only in case as one uuid.
+  test "a tag id repeated in another case is not an enrichment" do
+    txn = transactions(:transfer_out)
+    tag = tags(:one)
+    txn.update!(tag_ids: [ tag.id ])
+
+    assert_no_difference "DataEnrichment.count" do
+      refute txn.enrich_attribute(:tag_ids, [ tag.id, tag.id.upcase ], source: "rule")
+    end
+  end
+
+  # tag_ids= keeps no order the caller chose, so the same tags reordered are
+  # not an enrichment.
+  test "the same tag ids in another order are not an enrichment" do
+    txn = transactions(:transfer_out)
+    txn.update!(tag_ids: [ tags(:one).id, tags(:two).id ])
+
+    assert_no_difference "DataEnrichment.count" do
+      refute txn.enrich_attribute(:tag_ids, txn.reload.tag_ids.reverse, source: "rule")
+    end
+  end
+
+  # The provenance is the ids the AI passed, repeats and case included;
+  # clearing the AI cache compares them with the transaction's tags as
+  # tag_ids= stores them before it unlocks them.
+  test "an AI tag enrichment with a repeated id unlocks when the AI cache is cleared" do
+    txn = transactions(:transfer_out)
+    tag = tags(:one)
+    txn.update!(tag_ids: [])
+
+    assert txn.enrich_attribute(:tag_ids, [ tag.id, tag.id.upcase ], source: "ai")
+    txn.lock_attr!(:tag_ids)
+    assert txn.reload.locked?(:tag_ids), "precondition: the AI's tags are locked"
+
+    txn.clear_ai_cache
+
+    assert_not txn.reload.locked?(:tag_ids)
+  end
+
+  # tag_ids= drops blank ids, so a blank among them is no change.
+  test "a blank tag id beside the transaction's tag is not an enrichment" do
+    txn = transactions(:transfer_out)
+    tag = tags(:one)
+    txn.update!(tag_ids: [ tag.id ])
+
+    assert_no_difference "DataEnrichment.count" do
+      refute txn.enrich_attribute(:tag_ids, [ nil, "", tag.id ], source: "rule")
+    end
+  end
+
+  test "AI tag ids logged with a blank unlock when the AI cache is cleared" do
+    txn = transactions(:transfer_out)
+    tag = tags(:one)
+    txn.update!(tag_ids: [ tag.id ])
+    txn.data_enrichments.create!(attribute_name: "tag_ids", source: "ai", value: [ "", tag.id ])
+    txn.lock_attr!(:tag_ids)
+
+    txn.clear_ai_cache
+
+    assert_not txn.reload.locked?(:tag_ids)
+  end
+
+  test "AI tag ids the user changed stay locked when the AI cache is cleared" do
+    txn = transactions(:transfer_out)
+    txn.update!(tag_ids: [])
+    assert txn.enrich_attribute(:tag_ids, [ tags(:one).id ], source: "ai")
+    txn.lock_attr!(:tag_ids)
+    txn.update!(tag_ids: [ tags(:two).id ])
+
+    txn.reload.clear_ai_cache
+
+    assert txn.reload.locked?(:tag_ids)
+  end
+
+  # Only an attribute the model stores as a set (enrichable_set) matches in
+  # any order when the AI cache is cleared; any other array, such as
+  # tagging_ids, must match as logged.
+  test "clearing the AI cache matches array order unless the model stores a set" do
+    txn = transactions(:transfer_out)
+    txn.update!(tag_ids: [ tags(:one).id, tags(:two).id ])
+    txn.reload
+    txn.data_enrichments.create!(attribute_name: "tag_ids", source: "ai", value: txn.tag_ids.reverse)
+    txn.data_enrichments.create!(attribute_name: "tagging_ids", source: "ai", value: txn.tagging_ids.reverse)
+    txn.lock_attr!(:tag_ids)
+    txn.lock_attr!(:tagging_ids)
+
+    txn.clear_ai_cache
+
+    assert_not txn.reload.locked?(:tag_ids), "tag_ids is a set: the reversed ids match"
+    assert txn.locked?(:tagging_ids), "a plain array: the reversed ids do not match"
+  end
+
+  # A plain array is still compared in any order when enriching, as before.
+  test "a plain array attribute in another order is not an enrichment" do
+    txn = transactions(:transfer_out)
+    txn.update!(tag_ids: [ tags(:one).id, tags(:two).id ])
+
+    assert_no_difference "DataEnrichment.count" do
+      refute txn.enrich_attribute(:tagging_ids, txn.reload.tagging_ids.reverse, source: "rule")
+    end
+  end
+
+  test "a tag id in another case is not an enrichment" do
+    txn = transactions(:transfer_out)
+    tag = tags(:one)
+    txn.update!(tag_ids: [ tag.id ])
+
+    assert_no_difference "DataEnrichment.count" do
+      refute txn.enrich_attribute(:tag_ids, [ tag.id.upcase ], source: "rule")
+    end
+  end
 end

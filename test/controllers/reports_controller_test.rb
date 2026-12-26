@@ -222,6 +222,33 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-testid='missing-exchange-rates']", text: /No exchange rate from JPY to USD is stored yet, so some totals may leave out amounts in JPY/
   end
 
+  test "a top holding with no exchange rate is listed without a value, on screen and in print" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    account = @family.accounts.create!(name: "Brokerage JPY", balance: 750_000, currency: "JPY", accountable: Investment.new)
+    security = Security.create!(ticker: "JPT#{SecureRandom.hex(3)}", name: "Tokyo Top")
+    account.holdings.create!(security: security, date: Date.current, qty: 5, price: 150_000, amount: BigDecimal(750_000), currency: "JPY")
+
+    [ reports_path, print_reports_path ].each do |path|
+      get path
+      assert_response :ok
+      row = css_select("tr").find { |tr| tr.text.include?(security.ticker) }
+      assert row, "#{path}: the holding is listed"
+      unavailable = I18n.t("shared.holding_value.unavailable")
+      assert_equal [ unavailable, "#{unavailable} #{I18n.t("shared.holding_value.no_exchange_rate")}" ], css_select(row, "td")[1, 2].map { |td| td.text.squish }, path
+    end
+  end
+
+  test "a top holding's value notes the positions it leaves out, on screen and in print" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    account = @family.accounts.create!(name: "Brokerage JPY", balance: 750_000, currency: "JPY", accountable: Investment.new)
+    account.holdings.create!(security: securities(:aapl), date: Date.current, qty: 5, price: 150_000, amount: BigDecimal(750_000), currency: "JPY")
+
+    [ reports_path, print_reports_path ].each do |path|
+      get path
+      assert_select "tr [data-holding-value-note]", { text: I18n.t("shared.holding_value.unvalued_positions", count: 1) }, path
+    end
+  end
+
   # Each holding's line under the card is the same arithmetic as the card's
   # total: converted into family currency, or "no data" without a rate. It
   # used to re-label the yen figure as dollars.
@@ -546,6 +573,66 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "each trend selection is its own cached report" do
+    groceries, dining = create_trend_categories
+    enable_preview!
+
+    with_memory_cache do
+      get reports_path(period_type: :ytd, trend_category_ids: [ groceries.id ])
+      assert_equal [ "Trend groceries" ], trend_series_names
+
+      get reports_path(period_type: :ytd, trend_category_ids: [ dining.id ])
+      assert_equal [ "Trend dining" ], trend_series_names
+    end
+  end
+
+  test "the same trend categories in another order share one cached report" do
+    groceries, dining = create_trend_categories
+    enable_preview!
+
+    with_memory_cache do
+      get reports_path(period_type: :ytd, trend_category_ids: [ groceries.id, dining.id ])
+
+      ReportsController.any_instance.expects(:setup_report_data).never
+      get reports_path(period_type: :ytd, trend_category_ids: [ dining.id, groceries.id ])
+
+      assert_response :ok
+      assert_equal [ "Trend dining", "Trend groceries" ], trend_series_names.sort
+    end
+  end
+
+  test "each trend granularity is its own cached report" do
+    groceries, = create_trend_categories
+    start_date = 1.year.ago.beginning_of_year.to_date
+    months = (Date.current.year - start_date.year) * 12 + Date.current.month
+    query = { period_type: :custom, start_date: start_date, end_date: Date.current.end_of_month, trend_category_ids: [ groceries.id ] }
+    enable_preview!
+
+    with_memory_cache do
+      get reports_path(**query, trend_granularity: "month")
+      assert_equal months, trend_chart_data["series"].sole["values"].size
+
+      get reports_path(**query, trend_granularity: "year")
+      assert_equal 2, trend_chart_data["series"].sole["values"].size
+    end
+  end
+
+  test "a body warmed for a trend selection is the one the page serves" do
+    groceries, dining = create_trend_categories
+    enable_preview!
+
+    with_memory_cache do
+      assert ReportsController.warm_body_cache(user: @user, query: { period_type: :ytd, trend_category_ids: [ groceries.id ] })
+      assert ReportsController.warm_body_cache(user: @user, query: { period_type: :ytd, trend_category_ids: [ dining.id ] })
+
+      ReportsController.any_instance.expects(:setup_report_data).never
+      get reports_path(period_type: :ytd, trend_category_ids: [ dining.id ])
+
+      assert_response :ok
+      assert_equal [ "Trend dining" ], trend_series_names
+    end
+  end
+
   test "a background rebuild repeats the page's sort and filters" do
     with_memory_cache do
       get reports_path(period_type: :ytd, sort_by: "count", filter_account_id: accounts(:depository).id)
@@ -746,6 +833,92 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     assert_not_includes @response.body, I18n.t("reports.summary.vs_previous")
+  end
+
+  test "a month is compared with the whole calendar month before it" do
+    pay_on_last_day(Date.new(2021, 8, 1), Date.new(2021, 10, 1))
+    # September has 30 days: 31 days back from October 1 also reaches August's pay
+    assert_changes_shown({ income: "+0.0%" }, period_type: :monthly, start_date: "2021-10-01", end_date: "2021-10-31")
+  end
+
+  test "a month is compared with the month before it from the 1st" do
+    create_transaction(date: Date.new(2021, 3, 1), amount: 1000)
+    create_transaction(date: Date.new(2021, 4, 1), amount: 1100)
+    # March has 31 days: 30 days back from April 1 misses the rent on March 1
+    assert_changes_shown({ expenses: "+10.0%" }, period_type: :monthly, start_date: "2021-04-01", end_date: "2021-04-30")
+  end
+
+  test "March is compared with the whole of February and nothing of January" do
+    [ 2020, 2021 ].each do |year|
+      pay_on_last_day(Date.new(year, 1, 1), Date.new(year, 3, 1))
+      assert_changes_shown({ income: "+0.0%" }, period_type: :monthly, start_date: "#{year}-03-01", end_date: "#{year}-03-31")
+    end
+  end
+
+  test "quarters, years and runs of months are compared with the same number of months before" do
+    pay_on_last_day(Date.new(2018, 1, 1), Date.new(2021, 12, 1))
+
+    {
+      quarterly: [ "2021-04-01", "2021-06-30" ],
+      ytd: [ "2020-01-01", "2020-12-31" ],
+      last_6_months: [ "2021-07-01", "2021-12-31" ],
+      last_12_months: [ "2019-03-01", "2020-02-29" ]
+    }.each do |period_type, (start_date, end_date)|
+      assert_changes_shown({ income: "+0.0%" }, period_type: period_type, start_date: start_date, end_date: end_date)
+    end
+  end
+
+  test "a month in progress is compared with the same days of the month before" do
+    create_transaction(date: Date.new(2020, 9, 1), amount: 1000)
+    create_transaction(date: Date.new(2020, 9, 15), amount: 200)
+    create_transaction(date: Date.new(2020, 9, 16), amount: 800)
+    create_transaction(date: Date.new(2020, 10, 1), amount: 1000)
+    create_transaction(date: Date.new(2020, 10, 15), amount: 500)
+
+    travel_to Date.new(2020, 10, 15).noon do
+      # 1,500 against the 1,200 spent by September 15
+      assert_changes_shown({ expenses: "+25.0%" }, period_type: :monthly)
+    end
+  end
+
+  test "a month in progress past the end of the month before is compared with all of it" do
+    pay_on_last_day(Date.new(2021, 1, 1), Date.new(2021, 2, 1))
+    create_transaction(date: Date.new(2021, 3, 30), amount: -3000)
+
+    travel_to Date.new(2021, 3, 30).noon do
+      assert_changes_shown({ income: "+0.0%" }, period_type: :monthly)
+    end
+  end
+
+  test "a month is still in progress on its last day, as in the spending widget" do
+    create_transaction(date: Date.new(2020, 8, 30), amount: 1000)
+    create_transaction(date: Date.new(2020, 8, 31), amount: 400)
+    create_transaction(date: Date.new(2020, 9, 30), amount: 1400)
+    september = { period_type: :monthly, start_date: "2020-09-01", end_date: "2020-09-30" }
+
+    travel_to(Date.new(2020, 9, 30).noon) { assert_changes_shown({ expenses: "+40.0%" }, **september) }
+    travel_to(Date.new(2020, 10, 1).noon) { assert_changes_shown({ expenses: "+0.0%" }, **september) }
+  end
+
+  test "a quarter or year in progress is compared up to the same date" do
+    [ Date.new(2019, 1, 1), Date.new(2019, 2, 1), Date.new(2019, 3, 1), Date.new(2020, 1, 1), Date.new(2020, 2, 1) ].each do |date|
+      create_transaction(date: date, amount: 1000)
+    end
+    { Date.new(2019, 10, 1) => 500, Date.new(2019, 11, 1) => 500, Date.new(2019, 12, 1) => 700 }.each do |date, amount|
+      create_transaction(date: date, amount: amount)
+    end
+
+    # The leap day: 60 days into 2019 is already March 1, after a third rent
+    travel_to Date.new(2020, 2, 29).noon do
+      assert_changes_shown({ expenses: "+0.0%" }, period_type: :ytd)
+      # Two rents of 1,000 against the two of 500 paid by November 29
+      assert_changes_shown({ expenses: "+100.0%" }, period_type: :quarterly)
+    end
+  end
+
+  test "a custom range is compared with the same number of days before it" do
+    pay_on_last_day(Date.new(2021, 8, 1), Date.new(2021, 10, 1))
+    assert_changes_shown({ income: "-50.0%" }, period_type: :custom, start_date: "2021-10-01", end_date: "2021-10-31")
   end
 
   test "index with last 6 months period" do
@@ -2208,9 +2381,50 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     get reports_path(period_type: :last_6_months, trend_category_ids: [ category.id ])
 
     assert_response :ok
-    assert_select "details table caption", text: I18n.t("reports.trends.category_trend.data_table_caption")
     assert_select "details table th[scope='col']", text: "Trend table"
     assert_select "details table th[scope='row']", minimum: 6
+  end
+
+  test "the trend data table lists every period and category value in order" do
+    larger = @family.categories.create!(name: "Trend table larger", color: "#787878")
+    smaller = @family.categories.create!(name: "Trend table smaller", color: "#898989")
+    first_month = 2.months.ago.beginning_of_month.to_date
+    middle_month = 1.month.ago.beginning_of_month.to_date
+    last_month = Date.current.beginning_of_month
+    create_transaction(account: accounts(:depository), name: "Larger early", amount: 100,
+                       category: larger, date: first_month + 3.days)
+    create_transaction(account: accounts(:depository), name: "Larger late", amount: 30,
+                       category: larger, date: last_month)
+    create_transaction(account: accounts(:depository), name: "Smaller middle", amount: 50,
+                       category: smaller, date: middle_month + 3.days)
+
+    enable_preview!
+    get reports_path(period_type: :custom, start_date: first_month, end_date: Date.current.end_of_month,
+                     trend_category_ids: [ smaller.id, larger.id ])
+
+    assert_response :ok
+    money = ->(amount) { Money.new(amount, @family.currency).format }
+    month = ->(date) { I18n.l(date, format: :short_month_year) }
+    label = I18n.t("reports.trends.category_trend.data_table_caption")
+
+    # The labelled region is the table's own scroll box, not any region in the section.
+    assert_select "details .table-scroll[role=region][tabindex='0'][aria-label=?]", label, count: 1 do
+      assert_select "thead th[scope='col']" do |headers|
+        # Series sort by their total, largest first, whatever order they were picked in.
+        assert_equal [ I18n.t("reports.trends.category_trend.data_table_period"), larger.name, smaller.name ],
+                     headers.map { |header| header.text.strip }
+      end
+      assert_select "tbody tr" do |rows|
+        cells = rows.map { |row| row.css("th, td").map { |cell| cell.text.strip } }
+        assert_equal [
+          [ month.(first_month), money.(100), money.(0) ],
+          [ month.(middle_month), money.(0), money.(50) ],
+          [ month.(last_month), money.(30), money.(0) ]
+        ], cells
+      end
+      assert_select "tbody th[scope='row']", count: 3
+      assert_select "tbody td.privacy-sensitive", count: 6
+    end
   end
 
   test "the amount sort link keeps the trend selection and granularity" do
@@ -2428,6 +2642,44 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-section-key=biggest_expenses] tbody tr:first-child", text: /\$1,200\.00/
   end
 
+  # The income statement leaves pending and future-dated transactions out, so
+  # they must not take a slot from a settled expense either.
+  test "biggest expenses leaves out a pending transaction" do
+    settled = seed_five_settled_expenses
+    create_transaction(name: "Card hold", amount: 500, date: BIGGEST_MONTH + 3)
+      .entryable.update!(extra: { "simplefin" => { "pending" => true } })
+    create_transaction(name: "Settled card charge", amount: 450, date: BIGGEST_MONTH + 3)
+      .entryable.update!(extra: { "simplefin" => { "pending" => false } })
+
+    get biggest_expenses_reports_path
+
+    assert_equal [ "Settled card charge", *settled.first(4) ], biggest_expense_names
+  end
+
+  test "biggest expenses leaves out a future-dated transaction and keeps one dated today" do
+    travel_to BIGGEST_MONTH + 14 do
+      settled = seed_five_settled_expenses
+      create_transaction(name: "Scheduled payment", amount: 400, date: Date.current + 1)
+      create_transaction(name: "Paid today", amount: 300, date: Date.current)
+
+      get biggest_expenses_reports_path
+
+      assert_equal [ "Paid today", *settled.first(4) ], biggest_expense_names
+    end
+  end
+
+  test "biggest expenses leaves out a pending foreign-currency transaction" do
+    eur = @family.accounts.create!(owner: @user, name: "Paris", balance: 0, currency: "EUR", accountable: Depository.new)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: BIGGEST_MONTH + 2, rate: 2)
+    settled = seed_five_settled_expenses
+    create_transaction(account: eur, name: "Paris hotel hold", amount: 400, currency: "EUR", date: BIGGEST_MONTH + 2)
+      .entryable.update!(extra: { "simplefin" => { "pending" => true } })
+
+    get biggest_expenses_reports_path
+
+    assert_equal settled, biggest_expense_names
+  end
+
   test "biggest expenses shows as many rows as the user chose" do
     12.times { |i| create_transaction(name: "Expense #{i}", amount: 100 + i, date: BIGGEST_MONTH + 1) }
 
@@ -2488,6 +2740,34 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # A salary of 3,000 on the last day of each month from `first` to `last`.
+    def pay_on_last_day(first, last)
+      month = first
+      while month <= last
+        create_transaction(date: month.end_of_month, amount: -3000)
+        month = month.next_month
+      end
+    end
+
+    # The change each summary card shows against the previous period, on the
+    # page and in print (print leaves out a change of zero).
+    def assert_changes_shown(expected, **params)
+      get reports_path(params)
+      assert_response :success
+      expected.each do |card, change|
+        heading = css_select("h3").find { |h3| h3.text.strip == I18n.t("reports.summary.total_#{card}") }
+        assert_equal change, heading.ancestors("div")[2].text[/[+-][\d.]+%/], "#{card} on the page, #{params}"
+      end
+
+      get print_reports_path(params)
+      assert_response :success
+      expected.each do |card, change|
+        label = css_select(".tufte-metric-card-label").find { |span| span.text == I18n.t("reports.print.summary.#{card}") }
+        in_print = label.parent.at_css(".tufte-metric-card-change")&.text.to_s[/[+-][\d.]+%/] || "+0.0%"
+        assert_equal change, in_print, "#{card} in print, #{params}"
+      end
+    end
+
     def with_memory_cache
       Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
       yield
@@ -2501,6 +2781,16 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
       css_select("[data-section-key=biggest_expenses] tbody tr td:first-child a").map { |node| node.text.strip }
     end
 
+    # Five settled expenses in BIGGEST_MONTH with the list limited to five, so
+    # any other row that gets in pushes a settled one out. Returns their names,
+    # largest first.
+    def seed_five_settled_expenses
+      @user.update_columns(preferences: (@user.preferences || {}).merge("reports_biggest_expenses_limit" => 5))
+      [ 120, 110, 100, 90, 80 ].map do |amount|
+        create_transaction(name: "Settled #{amount}", amount: amount, date: BIGGEST_MONTH + 1).name
+      end
+    end
+
     def enable_preview!
       @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
     end
@@ -2510,6 +2800,19 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
 
       assert chart, "the trend chart must render"
       JSON.parse(chart["data-multi-series-chart-data-value"])
+    end
+
+    def trend_series_names
+      trend_chart_data["series"].map { |series| series["name"] }
+    end
+
+    # Two expense categories with spending this month, for the trend chart.
+    def create_trend_categories
+      %w[groceries dining].map do |name|
+        category = @family.categories.create!(name: "Trend #{name}", color: "#ABCDEF")
+        create_transaction(account: accounts(:depository), name: name, amount: 20, category: category, date: Date.current)
+        category
+      end
     end
 
     # Travel, Work and Other tags on a month of their own, away from the
