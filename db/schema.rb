@@ -105,6 +105,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_120000) do
     t.string "currency"
     t.datetime "disabled_at"
     t.boolean "enable_category_matcher", default: true, null: false
+    t.boolean "exclude_from_auto_match", default: false, null: false
     t.boolean "exclude_from_reports", default: false, null: false
     t.uuid "family_id", null: false
     t.uuid "import_id"

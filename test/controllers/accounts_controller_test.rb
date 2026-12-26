@@ -3562,6 +3562,193 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to account_url(accounts(:credit_card))
   end
 
+  test "toggle_exclude_from_auto_match removes only this account's pending auto-match suggestions" do
+    as_outflow = pending_transfer(from: @account, to: accounts(:credit_card), amount: 510)
+    as_inflow = pending_transfer(from: accounts(:other_asset), to: @account, amount: 520)
+    with_kinds = pending_transfer(from: @account, to: accounts(:credit_card), amount: 530, outflow_kind: "cc_payment", inflow_kind: "funds_movement")
+    confirmed = pending_transfer(from: @account, to: accounts(:credit_card), amount: 540).tap { |transfer| transfer.update!(status: "confirmed") }
+    elsewhere = pending_transfer(from: accounts(:other_asset), to: accounts(:credit_card), amount: 550)
+
+    assert_no_enqueued_jobs(only: AutoMatchTransfersJob) do
+      patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: true }
+    end
+
+    assert_redirected_to accounts_path
+    assert @account.reload.exclude_from_auto_match?
+    assert_not Transfer.exists?(as_outflow.id)
+    assert_not Transfer.exists?(as_inflow.id)
+    assert Transfer.exists?(with_kinds.id), "a pending transfer with kinds already set is not a suggestion"
+    assert Transfer.exists?(confirmed.id)
+    assert Transfer.exists?(elsewhere.id), "a suggestion between two other accounts is left alone"
+  end
+
+  test "toggle_exclude_from_auto_match keeps a pending suggestion the user added a fee or a note to" do
+    plain = pending_transfer(from: @account, to: accounts(:credit_card), amount: 510)
+    with_fee = pending_transfer(from: @account, to: accounts(:credit_card), amount: 520)
+    create_transaction(account: @account, amount: 5).entryable.update_columns(transfer_id: with_fee.id)
+    with_note = pending_transfer(from: @account, to: accounts(:credit_card), amount: 530).tap { |transfer| transfer.update!(notes: "Rent share") }
+    with_blank_note = pending_transfer(from: @account, to: accounts(:credit_card), amount: 540).tap { |transfer| transfer.update!(notes: "  ") }
+
+    patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: true }
+
+    assert_not Transfer.exists?(plain.id)
+    assert Transfer.exists?(with_fee.id), "destroying it would destroy the fee"
+    assert Transfer.exists?(with_note.id)
+    assert_not Transfer.exists?(with_blank_note.id), "a blank note is not the user's work"
+  end
+
+  test "toggle_exclude_from_auto_match removes only suggestions whose other leg the user can write to" do
+    sign_in member = users(:family_member)
+    account = accounts(:depository) # full control for the member
+    own_account = Account.create!(family: member.family, owner: member, name: "Member savings", balance: 0, currency: "USD", accountable: Depository.new)
+    writable = pending_transfer(from: account, to: own_account, amount: 510)
+    # The credit card is read only for the member, on either leg.
+    read_only_inflow = pending_transfer(from: account, to: accounts(:credit_card), amount: 520)
+    read_only_outflow = pending_transfer(from: accounts(:credit_card), to: account, amount: 530)
+
+    patch toggle_exclude_from_auto_match_account_url(account), params: { exclude_from_auto_match: true }
+
+    assert account.reload.exclude_from_auto_match?
+    assert_not Transfer.exists?(writable.id)
+    assert Transfer.exists?(read_only_inflow.id), "the member can't confirm or reject it, so it isn't theirs to remove"
+    assert Transfer.exists?(read_only_outflow.id)
+  end
+
+  test "toggle_exclude_from_auto_match waits a bounded time for the family's auto-match lock" do
+    lock_timeout = nil
+    Family.any_instance.expects(:lock_auto_match_transfers!).with { |options|
+      lock_timeout = Transfer.connection.select_value("SHOW lock_timeout")
+      options == { wait: true }
+    }.returns(true)
+
+    patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: true }
+
+    assert @account.reload.exclude_from_auto_match?
+    assert_equal Transfer.edit_lock_timeout, lock_timeout
+  end
+
+  test "toggle_exclude_from_auto_match leaves the account alone when Auto Match is busy" do
+    suggestion = pending_transfer(from: @account, to: accounts(:credit_card), amount: 510)
+    Family.any_instance.stubs(:lock_auto_match_transfers!).raises(ActiveRecord::LockWaitTimeout)
+
+    assert_no_enqueued_jobs(only: AutoMatchTransfersJob) do
+      patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: true }
+    end
+
+    assert_redirected_to accounts_path
+    assert_equal I18n.t("accounts.toggle_exclude_from_auto_match.busy"), flash[:alert]
+    assert_not @account.reload.exclude_from_auto_match?
+    assert Transfer.exists?(suggestion.id)
+  end
+
+  test "toggle_exclude_from_auto_match keeps a suggestion confirmed or annotated after it was selected" do
+    plain = pending_transfer(from: @account, to: accounts(:credit_card), amount: 510)
+    confirmed = pending_transfer(from: @account, to: accounts(:credit_card), amount: 520)
+    noted = pending_transfer(from: @account, to: accounts(:credit_card), amount: 530)
+    with_fee = pending_transfer(from: @account, to: accounts(:credit_card), amount: 540)
+    # Selected while all four were untouched; then, before each is destroyed:
+    Family.any_instance.stubs(:pending_auto_match_suggestion_ids).returns([ plain.id, confirmed.id, noted.id, with_fee.id ])
+    confirmed.update_columns(status: "confirmed")
+    noted.update_columns(notes: "Rent share")
+    create_transaction(account: @account, amount: 5).entryable.update_columns(transfer_id: with_fee.id)
+
+    patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: true }
+
+    assert_not Transfer.exists?(plain.id)
+    assert Transfer.exists?(confirmed.id)
+    assert Transfer.exists?(noted.id)
+    assert Transfer.exists?(with_fee.id)
+  end
+
+  test "toggle_exclude_from_auto_match keeps a suggestion whose leg kind changed after it was selected" do
+    plain = pending_transfer(from: @account, to: accounts(:credit_card), amount: 510)
+    outflow_kind_changed = pending_transfer(from: @account, to: accounts(:credit_card), amount: 520)
+    inflow_kind_changed = pending_transfer(from: @account, to: accounts(:credit_card), amount: 530)
+    # Selected while all three legs were "standard"; then, before each is destroyed:
+    Family.any_instance.stubs(:pending_auto_match_suggestion_ids).returns([ plain.id, outflow_kind_changed.id, inflow_kind_changed.id ])
+    outflow_kind_changed.outflow_transaction.update_columns(kind: "one_time")
+    inflow_kind_changed.inflow_transaction.update_columns(kind: "one_time")
+
+    patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: true }
+
+    assert_not Transfer.exists?(plain.id)
+    assert Transfer.exists?(outflow_kind_changed.id)
+    assert Transfer.exists?(inflow_kind_changed.id)
+  end
+
+  test "toggle_exclude_from_auto_match turned off again queues a match run" do
+    @account.update!(exclude_from_auto_match: true)
+
+    assert_enqueued_with(job: AutoMatchTransfersJob, args: [ @account.family ]) do
+      patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: false }
+    end
+
+    assert_redirected_to accounts_path
+    assert_not @account.reload.exclude_from_auto_match?
+  end
+
+  test "toggle_exclude_from_auto_match leaves an already excluded account excluded when a stale menu says exclude" do
+    @account.update!(exclude_from_auto_match: true)
+    suggestion = pending_transfer(from: @account, to: accounts(:credit_card), amount: 510)
+
+    assert_no_enqueued_jobs(only: AutoMatchTransfersJob) do
+      patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: true }
+    end
+
+    assert_redirected_to accounts_path
+    assert @account.reload.exclude_from_auto_match?, "clicked Exclude but account is now included"
+    assert Transfer.exists?(suggestion.id)
+  end
+
+  test "toggle_exclude_from_auto_match leaves an included account included when a stale menu says include" do
+    suggestion = pending_transfer(from: @account, to: accounts(:credit_card), amount: 510)
+
+    assert_no_enqueued_jobs(only: AutoMatchTransfersJob) do
+      patch toggle_exclude_from_auto_match_account_url(@account), params: { exclude_from_auto_match: false }
+    end
+
+    assert_redirected_to accounts_path
+    assert_not @account.reload.exclude_from_auto_match?, "clicked Include but account is now excluded"
+    assert Transfer.exists?(suggestion.id), "an included account's suggestions are left alone"
+  end
+
+  [ nil, "", "yes" ].each do |value|
+    test "toggle_exclude_from_auto_match rejects a desired state of #{value.inspect}" do
+      suggestion = pending_transfer(from: @account, to: accounts(:credit_card), amount: 510)
+
+      patch toggle_exclude_from_auto_match_account_url(@account), params: value.nil? ? {} : { exclude_from_auto_match: value }
+
+      assert_response :bad_request
+      assert_not @account.reload.exclude_from_auto_match?
+      assert Transfer.exists?(suggestion.id)
+    end
+  end
+
+  test "account menus send the auto-match state they offer" do
+    excluded = accounts(:credit_card)
+    excluded.update!(exclude_from_auto_match: true)
+
+    get accounts_url
+    assert_select "form[action='#{toggle_exclude_from_auto_match_account_path(@account, exclude_from_auto_match: true)}'] span", text: I18n.t("accounts.account.exclude_from_auto_match")
+    assert_select "form[action='#{toggle_exclude_from_auto_match_account_path(excluded, exclude_from_auto_match: false)}'] span", text: I18n.t("accounts.account.include_in_auto_match")
+
+    get account_url(@account)
+    assert_select "form[action='#{toggle_exclude_from_auto_match_account_path(@account, exclude_from_auto_match: true)}'] span", text: I18n.t("accounts.show.menu.exclude_from_auto_match")
+
+    get account_url(excluded)
+    assert_select "form[action='#{toggle_exclude_from_auto_match_account_path(excluded, exclude_from_auto_match: false)}'] span", text: I18n.t("accounts.show.menu.include_in_auto_match")
+  end
+
+  test "toggle_exclude_from_auto_match requires write permission" do
+    sign_in users(:family_member)
+    account = accounts(:credit_card)
+
+    patch toggle_exclude_from_auto_match_account_url(account), params: { exclude_from_auto_match: true }
+
+    assert_redirected_to account_url(account)
+    assert_not account.reload.exclude_from_auto_match?
+  end
+
   test "logo_options shows the icons found and Brandfetch inside the logo frame without saving" do
     Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
     @account.update!(institution_domain: "krungsri.com")
@@ -3867,6 +4054,12 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def pending_transfer(from:, to:, amount:, outflow_kind: "standard", inflow_kind: "standard")
+      outflow = create_transaction(account: from, amount: amount, kind: outflow_kind)
+      inflow = create_transaction(account: to, amount: -amount, kind: inflow_kind)
+      Transfer.create!(outflow_transaction: outflow.transaction, inflow_transaction: inflow.transaction)
+    end
+
     # A manual (unsynced) account with no entries, so counts stay exact.
     def create_manual_account
       @user.family.accounts.create!(

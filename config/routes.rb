@@ -764,6 +764,7 @@ Rails.application.routes.draw do
       get :activity_filters
       patch :toggle_active
       patch :toggle_exclude_from_reports
+      patch :toggle_exclude_from_auto_match
       patch :reconcile_all
       patch :set_default
       patch :remove_default
