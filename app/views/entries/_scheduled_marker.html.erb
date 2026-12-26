@@ -1,0 +1,11 @@
+<%# locals: (label:, tooltip:) %>
+<%# On a phone the icon stands in for the pill, which left the row's name about
+    one word. %>
+<span class="inline-flex sm:hidden" data-testid="scheduled-icon">
+  <span class="sr-only"><%= label %></span>
+  <%= render DS::Tooltip.new(text: tooltip, icon: "calendar", as: :span) %>
+</span>
+<span class="hidden sm:contents">
+  <%= render DS::Pill.new(label: label, tone: :neutral, marker: false, icon: "calendar") %>
+  <%= render DS::Tooltip.new(text: tooltip, as: :span) %>
+</span>
