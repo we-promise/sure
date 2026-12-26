@@ -87,13 +87,24 @@ class EnableBankingEntry::Processor
 
   # One external id per raw row. transaction_id is not guaranteed unique, so booked
   # rows sharing one are told apart by entry_reference: one keeps
-  # enable_banking_<transaction_id> (the row with its own suffixed entry never does;
-  # otherwise the best match for the entry stored under the plain id, else the first),
-  # the others get enable_banking_<transaction_id>_<MD5(entry_reference)>.
+  # enable_banking_<transaction_id>, the others get
+  # enable_banking_<transaction_id>_<MD5(entry_reference)>.
   # Pending rows keep compute_external_id.
   #
+  # The plain id goes, among the rows without a suffixed entry of their own, to:
+  #   1. the row whose entry_reference the plain entry stores; nobody if that row has
+  #      its own entry. If no row has it any more (re-issued, or aged out), only an
+  #      exact match keeps the id;
+  #   2. else the row that best matches the plain entry (movement_match);
+  #   3. else the first row. But if a plain entry exists and another row has its own
+  #      entry, nobody gets the id, unless the plain entry is protected from sync or
+  #      its amount or currency is locked.
+  # Matching uses one sign for all rows: the ASPSP indicator's if its best match is as
+  # good as the own IBAN's (the entry may predate the own-IBAN rule) or if several rows
+  # share the id and the owner locked the amount; otherwise the own IBAN's.
+  #
   # @return [Array<String, nil>]
-  def self.external_ids_for(raw_transactions, account: nil)
+  def self.external_ids_for(raw_transactions, account: nil, own_iban: nil)
     rows = raw_transactions.map(&:with_indifferent_access)
     ids = rows.map { |data| compute_external_id(data) }
     ref = ->(i) { rows[i][:entry_reference].to_s }
@@ -107,18 +118,25 @@ class EnableBankingEntry::Processor
       kept = legacy&.entryable.try(:provider_entry_reference)
       # Without a stored reference, a locked currency is the owner's change, not the bank's: match on amount and date
       # only. On a tie the row not in the locked currency wins, since the owner changed the entry away from its row's.
+      # Likewise, a locked or hold-frozen date is not the bank's, so it is left out of scoring and sign selection.
       match_currency = kept.present? || !legacy&.locked?(:currency)
-      score = ->(i) { movement_match(legacy, rows[i], account, match_currency: match_currency) }
-      other_currency = ->(i) { !match_currency && movement_match(legacy, rows[i], account).zero? ? 1 : 0 }
+      match_date = !(legacy&.locked?(:date) || legacy&.entryable.try(:extra)&.key?("auto_claimed_pending_ids"))
+      match = ->(i, iban) { movement_match(legacy, rows[i], account, match_currency: match_currency, match_date: match_date, own_iban: iban) }
+      best = ->(iban) { free.map { |i| match[i, iban] }.max.to_i }
+      # Sign rule above; the new sign is applied when the row is processed. Only free rows count: one with its own entry
+      # says nothing about the plain one. A locked amount is the owner's change, so among several rows, one matching it
+      # with the new sign says nothing about the entry's row.
+      as_sent = (indexes.many? && legacy&.locked?(:amount)) || best[nil] >= best[own_iban]
+      sign_iban = as_sent ? nil : own_iban
+      score = ->(i) { match[i, sign_iban] }
+      other_currency = ->(i) { !match_currency && movement_match(legacy, rows[i], account, own_iban: sign_iban).zero? ? 1 : 0 }
       # Rows that already have a suffixed entry never take the plain id; if all do, nobody does (no duplicate).
       owner = free.each_with_index.max_by { |i, pos| [ score[i], other_currency[i], -pos ] }&.first
       # The plain entry stores its row's entry_reference. Without one (older entries): a sibling already has its
       # own entry, so the plain one is another row's unless its amount matches or was edited.
       owner = free.find { |i| ref[i] == kept } if kept && indexes.any? { |i| ref[i] == kept }
       # A stored reference missing from the payload (re-issued, or aged out): keep the entry only on an exact match.
-      # The entry's date is not the bank's when the user locked it or a settled hold froze it: an amount match is then exact.
-      own_date = legacy && (legacy.locked?(:date) || legacy.entryable.try(:extra)&.key?("auto_claimed_pending_ids"))
-      owner = nil if kept && indexes.none? { |i| ref[i] == kept } && owner && score[owner] < (own_date ? 1 : 2)
+      owner = nil if kept && indexes.none? { |i| ref[i] == kept } && owner && score[owner] < 2
       owner = nil if !kept && owner && legacy && free.size < indexes.size && score[owner].zero? && !legacy.protected_from_sync? && !legacy.locked?(:amount) && !legacy.locked?(:currency)
       indexes.each { |i| ids[i] = suffixed[i] unless owner && ref[i] == ref[owner] }
     end
@@ -126,16 +144,17 @@ class EnableBankingEntry::Processor
   end
 
   # 2: same signed amount, currency and date as the entry; 1: same signed amount and currency; 0: neither.
-  # match_currency: false leaves the currency out.
-  def self.movement_match(entry, data, account, match_currency: true)
+  # match_currency: false leaves the currency out; match_date: false leaves the date out (so an amount match is 2).
+  # own_iban: the account's IBAN, for direction.
+  def self.movement_match(entry, data, account, match_currency: true, match_date: true, own_iban: nil)
     amount = data.dig(:transaction_amount, :amount).presence || data[:amount]
     return 0 if entry.nil? || amount.blank?
 
-    signed = BigDecimal(amount.to_s).abs * (data[:credit_debit_indicator] == "CRDT" ? -1 : 1)
+    signed = BigDecimal(amount.to_s).abs * (direction(data, own_iban) == "CRDT" ? -1 : 1)
     currency = parse_currency(data.dig(:transaction_amount, :currency)) || parse_currency(data[:currency]) || account.currency
     return 0 unless entry.amount == signed && (!match_currency || entry.currency == currency)
 
-    entry.date == transaction_date(data, account.family&.timezone) ? 2 : 1
+    !match_date || entry.date == transaction_date(data, account.family&.timezone) ? 2 : 1
   rescue ArgumentError, TypeError
     0
   end
@@ -159,6 +178,30 @@ class EnableBankingEntry::Processor
   # @return [String, nil]
   def self.content_external_id(raw_transaction_data)
     compute_external_id(raw_transaction_data.with_indifferent_access.except(:transaction_id, :entry_reference))
+  end
+
+  # The direction of a transaction for the account with own_iban. Some ASPSPs
+  # (e.g. Zagrebačka banka) send credit_debit_indicator "CRDT" for outgoing
+  # payments too, so when the account's own IBAN appears on exactly one side
+  # of the transaction, that side decides: debtor means DBIT, creditor CRDT.
+  # Otherwise the ASPSP's indicator is used as is.
+  #
+  # @return [String, nil] "DBIT", "CRDT" or the raw indicator
+  def self.direction(raw_transaction_data, own_iban)
+    data = raw_transaction_data.with_indifferent_access
+    own = normalize_iban(own_iban)
+    if own.present?
+      debtor_own = normalize_iban(data.dig(:debtor_account, :iban)) == own
+      creditor_own = normalize_iban(data.dig(:creditor_account, :iban)) == own
+      return "DBIT" if debtor_own && !creditor_own
+      return "CRDT" if creditor_own && !debtor_own
+    end
+
+    data[:credit_debit_indicator]
+  end
+
+  def self.normalize_iban(value)
+    value.to_s.gsub(/\s+/, "").upcase.presence
   end
 
   def self.party_name(data, key)
@@ -602,7 +645,7 @@ class EnableBankingEntry::Processor
     end
 
     def credit_debit_indicator
-      data[:credit_debit_indicator]
+      @credit_debit_indicator ||= self.class.direction(data, enable_banking_account.iban)
     end
 
     def counterparty_name

@@ -704,6 +704,64 @@ class EnableBankingAccount::Transactions::ProcessorTest < ActiveSupport::TestCas
     assert_equal %w[3.0 7.0 9.0], @account.entries.where(source: "enable_banking").pluck(:amount).map(&:to_s).sort
   end
 
+  test "a sibling with its own entry does not make an unchanged payload import the plain row again" do
+    own_iban = "HR1210010051863000160" # pipelock:ignore
+    @enable_banking_account.update!(iban: own_iban)
+    # Both are outgoing by the own IBAN, but the first is reported as CRDT.
+    plain_row = raw_shared_tid_transaction(entry_reference: nil, amount: "9.00")
+      .merge(debtor_account: { iban: own_iban }, credit_debit_indicator: "CRDT")
+    sibling = raw_shared_tid_transaction(entry_reference: "r-b", amount: "9.00").merge(debtor_account: { iban: own_iban })
+
+    sync_shared(plain_row, sibling)
+    before = @account.entries.where(source: "enable_banking").pluck(:id, :external_id, :amount).sort
+    assert_equal [ [ "enable_banking_tid-x", BigDecimal("9.00") ], [ sibling_id("r-b"), BigDecimal("9.00") ] ],
+                 before.map { |_, external_id, amount| [ external_id, amount ] }.sort
+
+    sync_shared(plain_row, sibling)
+
+    assert_equal before, @account.entries.where(source: "enable_banking").pluck(:id, :external_id, :amount).sort
+  end
+
+  test "a row that failed to import does not take the plain entry of its sibling on the retry" do
+    own_iban = "HR1210010051863000160" # pipelock:ignore
+    @enable_banking_account.update!(iban: own_iban)
+    # Both are outgoing by the own IBAN, but the first is reported as CRDT.
+    imported = raw_shared_tid_transaction(entry_reference: nil, amount: "9.00")
+      .merge(debtor_account: { iban: own_iban }, credit_debit_indicator: "CRDT")
+    failed = raw_shared_tid_transaction(entry_reference: "r-b", amount: "9.00")
+      .merge(debtor_account: { iban: own_iban }, booking_date: 5.days.ago.to_date.to_s)
+
+    result = sync_shared(imported, failed.merge(transaction_amount: { amount: "invalid", currency: "EUR" }))
+    assert_equal [ 1, 1 ], result.values_at(:imported, :failed)
+    @account.entries.find_by!(external_id: "enable_banking_tid-x").mark_user_modified!
+
+    sync_shared(imported, failed)
+
+    assert_equal [ [ sibling_id("r-b"), 5.days.ago.to_date ], [ "enable_banking_tid-x", 2.days.ago.to_date ] ],
+                 @account.entries.where(source: "enable_banking").order(:date).pluck(:external_id, :date)
+  end
+
+  test "a failed sibling does not take a plain entry whose date the user edited to match it" do
+    own_iban = "HR1210010051863000160" # pipelock:ignore
+    @enable_banking_account.update!(iban: own_iban)
+    imported = raw_shared_tid_transaction(entry_reference: "r-a", amount: "9.00")
+      .merge(debtor_account: { iban: own_iban }, credit_debit_indicator: "DBIT")
+    failed = raw_shared_tid_transaction(entry_reference: "r-b", amount: "9.00")
+      .merge(debtor_account: { iban: own_iban }, credit_debit_indicator: "CRDT", booking_date: 5.days.ago.to_date.to_s)
+
+    result = sync_shared(imported, failed.merge(transaction_amount: { amount: "invalid", currency: "EUR" }))
+    assert_equal [ 1, 1 ], result.values_at(:imported, :failed)
+    plain = @account.entries.find_by!(external_id: "enable_banking_tid-x")
+    plain.entryable.update!(provider_entry_reference: nil)
+    plain.update!(date: 5.days.ago.to_date)
+    plain.lock_saved_attributes!
+
+    sync_shared(imported, failed)
+
+    assert_equal [ "enable_banking_tid-x", sibling_id("r-b") ],
+                 @account.entries.where(source: "enable_banking").order(:external_id).pluck(:external_id)
+  end
+
   test "an entry showing one of the rows stays with the row of its direction" do
     refund = create_transaction(
       account: @account, name: "Laundromat", date: 2.days.ago.to_date, amount: -9, currency: "EUR",
