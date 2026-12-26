@@ -1,8 +1,7 @@
 ignore:
-  # Temporary accepted risk (2026-12-24): retain Lookbook while waiting for
-  # a patched css_parser release. Lookbook is not mounted in production.
-  # This suppresses the audit finding; it does not fix the vulnerable parser.
-  # Check upstream every 24 hours; remove this exception when upgrading to a
-  # version confirmed to fix CVE-2026-152881 / GHSA-6ggc-xqfj-9wpf.
-  # https://github.com/rubysec/ruby-advisory-db/blob/master/gems/css_parser/CVE-2026-152881.yml
-  - CVE-2026-152881
+  # Temporary accepted risk: retain PDF text extraction while awaiting an
+  # upstream fix. This suppresses the finding, not the underlying CPU risk.
+  # Remove when a patched pdf-reader release is installed and recognized by
+  # the refreshed audit. Check upstream release notes and metadata daily.
+  # https://github.com/advisories/GHSA-c435-jmvx-qpw9
+  - CVE-2026-159134
