@@ -92,6 +92,8 @@ Some banks don't give openfeed a live balance for every account. Transactions st
 **An account is missing, or you want to stop sharing one**
 Open the openfeed panel in **Settings > Bank sync** and click **Change shared accounts**. If a linked account stops being shared, its history stays in Sure but isn't updated, and the connection's sync summary shows a warning.
 
+Sure keeps that account's last week of transactions, up to its newest posted one, and any pending ones. If you delete one of these, the next sync brings it back, and a pending one stays **Pending**. Turn on **Exclude** on the transaction to keep it out of your budgets and reports, or choose **Unlink from provider** in the account's menu before you delete it.
+
 If you skipped the account during setup, add it with **New account** on the Accounts page, or use **Link with provider** in an existing account's menu.
 
 **Disconnecting**
