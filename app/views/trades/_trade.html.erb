@@ -49,13 +49,7 @@
 
             <% if entry.scheduled? %>
               <div class="flex items-center gap-1 flex-shrink-0">
-                <%= render DS::Pill.new(
-                  label: t("trades.trade.scheduled"),
-                  tone: :neutral,
-                  marker: false,
-                  icon: "calendar"
-                ) %>
-                <%= render DS::Tooltip.new(text: t("trades.trade.scheduled_tooltip"), as: :span) %>
+                <%= render "entries/scheduled_marker", label: t("trades.trade.scheduled"), tooltip: t("trades.trade.scheduled_tooltip") %>
               </div>
             <% end %>
           <% end %>
