@@ -115,10 +115,14 @@
                       <p class="text-secondary text-xs uppercase">
                         <%= l(transaction.entry.date, format: :short) %>
                       </p>
-                      <%= link_to transaction.entry.name,
-                                  transactions_path,
-                                  class: "text-primary hover:underline",
-                                  data: { turbo_frame: :_top } %>
+                      <% if (path = @recent_transaction_paths[transaction.id]) %>
+                        <%= link_to transaction.entry.name,
+                                    path,
+                                    class: "text-primary hover:underline",
+                                    data: { turbo_frame: "drawer", turbo_prefetch: false } %>
+                      <% else %>
+                        <p class="text-primary"><%= transaction.entry.name %></p>
+                      <% end %>
                     </div>
                     <p class="text-primary font-medium privacy-sensitive">
                       <%= format_money transaction.entry.amount_money %>

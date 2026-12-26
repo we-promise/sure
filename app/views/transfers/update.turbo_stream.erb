@@ -39,3 +39,5 @@
                           partial: "transactions/transfer_match",
                           locals: { transaction: @transfer.outflow_transaction } %>
 <% end %>
+
+<%= turbo_stream.action(:reload_frame, "budget") %>

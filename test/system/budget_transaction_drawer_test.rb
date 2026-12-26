@@ -1,0 +1,72 @@
+require "application_system_test_case"
+
+# A transaction opened from a budget category's drawer can change the figures
+# on the budget page underneath, so saving it reloads them.
+class BudgetTransactionDrawerTest < ApplicationSystemTestCase
+  include EntriesTestHelper
+
+  setup do
+    sign_in users(:family_admin)
+
+    @budget = budgets(:one)
+    category = @budget.family.categories.create!(name: "Drawer bills", color: "#4da568", lucide_icon: "house")
+    @other_category = @budget.family.categories.create!(name: "Drawer other", color: "#4da568", lucide_icon: "house")
+    @budget.sync_budget_categories
+    @budget_category = @budget.budget_categories.find_by!(category: category)
+    @budget_category.update!(budgeted_spending: 100)
+    @entry = create_transaction(date: @budget.start_date, account: accounts(:depository), amount: 43.21,
+      category: category, name: "Drawer water bill")
+  end
+
+  test "saving a transaction updates the budget and leaves the drawer open" do
+    open_transaction_from_budget
+    # Not submitted, so only an untouched drawer still has it afterwards.
+    page.execute_script("document.querySelector(\"dialog[open] input[name='entry[name]']\").value = 'Half-typed'")
+
+    within "dialog[open] [data-controller='category-select']" do
+      find("button", match: :first).click
+      find("button[data-category-id='#{@other_category.id}']").click
+    end
+
+    assert_budget_card_without "$43.21"
+    assert_equal "Half-typed", find("dialog[open] input[name='entry[name]']").value
+  end
+
+  test "an edit made just before closing is saved and updates the budget" do
+    [ "document.querySelector(\"dialog[open] [data-action='DS--dialog#close']\").click()",
+      # What the browser does on Escape.
+      "document.querySelector('dialog[open]').close()" ].each do |close|
+      @entry.update!(amount: 43.21)
+      open_transaction_from_budget
+      # In one script, so the drawer closes before the save's timer fires.
+      page.execute_script(<<~JS)
+        const input = document.querySelector("dialog[open] input[name='entry[amount]']");
+        input.value = "12.34";
+        for (const type of ["input", "change", "blur"]) input.dispatchEvent(new Event(type, { bubbles: true }));
+        #{close};
+      JS
+
+      assert_no_selector "dialog[open]"
+      within("##{dom_id(@budget_category)}") { assert_text "$12.34" }
+      assert_equal 12.34, @entry.reload.amount.to_f
+    end
+  end
+
+  private
+    def open_transaction_from_budget
+      visit budget_url(@budget)
+      within("##{dom_id(@budget_category)}") do
+        assert_text "$43.21"
+        find("a[data-turbo-frame='drawer']").click
+      end
+      within("dialog[open]") { click_on @entry.name }
+      assert_selector "dialog[open] input[name='entry[name]'][value='#{@entry.name}']"
+    end
+
+    # The open drawer makes the page behind it inert, which hides it from Capybara's text.
+    def assert_budget_card_without(text)
+      gone = "!document.getElementById('#{dom_id(@budget_category)}').textContent.includes('#{text}')"
+      wait_until { page.evaluate_script(gone) }
+      assert page.evaluate_script(gone), "the budget still shows #{text}"
+    end
+end

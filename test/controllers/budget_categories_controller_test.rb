@@ -263,6 +263,33 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     refute @response.body.include?("Synthetic pending bill"), "full list leaves out the pending payment"
   end
 
+  test "a recent transaction in the drawer opens that transaction" do
+    entry = create_transaction(date: @budget.start_date, account: accounts(:depository), amount: 40,
+      category: @parent_category, name: "Synthetic recent bill")
+
+    get budget_budget_category_path(@budget, @parent_budget_category)
+
+    assert_response :success
+    link = css_select("a").find { |a| a.text.strip == "Synthetic recent bill" }
+    assert link, "drawer lists the recent transaction"
+    assert_equal entry_path(entry), link["href"], "recent transaction must not link to the unfiltered transactions list"
+    assert_equal "drawer", link["data-turbo-frame"]
+  end
+
+  test "a recent matched transfer opens the transfer" do
+    transfer = create_transfer(from_account: accounts(:depository), to_account: accounts(:loan), amount: 40, date: @budget.start_date)
+    transfer.outflow_transaction.update!(kind: "loan_payment", category: @parent_category)
+
+    get budget_budget_category_path(@budget, @parent_budget_category)
+
+    link = css_select("a").find { |a| a.text.strip == transfer.outflow_transaction.entry.name }
+    assert link, "drawer lists the loan payment"
+    assert_equal transfer_path(transfer), link["href"]
+
+    patch transfer_path(transfer), params: { transfer: { category_id: @electric_category.id } }, as: :turbo_stream
+    assert_select "turbo-stream[action=reload_frame][target=budget]", count: 1
+  end
+
   test "show and update do not leak another member's personal budget category" do
     @family.update!(personal_budgets: true)
 
@@ -397,6 +424,8 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
 end
 
 class BudgetCategoriesControllerSharingTest < ActionDispatch::IntegrationTest
+  include EntriesTestHelper
+
   setup do
     @family = families(:empty)
     @family.update!(personal_budgets: true)
@@ -444,5 +473,36 @@ class BudgetCategoriesControllerSharingTest < ActionDispatch::IntegrationTest
 
     assert_response :not_found
     assert_equal 200, source.reload.budgeted_spending.to_i
+  end
+
+  test "a viewer sees the owner's recent transaction but gets no link to an account they cannot open" do
+    BudgetShare.create!(owner: @owner, viewer: @viewer, permission: "read_only")
+    groceries = @family.categories.find_by!(name: "Groceries")
+    owner_account = @family.accounts.create!(name: "Owner checking", balance: 0, currency: @owner_budget.currency,
+      owner: @owner, accountable: Depository.new)
+    create_transaction(date: @date, account: owner_account, amount: 30, category: groceries, name: "Owner-only grocery run")
+    budget_category = @owner_budget.budget_categories.find_by!(category: groceries)
+    sign_in @viewer
+
+    get budget_budget_category_path(@owner_budget, budget_category, owner: @owner.id)
+
+    assert_response :success
+    assert_includes @response.body, "Owner-only grocery run"
+    refute css_select("a").any? { |a| a.text.strip == "Owner-only grocery run" },
+      "a transaction on an account the viewer cannot open must not be a link (it would 404)"
+
+    # The viewer can open the paying account, but a transfer opens from its inflow account.
+    owner_account.share_with!(@viewer, permission: "read_only")
+    loan = @family.accounts.create!(name: "Owner loan", balance: 100, currency: @owner_budget.currency,
+      owner: @owner, accountable: Loan.new)
+    transfer = create_transfer(from_account: owner_account, to_account: loan, amount: 20, date: @date, currency: @owner_budget.currency)
+    transfer.outflow_transaction.update!(kind: "loan_payment", category: groceries)
+
+    get budget_budget_category_path(@owner_budget, budget_category, owner: @owner.id)
+
+    assert css_select("a").any? { |a| a.text.strip == "Owner-only grocery run" }
+    assert_includes @response.body, transfer.outflow_transaction.entry.name
+    refute css_select("a").any? { |a| a.text.strip == transfer.outflow_transaction.entry.name },
+      "a transfer into an account the viewer cannot open must not be a link (it would 404)"
   end
 end

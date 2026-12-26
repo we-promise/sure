@@ -31,6 +31,7 @@ class BudgetCategoriesController < ApplicationController
     end
 
     @recent_transactions = @recent_transactions.order("entries.date DESC, ABS(entries.amount) DESC").take(3)
+    @recent_transaction_paths = recent_transaction_paths
   end
 
   def update
@@ -95,6 +96,20 @@ class BudgetCategoriesController < ApplicationController
   end
 
   private
+    # A shared budget can list the owner's transactions from accounts the
+    # viewer cannot open; those get no path. A matched transfer opens as one,
+    # which takes access to its inflow account.
+    def recent_transaction_paths
+      accessible_account_ids = Current.user.accessible_accounts.pluck(:id)
+
+      @recent_transactions.to_h do |transaction|
+        transfer = transaction.transfer if transaction.transfer?
+        account_id = (transfer&.inflow_transaction || transaction).entry.account_id
+        path = transfer ? transfer_path(transfer) : entry_path(transaction.entry)
+        [ transaction.id, (path if accessible_account_ids.include?(account_id)) ]
+      end
+    end
+
     # A blank or non-numeric amount is a zero move, which move_allocation!
     # refuses with the localized "enter an amount greater than zero".
     def move_amount_param
