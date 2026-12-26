@@ -41,6 +41,11 @@
 #
 # Or use explicit DNS servers that prefer IPv4 (already configured below).
 #
+# Services on the Docker host (e.g. a natively-run Ollama):
+# ---------------------------------------------------------
+# The public DNS servers below cannot resolve host.docker.internal, so it is
+# mapped to the host gateway with extra_hosts on web and worker.
+#
 
 # The PostgreSQL image, used by both `db` and `db-version-check`. To change the
 # major version, see docs/hosting/docker.md "PostgreSQL major version upgrades".
@@ -125,6 +130,8 @@ services:
     dns:
       - 8.8.8.8
       - 1.1.1.1
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - sure_net
 
@@ -142,6 +149,8 @@ services:
     dns:
       - 8.8.8.8
       - 1.1.1.1
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       <<: *rails_env
     networks:
