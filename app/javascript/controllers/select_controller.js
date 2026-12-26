@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { autoUpdate } from "@floating-ui/dom"
+import { updateChildRowNames } from "utils/child_row_names"
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -109,6 +110,7 @@ export default class extends Controller {
     this.buttonTarget.setAttribute("aria-expanded", "true")
     this.startAutoUpdate()
     this.clearSearch()
+    this.updateRowNames()
     requestAnimationFrame(() => {
       this.menuTarget.classList.remove("opacity-0", "-translate-y-1", "pointer-events-none")
       this.menuTarget.classList.add("opacity-100", "translate-y-0")
@@ -157,18 +159,13 @@ export default class extends Controller {
       this.inputTarget.dispatchEvent(new Event("change", { bubbles: true }))
     }
 
-    const previousSelected = this.menuTarget.querySelector("[aria-selected='true']")
-    if (previousSelected) {
-      previousSelected.setAttribute("aria-selected", "false")
-      previousSelected.classList.remove("bg-container-inset")
-      const prevIcon = previousSelected.querySelector(".check-icon")
-      if (prevIcon) prevIcon.classList.add("hidden")
-    }
-
-    selectedElement.setAttribute("aria-selected", "true")
-    selectedElement.classList.add("bg-container-inset")
-    const selectedIcon = selectedElement.querySelector(".check-icon")
-    if (selectedIcon) selectedIcon.classList.remove("hidden")
+    // Every option, since list-filter clears aria-selected when the menu opens
+    this.optionTargets.forEach(option => {
+      const isSelected = option === selectedElement
+      option.setAttribute("aria-selected", isSelected ? "true" : "false")
+      option.classList.toggle("bg-container-inset", isSelected)
+      option.querySelector(".check-icon")?.classList.toggle("invisible", !isSelected)
+    })
 
     this.element.dispatchEvent(new CustomEvent("dropdown:select", {
       detail: { value, label },
@@ -179,8 +176,12 @@ export default class extends Controller {
     this.close()
   }
 
+  get searchInput() {
+    return this.menuTarget.querySelector('input[type="search"]')
+  }
+
   focusSearch() {
-    const input = this.menuTarget.querySelector('input[type="search"]')
+    const input = this.searchInput
     if (input) { input.focus({ preventScroll: true }); return true }
     return false
   }
@@ -226,6 +227,13 @@ export default class extends Controller {
   }
 
   handleKeydown(event) {
+    if (event.target === this.buttonTarget && this.searchInput && this.isTypedCharacter(event)) {
+      if (!this.isOpen) this.openMenu()
+      // The browser then types the character into the newly focused search box.
+      this.focusSearch()
+      return
+    }
+
     if (!this.isOpen && event.target === this.buttonTarget) {
       if (["ArrowDown", "ArrowUp", " ", "Enter"].includes(event.key)) {
         event.preventDefault()
@@ -268,6 +276,12 @@ export default class extends Controller {
     const visibleOptions = this.visibleOptions()
 
     if (fromSearch) {
+      if (event.key === "Enter" && !event.isComposing) {
+        // Never falls through to submit the surrounding form.
+        event.preventDefault()
+        this.topMatch?.click()
+        return
+      }
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
       if (visibleOptions.length === 0) return
       event.preventDefault()
@@ -295,8 +309,36 @@ export default class extends Controller {
     this.focusOption(visibleOptions[nextIndex])
   }
 
+  isTypedCharacter(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return false
+    return /^[\p{L}\p{N}]$/u.test(event.key)
+  }
+
+  // Highlights the option Enter picks from the search box.
+  highlightTopMatch(event) {
+    const query = event.target.value.trim().toLowerCase()
+    const visible = this.visibleOptions()
+    const exact = visible.find(option => this.namesOf(option).includes(query))
+    this.setTopMatch(query ? exact || visible[0] : null)
+  }
+
+  // A child option goes by its full label and by its own name.
+  namesOf(option) {
+    return [option.dataset.filterName, option.querySelector("[data-own-name]")?.textContent]
+      .filter(Boolean)
+      .map(name => name.trim().toLowerCase())
+  }
+
+  setTopMatch(option) {
+    this.topMatch?.classList.remove("bg-container-inset-hover")
+    this.topMatch = option
+    this.topMatch?.classList.add("bg-container-inset-hover")
+    this.topMatch?.scrollIntoView({ block: "nearest" })
+  }
+
   focusOption(option) {
     if (!option) return
+    this.setTopMatch(null)
     option.focus({ preventScroll: true })
     option.scrollIntoView({ block: "nearest" })
   }
@@ -313,6 +355,10 @@ export default class extends Controller {
     } else {
       this.menuTarget.removeAttribute("inert")
     }
+  }
+
+  updateRowNames() {
+    updateChildRowNames(this.optionTargets, option => option.style.display !== "none")
   }
 
   // Options the user can currently see — list-filter hides non-matches
@@ -340,7 +386,7 @@ export default class extends Controller {
   handleTurboLoad() { if (this.isOpen) this.close() }
 
   clearSearch() {
-    const input = this.menuTarget.querySelector('input[type="search"]')
+    const input = this.searchInput
     if (!input) return
     input.value = ""
     input.dispatchEvent(new Event("input", { bubbles: true }))

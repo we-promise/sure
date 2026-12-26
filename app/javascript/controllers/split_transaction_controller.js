@@ -27,6 +27,8 @@ export default class extends Controller {
     const html = this.rowTemplateTarget.innerHTML.replaceAll("ROW_IDX_PLACEHOLDER", this.nextRowIndex++)
     this.rowsContainerTarget.insertAdjacentHTML("beforeend", html)
     this.updateRemaining()
+    const nameInput = this.nameInputTargets.at(-1)
+    requestAnimationFrame(() => nameInput.focus())
   }
 
   removeRow(event) {

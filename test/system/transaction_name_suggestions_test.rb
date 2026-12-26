@@ -33,20 +33,22 @@ class TransactionNameSuggestionsTest < ApplicationSystemTestCase
     open_new_transaction
     select_starbucks
     fill_in "entry_name", with: ""
-    choose_category categories(:food_and_drink)
-    assert_selector "#entry_name[placeholder='Food & Drink']"
+    choose_category categories(:subcategory)
+    # The picker shows the parent; the name leaves it out.
+    assert_selector "[data-category-select-target='selectionContainer']", text: "Food & Drink > Restaurants"
+    assert_selector "#entry_name[placeholder='Restaurants']"
     assert_field "entry_name", with: ""
     assert_no_selector "#entry_name[required]"
 
     find("summary", text: /details/i).click
     find("[data-merchant-select-target='button']").click
     find("[data-merchant-select-target='option'][data-merchant-id='#{merchants(:amazon).id}']").click
-    assert_selector "#entry_name[placeholder='Food & Drink - Amazon']"
+    assert_selector "#entry_name[placeholder='Restaurants - Amazon']"
     find("input[name='entry[amount]']").set("12.34")
     click_button "Add transaction"
-    assert_created_transaction "Food & Drink - Amazon"
-    entry = accounts(:depository).entries.find_by!(name: "Food & Drink - Amazon")
-    assert_equal categories(:food_and_drink), entry.entryable.category
+    assert_created_transaction "Restaurants - Amazon"
+    entry = accounts(:depository).entries.find_by!(name: "Restaurants - Amazon")
+    assert_equal categories(:subcategory), entry.entryable.category
     assert_equal merchants(:amazon), entry.entryable.merchant
   end
 

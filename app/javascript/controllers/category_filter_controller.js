@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus";
+import { updateChildRowNames } from "utils/child_row_names";
 
 // Cascading parent/subcategory checkboxes for the transaction category filter.
 //
@@ -33,6 +34,21 @@ export default class extends Controller {
         this.#syncParentState(checkbox.dataset.parentId);
       }
     });
+
+    this.updateRowNames();
+  }
+
+  // Runs after list-filter has hidden the rows that don't match the search.
+  updateRowNames() {
+    updateChildRowNames(
+      this.checkboxTargets,
+      (checkbox) => this.#rowFor(checkbox).style.display !== "none",
+      (checkbox) => ({
+        value: checkbox.dataset.categoryId,
+        parentValue: checkbox.dataset.parentId,
+        row: this.#rowFor(checkbox),
+      }),
+    );
   }
 
   toggle(event) {
@@ -49,6 +65,10 @@ export default class extends Controller {
     if (parentId) {
       this.#syncParentState(parentId);
     }
+  }
+
+  #rowFor(checkbox) {
+    return checkbox.closest(".filterable-item");
   }
 
   #childCheckboxesFor(parentId) {

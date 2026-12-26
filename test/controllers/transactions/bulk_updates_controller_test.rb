@@ -7,6 +7,13 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
     sign_in @user = users(:family_admin)
   end
 
+  test "new shows a subcategory with its parent" do
+    get new_transactions_bulk_update_url(entry_ids: [ entries(:transaction).id ])
+
+    assert_response :success
+    assert_select "[role='option'][data-value='#{categories(:subcategory).id}'] [data-full-name]", text: "Food & Drink > Restaurants"
+  end
+
   test "bulk update" do
     transfer_entry_ids = [ entries(:transfer_out).id, entries(:transfer_in).id ]
     transactions = @user.family.entries.transactions.where.not(id: transfer_entry_ids)

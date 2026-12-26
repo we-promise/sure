@@ -50,7 +50,7 @@
           placeholder: t("helpers.select.search_placeholder"),
           data: {
             list_filter_target: "input",
-            action: "input->list-filter#filter input->select#syncTabindex"
+            action: "input->list-filter#filter input->select#updateRowNames input->select#syncTabindex input->select#highlightTopMatch focus->select#highlightTopMatch"
           }
         ) %>
       </div>
@@ -71,9 +71,10 @@
               data-select-target="option"
               data-action="click->select#select"
               data-value="<%= item[:value] %>"
+              <%= tag.attributes(data: { parent_value: item[:object].parent_id }) if is_child %>
               data-filter-name="<%= item[:label] %>">
 
-          <span class="check-icon <%= "hidden" unless is_selected %>">
+          <span class="check-icon w-5 shrink-0 <%= "invisible" unless is_selected %>">
             <%= helpers.icon("check") %>
           </span>
 
@@ -83,15 +84,15 @@
 
           <% case variant %>
           <% when :simple %>
-            <%= item[:label] %>
+            <%= row_name(item) %>
 
           <% when :logo %>
             <%= logo_markup(item) unless item[:value].nil? %>
-            <%= item[:label] %>
+            <%= row_name(item) %>
 
           <% when :badge %>
             <% hex_color = color_for(item) %>
-            <span class="flex items-center gap-2 text-sm font-medium rounded-full px-3 py-1 border truncate"
+            <span class="flex items-center gap-2 text-sm font-medium rounded-full px-3 py-1 border min-w-0"
                   style="
                     background-color: color-mix(in oklab, <%= hex_color %> 10%, transparent);
                     border-color: color-mix(in oklab, <%= hex_color %> 20%, transparent);
@@ -99,9 +100,9 @@
               <% if icon_for(item) %>
                 <%= helpers.icon icon_for(item), size: "sm", color: "current" %>
               <% else %>
-                <span class="size-1.5 rounded-full" style="background-color: <%= hex_color %>;"></span>
+                <span class="size-1.5 shrink-0 rounded-full" style="background-color: <%= hex_color %>;"></span>
               <% end %>
-              <%= item[:label] %>
+              <span class="min-w-0 wrap-break-word"><%= row_name(item) %></span>
             </span>
           <% end %>
         </div>

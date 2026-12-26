@@ -27,12 +27,12 @@
               <%= "disabled" if disabled %>>
 
         <span data-category-select-target="selectionContainer"
-              class="text-secondary">
+              class="text-secondary min-w-0">
           <% selected = selected_category %>
 
           <% if selected %>
             <%= render partial: "categories/badge",
-                       locals: { category: selected } %>
+                       locals: { category: selected, with_parent: true } %>
           <% else %>
             <%= helpers.t("transactions.form.category_prompt") %>
           <% end %>
@@ -75,6 +75,7 @@
                   data-category-id=""
                   data-category-name="<%= blank_label %>"
                   data-category-display-label="<%= blank_label %>"
+                  data-filter-name="<%= blank_label %>"
                   data-action="click->category-select#selectCategory"
                   class="flex items-center gap-2 w-full px-3 py-1.5 text-sm rounded-lg hover:bg-container-inset-hover <%= "bg-container-inset" if selected_id.blank? %>">
             <span class="check-icon w-4 <%= "invisible" unless selected_id.blank? %>">

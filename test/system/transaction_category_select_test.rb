@@ -176,6 +176,29 @@ class TransactionCategorySelectTest < ApplicationSystemTestCase
     end
   end
 
+  test "a subcategory row names its parent only while a search hides the parent's row" do
+    visit new_transaction_url
+    find("[data-controller='category-select'] button").click
+
+    within "[data-controller='category-select']" do
+      row = find("[role='option'][data-category-id='#{categories(:subcategory).id}']")
+      assert_equal "Restaurants", row.text
+
+      fill_in "Search categories", with: "rest"
+      assert_no_selector "[role='option']", exact_text: "Food & Drink"
+      assert_equal "Food & Drink > Restaurants", row.text
+
+      # Searching for a parent also finds its subcategories.
+      fill_in "Search categories", with: "Food"
+      assert_selector "[role='option']", exact_text: "Food & Drink"
+      assert_no_selector "[role='option']", text: "Income"
+      assert_equal "Restaurants", row.text
+
+      row.click
+      assert_equal "Food & Drink > Restaurants", find("[data-category-select-target='selectionContainer']").text
+    end
+  end
+
   test "a new subcategory is listed under its parent straight away" do
     parent = categories(:food_and_drink)
     visit new_transaction_url
