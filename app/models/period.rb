@@ -138,7 +138,7 @@ class Period
       # Keep the semantic key so callers (e.g. the period picker) can identify
       # this as "current month" even though the date range is custom.
       custom_period = family.current_custom_month_period
-      new(key: "current_month", start_date: custom_period.start_date, end_date: custom_period.end_date)
+      new(key: "current_month", start_date: custom_period.start_date, end_date: Date.current)
     end
 
     def last_month_for(family)
