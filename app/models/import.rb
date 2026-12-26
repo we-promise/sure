@@ -5,6 +5,9 @@ class Import < ApplicationRecord
   # refresh rather than queue another job. Subclasses RuntimeError so existing
   # callers that treat an unpublishable import as a runtime failure still do.
   AlreadyClaimedError = Class.new(RuntimeError)
+  # RuntimeError subclass for the same reason: publish_later used to raise a
+  # plain RuntimeError here, and callers may still rescue that.
+  NotPublishableError = Class.new(RuntimeError)
   EnqueueFailedError = Class.new(StandardError)
   # ArgumentError so a blank date found while reconciling a row still takes the
   # existing "offer it for review" rescue instead of being dropped.
@@ -302,7 +305,7 @@ class Import < ApplicationRecord
       # controller's check and this claim; importing means another job owns it.
       raise AlreadyClaimedError, "Import is already claimed" if importing? || reverting? || complete?
       raise InvalidRowDataError, self.class.blank_date_error_message if blank_dates?
-      raise "Import is not publishable" unless publishable?
+      raise NotPublishableError, "Import is not publishable" unless publishable?
 
       previous_status = status
       update! status: :importing, reread_token: token, claim: "publish"
@@ -659,8 +662,30 @@ class Import < ApplicationRecord
           .first
   end
 
+  # Rows are built from the file and the settings in effect when the
+  # Configure step ran, so replacing either invalidates them: keeping them
+  # would let the import publish rows read under the old settings (or from
+  # the old file) without the Configure step running again.
+  def discard_generated_rows!
+    # Only CSV-workflow imports rebuild rows in the Configure step; QIF rows
+    # would not come back. And only while pending or failed, under the same
+    # row lock publish_later claims with: a running job is reading the rows,
+    # and a finished import's rows are the record of what was imported.
+    return unless requires_csv_workflow?
+
+    with_lock do
+      next unless pending? || failed?
+
+      rows.destroy_all
+      update_column(:rows_count, 0) if rows_count != 0
+    end
+  end
+
   def apply_template!(import_template)
-    update!(template_attributes(import_template))
+    transaction do
+      update!(template_attributes(import_template))
+      discard_generated_rows!
+    end
   end
 
   def template_attributes(import_template)

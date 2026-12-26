@@ -51,6 +51,10 @@ class ImportsController < ApplicationController
     redirect_to import_path(@import), notice: t(".started")
   rescue Import::EnqueueFailedError
     redirect_to import_path(@import), alert: t(".enqueue_failed")
+  rescue Import::NotPublishableError
+    # Rows were discarded (template applied / file replaced) after the
+    # Confirm page loaded, so there is nothing to publish anymore.
+    redirect_to import_path(@import), alert: t(".not_publishable")
   rescue Import::AlreadyClaimedError
     # Another publish or a reread got the row lock first; its job is the one
     # that will publish, so this request must not enqueue a second one.
