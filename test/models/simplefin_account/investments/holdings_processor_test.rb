@@ -1,6 +1,8 @@
 require "test_helper"
 
 class SimplefinAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
   setup do
     @processor = SimplefinAccount::Investments::HoldingsProcessor.new(nil)
   end
@@ -360,7 +362,54 @@ class SimplefinAccount::Investments::HoldingsProcessorTest < ActiveSupport::Test
     end
   end
 
+  # SimpleFIN drops a position it first reported that same day, so its row is
+  # zeroed and the cost left on it is the only one known.
+  test "a position reported and sold on one day is priced at the cost left on its zeroed row" do
+    account, simplefin_account = linked_investment_account
+    sync_holdings(simplefin_account, [ { "id" => "lot", "symbol" => "CUSTOM:SOLD", "shares" => "10", "market_value" => "1800", "cost_basis" => "100" } ])
+    sync_holdings(simplefin_account, [])
+    row = account.holdings.sole
+    assert_equal [ 0, 100, "provider" ], [ row.qty, row.cost_basis, row.cost_basis_source ]
+
+    transfer = create_trade(row.security, account: account, qty: 4, price: 180, date: 1.day.ago.to_date)
+    transfer.entryable.update!(investment_activity_label: "Transfer")
+    sale = create_trade(row.security, account: account, qty: -10, price: 180, date: Date.current)
+    assert_realized_gain 800, sale
+
+    transfer.update!(date: Date.current)
+    assert_realized_gain nil, sale, "800 means the figure priced units it may not include"
+
+    transfer.destroy!
+    assert_realized_gain 800, sale
+
+    row.reload.set_manual_cost_basis!(120)
+    assert_realized_gain 600, sale
+    row.unlock_cost_basis!
+    assert_realized_gain nil, sale, "600 means the released figure still prices the sale"
+  end
+
   private
+    def linked_investment_account
+      account = families(:empty).accounts.create!(name: "Brokerage", balance: 1800, cash_balance: 1800, currency: "USD", accountable: Investment.new)
+      item = account.family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.com/access")
+      simplefin_account = item.simplefin_accounts.create!(name: "Brokerage", account_id: "brokerage", currency: "USD", account_type: "investment", current_balance: 1800)
+      AccountProvider.create!(account: account, provider: simplefin_account)
+      [ account, simplefin_account.reload ]
+    end
+
+    def sync_holdings(simplefin_account, payload)
+      simplefin_account.update!(raw_holdings_payload: payload)
+      SimplefinAccount::Investments::HoldingsProcessor.new(simplefin_account).process
+    end
+
+    def assert_realized_gain(expected, sale, message = nil)
+      2.times do
+        Holding::Materializer.new(sale.account.reload, strategy: :reverse).materialize_holdings
+        gain = Trade.find(sale.entryable_id).realized_gain_loss&.value&.amount
+        expected.nil? ? assert_nil(gain, message) : assert_equal(expected, gain, message)
+      end
+    end
+
     def process_single_holding(holding)
       processor = SimplefinAccount::Investments::HoldingsProcessor.new(nil)
       processor.stubs(:holdings_data).returns([ holding ])

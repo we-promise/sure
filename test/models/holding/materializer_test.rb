@@ -1083,7 +1083,335 @@ class Holding::MaterializerTest < ActiveSupport::TestCase
       "50 means the provider's figure replaced the user's"
   end
 
+  # The provider stops listing a position sold out today, so its last figure
+  # there can predate buys that moved the average.
+  test "a sale that closes a position today realises its gain against the average just before it" do
+    security = position_the_provider_last_saw_before_a_buy
+    sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+
+    2.times do
+      materialize_reverse
+
+      assert_equal 0, @account.holdings.find_by!(security: security, date: Date.current).qty
+      assert_equal 600, realized_gain(sale), "1,600 means the provider's older figure priced the sale"
+    end
+  end
+
+  test "a buy imported after the sale that closed its position still moves the sale's cost" do
+    security = position_the_provider_last_saw_before_a_buy(trades: false)
+    create_trade(security, account: @account, qty: 10, price: 100, date: 4.days.ago.to_date)
+    sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+    materialize_reverse
+    assert_equal 1_600, realized_gain(sale)
+
+    create_trade(security, account: @account, qty: 10, price: 200, date: 1.day.ago.to_date)
+    materialize_reverse
+
+    assert_equal 600, realized_gain(sale)
+  end
+
+  test "a closing sale realises its gain against the figure the user locked" do
+    security = position_the_provider_last_saw_before_a_buy
+    @account.holdings.create!(security: security, date: 1.day.ago.to_date, qty: 20, price: 180, amount: 3600, currency: "USD")
+      .set_manual_cost_basis!(120)
+    sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+
+    2.times do
+      materialize_reverse
+      assert_equal 1_200, realized_gain(sale), "600 means the user's figure was dropped"
+    end
+
+    @account.holdings.find_by!(security: security, date: 1.day.ago.to_date).unlock_cost_basis!
+    2.times do
+      materialize_reverse
+      assert_equal 600, realized_gain(sale), "1,200 means the released figure still prices the sale"
+    end
+  end
+
+  # Unlocking leaves the user's figure on the provider's row, marked manual.
+  test "a figure the user set on a provider's row and released no longer prices a closing sale" do
+    security = position_the_provider_last_saw_before_a_buy(trades: false)
+    create_trade(security, account: @account, qty: 10, price: 100, date: 4.days.ago.to_date)
+    sale = create_trade(security, account: @account, qty: -10, price: 180, date: Date.current)
+    row = @account.holdings.find_by!(security: security, date: 3.days.ago.to_date)
+
+    row.set_manual_cost_basis!(120)
+    2.times do
+      materialize_reverse
+      assert_equal 600, realized_gain(sale)
+    end
+
+    row.reload.unlock_cost_basis!
+    2.times do
+      materialize_reverse
+      assert_equal 800, realized_gain(sale), "600 means the released figure still prices the sale"
+    end
+  end
+
+  test "sales on the day a locked position closes each keep their own average" do
+    security = position_the_provider_last_saw_before_a_buy
+    @account.holdings.create!(security: security, date: 1.day.ago.to_date, qty: 20, price: 180, amount: 3600, currency: "USD")
+      .set_manual_cost_basis!(120)
+    first_sale = create_trade(security, account: @account, qty: -10, price: 180, date: Date.current)
+    create_trade(security, account: @account, qty: 10, price: 200, date: Date.current)
+    second_sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+
+    2.times do
+      materialize_reverse
+      assert_equal [ 600, 400 ], [ first_sale, second_sale ].map { |sale| realized_gain(sale) }
+    end
+  end
+
+  test "sales that close a position twice in a day each keep their own cost" do
+    security = position_the_provider_last_saw_before_a_buy
+    first_sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+    create_trade(security, account: @account, qty: 10, price: 170, date: Date.current)
+    second_sale = create_trade(security, account: @account, qty: -10, price: 180, date: Date.current)
+
+    2.times do
+      materialize_reverse
+      assert_equal [ 600, 100 ], [ first_sale, second_sale ].map { |sale| realized_gain(sale) }
+    end
+  end
+
+  # Only 2 of the 10 units have an imported buy. Nothing was bought since the
+  # provider's figure, so it covers every unit and the trades' average does not.
+  test "a closing sale keeps the provider's cost when nothing was bought since" do
+    security = position_the_provider_last_saw_before_a_buy(trades: false)
+    create_trade(security, account: @account, qty: 2, price: 200, date: 4.days.ago.to_date)
+    sale = create_trade(security, account: @account, qty: -10, price: 180, date: Date.current)
+
+    2.times do
+      materialize_reverse
+      assert_equal 800, realized_gain(sale)
+    end
+  end
+
+  # No trade opened the units the provider reported, so only its figure costs them.
+  [
+    [ [ 100, 50 ], [ 1, 180 ], 0, 13_000 ],
+    [ [ 100, 50 ], [ 1, 180 ], 1, 13_000 ],
+    [ [ 10, 100 ], [ 10, 200 ], 1, 600 ],
+    [ [ 10, 100 ], [ 10, 170 ], 1, 900 ]
+  ].each do |reported, bought, days_ago, gain|
+    test "a closing sale blends #{reported.join(" at ")} from the provider with #{bought.join(" at ")} bought #{days_ago} days ago" do
+      security = position_the_provider_last_saw_before_a_buy(trades: false, qty: reported.first, cost: reported.last)
+      create_trade(security, account: @account, qty: bought.first, price: bought.last, date: days_ago.days.ago.to_date)
+      sale = create_trade(security, account: @account, qty: -(reported.first + bought.first), price: 180, date: Date.current)
+
+      2.times do
+        materialize_reverse
+        assert_equal gain, realized_gain(sale).round(2)
+      end
+    end
+  end
+
+  test "a transfer in at no known cost leaves a closing sale's gain unknown only after the provider's figure" do
+    security = position_the_provider_last_saw_before_a_buy(trades: false)
+    transfer = create_trade(security, account: @account, qty: 10, price: 100, date: 4.days.ago.to_date)
+    transfer.entryable.update!(investment_activity_label: "Transfer")
+    create_trade(security, account: @account, qty: 10, price: 200, date: 1.day.ago.to_date)
+    sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+    2.times do
+      materialize_reverse
+      assert_equal 600, realized_gain(sale), "the provider's figure covers the units moved in before it"
+    end
+
+    transfer.update!(date: 2.days.ago.to_date)
+    2.times do
+      materialize_reverse
+      assert_nil realized_gain(sale), "1,600 means the provider's figure priced units it never saw"
+    end
+  end
+
+  # The quantity tells whether the provider's figure already includes a buy
+  # made on its own date.
+  test "a buy on the day of the provider's figure is blended in only when that figure lacks it" do
+    security = position_the_provider_last_saw_before_a_buy(trades: false)
+    create_trade(security, account: @account, qty: 10, price: 200, date: 3.days.ago.to_date)
+    sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+    2.times do
+      materialize_reverse
+      assert_equal 600, realized_gain(sale)
+    end
+
+    @account.holdings.find_by!(security: security, date: 3.days.ago.to_date).update!(qty: 20, cost_basis: 160)
+    2.times do
+      materialize_reverse
+      assert_equal 400, realized_gain(sale), "0 means the buy was counted twice"
+    end
+  end
+
+  # A sale missing from the import leaves the trades with fewer units than the
+  # provider reported. Once they close the position, none of it is left over.
+  test "a closing sale counts the provider's quantity where the trades explain less, until the position closes" do
+    security = position_the_provider_last_saw_before_a_buy(trades: false)
+    create_trade(security, account: @account, qty: 10, price: 200, date: 2.days.ago.to_date)
+    first_sale = create_trade(security, account: @account, qty: -10, price: 180, date: 2.days.ago.to_date)
+    create_trade(security, account: @account, qty: 10, price: 170, date: 1.day.ago.to_date)
+    second_sale = create_trade(security, account: @account, qty: -10, price: 180, date: Date.current)
+
+    2.times do
+      materialize_reverse
+      assert_equal [ 300, 100 ], [ first_sale, second_sale ].map { |sale| realized_gain(sale) }
+    end
+  end
+
+  # Trades that add up to more than the provider holds price nothing alone, but
+  # the ones since its figure still count.
+  test "a sale missing from before the provider's figure does not hide the closing sale's cost" do
+    security = position_the_provider_last_saw_before_a_buy
+    create_trade(security, account: @account, qty: 10, price: 200, date: 4.days.ago.to_date)
+    sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+
+    2.times do
+      materialize_reverse
+      assert HoldingLot.exists?(account: @account, security: security, clamped: true)
+      assert_equal 600, realized_gain(sale)
+    end
+  end
+
+  test "a split restates the provider's figure in the closing sale's cost only when it came after" do
+    security = position_the_provider_last_saw_before_a_buy(trades: false)
+    Security::Split.create!(security: security, ex_date: 2.days.ago.to_date, numerator: 2, denominator: 1, source: "manual")
+    create_trade(security, account: @account, qty: 10, price: 80, date: 1.day.ago.to_date)
+    sale = create_trade(security, account: @account, qty: -30, price: 90, date: Date.current)
+    2.times do
+      materialize_reverse
+      assert_equal 900, realized_gain(sale)
+    end
+
+    Security::Split.find_by!(security: security).update!(ex_date: 3.days.ago.to_date)
+    @account.holdings.find_by!(security: security, date: 3.days.ago.to_date).update!(qty: 20, cost_basis: 50)
+    2.times do
+      materialize_reverse
+      assert_equal 900, realized_gain(sale)
+    end
+  end
+
+  test "a locked figure outranks the provider's later one until the position closes" do
+    security = position_the_provider_last_saw_before_a_buy
+    @account.holdings.create!(security: security, date: 4.days.ago.to_date, qty: 10, price: 180, amount: 1800, currency: "USD")
+      .set_manual_cost_basis!(120)
+    sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+    2.times do
+      materialize_reverse
+      assert_equal 400, realized_gain(sale)
+    end
+
+    create_trade(security, account: @account, qty: -10, price: 180, date: 3.days.ago.to_date)
+    create_trade(security, account: @account, qty: 10, price: 90, date: 2.days.ago.to_date)
+    @account.holdings.find_by!(security: security, date: 2.days.ago.to_date).delete
+    @account.holdings.find_by!(security: security, date: 3.days.ago.to_date).update!(date: 2.days.ago.to_date)
+    2.times do
+      materialize_reverse
+      assert_equal 600, realized_gain(sale)
+    end
+  end
+
+  # A provider that stops listing a position can zero the row it wrote earlier
+  # that day and leave that row's cost on it.
+  test "a provider's figure left on a row it zeroed does not price the closing sale" do
+    security = position_the_provider_last_saw_before_a_buy
+    reported = @account.holdings.find_by!(security: security, date: 3.days.ago.to_date)
+    reported.dup.update!(date: Date.current, qty: 0, amount: 0)
+    sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+
+    2.times do
+      materialize_reverse
+      assert_equal 600, realized_gain(sale)
+    end
+
+    create_trade(security, account: @account, qty: 10, price: 180, date: 2.days.ago.to_date).entryable.update!(investment_activity_label: "Transfer")
+    sale.entryable.update!(qty: -30)
+    2.times do
+      materialize_reverse
+      assert_nil realized_gain(sale), "2,400 means the older figure priced units moved in since"
+    end
+  end
+
+  # As the calculators and Trade#basis_holding resolve the same tie.
+  test "a closing sale takes the figure in the account's currency when a day states two" do
+    security = position_the_provider_last_saw_before_a_buy(trades: false)
+    reported = @account.holdings.find_by!(security: security, date: 3.days.ago.to_date)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: 3.days.ago.to_date, rate: 3)
+    foreign = reported.dup
+    foreign.update!(id: "00000000-0000-0000-0000-000000000001", currency: "EUR", cost_basis: 50)
+    sale = create_trade(security, account: @account, qty: -10, price: 180, date: Date.current)
+    2.times do
+      materialize_reverse
+      assert_equal 800, realized_gain(sale), "300 means the provider's EUR row won"
+    end
+
+    reported.set_manual_cost_basis!(120)
+    foreign.set_manual_cost_basis!(50)
+    2.times do
+      materialize_reverse
+      assert_equal 600, realized_gain(sale), "300 means the lock on the EUR row won"
+    end
+  end
+
+  # The provider's later rows copy the user's lock, whatever units they add.
+  test "a locked figure copied onto a later provider row covers only the units it was set for" do
+    security = position_the_provider_last_saw_before_a_buy(trades: false)
+    lock = @account.holdings.find_by!(security: security, date: 3.days.ago.to_date)
+    lock.set_manual_cost_basis!(120)
+    create_trade(security, account: @account, qty: 10, price: 200, date: 2.days.ago.to_date)
+    lock.dup.update!(date: 1.day.ago.to_date, qty: 20, amount: 3600, cost_basis_carried: true)
+    sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+
+    2.times do
+      materialize_reverse
+      assert_equal 400, realized_gain(sale)
+    end
+  end
+
+  test "a closing sale converts the provider's figure at the rate of its own day" do
+    security = position_the_provider_last_saw_before_a_buy(trades: false)
+    @account.holdings.find_by!(security: security, date: 3.days.ago.to_date).update!(currency: "EUR", cost_basis: 50)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: 3.days.ago.to_date, rate: 2)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.current, rate: 3)
+    create_trade(security, account: @account, qty: 10, price: 200, date: 1.day.ago.to_date)
+    sale = create_trade(security, account: @account, qty: -20, price: 180, date: Date.current)
+
+    2.times do
+      materialize_reverse
+      assert_equal 600, realized_gain(sale)
+    end
+  end
+
   private
+
+    # 10 units at 100, which the provider reported three days ago, and 10 more
+    # at 200 yesterday. Today it reports only another position.
+    def position_the_provider_last_saw_before_a_buy(trades: true, qty: 10, cost: 100)
+      security = Security.create!(ticker: "SOLD", name: "Sold Out")
+      (4.days.ago.to_date..Date.current).each { |date| Security::Price.create!(security: security, date: date, price: 180) }
+      coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      coinstats_account = coinstats_item.coinstats_accounts.create!(name: "Provider", currency: "USD")
+      account_provider = AccountProvider.create!(account: @account, provider: coinstats_account)
+
+      if trades
+        create_trade(security, account: @account, qty: 10, price: 100, date: 4.days.ago.to_date)
+        create_trade(security, account: @account, qty: 10, price: 200, date: 1.day.ago.to_date)
+      end
+      @account.holdings.create!(
+        security: security, date: 3.days.ago.to_date, qty: qty, price: 180, amount: qty * 180,
+        currency: "USD", cost_basis: cost, cost_basis_source: "provider", account_provider: account_provider
+      )
+      @account.holdings.create!(
+        security: @msft, date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD", account_provider: account_provider
+      )
+      security
+    end
+
+    def realized_gain(sale)
+      Trade.find(sale.entryable_id).realized_gain_loss&.value&.amount
+    end
+
+    def materialize_reverse
+      Holding::Materializer.new(@account.reload, strategy: :reverse).materialize_holdings
+    end
 
     def latest_holding
       @account.holdings.where(security: @aapl).order(:date).last

@@ -210,6 +210,29 @@ class Holding::ReverseCalculatorTest < ActiveSupport::TestCase
     end
   end
 
+  test "a position sold out today and absent from today's provider holdings closes at zero" do
+    voo = Security.create!(ticker: "VOO", name: "Vanguard S&P 500 ETF")
+    amzn = Security.create!(ticker: "AMZN", name: "Amazon.com Inc.")
+    Security::Price.create!(security: voo, date: 1.day.ago.to_date, price: 100)
+    Security::Price.create!(security: amzn, date: 1.day.ago.to_date, price: 200)
+
+    create_trade(voo, qty: 10, date: 1.day.ago.to_date, price: 100, account: @account)
+    create_trade(amzn, qty: 5, date: 1.day.ago.to_date, price: 200, account: @account)
+    create_trade(voo, qty: -10, date: Date.current, price: 110, account: @account)
+
+    # The provider still reports AMZN today, and no longer lists VOO.
+    @account.holdings.create!(security: amzn, date: Date.current, qty: 5, price: 200, amount: 1000, currency: "USD")
+
+    snapshot = OpenStruct.new(to_h: { voo.id => 0, amzn.id => 5 })
+    calculated = Holding::ReverseCalculator.new(@account, portfolio_snapshot: snapshot).calculate
+
+    assert_holdings([
+      Holding.new(security: voo, date: 1.day.ago.to_date, qty: 10, price: 100, amount: 1000),
+      Holding.new(security: voo, date: Date.current, qty: 0, price: 110, amount: 0),
+      Holding.new(security: amzn, date: Date.current, qty: 5, price: 200, amount: 1000)
+    ], calculated)
+  end
+
   # cost_basis_for
 
   test "cost_basis_for returns nil when there are no buy trades" do
