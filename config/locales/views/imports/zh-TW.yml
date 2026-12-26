@@ -24,6 +24,15 @@ zh-TW:
         split_warning_title: 偵測到拆分交易
         split_warning_description: 這個 QIF 檔案含有拆分交易。目前尚未支援拆分，因此每筆拆分交易都會以完整金額、不帶分類的方式匯入成單一交易，個別的拆分明細不會保留。
         split_badge: 拆分
+        selection_list_changed_title: 分類與標籤已變更
+        selection_list_changed_description: 採用新的日期格式後，檔案中的分類或標籤有所不同。請檢查下方的選擇；所有項目都已重新選取。
+        unknown_account_type_name: 「%{type}」
+        unknown_account_type_title:
+          one: 未知的帳戶類型
+          other: 未知的帳戶類型
+        unknown_account_type_description:
+          one: 這個 QIF 檔案含有 %{product_name} 無法辨識的帳戶類型 %{types}，其中的交易會以銀行帳戶的方式匯入。
+          other: 這個 QIF 檔案含有 %{product_name} 無法辨識的帳戶類型 %{types}，其中的交易會以銀行帳戶的方式匯入。
         empty_state_primary: 這個 QIF 檔案中找不到任何分類或標籤。
         empty_state_secondary: 所有交易都會在沒有分類與標籤的情況下匯入。
         submit: 繼續前往檢視
@@ -41,6 +50,40 @@ zh-TW:
     configurations:
       update:
         success: 匯入設定完成。
+        monarch_success: 帳戶選擇已儲存。
+      monarch:
+        title: 逐一確認每個 Monarch 帳戶
+        description: 選擇每個帳戶要匯入到哪裡、屬於什麼類型，以及要帶入哪些內容。
+        help_title: 各項選擇的作用
+        help_account: 可匯入到新帳戶（名稱可自訂），或匯入到您的某個手動帳戶。現有帳戶會保留原本的名稱、類型與原有的紀錄；若其期初餘額落在 Monarch 歷史期間內，會移到 Monarch 歷史的起點。帳戶狀態依您選擇的「狀態」而定。含有持股或證券交易的帳戶無法作為匯入目標。
+        help_closed: 已關閉的帳戶請將「狀態」切換為「已關閉」。這些帳戶會在最後一筆 Monarch 餘額的隔天歸零，並從目前餘額中隱藏，但仍保留在您的淨資產歷史中。標示為「閒置」的帳戶在過去 %{days} 天內沒有任何活動，但不一定代表已關閉。
+        help_transactions: 關閉「交易」即可只匯入帳戶的餘額歷史。
+        help_balance: 「今日餘額」預設為 Monarch 的最新餘額。若已過時請自行修改，修改後的金額會記錄為今天的餘額。信用卡與貸款的欠款請以正數輸入。
+        table_label: Monarch 帳戶
+        import_column: 匯入
+        account_column: 帳戶名稱
+        destination_column: 匯入到
+        type_column: 類型
+        status_column: 狀態
+        status_open: 使用中
+        status_closed: 已關閉
+        toggle_all_label: 所有帳戶的%{column}
+        transactions_column: 交易
+        balance_column: 今日餘額
+        import_label: 匯入 %{name}
+        destination_label: '%{name} 要匯入到哪裡'
+        name_label: '%{name} 在 Sure 中的名稱'
+        monarch_name: 在 Monarch 中：%{name}
+        type_label: '%{name} 的類型'
+        status_label: '%{name} 使用中'
+        transactions_label: 匯入 %{name} 的交易
+        balance_label: '%{name} 的今日餘額'
+        new_account: 新帳戶
+        inactive: 閒置
+        last_activity: 最後活動：%{date}
+        no_activity: 沒有活動
+        no_transactions: 無
+        submit: 檢視匯入
       account_import:
         leave_empty: 留白
         default: 預設
@@ -99,6 +142,9 @@ zh-TW:
         price_label: 價格
         account_label: 帳戶
         name_label: 名稱
+        activity_label: 活動類型
+        amount_label: 金額
+        activity_hint: 標示為股利、利息或費用的資料列，會以金額欄位作為其數值匯入。買入與賣出資料列仍使用數量與價格，買賣方向則由標示決定。數量正負號設定只適用於沒有活動標示的資料列。
         note_label: 備註
         no_security_provider_warning: 尚未設定證券價格供應商。您的交易匯入仍可運作，但 Sure 不會回補價格歷史。請前往設定完成設定。
         date_format_label: 日期格式
@@ -113,6 +159,20 @@ zh-TW:
         instructions: 按「繼續」就會讀取您的 CSV，接著進入校正步驟。
       mint_import:
         date_format_label: 日期格式
+        account_optional: 帳戶（選填）
+        amount: 金額
+        apply_configuration: 套用設定
+        category_optional: 分類（選填）
+        currency: 幣別
+        date: 日期
+        format: 格式
+        incomes_negative: 收入為負數
+        incomes_positive: 收入為正數
+        intro: 我們已經幫您預先設定好 Mint 匯入，請直接前往下一步。
+        leave_empty: 留白
+        name_optional: 名稱（選填）
+        select_format: 選擇格式
+        tags_optional: 標籤（選填）
       actual_import:
         preconfigured_notice: 我們已經幫您預先設定好 Actual Budget 匯入，請直接前往下一步。
         leave_empty: 留白
@@ -145,6 +205,11 @@ zh-TW:
       show:
         description: 選擇 CSV 中對應各個欄位的項目。
         title: 設定您的匯入項目
+        template_found: 找到範本設定
+        template_description: 我們找到這個帳戶先前匯入時使用的設定。要將它套用到這次匯入嗎？
+        manually_configure: 手動設定
+        apply_template: 套用範本
+        sample_caption: 您上傳的 CSV 中的範例資料
     confirms:
       sure_import:
         title: 確認您的匯入
@@ -172,11 +237,30 @@ zh-TW:
         tag_mapping_description: 將匯入檔案中的標籤對應到 %{product_name} 現有的標籤。您也可以新增標籤，或先不指定。
         tag_mapping_title: 分配您的標籤
     uploads:
+      sample_csv:
+        unavailable: 這個匯入類型沒有提供 CSV 範例檔。
       handle_qif_upload:
         qif_uploaded: QIF 檔案上傳成功。
+        qif_account_required: 請為 QIF 匯入選擇一個帳戶
       update:
         qif_uploaded: QIF 檔案上傳成功。
+        qif_account_required: 請為 QIF 匯入選擇一個帳戶
+        monarch_uploaded: Monarch 匯出檔已上傳。
+        monarch_balances_required: 請選擇 Monarch 的餘額匯出檔。
       show:
+        monarch_title: 上傳您的 Monarch 匯出檔
+        monarch_description: 從 Monarch 帶入您的帳戶、交易與餘額歷史。
+        monarch_export_title: 從 Monarch 下載您的資料
+        monarch_export_step_settings_html: 在網頁版登入 Monarch，並開啟 %{link}。
+        monarch_export_settings_link: 設定 → 資料（Settings → Data）
+        monarch_export_step_download: 下載您的交易與帳戶餘額歷史，各自存成一個 CSV 檔案。
+        monarch_export_step_upload: 在下方選擇這些檔案。
+        monarch_export_help_html: Monarch 在%{link}中說明了每一種下載方式。
+        monarch_export_help_link: 說明文章
+        monarch_balances_label: 餘額匯出檔
+        monarch_transactions_label: 交易匯出檔
+        monarch_transactions_hint: 若不選擇交易匯出檔，則只會匯入餘額歷史。
+        monarch_upload_button: 上傳匯出檔
         csv_invalid: 必須是含有標題列且至少有一列資料的有效 CSV
         drop_csv_title: 拖曳 CSV 到這裡上傳
         drop_csv_subtitle: 您的檔案會自動上傳
@@ -215,6 +299,7 @@ zh-TW:
         hint_html: 上傳您資料匯出 ZIP 中的 <strong>all.ndjson</strong> 檔案
         ndjson_invalid: 必須是至少含有一筆紀錄的有效 NDJSON
   imports:
+    configuration_locked: 這次匯入的資料已在 Sure 中，因此無法再變更其檔案與選擇。請再試一次以完成匯入，或將其刪除後重新開始。
     mapping_labels:
       account_type: 帳戶類型
       account: 帳戶
@@ -255,12 +340,28 @@ zh-TW:
       category_icon: Lucide 圖示
       merchant_color: 顏色
       merchant_website: 網站網址
+    summary:
+      title: 匯入摘要
+      subtitle: '%{account} 這份對帳單上每筆交易的處理結果。'
+      subtitle_no_account: 這份對帳單上每筆交易的處理結果。
+      extracted: 在對帳單上找到
+      already_recorded: 已有紀錄
+      already_recorded_hint: 已對應到這個帳戶原有的交易，並標示為已對帳。
+      imported: 以新交易匯入
+      awaiting_review: 等待匯入
+      fully_reconciled:
+        one: 不需要匯入任何內容，對帳單上唯一的一筆交易已有紀錄。
+        other: 不需要匯入任何內容，全部 %{count} 筆交易都已有紀錄。
+      statement_evidence_html: 已與%{statement}對帳。
+      close: 關閉
     update:
       account_saved: 帳戶已儲存。
+      account_locked: 這次匯入已經發布，因此無法變更其帳戶。如需匯入到其他地方，請先還原。
       invalid_account: 找不到帳戶。
     publish:
       started: 您的匯入已在背景開始執行。
       max_rows_exceeded: 您的匯入超過了 %{max} 列的上限。
+      guest_new_categories_or_tags: 訪客無法建立分類或標籤。請將它們對應到現有的項目，或留白。
       enqueue_failed: 無法將這次匯入排入佇列，未發布任何內容。請再試一次。
       already_claimed: 這次匯入已在處理中，請稍後再查看。
     revert:
@@ -313,6 +414,7 @@ zh-TW:
       mint_import: Mint 匯入
       actual_import: Actual 匯入
       ynab_import: YNAB 匯入
+      monarch_import: Monarch 匯入
       qif_import: QIF 匯入
       category_import: 分類匯入
       rule_import: 規則匯入
@@ -322,11 +424,13 @@ zh-TW:
       sure_import: Sure 匯入
     steps:
       upload: 上傳
+      accounts: 帳戶
       configure: 設定
       clean: 校正
       map: 對應
       confirm: 確認
       select: 選擇
+      label: 第 %{step} 步
       progress: 第 %{step} 步，共 %{total} 步
     empty:
       message: 找不到匯入紀錄。
@@ -376,6 +480,7 @@ zh-TW:
       tab_financial_tools: 理財工具與檔案
       tab_raw_data: 原始資料
       import_ynab: 從 YNAB 匯入
+      import_monarch: 從 Monarch 匯入
       import_accounts: 匯入帳戶
       import_categories: 匯入分類
       import_merchants: 匯入商家
@@ -403,6 +508,7 @@ zh-TW:
       pdf_too_large: PDF 檔案太大，上限為 %{max_size}MB。
       pdf_processing: 您的 PDF 正在處理中。分析完成後您會收到電子郵件通知。
       invalid_pdf: 上傳的檔案不是有效的 PDF。
+      missing_upload: 我們沒有收到您的檔案，請再上傳一次。
       duplicate_pdf_unavailable: 這份 PDF 已經存成一份您無法存取的對帳單。
       document_too_large: 文件檔案太大，上限為 %{max_size}MB。
       invalid_document_file_type: 對目前啟用的向量儲存區而言，這個文件檔案類型無效。
@@ -415,12 +521,54 @@ zh-TW:
       finalize_mappings: 請先完成欄位對應再繼續。
     ready:
       description: 發布這次匯入後，以下項目會加入您的帳戶。
+      monarch_existing_names_title: 已有同名的帳戶
+      monarch_existing_names_description: 您已經有名為 %{names} 的帳戶。發布後會另外建立新帳戶，與它們並存。若要改為匯入到其中某個帳戶，請在「帳戶」步驟中選擇它。
+      monarch_conflicts_title: 部分現有餘額與 Monarch 不同
+      monarch_conflicts_description:
+        one: 您要匯入的帳戶中，有 1 天已有與 Monarch 不同的餘額更新。系統會保留您現有的數值。
+        other: 您要匯入的帳戶中，有 %{count} 天已有與 Monarch 不同的餘額更新。系統會保留您現有的數值。
+      monarch_overlap_title: 同一期間內已有交易
+      monarch_overlap_description:
+        one: 有 1 筆現有交易落在您要匯入的帳戶的 Monarch 歷史期間內，且與任何 Monarch 交易都不相符。這筆交易會保留，並計入餘額。
+        other: 有 %{count} 筆現有交易落在您要匯入的帳戶的 Monarch 歷史期間內，且與任何 Monarch 交易都不相符。這些交易會保留，並計入餘額。
+      monarch_duplicates_title: 已在 Sure 中的交易會略過
+      monarch_duplicates_description:
+        one: 有 1 筆 Monarch 交易已存在於要匯入的帳戶中（來自先前的匯入，或日期與金額相同），因此會略過。
+        other: 有 %{count} 筆 Monarch 交易已存在於要匯入的帳戶中（來自先前的匯入，或日期與金額相同），因此會略過。
+      monarch_kept_title: 部分期初餘額保留了您編輯後的數值
+      monarch_kept_description: 還原匯入時，%{names} 的期初餘額沒有恢復，因為它在匯入後被修改過。再次匯入前請先確認。
+      monarch_opening_title: 期初餘額將會移動
+      monarch_opening_description:
+        one: 1 個現有帳戶的期初餘額會移到其 Monarch 歷史的起點。還原匯入後會移回原處。
+        other: '%{count} 個現有帳戶的期初餘額會移到其 Monarch 歷史的起點。還原匯入後會移回原處。'
       title: 確認您的匯入資料
       summary_item_label: 項目
       summary_count_label: 數量
       empty_summary: 在此檔案中找不到可匯入的紀錄。檔案可能是空的，或各行不符合預期的匯出格式（每行應為包含「type」與「data」鍵的 JSON 物件，且類型須為此匯入支援的類型）。
       publish_import: 發布匯入
       back_to_imports: 返回匯入清單
+      missing_merchant_warning_title: 這份匯出檔中缺少部分商家
+      missing_merchant_warning_description:
+        one: 這個檔案中有 1 個商家參照指向未包含在內的商家。如果匯出檔是在 Sure 匯出加入供應商指派的商家之前產生的，就可能發生這種情況。您仍然可以發布這次匯入；受影響的紀錄會以無商家的方式匯入，之後您可以再為它標記。
+        other: 這個檔案中有 %{count} 個商家參照指向未包含在內的商家。如果匯出檔是在 Sure 匯出加入供應商指派的商家之前產生的，就可能發生這種情況。您仍然可以發布這次匯入；受影響的紀錄會以無商家的方式匯入，之後您可以再為它們標記。
+      skipped_recurring_description:
+        one: 有 1 筆定期交易沒有名稱且缺少商家，因此會略過。自動偵測到的定期交易會在匯入後重新建立。
+        other: 有 %{count} 筆定期交易沒有名稱且缺少商家，因此會略過。自動偵測到的定期交易會在匯入後重新建立。
+      reused_taxonomy_notice_title: 部分分類、標籤或商家已經存在
+      reused_taxonomy_notice_description:
+        one: 這個檔案中有 1 個分類、標籤或商家已存在於您的帳戶中（例如來自初始設定時的預設分類）。系統會沿用它並以這個檔案的資料更新，而不會建立重複的項目。
+        other: 這個檔案中有 %{count} 個分類、標籤或商家已存在於您的帳戶中（例如來自初始設定時的預設分類）。系統會沿用它們並以這個檔案的資料更新，而不會建立重複的項目。
+      provider_merchant_diff_title: 部分商家已存在但詳細資料不同
+      provider_merchant_diff_description:
+        one: 這個檔案中有 1 個商家已存在，但詳細資料不同。系統會保留現有的商家，不會套用這個檔案中的數值。
+        other: 這個檔案中有 %{count} 個商家已存在，但詳細資料不同。系統會保留現有的商家，不會套用這個檔案中的數值。
+      provider_merchant_diff_summary: 檢視差異
+      provider_merchant_diff_none: 無
+      provider_merchant_diff_fields:
+        website_url: 網站
+        name: 名稱
+        provider_merchant_id: 供應商 ID
+      provider_merchant_diff_row: '%{field}：保留 %{kept}，檔案中為 %{imported}'
     errors:
       custom_column_requires_inflow: 自訂欄位匯入必須選擇一個流入欄位
       interrupted: 背景工作在完成前被中斷。已匯入的資料已復原，您可以安心重試。
@@ -455,7 +603,9 @@ zh-TW:
       processing_failed_with_message: '%{message}'
       processing_failed_generic: 處理失敗：%{error}
       ready_for_review_title: 可以開始檢視了
-      ready_for_review_description: 我們從您的對帳單中擷取了 %{count} 筆交易。請審核後發布，即可加入您的帳戶。
+      ready_for_review_description:
+        one: 您的對帳單中有 %{count} 筆交易尚未在這個帳戶中。請審核後發布，即可加入。
+        other: 您的對帳單中有 %{count} 筆交易尚未在這個帳戶中。請審核後發布，即可加入。
       transactions_extracted: 擷取到的交易
       transactions_extracted_count:
         one: '%{count} 筆交易'
@@ -470,6 +620,13 @@ zh-TW:
         one: 發布 %{count} 筆交易
         other: 發布 %{count} 筆交易
       review_transactions: 檢視交易
+      view_summary: 檢視匯入摘要
+      already_recorded_note:
+        one: 有 %{count} 筆已在這個帳戶中，並已與對帳單對應。
+        other: 有 %{count} 筆已在這個帳戶中，並已與對帳單對應。
+      complete_fully_reconciled:
+        one: 這份對帳單上的每筆交易都已在您的帳戶中。%{count} 筆已對應並標示為已對帳，不需要匯入任何內容。
+        other: 這份對帳單上的每筆交易都已在您的帳戶中。全部 %{count} 筆都已對應並標示為已對帳，不需要匯入任何內容。
       select_account_to_continue: 請先在上方選擇一個帳戶才能繼續。
       unknown_document_type: 未知
       errors:
