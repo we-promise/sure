@@ -29,7 +29,11 @@ void main() {
     );
   }
 
-  Future<void> pumpTile(WidgetTester tester, TransactionListTile tile) {
+  Future<void> pumpTile(
+    WidgetTester tester,
+    TransactionListTile tile, {
+    EdgeInsets listPadding = EdgeInsets.zero,
+  }) {
     return tester.pumpWidget(
       MaterialApp(
         theme: SureTheme.light,
@@ -41,7 +45,9 @@ void main() {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        home: Scaffold(body: ListView(children: [tile])),
+        home: Scaffold(
+          body: ListView(padding: listPadding, children: [tile]),
+        ),
       ),
     );
   }
@@ -111,6 +117,52 @@ void main() {
       ),
     );
     expect(find.text('Team lunch'), findsOneWidget);
+  });
+
+  testWidgets('a split parent without a category gets no fallback pill',
+      (tester) async {
+    await pumpTile(
+      tester,
+      TransactionListTile(
+        transaction: buildTransaction(),
+        flipSign: false,
+        hideAmounts: false,
+        isSplitParent: true,
+      ),
+    );
+
+    expect(find.text('Uncategorized'), findsNothing);
+  });
+
+  testWidgets(
+      'on a narrow phone in selection mode the pill does not squeeze '
+      'the name', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    Future<double> nameWidth(String? categoryLabel) async {
+      await pumpTile(
+        tester,
+        TransactionListTile(
+          transaction: buildTransaction(),
+          flipSign: false,
+          hideAmounts: false,
+          categoryLabel: categoryLabel,
+          accountName: 'Checking',
+          isSplitChild: true,
+          selectionMode: true,
+          onToggleSelected: () {},
+        ),
+        listPadding: const EdgeInsets.all(16),
+      );
+      expect(tester.takeException(), isNull);
+      return tester.getSize(find.text('Coffee Shop')).width;
+    }
+
+    final withoutPill = await nameWidth('Dining');
+    final withLongPill = await nameWidth('Food & Dining > Groceries');
+    expect(withLongPill, withoutPill);
   });
 
   testWidgets('a long category label leaves room for the name', (tester) async {

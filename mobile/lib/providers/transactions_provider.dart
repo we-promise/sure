@@ -26,6 +26,10 @@ class TransactionsProvider with ChangeNotifier {
   ConnectivityService? _connectivityService;
   String? _lastAccessToken;
   String? _currentAccountId; // Track current account for filtering
+
+  /// Bumped by every [fetchTransactions] call. Only the latest fetch publishes
+  /// its list, so a slower fetch for another scope cannot replace it.
+  int _fetchGeneration = 0;
   bool _isAutoSyncing = false;
   bool _isListenerAttached = false;
   bool _isDisposed = false;
@@ -114,6 +118,8 @@ class TransactionsProvider with ChangeNotifier {
   }) async {
     _lastAccessToken = accessToken; // Store for auto-sync
     _currentAccountId = accountId; // Track current account
+    final generation = ++_fetchGeneration;
+    bool isCurrent() => generation == _fetchGeneration;
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -123,6 +129,7 @@ class TransactionsProvider with ChangeNotifier {
       final localTransactions = await _offlineStorage.getTransactions(
         accountId: accountId,
       );
+      if (!isCurrent()) return;
 
       _log.debug(
         'TransactionsProvider',
@@ -140,8 +147,7 @@ class TransactionsProvider with ChangeNotifier {
       final needsResync = accountId == null
           ? _accountsNeedingResync.isNotEmpty
           : _accountsNeedingResync.contains(accountId);
-      if (isOnline &&
-          (forceSync || needsResync || localTransactions.isEmpty)) {
+      if (isOnline && (forceSync || needsResync || localTransactions.isEmpty)) {
         _log.debug(
           'TransactionsProvider',
           'Syncing transactions from server${accountId != null ? " with account filter" : ""}',
@@ -164,11 +170,12 @@ class TransactionsProvider with ChangeNotifier {
           final updatedTransactions = await _offlineStorage.getTransactions(
             accountId: accountId,
           );
+          if (!isCurrent()) return;
           _log.debug('TransactionsProvider',
               'After sync, loaded ${updatedTransactions.length} transactions from local storage');
           _transactions = updatedTransactions;
           _error = null;
-        } else {
+        } else if (isCurrent()) {
           _log.error('TransactionsProvider', 'Sync failed: ${result.error}');
           _error = result.error;
         }
@@ -178,10 +185,12 @@ class TransactionsProvider with ChangeNotifier {
         'TransactionsProvider',
         'fetchTransactions failed with ${e.runtimeType}',
       );
-      _error = 'Something went wrong. Please try again.';
+      if (isCurrent()) _error = 'Something went wrong. Please try again.';
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (isCurrent()) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -315,7 +324,6 @@ class TransactionsProvider with ChangeNotifier {
     List<String>? tagIds,
   }) async {
     _lastAccessToken = accessToken;
-    _currentAccountId = transaction.accountId;
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -367,8 +375,10 @@ class TransactionsProvider with ChangeNotifier {
           transactionToCache,
           accountId: transaction.accountId,
         );
+        // Reload the list the screen is showing (one account or all of
+        // them), not just the edited transaction's account.
         final updatedTransactions = await _offlineStorage.getTransactions(
-          accountId: transaction.accountId,
+          accountId: _currentAccountId,
         );
         _transactions = updatedTransactions;
         _error = null;
@@ -417,12 +427,35 @@ class TransactionsProvider with ChangeNotifier {
     required String accountId,
   }) async {
     if (_isDisposed) return;
+    _lastAccessToken = accessToken;
     await _dropDestroyedSplitChildren();
-    await fetchTransactions(
-      accessToken: accessToken,
-      accountId: accountId,
-      forceSync: true,
-    );
+    try {
+      if (_connectivityService?.isOnline ?? true) {
+        // Sync only the changed account, but keep showing whatever list the
+        // screen asked for: Recent transactions spans every account.
+        final result = await _syncService.syncFromServer(
+          accessToken: accessToken,
+          accountId: accountId,
+        );
+        if (result.success) {
+          await _dropDestroyedSplitChildren();
+          _accountsNeedingResync.remove(accountId);
+        } else {
+          _error = result.error;
+        }
+      }
+      if (_isDisposed) return;
+      _transactions = await _offlineStorage.getTransactions(
+        accountId: _currentAccountId,
+      );
+    } catch (e) {
+      _log.error(
+        'TransactionsProvider',
+        'Split refresh failed with ${e.runtimeType}',
+      );
+      _error = 'Something went wrong. Please try again.';
+    }
+    if (!_isDisposed) notifyListeners();
   }
 
   /// Removes every known-destroyed split child from local storage. Each id is

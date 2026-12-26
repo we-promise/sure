@@ -149,6 +149,13 @@ class TransactionListTile extends StatelessWidget {
     final hasCategory = categoryLabel != null && categoryLabel!.isNotEmpty;
     final chipLabel =
         hasCategory ? categoryLabel! : uncategorizedLabel(l, transaction.kind);
+    // A split parent's children carry the categories, so it gets no
+    // fallback pill.
+    final showChip = hasCategory || !isSplitParent;
+    // Rows span the screen; capping the pill at a quarter of it (and 140px)
+    // keeps room for the name on narrow phones.
+    final chipMaxWidth =
+        (MediaQuery.sizeOf(context).width * 0.25).clamp(56.0, 140.0);
 
     final display = TransactionAmountDisplay.from(
       context,
@@ -276,39 +283,39 @@ class TransactionListTile extends StatelessWidget {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    ConstrainedBox(
-                      // Capped so a long "Parent > Child" label can't
-                      // squeeze the transaction name on the left.
-                      constraints: const BoxConstraints(maxWidth: 140),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: hasCategory
-                              ? colorScheme.primaryContainer
-                                  .withValues(alpha: 0.5)
-                              : colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
+                    if (showChip) ...[
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: chipMaxWidth),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
                             color: hasCategory
-                                ? colorScheme.primary.withValues(alpha: 0.3)
-                                : colorScheme.outlineVariant,
+                                ? colorScheme.primaryContainer
+                                    .withValues(alpha: 0.5)
+                                : colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: hasCategory
+                                  ? colorScheme.primary.withValues(alpha: 0.3)
+                                  : colorScheme.outlineVariant,
+                            ),
                           ),
-                        ),
-                        child: Text(
-                          chipLabel,
-                          style: textTheme.labelSmall?.copyWith(
-                            color: hasCategory
-                                ? colorScheme.onPrimaryContainer
-                                : colorScheme.onSurfaceVariant,
-                            fontWeight: SureTokens.weightMedium,
+                          child: Text(
+                            chipLabel,
+                            style: textTheme.labelSmall?.copyWith(
+                              color: hasCategory
+                                  ? colorScheme.onPrimaryContainer
+                                  : colorScheme.onSurfaceVariant,
+                              fontWeight: SureTokens.weightMedium,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
+                      const SizedBox(height: 4),
+                    ],
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [

@@ -568,28 +568,38 @@ class AuthProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> _refreshToken() async {
-    if (_tokens == null) return false;
+  Future<bool>? _refreshInFlight;
+
+  /// The server rotates refresh tokens, so a second refresh with the same
+  /// token is rejected. Concurrent callers share one in-flight refresh.
+  Future<bool> _refreshToken() {
+    return _refreshInFlight ??=
+        _performRefresh().whenComplete(() => _refreshInFlight = null);
+  }
+
+  Future<bool> _performRefresh() async {
+    final usedTokens = _tokens;
+    if (usedTokens == null) return false;
 
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
       final result = await _authService.refreshToken(
-        refreshToken: _tokens!.refreshToken,
+        refreshToken: usedTokens.refreshToken,
         deviceInfo: deviceInfo,
       );
 
       if (result['success'] == true) {
         _tokens = result['tokens'] as AuthTokens?;
         return true;
-      } else {
-        // Token refresh failed, clear auth state
-        await logout();
-        return false;
       }
     } catch (e) {
-      await logout();
-      return false;
+      // Treated as a failed refresh below.
     }
+
+    // Only clear the session if no other sign-in or refresh replaced the
+    // tokens this request used.
+    if (identical(_tokens, usedTokens)) await logout();
+    return false;
   }
 
   Future<void> _setTelemetryUser(User? user) async {
