@@ -126,6 +126,7 @@ pt-PT:
           retries: Repetições
           failed: Falhadas
           processed_total: Total processado
+          undelivered_ai_runs: Execuções de IA à espera de reenvio
           queue: Fila
           size: Tamanho
           latency: Latência

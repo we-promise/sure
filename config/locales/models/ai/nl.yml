@@ -1,0 +1,29 @@
+---
+nl:
+  ai:
+    availability:
+      capability_missing:
+        member: "%{feature} is niet beschikbaar: geen van de ingestelde AI-modellen kan het."
+      not_configured:
+        member: "%{feature} is niet beschikbaar: AI is hier op deze installatie niet voor ingesteld."
+      user_disabled:
+        member: "%{feature} heeft AI nodig. U kunt AI aanzetten via de AI-assistent."
+    consent_rows:
+      bill_setup: Vaste lasten
+      categorize: Categorieën
+      chat: Chat
+      detect_merchants: Handelaren
+      embed: Documenten
+      extract_pdf: PDF-import
+    sends:
+      bill_configuration: De huidige instellingen van de vaste last
+      category_names: Uw categorienamen
+      chat_messages: Uw chatberichten
+      looked_up_financial_data: De financiële gegevens die de assistent opzoekt om te antwoorden
+      merchant_names: Handelaarsnamen
+      search_query: Uw zoektekst
+      stored_document_text: De tekst van afschriften die in uw kluis zijn opgeslagen
+      transaction_amounts: Transactiebedragen
+      transaction_dates: Transactiedata
+      transaction_names: Transactienamen
+      uploaded_document: Het document dat u uploadt

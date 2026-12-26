@@ -185,9 +185,17 @@ pl:
       enable_label: Włącz transakcje cykliczne
     settings_updated: Ustawienia transakcji cyklicznych zostały zaktualizowane
     smart_fills:
+      stop: Zatrzymaj
       create:
         failed: Nie udało się teraz przeanalizować historii obciążeń. Formularz zachował
           własne wartości transakcji.
+        waiting: Sprawdzanie historii tej opłaty, aby zaproponować szczegóły rachunku.
+        worker_unhealthy: Proces w tle, który wykonuje pracę AI, może nie działać albo mieć zaległości.
+      result:
+        failed: Nie udało się teraz przeanalizować historii tej opłaty. Wartości samej transakcji nadal tu są.
+        stopped: Zatrzymano. Model może nadal dokończyć to żądanie; nic tutaj się nie zmieni.
+        no_changes: Analiza zakończyła się bez propozycji zmian dla tej opłaty.
+        access_revoked: Ta transakcja nie jest już dostępna, więc jej sugestii nie można pokazać.
     status:
       active: Aktywna
       ended: Zakończona

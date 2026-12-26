@@ -17,10 +17,18 @@ pt-BR:
       monthly_subscriptions: Quanto eu pago por mês em assinaturas?
       safe_to_spend: Quanto posso gastar com segurança neste período?
     smart_configurations:
+      create:
+        title: Sugestões de IA para %{name}
+        waiting: Lendo o histórico de pagamentos desta conta a pagar para verificar a configuração.
+        worker_unhealthy: O worker em segundo plano que executa o trabalho de IA pode estar parado ou acumulado.
+        failed: Não foi possível iniciar a análise. A configuração desta conta a pagar não foi alterada.
       show:
+        stop: Parar
         trigger: Deixar a IA configurar
         title: Sugestões da IA para %{name}
         intro: Marque as alterações que deseja aplicar. As desmarcadas ficam exatamente como estão.
+        stopped: Parado. O modelo pode ainda concluir esta requisição; nada aqui será alterado.
+        back: Voltar para a conta a pagar
         no_changes: Esta conta a pagar já corresponde ao histórico de pagamentos. Nada a alterar.
         failed: Não foi possível analisar esta conta a pagar agora. A configuração dela não foi alterada.
         field_name: Nome

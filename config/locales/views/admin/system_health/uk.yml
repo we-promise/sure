@@ -66,6 +66,7 @@ uk:
           retries: Повторні спроби
           failed: Невдалі
           processed_total: Усього оброблено
+          undelivered_ai_runs: Запуски ШІ, що чекають на повторну доставку
           queue: Черга
           size: Розмір
           latency: Затримка

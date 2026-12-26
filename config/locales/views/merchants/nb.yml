@@ -83,6 +83,7 @@ nb:
     enhance:
       success: Forbedring av leverandørforhandlere har startet. Forhandlerne forbedres og duplikater slås sammen om kort tid.
       already_running: Forbedringen pågår allerede. Vent til den er ferdig.
+      enqueue_failed: Forbedringen kunne ikke startes. Prøv igjen om et øyeblikk.
   merchants:
     show:
       average_transaction: "Gjennomsnittlig transaksjon"

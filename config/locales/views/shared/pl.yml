@@ -5,6 +5,11 @@ pl:
       redis_configured: Redis jest teraz poprawnie skonfigurowany! Możesz teraz skonfigurować
         aplikację Sure.
   shared:
+    ai_turn_on:
+      button: Włącz AI
+      description: "%{feature} korzysta z AI, które jest dla Ciebie wyłączone."
+    ai_suggestion_failure:
+      generation_failed: Analizy nie udało się ukończyć. Twoje wpisy pozostały bez zmian.
     cancel: Anuluj
     confirm_modal:
       accept: Potwierdź

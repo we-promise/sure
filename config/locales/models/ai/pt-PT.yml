@@ -1,0 +1,29 @@
+---
+pt-PT:
+  ai:
+    availability:
+      capability_missing:
+        member: "%{feature} não está disponível: nenhum dos modelos de IA configurados o consegue fazer."
+      not_configured:
+        member: "%{feature} não está disponível: a IA não está configurada para isto nesta instância."
+      user_disabled:
+        member: "%{feature} precisa de a IA estar ativada. Pode ativá-la a partir do assistente de IA."
+    consent_rows:
+      bill_setup: Contas recorrentes
+      categorize: Categorias
+      chat: Chat
+      detect_merchants: Comerciantes
+      embed: Documentos
+      extract_pdf: Importação de PDF
+    sends:
+      bill_configuration: As definições atuais da conta recorrente
+      category_names: Os nomes das suas categorias
+      chat_messages: As suas mensagens no chat
+      looked_up_financial_data: Os dados financeiros que o assistente consulta para responder
+      merchant_names: Nomes dos comerciantes
+      search_query: O seu texto de pesquisa
+      stored_document_text: O texto dos extratos guardados no cofre
+      transaction_amounts: Montantes das transações
+      transaction_dates: Datas das transações
+      transaction_names: Nomes das transações
+      uploaded_document: O documento que carregar

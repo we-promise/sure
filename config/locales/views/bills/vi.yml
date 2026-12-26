@@ -1,0 +1,17 @@
+---
+vi:
+  bills:
+    smart_configurations:
+      create:
+        title: Gợi ý AI cho %{name}
+        waiting: Đang đọc lịch sử thanh toán của hóa đơn này để kiểm tra cấu hình.
+        worker_unhealthy: Tiến trình nền chạy công việc AI có thể đã ngừng hoặc đang bị tồn đọng.
+        failed: Không thể bắt đầu phân tích. Cấu hình của hóa đơn này không thay đổi.
+      show:
+        stop: Dừng
+        stopped: Đã dừng. Mô hình có thể vẫn hoàn tất yêu cầu này; không có gì ở đây sẽ thay đổi.
+        back: Quay lại hóa đơn
+    all:
+      current_bills: Hóa đơn hiện tại
+    index:
+      notices_heading: Thay đổi

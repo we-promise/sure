@@ -1,0 +1,7 @@
+---
+nb:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: Stoppet. Modellen kan fortsatt fullføre denne forespørselen.
+        not_processing: Denne importen behandles ikke lenger.

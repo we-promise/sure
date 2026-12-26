@@ -66,6 +66,7 @@ ca:
           retries: Reintents
           failed: Fallides
           processed_total: Processades (total)
+          undelivered_ai_runs: Execucions d'IA pendents de tornar a lliurar
           queue: Cua
           size: Mida
           latency: Latència

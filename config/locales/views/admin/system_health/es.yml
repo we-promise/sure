@@ -240,6 +240,7 @@ es:
           retries: Reintentos
           failed: Fallidas
           processed_total: Total procesadas
+          undelivered_ai_runs: Ejecuciones de IA pendientes de reenvío
           queue: Cola
           size: Tamaño
           latency: Latencia

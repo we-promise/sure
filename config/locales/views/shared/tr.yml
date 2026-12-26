@@ -5,6 +5,11 @@ tr:
       redis_configured: Redis artık düzgün şekilde yapılandırıldı! Artık Sure uygulamanızı
         kurabilirsiniz.
   shared:
+    ai_turn_on:
+      button: Yapay zekayı aç
+      description: "%{feature} yapay zeka kullanıyor; bu sizin için kapalı."
+    ai_suggestion_failure:
+      generation_failed: Analiz tamamlanamadı. Girişleriniz değişmedi.
     dot_separator: "·"
     cancel: İptal
     confirm_modal:

@@ -18,4 +18,6 @@ pl:
       summary_label: Podsumowanie AI
       transactions_note: Ten dokument wygląda na zawierający transakcje. Możesz je
         teraz wyodrębnić i przejrzeć.
+      review_flag_note: Niektóre z wyodrębnionych transakcji nie przeszły kontroli, więc niektóre wiersze mogą być błędne lub może ich brakować. Sprawdź je przed publikacją.
+      unchecked_note: Nie znaleziono salda początkowego i końcowego wyciągu, więc wyodrębnionych transakcji nie dało się w pełni sprawdzić. Sprawdź je przed publikacją.
       view_import_button: Zobacz szczegóły importu

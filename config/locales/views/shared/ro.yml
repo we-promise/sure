@@ -1,6 +1,11 @@
 ---
 ro:
   shared:
+    ai_turn_on:
+      button: Activează IA
+      description: "%{feature} folosește IA, care este dezactivată pentru tine."
+    ai_suggestion_failure:
+      generation_failed: Analiza nu a putut fi finalizată. Intrările tale sunt neschimbate.
     dot_separator: "·"
     confirm_modal:
       accept: Confirmă

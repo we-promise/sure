@@ -323,6 +323,7 @@ nb:
         status:
           in_progress: Pågår
           uploading: Behandler rader
+          cancelled: Stoppet
           reverting: Tilbakefører
           revert_failed: Tilbakeføring mislyktes
           complete: Fullført
@@ -372,6 +373,8 @@ nb:
       import_file: Importer dokument
       import_file_description: AI-drevet analyse av PDF-er og opplasting av søkbare filer
       requires_account: Importer kontoer først for å låse opp dette valget.
+      failed_documents_title: Noen dokumenter kunne ikke indekseres
+      failed_documents_description: De kan ikke søkes i. Last dem opp på nytt for å prøve igjen.
       import_monarch: "Importer fra Monarch"
     ready:
       description: Her er en oppsummering av de nye elementene som vil bli lagt til kontoen din
@@ -484,6 +487,8 @@ nb:
       invalid_account: Fant ikke kontoen.
     publish:
       started: Importen har startet i bakgrunnen.
+      enqueue_failed: Importen kunne ikke settes i kø. Ingenting ble publisert. Prøv igjen.
+      already_claimed: Denne importen behandles allerede. Sjekk den igjen om et øyeblikk.
       max_rows_exceeded: Importen overskrider maksimalt antall rader på %{max}.
       guest_new_categories_or_tags: "Gjester kan ikke opprette kategorier eller tagger. Koble dem til eksisterende eller la dem stå tomme."
     revert:
@@ -567,7 +572,7 @@ nb:
       duplicate_pdf_unavailable: Denne PDF-filen er allerede lagret som en kontoutskrift du ikke har tilgang til.
       document_too_large: Dokumentfilen er for stor. Maksimal størrelse er %{max_size} MB.
       invalid_document_file_type: Ugyldig filtype for det aktive vektorlageret.
-      document_uploaded: Dokumentet er lastet opp.
+      document_uploaded: Dokumentet er lastet opp; det blir søkbart når det er indeksert.
       document_upload_failed: Vi kunne ikke laste opp dokumentet til vektorlageret. Prøv igjen.
       invalid_ndjson_file_type: Ugyldig filtype eller format. Last opp en gyldig eksportfil av typen .ndjson eller .json.
       document_provider_not_configured: Det er ikke konfigurert noe vektorlager for opplasting av dokumenter.
@@ -579,6 +584,7 @@ nb:
       custom_column_requires_inflow: Import med egendefinerte kolonner krever at du velger en kolonne for inngående beløp
       interrupted: Bakgrunnsprosessen ble avbrutt før importen var ferdig. De importerte dataene ble rullet tilbake – du kan trygt prøve igjen.
       presumed_lost: Merket som mislykket fordi bakgrunnsjobben antas å ha gått tapt. De importerte dataene ble rullet tilbake – du kan trygt prøve igjen.
+      blank_dates: Angi en dato for hver rad før du publiserer.
     document_types:
       bank_statement: Kontoutskrift
       credit_card_statement: Kredittkortutskrift
@@ -591,6 +597,8 @@ nb:
       processing_title: Behandler PDF-filen
       processing_description: Vi analyserer dokumentet ditt med AI. Dette kan ta litt tid. Du får en e-post når analysen er ferdig.
       check_status: Sjekk status
+      stop: Stopp
+      stopped_title: Behandlingen er stoppet
       back_to_dashboard: Tilbake til oversikten
       failed_title: Behandlingen mislyktes
       failed_description: Vi kunne ikke behandle PDF-dokumentet ditt. Prøv igjen eller kontakt kundestøtte.
@@ -607,8 +615,58 @@ nb:
       unknown_state_description: Denne importen har en uventet status. Gå tilbake til importer.
       processing_failed_with_message: '%{message}'
       processing_failed_generic: 'Behandlingen mislyktes: %{error}'
+      account_errors:
+        no_credit: AI-leverandørkontoen har ingen kreditt igjen.
+        unauthorized: AI-leverandøren avviste API-nøkkelen.
+        rate_limited: AI-leverandøren begrenser forespørslene på kontoen.
+        model_missing: AI-leverandøren har ikke den konfigurerte modellen.
       errors:
+        unavailable:
+          default: Ingen modell satt opp på denne instansen kan lese denne PDF-filen.
+          not_configured: PDF-import krever en AI-leverandør. Be administratoren din om å sette en opp.
+          capability_missing: AI-modellen som er satt opp på denne instansen, kan ikke lese dokumenter.
+          no_text_layer: Denne PDF-filen er en skanning uten tekst, så den kan ikke leses som tekst. Les den som Auto, Bilder eller OCR hvis en modell satt opp her kan lese skannede sider.
+          needs_documents: AI-modellen som er satt opp her, kan ikke lese en PDF-fil direkte. Les den som tekst eller bilder i stedet.
+          needs_vision: AI-modellen som er satt opp her, kan ikke lese sidebilder. Les den som tekst i stedet.
+          needs_ocr_route: Ingen OCR-modell er satt opp på denne instansen.
+          too_large: Denne PDF-filen er større enn det AI-leverandøren tar imot som én fil. Del den i mindre filer, eller les den som tekst eller bilder i stedet.
+          page_too_large: En side i denne PDF-filen er for stor til å leses som bilde. Lagre PDF-filen med en mindre sidestørrelse, og last den opp på nytt.
+          missing_binary: "Denne serveren kan ikke gjøre PDF-sider om til bilder: pdftoppm (poppler-utils) er ikke installert. Be administratoren din om å installere det."
+          render_failed: Denne serveren kunne ikke gjøre PDF-sidene om til bilder. Prøv igjen, eller be administratoren din om å sjekke loggene.
+          unreadable: Denne filen kunne ikke åpnes som PDF.
+          invalid_output: AI-modellen som er satt opp her, svarte, men ikke i et format Sure kan lese som en kontoutskrift. Prøv en annen måte å lese den på, eller en modell som følger JSON-instruksjoner.
         provider_no_pdf_support: AI-leverandøren støtter ikke behandling av PDF-filer
+      read_as:
+        label: Les PDF-filer som
+        options:
+          auto: Auto
+          pdf: PDF
+          images: Bilder
+          ocr: OCR
+          text: Tekst
+        unavailable: "%{option} (%{reason})"
+        reasons:
+          needs_documents: krever en modell som leser PDF-filer
+          needs_vision: krever en modell som kan lese bilder
+          needs_ocr_route: krever en OCR-modell
+      reread:
+        label: Les på nytt som
+        submit: Les på nytt
+        success: Leser kontoutskriften på nytt.
+        enqueue_failed: Den nye lesingen kunne ikke settes i kø, så den nåværende lesingen ble beholdt. Prøv igjen.
+        not_allowed: Denne importen kan ikke leses på nytt etter at transaksjonene er publisert.
+      review_flag:
+        title: Kontroller disse transaksjonene før du publiserer
+        description: Kontoutskriften ble lest som %{way}, og uttrekket bestod ikke disse kontrollene, så noen rader kan være feil eller mangle.
+        checks:
+          balances: Åpnings- og sluttsaldoen på kontoutskriften ble ikke funnet, så transaksjonene kunne ikke kontrolleres mot dem.
+          reconciles: Åpningssaldoen pluss alle transaksjonene gir ikke sluttsaldoen.
+          amounts_in_source: Noen beløp finnes ikke i kontoutskriftens tekst.
+          dates_anchored: Mange datoer stemmer ikke med datoene som står ved siden av beløpene.
+          complete: Noen sider kunne ikke leses, så transaksjoner kan mangle.
+        confirm_title: Publisere transaksjoner som ikke bestod kontrollene?
+        confirm_body: Noen rader kan være feil eller mangle. Gjennomgå dem først, eller les kontoutskriften på nytt på en annen måte.
+        confirm_button: Publiser likevel
       ready_for_review_title: Klar for gjennomgang
       ready_for_review_description:
         one: '%{count} transaksjon fra kontoutskriften finnes ikke på denne kontoen ennå. Se gjennom og publiser den for å legge den til.'

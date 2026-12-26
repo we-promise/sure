@@ -17,10 +17,18 @@ nl:
       monthly_subscriptions: "Hoeveel betaal ik per maand aan abonnementen?"
       safe_to_spend: "Hoeveel kan ik deze periode veilig uitgeven?"
     smart_configurations:
+      create:
+        title: AI-suggesties voor %{name}
+        waiting: De betalingsgeschiedenis van deze vaste last wordt gelezen om de instellingen te controleren.
+        worker_unhealthy: De achtergrondworker die AI-werk uitvoert, is misschien uitgevallen of loopt achter.
+        failed: De analyse kon niet worden gestart. De instellingen van deze vaste last zijn ongewijzigd.
       show:
+        stop: Stoppen
         trigger: "Laat AI configureren"
         title: "AI-suggesties voor %{name}"
         intro: "Vink de wijzigingen aan die u wilt toepassen. Niet-aangevinkte onderdelen blijven precies zoals ze zijn."
+        stopped: Gestopt. Het model kan dit verzoek nog afronden; hier verandert niets.
+        back: Terug naar de vaste last
         no_changes: "Deze vaste last komt al overeen met de betalingsgeschiedenis. Er hoeft niets te veranderen."
         failed: "Kon deze vaste last nu niet analyseren. De configuratie is ongewijzigd."
         field_name: "Naam"

@@ -11,6 +11,7 @@ ca:
       title: Edita el comerç
     enhance:
       already_running: La millora ja està en curs. Espera que acabi.
+      enqueue_failed: No s'ha pogut iniciar la millora. Torna-ho a provar d'aquí a un moment.
       success: S'ha iniciat la millora de comerços del proveïdor. Aviat es milloraran
         els comerços i es fusionaran els duplicats.
     family_merchant:

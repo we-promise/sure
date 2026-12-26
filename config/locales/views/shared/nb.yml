@@ -1,6 +1,11 @@
 ---
 nb:
   shared:
+    ai_turn_on:
+      button: Slå på AI
+      description: "%{feature} bruker AI, som er av for deg."
+    ai_suggestion_failure:
+      generation_failed: Analysen kunne ikke fullføres. Oppføringene dine er uendret.
     dot_separator: "·"
     confirm_modal:
       accept: Bekreft

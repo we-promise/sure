@@ -1,0 +1,7 @@
+---
+ca:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: Aturat. El model pot encara acabar aquesta petició.
+        not_processing: Aquesta importació ja no s'està processant.

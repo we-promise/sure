@@ -258,6 +258,7 @@ pl:
           latency: Opóźnienie
           max_queue_latency: Wiek najstarszego zadania
           processed_total: Łącznie przetworzonych
+          undelivered_ai_runs: Przebiegi AI czekające na ponowne dostarczenie
           processes: Procesy robocze
           queue: Kolejka
           retries: Ponowienia

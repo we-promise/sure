@@ -1,0 +1,17 @@
+---
+it:
+  bills:
+    smart_configurations:
+      create:
+        title: Suggerimenti IA per %{name}
+        waiting: Lettura dello storico dei pagamenti di questo addebito ricorrente per verificarne la configurazione.
+        worker_unhealthy: Il worker in background che esegue il lavoro IA potrebbe essere fermo o in ritardo.
+        failed: Impossibile avviare l'analisi. La configurazione di questo addebito ricorrente non è stata modificata.
+      show:
+        stop: Interrompi
+        stopped: Interrotto. Il modello potrebbe comunque completare questa richiesta; qui non cambierà nulla.
+        back: Torna all'addebito ricorrente
+    all:
+      current_bills: Addebiti ricorrenti attuali
+    index:
+      notices_heading: Modifiche

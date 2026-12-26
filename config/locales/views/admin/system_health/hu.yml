@@ -1,0 +1,7 @@
+---
+hu:
+  admin:
+    system_health:
+      show:
+        labels:
+          undelivered_ai_runs: Újrakézbesítésre váró AI-futások

@@ -7,6 +7,8 @@ nb:
       document_type_label: Dokumenttype
       summary_label: AI-sammendrag
       transactions_note: Dette dokumentet ser ut til å inneholde transaksjoner. Du kan hente dem ut og gå gjennom dem nå.
+      review_flag_note: Noen av de utpakkede transaksjonene bestod ikke kontrollene, så noen rader kan være feil eller mangle. Gjennomgå dem før du publiserer.
+      unchecked_note: Åpnings- og sluttsaldoen på kontoutskriften ble ikke funnet, så de utpakkede transaksjonene kunne ikke kontrolleres fullt ut. Gjennomgå dem før du publiserer.
       document_stored_note: Dette dokumentet er lagret som referanse. Det kan gi kontekst i fremtidige AI-samtaler.
       next_steps_label: Hva nå?
       next_steps_intro: 'Du har flere alternativer:'

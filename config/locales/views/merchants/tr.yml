@@ -11,6 +11,7 @@ tr:
       title: Satıcıyı düzenle
     enhance:
       already_running: İyileştirme zaten devam ediyor. Lütfen bitmesini bekleyin.
+      enqueue_failed: Zenginleştirme başlatılamadı. Lütfen birazdan yeniden deneyin.
       success: Sağlayıcı satıcı iyileştirmesi başlatıldı. Satıcılar kısa süre içinde
         iyileştirilecek ve kopyalar birleştirilecek.
     family_merchant:

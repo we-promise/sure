@@ -175,11 +175,14 @@ tr:
         one: "%{count} bekleyen işlem %{days} günden daha eski"
         other: "%{count} bekleyen işlem %{days} günden daha eski"
     update:
+      success: SimpleFIN bağlantısı başarıyla güncellendi! Hesaplarınız yeniden bağlanıyor.
       errors:
+        blank_token: Lütfen bir SimpleFIN kurulum tokeni girin.
         invalid_token: Geçersiz kurulum anahtarı. Lütfen anahtarı SimpleFIN Bridge'den
           eksiksiz kopyaladığınızdan emin olun.
         token_compromised: Kurulum anahtarı tehlikeye girmiş, süresi dolmuş veya zaten
           kullanılmış olabilir. Lütfen yeni bir tane oluşturun.
+        update_failed: "Bağlantı güncellenemedi: %{message}"
         unexpected: Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.
     sync_status:
       no_accounts: Hesap bulunamadı

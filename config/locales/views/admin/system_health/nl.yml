@@ -240,6 +240,7 @@ nl:
           retries: "Nieuwe pogingen"
           failed: "Mislukt"
           processed_total: "Totaal verwerkt"
+          undelivered_ai_runs: AI-runs wachten op opnieuw bezorgen
           queue: "Wachtrij"
           size: "Omvang"
           latency: "Latentie"

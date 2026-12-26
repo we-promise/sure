@@ -1,0 +1,29 @@
+---
+ro:
+  ai:
+    availability:
+      capability_missing:
+        member: "%{feature} este indisponibil: niciunul dintre modelele IA configurate nu poate să o facă."
+      not_configured:
+        member: "%{feature} este indisponibil: IA nu este configurată pentru el pe această instanță."
+      user_disabled:
+        member: "%{feature} necesită ca IA să fie activată. O poți activa din asistentul IA."
+    consent_rows:
+      bill_setup: Plăți recurente
+      categorize: Categorii
+      chat: Chat
+      detect_merchants: Comercianți
+      embed: Documente
+      extract_pdf: Import PDF
+    sends:
+      bill_configuration: Setările actuale ale plății recurente
+      category_names: Numele categoriilor tale
+      chat_messages: Mesajele tale din chat
+      looked_up_financial_data: Datele financiare pe care asistentul le caută pentru a răspunde
+      merchant_names: Numele comercianților
+      search_query: Textul tău de căutare
+      stored_document_text: Textul extraselor stocate în seiful tău
+      transaction_amounts: Sumele tranzacțiilor
+      transaction_dates: Datele tranzacțiilor
+      transaction_names: Numele tranzacțiilor
+      uploaded_document: Documentul pe care îl încarci

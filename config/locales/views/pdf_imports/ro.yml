@@ -1,0 +1,7 @@
+---
+ro:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: Oprit. Modelul poate să termine totuși această cerere.
+        not_processing: Acest import nu mai este procesat.
