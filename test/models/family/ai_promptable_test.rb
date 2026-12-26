@@ -23,6 +23,31 @@ class Family::AiPromptableTest < ActiveSupport::TestCase
     assert_equal "MERCHANTS", instructions(:detect_merchants, "detect_merchants_anthropic", :anthropic)
   end
 
+  test "chat's default is in the viewer's language, as chat picks it" do
+    Ai::Prompt.expects(:template).with(@family.ai_prompt_folder(:chat_system), "instructions", :de).returns("chat_system/instructions")
+
+    I18n.with_locale(:de) { @family.ai_prompt_default(:chat_system) }
+  end
+
+  test "the other defaults are in the household's language, as their generations pick it" do
+    @family.update!(locale: "fr")
+
+    %i[categorize_transactions detect_merchants].each do |key|
+      folder = @family.ai_prompt_folder(key)
+      Ai::Prompt.expects(:template).with(folder, "instructions", "fr").returns("#{folder}/instructions")
+
+      I18n.with_locale(:de) { @family.ai_prompt_default(key) }
+    end
+  end
+
+  test "a prompt folder's part is its locale's file when there is one, else the base" do
+    assert_equal "chat_system/instructions", Ai::Prompt.template("chat_system", "instructions", :de)
+    assert_equal "chat_system/instructions", Ai::Prompt.template("chat_system", "instructions", nil)
+
+    Pathname.any_instance.stubs(:exist?).returns(true)
+    assert_equal "chat_system/instructions.de", Ai::Prompt.template("chat_system", "instructions", :de)
+  end
+
   # The editor pre-fills the prompt this install sends. Getting it wrong hands a small local
   # model a prompt written for GPT-4, with no error to trace it back to.
   test "a generation key's default is the prompt the family's route sends" do
@@ -36,6 +61,18 @@ class Family::AiPromptableTest < ActiveSupport::TestCase
     end
     use_no_ai
     assert_equal RubyLLM.render_prompt("categorize_transactions/instructions"), @family.ai_prompt_default(:categorize_transactions)
+  end
+
+  test "chat's default is the prompt the family's chat route sends" do
+    config = AiTestHelper.test_config
+    route = config.routes_for(:chat).first.with(prompt: "chat_intro")
+    admin = users(:family_admin).tap { _1.update!(ai_enabled: true) }
+    Current.session = admin.sessions.create!
+    Ai::Config.with(Ai::Config.new(endpoints: config.endpoints, models: config.models, routes: config.routes.merge(chat: [ route ]))) do
+      assert_includes @family.ai_prompt_default(:chat_system), Money::Currency.new(@family.currency).iso_code
+    end
+    use_no_ai
+    assert_equal RubyLLM.render_prompt("chat_system/instructions"), @family.ai_prompt_default(:chat_system)
   end
 
   test "on a Jev family, a generation key's default is the prompt its shadow LLM sends" do
