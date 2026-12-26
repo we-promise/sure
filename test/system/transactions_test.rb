@@ -494,6 +494,29 @@ class TransactionsTest < ApplicationSystemTestCase
       "focus should remain on the toggled option"
   end
 
+  test "a tag option toggles from the empty part of its row, not only from the pill" do
+    transaction = @transaction.entryable
+    option = "##{dom_id(@transaction, :tag_option)}_#{tags(:two).id}"
+
+    find("##{dom_id(transaction, "tag_summary_desktop")}").click
+    click_row_beside_label option
+
+    assert_selector "#{option}[aria-selected='true']"
+    assert_includes transaction.reload.tag_ids, tags(:two).id
+  end
+
+  test "a category option applies from the empty part of its row, not only from the badge" do
+    transaction = @uncategorized_transaction.entryable
+    category = categories(:food_and_drink)
+    menu = "##{dom_id(transaction, "category_menu_desktop")}"
+
+    within(menu) { find("button", match: :first).click }
+    click_row_beside_label "turbo-frame#category_dropdown ##{dom_id(category, "category_option")}"
+
+    assert_selector "#{menu} [data-testid='category-name']", text: category.name
+    assert_equal category, transaction.reload.category
+  end
+
   test "can select and deselect entire page of transactions" do
     all_transactions_checkbox.check
     assert_selection_count(number_of_transactions_on_page)
@@ -571,6 +594,24 @@ class TransactionsTest < ApplicationSystemTestCase
   end
 
   private
+    # Clicks a selector row halfway between its label and the row's end (or its
+    # menu), where only a button spanning the row can take the click.
+    def click_row_beside_label(row_selector)
+      row = find(row_selector)
+      offset = page.evaluate_script(<<~JS)
+        (() => {
+          const row = document.querySelector("#{row_selector}");
+          const label = row.querySelector("button > :last-child");
+          const last = row.lastElementChild;
+          const rowRect = row.getBoundingClientRect();
+          const end = last.contains(label) ? rowRect.right - parseFloat(getComputedStyle(row).paddingRight) : last.getBoundingClientRect().left;
+          return (label.getBoundingClientRect().right + end) / 2 - (rowRect.left + rowRect.width / 2);
+        })()
+      JS
+
+      row.click(x: offset.round, y: 0)
+    end
+
 
     def create_transaction(name, date, amount, category: nil, merchant: nil, tags: [], account: nil)
       account ||= accounts(:depository)
