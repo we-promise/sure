@@ -64,21 +64,24 @@ class Assistant::Function::GetBalanceSheet < Assistant::Function
       return error("too_many_points", "That period and interval combination produces too many data points. Use a coarser interval or a shorter period.")
     end
 
+    accounts = period.start_date == Date.current ? [] : historical_accounts
+    accounts_by_classification = accounts.group_by(&:classification)
+
     {
       as_of_date: Date.current,
       oldest_account_start_date: family.oldest_entry_date,
       currency: family.currency,
       net_worth: {
         current: balance_sheet.net_worth_money.format,
-        **historical_data(period, interval)
+        **historical_data(period, interval, accounts: accounts)
       },
       assets: {
         current: balance_sheet.assets.total_money.format,
-        **historical_data(period, interval, classification: "asset")
+        **historical_data(period, interval, accounts: accounts_by_classification["asset"] || [])
       },
       liabilities: {
         current: balance_sheet.liabilities.total_money.format,
-        **historical_data(period, interval, classification: "liability")
+        **historical_data(period, interval, accounts: accounts_by_classification["liability"] || [])
       },
       insights: insights_data
     }.merge(left_out_currencies(uncounted_currencies))
@@ -123,28 +126,29 @@ class Assistant::Function::GetBalanceSheet < Assistant::Function
       period.days / days_per_point
     end
 
-    # The history covers every account the user can see, the totals only those
-    # in their finances and reports, so it names its own missing currencies.
-    def historical_data(period, interval, classification: nil)
-      scope = user.accessible_accounts.visible
-      scope = scope.where(classification: classification) if classification.present?
+    # The history spans past balances — including accounts zeroed out or
+    # disabled since then — so it names its own missing currencies.
+    def historical_data(period, interval, accounts:)
+      return { monthly_history: [] } if period.start_date == Date.current
 
-      if period.start_date == Date.current
-        { monthly_history: [] }
-      else
-        account_ids = scope.pluck(:id)
+      builder = Balance::ChartSeriesBuilder.new(
+        account_ids: accounts.map(&:id),
+        account_active_until_dates: BalanceSheet::HistoricalAccountScope.active_until_dates(accounts),
+        currency: family.currency,
+        period: period,
+        favorable_direction: "up",
+        interval: interval
+      )
 
-        builder = Balance::ChartSeriesBuilder.new(
-          account_ids: account_ids,
-          currency: family.currency,
-          period: period,
-          favorable_direction: "up",
-          interval: interval
-        )
+      { monthly_history: to_ai_time_series(builder.balance_series) }
+        .merge(left_out_currencies(builder.missing_currencies, key: :history_missing_exchange_rates, figures: "monthly_history values"))
+    end
 
-        { monthly_history: to_ai_time_series(builder.balance_series) }
-          .merge(left_out_currencies(builder.missing_currencies, key: :history_missing_exchange_rates, figures: "monthly_history values"))
-      end
+    # Match the dashboard's net worth series: the member's finance accounts
+    # included in reports, with disabled accounts counted through the day
+    # before they were disabled.
+    def historical_accounts
+      BalanceSheet::HistoricalAccountScope.new(family, user: user).relation.to_a
     end
 
     def insights_data
