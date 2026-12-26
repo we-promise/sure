@@ -33,6 +33,19 @@ class MapPageTest < ApplicationSystemTestCase
     end
   end
 
+  test "a cluster shows what its transactions add up to" do
+    [ [ "Hotel Malaga", 100 ], [ "Tapas Malaga", 50 ] ].each do |name, amount|
+      create_transaction(account: accounts(:depository), name:, amount:)
+        .update!(location_lat: 36.72, location_lng: -4.42, location_name: "Malaga, Spain")
+    end
+
+    visit map_path
+
+    assert_selector ".marker-cluster", text: "2"
+    assert_selector ".marker-cluster p", text: "$150"
+    assert_selector "li", text: /Malaga, Spain · 2\s*\$150\.00/
+  end
+
   test "hovering a list row highlights its location on the map" do
     create_transaction(
       account: accounts(:depository),

@@ -1,27 +1,34 @@
 <%# locals: (entries:, height: "70vh") %>
-<% points = map_points(entries) %>
 <div
   class="grid grid-cols-1 lg:grid-cols-3 gap-4"
   data-controller="map"
-  data-map-points-value="<%= points.to_json %>"
+  data-map-points-value="<%= map_points(entries).to_json %>"
   data-map-tile-url-value="<%= map_tile_url %>"
   data-map-tile-attribution-value="<%= map_tile_attribution %>">
   <div data-map-target="container" class="lg:col-span-2 rounded-xl" style="height: <%= height %>;"></div>
 
   <ul class="flex flex-col gap-1 overflow-y-auto" style="height: <%= height %>;">
-    <% points.each do |point| %>
+    <% map_places(entries).each do |place| %>
       <li
         data-map-target="item"
-        data-lat="<%= point[:lat] %>"
-        data-lng="<%= point[:lng] %>"
+        data-lat="<%= place[:lat] %>"
+        data-lng="<%= place[:lng] %>"
         data-action="mouseenter->map#highlight mouseleave->map#unhighlight focusin->map#highlight focusout->map#unhighlight"
-        data-map-id-param="<%= point[:id] %>">
-        <%= link_to point[:transaction_path], class: "flex items-center justify-between gap-2 p-2 rounded-lg hover:bg-container-hover" do %>
-          <div class="min-w-0">
-            <p class="text-sm text-primary truncate"><%= point[:transaction_name] %></p>
-            <p class="text-xs text-secondary truncate"><%= point[:name] %> &middot; <%= point[:date] %></p>
+        data-map-id-param="<%= place[:points].first[:id] %>">
+        <% if place[:points].size > 1 %>
+          <div class="flex items-center justify-between gap-2 px-2 pt-2">
+            <p class="text-xs font-medium text-secondary truncate"><%= place[:name] %> &middot; <%= place[:points].size %></p>
+            <p class="text-xs font-medium text-secondary whitespace-nowrap privacy-sensitive"><%= place[:total] %></p>
           </div>
-          <p class="text-sm text-primary whitespace-nowrap privacy-sensitive"><%= point[:amount] %></p>
+        <% end %>
+        <% place[:points].each do |point| %>
+          <%= link_to point[:transaction_path], class: "flex items-center justify-between gap-2 p-2 rounded-lg hover:bg-container-hover" do %>
+            <div class="min-w-0">
+              <p class="text-sm text-primary truncate"><%= point[:transaction_name] %></p>
+              <p class="text-xs text-secondary truncate"><%= point[:name] %> &middot; <%= point[:date] %></p>
+            </div>
+            <p class="text-sm text-primary whitespace-nowrap privacy-sensitive"><%= point[:amount] %></p>
+          <% end %>
         <% end %>
       </li>
     <% end %>

@@ -44,10 +44,12 @@ export default class extends Controller {
       maxZoom: 19,
     }).addTo(this.map);
 
-    const cluster = L.markerClusterGroup();
+    const cluster = L.markerClusterGroup({
+      iconCreateFunction: (group) => this.#clusterIcon(group),
+    });
 
     this.pointsValue.forEach((point) => {
-      const marker = L.marker([point.lat, point.lng]);
+      const marker = L.marker([point.lat, point.lng], { point });
       marker.bindPopup(this.#popupHtml(point));
       cluster.addLayer(marker);
     });
@@ -98,6 +100,50 @@ export default class extends Controller {
       ]);
       item.classList.toggle("hidden", !inView);
     });
+  }
+
+  // The default count bubble plus a label with what its transactions add up
+  // to. Totals stay per currency, since summing across currencies is wrong.
+  #clusterIcon(group) {
+    const markers = group.getAllChildMarkers();
+    const count = markers.length;
+    const size = count < 10 ? "small" : count < 100 ? "medium" : "large";
+
+    // Leaflet's cluster CSS styles every div inside the icon as the bubble,
+    // so the bubble is the root and the label sits outside it via absolute.
+    const bubble = document.createElement("div");
+    const countLabel = document.createElement("span");
+    countLabel.textContent = count;
+    bubble.appendChild(countLabel);
+
+    const total = document.createElement("p");
+    total.className =
+      "absolute top-full left-1/2 -translate-x-1/2 mt-1 px-1.5 py-0.5 rounded-md bg-container shadow-border-xs text-xs font-medium text-primary whitespace-nowrap privacy-sensitive";
+    total.textContent = this.#formatTotals(markers.map((m) => m.options.point));
+    bubble.appendChild(total);
+
+    return L.divIcon({
+      html: bubble,
+      className: `marker-cluster marker-cluster-${size}`,
+      iconSize: L.point(40, 40),
+    });
+  }
+
+  #formatTotals(points) {
+    const totals = new Map();
+    points.forEach(({ currency, value }) => {
+      totals.set(currency, (totals.get(currency) || 0) + value);
+    });
+
+    return [...totals]
+      .map(([currency, value]) =>
+        new Intl.NumberFormat(undefined, {
+          style: "currency",
+          currency,
+          maximumFractionDigits: 0,
+        }).format(value),
+      )
+      .join(" + ");
   }
 
   #popupHtml(point) {
