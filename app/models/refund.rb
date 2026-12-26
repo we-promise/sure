@@ -45,6 +45,37 @@ class Refund < ApplicationRecord
       Current.user.accessible_accounts.where(id: account_ids).pluck(:id).uniq.size == account_ids.size
     end
 
+    # What confirmed refunds gave back to each purchase in `purchase_ids`, in
+    # `currency`, each refund at its own date. The income statement's rules:
+    # an excluded, pending or future-dated refund gives nothing back, nor does
+    # one outside `account_ids` (the accounts the report covers), and one with
+    # no rate is left out.
+    #
+    # @return [Hash{String => BigDecimal}] purchase transaction id => amount
+    def refunded_totals(purchase_ids, currency:, account_ids:)
+      ids = Array(purchase_ids).compact
+      account_ids = Array(account_ids)
+      return {} if ids.empty? || account_ids.empty?
+
+      rate = ExchangeRate.rate_sql(from: "rfe.currency", to: ":currency", on: "rfe.date")
+      sql = sanitize_sql_array([ <<~SQL.squish, { ids: ids, currency: currency, account_ids: account_ids, today: Date.current } ])
+        SELECT rf.outflow_transaction_id, SUM(ABS(rfe.amount) * #{rate}) AS refunded
+        FROM refunds rf
+        JOIN transactions rft ON rft.id = rf.inflow_transaction_id
+        JOIN entries rfe ON rfe.entryable_type = 'Transaction' AND rfe.entryable_id = rf.inflow_transaction_id
+        WHERE rf.outflow_transaction_id IN (:ids) AND rf.status = 'confirmed'
+          AND rfe.excluded = false
+          AND rfe.date <= :today
+          AND rfe.account_id IN (:account_ids)
+          AND #{Transaction.not_pending_sql("rft")}
+        GROUP BY rf.outflow_transaction_id
+      SQL
+
+      connection.select_rows(sql).each_with_object({}) do |(purchase_id, refunded), totals|
+        totals[purchase_id] = BigDecimal(refunded.to_s) if refunded
+      end
+    end
+
     # Links `refund` to `purchase` as a confirmed refund and gives the refund
     # the purchase's category.
     #

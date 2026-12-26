@@ -27,9 +27,89 @@ module IncomeStatement::ScopedTransactionsQuery
     # in COALESCE so a group with nothing convertible reads 0; the stats leave
     # it NULL, so a period with nothing convertible is skipped by the median
     # and average rather than counted as a period with no spending.
+    #
+    # A purchase with confirmed refunds counts at its net cost: its amount less
+    # what the refunds gave back, never below zero. The refund rows themselves
+    # are left out (see confirmed_refund_excluded_sql), so the money is never
+    # income and lowers spending in the purchase's month and category. The
+    # net is worked out in a one-row subquery so the rate lookups run once.
     def converted_amount_sql(t)
       rate = ExchangeRate.rate_sql(from: "ae.currency", to: ":target_currency", on: "ae.date")
-      "CASE WHEN #{t}.kind IN ('investment_contribution', 'loan_payment') THEN ABS(ae.amount * #{rate}) ELSE ae.amount * #{rate} END"
+      <<~SQL.squish
+        CASE
+          WHEN #{t}.kind IN ('investment_contribution', 'loan_payment') THEN ABS(ae.amount * #{rate})
+          WHEN NOT EXISTS (#{confirmed_refunds_of_sql(t)}) THEN ae.amount * #{rate}
+          ELSE (
+            SELECT CASE WHEN net.gross IS NULL THEN NULL ELSE GREATEST(net.gross - net.refunded, 0) END
+            FROM (SELECT ae.amount * #{rate} AS gross, #{refunded_amount_sql(t)} AS refunded) net
+          )
+        END
+      SQL
+    end
+
+    # A confirmed refund's own row: reports count it through its purchase.
+    # Only when the purchase's account is one this report covers; otherwise
+    # nothing would count the refund, so its row stays as it would unlinked.
+    def confirmed_refund_excluded_sql(t)
+      <<~SQL.squish
+        AND NOT EXISTS (
+          SELECT 1 FROM refunds rf_in
+          JOIN entries rpe ON rpe.entryable_type = 'Transaction' AND rpe.entryable_id = rf_in.outflow_transaction_id
+          JOIN accounts rpa ON rpa.id = rpe.account_id
+          WHERE rf_in.inflow_transaction_id = #{t}.id AND rf_in.status = 'confirmed'
+            AND #{report_account_sql("rpa")}
+        )
+      SQL
+    end
+
+    def confirmed_refunds_of_sql(t)
+      "SELECT 1 FROM refunds rf WHERE rf.outflow_transaction_id = #{t}.id AND rf.status = 'confirmed'"
+    end
+
+    # What the purchase's confirmed refunds gave back, in the family currency,
+    # each at its own date. One with no rate is left out, as other amounts are.
+    def refunded_amount_sql(t)
+      rate = ExchangeRate.rate_sql(from: "rfe.currency", to: ":target_currency", on: "rfe.date")
+      "COALESCE((SELECT SUM(ABS(rfe.amount) * #{rate}) #{counted_refunds_sql(t)}), 0)"
+    end
+
+    # The purchase's confirmed refunds that give money back in this report,
+    # with their entries as `rfe`. An excluded, pending or future-dated refund
+    # gives nothing back yet, and neither does one in an account the report
+    # leaves out (hidden from this member, excluded from reports, not shared
+    # with the household): its money stays out, as it would unlinked.
+    def counted_refunds_sql(t)
+      <<~SQL.squish
+        FROM refunds rf
+        JOIN transactions rft ON rft.id = rf.inflow_transaction_id
+        JOIN entries rfe ON rfe.entryable_type = 'Transaction' AND rfe.entryable_id = rf.inflow_transaction_id
+        JOIN accounts rfa ON rfa.id = rfe.account_id
+        WHERE rf.outflow_transaction_id = #{t}.id AND rf.status = 'confirmed'
+          AND rfe.excluded = false
+          AND rfe.date <= :today
+          AND #{Transaction.not_pending_sql("rft")}
+          AND #{report_account_sql("rfa")}
+      SQL
+    end
+
+    # The account rules of reportable_conditions_sql, for the account `acc`
+    # of the other side of a refund link.
+    def report_account_sql(acc)
+      <<~SQL.squish
+        #{acc}.family_id = :family_id
+        #{linked_account_status_sql(acc)}
+        AND #{acc}.exclude_from_reports = false
+        #{exclude_tax_advantaged_sql(acc)}
+        #{include_finance_accounts_sql(acc)}
+        #{scope_to_account_ids_sql(acc)}
+      SQL
+    end
+
+    # The account status rule for the other side of a link. It matches the
+    # query's own rows, so both sides of a link pass or fail together; the
+    # stats override it to count accounts of any status, as their rows do.
+    def linked_account_status_sql(acc)
+      "AND #{acc}.status IN ('draft', 'active')"
     end
 
     def entries_join_sql(t)
@@ -64,6 +144,7 @@ module IncomeStatement::ScopedTransactionsQuery
         AND a.family_id = :family_id
         AND a.status IN ('draft', 'active')
         AND a.exclude_from_reports = false
+        #{confirmed_refund_excluded_sql(t)}
         #{exclude_tax_advantaged_sql}
         #{include_finance_accounts_sql}
       SQL
@@ -86,22 +167,22 @@ module IncomeStatement::ScopedTransactionsQuery
 
     # Tax-advantaged accounts (401k, IRA, HSA, etc.) are retirement savings,
     # not daily expenses, so they're excluded from budget calculations.
-    def exclude_tax_advantaged_sql
+    def exclude_tax_advantaged_sql(acc = "a")
       ids = @family.tax_advantaged_account_ids
       return "" if ids.empty?
-      "AND a.id NOT IN (:tax_advantaged_account_ids)"
+      "AND #{acc}.id NOT IN (:tax_advantaged_account_ids)"
     end
 
     # Named-parameter account scoping, for queries bound with sql_params.
-    def include_finance_accounts_sql
+    def include_finance_accounts_sql(acc = "a")
       return "" if @included_account_ids.nil?
-      "AND a.id IN (:included_account_ids)"
+      "AND #{acc}.id IN (:included_account_ids)"
     end
 
     # Inlined account scoping, for queries built with sanitize_sql.
-    def scope_to_account_ids_sql
+    def scope_to_account_ids_sql(acc = "a")
       return "" if @account_ids.nil?
-      ActiveRecord::Base.sanitize_sql([ "AND a.id IN (?)", @account_ids ])
+      ActiveRecord::Base.sanitize_sql([ "AND #{acc}.id IN (?)", @account_ids ])
     end
 
     # Bind params every income statement query needs; classes merge their

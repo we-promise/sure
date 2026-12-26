@@ -65,6 +65,43 @@ or the entries, unsavable:
 - Deleting either transaction deletes the link (`dependent: :destroy`, and
   `on_delete: :cascade` on both foreign keys); the other side stands alone.
 
+## Accounting
+
+A confirmed refund counts through its purchase. The purchase is reported at its
+net cost: its amount less what its confirmed refunds gave back, each refund
+converted to the family currency at its own date, never below zero. The
+refund's own row is left out of every report. So the money is never income, and
+it lowers spending in the purchase's month, category, tags and account; account
+balances are untouched. A pending (suggested) refund changes nothing, and an
+excluded, pending or future-dated refund gives nothing back yet. An excluded
+purchase takes its refunds out of reports with it.
+
+A link counts only when the report covers both accounts: the member can see
+them, they are included in reports and not tax-advantaged, and, for household
+insights, both are shared. Otherwise each side is reported as if unlinked, so
+a refund in an account someone can't see never changes what they see.
+
+- `IncomeStatement::ScopedTransactionsQuery` does this for every income
+  statement query: `converted_amount_sql` nets the purchase and
+  `confirmed_refund_excluded_sql` drops the refund row. `Totals`
+  (through `reportable_conditions_sql`), `FamilyStats`, `CategoryStats` and
+  `DailyExpenseTotals` all use them, so budgets, the dashboard, both Sankeys
+  and insights follow. A new query over income or expenses must use both.
+- An account filter narrows the link rule too: `IncomeStatement#totals_for`,
+  `#monthly_income_expense_totals` and `#reportable_currencies` pass their
+  `account_ids` on as the covered accounts. `FamilyStats` and `CategoryStats`
+  count accounts of any status, so the other side of a link is held to the
+  same rule (`linked_account_status_sql`).
+- The Reports page builds some breakdowns in Ruby. They use
+  `Transaction.excluding_refunds_given_back(purchase_account_ids:)`, which
+  keeps the row of a pending or future-dated refund as `refunded_totals`
+  counts nothing for it, and pass
+  `Refund.refunded_totals(account_ids:)` to
+  `ReportsController#report_amount_converter`, both with the report's accounts
+  (`report_account_ids`, narrowed by the account filter).
+- `IncomeStatement::Totals#currencies` includes the currencies of refunds that
+  lower a purchase, so a check for missing rates sees a refund's currency.
+
 ## Neighbouring features
 
 - `Transfer` refuses a refund-linked leg, on create and again on confirm, so a

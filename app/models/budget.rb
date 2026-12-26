@@ -220,6 +220,12 @@ class Budget < ApplicationRecord
     income_statement.reportable_transactions(period:)
   end
 
+  # Currencies the totals convert: the drill-down rows' and those of refunds
+  # that lower a purchase here, which may be dated outside the period.
+  def reportable_currencies
+    income_statement.reportable_currencies(period:, include_invested: false)
+  end
+
   # The accounts reportable_transactions counts for this viewer; nil means all.
   def reporting_account_ids
     income_statement.included_account_ids
