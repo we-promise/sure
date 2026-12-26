@@ -2,7 +2,10 @@
 class Usage
   EVENTS = %w[web_ui_served_daily ai_assistant_served_daily job_served_daily mcp_call_served_daily api_served_daily].freeze
 
-  API_CLIENTS = %w[sure_cli flutter_android flutter_ios swift_mobile other unknown].freeze
+  API_CLIENTS = %w[
+    sure_cli flutter_android flutter_ios flutter_web flutter_desktop
+    swift_mobile kotlin_mobile other unknown
+  ].freeze
 
   def self.api_client(value)
     normalized = value.to_s.strip.downcase

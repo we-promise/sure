@@ -33,7 +33,7 @@ class Ai::Instrumentation::UsageSubscriberTest < ActiveSupport::TestCase
     assert_in_delta 0.00114, succeeded.estimated_cost, 1e-9, "RubyLLM's price for the model, cache reads at the cached rate"
   end
 
-  test "without RubyLLM's price, the published table prices cached input as input, except Anthropic's" do
+  test "without RubyLLM's price, cached input uses the provider's published rate" do
     subscriber = Ai::Instrumentation::UsageSubscriber.new
     tokens = Ai::Tokens.new(input_tokens: 200, cache_read_tokens: 1_000, output_tokens: 30)
 
@@ -41,6 +41,7 @@ class Ai::Instrumentation::UsageSubscriberTest < ActiveSupport::TestCase
                     subscriber.send(:cost, tokens, "gpt-4.1"), 1e-9
     assert_in_delta LlmUsage.calculate_cost(model: "claude-opus-5-5", prompt_tokens: 200, completion_tokens: 30, cache_read_tokens: 1_000),
                     subscriber.send(:cost, tokens, "claude-opus-5-5"), 1e-9
+    assert_in_delta 0.000273, subscriber.send(:cost, tokens, "mistralai/mistral-large-4-0"), 1e-9
   end
 
   test "a request the provider refused before running records zero — proof it wasn't billed" do
