@@ -612,6 +612,115 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal 0, @statement.period_return_unconvertible_count(period: period)
   end
 
+  # A buy in a currency with no rate into the account's is dropped from the
+  # balance by the sync, while the units it bought still rise in the
+  # holdings: counted, the buy would read as a market gain of its full value.
+  test "a synced buy with no rate into the account currency leaves the account out of the period return" do
+    opening_positions_accounts
+    account = create_investment_account(balance: 0)
+    ExchangeRate.where(from_currency: "EUR", to_currency: "USD").delete_all
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    create_anchor_entry(account: account, date: Date.new(2026, 2, 27), amount: 1000)
+    create_foreign_buy_trade(account: account, date: Date.new(2026, 3, 10))
+    materialize_account_balances(account)
+
+    trend = @statement.period_return_trend(period: opening_positions_period)
+
+    assert_equal 10_000, trend.previous.amount
+    assert_equal 10_200, trend.current.amount, "the bought units counted as a gain"
+    assert_equal 1, @statement.period_return_unconvertible_count(period: opening_positions_period)
+  end
+
+  # Same dropped buy, but the holding is priced in the account's currency, so
+  # no row is valued at parity: only the unrated-trade exclusion can leave
+  # this account out.
+  test "an unrated buy priced in the account currency leaves the account out through its trade alone" do
+    opening_positions_accounts
+    account = create_investment_account(balance: 0)
+    ExchangeRate.where(from_currency: "EUR", to_currency: "USD").delete_all
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    security = create_portfolio_security
+    Security::Price.create!(security: security, date: Date.new(2026, 3, 10), price: 100, currency: "USD")
+    create_anchor_entry(account: account, date: Date.new(2026, 2, 27), amount: 1000)
+    create_foreign_buy_trade(account: account, security: security, date: Date.new(2026, 3, 10))
+    materialize_account_balances(account)
+
+    refute account.balances.find_by!(date: Date.new(2026, 3, 10)).holdings_valued_at_parity
+
+    trend = @statement.period_return_trend(period: opening_positions_period)
+
+    assert_equal 10_200, trend.current.amount, "the bought units counted as a gain"
+    assert_equal 1, @statement.period_return_unconvertible_count(period: opening_positions_period)
+  end
+
+  # A stored rate converts the buy itself, so the trade is not unrated; the
+  # holding it bought is still valued at 1:1 for want of a table rate, and
+  # the parity row alone leaves the account out.
+  test "a buy with only a stored rate leaves the account out through its parity-valued holding" do
+    opening_positions_accounts
+    account = create_investment_account(balance: 0)
+    ExchangeRate.where(from_currency: "EUR", to_currency: "USD").delete_all
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    create_anchor_entry(account: account, date: Date.new(2026, 2, 27), amount: 1000)
+    create_foreign_buy_trade(account: account, date: Date.new(2026, 3, 10), stored_rate: 2)
+    materialize_account_balances(account)
+
+    assert account.balances.find_by!(date: Date.new(2026, 3, 10)).holdings_valued_at_parity
+    refute_includes @statement.send(:period_return_unrated_trade_account_ids, opening_positions_period), account.id
+
+    trend = @statement.period_return_trend(period: opening_positions_period)
+
+    assert_equal 10_200, trend.current.amount
+    assert_equal 1, @statement.period_return_unconvertible_count(period: opening_positions_period)
+  end
+
+  # With a table rate the sync converts both the buy and the holding, so the
+  # account stays in and its market move (none: buy at cost) counts.
+  test "a synced buy with a table rate stays in the period return" do
+    opening_positions_accounts
+    account = create_investment_account(balance: 0)
+    ExchangeRate.where(from_currency: "EUR", to_currency: "USD").delete_all
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.new(2026, 3, 9), rate: 2)
+    create_anchor_entry(account: account, date: Date.new(2026, 2, 27), amount: 1000)
+    create_foreign_buy_trade(account: account, date: Date.new(2026, 3, 10))
+    materialize_account_balances(account)
+
+    refute account.balances.find_by!(date: Date.new(2026, 3, 10)).holdings_valued_at_parity
+
+    trend = @statement.period_return_trend(period: opening_positions_period)
+
+    assert_equal 11_000, trend.previous.amount
+    assert_equal 11_200, trend.current.amount
+    assert_equal 0, @statement.period_return_unconvertible_count(period: opening_positions_period)
+  end
+
+  # The bound is the rows the two legs read: a parity row or an unrated trade
+  # dated on the last balance row before the period feeds the start value, so
+  # either leaves its account out.
+  test "a parity row or an unrated trade on the last row before the period leaves the account out" do
+    opening_positions_accounts
+    ExchangeRate.where(from_currency: "EUR", to_currency: "USD").delete_all
+
+    parity = create_investment_account(balance: 0)
+    parity.balances.create!(date: Date.new(2026, 2, 28), balance: 1100, currency: "USD",
+                            start_non_cash_balance: 100, net_market_flows: 100, holdings_valued_at_parity: true)
+    parity.balances.create!(date: Date.new(2026, 3, 28), balance: 1200, currency: "USD",
+                            start_non_cash_balance: 100, net_market_flows: 100)
+
+    unrated = create_investment_account(balance: 0)
+    create_foreign_buy_trade(account: unrated, date: Date.new(2026, 2, 28))
+    unrated.balances.create!(date: Date.new(2026, 2, 28), balance: 1000, currency: "USD",
+                             start_non_cash_balance: 0, net_market_flows: 100)
+    unrated.balances.create!(date: Date.new(2026, 3, 28), balance: 1100, currency: "USD",
+                             start_non_cash_balance: 100, net_market_flows: 100)
+
+    trend = @statement.period_return_trend(period: opening_positions_period)
+
+    assert_equal 10_000, trend.previous.amount
+    assert_equal 10_200, trend.current.amount
+    assert_equal 2, @statement.period_return_unconvertible_count(period: opening_positions_period)
+  end
+
   test "period_return_trend returns nil when no balance data in period" do
     period = Period.custom(start_date: 10.years.ago.to_date, end_date: 9.years.ago.to_date)
     assert_nil @statement.period_return_trend(period: period)
@@ -4376,6 +4485,41 @@ class InvestmentStatementTest < ActiveSupport::TestCase
         currency: currency,
         accountable: Investment.new
       )
+    end
+
+    # Builds the account's balance rows from its entries and holdings the way
+    # a sync does, so a test's rows carry the parity flags and dropped flows
+    # the sync itself writes.
+    def materialize_account_balances(account)
+      Balance::Materializer.new(account, strategy: :forward).materialize_balances
+    end
+
+    def create_anchor_entry(account:, date:, amount:, kind: "opening_anchor")
+      account.entries.create!(
+        name: "Valuation",
+        date: date,
+        amount: amount,
+        currency: account.currency,
+        entryable: Valuation.new(kind: kind)
+      )
+    end
+
+    def create_foreign_buy_trade(account:, security: nil, date:, qty: 1, price: 100, currency: "EUR", stored_rate: nil)
+      entry = account.entries.create!(
+        name: "Buy #{currency}",
+        date: date,
+        amount: qty * price,
+        currency: currency,
+        entryable: Trade.new(
+          qty: qty,
+          price: price,
+          currency: currency,
+          security: security || create_portfolio_security,
+          investment_activity_label: "Buy"
+        )
+      )
+      entry.entryable.update_column(:extra, { "exchange_rate" => stored_rate }) if stored_rate
+      entry
     end
 
     def synced_provider_for(account)

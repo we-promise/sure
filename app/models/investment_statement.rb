@@ -1406,21 +1406,90 @@ class InvestmentStatement
       @period_return_unconvertible_account_ids[period.date_range] ||= begin
         rows = Balance
           .where(account_id: investment_account_ids)
-          .where(<<~SQL.squish, start_date: period.date_range.begin, end_date: period.date_range.end)
-            balances.date BETWEEN :start_date AND :end_date
-            OR balances.date = (
-              SELECT MAX(b2.date) FROM balances b2
-              WHERE b2.account_id = balances.account_id AND b2.date < :start_date
-            )
-          SQL
+          .where(period_return_balance_dates_sql, start_date: period.date_range.begin, end_date: period.date_range.end)
           .distinct
           .pluck(:account_id, :currency)
 
         missing = ExchangeRate.currencies_without_rate(rows.map(&:last), to: family.currency)
         balance_ids = rows.select { |_, currency| missing.include?(currency) }.map(&:first)
 
-        (balance_ids + period_return_unconvertible_trade_account_ids(period)).uniq
+        (balance_ids + period_return_unconvertible_trade_account_ids(period) +
+          period_return_unrated_trade_account_ids(period) +
+          period_return_parity_account_ids(period)).uniq
       end
+    end
+
+    # The balance rows #period_return_trend reads: rows in the period, plus
+    # each account's last row before it, which feeds the start value.
+    def period_return_balance_dates_sql
+      <<~SQL.squish
+        balances.date BETWEEN :start_date AND :end_date
+        OR balances.date = (
+          SELECT MAX(b2.date) FROM balances b2
+          WHERE b2.account_id = balances.account_id AND b2.date < :start_date
+        )
+      SQL
+    end
+
+    # Accounts with a trade the balance could not convert into the account's
+    # currency: no positive stored rate on the trade and no table rate on its
+    # date (within the lookback Portfolio::DailyReturns.entry_rate_lookup
+    # uses). The balance sync drops such an entry while the holdings built
+    # from its quantity still move, so the bought units read as market gain,
+    # as Portfolio::DailyReturns flags with flow_rate_missing. Bound like
+    # period_return_balance_dates_sql: the entry's date is a row the trend
+    # reads, plus the last row before the period.
+    def period_return_unrated_trade_account_ids(period)
+      ActiveRecord::Base.connection.select_values(
+        splice_opening_trade_rate(ActiveRecord::Base.sanitize_sql_array([
+          <<~SQL.squish,
+            SELECT DISTINCT x.account_id
+            FROM (
+              SELECT e.account_id, e.date,
+                     COALESCE(e.currency, a.currency) AS entry_currency,
+                     a.currency AS account_currency,
+                     /* opening_trade_stored_rate */ AS stored_rate
+              FROM entries e
+              JOIN trades t ON t.id = e.entryable_id
+              JOIN accounts a ON a.id = e.account_id
+              WHERE e.account_id IN (:account_ids)
+                AND e.entryable_type = 'Trade'
+                AND e.amount <> 0
+                AND e.date <= :today
+                AND NOT EXISTS (
+                  SELECT 1 FROM entries split_children
+                  WHERE split_children.parent_entry_id = e.id
+                )
+                AND (
+                  e.date BETWEEN :start_date AND :end_date
+                  OR e.date = (
+                    SELECT MAX(b2.date) FROM balances b2
+                    WHERE b2.account_id = e.account_id AND b2.date < :start_date
+                  )
+                )
+            ) x
+            WHERE CASE WHEN x.entry_currency = x.account_currency THEN 1::numeric
+                       WHEN x.stored_rate IS NOT NULL
+                         THEN CASE WHEN x.stored_rate > 0 THEN x.stored_rate END
+                       ELSE #{Portfolio::DailyReturns.entry_rate_lookup("x.entry_currency", "x.date", to: "x.account_currency")}
+                  END IS NULL
+          SQL
+          { account_ids: investment_account_ids, start_date: period.date_range.begin,
+            end_date: period.date_range.end, today: Date.current }
+        ]))
+      )
+    end
+
+    # Accounts with a balance row the trend reads that was built from a
+    # holding valued at 1:1 for want of a rate (holdings_valued_at_parity):
+    # the figure is wrong by the FX gap, as Portfolio::DailyReturns reads it,
+    # so the account is left out like an unconvertible one.
+    def period_return_parity_account_ids(period)
+      Balance
+        .where(account_id: investment_account_ids, holdings_valued_at_parity: true)
+        .where(period_return_balance_dates_sql, start_date: period.date_range.begin, end_date: period.date_range.end)
+        .distinct
+        .pluck(:account_id)
     end
 
     # Accounts whose first-row traded units (#period_return_trend) are worth
