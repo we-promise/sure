@@ -32,6 +32,13 @@ class LlmUsage < ApplicationRecord
     models.transform_values { |pricing| pricing.deep_symbolize_keys.freeze }.freeze
   end.freeze
 
+  # Providers whose cache tokens are billed apart from ordinary input, and the
+  # multiplier each applies to a cache write. Mistral lists no write premium, so
+  # a write costs the plain input rate.
+  CACHE_WRITE_MULTIPLIERS = { "anthropic" => 1.25, "mistral" => 1.0 }.freeze
+  # Fallback cache-read share of the input rate when a model lists no cache_read.
+  CACHE_READ_DEFAULT = { "anthropic" => 0.10, "mistral" => 0.10 }.freeze
+
   # Calculate cost for a model and token usage
   # Provider is inferred from the model using the pricing map.
   # Returns nil if pricing is not available for the model (e.g., custom/self-hosted providers).
@@ -61,18 +68,20 @@ class LlmUsage < ApplicationRecord
     prompt_cost = (prompt_tokens * pricing[:prompt]) / 1_000_000.0
     completion_cost = (completion_tokens * pricing[:completion]) / 1_000_000.0
 
-    # Anthropic prompt-cache tokens bill relative to the input rate: cache
-    # writes at 1.25x, cache reads at 0.1x unless the model lists its own
-    # cache_read rate. These multipliers are Anthropic's;
-    # gate on the provider so a non-Anthropic caller that happens to pass cache
-    # counts can't be priced with the wrong rates (OpenAI cache rates vary by
-    # model). Without cache pricing at all, estimated_cost
-    # under-reports every cached Anthropic call vs the real bill (see #1984 review).
+    # Prompt-cache tokens bill relative to the input rate, differently per
+    # provider: Anthropic writes at 1.25x and reads at 0.1x unless the model
+    # lists its own cache_read rate; Mistral writes at 1x (so writes cost the
+    # input rate) and reads at its listed rate. Gate on the provider so a caller
+    # that happens to pass cache counts for a provider without cache pricing
+    # cannot be priced with the wrong multipliers (OpenAI rates vary by model).
+    # Without cache pricing at all, estimated_cost under-reports every cached
+    # Anthropic call vs the real bill (see #1984 review).
     cache_creation_cost = 0.0
     cache_read_cost = 0.0
-    if provider == "anthropic"
-      cache_creation_cost = (cache_creation_tokens.to_i * pricing[:prompt] * 1.25) / 1_000_000.0
-      cache_read_cost = (cache_read_tokens.to_i * (pricing[:cache_read] || pricing[:prompt] * 0.10)) / 1_000_000.0
+    cache_write_multiplier = CACHE_WRITE_MULTIPLIERS[provider]
+    if cache_write_multiplier
+      cache_creation_cost = (cache_creation_tokens.to_i * pricing[:prompt] * cache_write_multiplier) / 1_000_000.0
+      cache_read_cost = (cache_read_tokens.to_i * (pricing[:cache_read] || pricing[:prompt] * CACHE_READ_DEFAULT[provider])) / 1_000_000.0
     end
 
     cost = (prompt_cost + completion_cost + cache_creation_cost + cache_read_cost).round(6)
@@ -84,9 +93,11 @@ class LlmUsage < ApplicationRecord
   def self.find_pricing(provider, model)
     return nil unless PRICING.key?(provider)
 
-    model = model.delete_prefix("#{provider}/")
-
     provider_pricing = PRICING[provider]
+    # Mistral uses hyphenated minor versions. Only price explicitly listed IDs and aliases.
+    return provider_pricing[mistral_pricing_id(model)] if provider == "mistral"
+
+    model = model.delete_prefix("#{provider}/")
 
     # Claude: the exact version row (ignoring snapshot dates and suffixes), else
     # the family row, so "claude-opus-5-6" doesn't take the "claude-opus-5" rate.
@@ -112,6 +123,14 @@ class LlmUsage < ApplicationRecord
     tier && provider_pricing["gpt-#{tier}"]
   end
 
+  private_class_method def self.mistral_pricing_id(model)
+    return model.delete_prefix("mistral/") unless model.start_with?("mistralai/")
+
+    # OpenRouter routing variants share the base model's catalog entry. Keep
+    # catalog variants such as :free distinct, even when combined with :nitro.
+    model.delete_prefix("mistralai/").gsub(/:(?:nitro|floor|exacto|online)(?=:|\z)/, "")
+  end
+
   # Infer provider from model name by checking which provider has pricing for it
   # Returns the provider name if found, or "openai" as default (for backward compatibility)
   def self.infer_provider(model)
@@ -124,6 +143,7 @@ class LlmUsage < ApplicationRecord
     # bill via their own provider, not Anthropic directly).
     return "anthropic" if model.start_with?("anthropic.", "anthropic/")
     return "google" if model.start_with?("gemini-", "google/")
+    return "mistral" if model.start_with?("mistralai/", "mistral/")
 
     # Check each provider to see if they have pricing for this model
     PRICING.each do |provider_name, provider_pricing|
