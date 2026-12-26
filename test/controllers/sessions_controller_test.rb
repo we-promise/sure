@@ -74,6 +74,21 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     [ code, verifier ]
   end
 
+  def stub_sso_only(providers, auto_redirect: true)
+    AuthConfig.stubs(:sso_auto_redirect_enabled?).returns(auto_redirect)
+    AuthConfig.stubs(:local_login_enabled?).returns(false)
+    AuthConfig.stubs(:local_admin_override_enabled?).returns(false)
+    AuthConfig.stubs(:sso_providers).returns(providers)
+  end
+
+  def one_sso_provider
+    [ { id: "oidc", strategy: "openid_connect", name: "openid_connect", label: "Sign in with Keycloak", icon: "key", issuer: "https://test.example.com" } ]
+  end
+
+  def two_sso_providers
+    one_sso_provider + [ { id: "google", strategy: "google_oauth2", name: "google_oauth2", label: "Sign in with Google", icon: "google" } ]
+  end
+
   # Build authenticated claims that exercise provider and issuer checks in callbacks.
   def setup_omniauth_mock(provider:, uid:, email:, name:, first_name: nil, last_name: nil, issuer: "https://test.example.com", id_token: nil)
     OmniAuth.config.mock_auth[:openid_connect] = OmniAuth::AuthHash.new({
@@ -1674,5 +1689,91 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_match(%r{^https://idp\.example/logout}, response.location.to_s)
     assert_match(/an-id-token/, response.location.to_s)
+  end
+
+  # ── SSO auto-redirect ──
+
+  test "sign-in page starts the only SSO provider when auto-redirect is on" do
+    stub_sso_only(one_sso_provider)
+
+    get new_session_path
+
+    assert_response :success
+    assert_match %r{<form id="sso_form" action="/auth/openid_connect" method="post">}, @response.body
+    assert_match(/authenticity_token/, @response.body)
+  end
+
+  test "sign-in page lets a browser without JavaScript submit the SSO form" do
+    stub_sso_only(one_sso_provider)
+
+    get new_session_path
+
+    # OmniAuth only starts a sign-in on POST, so a plain link would not work.
+    assert_select "form#sso_form[method=post] noscript button[type=submit]", text: I18n.t("sessions.new.submit")
+    assert_select "a[href^='/auth/']", count: 0
+  end
+
+  test "sign-in page shows the provider button when auto-redirect is off" do
+    stub_sso_only(one_sso_provider, auto_redirect: false)
+
+    get new_session_path
+
+    assert_response :success
+    assert_no_match(/id="sso_form"/, @response.body)
+    assert_match(/Sign in with Keycloak/, @response.body)
+  end
+
+  test "sign-in page does not auto-redirect with more than one SSO provider" do
+    stub_sso_only(two_sso_providers)
+
+    get new_session_path
+
+    assert_response :success
+    assert_no_match(/id="sso_form"/, @response.body)
+  end
+
+  test "sign-in page loads the SSO providers once" do
+    AuthConfig.stubs(:sso_auto_redirect_enabled?).returns(true)
+    AuthConfig.stubs(:local_login_enabled?).returns(false)
+    AuthConfig.stubs(:local_admin_override_enabled?).returns(false)
+    AuthConfig.expects(:sso_providers).once.returns(two_sso_providers)
+
+    get new_session_path
+
+    assert_response :success
+  end
+
+  test "sign-in page does not auto-redirect while the local login form is visible" do
+    stub_sso_only(one_sso_provider)
+    AuthConfig.stubs(:local_admin_override_enabled?).returns(true)
+
+    get new_session_path
+
+    assert_response :success
+    assert_no_match(/id="sso_form"/, @response.body)
+  end
+
+  # Starting the flow again here would loop on the error.
+  test "sign-in page does not auto-redirect after a failed SSO sign-in" do
+    stub_sso_only(one_sso_provider)
+
+    get "/auth/failure", params: { message: "sso_failed", strategy: "openid_connect" }
+    follow_redirect!
+
+    assert_response :success
+    assert_no_match(/id="sso_form"/, @response.body)
+    assert flash[:alert].present?
+  end
+
+  # With a provider that has no end_session_endpoint the IdP session survives a
+  # logout, so starting the flow again would sign the user straight back in.
+  test "sign-in page does not auto-redirect after a logout" do
+    stub_sso_only(one_sso_provider)
+
+    get "/auth/logout/callback"
+    follow_redirect!
+
+    assert_response :success
+    assert_no_match(/id="sso_form"/, @response.body)
   end
 end
