@@ -5,6 +5,7 @@
               data: { controller: "auto-submit-form" } do |form| %>
   <%= hidden_field_tag :per_page, params[:per_page] %>
   <%= form.hidden_field :budget_id, value: @q[:budget_id] if @q[:budget_id] %>
+  <%= form.hidden_field :exclude_transfers, value: "true" if excluding_transfers?(@q) %>
 
   <div class="flex gap-2 <%= @compact_view ? "mb-2" : "mb-4" %>">
     <div class="grow">
@@ -32,8 +33,8 @@
               data: { action: "turbo:frame-load->DS--popover#focusFirstElement" } do %>
           <%# Keeps the active filters in a search submitted before the frame loads;
               the frame's editable inputs replace these. The fields above
-              already submit :search and :budget_id. %>
-          <% @q.except(:search, :budget_id).each do |key, value| %>
+              already submit :search, :budget_id and :exclude_transfers. %>
+          <% @q.except(:search, :budget_id, :exclude_transfers).each do |key, value| %>
             <% Array.wrap(value).each do |item| %>
               <%= hidden_field_tag value.is_a?(Array) ? "q[#{key}][]" : "q[#{key}]", item, id: nil %>
             <% end %>

@@ -11,6 +11,11 @@ module TransactionsHelper
     "#{label} • #{accounts}"
   end
 
+  # Whether the search params ask to leave transfers out; "false" does not.
+  def excluding_transfers?(q)
+    ActiveModel::Type::Boolean.new.cast(q[:exclude_transfers])
+  end
+
   # @param exclude [Array<String>] filter keys to leave out (e.g. the account
   #   tab doesn't apply to the account activity feed, which is already scoped
   #   to one account)

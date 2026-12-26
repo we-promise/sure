@@ -1221,6 +1221,25 @@ class PropertiesControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "Pending deposit"
   end
 
+  test "overview's cost count and the list it links to both leave a tagged loan payment out" do
+    tag = cost_tagged_property
+    create_cost(accounts(:depository), 8_000, tag)
+    accounts(:depository).entries.create!(
+      date: 1.year.ago.to_date, name: "Mortgage repayment", amount: 1_500, currency: "USD",
+      entryable: Transaction.new(tags: [ tag ], kind: "loan_payment")
+    )
+
+    get account_path(@account, tab: "overview")
+
+    assert_response :success
+    assert_select "[data-testid='purchase-costs'] a[href*='tags']", text: "1 transaction tagged Land costs"
+
+    get css_select("[data-testid='purchase-costs'] a[href*='tags']").first["href"]
+    assert_response :success
+    assert_includes response.body, "Notary"
+    assert_not_includes response.body, "Mortgage repayment"
+  end
+
   test "overview says the rate is unavailable for a cost without a stored rate" do
     tag = cost_tagged_property
     eur_account = @account.family.accounts.create!(name: "Euro bank", balance: 0, currency: "EUR", owner: @user, accountable: Depository.new)
