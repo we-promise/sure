@@ -1,0 +1,5 @@
+<%# locals: (entries:) %>
+<div class="space-y-2">
+  <p class="text-sm text-secondary"><%= t("reports.places.located_count", count: entries.size) %></p>
+  <%= render "maps/map", entries: entries, height: "50vh" %>
+</div>

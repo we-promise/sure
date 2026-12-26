@@ -1,0 +1,8 @@
+zh-TW:
+  sure_import:
+    preflight:
+      missing_reference: "第 %{line} 行的 %{type} 參照了不存在的 %{field} %{value}。"
+      skipped_missing_reference: "第 %{line} 行的 %{type} 參照了不存在的 %{field} %{value}，匯入時會略過這一行。"
+      skipped_missing_merchant_reference: "第 %{line} 行的 %{type} 參照的商家（%{value}）不在這份匯出檔裡。如果匯出檔是在 Sure 匯出開始包含供應商指派的商家之前產生的，就可能發生這種情況。這筆資料仍會匯入，但不會連結這個商家。"
+      skipped_unnamed_recurring: "第 %{line} 行的 %{type} 沒有名稱，且參照的商家（%{value}）不在這份匯出檔裡，匯入時會略過這一行。"
+      provider_merchant_diff: "第 %{line} 行的 ProviderMerchant %{name} 已經存在，但 %{fields} 不同。會保留現有的商家。"
