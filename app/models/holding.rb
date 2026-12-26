@@ -30,6 +30,24 @@ class Holding < ApplicationRecord
 
   delegate :ticker, to: :security
 
+  # Each provider's rows on that provider's own latest snapshot date, for the
+  # relation it is called on. Providers sync independently, so one provider's
+  # newer snapshot (a Coinbase wallet emptied today, say) says nothing about
+  # another provider's positions. Where providers report the same security and
+  # currency, the newer row wins.
+  def self.latest_provider_snapshots
+    provider_holdings = all.unscope(:order)
+    latest_dates = provider_holdings
+      .group(:account_provider_id)
+      .select("holdings.account_provider_id, MAX(holdings.date)")
+    on_latest_date = provider_holdings
+      .where("(holdings.account_provider_id, holdings.date) IN (#{latest_dates.to_sql})")
+      .select("DISTINCT ON (holdings.security_id, holdings.currency) holdings.id")
+      .order("holdings.security_id, holdings.currency, holdings.date DESC, holdings.updated_at DESC")
+
+    all.where(id: on_latest_date)
+  end
+
   # Answers derived from the attributes go when a change to them is saved,
   # as on #reload: `changed?` is false again by then and cannot tell.
   after_save :forget_derived_answers

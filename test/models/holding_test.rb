@@ -1873,6 +1873,49 @@ class HoldingTest < ActiveSupport::TestCase
     reset.each { |h| assert_operator h.updated_at, :>, before }
   end
 
+  test "latest_provider_snapshots keeps each provider's own latest snapshot and the newest row per security" do
+    item = CoinbaseItem.create!(family: @account.family, name: "Coinbase", api_key: "k", api_secret: "s")
+    first = AccountProvider.create!(account: @account, provider: item.coinbase_accounts.create!(name: "ETH", account_id: "cb_1", currency: "ETH", current_balance: 0))
+    # A different provider_type lets both providers link to the same account.
+    mercury_item = MercuryItem.create!(family: @account.family, name: "Mercury", token: "tok")
+    second = AccountProvider.create!(account: @account, provider: mercury_item.mercury_accounts.create!(name: "BTC", account_id: "ma_2", currency: "USD", current_balance: 0))
+    only_first = Security.create!(ticker: "ONLYA", name: "Only A")
+    only_second = Security.create!(ticker: "ONLYB", name: "Only B")
+    shared = Security.create!(ticker: "SHARED", name: "Shared")
+    stale_only = Security.create!(ticker: "STALEONLY", name: "Stale Only")
+
+    build = lambda do |provider, security, date, updated_at: Time.current|
+      @account.holdings.create!(account_provider: provider, security: security, date: date, qty: 1, price: 10, amount: 10, currency: "USD", updated_at: updated_at)
+    end
+
+    stale_first = build.call(first, only_first, Date.current - 2.days)
+    stale_only_row = build.call(first, stale_only, Date.current - 2.days)
+    kept_first = build.call(first, only_first, Date.current - 1.day)
+    kept_second = build.call(second, only_second, Date.current)
+    build.call(second, only_second, Date.current - 1.day)
+    older_shared = build.call(first, shared, Date.current - 1.day, updated_at: 2.hours.ago)
+    newer_shared = build.call(second, shared, Date.current)
+
+    provider_holdings = @account.holdings.where.not(account_provider_id: nil)
+    result = provider_holdings.latest_provider_snapshots
+
+    assert_includes result, kept_first
+    assert_includes result, kept_second
+    assert_includes result, newer_shared
+    assert_not_includes result, stale_first
+    assert_not_includes result, stale_only_row
+    assert_not_includes result, older_shared
+    assert_equal 1, result.where(security: only_first).count
+    assert_equal [ kept_first.date ], result.where(security: only_first).pluck(:date)
+    assert_equal result.pluck(:id).sort, @account.latest_provider_holdings.pluck(:id).sort
+
+    other_account = families(:empty).accounts.create!(name: "Other Brokerage", balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)
+    other_row = other_account.holdings.create!(security: shared, date: Date.current, qty: 1, price: 10, amount: 10, currency: "USD")
+
+    assert_not_includes @account.latest_provider_holdings, other_row
+    assert_empty @account.latest_provider_holdings(other_account.holdings).pluck(:id)
+  end
+
   private
     def sql_statements(&block)
       statements = []
