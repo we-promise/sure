@@ -4,7 +4,7 @@ class Provider::Openai::UsageCost
     return reported_cost unless reported_cost.nil?
 
     prompt_tokens = usage["prompt_tokens"] || usage["input_tokens"] || 0
-    cache_read_tokens = anthropic_cache_read_tokens(model, usage)
+    cache_read_tokens = split_cache_read_tokens(model, usage)
 
     LlmUsage.calculate_cost(
       model: model,
@@ -14,10 +14,10 @@ class Provider::Openai::UsageCost
     )
   end
 
-  # OpenAI-compatible usage counts cached input inside prompt_tokens. Claude
-  # bills it at its own cache-read rate, so split it out for Anthropic models.
-  private_class_method def self.anthropic_cache_read_tokens(model, usage)
-    return 0 unless LlmUsage.infer_provider(model) == "anthropic"
+  # OpenAI-compatible usage counts cached input inside prompt_tokens. Anthropic
+  # and Mistral bill it at their own cache-read rate, so split it out for both.
+  private_class_method def self.split_cache_read_tokens(model, usage)
+    return 0 unless LlmUsage::CACHE_WRITE_MULTIPLIERS.key?(LlmUsage.infer_provider(model))
 
     details = usage["prompt_tokens_details"] || usage["input_tokens_details"]
     details.is_a?(Hash) ? details["cached_tokens"].to_i : 0

@@ -135,6 +135,8 @@ providers:
     # 0.5 / 1.5; the documentation table is the fuller figure and the batch rate
     # is half, so the table is what is used here. `mistral-large-latest` and
     # `mistral-large-4-0` are aliases of `mistral-large-4` per the models overview.
-    mistral-large-4: &mistral-large-4 { prompt: 0.7, completion: 2.1, cache_read: 0.07 }
+    # The cached rate is 0.1x input, so like the other rows that hit the default it
+    # is left implicit; the updater writes a cache_read only when it differs.
+    mistral-large-4: &mistral-large-4 { prompt: 0.7, completion: 2.1 }
     mistral-large-4-0: *mistral-large-4
     mistral-large-latest: *mistral-large-4
