@@ -1,0 +1,12 @@
+---
+ko:
+  activerecord:
+    attributes:
+      property:
+        cost_tag: 비용 태그
+    errors:
+      models:
+        property:
+          attributes:
+            cost_tag:
+              other_family: 내 태그 중 하나여야 합니다
