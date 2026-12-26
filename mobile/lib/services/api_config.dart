@@ -53,11 +53,15 @@ class ApiConfig {
   }
 
   static String get clientCategory {
-    if (kIsWeb) return 'other';
+    if (kIsWeb) return 'flutter_web';
     return switch (defaultTargetPlatform) {
       TargetPlatform.android => 'flutter_android',
       TargetPlatform.iOS => 'flutter_ios',
-      _ => 'other',
+      TargetPlatform.linux ||
+      TargetPlatform.macOS ||
+      TargetPlatform.windows =>
+        'flutter_desktop',
+      TargetPlatform.fuchsia => 'other',
     };
   }
 
@@ -78,17 +82,21 @@ class ApiConfig {
     };
   }
 
+  static Map<String, String> apiKeyHeaders(String apiKey) {
+    return {
+      ...customProxyHeaderMap,
+      'X-Sure-Client': clientCategory,
+      'X-Api-Key': apiKey,
+      'Accept': 'application/json',
+    };
+  }
+
   /// Returns the correct auth headers based on the current auth mode.
   /// In API key mode, uses X-Api-Key header.
   /// In token mode, uses Authorization: Bearer header.
   static Map<String, String> getAuthHeaders(String token) {
     if (_isApiKeyAuth && _apiKeyValue != null) {
-      return {
-        ...customProxyHeaderMap,
-        'X-Sure-Client': clientCategory,
-        'X-Api-Key': _apiKeyValue!,
-        'Accept': 'application/json',
-      };
+      return apiKeyHeaders(_apiKeyValue!);
     }
     return {
       ...customProxyHeaderMap,
