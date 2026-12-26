@@ -88,6 +88,31 @@ en:
         shown as used.'
     tabs:
       overview:
+        apr_summary: "%{rate} APR"
+        credit_left: "%{amount} available"
+        forecast_amount: About %{amount}
+        forecast_includes_interest: Includes about %{amount} interest
+        interest_and_rates: Interest and rates
+        interest_to_close_label: Interest by %{date} (estimate)
+        last_statement: Last statement
+        last_statement_closed: Last statement, closed %{date}
+        next_statement: Next statement
+        nothing_to_pay: Nothing to pay
+        of_limit: of %{limit} limit
+        paid_since_close: Paid since it closed
+        residual_alert: Interest is being charged this cycle. The statement that closed
+          %{date} was not paid in full by its due date, so purchases since the last
+          statement are charged interest, about %{so_far} so far and %{by_close} by %{close}.
+          Paying each statement in full by its due date brings interest-free days back.
+        statement_to_pay: Statement to pay
+        still_owed: Still owed
+        this_cycle: This cycle
+        this_cycle_dates: This cycle, %{from} to %{to}
+        timeline_closes: Statement closes
+        timeline_due: Payment due
+        timeline_owed: Owed %{amount}
+        timeline_statement: Statement %{amount}
+        timeline_today: Today
         above_minimum: This statement came to %{balance}, above the %{minimum} minimum.
           Paying only the minimum leaves the balance on the card at this APR.
         unpaid_after_due_date: "%{remaining} of this statement is still unpaid and is charged interest at this APR."
@@ -95,8 +120,8 @@ en:
         unpaid_after_payment: "%{remaining} of this statement is still unpaid. Interest is charged on it at this APR if it is not paid in full by the due date."
         annual_percentage_rate: Annual Percentage Rate
         apr: APR
-        balance_carried_label: Balance carried
-        balance_updates: Balance updates
+        balance_updates: Balance corrections
+        balance_updates_tooltip: Where the balance the bank reports differs from the transactions recorded
         bank_minimum_label: Bank's minimum
         charges: Charges
         estimated_interest_label: Estimated interest
@@ -131,8 +156,8 @@ en:
           paid or charged, due %{date}
         payments_applied: Payments applied
         scheduled_payment: Scheduled payment %{amount} on %{date}
-        since_last_statement: Since Last Statement
-        statement_balance: Statement Balance
+        since_last_statement: Owed since last statement
+        statement_balance: Statement balance
         statement_gap: Not in your account's records
         statement_gap_on_records: On your records, not on the statement
         status_paid: Paid

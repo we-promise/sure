@@ -1868,9 +1868,14 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     get account_url(account, tab: "overview")
 
     assert_response :success
-    assert_select "h4", text: I18n.t("credit_cards.tabs.overview.credit_limit"), count: 1
-    assert_select "h4", text: I18n.t("credit_cards.tabs.overview.statement_balance"), count: 1
-    assert_match I18n.t("credit_cards.tabs.overview.utilization", percent: "8.9%"), response.body
+    # With a cycle the limit sits in the hero beside the statement, not in a card of its own
+    assert_select "h4", text: I18n.t("credit_cards.tabs.overview.credit_limit"), count: 0
+    assert_select "[data-testid='credit-card-hero'] [data-testid='credit-limit-use']", count: 1 do
+      assert_select ".privacy-sensitive [role=progressbar][aria-label=?]", I18n.t("credit_cards.tabs.overview.utilization", percent: "8.9%")
+      assert_select "p", text: I18n.t("credit_cards.tabs.overview.credit_left", amount: "$5,466.90")
+      assert_select "p", text: I18n.t("credit_cards.tabs.overview.of_limit", limit: "$6,000.00")
+    end
+    assert_select "dt", text: I18n.t("credit_cards.tabs.overview.statement_balance"), count: 1
   end
 
   test "credit card overview has no credit limit card without a limit" do
@@ -1882,6 +1887,317 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "h4", text: I18n.t("credit_cards.tabs.overview.credit_limit"), count: 0
+    assert_select "[data-testid='credit-limit-use']", count: 0
+  end
+
+  # August's 1,000 was carried past its 25 Sep due date, so October accrues
+  # interest however September's 600 is paid; September is paid on time.
+  test "credit card overview leads a settled bill with the next statement and says why interest is charged" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 31, due_day: 25, apr: 18, minimum_payment: nil, credit_limit: nil)
+
+    travel_to Date.new(2026, 10, 30) do
+      account.entries.create!(name: "August charge", date: Date.new(2026, 8, 15), amount: 1000, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Part payment", date: Date.new(2026, 9, 20), amount: -400, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "September payment", date: Date.new(2026, 10, 20), amount: -600, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+      summary = account.credit_card.statement_summary(as_of: Date.current, viewer: users(:family_admin))
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='credit-card-hero']", count: 1 do
+        assert_select "h4", text: I18n.t("credit_cards.tabs.overview.next_statement")
+        assert_select "[data-testid='next-statement']", text: I18n.t("credit_cards.tabs.overview.forecast_amount", amount: summary.forecast.format)
+        assert_select "[data-testid='forecast-interest']", text: I18n.t("credit_cards.tabs.overview.forecast_includes_interest", amount: summary.interest_to_close.format)
+        # The interest still to come by the close is not owed today
+        assert summary.interest_to_close.positive?
+        assert_select "[data-testid='cycle-timeline'] li", count: 4
+        assert_select "[data-testid='cycle-timeline'] li", text: /#{Regexp.escape(I18n.t("credit_cards.tabs.overview.timeline_owed", amount: "$0.00"))}/, count: 1
+      end
+      assert_select "[data-testid='residual-interest-alert'].privacy-sensitive",
+                    text: I18n.t("credit_cards.tabs.overview.residual_alert",
+                                 date: I18n.l(Date.new(2026, 8, 31), format: :long),
+                                 so_far: summary.estimated_interest.format,
+                                 by_close: summary.interest_to_close.format,
+                                 close: I18n.l(Date.new(2026, 10, 31), format: :long))
+
+      # The bill card names the statement's own balance, not what is left of it
+      bill_card = Nokogiri::HTML(response.body).css("[data-testid=credit-card-summary-grid] > section:first-child").first
+      rows = bill_card.css("dl > div").to_h { |row| [ row.at_css("dt").text.strip, row.at_css("dd").text.strip ] }
+      assert_equal "$600.00", rows[I18n.t("credit_cards.tabs.overview.statement_balance")]
+      assert_equal "$0.00", rows[I18n.t("credit_cards.tabs.overview.still_owed")]
+      assert_includes bill_card.text, I18n.t("credit_cards.tabs.overview.status_paid")
+    end
+  end
+
+  # A close day with neither a due day nor a due offset has no due date to
+  # quote, but what is left of the closed statement still leads the tab.
+  test "credit card overview leads with an owed statement when no due date is set" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: nil, apr: nil, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 300, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "New charge", date: Date.new(2026, 10, 12), amount: 45, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='credit-card-hero']", count: 1 do
+        assert_select "h4", text: I18n.t("credit_cards.tabs.overview.statement_to_pay")
+        assert_select "p.text-2xl", text: "$300.00"
+        assert_select "p", text: /\ADue /, count: 0
+      end
+    end
+  end
+
+  test "credit card overview raises no interest alert for a cycle in grace or without an APR" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 31, due_day: 25, apr: 18, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 30) do
+      account.entries.create!(name: "August charge", date: Date.new(2026, 8, 15), amount: 1000, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "August payment", date: Date.new(2026, 9, 20), amount: -1000, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "September charge", date: Date.new(2026, 9, 22), amount: 600, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "September payment", date: Date.new(2026, 10, 20), amount: -600, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "October charge", date: Date.new(2026, 10, 25), amount: 100, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+
+      assert_select "[data-testid='next-statement']", text: I18n.t("credit_cards.tabs.overview.forecast_amount", amount: "$100.00")
+      assert_select "[data-testid='forecast-interest']", count: 0
+      assert_select "[data-testid='residual-interest-alert']", count: 0
+
+      account.credit_card.update!(apr: nil)
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='residual-interest-alert']", count: 0
+      assert_select "[data-testid='credit-card-rates']", count: 0
+    end
+  end
+
+  test "credit card overview has nothing to pay and no cycle line while the card is in credit" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: nil, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 30) do
+      account.entries.create!(name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 100, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Overpayment", date: Date.new(2026, 10, 12), amount: -250, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+
+      assert_select "[data-testid='credit-card-hero'] p.text-2xl", text: I18n.t("credit_cards.tabs.overview.nothing_to_pay")
+      assert_select "[data-testid='cycle-timeline']", count: 0
+      assert_select "[data-testid='next-statement']", count: 0
+    end
+  end
+
+  test "credit card overview has nothing to pay while a closed credit covers the new charges" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: nil, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 30) do
+      account.entries.create!(name: "Overpayment", date: Date.new(2026, 10, 5), amount: -200, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Cycle charge", date: Date.new(2026, 10, 15), amount: 100, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+
+      summary = account.credit_card.statement_summary(as_of: Date.current, viewer: users(:family_admin))
+      assert summary.accrued.positive?
+      refute summary.forecast.positive?
+      assert_select "[data-testid='credit-card-hero'] p.text-2xl", text: I18n.t("credit_cards.tabs.overview.nothing_to_pay")
+      closes = I18n.t("credit_cards.tabs.overview.closes_on_days", date: I18n.l(Date.new(2026, 11, 10), format: :long), count: 11)
+      assert_select "[data-testid='credit-card-hero'] p", text: closes, count: 0
+      assert_select "[data-testid='cycle-timeline']", count: 0
+    end
+  end
+
+  # Without an APR the forecast waits on current balance records. While a
+  # charge sits after them, what this cycle owes so far is not the next
+  # statement, so the hero says the statement is unknown.
+  test "credit card overview shows an unknown next statement while the records are behind" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: nil, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 14) do
+      account.entries.create!(name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 300, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Statement payment", date: Date.new(2026, 10, 12), amount: -300, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "New charge", date: Date.new(2026, 10, 13), amount: 45, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+    end
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(name: "Imported charge", date: Date.new(2026, 10, 16), amount: 20, currency: "USD", entryable: Transaction.new)
+      summary = account.credit_card.statement_summary(as_of: Date.current, viewer: users(:family_admin))
+      assert_nil summary.forecast
+      # The records end before the 20 charge, so this cycle reads 45, not 65
+      assert_equal Money.new(45, "USD"), summary.accrued
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='credit-card-hero']", count: 1 do
+        assert_select "h4", text: I18n.t("credit_cards.tabs.overview.next_statement")
+        assert_select "p.text-2xl", text: I18n.t("credit_cards.tabs.overview.unknown")
+        assert_select "p.text-2xl", text: "$45.00", count: 0
+      end
+      cycle_card = Nokogiri::HTML(response.body).css("[data-testid=credit-card-summary-grid] > section:last-child").first
+      rows = cycle_card.css("dl > div").to_h { |row| [ row.at_css("dt").text.strip, row.at_css("dd").text.strip ] }
+      assert_equal "$45.00", rows[I18n.t("credit_cards.tabs.overview.since_last_statement")]
+    end
+  end
+
+  # The records end at a 100 credit, before a 200 charge that turns it into a
+  # 100 bill, so a credit in them does not mean there is nothing to pay.
+  test "credit card overview shows an unknown next statement when a credit's records are behind" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: nil, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 14) do
+      account.entries.create!(name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 100, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Overpayment", date: Date.new(2026, 10, 12), amount: -200, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+    end
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(name: "Imported charge", date: Date.new(2026, 10, 16), amount: 200, currency: "USD", entryable: Transaction.new)
+      summary = account.credit_card.statement_summary(as_of: Date.current, viewer: users(:family_admin))
+      assert_nil summary.forecast
+      assert summary.accrued.negative?
+
+      get account_url(account, tab: "overview")
+      closes = I18n.t("credit_cards.tabs.overview.closes_on_days", date: I18n.l(Date.new(2026, 11, 10), format: :long), count: 25)
+      assert_select "[data-testid='credit-card-hero']" do
+        assert_select "p.text-2xl", text: I18n.t("credit_cards.tabs.overview.unknown")
+        assert_select "p", text: closes
+      end
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='credit-card-hero'] p.text-2xl", text: I18n.t("credit_cards.tabs.overview.forecast_amount", amount: "$100.00")
+    end
+  end
+
+  # A 200 credit on the closed statement and 300 charged since: 100 is owed.
+  test "credit card timeline counts a closed credit in what is owed today" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: nil, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 30) do
+      account.entries.create!(name: "Overpayment", date: Date.new(2026, 10, 5), amount: -200, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Cycle charge", date: Date.new(2026, 10, 15), amount: 300, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+
+      owed = css_select("[data-testid='cycle-timeline'] li")[1].css("span").last
+      assert_equal I18n.t("credit_cards.tabs.overview.timeline_owed", amount: "$100.00"), owed.text.strip
+    end
+  end
+
+  # September's 1,000 still sets the deadline when October's bill is covered,
+  # so the pill on October's card reads October's own figures.
+  test "credit card overview marks the last statement by its own payments" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 45, apr: nil, minimum_payment: nil)
+    upload_card_statement(account, period_end_on: Date.new(2026, 9, 10), closing_balance: 1000)
+    october = upload_card_statement(account, period_end_on: Date.new(2026, 10, 10), closing_balance: 100)
+    account.entries.create!(name: "Payment", date: Date.new(2026, 10, 20), amount: -200, currency: "USD", entryable: Transaction.new)
+    paid = I18n.t("credit_cards.tabs.overview.status_paid")
+    partial = I18n.t("credit_cards.tabs.overview.status_partial")
+    bill_card = "[data-testid='credit-card-summary-grid'] > section:first-child"
+
+    travel_to Date.new(2026, 10, 24) do
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_select "[data-testid='credit-card-hero'] p.text-2xl", text: "$800.00"
+      assert_select "#{bill_card} span", text: paid
+      assert_select "#{bill_card} span", text: partial, count: 0
+
+      october.update!(closing_balance: 500)
+      get account_url(account, tab: "overview")
+      assert_select "#{bill_card} span", text: partial
+      assert_select "#{bill_card} span", text: paid, count: 0
+    end
+
+    # September is overdue from 26 Oct; October, due 24 Nov, is not
+    travel_to Date.new(2026, 10, 26) do
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='credit-card-hero'] p.text-destructive", count: 1
+      assert_select "#{bill_card} span", text: partial
+    end
+  end
+
+  test "credit card overview masks the grace line in privacy mode" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: 12, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(name: "Old charge", date: Date.new(2026, 9, 20), amount: 1200, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+
+      assert_select "[data-testid='grace-line']", text: /\$1,200\.00/, count: 1
+      assert_unmasked_amounts_absent
+    end
+  end
+
+  # The warning under the cards has three wordings, each with an amount.
+  test "credit card overview masks the minimum payment warning in privacy mode" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: 45, apr: 12, minimum_payment: 25)
+    upload_card_statement(account, period_end_on: Date.new(2026, 9, 10), closing_balance: 1000)
+    upload_card_statement(account, period_end_on: Date.new(2026, 10, 10), closing_balance: 500)
+    scope = "credit_cards.tabs.overview"
+
+    travel_to Date.new(2026, 10, 26) do
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+      assert_includes response.body, I18n.t("above_minimum", scope: scope, balance: "$500.00", minimum: "$25.00")
+      assert_unmasked_amounts_absent
+
+      account.entries.create!(name: "Payment", date: Date.new(2026, 10, 20), amount: -200, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+      assert_includes response.body, I18n.t("earlier_unpaid_after_due_date", scope: scope, remaining: "$800.00", date: I18n.l(Date.new(2026, 10, 25), format: :long))
+      assert_unmasked_amounts_absent
+    end
+
+    travel_to Date.new(2026, 10, 24) do
+      get account_url(account, tab: "overview")
+      assert_includes response.body, I18n.t("unpaid_after_payment", scope: scope, remaining: "$300.00")
+      assert_unmasked_amounts_absent
+    end
+  end
+
+  test "credit card overview shows the real use of the limit when over it" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(credit_limit: 6000, statement_close_day: 25, due_day: 5)
+    materialize_balances(account)
+    account.update!(balance: 6600)
+
+    get account_url(account, tab: "overview")
+
+    assert_select "[data-testid='credit-limit-use'] p.text-destructive.privacy-sensitive",
+      text: I18n.t("credit_cards.tabs.overview.utilization", percent: "110%")
   end
 
   test "credit card overview shows the intro rate, when it ends and the rate after" do
@@ -2059,14 +2375,16 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       materialize_balances(account)
 
       get account_url(account, tab: "overview")
-      assert_select "span", text: I18n.t("credit_cards.tabs.overview.credit_toward_next")
-      assert_select "[data-testid='next-statement']",
+      assert_select "p", text: I18n.t("credit_cards.tabs.overview.credit_toward_next")
+      # The 800 bill is still owed, so it leads; the statement after it sits with the cycle.
+      assert_select "[data-testid='credit-card-hero'] p.text-2xl", text: "$800.00"
+      assert_select "[data-testid='credit-card-summary-grid'] [data-testid='next-statement']",
                     text: I18n.t("credit_cards.tabs.overview.next_statement_forecast", amount: "$600.00", date: I18n.l(Date.new(2026, 12, 6), format: :long))
 
       account.entries.create!(name: "Payment", date: Date.new(2026, 10, 28), amount: -700, currency: "USD", entryable: Transaction.new)
       materialize_balances(account)
       get account_url(account, tab: "overview")
-      assert_select "span", text: I18n.t("credit_cards.tabs.overview.credit_toward_next")
+      assert_select "p", text: I18n.t("credit_cards.tabs.overview.credit_toward_next")
       assert_select "[data-testid='next-statement']", { count: 0 }, "a forecast of a credit is not shown"
     end
   end
@@ -2114,9 +2432,8 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     get account_url(accounts(:credit_card), tab: "overview")
 
     assert_response :success
-    assert_select "h4", text: I18n.t("credit_cards.tabs.overview.annual_percentage_rate"), count: 0
-    assert_select "[data-testid='credit-card-summary-grid'][class*='sm:grid-cols-2']", count: 1
-    assert_select "[data-testid='credit-card-summary-grid'][class*='@3xl:grid-cols-3']", count: 0
+    assert_select "[data-testid='credit-card-rates']", count: 0
+    assert_select "[data-testid='credit-card-summary-grid']", count: 1
   end
 
   test "credit card overview shows the APR card when APR is present" do
@@ -2127,9 +2444,10 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     get account_url(accounts(:credit_card), tab: "overview")
 
     assert_response :success
-    assert_select "h4", text: I18n.t("credit_cards.tabs.overview.annual_percentage_rate"), count: 1
-    assert_select "[data-testid='credit-card-summary-grid'][class*='sm:grid-cols-2']", count: 1
-    assert_select "[data-testid='credit-card-summary-grid'][class*='@3xl:grid-cols-3']", count: 1
+    assert_select "[data-testid='credit-card-rates']", count: 1 do
+      assert_select "dt", text: I18n.t("credit_cards.tabs.overview.annual_percentage_rate")
+      assert_select "[data-testid='apr-value']", text: "18.990%"
+    end
   end
 
   test "credit card overview shows what the cycle costs if the statement is not paid by its due date" do
@@ -2149,7 +2467,6 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_match I18n.t("credit_cards.tabs.overview.estimated_interest_label"), response.body
       assert_match "$2.37 if not paid in full by Oct 26, 2026", response.body
-      assert_match I18n.t("credit_cards.tabs.overview.balance_carried_label"), response.body
       # 12% / 365, the rate the interest line uses.
       assert_match I18n.t("credit_cards.tabs.overview.daily_rate_label"), response.body
       assert_match "0.03288%", response.body
@@ -2274,7 +2591,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_select "[data-testid='statement-minimum']", text: /\$44\.84/
-      assert_select "[data-testid='statement-minimum'] > span:first-child", text: I18n.t("credit_cards.tabs.overview.minimum_label")
+      assert_select "[data-testid='statement-minimum'] > dt", text: I18n.t("credit_cards.tabs.overview.minimum_label")
       assert_match "This statement came to $2,242.12, above the $44.84 minimum", response.body
       assert_no_match "$100.00 minimum", response.body
     end
@@ -2404,7 +2721,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_select "[data-testid='statement-minimum']", text: /\$120\.00/
-      assert_select "[data-testid='statement-minimum'] > span:first-child", text: I18n.t("credit_cards.tabs.overview.bank_minimum_label")
+      assert_select "[data-testid='statement-minimum'] > dt", text: I18n.t("credit_cards.tabs.overview.bank_minimum_label")
     end
   end
 
@@ -2485,7 +2802,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_select "[data-testid='statement-minimum']", text: /\$120\.00/
-      assert_select "[data-testid='statement-minimum'] > span:first-child", text: I18n.t("credit_cards.tabs.overview.bank_minimum_label")
+      assert_select "[data-testid='statement-minimum'] > dt", text: I18n.t("credit_cards.tabs.overview.bank_minimum_label")
     end
   end
 
@@ -2554,13 +2871,43 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      # The bill card shows what is still owed on the statement: 100 less the 40 paid.
-      # Scoped to that card, since the APR card also renders a balance.
+      # What is still owed on the statement, 100 less the 40 paid, leads the
+      # tab; the bill card shows the statement, the payment and what is left.
+      assert_select "[data-testid=credit-card-hero] p.text-2xl", text: Money.new(60, "USD").format
       bill_card = Nokogiri::HTML(response.body)
-        .css("[data-testid=credit-card-summary-grid] > div:first-child")
+        .css("[data-testid=credit-card-summary-grid] > section:first-child")
         .first
-      assert_includes bill_card.text, Money.new(60, "USD").format
+      rows = bill_card.css("dl > div").to_h { |row| [ row.at_css("dt").text.strip, row.at_css("dd").text.strip ] }
+      assert_equal Money.new(100, "USD").format, rows[I18n.t("credit_cards.tabs.overview.statement_balance")]
+      assert_equal Money.new(40, "USD").format, rows[I18n.t("credit_cards.tabs.overview.paid_since_close")]
+      assert_equal Money.new(60, "USD").format, rows[I18n.t("credit_cards.tabs.overview.still_owed")]
       assert_match I18n.t("credit_cards.tabs.overview.status_partial"), response.body
+    end
+  end
+
+  # The row sits in a plain <dd> with no focusable ancestor, so the hint needs
+  # its own button for keyboard and screen reader users to reach it.
+  test "card overview gives the balance corrections hint a focusable trigger" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 16, due_day: 6)
+
+    travel_to Date.new(2026, 10, 30) do
+      account.entries.create!(name: "Closed charge", date: Date.new(2026, 10, 1), amount: 800, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Open charge", date: Date.new(2026, 10, 20), amount: 100, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Balance update", date: Date.new(2026, 10, 25), amount: 5_000, currency: "USD", entryable: Valuation.new(kind: "reconciliation"))
+      materialize_balances(account)
+      assert_not account.credit_card.statement_summary(as_of: Date.current, viewer: users(:family_admin)).adjustments.zero?
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      row = css_select("dl > div").find { |div| div.at_css("dt")&.text&.strip == I18n.t("credit_cards.tabs.overview.balance_updates") }
+      assert row, "expected a balance corrections row"
+      trigger = row.at_css("dd button[aria-describedby]")
+      assert trigger, "expected a focusable tooltip trigger in the balance corrections row"
+      assert_equal I18n.t("credit_cards.tabs.overview.balance_updates_tooltip"),
+                   row.at_css("##{trigger['aria-describedby']}[role=tooltip]").text.strip
     end
   end
 
@@ -2586,7 +2933,9 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       assert_match I18n.t("credit_cards.tabs.overview.charges"), response.body
       assert_match I18n.t("credit_cards.tabs.overview.payments_applied"), response.body
       assert_match Money.new(100, "USD").format, response.body
-      assert_match Money.new(40, "USD").format, response.body
+      # A payment is shown as a credit, so the rows add up to the total below.
+      assert_select "[data-testid=credit-card-summary-grid] dd", text: Money.new(-40, "USD").format
+      assert_select "[data-testid=credit-card-summary-grid] dd", text: Money.new(60, "USD").format
       assert_match I18n.t("credit_cards.tabs.overview.closes_on_days", date: I18n.l(Date.new(2026, 11, 10), format: :long), count: 25), response.body
       # 26 Oct is the closed bill's due date, so only the bill card gives it
       due_line = I18n.t("credit_cards.tabs.overview.due_on_days", date: I18n.l(Date.new(2026, 10, 26), format: :long), count: 10)
@@ -2664,7 +3013,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      assert_select "span.text-destructive", text: I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 21), format: :long), count: 9)
+      assert_select "[data-testid=credit-card-hero] p.text-destructive", text: I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 21), format: :long), count: 9)
     end
   end
 
@@ -2728,7 +3077,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       bill_card = Nokogiri::HTML(response.body)
-        .css("[data-testid=credit-card-summary-grid] > div:first-child")
+        .css("[data-testid=credit-card-hero]")
         .first
       assert_includes bill_card.text, I18n.t("credit_cards.tabs.overview.due_on_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 13)
       # The card's amount is the 10 Oct statement's 150; only September's 100 is due on 25 Oct.
@@ -2774,7 +3123,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      assert_select "[data-testid=credit-card-summary-grid] span.text-destructive",
+      assert_select "[data-testid=credit-card-hero] p.text-destructive",
         text: I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 1)
     end
   end
@@ -2796,7 +3145,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
         get account_url(account, tab: "overview")
 
         assert_response :success
-        assert_select "[data-testid=credit-card-summary-grid] span.text-destructive",
+        assert_select "[data-testid=credit-card-hero] p.text-destructive",
           text: I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: days)
       end
     end
@@ -2821,13 +3170,43 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     materialize_balances(account)
 
     # September's 1,000 bill was due 25 Oct and only 200 has been paid; the
-    # October bill of 100 being covered does not make it paid.
+    # October bill of 100 being covered does not make it paid, so the 800
+    # still owed on September's leads the tab.
     travel_to Date.new(2026, 10, 26) do
       get account_url(account, tab: "overview")
 
       assert_response :success
-      assert_select "[data-testid=credit-card-summary-grid] span.text-destructive",
-        text: I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 1)
+      assert_select "[data-testid=credit-card-hero]", count: 1 do
+        assert_select "h4", text: I18n.t("credit_cards.tabs.overview.statement_to_pay")
+        assert_select "p.text-2xl", text: "$800.00"
+        assert_select "p.text-destructive",
+          text: I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 1)
+        assert_select "[data-testid=earlier-bill-remaining]",
+          text: I18n.t("credit_cards.tabs.overview.earlier_bill_remaining", amount: "$800.00")
+      end
+    end
+  end
+
+  # Without a due rule the forecast still leads once the bill is settled; only
+  # its due date is left out. A 200 credit at the close and 300 charged since
+  # bring a 100 statement, not the 300 charged.
+  test "credit card overview leads with the forecast on a card without a due rule" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: nil, due_days_after_close: nil, apr: nil)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(name: "Overpayment", date: Date.new(2026, 10, 1), amount: -200, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Cycle charge", date: Date.new(2026, 10, 12), amount: 300, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=credit-card-hero]", count: 1 do
+        assert_select "[data-testid=next-statement]", text: I18n.t("credit_cards.tabs.overview.forecast_amount", amount: "$100.00")
+        assert_select "p", text: /\ADue /, count: 0
+      end
     end
   end
 
@@ -2854,16 +3233,16 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      assert_select "[data-testid=credit-card-summary-grid]",
+      assert_select "[data-testid=credit-card-hero]",
         text: /#{Regexp.escape(I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 1))}/
-      assert_select "[data-testid=credit-card-summary-grid]",
+      assert_select "[data-testid=credit-card-hero]",
         text: /#{Regexp.escape(I18n.l(Date.new(2026, 11, 24), format: :long))}/, count: 0
     end
   end
 
   # October's 100 is covered, but what is left of September's 1,000 is unknown
-  # beside the EUR credit. The bill card must not read $0.00 against
-  # September's passed deadline.
+  # beside the EUR credit. The tab must still lead with that bill, as unknown,
+  # rather than drop it or read $0.00 against September's passed deadline.
   test "credit card overview shows an earlier statement's unknown amount as unknown" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)
@@ -2882,13 +3261,14 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      bill_card = css_select("[data-testid=credit-card-summary-grid] > div:first-child").first
-      assert_includes bill_card.text, I18n.t("credit_cards.tabs.overview.unknown")
-      assert_not_includes bill_card.text, Money.new(0, "USD").format
-      assert_includes bill_card.text,
-        I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 1)
-      assert_select "[data-testid=earlier-bill-unknown]", text: I18n.t("credit_cards.tabs.overview.earlier_bill_unknown")
-      assert_select "[data-testid=earlier-bill-remaining]", count: 0
+      assert_select "[data-testid=credit-card-hero]", count: 1 do
+        assert_select "h4", text: I18n.t("credit_cards.tabs.overview.statement_to_pay")
+        assert_select "p.text-2xl", text: I18n.t("credit_cards.tabs.overview.unknown")
+        assert_select "p",
+          text: I18n.t("credit_cards.tabs.overview.due_overdue_days", date: I18n.l(Date.new(2026, 10, 25), format: :long), count: 1)
+        assert_select "[data-testid=earlier-bill-unknown]", text: I18n.t("credit_cards.tabs.overview.earlier_bill_unknown")
+        assert_select "[data-testid=earlier-bill-remaining]", count: 0
+      end
     end
   end
 
@@ -2912,10 +3292,11 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      bill_card = css_select("[data-testid=credit-card-summary-grid] > div:first-child").first
-      assert_includes bill_card.text, Money.new(100, "USD").format
-      assert_includes bill_card.text,
-        I18n.t("credit_cards.tabs.overview.due_on_days", date: I18n.l(Date.new(2026, 11, 24), format: :long), count: 29)
+      assert_select "[data-testid=credit-card-hero]", count: 1 do
+        assert_select "p.text-2xl", text: Money.new(100, "USD").format
+        assert_select "p",
+          text: I18n.t("credit_cards.tabs.overview.due_on_days", date: I18n.l(Date.new(2026, 11, 24), format: :long), count: 29)
+      end
       assert_select "[data-testid=earlier-bill-unknown]", count: 0
     end
   end
@@ -2939,9 +3320,9 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      assert_select "[data-testid=credit-card-summary-grid]",
+      assert_select "[data-testid=credit-card-hero]",
         text: /#{Regexp.escape(I18n.t("credit_cards.tabs.overview.due_on_days", date: I18n.l(Date.new(2026, 8, 12), format: :long), count: 29))}/
-      assert_select "[data-testid=credit-card-summary-grid] span.text-destructive", count: 0
+      assert_select "[data-testid=credit-card-hero] .text-destructive", count: 0
       assert_select "[data-testid=earlier-bill-unknown]", count: 0
     end
   end
@@ -2995,8 +3376,8 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_select "[data-testid=statement-gap]", count: 1 do
-        assert_select "span", text: I18n.t("credit_cards.tabs.overview.statement_gap")
-        assert_select "span", text: Money.new(200, "USD").format
+        assert_select "dt", text: I18n.t("credit_cards.tabs.overview.statement_gap")
+        assert_select "dd", text: Money.new(200, "USD").format
       end
       assert_no_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), response.body
     end
@@ -3024,10 +3405,10 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_select "[data-testid=statement-gap]", count: 1 do
-        assert_select "span", text: I18n.t("credit_cards.tabs.overview.statement_gap_on_records")
-        assert_select "span", text: Money.new(200, "USD").format
+        assert_select "dt", text: I18n.t("credit_cards.tabs.overview.statement_gap_on_records")
+        assert_select "dd", text: Money.new(200, "USD").format
       end
-      assert_select "[data-testid=statement-gap] span", text: I18n.t("credit_cards.tabs.overview.statement_gap"), count: 0
+      assert_select "[data-testid=statement-gap] dt", text: I18n.t("credit_cards.tabs.overview.statement_gap"), count: 0
     end
   end
 
@@ -3899,6 +4280,23 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
     # The Overview reads the account's balance records, which sync builds from
     # the entries. Tests build them after creating entries directly.
+    # Every amount on the card Overview sits inside something privacy mode masks.
+    def assert_unmasked_amounts_absent
+      overview = css_select("[data-testid='credit-card-hero']").first.parent.parent
+      shown = overview.xpath(".//text()[contains(., '$')][not(ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' privacy-sensitive ')])]")
+      assert_empty shown.map { |node| node.text.strip }, "amounts privacy mode leaves readable"
+    end
+
+    def upload_card_statement(account, period_end_on:, closing_balance:)
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: period_end_on - 28, period_end_on: period_end_on,
+        closing_balance: closing_balance, currency: account.currency, upload_status: "stored"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 #{SecureRandom.hex(8)}"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+      statement
+    end
+
     def materialize_balances(account)
       Balance::Materializer.new(account, strategy: :forward).materialize_balances
     end

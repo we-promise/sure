@@ -42,13 +42,36 @@ es:
       treat_balance_as_available_credit_lunchflow_limit_note: "Introduce el límite total de la tarjeta en el campo Crédito disponible: la deuda se calcula a partir de él. El campo Límite de crédito no cambia la deuda; solo indica qué parte del límite se muestra como usada."
     tabs:
       overview:
+        apr_summary: "%{rate} TAE"
+        credit_left: "%{amount} disponible"
+        forecast_amount: "Aprox. %{amount}"
+        forecast_includes_interest: "Incluye unos %{amount} de intereses"
+        interest_and_rates: "Intereses y tasas"
+        interest_to_close_label: "Intereses hasta el %{date} (estimación)"
+        last_statement: "Último extracto"
+        last_statement_closed: "Último extracto, cerrado el %{date}"
+        next_statement: "Próximo extracto"
+        nothing_to_pay: "Nada que pagar"
+        of_limit: "de %{limit} de límite"
+        paid_since_close: "Pagado desde el cierre"
+        residual_alert: "Este ciclo se están cobrando intereses. El extracto cerrado el %{date} no se pagó por completo antes de su vencimiento, así que las compras desde el último extracto generan intereses: unos %{so_far} hasta ahora y %{by_close} hasta el %{close}. Pagar cada extracto por completo antes de su vencimiento recupera los días sin intereses."
+        statement_to_pay: "Extracto a pagar"
+        still_owed: "Pendiente"
+        this_cycle: "Este ciclo"
+        this_cycle_dates: "Este ciclo, del %{from} al %{to}"
+        timeline_closes: "Cierre del extracto"
+        timeline_due: "Vencimiento del pago"
+        timeline_owed: "Pendiente %{amount}"
+        timeline_statement: "Extracto %{amount}"
+        timeline_today: "Hoy"
+        balance_updates: Correcciones de saldo
+        balance_updates_tooltip: "Cuando el saldo que informa el banco difiere de las transacciones registradas"
         above_minimum: Este extracto asciende a %{balance}, por encima del mínimo de %{minimum}. Si pagas solo el mínimo, el saldo queda en la tarjeta a esta TAE.
         unpaid_after_due_date: "%{remaining} de este extracto sigue pendiente y genera intereses a esta TAE."
         earlier_unpaid_after_due_date: "%{remaining} del extracto anterior, con vencimiento el %{date}, sigue pendiente y genera intereses a esta TAE."
         unpaid_after_payment: "%{remaining} de este extracto sigue pendiente. Si no se paga por completo a más tardar en la fecha de vencimiento, genera intereses a esta TAE."
         annual_percentage_rate: Tasa anual equivalente
         apr: TAE
-        balance_carried_label: Saldo aplazado
         charges: Cargos
         estimated_interest_label: Intereses estimados
         interest_awaiting_sync: "Los intereses se desconocen hasta que se actualicen tus saldos."
