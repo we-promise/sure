@@ -112,6 +112,17 @@ module ApplicationHelper
     content_for(:header_description) { page_description }
   end
 
+  # Where the phone top bar's Back arrow leads when there is no in-app history
+  # to go back through: the nearest linked ancestor in the page's breadcrumb
+  # trail. Nil on the bottom-bar destinations themselves, which are top level;
+  # an item's `landing` flag marks a page under its path that is the
+  # destination itself, such as every month of budgets#show.
+  def mobile_back_path(trail, nav_items:)
+    return if nav_items.any? { |item| current_page?(item[:path]) || (item[:landing] && page_active?(item[:path])) }
+
+    trail[0...-1].reverse_each.map(&:last).find { |path| path.present? && !current_page?(path) }
+  end
+
   def page_active?(path)
     current_page?(path) || (request.path.start_with?(path) && path != "/")
   end
@@ -167,7 +178,8 @@ module ApplicationHelper
         path: budgets_path,
         icon: "map",
         icon_custom: false,
-        active: page_active?(budgets_path)
+        active: page_active?(budgets_path),
+        landing: controller_path == "budgets" && action_name == "show"
       }
     end
   end

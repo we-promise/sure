@@ -261,4 +261,52 @@ class ApplicationHelperTest < ActionView::TestCase
   ensure
     singleton_class.send(:remove_method, :lucide_icon) if singleton_class.method_defined?(:lucide_icon)
   end
+
+  test "#mobile_back_path is the nearest linked ancestor in the trail" do
+    request.path = "/goals/1"
+    trail = [ [ "Home", "/" ], [ "Plan", "/plan" ], [ "Goals", "/goals" ], [ "Holiday", nil ] ]
+
+    assert_equal "/goals", mobile_back_path(trail, nav_items: [ { path: "/" }, { path: "/transactions" } ])
+  end
+
+  test "#mobile_back_path skips unlinked and current-page crumbs" do
+    request.path = "/goals/1"
+    trail = [ [ "Home", "/" ], [ "Plan", nil ], [ "Goal", "/goals/1" ], [ "Edit", nil ] ]
+
+    assert_equal "/", mobile_back_path(trail, nav_items: [ { path: "/transactions" } ])
+  end
+
+  test "#mobile_back_path is nil on a bottom-bar destination" do
+    request.path = "/transactions"
+
+    assert_nil mobile_back_path([ [ "Home", "/" ], [ "Transactions", nil ] ], nav_items: [ { path: "/" }, { path: "/transactions" } ])
+  end
+
+  test "#mobile_back_path is nil on the page a destination lands on" do
+    request.path = "/budgets/dec-2026"
+    trail = [ [ "Home", "/" ], [ "Budgets", nil ] ]
+
+    assert_equal "/", mobile_back_path(trail, nav_items: [ { path: "/" }, { path: "/budgets" } ])
+    assert_nil mobile_back_path(trail, nav_items: [ { path: "/" }, { path: "/budgets", landing: true } ])
+  end
+
+  test "#mobile_back_path ignores a landing flag outside its own destination" do
+    request.path = "/goals/1"
+    trail = [ [ "Home", "/" ], [ "Goals", "/goals" ], [ "Holiday", nil ] ]
+
+    assert_equal "/goals", mobile_back_path(trail, nav_items: [ { path: "/" }, { path: "/budgets", landing: true } ])
+  end
+
+  test "#mobile_back_path still shows below a bottom-bar destination" do
+    request.path = "/transactions/categorize"
+
+    assert_equal "/transactions", mobile_back_path([ [ "Home", "/" ], [ "Transactions", "/transactions" ], [ "Categorize", nil ] ], nav_items: [ { path: "/" }, { path: "/transactions" } ])
+  end
+
+  test "#mobile_back_path is nil when the trail has no linked parent" do
+    request.path = "/somewhere"
+
+    assert_nil mobile_back_path([ [ "Somewhere", nil ] ], nav_items: [ { path: "/" } ])
+    assert_nil mobile_back_path([], nav_items: [ { path: "/" } ])
+  end
 end

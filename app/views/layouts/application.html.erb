@@ -55,12 +55,24 @@ end %>
       <% if intro_mode %>
       <% else %>
         <div class="flex items-center gap-1">
+          <% if (back_path = mobile_back_path(breadcrumbs, nav_items: mobile_nav_items.reject { |item| item[:desktop_only] })) %>
+            <%= render DS::Link.new(
+              variant: "icon",
+              icon: "arrow-left",
+              href: back_path,
+              aria: { label: t("layouts.application.back") },
+              data: { controller: "history-back", action: "click->history-back#back", turbo_action: "replace", turbo_prefetch: false }
+            ) %>
+          <% end %>
           <%= icon("panel-left", as_button: true, data: { action: "app-layout#openMobileSidebar"}) %>
           <%= render "layouts/shared/insights_button" %>
         </div>
       <% end %>
 
-      <%= link_to home_path, class: "absolute left-1/2 -translate-x-1/2" do %>
+      <%# Back, accounts and Insights (shown under the same condition as
+          layouts/shared/_insights_button) reach the centred logo below 340px;
+          the bottom bar's Home entry stands in for it there. %>
+      <%= link_to home_path, class: class_names("absolute left-1/2 -translate-x-1/2", "max-[340px]:hidden" => back_path && Current.family && preview_features_enabled?) do %>
         <%= image_tag "logomark-color.svg", class: "w-9 h-9 mx-auto" %>
       <% end %>
 
