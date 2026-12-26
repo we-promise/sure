@@ -231,6 +231,10 @@ class Transfer < ApplicationRecord
       # for example with an unsplit part, instead of giving its surviving leg a
       # transfer kind.
       Transfer.lock.find(id)
+      # A resplit can change a leg's amount after this transfer loaded it, so
+      # the amount check reads the legs again under the lock.
+      inflow_transaction.reload
+      outflow_transaction.reload
       update!(status: "confirmed")
 
       # The kind is determined by the DESTINATION account (inflow), matching Transfer::Creator logic

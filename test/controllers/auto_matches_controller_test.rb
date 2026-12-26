@@ -182,6 +182,27 @@ class AutoMatchesControllerTest < ActionDispatch::IntegrationTest
     assert Transfer.exists?(transfer.id)
   end
 
+  test "bulk confirm skips a match whose legs no longer offset and confirms the rest" do
+    good_outflow = create_transaction(date: Date.current, account: accounts(:depository), amount: 500)
+    create_transaction(date: Date.current, account: accounts(:credit_card), amount: -500)
+    stale_outflow = create_transaction(date: Date.current, account: accounts(:depository), amount: 300)
+    stale_inflow = create_transaction(date: Date.current, account: accounts(:credit_card), amount: -300)
+    @family.auto_match_transfers!
+    good = good_outflow.transaction.reload.transfer
+    stale = stale_outflow.transaction.reload.transfer
+    assert good.pending?
+    assert stale.pending?
+
+    # A resplit changes the inflow part's amount and keeps its pending match.
+    stale_inflow.update_column(:amount, -250)
+
+    patch bulk_update_auto_matches_url, params: { status: "confirmed", transfer_ids: [ stale.id, good.id ] }
+
+    assert_redirected_to auto_matches_url
+    assert good.reload.confirmed?
+    assert stale.reload.pending?
+  end
+
   test "update_settings re-enables auto match" do
     @family.update!(auto_match_transfers_disabled: true)
 
