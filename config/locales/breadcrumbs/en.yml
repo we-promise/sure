@@ -1,6 +1,7 @@
 ---
 en:
   breadcrumbs:
+    documents: "Documents"
     account_sharings: Account sharing
     account_statements: Statement vault
     accounts: Accounts

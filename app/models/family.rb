@@ -48,6 +48,7 @@ class Family < ApplicationRecord
   has_many :import_profiles, dependent: :destroy
   has_many :family_exports, dependent: :destroy
   has_many :account_statements, dependent: :destroy
+  has_many :account_documents, dependent: :destroy
 
   has_many :entries, through: :accounts
   has_many :transactions, through: :accounts

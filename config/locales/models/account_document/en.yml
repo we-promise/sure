@@ -1,0 +1,20 @@
+---
+en:
+  activerecord:
+    attributes:
+      account_document:
+        account: Account
+        category: Type
+        file: File
+        name: Name
+        recurring_transaction: Bill
+    errors:
+      models:
+        account_document:
+          attributes:
+            base:
+              too_many: You can keep at most %{max} documents per account
+            file:
+              blank: must be chosen
+              invalid_format: is not a PDF or an image
+              too_large: is larger than %{max_mb} MB

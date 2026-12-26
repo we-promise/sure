@@ -1,0 +1,28 @@
+<%= content_for :page_title, t(".title") %>
+
+<div class="bg-container shadow-border-xs rounded-xl p-4 space-y-4">
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <p class="text-sm text-secondary min-w-0 flex-1"><%= t(".description") %></p>
+
+    <div class="flex flex-wrap gap-2">
+      <% if @unused_count.positive? %>
+        <%= render DS::Button.new(text: t(".delete_unused", count: @unused_count), icon: "trash-2",
+                                  variant: :outline_destructive, size: :sm,
+                                  href: destroy_unused_account_documents_path, method: :delete,
+                                  confirm: CustomConfirm.new(destructive: true, title: t(".confirm_title"),
+                                                             body: t(".confirm_body", count: @unused_count),
+                                                             btn_text: t(".confirm_button"))) %>
+      <% end %>
+      <%= render DS::Link.new(href: new_account_document_path, text: t(".add"), icon: "plus",
+                              variant: :primary, size: :sm, data: { turbo_frame: :modal }) %>
+    </div>
+  </div>
+
+  <% if @documents.any? %>
+    <ul class="space-y-2">
+      <%= render partial: "account_documents/document", collection: @documents, locals: { context: :library } %>
+    </ul>
+  <% else %>
+    <p class="text-sm text-secondary"><%= t(".empty") %></p>
+  <% end %>
+</div>

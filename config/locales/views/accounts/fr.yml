@@ -188,6 +188,7 @@ fr:
         complete_setup: Configuration complète
       limited_fx_history_warning: L'historique des taux de change n'est disponible qu'à partir du %{date}. Les transactions antérieures à cette date utilisent des conversions de devises approximatives — cela peut se produire lorsque le fournisseur FX n'offre qu'une fenêtre historique limitée.
       menu:
+        documents: "Documents"
         confirm_accept: Supprimer "%{name}"
         confirm_body_html: "<p>En supprimant ce compte, vous effacerez son historique de valeur, affectant divers aspects de votre solde global. Cette action aura un impact direct sur vos calculs de valeur nette et les graphiques des comptes.</p><br /> <p>Après la suppression, il n'y a aucun moyen de restaurer l'information du compte car vous aurez besoin d'en ajouter un nouveau.</p>"
         confirm_title: Supprimer le compte ?
@@ -209,6 +210,7 @@ fr:
         sharing: Partage
         statements: Déclarations
       tabs:
+        documents: "Documents"
         activity: Activité
         extra_repayments: Remboursements anticipés
         holdings: Titres

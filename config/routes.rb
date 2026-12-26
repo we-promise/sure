@@ -756,6 +756,10 @@ Rails.application.routes.draw do
     end
   end
 
+  resources :account_documents do
+    delete :destroy_unused, on: :collection
+  end
+
   resources :accounts, only: %i[index new show destroy], shallow: true do
     member do
       post :sync

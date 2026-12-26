@@ -1,6 +1,9 @@
 class Account < ApplicationRecord
   include AASM, Syncable, Monetizable, Chartable, Linkable, Enrichable, Anchorable, Reconcileable, TaxTreatable, Logoable
 
+  has_many :documents, class_name: "AccountDocument"
+  before_destroy :keep_documents
+
   before_validation :assign_default_owner, if: -> { owner_id.blank? }
 
   before_destroy :capture_account_statement_ids_to_move
@@ -1151,6 +1154,11 @@ class Account < ApplicationRecord
 
     def capture_account_statement_ids_to_move
       @statement_ids_to_move = account_statements.ids
+    end
+
+    # The owner keeps the files of an account that goes away.
+    def keep_documents
+      documents.update_all(account_id: nil, owner_id: owner_id, updated_at: Time.current)
     end
 
     def move_account_statements_to_inbox

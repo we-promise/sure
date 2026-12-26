@@ -3,6 +3,7 @@ en:
   settings:
     encryption_migration_guide: Encryption setup and migration guide
     settings_nav:
+      documents_label: "Documents"
       accounts_label: Accounts
       advanced_section_title: Advanced
       ai_prompts_label: AI Prompts

@@ -73,6 +73,10 @@ class UI::AccountPage < ApplicationComponent
       [ :activity ]
     end
 
+    # Documents follow the overview so they stay in view on accounts with many
+    # tabs, where the end of the bar scrolls out of sight.
+    base_tabs.insert((base_tabs.index(:overview) || base_tabs.size - 1) + 1, :documents)
+
     base_tabs + [ :statements ]
   end
 
@@ -131,6 +135,8 @@ class UI::AccountPage < ApplicationComponent
       render "loans/tabs/extra_repayments",
              account: account, projection: loan_projection, extra_projection: @loan_extra_projection,
              extra_repayment: extra_repayment
+    when :documents
+      turbo_frame_tag dom_id(account, :documents_tab), src: helpers.account_documents_path(account_id: account.id), loading: :lazy
     when :statements
       render_statement_tab
     end

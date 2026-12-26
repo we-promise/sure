@@ -1,0 +1,20 @@
+---
+fr:
+  activerecord:
+    attributes:
+      account_document:
+        account: Compte
+        category: Type
+        file: Fichier
+        name: Nom
+        recurring_transaction: Facture
+    errors:
+      models:
+        account_document:
+          attributes:
+            base:
+              too_many: Un compte peut contenir au maximum %{max} documents
+            file:
+              blank: doit être choisi
+              invalid_format: n'est ni un PDF ni une image
+              too_large: dépasse %{max_mb} Mo

@@ -22,7 +22,7 @@
     <div data-testid="account-details">
       <% if tabs.count > 1 %>
         <%= render DS::Tabs.new(active_tab: active_tab, url_param_key: "tab") do |tabs_container| %>
-          <%# As wide as its tabs and no wider than the column. A loan's five
+          <%# As wide as its tabs and no wider than the column. A loan's six
               tabs can outgrow the column beside the side panels; the bar then
               scrolls on its own instead of wrapping labels or pushing the
               page sideways. %>

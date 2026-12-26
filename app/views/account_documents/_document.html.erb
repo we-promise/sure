@@ -1,0 +1,46 @@
+<%# locals: (document:, context:) %>
+<%# `context` is the page listing it (:account, :bill or :library), which leaves
+    out the link back to itself. %>
+<li class="flex items-center justify-between gap-3 p-3 border border-primary rounded-lg">
+  <div class="flex items-center gap-3 min-w-0">
+    <%= icon(document.file.image? ? "image" : "file-text", size: "sm", color: "secondary") %>
+    <div class="min-w-0">
+      <p class="text-sm font-medium text-primary truncate"><%= document.name %></p>
+      <p class="text-xs text-secondary">
+        <%= t("account_documents.categories.#{document.category}") %> · <%= l(document.created_at.to_date, format: :long) %>
+      </p>
+      <% if context != :bill && document.recurring_transaction %>
+        <%= link_to t("account_documents.document.bill", name: document.recurring_transaction.display_name),
+                    bill_path(document.recurring_transaction),
+                    class: "text-xs text-link block truncate", data: { turbo_frame: :drawer } %>
+      <% end %>
+      <% if context != :account && document.account %>
+        <%= link_to t("account_documents.document.account", name: document.account.name),
+                    account_path(document.account, tab: "documents"),
+                    class: "text-xs text-link block truncate", data: { turbo_frame: "_top" } %>
+      <% elsif context != :account && !document.account %>
+        <p class="text-xs text-secondary"><%= t("account_documents.document.no_account") %></p>
+      <% end %>
+    </div>
+  </div>
+
+  <div class="shrink-0">
+    <%= render DS::Menu.new do |menu| %>
+      <% menu.with_item(variant: "link", text: t("account_documents.document.view"), icon: "eye",
+                        href: account_document_path(document), target: "_blank", data: { turbo_frame: "_top" }) %>
+      <% menu.with_item(variant: "link", text: t("account_documents.document.download"), icon: "download",
+                        href: account_document_path(document, disposition: :attachment), data: { turbo: false }) %>
+      <% if document.annotatable_by?(Current.user) %>
+        <% menu.with_item(variant: "link", text: t("account_documents.document.edit"), icon: "pencil",
+                          href: edit_account_document_path(document), data: { turbo_frame: :modal }) %>
+      <% end %>
+      <% if document.deletable_by?(Current.user) %>
+        <% menu.with_item(variant: "button", text: t("account_documents.document.delete"), icon: "trash-2",
+                          href: account_document_path(document), method: :delete, destructive: true, frame: "_top",
+                          confirm: CustomConfirm.new(destructive: true, title: t("account_documents.document.confirm_title"),
+                                                     body: t("account_documents.document.confirm_body", name: document.name),
+                                                     btn_text: t("account_documents.document.confirm_button"))) %>
+      <% end %>
+    <% end %>
+  </div>
+</li>

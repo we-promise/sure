@@ -1,0 +1,68 @@
+---
+en:
+  account_documents:
+    destroy_unused:
+      success:
+        other: "%{count} documents deleted."
+        one: "%{count} document deleted."
+    index:
+      confirm_body:
+        other: "%{count} documents linked to no account and no bill will be permanently deleted."
+        one: "%{count} document linked to no account and no bill will be permanently deleted."
+      delete_unused:
+        other: "Delete %{count} unused documents"
+        one: "Delete %{count} unused document"
+      confirm_button: "Delete"
+      confirm_title: "Delete unused documents?"
+      empty: "No documents yet."
+      add: "Add a document"
+      description: "Every document you can access, wherever it is filed. Documents of a deleted account are kept here."
+      title: "Documents"
+    categories:
+      contract: Contract
+      insurance: Insurance
+      loan_offer: Loan offer
+      deed: Deed
+      invoice: Invoice
+      other: Other
+    tab:
+      all: "All my documents"
+      title: Documents
+      description: Contracts, loan offers, deeds or policies. Bank statements go in the Statements tab.
+      add: Add a document
+      empty: No documents yet.
+    bill_documents:
+      title: Documents
+      add: Add
+      empty: No contract or paperwork linked to this bill yet.
+    new:
+      title: Add a document
+    edit:
+      title: Edit document
+    form:
+      no_account: "No account"
+      limits: PDF or image, up to %{size} MB.
+      name: Name
+      name_placeholder: Left blank, the file name is used
+      category: Type
+      account: Filed under
+      bill: Linked bill
+      no_bill: None
+      save: Save
+    document:
+      no_account: "No account"
+      bill: "Bill: %{name}"
+      account: "Filed under: %{name}"
+      view: View
+      download: Download
+      edit: Edit
+      delete: Delete
+      confirm_title: Delete this document?
+      confirm_body: "%{name} will be permanently deleted."
+      confirm_button: Delete document
+    create:
+      success: Document added.
+    update:
+      success: Document updated.
+    destroy:
+      success: Document deleted.

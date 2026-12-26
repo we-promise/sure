@@ -1,0 +1,19 @@
+<%# locals: (series:) %>
+<% documents = series.documents.accessible_by(Current.user)
+                     .includes(:account, file_attachment: :blob).order(created_at: :desc) %>
+<section class="space-y-2">
+  <div class="flex items-center justify-between gap-3">
+    <h3 class="text-xs font-medium text-secondary uppercase"><%= t("account_documents.bill_documents.title") %></h3>
+    <%= render DS::Link.new(href: new_account_document_path(recurring_transaction_id: series.id, account_id: series.account_id),
+                            text: t("account_documents.bill_documents.add"), icon: "plus", variant: :outline, size: :sm,
+                            data: { turbo_frame: :modal }) %>
+  </div>
+
+  <% if documents.any? %>
+    <ul class="space-y-2">
+      <%= render partial: "account_documents/document", collection: documents, locals: { context: :bill } %>
+    </ul>
+  <% else %>
+    <p class="text-sm text-secondary"><%= t("account_documents.bill_documents.empty") %></p>
+  <% end %>
+</section>

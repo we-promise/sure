@@ -20,6 +20,7 @@ class RecurringTransaction < ApplicationRecord
   has_many :recurring_occurrences, dependent: :destroy
   has_many :recurring_match_rejections, dependent: :destroy
   has_many :recurring_price_changes, dependent: :destroy
+  has_many :documents, class_name: "AccountDocument", dependent: :nullify
 
   monetize :amount
   monetize :expected_amount_min, allow_nil: true

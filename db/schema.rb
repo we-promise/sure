@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -20,6 +20,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
   create_enum "account_status", ["ok", "syncing", "error"]
   create_enum "goal_pledge_kind", ["transfer", "manual_save"]
   create_enum "goal_pledge_status", ["open", "matched", "cancelled", "expired"]
+
+  create_table "account_documents", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "account_id"
+    t.uuid "owner_id"
+    t.uuid "recurring_transaction_id"
+    t.string "name", null: false
+    t.string "category", default: "other", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_account_documents_on_account_id"
+    t.index ["family_id"], name: "index_account_documents_on_family_id"
+    t.index ["owner_id"], name: "index_account_documents_on_owner_id"
+    t.index ["recurring_transaction_id"], name: "index_account_documents_on_recurring_transaction_id"
+  end
 
   create_table "account_providers", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "account_id", null: false
@@ -3364,6 +3379,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
     t.index ["status"], name: "index_wise_items_on_status"
   end
 
+  add_foreign_key "account_documents", "accounts", on_delete: :nullify
+  add_foreign_key "account_documents", "families", on_delete: :cascade
+  add_foreign_key "account_documents", "recurring_transactions", on_delete: :nullify
+  add_foreign_key "account_documents", "users", column: "owner_id", on_delete: :nullify
   add_foreign_key "account_providers", "accounts", on_delete: :cascade
   add_foreign_key "account_shares", "accounts"
   add_foreign_key "account_shares", "users"

@@ -1,6 +1,7 @@
 ---
 fr:
   breadcrumbs:
+    documents: "Documents"
     account_sharings: Partage de compte
     account_statements: Coffre-fort de relevés
     accounts: Comptes

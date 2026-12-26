@@ -118,7 +118,7 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
     end
   end
 
-  # A loan has five tabs, more than the account column holds beside both side
+  # A loan has six tabs, more than the account column holds beside both side
   # panels. Labels stay on one line, and the bar scrolls inside the column
   # rather than pushing the page sideways and hiding Statements off-screen.
   test "the loan's tab bar keeps one line and stays inside its column" do
@@ -128,7 +128,7 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
       details = find("[data-testid='account-details']")
       heights = all("[data-testid='account-details'] [role='tab']").map { |tab| bounding_box(tab)["height"] }
 
-      assert_equal 5, heights.length
+      assert_equal 6, heights.length
       assert_equal 1, heights.uniq.length, "every tab is the same height"
       assert_operator heights.first, :<, 40, "a label that wraps doubles the tab's height"
       # The bar's own box stays inside the column either way; what must not

@@ -4,6 +4,7 @@ class Family::FinancialDataReset
   CONFIRMATION_PHRASE = "RESET FINANCIAL DATA"
 
   COUNT_KEYS = %i[
+    account_documents
     account_statements
     family_exports
     imports
@@ -123,6 +124,7 @@ class Family::FinancialDataReset
       scope(:family_exports).destroy_all
       # Imports first: a statement cannot be destroyed while an import carries it.
       scope(:imports).destroy_all
+      scope(:account_documents).destroy_all
       scope(:account_statements).destroy_all
       scope(:import_sessions).destroy_all
       scope(:import_profiles).destroy_all
@@ -240,6 +242,7 @@ class Family::FinancialDataReset
         tag_scope = Tag.where(family_id: family.id)
 
         {
+          account_documents: AccountDocument.where(family_id: family.id),
           account_statements: AccountStatement.where(family_id: family.id),
           family_exports: FamilyExport.where(family_id: family.id),
           imports: import_scope,

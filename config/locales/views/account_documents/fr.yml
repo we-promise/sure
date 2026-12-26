@@ -1,0 +1,68 @@
+---
+fr:
+  account_documents:
+    destroy_unused:
+      success:
+        other: "%{count} documents supprimés."
+        one: "%{count} document supprimé."
+    index:
+      confirm_body:
+        other: "%{count} documents rattachés à aucun compte ni aucune facture seront définitivement supprimés."
+        one: "%{count} document rattaché à aucun compte ni aucune facture sera définitivement supprimé."
+      delete_unused:
+        other: "Supprimer les %{count} documents non utilisés"
+        one: "Supprimer %{count} document non utilisé"
+      confirm_button: "Supprimer"
+      confirm_title: "Supprimer les documents non utilisés ?"
+      empty: "Aucun document pour le moment."
+      add: "Ajouter un document"
+      description: "Tous les documents auxquels vous avez accès, où qu'ils soient rangés. Ceux d'un compte supprimé sont conservés ici."
+      title: "Documents"
+    categories:
+      contract: Contrat
+      insurance: Assurance
+      loan_offer: Offre de prêt
+      deed: Acte
+      invoice: Facture
+      other: Autre
+    tab:
+      all: "Tous mes documents"
+      title: Documents
+      description: Contrats, offres de prêt, actes ou polices d'assurance. Les relevés bancaires vont dans l'onglet Relevés.
+      add: Ajouter un document
+      empty: Aucun document pour le moment.
+    bill_documents:
+      title: Documents
+      add: Ajouter
+      empty: Aucun contrat ni justificatif relié à cette facture.
+    new:
+      title: Ajouter un document
+    edit:
+      title: Modifier le document
+    form:
+      no_account: "Aucun compte"
+      limits: PDF ou image, %{size} Mo maximum.
+      name: Nom
+      name_placeholder: Vide, le nom du fichier est utilisé
+      category: Type
+      account: Rangé dans
+      bill: Facture liée
+      no_bill: Aucune
+      save: Enregistrer
+    document:
+      no_account: "Sans compte"
+      bill: "Facture : %{name}"
+      account: "Rangé dans : %{name}"
+      view: Voir
+      download: Télécharger
+      edit: Modifier
+      delete: Supprimer
+      confirm_title: Supprimer ce document ?
+      confirm_body: "%{name} sera définitivement supprimé."
+      confirm_button: Supprimer le document
+    create:
+      success: Document ajouté.
+    update:
+      success: Document mis à jour.
+    destroy:
+      success: Document supprimé.
