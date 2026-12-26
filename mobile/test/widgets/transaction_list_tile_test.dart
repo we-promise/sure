@@ -78,7 +78,7 @@ void main() {
     ('funds_movement', 'Transfer'),
     ('investment_contribution', 'Transfer'),
     ('cc_payment', 'Payment'),
-    ('loan_payment', 'Payment'),
+    ('loan_payment', 'Transfer'),
   ]) {
     testWidgets('a row without a category of kind $kind shows "$label"',
         (tester) async {

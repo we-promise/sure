@@ -120,13 +120,15 @@ class TransactionListTile extends StatelessWidget {
 
   /// Label for a row without a category, mirroring the web app's virtual
   /// categories (CategoriesHelper#read_only_category over
-  /// Transaction::TRANSFER_KINDS): card and loan payments read "Payment",
-  /// other transfer kinds "Transfer", and everything else "Uncategorized".
+  /// Transaction::TRANSFER_KINDS). The app does not cache whether a transfer
+  /// is matched, so this follows Transaction#payment? for an unmatched leg:
+  /// only card payments read "Payment", other transfer kinds (including an
+  /// unmatched loan payment) "Transfer", and everything else "Uncategorized".
   static String uncategorizedLabel(AppLocalizations l, String? kind) {
     switch (kind) {
       case 'cc_payment':
-      case 'loan_payment':
         return l.transactionsCategoryPayment;
+      case 'loan_payment':
       case 'funds_movement':
       case 'investment_contribution':
         return l.transactionsCategoryTransfer;
