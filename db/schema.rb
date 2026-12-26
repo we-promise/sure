@@ -2403,6 +2403,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
 
   create_table "retirement_plan_streams", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "account_id"
+    t.boolean "amount_set_by_user", default: false, null: false
     t.decimal "annual_amount", precision: 19, scale: 4, null: false
     t.datetime "created_at", null: false
     t.string "currency", null: false

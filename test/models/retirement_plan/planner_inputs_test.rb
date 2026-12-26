@@ -170,6 +170,161 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     assert_equal AS_OF, @plan.reload.streams_seeded_on
   end
 
+  # The FI number follows the last 12 months' spending until the user sets
+  # the Living costs line's amount; from then on it reads that amount while
+  # the line is in force in the first year of retirement, here 2040.
+  # 36,000 of spending at 4% is 900,000; the line's 30,000 is 750,000, which
+  # 800,000 of savings reaches.
+  test "an edited living-costs line sets the FI number" do
+    seed_living_costs_of(3_000)
+    own_account(amount: 799_000)
+    living = @plan.streams.find_by!(source: "seeded_living_costs")
+
+    assert_equal BigDecimal("900000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).fi_number
+
+    travel_to(AS_OF) { living.update!(annual_amount: 30_000) }
+    projection = RetirementPlan.find(@plan.id).projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("750000"), projection.fi_number
+    assert projection.financially_independent?
+  end
+
+  # In force in the first year of retirement means starting in or before it
+  # and ending in or after it, both ends counted.
+  test "an edited living-costs line counts only while in force in the first year of retirement" do
+    seed_living_costs_of(3_000)
+    living = @plan.streams.find_by!(source: "seeded_living_costs")
+    travel_to(AS_OF) { living.update!(annual_amount: 30_000) }
+
+    {
+      "ends the year before" => [ { start_year: nil, end_year: 2039 }, "900000" ],
+      "starts the year after" => [ { start_year: 2041, end_year: nil }, "900000" ],
+      "starts that year" => [ { start_year: 2040, end_year: nil }, "750000" ],
+      "ends that year" => [ { start_year: nil, end_year: 2040 }, "750000" ],
+      "ends later" => [ { start_year: nil, end_year: 2045 }, "750000" ]
+    }.each do |label, (years, fi_number)|
+      living.update!(years)
+
+      assert_equal BigDecimal(fi_number), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).fi_number, label
+    end
+  end
+
+  # A retirement date already past retires the plan in the reference year,
+  # as #planned_retirement_year has it, so a line that ended before that year
+  # is never paid and does not count.
+  test "with a retirement date already past the line is checked against the reference year" do
+    seed_living_costs_of(3_000, retirement_date: Date.new(2024, 1, 1))
+    living = @plan.streams.find_by!(source: "seeded_living_costs")
+    travel_to(AS_OF) { living.update!(annual_amount: 30_000) }
+
+    {
+      "ended the year before" => [ { start_year: nil, end_year: 2025 }, "900000" ],
+      "ends the reference year" => [ { start_year: nil, end_year: 2026 }, "750000" ],
+      "starts the reference year" => [ { start_year: 2026, end_year: nil }, "750000" ]
+    }.each do |label, (years, fi_number)|
+      living.update!(years)
+
+      assert_equal BigDecimal(fi_number), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).fi_number, label
+    end
+  end
+
+  # With no saved date a FIRE plan checks the line against the reference
+  # year, 2026; a traditional plan has no first year to check, so it stays on
+  # spending.
+  test "with no retirement date a FIRE plan checks the reference year and a traditional plan reads spending" do
+    seed_living_costs_of(3_000, retirement_date: nil)
+    living = @plan.streams.find_by!(source: "seeded_living_costs")
+    travel_to(AS_OF) { living.update!(annual_amount: 30_000) }
+
+    assert_equal BigDecimal("900000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).fi_number, "traditional"
+
+    @plan.update!(mode: "fire")
+    {
+      "no years" => [ { start_year: nil, end_year: nil }, "750000" ],
+      "starts the reference year" => [ { start_year: 2026, end_year: nil }, "750000" ],
+      "starts the year after" => [ { start_year: 2027, end_year: nil }, "900000" ],
+      "ends the reference year" => [ { start_year: nil, end_year: 2026 }, "750000" ],
+      "ends the year before" => [ { start_year: nil, end_year: 2025 }, "900000" ]
+    }.each do |label, (years, fi_number)|
+      living.update!(years)
+
+      assert_equal BigDecimal(fi_number), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).fi_number, "FIRE, #{label}"
+    end
+  end
+
+  # Untouched, or only renamed, the line is the seed's figure: the FI number
+  # keeps reading spending, which here has moved on from the seed's 12,000.
+  test "a seeded living-costs line whose amount the user has not set leaves the FI number on spending" do
+    checking = seed_living_costs_of(1_000)
+    create_transaction(account: checking, date: Date.new(2026, 1, 10), amount: 3_000)
+
+    assert_equal BigDecimal("24000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).annual_living_costs
+
+    @plan.streams.find_by!(source: "seeded_living_costs").update!(name: "Household")
+
+    assert_equal BigDecimal("24000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).annual_living_costs
+  end
+
+  # The loan's twelve payments are over with 5,000 still owed, so its 600 of
+  # interest stays in living costs. The FI number reads that until the user
+  # sets the line's amount.
+  test "an edited living-costs line replaces the charges of a loan its schedule no longer covers" do
+    loan = own_loan(balance: 5_000, term_months: 12)
+    create_transaction(account: loan, date: Date.new(2026, 2, 10), amount: 600)
+    create_transaction(account: loan, date: Date.new(2026, 2, 10), amount: -1_500, kind: "loan_payment")
+    seed_living_costs_of(2_000)
+    living = @plan.streams.find_by!(source: "seeded_living_costs")
+
+    assert_equal [ living ], @plan.streams.to_a, "premise: the loan has no line"
+    assert_equal BigDecimal("31200"), living.annual_amount
+    assert_equal BigDecimal("780000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).fi_number
+
+    travel_to(AS_OF) { living.update!(annual_amount: 24_000) }
+
+    assert_equal BigDecimal("600000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).fi_number
+  end
+
+  test "a deleted living-costs line leaves the FI number on spending" do
+    seed_living_costs_of(1_000)
+    living = @plan.streams.find_by!(source: "seeded_living_costs")
+    travel_to(AS_OF) { living.update!(annual_amount: 30_000) }
+    living.destroy!
+
+    assert_equal BigDecimal("12000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).annual_living_costs
+  end
+
+  # The amount is in the money of the day it was set: an indexed line grows
+  # with the plan's inflation to the reference date, a fixed one does not.
+  test "an edited living-costs line set a year ago counts in today's money only when indexed" do
+    seed_living_costs_of(1_000)
+    living = @plan.streams.find_by!(source: "seeded_living_costs")
+    travel_to(AS_OF - 1.year) { living.update!(annual_amount: 30_000) }
+    grown = BigDecimal("30000") * RetirementPlan::Simulation.inflation_between(AS_OF - 1.year, AS_OF, @plan.inflation_rate)
+
+    assert_in_delta grown, RetirementPlan.find(@plan.id).projection(as_of: AS_OF).annual_living_costs, BigDecimal("0.01")
+    assert_operator grown, :>, BigDecimal("30000")
+
+    travel_to(AS_OF - 1.year) { living.update!(indexed: false) }
+
+    assert_equal BigDecimal("30000"), RetirementPlan.find(@plan.id).projection(as_of: AS_OF).annual_living_costs
+  end
+
+  test "only an amount change on the seeded living-costs line counts as the user's own figure" do
+    spend_in_retirement
+    manual = @plan.streams.last
+    manual.update!(annual_amount: 5_000)
+    seed_living_costs_of(1_000)
+    living = @plan.streams.find_by!(source: "seeded_living_costs")
+    living.update!(name: "Household", indexed: false)
+
+    assert_not manual.reload.amount_set_by_user
+    assert_not living.reload.amount_set_by_user
+
+    living.update!(annual_amount: 20_000)
+
+    assert living.reload.amount_set_by_user
+  end
+
   # The marker and the streams are written in one transaction: a seed whose
   # marker cannot be saved leaves no streams behind to be seeded twice.
   test "a seed whose marker fails to save leaves no streams" do
@@ -660,6 +815,18 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
   end
 
   private
+    # Seeds the plan from one month of spending: a living-costs line of 12
+    # times `monthly`. The plan retires in 2040 unless told otherwise, so an
+    # edited line has a first year of retirement to be checked against.
+    # Returns the account it was spent from.
+    def seed_living_costs_of(monthly, retirement_date: Date.new(2040, 1, 1))
+      @plan.update!(retirement_date: retirement_date)
+      checking = own_account(amount: 1_000)
+      create_transaction(account: checking, date: Date.new(2026, 2, 10), amount: monthly)
+      @plan.seed_streams!(as_of: AS_OF)
+      checking
+    end
+
     def spend_in_retirement(from: nil)
       @plan.streams.create!(kind: "expense", name: "Living costs", annual_amount: 1_000, start_year: from)
     end

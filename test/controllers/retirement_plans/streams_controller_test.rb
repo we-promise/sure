@@ -183,10 +183,12 @@ class RetirementPlans::StreamsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ BigDecimal("7000"), "seeded_loan" ], [ stream.reload.annual_amount, stream.source ]
   end
 
-  # The FI number is built from the last 12 months' spending, while the
-  # streams drive the year-by-year path, so editing a stream moves one and
-  # not the other. The planner says so wherever streams are listed.
-  test "the planner explains the FI number is from recent spending, not the streams" do
+  # The streams drive the year-by-year path. The FI number reads the last 12
+  # months' spending until the user sets the Living costs line's amount, and
+  # from then on that line while it covers the first year of retirement, so
+  # editing the Living costs line moves the FI number and other lines do not.
+  # The planner says so wherever streams are listed.
+  test "the planner explains that editing the Living costs line moves the FI number" do
     explainer = I18n.t("retirement_plans.show.streams_explainer")
 
     get retirement_plan_url
