@@ -6,7 +6,8 @@
         <%= tag.p @holding.ticker, class: "text-sm text-secondary" %>
       </div>
       <div class="flex items-center gap-3">
-        <% if (logo = @holding.security.display_logo_url).present? %>
+        <% logo = security_logo_url(@holding.security, account: @holding.account) %>
+        <% if logo.present? %>
           <%= image_tag logo, loading: "lazy", class: "w-9 h-9 rounded-full" %>
         <% else %>
           <%= render DS::FilledIcon.new(variant: :text, text: @holding.name, size: "md", rounded: true) %>

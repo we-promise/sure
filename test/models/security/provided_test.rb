@@ -121,10 +121,16 @@ class Security::ProvidedTest < ActiveSupport::TestCase
 
     Security.stubs(:providers).returns([ good_provider, bad_provider ])
 
-    results = Security.search_provider("GOOG")
+    results = nil
+    assert_difference "DebugLogEntry.where(category: 'security_search').count", 1 do
+      results = Security.search_provider("GOOG")
+    end
 
     assert_equal 1, results.size
     assert_equal "GOOG", results.first.ticker
+    entry = DebugLogEntry.where(category: "security_search").order(:created_at, :id).last
+    assert_equal "yahoo_finance", entry.provider_key
+    assert_equal "API down", entry.metadata["provider_error"]
   end
 
   test "search_provider invokes technical_failure for a provider that errors" do
@@ -713,5 +719,168 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_equal [ "SGLD", "IE00B579F325.SG" ], results.map(&:ticker)
     assert_equal "IE00B579F325", results.first.to_combobox_option.isin
     assert_nil results.last.to_combobox_option.isin
+  end
+
+  test "lettermark_logo? is true for ticker fallback brandfetch URL with no website" do
+    security = Security.new(ticker: "0P0000YWL1", logo_url: "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test")
+
+    assert security.lettermark_logo?
+  end
+
+  test "lettermark_logo? is false for domain-resolved brandfetch logo when website is present" do
+    security = Security.new(
+      ticker: "0P0000YWL1",
+      website_url: "amc.ppfas.com",
+      logo_url: "https://cdn.brandfetch.io/amc.ppfas.com/icon/fallback/lettermark/w/40/h/40?c=test"
+    )
+
+    assert_not security.lettermark_logo?
+  end
+
+  test "lettermark_logo? is false for non-brandfetch logo" do
+    security = Security.new(ticker: "AAPL", logo_url: "https://example.com/logo.png")
+
+    assert_not security.lettermark_logo?
+  end
+
+  test "import_brand_logo keeps an existing brandfetch logo for ordinary tickers" do
+    logo = "https://cdn.brandfetch.io/AAPL/icon/fallback/lettermark/w/40/h/40?c=test"
+    security = Security.new(ticker: "AAPL", logo_url: logo)
+    provider = mock("brand_logo_provider")
+    provider.expects(:fetch_security_info).never
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+
+    assert_equal logo, security.logo_url
+  end
+
+  test "import_brand_logo refreshes a ticker-fallback lettermark for fund schemes" do
+    security = Security.new(ticker: "0P0000YWL1", logo_url: "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test")
+    provider = mock("brand_logo_provider")
+    provider.expects(:fetch_security_info).with(symbol: "0P0000YWL1", exchange_operating_mic: nil).returns(
+      provider_success_response(Provider::SecurityConcept::Security.new(
+        symbol: "0P0000YWL1", name: "Fund", logo_url: "https://example.com/fund.png",
+        exchange_operating_mic: nil, country_code: "IN"
+      ))
+    )
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+
+    assert_equal "https://example.com/fund.png", security.logo_url
+  end
+
+  test "import_brand_logo only looks up the ticker for ordinary stocks" do
+    security = Security.new(ticker: "TESTO", name: "Ordinary Stock")
+    provider = mock("brand_logo_provider")
+    provider.expects(:fetch_security_info).with(symbol: "TESTO", exchange_operating_mic: nil).returns(
+      provider_success_response(Provider::SecurityConcept::Security.new(
+        symbol: "TESTO", name: "Ordinary Stock", logo_url: nil,
+        exchange_operating_mic: nil, country_code: "US"
+      ))
+    )
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+
+    assert_nil security.logo_url
+  end
+
+  test "import_brand_logo falls back to the name only for fund schemes" do
+    security = Security.create!(
+      ticker: "0PTESTFUND",
+      name: "Fund Scheme Name",
+      logo_url: "https://cdn.brandfetch.io/0PTESTFUND/icon/fallback/lettermark/w/40/h/40?c=test"
+    )
+    provider = mock("brand_logo_provider")
+    provider.expects(:fetch_security_info).with(symbol: "0PTESTFUND", exchange_operating_mic: nil).returns(
+      provider_success_response(Provider::SecurityConcept::Security.new(
+        symbol: "0PTESTFUND", name: "Fund Scheme Name", logo_url: nil,
+        exchange_operating_mic: nil, country_code: "IN"
+      ))
+    )
+    provider.expects(:fetch_security_info).with(symbol: "Fund Scheme Name", exchange_operating_mic: nil).returns(
+      provider_success_response(Provider::SecurityConcept::Security.new(
+        symbol: "0PTESTFUND", name: "Fund Scheme Name", logo_url: "https://example.com/fund-logo.png",
+        exchange_operating_mic: nil, country_code: "IN"
+      ))
+    )
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+
+    assert_equal "https://example.com/fund-logo.png", security.logo_url
+  end
+
+  test "import_brand_logo does not perform Brandfetch name search" do
+    security = Security.create!(ticker: "0PTEST001", name: "Parag Parikh Flexi Cap Dir Gr", logo_url: "https://cdn.brandfetch.io/0PTEST001/icon/fallback/lettermark/w/40/h/40?c=test")
+
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    Provider::Registry.stubs(:get_provider).with(:tinkoff_invest).returns(nil)
+
+    security.import_brand_logo
+
+    assert_nil security.reload.website_url
+    assert_not_requested(:get, %r{\Ahttps://api\.brandfetch\.io/})
+  end
+
+  test "ordinary stock ISIN tickers are not fund schemes" do
+    assert_not Security.new(ticker: "US0378331005").fund_scheme_identifier?
+    assert_not Security.new(ticker: "DE0007164600").fund_scheme_identifier?
+    assert_not Security.new(ticker: "IE00B579F325").fund_scheme_identifier?
+  end
+
+  test "fund_scheme_identifier? detects opaque fund scheme codes and excludes normal tickers" do
+    assert Security.new(ticker: "0P0000YWL1").fund_scheme_identifier?
+    assert Security.new(ticker: "0P0000YWL1.BO").fund_scheme_identifier?
+    assert Security.new(ticker: "123456", price_provider: "mfapi").fund_scheme_identifier?
+    assert Security.new(ticker: "123456", price_provider: "mfapi", exchange_operating_mic: "XBOM").fund_scheme_identifier?
+    assert Security.new(ticker: "INF879O01019").fund_scheme_identifier?
+
+    assert_not Security.new(ticker: "AAPL").fund_scheme_identifier?
+    assert_not Security.new(ticker: "VTI").fund_scheme_identifier?
+    assert_not Security.new(ticker: "3M").fund_scheme_identifier?
+    assert_not Security.new(ticker: "BRK.B").fund_scheme_identifier?
+    assert_not Security.new(ticker: "600519", exchange_operating_mic: "XSHG").fund_scheme_identifier?
+  end
+
+  test "import_provider_details skips refetch for an ordinary security with a brandfetch logo" do
+    security = Security.new(
+      ticker: "TESTSTK",
+      name: "Test Stock",
+      logo_url: "https://cdn.brandfetch.io/TESTSTK/icon/fallback/lettermark/w/40/h/40?c=test"
+    )
+    provider = mock("provider")
+    provider.expects(:fetch_security_info).never
+    security.stubs(:price_data_provider).returns(provider)
+    security.stubs(:brand_logo_provider).returns(nil)
+
+    security.import_provider_details
+  end
+
+  test "search_provider logs one failure per provider per day" do
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+
+    bad_provider = mock("bad_provider")
+    bad_provider.stubs(:class).returns(Provider::YahooFinance)
+    bad_provider.stubs(:search_securities).raises(StandardError, "API down")
+    Security.stubs(:providers).returns([ bad_provider ])
+
+    assert_difference "DebugLogEntry.where(category: 'security_search').count", 1 do
+      Security.search_provider("AAP")
+      Security.search_provider("AAPL")
+    end
+  ensure
+    Rails.cache = original_cache
+  end
+
+  test "fund_scheme_identifier? requires the MFAPI provider and an exact six-digit code for numeric codes" do
+    assert_not Security.new(ticker: "123456").fund_scheme_identifier?
+    assert_not Security.new(ticker: "123456", price_provider: "twelve_data").fund_scheme_identifier?
+    assert_not Security.new(ticker: "1234567", price_provider: "mfapi").fund_scheme_identifier?
+    assert_not Security.new(ticker: "12345A", price_provider: "mfapi").fund_scheme_identifier?
+    assert_not Security.new(ticker: "123456", price_provider: "mfapi", exchange_operating_mic: "XSHG").fund_scheme_identifier?
   end
 end

@@ -116,7 +116,10 @@ class InvestmentStatement
   # unrealized gains and the holdings table do not run
   # Holding#calculate_avg_cost's two queries per holding. Memoized.
   def holdings_with_avg_costs
-    @holdings_with_avg_costs ||= current_holdings.to_a.tap { |holdings| Holding.preload_avg_costs(holdings) }
+    @holdings_with_avg_costs ||= current_holdings.to_a.tap do |holdings|
+      Holding.preload_avg_costs(holdings)
+      preload_fund_scheme_account_logos(holdings)
+    end
   end
 
   # Top investments rolled up by security across accounts, ranked by
@@ -144,7 +147,8 @@ class InvestmentStatement
           amount: value && Money.new(value, family.currency),
           weight: weight_of(value, total),
           trend: combined_holding_trend(priced_holdings(holdings)),
-          unvalued_positions: holdings.size - valued_holdings(holdings).size
+          unvalued_positions: holdings.size - valued_holdings(holdings).size,
+          accounts: holdings.map(&:account).uniq
         )
       end
   end
@@ -172,7 +176,8 @@ class InvestmentStatement
         amount: value && Money.new(value, family.currency),
         weight: weight_of(value, total),
         trend: combined_holding_trend(priced_holdings(holdings)),
-        unvalued_positions: holdings.size - valued_holdings(holdings).size
+        unvalued_positions: holdings.size - valued_holdings(holdings).size,
+        accounts: holdings.map(&:account).uniq
       )
     end
 
@@ -183,7 +188,8 @@ class InvestmentStatement
         amount: Money.new(cash, family.currency),
         weight: weight_of(cash, total),
         trend: nil,
-        unvalued_positions: 0
+        unvalued_positions: 0,
+        accounts: []
       )
     end
 
@@ -887,7 +893,7 @@ class InvestmentStatement
     end
 
     # `security` is nil only for the cash row #allocation appends.
-    HoldingAllocation = Data.define(:security, :amount, :weight, :trend, :unvalued_positions) do
+    HoldingAllocation = Data.define(:security, :amount, :weight, :trend, :unvalued_positions, :accounts) do
       def cash? = security.nil?
       def ticker = cash? ? CASH_TICKER : security.ticker
       def name = cash? ? I18n.t("models.investment_statement.cash") : (security.name.presence || ticker)
@@ -1633,6 +1639,21 @@ class InvestmentStatement
         .or(Transfer.where(outflow_transaction_id: leg_ids))
         .pick(Arel.sql("count(*)"), Arel.sql("max(transfers.updated_at)"))
       "#{count}-#{max_at&.to_f}"
+    end
+
+    private def preload_fund_scheme_account_logos(holdings)
+      accounts = holdings.select { |h| h.security.fund_scheme_identifier? }.map(&:account).uniq
+      return if accounts.empty?
+
+      ActiveRecord::Associations::Preloader.new(
+        records: accounts,
+        associations: [
+          { account_providers: :provider },
+          :plaid_account,
+          :simplefin_account,
+          { logo_attachment: :blob }
+        ]
+      ).call
     end
 
     def monetizable_currency

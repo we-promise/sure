@@ -109,6 +109,12 @@ module Security::Provided
           next
         end
 
+        if provider_results.is_a?(StandardError)
+          log_security_search_failure(active_providers[idx], symbol, provider_results)
+          technical_failure&.call(active_providers[idx])
+          next
+        end
+
         provider_key = provider_key_for(active_providers[idx])
         # The keyless substitute's key is never stored, so a security found
         # through it follows providers.first and moves to the configured
@@ -193,8 +199,25 @@ module Security::Provided
           end
         end
       rescue => e
-        Rails.logger.warn("Security search failed for #{provider_key}: #{e.message}")
-        nil
+        e
+      end
+
+      # Logs on the caller thread, because the search future runs on another
+      # thread and must not open its own database connection for the log row.
+      # Limited to one entry per provider per day so the picker, which searches
+      # while the user types, cannot write a row per keystroke.
+      def log_security_search_failure(provider, symbol, error)
+        cache_key = "security_search_failure_log:#{provider_key_for(provider)}:#{Date.current}"
+        return unless Rails.cache.write(cache_key, true, expires_in: 24.hours, unless_exist: true)
+
+        DebugLogEntry.capture(
+          category: "security_search",
+          level: "warn",
+          message: "Security search failed",
+          source: "Security.search_provider",
+          provider: provider,
+          metadata: { query: symbol, provider_error: error.message }
+        )
       end
 
       ISIN_FORMAT = /\A[A-Z]{2}[A-Z0-9]{9}\d\z/
@@ -378,7 +401,11 @@ module Security::Provided
     # already have a name plus a logo or website. This gate must be evaluated
     # before any brand-logo enrichment, otherwise setting logo_url first would
     # trip it and skip website_url backfill from providers that return links.
-    has_metadata = self.name.present? && (self.logo_url.present? || self.website_url.present?)
+    # A ticker-based lettermark is a placeholder only for fund-scheme
+    # identifiers, not for ordinary securities whose real Brandfetch logo also
+    # uses that URL path. It must not block provider metadata backfill there.
+    has_real_logo = logo_url.present? && !(fund_scheme_identifier? && lettermark_logo?)
+    has_metadata = self.name.present? && (has_real_logo || self.website_url.present?)
     # A provider is asked for a classification only when it can give one and
     # nothing is known yet:
     # - `supplies_classification?` first: a provider with no sector to give
@@ -503,18 +530,28 @@ module Security::Provided
   # Enriches the security with a brand logo from a dedicated logo provider
   # (T-Invest), independent of which provider supplies prices. No-op when the
   # logo is already set, for crypto (own logo path), or when no logo provider /
-  # token is configured. Runs every details import while the logo is missing.
+  # token is configured. Runs every details import while the logo is missing;
+  # for a fund-scheme identifier a ticker-lookup lettermark is a placeholder
+  # rather than a real logo, so it counts as unset and gets refreshed. Ordinary
+  # securities keep their Brandfetch logo even though it uses the same URL path.
   def import_brand_logo(clear_cache: false)
     return if crypto?
-    return if logo_url.present? && !clear_cache
+    placeholder_logo = fund_scheme_identifier? && lettermark_logo?
+    return if logo_url.present? && !clear_cache && !placeholder_logo
 
     provider = brand_logo_provider
-    return unless provider
-
-    response = provider.fetch_security_info(symbol: ticker, exchange_operating_mic: exchange_operating_mic)
-    return unless response.success? && response.data.logo_url.present?
-
-    update(logo_url: response.data.logo_url)
+    if provider
+      # A ticker-shaped identifier does not always resolve — mutual-fund scheme
+      # codes such as "0P0000YWL1" are not real tickers — so try the instrument's
+      # name before giving up, and keep the first real logo the provider returns.
+      [ ticker, (name if fund_scheme_identifier?) ].compact.uniq.each do |symbol|
+        response = provider.fetch_security_info(symbol: symbol, exchange_operating_mic: exchange_operating_mic)
+        if response.success? && response.data.logo_url.present?
+          update(logo_url: response.data.logo_url)
+          return
+        end
+      end
+    end
   rescue => e
     DebugLogEntry.capture(
       category: "security_metadata_fetch",
@@ -524,6 +561,16 @@ module Security::Provided
       provider: brand_logo_provider,
       metadata: { security_id: self.id, ticker: ticker, provider_error: e.message }
     )
+  end
+
+  # A Brandfetch URL written by the ticker-based fallback carries
+  # `/icon/fallback/lettermark/`, which is also how Brandfetch serves a real
+  # logo, so on its own it does not mean the logo is a placeholder. Callers
+  # pair it with `fund_scheme_identifier?` to treat only fund-scheme
+  # ticker-fallback URLs as placeholders. A domain-resolved Brandfetch icon
+  # (website_url present) is not a ticker fallback.
+  def lettermark_logo?
+    logo_url.present? && logo_url.include?("/icon/fallback/lettermark/") && website_url.blank?
   end
 
   # The provider consulted for brand logos regardless of price provider. Returns
