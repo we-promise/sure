@@ -97,6 +97,41 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
     assert_match "no valid account ID", stats["errors"].first["message"]
   end
 
+  test "skipped rows are still reported when the sync fails afterward" do
+    item = snaptrade_items(:configured_item)
+    invalid = { "id" => "unknown", "name" => "Unknown" }
+    rate_limit = Provider::Snaptrade::RateLimitError.new("Rate limit exceeded")
+    @provider.stubs(:get_balances).raises(rate_limit)
+    @provider.stubs(:rate_limit_error).returns(rate_limit)
+    item.stubs(:snaptrade_provider).returns(@provider)
+
+    [ 2, 11 ].each do |skipped|
+      sync = item.syncs.create!
+      @provider.stubs(:list_accounts).returns([ invalid ] * skipped + [ { "id" => VALID_ACCOUNT_ID, "name" => "Individual" } ])
+
+      assert_raises(Provider::Snaptrade::RateLimitError) { SnaptradeItem::Syncer.new(item).perform_sync(sync) }
+
+      stats = sync.reload.sync_stats
+      messages = stats["errors"].pluck("message")
+      assert_equal skipped + 1, stats["total_errors"], "the skipped rows and the failure all count"
+      assert_equal [ skipped, 10 ].min, messages.grep(/no valid account ID/).size
+      assert_equal "Rate limit exceeded", messages.last
+    end
+  end
+
+  test "a sync that fails before any row is skipped reports only that failure" do
+    item = snaptrade_items(:configured_item)
+    sync = item.syncs.create!
+    @provider.stubs(:list_accounts).raises(Provider::Snaptrade::AuthenticationError.new("Access revoked"))
+    item.stubs(:snaptrade_provider).returns(@provider)
+
+    assert_raises(Provider::Snaptrade::AuthenticationError) { SnaptradeItem::Syncer.new(item).perform_sync(sync) }
+
+    stats = sync.reload.sync_stats
+    assert_equal 1, stats["total_errors"]
+    assert_equal [ { "message" => "Access revoked", "category" => "auth_error" } ], stats["errors"]
+  end
+
   test "a linked cash-only deposit takes its omitted total from this sync's cash" do
     import_linked_deposit(cash: 125, positions: [])
 
