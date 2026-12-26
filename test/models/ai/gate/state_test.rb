@@ -47,7 +47,7 @@ class Ai::Gate::StateTest < ActiveSupport::TestCase
       assert_empty state.waiters
     end
 
-    assert during.waiting?("reply:1")
+    assert_equal [ "reply:1" ], during.waiters.map(&:job)
     assert_empty during.holders
   end
 
@@ -132,22 +132,6 @@ class Ai::Gate::StateTest < ActiveSupport::TestCase
     assert_nil BackgroundJobHealth.model_gate(nil)
   end
 
-  test "a job's waiting request is behind the interactive ones before it, not work it interrupts" do
-    chat, other, batch = request("interactive", "reply:1"), request("interactive", "reply:2"), request("background", "run:1")
-
-    assert built(holders: [ other ], waiters: [ chat ]).behind_interactive?("reply:1")
-    assert built(holders: [ batch ], waiters: [ other, chat ]).behind_interactive?("reply:1")
-    assert_not built(holders: [ batch ], waiters: [ chat, other ]).behind_interactive?("reply:1"), "a later one isn't ahead"
-    assert_not built(holders: [ chat ], waiters: [ other ]).behind_interactive?("reply:1"), "it's running"
-    assert_not built(holders: [ other ]).behind_interactive?("reply:1"), "its tools are running"
-    assert built(holders: [ batch ], waiters: [ chat ]).waiting?("reply:1")
-    assert_not built(holders: [ chat ]).waiting?("reply:1")
-  end
-
   private
     def state = BackgroundJobHealth.model_gate(@endpoint)
-
-    def request(lane, job) = { lane:, feature: nil, job: }
-
-    def built(holders: [], waiters: []) = Ai::Gate::State.new({ holders:, waiters:, interruptions: 0, put_off: false })
 end

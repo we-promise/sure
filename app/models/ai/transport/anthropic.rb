@@ -1,5 +1,4 @@
-# Claude through the native Messages API; its OpenAI-compatible layer drops
-# features.
+# Claude through the native Messages API: its OpenAI-compatible layer drops features.
 class Ai::Transport::Anthropic < Ai::Transport::Base
   include Ai::Transport::RubyLlmAdapter
 
@@ -81,6 +80,7 @@ class Ai::Transport::Anthropic < Ai::Transport::Base
     end
 
     def ruby_llm_provider = :anthropic
+    def chat_protocols = { anthropic: RubyLLM::Protocols::Anthropic }
     def ruby_llm_api_base = endpoint.base_url.presence || DEFAULT_BASE
 
     def configure_provider(config)
