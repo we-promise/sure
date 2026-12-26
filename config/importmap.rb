@@ -66,4 +66,6 @@ pin "utils/sankey_hit_areas", to: "utils/sankey_hit_areas.mjs"
 pin "utils/dialog_click_outside", to: "utils/dialog_click_outside.mjs"
 pin "utils/sankey_align", to: "utils/sankey_align.mjs"
 pin "utils/sankey_subcategories", to: "utils/sankey_subcategories.mjs"
+pin "leaflet" # @1.9.4
+pin "leaflet.markercluster" # @1.5.3
 pin "utils/goal_projection_months", to: "utils/goal_projection_months.mjs"
