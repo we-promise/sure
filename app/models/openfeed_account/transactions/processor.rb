@@ -129,7 +129,15 @@ class OpenfeedAccount::Transactions::Processor
         source: "openfeed"
       )
     rescue ActiveRecord::RecordInvalid => e
-      Rails.logger.error "OpenfeedAccount::Transactions::Processor - Failed to create merchant '#{merchant_name}': #{e.message}"
+      openfeed_account.openfeed_item.capture_debug_log(
+        "Failed to store an openfeed merchant",
+        level: "warn",
+        source: self.class.name,
+        openfeed_account: openfeed_account,
+        transaction_id: row["transactionId"],
+        error_class: e.class.name,
+        error: e.message
+      )
       nil
     end
 
