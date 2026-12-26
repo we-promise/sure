@@ -778,6 +778,36 @@ class SnaptradeAccountProcessorTest < ActiveSupport::TestCase
 
   # === Multi-currency cash (issue #1809) ===
 
+  test "a cash-only deposit whose listing omits its valuation gets today's cash as its balance" do
+    @snaptrade_account.update!(current_balance: 100, cash_balance: 100)
+    @snaptrade_account.upsert_from_snaptrade!({
+      "id" => @snaptrade_account.snaptrade_account_id, "name" => "Savings", "account_category" => "DEPOSIT", "balance" => {}
+    })
+    @snaptrade_account.upsert_balances!([ { "currency" => { "code" => "USD" }, "cash" => 125 } ])
+    @snaptrade_account.take_deposit_total_from_cash!
+
+    SnaptradeAccount::Processor.new(@snaptrade_account).process
+
+    assert_equal 125, @account.reload.balance
+  end
+
+  test "an empty positions list does not close a deposit's position when the listing omits its valuation" do
+    position = @account.holdings.create!(security: securities(:aapl), date: 1.day.ago.to_date, qty: 1, price: 75, amount: 75,
+      currency: "USD", account_provider: @snaptrade_account.account_provider)
+    @snaptrade_account.update!(current_balance: 100, cash_balance: 25)
+    @snaptrade_account.upsert_from_snaptrade!({
+      "id" => @snaptrade_account.snaptrade_account_id, "name" => "Savings", "account_category" => "DEPOSIT", "balance" => {}
+    })
+    @snaptrade_account.upsert_balances!([ { "currency" => { "code" => "USD" }, "cash" => 25 } ])
+    @snaptrade_account.upsert_holdings_snapshot!([])
+    @snaptrade_account.take_deposit_total_from_cash!
+
+    SnaptradeAccount::Processor.new(@snaptrade_account).process
+
+    assert_equal 100, @snaptrade_account.reload.current_balance
+    assert_not @account.holdings.exists?(security: position.security, qty: 0)
+  end
+
   test "upsert_balances! persists all entries and keeps the primary currency in cash_balance" do
     @snaptrade_account.update!(currency: "USD")
 

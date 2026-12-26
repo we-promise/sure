@@ -3,6 +3,8 @@ require "test_helper"
 class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
+  VALID_ACCOUNT_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7".freeze
+
   setup do
     @snaptrade_account = snaptrade_accounts(:fidelity_401k)
     @provider = mock("snaptrade_provider")
@@ -17,6 +19,124 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
     @provider.stubs(:rate_limit_error).returns(Provider::Snaptrade::RateLimitError.new("Rate limit exceeded"))
 
     assert_raises(Provider::Snaptrade::RateLimitError) { @importer.import }
+  end
+
+  test "malformed account rows are recorded and the next account is still imported" do
+    @provider.stubs(:list_accounts).returns([ [], 42, { "id" => VALID_ACCOUNT_ID, "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert snaptrade_items(:configured_item).snaptrade_accounts.exists?(snaptrade_account_id: VALID_ACCOUNT_ID)
+    assert_equal 2, @importer.send(:stats)["accounts_skipped"]
+    assert_equal 2, @importer.send(:stats)["total_errors"]
+  end
+
+  test "an unlinked account is kept when another row could not be identified" do
+    @provider.stubs(:list_accounts).returns([ [], { "id" => VALID_ACCOUNT_ID, "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert SnaptradeAccount.exists?(@snaptrade_account.id)
+  end
+
+  test "an unlinked account is kept when another row has a blank ID" do
+    @provider.stubs(:list_accounts).returns([ { "id" => " ", "name" => "Unknown" }, { "id" => VALID_ACCOUNT_ID, "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert SnaptradeAccount.exists?(@snaptrade_account.id)
+  end
+
+  test "an unlinked account is kept when another row has a non-string ID" do
+    @provider.stubs(:list_accounts).returns([ { "id" => [], "name" => "Unknown" }, { "id" => VALID_ACCOUNT_ID, "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert SnaptradeAccount.exists?(@snaptrade_account.id)
+    assert_not SnaptradeAccount.exists?(snaptrade_account_id: "[]")
+  end
+
+  test "an unlinked account is kept when another row has an ID that is not a UUID" do
+    @provider.stubs(:list_accounts).returns([ { "id" => "unknown", "name" => "Unknown" }, { "id" => VALID_ACCOUNT_ID, "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert SnaptradeAccount.exists?(@snaptrade_account.id)
+    assert_not SnaptradeAccount.exists?(snaptrade_account_id: "unknown")
+  end
+
+  test "rows with an invalid account ID are recorded as skipped errors" do
+    rows = [ nil, " ", [], "unknown" ].map { |id| { "id" => id, "name" => "Unknown" } }
+    @provider.stubs(:list_accounts).returns(rows)
+
+    @importer.send(:import_accounts)
+
+    stats = @importer.send(:stats)
+    assert_equal rows.size, stats["accounts_skipped"]
+    assert_equal rows.size, stats["total_errors"]
+    assert_nil stats["accounts_imported"]
+    assert SnaptradeAccount.exists?(@snaptrade_account.id)
+  end
+
+  test "skipped rows are still reported once the sync finishes" do
+    item = snaptrade_items(:configured_item)
+    sync = item.syncs.create!
+    @provider.stubs(:list_accounts).returns(Array.new(11) { { "id" => "unknown", "name" => "Unknown" } })
+    @provider.stubs(:rate_limit_error).returns(nil)
+    item.stubs(:snaptrade_provider).returns(@provider)
+
+    SnaptradeItem::Syncer.new(item).perform_sync(sync)
+
+    stats = sync.reload.sync_stats
+    assert_equal 11, stats["total_errors"], "the error list is capped at 10, the count is not"
+    assert_match "no valid account ID", stats["errors"].first["message"]
+  end
+
+  test "a linked cash-only deposit takes its omitted total from this sync's cash" do
+    import_linked_deposit(cash: 125, positions: [])
+
+    assert_equal 125, @snaptrade_account.reload.current_balance
+  end
+
+  test "a linked deposit keeps its total when this sync finds holdings" do
+    import_linked_deposit(cash: 25, positions: [ { "units" => 1, "price" => 75, "currency" => "CAD" } ])
+
+    assert_equal 100, @snaptrade_account.reload.current_balance
+  end
+
+  test "a linked deposit keeps its total when balances or holdings could not be fetched" do
+    failure = Provider::Snaptrade::ApiError.new("unavailable")
+
+    import_linked_deposit(cash: 125, positions: failure)
+    assert_equal 100, @snaptrade_account.reload.current_balance
+
+    import_linked_deposit(cash: failure, positions: [])
+    assert_equal 100, @snaptrade_account.reload.current_balance
+  end
+
+  test "an unlinked deposit is offered for setup with its cash as the omitted total" do
+    listing = { "id" => VALID_ACCOUNT_ID, "name" => "Savings", "account_category" => "DEPOSIT", "balance" => {} }
+    @provider.stubs(:list_accounts).returns([ listing ])
+    @provider.stubs(:get_balances).returns([ { "currency" => { "code" => "USD" }, "cash" => 125 } ])
+
+    @importer.send(:import_accounts)
+
+    deposit = snaptrade_items(:configured_item).snaptrade_accounts.find_by!(snaptrade_account_id: VALID_ACCOUNT_ID)
+    assert_equal 125, deposit.current_balance
+  end
+
+  test "an unlinked account missing from a complete account list is pruned" do
+    @provider.stubs(:list_accounts).returns([ { "id" => VALID_ACCOUNT_ID, "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert_not SnaptradeAccount.exists?(@snaptrade_account.id)
   end
 
   # The flag is how anything outside the job chain (the item's syncing state,
@@ -131,4 +251,21 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
     @importer.send(:import_activities, @snaptrade_account)
     assert_not @snaptrade_account.reload.activities_fetch_failed?
   end
+
+  private
+
+    # Imports a linked USD deposit with a stored total of 100, from a listing
+    # without a valuation. An error in place of a value makes that fetch fail.
+    def import_linked_deposit(cash:, positions:)
+      item = snaptrade_items(:configured_item)
+      @snaptrade_account.update!(snaptrade_account_id: VALID_ACCOUNT_ID, current_balance: 100, cash_balance: 90, raw_balances_payload: [ { "currency" => { "code" => "USD" }, "cash" => 90 } ])
+      @snaptrade_account.ensure_account_provider!(accounts(:depository))
+      provider = mock("snaptrade_provider")
+      provider.stubs(:list_accounts).returns([ { "id" => VALID_ACCOUNT_ID, "name" => "Savings", "account_category" => "DEPOSIT", "balance" => {} } ])
+      provider.stubs(get_account_activities: [], get_activities: [], rate_limit_error: nil)
+      cash.is_a?(Exception) ? provider.stubs(:get_balances).raises(cash) : provider.stubs(:get_balances).returns([ { "currency" => { "code" => "USD" }, "cash" => cash } ])
+      positions.is_a?(Exception) ? provider.stubs(:get_positions).raises(positions) : provider.stubs(:get_positions).returns(positions)
+
+      SnaptradeItem::Importer.new(item, snaptrade_provider: provider).import
+    end
 end
