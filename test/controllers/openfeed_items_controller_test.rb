@@ -314,6 +314,20 @@ class OpenfeedItemsControllerTest < ActionDispatch::IntegrationTest
     assert_empty @item.syncs
   end
 
+  test "a sign-in is refused when the app's client id changed before it finished" do
+    exchange = stub_token(grant_id: "g2") { OpenfeedItem.find(@item.id).update!(client_id: "app-a2") }
+    state = start_sign_in
+
+    assert_no_changes -> { @item.reload.values_at(:access_token, :refresh_token, :grant_id) } do
+      get callback_openfeed_items_url, params: { code: "c", state: state, iss: ISSUER }
+    end
+
+    assert_requested exchange
+    assert_redirected_to settings_providers_path
+    assert_equal I18n.t("openfeed_items.callback.invalid_callback"), flash[:alert]
+    assert_empty @item.syncs
+  end
+
   test "a sign-in without a grant goes on to choose accounts" do
     stub_token(grant_id: nil)
     state = start_sign_in
@@ -672,13 +686,14 @@ class OpenfeedItemsControllerTest < ActionDispatch::IntegrationTest
       end
     end
 
-    # The id_token names the pushed nonce unless another is given
+    # The id_token names the pushed nonce unless another is given. A block runs while openfeed answers.
     def stub_token(grant_id:, refresh_token: "r2", grant_type: "authorization_code", nonce: nil)
       body = { access_token: "new-access", token_type: "DPoP", refresh_token: refresh_token, expires_in: 300 }
       body[:authorization_details] = [ { grant_id: grant_id } ] if grant_id
 
       stub_request(:post, TOKEN_URL).with(body: hash_including(grant_type: grant_type)).to_return do |request|
         @exchanged = Rack::Utils.parse_query(request.body)
+        yield if block_given?
         id_token = JWT.encode({ nonce: nonce || @pushed["nonce"] }, nil, "none")
         { status: 200, body: body.merge(id_token: id_token).to_json }
       end

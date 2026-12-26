@@ -52,6 +52,7 @@ class OpenfeedItemsController < ProviderItemsController
       return back_to_settings(t(".invalid_callback"))
     end
 
+    client_id = item.client_id
     tokens = item.openfeed_auth.exchange_code(
       code: params[:code],
       code_verifier: sign_in["verifier"],
@@ -59,6 +60,9 @@ class OpenfeedItemsController < ProviderItemsController
       nonce: sign_in["nonce"]
     )
     item.with_lock do
+      # The tokens only work for the client they were issued to
+      return back_to_settings(t(".invalid_callback")) if item.client_id != client_id
+
       # store_tokens! keeps the stored grant when a reply names none, so a new sign-in clears it first
       item.grant_id = nil
       item.store_tokens!(tokens)
