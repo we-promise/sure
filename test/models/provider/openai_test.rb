@@ -708,35 +708,51 @@ class Provider::OpenaiTest < ActiveSupport::TestCase
     assert_match(/previous_response_not_found/, response.error.message)
   end
 
-  test "streaming records the billed usage of a response.incomplete event" do
+  test "streaming records the full token counts and discounted cache cost of an incomplete Mistral response" do
     family = families(:dylan_family)
-    fake_responses = mock
-    fake_client = mock
-    fake_client.stubs(:responses).returns(fake_responses)
-    @subject.stubs(:client).returns(fake_client)
+    model = "mistral-large-4"
+    provider = Provider::Openai.new("test-token", uri_base: "https://api.mistral.ai/v1", model: model)
+    provider.stubs(:supports_responses_endpoint?).returns(true)
 
-    fake_responses.expects(:create).with do |*_args, **kwargs|
-      kwargs.dig(:parameters, :stream).call({
+    provider.send(:client).responses.expects(:create).with do |parameters:|
+      parameters[:stream].call({
         "type" => "response.incomplete",
         "response" => {
           "incomplete_details" => { "reason" => "max_output_tokens" },
-          "usage" => { "input_tokens" => 120, "output_tokens" => 80, "total_tokens" => 200 }
+          "usage" => {
+            "input_tokens" => 10_000, "output_tokens" => 100, "total_tokens" => 10_100,
+            "input_tokens_details" => { "cached_tokens" => 8_000 }
+          }
         }
       })
       true
     end.returns(nil)
 
     assert_difference -> { family.llm_usages.count }, 1 do
-      response = @subject.chat_response("hi", model: @subject_model, streamer: proc { |_| }, family: family)
+      response = provider.chat_response("hi", model: model, streamer: proc { |_| }, family: family)
 
       assert_not response.success?
     end
 
     usage = family.llm_usages.order(:created_at).last
-    assert_equal 120, usage.prompt_tokens
-    assert_equal 80, usage.completion_tokens
-    assert_equal 200, usage.total_tokens
+    assert_equal 10_000, usage.prompt_tokens
+    assert_equal 100, usage.completion_tokens
+    assert_equal 10_100, usage.total_tokens
+    assert_equal BigDecimal("0.002170"), usage.estimated_cost
     assert_match(/incomplete/, usage.metadata["error"])
+  end
+
+  test "a failed stream with malformed cache metadata keeps the error and aggregate token counts" do
+    assert_failed_stream_usage("mistral-large-4", "https://api.mistral.ai/v1", {
+      "input_tokens" => 1_000, "output_tokens" => 100, "total_tokens" => 1_100,
+      "input_tokens_details" => { "cached_tokens" => {} }
+    })
+  end
+
+  test "a failed stream for an unpriced model keeps string token counts and the error" do
+    assert_failed_stream_usage("custom-model", "https://llm.example.test/v1", {
+      "input_tokens" => "1000", "output_tokens" => "100", "total_tokens" => "1100"
+    })
   end
 
   test "streaming records zero tokens when a failed response reports no usage" do
@@ -760,6 +776,7 @@ class Provider::OpenaiTest < ActiveSupport::TestCase
 
     usage = family.llm_usages.order(:created_at).last
     assert_equal 0, usage.total_tokens
+    assert_nil usage.estimated_cost
   end
 
   test "streaming surfaces a useful error when the stream ends with no response and no error event" do
@@ -996,6 +1013,24 @@ class Provider::OpenaiTest < ActiveSupport::TestCase
     end
   end
 
+  test "a total-only Mistral response records the token count without a cost estimate" do
+    model = "mistral-large-4"
+    provider = Provider::Openai.new("test-token", uri_base: "https://api.mistral.ai/v1", model: model)
+    family = families(:dylan_family)
+    provider.send(:client).expects(:chat).returns(
+      "id" => "chatcmpl-synthetic", "choices" => [ { "message" => { "role" => "assistant", "content" => "Hello" } } ],
+      "usage" => { "total_tokens" => 5 }
+    )
+
+    assert_difference -> { family.llm_usages.count }, 1 do
+      assert provider.chat_response("Hello", model: model, family: family).success?
+    end
+
+    recorded = family.llm_usages.order(:created_at).last
+    assert_equal 5, recorded.total_tokens
+    assert_nil recorded.estimated_cost
+  end
+
   test "OpenRouter Responses stream forwards reported zero cost to the ledger" do
     provider = Provider::Openai.new("test-token", uri_base: "https://openrouter.ai/api/v1", model: "deepseek/example-model")
     provider.stubs(:supports_responses_endpoint?).returns(true)
@@ -1028,4 +1063,32 @@ class Provider::OpenaiTest < ActiveSupport::TestCase
       assert_nil local.proxy
     end
   end
+
+  private
+    def assert_failed_stream_usage(model, uri_base, counts)
+      family = families(:dylan_family)
+      provider = Provider::Openai.new("test-token", uri_base: uri_base, model: model)
+      provider.stubs(:supports_responses_endpoint?).returns(true)
+      provider.send(:client).responses.expects(:create).with do |parameters:|
+        parameters[:stream].call({
+          "type" => "response.failed",
+          "response" => {
+            "error" => { "message" => "Generation failed" },
+            "usage" => counts
+          }
+        })
+        true
+      end.returns(nil)
+
+      assert_difference -> { family.llm_usages.count }, 1 do
+        response = provider.chat_response("hi", model: model, streamer: proc { |_| }, family: family)
+        assert_not response.success?
+      end
+
+      usage = family.llm_usages.order(:created_at).last
+      assert usage.failed?
+      assert_match(/Generation failed/, usage.error_message)
+      assert_equal [ 1_000, 100, 1_100 ], [ usage.prompt_tokens, usage.completion_tokens, usage.total_tokens ]
+      assert_nil usage.estimated_cost
+    end
 end
