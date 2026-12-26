@@ -5,6 +5,7 @@ import {
   CHART_TOOLTIP_CONTEXT_CLASSES,
   CHART_TOOLTIP_VALUE_CLASSES,
 } from "utils/chart_tooltip";
+import { monthsBetween, monthsRemaining } from "utils/goal_projection_months";
 
 // Projection chart for a goal. Renders:
 //   - Saved area + line from goal creation → today (solid)
@@ -193,7 +194,8 @@ export default class extends Controller {
       const factor = (1 + monthlyReturn) ** months;
       return currentAmount * factor + (monthly * (factor - 1)) / monthlyReturn;
     };
-    const monthsToTarget = target ? Math.max(0, this._monthsBetween(today, target, msPerMonth)) : 0;
+    const monthsUntil = (date) => (monthlyReturn === 0 ? monthsBetween(today, date) : monthsRemaining(today, date));
+    const monthsToTarget = target ? Math.max(0, monthsUntil(target)) : 0;
     // A point a month from today to the target date, so a compounding line
     // is drawn as the curve it is; spaced wider on a long horizon, so a
     // distant date keeps the point count within MAX_CURVE_POINTS. The target
@@ -217,8 +219,13 @@ export default class extends Controller {
 
     const requiredMonthly = data.required_monthly || 0;
     const requiredAt = (months) => grownBalance(requiredMonthly, months);
-    const requiredEnd = target && requiredMonthly > 0 ? requiredAt(monthsToTarget) : currentAmount;
-    const requiredSeries = target && requiredMonthly > 0 && requiredEnd > currentAmount ? curveSeries(requiredAt) : [];
+    const requiredEnd = target && requiredMonthly > 0 ? requiredAt(monthsRemaining(today, target)) : currentAmount;
+    // Straight without a return, and over 30-day months where the projection
+    // counts 30.44, so it is drawn to its own end.
+    const requiredLine = monthlyReturn === 0
+      ? [{ date: today, value: currentAmount }, { date: target, value: requiredEnd }]
+      : curveSeries(requiredAt);
+    const requiredSeries = target && requiredMonthly > 0 && requiredEnd > currentAmount ? requiredLine : [];
 
     // The scale the goal's own content needs: target, projection, required path
     // and where the balance stands today.
@@ -710,7 +717,7 @@ export default class extends Controller {
       if (future) {
         // Projection segment: read the projection at the hovered date; saved
         // dot stays hidden (no saved value in the future).
-        const projValue = projectedAt(this._monthsBetween(today, hoverDate, msPerMonth));
+        const projValue = projectedAt(monthsUntil(hoverDate));
         hoverProjDot.attr("cx", hoverX).attr("cy", y(projValue)).style("display", null);
         hoverSavedDot.style("display", "none");
         tooltipValue.textContent = this.projectedTemplateValue.replace("{amount}", this._fmtMoney(projValue, data.currency));
@@ -746,10 +753,6 @@ export default class extends Controller {
       showAt(mx, my);
     });
     overlay.on("pointerleave", hide);
-  }
-
-  _monthsBetween(a, b, msPerMonth) {
-    return (b - a) / msPerMonth;
   }
 
   _fmtMoney(amount, currency) {

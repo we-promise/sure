@@ -360,6 +360,19 @@ class FamilyTest < ActiveSupport::TestCase
     assert_equal key1, key2
   end
 
+  test "build_cache_key distinguishes syncs completed within the same second" do
+    family = families(:dylan_family)
+    completed_at = Time.current.change(usec: 100_000)
+
+    family.update!(latest_sync_completed_at: completed_at)
+    before = family.reload.build_cache_key("test_key", invalidate_on_data_updates: true)
+
+    family.update!(latest_sync_completed_at: completed_at + 0.15.seconds)
+    after = family.reload.build_cache_key("test_key", invalidate_on_data_updates: true)
+
+    assert_not_equal before, after
+  end
+
   test "accounts_status_version fetches count and max updated_at in a single query" do
     family = families(:dylan_family)
     queries = capture_sql_queries do

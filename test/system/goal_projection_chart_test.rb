@@ -109,7 +109,7 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
       # $7,000 to go over ~24 months: the projection ends within a few dollars
       # of the target, so its end dot sits on the target line.
       goal = visit_goal(target: 10_000, saved: 3_000, pace: 291.67)
-      end_label = Money.new(goal.projection_end_amount, "USD").format(precision: 0)
+      end_label = Money.new(goal.projection_end_amount(as_of: Date.current), "USD").format(precision: 0)
 
       end_dot_y = page.evaluate_script(<<~JS)
         Number(Array.from(document.querySelectorAll("[data-controller='goal-projection-chart'] svg circle"))
@@ -152,6 +152,24 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
       shortfall = shortfall_label
       assert_not boxes_overlap?(target, shortfall), "the shortfall label overlaps the target label: #{[ target, shortfall ].inspect}"
       assert_operator shortfall["y"], :>, shortfall_dot_y, "the shortfall label moves below its dot"
+    end
+  end
+
+  # The required line and the projection count months differently, as the
+  # server figures they draw do: 30 days for the required monthly amount, 30.44
+  # for the projection's end value.
+  test "the required line ends on the target and the projection on the server's end value" do
+    travel_to TODAY do
+      goal = visit_goal(target: 10_000, saved: 3_000, pace: 200)
+
+      assert_in_delta target_line_y, required_line_end_y, 0.5, "the required line must end on the target line"
+
+      # Today's dot is at $3,000 and the target line at $10,000, so they give the scale.
+      today_y = page.evaluate_script(<<~JS)
+        Number(document.querySelector("[data-controller='goal-projection-chart'] svg circle[fill='var(--utility-text-primary)']").getAttribute("cy"))
+      JS
+      gained = (goal.projection_end_amount(as_of: Date.current).to_f - 3_000) / 7_000
+      assert_in_delta today_y + (target_line_y - today_y) * gained, shortfall_dot_y, 0.5, "the projection must end on the server's end value"
     end
   end
 
@@ -329,7 +347,7 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
       date, value = hover_projection_at(0.75)
       months = (date - TODAY) / 30.0
       compounded = 50_000 * (1 + 0.2 / 12)**months
-      straight = 50_000 + (goal.projection_end_amount.to_f - 50_000) * months / ((TARGET_DATE - TODAY) / 30.0)
+      straight = 50_000 + (goal.projection_end_amount(as_of: Date.current).to_f - 50_000) * months / ((TARGET_DATE - TODAY) / 30.0)
       assert_in_delta compounded, value, 1, "the hover is off the compounded curve on #{date}"
       assert_operator straight - compounded, :>, 500, "premise: a straight line reads differently here"
 
@@ -338,7 +356,7 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
       date, value = hover_projection_at(1.0)
       assert_operator TARGET_DATE - date, :<, 7
       assert_in_delta 50_000 * (1 + 0.2 / 12)**((date - TODAY) / 30.0), value, 1, "the hover is off the compounded curve on #{date}"
-      assert_in_delta 50_000 * (1 + 0.2 / 12)**((TARGET_DATE - TODAY) / 30.0), goal.projection_end_amount.to_f, 0.01
+      assert_in_delta 50_000 * (1 + 0.2 / 12)**((TARGET_DATE - TODAY) / 30.0), goal.projection_end_amount(as_of: Date.current).to_f, 0.01
     end
   end
 
@@ -607,6 +625,16 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
         Number(Array.from(document.querySelectorAll("[data-controller='goal-projection-chart'] svg line"))
           .find((l) => l.getAttribute("y1") === l.getAttribute("y2") && l.getAttribute("stroke-dasharray") === "3 3")
           .getAttribute("y1"))
+      JS
+    end
+
+    # Where the light dashed line of the required path ends.
+    def required_line_end_y
+      page.evaluate_script(<<~JS)
+        (() => {
+          const path = document.querySelector("[data-controller='goal-projection-chart'] svg path[stroke-dasharray='2 4']");
+          return path.getPointAtLength(path.getTotalLength()).y;
+        })()
       JS
     end
 
