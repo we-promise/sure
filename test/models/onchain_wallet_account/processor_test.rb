@@ -566,6 +566,15 @@ class OnchainWalletAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal 0, @account.reload.balance
   end
 
+  test "keeps the decimals of a low-value coin's indexer price" do
+    store_indexer_price("0.0000645123")
+
+    OnchainWalletAccount::Processor.new(@onchain_account).process
+
+    assert_equal BigDecimal("0.0000645123"), security.prices.find_by(date: Date.current).price
+    assert_equal BigDecimal("0.0001"), @account.reload.balance
+  end
+
   test "an indexer price read on an earlier day is not dated today" do
     store_indexer_price("10", on: Date.current - 1)
 
