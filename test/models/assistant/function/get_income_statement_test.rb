@@ -32,6 +32,22 @@ class Assistant::Function::GetIncomeStatementTest < ActiveSupport::TestCase
     assert_not result.key?(:previous_period)
   end
 
+  test "only categories with subcategories list any" do
+    %i[en de].each do |locale|
+      result = I18n.with_locale(locale) { @fn.call(@params) }
+
+      %i[income expense].each do |classification|
+        subcategories = result[classification][:by_category].to_h do |category|
+          [ category[:name], category[:subcategory_totals].pluck(:name) ]
+        end
+
+        assert_equal [ "Restaurants" ], subcategories["Food & Drink"]
+        assert_empty subcategories.fetch(I18n.t("models.category.uncategorized", locale: locale))
+        assert_empty subcategories.fetch(I18n.t("models.category.other_investments", locale: locale))
+      end
+    end
+  end
+
   # #5828: the monthly insights used to be family-wide, whatever the dates.
   test "insights cover only the requested period" do
     account = accounts(:depository)
