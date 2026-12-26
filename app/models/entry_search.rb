@@ -108,11 +108,19 @@ class EntrySearch
         scope
       end
     end
+
+    def trades_of_security_named(scope, search)
+      securities = Security.where("name ILIKE ?", "%#{ActiveRecord::Base.sanitize_sql_like(search)}%")
+      scope.where(entryable_type: "Trade", entryable_id: Trade.where(security_id: securities).select(:id))
+    end
   end
 
   def build_query(scope)
     query = scope.joins(:account)
-    query = self.class.apply_search_filter(query, search)
+    if search.present?
+      query = self.class.apply_search_filter(query, search)
+        .or(self.class.trades_of_security_named(query, search))
+    end
     query = self.class.apply_date_filters(query, start_date, end_date)
     query = self.class.apply_amount_filter(query, amount, amount_operator)
     query = self.class.apply_accounts_filter(query, accounts, account_ids)

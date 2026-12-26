@@ -112,6 +112,14 @@ class EntrySearchTest < ActiveSupport::TestCase
     assert_includes result_ids, txn.id
   end
 
+  test "search matches trades by security name" do
+    trade_entry = create_trade(securities(:aapl), account: @account, qty: 1, date: Date.current, price: 100)
+    trade_entry.update!(name: "Buy 1 share of AAPL")
+
+    assert_includes @account.entries.search({ search: "Apple" }).pluck(:id), trade_entry.id
+    assert_empty @account.entries.search({ search: "Apple Pie" }).pluck(:id)
+  end
+
   test "without a transaction-specific filter, non-Transaction entries are not excluded" do
     valuation = create_valuation(account: @account)
     txn = create_transaction(account: @account, amount: 100)
