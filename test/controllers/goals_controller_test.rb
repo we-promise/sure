@@ -231,6 +231,18 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Renamed", @goal.reload.name
   end
 
+  test "editing a goal keeps offering an archived account it already uses" do
+    @depository.update!(archived: true)
+    checkbox = "input[type=checkbox][name=?][value=?]"
+
+    get new_goal_url
+    assert_select checkbox, "goal[account_ids][]", @depository.id, count: 0
+
+    assert_includes @goal.linked_accounts, @depository
+    get edit_goal_url(@goal)
+    assert_select "#{checkbox}[checked]", "goal[account_ids][]", @depository.id
+  end
+
   test "update without account_ids leaves linked accounts intact" do
     before = @goal.goal_accounts.pluck(:account_id).sort
     patch goal_url(@goal), params: { goal: { name: "Still here" } }

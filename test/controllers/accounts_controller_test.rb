@@ -3562,6 +3562,62 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to account_url(accounts(:credit_card))
   end
 
+  test "toggle_archived toggles the flag without excluding the account from reports" do
+    patch toggle_archived_account_url(@account)
+    assert_redirected_to accounts_path
+    assert @account.reload.archived?
+    assert_not @account.exclude_from_reports?
+
+    patch toggle_archived_account_url(@account)
+    assert_redirected_to accounts_path
+    assert_not @account.reload.archived?
+  end
+
+  test "toggle_archived requires write permission" do
+    sign_in users(:family_member)
+
+    patch toggle_archived_account_url(accounts(:credit_card))
+    assert_redirected_to account_url(accounts(:credit_card))
+    assert_not accounts(:credit_card).reload.archived?
+  end
+
+  test "sidebar leaves out archived accounts but the accounts page still lists them" do
+    @account.update!(archived: true)
+
+    get root_url
+
+    assert_response :success
+    assert_select "#account-sidebar-tabs a[href=?]", account_path(accounts(:credit_card))
+    assert_select "#account-sidebar-tabs a[href=?]", account_path(@account), count: 0
+    assert_select "#account-sidebar-tabs a[href=?]", accounts_path, text: I18n.t("accounts.sidebar.archived_accounts", count: 1)
+
+    get accounts_url
+
+    assert_response :success
+    assert_select "a[href=?]", account_path(@account), text: @account.name
+  end
+
+  test "an archived default account does not say it is the default" do
+    @user.update!(default_account: @account)
+    label = I18n.t("accounts.account.default_label")
+
+    get accounts_url
+    assert_select "##{dom_id(@account)} p", text: label
+
+    @account.update!(archived: true)
+    get accounts_url
+    assert_select "##{dom_id(@account)} p", text: label, count: 0
+  end
+
+  test "an archived account's page says it is archived" do
+    get account_url(@account)
+    assert_select "header [role=tooltip]", text: I18n.t("accounts.account.archived_indicator"), count: 0
+
+    @account.update!(archived: true)
+    get account_url(@account)
+    assert_select "header [role=tooltip]", text: I18n.t("accounts.account.archived_indicator")
+  end
+
   test "logo_options shows the icons found and Brandfetch inside the logo frame without saving" do
     Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
     @account.update!(institution_domain: "krungsri.com")

@@ -25,6 +25,7 @@ class PlansController < ApplicationController
     @linkable_account_count = Current.user.accessible_accounts
                                      .where(accountable_type: Goal::FUNDABLE_ACCOUNT_TYPES)
                                      .visible
+                                     .selectable
                                      .count
 
     @retirement_plan = RetirementPlan.for(Current.user)

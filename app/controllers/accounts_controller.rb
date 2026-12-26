@@ -6,7 +6,7 @@ class AccountsController < ApplicationController
   # layout: skip layout-only setup and never start an auto-sync from them.
   skip_before_action :sync_family, :set_default_chat, :restore_active_tabs, :detect_os, only: :sparkline
   before_action :set_account, only: %i[show activity_filters sparkline sync set_default remove_default clear_filter]
-  before_action :set_manageable_account, only: %i[logo_options toggle_active toggle_exclude_from_reports reconcile_all destroy unlink confirm_unlink select_provider]
+  before_action :set_manageable_account, only: %i[logo_options toggle_active toggle_exclude_from_reports toggle_archived reconcile_all destroy unlink confirm_unlink select_provider]
   before_action :ensure_linked_account, only: %i[confirm_unlink unlink]
   include Periodable
 
@@ -301,6 +301,14 @@ class AccountsController < ApplicationController
   def toggle_exclude_from_reports
     @account.update!(exclude_from_reports: !@account.exclude_from_reports?)
     redirect_to accounts_path
+  end
+
+  # Toggles the archived flag for the whole family. An archived account keeps
+  # syncing and counting in reports; it is only left out of the sidebar and
+  # the account pickers.
+  def toggle_archived
+    @account.update!(archived: !@account.archived?)
+    redirect_back_or_to accounts_path
   end
 
   # Sets one reconciliation status for every transaction on a manually entered

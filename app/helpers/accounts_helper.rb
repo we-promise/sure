@@ -95,7 +95,7 @@ module AccountsHelper
       .pick(Arel.sql("count(*)"), Arel.sql("max(account_providers.updated_at)"))
 
     [
-      family.build_cache_key("account_sidebar_tabs_v13", invalidate_on_data_updates: true),
+      family.build_cache_key("account_sidebar_tabs_v14", invalidate_on_data_updates: true),
       Current.user&.id,
       Current.account_share_version,
       providers_version,

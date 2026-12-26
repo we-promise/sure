@@ -53,6 +53,25 @@ class Import::MonarchImportFlowTest < ActionDispatch::IntegrationTest
     assert_equal [ target, false, "250", "Everyday" ], [ checking.target, checking.to_converter_choice.transactions, checking.current_balance, checking.account_name ]
   end
 
+  test "an archived account is offered as a destination only when already chosen, and stays valid" do
+    upload_exports
+    checking = @import.account_mappings.find_by!(key: "Checking")
+    target = accounts(:depository)
+    target.update!(archived: true)
+
+    get import_configuration_url(@import)
+    assert_select "select[name=?] option[value=?]", "accounts[#{checking.id}][target_id]", target.id, count: 0
+
+    checking.update!(mappable: target)
+    get import_configuration_url(@import)
+    assert_select "select[name=?] option[selected][value=?]", "accounts[#{checking.id}][target_id]", target.id
+
+    patch import_configuration_url(@import), params: { accounts: { checking.id => { type: "Depository", target_id: target.id, include: "1" } } }
+    assert_redirected_to import_url(@import)
+    assert_equal target, checking.reload.target
+    assert @import.reload.publishable?
+  end
+
   test "an account the user can't access can't be a target" do
     upload_exports
     checking = @import.account_mappings.find_by!(key: "Checking")

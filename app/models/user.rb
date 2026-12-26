@@ -797,18 +797,26 @@ class User < ApplicationRecord
   end
 
   # Stores the order of one account group. Ids the user cannot access are
-  # dropped so the stored preference never references foreign accounts.
+  # dropped so the stored preference never references foreign accounts. The
+  # sidebar sends only the accounts it shows, so saved accounts it left out,
+  # such as archived ones, keep their place after the same neighbour.
   def update_manual_account_order(group_key, account_ids)
     group_key = group_key.to_s
     return false unless Accountable::TYPES.map(&:underscore).include?(group_key)
     return false unless account_ids.is_a?(Array)
 
     requested_ids = account_ids.map(&:to_s).uniq.first(MANUAL_ACCOUNT_ORDER_LIMIT)
-    accessible_ids = accessible_accounts.where(id: requested_ids, accountable_type: group_key.camelize).pluck(:id).to_set
+    accessible_ids = accessible_accounts.where(accountable_type: group_key.camelize).pluck(:id).to_set
     ordered_ids = requested_ids.select { |id| accessible_ids.include?(id) }
 
     with_locked_preferences do |prefs|
-      prefs["manual_account_order"] = manual_account_order.merge(group_key => ordered_ids)
+      saved_ids = Array(manual_account_order[group_key]).select { |id| accessible_ids.include?(id) }
+      saved_ids.each_with_index do |id, index|
+        next if ordered_ids.include?(id)
+
+        ordered_ids.insert(index.zero? ? 0 : ordered_ids.index(saved_ids[index - 1]) + 1, id)
+      end
+      prefs["manual_account_order"] = manual_account_order.merge(group_key => ordered_ids.first(MANUAL_ACCOUNT_ORDER_LIMIT))
     end
   end
 
