@@ -14,3 +14,10 @@ de:
       binance_public: Binance
       moex_public: MOEX
       mansa: "Mansa"
+    tags:
+      description: Ordne dieses Wertpapier nach deinem eigenen Schema. Nur dein Haushalt sieht diese Tags, und sie gelten in jedem Konto, das es enthält.
+      label: Tags
+      save: Tags speichern
+      saved: Tags gespeichert.
+      security_changed: Diese Position hat jetzt ein anderes Wertpapier. Öffne sie erneut, um Tags zu vergeben.
+      title: Tags

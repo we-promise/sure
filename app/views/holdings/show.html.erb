@@ -154,6 +154,33 @@
         </dl>
       </div>
     <% end %>
+    <% if @can_tag %>
+      <% saved_tag_ids = @holding.security.tags_for(Current.family).ids %>
+      <% dialog.with_section(title: t("securities.tags.title"), open: false) do %>
+        <div class="px-3 py-2 space-y-3">
+          <p class="text-xs text-secondary"><%= t("securities.tags.description") %></p>
+          <%= styled_form_with url: tags_holding_path(@holding),
+                method: :patch,
+                scope: :security,
+                class: "space-y-3",
+                data: { turbo_frame: "_top" } do |f| %>
+            <%= f.hidden_field :id, value: @holding.security_id, id: nil %>
+            <%# The set this drawer opened with, so a save changes only what was
+                picked here. The blank entry keeps the list present when empty. %>
+            <% [ "", *saved_tag_ids ].each do |id| %>
+              <%= f.hidden_field :previous_tag_ids, value: id, multiple: true, id: nil %>
+            <% end %>
+            <%= render DS::TagSelect.new(
+                  form: f,
+                  tags: Current.family.tags.alphabetically,
+                  selected_ids: saved_tag_ids,
+                  label: t("securities.tags.label")
+                ) %>
+            <%= f.submit t("securities.tags.save") %>
+          <% end %>
+        </div>
+      <% end %>
+    <% end %>
     <% dialog.with_section(title: t(".history"), open: true) do %>
       <div class="space-y-2">
         <div class="px-3 py-4">

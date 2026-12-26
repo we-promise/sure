@@ -1,7 +1,7 @@
 class HoldingsController < ApplicationController
   include StreamExtensions
 
-  before_action :set_holding, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices]
+  before_action :set_holding, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices tags]
   before_action :require_holding_write_permission!, only: %i[update destroy unlock_cost_basis remap_security reset_security sync_prices]
 
   def index
@@ -21,6 +21,7 @@ class HoldingsController < ApplicationController
     # cleared.
     @lots_provider_cost = @lots.any? && @holding.provider_cost_position?
     @can_write_lots = Account.writable_by(Current.user).exists?(id: @holding.account_id)
+    @can_tag = AccountPolicy.new(Current.user, @holding.account).permits?(:annotate)
   end
 
   def update
@@ -43,6 +44,28 @@ class HoldingsController < ApplicationController
 
     # Redirect to account page holdings tab to refresh list and close drawer
     redirect_to account_path(@holding.account, tab: "holdings")
+  end
+
+  # Tags belong to the family, not to the holding or the shared security, so
+  # this takes the permission a transaction's tags take, not write access.
+  def tags
+    return unless require_account_permission!(@holding.account, :annotate)
+
+    submitted = params.expect(security: [ :id, tag_ids: [], previous_tag_ids: [] ])
+    with_shown_security(submitted.fetch(:id), changed_message: t("securities.tags.security_changed")) do |security|
+      security.set_tags_for(Current.family, submitted.fetch(:tag_ids), previous_tag_ids: submitted.fetch(:previous_tag_ids))
+      flash[:notice] = t("securities.tags.saved")
+    end
+  rescue ActiveRecord::Deadlocked
+    # Tag#replace_and_destroy! writes taggings before it locks the tag, the
+    # other way round from a save. PostgreSQL rolled this save back, so it can
+    # run again, once.
+    attempts = attempts.to_i + 1
+    raise if attempts > 1
+    retry
+  rescue Security::InvalidTagIdsError
+    # A tag id that is not a uuid. The form cannot send one.
+    head :bad_request
   end
 
   def unlock_cost_basis
@@ -209,6 +232,25 @@ class HoldingsController < ApplicationController
           end
         }
       end
+    end
+
+    # Yields the security the drawer showed, or refuses when the holding has
+    # another one by now. It is read again once the security is locked, as the
+    # wait for that lock can be long. A sync can write the holding's row again
+    # under another id, so a missing row counts while the account still holds
+    # the security.
+    def with_shown_security(shown_id, changed_message:)
+      security = @holding.security
+      saved = security.id == shown_id && security.with_lock do
+        holdings = Holding.where(account_id: @holding.account_id)
+        holding = holdings.find_by(id: @holding.id) || holdings.find_by(security_id: shown_id)
+        next false unless holding&.security_id == shown_id
+
+        yield security
+        true
+      end
+      flash[:alert] = changed_message unless saved
+      redirect_to_holdings_tab
     end
 
     # The drawer's forms submit inside its turbo-frame. A plain redirect is

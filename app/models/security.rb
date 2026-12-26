@@ -1,6 +1,9 @@
 class Security < ApplicationRecord
   include Provided, PlanRestrictionTracker
 
+  # What #set_tags_for raises for a selection that is not a list of tag ids.
+  InvalidTagIdsError = Class.new(ArgumentError)
+
   # Transient attribute for search results -- not persisted
   attr_accessor :search_currency, :search_isin
 
@@ -225,9 +228,13 @@ class Security < ApplicationRecord
   # Lock order is security (FOR UPDATE), then tags (FOR SHARE), then taggings.
   # `Tag#replace_and_destroy!` takes taggings then the tag, so the two can
   # deadlock on the same security and tag, and PostgreSQL then aborts one of
-  # them with a deadlock error. A new writer should take the locks in this
-  # order.
-  def set_tags_for(family, tag_ids)
+  # them with a deadlock error, which HoldingsController#tags retries once. A
+  # new writer should take the locks in this order.
+  #
+  # `previous_tag_ids` is the set a picker was opened with. When given, only
+  # the difference between it and `tag_ids` is written, so a tag another member
+  # changed or replaced in the meantime keeps that change.
+  def set_tags_for(family, tag_ids, previous_tag_ids: nil)
     # `with_lock` reloads the row, which an unsaved security does not have.
     raise ArgumentError, "save the security before tagging it" unless persisted?
     # An omitted selection leaves the tags alone; an empty list clears them.
@@ -235,8 +242,12 @@ class Security < ApplicationRecord
     # Tag ids are uuids: anything that does not cast to one would match no
     # tag and clear the family's tags, as an empty list does.
     id_type = Tag.type_for_attribute(:id)
-    unless tag_ids.is_a?(Array) && tag_ids.all? { |id| id.is_a?(String) && (id.blank? || id_type.cast(id)) }
-      raise ArgumentError, "tag_ids must be a list of tag ids"
+    tag_ids, previous_tag_ids = [ tag_ids, previous_tag_ids ].map do |ids|
+      next if ids.nil?
+      unless ids.is_a?(Array) && ids.all? { |id| id.is_a?(String) && (id.blank? || id_type.cast(id)) }
+        raise InvalidTagIdsError, "tag_ids must be a list of tag ids"
+      end
+      ids.reject(&:blank?).map { |id| id_type.cast(id) }
     end
 
     mine = family.tags.select(:id)
@@ -246,17 +257,24 @@ class Security < ApplicationRecord
     # of the same tag would fail one of them rather than both succeed. The
     # lock also reloads the record, so no stale association survives.
     with_lock do
+      picked = previous_tag_ids ? tag_ids - previous_tag_ids : tag_ids
+
       # Read inside the lock and FOR SHARE: the security's row lock does not
       # cover the tags, so without it a tag deleted between this read and the
       # insert below would fail the insert. A concurrent delete of a wanted
       # tag now waits for this write to commit.
-      wanted = family.tags.where(id: tag_ids.reject(&:blank?)).lock("FOR SHARE").pluck(:id)
+      wanted = family.tags.where(id: picked).lock("FOR SHARE").pluck(:id)
 
-      taggings.where(tag_id: mine).where.not(tag_id: wanted).destroy_all
+      dropped = taggings.where(tag_id: mine)
+      dropped = previous_tag_ids ? dropped.where(tag_id: previous_tag_ids - tag_ids) : dropped.where.not(tag_id: wanted)
+      # Not destroy_all, which deletes the rows by id: a replacement can move one
+      # to another tag first.
+      dropped.delete_all
       missing = wanted - taggings.where(tag_id: wanted).pluck(:tag_id)
       if missing.any?
-        # The tag ids came from family.tags above, so no per-row validation is needed.
-        Tagging.insert_all!(missing.map { |id| { tag_id: id, taggable_type: "Security", taggable_id: self.id } })
+        # The tag ids came from family.tags above, so no per-row validation is
+        # needed. A replacement can attach one of them first, which is skipped.
+        Tagging.insert_all(missing.map { |id| { tag_id: id, taggable_type: "Security", taggable_id: self.id } })
       end
       taggings.reset
     end

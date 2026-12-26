@@ -14,3 +14,10 @@ en:
       binance_public: Binance
       moex_public: MOEX
       mansa: Mansa
+    tags:
+      description: Group this security your own way. Only your household sees these tags, and they apply in every account that holds it.
+      label: Tags
+      save: Save tags
+      saved: Tags saved.
+      security_changed: This holding now has a different security. Open it again to tag it.
+      title: Tags
