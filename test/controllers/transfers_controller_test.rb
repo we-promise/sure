@@ -1464,6 +1464,29 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_equal 5, transfer.reload.derived_source_fee_amount
   end
 
+  test "an amount the transfer cannot have is refused with the reason" do
+    transfer = transfers(:one)
+
+    assert_no_changes -> { transfer.outflow_transaction.entry.reload.amount } do
+      patch transfer_url(transfer), params: { transfer: { amount: -5 } }
+    end
+
+    assert_redirected_to transactions_url
+    assert_equal "Must have opposite amounts", flash[:alert]
+  end
+
+  test "an amount with no exchange rate to convert it is refused with the reason" do
+    transfer = transfers(:one)
+    Money.any_instance.stubs(:exchange_to).raises(Money::ConversionError.new(from_currency: "USD", to_currency: "EUR", date: Date.current))
+
+    assert_no_changes -> { transfer.outflow_transaction.entry.reload.amount } do
+      patch transfer_url(transfer), params: { transfer: { amount: 5 } }
+    end
+
+    assert_redirected_to transactions_url
+    assert_equal I18n.t("transfers.create.exchange_rate_unavailable"), flash[:alert]
+  end
+
   test "an edit of a transfer gone by its lock writes nothing and says it was removed" do
     transfer = transfers(:one)
     # Gone by the time its row lock is taken, as when Auto Match displaces a
