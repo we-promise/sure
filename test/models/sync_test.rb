@@ -134,7 +134,7 @@ class SyncTest < ActiveSupport::TestCase
     # Since these are accessed through `parent`, they won't necessarily be the same
     # instance we configured above
     Account.any_instance.expects(:perform_post_sync).once
-    Account.any_instance.expects(:broadcast_sync_complete).once
+    Account.any_instance.expects(:broadcast_sync_complete).never # its connection announces it
     PlaidItem.any_instance.expects(:perform_post_sync).once
     PlaidItem.any_instance.expects(:broadcast_sync_complete).once
     Family.any_instance.expects(:perform_post_sync).once
@@ -182,7 +182,7 @@ class SyncTest < ActiveSupport::TestCase
     PlaidItem.any_instance.expects(:perform_post_sync).once
     Family.any_instance.expects(:perform_post_sync).once
 
-    Account.any_instance.expects(:broadcast_sync_complete).once
+    Account.any_instance.expects(:broadcast_sync_complete).never # its connection announces it
     PlaidItem.any_instance.expects(:broadcast_sync_complete).once
     Family.any_instance.expects(:broadcast_sync_complete).once
 
@@ -228,7 +228,7 @@ class SyncTest < ActiveSupport::TestCase
     PlaidItem.any_instance.expects(:perform_post_sync).once
     Family.any_instance.expects(:perform_post_sync).once
 
-    Account.any_instance.expects(:broadcast_sync_complete).once
+    Account.any_instance.expects(:broadcast_sync_complete).never # its connection announces it
     PlaidItem.any_instance.expects(:broadcast_sync_complete).once
     Family.any_instance.expects(:broadcast_sync_complete).once
 
@@ -237,6 +237,158 @@ class SyncTest < ActiveSupport::TestCase
     assert_equal "failed", plaid_item_sync.reload.status
     assert_equal "failed", family_sync.reload.status
     assert_equal "completed", account_sync.reload.status
+  end
+
+  test "an account of a family sync announces itself" do
+    family_sync = Sync.create!(syncable: families(:dylan_family), status: :syncing)
+    Sync.create!(syncable: plaid_items(:one), parent: family_sync)
+    account_sync = Sync.create!(syncable: accounts(:depository), parent: family_sync, status: :syncing)
+
+    Account.any_instance.expects(:perform_post_sync).once
+    Account.any_instance.expects(:broadcast_sync_complete).once
+    Family.any_instance.expects(:broadcast_sync_complete).never
+
+    account_sync.finalize_if_all_children_finalized
+
+    assert_equal "completed", account_sync.reload.status
+    assert_equal "syncing", family_sync.reload.status
+  end
+
+  # A cancelled connection resolves to stale and announces nothing.
+  test "an account whose connection was cancelled announces itself" do
+    item_sync = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    account_sync = Sync.create!(syncable: accounts(:connected), parent: item_sync, status: :syncing)
+    assert item_sync.request_cancel!
+
+    Account.any_instance.expects(:perform_post_sync).once
+    Account.any_instance.expects(:broadcast_sync_complete).once
+    PlaidItem.any_instance.expects(:broadcast_sync_complete).never
+
+    account_sync.finalize_if_all_children_finalized
+
+    assert_equal "completed", account_sync.reload.status
+    assert_equal "stale", item_sync.reload.status
+  end
+
+  test "a connection cancelled after an account finished announces that account" do
+    item_sync = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    Sync.create!(syncable: accounts(:depository), parent: item_sync)
+    account_sync = Sync.create!(syncable: accounts(:connected), parent: item_sync, status: :syncing)
+    Account.any_instance.stubs(:perform_post_sync)
+
+    Account.any_instance.expects(:broadcast_sync_complete).never
+    Family.any_instance.expects(:broadcast_sync_complete).never
+    account_sync.finalize_if_all_children_finalized
+
+    Account.any_instance.expects(:broadcast_refresh).once
+    Family.any_instance.expects(:broadcast_sync_complete).once
+    PlaidItem.any_instance.expects(:broadcast_sync_complete).never
+    assert item_sync.request_cancel!
+
+    assert_equal "stale", item_sync.reload.status
+  end
+
+  test "a connection written off after an account finished announces that account" do
+    item_sync = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    Sync.create!(syncable: accounts(:depository), parent: item_sync)
+    account_sync = Sync.create!(syncable: accounts(:connected), parent: item_sync, status: :syncing)
+    Account.any_instance.stubs(:perform_post_sync)
+    Account.any_instance.expects(:broadcast_sync_complete).never
+    account_sync.finalize_if_all_children_finalized
+
+    Account.any_instance.expects(:broadcast_refresh).once
+    Family.any_instance.expects(:broadcast_sync_complete).once
+    item_sync.mark_stale!
+  end
+
+  test "an account announces itself when its connection is written off while it finalizes" do
+    item_sync = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    Sync.create!(syncable: accounts(:depository), parent: item_sync)
+    account_sync = Sync.create!(syncable: accounts(:connected), parent: item_sync, status: :syncing)
+    Account.any_instance.stubs(:perform_post_sync)
+    # Written off after the account's check, before its transaction commits.
+    account_sync.stubs(:announced_by_connection?).returns(true, false)
+
+    Account.any_instance.expects(:broadcast_sync_complete).once
+
+    account_sync.finalize_if_all_children_finalized
+  end
+
+  test "an account seen by both announcement paths is announced once" do
+    item_sync = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    Sync.create!(syncable: accounts(:depository), parent: item_sync)
+    account_sync = Sync.create!(syncable: accounts(:connected), parent: item_sync, status: :syncing)
+    Account.any_instance.stubs(:perform_post_sync)
+    Account.any_instance.expects(:broadcast_sync_complete).never
+    account_sync.finalize_if_all_children_finalized
+
+    # The connection is written off once the account's flag has committed, and
+    # the account's own post-commit check runs after that.
+    Account.any_instance.expects(:broadcast_refresh).once
+    Family.any_instance.expects(:broadcast_sync_complete).once
+    item_sync.mark_stale!
+    account_sync.instance_variable_set(:@awaiting_connection_announcement, true)
+    account_sync.send(:announce_if_connection_written_off)
+  end
+
+  test "an account whose connection is still running leaves its announcement to it" do
+    item_sync = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    Sync.create!(syncable: accounts(:depository), parent: item_sync)
+    account_sync = Sync.create!(syncable: accounts(:connected), parent: item_sync, status: :syncing)
+    Account.any_instance.stubs(:perform_post_sync)
+
+    Account.any_instance.expects(:broadcast_sync_complete).never
+
+    account_sync.finalize_if_all_children_finalized
+  end
+
+  test "accounts left to a connection whose post-sync fails are announced" do
+    item_sync = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    account_sync = Sync.create!(syncable: accounts(:connected), parent: item_sync, status: :syncing)
+    Account.any_instance.stubs(:perform_post_sync)
+    PlaidItem.any_instance.stubs(:perform_post_sync).raises(StandardError, "enqueue failed")
+    Sentry.stubs(:capture_exception)
+
+    Account.any_instance.expects(:broadcast_refresh).once
+    Family.any_instance.expects(:broadcast_sync_complete).once
+    account_sync.finalize_if_all_children_finalized
+  end
+
+  test "a connection that fails announces its accounts, including the one it was left" do
+    item_sync = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    account_sync = Sync.create!(syncable: accounts(:connected), parent: item_sync, status: :syncing)
+    Account.any_instance.stubs(:perform_post_sync)
+    PlaidItem.any_instance.stubs(:perform_post_sync)
+    account_sync.fail!
+
+    Account.any_instance.expects(:broadcast_sync_complete).once
+    account_sync.finalize_if_all_children_finalized
+
+    assert_equal "failed", item_sync.reload.status
+  end
+
+  test "a connection that goes stale with no account left to it announces nothing" do
+    item_sync = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    Sync.create!(syncable: accounts(:connected), parent: item_sync)
+
+    Account.any_instance.expects(:broadcast_refresh).never
+    Family.any_instance.expects(:broadcast_sync_complete).never
+    item_sync.mark_stale!
+  end
+
+  # A page opened before the connection's other accounts finish must not read
+  # this one's old figures from a cache.
+  test "an account synced by its connection still expires the family's caches" do
+    item_sync = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    Sync.create!(syncable: accounts(:depository), parent: item_sync)
+    account_sync = Sync.create!(syncable: accounts(:connected), parent: item_sync, status: :syncing)
+    Account.any_instance.stubs(:perform_post_sync)
+    Account.any_instance.expects(:broadcast_sync_complete).never
+
+    assert_changes -> { families(:dylan_family).reload.latest_sync_completed_at } do
+      account_sync.finalize_if_all_children_finalized
+    end
+    assert_equal "syncing", item_sync.reload.status
   end
 
   test "sync staled mid-run does not run post-sync when its job finishes" do
@@ -398,6 +550,38 @@ class SyncTest < ActiveSupport::TestCase
 
     assert_equal "stale", stale_pending.reload.status
     assert_equal "stale", stale_syncing.reload.status
+  end
+
+  # The job of the connection's other account was lost: the connection would
+  # only go stale, and announce, after STALE_AFTER.
+  test "clean announces accounts left to a connection waiting on a lost account job" do
+    item_sync = Sync.create!(syncable: plaid_items(:one), status: :syncing, created_at: 10.minutes.ago)
+    Sync.create!(syncable: accounts(:depository), parent: item_sync, status: :syncing)
+    account_sync = Sync.create!(syncable: accounts(:connected), parent: item_sync, status: :syncing)
+    Account.any_instance.stubs(:perform_post_sync)
+    Account.any_instance.expects(:broadcast_sync_complete).never
+    account_sync.finalize_if_all_children_finalized
+
+    Account.any_instance.expects(:broadcast_refresh).once
+    Family.any_instance.expects(:broadcast_sync_complete).once
+    Sync.clean
+    # Announced once: the next sweep finds nothing left to announce.
+    Sync.clean
+
+    assert_equal "syncing", item_sync.reload.status
+  end
+
+  test "clean leaves accounts to a connection that started recently" do
+    item_sync = Sync.create!(syncable: plaid_items(:one), status: :syncing)
+    Sync.create!(syncable: accounts(:depository), parent: item_sync, status: :syncing)
+    account_sync = Sync.create!(syncable: accounts(:connected), parent: item_sync, status: :syncing)
+    Account.any_instance.stubs(:perform_post_sync)
+    account_sync.finalize_if_all_children_finalized
+
+    Account.any_instance.expects(:broadcast_sync_complete).never
+    Account.any_instance.expects(:broadcast_refresh).never
+    Family.any_instance.expects(:broadcast_sync_complete).never
+    Sync.clean
   end
 
   test "ordered uses id as deterministic tie breaker" do

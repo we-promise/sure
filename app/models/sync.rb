@@ -45,6 +45,10 @@ class Sync < ApplicationRecord
     ).where("COALESCE((syncs.data ->> 'balances_only')::boolean, false) = false")
   }
 
+  # Set on an account sync that left its announcement to its connection
+  # (announced_by_connection?) until one path announces it.
+  LEFT_ANNOUNCEMENT = "COALESCE((syncs.data ->> 'announced_by_connection')::boolean, false)"
+
   after_commit :update_family_sync_timestamp, on: [ :create, :update ]
 
   serialize :sync_stats, coder: JSON
@@ -103,6 +107,14 @@ class Sync < ApplicationRecord
         sync.mark_stale!
         sync.release_hung_execution_lock if was_syncing
       end
+
+      # A connection waiting on a lost account job would announce the accounts
+      # that did finish only once written off above, a day later. Announce them
+      # once it has run longer than a sync shows in the UI.
+      incomplete.where.not(syncable_type: %w[Family Account])
+        .where("syncs.created_at < ?", VISIBLE_FOR.ago)
+        .where(id: where(syncable_type: "Account").where(LEFT_ANNOUNCEMENT).select(:parent_id))
+        .find_each(&:announce_left_accounts)
     end
 
     def for_family(family, resource_owner: nil)
@@ -322,6 +334,24 @@ class Sync < ApplicationRecord
     true
   end
 
+  # Announces the accounts that finished and left their announcement to this
+  # connection, as they would have themselves, with a single family toast for
+  # all of them. Used when the connection will not announce them: it went stale
+  # or its post-sync failed, or it is still waiting on a lost account job
+  # (clean).
+  def announce_left_accounts
+    accounts = claim_left_announcements(children.where(syncable_type: "Account"))
+      .includes(:syncable)
+      .filter_map(&:syncable)
+    return if accounts.empty?
+
+    accounts.each(&:broadcast_refresh)
+    family.broadcast_sync_complete
+  rescue => e
+    Rails.logger.error("Error announcing the accounts left to #{syncable_type} sync (#{syncable_id}): #{e.message}")
+    report_error(e)
+  end
+
   # Fresh DB read — cancellation is requested from the web process while this
   # sync's job holds a stale in-memory copy of the record.
   def cancel_requested?
@@ -359,6 +389,8 @@ class Sync < ApplicationRecord
       # rules, and broadcasts for it would apply side effects for work the system already abandoned.
       perform_post_sync unless stale?
     end
+
+    announce_if_connection_written_off
 
     # If this sync has a parent, try to finalize it so the child status propagates up the chain.
     parent&.finalize_if_all_children_finalized
@@ -610,13 +642,57 @@ class Sync < ApplicationRecord
     def perform_post_sync
       Rails.logger.info("Performing post-sync for #{syncable_type} (#{syncable.id})")
       syncable.perform_post_sync(self)
-      syncable.broadcast_sync_complete
+      if announced_by_connection?
+        update_column(:data, (data || {}).merge("announced_by_connection" => true))
+        @awaiting_connection_announcement = true
+      else
+        syncable.broadcast_sync_complete
+      end
     rescue => e
       Rails.logger.error("Error performing post-sync for #{syncable_type} (#{syncable.id}): #{e.message}")
       report_error(e)
+      # A connection whose post-sync failed announces nothing, so the accounts
+      # that left their announcement to it would go unannounced.
+      announce_left_accounts
     ensure
       # A resync request outlives a post-sync failure.
       queue_full_resync
+    end
+
+    # True for an account synced by its connection. The connection finalizes
+    # right after its last account and announces with one family toast, which
+    # reloads each open page (some connections also refresh each account page);
+    # the account's own toast would reload them once more. Accounts of a family
+    # sync announce themselves: the family can wait minutes for its slowest
+    # connection. So do those of a connection that was cancelled or written
+    # off, which announces nothing.
+    # The connection can still be cancelled or written off after this returns
+    # true: it then announces the accounts it was left (announce_left_accounts).
+    def announced_by_connection?
+      return false unless syncable_type == "Account" && parent_id
+
+      Sync.where(id: parent_id, cancel_requested_at: nil)
+        .where.not(syncable_type: "Family")
+        .where.not(status: "stale")
+        .exists?
+    end
+
+    # The flag above is committed with the account's finalization, so a
+    # connection written off meanwhile could not see it (announce_left_accounts)
+    # and no longer announces. Checked once that transaction has committed:
+    # either the connection is still there and will announce, or it is not and
+    # this account announces itself, unless announce_left_accounts claimed the
+    # flag first.
+    def announce_if_connection_written_off
+      return unless @awaiting_connection_announcement
+
+      @awaiting_connection_announcement = false
+      return if announced_by_connection?
+
+      syncable.broadcast_sync_complete if claim_left_announcements(Sync.where(id: id)).any?
+    rescue => e
+      Rails.logger.error("Error announcing #{syncable_type} (#{syncable_id}) after its connection was written off: #{e.message}")
+      report_error(e)
     end
 
     # A loan input can change while this sync runs. The running sync cannot
@@ -669,7 +745,23 @@ class Sync < ApplicationRecord
 
     # A stale sync skips post-sync, so a resync request must be processed here.
     def handle_stale_transition
+      announce_left_accounts
       queue_full_resync
+    end
+
+    # Clears the flag of the syncs in scope that left their announcement to
+    # their connection and returns those this call cleared. Every path that can
+    # announce such an account (announce_left_accounts, from a stale or failed
+    # connection or from clean, and announce_if_connection_written_off) claims
+    # it first, so only one does.
+    def claim_left_announcements(scope)
+      ids = Sync.connection.select_values(<<~SQL.squish)
+        UPDATE syncs SET data = data - 'announced_by_connection'
+        WHERE syncs.id IN (#{scope.where(LEFT_ANNOUNCEMENT).select(:id).to_sql})
+          AND #{LEFT_ANNOUNCEMENT}
+        RETURNING syncs.id
+      SQL
+      Sync.where(id: ids)
     end
 
     def window_valid
