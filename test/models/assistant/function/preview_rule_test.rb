@@ -166,6 +166,18 @@ class Assistant::Function::PreviewRuleTest < ActiveSupport::TestCase
     assert_nil result[:preview]
   end
 
+  test "a pattern Postgres rejects is reported as a regex_invalid error" do
+    rule = @family.rules.create!(resource_type: "transaction", **rule_attributes)
+    Rule.any_instance.stubs(:matching_scope).raises(invalid_regex_error)
+
+    result = @fn.call("rule_id" => rule.id)
+
+    assert_not result[:success]
+    assert_equal "regex_invalid", result[:error]
+    assert_equal rule.id, result[:rule][:id]
+    assert_nil result[:preview]
+  end
+
   private
     def rule_attributes
       {

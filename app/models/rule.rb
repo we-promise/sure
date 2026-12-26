@@ -106,10 +106,16 @@ class Rule < ApplicationRecord
   end
 
   # True when the last save asked to switch the rule on, changed what it matches,
-  # or gave it an email action, but the baseline query timed out, so the rule was
-  # left off.
+  # or gave it an email action, but the baseline query could not be evaluated
+  # (a timeout or an invalid pattern), so the rule was left off.
   def notification_baseline_timed_out?
     @notification_baseline_timed_out == true
+  end
+
+  # Of those, true when Postgres rejected a pattern rather than timing out, so
+  # the message can say the pattern needs fixing rather than simplifying.
+  def notification_baseline_rejected?
+    notification_baseline_timed_out? && @notification_baseline_failure == "rejected"
   end
 
   # Without a baseline the next run would email every past match, so the rule
@@ -117,12 +123,21 @@ class Rule < ApplicationRecord
   # rule the save went through (the controller's), so the response can say so.
   # Recorded in the debug log, where support can see why the rule went off.
   def notification_baseline_timed_out!(error, source:)
+    notification_baseline_failed!(error, source: source, reason: "timed out")
+  end
+
+  # Always switches the rule off, even when another save has changed the rule
+  # since: that save takes no baseline if it cannot see the email action yet,
+  # so changed criteria do not mean the rule has one. A rule switched off
+  # needlessly can be turned back on; one left on emails its whole history.
+  def notification_baseline_failed!(error, source:, reason:)
     @notification_baseline_timed_out = true
+    @notification_baseline_failure = reason
     update_columns(active: false)
     DebugLogEntry.capture(
       category: "rule_notification",
       level: "warn",
-      message: "Notification baseline timed out; rule switched off",
+      message: "Notification baseline #{reason}; rule switched off",
       source: source,
       family: family,
       metadata: { rule_id: id, rule_name: name, error_class: error.class.name, error_message: error.message }
@@ -151,6 +166,10 @@ class Rule < ApplicationRecord
   def affected_resource_count
     matching_scope.count
   rescue Rule::SafeRegex::TimeoutError
+    0
+  rescue ActiveRecord::StatementInvalid => e
+    raise unless Rule::SafeRegex.invalid_pattern_error?(e)
+
     0
   end
 
@@ -256,11 +275,16 @@ class Rule < ApplicationRecord
 
   # Whether this rule's conditions currently match the given transaction.
   #
-  # A pattern that times out matches nothing here, as it does when the rule runs:
-  # the rule cannot categorize the transaction, so the prompt is still offered.
+  # A pattern that cannot be evaluated here — a timeout, or a verdict from
+  # Postgres that it is invalid — matches nothing, as it does when the rule
+  # runs: the rule cannot categorize the transaction, so the prompt is offered.
   def matches_transaction?(transaction)
     matching_scope(only_id: transaction.id).exists?
   rescue Rule::SafeRegex::TimeoutError
+    false
+  rescue ActiveRecord::StatementInvalid => e
+    raise unless Rule::SafeRegex.invalid_pattern_error?(e)
+
     false
   end
 
@@ -293,6 +317,10 @@ class Rule < ApplicationRecord
     rules.each do |rule|
       transaction_ids.merge(rule.matching_scope.pluck(:id))
     rescue Rule::SafeRegex::TimeoutError
+      next
+    rescue ActiveRecord::StatementInvalid => e
+      raise unless Rule::SafeRegex.invalid_pattern_error?(e)
+
       next
     end
 
@@ -605,9 +633,13 @@ class Rule < ApplicationRecord
       NotificationDelivery.record_for(rule_id: id, transaction_ids: matching_transaction_ids)
     rescue Rule::SafeRegex::TimeoutError => e
       # As in Rule::Action#seed_notification_baseline: without a baseline the next
-      # run would email every past match, so the rule stays off. The timed-out query
+      # run would email every past match, so the rule stays off. The failed query
       # ran in its own savepoint, so the rest of the save still commits.
       notification_baseline_timed_out!(e, source: self.class.name)
+    rescue ActiveRecord::StatementInvalid => e
+      raise unless Rule::SafeRegex.invalid_pattern_error?(e)
+
+      notification_baseline_failed!(e, source: self.class.name, reason: "rejected")
     end
 
     def reset_notification_baseline_taken

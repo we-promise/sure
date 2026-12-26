@@ -115,6 +115,35 @@ class RuleJobTest < ActiveJob::TestCase
     assert_raises(Rule::Registry::UnsupportedActionError) { RuleJob.perform_now(rule) }
   end
 
+  test "a pattern Postgres rejects is recorded but does not fail the job" do
+    Rule::SafeRegex.stubs(:error_for).returns(nil)
+    rule = @family.rules.create!(
+      name: "Rejected", resource_type: "transaction",
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "matches_regex", value: "(") ],
+      actions: [ Rule::Action.new(action_type: "set_transaction_category", value: @food_and_dining.id) ]
+    )
+
+    assert_difference -> { DebugLogEntry.where(category: "rule_run").count }, 1 do
+      assert_nothing_raised { RuleJob.perform_now(rule) }
+    end
+
+    assert_equal rule.id, DebugLogEntry.where(category: "rule_run").order(:created_at).last.metadata["rule_id"]
+    rule_run = rule.rule_runs.sole
+    assert_equal "failed", rule_run.status
+    assert_match "InvalidRegularExpression", rule_run.error_message
+  end
+
+  test "a database error other than a rejected pattern still fails the job" do
+    rule = @family.rules.create!(
+      name: "Connection lost", resource_type: "transaction",
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Whole Foods") ],
+      actions: [ Rule::Action.new(action_type: "set_transaction_category", value: @food_and_dining.id) ]
+    )
+    Rule.any_instance.stubs(:matching_scope).raises(ActiveRecord::StatementInvalid.new("connection lost"))
+
+    assert_raises(ActiveRecord::StatementInvalid) { RuleJob.perform_now(rule) }
+  end
+
   # A Sidekiq worker can run the rule's AI job, and fail the run, before the runner reloads it, so
   # the run comes back failed with no error of the runner's own.
   test "an AI job that already failed the run fails the run, not the job" do

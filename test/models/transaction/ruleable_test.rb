@@ -39,6 +39,15 @@ class Transaction::RuleableTest < ActiveSupport::TestCase
     assert_nothing_raised { assert @transaction.eligible_for_category_rule? }
   end
 
+  test "a rule with a pattern Postgres rejects does not block the category prompt" do
+    rule = create_category_rule(name_like: "AMZN")
+    Rule::SafeRegex.stubs(:error_for).returns(nil)
+    rule.conditions.first.update!(operator: "matches_regex", value: "(")
+    rule.stubs(:matching_scope).raises(invalid_regex_error)
+
+    assert_nothing_raised { assert @transaction.eligible_for_category_rule? }
+  end
+
   test "not eligible without a category" do
     @transaction.update!(category: nil)
 
