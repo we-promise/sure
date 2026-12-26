@@ -320,6 +320,31 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-frame##{dom_id(unshared)}", count: 1
   end
 
+  test "SimpleFIN freshness only includes visible accounts" do
+    item = SimplefinItem.create!(
+      family: families(:dylan_family),
+      name: "Freshness Test",
+      access_url: "https://example.com/access"
+    )
+    shared, unshared = link_two_accounts_to(item) do |sf_item, index|
+      sf_item.simplefin_accounts.create!(
+        name: "Freshness #{index}",
+        account_id: "freshness_#{index}",
+        currency: "USD",
+        current_balance: 1,
+        account_type: "depository",
+        balance_date: index.zero? ? 2.hours.ago : 60.hours.ago
+      )
+    end
+    sign_in users(:family_member)
+    get accounts_url
+    assert_response :success
+    assert_select "details.simplefin-balance-freshness", count: 1 do
+      assert_select "summary", text: /1 recent.*0 stale.*0 unknown/
+      assert_select "span", text: shared.name
+      assert_select "span", text: unshared.name, count: 0
+    end
+  end
   test "a partially shared member sees only their account on a SimpleFIN card" do
     item = SimplefinItem.create!(family: families(:dylan_family), name: "Conn 235", access_url: "https://example.com/access")
     shared, unshared = link_two_accounts_to(item) do |sf_item, index|

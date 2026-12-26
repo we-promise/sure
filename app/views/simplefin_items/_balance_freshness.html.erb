@@ -1,0 +1,43 @@
+<%# locals: (provider_accounts:) %>
+<% if provider_accounts.any? %>
+  <% now = Time.current %>
+  <% rows = provider_accounts.map { |account| [account, account.balance_freshness(now: now)] } %>
+  <% counts = rows.map(&:last).tally %>
+  <%= render DS::Disclosure.new(
+    open: false,
+    class: "simplefin-balance-freshness"
+  ) do |disclosure| %>
+    <% disclosure.with_summary_content do %>
+      <div class="flex items-center gap-2">
+        <%= icon "chevron-right", class: "[details[open]>summary_&]:rotate-90 motion-safe:transition-transform" %>
+        <span class="text-sm font-medium text-primary">
+          <%= t(".title") %>
+        </span>
+      </div>
+      <span class="text-xs <%= counts.fetch(:stale, 0).positive? ? "text-warning" : "text-secondary" %>">
+        <%= t(".summary", fresh: counts.fetch(:fresh, 0), stale: counts.fetch(:stale, 0), unknown: counts.fetch(:unknown, 0)) %>
+      </span>
+    <% end %>
+    <div class="space-y-2 px-3 py-2">
+      <p class="text-xs text-secondary">
+        <%= t(".description") %>
+      </p>
+      <% rows.each do |provider_account, freshness| %>
+        <div class="flex items-center justify-between gap-2 text-sm">
+          <span class="text-primary privacy-sensitive">
+            <%= provider_account.current_account.name %>
+          </span>
+          <span class="<%= freshness == :stale ? "text-warning" : "text-secondary" %>">
+            <% if freshness == :unknown %>
+              <%= t(".unknown") %>
+            <% elsif freshness == :stale %>
+              <%= t(".stale", time: time_ago_in_words(provider_account.balance_date)) %>
+            <% else %>
+              <%= t(".updated", time: time_ago_in_words(provider_account.balance_date)) %>
+            <% end %>
+          </span>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>

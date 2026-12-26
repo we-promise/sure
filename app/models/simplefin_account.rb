@@ -30,6 +30,12 @@ class SimplefinAccount < ApplicationRecord
   # Summary of transaction activity derived from raw_transactions_payload.
   # Used by the setup UI and ReplacementDetector to distinguish live vs dormant
   # accounts without re-parsing the payload at every call site.
+  # Balance freshness reflects the provider's timestamp,
+  # not the time Sure last fetched the account.
+  def balance_freshness(now: Time.current)
+    return :unknown if balance_date.blank? || balance_date > now
+    balance_date < now - 48.hours ? :stale : :fresh
+  end
   def activity_summary
     ActivitySummary.new(raw_transactions_payload)
   end
