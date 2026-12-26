@@ -34,6 +34,16 @@ class Transaction::SearchTest < ActiveSupport::TestCase
     end
   end
 
+  test "sorted list has one row per transfer, its inflow only when the outflow is not listed" do
+    transfer = create_transfer(from_account: @checking_account, to_account: @credit_card_account, amount: 50)
+
+    both_accounts = Transaction::Search.new(@family)
+    inflow_account_only = Transaction::Search.new(@family, accessible_account_ids: [ @credit_card_account.id ])
+
+    assert_equal [ transfer.outflow_transaction_id ], both_accounts.sorted_transactions_scope("name_asc").pluck(:id)
+    assert_equal [ transfer.inflow_transaction_id ], inflow_account_only.sorted_transactions_scope("name_asc").pluck(:id)
+  end
+
   test "search filters by transaction types using kind enum" do
     # Create different types of transactions using the helper method
     standard_entry = create_transaction(

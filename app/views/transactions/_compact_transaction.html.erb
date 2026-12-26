@@ -3,7 +3,7 @@
 <% show_date = flat %>
 <% show_balance = flat && view_ctx == "account" && !hide_balance %>
 <% show_notes = Current.user.transactions_show_notes? %>
-<% drawer_params = { view_ctx: view_ctx, is_filtered: is_filtered } %>
+<% drawer_params = { view_ctx: view_ctx, is_filtered: is_filtered, sort: @sort } %>
 <% if transaction.transfer? %>
   <% transfer_counterpart = transaction.transfer.present? ? (transaction.transfer_as_outflow.present? ? transaction.transfer.to_account : transaction.transfer.from_account) : nil %>
   <% transfer_counterpart = nil unless transfer_counterpart.present? && @accessible_account_ids&.include?(transfer_counterpart.id) %>

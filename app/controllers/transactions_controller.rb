@@ -4,6 +4,7 @@ class TransactionsController < ApplicationController
 
   before_action :set_entry_for_unlock, only: :unlock
   before_action :set_entry_for_tags, only: :update_tags
+  before_action -> { assign_transactions_sort(params[:sort]) }, only: [ :index, :clear_filter ]
   before_action :store_params!, only: :index
 
   helper_method :new_transaction_idempotency_key, :offer_create_rule?
@@ -28,9 +29,6 @@ class TransactionsController < ApplicationController
     @q.delete(:budget_id) unless @budget_filter
     @accessible_account_ids = Current.user.accessible_accounts.pluck(:id)
     @search = Transaction::Search.new(Current.family, filters: @q.except(:budget_id), accessible_account_ids: @accessible_account_ids, budget: @budget_filter)
-
-    @sort = params[:sort].presence_in(Transaction::Search::SORTS) || "date_desc"
-    @list_without_date_groups = Transaction::Search::DATE_SORTS.exclude?(@sort)
 
     # transactions_scope already joins entries; Transaction.reverse_chronological
     # would join them a second time and slow the page count.
@@ -130,7 +128,7 @@ class TransactionsController < ApplicationController
       "q" => without_cleared_filter(search_params),
       "page" => params[:page],
       "per_page" => params[:per_page],
-      "sort" => params[:sort]
+      "sort" => @sort
     }
 
     # Add flag to indicate filters were explicitly cleared
@@ -964,7 +962,7 @@ class TransactionsController < ApplicationController
             q: search_params,
             page: params[:page],
             per_page: params[:per_page].presence || stored_params["per_page"],
-            sort: params[:sort]
+            sort: @sort
           }
         )
       end

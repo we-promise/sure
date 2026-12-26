@@ -48,8 +48,9 @@ module EntriesHelper
   def compact_row_context_fields(view_ctx: @view_ctx, is_filtered: @is_filtered)
     safe_join([
       hidden_field_tag(:view_ctx, view_ctx || "global", id: nil),
-      hidden_field_tag(:is_filtered, is_filtered ? "1" : "0", id: nil)
-    ])
+      hidden_field_tag(:is_filtered, is_filtered ? "1" : "0", id: nil),
+      (hidden_field_tag(:sort, @sort, id: nil) if @sort)
+    ].compact)
   end
 
   # Drops the inflow leg of transfers whose both legs are listed, keeping the

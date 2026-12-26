@@ -9,7 +9,8 @@ export default class extends Controller {
     entryableType: String,
     convertUrl: String,
     viewCtx: { type: String, default: "global" },
-    isFiltered: { type: Boolean, default: false }
+    isFiltered: { type: Boolean, default: false },
+    sort: String
   }
 
   connect() {
@@ -94,6 +95,7 @@ export default class extends Controller {
         body: JSON.stringify({
           view_ctx: this.viewCtxValue,
           is_filtered: this.isFilteredValue,
+          sort: this.sortValue,
           entry: {
             entryable_attributes: {
               id: this.entryableIdValue,

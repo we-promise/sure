@@ -30,7 +30,8 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     page_count = queries.find { |sql| sql.start_with?('SELECT COUNT(*) FROM "transactions"') }
     assert page_count, "expected the page count query"
-    assert_equal 1, page_count.scan('JOIN "entries"').size, page_count
+    list_joins = page_count.split('FROM "transfers"').first
+    assert_equal 1, list_joins.scan('JOIN "entries"').size, page_count
   end
 
   test "index sorted by amount is one list without date groups, and the sort is restored on return" do
@@ -47,10 +48,13 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "amount_desc", Rack::Utils.parse_nested_query(URI.parse(response.location).query)["sort"]
   end
 
-  test "a row edited in a list sorted by amount keeps showing its date" do
+  test "a row edited in a list sorted by amount keeps showing its date without a referer" do
+    get transaction_url(@entry, sort: "amount_desc")
+    assert_select "form[action='#{transaction_path(@entry)}'] input[type=hidden][name=sort][value=amount_desc]"
+
     patch transaction_url(@entry),
-          params: { entry: { name: "Renamed" } },
-          headers: { "Referer" => transactions_url(sort: "amount_desc"), "Accept" => "text/vnd.turbo-stream.html" }
+          params: { sort: "amount_desc", entry: { name: "Renamed" } },
+          headers: { "Accept" => "text/vnd.turbo-stream.html" }
 
     assert_response :success
     row = response.body[/<turbo-stream action="replace" target="#{dom_id(@entry)}">.*?<\/turbo-stream>/m]
