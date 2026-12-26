@@ -44,13 +44,8 @@ class Provider::Openfeed
     record(get(account_url(account_id)))
   end
 
-  # openfeed passes on the status the bank answered with, so a 401 here is about
-  # this account. One that ends the sign-in comes from the token source instead.
   def get_balance(account_id)
-    response = get("#{account_url(account_id)}/balance")
-    raise Error.from_response(response, :unauthorized) if response.status == 401
-
-    record(response)
+    record(get("#{account_url(account_id)}/balance"))
   end
 
   def get_transactions(account_id:, oldest_date:)
@@ -133,9 +128,11 @@ class Provider::Openfeed
       error_class.from_response(response, error_type)
     end
 
+    # A 401 here was answered to a new token, so it is not about the sign-in.
+    # When the sign-in has ended, the token source raises instead.
     def classify(response)
       case [ response.status, response.code ]
-      in [ 401, _ ] then [ AuthenticationError, :unauthorized ]
+      in [ 401, _ ] then [ Error, :unauthorized ]
       in [ 402, _ ] then [ CreditsExhaustedError, :credits_exhausted ]
       in [ 403, "disclosure_grant_required" ] then [ GrantRequiredError, :grant_required ]
       in [ 403, "balance_unavailable" ] then [ BalanceUnavailableError, :balance_unavailable ]

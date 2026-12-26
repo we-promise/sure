@@ -99,23 +99,23 @@ class Provider::OpenfeedTest < ActiveSupport::TestCase
     assert_equal [ "old" ], @rejected_tokens
   end
 
-  test "a token refused twice ends the sign-in" do
-    request = stub_json(ACCOUNTS_URL, { code: "unauthorized" }, status: 401)
+  test "a 401 that a new token does not cure does not end the sign-in" do
+    {
+      ACCOUNTS_URL => -> { @provider.list_accounts },
+      "#{ACCOUNTS_URL}/a" => -> { @provider.get_account_detail("a") },
+      "#{ACCOUNTS_URL}/a/balance" => -> { @provider.get_balance("a") },
+      "#{ACCOUNTS_URL}/a/transactions?oldestDate=2026-09-01" => -> { @provider.get_transactions(account_id: "a", oldest_date: Date.new(2026, 9, 1)) }
+    }.each do |url, call|
+      @rejected_tokens.clear
+      request = stub_json(url, { code: "unauthorized" }, status: 401)
 
-    assert_raises(Provider::Openfeed::AuthenticationError) { @provider.list_accounts }
+      error = assert_raises(Provider::Openfeed::Error, url, &call)
 
-    assert_equal [ "old" ], @rejected_tokens
-    assert_requested request, times: 2
-  end
-
-  test "a balance the bank refuses with a 401 does not end the sign-in" do
-    stub_json("#{ACCOUNTS_URL}/a/balance", {}, status: 401)
-
-    error = assert_raises(Provider::Openfeed::Error) { @provider.get_balance("a") }
-
-    assert_not_kind_of Provider::Openfeed::AuthenticationError, error
-    assert_equal :unauthorized, error.error_type
-    assert_equal [ "old" ], @rejected_tokens
+      assert_not_kind_of Provider::Openfeed::AuthenticationError, error, url
+      assert_equal :unauthorized, error.error_type, url
+      assert_equal [ "old" ], @rejected_tokens, url
+      assert_requested request, times: 2
+    end
   end
 
   test "exhausted credits are their own error" do

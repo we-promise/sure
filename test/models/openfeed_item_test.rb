@@ -4,6 +4,7 @@ class OpenfeedItemTest < ActiveSupport::TestCase
   include SqlQueryCapture
 
   TOKEN_URL = "https://auth.openfeed.au/token"
+  ACCOUNTS_URL = "https://api.openfeed.au/v1/banking/accounts"
 
   setup do
     @item = openfeed_items(:one)
@@ -325,13 +326,45 @@ class OpenfeedItemTest < ActiveSupport::TestCase
   test "an import uses the tokens a sign-in stored after the sync loaded the connection" do
     @item.store_tokens!(tokens(access_token: "old-access"))
     OpenfeedItem.find(@item.id).store_tokens!(tokens(access_token: "new-access", grant_id: "g2"))
-    accounts_url = "https://api.openfeed.au/v1/banking/accounts"
-    stub_request(:get, accounts_url).to_return(status: 200, body: { data: [] }.to_json)
+    stub_request(:get, ACCOUNTS_URL).to_return(status: 200, body: { data: [] }.to_json)
 
     @item.import_latest_openfeed_data
 
-    assert_requested :get, accounts_url, headers: { "Authorization" => "DPoP new-access" }, times: 1
-    assert_not_requested :get, accounts_url, headers: { "Authorization" => "DPoP old-access" }
+    assert_requested :get, ACCOUNTS_URL, headers: { "Authorization" => "DPoP new-access" }, times: 1
+    assert_not_requested :get, ACCOUNTS_URL, headers: { "Authorization" => "DPoP old-access" }
+  end
+
+  test "a 401 that a new token does not cure costs only the account it happened on" do
+    AccountProvider.create!(account: accounts(:depository), provider: openfeed_accounts(:everyday))
+    AccountProvider.create!(account: accounts(:loan), provider: openfeed_accounts(:home_loan))
+
+    { "acc_everyday/transactions" => "transactions_failed", "acc_loan" => "account_details_failed" }.each do |path, stat|
+      @item.update!(access_token: "old-access", access_token_expires_at: 5.minutes.from_now)
+      stub_refresh
+      stub_accounts
+      stub_request(:get, /\/accounts\/#{path}(\?|\z)/).to_return(status: 401, body: { code: "unauthorized" }.to_json)
+      sync = Sync.create!(syncable: @item)
+
+      @item.import_latest_openfeed_data(sync: sync)
+
+      failed = sync.reload.sync_stats.slice("accounts_failed", "balances_failed", "transactions_failed", "account_details_failed")
+      assert_equal({ stat => 1 }, failed.select { |_, count| count.positive? })
+      assert_equal "new-access", @item.reload.access_token
+      assert @item.good?, path
+      assert_equal [ { "transactionId" => "t1" } ], openfeed_accounts(:home_loan).reload.raw_transactions_payload
+    end
+
+    assert_equal [ { "transactionId" => "t1" } ], openfeed_accounts(:everyday).reload.raw_transactions_payload
+  end
+
+  test "a 401 whose refresh is refused stops the import and asks for sign-in" do
+    @item.update!(access_token: "old-access", access_token_expires_at: 5.minutes.from_now)
+    stub_request(:post, TOKEN_URL).to_return(status: 400, body: { error: "invalid_grant" }.to_json)
+    stub_request(:get, ACCOUNTS_URL).to_return(status: 401)
+
+    assert_raises(Provider::Openfeed::AuthenticationError) { @item.import_latest_openfeed_data }
+
+    assert @item.reload.requires_update?
   end
 
   test "an import without a sign-in is refused and logged" do
@@ -419,6 +452,16 @@ class OpenfeedItemTest < ActiveSupport::TestCase
       Provider::Openfeed::Auth::Tokens.new(
         access_token: "new-access", expires_in: 300, refresh_token: "test-refresh", grant_id: "g1", **attributes
       )
+    end
+
+    # Both fixture accounts, each with one transaction. A later stub overrides its own URL.
+    def stub_accounts
+      {
+        /\/accounts\z/ => %w[acc_everyday acc_loan].map { |id| { accountId: id, displayName: id } },
+        /\/accounts\/\w+\z/ => {},
+        /\/balance\z/ => { currency: "AUD" },
+        /\/transactions\?/ => [ { transactionId: "t1" } ]
+      }.each { |url, data| stub_request(:get, url).to_return(status: 200, body: { data: data }.to_json) }
     end
 
     def stub_refresh(**attributes)
