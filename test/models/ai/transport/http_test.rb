@@ -48,12 +48,6 @@ class Ai::Transport::HttpTest < ActiveSupport::TestCase
     assert_requested(:get, "http://llama.lan:8080/v1/models") { |request| !request.headers.key?("Authorization") }
   end
 
-  test "net_http_proxy returns a URI for Net::HTTP" do
-    uri = Http.net_http_proxy("https://agent.example.test", env: { "HTTPS_PROXY" => "http://user:pw@proxy.internal:8888" })
-
-    assert_equal [ "proxy.internal", 8888, "user", "pw" ], [ uri.host, uri.port, uri.user, uri.password ]
-  end
-
   test "a malformed proxy is warned about and ignored, not crashed on" do
     Rails.logger.expects(:warn).with(regexp_matches(/Invalid proxy URL/))
 

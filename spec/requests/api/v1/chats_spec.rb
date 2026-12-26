@@ -2,7 +2,7 @@
 
 require 'swagger_helper'
 
-RSpec.describe 'API V1 Chats', type: :request do
+RSpec.describe 'API V1 Chats', type: :request, with_ai: true do
   let(:family) do
     Family.create!(
       name: 'API Family',
