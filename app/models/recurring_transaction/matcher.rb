@@ -17,6 +17,11 @@ class RecurringTransaction
     # a suggestion.
     AMBIGUITY_MARGIN = BigDecimal("0.15")
 
+    # The masked card number a card descriptor ends with: one or more
+    # three-letter country codes, then the card's last four digits
+    # ("GBR 4021", "GBR GBR 4021").
+    CARD_SUFFIX = /(?:\s+[A-Z]{3})+\s+\d{4}\z/
+
     # Learned tolerance never widens beyond this, whatever the user confirms.
     MAX_LEARNED_TOLERANCE_PCT = 25
 
@@ -519,7 +524,7 @@ class RecurringTransaction
               .open_status
               .joins(:recurring_transaction)
               .where.not(recurring_transactions: { status: "ended" })
-              .includes(recurring_transaction: :recurrence_rules)
+              .includes(recurring_transaction: [ :recurrence_rules, :merchant ])
               .to_a
       end
 
@@ -534,7 +539,7 @@ class RecurringTransaction
                       .joins(:recurring_transaction)
                       .merge(RecurringTransaction.active)
                       .where.not("recurring_transactions.matcher_hints->>'bank_reference' IS NULL")
-                      .includes(recurring_transaction: :recurrence_rules)
+                      .includes(recurring_transaction: [ :recurrence_rules, :merchant ])
         return scope.to_a if include_closed_window
 
         scope.where("recurring_occurrences.due_on >= ?", (REFERENCE_LOOKBACK_DAYS + MAX_CYCLE_DAYS).days.ago.to_date).select do |occurrence|
@@ -701,7 +706,7 @@ class RecurringTransaction
         return true if reference_identity?(series, entry)
 
         if series.merchant_id.present? && entry.entryable.merchant_id.present?
-          return entry.entryable.merchant_id == series.merchant_id
+          return same_merchant?(series, entry)
         end
 
         # As in score: a payment naming another bill's reference is that bill's.
@@ -733,10 +738,35 @@ class RecurringTransaction
         return true if reference_identity?(series, entry)
 
         if series.merchant_id.present?
-          entry.entryable.merchant_id == series.merchant_id
+          same_merchant?(series, entry)
         else
           named_on?(series, entry)
         end
+      end
+
+      # The bill's own merchant, or the same provider's merchant for the same
+      # payee on a replaced card. Providers that key merchants on the raw card
+      # descriptor append the masked card number ("ACME LONDON GBR 4021"), so a
+      # reissued card ("ACME LONDON GBR 7385") arrives as a new merchant.
+      def same_merchant?(series, entry)
+        return true if entry.entryable.merchant_id == series.merchant_id
+
+        card_reissue_of?(series.merchant, entry.entryable.merchant)
+      end
+
+      def card_reissue_of?(bill_merchant, entry_merchant)
+        return false unless bill_merchant.is_a?(ProviderMerchant) && entry_merchant.is_a?(ProviderMerchant)
+        return false unless bill_merchant.source == entry_merchant.source
+
+        payee = without_card_suffix(bill_merchant.name)
+        payee.present? && payee == without_card_suffix(entry_merchant.name)
+      end
+
+      # nil when the name carries no masked card suffix: then there is nothing
+      # card-specific to set aside, and a different name is a different payee.
+      def without_card_suffix(name)
+        stripped = name.to_s.sub(CARD_SUFFIX, "")
+        normalize_name(stripped) unless stripped == name.to_s
       end
 
       # The user's own bank reference found in the note identifies the payee, so a
@@ -748,8 +778,9 @@ class RecurringTransaction
       def reference_identity?(series, entry)
         return false if matched_reference(series, entry).nil?
 
-        entry_merchant_id = entry.entryable.merchant_id
-        !(series.merchant_id.present? && entry_merchant_id.present? && entry_merchant_id != series.merchant_id)
+        return true if series.merchant_id.blank? || entry.entryable.merchant_id.blank?
+
+        same_merchant?(series, entry)
       end
 
       # "Match by reference only": the note's reference is the whole identity.
