@@ -24,6 +24,19 @@ class Transactions::FiltersControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=checkbox][name='q[accounts][]'][value='#{account.name}'][checked]"
   end
 
+  test "groups the account filter by type, folded, with how many are checked" do
+    get filters_transactions_url(q: { accounts: [ accounts(:depository).name ] }),
+        headers: { "Turbo-Frame" => "transaction-filters" }
+
+    assert_response :success
+    listed = css_select("details input[name='q[accounts][]']").map { |input| input["value"] }
+    assert_equal @user.accessible_accounts.pluck(:name).sort, listed.sort
+    assert_select "details[open]", count: 0
+    assert_select "summary", text: /Cash\s+1 of 2/
+    assert_select "summary", text: /Credit Cards\s+0 of 1/
+    assert_select "input[type=checkbox][aria-label='Cash']:not([name])"
+  end
+
   test "groups subcategories immediately after their parent in the category filter" do
     get filters_transactions_url, headers: { "Turbo-Frame" => "transaction-filters" }
     assert_response :success

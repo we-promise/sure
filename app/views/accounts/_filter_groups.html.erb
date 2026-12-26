@@ -1,0 +1,38 @@
+<%# locals: (accounts:, checked:) %>
+<%# An account checklist grouped by type, for a filter with a list-filter search
+    box. Each group is folded, says how many of its accounts are checked, and has
+    a checkbox for all of them. That checkbox has no name, so only the accounts'
+    own are submitted. The caller yields each account's row; its checkbox needs
+    account_filter_checkbox_data. `checked` lists the accounts checked at first. %>
+<% account_filter_groups(accounts).each do |type, group_accounts| %>
+  <% checked_count = (group_accounts & checked).size %>
+  <%# The group's checkbox sits over the summary's empty slot rather than inside
+      it: a click on the name only unfolds the group. %>
+  <div class="relative" data-controller="account-group" data-list-filter-group>
+    <%= render DS::Disclosure.new(
+          variant: :bare,
+          summary_class: "list-none cursor-pointer focus-ring flex items-center gap-2 p-1.5 rounded-md hover:bg-container-inset-hover"
+        ) do |disclosure| %>
+      <% disclosure.with_summary_content do %>
+        <%= icon "chevron-right", size: "sm", class: "shrink-0 [details[open]>summary_&]:rotate-90 motion-safe:transition-transform motion-safe:duration-150" %>
+        <span class="w-4 shrink-0"></span>
+        <span class="text-sm font-medium text-primary truncate"><%= type.display_name %></span>
+        <span class="ml-auto shrink-0 text-xs text-secondary tabular-nums">
+          <%= t(".checked_count_html", checked: tag.span(checked_count, data: { account_group_target: "count" }), total: group_accounts.size) %>
+        </span>
+      <% end %>
+
+      <div class="pl-6">
+        <% group_accounts.each do |account| %>
+          <%= yield account %>
+        <% end %>
+      </div>
+    <% end %>
+
+    <%= check_box_tag nil, nil, checked_count == group_accounts.size,
+          id: nil,
+          class: "checkbox checkbox--light absolute top-2 left-7.5",
+          aria: { label: type.display_name },
+          data: { account_group_target: "all", action: "change->account-group#toggleAll" } %>
+  </div>
+<% end %>

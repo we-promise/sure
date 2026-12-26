@@ -10,13 +10,16 @@
         }
       ) %>
   <div class="my-2" id="list" data-list-filter-target="list">
-    <% Current.user.accessible_accounts.alphabetically.each do |account| %>
-      <div class="filterable-item flex items-center gap-2 p-2" data-filter-name="<%= account.name %>">
+    <% accounts = Current.user.accessible_accounts.to_a %>
+    <% checked = accounts.select { |account| @q[:accounts]&.include?(account.name) } %>
+    <%= render layout: "accounts/filter_groups", locals: { accounts: accounts, checked: checked } do |account| %>
+      <div class="filterable-item flex items-center gap-2 p-1.5" data-filter-name="<%= account.name %>">
         <%= form.check_box :accounts,
                            {
                              multiple: true,
-                             checked: @q[:accounts]&.include?(account.name),
-                             class: "checkbox checkbox--light"
+                             checked: checked.include?(account),
+                             class: "checkbox checkbox--light",
+                             data: account_filter_checkbox_data
                            },
                            account.name,
                            nil %>

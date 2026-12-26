@@ -11,6 +11,42 @@ class AccountsHelperTest < ActionView::TestCase
 
   teardown { Current.session = nil }
 
+  test "account_filter_groups groups accounts by type in the sidebar's group order" do
+    groups = account_filter_groups(@user.accessible_accounts)
+
+    sidebar_groups = @family.balance_sheet(user: @user).account_groups.map(&:accountable_type)
+    assert_equal sidebar_groups, groups.keys
+    assert_equal @user.accessible_accounts.ids.sort, groups.values.flatten.map(&:id).sort
+  end
+
+  test "account_filter_groups follows the user's account order inside a group" do
+    checking, plaid = accounts(:depository), accounts(:connected)
+    checking.update!(balance: 10)
+    plaid.update!(balance: 20)
+
+    {
+      "name_asc" => [ checking, plaid ],
+      "name_desc" => [ plaid, checking ],
+      "balance_asc" => [ checking, plaid ],
+      "balance_desc" => [ plaid, checking ]
+    }.each do |order, expected|
+      @user.update!(default_account_order: order)
+      assert_equal expected, cash_accounts_in_filter, order
+    end
+
+    @user.update!(default_account_order: "manual")
+    @user.update_manual_account_order("depository", [ plaid.id, checking.id ])
+    assert_equal [ plaid, checking ], cash_accounts_in_filter
+  end
+
+  test "account_filter_groups lists accounts missing from the sidebar last in their group, by name" do
+    accounts(:depository).update!(name: "A closed account", status: "disabled")
+    accounts(:connected).update!(name: "Z open account")
+    another = @family.accounts.create!(name: "b closed account", balance: 0, currency: "USD", status: "disabled", owner: @user, accountable: Depository.new)
+
+    assert_equal [ accounts(:connected), accounts(:depository), another ], cash_accounts_in_filter
+  end
+
   test "a sidebar logo's wrapper id stays the same through the day, as its stored logo's URL does" do
     account = accounts(:depository)
     account.logo.attach(io: file_fixture("square-placeholder.png").open, filename: "logo.png", content_type: "image/png")
@@ -172,6 +208,12 @@ class AccountsHelperTest < ActionView::TestCase
   end
 
   private
+    def cash_accounts_in_filter
+      # A page load of its own: the balance sheet is memoized for the length of one.
+      Current.session = Session.find(Current.session.id)
+      account_filter_groups(Current.user.accessible_accounts)[Depository]
+    end
+
     def sidebar_key
       account_sidebar_tabs_cache_key(family: @user.family, active_tab: "all", mobile: false)
     end

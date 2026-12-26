@@ -39,6 +39,26 @@ module AccountsHelper
     excluded
   end
 
+  # Accounts for a filter's checklist, as { type => accounts }: the sidebar's
+  # groups, in its order, with the accounts inside in the order the user picked
+  # for it. Accounts the sidebar doesn't list (disabled ones) come last in
+  # their group, by name.
+  def account_filter_groups(accounts)
+    sidebar_positions = Current.family.balance_sheet.account_groups
+      .flat_map(&:accounts).each_with_index.to_h { |row, index| [ row.id, index ] }
+
+    accounts
+      .sort_by { |account| [ sidebar_positions[account.id] || Float::INFINITY, NameSortKey.for(account.name), account.id ] }
+      .group_by { |account| Accountable.from_type(account.accountable_type) }
+      .sort_by { |type, _| Accountable::TYPES.index(type.name) }
+      .to_h
+  end
+
+  # What an account's checkbox needs to follow its group in accounts/_filter_groups.
+  def account_filter_checkbox_data
+    { account_group_target: "account", action: "change->account-group#sync" }
+  end
+
   # Returns the account id segment from `/accounts/<id>(/...)?`, or nil.
   # Used as a cache-key component so the sidebar's active-link styling is
   # correct without busting the cache for every unrelated path change.
