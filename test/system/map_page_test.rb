@@ -35,15 +35,17 @@ class MapPageTest < ApplicationSystemTestCase
 
   test "a cluster shows what its transactions add up to" do
     [ [ "Hotel Malaga", 100 ], [ "Tapas Malaga", 50 ] ].each do |name, amount|
-      create_transaction(account: accounts(:depository), name:, amount:)
-        .update!(location_lat: 36.72, location_lng: -4.42, location_name: "Malaga, Spain")
+      entry = create_transaction(account: accounts(:depository), name:, amount:)
+      entry.update!(location_lat: 36.72, location_lng: -4.42, location_name: "Hotel, Calle Larios")
+      entry.update_columns(location_address: { "city" => "Málaga", "state" => "Andalucía", "country" => "Spain" })
     end
 
     visit map_path
 
     assert_selector ".marker-cluster", text: "2"
     assert_selector ".marker-cluster p", text: "$150"
-    assert_selector "li[data-map-group]", text: /Malaga, Spain\s*\$150/
+    # Named after the city both share, not either transaction's place name.
+    assert_selector "li[data-map-group]", text: /Málaga, Spain\s*\$150/
 
     assert_no_selector ".leaflet-overlay-pane path"
     find("li[data-map-group]").hover

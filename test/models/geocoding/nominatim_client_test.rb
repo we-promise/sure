@@ -49,6 +49,29 @@ class Geocoding::NominatimClientTest < ActiveSupport::TestCase
     end
   end
 
+  test "reverse returns the place's address at each level" do
+    VCR.use_cassette("nominatim/reverse_41_3851_2_1734") do
+      address = @client.reverse(41.3851, 2.1734).address
+
+      assert_equal({ "city" => "Barcelona", "county" => "Barcelonès", "state" => "Catalunya", "country" => "España" }, address)
+    end
+  end
+
+  test "a cache miss fails when the shared request slot stays busy" do
+    Rails.cache.write(Geocoding::NominatimClient::SLOT_CACHE_KEY, true, expires_in: 1.minute)
+
+    assert_raises(Geocoding::NominatimClient::RequestFailed) do
+      Geocoding::NominatimClient.new(wait: 0).search("Malaga, Spain")
+    end
+  end
+
+  test "a cache hit doesn't need the request slot" do
+    VCR.use_cassette("nominatim/search_malaga") { @client.search("Malaga, Spain") }
+    Rails.cache.write(Geocoding::NominatimClient::SLOT_CACHE_KEY, true, expires_in: 1.minute)
+
+    assert_not_empty Geocoding::NominatimClient.new(wait: 0).search("Malaga, Spain")
+  end
+
   test "search results are cached" do
     VCR.use_cassette("nominatim/search_malaga") do
       @client.search("Malaga, Spain")

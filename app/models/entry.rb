@@ -45,8 +45,23 @@ class Entry < ApplicationRecord
 
   scope :located, -> { where.not(location_lat: nil).where.not(location_lng: nil) }
 
+  # location_address holds the city/county/state/country around the pin,
+  # looked up from its coordinates, so the map can name a group of pins at
+  # whatever level they share. A moved pin drops the old one until the
+  # lookup refills it.
+  before_save -> { self.location_address = nil }, if: :location_coordinates_changed?
+  after_commit -> { LocationAddressJob.perform_later(self) }, if: -> { located? && location_coordinates_saved? }
+
   def located?
     location_lat.present? && location_lng.present?
+  end
+
+  def location_coordinates_changed?
+    location_lat_changed? || location_lng_changed?
+  end
+
+  def location_coordinates_saved?
+    saved_change_to_location_lat? || saved_change_to_location_lng?
   end
 
   has_many :child_entries, class_name: "Entry", foreign_key: :parent_entry_id, dependent: :destroy
