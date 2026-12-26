@@ -229,6 +229,9 @@ en:
       unconverted_note:
         one: "%{count} gain is not included: no exchange rate to %{currency}"
         other: "%{count} gains are not included: no exchange rate to %{currency}"
+      unvalued_note:
+        one: "%{count} position is not included: it has no value"
+        other: "%{count} positions are not included: they have no value"
       no_data: "-"
       view_details: View details
       holdings_count:

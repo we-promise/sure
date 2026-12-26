@@ -4,7 +4,7 @@ class ReportsController < ApplicationController
   SIGN_AGNOSTIC_EXPENSE_KINDS = %w[loan_payment investment_contribution].freeze
 
   # Bump when the body's markup or figures change, so a deploy never serves the old one.
-  REPORT_BODY_CACHE_VERSION = 8
+  REPORT_BODY_CACHE_VERSION = 9
   # Every parameter the body is built from, as a background rebuild repeats
   # it and as part of the cache key: the period, the tag and entry filters,
   # the breakdown's sort and the trend chart's selection.
@@ -999,13 +999,20 @@ class ReportsController < ApplicationController
         holdings = holdings_by_treatment[treatment] || []
         trades = trades_by_treatment[treatment] || []
 
-        # Sum unrealized gains from holdings (only those with known cost basis
-        # and a rate into family currency)
+        # Sum unrealized gains from holdings (only those with a value, a known
+        # cost basis and a rate into family currency). A zero amount is more
+        # often a missing price than a worthless holding.
         unconverted = 0
+        unvalued = 0
         unrealized_by_holding = {}
         unrealized = holdings.sum do |h|
           trend = h.trend
           next 0 unless trend
+
+          unless h.amount.positive?
+            unvalued += 1
+            next 0
+          end
 
           converted = convert_current.call(trend.value, h.currency)
           unconverted += 1 if converted.nil?
@@ -1052,6 +1059,8 @@ class ReportsController < ApplicationController
           unrealized_gain_by_holding: unrealized_by_holding,
           # Holdings and sells left out of the totals for want of a rate.
           unconverted_count: unconverted,
+          # Holdings left out of the total for want of a value.
+          unvalued_count: unvalued,
           total_gain: Money.new(unrealized + realized, currency)
         }
       end

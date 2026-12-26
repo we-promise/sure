@@ -145,6 +145,7 @@ class Portfolio::SectionRegistry
           unrealized: (statement.unrealized_gains_trend unless value_unavailable?),
           unrealized_missing_cost_basis: statement.unrealized_missing_cost_basis_count,
           unrealized_unconvertible: statement.unrealized_unconvertible_count,
+          unrealized_unpriced: statement.unrealized_unpriced_count,
           period_return: statement.period_return_trend(period: period),
           period_return_unconvertible: statement.period_return_unconvertible_count(period: period),
           period_return_unpriced: statement.period_return_unpriced_count(period: period),

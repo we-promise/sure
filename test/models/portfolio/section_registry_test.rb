@@ -189,8 +189,8 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
 
     assert_equal @statement.portfolio_value_money, kpis[:value]
     assert_equal %i[value value_unconvertible day_change day_change_coverage unrealized unrealized_missing_cost_basis
-                    unrealized_unconvertible period_return period_return_unconvertible period_return_unpriced
-                    net_contributions income], kpis.keys
+                    unrealized_unconvertible unrealized_unpriced period_return period_return_unconvertible
+                    period_return_unpriced net_contributions income], kpis.keys
   end
 
   # A balance the database holds as NULL (validations keep it out of forms,

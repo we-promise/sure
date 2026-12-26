@@ -53,6 +53,9 @@ en:
       unrealized_unconvertible:
         one: excludes 1 position with no exchange rate
         other: excludes %{count} positions with no exchange rate
+      unrealized_unpriced:
+        one: excludes 1 position with no value
+        other: excludes %{count} positions with no value
       unrealized_pnl: Unrealised P&L
       value: Value
     performance:

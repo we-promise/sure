@@ -3921,6 +3921,98 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal Money.new(10, "USD"), @statement.day_change.value
   end
 
+  # The summary return and day change leave out a position with no value, as
+  # the per-security rows do, rather than counting its cost or its previous
+  # value as a loss.
+  test "summary return and day change leave out a held position with no value" do
+    account = create_investment_account(balance: 2100, currency: "USD")
+    priced = Security.create!(ticker: "PRCD", name: "Priced")
+    unpriced = Security.create!(ticker: "NOPX", name: "No price")
+    Holding.create!(account: account, security: priced, date: 1.day.ago.to_date, qty: 10, price: 205, amount: 2050, currency: "USD")
+    Holding.create!(account: account, security: priced, date: Date.current, qty: 10, price: 210, amount: 2100, currency: "USD", cost_basis: 200, cost_basis_locked: true)
+    Holding.create!(account: account, security: unpriced, date: 1.day.ago.to_date, qty: 5, price: 100, amount: 500, currency: "USD")
+    Holding.create!(account: account, security: unpriced, date: Date.current, qty: 5, price: 0, amount: 0, currency: "USD", cost_basis: 100, cost_basis_locked: true)
+
+    unrealized = @statement.unrealized_gains_trend
+    assert_equal [ 2100, 2000 ], [ unrealized.current.amount, unrealized.previous.amount ]
+    day = @statement.day_change
+    assert_equal [ 2100, 2050 ], [ day.current.amount, day.previous.amount ]
+  end
+
+  # A zero price with an amount still has a value, so the filter reads the
+  # amount, not the price.
+  test "summary return and day change count a position with a value and a zero price" do
+    account = create_investment_account(balance: 2100, currency: "USD")
+    security = Security.create!(ticker: "PRCZ", name: "Zero price")
+    Holding.create!(account: account, security: security, date: 1.day.ago.to_date, qty: 10, price: 0, amount: 2050, currency: "USD")
+    Holding.create!(account: account, security: security, date: Date.current, qty: 10, price: 0, amount: 2100, currency: "USD", cost_basis: 200, cost_basis_locked: true)
+
+    unrealized = @statement.unrealized_gains_trend
+    assert_equal [ 2100, 2000 ], [ unrealized.current.amount, unrealized.previous.amount ]
+    day = @statement.day_change
+    assert_equal [ 2100, 2050 ], [ day.current.amount, day.previous.amount ]
+  end
+
+  test "summary return and day change leave out a position with a negative value" do
+    account = create_investment_account(balance: 2100, currency: "USD")
+    priced = Security.create!(ticker: "PRCD", name: "Priced")
+    negative = Security.create!(ticker: "NEG", name: "Negative")
+    Holding.create!(account: account, security: priced, date: 1.day.ago.to_date, qty: 10, price: 205, amount: 2050, currency: "USD")
+    Holding.create!(account: account, security: priced, date: Date.current, qty: 10, price: 210, amount: 2100, currency: "USD", cost_basis: 200, cost_basis_locked: true)
+    Holding.new(account: account, security: negative, date: 1.day.ago.to_date, qty: 5, price: -80, amount: -400, currency: "USD").save!(validate: false)
+    Holding.new(account: account, security: negative, date: Date.current, qty: 5, price: -100, amount: -500, currency: "USD", cost_basis: 100, cost_basis_locked: true).save!(validate: false)
+
+    unrealized = @statement.unrealized_gains_trend
+    assert_equal [ 2100, 2000 ], [ unrealized.current.amount, unrealized.previous.amount ]
+    day = @statement.day_change
+    assert_equal [ 2100, 2050 ], [ day.current.amount, day.previous.amount ]
+  end
+
+  # The day a missing price comes back, the whole value is not a gain.
+  test "the day change leaves out a position whose previous snapshot has no value" do
+    account = create_investment_account(balance: 2605, currency: "USD")
+    priced = Security.create!(ticker: "PRCD", name: "Priced")
+    back = Security.create!(ticker: "BACK", name: "Priced again")
+    Holding.create!(account: account, security: priced, date: 1.day.ago.to_date, qty: 10, price: 205, amount: 2050, currency: "USD")
+    Holding.create!(account: account, security: priced, date: Date.current, qty: 10, price: 210, amount: 2100, currency: "USD")
+    Holding.create!(account: account, security: back, date: 1.day.ago.to_date, qty: 5, price: 0, amount: 0, currency: "USD")
+    Holding.create!(account: account, security: back, date: Date.current, qty: 5, price: 101, amount: 505, currency: "USD")
+
+    day = @statement.day_change
+    assert_equal [ 2100, 2050 ], [ day.current.amount, day.previous.amount ]
+    assert_equal [ 1, 2 ], @statement.day_change_coverage
+    row = @statement.holdings_table_rows.find { |r| r.ticker == "BACK" }
+    assert_nil row.day_change
+  end
+
+  test "summary return and day change are nil when no held position has a value" do
+    account = create_investment_account(balance: 0, currency: "USD")
+    security = Security.create!(ticker: "NOPX", name: "No price")
+    Holding.create!(account: account, security: security, date: 1.day.ago.to_date, qty: 5, price: 100, amount: 500, currency: "USD")
+    Holding.create!(account: account, security: security, date: Date.current, qty: 5, price: 0, amount: 0, currency: "USD", cost_basis: 100, cost_basis_locked: true)
+
+    assert_nil @statement.unrealized_gains_trend
+    assert_nil @statement.day_change
+  end
+
+  # The unrealised card says how many positions its figure leaves out, one
+  # reason each: a position with no rate or no cost basis is counted there.
+  test "unrealized_unpriced_count counts positions with a cost and a rate but no value" do
+    usd = create_investment_account(balance: 1000)
+    yen = create_investment_account(balance: 1200, currency: "JPY")
+    hold = ->(account, ticker, **attributes) do
+      Holding.create!(account: account, security: Security.create!(ticker: ticker, name: ticker), date: Date.current,
+                      qty: 1, currency: account.currency, **attributes)
+    end
+    hold.(usd, "PRCD", price: 10, amount: 10, cost_basis: 8)
+    hold.(usd, "NOCOST", price: 0, amount: 0)
+    hold.(yen, "NORATE", price: 0, amount: 0, cost_basis: 1_000)
+    assert_equal 0, InvestmentStatement.new(@family, user: nil).unrealized_unpriced_count
+
+    hold.(usd, "NOPX", price: 0, amount: 0, cost_basis: 8)
+    assert_equal 1, InvestmentStatement.new(@family, user: nil).unrealized_unpriced_count
+  end
+
   test "unrealized_missing_cost_basis_count counts non-cash holdings with no cost basis" do
     account = create_investment_account(balance: 1000)
     assert_equal 0, @statement.unrealized_missing_cost_basis_count
