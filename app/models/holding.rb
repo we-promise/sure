@@ -66,6 +66,7 @@ class Holding < ApplicationRecord
   def avg_cost
     # Use stored cost_basis if available (eliminates N+1 queries)
     return stored_avg_cost if known_cost_basis
+    return if verified_investment_position?
 
     # A caller that has many holdings can compute the fallback for all of
     # them in one query and hand each its answer (.preload_avg_costs), so a
@@ -84,6 +85,10 @@ class Holding < ApplicationRecord
   # through this holding's date (Trade#realized_gain_loss) can skip that replay.
   def stored_avg_cost
     Money.new(known_cost_basis, currency) if known_cost_basis
+  end
+
+  def verified_investment_position?
+    account_provider_id.nil? && external_id&.start_with?(Account::VerifiedInvestmentSnapshot::EXTERNAL_ID_PREFIX)
   end
 
   # The weighted-average cost of the position immediately before `entry`,
@@ -190,7 +195,7 @@ class Holding < ApplicationRecord
   # has read the holdings' open lots (.open_lots_for) passes them as
   # `open_lots`, so they are not read again.
   def self.preload_avg_costs(holdings, open_lots: nil)
-    pending = holdings.reject { |holding| holding.known_cost_basis || holding.changed? }
+    pending = holdings.reject { |holding| holding.known_cost_basis || holding.changed? || holding.verified_investment_position? }
     return if pending.empty?
 
     unit_cost, internal_movement = avg_cost_row_sql(holding_currency: "cur.currency", account_currency: "accounts.currency")

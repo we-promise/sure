@@ -20,6 +20,9 @@ class Balance::Materializer
       # them serialise in one lock order rather than deadlocking on each other's
       # holding rows.
       account.lock!
+      # Verified closes are observations, not rows derived from trades.
+      next if account.verified_investment_snapshot_date?
+
       @had_derived_position = derived_position?
       @had_calculated_position = calculated_position?
       clear_derived_holdings

@@ -120,6 +120,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_120000) do
     t.string "status", default: "active"
     t.string "subtype"
     t.datetime "updated_at", null: false
+    t.date "verified_investment_snapshot_date"
     t.index ["accountable_id", "accountable_type"], name: "index_accounts_on_accountable_id_and_accountable_type"
     t.index ["accountable_type"], name: "index_accounts_on_accountable_type"
     t.index ["currency"], name: "index_accounts_on_currency"
@@ -311,6 +312,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_120000) do
     t.decimal "start_cash_balance", precision: 19, scale: 4, default: "0.0", null: false
     t.decimal "start_non_cash_balance", precision: 19, scale: 4, default: "0.0", null: false
     t.datetime "updated_at", null: false
+    t.boolean "verified_investment_snapshot", default: false, null: false
     t.index ["account_id", "date", "currency"], name: "index_account_balances_on_account_id_date_currency_unique", unique: true
     t.index ["account_id", "date"], name: "index_balances_on_account_id_and_date", order: { date: :desc }
   end

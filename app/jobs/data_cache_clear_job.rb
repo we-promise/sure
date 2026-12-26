@@ -22,8 +22,10 @@ class DataCacheClearJob < ApplicationJob
       if sync_running?(family)
         retry_later(family)
       else
-        Balance.where(account_id: family.accounts.select(:id)).delete_all
-        Holding.where(account_id: family.accounts.select(:id)).delete_all
+        # A sync cannot rebuild a verified account's closes or its prior history.
+        rebuildable = family.accounts.where(verified_investment_snapshot_date: nil).select(:id)
+        Balance.where(account_id: rebuildable).delete_all
+        Holding.where(account_id: rebuildable).delete_all
 
         family.sync_later
       end
