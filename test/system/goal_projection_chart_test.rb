@@ -122,6 +122,24 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
     end
   end
 
+  # 6% on $10,000 and $100 a month make exactly $10,300.75 in two months, and
+  # 1% on $12,000 with the same pace exactly $12,110 in one. The browser's own
+  # sum lands a hair under the first, so the colour follows the server's figure.
+  test "a projection that exactly reaches the target is drawn as on track, and a cent short is not" do
+    travel_to TODAY do
+      [
+        [ { target: 10_300.75, saved: 10_000, annual_return: 0.06, target_date: TODAY + 60 }, "green" ],
+        [ { target: 10_300.76, saved: 10_000, annual_return: 0.06, target_date: TODAY + 60 }, "yellow" ],
+        [ { target: 12_110, saved: 12_000, annual_return: 0.01, target_date: TODAY + 30 }, "green" ]
+      ].each do |figures, colour|
+        visit_goal(pace: 100, **figures)
+
+        assert_equal({ "line" => "var(--color-#{colour}-600)", "dots" => [ "var(--color-#{colour}-600)" ] * 2 }, projection_colours, figures.inspect)
+        assert_equal colour == "green", chart_texts.none? { |t| t["text"].end_with?(" short") }, figures.inspect
+      end
+    end
+  end
+
   # $3,000 saved at $280 a month ends about $280 short, so the end dot sits a
   # few pixels under the target line and both right-aligned labels share the
   # chart's right edge.
@@ -318,7 +336,79 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
     end
   end
 
+  # $50,000 at 20% a year with nothing more saved: about $74,400 by the target
+  # date. Read off the drawn curve, not just its end: three quarters of the way
+  # along, the compounded balance sits well under a straight line between the
+  # two ends, which is what the hover used to report.
+  test "with an expected return the hover reads the compounded projection" do
+    travel_to TODAY do
+      goal = visit_goal(target: 100_000, saved: 50_000, pace: 0, annual_return: 0.2)
+
+      date, value = hover_projection_at(0.75)
+      months = (date - TODAY) / 30.0
+      compounded = 50_000 * (1 + 0.2 / 12)**months
+      straight = 50_000 + (goal.projection_end_amount(as_of: Date.current).to_f - 50_000) * months / ((TARGET_DATE - TODAY) / 30.0)
+      assert_in_delta compounded, value, 1, "the hover is off the compounded curve on #{date}"
+      assert_operator straight - compounded, :>, 500, "premise: a straight line reads differently here"
+
+      # The hover snaps to whole weeks, so its last stop is the week before
+      # the target date: still on the curve that ends at the server's figure.
+      date, value = hover_projection_at(1.0)
+      assert_operator TARGET_DATE - date, :<, 7
+      assert_in_delta 50_000 * (1 + 0.2 / 12)**((date - TODAY) / 30.0), value, 1, "the hover is off the compounded curve on #{date}"
+      assert_in_delta 50_000 * (1 + 0.2 / 12)**((TARGET_DATE - TODAY) / 30.0), goal.projection_end_amount(as_of: Date.current).to_f, 0.01
+    end
+  end
+
+  # 35 days are 35/30 of a month at 0.5%, on either side of the clock change.
+  test "with an expected return the hover counts whole days after clocks go back" do
+    travel_to Date.new(2026, 10, 1) do
+      in_browser_time_zone("America/New_York") do
+        visit_goal(target: 1_100_000, saved: 1_000_000, target_date: Date.new(2026, 11, 30), annual_return: 0.06)
+        assert_equal [ Date.new(2026, 11, 5), (1_000_000 * 1.005**(35 / 30.0)).round ], hover_projection_at(35 / 60.0)
+      end
+    end
+  end
+
+  # With no return the line stays straight over 30.44-day months, the months
+  # Goal#projection_end_amount counts for it.
+  test "without a return the hover reads the straight projection" do
+    travel_to TODAY do
+      visit_goal(target: 10_000, saved: 3_000, pace: 200)
+
+      date, value = hover_projection_at(0.75)
+      assert_in_delta 3_000 + 200 * (date - TODAY) / 30.44, value, 1, "the hover is off the straight line on #{date}"
+    end
+  end
+
+  # Sampled a point a month, a goal decades out drew thousands of points per
+  # line. The curve keeps a bounded number of points however far the date is.
+  test "a distant target date draws a bounded number of points" do
+    travel_to TODAY do
+      visit_goal(target: 10_000_000, saved: 50_000, pace: 100, target_date: TODAY + 99.years, annual_return: 0.05)
+      projection_point_counts.each { |count| assert_operator count, :<=, 240 }
+
+      # Both sides of the cap, in the 30-day months a return counts: 239
+      # months still gets a point a month, 240 is thinned to stay within it.
+      visit_goal(target: 10_000_000, saved: 50_000, pace: 100, target_date: TODAY + 239 * 30, annual_return: 0.05)
+      assert_equal [ 240, 240 ], projection_point_counts
+      visit_goal(target: 10_000_000, saved: 50_000, pace: 100, target_date: TODAY + 240 * 30, annual_return: 0.05)
+      projection_point_counts.each { |count| assert_operator count, :<=, 240 }
+    end
+  end
+
   private
+    # Points drawn on the projection and required lines, read from each path.
+    def projection_point_counts
+      counts = page.evaluate_script(<<~JS)
+        Array.from(document.querySelectorAll("[data-controller='goal-projection-chart'] svg path"))
+          .filter((p) => ["4 4", "2 4"].includes(p.getAttribute("stroke-dasharray")))
+          .map((p) => (p.getAttribute("d").match(/[MLC]/g) || []).length)
+      JS
+      assert_equal 2, counts.size, "premise: the projection and required lines are drawn"
+      counts
+    end
+
     # The projection line's colour, and those of its end dot and hover dot.
     def projection_colours
       page.evaluate_script(<<~JS)
@@ -370,7 +460,7 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
     # where the domain then starts.
     # pace_measurable? is stubbed true: the test account has no transaction or
     # balance history, so the chart would otherwise draw no projection at all.
-    def visit_goal(target:, saved: 3_000, pace: 0, target_date: TARGET_DATE, history_from: nil)
+    def visit_goal(target:, saved: 3_000, pace: 0, target_date: TARGET_DATE, history_from: nil, annual_return: nil)
       Goal.any_instance.stubs(:pace).returns(pace)
       Goal.any_instance.stubs(:pace_measurable?).returns(true)
       history = history_from ? [ OpenStruct.new(date: history_from, value: Money.new(saved, "USD")) ] : []
@@ -379,7 +469,7 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
       account = @user.family.accounts.create!(name: "Holiday savings", accountable: Depository.new, currency: "USD", balance: saved)
       goal = @user.family.goals.create!(
         name: "Japan holiday", target_amount: target, currency: "USD", target_date: target_date,
-        goal_accounts: [ GoalAccount.new(account: account) ]
+        expected_annual_return: annual_return, goal_accounts: [ GoalAccount.new(account: account) ]
       )
 
       visit goal_path(goal)
