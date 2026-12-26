@@ -112,6 +112,8 @@ class TransfersController < ApplicationController
         update_transfer_details
         update_investment_contribution
       end
+    rescue Transfer::FeeMatch::Invalid
+      return redirect_after_unsaved_update(t(".matched_fee"))
     rescue Transfer::Removed
       return redirect_after_unsaved_update(t(".removed"))
     rescue ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked => e
@@ -170,7 +172,7 @@ class TransfersController < ApplicationController
   end
 
   def destroy
-    return unless require_account_permission!(unlink_permission_account, redirect_path: transactions_url)
+    return unless require_account_permission!(@transfer.unlink_permission_account(Current.user), redirect_path: transactions_url)
 
     # Records a rejection, so neither the next sync's auto-match nor a
     # provider's linker pairs the same two transactions again. Locked first, in
@@ -239,10 +241,8 @@ class TransfersController < ApplicationController
 
   private
     def set_transfer
-      # Finds the transfer and ensures the user has access to it. Unlinking
-      # (reject/destroy) only needs access to one side, so a user can undo a
-      # match against an account that is not shared with them. Any other
-      # update edits both entries, so it needs access to both sides.
+      # Either side can find a transfer for unlinking. The permission check
+      # also accounts for fees. Other edits require access to both sides.
       accessible_transaction_ids = Current.family.transactions
         .joins(entry: :account)
         .merge(Account.accessible_by(Current.user))
@@ -272,7 +272,7 @@ class TransfersController < ApplicationController
     end
 
     def reject_transfer
-      return unless require_account_permission!(unlink_permission_account, redirect_path: transactions_url)
+      return unless require_account_permission!(@transfer.unlink_permission_account(Current.user), redirect_path: transactions_url)
 
       @view_ctx = view_ctx_from_referer
       # Locked, so a confirmation landing meanwhile cannot change what the
@@ -357,23 +357,6 @@ class TransfersController < ApplicationController
       leg_account_ids.any? { |id| path == account_path(id) } ? "account" : "global"
     rescue URI::InvalidURIError
       "global"
-    end
-
-    # Unlinking (reject/destroy) needs write access to one endpoint, plus every
-    # account holding a fee transaction, since destroying the transfer deletes
-    # those fees. Returns the account to run the permission check against: the
-    # first one the user cannot write to, or a writable endpoint.
-    def unlink_permission_account
-      endpoints = [ @transfer.from_account, @transfer.to_account ].compact
-      fee_accounts = Account.where(id: @transfer.fee_transactions.joins(:entry).select("entries.account_id")).to_a
-      writable_ids = Current.family.accounts.writable_by(Current.user)
-                       .where(id: (endpoints + fee_accounts).map(&:id))
-                       .pluck(:id).to_set
-
-      writable_endpoint = endpoints.find { |account| writable_ids.include?(account.id) }
-      return endpoints.first unless writable_endpoint
-
-      fee_accounts.find { |account| !writable_ids.include?(account.id) } || writable_endpoint
     end
 
     def transfer_params
@@ -468,6 +451,9 @@ class TransfersController < ApplicationController
       amount_changed = new_amount.present? && new_amount.to_d != @transfer.amount.to_d && !split_part_leg?
 
       return unless amount_changed || source_fee_changed || dest_fee_changed
+
+      # A matched fee belongs to the statement, just like a split part.
+      raise Transfer::FeeMatch::Invalid if @transfer.matched_fee?
 
       @transfer.amount = new_amount.to_d if amount_changed
 

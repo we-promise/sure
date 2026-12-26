@@ -6,6 +6,13 @@ class TransferMatchesController < ApplicationController
     @accounts = Current.family.accounts.writable_by(Current.user).visible.alphabetically.where.not(id: @entry.account_id)
       .includes(:account_providers, logo_attachment: :blob)
     @candidate_entries = writable_candidate_entries
+    @fee_matches = fee_matches
+    if params[:fee_match_id].present?
+      @fee_match = @fee_matches.find { |match| match.counterpart.id == params[:fee_match_id] }
+      return render :review_fee if @fee_match
+
+      flash.now[:alert] = t(".stale")
+    end
   end
 
   def create
@@ -14,7 +21,13 @@ class TransferMatchesController < ApplicationController
     target_account = resolve_target_account
     return unless require_account_permission!(target_account, redirect_path: transactions_path)
 
+    return confirm_fee_match if transfer_match_params[:method] == "fee"
+
     @transfer = build_transfer
+    if [ @transfer.inflow_transaction, @transfer.outflow_transaction ].any?(&:matched_transfer_fee?)
+      return redirect_back_or_to transactions_path, alert: t("transfers.update.matched_fee")
+    end
+
     Transfer.transaction do
       @transfer.save!
       @transfer.confirm!
@@ -45,6 +58,33 @@ class TransferMatchesController < ApplicationController
   end
 
   private
+    def fee_matches
+      # An ordinary FX match need not be the transaction the user meant.
+      # Only an exact same-currency match takes priority over fee review.
+      return [] if @candidate_entries.any? { |candidate| candidate.currency == @entry.currency }
+
+      Transfer::FeeMatch.suggestions(@entry, user: Current.user)
+    end
+
+    def confirm_fee_match
+      match = Transfer::FeeMatch.suggestions(@entry, user: Current.user).find do |candidate|
+        candidate.counterpart.id == transfer_match_params[:matched_entry_id]
+      end
+      raise Transfer::FeeMatch::Invalid unless match
+
+      transfer = match.confirm!(review: transfer_match_params[:review])
+      begin
+        transfer.sync_account_later
+      rescue StandardError => error
+        # The ledger already accepted the match. A retry needs only a refresh.
+        Rails.error.report(error, handled: true, context: { transfer_id: transfer.id })
+        flash[:alert] = t(".refresh_failed")
+      end
+      redirect_back_or_to transactions_path, notice: t(".success")
+    rescue Transfer::FeeMatch::Invalid
+      redirect_back_or_to transactions_path, alert: t("transfer_matches.new.stale")
+    end
+
     def set_entry
       @entry = Current.accessible_entries.find(params[:transaction_id])
     end
@@ -66,7 +106,7 @@ class TransferMatchesController < ApplicationController
     end
 
     def transfer_match_params
-      params.require(:transfer_match).permit(:method, :matched_entry_id, :target_account_id)
+      params.require(:transfer_match).permit(:method, :matched_entry_id, :target_account_id, :review)
     end
 
     def resolve_target_account

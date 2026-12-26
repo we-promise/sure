@@ -295,7 +295,7 @@ class Financekit::Processor
     def protected_entry?(entry)
       entry.protected_from_sync? || entry.reconciled_at.present? || entry.split_child? ||
         entry.locked_attributes.present? || entry.transaction.locked_attributes.present? ||
-        entry.transaction.transfer_id.present? || entry.transaction.transfer.present? ||
+        entry.transaction.transfer_id.present? || entry.transaction.matched_transfer_fee? || entry.transaction.transfer.present? ||
         entry.split_parent?
     end
 

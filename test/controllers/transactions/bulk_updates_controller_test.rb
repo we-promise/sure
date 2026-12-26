@@ -312,11 +312,7 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "bulk update does not look up transfers per normal entry" do
-    transfer_entry_ids = [ entries(:transfer_out).id, entries(:transfer_in).id ]
-    transaction_ids = @user.family.entries.transactions
-      .where.not(id: transfer_entry_ids)
-      .limit(5)
-      .pluck(:id)
+    transaction_ids = Array.new(3) { create_transaction(date: 5.days.ago.to_date).id }
 
     queries = capture_sql_queries do
       post transactions_bulk_update_url, params: {

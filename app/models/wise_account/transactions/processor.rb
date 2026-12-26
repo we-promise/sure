@@ -344,7 +344,7 @@ class WiseAccount::Transactions::Processor
 
     def person_transfer?(transaction)
       # A fee another transfer carries.
-      return true if transaction.transfer_id.present?
+      return true if transaction.transfer_id.present? || transaction.matched_transfer_fee?
 
       [ transaction.transfer_as_inflow, transaction.transfer_as_outflow ].compact.any? { |transfer| !wise_link?(transfer) }
     end

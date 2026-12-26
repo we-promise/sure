@@ -39,7 +39,7 @@ class WiseItem::InterbalanceLinker
       match[:resource_id] if match && match[:side] == side
     end
 
-    resource_ids.first.present? && resource_ids.uniq.one? && transfer.notes.blank? && !transfer.fee_transactions.exists?
+    resource_ids.first.present? && resource_ids.uniq.one? && transfer.notes.blank? && !transfer.all_fee_transactions.exists?
   end
 
   # The TRANSFER-<id> reference of a transfer's statement row entry; nil for
@@ -199,7 +199,7 @@ class WiseItem::InterbalanceLinker
     # (WiseActivity::Processor#superseded_external_ids renames them).
     def reversed_link?(transfer, inflow_txn, outflow_txn)
       transfer.inflow_transaction_id == outflow_txn.id && transfer.outflow_transaction_id == inflow_txn.id &&
-        transfer.notes.blank? && !transfer.fee_transactions.exists?
+        transfer.notes.blank? && !transfer.all_fee_transactions.exists?
     end
 
     # Whether a transfer pairs one of the given legs with a copy of the other

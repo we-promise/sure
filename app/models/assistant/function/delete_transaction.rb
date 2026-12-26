@@ -37,7 +37,8 @@ class Assistant::Function::DeleteTransaction < Assistant::Function
         It deletes the transaction's root ledger entry, which cascades to the
         transaction. It will not delete a split child transaction individually —
         delete the split parent instead. It will not delete a split while a part
-        of it is linked as a transfer; that transfer must be removed first.
+        of it is linked as a transfer. Unlink the transfer before deleting
+        that split or a matched statement fee.
       INSTRUCTIONS
     end
   end
@@ -88,7 +89,9 @@ class Assistant::Function::DeleteTransaction < Assistant::Function
     #    This is the exact record and the same refusal as the native destroy
     #    action: a split whose part is a transfer leg is not deleted.
     begin
-      entry.destroy_unless_split_part_transferred!
+      entry.destroy_unless_split_part_transferred!(user: user)
+    rescue Entry::MatchedFeeError => e
+      return error("matched_transfer_fee", e.message)
     rescue Entry::SplitPartTransferredError
       return error("split_part_transferred", "A part of this split is linked as a transfer. Remove that transfer before you delete the transaction.")
     rescue ActiveRecord::RecordNotDestroyed

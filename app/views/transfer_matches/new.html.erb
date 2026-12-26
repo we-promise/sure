@@ -1,6 +1,22 @@
 <%= render DS::Dialog.new do |dialog| %>
   <% dialog.with_header(title: t(".header.title"), subtitle: t(".header.subtitle")) %>
   <% dialog.with_body do %>
+    <% if @fee_matches.any? %>
+      <section class="mb-6 space-y-3">
+        <h2 class="font-medium text-primary"><%= t(".possible_fee") %></h2>
+        <% @fee_matches.each do |match| %>
+          <div class="space-y-1 text-sm">
+            <p class="text-primary privacy-sensitive"><%= fee_entry_label(match.counterpart) %></p>
+            <p class="text-secondary privacy-sensitive"><%= fee_comparison(match) %></p>
+            <%= render DS::Link.new(
+                  text: t(".review_fee"),
+                  href: new_transaction_transfer_match_path(@entry, fee_match_id: match.counterpart.id),
+                  variant: :default, frame: :modal, data: { turbo_prefetch: false }
+                ) %>
+          </div>
+        <% end %>
+      </section>
+    <% end %>
     <%= styled_form_with(
           url: transaction_transfer_match_path(@entry),
           scope: :transfer_match,
@@ -25,7 +41,7 @@
                 ) %>
           <% else %>
             <%= render "transfer_matches/matching_fields",
-                        form: f, entry: @entry, candidates: @candidate_entries, accounts: @accounts %>
+                        form: f, entry: @entry, candidates: @candidate_entries, accounts: @accounts, fee_matches: @fee_matches %>
           <% end %>
         </div>
       </section>
@@ -52,12 +68,16 @@
                 ) %>
           <% else %>
             <%= render "transfer_matches/matching_fields",
-                        form: f, entry: @entry, candidates: @candidate_entries, accounts: @accounts %>
+                        form: f, entry: @entry, candidates: @candidate_entries, accounts: @accounts, fee_matches: @fee_matches %>
           <% end %>
         </div>
       </section>
 
-      <%= f.submit t(".create_transfer_match") %>
+      <% if @fee_matches.any? && @candidate_entries.empty? %>
+        <%= f.submit t("transfer_matches.matching_fields.create_new_transaction") %>
+      <% else %>
+        <%= f.submit t(".create_transfer_match") %>
+      <% end %>
     <% end %>
   <% end %>
 <% end %>

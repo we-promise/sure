@@ -3129,7 +3129,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
     t.uuid "outflow_transaction_id", null: false
     t.string "status", default: "pending", null: false
     t.datetime "updated_at", null: false
+    t.uuid "matched_fee_transaction_id"
     t.index ["inflow_transaction_id", "outflow_transaction_id"], name: "idx_on_inflow_transaction_id_outflow_transaction_id_8cd07a28bd", unique: true
+    t.index ["matched_fee_transaction_id"], name: "index_transfers_on_matched_fee_transaction_id", unique: true, where: "(matched_fee_transaction_id IS NOT NULL)"
     t.index ["outflow_transaction_id"], name: "index_transfers_on_outflow_transaction_id"
     t.index ["status"], name: "index_transfers_on_status"
     t.check_constraint "amount >= 0::numeric", name: "check_transfer_amount_non_negative"
@@ -3579,6 +3581,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
   add_foreign_key "transactions", "merchants"
   add_foreign_key "transactions", "transfers"
   add_foreign_key "transfers", "transactions", column: "inflow_transaction_id", on_delete: :cascade
+  add_foreign_key "transfers", "transactions", column: "matched_fee_transaction_id"
   add_foreign_key "transfers", "transactions", column: "outflow_transaction_id", on_delete: :cascade
   add_foreign_key "truelayer_accounts", "truelayer_items"
   add_foreign_key "truelayer_items", "families"

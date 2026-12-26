@@ -20,6 +20,7 @@ class Entry < ApplicationRecord
   # and leaves the other leg behind as a standalone entry, so the transfer has
   # to be unlinked first.
   class SplitPartTransferredError < StandardError; end
+  class MatchedFeeError < ActiveRecord::RecordNotDestroyed; end
 
   attr_accessor :unsplitting
 
@@ -77,6 +78,8 @@ class Entry < ApplicationRecord
   validates :date, comparison: { greater_than: -> { min_supported_date } }
   validates :external_id, uniqueness: { scope: [ :account_id, :source ] }, if: -> { external_id.present? && source.present? }
 
+  validate :protect_matched_fee, on: :update, if: :fee_fields_changing?
+  before_destroy :prevent_matched_fee_deletion, prepend: true, if: :transaction?
   validate :cannot_unexclude_split_parent
   validate :split_child_date_matches_parent
 
@@ -739,7 +742,7 @@ class Entry < ApplicationRecord
   # when it split.
   def split_once!(splits, lock_attributes: false)
     with_split_lock do |txn|
-      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending?
+      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending? || txn&.matched_transfer_fee?
 
       split!(splits, lock_attributes: lock_attributes)
       true
@@ -775,13 +778,25 @@ class Entry < ApplicationRecord
   # is a leg of a confirmed transfer: deleting the parent takes the part and its
   # transfer with it and leaves the other leg behind as a standalone entry.
   # Syncs and imports that remove entries call destroy! directly.
-  def destroy_unless_split_part_transferred!
+  def destroy_unless_split_part_transferred!(user: Current.user)
+    @deletion_user = user
     return destroy! unless split_parent?
 
     with_split_lock do
       refuse_while_split_part_transferred! if split_parent?
       destroy!
     end
+  ensure
+    @deletion_user = nil
+  end
+
+  # bulk_update! already locked the selected rows, checked transfer membership
+  # in one query and removed :date from the attributes of linked entries.
+  def update_after_bulk_lock!(attributes)
+    @bulk_date_checked = true
+    update!(attributes)
+  ensure
+    @bulk_date_checked = false
   end
 
   def split_child?
@@ -896,12 +911,16 @@ class Entry < ApplicationRecord
     # different orders across concurrent requests.
     #
     # The ids must already be authorized by the caller.
-    def lock_for_bulk_update!(entry_ids)
+    def lock_for_bulk_update!(entry_ids, deleting: false)
       ids = Array.wrap(entry_ids).compact.uniq
       return [] if ids.empty?
 
       transaction_ids = unscoped.where(id: ids, entryable_type: "Transaction").distinct.pluck(:entryable_id)
-      Transaction.where(id: transaction_ids).order(:id).lock.pluck(:id)
+      if deleting
+        Transfer.lock_for_leg_deletion!(transaction_ids)
+      else
+        Transaction.where(id: transaction_ids).order(:id).lock.pluck(:id)
+      end
       unscoped.where(id: ids).reorder(:id).lock("FOR UPDATE OF entries").to_a
     end
 
@@ -984,22 +1003,19 @@ class Entry < ApplicationRecord
 
         # Resolve the matched-transfer set inside the transaction, after the
         # locks, so it reflects a match that committed before the lock.
-        transfer_leg_entry_ids =
-          if bulk_attributes[:date].present? || bulk_attributes[:entryable_attributes].present?
-            Entry.unscoped.where(id: locked_entries.map(&:id), entryable_type: "Transaction")
-              .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id")
-              .where(<<~SQL.squish)
-                EXISTS (
-                  SELECT 1 FROM transfers
-                  WHERE transfers.inflow_transaction_id = transactions.id
-                     OR transfers.outflow_transaction_id = transactions.id
-                )
-              SQL
-              .pluck("entries.id")
-              .to_set
-          else
-            Set.new
-          end
+        leg_ids = Set.new
+        fee_ids = Set.new
+        if bulk_attributes[:date].present? || bulk_attributes[:entryable_attributes].present?
+          ids = locked_entries.select(&:transaction?).map(&:entryable_id)
+          Transfer.where(inflow_transaction_id: ids)
+            .or(Transfer.where(outflow_transaction_id: ids))
+            .or(Transfer.where(matched_fee_transaction_id: ids))
+            .pluck(:inflow_transaction_id, :outflow_transaction_id, :matched_fee_transaction_id)
+            .each do |inflow, outflow, fee|
+              leg_ids << inflow << outflow
+              fee_ids << fee if fee
+            end
+        end
 
         # Tags before the edit for all entries in one query, not one per entry.
         tag_ids_before = if block_given?
@@ -1039,24 +1055,24 @@ class Entry < ApplicationRecord
             # to a transfer. This also preserves the categorize wizard, which
             # intentionally includes loan_payment and investment_contribution
             # outflows.
-            if transfer_leg_entry_ids.include?(entry.id)
-              attrs.delete(:date)
+            # Statement fees keep their date but can still have a merchant.
+            leg = entry.transaction? && leg_ids.include?(entry.entryable_id)
+            attrs.delete(:date) if leg || (entry.transaction? && fee_ids.include?(entry.entryable_id))
 
-              if attrs[:entryable_attributes].present?
-                category_id = attrs[:entryable_attributes][:category_id]
+            if leg && attrs[:entryable_attributes].present?
+              category_id = attrs[:entryable_attributes][:category_id]
 
-                if category_id.present? && entry.transaction.category_editable?
-                  attrs[:entryable_attributes] = { category_id: category_id }
-                else
-                  attrs.delete(:entryable_attributes)
-                end
+              if category_id.present? && entry.transaction.category_editable?
+                attrs[:entryable_attributes] = { category_id: category_id }
+              else
+                attrs.delete(:entryable_attributes)
               end
             end
 
             if attrs.present?
               attrs[:entryable_attributes] = attrs[:entryable_attributes].dup if attrs[:entryable_attributes].present?
               attrs[:entryable_attributes][:id] = entry.entryable_id if attrs[:entryable_attributes].present?
-              entry.update! attrs
+              entry.update_after_bulk_lock!(attrs)
               entry.transaction.record_category_usage! if entry.transaction?
               changed = true
               lockable_change = attrs.except(:reconciled_status).present?
@@ -1131,6 +1147,39 @@ class Entry < ApplicationRecord
   end
 
   private
+    def fee_fields_changing?
+      transaction? && (will_save_change_to_amount? || will_save_change_to_currency? ||
+        will_save_change_to_account_id? || will_save_change_to_excluded? ||
+        (will_save_change_to_date? && !@bulk_date_checked))
+    end
+
+    # Fee confirmation holds this entry lock through the insertion of the
+    # transfer. A stale edit must check the link after waiting for that lock.
+    def protect_matched_fee
+      self.class.unscoped.where(id: id).lock.pick(:id)
+      if Transfer.uncached { Transfer.exists?(matched_fee_transaction_id: entryable_id) }
+        errors.add(:base, I18n.t("transfers.update.matched_fee"))
+      end
+    end
+
+    def prevent_matched_fee_deletion
+      transfer_ids = Transfer.lock_for_leg_deletion!([ entryable_id ])
+      if Transfer.uncached { Transfer.exists?(matched_fee_transaction_id: entryable_id) }
+        raise MatchedFeeError.new(I18n.t("transfers.update.matched_fee"), self)
+      end
+
+      # A user deleting either leg also unlinks the transfer. Provider
+      # removals have no acting user and still respect the fee guard above.
+      return unless @deletion_user && transfer_ids.any?
+
+      Transfer.where(id: transfer_ids).where.not(matched_fee_transaction_id: nil).each do |transfer|
+        account = transfer.unlink_permission_account(@deletion_user)
+        unless AccountPolicy.new(@deletion_user, account).update?
+          raise MatchedFeeError.new(I18n.t("accounts.not_authorized"), self)
+        end
+      end
+    end
+
     # Works on the stored row: the loaded transaction may predate the sync
     # that wrote the mark.
     def clear_auto_excluded_pending_mark
