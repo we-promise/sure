@@ -1,0 +1,6 @@
+es:
+  push_notifications:
+    budget_description: Avisarme también cuando una categoría del presupuesto se acerque a su límite. Las alertas de presupuesto superado se envían siempre. Desactivado por defecto.
+    budget_title: Avisos de presupuesto
+    description: Se aplica a todos los dispositivos que hayas activado, navegador e iOS.
+    title: Notificaciones push
