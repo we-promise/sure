@@ -92,9 +92,9 @@ class EnableBankingEntry::Processor
   #   3. else the first row. But if a plain entry exists and another row has its own
   #      entry, nobody gets the id, unless the plain entry is protected from sync or
   #      its amount or currency is locked.
-  # Matching uses one sign for all rows: the ASPSP indicator's if one of them matches
-  # that way (the entry may predate the own-IBAN rule) or if several rows share the id
-  # and the owner locked the amount; otherwise the own IBAN's.
+  # Matching uses one sign for all rows: the ASPSP indicator's if its best match is as
+  # good as the own IBAN's (the entry may predate the own-IBAN rule) or if several rows
+  # share the id and the owner locked the amount; otherwise the own IBAN's.
   #
   # @return [Array<String, nil>]
   def self.external_ids_for(raw_transactions, account: nil, own_iban: nil)
@@ -112,12 +112,14 @@ class EnableBankingEntry::Processor
       # Without a stored reference, a locked currency is the owner's change, not the bank's: match on amount and date
       # only. On a tie the row not in the locked currency wins, since the owner changed the entry away from its row's.
       match_currency = kept.present? || !legacy&.locked?(:currency)
+      match = ->(i, iban) { movement_match(legacy, rows[i], account, match_currency: match_currency, own_iban: iban) }
+      best = ->(iban) { free.map { |i| match[i, iban] }.max.to_i }
       # Sign rule above; the new sign is applied when the row is processed. Only free rows count: one with its own entry
       # says nothing about the plain one. A locked amount is the owner's change, so among several rows, one matching it
       # with the new sign says nothing about the entry's row.
-      as_sent = (indexes.many? && legacy&.locked?(:amount)) || free.any? { |i| movement_match(legacy, rows[i], account, match_currency: match_currency).positive? }
+      as_sent = (indexes.many? && legacy&.locked?(:amount)) || best[nil] >= best[own_iban]
       sign_iban = as_sent ? nil : own_iban
-      score = ->(i) { movement_match(legacy, rows[i], account, match_currency: match_currency, own_iban: sign_iban) }
+      score = ->(i) { match[i, sign_iban] }
       other_currency = ->(i) { !match_currency && movement_match(legacy, rows[i], account, own_iban: sign_iban).zero? ? 1 : 0 }
       # Rows that already have a suffixed entry never take the plain id; if all do, nobody does (no duplicate).
       owner = free.each_with_index.max_by { |i, pos| [ score[i], other_currency[i], -pos ] }&.first
