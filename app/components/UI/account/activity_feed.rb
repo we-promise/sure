@@ -1,9 +1,9 @@
 class UI::Account::ActivityFeed < ApplicationComponent
   include UI::Account::HiddenParamFields
 
-  attr_reader :feed_data, :pagy, :search, :compact, :group_by_date, :running_balances, :q
+  attr_reader :feed_data, :pagy, :search, :compact, :group_by_date, :running_balances, :q, :has_unread
 
-  def initialize(feed_data:, pagy:, search: nil, compact: false, group_by_date: true, running_balances: {}, q: {})
+  def initialize(feed_data:, pagy:, search: nil, compact: false, group_by_date: true, running_balances: {}, q: {}, has_unread: false)
     @feed_data = feed_data
     @pagy = pagy
     @search = search
@@ -11,6 +11,7 @@ class UI::Account::ActivityFeed < ApplicationComponent
     @group_by_date = group_by_date
     @running_balances = running_balances || {}
     @q = q || {}
+    @has_unread = has_unread
   end
 
   # The amount operator select always submits a value ("equal" by default),
