@@ -383,6 +383,26 @@ class Rule::ActionTest < ActiveSupport::TestCase
     end
   end
 
+  test "set_investment_activity_label takes a synced deposit out of contributions, and the next sync leaves it out" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    deposit = { external_id: "rule_relabelled_deposit", amount: -500, currency: "USD", date: Date.current,
+                name: "Tax refund", source: "snaptrade", investment_activity_label: "Contribution" }
+    transaction = adapter.import_transaction(**deposit).transaction
+    assert_equal "investment_contribution", transaction.kind
+
+    action = Rule::Action.new(rule: @transaction_rule, action_type: "set_investment_activity_label", value: "Other")
+    assert_equal 1, action.apply(Transaction.where(id: transaction.id))
+
+    assert_equal "standard", transaction.reload.kind
+    assert_nil transaction.category
+
+    adapter.import_transaction(**deposit)
+
+    assert_equal "Other", transaction.reload.investment_activity_label
+    assert_equal "standard", transaction.kind
+    assert_nil transaction.category
+  end
+
   test "set_as_transfer_or_payment assigns investment_contribution kind and category for investment destination" do
     investment = accounts(:investment)
 

@@ -257,6 +257,10 @@ class Account::ProviderImportAdapter
         detected_label = detect_activity_label(name, entry.amount)
       end
 
+      if detected_label.present? && entry.transaction.investment_activity_label.blank?
+        entry.transaction.assign_attributes(investment_activity_label: detected_label)
+      end
+
       # Determine the transaction kind. Activity-label and account-type classification
       # take precedence; an explicit kind supplied by the provider is used as a fallback
       # for the standard case. A provider such as Up flags internal transfers and
@@ -272,19 +276,23 @@ class Account::ProviderImportAdapter
         # Some providers (SnapTrade for Wealthsimple cash accounts) label every
         # deposit on a bank account CONTRIBUTION. There it is salary or another
         # inflow, not money moving into an investment, so it keeps its own kind.
-        auto_kind = "investment_contribution"
-        auto_category = account.family.investment_contributions_category
+        #
+        # A row the user or a rule has since labelled something else keeps the
+        # kind it has: the provider still calling it a contribution must not
+        # make it one again (see Transaction#release_contribution_kind).
+        if entry.transaction.investment_activity_label == "Contribution"
+          auto_kind = "investment_contribution"
+          auto_category = account.family.investment_contributions_category
+        else
+          auto_kind = entry.transaction.kind
+        end
       elsif account.accountable_type == "Loan" && entry.amount.negative?
         auto_kind = "loan_payment"
       end
       auto_kind ||= kind.presence
 
-      # Set investment activity label, kind, and category if detected
+      # Set kind and category if detected
       if entry.entryable.is_a?(Transaction)
-        if detected_label.present? && entry.transaction.investment_activity_label.blank?
-          entry.transaction.assign_attributes(investment_activity_label: detected_label)
-        end
-
         # A leg that is already matched to a Transfer takes its kind from the
         # transfer, not from this row. Re-classifying it here, e.g. a negative
         # amount on a Loan turning the matched inflow back into loan_payment,

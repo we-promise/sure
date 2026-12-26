@@ -3463,6 +3463,51 @@ end
     assert_equal "Principal part", part.notes
   end
 
+  test "relabelling a synced deposit takes it out of contributions and expenses" do
+    # A blank value is the form's "—".
+    [ "Other", "", "Dividend", "Buy" ].each do |label|
+      entry = synced_contribution
+      assert_equal [ 500, 500 ], contributed_and_spent(entry.account), "as synced"
+
+      relabel(entry, label)
+
+      transaction = entry.reload.transaction
+      assert_equal label, transaction.investment_activity_label.to_s
+      assert_equal "standard", transaction.kind, label
+      assert_nil transaction.category, label
+      assert_equal [ 0, 0 ], contributed_and_spent(entry.account), label
+
+      synced_contribution
+
+      assert_equal "standard", transaction.reload.kind, "#{label} after the next sync"
+      assert_nil transaction.category
+      assert_equal [ 0, 0 ], contributed_and_spent(entry.account), "#{label} after the next sync"
+      entry.destroy!
+    end
+  end
+
+  test "relabelling a synced deposit does not lock the kind or the category it drops" do
+    entry = synced_contribution
+
+    relabel(entry, "Other")
+
+    transaction = entry.reload.transaction
+    assert transaction.locked?(:investment_activity_label)
+    assert_not transaction.locked?(:kind)
+    assert_not transaction.locked?(:category_id), "rules and categorizers would skip the row"
+  end
+
+  test "an edit that leaves a synced deposit labelled Contribution keeps it one" do
+    entry = synced_contribution
+
+    relabel(entry, "Contribution")
+    patch transaction_url(entry), params: { entry: { notes: "Tax refund 2026" } }
+
+    assert_equal "investment_contribution", entry.reload.transaction.kind
+    assert_equal @user.family.investment_contributions_category, entry.transaction.category
+    assert_equal [ 500, 500 ], contributed_and_spent(entry.account)
+  end
+
   test "update drops a category sent for a matched transfer's inflow leg" do
     outflow = Transaction.create!(kind: "investment_contribution")
     Entry.create!(account: accounts(:depository), entryable: outflow, name: "Contribution", amount: 500, currency: "USD", date: Date.current)
@@ -3688,6 +3733,28 @@ end
             AND classid = ? AND objid = ? AND objsubid = 2
         )
       SQL
+    end
+
+    def synced_contribution
+      Account::ProviderImportAdapter.new(accounts(:investment)).import_transaction(
+        external_id: "relabelled_deposit", amount: -500, currency: "USD", date: Date.current,
+        name: "Tax refund", source: "snaptrade", investment_activity_label: "Contribution"
+      )
+    end
+
+    def relabel(entry, label)
+      patch transaction_url(entry), params: {
+        entry: { entryable_attributes: { id: entry.entryable_id, investment_activity_label: label } }
+      }
+    end
+
+    # Contributions on the dashboard's investment card, and expenses.
+    def contributed_and_spent(account)
+      period = Period.custom(start_date: Date.current, end_date: Date.current)
+      card = InvestmentStatement.new(account.family, user: @user, account_ids: [ account.id ]).totals(period: period)
+      month = IncomeStatement.new(account.family, user: @user).totals_for(period, account_ids: [ account.id ])
+
+      [ card.contributions.amount, month.expense_money.amount ]
     end
 
     def rendered_entry_ids
