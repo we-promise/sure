@@ -29,6 +29,7 @@ class DataEnrichment < ApplicationRecord
     trade_republic: "trade_republic",
     truelayer: "truelayer",
     up: "up",
+    webull: "webull",
     wise: "wise"
   }
 

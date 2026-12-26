@@ -1,0 +1,271 @@
+---
+en:
+  webull_items:
+    default_connection_name: "Webull Connection"
+    provider_connection:
+      description: "Connect your Webull brokerage account"
+    # Model method strings (i18n for item_model.rb)
+    sync_status:
+      no_accounts: "No accounts found"
+      synced:
+        one: "%{count} account synced"
+        other: "%{count} accounts synced"
+      synced_with_setup: "%{linked} synced, %{unlinked} need setup"
+    institution_summary:
+      none: "No institutions connected"
+      count:
+        one: "%{count} institution"
+        other: "%{count} institutions"
+    errors:
+      provider_not_configured: "Webull provider is not configured"
+      approval_pending: "Webull sent an authorization request to your phone. Approve it in the Webull app (Menu > Messages > OpenAPI Notifications) within 5 minutes, then try again."
+      unexpected_error: "An unexpected error occurred. Please try again later."
+
+    # Sync status and error messages (ProviderItem::Syncer)
+    syncer:
+      account_processing_failed:
+        one: "%{count} Webull account failed while processing."
+        other: "%{count} Webull accounts failed while processing."
+      account_sync_failed:
+        one: "%{count} Webull account sync could not be scheduled."
+        other: "%{count} Webull account syncs could not be scheduled."
+      accounts_need_setup:
+        one: "%{count} account needs setup..."
+        other: "%{count} accounts need setup..."
+      accounts_failed:
+        one: "%{count} Webull account failed to import."
+        other: "%{count} Webull accounts failed to import."
+      calculating_balances: "Calculating balances..."
+      checking_account_configuration: "Checking account configuration..."
+      credentials_invalid: "Invalid Webull credentials"
+      failed: "Sync failed. Please try again or contact support."
+      import_failed: "Webull import failed."
+      import_failed_with_error: "Webull import failed: %{error}"
+      importing_accounts: "Importing accounts from Webull..."
+      processing_transactions: "Processing holdings and activities..."
+      transactions_failed:
+        one: "%{count} Webull account had transaction import failures."
+        other: "%{count} Webull accounts had transaction import failures."
+
+    # Settings panel (ProviderItem::PanelComponent)
+    provider_panel:
+      add_connection: "Add Webull connection"
+      connection_name_label: "Connection name"
+      connection_name_placeholder: "My Webull connection"
+      disconnect: "Disconnect"
+      disconnect_confirm: "Disconnect %{name}?"
+      disconnect_label: "Disconnect %{name}"
+      setup_accounts: "Set up accounts"
+      sync: "Sync"
+      update_connection: "Update connection"
+      instructions:
+        step_1: "Apply for API access in Webull (Developer Console > Access Credentials > API Keys). Webull reviews applications in 1 to 2 business days."
+        step_2: "Generate an App Key and App Secret, and add them as a connection below"
+        step_3: "Sure then asks Webull for access: approve the request in the Webull app, then set up your accounts from the Accounts tab"
+      fields:
+        app_key:
+          label: "App Key"
+          placeholder_new: "Paste app key here"
+          placeholder_update: "Leave blank to keep the current app key"
+        app_secret:
+          label: "App Secret"
+          placeholder_new: "Paste app secret here"
+          placeholder_update: "Leave blank to keep the current app secret"
+
+    # CRUD success messages
+    create:
+      success: "Webull connection created successfully"
+    update:
+      success: "Webull connection updated"
+    destroy:
+      success: "Webull connection removed"
+
+    # Account linking
+    link_accounts:
+      all_already_linked:
+        one: "The selected account (%{names}) is already linked"
+        other: "All %{count} selected accounts are already linked: %{names}"
+      api_error: "API error: %{message}"
+      invalid_account_names:
+        one: "Cannot link account with blank name"
+        other: "Cannot link %{count} accounts with blank names"
+      link_failed: "Failed to link accounts"
+      no_accounts_selected: "Please select at least one account"
+      invalid_account_type: "Unsupported Webull account type"
+      no_api_token: "Webull App Key and App Secret not found. Please configure them in Provider Settings."
+      partial_invalid: "Successfully linked %{created_count} account(s), %{already_linked_count} were already linked, %{invalid_count} account(s) had invalid names"
+      partial_success: "Successfully linked %{created_count} account(s). %{already_linked_count} account(s) were already linked: %{already_linked_names}"
+      select_connection: "Choose a Webull connection before linking accounts."
+      success:
+        one: "Successfully linked %{count} account"
+        other: "Successfully linked %{count} accounts"
+
+    # Accounts page card (ProviderItem::CardComponent)
+    webull_item:
+      accounts_need_setup: "Accounts need setup"
+      delete: "Delete connection"
+      deletion_in_progress: "deletion in progress..."
+      error: "Error"
+      no_accounts_description: "This connection has no linked accounts yet."
+      no_accounts_title: "No accounts"
+      setup_action: "Set Up New Accounts"
+      setup_description: "%{linked} of %{total} accounts linked. Choose account types for your newly imported Webull accounts."
+      setup_needed: "New accounts ready to set up"
+      status: "Synced %{timestamp} ago"
+      status_never: "Never synced"
+      status_with_summary: "Last synced %{timestamp} ago - %{summary}"
+      syncing: "Syncing..."
+      total: "Total"
+      unlinked: "Unlinked"
+
+    # Account selection dialogs (ProviderItem::AccountSelectionComponent)
+    select_accounts:
+      api_error: "API error: %{message}"
+      cancel: "Cancel"
+      configure_name_in_webull: "Cannot import - please configure account name in Webull"
+      description: "Select the accounts you want to link to your %{product_name} account."
+      link_accounts: "Link selected accounts"
+      no_accounts_found: "No accounts found. Please check your App Key and App Secret."
+      no_api_token: "Webull App Key and App Secret are not configured. Please configure it in Settings."
+      no_credentials_configured: "Please configure your Webull credentials first in Provider Settings."
+      no_name_placeholder: "(No name)"
+      select_connection: "Choose a Webull connection in Provider Settings."
+      title: "Select Webull Accounts"
+      unexpected_error: "An unexpected error occurred. Please try again later."
+    select_existing_account:
+      account_already_linked: "This account is already linked to a provider"
+      all_accounts_already_linked: "All Webull accounts are already linked"
+      api_error: "API error: %{message}"
+      cancel: "Cancel"
+      configure_name_in_webull: "Cannot import - please configure account name in Webull"
+      description: "Select a Webull account to link with this account. Transactions will be synced and deduplicated automatically."
+      link_account: "Link account"
+      no_account_specified: "No account specified"
+      no_accounts_found: "No Webull accounts found. Please check your App Key and App Secret."
+      no_api_token: "Webull App Key and App Secret are not configured. Please configure it in Settings."
+      no_credentials_configured: "Please configure your Webull credentials first in Provider Settings."
+      no_name_placeholder: "(No name)"
+      select_connection: "Choose a Webull connection in Provider Settings."
+      title: "Link %{account_name} with Webull"
+      unexpected_error: "An unexpected error occurred. Please try again later."
+
+    # Link existing account
+    link_existing_account:
+      account_already_linked: "This account is already linked to a provider"
+      api_error: "API error: %{message}"
+      invalid_account_name: "Cannot link account with blank name"
+      provider_account_already_linked: "This Webull account is already linked to another account"
+      provider_account_not_found: "Webull account not found"
+      missing_parameters: "Missing required parameters"
+      no_account_specified: "No account specified"
+      no_api_token: "Webull App Key and App Secret not found. Please configure them in Provider Settings."
+      select_connection: "Choose a Webull connection before linking accounts."
+      success: "Successfully linked %{account_name} with Webull"
+
+    # Dialog when listing accounts fails (ProviderItem::ApiErrorComponent)
+    api_error:
+      title: "Webull Connection Error"
+      heading: "Unable to connect to Webull"
+      common_issues: "Common issues:"
+      invalid_token_label: "Invalid credentials:"
+      invalid_token: "Check your credentials in Provider Settings."
+      expired_credentials_label: "Expired credentials:"
+      expired_credentials: "Generate new credentials in Webull."
+      permissions_label: "Missing permissions:"
+      permissions: "Make sure the credentials can read accounts and transactions."
+      network_label: "Network issue:"
+      network: "Check your connection and try again."
+      service_label: "Service issue:"
+      service: "Webull's API may be temporarily unavailable."
+      settings_link: "Check Provider Settings"
+
+    # Dialog when no connection has credentials (ProviderItem::SetupRequiredComponent)
+    setup_required:
+      title: "Webull Setup Required"
+      heading: "Credentials not configured"
+      description: "Add a Webull connection before linking Webull accounts."
+      setup_steps: "Setup steps:"
+      steps:
+        open_settings_html: "Go to <strong>Settings → Providers</strong>"
+        find_section_html: "Find the <strong>Webull</strong> section"
+        enter_token: "Add a connection with your Webull credentials"
+        return_to_link: "Return here to link your accounts"
+      settings_link: "Go to Provider Settings"
+
+    # Setup page (ProviderItem::AccountSetupComponent)
+    setup_accounts:
+      account_type_label: "Account Type:"
+      all_accounts_linked: "All your Webull accounts have already been set up."
+      api_error: "API error: %{message}"
+      fetch_failed: "Failed to Fetch Accounts"
+      no_accounts_to_setup: "No Accounts to Set Up"
+      no_api_token: "Webull App Key and App Secret are not configured. Please check your connection settings."
+      account_types:
+        skip: "Skip this account"
+        depository: "Checking or Savings Account"
+        credit_card: "Credit Card"
+        investment: "Investment Account"
+        crypto: "Cryptocurrency Account"
+        loan: "Loan or Mortgage"
+        other_asset: "Other Asset"
+      subtype_labels:
+        depository: "Account Subtype:"
+        credit_card: ""
+        investment: "Investment Type:"
+        crypto: "Cryptocurrency Account Type:"
+        loan: "Loan Type:"
+        other_asset: ""
+      subtype_messages:
+        credit_card: "Credit cards will be automatically set up as credit card accounts."
+        other_asset: "No additional options needed for Other Assets."
+      subtypes:
+        depository:
+          checking: "Checking"
+          savings: "Savings"
+          hsa: "Health Savings Account"
+          cd: "Certificate of Deposit"
+          money_market: "Money Market"
+        crypto:
+          wallet: "Crypto Wallet"
+          exchange: "Crypto Exchange"
+        investment:
+          brokerage: "Brokerage"
+          pension: "Pension"
+          retirement: "Retirement"
+          "401k": "401(k)"
+          roth_401k: "Roth 401(k)"
+          "403b": "403(b)"
+          tsp: "Thrift Savings Plan"
+          "529_plan": "529 Plan"
+          hsa: "Health Savings Account"
+          mutual_fund: "Mutual Fund"
+          ira: "Traditional IRA"
+          roth_ira: "Roth IRA"
+          angel: "Angel"
+        loan:
+          mortgage: "Mortgage"
+          student: "Student Loan"
+          auto: "Auto Loan"
+          other: "Other Loan"
+      cancel: "Cancel"
+      choose_account_type: "Choose the correct account type for each Webull account:"
+      create_accounts: "Create Accounts"
+      creating_accounts: "Creating Accounts..."
+      subtitle: "Choose the correct account types for your imported accounts"
+      title: "Set Up Your Webull Accounts"
+
+    subtype_select:
+      placeholder:
+        subtype: "Select subtype"
+        type: "Select type"
+
+    # Complete account setup
+    complete_account_setup:
+      all_skipped: "All accounts were skipped. No accounts were created."
+      creation_failed: "Failed to create accounts: %{error}"
+      creation_failed_count: "Failed to create %{count} account(s)."
+      no_accounts: "No accounts to set up."
+      partial_skipped: "Successfully created %{created_count} account(s); %{skipped_count} account(s) were skipped."
+      partial_success: "Successfully created %{created_count} account(s), but %{failed_count} account(s) failed."
+      success: "Successfully created %{count} account(s)."
+      unexpected_error: "An unexpected error occurred."
