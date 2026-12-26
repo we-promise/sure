@@ -84,14 +84,9 @@ class Provider::Openfeed::Connection
 
   private
     def request(url, max_retries: MAX_RETRIES, &attempt)
-      nonce_retried = false
-
       self.class.with_retries(max_retries: max_retries) do
         response = perform(url, &attempt)
-        if !nonce_retried && nonce_required?(response)
-          nonce_retried = true
-          response = perform(url, &attempt)
-        end
+        response = perform(url, &attempt) if nonce_required?(response)
 
         raise_transient_failure(response)
         build_response(response)

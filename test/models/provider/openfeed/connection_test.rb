@@ -52,6 +52,18 @@ class Provider::Openfeed::ConnectionTest < ActiveSupport::TestCase
     assert_equal [ nil, "n2" ], requests.map { |request| proof_claims(request)["nonce"] }
   end
 
+  test "answers a new nonce challenge after a server error" do
+    first_challenge, second_challenge = %w[n1 n2].map do |nonce|
+      { status: 400, body: { error: "use_dpop_nonce" }.to_json, headers: { "DPoP-Nonce" => nonce } }
+    end
+    requests = stub_responses(:post, TOKEN_URL, first_challenge, { status: 503 }, second_challenge, { status: 200, body: "{}" })
+
+    response = @connection.post_form(TOKEN_URL, { grant_type: "refresh_token" }, dpop: true)
+
+    assert_equal 200, response.status
+    assert_equal [ nil, "n1", "n1", "n2" ], requests.map { |request| proof_claims(request)["nonce"] }
+  end
+
   test "keeps using the latest nonce" do
     requests = stub_responses(:get, API_URL, { status: 200, body: "{}", headers: { "DPoP-Nonce" => "n1" } })
     other_origin = stub_responses(:get, "https://other.example/v1/x", { status: 200, body: "{}" })
