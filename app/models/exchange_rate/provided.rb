@@ -35,6 +35,11 @@ module ExchangeRate::Provided
     # Maximum number of days to look back for a cached rate before calling the provider.
     NEAREST_RATE_LOOKBACK_DAYS = 5
 
+    # How old a stored rate a page takes while a newer one is queued. A provider
+    # can answer with a quote older than the days above (Yahoo searches ten
+    # back), and the page would otherwise never read it.
+    DEFERRED_RATE_LOOKBACK_DAYS = 10
+
     # The rate #rate_sql would use, without the provider: the stored rate on
     # or before the date, however old, else the earliest stored one after it.
     # Rates of zero or below are skipped (see #usable_rates). Never calls the
@@ -61,6 +66,15 @@ module ExchangeRate::Provided
                   .order(date: :desc)
                   .first
       return nearest if nearest.present?
+
+      if Current.defer_exchange_rates
+        # A page converts on a past date only for a goal's pace. The account's
+        # sync imports those rates, and its balances left out what had none.
+        return nil if date != Date.current
+
+        FetchExchangeRateJob.enqueue(from: from, to: to, date: date)
+        return usable_rates.where(from_currency: from, to_currency: to, date: (date - DEFERRED_RATE_LOOKBACK_DAYS)..date).order(date: :desc).first
+      end
 
       fx_provider = provider
       return nil unless fx_provider.present? # No provider configured (some self-hosted apps)
