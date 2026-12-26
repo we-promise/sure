@@ -193,9 +193,13 @@ en:
     keep_both: No, keep both
     split_parent_row:
       split_label: "Split"
+    refund_suggestion_match:
+      label: Refund?
+      tooltip_html: "Looks like a refund of %{name}: %{amount} in %{account} on %{date}. Click to review."
+      reject: Not a refund
     transfer_match:
-      auto_matched: Match?
-      auto_matched_short: Match?
+      auto_matched: Transfer?
+      auto_matched_short: Transfer?
       auto_matched_tooltip_html: "%{amount} in %{account} on %{date}. Click to review."
       auto_matched_tooltip_hidden: A transaction in an account you cannot see.
       confirm_match: Confirm match

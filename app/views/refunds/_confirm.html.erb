@@ -1,4 +1,4 @@
-<%# locals: (entry:, purchase_entry:, refund_link:, summary:, fitting_amount: nil) %>
+<%# locals: (entry:, purchase_entry:, refund_link:, summary:, fitting_amount: nil, suggestion: nil) %>
 <%# Once linked, the refund takes the purchase's category. %>
 <%= render "refunds/transaction_card", entry: entry, heading: t(".refund_heading"), label: t("transactions.transaction.refund"),
       category: purchase_entry.transaction.category %>
@@ -23,19 +23,29 @@
   <%= render DS::Alert.new(message: t(".over_refunded"), variant: :warning) %>
 <% end %>
 
-<%= styled_form_with url: transaction_refund_path(entry), scope: :refund, data: { turbo_frame: :_top } do |f| %>
-  <%= f.hidden_field :purchase_entry_id, value: purchase_entry.id %>
-  <div class="flex justify-end gap-2">
-    <%= render DS::Link.new(text: t(".back"), variant: :secondary, href: new_transaction_refund_path(entry), frame: :modal) %>
-    <%# Over the purchase at the exchange rate only, linking the whole refund
-        is still allowed, so both are offered. %>
-    <% if refund_link.errors.none? %>
-      <%= render DS::Button.new(text: t(".submit"), type: :submit, variant: (fitting_amount ? :secondary : :primary)) %>
-    <% end %>
-    <% if fitting_amount %>
-      <%# Stays in the dialog, which then carries on with the rest. %>
-      <%= render DS::Button.new(text: t(".submit_fitting_part", fit: format_money(fitting_amount)), type: :submit,
-            name: "refund[fitting_part]", value: "1", data: { turbo_frame: :modal }) %>
-    <% end %>
-  </div>
-<% end %>
+<div class="flex flex-wrap items-center justify-end gap-2">
+  <% if suggestion %>
+    <%# Its own form, so it stays outside the one below. %>
+    <div class="mr-auto">
+      <%= render DS::Button.new(text: t(".not_a_refund"), variant: :ghost, method: :delete, frame: "_top",
+            href: transaction_refund_suggestion_path(entry, refund_id: suggestion.id)) %>
+    </div>
+  <% end %>
+
+  <%= styled_form_with url: transaction_refund_path(entry), scope: :refund, data: { turbo_frame: :_top } do |f| %>
+    <%= f.hidden_field :purchase_entry_id, value: purchase_entry.id %>
+    <div class="flex justify-end gap-2">
+      <%= render DS::Link.new(text: (suggestion ? t(".choose_another") : t(".back")), variant: :secondary, href: new_transaction_refund_path(entry), frame: :modal) %>
+      <%# Over the purchase at the exchange rate only, linking the whole refund
+          is still allowed, so both are offered. %>
+      <% if refund_link.errors.none? %>
+        <%= render DS::Button.new(text: t(".submit"), type: :submit, variant: (fitting_amount ? :secondary : :primary)) %>
+      <% end %>
+      <% if fitting_amount %>
+        <%# Stays in the dialog, which then carries on with the rest. %>
+        <%= render DS::Button.new(text: t(".submit_fitting_part", fit: format_money(fitting_amount)), type: :submit,
+              name: "refund[fitting_part]", value: "1", data: { turbo_frame: :modal }) %>
+      <% end %>
+    </div>
+  <% end %>
+</div>

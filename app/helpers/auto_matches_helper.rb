@@ -9,10 +9,10 @@ module AutoMatchesHelper
   # The auto matcher pairs legs that are a few days apart, but the row shows
   # one date (the inflow's, Transfer#date). The gap helps tell a same-day
   # move from a coincidental amount match. Nil when the legs share a date
-  # or one is missing.
-  def auto_match_days_apart(transfer)
-    outflow_date = transfer.outflow_transaction&.entry&.date
-    inflow_date = transfer.inflow_transaction&.entry&.date
+  # or one is missing. A refund suggestion has the same two legs.
+  def auto_match_days_apart(match)
+    outflow_date = match.outflow_transaction&.entry&.date
+    inflow_date = match.inflow_transaction&.entry&.date
     return if outflow_date.nil? || inflow_date.nil?
 
     days = (inflow_date - outflow_date).to_i.abs

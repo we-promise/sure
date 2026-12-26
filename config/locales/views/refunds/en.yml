@@ -35,6 +35,8 @@ en:
         transfer: A transfer between your accounts
     confirm:
       back: Back
+      choose_another: Choose another purchase
+      not_a_refund: Not a refund
       submit: Link refund
       refund_heading: Refund
       purchase_heading: Purchase
@@ -42,6 +44,10 @@ en:
       over_refunded: At the exchange rate, the refunds would come to more than the purchase. It will count as 0, and the difference won't count as income.
       fitting_part: Only %{fit} of this refund fits what's left on the purchase. The refund will be split, and its other %{rest} kept as a transaction of its own, which you can then link to more purchases here.
       submit_fitting_part: Link %{fit}
+  refund_suggestions:
+    gone: This suggestion no longer applies.
+    destroy:
+      success: Suggestion turned down. It won't be suggested again.
   transactions:
     refund:
       refund_title: Refund

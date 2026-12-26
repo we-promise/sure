@@ -102,6 +102,72 @@ class RefundsTest < ApplicationSystemTestCase
     assert_text "Fully refunded"
   end
 
+  test "link a suggested refund from its pill" do
+    Refund.create!(inflow_transaction: @refund.transaction, outflow_transaction: @purchase.transaction, status: "pending")
+
+    visit transactions_path
+    find("[data-testid='refund-suggestion-pill']").click
+
+    within "turbo-frame#modal dialog[open]" do
+      assert_text "Zalando order"
+      assert_button I18n.t("refunds.confirm.not_a_refund")
+      click_on I18n.t("refunds.confirm.submit")
+    end
+
+    assert_text I18n.t("refunds.create.success")
+    assert_equal @purchase.transaction, @refund.transaction.reload.refund_as_inflow.outflow_transaction
+    assert @refund.transaction.refund?
+  end
+
+  test "turn refund and transfer suggestions on and off on the Auto Matches page" do
+    family = users(:family_admin).family
+    family.update!(refund_suggestions_enabled: true)
+    visit auto_matches_path
+
+    find("label[for='suggest_refunds']").click
+    assert_text I18n.t("auto_matches.update_settings.settings_updated")
+    assert_not family.reload.refund_suggestions_enabled?
+    assert_not family.auto_match_transfers_disabled?
+
+    visit auto_matches_path
+    find("label[for='suggest_refunds']").click
+    assert_text I18n.t("auto_matches.update_settings.settings_updated")
+    assert family.reload.refund_suggestions_enabled?
+
+    visit auto_matches_path
+    find("label[for='auto_match_transfers_enabled']").click
+    assert_text I18n.t("auto_matches.update_settings.settings_updated")
+    assert family.reload.auto_match_transfers_disabled?
+    assert family.refund_suggestions_enabled?
+  end
+
+  test "turning down a refund on the Auto Matches page stays on its tab" do
+    Refund.create!(inflow_transaction: @refund.transaction, outflow_transaction: @purchase.transaction, status: "pending")
+    @refund.account.family.update_columns(refund_suggestions_enabled: true)
+
+    visit auto_matches_path
+    assert_no_text "Zalando return"
+    find("[role=tab]", text: "Refunds (1)").click
+    assert_text "Zalando return"
+    find("button[aria-label='#{I18n.t("transactions.refund_suggestion_match.reject")}']").click
+
+    assert_text I18n.t("refund_suggestions.destroy.success")
+    assert_selector "[role=tab][aria-selected=true]", text: "Refunds (0)"
+    assert_text I18n.t("auto_matches.refunds.empty_title")
+  end
+
+  test "the check mark on the Auto Matches page links a suggested refund" do
+    Refund.create!(inflow_transaction: @refund.transaction, outflow_transaction: @purchase.transaction, status: "pending")
+
+    visit auto_matches_path(tab: "refunds")
+    find("button[aria-label='#{I18n.t("refunds.confirm.submit")}']").click
+
+    assert_text I18n.t("refunds.create.success")
+    assert_current_path auto_matches_path(tab: "refunds")
+    assert_equal @purchase.transaction, @refund.transaction.reload.refund_as_inflow.outflow_transaction
+    assert @refund.transaction.refund?
+  end
+
   test "split a refunded purchase, giving its refund to a new part, then remove that part" do
     Refund.link!(refund: @refund.transaction, purchase: @purchase.transaction)
 

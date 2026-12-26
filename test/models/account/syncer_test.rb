@@ -18,6 +18,15 @@ class Account::SyncerTest < ActiveSupport::TestCase
     account.perform_post_sync(sync)
   end
 
+  test "post-sync suggests refunds only for the synced account, from the start of the window" do
+    account = accounts(:depository)
+    sync = account.syncs.create!(window_start_date: Date.new(2026, 3, 10))
+
+    account.family.expects(:auto_match_refunds!).with(account: account, on_or_after: Date.new(2026, 3, 10)).once
+
+    account.perform_post_sync(sync)
+  end
+
   test "a finished sync hands its window to the transfer matching" do
     account = accounts(:depository)
     sync = account.syncs.create!(window_start_date: Date.new(2026, 3, 10))

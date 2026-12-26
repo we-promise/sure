@@ -30,6 +30,8 @@ class MerchantsController < ApplicationController
       limit: safe_per_page(50)
     )
     Transaction::ActivitySecurityPreloader.new(@transactions).preload
+    @refund_links_by_inflow, @refund_links_by_outflow = Refund.for_page(@transactions.map(&:id))
+    @refund_suggestions_by_inflow = Refund.suggestions_for_page(@transactions.map(&:id), user: Current.user)
 
     @split_parents = load_split_parents
     @split_parent_entry_ids = Entry.split_parent_ids_among(@transactions.map { |t| t.entry.id })

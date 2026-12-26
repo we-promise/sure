@@ -3,8 +3,10 @@ en:
   auto_matches:
     title: Auto Matches
     settings:
-      enable_label: Enable Auto Match
+      enable_label: Suggest transfers
       enable_description: Automatically detect and suggest transfer matches between accounts on every sync. Suggestions are not applied until you confirm them below.
+      refunds_label: Suggest refunds
+      refunds_description: After a sync, suggest linking money coming in to the earlier purchase it looks like a refund of. You review each suggestion. Turning this off removes open suggestions.
       admin_only: Only admins can change this setting.
     update_settings:
       settings_updated: Auto match settings updated
@@ -16,6 +18,16 @@ en:
       bulk_rejected:
         one: Rejected 1 transfer
         other: Rejected %{count} transfers
+    tabs:
+      transfers: Transfers (%{count})
+      refunds: Refunds (%{count})
+    refunds:
+      refund: Refund
+      purchase: Purchase
+      review: Review
+      table_label: Refund suggestions
+      empty_title: No refund suggestions
+      empty_description: When a sync finds money coming in that looks like a refund of an earlier purchase, it will show up here for review.
     empty:
       title: No pending auto-match suggestions
       description: When a sync detects a likely transfer between two of your accounts, it will show up here for review.

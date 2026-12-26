@@ -23,6 +23,9 @@ class Account::Syncer
   # sync matches across the account's whole history.
   def perform_post_sync(sync = nil)
     account.family.auto_match_transfers!(account: account, on_or_after: sync&.window_start_date)
+    # After transfers: a refund suggestion may replace a transfer suggestion
+    # made just above, never the other way round.
+    account.family.auto_match_refunds!(account: account, on_or_after: sync&.window_start_date)
     restate_if_cost_basis_method_changed
   end
 

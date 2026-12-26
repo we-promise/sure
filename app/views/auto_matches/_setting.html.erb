@@ -1,0 +1,26 @@
+<%# locals: (id:, label:, description:, param:, checked:, on_value: "true", preview: false) %>
+<%# One family-wide toggle of this page. `param` is the setting it submits, as
+    `on_value` when switched on: "false" for a setting that turns something off.
+    The toggle carries the value itself, so what is saved is its last position. %>
+<% title = preview ? tag.span(safe_join([ label, render(DS::Pill.new(label: t("shared.preview"), size: :sm)) ]), class: "inline-flex items-center gap-1.5") : label %>
+<% hint = Current.user.admin? ? description : safe_join([ description, t("auto_matches.settings.admin_only") ], " ") %>
+<%= render DS::SettingRow.new(label: title, hint: hint) do |row| %>
+  <% toggle = render DS::Toggle.new(
+    id: id,
+    name: param,
+    checked: checked,
+    checked_value: on_value,
+    unchecked_value: on_value == "true" ? "false" : "true",
+    disabled: !Current.user.admin?,
+    "aria-labelledby": row.label_id,
+    "aria-describedby": row.hint_id,
+    data: { auto_submit_form_target: "auto" }
+  ) %>
+  <% if Current.user.admin? %>
+    <%= form_with url: update_settings_auto_matches_path, method: :patch, data: { turbo_frame: "_top", controller: "auto-submit-form" } do %>
+      <%= toggle %>
+    <% end %>
+  <% else %>
+    <%= toggle %>
+  <% end %>
+<% end %>

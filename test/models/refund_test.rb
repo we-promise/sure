@@ -381,7 +381,7 @@ class RefundTest < ActiveSupport::TestCase
     refund = refund_entry(80).transaction
     refund.transfer # loaded as nil
     outflow = create_transaction(account: @card, amount: 80, date: Date.new(2026, 12, 3)).transaction
-    Transfer.create!(inflow_transaction_id: refund.id, outflow_transaction: outflow)
+    Transfer.create!(inflow_transaction_id: refund.id, outflow_transaction: outflow, status: "confirmed")
 
     link = Refund.new(inflow_transaction: refund, outflow_transaction: @purchase, status: "confirmed")
 
