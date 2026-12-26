@@ -107,6 +107,15 @@ class OpenfeedItem::AccountFlowTest < ActiveSupport::TestCase
     assert_predicate @item.reload, :requires_update?
   end
 
+  test "a sign-in finished while the accounts were listed stays good" do
+    Provider::Openfeed.any_instance.stubs(:list_accounts)
+      .with { OpenfeedItem.find(@item.id).update!(access_token: "new-access") }
+      .raises(Provider::Openfeed::GrantRequiredError.new("revoked", :grant_required))
+
+    assert_equal :api_error, select_accounts.status
+    assert_predicate @item.reload, :good?
+  end
+
   test "an openfeed error is shown, not raised" do
     Provider::Openfeed.any_instance.stubs(:list_accounts).raises(Provider::Openfeed::Error.new("openfeed answered 500", :unexpected_response))
 
