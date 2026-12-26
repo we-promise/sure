@@ -622,28 +622,30 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     travel_to(1.hour.ago) { written.set_manual_cost_basis!(60) }
     locked_at = written.reload.cost_basis_locked_at
 
-    process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+    earlier.delete
+    Account::ProviderImportAdapter.new(account).carry_corrections_onto(from: earlier, target: written)
 
-    assert_not Holding.exists?(earlier.id)
     written.reload
     assert_equal [ 60, 60, locked_at ], [ written.cost_basis, written.cost_basis_locked_unit_cost, written.cost_basis_locked_at ]
     assert written.cost_basis_locked?
   end
 
-  test "an earlier cost basis lock on the written row gives way to a later one" do
+  test "a cost basis lock carried onto the new row gives way to one set on the old row" do
     snapshot_date = Date.current - 1
     iex = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "IEXG", country_code: "US")
     nasdaq = Security.create!(ticker: "ACME", name: "Acme", exchange_operating_mic: "XNAS", country_code: "US")
     account_provider = link_account_provider!
-    earlier, written = [ iex, nasdaq ].map do |security|
-      account.holdings.create!(security: security, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD", account_provider_id: account_provider.id)
+    earlier, previous = { iex => snapshot_date, nasdaq => snapshot_date - 1 }.map do |security, date|
+      account.holdings.create!(security: security, date: date, qty: 10, price: 50, amount: 500, currency: "USD", account_provider_id: account_provider.id)
     end
-    travel_to(2.hours.ago) { written.set_manual_cost_basis!(60) }
+    travel_to(2.hours.ago) { previous.set_manual_cost_basis!(60) }
     travel_to(1.hour.ago) { earlier.set_manual_cost_basis!(42) }
 
     process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
 
-    assert_equal 42, written.reload.cost_basis
+    written = account.holdings.find_by!(account_provider_id: account_provider.id, date: snapshot_date)
+    assert_equal nasdaq, written.security
+    assert_equal 42, written.cost_basis
     assert_equal 42, written.cost_basis_locked_unit_cost
   end
 
@@ -655,12 +657,12 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
       Security.create!(ticker: ticker, name: ticker, exchange_operating_mic: "XNAS", country_code: "US")
     end
     account_provider = link_account_provider!
-    earlier, written = [ iex, nasdaq ].map do |security|
-      account.holdings.create!(security: security, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD", account_provider_id: account_provider.id)
+    earlier, previous = { iex => snapshot_date, nasdaq => snapshot_date - 1 }.map do |security, date|
+      account.holdings.create!(security: security, date: date, qty: 10, price: 50, amount: 500, currency: "USD", account_provider_id: account_provider.id)
     end
     earlier.set_manual_cost_basis!(42)
     earlier.remap_security!(earlier_choice)
-    written.remap_security!(later_choice)
+    previous.remap_security!(later_choice)
 
     2.times do
       process_holdings("acme" => [ nasdaq, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
@@ -705,6 +707,28 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     end
 
     assert_not account.holdings.find_by!(security: second, date: snapshot_date).cost_basis_locked?
+  end
+
+  test "a correction does not move to another listing Plaid had already reported" do
+    snapshot_date = Date.current - 1
+    nasdaq, nyse = %w[XNAS XNYS].map do |mic|
+      Security.create!(ticker: "ACME", name: "Acme #{mic}", exchange_operating_mic: mic, country_code: "US")
+    end
+    account_provider = link_account_provider!
+    sold, held = [ nasdaq, nyse ].map do |security|
+      account.holdings.create!(security: security, date: snapshot_date, qty: 10, price: 50, amount: 500, currency: "USD", account_provider_id: account_provider.id)
+    end
+    sold.set_manual_cost_basis!(42)
+    sold.remap_security!(securities(:msft))
+
+    assert_difference -> { DebugLogEntry.where(category: "provider_sync", provider_key: "plaid").count }, 1 do
+      process_holdings("nyse" => [ nyse, { "quantity" => 10, "institution_price_as_of" => snapshot_date.to_s } ])
+    end
+
+    row = account.holdings.where(account_provider_id: account_provider.id, date: snapshot_date).sole
+    assert_equal [ held.id, nyse.id ], [ row.id, row.security_id ]
+    assert_not row.cost_basis_locked?
+    assert_not row.security_locked?
   end
 
   test "a correction that could belong to either of two new rows moves to neither" do

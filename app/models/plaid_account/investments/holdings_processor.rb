@@ -44,6 +44,8 @@ class PlaidAccount::Investments::HoldingsProcessor
       positions[[ security.id, currency ]] = positions[[ security.id, currency ]]&.plus(position) || position
     end
 
+    already_reported_ids = plaid_rows_on(snapshot_date).ids
+
     written_ids = positions.values.map do |position|
       import_adapter.import_holding(
         security: position.security,
@@ -60,7 +62,7 @@ class PlaidAccount::Investments::HoldingsProcessor
 
     # Before retire_rows_after, which can fold a written row into another
     # row on the snapshot date when it carries a remap back.
-    retire_unwritten_rows_on(snapshot_date, written_ids) if complete && written_ids.any?
+    retire_unwritten_rows_on(snapshot_date, written_ids, already_reported_ids) if complete && written_ids.any?
     retire_rows_after(snapshot_date)
   end
 
@@ -105,38 +107,52 @@ class PlaidAccount::Investments::HoldingsProcessor
     # every position it was sent, so a Plaid row on the snapshot date that it
     # did not write is no longer one of them and would count twice. A
     # correction the user made on one moves to the row written for the same
-    # listing, once the old row is gone so a remap cannot collide with it. A
+    # position, once the old row is gone so a remap cannot collide with it. A
     # corrected row with no such counterpart, or several, goes with its
     # correction, which is recorded for support.
-    def retire_unwritten_rows_on(snapshot_date, written_ids)
-      account_provider_id = plaid_account.account_provider&.id
-      return if account_provider_id.nil?
+    def retire_unwritten_rows_on(snapshot_date, written_ids, already_reported_ids)
+      return if plaid_account.account_provider.nil?
 
       # Together, so a carry that fails leaves the corrected rows in place, and
       # from locked rows, so an edit saved during the sync is read here too.
       Holding.transaction do
-        written, unwritten = Holding.where(account_provider_id: account_provider_id, date: snapshot_date)
+        written, unwritten = plaid_rows_on(snapshot_date)
           .includes(:security, :provider_security).order(:id).lock.to_a.partition { |row| written_ids.include?(row.id) }
         Holding.where(id: unwritten.map(&:id)).delete_all
 
         unwritten.select { |row| row.security_locked? || row.cost_basis_locked? }.each do |holding|
-          targets = written.select { |row| same_listing?(row, holding) }
-          if targets.one?
-            import_adapter.carry_corrections_onto(from: holding, target: targets.first)
+          matches = written.select { |row| same_listing?(row, holding) }
+          target = matches.first if matches.one?
+          if target && (reported_security(target) == reported_security(holding) || already_reported_ids.exclude?(target.id))
+            import_adapter.carry_corrections_onto(from: holding, target: target)
           else
-            capture_dropped_correction(holding, targets.size)
+            capture_dropped_correction(holding, matches.size)
           end
         end
       end
     end
 
-    # Rows reporting one ticker in one country and currency: the same position
-    # resolved to another exchange's row. Compares what Plaid reported, not a
-    # remap. Two exchanges whose country is unknown are not known to match.
+    def plaid_rows_on(date)
+      account_provider_id = plaid_account.account_provider&.id
+      return Holding.none if account_provider_id.nil?
+
+      Holding.where(account_provider_id: account_provider_id, date: date)
+    end
+
+    # What Plaid reported for a row, whatever the user remapped it to.
+    def reported_security(row)
+      row.provider_security || row.security
+    end
+
+    # Rows reporting one ticker in one country and currency: possibly the same
+    # position resolved to another exchange's row. Two exchanges whose country
+    # is unknown are not known to match. Two listings in one country match as
+    # well, so the caller also needs the row to be new in this sync: one that
+    # was there beside the retired row can be a position of its own.
     def same_listing?(row, other)
       return false unless row.currency == other.currency
 
-      reported, other_reported = row.provider_security || row.security, other.provider_security || other.security
+      reported, other_reported = reported_security(row), reported_security(other)
       return true if reported == other_reported
 
       reported.ticker.to_s.casecmp?(other_reported.ticker.to_s) &&
@@ -147,7 +163,7 @@ class PlaidAccount::Investments::HoldingsProcessor
       DebugLogEntry.capture(
         category: "provider_sync",
         level: "warn",
-        message: "A corrected Plaid holding was retired without moving its correction: no single matching position",
+        message: "A corrected Plaid holding was retired without moving its correction: its position could not be identified",
         source: self.class.name,
         provider_key: "plaid",
         family: account&.family,
