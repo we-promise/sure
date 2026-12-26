@@ -350,11 +350,20 @@ class RecurringTransaction
       # series without a merchant covers the charges the matcher would pay it
       # with, and what is left has to form a pattern of its own: one merchant's
       # charges can carry several bank texts, only some of which a bill knows.
+      # A suggestion may have been made for just that remainder, so it does not
+      # take the whole pattern while the rest still forms one.
       def claim_patterns(patterns, existing_by_identity, min_occurrences:)
+        # A note naming one active bill's reference rules out the others, as in
+        # the matcher.
+        referenced = existing_by_identity.values.flatten.select do |recurring|
+          recurring.active? && recurring.bank_reference.present? && recurring.reference_effective?
+        end
+
         patterns.flat_map do |pattern|
           identity = pattern_identity(pattern)
-          same_identity = nearest_within_tolerance(existing_by_identity[identity] || [], pattern[:expected_amount_avg])
-          next [ [ pattern, same_identity ] ] if same_identity
+          own_series = existing_by_identity[identity] || []
+          same_identity = nearest_within_tolerance(own_series, pattern[:expected_amount_avg])
+          next [ [ pattern, same_identity ] ] if same_identity && !same_identity.suggested?
 
           identifier, currency, account_id, _destination = identity
           # A series without an account takes charges from any of them.
@@ -362,16 +371,29 @@ class RecurringTransaction
           name_keyed = existing_by_identity.flat_map do |(other_identifier, *other_scope), series|
             other_identifier.first == :name && scopes.include?(other_scope) ? series : []
           end
+          # What no other series covers is the suggestion's, whatever its band.
+          name_keyed -= own_series if same_identity
 
-          pattern[:entries].group_by { |entry| nearest_payable_series(entry, name_keyed) }.filter_map do |series, entries|
+          parts = pattern[:entries].group_by { |entry| nearest_payable_series(entry, name_keyed, referenced) }.filter_map do |series, entries|
             part = build_pattern(entries, identifier, currency, account_id, min_occurrences: min_occurrences)
-            [ part, series ] if part
+            [ part, series || nearest_within_tolerance(own_series, part[:expected_amount_avg]) ] if part
+          end
+
+          if same_identity && parts.none? { |_part, series| own_series.include?(series) }
+            [ [ pattern, same_identity ] ]
+          else
+            parts
           end
         end
       end
 
-      def nearest_payable_series(entry, series)
+      def nearest_payable_series(entry, series, referenced)
+        named_in_note = referenced.select do |recurring|
+          recurring.account_id == entry.account_id && recurring.note_carries_reference?(entry.notes)
+        end
+
         series
+          .select { |recurring| named_in_note.empty? || named_in_note.include?(recurring) || recurring.typed_income? }
           .select { |recurring| payable_with?(recurring, entry) }
           .min_by { |recurring| (recurring.amount - entry.amount).abs }
       end
@@ -396,9 +418,10 @@ class RecurringTransaction
       # Manual rows are refreshed by the dedicated variance pass; ended rows are
       # tombstones (the user dismissed or cancelled the bill). A reference-only
       # series is tracked by its note alone, not by the name or merchant groups
-      # this pass refreshes it from.
+      # this pass refreshes it from. A series without an account is visible to
+      # the whole family, so it must not record the charges of one account.
       def refreshable?(recurring)
-        !(recurring.manual? || recurring.ended? || recurring.reference_only?)
+        !(recurring.manual? || recurring.ended? || recurring.reference_only? || recurring.account_id.nil?)
       end
 
       # Refreshes each series once, whatever order its patterns came in. Its own
