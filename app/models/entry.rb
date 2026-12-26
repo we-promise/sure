@@ -102,8 +102,14 @@ class Entry < ApplicationRecord
   # Any other write of `excluded` (a user toggling it, a rule) ends the
   # "excluded automatically" state, so a later booking cannot override it. This
   # also covers a write of the same value, e.g. a user excluding the entry from a
-  # page loaded before the sync excluded it.
-  before_save :clear_auto_excluded_pending_mark, if: -> { @excluded_assigned }
+  # page loaded before the sync excluded it. A form that posts back an unchecked
+  # "excluded" decides nothing, so it keeps the mark.
+  before_save :clear_auto_excluded_pending_mark, if: -> { @excluded_assigned && (excluded? || excluded_changed?) }
+  # Again after the update: it waited for the entry row, so a sync that was still
+  # excluding the entry has committed its mark by now. Looking twice, rather than
+  # locking the transaction row first, keeps an exclusion of an unmarked entry
+  # from deadlocking with code that locks the entry before the transaction.
+  after_update :clear_auto_excluded_pending_mark, if: :saved_change_to_excluded?
   after_save -> { @excluded_assigned = false }
 
   # Split rows in the order they were entered. Without an ORDER BY PostgreSQL
