@@ -79,6 +79,7 @@ vi:
       ledger_amount: Sổ cái Sure
       linked_to: Đã liên kết với %{account}.
       linking_title: Liên kết tài khoản
+      link_account: Liên kết với tài khoản
       link_suggestion: Gợi ý liên kết
       metadata_title: Siêu dữ liệu sao kê
       no_suggestion: Chưa có gợi ý tài khoản nào.

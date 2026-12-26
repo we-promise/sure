@@ -83,6 +83,7 @@ uk:
       ledger_amount: "Книга Sure"
       linked_to: "Прив'язано до %{account}."
       linking_title: "Прив'язка рахунку"
+      link_account: "Прив'язати до рахунку"
       link_suggestion: "Пропозиція прив'язки"
       metadata_title: "Метадані виписки"
       no_suggestion: "Пропозицій щодо рахунку ще немає."

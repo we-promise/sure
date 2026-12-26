@@ -79,6 +79,7 @@ hu:
       ledger_amount: Sure főkönyv
       linked_to: "Összekapcsolva ezzel a számlával: %{account}."
       linking_title: Számlakapcsolat
+      link_account: Számlához kapcsolás
       link_suggestion: Kapcsolati javaslat
       metadata_title: Kimutatás metaadatok
       no_suggestion: Még nincs számlajavaslat.

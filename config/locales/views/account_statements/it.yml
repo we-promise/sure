@@ -79,6 +79,7 @@ it:
       ledger_amount: Libro contabile Sure
       linked_to: Collegato a %{account}.
       linking_title: Collegamento conto
+      link_account: Collega al conto
       link_suggestion: Suggerimento collegamento
       metadata_title: Metadati estratto conto
       no_suggestion: Nessun suggerimento di conto ancora.

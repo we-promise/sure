@@ -79,6 +79,7 @@ ca:
       download: Descarrega
       institution_name_hint: Pista de l'entitat
       ledger_amount: Llibre de Sure
+      link_account: Enllaça amb el compte
       link_suggestion: Suggeriment d'enllaç
       linked_to: Enllaçat a %{account}.
       linking_title: Enllaç del compte

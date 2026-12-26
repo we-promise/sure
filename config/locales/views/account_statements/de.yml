@@ -79,6 +79,7 @@ de:
       ledger_amount: Sure-Buchung
       linked_to: Verknüpft mit %{account}.
       linking_title: Kontoverknüpfung
+      link_account: Konto verknüpfen
       link_suggestion: Verknüpfungsvorschlag
       metadata_title: Kontoauszug-Metadaten
       no_suggestion: Noch kein Kontovorschlag.

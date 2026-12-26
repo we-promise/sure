@@ -79,6 +79,7 @@ nl:
       ledger_amount: Sure-grootboek
       linked_to: Gekoppeld aan %{account}.
       linking_title: Accountkoppeling
+      link_account: Aan account koppelen
       link_suggestion: Koppelsuggestie
       metadata_title: Afschriftmetagegevens
       no_suggestion: Nog geen accountsuggestie.

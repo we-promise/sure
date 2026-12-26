@@ -38,14 +38,14 @@ export default class extends Controller {
     this.element.addEventListener("keydown", this.handleKeydown);
 
     // `as: :span` renders a non-focusable trigger inside an
-    // already-focusable ancestor (`<summary>`, icon-only `<a>`, …).
+    // already-focusable ancestor (`<summary>`, icon-only `<a>` or `<button>`, …).
     // When the ancestor receives keyboard focus the `focusin` event
     // fires on *it* and bubbles UP to the document — it never reaches
     // a descendant span. Without a listener on the ancestor itself,
     // the tooltip stays hidden for keyboard users. Bind the same
     // handlers on the closest interactive ancestor (if any) so
     // focusing it reveals the tooltip and Esc still dismisses it.
-    this.focusableAncestor = this.element.closest("summary, a");
+    this.focusableAncestor = this.element.closest("summary, a, button");
     if (this.focusableAncestor) {
       this.focusableAncestor.addEventListener("focusin", this.show);
       this.focusableAncestor.addEventListener("focusout", this.hide);

@@ -80,6 +80,7 @@ fr:
       download: Télécharger
       institution_name_hint: Indice d'établissement
       ledger_amount: Solde Sure
+      link_account: Lier au compte
       link_suggestion: Suggestion de lien
       linked_to: Lié à %{account}.
       linking_title: Lien du compte

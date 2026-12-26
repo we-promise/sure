@@ -39,7 +39,7 @@ class AccountStatementsController < ApplicationController
     account = target_account
 
     if files.empty?
-      redirect_back_or_to account_statements_path, alert: t("account_statements.create.no_files")
+      redirect_to upload_page_path(account), alert: t("account_statements.create.no_files")
       return
     end
 
@@ -60,7 +60,7 @@ class AccountStatementsController < ApplicationController
       validation_errors << e.record.errors.full_messages.to_sentence
     end
 
-    redirect_to redirect_after_create(account, created.first || duplicates.first),
+    redirect_to upload_page_path(account),
                 flash_for_upload(created:, duplicates:, validation_errors:)
   end
 
@@ -184,14 +184,13 @@ class AccountStatementsController < ApplicationController
       params.fetch(:account_statement, ActionController::Parameters.new).key?(:account_id)
     end
 
-    def redirect_after_create(account, statement = nil)
-      if account
-        account_path(account, tab: "statements")
-      elsif statement
-        account_statement_path(statement)
-      else
-        account_statements_path
-      end
+    # The page the files were uploaded from. The account page posts from inside
+    # its statements frame; the vault posts outside any frame, with or without
+    # an account chosen.
+    def upload_page_path(account)
+      return account_path(account, tab: "statements") if account && turbo_frame_request?
+
+      account_statements_path
     end
 
     def post_link_path(statement)

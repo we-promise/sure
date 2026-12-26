@@ -20,7 +20,7 @@
         already-focusable interactive ancestor (`<a>`, `<summary>`, …),
         where nested interactive content is forbidden or undesirable.
         Keyboard reveal is wired in the controller, which also binds
-        `focusin/focusout/keydown` on the closest `a`/`summary`
+        `focusin/focusout/keydown` on the closest `a`/`summary`/`button`
         ancestor — because `focusin` only bubbles UP, a listener on
         this descendant span would never fire when the ancestor
         receives focus. Pass `html_class:` (e.g. size-full) when the

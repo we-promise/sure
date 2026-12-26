@@ -79,6 +79,7 @@ nb:
       ledger_amount: Sure-regnskap
       linked_to: Koblet til %{account}.
       linking_title: Kontokobling
+      link_account: Koble til konto
       link_suggestion: Forslag til kobling
       metadata_title: Metadata for kontoutskrift
       no_suggestion: Ingen kontoforslag ennå.

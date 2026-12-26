@@ -104,7 +104,7 @@
                                   target: "_blank",
                                   data: { turbo_frame: "_top" },
                                   aria: { label: t("account_statements.table.view") } do %>
-                        <%= icon("eye", class: "w-5 h-5 text-primary") %>
+                        <%= account_statement_action_icon("eye", t("account_statements.table.view")) %>
                       <% end %>
                     <% end %>
 
@@ -112,13 +112,13 @@
                     <%= link_to account_statement_path(statement),
                                 data: { turbo_frame: "_top" },
                                 aria: { label: t("account_statements.table.edit") } do %>
-                      <%= icon("pencil", class: "w-5 h-5 text-primary") %>
+                      <%= account_statement_action_icon("pencil", t("account_statements.table.edit")) %>
                     <% end %>
 
                     <%# Download %>
                     <% if file_attached %>
                       <%= link_to rails_blob_path(statement.original_file, disposition: "attachment"), aria: { label: t("account_statements.table.download") } do %>
-                        <%= icon("download", class: "w-5 h-5 text-primary") %>
+                        <%= account_statement_action_icon("download", t("account_statements.table.download")) %>
                       <% end %>
                     <% end %>
                     <% if can_manage_statements %>
@@ -127,7 +127,7 @@
                                     class: "flex items-center",
                                     form: { data: { turbo_frame: "_top" } },
                                     aria: { label: t("account_statements.table.unlink") } do %>
-                        <%= icon("unlink", class: "w-5 h-5 text-secondary") %>
+                        <%= account_statement_action_icon("unlink", t("account_statements.table.unlink"), color: "text-secondary") %>
                       <% end %>
                     <% end %>
                   </div>

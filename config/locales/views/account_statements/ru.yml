@@ -84,6 +84,7 @@ ru:
       download: Скачать
       institution_name_hint: Подсказка учреждения
       ledger_amount: Книга Sure
+      link_account: Привязать к счёту
       link_suggestion: Предложение привязки
       linked_to: Привязано к %{account}.
       linking_title: Привязка счёта
