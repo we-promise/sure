@@ -1,8 +1,9 @@
-<div class="flex items-center">
+<%# The combobox keeps each option on one line, which hides the end of a long name. %>
+<div class="flex items-center whitespace-normal">
     <% if combobox_security.logo_url.present? %>
       <%= image_tag(combobox_security.logo_url, class: "rounded-full h-8 w-8 inline-block mr-2" ) %>
     <% end %>
-  <div class="flex items-center justify-between w-full">
+  <div class="flex items-center justify-between gap-2 w-full">
     <div class="flex flex-col">
       <span class="text-sm font-medium">
         <%= combobox_security.name.presence || combobox_security.symbol %>
@@ -17,7 +18,7 @@
         <% end %>
       </span>
     </div>
-    <div class="flex items-center gap-1.5">
+    <div class="flex items-center gap-1.5 shrink-0">
       <% if combobox_security.currency.present? %>
         <span class="text-xs text-secondary bg-container-inset rounded-sm px-1.5 py-1">
           <%= combobox_security.currency %>
