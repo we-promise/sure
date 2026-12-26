@@ -82,6 +82,9 @@ class RetirementPlan < ApplicationRecord
   # so it is not spending a retired portfolio has to fund every year. The
   # planner seeds its living-costs stream from the same figure, and each loan
   # gets its own stream, so counting its payment here too would count it twice.
+  # The interest charged on a loan with repayment terms in a month it is paid
+  # that way is left out too, unless the loan is still owed with no scheduled
+  # payment left (see RetirementPlan::PaidLoanInterest).
   LIVING_COSTS_EXCLUDED_KINDS = %w[investment_contribution loan_payment].freeze
 
   # `as_of` dates the balances and the 12 whole months that living costs, and
@@ -117,7 +120,8 @@ class RetirementPlan < ApplicationRecord
   end
 
   def annual_expenses(as_of)
-    income_statement.median_expense(interval: "month", excluding_kinds: SAVING_KINDS, period: living_costs_period(as_of)).to_d * 12
+    income_statement.median_expense(interval: "month", excluding_kinds: SAVING_KINDS, period: living_costs_period(as_of),
+                                    excluding_entry_ids: paid_loan_interest(as_of).entry_ids).to_d * 12
   end
 
   # --- The year-by-year planner ---------------------------------------------
@@ -436,7 +440,8 @@ class RetirementPlan < ApplicationRecord
 
     def annual_living_costs(as_of)
       income_statement.median_expense(
-        interval: "month", excluding_kinds: LIVING_COSTS_EXCLUDED_KINDS, period: living_costs_period(as_of)
+        interval: "month", excluding_kinds: LIVING_COSTS_EXCLUDED_KINDS, period: living_costs_period(as_of),
+        excluding_entry_ids: paid_loan_interest(as_of).repaid_entry_ids
       ).to_d * 12
     end
 
@@ -451,6 +456,13 @@ class RetirementPlan < ApplicationRecord
     # the figures are this plan's user's whoever happens to be Current.
     def income_statement
       @income_statement ||= IncomeStatement.new(user.family, user: user, accounts: finance_accounts)
+    end
+
+    def paid_loan_interest(as_of)
+      @paid_loan_interest ||= {}
+      @paid_loan_interest[as_of] ||= RetirementPlan::PaidLoanInterest.new(
+        user.family, account_ids: income_statement.included_account_ids, date_range: living_costs_period(as_of).date_range, as_of: as_of
+      )
     end
 
     def assets_as_of(as_of)

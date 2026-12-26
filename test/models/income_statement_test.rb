@@ -603,6 +603,23 @@ class IncomeStatementTest < ActiveSupport::TestCase
     assert_equal [ 1000.0, 9000.0 ], [ bounded, default ]
   end
 
+  test "entries left out of the median expense are not counted, on the same instance or from the cache" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    Entry.joins(:account).where(accounts: { family_id: @family.id }).destroy_all
+    create_transaction(account: @checking_account, amount: 1000)
+    left_out = create_transaction(account: @checking_account, amount: 2000)
+    income_statement = IncomeStatement.new(@family)
+
+    excluded = income_statement.median_expense(interval: "month", excluding_entry_ids: [ left_out.id ])
+    default = income_statement.median_expense(interval: "month")
+    cached_default = IncomeStatement.new(@family).median_expense(interval: "month")
+
+    assert_equal [ 1000.0, 3000.0, 3000.0 ], [ excluded, default, cached_default ]
+    assert_raises(ArgumentError) do
+      income_statement.median_expense(category: @groceries_category, excluding_entry_ids: [ left_out.id ])
+    end
+  end
+
   # The category median comes from category_stats, which has no kind or
   # period filter, so a request for either must fail rather than be ignored.
   test "a category median refuses to leave kinds out or bound the period, and still works without them" do
