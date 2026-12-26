@@ -762,8 +762,9 @@ class InvestmentStatement
         # cached under a trim that cut it is not served again. "empty-before"
         # marks the empty series for a period before any history, which was
         # cached as zeros. "user-activity" marks the trim that keeps the
-        # entries a user imported or entered before the provider's history.
-        "start-#{series_history_start}-own-history-empty-before-user-activity",
+        # entries a user imported or entered before the provider's history,
+        # "snapshots" the one that keeps the balances they recorded.
+        "start-#{series_history_start}-own-history-empty-before-user-activity-snapshots",
         ("accounts-#{Digest::MD5.hexdigest(account_scope.join(","))}" if account_scope),
         user&.id,
         ExchangeRate::CONVERSION_CACHE_VERSION,
