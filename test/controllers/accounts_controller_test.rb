@@ -5,6 +5,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   include OnchainTestHelper
   include EntriesTestHelper
   include TradeRepublicSessionTestHelper
+  include SqlQueryCapture
 
   setup do
     sign_in @user = users(:family_admin)
@@ -3462,6 +3463,58 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Account is not linked to a provider", flash[:alert]
   end
 
+  test "a queue failure after unlink commits is recorded on the surviving ledger" do
+    ledger = reconciled_provisional_ledger
+    ledger.syncs.sole.update!(status: "completed")
+    SyncJob.queue_adapter.expects(:enqueue).with { |job| job.is_a?(SyncJob) }.raises(IOError, "queue unavailable")
+
+    delete unlink_account_url(ledger)
+
+    assert_predicate ledger.reload, :unlinked?
+    assert_predicate ledger.syncs.where.not(status: "completed").sole, :stale?
+    incident = DebugLogEntry.where(account: ledger, provider_key: "plaid", level: "error").sole
+    assert_equal ledger.family, incident.family
+    assert_equal "IOError", incident.metadata.fetch("error_class")
+  end
+
+  test "a failed unlink rebuild leaves a diagnostic on the restored Plaid link" do
+    ledger = reconciled_provisional_ledger
+    link = ledger.account_providers.sole
+    Account.any_instance.stubs(:schedule_plaid_rebuild).raises(IOError, "queue unavailable")
+
+    delete unlink_account_url(ledger)
+
+    assert_redirected_to account_path(ledger)
+    incident = DebugLogEntry.where(account: ledger, provider_key: "plaid", level: "error").sole
+    assert_equal link, incident.account_provider
+    assert_equal ledger.family, incident.family
+    assert_equal "IOError", incident.metadata.fetch("error_class")
+  end
+
+  test "unlink requests another rebuild when a full sync already deferred" do
+    ledger = reconciled_provisional_ledger
+    running = ledger.syncs.sole
+    running.update!(status: "syncing", window_start_date: nil, window_end_date: nil)
+    Balance::Materializer.new(ledger).materialize_balances
+    assert_empty ledger.balances
+
+    delete unlink_account_url(ledger)
+
+    assert_predicate ledger.reload, :unlinked?
+    assert_predicate running.reload, :full_resync_requested?
+  end
+
+  test "unlink schedules a deferred Plaid ledger with an effective manual reconciliation" do
+    ledger = reconciled_provisional_ledger
+    ledger.syncs.sole.update!(status: "completed")
+
+    assert_difference -> { ledger.syncs.count }, 1 do
+      delete unlink_account_url(ledger)
+    end
+    assert_predicate ledger.reload, :unlinked?
+    refute ledger.defer_plaid_materialization?
+  end
+
   test "unlinks linked account successfully with new system" do
     plaid_account = plaid_accounts(:one)
     AccountProvider.create!(account: @account, provider: plaid_account)
@@ -3701,6 +3754,29 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "account destruction locks the Plaid link before dependent holdings cleanup" do
+    investment = accounts(:investment)
+    link = AccountProvider.create!(account: investment, provider: plaid_accounts(:one))
+    holdings(:one).update!(account_provider: link)
+    queries = capture_sql_queries { investment.destroy! }
+    detach = queries.index { |sql| sql.include?('UPDATE "holdings"') }
+    assert detach
+    assert queries.take(detach).any? { |sql| sql.match?(/FROM "account_providers".*FOR UPDATE/) }
+  end
+
+  test "unlink locks Plaid links before detaching holdings, in split publication order" do
+    investment = accounts(:investment)
+    link = AccountProvider.create!(account: investment, provider: plaid_accounts(:one))
+    holding = holdings(:one)
+    holding.update!(account_provider: link)
+
+    queries = capture_sql_queries { delete unlink_account_url(investment) }
+    assert_nil holding.reload.account_provider_id
+    detach = queries.index { |sql| sql.include?('UPDATE "holdings"') }
+    assert detach
+    assert queries.take(detach).any? { |sql| sql.match?(/FROM "account_providers".*FOR UPDATE/) }
+  end
+
   test "unlink detaches holdings from SnapTrade provider" do
     snaptrade_account = snaptrade_accounts(:fidelity_401k)
     investment = accounts(:investment)
@@ -3867,6 +3943,18 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def reconciled_provisional_ledger
+      ledger = @user.family.accounts.create!(name: "Provisional", accountable: Investment.new,
+        balance: 0, cash_balance: 0, currency: "USD")
+      feed = plaid_accounts(:one)
+      feed.update!(raw_holdings_payload: {})
+      AccountProvider.create!(account: ledger, provider: feed)
+      feed.reload.mark_provisional_ledger!(ledger)
+      assert_predicate ledger.create_reconciliation(balance: 100, date: Date.current), :success?
+      assert ledger.reload.defer_plaid_materialization?
+      ledger
+    end
+
     # A manual (unsynced) account with no entries, so counts stay exact.
     def create_manual_account
       @user.family.accounts.create!(

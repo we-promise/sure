@@ -408,6 +408,25 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("holdings.sync_prices.unavailable"), flash[:alert]
   end
 
+  test "price refresh reports deferred Plaid valuation in HTML and Turbo" do
+    link = AccountProvider.create!(provider: plaid_accounts(:one), account: @account)
+    @holding.update!(account_provider: link, date: Date.yesterday)
+    Account::ProviderImportAdapter.new(@account).import_trade(security: @holding.security, quantity: 1, price: 10,
+      amount: 10, currency: "USD", date: Date.current, external_id: "later", source: "plaid")
+    Security.any_instance.stubs(:import_provider_prices).returns([ 31, nil ])
+    Security.any_instance.stubs(:import_provider_details)
+    assert @account.reload.defer_plaid_materialization?
+
+    post sync_prices_holding_path(@holding)
+    assert_nil flash[:notice]
+    assert_equal I18n.t("holdings.sync_prices.deferred"), flash[:alert]
+
+    post sync_prices_holding_path(@holding), as: :turbo_stream
+    assert_response :success
+    assert_includes response.body, I18n.t("holdings.sync_prices.deferred")
+    assert_select "turbo-stream[target='#{dom_id(@holding, :market_value)}']", count: 0
+  end
+
   test "sync_prices syncs market data and redirects with notice" do
     Security.any_instance.expects(:import_provider_prices).with(
       start_date: 31.days.ago.to_date,
@@ -417,9 +436,9 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     Security.any_instance.stubs(:import_provider_details)
     materializer = mock("materializer")
     materializer.expects(:materialize_balances).once
+    # Leave strategy selection to the materializer after it locks the account.
     Balance::Materializer.expects(:new).with(
       @holding.account,
-      strategy: :forward,
       security_ids: [ @holding.security_id ]
     ).returns(materializer)
 
@@ -463,6 +482,39 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     @holding.reload
     assert_equal msft.id, @holding.security_id
     assert @holding.security_locked?
+  end
+
+  test "merging the last Plaid position into another provider cannot hide uncovered trades" do
+    plaid = AccountProvider.create!(provider: plaid_accounts(:one), account: @account)
+    other = AccountProvider.create!(provider: snaptrade_accounts(:fidelity_401k), account: @account)
+    @holding.update!(account_provider: plaid, date: Date.yesterday)
+    target = @account.holdings.create!(security: securities(:msft), date: Date.yesterday, account_provider: other,
+      qty: 2, price: 10, amount: 20, currency: "USD")
+    Account::ProviderImportAdapter.new(@account).import_trade(security: @holding.security, quantity: 1, price: 10,
+      amount: 10, currency: "USD", date: Date.current, external_id: "uncovered", source: "plaid")
+    assert @account.reload.defer_plaid_materialization?
+
+    patch remap_security_holding_path(@holding), params: { security_id: "MSFT|XNAS" }
+
+    assert_equal I18n.t("holdings.remap_security.failed"), flash[:alert]
+    assert_equal plaid, @holding.reload.account_provider
+    assert_equal 2, target.reload.qty
+  end
+
+  test "a remap cannot commit while Plaid trades are newer than the snapshot" do
+    link = AccountProvider.create!(provider: plaid_accounts(:one), account: @account)
+    @holding.update!(account_provider: link, date: Date.yesterday)
+    original = @holding.security
+    Account::ProviderImportAdapter.new(@account).import_trade(security: original, quantity: 1, price: 10,
+      amount: 10, currency: "USD", date: Date.current, external_id: "new-buy", source: "plaid")
+    assert @account.reload.defer_plaid_materialization?
+
+    assert_no_difference -> { Security.count } do
+      patch remap_security_holding_path(@holding), params: { security_id: "NEWREMAP|XNAS" }
+    end
+    assert_equal I18n.t("holdings.remap_security.failed"), flash[:alert]
+    assert_equal original, @holding.reload.security
+    assert_equal original, @account.entries.find_by!(external_id: "new-buy").entryable.security
   end
 
   test "remap_security rolls the remap back when re-materialising fails" do

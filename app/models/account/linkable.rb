@@ -2,6 +2,10 @@ module Account::Linkable
   extend ActiveSupport::Concern
 
   included do
+    # Publication locks the link before touching holdings. Take the same
+    # order before dependent destruction nullifies their provider IDs.
+    before_destroy(prepend: true) { account_providers.order(:id).lock.load }
+
     # New generic provider association
     has_many :account_providers, dependent: :destroy
 
@@ -74,6 +78,96 @@ module Account::Linkable
   # (e.g. /accounts) don't issue one EXISTS query per rendered account.
   def linked_to?(provider_type)
     linked_to_any_provider_type?(provider_type)
+  end
+
+  # Check before detaching holdings: their provider link identifies the last
+  # snapshot that covered trades. A provisional ledger needs an explicit total.
+  def needs_rebuild_after_plaid_disconnect?
+    return false unless accountable_type == "Investment"
+    return defer_plaid_materialization? if holdings.exists?
+
+    entries.balance_updates.excluding_scheduled.exists?
+  end
+
+  def schedule_plaid_disconnect_rebuild
+    schedule_plaid_rebuild do |sync|
+      # Active Job normally defers the adapter call beyond the caller's rescue.
+      ActiveRecord.after_all_transactions_commit do
+        begin
+          raise ActiveJob::EnqueueError, "Plaid rebuild refused" unless SyncJob.perform_later(sync)
+        rescue => error
+          DebugLogEntry.capture(
+            category: "provider_sync", level: "error", source: "Account::Linkable", provider_key: "plaid",
+            message: "Failed to enqueue a balance rebuild after Plaid disconnect",
+            family: family, account: self, metadata: { sync_id: sync.id, error_class: error.class.name }
+          )
+          sync.with_lock { sync.mark_stale! if sync.pending? }
+        end
+      end
+    end
+  rescue => error
+    # The failed disconnect restores the link. Log outside its rollback.
+    error_class = error.class.name
+    Account.current_transaction.after_rollback do
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "error", source: "Account::Linkable", provider_key: "plaid",
+        message: "Failed to schedule a balance rebuild on Plaid disconnect",
+        family: family, account: self, account_provider: account_providers.find_by(provider_type: "PlaidAccount"),
+        metadata: { error_class: error_class }
+      )
+    end
+    raise
+  end
+
+  def schedule_plaid_rebuild(**options, &enqueue)
+    # A running job may already have deferred. Keep the joined sync locked
+    # through the follow-up request so it cannot finalize in between.
+    Account.transaction do
+      sync = sync_later(**options, &enqueue)
+      sync.request_full_resync_while_running if accountable_type == "Investment" && sync&.syncing?
+      sync
+    end
+  end
+
+  # Plaid can deliver trades before its first usable investment snapshot.
+  # A manual reconciliation after unlink is an explicit total, even at zero.
+  def awaiting_plaid_investment_anchor?
+    return false unless accountable_type == "Investment"
+    return false if holdings.exists?
+
+    link = account_providers.find_by(provider_type: "PlaidAccount")
+    return true if link && link.provider.provisional_ledger?(link)
+    return true if link && unanchored_plaid_activity?
+
+    balance.zero? && !entries.valuations.excluding_scheduled.exists? && !balances.exists? &&
+      (linked_to?("PlaidAccount") || (unlinked? && entries.exists?(source: "plaid")))
+  end
+
+  # A replacement feed does not carry the original feed's provisional marker.
+  # A manual reconciliation alone is not a provider anchor while linked.
+  def unanchored_plaid_activity?
+    accountable_type == "Investment" && balance.zero? && !holdings.exists? && !balances.exists? &&
+      entries.exists?(source: "plaid") && !has_current_anchor? && !has_opening_anchor?
+  end
+
+  # Reverse calculation assumes the provider quantities already include
+  # every trade. A rejected snapshot can leave newer trades on the ledger.
+  def defer_plaid_materialization?
+    return false unless accountable_type == "Investment"
+    return true if awaiting_plaid_investment_anchor?
+
+    link = account_providers.find_by(provider_type: "PlaidAccount")
+    return false unless link
+
+    positions = holdings.where(account_provider: link)
+    observed = positions.maximum(:date)
+    # A verified cash-only snapshot advances the anchor without adding rows.
+    unless observed && positions.where(date: observed).where.not(qty: 0).exists?
+      observed = [ observed, link.provider.cash_coverage_date(link) ].compact.max
+    end
+    # Current quantities can be priced at an earlier close.
+    observed = [ observed, link.provider.position_coverage_date(link, observed) ].compact.max
+    observed && entries.where(entryable_type: "Trade", source: "plaid", date: (observed.next_day)..Date.current).exists?
   end
 
   # Whether this account's provider applies the category matcher to imported

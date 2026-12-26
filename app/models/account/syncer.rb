@@ -11,9 +11,8 @@ class Account::Syncer
     if account.accountable_type.in?(%w[Investment Crypto])
       sync.update!(data: (sync.data || {}).merge("cost_basis_method" => account.cost_basis_method))
     end
-    Rails.logger.info("Processing balances (#{account.linked? ? 'reverse' : 'forward'})")
     import_market_data
-    materialize_balances(window_start_date: sync.window_start_date)
+    Balance::Materializer.new(account, window_start_date: sync.window_start_date).materialize_balances
     apply_provider_balance_overrides
     report_anchor_dated_away_from_holdings
   end
@@ -53,11 +52,6 @@ class Account::Syncer
       return if used.nil? || used == Account.where(id: account.id).pick(:cost_basis_method)
 
       account.sync_later
-    end
-
-    def materialize_balances(window_start_date: nil)
-      strategy = account.linked? ? :reverse : :forward
-      Balance::Materializer.new(account, strategy: strategy, window_start_date: window_start_date).materialize_balances
     end
 
     # Syncs all the exchange rates + security prices this account needs to display historical chart data

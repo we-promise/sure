@@ -7,6 +7,10 @@
 # straight away, as a price sync is, and the two commit together or not at
 # all.
 class HoldingLotsController < ApplicationController
+  rescue_from Balance::Materializer::Deferred do
+    redirect_to account_path(@holding.account, tab: "holdings"), alert: t("holding_lots.deferred")
+  end
+
   before_action :set_holding
   before_action :require_holding_write_permission!
   before_action :refuse_provider_cost!, only: :update
@@ -76,7 +80,7 @@ class HoldingLotsController < ApplicationController
         changed = yield
         if changed
           strategy = account.linked? ? :reverse : :forward
-          Balance::Materializer.new(account, strategy: strategy, security_ids: [ @holding.security_id ]).materialize_balances
+          Balance::Materializer.new(account, strategy: strategy, security_ids: [ @holding.security_id ]).materialize_balances(required: true)
         end
         changed
       end

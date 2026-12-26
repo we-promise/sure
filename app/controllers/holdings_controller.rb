@@ -105,10 +105,13 @@ class HoldingsController < ApplicationController
     account = Account.find(@holding.account_id)
     begin
       account.with_lock do
+        # A merge can remove the last Plaid row used to check trade coverage.
+        raise Balance::Materializer::Deferred if account.defer_plaid_materialization?
+
         new_security.save!
         @holding.remap_security!(new_security)
         strategy = account.linked? ? :reverse : :forward
-        Balance::Materializer.new(account, strategy: strategy, security_ids: [ new_security.id ]).materialize_balances
+        Balance::Materializer.new(account, strategy: strategy, security_ids: [ new_security.id ]).materialize_balances(required: true)
       end
     rescue StandardError => e
       Rails.logger.warn("remap_security failed for holding #{@holding.id}: #{e.class}: #{e.message}")
@@ -142,15 +145,10 @@ class HoldingsController < ApplicationController
 
     if prices_updated == 0
       @provider_error = @provider_error.presence || t("holdings.sync_prices.provider_error")
-      respond_to do |format|
-        format.html { redirect_to account_path(@holding.account, tab: "holdings"), alert: @provider_error }
-        format.turbo_stream
-      end
-      return
+      return respond_with_price_alert
     end
 
-    strategy = @holding.account.linked? ? :reverse : :forward
-    Balance::Materializer.new(@holding.account, strategy: strategy, security_ids: [ @holding.security_id ]).materialize_balances
+    Balance::Materializer.new(@holding.account, security_ids: [ @holding.security_id ]).materialize_balances(required: true)
     @holding.reload
     @last_price_updated = @holding.security.prices.maximum(:updated_at)
 
@@ -158,6 +156,9 @@ class HoldingsController < ApplicationController
       format.html { redirect_to account_path(@holding.account, tab: "holdings"), notice: t("holdings.sync_prices.success") }
       format.turbo_stream
     end
+  rescue Balance::Materializer::Deferred
+    @provider_error = t("holdings.sync_prices.deferred")
+    respond_with_price_alert
   end
 
   def reset_security
@@ -174,7 +175,7 @@ class HoldingsController < ApplicationController
         @holding.reset_security_to_provider!
         if reset
           strategy = account.linked? ? :reverse : :forward
-          Balance::Materializer.new(account, strategy: strategy, security_ids: security_ids).materialize_balances
+          Balance::Materializer.new(account, strategy: strategy, security_ids: security_ids).materialize_balances(required: true)
         end
       end
     rescue StandardError => e
@@ -190,6 +191,12 @@ class HoldingsController < ApplicationController
   end
 
   private
+    def respond_with_price_alert
+      respond_to do |format|
+        format.html { redirect_to account_path(@holding.account, tab: "holdings"), alert: @provider_error }
+        format.turbo_stream
+      end
+    end
 
     def trade_republic_categories_for(account)
       provider = account.account_providers.includes(:provider).map(&:provider).find do |candidate|
