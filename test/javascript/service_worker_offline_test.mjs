@@ -347,11 +347,15 @@ test("a restored page's old cooldown does not end the new one", async () => {
 // settle after it is restored.
 test("a probe in flight across a back/forward restore does not reset the new probe", async () => {
   for (const outcome of [503, "network error"]) {
-    const { probes, state, tick, fire, settle } = await offlinePage({ onLine: true });
+    const { probes, retries, state, tick, fire, settle } = await offlinePage({ onLine: true });
     tick(15_000);
+    if (outcome === "network error") {
+      probes[0].fail();
+      await settle();
+    }
     fire("pageshow", { persisted: true });
     assert.equal(probes.length, 2, `${outcome}`);
-    if (outcome === "network error") probes[0].fail();
+    if (outcome === "network error") retries[0].fail();
     else probes[0].answer(outcome);
     await settle();
     fire("online");
