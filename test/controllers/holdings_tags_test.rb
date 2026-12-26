@@ -87,6 +87,57 @@ class HoldingsTagsTest < ActionDispatch::IntegrationTest
     assert_empty securities(:msft).tags_for(@family)
   end
 
+  test "a save is refused when the holding is given another security after it was loaded" do
+    shown = @security
+    remap = -> { @holding.update_columns(security_id: securities(:msft).id) }
+
+    after_query(/FROM "holdings"/, remap) { save_tags [ @tag.id ], previous: [] }
+
+    assert_equal I18n.t("securities.tags.security_changed"), flash[:alert]
+    assert_empty shown.tags_for(@family)
+    assert_empty securities(:msft).tags_for(@family)
+  end
+
+  # A sync can write a position's row again under another id.
+  test "a save for a holding whose row was replaced after it was loaded still tags its security" do
+    replace = lambda do
+      Holding.where(id: @holding.id).delete_all
+      Holding.create!(@holding.attributes.except("id", "created_at", "updated_at"))
+    end
+
+    after_query(/FROM "holdings"/, replace) { save_tags [ @tag.id ], previous: [] }
+
+    assert_equal I18n.t("securities.tags.saved"), flash[:notice]
+    assert_equal [ @tag ], family_tags
+  end
+
+  test "a save is refused when the account no longer holds the security" do
+    delete = -> { @holding.account.holdings.where(security: @security).delete_all }
+
+    after_query(/FROM "holdings"/, delete) { save_tags [ @tag.id ], previous: [] }
+
+    assert_redirected_to account_path(@holding.account, tab: "holdings")
+    assert_equal I18n.t("securities.tags.security_changed"), flash[:alert]
+    assert_empty family_tags
+  end
+
+  # A lock on the account would wait for a whole sync, and could deadlock with
+  # a trade being added, which locks the security first.
+  test "the holding is read again under the security's lock and no other is taken" do
+    statements = capture_sql_queries { save_tags [ @tag.id ] }
+    locked = statements.index { |sql| sql.match?(/FROM "securities" .*FOR UPDATE/) }
+
+    assert locked, "the security was not locked"
+    assert statements.drop(locked).any? { |sql| sql.include?(%(FROM "holdings")) }
+    assert statements.none? { |sql| sql.match?(/FROM "(accounts|holdings)" .*FOR UPDATE/) }
+  end
+
+  test "the drawer's form ends in the standard full-width submit" do
+    get holding_path(@holding)
+
+    assert_select "form[action='#{tags_holding_path(@holding)}'] > button[type=submit].w-full", text: I18n.t("securities.tags.save")
+  end
+
   test "a save that keeps deadlocking is not tried a third time" do
     Security.any_instance.expects(:set_tags_for).twice.raises(ActiveRecord::Deadlocked)
 

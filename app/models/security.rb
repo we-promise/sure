@@ -235,8 +235,8 @@ class Security < ApplicationRecord
   # new writer should take the locks in this order.
   #
   # `previous_tag_ids` is the set a picker was opened with. When given, only
-  # the difference between it and `tag_ids` is applied to the tags stored now,
-  # so a tag another member changed in the meantime keeps that change.
+  # the difference between it and `tag_ids` is written, so a tag another member
+  # changed or replaced in the meantime keeps that change.
   def set_tags_for(family, tag_ids, previous_tag_ids: nil)
     # `with_lock` reloads the row, which an unsaved security does not have.
     raise ArgumentError, "save the security before tagging it" unless persisted?
@@ -260,22 +260,24 @@ class Security < ApplicationRecord
     # of the same tag would fail one of them rather than both succeed. The
     # lock also reloads the record, so no stale association survives.
     with_lock do
-      if previous_tag_ids
-        stored = taggings.where(tag_id: mine).pluck(:tag_id)
-        tag_ids = stored - (previous_tag_ids - tag_ids) | (tag_ids - previous_tag_ids)
-      end
+      picked = previous_tag_ids ? tag_ids - previous_tag_ids : tag_ids
 
       # Read inside the lock and FOR SHARE: the security's row lock does not
       # cover the tags, so without it a tag deleted between this read and the
       # insert below would fail the insert. A concurrent delete of a wanted
       # tag now waits for this write to commit.
-      wanted = family.tags.where(id: tag_ids).lock("FOR SHARE").pluck(:id)
+      wanted = family.tags.where(id: picked).lock("FOR SHARE").pluck(:id)
 
-      taggings.where(tag_id: mine).where.not(tag_id: wanted).destroy_all
+      dropped = taggings.where(tag_id: mine)
+      dropped = previous_tag_ids ? dropped.where(tag_id: previous_tag_ids - tag_ids) : dropped.where.not(tag_id: wanted)
+      # Not destroy_all, which deletes the rows by id: a replacement can move one
+      # to another tag first.
+      dropped.delete_all
       missing = wanted - taggings.where(tag_id: wanted).pluck(:tag_id)
       if missing.any?
-        # The tag ids came from family.tags above, so no per-row validation is needed.
-        Tagging.insert_all!(missing.map { |id| { tag_id: id, taggable_type: "Security", taggable_id: self.id } })
+        # The tag ids came from family.tags above, so no per-row validation is
+        # needed. A replacement can attach one of them first, which is skipped.
+        Tagging.insert_all(missing.map { |id| { tag_id: id, taggable_type: "Security", taggable_id: self.id } })
       end
       taggings.reset
     end

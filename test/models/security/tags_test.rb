@@ -125,6 +125,41 @@ class Security::TagsTest < ActiveSupport::TestCase
     assert_equal [ @other_tag ], @security.tags_for(@other_family).to_a
   end
 
+  test "a tag replaced while a save is running keeps its replacement" do
+    third = tags(:three)
+    @security.set_tags_for(@family, [ @tag.id ])
+    replace = -> { Tag.find(@tag.id).replace_and_destroy!(@second_tag) }
+
+    after_query(/\ASELECT .*FROM "(tags|taggings)"/m, replace) do
+      @security.set_tags_for(@family, [ @tag.id, third.id ], previous_tag_ids: [ @tag.id ])
+    end
+
+    assert_equal [ @second_tag, third ].sort_by(&:id), @security.tags_for(@family).sort_by(&:id)
+  end
+
+  test "a picked tag that a replacement attaches first is not an error" do
+    @security.set_tags_for(@family, [ @tag.id ])
+    replace = -> { Tag.find(@tag.id).replace_and_destroy!(@second_tag) }
+
+    after_query(/\ASELECT "taggings"."tag_id"/, replace) do
+      @security.set_tags_for(@family, [ @tag.id, @second_tag.id ], previous_tag_ids: [ @tag.id ])
+    end
+
+    assert_equal [ @second_tag ], @security.tags_for(@family).to_a
+  end
+
+  # By the row's id alone, the delete would also take a tagging that a
+  # replacement moved to another tag first.
+  test "a removed tag is deleted by tag and not by row" do
+    @security.set_tags_for(@family, [ @tag.id ])
+
+    deletes = capture_sql_queries { @security.set_tags_for(@family, [], previous_tag_ids: [ @tag.id ]) }.grep(/\ADELETE FROM "taggings"/)
+
+    assert_equal 1, deletes.size
+    assert_includes deletes.sole, %("taggings"."tag_id")
+    assert_empty @security.tags_for(@family)
+  end
+
   test "a malformed previous selection is refused and changes nothing" do
     @security.set_tags_for(@family, [ @tag.id ])
 

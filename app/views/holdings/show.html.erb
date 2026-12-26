@@ -181,9 +181,7 @@
                   selected_ids: saved_tag_ids,
                   label: t("securities.tags.label")
                 ) %>
-            <div class="flex justify-end">
-              <%= render DS::Button.new(text: t("securities.tags.save"), type: "submit") %>
-            </div>
+            <%= f.submit t("securities.tags.save") %>
           <% end %>
         </div>
       <% end %>

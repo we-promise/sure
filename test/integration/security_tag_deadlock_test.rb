@@ -30,29 +30,50 @@ class SecurityTagDeadlockTest < ActionDispatch::IntegrationTest
     Tag.where(id: [ @old_tag.id, @new_tag.id ]).delete_all
   end
 
+  # PostgreSQL ends the save, which started waiting first, unless the machine
+  # is slow enough for the replacement's own check to find the deadlock. A
+  # replacement is not tried again, so then the two are set up once more.
   test "a save that deadlocks with a tag being replaced is tried again" do
-    moved = Queue.new
-    delete = @delete
-    tag = Tag.find(@old_tag.id)
-    # Holds the replacement between moving the taggings and deleting the tag.
-    tag.define_singleton_method(:destroy!) do
-      moved << true
-      delete.pop
-      super()
-    end
-    replacement = in_thread { tag.replace_and_destroy!(Tag.find(@new_tag.id)) }
-    blocking { Timeout.timeout(10) { moved.pop } }
+    save_was_ended = 3.times.any? { deadlock_save_with_replacement }
 
-    save = in_thread { save_tags([ @old_tag.id, @new_tag.id ], previous: [ @old_tag.id ]) }
-    wait_until_lock_waiting(save)
-    delete << true
-
-    assert_equal 302, blocking { save.value }
-    assert blocking { replacement.join(10) }
+    assert save_was_ended, "PostgreSQL ended the replacement every time"
     assert_equal [ @new_tag ], @security.tags_for(@family).to_a
   end
 
   private
+    # True when the replacement went through, so the save was the one ended.
+    # The save adds both tags, as from a drawer opened before the security had
+    # either: it locks the old one and then waits for the replacement's row.
+    def deadlock_save_with_replacement
+      @security.set_tags_for(@family, [ @old_tag.id ])
+      moved = Queue.new
+      delete = @delete = Queue.new
+      tag = Tag.find(@old_tag.id)
+      # Holds the replacement between moving the taggings and deleting the tag.
+      tag.define_singleton_method(:destroy!) do
+        moved << true
+        delete.pop
+        super()
+      end
+      replacement = in_thread { tag.replace_and_destroy!(Tag.find(@new_tag.id)) }
+      blocking { Timeout.timeout(10) { moved.pop } }
+
+      save = in_thread { save_tags([ @old_tag.id, @new_tag.id ], previous: []) }
+      wait_until_lock_waiting(save)
+      delete << true
+
+      # Outside the rescue: a save that is not tried again raises here.
+      assert_equal 302, blocking { save.value }
+      begin
+        blocking { replacement.value }
+        true
+      rescue ActiveRecord::Deadlocked
+        # Joining it again in teardown would raise again.
+        @threads.delete(replacement)
+        false
+      end
+    end
+
     def save_tags(ids, previous:)
       patch tags_holding_path(@holding), params: { security: { id: @security.id, tag_ids: ids, previous_tag_ids: previous } }
       response.status
