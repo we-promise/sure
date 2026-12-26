@@ -1,4 +1,6 @@
 class Rule::ActionExecutor::AutoCategorize < Rule::ActionExecutor
+  include Rule::AiEnrichment
+
   def label
     base_label = "Auto-categorize transactions with AI"
 
@@ -41,7 +43,7 @@ class Rule::ActionExecutor::AutoCategorize < Rule::ActionExecutor
     false
   end
 
-  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil)
+  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil, user_id: nil)
     protected_scope = protected_transactions(transaction_scope)
     cached_transaction_ids = cached_transaction_ids(protected_scope)
     blocked_transaction_ids = protected_scope.pluck(:id) - cached_transaction_ids
@@ -57,7 +59,7 @@ class Rule::ActionExecutor::AutoCategorize < Rule::ActionExecutor
     end
 
     enqueue_ai_job(enrichable_transactions, rule_run:) do |transactions|
-      rule.family.auto_categorize_transactions_later(transactions, rule_run_id: rule_run&.id)
+      rule.family.auto_categorize_transactions_later(transactions, rule_run_id: rule_run&.id, user_id:)
     end
   end
 

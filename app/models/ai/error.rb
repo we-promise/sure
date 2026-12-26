@@ -44,6 +44,9 @@ module Ai::Error
   # An interactive request interrupted this one at a local model host (Ai::Gate). The transport
   # sends it again once the gate lets it back in; it never leaves the transport.
   Preempted      = Class.new(Base)
+  # An item of the request stopped being sendable before it was sent (Ai::Sequencer.sendable). The
+  # generation builds the request again without it; it never leaves Ai::Generation.
+  Unsendable     = Class.new(Base)
 
   # Errors a transport retries itself, up to the endpoint's max_retries.
   RETRYABLE = [ RateLimited, Upstream, Timeout ].freeze

@@ -33,7 +33,7 @@ class Family::AutoCategorizer
 
     log_jev_fallback
     transactions = scope_for(ids).preload(:merchant, :entry).in_order_of(:id, ids)
-    Ai::Generations::CategorizeTransactions.new(transactions: transactions_input(transactions), categories: categories_input, family:)
+    checked_before_each_request Ai::Generations::CategorizeTransactions.new(transactions: transactions_input(transactions), categories: categories_input, family:)
   end
 
   def apply_ai(result)
@@ -86,13 +86,14 @@ class Family::AutoCategorizer
     modified_count
   end
 
-  # A shadow run's generation: these transactions as they are now. The primary's answer is
-  # applied by then, so they're read without `scope_for`'s uncategorized and unlocked filters.
+  # A shadow run's generation: these transactions as they are now, on the accounts the person
+  # behind the rule run may still categorize. The primary's answer is applied by then, so they're
+  # read without `scope_for`'s uncategorized and unlocked filters.
   def ai_shadow_generation
-    transactions = family.transactions.where(id: transaction_ids).includes(:merchant, :entry)
+    transactions = permitted(family.transactions.where(id: transaction_ids)).includes(:merchant, :entry)
     return if transactions.none? || categories_input.empty?
 
-    Ai::Generations::CategorizeTransactions.new(transactions: transactions_input(transactions), categories: categories_input, family:)
+    checked_before_each_request Ai::Generations::CategorizeTransactions.new(transactions: transactions_input(transactions), categories: categories_input, family:)
   end
 
   def ai_failed(error)
@@ -192,9 +193,9 @@ class Family::AutoCategorizer
     # Callers `preload`, not `includes`: the entries condition would turn `includes` into
     # outer joins, and Postgres refuses the apply step's FOR UPDATE on those.
     def scope_for(ids)
-      family.transactions.with_entry
-                         .where(id: ids, category_id: nil, entries: { excluded: false })
-                         .where.not(kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS)
-                         .enrichable(:category_id)
+      permitted family.transactions.with_entry
+                                   .where(id: ids, category_id: nil, entries: { excluded: false })
+                                   .where.not(kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS)
+                                   .enrichable(:category_id)
     end
 end

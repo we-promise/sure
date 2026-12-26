@@ -150,6 +150,22 @@ class RuleJobTest < ActiveJob::TestCase
     assert_equal "failed", rule.rule_runs.sole.status
   end
 
+  test "still runs when the member who applied the rule is deleted while it waits" do
+    transaction = create_transaction(account: @account, name: "Whole Foods").transaction
+    rule = @family.rules.create!(
+      name: "Applied", resource_type: "transaction",
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Whole Foods") ],
+      actions: [ Rule::Action.new(action_type: "set_transaction_category", value: @food_and_dining.id) ]
+    )
+    member = @family.users.create!(email: "leaving-rule@example.com", password: "Password123!", role: :member)
+    rule.apply_later(user: member)
+    member.destroy!
+
+    perform_enqueued_jobs
+
+    assert_equal @food_and_dining, transaction.reload.category
+  end
+
   private
 
     def perform_with_ai_job_failing_the_run(rule)

@@ -15,8 +15,8 @@ class Ai::ShadowJob < ApplicationJob
 
   # feature: a key in Ai::Requesters whose requester defines ai_shadow_generation; sent:
   # Ai::Shadow.fingerprint of the items the primary was sent; primary: Ai::Shadow.side of the call
-  # that was applied.
-  def perform(feature, family_id, sent, primary)
+  # that was applied; requester_args: the requester's ai_shadow_args.
+  def perform(feature, family_id, sent, primary, requester_args = {})
     requester = Ai::Requesters.fetch(feature)
     raise ArgumentError, "#{feature} has no shadow" unless requester.method_defined?(:ai_shadow_generation)
 
@@ -29,7 +29,7 @@ class Ai::ShadowJob < ApplicationJob
       next unless plan.is_a?(Ai::Plan)
 
       sent = sent.to_h.with_indifferent_access
-      generation = requester.from_shadow_job(ids: sent[:items].keys, family_id: family.id).ai_shadow_generation
+      generation = requester.from_shadow_job(ids: sent[:items].keys, family_id: family.id, **requester_args.to_h.symbolize_keys).ai_shadow_generation
       next if generation.nil?
 
       now = Ai::Shadow.fingerprint(generation)

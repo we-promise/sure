@@ -7,23 +7,29 @@ module RuleRun::AiProgress
   extend ActiveSupport::Concern
 
   class_methods do
-    def from_ai_job(window:, family_id:, rule_run_id: nil)
-      new(Family.find(family_id), window:, rule_run: (RuleRun.find_by(id: rule_run_id) if rule_run_id))
+    # user_id: the person who started the rule run, so each batch is checked again against the
+    # accounts they may categorize (Rule::AiEnrichment).
+    def from_ai_job(window:, family_id:, rule_run_id: nil, user_id: nil)
+      new(Family.find(family_id), window:, rule_run: (RuleRun.find_by(id: rule_run_id) if rule_run_id), user_id:)
     end
 
-    # Ai::ShadowJob's: the transactions the primary was sent.
-    def from_shadow_job(ids:, family_id:) = new(Family.find(family_id), transaction_ids: ids)
+    # Ai::ShadowJob's: the transactions the primary was sent, checked again against the accounts
+    # the person behind the rule run may categorize (ai_shadow_args).
+    def from_shadow_job(ids:, family_id:, user_id: nil) = new(Family.find(family_id), transaction_ids: ids, user_id:)
   end
 
   # transaction_ids: the transactions to work on, when there's no window (a shadow run, a test).
-  def initialize(family, transaction_ids: [], window: nil, rule_run: nil)
+  def initialize(family, transaction_ids: [], window: nil, rule_run: nil, user_id: nil)
     @family = family
+    @user_id = user_id
     @transaction_ids = transaction_ids
     @window = window
     @rule_run = rule_run
   end
 
   def ai_correlation_id = @rule_run ? "rule_run:#{@rule_run.id}" : nil
+
+  def ai_shadow_args = { user_id: @user_id }.compact
 
   # The modified counts reached the run per batch (apply_ai); this releases the rest.
   def ai_finished(_count)
@@ -41,6 +47,20 @@ module RuleRun::AiProgress
 
       matching_transaction_ids unless @window.taken?
       @window.examined_ids
+    end
+
+    # The transactions of `scope` the person behind the rule run may still send (Rule::AiEnrichment).
+    def permitted(scope) = Rule::AiEnrichment.scope(scope, family:, user_id: @user_id)
+
+    # `generation`, checking `permitted` again right before each request (Ai::Generation#sendable).
+    def checked_before_each_request(generation)
+      return generation if @user_id.nil?
+
+      generation.sendable = lambda do |items|
+        ids = permitted(family.transactions.where(id: items.pluck(:id))).pluck(:id).to_set
+        items.select { ids.include?(_1[:id]) }
+      end
+      generation
     end
 
     # The ids this job sends: those of its window that `scope_for` keeps.

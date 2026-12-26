@@ -356,6 +356,7 @@ class Transactions::CategorizesControllerTest < ActionDispatch::IntegrationTest
     def immediate_job_transaction_ids
       jobs = enqueued_jobs.select { |enqueued| enqueued[:job] == ApplyImmediateRulesJob }
       assert_equal 1, jobs.size
+      assert_equal @user.id, jobs.first[:args].last["user_id"], "the run's AI actions take what the editor may categorize"
       jobs.first[:args].last["transaction_ids"]
     end
 

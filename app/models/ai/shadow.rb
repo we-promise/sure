@@ -25,9 +25,10 @@ module Ai::Shadow
   # primary was sent and its compared answer, never the items themselves: job arguments sit in Redis
   # and the Sidekiq UI, and the items hold the family's data. The items include those the primary
   # couldn't answer, so the shadow can show where it does better; those in `result.remaining` go to
-  # a later job, whose own shadow covers them. Never raises: a diagnostic mustn't break the call it
-  # observes.
-  def enqueue(generation, result)
+  # a later job, whose own shadow covers them. `requester_args` go to the requester's
+  # from_shadow_job (Ai::Requester#ai_shadow_args). Never raises: a diagnostic mustn't break the
+  # call it observes.
+  def enqueue(generation, result, requester_args = {})
     feature = generation.feature_key
     return unless generation.shadow_compare && generation.items && result.success? && result.route
     return unless Ai::Routes::MATRIX.key?(feature_for(feature))
@@ -41,7 +42,7 @@ module Ai::Shadow
     remaining = {}.compare_by_identity
     result.remaining.each { |item| remaining[item] = true }
     sent = generation.items.reject { remaining.key?(_1) }
-    Ai::ShadowJob.perform_later(feature.to_s, generation.family.id, fingerprint(generation, sent), side(generation, result))
+    Ai::ShadowJob.perform_later(feature.to_s, generation.family.id, fingerprint(generation, sent), side(generation, result), requester_args)
   rescue StandardError => error
     Rails.logger.warn("[Ai::Shadow] #{feature} for family #{generation.family&.id} not enqueued: #{error.class}: #{error.message}")
     nil

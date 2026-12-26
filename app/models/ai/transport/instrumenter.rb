@@ -43,6 +43,7 @@ class Ai::Transport::Instrumenter
       return yield unless gate
 
       gate.hold(Ai::Sequencer.lane, feature: Ai::CallContext.current&.feature, cancelled: Ai::Sequencer.cancelled) do |waited|
+        Ai::Sequencer.check_sendable!
         Ai::CallContext.extend_deadline(waited)
         admitted = Ai::CallContext.now
         begin

@@ -15,7 +15,7 @@ class Family::AutoMerchantDetector
 
     Rails.logger.info("Auto-detecting merchants for #{ids.size} transactions for family #{family.id}")
     transactions = scope_for(ids).preload(:merchant, :entry).in_order_of(:id, ids)
-    Ai::Generations::DetectMerchants.new(transactions: transactions_input(transactions), merchants: user_merchants_input, family:)
+    checked_before_each_request Ai::Generations::DetectMerchants.new(transactions: transactions_input(transactions), merchants: user_merchants_input, family:)
   end
 
   def apply_ai(result)
@@ -80,7 +80,7 @@ class Family::AutoMerchantDetector
     end
 
     def scope_for(ids)
-      family.transactions.where(id: ids).enrichable(:merchant_id)
+      permitted family.transactions.where(id: ids).enrichable(:merchant_id)
     end
 
     # Re-read, and locked until the batch commits, rather than taken from the list the prompt was
