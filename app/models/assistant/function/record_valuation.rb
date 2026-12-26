@@ -120,6 +120,7 @@ class Assistant::Function::RecordValuation < Assistant::Function
     notes_conflict = nil
 
     ActiveRecord::Base.transaction do
+      account = Account::MutationAccess.lock!(accounts: [ account ], user:, level: Account::MutationAccess::WRITE).fetch(account.id.to_s)
       account.lock!
       # Found and locked in one statement: a person's edit saves the entry
       # without the account lock, so only the row lock makes the compare below
@@ -176,6 +177,8 @@ class Assistant::Function::RecordValuation < Assistant::Function
       "invalid_source_citation",
       "#{e.message}. Every recorded value must cite its source, in the grammar: #{Provenance::Citation.grammar}."
     )
+  rescue Account::MutationAccess::Denied
+    error("account_not_found", "No account found with that ID that this user can write to.")
   rescue ActiveRecord::RecordInvalid => e
     error("validation_failed", e.record.errors.full_messages.join("; "))
   end

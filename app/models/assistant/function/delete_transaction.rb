@@ -76,28 +76,35 @@ class Assistant::Function::DeleteTransaction < Assistant::Function
     return error("not_found", "No transaction with id '#{params["id"]}' in an account you can write to.") unless transaction
 
     entry = transaction.entry
-    return error("split_child", "Split child transactions cannot be deleted individually. Delete the split parent instead.") if entry.split_child?
+    account_id = entry.account_id
+    result = nil
+    snapshot = nil
 
-    # Snapshot before destruction so the response never reads destroyed
-    # associations or triggers lazy loads on a deleted record.
-    snapshot = serialize(transaction, entry)
+    Entry.transaction do
+      Account::MutationAccess.lock!(accounts: [ entry.account ], user:, level: Account::MutationAccess::WRITE)
+      entry.lock!
+      transaction.lock!
+      if entry.account_id != account_id
+        result = error("not_found", "The transaction's account changed before deletion.")
+        next
+      end
+      entry.association(:entryable).target = transaction
+      if entry.split_child?
+        result = error("split_child", "Split child transactions cannot be deleted individually. Delete the split parent instead.")
+        next
+      end
 
-    # 1) Destroy. Entry is the delegated_type root record; destroy! cascades
-    #    to the Transaction child (delegated_type ... dependent: :destroy) and
-    #    wraps itself in a transaction (atomic: fully destroyed or it raises).
-    #    This is the exact record and the same refusal as the native destroy
-    #    action: a split whose part is a transfer leg is not deleted.
-    begin
-      entry.destroy_unless_split_part_transferred!
-    rescue Entry::SplitPartTransferredError
-      return error("split_part_transferred", "A part of this split is linked as a transfer. Remove that transfer before you delete the transaction.")
-    rescue ActiveRecord::RecordNotDestroyed
-      # A before_destroy guard aborted the destroy (e.g. a split child that
-      # slipped past the pre-check, or another constraint). `throw :abort` in
-      # a before_destroy makes destroy! raise RecordNotDestroyed — the record
-      # was NOT deleted.
-      return error("delete_aborted", "Deletion was aborted by a record constraint; the transaction was not deleted.")
+      # Snapshot before destruction so the response never reads destroyed associations.
+      snapshot = serialize(transaction, entry)
+      begin
+        entry.destroy_unless_split_part_transferred!
+      rescue Entry::SplitPartTransferredError
+        result = error("split_part_transferred", "A part of this split is linked as a transfer. Remove that transfer before you delete the transaction.")
+      rescue ActiveRecord::RecordNotDestroyed
+        result = error("delete_aborted", "Deletion was aborted by a record constraint; the transaction was not deleted.")
+      end
     end
+    return result if result
 
     # 2) Recalculate the account balance/sync window. This is best-effort: the
     #    transaction is ALREADY deleted at this point, so a failure here must
@@ -118,6 +125,8 @@ class Assistant::Function::DeleteTransaction < Assistant::Function
     }
     response[:warning] = sync_warning if sync_warning
     response
+  rescue Account::MutationAccess::Denied
+    error("not_authorized", "You do not have permission to delete this transaction.")
   end
 
   private

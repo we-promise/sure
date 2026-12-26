@@ -109,6 +109,7 @@ class Assistant::Function::ImportBankStatement < Assistant::Function
     # import's lock: another call may have created one while this one extracted.
     import = begin
       pdf_import.with_lock do
+        account = Account::MutationAccess.lock!(accounts: [ account ], user:, level: Account::MutationAccess::WRITE).fetch(account.id.to_s)
         if (existing = existing_import_result(pdf_import, account))
           return existing
         end
@@ -160,6 +161,8 @@ class Assistant::Function::ImportBankStatement < Assistant::Function
                "#{check_note(outcome.checks)}" \
                "Review and publish when ready."
     }
+  rescue Account::MutationAccess::Denied
+    { success: false, error: "account_not_found", message: "Account is no longer writable. No import was created.", available_accounts: account_choices }
   rescue Ai::Error::Unavailable => e
     # Model-facing and not localized: the assistant words it for the user.
     { success: false, error: "unavailable", reason: e.reason.to_s, message: "No way to read this PDF is available (#{e.reason})." }
@@ -188,6 +191,10 @@ class Assistant::Function::ImportBankStatement < Assistant::Function
         error: "PDF import not found",
         message: "Could not find a PDF import with ID: #{params["pdf_import_id"]}"
       }
+    end
+
+    unless AccountStatement.statement_manager?(user)
+      return { success: false, error: "forbidden", message: "You cannot manage bank statements" }
     end
 
     # The web lets only those who can manage a statement act on its import, and
