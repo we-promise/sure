@@ -173,7 +173,7 @@ GEM
     cronex (0.15.0)
       tzinfo
       unicode (>= 0.4.4.5)
-    css_parser (3.3.0)
+    css_parser (3.8.0)
       addressable
       base64
       ssrf_filter (~> 1.5)
@@ -592,7 +592,7 @@ GEM
       rack
       railties (>= 7.0.0)
     public_suffix (7.1.0)
-    puma (7.2.3)
+    puma (7.2.5)
       nio4r (~> 2.0)
     pundit (2.5.2)
       activesupport (>= 3.0.0)

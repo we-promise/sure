@@ -27,3 +27,6 @@ zh-TW:
         services: 服務
         fees: 手續費
         savings_and_investments: 儲蓄與投資
+  activerecord:
+    models:
+      category: 分類

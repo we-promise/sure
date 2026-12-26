@@ -126,6 +126,64 @@ class LlmUsageTest < ActiveSupport::TestCase
     assert_in_delta 37.8, pro, 0.0001
   end
 
+  test "calculate_cost estimates mistral-large-4 instead of returning nil" do
+    cost = LlmUsage.calculate_cost(model: "mistral-large-4", prompt_tokens: 1_000_000, completion_tokens: 100_000)
+
+    # 1M input * $0.70/MTok + 100K output * $2.10/MTok = $0.70 + $0.21 = $0.91
+    assert_not_nil cost
+    assert_in_delta 0.91, cost, 0.000001
+  end
+
+  test "calculate_cost bills mistral cache write at 1.0x and cache read at the 0.1x default" do
+    cost = LlmUsage.calculate_cost(
+      model: "mistral-large-4", prompt_tokens: 100_000, completion_tokens: 10_000,
+      cache_creation_tokens: 20_000, cache_read_tokens: 50_000
+    )
+
+    # $0.07 input + $0.021 output + $0.014 cache write (1.0x) + $0.0035 cache read (0.1x).
+    assert_in_delta 0.1085, cost, 0.000001
+  end
+
+  test "mistral-large-latest and mistral-large-4-0 alias the same rate" do
+    %w[mistral-large-latest mistral-large-4-0].each do |model|
+      assert_in_delta 0.7, LlmUsage.calculate_cost(model: model, prompt_tokens: 1_000_000, completion_tokens: 0),
+        0.000001
+    end
+  end
+
+  test "unlisted Mistral versions do not inherit the price of a shorter alias" do
+    %w[mistral-large-4-1 mistralai/mistral-large-4-1 mistral/mistral-large-4-1 mistral-large-4-0-preview].each do |model|
+      assert_equal "mistral", LlmUsage.infer_provider(model), model
+      assert_nil LlmUsage.calculate_cost(model: model, prompt_tokens: 1_000, completion_tokens: 100), model
+    end
+  end
+
+  test "OpenRouter and LiteLLM model IDs use Mistral pricing for categorization estimates" do
+    %w[mistralai/mistral-large-4-0 mistral/mistral-large-4 mistral/mistral-large-4-0].each do |model|
+      assert_equal "mistral", LlmUsage.infer_provider(model), model
+      assert_in_delta 0.000455, LlmUsage.estimate_auto_categorize_cost(
+        model: model, transaction_count: 1, category_count: 5
+      ), 0.000001, model
+    end
+  end
+
+  test "OpenRouter routing shortcuts keep the listed Mistral model's estimate" do
+    %w[nitro floor exacto online nitro:exacto].each do |routing|
+      model = "mistralai/mistral-large-4-0:#{routing}"
+      assert_in_delta 0.000455, LlmUsage.estimate_auto_categorize_cost(
+        model: model, transaction_count: 1, category_count: 5
+      ), 0.000001, model
+    end
+  end
+
+  test "OpenRouter routing shortcuts do not give unlisted models or catalog variants a price" do
+    %w[mistralai/mistral-large-4-1:nitro mistralai/mistral-large-4-0:free:floor
+       mistralai/mistral-large-4-0:nitro:batch mistralai/mistral-large-4-0:nitrogen
+       mistral/mistral-large-4-0:nitro].each do |model|
+      assert_nil LlmUsage.calculate_cost(model: model, prompt_tokens: 1_000, completion_tokens: 100), model
+    end
+  end
+
   test "calculate_cost returns Anthropic pricing for Claude models" do
     cost = LlmUsage.calculate_cost(model: "claude-sonnet-4-6", prompt_tokens: 1_000_000, completion_tokens: 100_000)
 
