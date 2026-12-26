@@ -4,7 +4,6 @@ class OpenfeedItem::Importer
   include SyncStats::Collector
   include OpenfeedAccount::DataHelpers
 
-  DEFAULT_INITIAL_HISTORY_DAYS = 90
   INCREMENTAL_OVERLAP_DAYS = 7 # catches transactions the bank posts late
 
   # These end the whole import. Any other error costs only the account it happened on.
@@ -147,7 +146,7 @@ class OpenfeedItem::Importer
     def oldest_transaction_date(openfeed_account, stored, pending)
       chosen = openfeed_account.sync_start_date
       start = if stored.empty?
-        chosen || DEFAULT_INITIAL_HISTORY_DAYS.days.ago.to_date
+        chosen || openfeed_item.default_sync_start_date(fetched_at)
       else
         newest_stored = stored.filter_map { |row| transaction_date(row, time_zone: "UTC") }.max
         [ newest_stored, openfeed_item.last_synced_at.to_date ].compact.min - INCREMENTAL_OVERLAP_DAYS.days
