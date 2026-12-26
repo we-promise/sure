@@ -1,4 +1,4 @@
-<%# locals: (transactions:, projected_recurring:, q:, pagy:) %>
+<%# locals: (transactions:, projected_recurring:, q:, pagy:, search: true) %>
 <div id="transactions"
   data-controller="bulk-select checkbox-toggle drag-and-drop-import"
   data-bulk-select-singular-label-value="<%= t("transactions.list.transaction") %>"
@@ -14,7 +14,20 @@
 
   <%= render "imports/drag_drop_overlay", title: t("transactions.list.drag_drop_title"), subtitle: t("transactions.list.drag_drop_subtitle") %>
 
-  <%= render "transactions/searches/search" %>
+  <% if search %>
+    <%= render "transactions/searches/search" %>
+  <% else %>
+    <%# The search bar sits above the tabs here; keep its mobile selection toggle. %>
+    <div class="flex justify-end mb-2 @3xl/compact-table:hidden">
+      <%= render DS::Button.new(
+        variant: :outline,
+        icon: "list-todo",
+        id: "toggle-checkboxes-button",
+        aria: { label: t("transactions.searches.form.toggle_selection_checkboxes") },
+        data: { action: "click->checkbox-toggle#toggle", checkbox_toggle_target: "toggleButton" }
+      ) %>
+    </div>
+  <% end %>
 
   <div id="entry-selection-bar" data-bulk-select-target="selectionBar" class="flex justify-center hidden">
     <%= render "transactions/selection_bar" %>
