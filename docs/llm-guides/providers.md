@@ -194,6 +194,18 @@ If another provider starts combining names, gate it the same way — do not wide
 rule engine generally. SimpleFIN is excluded on purpose: it has always emitted the
 combined form, so its rules were written against it.
 
+## SimpleFIN redirects
+
+The SimpleFIN Bridge answers a slow accounts request with a 307 to the same URL.
+[`Provider::Simplefin`](../../app/models/provider/simplefin.rb) follows those
+redirects itself, on the same origin only, up to a time limit and a redirect cap.
+`SIMPLEFIN_MAX_REDIRECTS` changes the cap (default 10; 0 turns following off)
+through `Rails.configuration.x.simplefin.max_redirects`, and
+`SIMPLEFIN_REDIRECT_TIME_BUDGET` changes the time limit in seconds (default 360)
+through `Rails.configuration.x.simplefin.redirect_time_budget`. Each followed
+redirect is another request to the bridge, which expects about 24 a day, and a sync
+holds its Sidekiq worker while it waits.
+
 ## Raw payload debugging
 
 Raw debugging is default-off. `SIMPLEFIN_DEBUG_RAW=1` and
