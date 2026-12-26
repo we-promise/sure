@@ -90,6 +90,10 @@
           </div>
         <% end %>
 
+        <% if account.supports_account_identifier? %>
+          <%= render "bank_account_identification/fields", form: form, record: account, country: Current.family.country %>
+        <% end %>
+
         <%= form.text_area :notes,
             label: t(".notes_label"),
             placeholder: t(".notes_placeholder"),

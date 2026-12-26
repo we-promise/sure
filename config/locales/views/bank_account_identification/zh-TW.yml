@@ -1,0 +1,33 @@
+---
+zh-TW:
+  bank_account_identification:
+    fields:
+      heading: "帳號 / IBAN"
+      scheme_label: "類型"
+      schemes:
+        IBAN: "IBAN"
+        BBAN: "含銀行代碼的帳號"
+        OTHER: "其他識別碼"
+      identifier_label: "帳號 / IBAN"
+      identifier_placeholder_iban: "例如 DE89370400440532013000" # pipelock:ignore IBAN
+      identifier_placeholder_other: "例如 12345678"
+      identifier_set_placeholder: "%{masked} — 已儲存，輸入新值以取代"
+      bic_label: "BIC / SWIFT（選填）"
+      clearing_system_label: "銀行代碼體系"
+      clearing_systems:
+        USABA: "路由號碼 (ABA, US)"
+        CACPA: "轉帳號碼與機構號碼 (CA)"
+        AUBSB: "BSB (AU)"
+        NZNCC: "銀行與分行 (NZ)"
+        GBDSC: "Sort code (UK)"
+        INFSC: "IFSC (IN)"
+        ZANCC: "分行代碼 (ZA)"
+        HKNCC: "銀行代碼 (HK)"
+        JPZGN: "銀行與分行代碼 (JP)"
+        DEBLZ: "BLZ (DE)"
+        ATBLZ: "BLZ (AT)"
+        CHBCC: "IID (CH)"
+        OTHER: "其他"
+      clearing_member_id_label: "銀行代碼"
+      remove_label: "移除帳號"
+      bank_details_need_identifier: "BIC 與銀行代碼只會與新的帳號一起儲存。"
