@@ -35,6 +35,40 @@ class Security::PriceTest < ActiveSupport::TestCase
     end
   end
 
+  test "reuses a Twelve Data weekend close only for the requested day" do
+    friday = Date.new(2020, 7, 10)
+    sunday = friday + 2.days
+    close = stub_twelve_data_close(friday)
+    expect_provider_price(security: @security, price: close, date: sunday).times(3)
+
+    assert_equal close, @security.find_or_fetch_price(date: sunday)
+    assert_equal friday, @security.find_or_fetch_price(date: sunday).date
+    assert_not @security.prices.exists?(date: sunday)
+    assert_equal close, @security.find_or_fetch_price(date: sunday, cache: false)
+    travel 6.minutes do
+      assert_equal close, @security.find_or_fetch_price(date: sunday)
+    end
+
+    monday = sunday + 1.day
+    next_close = Security::Price.new(date: monday, price: 105, currency: "USD")
+    expect_provider_price(security: @security, price: next_close, date: monday)
+    assert_equal monday, @security.find_or_fetch_price(date: monday).date
+
+    exact = @security.prices.create!(date: sunday, price: 101, currency: "USD")
+    assert_equal exact, @security.find_or_fetch_price(date: sunday)
+  end
+
+  test "does not reuse a stored close that differs from the Twelve Data quote" do
+    friday = Date.new(2020, 7, 10)
+    sunday = friday + 2.days
+    existing = @security.prices.create!(date: friday, price: 300, currency: "USD")
+    close = stub_twelve_data_close(friday)
+    expect_provider_price(security: @security, price: close, date: sunday).twice
+
+    2.times { assert_equal close, @security.find_or_fetch_price(date: sunday) }
+    assert_equal 300, existing.reload.price
+  end
+
   test "reuses a price inserted while the provider request is in flight" do
     price_date = 30.years.ago.to_date
     existing_price = Security::Price.create!(
@@ -75,6 +109,16 @@ class Security::PriceTest < ActiveSupport::TestCase
   end
 
   private
+    def stub_twelve_data_close(date)
+      Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+      @provider = Provider::TwelveData.new("test_api_key")
+      @security.stubs(:price_data_provider).returns(@provider)
+      Provider::SecurityConcept::Price.new(
+        symbol: @security.ticker, exchange_operating_mic: @security.exchange_operating_mic,
+        date: date, price: "314.34", currency: "USD"
+      )
+    end
+
     def expect_provider_price(security:, price:, date:)
       @provider.expects(:fetch_security_price)
                .with(symbol: security.ticker, exchange_operating_mic: security.exchange_operating_mic, date: date)

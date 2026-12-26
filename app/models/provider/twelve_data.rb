@@ -215,7 +215,7 @@ class Provider::TwelveData < Provider
 
   def fetch_security_price(symbol:, exchange_operating_mic: nil, date:)
     with_provider_response do
-      # Look back a week for non-trading days and end a day later so the requested close is included.
+      # Use 7 days back, plus 1 day forward so the requested close is included.
       historical_data = fetch_security_prices(symbol:, exchange_operating_mic:, start_date: date - 7.days, end_date: date + 1.day)
 
       raise historical_data.error if historical_data.error.present?
