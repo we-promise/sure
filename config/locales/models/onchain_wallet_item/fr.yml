@@ -4,12 +4,14 @@ fr:
     chains:
       arbitrum: Arbitrum
       avalanche: Avalanche
+      avalanche_p: Avalanche P-Chain
       base: Base
       bitcoin: Bitcoin
       celestia: Celestia
       cosmos: Cosmos Hub
       dydx: dYdX
       ethereum: Ethereum
+      ethereum_validator: Validateur Ethereum
       gnosis: Gnosis
       injective: Injective
       neutron: Neutron
@@ -17,6 +19,7 @@ fr:
       osmosis: Osmosis
       polkadot: Polkadot
       polygon: Polygon
+      polygon_stake: Staking Polygon
       solana: Solana
     institution_name: Portefeuilles en autoconservation
   onchain_wallet_item:

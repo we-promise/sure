@@ -33,10 +33,15 @@ module Onchain
 
     NativeAsset = Data.define(:symbol, :name, :decimals)
 
+    # `detectable: false` keeps a chain out of address auto-detection: it is
+    # only linked when the user picks it. For chains that share an address
+    # format with an ordinary wallet chain, where probing both on every paste
+    # would turn each plain wallet into a question.
+    #
     # `price_chain` is the network's name at the historical token price source;
     # a chain without one has no contract-based price history.
-    Definition = Data.define(:key, :native, :token_kind, :adapter_class_name, :adapter_options, :price_chain) do
-      def initialize(price_chain: nil, **attributes)
+    Definition = Data.define(:key, :native, :token_kind, :adapter_class_name, :adapter_options, :detectable, :price_chain) do
+      def initialize(detectable: true, price_chain: nil, **attributes)
         super
       end
 
@@ -125,6 +130,16 @@ module Onchain
 
     POLKADOT = "polkadot"
 
+    # The P-Chain, where AVAX staking/delegation happens — not EVM-compatible,
+    # so it shares nothing with the EVM C-Chain definitions above and needs
+    # its own adapter/provider (Onchain::AvalanchePChainAdapter,
+    # Provider::AvalanchePChain).
+    AVALANCHE_P = "avalanche_p"
+
+    POLYGON_STAKE = "polygon_stake"
+
+    ETHEREUM_VALIDATOR = "ethereum_validator"
+
     BUILTIN = [
       Definition.new(
         key: BITCOIN,
@@ -169,6 +184,36 @@ module Onchain
         native: NativeAsset.new(symbol: "DOT", name: "Polkadot", decimals: 10),
         token_kind: nil,
         adapter_class_name: "Onchain::PolkadotAdapter",
+        adapter_options: {}
+      ),
+      Definition.new(
+        key: AVALANCHE_P,
+        native: NativeAsset.new(symbol: "AVAX", name: "Avalanche", decimals: 9),
+        token_kind: nil,
+        adapter_class_name: "Onchain::AvalanchePChainAdapter",
+        adapter_options: {}
+      ),
+      # Native POL staked with Polygon validators, separate from the
+      # `polygon` L2 wallet chain above - staking happens on Ethereum L1, see
+      # Onchain::PolygonStakeAdapter.
+      Definition.new(
+        key: POLYGON_STAKE,
+        native: NativeAsset.new(symbol: "POL", name: "Polygon", decimals: 18),
+        token_kind: nil,
+        adapter_class_name: "Onchain::PolygonStakeAdapter",
+        adapter_options: {},
+        detectable: false
+      ),
+      # A single Ethereum beacon-chain validator (native 32-ETH staking),
+      # identified by its BLS pubkey rather than a wallet address - see
+      # Onchain::EthereumValidatorAdapter. Liquid staking tokens (stETH,
+      # rETH, etc.) need nothing new since they're already ordinary ERC-20s
+      # the `ethereum` chain above picks up automatically.
+      Definition.new(
+        key: ETHEREUM_VALIDATOR,
+        native: NativeAsset.new(symbol: "ETH", name: "Ethereum", decimals: 18),
+        token_kind: nil,
+        adapter_class_name: "Onchain::EthereumValidatorAdapter",
         adapter_options: {}
       )
     ].freeze
