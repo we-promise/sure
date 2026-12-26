@@ -84,6 +84,43 @@ class LlmPricingUpdaterTest < ActiveSupport::TestCase
     assert_equal 3, result.missing.size
   end
 
+  test "refreshes Mistral aliases without a quote for the implicit cache rate" do
+    config = <<~YAML
+      providers:
+        mistral:
+          mistral-large-4: &mistral-large-4 { prompt: 0.7, completion: 2.1 }
+          mistral-large-4-0: *mistral-large-4
+          mistral-large-latest: *mistral-large-4
+    YAML
+
+    result = LlmPricingUpdater.new(config, "mistral/mistral-large-4" => litellm(0.8, 2.4, provider: "mistral")).call
+
+    assert_empty result.missing
+    assert_equal 1, result.changed.size
+    models = YAML.safe_load(result.yaml, aliases: true).dig("providers", "mistral")
+    %w[mistral-large-4 mistral-large-4-0 mistral-large-latest].each do |model|
+      assert_equal({ "prompt" => 0.8, "completion" => 2.4 }, models.fetch(model))
+    end
+  end
+
+  test "keeps reviewed Mistral cache overrides and rejects invalid explicit quotes" do
+    config = <<~YAML
+      providers:
+        mistral:
+          mistral-large-4: { prompt: 0.7, completion: 2.1, cache_read: 0.05 }
+          mistral-small: { prompt: 0.1, completion: 0.3 }
+    YAML
+
+    result = LlmPricingUpdater.new(config,
+      "mistral/mistral-large-4" => litellm(0.8, 2.4, provider: "mistral"),
+      "mistral/mistral-small" => litellm(0.2, 0.4, provider: "mistral", "cache_read_input_token_cost" => nil)
+    ).call
+
+    assert_equal config, result.yaml
+    assert_empty result.changed
+    assert_equal 2, result.missing.size
+  end
+
   test "the bundled config is unchanged when LiteLLM matches it" do
     prices = LlmUsage::PRICING.flat_map do |provider, models|
       prefix, litellm_provider = LlmPricingUpdater::LITELLM.fetch(provider)
