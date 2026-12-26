@@ -142,9 +142,11 @@ class Assistant::Function::GetPortfolioPerformance < Assistant::Function
     def money_weighted_withheld_because(performance)
       return if performance.money_weighted_return || performance.rate_missing? || !performance.flows_known?
 
-      reason = "No rate of return fits the values and the money paid in and taken out over this period."
-      reason += " suppressed_days is above 0, so a security moved in or out without a value may be why." if performance.suppressed_dates.any?
-      reason
+      if performance.daily_returns.rows.any?(&:unvalued_journal)
+        "A security was moved in or out on a day its holdings could not be fully valued."
+      else
+        "The money-weighted return could not be calculated from this period's values and the money paid in and taken out."
+      end
     end
 
     # When a rate is missing the sums leave out the amounts they could not

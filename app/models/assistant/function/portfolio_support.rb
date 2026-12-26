@@ -39,10 +39,11 @@ module Assistant::Function::PortfolioSupport
     # half-given range fails loudly: silently falling back to the default
     # would present one period's figures as another's.
     def resolve_period(params)
-      start_raw, end_raw = params["start_date"].presence, params["end_date"].presence
+      start_raw, end_raw = params.values_at("start_date", "end_date")
 
-      if start_raw || end_raw
-        return portfolio_error("invalid_date", "Give both start_date and end_date, in YYYY-MM-DD format.") unless start_raw && end_raw
+      # A blank string is a date the caller got wrong; null is one not given.
+      unless start_raw.nil? && end_raw.nil?
+        return portfolio_error("invalid_date", "Give both start_date and end_date, in YYYY-MM-DD format, or leave both out to use period.") if start_raw.blank? || end_raw.blank?
 
         # Date.iso8601 alone reads "2026-06" as the first of June.
         raise Date::Error unless [ start_raw, end_raw ].all? { |raw| raw.to_s.match?(DATE_FORMAT) }
@@ -75,11 +76,18 @@ module Assistant::Function::PortfolioSupport
     # range can both end in the future.
     def measured_period(period)
       end_date = [ period.end_date, Date.current ].min
-      starts = history_starts.values.select { |date| date <= end_date }
+      starts = history_starts_open_in(period).select { |date| date <= end_date }
       return if starts.empty?
 
       measured = Period.new(key: period.key, start_date: [ period.start_date, starts.min ].max, end_date: end_date)
       measured if history_in?(measured)
+    end
+
+    # Where history starts for each account still open in `period`. One closed
+    # before it adds nothing to it, so it cannot say when it starts.
+    def history_starts_open_in(period)
+      cutoffs = investment_statement.historical_scope.active_until_dates
+      history_starts.reject { |account_id, _| cutoffs[account_id]&.before?(period.start_date) }.values
     end
 
     # { account_id => date } for the accounts #performance measures: the first
@@ -132,10 +140,11 @@ module Assistant::Function::PortfolioSupport
     end
 
     def unavailable_message(period)
-      start = history_starts.values.min
+      start = history_starts_open_in(period).min
       return "No investment or crypto account history in this period for this user." if start.nil? || start <= period.end_date
 
-      "The recorded history of this user's investment and crypto accounts starts on #{start.iso8601}, after this period. " \
+      "The recorded history of this user's investment and crypto accounts, leaving out any closed before this period, " \
+        "starts on #{start.iso8601}, after this period. " \
         "An account may have an opening balance dated earlier, but that date can be a default, so it is not measured."
     end
 

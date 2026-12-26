@@ -114,6 +114,19 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
     assert_equal "invalid_date", call("start_date" => @day_two.iso8601, "end_date" => @day_one.iso8601)[:error]
   end
 
+  test "a blank date is an error, not the default period; null is not given" do
+    whole = { "start_date" => @day_one.iso8601, "end_date" => @day_two.iso8601 }
+
+    [ "", " " ].each do |blank|
+      [ { "start_date" => blank }, { "end_date" => blank }, { "start_date" => blank, "end_date" => blank },
+        whole.merge("start_date" => blank), whole.merge("end_date" => blank) ].each do |params|
+        assert_equal "invalid_date", call(params)[:error], params.inspect
+      end
+    end
+    assert_match(/leave both out to use period/, call("period" => "last_30_days", "start_date" => "", "end_date" => "")[:message])
+    assert_equal "current_year", call("start_date" => nil, "end_date" => nil)[:period][:key]
+  end
+
   # Each of these is a date to Date.iso8601: "2026-06" is the first of June.
   test "a date not written YYYY-MM-DD is an error at either end" do
     whole = [ @day_one.iso8601, @day_two.iso8601 ]
@@ -281,6 +294,27 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
     assert_equal @day_one, measured_start
   end
 
+  # The newcomer's opening balance is carried through the period, as a sync does.
+  test "an account closed before the period does not start it" do
+    @shared.balances.delete_all
+    @shared.entries.destroy_all
+    period_start, period_end = @day_one - 400, @day_one - 30
+    [ period_start, period_start + 1 ].each { |date| lay_balance account: @shared, date: date, opening: 500, closing: 500, start_non_cash: 500 }
+    deposit account: @shared, date: @day_one, amount: 1
+    closed = create_portfolio_account(family: @family, name: "Closed brokerage")
+    closed.update!(owner: @member)
+    lay_balance account: closed, date: period_start - 10, opening: 1_000, closing: 1_000, start_non_cash: 1_000
+    range = { "start_date" => period_start.iso8601, "end_date" => period_end.iso8601 }
+
+    closed.update_columns(status: "disabled", disabled_at: (period_start + 1).in_time_zone.noon)
+    assert_equal true, call(range, @member)[:available], "open on the first day of the period"
+
+    closed.update_columns(disabled_at: period_start.in_time_zone.noon)
+    result = call(range, @member)
+    assert_equal false, result[:available]
+    assert_match(/leaving out any closed before this period, starts on #{@day_one.iso8601}, after this period/, result[:message])
+  end
+
   test "an account closed on the day it first held money does not start the history" do
     { balances: ->(account, date) { lay_balance(account: account, date: date, opening: 500, closing: 500) },
       activity: ->(account, date) { deposit(account: account, date: date, amount: 500) } }.each do |kind, record|
@@ -445,20 +479,24 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
   end
 
   # Everything was lost, so all the money went one way and no rate fits it.
-  test "a money-weighted return no rate fits says so" do
+  test "a money-weighted return that cannot be calculated says so" do
     known = call("period" => "last_30_days")
     assert_not_nil known[:money_weighted_return]
     assert_nil known.fetch(:money_weighted_withheld_because)
 
-    lay_balance account: @shared, date: Date.current, opening: 2_310, closing: 0, market_flow: -2_310
+    lay_balance account: @shared, date: Date.current - 1, opening: 2_310, closing: 0, market_flow: -2_310
+    lay_balance account: @shared, date: Date.current, opening: 0, closing: 0
     lost = call("period" => "last_30_days")
+
+    # Today has nothing to divide by, which is not a security without a value.
+    assert_operator lost[:suppressed_days], :>, 0
 
     assert_equal true, lost[:flows_known]
     assert_equal false, lost[:rate_missing]
     assert_equal(-1.0, lost[:time_weighted_return][:value])
     assert_nil lost[:money_weighted_return]
-    assert_match(/No rate of return fits/, lost[:money_weighted_withheld_because])
-    assert_no_match(/suppressed_days/, lost[:money_weighted_withheld_because])
+    assert_match(/could not be calculated/, lost[:money_weighted_withheld_because])
+    assert_no_match(/security/, lost[:money_weighted_withheld_because])
   end
 
   test "suppressed days are a count, not an amount among the drivers" do
@@ -471,7 +509,7 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
     assert_kind_of Integer, result[:suppressed_days]
     assert_not result[:drivers].key?(:suppressed_days)
     assert_nil result[:money_weighted_return]
-    assert_match(/suppressed_days/, result[:money_weighted_withheld_because])
+    assert_match(/security was moved in or out on a day its holdings could not be fully valued/, result[:money_weighted_withheld_because])
     assert_match(/suppressed_days/, result[:drivers][:market][:note])
     assert_not before[:drivers][:market].key?(:note), "no note while every day could be measured"
   end
