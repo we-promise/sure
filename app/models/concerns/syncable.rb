@@ -68,11 +68,9 @@ module Syncable
         # would finalize without waiting for it, and a standalone request joined
         # to a parent's sync, or adopted by one, would be lost if that parent
         # were cancelled; those get their own sync, which runs after the waiter.
-        # Likewise a parent does not share a sync that another parent left behind
-        # when it failed or was cancelled: it would complete without that account.
         joinable = self.syncs.joinable
         sync = joinable.where(parent_id: parent_sync&.id).ordered.first ||
-          joinable.visible.ordered.detect { |other| parent_sync.nil? || !other.parent&.abandoned? }
+          joinable.visible.ordered.first
 
         sync = nil if sync && !sync.take_request(window_start_date, window_end_date)
 

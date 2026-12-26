@@ -212,12 +212,6 @@ class Sync < ApplicationRecord
     completed? || failed? || stale?
   end
 
-  # Nothing new should wait on this sync: it finished, or it was cancelled, which
-  # only the sync the user cancelled records while running syncs below it finish.
-  def abandoned?
-    terminal? || cancel_requested_at? || !!parent&.abandoned?
-  end
-
   def api_error_payload
     return unless failed? || stale?
     return if stale? && error.blank?
@@ -288,7 +282,7 @@ class Sync < ApplicationRecord
             update(error: e.message)
             report_error(e) unless e.try(:reported?)
           ensure
-            finalize_if_all_children_finalized(performed: true)
+            finalize_if_all_children_finalized
           end
         end
       end
@@ -296,17 +290,15 @@ class Sync < ApplicationRecord
   end
 
   # Fails a sync whose job the queue refused. The queue can also take the job and
-  # only fail to say so, so a sync a worker has started is left to it. A parent can
-  # have adopted the sync before the queue answered, and no job is left to tell it.
+  # only fail to say so, so a sync a worker has started is left to it.
   def fail_unqueued
-    failed = with_lock do
+    with_lock do
       next unless may_start?
 
       start!
       fail!
       update!(error: "The sync job could not be queued")
     end
-    parent&.finalize_if_all_children_finalized if failed
   end
 
   # Requests cooperative cancellation of this sync tree. Only this sync
@@ -349,15 +341,9 @@ class Sync < ApplicationRecord
   end
 
   # Finalizes the current sync AND parent (if it exists)
-  #
-  # A child can finish while this sync is still performing, with other children
-  # not scheduled yet, so it leaves a sync marked "performing" alone: the sync's
-  # own job finalizes it (`performed`). One cancelled or stale is not waited for.
-  def finalize_if_all_children_finalized(performed: false)
+  def finalize_if_all_children_finalized
     Sync.transaction do
       lock!
-      update_column(:data, data.except("performing")) if performed
-      return if data&.key?("performing") && !cancel_requested_at? && !stale?
 
       # Eagerly load children once so that all_children_finalized? and
       # has_failed_children? can filter in-memory without additional DB queries.
@@ -491,9 +477,8 @@ class Sync < ApplicationRecord
       starts_inside && ends_inside
     end
 
-    # Finished children are walked too: a failed connection can leave accounts pending.
     def cancel_pending_descendants!
-      children.find_each do |child|
+      children.incomplete.find_each do |child|
         child.with_lock { child.mark_stale! if child.pending? }
         child.cancel_pending_descendants!
       end
@@ -558,7 +543,6 @@ class Sync < ApplicationRecord
         self.window_start_date = start_date
         self.window_end_date = end_date
         clear_attribute_changes(%i[window_start_date window_end_date])
-        self.data = (data || {}).merge("performing" => true)
         start!
         true
       end
@@ -631,10 +615,8 @@ class Sync < ApplicationRecord
       children.any?(&:failed?)
     end
 
-    # A child can fail while syncs it scheduled still run: a connection whose
-    # last account could not be scheduled.
     def all_children_finalized?
-      children.none?(&:in_progress?) && Sync.incomplete.where(parent_id: children.map(&:id)).none?
+      children.none? { |child| child.pending? || child.syncing? }
     end
 
     def perform_post_sync
