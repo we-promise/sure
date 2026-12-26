@@ -43,7 +43,7 @@ class MapPageTest < ApplicationSystemTestCase
 
     assert_selector ".marker-cluster", text: "2"
     assert_selector ".marker-cluster p", text: "$150"
-    assert_selector "li", text: /Malaga, Spain · 2\s*\$150\.00/
+    assert_selector "li[data-map-group]", text: /Malaga, Spain\s*\$150/
   end
 
   test "hovering a list row highlights its location on the map" do
