@@ -33,7 +33,7 @@ class Rule::ActionExecutor::SetTransactionMerchant < Rule::ActionExecutor
     assignable_merchant(value).present?
   end
 
-  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil)
+  def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil, &on_modified)
     merchant = assignable_merchant(value)
     return 0 unless merchant
 
@@ -42,7 +42,7 @@ class Rule::ActionExecutor::SetTransactionMerchant < Rule::ActionExecutor
       scope = scope.enrichable(:merchant_id)
     end
 
-    count_modified_resources(scope) do |txn|
+    count_modified_resources(scope, on_modified:) do |txn|
       # enrich_attribute returns true if the transaction was actually modified, false otherwise
       txn.enrich_attribute(
         :merchant_id,

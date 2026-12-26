@@ -173,8 +173,7 @@ class Rule::Runner
     def async?(result) = result.is_a?(Hash) && result[:async]
 
     # transactions_modified is what the run changed itself, without the AI
-    # jobs. Rule#apply counts per action, so a transaction two actions change
-    # counts twice; the cap keeps it within the matched transactions.
+    # jobs. Count-only actions may overlap, so cap the total at the matched count.
     def run_counts(result, queued:, rule:)
       if async?(result)
         # The run stays as created, pending, unless its jobs have already finished it: each AI action
