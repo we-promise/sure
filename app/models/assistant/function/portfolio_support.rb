@@ -81,8 +81,8 @@ module Assistant::Function::PortfolioSupport
       return if starts.empty?
 
       start_date = [ period.start_date, starts.values.min ].max
-      closings = active_in(start_date, end_date).map { |account_id| closing_dates[account_id] }
-      end_date = [ end_date, closings.max ].min if closings.any? && closings.all?
+      closings = (active_in(start_date, end_date).presence || starts.keys).map { |account_id| closing_dates[account_id] }
+      end_date = [ end_date, closings.max ].min if closings.all?
 
       measured = Period.new(key: period.key, start_date: start_date, end_date: end_date)
       measured if history_in?(measured)
@@ -113,15 +113,20 @@ module Assistant::Function::PortfolioSupport
       scope = investment_statement.historical_scope
       in_time = ->(account_id, date) { (cutoff = scope.active_until_dates[account_id]).nil? || date <= cutoff }
 
-      recorded = Entry.excluding_pending.where(account_id: scope.account_ids, date: ..Date.current)
-        .joins("LEFT JOIN valuations ON entries.entryable_type = 'Valuation' AND valuations.id = entries.entryable_id")
-        .where("valuations.id IS NULL OR (valuations.kind = 'reconciliation' AND entries.amount <> 0)")
-        .group(:account_id).minimum(:date).select(&in_time)
+      recorded = recorded_entries(..Date.current).group(:account_id).minimum(:date).select(&in_time)
       held = Balance.joins(:account).where(account_id: scope.account_ids - recorded.keys, date: ..Date.current)
         .where("balances.currency = accounts.currency AND balances.end_balance <> 0")
         .group(:account_id).minimum(:date).select(&in_time)
 
       recorded.merge(held)
+    end
+
+    # Transactions, trades, and values other than zero the user recorded. Not the
+    # anchors a sync writes, which an account that was never funded has too.
+    def recorded_entries(dates)
+      Entry.excluding_pending.where(account_id: investment_statement.historical_scope.account_ids, date: dates)
+        .joins("LEFT JOIN valuations ON entries.entryable_type = 'Valuation' AND valuations.id = entries.entryable_id")
+        .where("valuations.id IS NULL OR (valuations.kind = 'reconciliation' AND entries.amount <> 0)")
     end
 
     def investment_statement
@@ -144,15 +149,15 @@ module Assistant::Function::PortfolioSupport
       return_scopes(period).values.any? { |scope| scope.balance_days.positive? }
     end
 
-    # The accounts that count toward the figures between the dates: one with an
-    # entry in them, or a value on some day of them, a balance that is not zero or
-    # one carried in from before. Balances are read as Portfolio::DailyReturns
+    # The accounts that count toward the figures between the dates: one with a
+    # recorded entry in them, or a value on some day of them, a balance that is
+    # not zero or one carried in from before. Balances are read as Portfolio::DailyReturns
     # reads them: in the account's currency, and up to the day it closed.
     def active_in(start_date, end_date)
       ids = investment_statement.historical_scope.account_ids
       balances = Balance.joins(:account).where(account_id: ids).where("balances.currency = accounts.currency")
       first_value = balances.where(date: start_date..end_date).where.not(end_balance: 0).group(:account_id).minimum(:date)
-      first_entry = Entry.excluding_pending.where(account_id: ids, date: start_date..end_date).group(:account_id).minimum(:date)
+      first_entry = recorded_entries(start_date..end_date).group(:account_id).minimum(:date)
       carried = balances.where(date: ...start_date).order(:account_id, date: :desc)
         .pluck(Arel.sql("DISTINCT ON (balances.account_id) balances.account_id"), :end_balance)
         .filter_map { |account_id, balance| [ account_id, start_date ] unless balance.zero? }.to_h

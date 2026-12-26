@@ -367,6 +367,17 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
     end
   end
 
+  test "an account emptied before the period still ends it when it closes" do
+    one_month_in_2025 do |year, _first, _last|
+      @shared.balances.delete_all
+      @shared.entries.destroy_all
+      deposit account: @shared, date: Date.new(2023, 1, 1), amount: 500
+      [ Date.new(2025, 1, 1), Date.new(2025, 1, 2) ].each { |date| lay_balance account: @shared, date: date, opening: 0, closing: 0 }
+
+      assert_equal Date.new(2025, 1, 31), call(year, @member)[:period][:end_date]
+    end
+  end
+
   test "a period cut short to days without a balance is not available" do
     travel_to Time.zone.local(2026, 3, 15, 12) do
       @shared.balances.delete_all
@@ -386,6 +397,7 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
     one_month_in_2025 do |year, _first, last|
       others = {
         "never used" => -> { second_account([ Date.new(2025, 1, 1), Date.new(2025, 12, 31) ], 0) },
+        "never funded, with the zero anchors a sync writes" => -> { second_account([ Date.new(2025, 6, 1) ], 0).tap { |account| { "opening_anchor" => 1, "current_anchor" => 2 }.each { |kind, day| account.entries.create!(date: Date.new(2025, 6, day), name: kind, amount: 0, currency: "USD", entryable: Valuation.new(kind: kind)) } } },
         "emptied years ago" => -> { second_account([ Date.new(2019, 1, 1) ], 500).tap { |account| lay_balance account: account, date: Date.new(2020, 1, 1), opening: 500, closing: 0, cash_flow: -500 } },
         "only in a currency it no longer uses" => -> { second_account([ Date.new(2025, 6, 1) ], 500).tap { |account| account.balances.update_all(currency: "EUR") } },
         "funded on the day it closed" => -> { second_account([ Date.new(2025, 7, 1) ], 500).tap { |account| account.update_columns(status: "disabled", disabled_at: Date.new(2025, 7, 1).in_time_zone.noon) } }
