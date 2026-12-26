@@ -364,7 +364,8 @@ class TradeRepublicAccount::ActivitiesProcessor
       price = parse_decimal(detail[:price])
       price = nil if price&.zero?
       amount = parse_decimal(detail[:amount])
-      if (!amount || amount.zero?) && price
+      provider_booked_amount = amount.present? && !amount.zero?
+      if !provider_booked_amount && price
         gross = quantity.abs * price.abs
         # Costs increase buy cost and reduce sell proceeds (same as SnapTrade /
         # manual trades).
@@ -386,7 +387,12 @@ class TradeRepublicAccount::ActivitiesProcessor
       # the parsed quantity by construction, so it can never repair a
       # misread. Those rows keep the parsed quantity until the client's
       # price backfill fetches a detail price, and rescale on that sync.
-      if price && detail[:price_source].present?
+      #
+      # The amount likewise has to be provider-booked. A synthesized
+      # amount is built from the parsed quantity, so cross-checking
+      # against it is circular: costs can make a genuine fractional
+      # quantity look like a thousands-separator misread.
+      if price && detail[:price_source].present? && provider_booked_amount
         rescaled = thousands_rescaled_quantity(quantity, price, amount, costs, is_buy)
         signed_quantity = quantity = rescaled if rescaled
       end

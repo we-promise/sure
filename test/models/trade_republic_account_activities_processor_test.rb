@@ -803,6 +803,24 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("10000"), trade.entryable.price
   end
 
+  # Without a provider-booked amount the cash total is synthesized from
+  # the parsed quantity, so it cannot cross-check that quantity: here
+  # the fee makes the synthesized gross (1.998) imply 0.1998 shares,
+  # within tolerance of -0.0002 x 1000, and a genuine fractional sell
+  # would wrongly rescale to -0.2.
+  test "quantity is not rescaled against a synthesized amount" do
+    import_event(order_execution_detail(
+      event_id: "evt_sell_synthesized_amount",
+      quantity: "-0.0002",
+      isin: "IE00B5BMR087",
+      amount: nil
+    ).deep_merge(detail: { fees: "1.00", price: "10.00", price_source: "detail", name: "Core S&P 500" }))
+
+    trade = find_trade("trade_republic_event_evt_sell_synthesized_amount")
+    assert_equal BigDecimal("-0.0002"), trade.entryable.qty
+    assert_equal BigDecimal("10.00"), trade.entryable.price
+  end
+
   test "sell fallback amount subtracts fee from proceeds" do
     Security.stubs(:search_provider).returns([])
 
