@@ -9,6 +9,47 @@ class TransferFeeMatchesTest < ActionDispatch::IntegrationTest
     @credit = create_transaction(account: accounts(:connected), amount: -100)
   end
 
+  test "deleting the opposite account cannot release a fee on a read-only account" do
+    fee = create_transaction(account: @credit.account, amount: 2)
+    match = Transfer::FeeMatch.suggestions(@debit, user: users(:family_admin)).sole
+    transfer = match.confirm!(review: match.review_for(@credit, existing: fee))
+    @credit.account.update!(owner: users(:family_member))
+    @credit.account.account_shares.create!(user: users(:family_admin), permission: "read_only")
+
+    assert_no_enqueued_jobs(only: DestroyJob) { delete account_url(@debit.account) }
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    assert_predicate @debit.account.reload, :active?
+    assert_equal fee.entryable_id, transfer.reload.matched_fee_transaction_id
+  end
+
+  test "account deletion rechecks access after enqueue before removing any transfers" do
+    fee = create_transaction(account: @debit.account, amount: 2)
+    match = Transfer::FeeMatch.suggestions(@debit, user: users(:family_admin)).sole
+    transfer = match.confirm!(review: match.review_for(@debit, existing: fee))
+    @credit.account.update!(owner: users(:family_member))
+    share = @credit.account.account_shares.create!(user: users(:family_admin), permission: "full_control")
+    delete account_url(@debit.account)
+    assert_predicate @debit.account.reload, :pending_deletion?
+
+    share.destroy!
+    perform_enqueued_jobs(only: DestroyJob)
+    assert Account.exists?(@debit.account_id)
+    assert_not @debit.account.reload.pending_deletion?
+    assert_equal fee.entryable_id, transfer.reload.matched_fee_transaction_id
+    assert Entry.exists?(fee.id)
+  end
+
+  test "a user with access to both accounts can remove one and leave its counterpart's fee intact" do
+    fee = create_transaction(account: @credit.account, amount: 2)
+    match = Transfer::FeeMatch.suggestions(@debit, user: users(:family_admin)).sole
+    transfer = match.confirm!(review: match.review_for(@credit, existing: fee))
+    perform_enqueued_jobs(only: DestroyJob) { delete account_url(@debit.account) }
+    assert_not Account.exists?(@debit.account_id)
+    assert_not Transfer.exists?(transfer.id)
+    assert Entry.exists?(fee.id)
+    assert Entry.exists?(@credit.id)
+  end
+
   test "deleting the other leg cannot release a fee in a non-writable account" do
     fee = create_transaction(account: @debit.account, amount: 2)
     match = Transfer::FeeMatch.suggestions(@debit, user: users(:family_admin)).sole

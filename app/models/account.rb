@@ -807,20 +807,23 @@ class Account < ApplicationRecord
   # Returns the job, or false when the enqueue was rejected. Inside an outer
   # transaction the enqueue has not run yet, so it returns nil.
   def destroy_later
+    requested_by_id = Current.user&.id
     previous_status = with_lock do
+      check_fee_unlink_access!(requested_by_id) if requested_by_id
       status.tap { mark_for_deletion! }
     end
 
     enqueued = nil
     ActiveRecord.after_all_transactions_commit do
-      enqueued = enqueue_destroy_job(restoring: previous_status)
+      enqueued = enqueue_destroy_job(restoring: previous_status, requested_by_id: requested_by_id)
     end
     enqueued
   end
 
   # Override destroy to handle error recovery for accounts
-  def destroy
-    super
+  def destroy(requested_by_id: Current.user&.id)
+    @deletion_user_id = requested_by_id
+    super()
   rescue ActiveRecord::Deadlocked
     # DestroyJob retries a deadlock, so the account stays pending_deletion (and
     # out of the user's reach) until it gives up and restores it.
@@ -829,6 +832,8 @@ class Account < ApplicationRecord
     # An error after the delete committed leaves a frozen record to restore.
     restore_after_failed_destroy unless destroyed?
     raise e
+  ensure
+    @deletion_user_id = nil
   end
 
   # Leaves the account disabled so it stays visible and can be deleted again.
@@ -1083,9 +1088,13 @@ class Account < ApplicationRecord
 
     # perform_later raises (the Sidekiq adapter re-raises RedisClient errors) or
     # returns false (ActiveJob::EnqueueError). Either way the status goes back.
-    def enqueue_destroy_job(restoring:)
+    def enqueue_destroy_job(restoring:, requested_by_id:)
       enqueued = begin
-        DestroyJob.perform_later(self)
+        if requested_by_id
+          DestroyJob.perform_later(self, requested_by_id: requested_by_id)
+        else
+          DestroyJob.perform_later(self)
+        end
       rescue StandardError
         restore_status_after_failed_enqueue(restoring)
         raise
@@ -1166,12 +1175,32 @@ class Account < ApplicationRecord
       )
     end
 
+    # Check the entire selection before unlinking anything. A job can run
+    # after a share is revoked or the user leaves the family.
+    def check_fee_unlink_access!(user_id, transfers = account_transfers)
+      user = family.users.find_by(id: user_id, active: true)
+      matches = transfers.where.not(matched_fee_transaction_id: nil)
+      ids = matches.pluck(:inflow_transaction_id, :outflow_transaction_id, :matched_fee_transaction_id).flatten
+      account_ids = Entry.where(entryable_type: "Transaction", entryable_id: ids).distinct.pluck(:account_id)
+      account_ids |= [ id ]
+      unless user && family.accounts.writable_by(user).where(id: account_ids).count == account_ids.size
+        raise Entry::MatchedFeeError.new(I18n.t("accounts.not_authorized"), self)
+      end
+    end
+
+    def account_transfers
+      ids = entries.where(entryable_type: "Transaction").select(:entryable_id)
+      Transfer.where(inflow_transaction_id: ids).or(Transfer.where(outflow_transaction_id: ids))
+    end
+
     def cleanup_transfers
-      transaction_ids = entries.where(entryable_type: "Transaction").pluck(:entryable_id)
-
-      transfers = Transfer.where(inflow_transaction_id: transaction_ids).or(Transfer.where(outflow_transaction_id: transaction_ids))
-                         .includes(inflow_transaction: { entry: { account: :family } }, outflow_transaction: { entry: { account: :family } })
-
-      transfers.find_each(&:destroy!)
+      transfers = account_transfers
+      if @deletion_user_id
+        ids = Transfer.lock_for_leg_deletion!(entries.where(entryable_type: "Transaction").pluck(:entryable_id))
+        transfers = Transfer.where(id: ids)
+        Transfer.uncached { check_fee_unlink_access!(@deletion_user_id, transfers) }
+      end
+      transfers.includes(inflow_transaction: { entry: { account: :family } }, outflow_transaction: { entry: { account: :family } })
+               .find_each(&:destroy!)
     end
 end

@@ -17,6 +17,7 @@ class PlaidEntry::Processor
   #
   # @return [Entry] the created or updated entry
   def process
+    extra = plaid_extra
     import_adapter.import_transaction(
       external_id: external_id,
       amount: amount,
@@ -27,7 +28,7 @@ class PlaidEntry::Processor
       category_id: matched_category&.id,
       merchant: merchant,
       pending_transaction_id: pending_transaction_id, # Plaid's linking ID for pending→posted
-      extra: plaid_extra,
+      extra: extra,
       # plaid_extra is a full snapshot of what Plaid currently reports, so the
       # branch is replaced rather than merged — otherwise a nested value Plaid
       # stopped sending (say payment_meta.payee) would linger indefinitely.
@@ -35,7 +36,13 @@ class PlaidEntry::Processor
       # #name is built from original_description, and the rule filter rebuilds
       # it from the stored copy, so the two have to move together.
       name_extra_keys: { "plaid" => [ "original_description" ] }
-    )
+    ) do |fields|
+      # Persist with this posting. A newer posting replaces the entire Plaid
+      # namespace, superseding a correction even when the amount reverts.
+      extra["plaid"]["deferred_fee"] = {
+        "account_id" => plaid_account.id, "transaction_id" => external_id, "fields" => fields
+      }
+    end
   end
 
   private

@@ -15,6 +15,7 @@ class PlaidAccount::Transactions::Processor
     end
 
     remove_transactions
+    apply_deferred_fee_corrections
   end
 
   private
@@ -36,6 +37,41 @@ class PlaidAccount::Transactions::Processor
 
     def account
       plaid_account.current_account
+    end
+
+    # Plaid sends deltas, so an empty sync after unlink may be the only
+    # chance to apply the bank's last correction. Never recreate a removed row.
+    def apply_deferred_fee_corrections
+      marker = { plaid: { deferred_fee: { account_id: plaid_account.id } } }
+      candidates = Transaction.where("transactions.extra @> ?", marker.to_json)
+      candidates.where.missing(:transfer_as_matched_fee).pluck(:id).each do |id|
+        Transaction.transaction do
+          # Reload both the correction and its target under the same locks
+          # as fee confirmation. A newer posting or removal may have won.
+          transaction = candidates.lock.find_by(id: id)
+          next unless transaction
+          next if Transfer.uncached { transaction.matched_transfer_fee? }
+          next if transaction.transfer || transaction.transfer_id?
+
+          correction = transaction.extra.dig("plaid", "deferred_fee")
+          entry = account.entries.lock.find_by(entryable: transaction,
+            external_id: correction["transaction_id"], source: PlaidEntry::Processor::SOURCE)
+          next unless entry
+
+          apply_correction(entry, correction.fetch("fields"))
+          transaction.extra["plaid"].delete("deferred_fee")
+          transaction.save!
+        end
+      end
+    end
+
+    def apply_correction(entry, correction)
+      return if entry.protected_from_sync? || entry.reconciled? || entry.statement_reconciled?
+
+      fields = correction.slice("amount", "currency", "date")
+      fields.except!("amount", "currency") if entry.locked?(:amount) || entry.locked?(:currency)
+      fields.delete("date") if entry.locked?(:date)
+      entry.update!(fields)
     end
 
     def remove_transactions
