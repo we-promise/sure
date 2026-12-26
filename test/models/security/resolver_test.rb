@@ -17,6 +17,16 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal db_security, resolved
   end
 
+  test "resolves DB security from preloaded candidates without querying" do
+    db_security = Security.create!(ticker: "PRLD", exchange_operating_mic: "XNAS", country_code: "US")
+    Security.expects(:search_provider).never
+    Security.expects(:find_by_ticker_and_exchange).never
+
+    resolved = Security::Resolver.new("prld", candidates: [ db_security ]).resolve
+
+    assert_equal db_security, resolved
+  end
+
   test "resolves exact provider match" do
     # Provider returns multiple results, one of which exactly matches symbol + exchange (and country)
     exact_match = Security.new(ticker: "NVDA", exchange_operating_mic: "XNAS", country_code: "US")

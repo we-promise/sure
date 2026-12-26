@@ -333,6 +333,28 @@ class SimplefinAccount::Investments::HoldingsProcessorTest < ActiveSupport::Test
     assert_nil position[:cost_basis]
   end
 
+  test "existing securities for every payload ticker are loaded in one query" do
+    tickers = %w[SFQA SFQB SFQC]
+    securities = tickers.map { |ticker| Security.create!(ticker: ticker, name: ticker) }
+
+    processor = SimplefinAccount::Investments::HoldingsProcessor.new(nil)
+    processor.stubs(:account).returns(accounts(:investment))
+    processor.stubs(:simplefin_account).returns(stub(id: "sfa-test", name: "Brokerage"))
+    processor.stubs(:holdings_data).returns(
+      tickers.each_with_index.map { |ticker, index| { "id" => "lot-#{index}", "symbol" => ticker } }
+    )
+    Security.expects(:search_provider).never
+
+    queries = []
+    counter = ->(*, payload) { queries << payload[:sql] if payload[:sql].include?('FROM "securities"') }
+    resolved = ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+      tickers.map { |ticker| processor.send(:resolve_security, ticker, nil) }
+    end
+
+    assert_equal securities, resolved
+    assert_equal 1, queries.size
+  end
+
   test "an explicit zero market_value is kept instead of falling back to purchase_price" do
     # A delisted, worthless position: SimpleFIN reports market_value 0.00 but a
     # non-zero purchase_price. Falling back to the purchase price stored it at
