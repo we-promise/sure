@@ -46,8 +46,9 @@ class PlaidAccount::Transactions::Processor
     # on external_id + source and leaves plaid_id empty. Only entries that predate
     # the adapter carry plaid_id, so a removal has to look in both places.
     #
-    # Plaid also removes a hold when it books. A pending split still here was booked for
-    # another amount and awaits the user's review, so it is kept with its parts.
+    # Plaid also removes a hold when it books or is cancelled. A pending split still here was
+    # booked for another amount or cancelled, so it is kept with its parts for the user to
+    # review or delete.
     def remove_plaid_transaction(raw_transaction)
       transaction_id = raw_transaction["transaction_id"]
       return if transaction_id.blank?

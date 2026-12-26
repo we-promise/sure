@@ -731,6 +731,16 @@ class Entry < ApplicationRecord
     end
   end
 
+  # Takes FOR UPDATE on the transaction row, then on this entry (lock! also reloads both). Splits,
+  # imports and deletes all lock through here: in one order they cannot deadlock each other.
+  # Call it inside a database transaction. Returns the transaction, or nil for other entryables.
+  def lock_with_transaction!
+    txn = entryable if entryable.is_a?(Transaction)
+    txn&.lock!
+    lock!
+    txn
+  end
+
   def split_parent?
     child_entries.exists?
   end
@@ -779,12 +789,12 @@ class Entry < ApplicationRecord
   # transfer with it and leaves the other leg behind as a standalone entry.
   # Syncs and imports that remove entries call destroy! directly.
   def destroy_unless_split_part_transferred!
-    return destroy! unless split_parent?
-
     with_split_lock do
       refuse_while_split_part_transferred! if split_parent?
       destroy!
     end
+  rescue ActiveRecord::RecordNotFound
+    destroy! # a sync removed it first: only marks this copy destroyed
   end
 
   # For syncs that retire pending entries from a list they loaded earlier. Yields this entry,
@@ -800,6 +810,16 @@ class Entry < ApplicationRecord
     false
   end
 
+  # For cleanups of entries that were pending when selected. Like unless_pending_split, but also
+  # returns false when the entry has booked since: it is no longer the cleanup's to remove.
+  def if_unsplit_pending
+    unless_pending_split do
+      next false unless entryable.try(:pending?)
+
+      yield self
+    end
+  end
+
   def split_child?
     parent_entry_id.present?
   end
@@ -813,9 +833,9 @@ class Entry < ApplicationRecord
 
   # Drops the pending flag split! copied to the parts, once the bank has booked the parent.
   # Saves each part normally: the touch it carries to the entry expires cached rows and totals.
+  # Reads the parts under lock, as `extra` also holds the exchange rate the user can edit.
   def clear_split_parts_pending!
-    child_entries.includes(:entryable).each do |child|
-      part = child.entryable
+    Transaction.where(id: split_part_transaction_ids).order(:id).lock.each do |part|
       part.update!(extra: part.extra.except(*Transaction::PENDING_PROVIDERS))
     end
   end
@@ -1184,19 +1204,12 @@ class Entry < ApplicationRecord
       end
     end
 
-    # Takes FOR UPDATE on the transaction row, then on this entry (lock! also reloads both), always
-    # in that order so the split methods can't deadlock each other. Yields the transaction, or nil
-    # for other entryables.
+    # Yields what lock_with_transaction! returns, holding its locks.
     #
     # Explicit transaction + lock!, not with_lock: Entry#transaction is the delegated_type
     # accessor for the Transaction entryable, so with_lock silently never yields.
     def with_split_lock
-      self.class.transaction do
-        txn = entryable if entryable.is_a?(Transaction)
-        txn&.lock!
-        lock!
-        yield txn
-      end
+      self.class.transaction { yield lock_with_transaction! }
     end
 
     # Locks the parts' transfers and then the parts, the order Transfer#confirm!

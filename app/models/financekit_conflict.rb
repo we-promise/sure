@@ -20,6 +20,10 @@ class FinancekitConflict < ApplicationRecord
       # Both resolutions land on the same rule: a record is under review while
       # it still has an open conflict, whichever resolution closed this one.
       financekit_transaction&.refresh_review_required!
+      # The booking may have arrived before this answer, and may not be sent again.
+      if resolution == "keep_sure" && financekit_transaction&.settle_edited_pending_entry!(keep_split: true)
+        financekit_transaction.entry.sync_account_later
+      end
     end
   end
 

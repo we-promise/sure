@@ -2216,6 +2216,26 @@ end
     assert_not entry.protected_from_sync?
   end
 
+  test "saving an exchange rate does not bring back a pending flag cleared since the entry was loaded" do
+    entry = create_transaction(account: accounts(:depository), amount: 100, currency: "EUR")
+    entry.transaction.update!(extra: { "plaid" => { "pending" => true } })
+
+    booked = false
+    book = ->(*, payload) do
+      next if booked || payload[:class_name] != "Transaction"
+
+      booked = true
+      Transaction.where(id: entry.entryable_id).update_all(extra: {})
+    end
+    ActiveSupport::Notifications.subscribed(book, "instantiation.active_record") do
+      patch transaction_url(entry), params: { entry: { entryable_attributes: { id: entry.entryable_id, exchange_rate: "1.5" } } }
+    end
+
+    assert booked
+    assert_equal 1.5, entry.reload.transaction.exchange_rate
+    assert_not entry.transaction.pending?
+  end
+
   test "exchange_rate endpoint returns rate for different currencies" do
     ExchangeRate.expects(:find_or_fetch_rate)
                 .with(from: "EUR", to: "USD", date: Date.current)

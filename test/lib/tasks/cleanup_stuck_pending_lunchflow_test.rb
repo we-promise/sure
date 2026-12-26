@@ -21,6 +21,18 @@ class CleanupStuckPendingLunchflowTest < ActiveSupport::TestCase
     assert_equal 2, split.reload.child_entries.count
   end
 
+  test "does not count an entry split while it runs as deleted" do
+    entry = create_pending_with_posted_match("Cafe", 10)
+
+    output, = capture_io do
+      split_once_loaded(entry) { Rake::Task["lunchflow:cleanup_stuck_pending"].invoke }
+    end
+
+    assert_includes output, "Deleted: 0 duplicate"
+    assert_includes output, "Skipped: 1 entries"
+    assert_equal 2, entry.reload.child_entries.count
+  end
+
   private
     def create_pending_with_posted_match(name, amount)
       create_transaction(name: name, amount: amount, source: "lunchflow", external_id: "lunchflow_#{name}")

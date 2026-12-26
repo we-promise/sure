@@ -82,6 +82,6 @@ class AkahuAccount::Transactions::Processor
         .excluding_split_parents # destroying one would take the user's split with it
       stale_pending_entries = stale_pending_entries.where.not(external_id: current_pending_external_ids) if current_pending_external_ids.any?
 
-      stale_pending_entries.find_each.count { |entry| entry.unless_pending_split(&:destroy!) }
+      stale_pending_entries.find_each.count { |entry| entry.if_unsplit_pending(&:destroy!) }
     end
 end

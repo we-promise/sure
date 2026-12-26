@@ -150,6 +150,7 @@ class Financekit::Processor
       # on the next batch and the family is asked the same question forever.
       if settled_by_family?(identity)
         identity.refresh_review_required!
+        identity.settle_edited_pending_entry!(keep_split: true)
         counts["settled"] += 1
         return
       end
@@ -157,7 +158,7 @@ class Financekit::Processor
       # An unanswered review keeps the record out of the ledger. Importing it
       # on the next capture would decide the question the family was asked.
       if existed && identity.review_required?
-        settle_edited_pending_entry!(identity.entry, record)
+        identity.settle_edited_pending_entry!
         identity.save!
         counts["review_required"] += 1
         return
@@ -186,11 +187,13 @@ class Financekit::Processor
       end
 
       account = mapping.account
+      # Not a plain FOR UPDATE: a new split part's foreign key check would wait on it while
+      # its split holds the entry this waits for.
       account.with_lock("FOR NO KEY UPDATE") do
         entry = identity.entry
-        lock_entry!(entry) if entry
+        entry.lock_with_transaction! if entry
         if entry && protected_entry?(entry)
-          settle_edited_pending_entry!(entry, record)
+          identity.settle_edited_pending_entry!
           identity.update!(review_required: true)
           create_conflict!(mapping, identity, "protected_entry")
           counts["review_required"] += 1
@@ -225,7 +228,7 @@ class Financekit::Processor
         counts["settled"] += 1
       elsif entry
         Entry.transaction do
-          lock_entry!(entry)
+          entry.lock_with_transaction!
           if protected_entry?(entry) || entry.source != "financekit" || entry.account_id != mapping.account.id
             identity.review_required = true
             create_conflict!(mapping, identity, "protected_tombstone")
@@ -278,7 +281,7 @@ class Financekit::Processor
       return unless entry
 
       Entry.transaction do
-        lock_entry!(entry)
+        entry.lock_with_transaction!
         if protected_entry?(entry) || entry.source != "financekit" || entry.account_id != mapping.account.id
           identity.review_required = true
           create_conflict!(mapping, identity, "protected_source_update")
@@ -290,14 +293,6 @@ class Financekit::Processor
       end
     end
 
-    # Transaction row first, then the entry, the order Entry's split methods lock in, so a
-    # capture and a split cannot deadlock. The accounts above are locked FOR NO KEY UPDATE for
-    # the same reason: a new split part's foreign key check would wait on a plain FOR UPDATE.
-    def lock_entry!(entry)
-      entry.entryable.lock!
-      entry.lock!
-    end
-
     # Ordered cheapest first: every check below the columns loads an
     # association, and transfer/split membership each cost a query.
     def protected_entry?(entry)
@@ -305,31 +300,6 @@ class Financekit::Processor
         entry.locked_attributes.present? || entry.transaction.locked_attributes.present? ||
         entry.transaction.transfer_id.present? || entry.transaction.transfer.present? ||
         entry.split_parent?
-    end
-
-    # Preserve the shared importer's pending-to-booked exception for user edits,
-    # without changing the edited ledger fields or bypassing an import lock.
-    def settle_edited_pending_entry!(entry, record)
-      return unless entry && record["status"] == "booked"
-
-      Entry.transaction do
-        lock_entry!(entry)
-        return if entry.import_locked?
-        return unless entry.excluded? ? settles_split?(entry, record) : entry.user_modified?
-
-        transaction = entry.transaction
-        if transaction.extra&.dig("financekit", "pending")
-          transaction.update!(extra: transaction.extra.deep_merge("financekit" => { "pending" => false }))
-          entry.clear_split_parts_pending!
-        end
-      end
-    end
-
-    # A split is excluded by design, not by the user. It settles only when it
-    # booked for the amount it was split at; otherwise the open conflict covers it.
-    def settles_split?(entry, record)
-      entry.split_parent? &&
-        !entry.split_amount_changed?(amount: Financekit::Mapping.transaction_amount(record), currency: record.dig("amount", "currency"))
     end
 
     # Balance observations have no source transaction, so the conflict hangs off

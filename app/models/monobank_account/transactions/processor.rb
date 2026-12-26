@@ -112,7 +112,8 @@ class MonobankAccount::Transactions::Processor
     # Account::ProviderImportAdapter refuses to overwrite (excluded, user-modified,
     # import-locked) protect it here too, because destroying one would take any transfer
     # it belongs to (transfers.on_delete: :cascade) with it. Those entries just lose the pending flag,
-    # which is what the hold disappearing actually tells us.
+    # which is what the hold disappearing actually tells us. One with a suggested booking
+    # still to review keeps the flag, or both would count and the merge would be refused.
     def prune_stale_pending_entries(current_pending_external_ids)
       account = monobank_account.current_account
       return { pruned: 0, protected: 0 } unless account.present?
@@ -128,7 +129,9 @@ class MonobankAccount::Transactions::Processor
       protected_count = 0
 
       stale_pending_entries.includes(:entryable).find_each do |entry|
-        entry.unless_pending_split do
+        entry.if_unsplit_pending do
+          next if entry.entryable.potential_duplicate_entry
+
           if entry.protected_from_sync?
             clear_pending_flag(entry)
             protected_count += 1

@@ -48,37 +48,10 @@ class Transaction::MergeWithDuplicateSplitParentTest < ActiveSupport::TestCase
     @pending_entry.reload
   end
 
-  test "merge_with_duplicate! returns false when pending entry is a split parent" do
-    pending_transaction = @pending_entry.transaction
-
-    result = pending_transaction.merge_with_duplicate!
-
-    refute result, "merge should be blocked for split parents"
-  end
-
-  test "children survive when merge is blocked for split parent" do
-    child_ids = @pending_entry.child_entries.pluck(:id)
-
-    @pending_entry.transaction.merge_with_duplicate!
-
-    assert_equal 2, @pending_entry.child_entries.reload.count
-    assert_equal child_ids.sort, Entry.where(id: child_ids).pluck(:id).sort
-  end
-
-  test "pending entry itself survives when merge is blocked" do
-    pending_id = @pending_entry.id
-
-    @pending_entry.transaction.merge_with_duplicate!
-
-    assert Entry.exists?(pending_id), "pending split parent entry must not be destroyed"
-  end
-
-  test "posted entry survives when merge is blocked" do
-    posted_id = @posted_entry.id
-
-    @pending_entry.transaction.merge_with_duplicate!
-
-    assert Entry.exists?(posted_id)
+  test "a split pending entry cannot be merged" do
+    assert_no_difference "Entry.count" do
+      refute @pending_entry.transaction.merge_with_duplicate!
+    end
   end
 
   test "a split that lands after the first check still blocks the merge" do

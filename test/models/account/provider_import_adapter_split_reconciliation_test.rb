@@ -329,27 +329,38 @@ class Account::ProviderImportAdapterSplitReconciliationTest < ActiveSupport::Tes
     end
   end
 
-  # --- The bypass must NOT clear a split parent whose booked amount differs ---
+  # --- A split booked for another amount under the same id ---
 
-  test "same-external-id bypass leaves split family pending when booked amount differs (tip/FX/partial post)" do
+  test "imports a same-external-id booking for another amount next to the split and suggests it" do
     pending_entry = create_split_pending(amount: 60.00, external_id: "eb_bypass_mismatch", source: "enable_banking")
     child_ids = pending_entry.child_entries.pluck(:id)
+    # A dismissed guess must not hide the booking the bank linked itself.
+    pending_entry.transaction.update!(extra: pending_entry.transaction.extra.merge("potential_posted_match" => { "entry_id" => SecureRandom.uuid, "dismissed" => true }))
 
-    # Booked version arrives with a different amount (e.g. a tip was added). The bypass must
-    # not silently re-enter children into analytics against stale split amounts.
-    assert_no_difference "@account.entries.count" do
-      @adapter.import_transaction(
-        external_id: "eb_bypass_mismatch",
-        amount: 72.00,
-        currency: "USD",
-        date: Date.current,
-        name: "RESTAURANT",
-        source: "enable_banking"
-        # no pending extra → incoming is booked
-      )
+    # Booked version arrives with a different amount (e.g. a tip was added), and again on the
+    # next sync. It must not re-enter children into analytics against stale split amounts.
+    posted = nil
+    assert_difference "@account.entries.count", 1 do
+      2.times do
+        posted = @adapter.import_transaction(
+          external_id: "eb_bypass_mismatch",
+          amount: 72.00,
+          currency: "USD",
+          date: Date.current,
+          name: "RESTAURANT",
+          source: "enable_banking"
+          # no pending extra → incoming is booked
+        )
+      end
     end
 
+    assert_not_equal pending_entry.id, posted.id
+    assert_equal 72, posted.amount
+    assert_not posted.excluded?
+    assert_not posted.transaction.pending?
+
     pending_entry.transaction.reload
+    assert_equal posted, pending_entry.transaction.potential_duplicate_entry
     assert pending_entry.transaction.pending?, "split parent must stay pending when the booked amount differs"
     assert_equal 60.00.to_d, pending_entry.reload.amount, "split parent amount must be untouched on mismatch"
 
@@ -389,6 +400,25 @@ class Account::ProviderImportAdapterSplitReconciliationTest < ActiveSupport::Tes
     assert entry.transaction.pending?,
       "a user-excluded standalone pending entry must keep its pending flag; only split parents are cleared by the bypass"
     assert entry.reload.excluded?, "entry should remain excluded"
+  end
+
+  # Created the morning of its date in a timezone ahead of UTC, a part looks like a bill
+  # entered ahead of time.
+  { "the same date" => 0, "another date" => 2 }.each do |label, days_later|
+    test "an unrelated charge on #{label} does not take over a part of a split" do
+      date = Date.new(2026, 5, 11)
+      split = travel_to(Time.utc(2026, 5, 10, 21)) do
+        create_split_pending(amount: 100.00, external_id: "akahu_pending", source: "akahu", date: date)
+      end
+      part = split.child_entries.first
+
+      posted = @adapter.import_transaction(external_id: "akahu_other", amount: part.amount, currency: "USD",
+        date: date + days_later, name: "PETROL", source: "akahu")
+
+      assert_not posted.split_child?
+      assert_equal part.name, part.reload.name
+      assert part.entryable.pending?
+    end
   end
 
   test "does not claim when a split and an unsplit pending both match the posted amount" do

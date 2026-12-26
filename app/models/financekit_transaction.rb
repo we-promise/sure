@@ -19,4 +19,36 @@ class FinancekitTransaction < ApplicationRecord
   def refresh_review_required!
     update!(review_required: review_required_from_conflicts)
   end
+
+  # Preserve the shared importer's pending-to-booked exception for user edits,
+  # without changing the edited ledger fields or bypassing an import lock.
+  #
+  # A split is excluded by design, not by the user. It settles when it booked for the
+  # amount it was split at, or for any amount with keep_split: the family then chose
+  # Sure's version. Otherwise the open conflict covers it.
+  #
+  # Returns true when it settled the entry.
+  def settle_edited_pending_entry!(keep_split: false)
+    return false unless entry && status == "booked"
+
+    Entry.transaction do
+      entry.lock_with_transaction!
+      next false if entry.import_locked?
+      next false unless entry.excluded? ? entry.split_parent? && (keep_split || booked_as_split?) : entry.user_modified?
+
+      transaction = entry.transaction
+      next false unless transaction.extra&.dig("financekit", "pending")
+
+      transaction.update!(extra: transaction.extra.deep_merge("financekit" => { "pending" => false }))
+      entry.clear_split_parts_pending!
+      true
+    end
+  end
+
+  private
+
+    def booked_as_split?
+      !entry.split_amount_changed?(amount: Financekit::Mapping.transaction_amount(raw_payload),
+        currency: raw_payload.dig("amount", "currency"))
+    end
 end

@@ -476,6 +476,18 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert_not stale.unless_pending_split { flunk "yielded a deleted entry" }
   end
 
+  test "if_unsplit_pending skips an entry that was split and booked in the meantime" do
+    @entry.transaction.update!(extra: { "plaid" => { "pending" => true } })
+    assert @entry.if_unsplit_pending { true }
+
+    stale = Entry.find(@entry.id)
+    @entry.split!([ { name: "A", amount: 60 }, { name: "B", amount: 40 } ])
+    @entry.transaction.update!(extra: {})
+    @entry.clear_split_parts_pending!
+
+    assert_not stale.if_unsplit_pending { flunk "yielded a booked split" }
+  end
+
   test "split_once! and resplit! keep the parts of a pending transaction pending" do
     @entry.transaction.update!(extra: { "plaid" => { "pending" => true } })
 
@@ -592,6 +604,23 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert_raises(Entry::SplitPartTransferredError) { @entry.destroy_unless_split_part_transferred! }
     assert Entry.exists?(@entry.id)
     assert Transfer.exists?(transfer.id)
+  end
+
+  test "deleting an unsplit entry locks its rows in the order imports do" do
+    locks = []
+    record_lock = ->(*, payload) { locks << $1 if payload[:sql] =~ /FROM "(transactions|entries)".*FOR UPDATE/ }
+
+    ActiveSupport::Notifications.subscribed(record_lock, "sql.active_record") { @entry.destroy_unless_split_part_transferred! }
+
+    assert_equal %w[transactions entries], locks
+    assert_not Entry.exists?(@entry.id)
+  end
+
+  test "deleting an entry a sync already removed is a no-op" do
+    stale = Entry.find(@entry.id)
+    @entry.destroy!
+
+    assert stale.destroy_unless_split_part_transferred!.destroyed?
   end
 
   test "deleting a split with only a pending transfer suggestion on a part removes it" do

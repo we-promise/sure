@@ -61,7 +61,17 @@ class Account::ProviderImportAdapter
       # Updating a pending entry depends on whether it is split, so hold its rows first:
       # a split landing in between would leave its new parts pending forever once it
       # books, or adding up to another amount than the refreshed parent.
-      lock_pending_entry!(entry) if entry.persisted? && entry.transaction.pending?
+      entry.lock_with_transaction! if entry.persisted? && entry.transaction.pending?
+
+      # Some banks book a charge under its pending id. A split booked for another amount hands
+      # that id to the booking, which is then imported on its own like one under a new id. The
+      # split keeps an id: without one it could be taken for the manual copy of a later charge.
+      rebooked_split = nil
+      if entry.persisted? && !incoming_pending && entry.transaction.pending? && entry.split_amount_changed?(amount: amount, currency: currency)
+        rebooked_split = entry
+        rebooked_split.update!(external_id: "#{external_id}:split:#{rebooked_split.id}")
+        entry = account.entries.new(external_id: external_id, source: source, entryable: Transaction.new)
+      end
 
       # An automatically excluded pending (see Entry#auto_excluded_pending?) that
       # the provider now delivers as booked under the same id becomes a normal
@@ -86,14 +96,14 @@ class Account::ProviderImportAdapter
           # through the auto-claim path. Without this, a user who categorised a pending entry
           # (setting user_modified=true) would see the pending badge stuck forever.
           # Entries the user excluded and import_locked entries are intentionally left untouched.
-          # So is a split booked for another amount: its parts no longer add up to the charge.
+          # A split only gets here booked for the amount it was split at; see rebooked_split.
           #
           # Load-bearing even though the namespace refresh below usually rewrites the
           # same branch: an entry that is both user_modified and import_locked reaches
           # here (determine_skip_reason reports user_modified first) but is excluded
           # from that refresh, so this is the only thing that clears its pending flag.
           if !incoming_pending && entry.transaction.pending?
-            if skip_reason == "user_modified" || (entry.split_parent? && !entry.split_amount_changed?(amount: amount, currency: currency))
+            if skip_reason == "user_modified" || entry.split_parent?
               entry.transaction.update!(extra: clear_pending_flags_from_extra(entry.transaction.extra))
               entry.clear_split_parts_pending!
             end
@@ -160,11 +170,11 @@ class Account::ProviderImportAdapter
       unclaimed_split_parent = nil
 
       if entry.new_record? && !incoming_pending
-        pending_match = nil
+        pending_match = rebooked_split
 
         # PRIORITY 1: Use Plaid's pending_transaction_id if provided (most reliable)
         # Plaid explicitly links pending→posted with this ID - no guessing required
-        if pending_transaction_id.present?
+        if pending_match.nil? && pending_transaction_id.present?
           pending_match = account.entries.find_by(external_id: pending_transaction_id, source: source)
           if pending_match
             Rails.logger.info("Reconciling pending→posted via Plaid pending_transaction_id: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
@@ -181,7 +191,7 @@ class Account::ProviderImportAdapter
         end
 
         if pending_match
-          lock_pending_entry!(pending_match)
+          pending_match.lock_with_transaction!
 
           # Plaid's link does not verify the amount. Claiming a split for another amount (a tip,
           # say) would leave parts that no longer add up to it, so the posted transaction is
@@ -934,6 +944,7 @@ class Account::ProviderImportAdapter
   # allows a few days either side of it, but still requires the exact amount
   # and currency. Only entries created before their own date qualify, so
   # ordinary manual entries keep find_duplicate_transaction's exact-date rule.
+  # Parts of a split never qualify: they are shares of another movement.
   #
   # @return [Entry, nil] the closest-dated match, or nil
   def find_scheduled_transaction(date:, amount:, currency:, date_window: SCHEDULED_MATCH_WINDOW_DAYS)
@@ -943,6 +954,7 @@ class Account::ProviderImportAdapter
       .where(entryable_type: "Transaction", external_id: nil, amount: amount, currency: currency)
       .where(date: (date - date_window.days)..(date + date_window.days))
       .where("entries.created_at < entries.date")
+      .excluding_split_children
       .to_a
       .min_by { |entry| [ (entry.date - date).abs, entry.created_at ] }
   end
@@ -1124,8 +1136,9 @@ class Account::ProviderImportAdapter
     pending_transaction = pending_entry.entryable
     existing_extra = pending_transaction.extra || {}
 
-    # Don't overwrite if already has a suggestion (keep first one found)
-    return if existing_extra["potential_posted_match"].present?
+    # Don't overwrite if already has a suggestion (keep first one found), unless this one
+    # comes from the provider's own link rather than a guess
+    return if existing_extra["potential_posted_match"].present? && reason != "split_parent_amount_mismatch"
 
     # Don't suggest if the posted entry is also still pending (pending→pending match)
     # Suggestions are only for pending→posted reconciliation
@@ -1389,13 +1402,6 @@ class Account::ProviderImportAdapter
       end
 
       owned
-    end
-
-    # Transaction row first, then the entry, the order Entry's split methods lock in,
-    # so an import and a split cannot deadlock. lock! also reloads both.
-    def lock_pending_entry!(entry)
-      entry.entryable.lock!
-      entry.lock!
     end
 
     # Removes the pending flag every provider writes under its own namespace,

@@ -5,6 +5,8 @@ require "test_helper"
 RakeTaskTestHelper.load_task("simplefin:pending_restore", "simplefin_pending_cleanup")
 
 class SimplefinPendingCleanupTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
   setup do
     RakeTaskTestHelper.prepare("simplefin:pending_restore", "simplefin:pending_cleanup", "simplefin:pending_list")
     @family = families(:empty)
@@ -88,6 +90,18 @@ class SimplefinPendingCleanupTest < ActiveSupport::TestCase
     end
   end
 
+  test "cleanup reports an entry split while it runs as skipped" do
+    ENV["DRY_RUN"] = "false"
+    entry = create_entry("simplefin", true, 41)
+    create_entry("simplefin", false, 41, date: 9.days.ago.to_date)
+
+    output, = capture_io do
+      split_once_loaded(entry) { Rake::Task["simplefin:pending_cleanup"].invoke }
+    end
+
+    assert_includes output, "Deleted: 0, skipped (split or booked in the meantime): 1"
+    assert_equal 2, entry.reload.child_entries.count
+  end
 
   private
     def create_entry(provider, pending, amount, date: 10.days.ago.to_date, flagless: false)

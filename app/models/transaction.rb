@@ -811,14 +811,17 @@ class Transaction < ApplicationRecord
 
   # Dismiss the duplicate suggestion - user says these are NOT the same transaction
   def dismiss_duplicate_suggestion!
-    return false unless potential_posted_match_data.present?
+    # Reads `extra` under lock: a stale copy would bring back the pending flag a sync just cleared.
+    with_lock do
+      next false unless potential_posted_match_data.present?
 
-    updated_extra = (extra || {}).deep_dup
-    updated_extra["potential_posted_match"]["dismissed"] = true
-    update!(extra: updated_extra)
+      updated_extra = extra.deep_dup
+      updated_extra["potential_posted_match"]["dismissed"] = true
+      update!(extra: updated_extra)
 
-    Rails.logger.info("User dismissed duplicate suggestion for entry #{entry.id}")
-    true
+      Rails.logger.info("User dismissed duplicate suggestion for entry #{entry.id}")
+      true
+    end
   end
 
   # Clear the duplicate suggestion entirely
