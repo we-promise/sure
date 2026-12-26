@@ -33,8 +33,8 @@ class OpenfeedAccount < ProviderAccount
 
   validates :name, :currency, :account_id, presence: true
   validates :account_id, uniqueness: { scope: :openfeed_item_id }
-  validates :sync_start_date, comparison: { less_than_or_equal_to: -> { Date.current } }, allow_nil: true,
-    if: :will_save_change_to_sync_start_date?
+  validates :sync_start_date, comparison: { less_than_or_equal_to: ->(account) { account.openfeed_item.local_date } }, allow_nil: true,
+    if: %i[will_save_change_to_sync_start_date? openfeed_item]
   validate :reject_unparseable_sync_start_date
 
   scope :without_linked, -> { where.missing(:account_provider) }

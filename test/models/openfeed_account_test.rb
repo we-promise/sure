@@ -168,17 +168,37 @@ class OpenfeedAccountTest < ActiveSupport::TestCase
   end
 
   test "a start date can be blank, past or today" do
-    [ nil, "", 20.years.ago.to_date, Date.current ].each do |date|
+    [ nil, "", 20.years.ago.to_date, @openfeed_account.openfeed_item.local_date ].each do |date|
       @openfeed_account.sync_start_date = date
       assert_predicate @openfeed_account, :valid?, date.inspect
     end
   end
 
   test "a start date cannot be in the future" do
-    @openfeed_account.sync_start_date = Date.tomorrow
+    @openfeed_account.sync_start_date = @openfeed_account.openfeed_item.local_date.tomorrow
 
     assert_not @openfeed_account.valid?
     assert @openfeed_account.errors.of_kind?(:sync_start_date, :less_than_or_equal_to)
+  end
+
+  test "a start date can be today by Sydney's calendar when the family has no zone" do
+    @openfeed_account.openfeed_item.family.update!(timezone: nil)
+
+    travel_to Time.utc(2026, 6, 30, 14) do
+      @openfeed_account.sync_start_date = Date.new(2026, 7, 1)
+      assert_predicate @openfeed_account, :valid?
+
+      @openfeed_account.sync_start_date = Date.new(2026, 7, 2)
+      assert_not @openfeed_account.valid?
+      assert @openfeed_account.errors.of_kind?(:sync_start_date, :less_than_or_equal_to)
+    end
+  end
+
+  test "an account without a connection is refused for that alone, even with a start date" do
+    @openfeed_account.assign_attributes(openfeed_item: nil, sync_start_date: 6.months.ago.to_date)
+
+    assert_not @openfeed_account.valid?
+    assert_equal [ :openfeed_item ], @openfeed_account.errors.attribute_names
   end
 
   test "a start date that cannot be read is refused, not cleared" do
