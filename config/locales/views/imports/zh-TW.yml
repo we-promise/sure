@@ -144,7 +144,7 @@ zh-TW:
         name_label: 名稱
         activity_label: 活動類型
         amount_label: 金額
-        activity_hint: 標示為股利、利息或費用的資料列，會以金額欄位作為其數值匯入。買入與賣出資料列仍使用數量與價格，買賣方向則由標示決定。數量正負號設定只適用於沒有活動標示的資料列。
+        activity_hint: 標示為 Dividend（股利）、Interest（利息）或 Fee（費用）的資料列，會以金額欄位作為其數值匯入。Buy（買入）與 Sell（賣出）資料列仍使用數量與價格，買賣方向則由標示決定。數量正負號設定只適用於沒有活動標示的資料列。
         note_label: 備註
         no_security_provider_warning: 尚未設定證券價格供應商。您的交易匯入仍可運作，但 Sure 不會回補價格歷史。請前往設定完成設定。
         date_format_label: 日期格式
