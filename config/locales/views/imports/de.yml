@@ -327,7 +327,7 @@ de:
         actions: Aktionen
       row:
         status:
-          in_progress: Wird ausgeführt
+          not_imported: Nicht importiert
           uploading: Zeilen werden verarbeitet
           cancelled: Gestoppt
           reverting: Wird rückgängig gemacht
