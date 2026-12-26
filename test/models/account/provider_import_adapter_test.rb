@@ -2419,6 +2419,32 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_not other.reload.excluded?
   end
 
+  test "settling a user-excluded pending keeps an exchange rate edited during the import" do
+    attributes = {
+      external_id: "enable_banking_same_id",
+      amount: 42.00,
+      currency: "USD",
+      date: Date.today,
+      name: "Refunded Purchase",
+      source: "enable_banking"
+    }
+    pending = @adapter.import_transaction(**attributes, extra: { "enable_banking" => { "pending" => true } })
+    pending.update!(excluded: true)
+    pending.lock_saved_attributes!
+
+    # The user's edit lands after the import has loaded the transaction.
+    @adapter.define_singleton_method(:determine_skip_reason) do |entry|
+      Transaction.find(entry.entryable_id).update!(exchange_rate: 1.25)
+      super(entry)
+    end
+    @adapter.import_transaction(**attributes, extra: { "enable_banking" => { "pending" => false } })
+
+    pending.reload
+    assert pending.excluded?
+    assert_not pending.transaction.pending?
+    assert_equal 1.25, pending.transaction.extra["exchange_rate"]
+  end
+
   test "does not claim when a user-excluded pending and a live one share the amount" do
     excluded_pending = @adapter.import_transaction(
       external_id: "enable_banking_excluded_twin",

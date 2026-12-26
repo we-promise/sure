@@ -90,6 +90,8 @@ class Account::ProviderImportAdapter
           # from that refresh, so this is the only thing that clears its pending flag.
           if (skip_reason == "user_modified" || entry.user_excluded?) && !incoming_pending && entry.entryable.is_a?(Transaction)
             if entry.transaction.pending?
+              # Reload under a lock: `extra` is written whole, so a stale copy would undo a concurrent edit.
+              entry.transaction.lock!
               entry.transaction.update!(extra: clear_pending_flags_from_extra(entry.transaction.extra))
             end
           end
