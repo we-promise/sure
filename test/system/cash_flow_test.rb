@@ -281,6 +281,50 @@ class CashFlowTest < ApplicationSystemTestCase
     assert_no_selector "[data-preview-sankey-chart-target='chart'] svg"
   end
 
+  test "the label toggle shows every label and back without redrawing the chart twice" do
+    # Many slivers beside a large category leave no room for all their labels.
+    30.times do |i|
+      category = @user.family.categories.create!(name: "Sliver #{i}", color: "#123456")
+      create_transaction(account: @account, category: category, amount: 1, date: @month)
+    end
+    sign_in @user
+    visit root_path(start_date: @month.iso8601, end_date: Date.current.iso8601)
+    assert_selector "[data-cashflow-expand-target='inlineChart'] svg .sankey-link"
+
+    # On a large screen the card's header buttons are transparent until hover,
+    # which headless Chrome doesn't report as supported.
+    toggle = find("button[data-cashflow-expand-target='labelModeToggle'][aria-expanded='false']:not([hidden])", visible: :all)
+    hidden_labels = <<~JS
+      Array.from(document.querySelectorAll("[data-cashflow-expand-target='inlineChart'] svg text"))
+        .filter(text => text.style.opacity === "0").length
+    JS
+    chart_height = "document.querySelector(\"[data-cashflow-expand-target='inlineChart']\").clientHeight"
+    compact_height = page.evaluate_script(chart_height)
+    assert_operator page.evaluate_script(hidden_labels), :>, 0
+    page.execute_script(<<~JS)
+      window.sankeyDraws = 0;
+      new MutationObserver(records => {
+        records.forEach(({ addedNodes }) => {
+          window.sankeyDraws += Array.from(addedNodes).filter(node => node.tagName === "svg").length;
+        });
+      }).observe(document.querySelector("[data-cashflow-expand-target='inlineChart']"), { childList: true, subtree: true });
+    JS
+
+    page.execute_script("arguments[0].click()", toggle)
+    assert_selector "button[data-cashflow-expand-target='labelModeToggle'][aria-expanded='true']", visible: :all
+    sleep 1 # Past the height animation and the resize settle delay.
+    assert_equal 0, page.evaluate_script(hidden_labels)
+    assert_operator page.evaluate_script(chart_height), :>, compact_height
+    assert_equal 1, page.evaluate_script("window.sankeyDraws")
+
+    page.execute_script("arguments[0].click()", toggle)
+    assert_selector "button[data-cashflow-expand-target='labelModeToggle'][aria-expanded='false']", visible: :all
+    sleep 1
+    assert_operator page.evaluate_script(hidden_labels), :>, 0
+    assert_equal compact_height, page.evaluate_script(chart_height)
+    assert_equal 2, page.evaluate_script("window.sankeyDraws")
+  end
+
   test "both charts come back with their controls after a morph refresh" do
     sign_in @user
     assert_selector "#cashflow-preview svg .sankey-link"
