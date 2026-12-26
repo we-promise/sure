@@ -577,7 +577,7 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
 
   test "a present but empty filter is refused, except search" do
     { start_date: "a date in YYYY-MM-DD format", account_id: "a valid UUID", account_ids: "a list of valid UUIDs",
-      min_amount: "a number of at most 20 digits", type: "one of: income, expense", budget_id: "a valid UUID",
+      min_amount: "a number of at most 20 digits", type: "one of: income, expense, refund", budget_id: "a valid UUID",
       exclude_split_parents: "true or false", excluded: "true or false" }.each do |key, expected|
       get "#{api_v1_transactions_url}?#{key}=", headers: api_headers(@api_key)
       assert_response :unprocessable_entity
@@ -664,11 +664,42 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ expense.entryable_id ], index_ids
   end
 
-  test "type accepts only income or expense" do
+  test "type refund lists only refunds linked to a purchase" do
+    date = report_filter_date
+    purchase = create_transaction(account: @account, amount: 100, date:)
+    refund = create_transaction(account: @account, amount: -30, date:)
+    create_transaction(account: @account, amount: -20, date:)
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    get api_v1_transactions_url, params: report_filter_params(type: "refund"), headers: api_headers(@api_key)
+
+    assert_equal [ refund.entryable_id ], index_ids
+  end
+
+  test "index links refunds and purchases without a query per row" do
+    link_pair = lambda do |name|
+      purchase = create_transaction(account: @account, amount: 100, name: name, date: 5.days.ago.to_date)
+      refund = create_transaction(account: @account, amount: -30, name: "#{name} refund", date: 2.days.ago.to_date)
+      Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+    end
+    link = link_pair.call("Baseline")
+    baseline_queries = count_db_queries { get api_v1_transactions_url, params: { per_page: 100 }, headers: api_headers(@api_key) }
+
+    rows = JSON.parse(response.body)["transactions"].index_by { |row| row["id"] }
+    assert_equal link.outflow_transaction_id, rows[link.inflow_transaction_id]["refund_of_transaction_id"]
+    assert_equal [ link.inflow_transaction_id ], rows[link.outflow_transaction_id]["refund_transaction_ids"]
+    assert_equal "70.0", rows[link.outflow_transaction_id]["net_cost_decimal"]
+
+    3.times { |i| link_pair.call("More #{i}") }
+    expanded_queries = count_db_queries { get api_v1_transactions_url, params: { per_page: 100 }, headers: api_headers(@api_key) }
+    assert_equal baseline_queries, expanded_queries
+  end
+
+  test "type accepts only the listed values" do
     %w[transfer incomes].each do |value|
       get api_v1_transactions_url, params: { type: value }, headers: api_headers(@api_key)
       assert_response :unprocessable_entity, "expected #{value.inspect} to be refused"
-      assert_equal "type must be one of: income, expense", JSON.parse(response.body)["message"]
+      assert_equal "type must be one of: income, expense, refund", JSON.parse(response.body)["message"]
     end
   end
 

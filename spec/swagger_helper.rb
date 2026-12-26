@@ -116,6 +116,23 @@ RSpec.configure do |config|
               }
             }
           },
+          RefundLinkRequest: {
+            type: :object,
+            required: %w[refund],
+            properties: {
+              refund: {
+                type: :object,
+                required: %w[purchase_transaction_id],
+                properties: {
+                  purchase_transaction_id: {
+                    type: :string,
+                    format: :uuid,
+                    description: 'Transaction ID of the earlier purchase this money refunds'
+                  }
+                }
+              }
+            }
+          },
           Split: {
             type: :object,
             required: %w[transaction_id amount amount_decimal amount_cents currency children],
@@ -1073,7 +1090,7 @@ RSpec.configure do |config|
           },
           Transaction: {
             type: :object,
-            required: %w[id entry_id date amount amount_decimal currency name classification kind excluded split_parent account tags created_at updated_at],
+            required: %w[id entry_id date amount amount_decimal currency name classification kind excluded split_parent account tags refund_of_transaction_id refund_transaction_ids net_cost_decimal created_at updated_at],
             properties: {
               id: { type: :string, format: :uuid },
               entry_id: {
@@ -1137,6 +1154,22 @@ RSpec.configure do |config|
                 items: { '$ref' => '#/components/schemas/Tag' }
               },
               transfer: { '$ref' => '#/components/schemas/Transfer', nullable: true },
+              refund_of_transaction_id: {
+                type: :string,
+                format: :uuid,
+                nullable: true,
+                description: 'Purchase this transaction refunds. A linked refund counts as neither income nor spending; it lowers what its purchase cost. Null when not linked, or when the purchase is in an account the caller cannot access.'
+              },
+              refund_transaction_ids: {
+                type: :array,
+                items: { type: :string, format: :uuid },
+                description: 'Refunds linked to this purchase, oldest first, in accounts the caller can access'
+              },
+              net_cost_decimal: {
+                type: :string,
+                nullable: true,
+                description: "What a refunded purchase cost after the listed refunds, in its own currency, never below zero. Refunds that are excluded, pending or dated in the future are not deducted yet. Null without refunds, or when a refund's currency has no exchange rate for its date."
+              },
               created_at: { type: :string, format: :'date-time' },
               updated_at: { type: :string, format: :'date-time' }
             }
