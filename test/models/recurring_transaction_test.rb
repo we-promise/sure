@@ -1200,6 +1200,21 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     assert_not_includes results, hidden
   end
 
+  # The member has full control of the source, depository, throughout.
+  test "writable_by needs write access to both sides of a transfer" do
+    member = users(:family_member)
+    expense = create_transfer_series("Rent", nil)
+    transfer = create_transfer_series("Card payment", accounts(:credit_card))
+
+    %w[read_only read_write].each do |permission|
+      account_shares(:credit_card_shared_with_member).update!(permission: permission)
+      assert_equal [ expense ], @family.recurring_transactions.where(id: [ expense, transfer ]).writable_by(member).to_a
+    end
+
+    account_shares(:credit_card_shared_with_member).update!(permission: "full_control")
+    assert_includes @family.recurring_transactions.writable_by(member), transfer
+  end
+
   test "accessible_by composes with an earlier destination_account_id filter instead of replacing it" do
     admin = users(:family_admin)
     to_depository = create_transfer_series("To savings", accounts(:connected))

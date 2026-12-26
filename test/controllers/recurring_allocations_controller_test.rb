@@ -14,6 +14,7 @@ class RecurringAllocationsControllerTest < ActionDispatch::IntegrationTest
       next_expected_date: Date.current, status: "active", manual: true
     )
     @occurrence = @series.recurring_occurrences.order(:due_on).first
+    ensure_tailwind_build
   end
 
   test "allocation writes redirect when the family has turned recurring transactions off" do
@@ -32,7 +33,8 @@ class RecurringAllocationsControllerTest < ActionDispatch::IntegrationTest
 
     post recurring_occurrence_allocations_url(@occurrence), params: { amount: "5.00" }
 
-    assert_response :not_found
+    assert_redirected_to bills_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert_equal 0, @occurrence.reload.allocations.count
   end
 
@@ -50,15 +52,20 @@ class RecurringAllocationsControllerTest < ActionDispatch::IntegrationTest
     sign_in member
 
     post confirm_recurring_allocation_url(suggestion)
-    assert_response :not_found
+    assert_redirected_to bills_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert suggestion.reload.allocation_suggested?
+    follow_redirect! # shows the alert, so it can't satisfy the next check
 
     post reject_recurring_allocation_url(suggestion)
-    assert_response :not_found
+    assert_redirected_to bills_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert RecurringAllocation.exists?(suggestion.id)
+    follow_redirect!
 
     delete recurring_allocation_url(suggestion)
-    assert_response :not_found
+    assert_redirected_to bills_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     assert RecurringAllocation.exists?(suggestion.id)
   end
 

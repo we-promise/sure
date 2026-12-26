@@ -715,6 +715,10 @@ class RecurringTransaction < ApplicationRecord
     )
   }
 
+  # Series `user` may change, not just see: they can write to every endpoint
+  # (both sides of a recurring transfer), or it is on no account at all.
+  scope :writable_by, ->(user) { within_accounts(Account.writable_by(user)) }
+
   # Class methods for identification and cleanup
   # Schedules pattern identification with debounce to run after all syncs complete
   def self.identify_patterns_for(family)
