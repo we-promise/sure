@@ -336,6 +336,23 @@ class HoldingsClassificationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a save or reset is refused when the holding is given another security after it was loaded" do
+    other = securities(:msft)
+    classify(@security)
+    before = @security.reload.attributes
+    remap = -> { @holding.update_columns(security_id: other.id) }
+
+    with_self_hosting do
+      [ -> { save_classification(VALUES.merge(asset_class: "commodity")) }, -> { reset_classification } ].each do |request|
+        @holding.update_columns(security_id: @security.id)
+        after_query(/FROM "holdings"/, remap) { request.call }
+
+        assert_equal I18n.t("securities.classification.security_changed"), flash[:alert]
+        assert_equal before, @security.reload.attributes
+      end
+    end
+  end
+
   test "a save or reset for a security the holding no longer has is refused with a message" do
     other = securities(:msft)
     classify(other)
