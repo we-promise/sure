@@ -679,6 +679,18 @@ class SureImportTest < ActiveSupport::TestCase
     assert_includes codes, "missing_reference"
   end
 
+  test "preflight rejects an export version newer than this worker supports" do
+    attach_ndjson(build_ndjson([
+      { type: "RecurringTransaction", data: { export_version: Family::DataExporter::EXPORT_VERSION + 1 } },
+      { type: "Account", data: { id: "acct-1", name: "Checking", balance: "100", currency: "USD", accountable_type: "Depository" } }
+    ]))
+
+    result = @import.sure_preflight
+
+    assert_not result.valid?
+    assert_includes result.errors.map { |error| error[:code] }, "unsupported_export_version"
+  end
+
   test "preflight rejects duplicate budget category pairs" do
     attach_ndjson(build_ndjson([
       { type: "Category", data: { id: "cat-groceries", name: "Groceries", color: "#00FF00", classification: "expense" } },
