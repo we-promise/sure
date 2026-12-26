@@ -55,8 +55,7 @@ class PlaidAccount::Transactions::Processor
       account.entries
              .where(external_id: transaction_id, source: PlaidEntry::Processor::SOURCE)
              .or(account.entries.where(plaid_id: transaction_id))
-             .reject { |entry| entry.entryable.try(:pending?) && entry.split_parent? }
-             .each(&:destroy)
+             .each { |entry| entry.unless_pending_split(&:destroy) }
     end
 
     # Since we find_or_create_by transactions, we don't need a distinction between added/modified

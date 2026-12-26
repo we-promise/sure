@@ -1,6 +1,8 @@
 require "test_helper"
 
 class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
   MIDDAY_UNIX = 1_767_960_000
 
   setup do
@@ -147,6 +149,7 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert Entry.exists?(false_flag.id)
     assert Entry.exists?(current.id)
   end
+
   # Clearing only the parent's flag would leave its parts pending forever, and clearing
   # both would count the split next to a booking under another id.
   test "keeps a split hold pending together with its parts" do
@@ -162,6 +165,20 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ true, true ], entry.child_entries.map { |part| part.entryable.pending? }
   end
 
+  { "untouched" => false, "user-modified" => true }.each do |label, user_modified|
+    test "keeps an #{label} hold split while the prune runs pending with its parts" do
+      entry = create_pending_entry("monobank_split_meanwhile", true)
+      entry.update!(user_modified: user_modified)
+
+      result = split_once_loaded(entry) do
+        MonobankAccount::Transactions::Processor.new(@monobank_account).send(:prune_stale_pending_entries, [])
+      end
+
+      assert_equal({ pruned: 0, protected: 0 }, result)
+      assert entry.reload.transaction.pending?
+      assert_equal [ true, true ], entry.child_entries.map { |part| part.entryable.pending? }
+    end
+  end
 
   private
 

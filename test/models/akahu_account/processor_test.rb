@@ -168,6 +168,21 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
+  test "prune_stale_pending_entries keeps an entry split while it runs" do
+    entry = create_transaction(
+      account: @account, amount: 100, currency: "NZD",
+      external_id: "akahu_split_meanwhile", source: "akahu"
+    )
+    entry.transaction.update!(extra: { "akahu" => { "pending" => true } })
+
+    pruned = split_once_loaded(entry) do
+      AkahuAccount::Transactions::Processor.new(@akahu_account).send(:prune_stale_pending_entries, [])
+    end
+
+    assert_equal 0, pruned
+    assert_equal 2, entry.reload.child_entries.count
+  end
+
   class RecordingSentryScope
     attr_reader :tags, :contexts
 

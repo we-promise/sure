@@ -131,7 +131,7 @@ class Financekit::Processor
       return unless latest == observed_at
 
       account = mapping.account
-      account.with_lock do
+      account.with_lock("FOR NO KEY UPDATE") do
         Account::ProviderImportAdapter.new(account).update_balance(
           balance: Financekit::Mapping.balance(record, mapping.accountable_type), source: "financekit")
         account.update!(status: "active") if account.draft?
@@ -186,9 +186,9 @@ class Financekit::Processor
       end
 
       account = mapping.account
-      account.with_lock do
+      account.with_lock("FOR NO KEY UPDATE") do
         entry = identity.entry
-        entry&.lock!
+        lock_entry!(entry) if entry
         if entry && protected_entry?(entry)
           settle_edited_pending_entry!(entry, record)
           identity.update!(review_required: true)
@@ -225,7 +225,7 @@ class Financekit::Processor
         counts["settled"] += 1
       elsif entry
         Entry.transaction do
-          entry.lock!
+          lock_entry!(entry)
           if protected_entry?(entry) || entry.source != "financekit" || entry.account_id != mapping.account.id
             identity.review_required = true
             create_conflict!(mapping, identity, "protected_tombstone")
@@ -278,7 +278,7 @@ class Financekit::Processor
       return unless entry
 
       Entry.transaction do
-        entry.lock!
+        lock_entry!(entry)
         if protected_entry?(entry) || entry.source != "financekit" || entry.account_id != mapping.account.id
           identity.review_required = true
           create_conflict!(mapping, identity, "protected_source_update")
@@ -288,6 +288,14 @@ class Financekit::Processor
           identity.entry = nil
         end
       end
+    end
+
+    # Transaction row first, then the entry, the order Entry's split methods lock in, so a
+    # capture and a split cannot deadlock. The accounts above are locked FOR NO KEY UPDATE for
+    # the same reason: a new split part's foreign key check would wait on a plain FOR UPDATE.
+    def lock_entry!(entry)
+      entry.entryable.lock!
+      entry.lock!
     end
 
     # Ordered cheapest first: every check below the columns loads an
@@ -305,7 +313,7 @@ class Financekit::Processor
       return unless entry && record["status"] == "booked"
 
       Entry.transaction do
-        entry.lock!
+        lock_entry!(entry)
         return if entry.import_locked?
         return unless entry.excluded? ? settles_split?(entry, record) : entry.user_modified?
 

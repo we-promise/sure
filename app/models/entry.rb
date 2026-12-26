@@ -787,6 +787,19 @@ class Entry < ApplicationRecord
     end
   end
 
+  # For syncs that retire pending entries from a list they loaded earlier. Yields this entry,
+  # locked and reloaded, and returns the block's result. Returns false without yielding when it
+  # is a pending split by now, as deleting it would delete the parts, or when it is already gone.
+  def unless_pending_split
+    with_split_lock do |txn|
+      next false if txn&.pending? && split_parent?
+
+      yield self
+    end
+  rescue ActiveRecord::RecordNotFound
+    false
+  end
+
   def split_child?
     parent_entry_id.present?
   end

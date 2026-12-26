@@ -64,7 +64,7 @@ namespace :simplefin do
         puts "  rails simplefin:pending_cleanup DATE_WINDOW=14"
       else
         print "Deleting #{duplicates_to_delete.count} duplicate pending entries... "
-        Entry.where(id: duplicates_to_delete.map(&:id)).destroy_all
+        duplicates_to_delete.each { |entry| entry.unless_pending_split(&:destroy) }
         puts "Done!"
       end
     else

@@ -128,12 +128,14 @@ class MonobankAccount::Transactions::Processor
       protected_count = 0
 
       stale_pending_entries.includes(:entryable).find_each do |entry|
-        if entry.protected_from_sync?
-          clear_pending_flag(entry)
-          protected_count += 1
-        else
-          entry.destroy!
-          pruned += 1
+        entry.unless_pending_split do
+          if entry.protected_from_sync?
+            clear_pending_flag(entry)
+            protected_count += 1
+          else
+            entry.destroy!
+            pruned += 1
+          end
         end
       end
 

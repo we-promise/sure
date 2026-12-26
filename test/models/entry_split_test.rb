@@ -452,6 +452,30 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert_not @entry.reload.split_parent?
   end
 
+  test "unless_pending_split yields a pending entry that is not split" do
+    @entry.transaction.update!(extra: { "plaid" => { "pending" => true } })
+
+    assert @entry.unless_pending_split(&:destroy!)
+    assert_not Entry.exists?(@entry.id)
+  end
+
+  test "unless_pending_split skips a pending entry split in the meantime" do
+    @entry.transaction.update!(extra: { "plaid" => { "pending" => true } })
+    stale = Entry.find(@entry.id)
+    @entry.split!([ { name: "A", amount: 60 }, { name: "B", amount: 40 } ])
+
+    assert_no_difference "Entry.count" do
+      assert_not stale.unless_pending_split(&:destroy!)
+    end
+  end
+
+  test "unless_pending_split skips an entry deleted in the meantime" do
+    stale = Entry.find(@entry.id)
+    @entry.destroy!
+
+    assert_not stale.unless_pending_split { flunk "yielded a deleted entry" }
+  end
+
   test "split_once! and resplit! keep the parts of a pending transaction pending" do
     @entry.transaction.update!(extra: { "plaid" => { "pending" => true } })
 

@@ -46,6 +46,27 @@ class UpAccountTest < ActiveSupport::TestCase
     end
   end
 
+  test "prune_stale_pending_entries keeps an entry split while it runs" do
+    account = Account.create!(
+      family: @family, name: "Up Checking",
+      accountable: Depository.new(subtype: "checking"), balance: 0, currency: "AUD"
+    )
+    up_account = UpAccount.create!(up_item: @up_item, name: "Up", account_id: "acc_race", currency: "AUD")
+    AccountProvider.create!(account: account, provider: up_account)
+    entry = create_transaction(
+      account: account, amount: 100, currency: "AUD",
+      external_id: "up_split_meanwhile", source: "up"
+    )
+    entry.transaction.update!(extra: { "up" => { "pending" => true } })
+
+    pruned = split_once_loaded(entry) do
+      UpAccount::Transactions::Processor.new(up_account).send(:prune_stale_pending_entries, [])
+    end
+
+    assert_equal 0, pruned
+    assert_equal 2, entry.reload.child_entries.count
+  end
+
   test "needs_setup excludes linked and ignored accounts" do
     unlinked = UpAccount.create!(up_item: @up_item, name: "Unlinked", account_id: "acc_unlinked", currency: "AUD")
     ignored  = UpAccount.create!(up_item: @up_item, name: "Skipped", account_id: "acc_ignored", currency: "AUD", ignored: true)

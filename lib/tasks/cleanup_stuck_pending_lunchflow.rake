@@ -8,6 +8,7 @@ namespace :lunchflow do
       .where("transactions.extra -> 'lunchflow' ->> 'pending' = 'true'")
       .includes(:entry)
       .where(entries: { source: "lunchflow" })
+      .merge(Entry.excluding_split_parents) # deleting one would delete the user's split
 
     puts "Found #{stuck_pending.count} pending Lunchflow transactions"
     puts ""
@@ -40,7 +41,7 @@ namespace :lunchflow do
         puts "  Posted:  #{posted_match.date} | #{posted_match.name} | #{posted_match.amount} | #{posted_match.external_id}"
 
         # Delete the pending entry (this will also delete the transaction via cascade)
-        pending_entry.destroy!
+        pending_entry.unless_pending_split(&:destroy!)
         deleted_count += 1
         puts "  ✓ Deleted"
         puts ""
