@@ -258,6 +258,152 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal "Dividend", entry.transaction.investment_activity_label
   end
 
+  test "tax correction debit is imported as an expense, not income" do
+    import_event({
+      id: "evt_tax_correction_debit",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_TAX_CORRECTION",
+      category: "PAYMENT_RECEIVED",
+      title: "Tax correction",
+      detail: { amount: "0.74", signed_amount: "-0.74", currency: "EUR" }
+    })
+
+    entry = Entry.find_by(external_id: "trade_republic_event_evt_tax_correction_debit")
+    assert_not_nil entry
+    assert_equal BigDecimal("0.74"), entry.amount
+  end
+
+  test "tax correction invoice debit is imported as an expense" do
+    import_event({
+      id: "evt_tax_correction_invoice_debit",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "ssp_tax_correction_invoice",
+      category: "PAYMENT_RECEIVED",
+      title: "Tax correction",
+      detail: { amount: "3.20", signed_amount: "-3.20", currency: "EUR" }
+    })
+
+    entry = Entry.find_by(external_id: "trade_republic_event_evt_tax_correction_invoice_debit")
+    assert_not_nil entry
+    assert_equal BigDecimal("3.20"), entry.amount
+  end
+
+  test "tax refund debit is imported as an expense" do
+    import_event({
+      id: "evt_tax_refund_debit",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "TAX_REFUND",
+      category: "PAYMENT_RECEIVED",
+      title: "Tax refund",
+      detail: { amount: "12.30", signed_amount: "-12.30", currency: "EUR" }
+    })
+
+    entry = Entry.find_by(external_id: "trade_republic_event_evt_tax_refund_debit")
+    assert_not_nil entry
+    assert_equal BigDecimal("12.30"), entry.amount
+  end
+
+  test "corporate action cash debit (Vorabpauschale) is imported as an expense" do
+    import_event({
+      id: "evt_vorabpauschale",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_CORPORATE_ACTION_CASH",
+      category: "DIVIDEND",
+      title: "Vorabpauschale",
+      detail: { amount: "18.42", signed_amount: "-18.42", currency: "EUR" }
+    })
+
+    entry = Entry.find_by(external_id: "trade_republic_event_evt_vorabpauschale")
+    assert_not_nil entry
+    assert_equal BigDecimal("18.42"), entry.amount
+  end
+
+  test "corporate action cash non-dividend debit is imported as an expense" do
+    import_event({
+      id: "evt_corp_action_non_div_debit",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_CORPORATE_ACTION_CASH_NON_DIVIDEND",
+      category: "PAYMENT_RECEIVED",
+      title: "Vorabpauschale",
+      detail: { amount: "7.55", signed_amount: "-7.55", currency: "EUR" }
+    })
+
+    entry = Entry.find_by(external_id: "trade_republic_event_evt_corp_action_non_div_debit")
+    assert_not_nil entry
+    assert_equal BigDecimal("7.55"), entry.amount
+    # First import, not a re-sync: the debit must not carry the Contribution
+    # label, which would book it as an investment contribution and drop it
+    # from spending reports until a later sync repaired the row.
+    assert_equal "Withdrawal", entry.transaction.investment_activity_label
+    assert_not_equal "investment_contribution", entry.transaction.kind
+    assert_not_equal @family.investment_contributions_category&.id, entry.transaction.category_id
+  end
+
+  test "tax correction and corporate action credits still import as income" do
+    import_event({
+      id: "evt_tax_correction_credit",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_TAX_CORRECTION",
+      category: "PAYMENT_RECEIVED",
+      title: "Tax correction",
+      detail: { amount: "12.30", signed_amount: "12.30", currency: "EUR" }
+    })
+    import_event({
+      id: "evt_corp_action_credit",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_CORPORATE_ACTION_CASH",
+      category: "DIVIDEND",
+      title: "Corporate action",
+      detail: { amount: "25.00", signed_amount: "25.00", currency: "EUR" }
+    })
+
+    credit = Entry.find_by!(external_id: "trade_republic_event_evt_tax_correction_credit")
+    assert_equal BigDecimal("-12.30"), credit.amount
+    corp_credit = Entry.find_by!(external_id: "trade_republic_event_evt_corp_action_credit")
+    assert_equal BigDecimal("-25.00"), corp_credit.amount
+  end
+
+  test "tax correction without a usable signed amount keeps the category direction" do
+    import_event({
+      id: "evt_tax_correction_unsigned",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_TAX_CORRECTION",
+      category: "PAYMENT_RECEIVED",
+      title: "Tax correction",
+      detail: { amount: "5.00", currency: "EUR" }
+    })
+    import_event({
+      id: "evt_tax_correction_zero",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_TAX_CORRECTION",
+      category: "PAYMENT_RECEIVED",
+      title: "Tax correction",
+      detail: { amount: "5.00", signed_amount: "0.00", currency: "EUR" }
+    })
+
+    unsigned = Entry.find_by!(external_id: "trade_republic_event_evt_tax_correction_unsigned")
+    assert_equal BigDecimal("-5.00"), unsigned.amount
+    zero = Entry.find_by!(external_id: "trade_republic_event_evt_tax_correction_zero")
+    assert_equal BigDecimal("-5.00"), zero.amount
+  end
+
+  test "an event that fails to process counts toward the failed result" do
+    Account::ProviderImportAdapter.any_instance.stubs(:import_transaction)
+      .raises(StandardError, "import failed")
+
+    result = import_event({
+      id: "evt_tax_correction_failed",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_TAX_CORRECTION",
+      category: "PAYMENT_RECEIVED",
+      title: "Tax correction",
+      detail: { amount: "0.74", signed_amount: "-0.74", currency: "EUR" }
+    })
+
+    assert_equal 1, result[:failed]
+    assert_nil Entry.find_by(external_id: "trade_republic_event_evt_tax_correction_failed")
+  end
+
   test "order executions carry canonical activity labels under a non-English locale" do
     I18n.with_locale(:de) do
       import_event({
@@ -1711,6 +1857,249 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal "standard", legacy.transaction.kind
     assert_nil legacy.transaction.category_id
     assert_nil legacy.transaction.investment_activity_label
+  end
+
+  test "resets a legacy investment contribution corrected from credit to debit" do
+    cash_account, cash_sure = create_linked_cash_account!
+    category = @family.investment_contributions_category
+    legacy = Account::ProviderImportAdapter.new(cash_sure).import_transaction(
+      external_id: "trade_republic_event_evt_legacy_tax",
+      amount: BigDecimal("-12.34"),
+      currency: "EUR",
+      date: Date.parse("2026-08-01"),
+      name: "Tax correction",
+      source: "trade_republic",
+      kind: "investment_contribution",
+      category_id: category.id,
+      investment_activity_label: "Contribution"
+    )
+    assert_equal "investment_contribution", legacy.transaction.kind
+
+    # The provider now sends the same row as a debit: signed_amount is
+    # negative, so it books as a positive expense amount.
+    cash_account.update!(raw_timeline_payload: [ {
+      id: "evt_legacy_tax",
+      timestamp: "2026-08-01T10:00:00Z",
+      eventType: "SSP_TAX_CORRECTION",
+      category: "PAYMENT_RECEIVED",
+      title: "Tax correction",
+      detail: { amount: "12.34", signed_amount: "-12.34", currency: "EUR" }
+    } ])
+    TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+
+    legacy.reload
+    assert_equal BigDecimal("12.34"), legacy.amount
+    legacy.transaction.reload
+    assert_equal "standard", legacy.transaction.kind
+    assert_nil legacy.transaction.category_id
+    assert_nil legacy.transaction.investment_activity_label
+  end
+
+  test "repairs a stored contribution for a corporate action debit on an unsplit investment account" do
+    category = @family.investment_contributions_category
+    legacy = Account::ProviderImportAdapter.new(@account).import_transaction(
+      external_id: "trade_republic_event_evt_legacy_corp_debit",
+      amount: BigDecimal("-7.55"),
+      currency: "EUR",
+      date: Date.parse("2026-01-15"),
+      name: "Vorabpauschale",
+      source: "trade_republic",
+      kind: "investment_contribution",
+      category_id: category.id,
+      investment_activity_label: "Contribution"
+    )
+    assert_equal "investment_contribution", legacy.transaction.kind
+
+    import_event({
+      id: "evt_legacy_corp_debit",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_CORPORATE_ACTION_CASH_NON_DIVIDEND",
+      category: "PAYMENT_RECEIVED",
+      title: "Vorabpauschale",
+      detail: { amount: "7.55", signed_amount: "-7.55", currency: "EUR" }
+    })
+
+    legacy.reload
+    assert_equal BigDecimal("7.55"), legacy.amount
+    legacy.transaction.reload
+    assert_equal "standard", legacy.transaction.kind
+    assert_nil legacy.transaction.category_id
+    assert_nil legacy.transaction.investment_activity_label
+  end
+
+  test "keeps a locked category and label when repairing a stored contribution" do
+    category = @family.investment_contributions_category
+    legacy = Account::ProviderImportAdapter.new(@account).import_transaction(
+      external_id: "trade_republic_event_evt_locked_corp_debit",
+      amount: BigDecimal("-7.55"),
+      currency: "EUR",
+      date: Date.parse("2026-01-15"),
+      name: "Vorabpauschale",
+      source: "trade_republic",
+      kind: "investment_contribution",
+      category_id: category.id,
+      investment_activity_label: "Contribution"
+    )
+    legacy.transaction.lock_attr!(:category_id)
+    legacy.transaction.lock_attr!(:investment_activity_label)
+
+    import_event({
+      id: "evt_locked_corp_debit",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_CORPORATE_ACTION_CASH_NON_DIVIDEND",
+      category: "PAYMENT_RECEIVED",
+      title: "Vorabpauschale",
+      detail: { amount: "7.55", signed_amount: "-7.55", currency: "EUR" }
+    })
+
+    legacy.transaction.reload
+    assert_equal "standard", legacy.transaction.kind
+    assert_equal category.id, legacy.transaction.category_id
+    assert_equal "Contribution", legacy.transaction.investment_activity_label
+  end
+
+  test "does not repair a stored contribution whose amount is locked as a credit" do
+    category = @family.investment_contributions_category
+    legacy = Account::ProviderImportAdapter.new(@account).import_transaction(
+      external_id: "trade_republic_event_evt_amount_locked",
+      amount: BigDecimal("-7.55"),
+      currency: "EUR",
+      date: Date.parse("2026-01-15"),
+      name: "Vorabpauschale",
+      source: "trade_republic",
+      kind: "investment_contribution",
+      category_id: category.id,
+      investment_activity_label: "Contribution"
+    )
+    legacy.lock_attr!(:amount)
+
+    import_event({
+      id: "evt_amount_locked",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_CORPORATE_ACTION_CASH_NON_DIVIDEND",
+      category: "PAYMENT_RECEIVED",
+      title: "Vorabpauschale",
+      detail: { amount: "7.55", signed_amount: "-7.55", currency: "EUR" }
+    })
+
+    legacy.reload
+    assert_equal BigDecimal("-7.55"), legacy.amount
+    assert_equal "investment_contribution", legacy.transaction.reload.kind
+  end
+
+  test "unlinks a transfer when a signed amount reverses its leg" do
+    category = @family.investment_contributions_category
+    legacy = Account::ProviderImportAdapter.new(@account).import_transaction(
+      external_id: "trade_republic_event_evt_transfer_corp_debit",
+      amount: BigDecimal("-7.55"),
+      currency: "EUR",
+      date: Date.parse("2026-01-15"),
+      name: "Vorabpauschale",
+      source: "trade_republic",
+      kind: "investment_contribution",
+      category_id: category.id,
+      investment_activity_label: "Contribution"
+    )
+    bank = @family.accounts.create!(name: "Bank", balance: 0, currency: "EUR", accountable: Depository.new)
+    bank_outflow = bank.entries.create!(
+      name: "To Trade Republic", amount: BigDecimal("7.55"), currency: "EUR",
+      date: Date.parse("2026-01-15"), entryable: Transaction.new(kind: "funds_movement")
+    )
+    transfer = Transfer.create!(inflow_transaction: legacy.transaction, outflow_transaction: bank_outflow.transaction)
+    fee = bank.entries.create!(
+      name: "Transfer fee", amount: BigDecimal("0.50"), currency: "EUR",
+      date: Date.parse("2026-01-15"), entryable: Transaction.new(transfer: transfer)
+    )
+
+    import_event({
+      id: "evt_transfer_corp_debit",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_CORPORATE_ACTION_CASH_NON_DIVIDEND",
+      category: "PAYMENT_RECEIVED",
+      title: "Vorabpauschale",
+      detail: { amount: "7.55", signed_amount: "-7.55", currency: "EUR" }
+    })
+
+    assert_not Transfer.exists?(transfer.id)
+    assert Entry.exists?(fee.id)
+    legacy.reload
+    assert_equal BigDecimal("7.55"), legacy.amount
+    assert_equal "standard", legacy.transaction.reload.kind
+  end
+
+  test "keeps the transfer when importing a reversed leg fails" do
+    legacy = Account::ProviderImportAdapter.new(@account).import_transaction(
+      external_id: "trade_republic_event_evt_transfer_fail",
+      amount: BigDecimal("-7.55"),
+      currency: "EUR",
+      date: Date.parse("2026-01-15"),
+      name: "Vorabpauschale",
+      source: "trade_republic",
+      kind: "investment_contribution",
+      investment_activity_label: "Contribution"
+    )
+    bank = @family.accounts.create!(name: "Bank", balance: 0, currency: "EUR", accountable: Depository.new)
+    bank_outflow = bank.entries.create!(
+      name: "To Trade Republic", amount: BigDecimal("7.55"), currency: "EUR",
+      date: Date.parse("2026-01-15"), entryable: Transaction.new(kind: "funds_movement")
+    )
+    transfer = Transfer.create!(inflow_transaction: legacy.transaction, outflow_transaction: bank_outflow.transaction)
+    Account::ProviderImportAdapter.any_instance.stubs(:import_transaction)
+      .raises(StandardError, "import failed")
+
+    result = import_event({
+      id: "evt_transfer_fail",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_CORPORATE_ACTION_CASH_NON_DIVIDEND",
+      category: "PAYMENT_RECEIVED",
+      title: "Vorabpauschale",
+      detail: { amount: "7.55", signed_amount: "-7.55", currency: "EUR" }
+    })
+
+    assert_equal 1, result[:failed]
+    assert Transfer.exists?(transfer.id)
+    assert_equal BigDecimal("-7.55"), legacy.reload.amount
+  end
+
+  test "keeps the transfer when the stored currency is locked" do
+    legacy = Account::ProviderImportAdapter.new(@account).import_transaction(
+      external_id: "trade_republic_event_evt_currency_locked",
+      amount: BigDecimal("-7.55"),
+      currency: "EUR",
+      date: Date.parse("2026-01-15"),
+      name: "Vorabpauschale",
+      source: "trade_republic",
+      kind: "investment_contribution",
+      investment_activity_label: "Contribution"
+    )
+    bank = @family.accounts.create!(name: "Bank", balance: 0, currency: "EUR", accountable: Depository.new)
+    bank_outflow = bank.entries.create!(
+      name: "To Trade Republic", amount: BigDecimal("7.55"), currency: "EUR",
+      date: Date.parse("2026-01-15"), entryable: Transaction.new(kind: "funds_movement")
+    )
+    transfer = Transfer.create!(inflow_transaction: legacy.transaction, outflow_transaction: bank_outflow.transaction)
+    legacy.lock_attr!(:currency)
+
+    import_event({
+      id: "evt_currency_locked",
+      timestamp: "2026-01-15T10:00:00Z",
+      eventType: "SSP_CORPORATE_ACTION_CASH_NON_DIVIDEND",
+      category: "PAYMENT_RECEIVED",
+      title: "Vorabpauschale",
+      detail: { amount: "7.55", signed_amount: "-7.55", currency: "EUR" }
+    })
+
+    assert Transfer.exists?(transfer.id)
+    assert_equal BigDecimal("-7.55"), legacy.reload.amount
+  end
+
+  test "keeps an ordinary deposit as an investment contribution on re-sync" do
+    import_event(deposit_event)
+    import_event(deposit_event)
+
+    entry = Entry.find_by!(external_id: "trade_republic_event_evt_dep")
+    assert_equal "investment_contribution", entry.transaction.kind
+    assert_equal "Contribution", entry.transaction.investment_activity_label
   end
 
   test "keeps a rule-assigned category and label on a deposit that earlier syncs stored as an investment contribution" do
