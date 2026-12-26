@@ -38,6 +38,9 @@ class OfflineTransaction extends Transaction {
     super.kind,
     super.excluded,
     super.splitParent,
+    super.transferMatched,
+    super.transferPayment,
+    super.transferCategorizable,
     this.syncStatus = SyncStatus.pending,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -72,6 +75,9 @@ class OfflineTransaction extends Transaction {
       kind: transaction.kind,
       excluded: transaction.excluded,
       splitParent: transaction.splitParent,
+      transferMatched: transaction.transferMatched,
+      transferPayment: transaction.transferPayment,
+      transferCategorizable: transaction.transferCategorizable,
       syncStatus: syncStatus,
     );
   }
@@ -103,6 +109,9 @@ class OfflineTransaction extends Transaction {
       kind: map['kind'] as String?,
       excluded: _decodeBool(map['excluded']),
       splitParent: _decodeBool(map['split_parent']),
+      transferMatched: _decodeBool(map['transfer_matched']),
+      transferPayment: _decodeBool(map['transfer_payment']),
+      transferCategorizable: _decodeBool(map['transfer_categorizable']),
       syncStatus: _parseSyncStatus(map['sync_status'] as String),
       createdAt: DateTime.parse(map['created_at'] as String),
       updatedAt: DateTime.parse(map['updated_at'] as String),
@@ -130,6 +139,9 @@ class OfflineTransaction extends Transaction {
       'kind': kind,
       'excluded': _encodeBool(excluded),
       'split_parent': _encodeBool(splitParent),
+      'transfer_matched': _encodeBool(transferMatched),
+      'transfer_payment': _encodeBool(transferPayment),
+      'transfer_categorizable': _encodeBool(transferCategorizable),
       'sync_status': _syncStatusToString(syncStatus),
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
@@ -159,6 +171,9 @@ class OfflineTransaction extends Transaction {
       kind: kind,
       excluded: excluded,
       splitParent: splitParent,
+      transferMatched: transferMatched,
+      transferPayment: transferPayment,
+      transferCategorizable: transferCategorizable,
     );
   }
 
@@ -200,6 +215,9 @@ class OfflineTransaction extends Transaction {
       kind: kind,
       excluded: excluded,
       splitParent: splitParent,
+      transferMatched: transferMatched,
+      transferPayment: transferPayment,
+      transferCategorizable: transferCategorizable,
     );
   }
 
@@ -236,6 +254,13 @@ class OfflineTransaction extends Transaction {
       kind: transaction.kind ?? kind,
       excluded: transaction.excluded ?? excluded,
       splitParent: transaction.splitParent ?? splitParent,
+      transferMatched: transaction.transferMatched ?? transferMatched,
+      transferPayment: transaction.transferMatched == null
+          ? transferPayment
+          : transaction.transferPayment,
+      transferCategorizable: transaction.transferMatched == null
+          ? transferCategorizable
+          : transaction.transferCategorizable,
       syncStatus: SyncStatus.synced,
       createdAt: createdAt,
       updatedAt: DateTime.now(),
@@ -265,6 +290,9 @@ class OfflineTransaction extends Transaction {
     String? kind,
     bool? excluded,
     bool? splitParent,
+    bool? transferMatched,
+    bool? transferPayment,
+    bool? transferCategorizable,
     SyncStatus? syncStatus,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -296,6 +324,10 @@ class OfflineTransaction extends Transaction {
       kind: kind ?? this.kind,
       excluded: excluded ?? this.excluded,
       splitParent: splitParent ?? this.splitParent,
+      transferMatched: transferMatched ?? this.transferMatched,
+      transferPayment: transferPayment ?? this.transferPayment,
+      transferCategorizable:
+          transferCategorizable ?? this.transferCategorizable,
       syncStatus: syncStatus ?? this.syncStatus,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,

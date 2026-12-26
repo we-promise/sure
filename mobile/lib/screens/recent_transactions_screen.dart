@@ -1,23 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
-import '../models/transaction.dart';
 import '../models/account.dart';
+import '../models/offline_transaction.dart';
 import '../providers/transactions_provider.dart';
 import '../providers/accounts_provider.dart';
 import '../providers/auth_provider.dart';
-import '../theme/sure_tokens.dart';
+import '../providers/categories_provider.dart';
 import '../providers/privacy_provider.dart';
-import '../utils/amount_parser.dart';
-import '../utils/money_masker.dart';
-import '../widgets/money_text.dart';
+import '../widgets/transaction_list_tile.dart';
 import '../l10n/app_localizations.dart';
+import 'transaction_edit_screen.dart';
 
 class RecentTransactionsScreen extends StatefulWidget {
   const RecentTransactionsScreen({super.key});
 
   @override
-  State<RecentTransactionsScreen> createState() => _RecentTransactionsScreenState();
+  State<RecentTransactionsScreen> createState() =>
+      _RecentTransactionsScreenState();
 }
 
 class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
@@ -27,24 +26,34 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadAllTransactions();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitialData());
   }
 
-  Future<void> _loadAllTransactions() async {
-    final authProvider = context.read<AuthProvider>();
+  /// Gets the access token once for both loads: the server rotates refresh
+  /// tokens, so two parallel refreshes of an expired token would make the
+  /// second one fail and log the user out.
+  Future<void> _loadInitialData() async {
     final transactionsProvider = context.read<TransactionsProvider>();
+    final categoriesProvider = context.read<CategoriesProvider>();
+    final accessToken =
+        await context.read<AuthProvider>().getValidAccessToken();
+    if (accessToken == null) return;
 
-    final accessToken = await authProvider.getValidAccessToken();
+    await Future.wait([
+      transactionsProvider.fetchTransactions(accessToken: accessToken),
+      categoriesProvider.fetchCategories(accessToken: accessToken),
+    ]);
+  }
 
-    if (accessToken != null) {
-      // Load transactions for all accounts
-      await transactionsProvider.fetchTransactions(
-        accessToken: accessToken,
-        forceSync: false,
-      );
-    }
+  // The provider reloads the list this screen shows after a save, so there
+  // is nothing to refresh when the editor closes.
+  void _editTransaction(OfflineTransaction transaction) {
+    Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => TransactionEditScreen(transaction: transaction),
+      ),
+    );
   }
 
   Future<void> _refreshTransactions() async {
@@ -72,8 +81,9 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
     }
   }
 
-  List<Transaction> _getSortedTransactions(List<Transaction> transactions) {
-    final sorted = List<Transaction>.from(transactions);
+  List<OfflineTransaction> _getSortedTransactions(
+      List<OfflineTransaction> transactions) {
+    final sorted = List<OfflineTransaction>.from(transactions);
     sorted.sort((a, b) {
       try {
         final dateA = DateTime.parse(a.date);
@@ -92,9 +102,11 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final transactionsProvider = context.watch<TransactionsProvider>();
     final hideAmounts = context.watch<PrivacyProvider>().hidden;
+    // Watched so rows show current category names once categories load.
+    final categories = context.watch<CategoriesProvider>();
 
     final recentTransactions = _getSortedTransactions(
-      transactionsProvider.transactions,
+      transactionsProvider.offlineTransactions,
     );
 
     return Scaffold(
@@ -134,19 +146,25 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
             ? const Center(child: CircularProgressIndicator())
             : recentTransactions.isEmpty
                 ? _buildEmptyState(colorScheme)
-                : ListView.separated(
+                : ListView.builder(
+                    padding: const EdgeInsets.all(16),
                     itemCount: recentTransactions.length,
-                    separatorBuilder: (context, index) => Divider(
-                      height: 1,
-                      color: colorScheme.outlineVariant,
-                    ),
                     itemBuilder: (context, index) {
                       final transaction = recentTransactions[index];
-                      return _buildTransactionItem(
-                        context,
-                        transaction,
-                        colorScheme,
-                        hideAmounts,
+                      final account = _getAccount(transaction.accountId);
+                      return TransactionListTile(
+                        transaction: transaction,
+                        flipSign: account?.isAsset == true ||
+                            account?.isLiability == true,
+                        hideAmounts: hideAmounts,
+                        categoryLabel: categories.displayNameFor(
+                          transaction.categoryId,
+                          transaction.categoryName,
+                        ),
+                        accountName:
+                            account?.name ?? l.recentTransactionsUnknownAccount,
+                        isSplitParent: transaction.splitParent == true,
+                        onEdit: () => _editTransaction(transaction),
                       );
                     },
                   ),
@@ -181,123 +199,5 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
         ),
       ),
     );
-  }
-
-  Widget _buildTransactionItem(BuildContext context, Transaction transaction,
-      ColorScheme colorScheme, bool hideAmounts) {
-    final account = _getAccount(transaction.accountId);
-    final accountName = account?.name ??
-        AppLocalizations.of(context).recentTransactionsUnknownAccount;
-
-    double? amount;
-    try {
-      amount = AmountParser.parse(transaction.amount).value;
-    } on FormatException {
-      // Keep the list renderable if the server returns a malformed amount.
-    }
-
-    // For asset accounts and liability accounts, flip the sign to match accounting conventions
-    if (amount != null &&
-        (account?.isAsset == true || account?.isLiability == true)) {
-      amount = -amount;
-    }
-
-    // Determine display properties based on final amount. The semantic color
-    // comes from the Sure design-system tokens (success/destructive/subdued)
-    // via MoneyTrend, instead of raw Colors.green/red.
-    final isPositive = amount == null || amount >= 0;
-    final moneyTrend = SureMoney.trendForAmount(amount);
-    final amountColor = SureMoney.color(context, moneyTrend);
-    final sign = amount == null
-        ? ''
-        : isPositive
-            ? '+'
-            : '-';
-
-    String formattedDate;
-    try {
-      final date = DateTime.parse(transaction.date);
-      formattedDate = DateFormat('yyyy-MM-dd HH:mm',
-              Localizations.localeOf(context).toString())
-          .format(date);
-    } catch (e) {
-      formattedDate = transaction.date;
-    }
-
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: amountColor.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Icon(
-          amount == null
-              ? Icons.help_outline
-              : isPositive
-                  ? Icons.arrow_upward
-                  : Icons.arrow_downward,
-          color: amountColor,
-        ),
-      ),
-      title: Text(
-        transaction.name,
-        style: const TextStyle(fontWeight: SureTokens.weightMedium),
-      ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 4),
-          Text(
-            accountName,
-            style: TextStyle(
-              fontSize: 12,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            formattedDate,
-            style: TextStyle(
-              fontSize: 11,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-          if (transaction.notes != null && transaction.notes!.isNotEmpty) ...[
-            const SizedBox(height: 2),
-            Text(
-              transaction.notes!,
-              style: TextStyle(
-                fontSize: 11,
-                color: colorScheme.onSurfaceVariant,
-                fontStyle: FontStyle.italic,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ],
-      ),
-      trailing: MoneyText(
-        MoneyMasker.mask(
-          amount == null
-              ? transaction.amount
-              : '$sign${transaction.currency} ${_formatAmount(amount.abs())}',
-          hidden: hideAmounts,
-        ),
-        trend: moneyTrend,
-        style: const TextStyle(
-          fontWeight: SureTokens.weightMedium,
-          fontSize: 16,
-        ),
-      ),
-    );
-  }
-
-  String _formatAmount(double amount) {
-    // Support up to 8 decimal places, but omit unnecessary trailing zeros
-    final formatter = NumberFormat('#,##0.########');
-    return formatter.format(amount);
   }
 }
