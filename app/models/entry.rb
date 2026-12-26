@@ -308,16 +308,8 @@ class Entry < ApplicationRecord
   # Excluded by hand, not by Sure's pending cleanups. Excluding a transaction by
   # hand locks the attribute and those cleanups never add a lock; the mark check
   # covers an automatic exclusion of an entry still locked from an earlier un-exclude.
-  # The lock is checked first so the transaction is only loaded for a locked row.
   def user_excluded?
-    excluded? && locked?(:excluded) && !auto_excluded_pending?
-  end
-
-  # Whether a booking may take over this pending. One the user excluded is still
-  # the same charge, and keeps its exclusion once claimed. Pendings Sure excluded
-  # itself (a reconciled duplicate, a stale hold, a split parent) are left alone.
-  def claimable_by_booking?
-    !excluded? || user_excluded?
+    excluded? && !auto_excluded_pending? && locked?(:excluded)
   end
 
   # Excludes a pending that looks like the duplicate of a booking, and marks the
@@ -487,17 +479,18 @@ class Entry < ApplicationRecord
     stats
   end
 
-  # True when no other claimable pending (live, or excluded by the user) could
-  # claim this posted entry: the same amount/currency lookup
-  # Account::ProviderImportAdapter#find_pending_transaction runs at import time,
-  # seen from the posted side.
+  # True when no other live pending could claim this posted entry: the same
+  # amount/currency lookup Account::ProviderImportAdapter#find_pending_transaction
+  # runs at import time, seen from the posted side.
   def self.sole_pending_for?(posted_entry, date_window:)
     posted_entry.account.entries.pending
+      .where(excluded: false)
       .where(currency: posted_entry.currency)
       .where(amount: posted_entry.amount)
       .where(source: posted_entry.source)
       .where(date: (posted_entry.date - date_window.days)..posted_entry.date)
-      .count(&:claimable_by_booking?) == 1
+      .limit(2)
+      .count == 1
   end
   private_class_method :sole_pending_for?
 
@@ -684,6 +677,16 @@ class Entry < ApplicationRecord
       end
 
     where(entryable_type: "Transaction", entryable_id: entryable_ids).update_all(user_modified: true)
+  end
+
+  # Takes FOR UPDATE on the transaction row, then on this entry (lock! also reloads both). Splits
+  # and imports lock through here: in one order they cannot deadlock each other. Call it inside a
+  # database transaction. Returns the transaction, or nil for other entryables.
+  def lock_with_transaction!
+    txn = entryable if entryable.is_a?(Transaction)
+    txn&.lock!
+    lock!
+    txn
   end
 
   # Marks entry as user-modified after manual edit.
@@ -1160,19 +1163,12 @@ class Entry < ApplicationRecord
       end
     end
 
-    # Takes FOR UPDATE on the transaction row, then on this entry (lock! also reloads both), always
-    # in that order so the split methods can't deadlock each other. Yields the transaction, or nil
-    # for other entryables.
+    # Runs the block under lock_with_transaction!, yielding the transaction.
     #
     # Explicit transaction + lock!, not with_lock: Entry#transaction is the delegated_type
     # accessor for the Transaction entryable, so with_lock silently never yields.
     def with_split_lock
-      self.class.transaction do
-        txn = entryable if entryable.is_a?(Transaction)
-        txn&.lock!
-        lock!
-        yield txn
-      end
+      self.class.transaction { yield lock_with_transaction! }
     end
 
     # Locks the parts' transfers and then the parts, the order Transfer#confirm!

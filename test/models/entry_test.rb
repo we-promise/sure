@@ -672,19 +672,6 @@ class EntryTest < ActiveSupport::TestCase
     assert_not second.reload.excluded?
   end
 
-  test "reconcile_pending_duplicates keeps a live pending when the booking may be a user-excluded one's" do
-    account = accounts(:depository)
-    user_excluded = create_pending(account, date: 3.days.ago.to_date, amount: 20)
-    user_excluded.update!(excluded: true)
-    user_excluded.lock_saved_attributes!
-    live = create_pending(account, date: 2.days.ago.to_date, amount: 20)
-    create_transaction(account: account, date: 1.day.ago.to_date, amount: 20)
-
-    Entry.reconcile_pending_duplicates(account: account)
-
-    assert_not live.reload.excluded?
-  end
-
   test "a reconciled pending is re-activated when it books under its own id" do
     pending = reconcile_against_another_purchase
 

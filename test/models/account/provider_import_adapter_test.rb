@@ -2350,73 +2350,46 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal "simplefin_excluded_pending", excluded_pending.reload.external_id
   end
 
-  test "claims a pending the user excluded and keeps it excluded" do
-    pending = @adapter.import_transaction(
-      external_id: "enable_banking_refunded_pending",
-      amount: 42.00,
-      currency: "USD",
-      date: Date.today - 2.days,
-      name: "Refunded Purchase",
-      source: "enable_banking",
-      extra: { "enable_banking" => { "pending" => true } }
-    )
-    # As TransactionsController#update leaves it.
-    pending.update!(excluded: true)
-    pending.lock_saved_attributes!
-    pending.mark_user_modified!
+  test "suggests a pending the user excluded instead of claiming it, and merging keeps the exclusion" do
+    pending = import_user_excluded_pending("simplefin_hold")
 
-    posted_entry = @adapter.import_transaction(
-      external_id: "enable_banking_refunded_booked",
-      amount: 42.00,
-      currency: "USD",
-      date: Date.today,
-      name: "Refunded Purchase",
-      source: "enable_banking",
-      extra: { "enable_banking" => { "pending" => false } }
-    )
+    booked = import_42("simplefin_booked", name: "Grocery Store")
 
-    assert_equal pending.id, posted_entry.id
-    assert_equal 1, @account.entries.where(amount: 42.00).count
-    posted_entry.reload
-    assert posted_entry.excluded?
-    assert_not posted_entry.transaction.pending?
-    assert_equal [ "enable_banking_refunded_pending" ], posted_entry.transaction.extra["auto_claimed_pending_ids"]
-  end
-
-  test "a user-excluded pending that books under its own id is settled and not claimed by another booking" do
-    pending = @adapter.import_transaction(
-      external_id: "enable_banking_same_id",
-      amount: 42.00,
-      currency: "USD",
-      date: Date.today - 2.days,
-      name: "Refunded Purchase",
-      source: "enable_banking",
-      extra: { "enable_banking" => { "pending" => true } }
-    )
-    pending.update!(excluded: true)
-    pending.lock_saved_attributes!
-    pending.mark_user_modified!
-
-    booked, other = %w[enable_banking_same_id enable_banking_other_id].map do |external_id|
-      @adapter.import_transaction(
-        external_id: external_id,
-        amount: 42.00,
-        currency: "USD",
-        date: Date.today,
-        name: "Purchase",
-        source: "enable_banking",
-        extra: { "enable_banking" => { "pending" => false } }
-      )
-    end
-
-    assert_equal pending.id, booked.id
+    assert_not_equal pending.id, booked.id
+    assert_not booked.reload.excluded?
     pending.reload
     assert pending.excluded?
-    assert_not pending.transaction.pending?
-    assert_equal "enable_banking_same_id", pending.external_id
+    assert pending.transaction.pending?
+    assert_equal booked, pending.transaction.potential_duplicate_entry
 
-    assert_not_equal pending.id, other.id
-    assert_not other.reload.excluded?
+    assert pending.transaction.merge_with_duplicate!
+    assert booked.reload.excluded?
+  end
+
+  test "a pending the user excluded keeps its exclusion to itself whichever booking comes first" do
+    [ %w[hold other], %w[other hold] ].each_with_index do |order, i|
+      pending = import_user_excluded_pending("simplefin_hold_#{i}")
+      booked = order.index_with { |id| import_42("simplefin_#{id}_#{i}", name: id == "hold" ? "Hotel" : "Grocery Store") }
+
+      assert_equal pending.id, booked["hold"].id
+      pending.reload
+      assert pending.excluded?
+      assert_not pending.transaction.pending?
+      assert_not pending.transaction.has_potential_duplicate?
+
+      assert_not_equal pending.id, booked["other"].id
+      assert_not booked["other"].reload.excluded?
+    end
+  end
+
+  test "claims a user-excluded pending the provider links to its booking and keeps it excluded" do
+    pending = import_user_excluded_pending("simplefin_hold")
+
+    booked = import_42("simplefin_booked", name: "Hotel", pending_transaction_id: "simplefin_hold")
+
+    assert_equal pending.id, booked.id
+    assert booked.reload.excluded?
+    assert_not booked.transaction.pending?
   end
 
   test "settling a user-excluded pending keeps an exchange rate edited during the import" do
@@ -2445,65 +2418,48 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal 1.25, pending.transaction.extra["exchange_rate"]
   end
 
-  test "claiming a user-excluded pending keeps an exchange rate edited during the import" do
-    attributes = { amount: 42.00, currency: "USD", date: Date.today, name: "Refunded Purchase", source: "enable_banking" }
-    pending = @adapter.import_transaction(
-      **attributes, external_id: "enable_banking_pending_id", extra: { "enable_banking" => { "pending" => true } }
-    )
-    pending.update!(excluded: true)
-    pending.lock_saved_attributes!
+  test "claiming a pending keeps an exchange rate edited during the import" do
+    pending = import_42("simplefin_hold", name: "Hotel", pending: true)
 
     # The user's edit lands after the import has picked the pending to claim.
-    @adapter.define_singleton_method(:find_pending_transaction) do |**args|
-      super(**args).tap { |match| Transaction.find(match.entryable_id).update!(exchange_rate: 1.25) }
-    end
-    booked = @adapter.import_transaction(
-      **attributes, external_id: "enable_banking_booked_id", extra: { "enable_banking" => { "pending" => false } }
-    )
+    after_first_pending_lookup { Transaction.find(pending.entryable_id).update!(exchange_rate: 1.25) }
+    booked = import_42("simplefin_booked", name: "Hotel")
 
     assert_equal pending.id, booked.id
-    pending.reload
-    assert pending.excluded?
-    assert_not pending.transaction.pending?
-    assert_equal 1.25, pending.transaction.extra["exchange_rate"]
+    assert_not booked.reload.transaction.pending?
+    assert_equal 1.25, booked.transaction.extra["exchange_rate"]
   end
 
-  test "does not claim when a user-excluded pending and a live one share the amount" do
-    excluded_pending = @adapter.import_transaction(
-      external_id: "enable_banking_excluded_twin",
-      amount: 18.00,
-      currency: "USD",
-      date: Date.today - 2.days,
-      name: "Coffee",
-      source: "enable_banking",
-      extra: { "enable_banking" => { "pending" => true } }
-    )
-    excluded_pending.update!(excluded: true)
-    excluded_pending.lock_saved_attributes!
+  test "does not claim a pending another import claimed in the meantime" do
+    pending = import_42("simplefin_hold", name: "Hotel", pending: true)
 
-    live_pending = @adapter.import_transaction(
-      external_id: "enable_banking_live_twin",
-      amount: 18.00,
-      currency: "USD",
-      date: Date.today - 1.day,
-      name: "Coffee",
-      source: "enable_banking",
-      extra: { "enable_banking" => { "pending" => true } }
-    )
+    after_first_pending_lookup { import_42("simplefin_first", name: "Hotel", adapter: Account::ProviderImportAdapter.new(@account)) }
+    second = import_42("simplefin_second", name: "Hotel")
 
-    posted_entry = @adapter.import_transaction(
-      external_id: "enable_banking_twin_booked",
-      amount: 18.00,
-      currency: "USD",
-      date: Date.today,
-      name: "Coffee",
-      source: "enable_banking",
-      extra: { "enable_banking" => { "pending" => false } }
-    )
+    assert_equal "simplefin_first", pending.reload.external_id
+    assert_not_equal pending.id, second.id
+  end
 
-    assert_not_includes [ excluded_pending.id, live_pending.id ], posted_entry.id
-    assert_equal "enable_banking_excluded_twin", excluded_pending.reload.external_id
-    assert_equal "enable_banking_live_twin", live_pending.reload.external_id
+  test "does not claim a pending the user excluded in the meantime" do
+    pending = import_42("simplefin_hold", name: "Hotel", pending: true)
+
+    after_first_pending_lookup { exclude_as_user(Entry.find(pending.id)) }
+    booked = import_42("simplefin_booked", name: "Hotel")
+
+    assert_not_equal pending.id, booked.id
+    assert_not booked.reload.excluded?
+    assert_equal booked, pending.reload.transaction.potential_duplicate_entry
+  end
+
+  test "a user-excluded pending does not keep a live one of the same amount from being claimed" do
+    excluded = import_user_excluded_pending("simplefin_hold")
+    live = import_42("simplefin_live", name: "Grocery Store", pending: true)
+
+    booked = import_42("simplefin_booked", name: "Grocery Store")
+
+    assert_equal live.id, booked.id
+    assert_not booked.reload.excluded?
+    assert excluded.reload.transaction.pending?
   end
 
   # Every provider in Transaction::PENDING_PROVIDERS must be reconcilable, not just the
@@ -3208,5 +3164,39 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       entry.lock_saved_attributes!
       entry.mark_user_modified!
       entry
+    end
+
+    def import_42(external_id, name:, pending: false, adapter: @adapter, **options)
+      adapter.import_transaction(
+        external_id: external_id,
+        amount: 42.00,
+        currency: "USD",
+        date: pending ? Date.today - 2.days : Date.today,
+        name: name,
+        source: "simplefin",
+        extra: { "simplefin" => { "pending" => pending } },
+        **options
+      )
+    end
+
+    def import_user_excluded_pending(external_id)
+      import_42(external_id, name: "Hotel", pending: true).tap { |entry| exclude_as_user(entry) }
+    end
+
+    # As TransactionsController#update leaves it.
+    def exclude_as_user(entry)
+      entry.update!(excluded: true)
+      entry.lock_saved_attributes!
+      entry.mark_user_modified!
+    end
+
+    # Runs the block once, between the import finding a pending and locking it.
+    def after_first_pending_lookup(&block)
+      @adapter.define_singleton_method(:find_pending_transaction) do |**args|
+        super(**args).tap do
+          block&.call
+          block = nil
+        end
+      end
     end
 end

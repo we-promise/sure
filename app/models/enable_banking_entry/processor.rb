@@ -425,7 +425,7 @@ class EnableBankingEntry::Processor
 
     # A suffixed row must not claim, through the adapter's exact-amount pending match, the
     # pending entry still under its plain id. That entry belongs to the row keeping the plain
-    # id, and stays pending when that row skips it as protected (import-locked).
+    # id, and stays pending when that row skips it as protected (excluded or import-locked).
     def plain_sibling_pending_match?
       plain_id = self.class.compute_external_id(data)
       return false if @external_id.nil? || @external_id == plain_id
