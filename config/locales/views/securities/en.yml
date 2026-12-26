@@ -2,7 +2,7 @@
 en:
   securities:
     combobox:
-      display: "%{symbol} - %{name} (%{exchange})"
+      display: "%{symbol} (%{exchange}) - %{name}"
       exchange_label: "%{symbol} (%{exchange})"
     providers:
       twelve_data: Twelve Data
