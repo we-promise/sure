@@ -1,0 +1,23 @@
+<%# locals: (entry:) %>
+
+<%# The wrapper is always there, so an update that turns the trade into a
+    transfer-in, or stops it being one, can add or remove the field. %>
+<% trade = entry.trade %>
+<div id="<%= dom_id(entry, :acquired_on) %>">
+  <% if trade.inbound_transfer? %>
+    <%= styled_form_with model: entry,
+          url: trade_path(entry),
+          class: "mt-2",
+          data: { controller: "auto-submit-form" } do |f| %>
+      <%= compact_row_context_fields %>
+      <%= f.fields_for :entryable do |ef| %>
+        <%= ef.date_field :acquired_on,
+              label: t(".label"),
+              "aria-describedby": dom_id(entry, :acquired_on_error),
+              "data-auto-submit-form-target": "auto" %>
+      <% end %>
+      <p id="<%= dom_id(entry, :acquired_on_error) %>" class="text-xs text-destructive mt-1" role="alert"><%= trade.errors.full_messages_for(:acquired_on).first %></p>
+      <p class="text-xs text-secondary mt-1"><%= t(".hint") %></p>
+    <% end %>
+  <% end %>
+</div>

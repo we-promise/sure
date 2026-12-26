@@ -138,6 +138,120 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
     end
   end
 
+  # --- A transfer-in's own acquisition date ---------------------------------
+
+  test "under fifo a lot acquired before those booked ahead of it is consumed first" do
+    book = Holding::LotBook.new(method: "fifo")
+    book.apply(BigDecimal("60"), 5, source_id: "buy", acquired_on: Date.new(2024, 11, 1))
+    book.apply(BigDecimal("40"), 10, source_id: "t2019", acquired_on: Date.new(2019, 3, 4))
+    book.apply(BigDecimal("70"), 20, source_id: "t2023", acquired_on: Date.new(2023, 8, 15))
+
+    book.apply(BigDecimal("80"), -12, source_id: "sale")
+
+    assert_equal [ [ "t2019", 10, 40 ], [ "t2023", 2, 70 ] ], book.disposals.map { |d| [ d.lot_source_id, d.qty, d.unit_cost ] }
+    assert_equal [ [ "t2023", 18 ], [ "buy", 5 ] ], book.lots.map { |lot| [ lot.source_id, lot.qty ] }
+  end
+
+  test "lots on the same date keep the order they were booked in, after the opening lot" do
+    book = Holding::LotBook.new(method: "fifo")
+    book.apply(BigDecimal("10"), 3)
+    book.apply(BigDecimal("20"), 4, source_id: "first", acquired_on: Date.new(2024, 6, 2))
+    book.apply(BigDecimal("30"), 4, source_id: "second", acquired_on: Date.new(2024, 6, 2))
+    book.add_unknown(2, source_id: "older", acquired_on: Date.new(2020, 1, 1))
+    book.add_unknown(2, source_id: "older_too", acquired_on: Date.new(2020, 1, 1))
+
+    assert_equal [ nil, "older", "older_too", "first", "second" ], book.lots.map(&:source_id)
+  end
+
+  test "a shortfall is covered by acquisitions in the order they were booked, whatever their date" do
+    book = Holding::LotBook.new(method: "fifo")
+    book.apply(nil, -5, source_id: "sale")
+
+    book.apply(BigDecimal("20"), 3, source_id: "buy", acquired_on: Date.new(2024, 6, 5))
+    book.apply(BigDecimal("10"), 4, source_id: "transfer", acquired_on: Date.new(2019, 3, 4))
+
+    assert_equal [ [ "buy", 3, 20 ], [ "transfer", 2, 10 ] ], book.disposals.map { |d| [ d.lot_source_id, d.qty, d.unit_cost ] }
+    assert_equal [ [ "transfer", 2 ] ], book.lots.map { |lot| [ lot.source_id, lot.qty ] }
+  end
+
+  # 5 bought at $60, then 10 and 20 transferred in on one day that were
+  # acquired elsewhere in 2019 at $40 and in 2023 at $70; 12 sold at $80.
+  # By the transfer's date the sale takes the 5 at $60 and 7 at $40 ($580);
+  # by the original dates, 10 at $40 and 2 at $70 ($540).
+  test "a transfer-in dated back is sold first, its cost known or not, forward and reverse" do
+    travel_to TODAY do
+      %i[forward reverse].each do |strategy|
+        setup_account(method: "fifo")
+        security = priced_security("ACQ#{strategy.to_s[0]}", 30)
+        trade(security, 5, 60, 2)
+        older = transfer_in(security, 10, 4)
+        newer = transfer_in(security, 20, 4)
+        sale = trade(security, -12, 80, 6)
+        entered_in_order(older, newer)
+        if strategy == :reverse
+          link_account
+          @account.holdings.create!(security: security, date: d(10), qty: 23, price: 30, amount: 690, currency: "USD",
+            account_provider: @account_provider)
+        end
+        older.trade.update!(acquired_on: Date.new(2019, 3, 4))
+        newer.trade.update!(acquired_on: Date.new(2023, 8, 15))
+
+        materialize(strategy)
+        assert_equal [ [ older.id, 10 ], [ newer.id, 2 ] ],
+          HoldingLotDisposal.where(sale_entry_id: sale.id).order(:qty).reverse.map { |d| [ d.lot_source_entry_id, d.qty ] },
+          "#{strategy}: transferred lots of unknown cost"
+        assert_nil gain(sale), "#{strategy}: the lots' cost is not known yet"
+
+        HoldingLot.find_by!(source_entry: older).set_manual_total_cost!(400)
+        HoldingLot.find_by!(source_entry: newer).set_manual_total_cost!(1400)
+        materialize(strategy)
+        assert_equal 960 - 540, gain(sale), "#{strategy}: costed transferred lots"
+        assert_equal Date.new(2019, 3, 4), HoldingLot.find_by!(source_entry: older).acquired_on, strategy
+
+        older.trade.update!(acquired_on: nil)
+        newer.trade.update!(acquired_on: nil)
+        materialize(strategy)
+        assert_equal 960 - 580, gain(sale), "#{strategy}: by the transfer's date"
+      end
+    end
+  end
+
+  test "under average a transfer-in's date does not change which lot takes the rounding" do
+    [ Date.new(2024, 11, 5), Date.new(2019, 3, 4) ].each do |acquired_on|
+      book = Holding::LotBook.new(method: "average")
+      book.apply(BigDecimal("60"), 1, source_id: "buy", acquired_on: Date.new(2024, 11, 1))
+      book.apply(BigDecimal("40"), 1, source_id: "transfer", acquired_on: acquired_on)
+
+      # Both lots round up to 1e-18, and the last one booked gives it back.
+      book.apply(BigDecimal("80"), BigDecimal("-1.999999999999999999"), source_id: "sale")
+
+      assert_equal [ [ "buy", BigDecimal("1e-18"), 60 ] ], book.lots.map { |lot| [ lot.source_id, lot.qty, lot.unit_cost ] }, acquired_on.to_s
+    end
+  end
+
+  test "under average a transfer-in's date changes only the date its lot shows" do
+    travel_to TODAY do
+      figures = [ nil, Date.new(2019, 3, 4) ].map do |acquired_on|
+        setup_account(method: "average")
+        security = priced_security("ACQA#{acquired_on ? 1 : 0}", 30)
+        trade(security, 5, 60, 2)
+        transfer = transfer_in(security, 10, 4)
+        sale = trade(security, -6, 80, 6)
+        transfer.trade.update!(acquired_on: acquired_on)
+        materialize(:forward)
+        HoldingLot.find_by!(source_entry: transfer).set_manual_total_cost!(400)
+        materialize(:forward)
+
+        lots = HoldingLot.where(account: @account).order(:qty).map { |lot| [ lot.qty, lot.unit_cost ] }
+        [ gain(sale), @account.holdings.find_by!(security: security, date: d(10)).cost_basis, lots,
+          HoldingLot.find_by!(source_entry: transfer).acquired_on ]
+      end
+
+      assert_equal figures.first.first(3), figures.last.first(3)
+      assert_equal [ d(4), Date.new(2019, 3, 4) ], figures.map(&:last)
+    end
+  end
+
   # --- The Example from the lot cost basis proposal ---------------------------
   # 60 bought at $12, 40 at $20; 40 sold at $25.
 
@@ -901,6 +1015,10 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
       qty = 16 + pre_history
       @account.holdings.create!(security: @security, date: d(10), qty: qty, price: 30, amount: qty * 30, currency: "USD",
         account_provider: @account_provider)
+    end
+
+    def transfer_in(security, qty, day)
+      trade(security, qty, 30, day).tap { |entry| entry.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL) }
     end
 
     def materialize(strategy)

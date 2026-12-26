@@ -825,6 +825,88 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_nil sale.trade.reload.lot_source_entry_id
   end
 
+  test "the drawer offers an acquisition date only on a transfer-in, and saves it" do
+    account, buy, sale = lot_choice_account
+    date_field = "input[name='entry[entryable_attributes][acquired_on]']"
+    get trade_url(buy)
+    assert_select date_field, count: 0
+
+    sale.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL)
+    get trade_url(sale)
+    assert_select date_field, count: 0, message: "a transfer out has no acquisition date"
+
+    buy.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL)
+    get trade_url(buy)
+    assert_select date_field, count: 1
+    # The entry's date can change while the drawer stays open, so the limit is checked on save only.
+    assert_select "#{date_field}[max]", count: 0
+    assert_select "form:has(#{date_field}) input[name='is_filtered']", count: 1
+
+    patch trade_url(buy), params: { entry: { entryable_attributes: { id: buy.entryable_id, acquired_on: "2019-03-04" } } }
+
+    assert_redirected_to account_url(account)
+    assert_enqueued_with job: SyncJob
+    assert_equal Date.new(2019, 3, 4), buy.trade.reload.acquired_on
+  end
+
+  test "a refused acquisition date says why beside the field and keeps the stored date" do
+    _account, buy, _sale = lot_choice_account
+    buy.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL, acquired_on: Date.new(2019, 3, 4))
+    error = "##{dom_id(buy, :acquired_on_error)}"
+
+    patch trade_url(buy), params: { entry: { entryable_attributes: { id: buy.entryable_id, acquired_on: Date.current.iso8601 } } }
+
+    assert_response :unprocessable_entity
+    assert_select error, text: "Original acquisition date must be on or before the transfer date"
+    assert_equal Date.new(2019, 3, 4), buy.trade.reload.acquired_on
+
+    patch trade_url(buy), params: { entry: { entryable_attributes: { id: buy.entryable_id, acquired_on: "2019-03-05" } } }, as: :turbo_stream
+
+    assert_response :success
+    assert_select "turbo-stream[action='update'][target='#{dom_id(buy, :acquired_on_error)}']", count: 1
+    assert_select "turbo-stream[target='#{dom_id(buy, :acquired_on)}']", count: 0, message: "the field being typed in is left alone"
+  end
+
+  test "changing a transfer's direction redraws the acquisition date from the saved trade" do
+    _account, buy, _sale = lot_choice_account
+    buy.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL, acquired_on: Date.new(2019, 3, 4))
+    target = "turbo-stream[action='replace'][target='#{dom_id(buy, :acquired_on)}']"
+    date_field = "input[name='entry[entryable_attributes][acquired_on]']"
+    switch_to = ->(nature) do
+      patch trade_url(buy), params: { entry: { nature: nature, entryable_attributes: { id: buy.entryable_id, qty: 40, price: 20 } } }, as: :turbo_stream
+      Nokogiri::HTML5.fragment(Nokogiri::HTML5.fragment(response.body).at_css(target).at_css("template").inner_html)
+    end
+
+    assert_empty switch_to.call("inflow").css(date_field), "a transfer out has no acquisition date"
+    assert_nil buy.trade.reload.acquired_on
+
+    field = switch_to.call("outflow").at_css(date_field)
+    assert field, "the field is back on a transfer-in"
+    assert_nil field["value"]
+  end
+
+  test "setting only the acquisition date leaves a linked transfer-in open to sync" do
+    _account, buy, _sale = lot_choice_account
+    buy.trade.update!(investment_activity_label: Trade::TRANSFER_LABEL)
+    buy.update!(external_id: "transfer-in-1", source: "ibkr")
+
+    patch trade_url(buy), params: { entry: { entryable_attributes: { id: buy.entryable_id, acquired_on: "2019-03-04" } } }
+
+    buy.reload
+    assert_equal Date.new(2019, 3, 4), buy.trade.acquired_on
+    assert_not buy.user_modified?
+    assert_not buy.protected_from_sync?
+    assert_empty buy.trade.locked_attributes
+
+    patch trade_url(buy), params: { entry: { entryable_attributes: { id: buy.entryable_id, acquired_on: "2019-03-04" } } }
+
+    assert_not buy.reload.protected_from_sync?, "saving the same date again changes nothing"
+
+    patch trade_url(buy), params: { entry: { entryable_attributes: { id: buy.entryable_id, qty: 7, acquired_on: "2019-03-05" } } }
+
+    assert buy.reload.protected_from_sync?, "any other change still protects the entry"
+  end
+
   # we-promise/sure#4226: a deposit with no "from" account books a standalone
   # inflow on the investment account, which must resolve its pledge.
   test "an unlinked deposit resolves the account's open transfer pledge" do

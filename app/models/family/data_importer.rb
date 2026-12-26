@@ -1426,6 +1426,7 @@ class Family::DataImporter
           entry.external_id = session_entry_external_id("Trade", old_id)
           entry.source = session_entry_source
         end
+        import_trade_acquired_on(trade, data["acquired_on"], entry.date)
 
         entry.save!
         imported[old_id] = entry
@@ -1480,6 +1481,22 @@ class Family::DataImporter
       true
     end
 
+    # A transfer-in's own acquisition date. A file without one clears a date
+    # an earlier import set; one that is not a full date, or that the trade
+    # cannot hold (not a transfer-in, or later than its entry), drops the date,
+    # not the trade.
+    def import_trade_acquired_on(trade, raw, entry_date)
+      return trade.acquired_on = nil if missing_import_value?(raw)
+
+      date = parse_full_import_date(raw)
+      if date && trade.inbound_transfer? && date <= entry_date
+        trade.acquired_on = date
+      else
+        trade.acquired_on = nil
+        invalid_record!("Trade", "acquired_on", raw)
+      end
+    end
+
     # The lot is rebuilt from its trade on the next sync, which keeps a cost
     # already on the row, so the user's cost is seeded on the row now. A file
     # without one clears a cost an earlier import of this trade set. A value
@@ -1500,7 +1517,7 @@ class Family::DataImporter
       return invalid_record!("Trade", "lot_total_cost", raw) unless total&.finite? && !total.negative? && trade.qty.positive?
 
       lot ||= HoldingLot.new(account_id: entry.account_id, source_entry: entry, security: trade.security,
-                             acquired_on: entry.date, qty: trade.qty, currency: entry.account.currency)
+                             acquired_on: trade.lot_acquired_on(entry.date), qty: trade.qty, currency: entry.account.currency)
       lot.manual_total_cost = total
       invalid_record!("Trade", "lot_total_cost", raw) unless lot.save
     end
@@ -1698,6 +1715,14 @@ class Family::DataImporter
       return if value.blank?
 
       Date.parse(value.to_s)
+    rescue Date::Error
+      nil
+    end
+
+    # Only a complete YYYY-MM-DD string, as the export writes it. Date.parse
+    # fills in what is missing: "01" becomes a day of the current month.
+    def parse_full_import_date(value)
+      Date.iso8601(value) if value.is_a?(String) && value.match?(/\A\d{4}-\d{2}-\d{2}\z/)
     rescue Date::Error
       nil
     end

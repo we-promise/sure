@@ -50,8 +50,10 @@ class TradesController < ApplicationController
     return unless require_account_permission!(@entry.account)
 
     if @entry.update(update_entry_params)
-      @entry.lock_saved_attributes!
-      @entry.mark_user_modified!
+      unless acquisition_date_only?
+        @entry.lock_saved_attributes!
+        @entry.mark_user_modified!
+      end
       @entry.sync_account_later
 
       # Reload to ensure fresh state for turbo stream rendering
@@ -91,6 +93,7 @@ class TradesController < ApplicationController
               partial: "entries/protection_indicator",
               locals: { entry: @entry, unlock_path: unlock_trade_path(@entry.trade) }
             ),
+            acquisition_date_stream,
             entry_row_stream
           ]
         end
@@ -111,6 +114,24 @@ class TradesController < ApplicationController
   end
 
   private
+    # No provider writes the original acquisition date, so a save that sends
+    # only that date, changed or not, leaves a linked entry open to sync.
+    def acquisition_date_only?
+      submitted = entry_params
+      submitted.keys == [ "entryable_attributes" ] &&
+        submitted[:entryable_attributes].keys.excluding("id") == [ "acquired_on" ]
+    end
+
+    # Any other edit can add, clear or remove the date, so it redraws the field.
+    # A save of the date itself only clears an earlier error: the date input
+    # saves while a year is still being typed, and redrawing it would move the
+    # cursor.
+    def acquisition_date_stream
+      return turbo_stream.update(helpers.dom_id(@entry, :acquired_on_error), "") if acquisition_date_only?
+
+      turbo_stream.replace(helpers.dom_id(@entry, :acquired_on), partial: "trades/acquired_on", locals: { entry: @entry })
+    end
+
     def set_entry_for_unlock
       trade = Current.family.trades
                 .joins(entry: :account)
@@ -122,7 +143,7 @@ class TradesController < ApplicationController
     def entry_params
       params.require(:entry).permit(
         :name, :date, :amount, :currency, :excluded, :notes, :nature,
-        entryable_attributes: [ :id, :qty, :price, :fee, :investment_activity_label, :lot_source_entry_id ]
+        entryable_attributes: [ :id, :qty, :price, :fee, :investment_activity_label, :lot_source_entry_id, :acquired_on ]
       )
     end
 

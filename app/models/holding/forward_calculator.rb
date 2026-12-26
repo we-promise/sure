@@ -126,13 +126,13 @@ class Holding::ForwardCalculator
           # leaving them to contaminate a later buy.
           if trade.qty.positive?
             @transferred_security_ids << security_id
-            @lot_books[security_id].add_unknown(trade.qty, source_id: trade_entry.id, acquired_on: trade_entry.date)
+            @lot_books[security_id].add_unknown(trade.qty, source_id: trade_entry.id, acquired_on: trade.lot_acquired_on(trade_entry.date))
           else
             @lot_books[security_id].apply(effective_trade_price(trade, date: trade_entry.date), trade.qty)
           end
         else
           price = manual_cost || effective_trade_price(trade, date: trade_entry.date)
-          @lot_books[security_id].apply(price, trade.qty, source_id: trade_entry.id, acquired_on: trade_entry.date,
+          @lot_books[security_id].apply(price, trade.qty, source_id: trade_entry.id, acquired_on: trade.lot_acquired_on(trade_entry.date),
             lot_source_id: trade.lot_source_entry_id)
         end
 

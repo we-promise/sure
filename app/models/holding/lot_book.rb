@@ -6,7 +6,8 @@
 # cost nothing here knows. Under the average method a disposal relieves every
 # open lot pro rata, so each lot keeps its own cost and only its quantity
 # shrinks. Under fifo it consumes the oldest lot first, and each sale records
-# what it took from which lot as a disposal.
+# what it took from which lot as a disposal. Oldest is by acquisition date,
+# which for a transfer-in can be earlier than the trades booked before it.
 #
 # The figure the calculators report, #average_cost, comes from a running pool
 # of priced acquisitions rather than from the lots. The two agree, but pro-rata
@@ -302,7 +303,24 @@ class Holding::LotBook
       return @open_qty += qty - filled unless @track_lots
 
       lot = Lot.new(source_id: source_id, acquired_on: acquired_on, qty: qty - filled, unit_cost: unit_cost)
-      lot.qty.positive? ? @lots << lot : @closed << lot
+      lot.qty.positive? ? insert_lot(lot) : @closed << lot
+    end
+
+    # Under fifo, keeps the open lots in order of acquisition, the opening lot
+    # first. A lot usually arrives last, but a transfer-in can carry an earlier
+    # date than lots booked before it; a lot on the same date as others goes
+    # after them, so a tie keeps the order the lots were booked in. Dated lots
+    # stay sorted, so one no earlier than the last lot is appended without a
+    # scan. Under average the lots stay in the order they were booked, since the
+    # last one takes the rounding of a relief (#settle_drift).
+    def insert_lot(lot)
+      return @lots << lot unless @fifo && lot.acquired_on
+
+      last = @lots.last
+      return @lots << lot if last&.source_id && last.acquired_on && last.acquired_on <= lot.acquired_on
+
+      index = @lots.index { |open| open.source_id && open.acquired_on && open.acquired_on > lot.acquired_on }
+      index ? @lots.insert(index, lot) : @lots << lot
     end
 
     def lot_average_cost
@@ -312,9 +330,9 @@ class Holding::LotBook
       acquired.sum(BigDecimal("0")) { |lot| lot.qty * lot.unit_cost } / acquired.sum(BigDecimal("0"), &:qty)
     end
 
-    # Lots are booked in the order they were acquired, the opening lot first,
-    # so the oldest is the first open one. A named lot is taken out of turn,
-    # and what is left of it keeps its place.
+    # Open lots are kept in the order they were acquired, the opening lot first
+    # (#insert_lot), so the oldest is the first open one. A named lot is taken
+    # out of turn, and what is left of it keeps its place.
     def consume_oldest(qty, sale_id, named = nil)
       named_index = named && @lots.index { |lot| lot.source_id == named }
       order = [ named_index, *@lots.each_index.reject { |i| i == named_index } ].compact

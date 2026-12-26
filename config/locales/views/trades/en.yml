@@ -1,6 +1,9 @@
 ---
 en:
   trades:
+    acquired_on:
+      hint: When these units were first acquired, in the account they came from. Leave blank to use the transfer date.
+      label: Originally acquired
     api_errors:
       activity_label_must_match_type: "investment_activity_label must be %{label} when type is %{type}"
       invalid_activity_label: Invalid investment activity label

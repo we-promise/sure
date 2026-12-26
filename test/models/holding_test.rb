@@ -803,15 +803,27 @@ class HoldingTest < ActiveSupport::TestCase
 
   # A provider can report a fifo holding in another currency than its lots.
   # A lot's cost is what was paid then, so each converts at the stored rate
-  # for the day it was acquired (0.9 here), as the average method converts a
-  # costed lot; today's (0.5) would give 10.
-  test "a fifo holding in another currency than its lots converts each at its acquisition-date rate" do
+  # for the day its trade was entered (0.9 here), as the average method
+  # converts a costed lot; today's (0.5) would give 10.
+  test "a fifo holding in another currency than its lots converts each at its trade-date rate" do
     holding = fifo_franc_holding([ [ "USD", 10, 20 ] ])
 
     assert_equal [ nil, nil ], fifo_costs(holding), "no USD to CHF rate"
 
     ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 3.days.ago.to_date, rate: 0.9)
     ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: Date.current, rate: 0.5)
+
+    assert_equal [ [ 18, "CHF" ] ] * 2, fifo_costs(holding)
+  end
+
+  # A transfer-in can carry the date its units were first acquired elsewhere,
+  # often years back, when no rate is stored. Its cost still converts at the
+  # rate for the day the transfer was entered, as the average method's
+  # costed-lot join does.
+  test "a fifo lot dated before its trade converts at the trade's rate" do
+    holding = fifo_franc_holding([ [ "USD", 10, 20 ] ])
+    HoldingLot.where(account: @account).update_all(acquired_on: Date.new(2019, 3, 4))
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 3.days.ago.to_date, rate: 0.9)
 
     assert_equal [ [ 18, "CHF" ] ] * 2, fifo_costs(holding)
   end
