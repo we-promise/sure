@@ -7,6 +7,7 @@ en:
         target_amount: Target amount
         currency: Currency
         target_date: Target date
+        expected_annual_return: Expected annual return
         color: Color
         notes: Notes
         state: State
@@ -32,6 +33,11 @@ en:
               locked_once_consumed: This goal has already recorded money as spent, so it cannot become a reserve.
             progress_basis:
               locked_once_completed: Reopen or restore this goal before changing what counts toward it.
+            expected_annual_return:
+              greater_than_or_equal_to: must be -50% or more
+              less_than_or_equal_to: must be 50% or less
+              growth_in_balance_trend: "can't be set here: an account measured from its balance updates already includes its growth. Leave it blank."
+              horizon_too_long: can only be assumed up to 100 years ahead. Pick an earlier target date or leave it blank.
             target_amount:
               below_consumed: Can't set a target below what this goal has already recorded as spent.
             currency:
