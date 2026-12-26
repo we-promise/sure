@@ -91,6 +91,21 @@ class WiseItem < ApplicationRecord
     WiseItem::InterbalanceLinker.new(self).link!
   end
 
+  # Gives each card refund the category of the purchase it refunds, so the
+  # pair nets out in reports (see WiseItem::RefundCategorizer). Only on the
+  # given accounts, when given.
+  def categorize_card_refunds!(accounts: nil)
+    WiseItem::RefundCategorizer.new(self, accounts: accounts).categorize!
+  end
+
+  # Whether WiseAccount::Processor#process booked every row of the balance. A
+  # refund is categorized only then: with a purchase that failed to book
+  # missing, a second candidate could be missing too, and a refund that gets
+  # a category is not looked at again.
+  def self.fully_booked?(process_result)
+    process_result.is_a?(Hash) && process_result[:success] == true
+  end
+
   def schedule_account_syncs(parent_sync: nil, window_start_date: nil, window_end_date: nil)
     return [] if accounts.empty?
 

@@ -87,6 +87,36 @@ class WiseItem::SyncerTest < ActiveSupport::TestCase
     assert_equal 3, summary.metadata["pruned_entry_count"]
   end
 
+  test "categorizes card refunds only on the balances that booked every row" do
+    wise_item = linked_wise_item
+    booked = wise_accounts(:checking)
+    WiseItem.any_instance.stubs(:import_latest_wise_data)
+            .returns(success: true, complete: true, fetch_failures: 0, accounts_failed: 0, transactions_failed: 0)
+    WiseItem.any_instance.stubs(:process_accounts).returns([
+      { wise_account_id: booked.id, success: true, result: { success: true, imported: 2, failed: 0 } },
+      { wise_account_id: SecureRandom.uuid, success: true, result: { success: false, imported: 1, failed: 1 } }
+    ])
+    WiseItem.any_instance.expects(:categorize_card_refunds!).with(accounts: [ booked.current_account ]).once
+    WiseItem.any_instance.expects(:schedule_account_syncs).returns([])
+    sync = Sync.create!(syncable: wise_item)
+
+    sync.perform
+  end
+
+  test "leaves card refunds alone when no balance booked every row, and still calculates balances" do
+    wise_item = linked_wise_item
+    WiseItem.any_instance.stubs(:import_latest_wise_data)
+            .returns(success: true, complete: true, fetch_failures: 0, accounts_failed: 0, transactions_failed: 0)
+    WiseItem.any_instance.stubs(:process_accounts).returns([
+      { wise_account_id: wise_accounts(:checking).id, success: true, result: { success: false, imported: 1, failed: 1 } }
+    ])
+    WiseItem.any_instance.expects(:categorize_card_refunds!).never
+    WiseItem.any_instance.expects(:schedule_account_syncs).returns([])
+    sync = Sync.create!(syncable: wise_item)
+
+    sync.perform
+  end
+
   private
 
     def exception_chain(exception)
