@@ -189,6 +189,22 @@ class OpenfeedAccountTest < ActiveSupport::TestCase
     assert @openfeed_account.errors.of_kind?(:sync_start_date, :invalid)
   end
 
+  test "a start date that cannot be read is refused when there was none" do
+    assert_nil @openfeed_account.sync_start_date
+    @openfeed_account.sync_start_date = "not-a-date"
+
+    assert_not @openfeed_account.valid?
+    assert @openfeed_account.errors.of_kind?(:sync_start_date, :invalid)
+  end
+
+  test "a stored account stays valid whether or not it has a start date" do
+    [ nil, 6.months.ago.to_date ].each do |date|
+      @openfeed_account.update!(sync_start_date: date)
+
+      assert_predicate OpenfeedAccount.find(@openfeed_account.id), :valid?, date.inspect
+    end
+  end
+
   private
 
     def accountable_attributes_for(category, accountable_type, chosen = {})

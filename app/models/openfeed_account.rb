@@ -35,7 +35,7 @@ class OpenfeedAccount < ProviderAccount
   validates :account_id, uniqueness: { scope: :openfeed_item_id }
   validates :sync_start_date, comparison: { less_than_or_equal_to: -> { Date.current } }, allow_nil: true,
     if: :will_save_change_to_sync_start_date?
-  validate :reject_unparseable_sync_start_date, if: :will_save_change_to_sync_start_date?
+  validate :reject_unparseable_sync_start_date
 
   scope :without_linked, -> { where.missing(:account_provider) }
   scope :needs_setup, -> { without_linked.where(ignored: false) }
