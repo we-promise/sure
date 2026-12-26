@@ -1,28 +1,52 @@
 class PlaidAccount::Transactions::Processor
-  def initialize(plaid_account)
+  attr_reader :failed_transaction_id
+
+  def initialize(plaid_account, payload: plaid_account.raw_transactions_payload, account: nil)
     @plaid_account = plaid_account
+    @account = account
+    @payload = payload
   end
 
   def process
-    # Each entry is processed inside a transaction, but to avoid locking up the DB when
-    # there are hundreds or thousands of transactions, we process them individually.
-    modified_transactions.each do |transaction|
-      PlaidEntry::Processor.new(
-        transaction,
-        plaid_account: plaid_account,
-        category_matcher: category_matcher
-      ).process
+    # Commit replay receipts with the writes they describe. Bound the lock
+    # lifetime without rewriting the encrypted response for every entry.
+    modified_transactions.each_slice(100) do |rows|
+      with_verified_ledger do
+        rows.each do |transaction|
+          PlaidEntry::Processor.new(
+            transaction,
+            plaid_account: plaid_account,
+            account: account,
+            category_matcher: category_matcher
+          ).process
+        rescue => error
+          @failed_transaction_id = transaction["transaction_id"]
+          raise error
+        end
+        yield rows if block_given?
+      end
     end
 
-    PlaidAccount.transaction do
-      removed_transactions.each do |transaction|
-        remove_plaid_transaction(transaction)
-      end
+    return if removed_transactions.empty?
+
+    with_verified_ledger do
+      removed_transactions.each { |transaction| remove_plaid_transaction(transaction) }
+      yield removed_transactions if block_given?
     end
   end
 
   private
     attr_reader :plaid_account
+
+    def with_verified_ledger
+      mismatch = nil
+      PlaidAccount.transaction(requires_new: true) do
+        plaid_account.plaid_item.verify_transaction_batch!
+        mismatch = plaid_account.ledger_mismatch(account&.id)
+        yield unless mismatch
+      end
+      plaid_account.report_ledger_change!(mismatch, source: self.class.name) if mismatch
+    end
 
     def category_matcher
       @category_matcher ||= PlaidAccount::Transactions::CategoryMatcher.new(family_categories)
@@ -39,7 +63,7 @@ class PlaidAccount::Transactions::Processor
     end
 
     def account
-      plaid_account.current_account
+      @account ||= plaid_account.current_account
     end
 
     # Entries are imported through Account::ProviderImportAdapter, which keys them
@@ -52,13 +76,13 @@ class PlaidAccount::Transactions::Processor
       account.entries
              .where(external_id: transaction_id, source: PlaidEntry::Processor::SOURCE)
              .or(account.entries.where(plaid_id: transaction_id))
-             .destroy_all
+             .each(&:destroy!)
     end
 
     # Since we find_or_create_by transactions, we don't need a distinction between added/modified
     def modified_transactions
-      modified = plaid_account.raw_transactions_payload["modified"] || []
-      added = plaid_account.raw_transactions_payload["added"] || []
+      modified = @payload&.dig("modified") || []
+      added = @payload&.dig("added") || []
 
       transactions = modified + added
 
@@ -77,6 +101,6 @@ class PlaidAccount::Transactions::Processor
     end
 
     def removed_transactions
-      plaid_account.raw_transactions_payload["removed"] || []
+      @payload&.dig("removed") || []
     end
 end

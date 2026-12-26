@@ -690,6 +690,24 @@ class SyncTest < ActiveSupport::TestCase
     end
   end
 
+  test "manual Plaid reprocessing cannot replay a cache while another worker owns the Item" do
+    feed = plaid_accounts(:one)
+    item = feed.plaid_item
+    ledger = feed.current_account
+    feed.update!(raw_transactions_payload: { added: [
+      { transaction_id: "stale", amount: 12, iso_currency_code: "USD", date: Date.current.iso8601 }
+    ] })
+
+    with_advisory_lock_held_by_other_session(sync_lock_key(Sync.new(syncable: item))) do
+      assert_raises(Sync::ConcurrentSyncError) { item.process_accounts }
+    end
+    refute ledger.entries.exists?(external_id: "stale")
+
+    feed.update!(raw_transactions_payload: {})
+    item.process_accounts
+    refute ledger.entries.exists?(external_id: "stale")
+  end
+
   test "runs once the other worker has released the syncable" do
     syncable = accounts(:depository)
     sync = Sync.create!(syncable: syncable)

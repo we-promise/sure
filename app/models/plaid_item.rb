@@ -124,15 +124,39 @@ class PlaidItem < ApplicationRecord
     PlaidItem::Importer.new(self, plaid_provider: plaid_provider).import
   end
 
+  # NULL means no checkpoint; an empty string records the initial sync
+  # before Plaid has issued a cursor.
+  def retry_history_required?
+    !retry_cursor.nil? && retry_cursor != next_cursor.to_s
+  end
+
+  # Hung-job recovery can terminate the session holding the execution lock.
+  # A successor may replace the cache without advancing the cursor.
+  def verify_transaction_batch!(cursor = next_cursor, batch_id = transaction_batch_id)
+    current = self.class.lock.select(:id, :next_cursor, :transaction_batch_id).find(id)
+    return if current.next_cursor == cursor && current.transaction_batch_id == batch_id
+
+    raise ActiveRecord::StaleObjectError.new(self, "apply Plaid transactions to")
+  end
+
   # Reads the fetched data and updates internal domain objects
   # Generally, this should only be called within a "sync", but can be called
   # manually to "re-sync" the already fetched data
   #
   # `as_of` is captured once and passed down, so every account in one sync
   # dates a rate change the same way, as RedbarkItem#process_accounts does.
-  def process_accounts(as_of: Date.current)
-    plaid_accounts.each do |plaid_account|
-      PlaidAccount::Processor.new(plaid_account, as_of: as_of).process
+  def process_accounts(as_of: Date.current, batch: nil)
+    # Manual replay writes receipts into the same cache as a scheduled sync.
+    # The scheduled worker already owns this re-entrant lock.
+    Sync.new(syncable: self).with_syncable_execution_lock do
+      reload
+      if batch && (next_cursor != batch.start_cursor || transaction_batch_id != batch.id)
+        raise ActiveRecord::StaleObjectError.new(self, "process Plaid transactions for")
+      end
+      plaid_accounts.to_h do |plaid_account|
+        processor = PlaidAccount::Processor.new(plaid_account, as_of: as_of)
+        [ plaid_account, processor.process(defer_transactions: batch&.unreadable_ids&.include?(plaid_account.plaid_id)) ]
+      end
     end
   end
 
