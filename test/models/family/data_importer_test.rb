@@ -2445,6 +2445,10 @@ class Family::DataImporterTest < ActiveSupport::TestCase
   test "an unusable acquisition date is dropped and counted, and the trade still imports" do
     {
       "not a date" => ->(data) { data["acquired_on"] = "soon" },
+      "a day alone" => ->(data) { data["acquired_on"] = "01" },
+      "a year and month" => ->(data) { data["acquired_on"] = "2019-03" },
+      "a day that does not exist" => ->(data) { data["acquired_on"] = "2019-02-30" },
+      "a list" => ->(data) { data["acquired_on"] = [ "2019-03-04" ] },
       "after the entry" => ->(data) { data["acquired_on"] = Date.current.next_day.iso8601 },
       "on a buy" => ->(data) { data["investment_activity_label"] = "Buy" }
     }.each do |label, edit|

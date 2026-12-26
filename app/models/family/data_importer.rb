@@ -1482,12 +1482,13 @@ class Family::DataImporter
     end
 
     # A transfer-in's own acquisition date. A file without one clears a date
-    # an earlier import set; one the trade cannot hold (not a transfer-in, or
-    # later than its entry) drops the date, not the trade.
+    # an earlier import set; one that is not a full date, or that the trade
+    # cannot hold (not a transfer-in, or later than its entry), drops the date,
+    # not the trade.
     def import_trade_acquired_on(trade, raw, entry_date)
       return trade.acquired_on = nil if missing_import_value?(raw)
 
-      date = parse_import_date(raw)
+      date = parse_full_import_date(raw)
       if date && trade.inbound_transfer? && date <= entry_date
         trade.acquired_on = date
       else
@@ -1714,6 +1715,14 @@ class Family::DataImporter
       return if value.blank?
 
       Date.parse(value.to_s)
+    rescue Date::Error
+      nil
+    end
+
+    # Only a complete YYYY-MM-DD string, as the export writes it. Date.parse
+    # fills in what is missing: "01" becomes a day of the current month.
+    def parse_full_import_date(value)
+      Date.iso8601(value) if value.is_a?(String) && value.match?(/\A\d{4}-\d{2}-\d{2}\z/)
     rescue Date::Error
       nil
     end
