@@ -9,7 +9,7 @@ class Security::SplitTest < ActiveSupport::TestCase
   end
 
   test "a split needs positive terms that are not one-for-one" do
-    [ [ 0, 1 ], [ 2, 0 ], [ -2, 1 ], [ 3, 3 ] ].each do |numerator, denominator|
+    [ [ 0, 1 ], [ 2, 0 ], [ -2, 1 ], [ 3, 3 ], [ 2**31, 1 ], [ 1, 2**31 ] ].each do |numerator, denominator|
       split = @security.splits.new(ex_date: @ex_date, numerator: numerator, denominator: denominator, source: "manual")
 
       assert_not split.valid?, "#{numerator}:#{denominator} should be refused"
