@@ -28,6 +28,16 @@ class Holding < ApplicationRecord
   scope :with_locked_cost_basis, -> { where(cost_basis_locked: true) }
   scope :with_unlocked_cost_basis, -> { where(cost_basis_locked: false) }
 
+  # Filter by security after resolving the position, so a scoped replay of
+  # the new ticker still finds the correction made under the old ticker.
+  scope :manual_cost_basis_anchors, -> {
+    anchors = where(cost_basis_locked: true, cost_basis_carried: false)
+      .where("COALESCE(holdings.cost_basis_locked_unit_cost, holdings.cost_basis) IS NOT NULL")
+      .select(:account_id, :date, :currency, :qty, :cost_basis, :cost_basis_locked_qty, :cost_basis_locked_unit_cost, :cost_basis_locked_at,
+        "COALESCE(#{Trading212Account::Position::ANCHOR_SECURITY_ID}, holdings.security_id) AS security_id")
+    from(anchors, :holdings).readonly
+  }
+
   delegate :ticker, to: :security
 
   # Answers derived from the attributes go when a change to them is saved,
@@ -443,7 +453,10 @@ class Holding < ApplicationRecord
         update!(cost_basis_locked: false, **RELEASED_LOCK)
       end
 
-      position = account.holdings.where(security_id: security_id, currency: currency, cost_basis_locked: true)
+      position = Trading212Account::Position.history(account.holdings,
+        external_id: external_id, account_provider_id: account_provider_id, currency: currency)
+      position ||= account.holdings.where(security_id: security_id, currency: currency)
+      position = position.with_locked_cost_basis
       next_lock = position.where(cost_basis_carried: false).where("date > ?", date).minimum(:date)
       carried = position.where(cost_basis_carried: true)
       carried = carried.where("date < ?", next_lock) if next_lock
