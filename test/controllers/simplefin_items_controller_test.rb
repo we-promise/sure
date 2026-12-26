@@ -1030,6 +1030,59 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to accounts_path
   end
 
+  test "complete_account_setup move keeps the target's valuation where both accounts have one on a date" do
+    stale_sfa = @simplefin_item.simplefin_accounts.create!(
+      name: "Old Savings", account_id: "stale_savings", currency: "USD", current_balance: 0, account_type: "depository"
+    )
+    stale_account = Account.create!(
+      family: @family, name: "Old Savings", balance: 0, currency: "USD",
+      accountable: Depository.create!(subtype: "savings")
+    )
+    stale_sfa.update!(account: stale_account)
+    stale_account.update!(simplefin_account_id: stale_sfa.id)
+
+    target_sfa = @simplefin_item.simplefin_accounts.create!(
+      name: "Savings", account_id: "active_savings", currency: "USD", current_balance: 1000, account_type: "depository"
+    )
+    target_account = Account.create!(
+      family: @family, name: "Savings", balance: 1000, currency: "USD",
+      accountable: Depository.create!(subtype: "savings")
+    )
+    target_sfa.update!(account: target_account)
+    target_account.update!(simplefin_account_id: target_sfa.id)
+    target_sfa.ensure_account_provider!
+
+    date = Date.current - 3
+    stale_valuation = stale_account.entries.create!(
+      name: "Manual value update", amount: 400, currency: "USD", date: date, entryable: Valuation.new
+    )
+    target_valuation = target_account.entries.create!(
+      name: "Manual value update", amount: 900, currency: "USD", date: date, entryable: Valuation.new
+    )
+    other_valuation = stale_account.entries.create!(
+      name: "Manual value update", amount: 300, currency: "USD", date: date - 1, entryable: Valuation.new
+    )
+    transaction_entry = stale_account.entries.create!(
+      name: "Deposit", amount: -50, currency: "USD", date: date, entryable: Transaction.new
+    )
+
+    @simplefin_item.update!(raw_payload: {
+      accounts: [ { id: "active_savings", name: "Savings", balance: 1000, currency: "USD" } ]
+    })
+
+    assert_difference "Account.count", -1 do
+      post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
+        stale_account_actions: { stale_sfa.id => { action: "move", target_account_id: target_account.id } }
+      }
+    end
+
+    assert_not Entry.exists?(stale_valuation.id)
+    assert_equal target_account.id, target_valuation.reload.account_id
+    assert_equal 900, target_valuation.amount
+    assert_equal target_account.id, other_valuation.reload.account_id
+    assert_equal target_account.id, transaction_entry.reload.account_id
+  end
+
   test "complete_account_setup moves transactions when move action selected" do
     # Create source (stale) account
     stale_sfa = @simplefin_item.simplefin_accounts.create!(
