@@ -925,6 +925,216 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
     assert manual.reload.manual?
   end
 
+  test "candidate_patterns leaves out charges whose bank text a bill has learned" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR 123 MAIN ST", amount: 5, day: 5)
+    bill = create_detected_series(account: account, name: "Example Cloud", amount: 5, day: 5, manual: true)
+
+    assert_equal [ "EXAMPLECLOUD* SUBSCR 123 MAIN ST" ], outflow_candidate_names, "precondition: unknown bank text is offered"
+
+    bill.update!(matcher_hints: { "name_aliases" => [ "ExampleCloud*  Subscr 123 Main St" ] })
+
+    assert_empty outflow_candidate_names
+  end
+
+  test "detection suggests no duplicate of a bill that learned the charges' bank text" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 5, day: 5)
+    bill = create_detected_series(account: account, name: "Example Cloud", amount: 5, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLECLOUD* SUBSCR" ] })
+
+    assert_no_difference -> { @family.recurring_transactions.count } do
+      @identifier.identify_recurring_patterns
+    end
+  end
+
+  test "a bill named after a charge's merchant claims the merchant's pattern" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 5, day: 5)
+    merchant = @family.merchants.create!(name: "Example Cloud")
+    account.entries.where(name: "EXAMPLECLOUD* SUBSCR").each { |entry| entry.entryable.update!(merchant: merchant) }
+    create_detected_series(account: account, name: "Example Cloud", amount: 5, day: 5, manual: true)
+
+    assert_no_difference -> { @family.recurring_transactions.count } do
+      @identifier.identify_recurring_patterns
+    end
+  end
+
+  test "a dismissed series still blocks a pattern under a bank text it learned" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 5, day: 5)
+    dismissed = create_detected_series(account: account, name: "Example Cloud", amount: 5, day: 5)
+    dismissed.update!(status: "ended", matcher_hints: { "name_aliases" => [ "EXAMPLECLOUD* SUBSCR" ] })
+
+    assert_no_difference -> { @family.recurring_transactions.count } do
+      @identifier.identify_recurring_patterns
+    end
+    assert_equal "ended", dismissed.reload.status
+  end
+
+  test "a learned bank text claims nothing at another price or on another account" do
+    account, other_account = accounts(:depository), accounts(:credit_card)
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 25, day: 5)
+    create_name_pattern_entries(account: other_account, name: "EXAMPLECLOUD* SUBSCR", amount: 5, day: 5)
+    bill = create_detected_series(account: account, name: "Example Cloud", amount: 5, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLECLOUD* SUBSCR" ] })
+
+    assert_equal 2, outflow_candidate_names.size
+    assert_difference -> { @family.recurring_transactions.suggested.count }, 2 do
+      @identifier.identify_recurring_patterns
+    end
+  end
+
+  test "a series with the pattern's own name claims it ahead of one that learned the name" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 5, day: 5)
+    bill = create_detected_series(account: account, name: "Example Cloud", amount: 5, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLECLOUD* SUBSCR" ] })
+    detected = create_detected_series(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 5.10, day: 5)
+
+    @identifier.identify_recurring_patterns
+
+    assert_equal 3, detected.reload.occurrence_count
+  end
+
+  test "a reference-only bill claims only charges that carry its reference" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLE RENT", amount: 500, day: 5)
+    bill = create_detected_series(account: account, name: "Rent", amount: 500, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLE RENT" ], "bank_reference" => "LEASE-123", "reference_only" => true })
+
+    assert_equal [ "EXAMPLE RENT" ], outflow_candidate_names
+
+    account.entries.where(name: "EXAMPLE RENT").update_all(notes: "Ref LEASE-123")
+
+    assert_empty outflow_candidate_names
+  end
+
+  test "detection still suggests one merchant's charges under a bank text the bill does not know" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLE SERVICE A", amount: 5, day: 5)
+    create_name_pattern_entries(account: account, name: "EXAMPLE SERVICE B", amount: 5, day: 5)
+    merchant = @family.merchants.create!(name: "Example Store")
+    account.entries.where(name: [ "EXAMPLE SERVICE A", "EXAMPLE SERVICE B" ]).each { |entry| entry.entryable.update!(merchant: merchant) }
+    bill = create_detected_series(account: account, name: "Service A", amount: 5, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLE SERVICE A" ] })
+
+    offered = @identifier.candidate_patterns(sign: :outflow).sole
+    assert_equal [ "EXAMPLE SERVICE B" ], offered[:entries].map(&:name).uniq
+
+    assert_difference -> { @family.recurring_transactions.suggested.count }, 1 do
+      @identifier.identify_recurring_patterns
+    end
+    assert_equal 3, @family.recurring_transactions.suggested.find_by!(merchant: merchant).occurrence_count
+  end
+
+  test "a single charge under an unknown bank text is not offered beside the ones a bill covers" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLE SERVICE A", amount: 5, day: 5)
+    merchant = @family.merchants.create!(name: "Example Store")
+    entries = account.entries.where(name: "EXAMPLE SERVICE A").order(:date).to_a
+    entries.each { |entry| entry.entryable.update!(merchant: merchant) }
+    entries.last.update!(name: "EXAMPLE SERVICE A 0042")
+    bill = create_detected_series(account: account, name: "Service A", amount: 5, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLE SERVICE A" ] })
+
+    assert_empty @identifier.candidate_patterns(sign: :outflow)
+  end
+
+  test "a series is refreshed from its own name rather than a bank text it learned" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "Example Cloud", amount: 5, day: 5)
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 5, day: 6)
+    series = create_detected_series(account: account, name: "Example Cloud", amount: 5, day: 5)
+    series.update!(matcher_hints: { "name_aliases" => [ "EXAMPLECLOUD* SUBSCR" ] })
+
+    @identifier.identify_recurring_patterns
+
+    assert_equal [ series.id ], @identifier.claimed_series_ids
+    assert_equal 5, series.reload.expected_day_of_month
+    assert_equal 5, series.last_occurrence_date.day
+  end
+
+  test "a bill without an account claims charges on any account" do
+    create_name_pattern_entries(account: @family.accounts.first, name: "EXAMPLE WATER UTIL", amount: 40, day: 5)
+    bill = create_detected_series(account: nil, name: "Water", amount: 40, day: 5, manual: true)
+
+    assert_equal [ "EXAMPLE WATER UTIL" ], outflow_candidate_names, "precondition: unknown bank text is offered"
+
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLE WATER UTIL" ] })
+
+    assert_empty outflow_candidate_names
+  end
+
+  test "a bill without an account records nothing from the charges it claims" do
+    create_name_pattern_entries(account: @family.accounts.first, name: "EXAMPLE WATER UTIL", amount: 40, day: 5)
+    series = create_detected_series(account: nil, name: "Water", amount: 40, day: 12)
+    series.update!(matcher_hints: { "name_aliases" => [ "EXAMPLE WATER UTIL" ] })
+
+    assert_no_difference -> { @family.recurring_transactions.count } do
+      assert_no_changes -> { series.reload.attributes } do
+        @identifier.identify_recurring_patterns
+      end
+    end
+    assert_includes @identifier.claimed_series_ids, series.id
+  end
+
+  test "a learned bank text claims no charge whose note names another bill's reference" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLE UTILITIES", amount: 40, day: 5)
+    bill = create_detected_series(account: account, name: "Water", amount: 40, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLE UTILITIES" ] })
+    other = create_detected_series(account: account, name: "Power", amount: 90, day: 5, manual: true)
+    other.update!(matcher_hints: { "bank_reference" => "CONTRACT-123" })
+
+    assert_empty outflow_candidate_names, "precondition: the learned text claims the charges"
+
+    account.entries.where(name: "EXAMPLE UTILITIES").update_all(notes: "Ref CONTRACT-123")
+
+    assert_equal [ "EXAMPLE UTILITIES" ], outflow_candidate_names
+
+    other.update!(amount: 40)
+
+    assert_empty outflow_candidate_names, "the bill the note names claims them once the amount fits"
+  end
+
+  test "a suggestion for the charges a bill does not know keeps to them on the next run" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLE SERVICE A", amount: 5, day: 5)
+    create_name_pattern_entries(account: account, name: "EXAMPLE SERVICE B", amount: 5, day: 7)
+    merchant = @family.merchants.create!(name: "Example Store")
+    account.entries.where(name: [ "EXAMPLE SERVICE A", "EXAMPLE SERVICE B" ]).each { |entry| entry.entryable.update!(merchant: merchant) }
+    bill = create_detected_series(account: account, name: "Service A", amount: 5, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLE SERVICE A" ] })
+    @identifier.identify_recurring_patterns
+    suggestion = @family.recurring_transactions.suggested.find_by!(merchant: merchant)
+
+    assert_no_difference -> { @family.recurring_transactions.count } do
+      RecurringTransaction::Identifier.new(Family.find(@family.id)).identify_recurring_patterns
+    end
+    assert_equal 3, suggestion.reload.occurrence_count
+    assert_equal 7, suggestion.expected_day_of_month
+
+    account.entries.where(name: "EXAMPLE SERVICE B").order(:date).first.destroy!
+    RecurringTransaction::Identifier.new(Family.find(@family.id)).identify_recurring_patterns
+
+    assert_equal 3, suggestion.reload.occurrence_count, "two charges left over do not hand it the bill's charges"
+    assert_equal 7, suggestion.expected_day_of_month
+  end
+
+  test "a bill claims charges inside the tolerance it learned" do
+    account = @family.accounts.first
+    create_name_pattern_entries(account: account, name: "EXAMPLECLOUD* SUBSCR", amount: 110, day: 5)
+    bill = create_detected_series(account: account, name: "Example Cloud", amount: 100, day: 5, manual: true)
+    bill.update!(matcher_hints: { "name_aliases" => [ "EXAMPLECLOUD* SUBSCR" ] })
+
+    assert_equal [ "EXAMPLECLOUD* SUBSCR" ], outflow_candidate_names, "precondition: outside the default tolerance"
+
+    bill.update!(matcher_hints: bill.matcher_hints.merge("learned_tolerance_pct" => 10))
+
+    assert_empty outflow_candidate_names
+  end
+
   # The category is classified once when detection creates a series. Entries
   # categorised after that must still reach a bill that has none, without
   # overriding one that is already set.
@@ -1129,6 +1339,10 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
           entryable: transaction
         )
       end
+    end
+
+    def outflow_candidate_names
+      @identifier.candidate_patterns(sign: :outflow).map { |pattern| pattern[:name] }
     end
 
     def create_detected_series(account:, name:, amount:, day:, manual: false, category: nil, bill_type: "bill")
