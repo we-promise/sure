@@ -17,7 +17,7 @@ class Portfolio::SectionRegistry
   # The built-in section keys, in declaration order. The preferences
   # endpoint accepts only these, so a saved order or collapsed set cannot
   # carry arbitrary strings into the user's preferences.
-  KEYS = %w[kpis performance index_chart value_chart holdings accounts].freeze
+  KEYS = %w[kpis performance index_chart value_chart holdings accounts data_quality].freeze
 
   # Everything an account card's logo reads, preloaded onto the cards.
   CARD_PRELOADS = [ { logo_attachment: :blob }, :accountable, :plaid_account, :simplefin_account, { account_providers: :provider } ].freeze
@@ -128,6 +128,16 @@ class Portfolio::SectionRegistry
           partial: "portfolios/accounts",
           locals: shared_locals.merge(accounts: accounts_for_cards),
           visible: accounts_for_cards.any?,
+          collapsible: true
+        },
+        # Hidden when there is nothing to fix: an empty "data quality" section
+        # would read as a problem in itself.
+        {
+          key: "data_quality",
+          title: "portfolios.sections.data_quality",
+          partial: "portfolios/data_quality",
+          locals: shared_locals.merge(issues: data_quality_issues, writable_account_ids: writable_account_ids),
+          visible: data_quality_issues.any?,
           collapsible: true
         }
       ]
@@ -244,6 +254,21 @@ class Portfolio::SectionRegistry
     # are ordered by even when the requested one fell back.
     def holdings_sort
       @holdings_sort ||= InvestmentStatement.holdings_sort(sort, dir)
+    end
+
+    def data_quality_issues
+      @data_quality_issues ||= statement.data_quality_issues(as_of: as_of)
+    end
+
+    # The accounts the user may write to, for the data-quality rows that
+    # offer the cost-basis drawer: one query here rather than a permission
+    # lookup per row, and none when there is nothing to list.
+    def writable_account_ids
+      @writable_account_ids ||= if user && data_quality_issues.any?
+        statement.family.accounts.writable_by(user).pluck(:id).to_set
+      else
+        Set.new
+      end
     end
 
     # The accounts the cards show, in the viewing user's sidebar order (name,
