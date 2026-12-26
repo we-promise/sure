@@ -39,7 +39,9 @@ module Assistant
     Function::PrepareTradeImport,
     # Writes proposals that change nothing until a person approves them, and
     # nothing in the app lists or approves them yet. Preview until it does.
-    Function::SuggestSecurityClassification
+    Function::SuggestSecurityClassification,
+    # Reads the portfolio page's figures; preview because that page is.
+    Function::GetPortfolioPerformance
   ].freeze
 
   # Guests may view family configuration (tags, categories, rules) but not
