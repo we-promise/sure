@@ -1,0 +1,160 @@
+require "application_system_test_case"
+
+class InvestmentActivityTest < ApplicationSystemTestCase
+  include EntriesTestHelper
+  include ActionView::RecordIdentifier
+
+  setup do
+    ensure_tailwind_build
+    sign_in users(:family_admin)
+    @account = accounts(:investment)
+    @account.update!(name: "Investment Account")
+    @category = @account.family.categories.create!(name: "Employee Stock Plan", color: categories(:food_and_drink).color)
+    @sale = create_transaction(account: @account, name: "Stock plan sale", amount: -1250, category: @category)
+    @sale.transaction.update!(investment_activity_label: "Sell")
+    @dividend = create_transaction(account: @account, name: "Quarterly dividend", amount: -50, category: categories(:income))
+    @dividend.transaction.update!(investment_activity_label: "Dividend")
+    @trade = create_trade(securities(:aapl), account: @account, qty: -2, date: Date.current, price: 200)
+    @trade.update!(name: "AAPL security sale")
+  end
+
+  test "shows separate activity and category columns and combines both filters" do
+    visit account_url(@account, tab: "activity")
+
+    within "##{dom_id(@account, 'entries')}" do
+      assert_text "ACTIVITY TYPE"
+      assert_text "CATEGORY"
+      within "##{dom_id(@sale)}" do
+        assert_button "Sell"
+        assert_text @category.name
+      end
+    end
+
+    apply_activity_filter("Sell", button: "#activity-filters-button")
+    assert_selector "##{dom_id(@sale)}"
+    assert_selector "##{dom_id(@trade)}"
+    assert_no_selector "##{dom_id(@dividend)}"
+
+    find("#activity-filters-button").click
+    within "#transaction-filters-menu" do
+      find("button[data-id='category_filter']").click
+      check @category.name, allow_label_click: true
+      click_button "Apply"
+    end
+    assert_selector "##{dom_id(@sale)}"
+    assert_no_selector "##{dom_id(@trade)}"
+
+    within "#account-activity-filters li", text: "Sell" do
+      find_button.click
+    end
+    assert_selector "#account-activity-filters li", text: @category.name
+    assert_no_selector "#account-activity-filters li", text: "Sell"
+  end
+
+  test "refreshes account activity after editing a row out of the selected type" do
+    original_forgery_protection = ActionController::Base.allow_forgery_protection
+    ActionController::Base.allow_forgery_protection = true
+
+    visit account_url(@account, tab: "activity", q: { search: "Quarterly" })
+    apply_activity_filter("Dividend", button: "#activity-filters-button")
+    assert_selector "#account-activity-filters li", text: "Dividend"
+
+    within "##{dom_id(@dividend)}" do
+      click_button "Dividend"
+      click_button "Interest"
+    end
+
+    assert_no_selector "##{dom_id(@dividend)}"
+    assert_selector "#account-activity-filters li", text: "Dividend"
+    assert_selector "#account-activity-filters li", text: "Quarterly"
+    assert_text I18n.t("accounts.show.activity.no_entries")
+    assert_equal "Interest", @dividend.transaction.reload.investment_activity_label
+  ensure
+    ActionController::Base.allow_forgery_protection = original_forgery_protection
+  end
+
+  test "filters the global transactions list by activity type" do
+    visit transactions_url
+    apply_activity_filter("Sell", button: "#transaction-filters-button")
+
+    assert_selector "#transaction-search-filters li", text: "Sell"
+    assert_selector "##{dom_id(@sale)}"
+    assert_no_selector "##{dom_id(@dividend)}"
+    assert_no_selector "##{dom_id(@trade)}"
+
+    find("#transaction-filters-button").click
+    within "#transaction-filters-menu" do
+      find("button[data-id='activity_type_filter']").click
+      assert_checked_field "Sell"
+
+      filter_tabs = all("button[data-id='status_filter'], button[data-id='activity_type_filter'], button[data-id='amount_filter']")
+      assert_equal 1, filter_tabs.map { |tab| tab.evaluate_script("this.offsetHeight") }.uniq.size
+
+      activity_label = find("button[data-id='activity_type_filter'] span", text: "Activity Type")
+      assert_operator activity_label.evaluate_script("this.clientWidth"), :>=, activity_label.evaluate_script("this.scrollWidth")
+    end
+  end
+
+  test "classic and compact filters work on desktop and mobile" do
+    user = users(:family_admin)
+    [ false, true ].each do |compact|
+      user.update!(preferences: user.preferences.merge(
+        "preview_features_enabled" => true,
+        "transactions_compact" => compact
+      ))
+
+      [ 2400, 390 ].each do |width|
+        page.current_window.resize_to(width, 1200)
+        visit account_url(@account, tab: "activity")
+        if width == 2400
+          within "##{dom_id(@sale)}" do
+            assert_button "Sell"
+            assert_text @category.name
+          end
+        end
+        apply_activity_filter("Sell", button: "#activity-filters-button")
+        assert_selector "##{dom_id(@sale)}"
+        assert_selector "##{dom_id(@trade)}"
+        assert_no_selector "##{dom_id(@dividend)}"
+
+        visit transactions_url(clear_filters: true)
+        apply_activity_filter("Sell", button: "#transaction-filters-button")
+        assert_selector "##{dom_id(@sale)}"
+        assert_no_selector "##{dom_id(@dividend)}"
+      end
+    end
+  end
+
+  test "compact grouped and flat activity aligns activity type and category columns" do
+    user = users(:family_admin)
+    page.current_window.resize_to(2400, 1200)
+    [ true, false ].each do |grouped|
+      user.update!(preferences: user.preferences.merge(
+        "preview_features_enabled" => true,
+        "transactions_compact" => true,
+        "transactions_group_by_date" => grouped
+      ))
+      visit account_url(@account, tab: "activity")
+      within "##{dom_id(@account, 'entries')}" do
+        activity_header = find("[role='columnheader']", text: "ACTIVITY TYPE")
+        category_header = find("[role='columnheader']", text: "CATEGORY")
+        within "##{dom_id(@sale)}" do
+          activity_cell = find("[role='cell']", text: "Sell", exact_text: true)
+          category_cell = find("[role='cell']", text: @category.name, exact_text: true)
+          assert_in_delta activity_header.evaluate_script("this.getBoundingClientRect().left"), activity_cell.evaluate_script("this.getBoundingClientRect().left"), 1
+          assert_in_delta category_header.evaluate_script("this.getBoundingClientRect().left"), category_cell.evaluate_script("this.getBoundingClientRect().left"), 1
+        end
+      end
+    end
+  end
+
+  private
+    def apply_activity_filter(label, button:)
+      find(button).click
+      within "#transaction-filters-menu" do
+        find("button[data-id='activity_type_filter']").click
+        check label, allow_label_click: true
+        click_button "Apply"
+      end
+    end
+end

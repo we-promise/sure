@@ -1,4 +1,4 @@
-<%= turbo_frame_tag dom_id(account, "entries") do %>
+<%= turbo_frame_tag dom_id(account, "entries"), class: ("investment-activity" if account.supports_trades?) do %>
   <div class="<%= "@container/compact-table" if compact? %> <%= compact? ? "px-2 py-3 lg:p-3" : "px-3 py-4 lg:p-4" %> bg-container shadow-border-xs rounded-xl" data-controller="checkbox-toggle">
     <div class="flex items-center justify-between <%= compact? ? "mb-2" : "mb-4" %>" data-testid="activity-menu">
       <%= tag.h2 t("accounts.show.activity.title"), class: "font-medium text-lg" %>
@@ -51,7 +51,7 @@
               id: "entries-search",
               scope: :q,
               method: :get,
-              data: { controller: "auto-submit-form" } do |form| %>
+              data: { controller: "auto-submit-form", turbo_action: "replace" } do |form| %>
         <%= hidden_field_tag :tab, "activity" %>
         <%# The chart's range and view, so the badges' clear links (built from
             this search's query string) keep a range dragged on the chart. %>
@@ -155,7 +155,7 @@
         <% if compact? %>
           <% if !group_by_date %>
             <div class="bg-container-inset rounded-xl px-2 py-2 mb-2">
-              <%= render DS::CompactRow.new(header: true, show_date: true, show_balance: !filtered?, show_notes: Current.user.transactions_show_notes?) do |row| %>
+              <%= render DS::CompactRow.new(header: true, show_activity_type: account.supports_trades?, show_date: true, show_balance: !filtered?, show_notes: Current.user.transactions_show_notes?) do |row| %>
                 <% row.with_checkbox do %>
                   <%= check_box_tag "selection_entry",
                                     class: "checkbox checkbox--light hidden @3xl/compact-table:block",
@@ -167,6 +167,7 @@
                 <% row.with_date { t("transactions.show.date_label") } %>
                 <% row.with_primary { t("transactions.list.transaction") } %>
                 <% row.with_notes { t("transactions.show.notes") } if Current.user.transactions_show_notes? %>
+                <% row.with_activity_type { t("transactions.show.activity_type") } if account.supports_trades? %>
                 <% row.with_category { t("transactions.form.category_label") } %>
                 <% row.with_labels { t("transactions.show.labels") } %>
                 <% row.with_amount { t("transactions.show.amount") } %>
@@ -175,7 +176,7 @@
             </div>
           <% else %>
             <div class="bg-container-inset rounded-xl px-2 py-2 mb-2">
-              <%= render DS::CompactRow.new(header: true, show_notes: Current.user.transactions_show_notes?) do |row| %>
+              <%= render DS::CompactRow.new(header: true, show_activity_type: account.supports_trades?, show_notes: Current.user.transactions_show_notes?) do |row| %>
                 <% row.with_checkbox do %>
                   <%= check_box_tag "selection_entry",
                                     class: "checkbox checkbox--light hidden @3xl/compact-table:block",
@@ -186,6 +187,7 @@
                 <% end %>
                 <% row.with_primary { t("transactions.list.transaction") } %>
                 <% row.with_notes { t("transactions.show.notes") } if Current.user.transactions_show_notes? %>
+                <% row.with_activity_type { t("transactions.show.activity_type") } if account.supports_trades? %>
                 <% row.with_category { t("transactions.form.category_label") } %>
                 <% row.with_labels { t("transactions.show.labels") } %>
                 <% row.with_amount { t("transactions.show.amount") } %>
@@ -194,7 +196,7 @@
           <% end %>
         <% else %>
           <div class="grid bg-container-inset rounded-xl grid-cols-12 items-center uppercase text-xs font-medium text-secondary px-5 py-3 mb-4">
-            <div class="pl-0.5 col-span-8 flex items-center gap-4">
+            <div class="pl-0.5 col-span-8 lg:[.investment-activity_&]:col-span-4 flex items-center gap-4">
               <%= check_box_tag "selection_entry",
                                 class: "checkbox checkbox--light hidden lg:block",
                                 data: {
@@ -204,7 +206,11 @@
               <%= tag.p t("accounts.show.activity.date") %>
             </div>
 
-            <%= tag.p t("accounts.show.activity.amount"), class: "col-span-4 justify-self-end" %>
+            <% if account.supports_trades? %>
+              <%= tag.p t("transactions.show.activity_type"), class: "hidden lg:block col-span-2" %>
+              <%= tag.p t("transactions.form.category_label"), class: "hidden lg:block col-span-3" %>
+            <% end %>
+            <%= tag.p t("accounts.show.activity.amount"), class: "col-span-4 lg:[.investment-activity_&]:col-span-3 justify-self-end" %>
           </div>
         <% end %>
 
