@@ -1853,7 +1853,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h4", text: I18n.t("credit_cards.tabs.overview.credit_limit"), count: 1
     limit_card = css_select("h4").find { |h4| h4.text.strip == I18n.t("credit_cards.tabs.overview.credit_limit") }.parent
     assert_equal "$6,000.00", limit_card.at_css("p > span.privacy-sensitive").text.strip
-    assert_equal I18n.t("credit_cards.tabs.overview.utilization", percent: "8.9%"),
+    assert_equal I18n.t("credit_cards.tabs.overview.utilization", percent: "8.8%"),
       limit_card.at_css("span.privacy-sensitive.text-secondary").text.strip
   end
 
@@ -1870,7 +1870,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "h4", text: I18n.t("credit_cards.tabs.overview.credit_limit"), count: 1
     assert_select "h4", text: I18n.t("credit_cards.tabs.overview.statement_balance"), count: 1
-    assert_match I18n.t("credit_cards.tabs.overview.utilization", percent: "8.9%"), response.body
+    assert_match I18n.t("credit_cards.tabs.overview.utilization", percent: "8.8%"), response.body
   end
 
   test "credit card overview has no credit limit card without a limit" do

@@ -781,7 +781,165 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     end
   end
 
+  test "credit card shows used and available credit against the total limit" do
+    render_credit_limit(limit: 100_000, used: 6_005.47)
+
+    meter = page.find("[role='meter']")
+    assert_equal "Credit limit used", meter[:"aria-label"]
+    assert_equal "0", meter[:"aria-valuemin"]
+    assert_equal "100", meter[:"aria-valuemax"]
+    assert_equal "6", meter[:"aria-valuenow"]
+    assert_no_selector "[role='progressbar']"
+    fill = page.find("[data-testid='credit-limit'] [data-testid='progress-bar-fill']")
+    assert_match(/width:\s*6\.00547%/, fill[:style])
+    assert_includes fill[:style], "background-color: var(--color-gray-400)"
+    assert_selector "[role='meter'].h-1\\.5.w-full.rounded-full.bg-surface-inset"
+    assert_selector "[data-testid='credit-limit'].w-full.sm\\:w-90.sm\\:max-w-full"
+    assert_text "6% of ₹1,00,000.00 limit used"
+    assert_includes page.text.squish, "₹93,994.53 available"
+    assert_selector "[data-testid='credit-limit'] div.flex-wrap.items-center.justify-between"
+    dots = page.all("[data-testid='credit-limit'] span[aria-hidden='true']")
+    assert_equal 2, dots.size
+    assert_includes dots[0][:style], "background-color: var(--color-gray-400)"
+    assert_includes dots[1][:style], "background-color: var(--color-surface-inset)"
+  end
+
+  test "credit card shows under one percent without rounding it up" do
+    render_credit_limit(limit: 100_000, used: 50)
+
+    assert_text "<1% of ₹1,00,000.00 limit used"
+    assert_includes page.text.squish, "₹99,950.00 available"
+    assert_equal "0", page.find("[role='meter']")[:"aria-valuenow"]
+    assert_match(/width:\s*0\.05%/, page.find("[data-testid='progress-bar-fill']")[:style])
+  end
+
+  test "credit card warns from 80 percent of the limit" do
+    render_credit_limit(limit: 100_000, used: 80_000)
+
+    assert_text "80% of ₹1,00,000.00 limit used"
+    assert_includes page.text.squish, "₹20,000.00 available"
+    assert_includes page.find("[data-testid='progress-bar-fill']")[:style], "background-color: var(--color-warning)"
+    dots = page.all("[data-testid='credit-limit'] span[aria-hidden='true']")
+    assert_equal 2, dots.size
+    assert_includes dots[0][:style], "background-color: var(--color-warning)"
+    assert_includes dots[1][:style], "background-color: var(--color-surface-inset)"
+  end
+
+  test "credit card floors a share to one decimal and keeps exactly 100 percent at the limit" do
+    render_credit_limit(limit: 100_000, used: 99_600)
+    assert_text "99.6% of ₹1,00,000.00 limit used"
+    assert_includes page.text.squish, "₹400.00 available"
+    assert_equal "99", page.find("[role='meter']")[:"aria-valuenow"]
+    assert_match(/width:\s*99\.6%/, page.find("[data-testid='progress-bar-fill']")[:style])
+
+    render_credit_limit(limit: 100_000, used: 100_000)
+    assert_text "100% of ₹1,00,000.00 limit used"
+    assert_includes page.text.squish, "₹0.00 available"
+    assert_equal "100", page.find("[role='meter']")[:"aria-valuenow"]
+    assert_match(/width:\s*100%/, page.find("[data-testid='progress-bar-fill']")[:style])
+    assert_no_text "over limit"
+  end
+
+  test "credit card utilization floors to one decimal like the overview" do
+    render_credit_limit(limit: 100_000, used: 2_970)
+
+    assert_text "2.9% of ₹1,00,000.00 limit used"
+    assert_includes page.text.squish, "₹97,030.00 available"
+  end
+
+  test "credit card shows the true over-limit share and fills the bar at 100.01 percent" do
+    render_credit_limit(limit: 100_000, used: 100_010)
+
+    assert_text "100.01% of ₹1,00,000.00 limit used"
+    assert_includes page.text.squish, "₹10.00 over limit"
+    assert_no_match(/available/, page.find("[data-testid='credit-limit']").text)
+    assert_equal "100", page.find("[role='meter']")[:"aria-valuenow"]
+    fill = page.find("[data-testid='progress-bar-fill']")
+    assert_match(/width:\s*100%/, fill[:style])
+    assert_includes fill[:style], "background-color: var(--color-destructive)"
+  end
+
+  test "credit card over-limit percentage follows the page locale" do
+    account = accounts(:credit_card)
+    account.update!(balance: 100_010, currency: "EUR")
+    account.credit_card.update!(credit_limit: 100_000)
+    account.reload
+    component = UI::Account::Chart.new(account: account)
+
+    I18n.with_locale(:de) do
+      assert_equal "100,01%", component.credit_limit_percent_label
+    end
+
+    I18n.with_locale(:fr) do
+      assert_equal "100,01%", component.credit_limit_percent_label
+    end
+  end
+
+  test "credit card fills the bar and shows the excess when over limit" do
+    render_credit_limit(limit: 100_000, used: 120_000)
+
+    meter = page.find("[role='meter']")
+    assert_equal "100", meter[:"aria-valuenow"]
+    assert_match(/width:\s*100%/, page.find("[data-testid='progress-bar-fill']")[:style])
+    assert_text "120% of ₹1,00,000.00 limit used"
+    assert_includes page.text.squish, "₹20,000.00 over limit"
+    assert_no_text "₹0.00 available"
+  end
+
+  test "credit card shows available credit above the limit when overpaid" do
+    render_credit_limit(limit: 100_000, used: -2_000)
+
+    meter = page.find("[role='meter']")
+    assert_equal "0", meter[:"aria-valuenow"]
+    assert_no_selector "[data-testid='progress-bar-fill']"
+    assert_no_text "over limit"
+    assert_includes page.text.squish, "₹1,02,000.00 available"
+  end
+
+  test "credit card omits the limit group when no positive limit is known" do
+    render_credit_limit(limit: nil, used: 1_000)
+
+    assert_no_selector "[data-testid='credit-limit']"
+    assert_no_selector "[role='meter']"
+    assert_no_text "limit used"
+    assert_no_text "over limit"
+
+    render_inline(UI::Account::Chart.new(account: accounts(:investment)))
+    assert_no_selector "[data-testid='credit-limit']"
+    assert_no_selector "[role='meter']"
+  end
+
+  test "credit card change line keeps the shared trend rendering" do
+    trend = Trend.new(
+      current: Money.new(6_100, "INR"),
+      previous: Money.new(6_000, "INR"),
+      favorable_direction: "down"
+    )
+
+    render_credit_limit(limit: 100_000, used: 6_000, trend: trend)
+
+    assert_includes page.text.squish, "₹100.00 (1.7%) vs. start of year"
+    assert_no_text "+₹100.00"
+  end
+
   private
+    def render_credit_limit(limit:, used:, trend: nil)
+      account = accounts(:credit_card)
+      account.reload
+      account.update!(balance: used, currency: "INR")
+      account.credit_card.reload.update!(credit_limit: limit)
+      account.reload
+
+      component = UI::Account::Chart.new(account: account)
+      component.stubs(:series).returns(Series.new(
+        start_date: Date.current, end_date: Date.current, interval: "1 day", values: []
+      ))
+      component.stubs(:trend).returns(trend || Trend.new(current: Money.new(1, "INR"), previous: Money.new(1, "INR"), favorable_direction: "down"))
+      component.stubs(:comparison_label).returns("vs. start of year")
+
+      render_inline(component)
+    end
+
     # A card chart whose balance series plots `amounts`, one a day up to today.
     def card_chart_plotting(account, *amounts)
       dates = amounts.each_index.map { |i| Date.current - (amounts.size - 1 - i) }

@@ -79,6 +79,23 @@ class DS::PillTest < ViewComponent::TestCase
     assert_includes pill[:style], "color: #f97316"
   end
 
+  test "dot_only is an accessible dot by default and decorative when asked" do
+    render_inline(DS::Pill.new(dot_only: true, tone: :neutral, size: :md))
+    accessible = page.find("span.rounded-full")
+    assert_equal "img", accessible["role"]
+    assert_equal "Preview", accessible["aria-label"]
+    assert_equal "Preview", accessible["title"]
+    assert_nil accessible["aria-hidden"]
+
+    render_inline(DS::Pill.new(dot_only: true, tone: :neutral, size: :md, custom_color: "var(--color-warning)", decorative: true))
+    decorative = page.find("span.rounded-full")
+    assert_equal "true", decorative["aria-hidden"]
+    assert_equal "width: 6px; height: 6px; background-color: var(--color-warning);", decorative[:style]
+    assert_nil decorative["role"]
+    assert_nil decorative["aria-label"]
+    assert_nil decorative["title"]
+  end
+
   test "icon option renders glyph in place of dot" do
     render_inline(DS::Pill.new(label: "Syncing", tone: :info, marker: false, icon: "loader"))
 

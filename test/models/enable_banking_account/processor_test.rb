@@ -122,7 +122,110 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
 
       assert_equal 4.68, cc_account.reload.cash_balance
       assert_equal 3000.0, cc_account.accountable.reload.available_credit
+      assert_equal 3000.0, cc_account.accountable.reload.credit_limit
     end
+  end
+
+  test "available credit mode replaces a stale retained credit limit" do
+    cc_account = accounts(:credit_card)
+    cc_account.accountable.update!(available_credit: 1000.00, credit_limit: 2000.00)
+    relink_provider_to(cc_account)
+
+    @enable_banking_account.update!(
+      current_balance: 900.00,
+      credit_limit: 1000.00,
+      treat_balance_as_available_credit: true
+    )
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    assert_equal 1000.0, cc_account.accountable.reload.credit_limit
+  end
+
+  test "omits an unsupported provider credit limit while keeping available credit" do
+    cc_account = accounts(:credit_card)
+    cc_account.accountable.update!(available_credit: nil, credit_limit: nil)
+    relink_provider_to(cc_account)
+
+    @enable_banking_account.update!(
+      current_balance: 99_999_000.00,
+      credit_limit: CreditCard::CREDIT_LIMIT_CEILING,
+      treat_balance_as_available_credit: false
+    )
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    assert_equal 99_999_000.0, cc_account.reload.cash_balance
+    card = cc_account.accountable.reload
+    assert_nil card.credit_limit
+    assert_equal 1_000.0, card.available_credit
+  end
+
+  test "available credit mode uses an out-of-range provider limit for debt but omits it from the write" do
+    cc_account = accounts(:credit_card)
+    card = cc_account.accountable
+    card.update!(available_credit: 2_000.00, credit_limit: nil)
+    relink_provider_to(cc_account)
+
+    @enable_banking_account.update!(
+      current_balance: 99_999_900.00,
+      credit_limit: CreditCard::CREDIT_LIMIT_CEILING,
+      treat_balance_as_available_credit: true
+    )
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    # Debt comes from the provider limit (100M - 99,999,900), not from the
+    # retained 2,000, but neither limit field is overwritten with the
+    # out-of-range provider value.
+    assert_equal 100.0, cc_account.reload.cash_balance
+    card.reload
+    assert_nil card.credit_limit
+    assert_equal 2_000.0, card.available_credit
+  end
+
+  test "available credit mode keeps a manually locked credit limit" do
+    cc_account = accounts(:credit_card)
+    card = cc_account.accountable
+    card.update!(available_credit: 2000.00, credit_limit: 2000.00)
+    card.lock_attr!(:credit_limit)
+    relink_provider_to(cc_account)
+
+    @enable_banking_account.update!(
+      current_balance: 900.00,
+      credit_limit: 1000.00,
+      treat_balance_as_available_credit: true
+    )
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    card.reload
+    assert_equal 2000.0, card.credit_limit
+    assert_equal 1000.0, card.available_credit
+  end
+
+  test "keeps a credit limit locked after the card was loaded" do
+    cc_account = accounts(:credit_card)
+    relink_provider_to(cc_account)
+
+    @enable_banking_account.update!(
+      current_balance: 3000.00,
+      credit_limit: 10000.00,
+      treat_balance_as_available_credit: false
+    )
+
+    # Cache the accountable on the provider's account chain, then edit it
+    # through a fresh instance as a concurrent manual edit would.
+    @enable_banking_account.current_account.accountable
+    concurrent = CreditCard.find(cc_account.accountable_id)
+    concurrent.update!(credit_limit: 12000.00)
+    concurrent.lock_attr!(:credit_limit)
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    card = cc_account.accountable.reload
+    assert_equal 12000.0, card.credit_limit
+    assert_equal 7000.0, card.available_credit
   end
 
   test "when treat_balance_as_available_credit is true and card is overpaid, floors debt at zero" do
