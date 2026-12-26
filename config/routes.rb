@@ -896,6 +896,8 @@ Rails.application.routes.draw do
       end
       resource :usage, only: [ :show ], controller: :usage
       resource :cash_flow, only: [ :show ], controller: :cash_flows
+      # Paycheck Flow Planner (M2): resolved money map for one month.
+      get "families/:id/paycheck-plans", to: "paycheck_plans#show", as: :family_paycheck_plans
       resource :spending_vs_normal, only: [ :show ], controller: :spending_vs_normal
       resource :balance_sheet, only: [ :show ], controller: :balance_sheet
       resources :insights, only: [ :index ] do
