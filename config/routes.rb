@@ -976,6 +976,18 @@ Rails.application.routes.draw do
 
   resources :redbark_items, only: %i[create update destroy], concerns: :provider_items
 
+  resources :openfeed_items, only: %i[create update destroy], concerns: :provider_items do
+    collection do
+      get :callback
+      get :consent
+    end
+
+    member do
+      post :connect
+      post :share
+    end
+  end
+
   resources :akahu_items, only: %i[create update destroy], concerns: :provider_items
 
   resources :up_items, only: %i[create update destroy], concerns: :provider_items

@@ -42,6 +42,12 @@
       <% end %>
     <% end %>
 
+    <% if @openfeed_items.any? %>
+      <% @openfeed_items.sort_by(&:created_at).each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
     <% if @akahu_items.any? %>
       <% @akahu_items.sort_by(&:created_at).each do |item| %>
         <%= render item, visible_accounts: visible_card_accounts(item) %>

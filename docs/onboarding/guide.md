@@ -42,6 +42,7 @@ When you arrive at the main dashboard, showing **No accounts yet**, you're all s
 > - [**Monobank**](../providers/monobank.md) (Ukrainian cards and jars)
 > - [**Fio banka**](../providers/fio.md) (Czech bank)
 > - [**Redbark**](../providers/redbark.md) (Australian banks)
+> - [**openfeed**](../providers/openfeed.md) (Australian banks, alpha)
 > - [**Up**](https://up.com.au/) (Australian bank)
 > - [**Akahu**](https://www.akahu.nz/) (New Zealand banks)
 > - [**CoinStats**](https://coinstats.app/) (beta, crypto)
