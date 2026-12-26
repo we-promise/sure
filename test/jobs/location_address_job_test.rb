@@ -7,9 +7,8 @@ class LocationAddressJobTest < ActiveJob::TestCase
   end
 
   test "stores the address at the pin, named in the family's language" do
-    result = Geocoding::NominatimClient::Result.new(lat: 41.3851, lng: 2.1734, display_name: "Barcelona", address: { "city" => "Barcelona", "country" => "Spain" })
     client = mock
-    client.expects(:reverse).with(41.3851.to_d, 2.1734.to_d).returns(result)
+    client.expects(:address).with(41.3851.to_d, 2.1734.to_d).returns({ "city" => "Barcelona", "country" => "Spain" })
     Geocoding::NominatimClient.expects(:new).with(language: @entry.account.family.locale, wait: 30.seconds).returns(client)
 
     LocationAddressJob.perform_now(@entry)
@@ -18,12 +17,11 @@ class LocationAddressJobTest < ActiveJob::TestCase
   end
 
   test "leaves a pin that moved during the lookup for its own lookup" do
-    result = Geocoding::NominatimClient::Result.new(lat: 41.3851, lng: 2.1734, display_name: "Barcelona", address: { "city" => "Barcelona" })
     client = mock
-    client.expects(:reverse).with do
+    client.expects(:address).with do
       Entry.where(id: @entry.id).update_all(location_lat: 36.72, location_lng: -4.42)
       true
-    end.returns(result)
+    end.returns({ "city" => "Barcelona" })
     Geocoding::NominatimClient.stubs(:new).returns(client)
 
     LocationAddressJob.perform_now(@entry)

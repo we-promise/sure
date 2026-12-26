@@ -10,7 +10,7 @@ class LocationAddressJob < ApplicationJob
 
     lat, lng = entry.location_lat, entry.location_lng
     client = Geocoding::NominatimClient.new(language: entry.account.family.locale, wait: 30.seconds)
-    address = client.reverse(lat, lng)&.address.presence
+    address = client.address(lat, lng).presence
 
     # The pin may have moved while this waited; that move queued its own lookup.
     entry.reload

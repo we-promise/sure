@@ -57,6 +57,16 @@ class Geocoding::NominatimClientTest < ActiveSupport::TestCase
     end
   end
 
+  test "address takes the region from a region-level lookup when the place names none" do
+    stub_request(:get, /nominatim.openstreetmap.org\/reverse/)
+      .with { |request| !request.uri.query.include?("zoom=") }
+      .to_return(body: { lat: "35.695", lon: "139.702", display_name: "Kabukicho", address: { city: "Shinjuku", country: "Japan" } }.to_json)
+    stub_request(:get, /nominatim.openstreetmap.org\/reverse.*zoom=5/)
+      .to_return(body: { name: "Tokyo" }.to_json)
+
+    assert_equal({ "city" => "Shinjuku", "state" => "Tokyo", "country" => "Japan" }, @client.address(35.695, 139.702))
+  end
+
   test "a cache miss fails when the shared request slot stays busy" do
     Rails.cache.write(Geocoding::NominatimClient::SLOT_CACHE_KEY, true, expires_in: 1.minute)
 

@@ -57,6 +57,19 @@ class Geocoding::NominatimClient
     end
   end
 
+  # The place's address levels. Where the data names no county or state
+  # (Tokyo's wards only carry a code for their prefecture), the state comes
+  # from a region-level lookup instead.
+  def address(lat, lng)
+    address = reverse(lat, lng)&.address || {}
+    return address if address.empty? || address.key?("county") || address.key?("state")
+
+    region = Rails.cache.fetch(cache_key("region", "#{lat},#{lng},#{@language}"), expires_in: CACHE_EXPIRY) do
+      get("/reverse", { lat: lat, lon: lng, zoom: 5, format: "json", "accept-language": @language }.compact)["name"]
+    end
+    region.present? && region != address["country"] ? address.merge("state" => region) : address
+  end
+
   private
 
     def to_result(place)
