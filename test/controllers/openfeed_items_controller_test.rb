@@ -611,6 +611,19 @@ class OpenfeedItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=date][name='account_extras[acc_everyday][sync_start_date]'][value='2026-01-02']"
   end
 
+  test "a history start date can be picked up to today by the connection's calendar" do
+    @item.family.update!(timezone: nil)
+    Provider::Openfeed.any_instance.stubs(:list_accounts).returns([ { "accountId" => "acc_everyday", "displayName" => "Everyday" } ])
+
+    travel_to Time.utc(2026, 6, 30, 14) do
+      get select_accounts_openfeed_items_url(accountable_type: "Depository")
+      assert_select "input[type=date][name='account_extras[acc_everyday][sync_start_date]'][max='2026-07-01']"
+
+      get setup_accounts_openfeed_item_url(@item)
+      assert_select "input[type=date][name='account_extras[#{openfeed_accounts(:everyday).id}][sync_start_date]'][max='2026-07-01']"
+    end
+  end
+
   test "the accounts page card can be synced, scheduled, set up and disconnected" do
     get accounts_url
 

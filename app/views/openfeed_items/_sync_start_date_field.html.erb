@@ -1,4 +1,4 @@
-<%# locals: (field_key:, sync_start_date:) %>
+<%# locals: (openfeed_item:, field_key:, sync_start_date:) %>
 <div>
   <p class="text-xs font-medium text-secondary mb-1"><%= t("openfeed_items.setup_accounts.historical_data_range") %></p>
   <label class="block text-sm text-secondary mb-1" for="sync_start_date_<%= field_key %>">
@@ -7,7 +7,7 @@
   <%= date_field_tag "account_extras[#{field_key}][sync_start_date]",
                      sync_start_date || OpenfeedItem::Importer::DEFAULT_INITIAL_HISTORY_DAYS.days.ago.to_date,
                      id: "sync_start_date_#{field_key}",
-                     max: Date.current,
+                     max: openfeed_item.local_date,
                      autocomplete: "off",
                      class: "bg-container border border-primary rounded px-2 py-1 text-sm text-primary w-full" %>
   <p class="text-xs text-secondary mt-1"><%= t("openfeed_items.setup_accounts.sync_start_date_help") %></p>

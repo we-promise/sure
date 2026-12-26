@@ -8,6 +8,6 @@
       displayable_account_type_options: @displayable_account_type_options,
       subtype_options: @subtype_options,
       defaults: openfeed_account_setup_defaults(@openfeed_accounts),
-      extra_fields: ->(openfeed_account) { render "openfeed_items/sync_start_date_field", field_key: openfeed_account.id, sync_start_date: openfeed_account.sync_start_date },
+      extra_fields: ->(openfeed_account) { render "openfeed_items/sync_start_date_field", openfeed_item: @openfeed_item, field_key: openfeed_account.id, sync_start_date: openfeed_account.sync_start_date },
       metadata: ->(openfeed_account) { openfeed_account.provider }
     ) %>
