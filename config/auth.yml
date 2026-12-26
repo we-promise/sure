@@ -49,6 +49,11 @@ default: &default
       client_id: <%= ENV["OIDC_CLIENT_ID"] %>
       client_secret: <%= ENV["OIDC_CLIENT_SECRET"] %>
       redirect_uri: <%= ENV["OIDC_REDIRECT_URI"] %>
+      # Optional: only accept ID tokens signed with this JWS algorithm
+      # (e.g. RS256, ML-DSA-65), and read the signing keys from this JWKS
+      # instead of the jwks_uri found through discovery.
+      id_token_signing_alg: <%= ENV["OIDC_ID_TOKEN_SIGNING_ALG"] %>
+      jwks_uri: <%= ENV["OIDC_JWKS_URI"] %>
 
     # Optional Google OAuth provider. Requires the omniauth-google-oauth2 gem
     # and GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET env vars.

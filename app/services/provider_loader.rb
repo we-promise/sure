@@ -13,9 +13,14 @@ class ProviderLoader
   class << self
     # Load providers from either DB or YAML based on feature flag
     # Returns an array of provider configuration hashes
-    def load_providers
+    #
+    # refresh: true skips the cached copy and replaces it. Boot needs this: the
+    # cache outlives a deploy, and a strategy built from the previous config
+    # would keep it (e.g. without a newly set id_token_signing_alg) until the
+    # next restart.
+    def load_providers(refresh: false)
       # Check cache first for performance
-      cached = Rails.cache.read(CACHE_KEY)
+      cached = Rails.cache.read(CACHE_KEY) unless refresh
       return cached if cached.present?
 
       providers = if use_database_providers?

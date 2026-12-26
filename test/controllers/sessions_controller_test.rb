@@ -1572,6 +1572,55 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_nil session[:mfa_user_id]
   end
 
+  test "an ID token too large for the session cookie is not kept as the logout hint" do
+    @user.setup_mfa!
+    @user.enable_mfa!
+    @user.sessions.destroy_all
+    oidc_identity = oidc_identities(:bob_google)
+    # An ML-DSA-65 signature alone is 3309 bytes (4412 in base64url).
+    setup_omniauth_mock(
+      provider: oidc_identity.provider,
+      uid: oidc_identity.uid,
+      email: @user.email,
+      name: "Bob Dylan",
+      id_token: "h.p.#{"s" * 4412}"
+    )
+
+    get "/auth/openid_connect/callback"
+    assert_redirected_to verify_mfa_path
+
+    totp = ROTP::TOTP.new(@user.otp_secret, issuer: "Sure Finances")
+    post verify_mfa_path, params: { code: totp.now }
+    assert_redirected_to root_path
+
+    assert_nil session[:id_token_hint]
+    assert_equal oidc_identity.provider, session[:sso_login_provider]
+  end
+
+  test "an ID token at the size limit is still kept as the logout hint, also through MFA" do
+    @user.setup_mfa!
+    @user.enable_mfa!
+    @user.sessions.destroy_all
+    oidc_identity = oidc_identities(:bob_google)
+    id_token = "h.p.".ljust(SessionsController::MAX_ID_TOKEN_HINT_BYTES, "s")
+    setup_omniauth_mock(
+      provider: oidc_identity.provider,
+      uid: oidc_identity.uid,
+      email: @user.email,
+      name: "Bob Dylan",
+      id_token: id_token
+    )
+
+    get "/auth/openid_connect/callback"
+    assert_redirected_to verify_mfa_path
+
+    totp = ROTP::TOTP.new(@user.otp_secret, issuer: "Sure Finances")
+    post verify_mfa_path, params: { code: totp.now }
+    assert_redirected_to root_path
+
+    assert_equal id_token, session[:id_token_hint]
+  end
+
   test "signing in with a second provider does not keep the first provider's logout token" do
     @user.sessions.destroy_all
     first = oidc_identities(:bob_google)
