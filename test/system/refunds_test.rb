@@ -46,6 +46,62 @@ class RefundsTest < ApplicationSystemTestCase
     assert_nil @refund.transaction.reload.refund_as_inflow
   end
 
+  test "spread one refund over several purchases without leaving the dialog" do
+    big = create_transaction(account: accounts(:depository), name: "Store refund", amount: -300, date: 1.day.ago.to_date)
+    small = create_transaction(account: accounts(:credit_card), name: "Order small", amount: 30, date: 5.days.ago.to_date)
+
+    visit transactions_path
+    click_on "Store refund"
+    within "turbo-frame#drawer" do
+      find("summary", text: /#{I18n.t("transactions.show.settings")}/i).click
+      click_on I18n.t("transactions.show.refund_link_button")
+    end
+
+    within "turbo-frame#modal dialog[open]" do
+      find("input[name=q]").fill_in(with: "Order small")
+      within("#refund_purchases") { click_on I18n.t("refunds.purchases.choose") }
+      click_on "Link $30.00"
+
+      assert_text "Linked $30.00 to Order small. $270.00 of the refund is left"
+      find("input[name=q]").fill_in(with: "Zalando ord")
+      within("#refund_purchases") { click_on I18n.t("refunds.purchases.choose") }
+      click_on "Link $200.00"
+
+      assert_text "Linked $200.00 to Zalando order. $70.00 of the refund is left"
+      find("button[data-action='DS--dialog#close']").click
+    end
+
+    assert_no_selector "turbo-frame#modal dialog[open]"
+    parts = big.reload.child_entries.order(:amount).to_a
+    assert_equal [ -200, -70, -30 ], parts.map(&:amount)
+    assert_equal small.transaction, parts.find { |part| part.amount == -30 }.transaction.refund_as_inflow.outflow_transaction
+    assert_equal @purchase.transaction, parts.find { |part| part.amount == -200 }.transaction.refund_as_inflow.outflow_transaction
+    assert_nil parts.find { |part| part.amount == -70 }.transaction.refund_as_inflow
+  end
+
+  test "Escape after linking part of a refund refreshes the list behind the dialog" do
+    create_transaction(account: accounts(:depository), name: "Store refund", amount: -300, date: 1.day.ago.to_date)
+
+    visit transactions_path
+    click_on "Store refund"
+    within "turbo-frame#drawer" do
+      find("summary", text: /#{I18n.t("transactions.show.settings")}/i).click
+      click_on I18n.t("transactions.show.refund_link_button")
+    end
+    within "turbo-frame#modal dialog[open]" do
+      find("input[name=q]").fill_in(with: "Zalando order")
+      within("#refund_purchases") { click_on I18n.t("refunds.purchases.choose") }
+      click_on "Link $200.00"
+      assert_text "$100.00 of the refund is left"
+    end
+
+    page.send_keys :escape
+
+    assert_no_selector "turbo-frame#modal dialog[open]"
+    assert_no_selector "turbo-frame#drawer dialog[open]"
+    assert_text "Fully refunded"
+  end
+
   test "split a refunded purchase, giving its refund to a new part, then remove that part" do
     Refund.link!(refund: @refund.transaction, purchase: @purchase.transaction)
 

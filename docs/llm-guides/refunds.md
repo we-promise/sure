@@ -137,11 +137,32 @@ removable after the preview is turned off.
   `Refund.link!`; `destroy` removes the link, and with `refund_id` only that
   link, so an Unlink pressed on a link replaced meanwhile does nothing. The
   user needs write access to both accounts.
+- A refund larger than what's left on the chosen purchase (or larger only at
+  the exchange rate) can be linked in part, so the search no longer blocks a
+  smaller purchase. `Refund#fitting_amount` is what fits, in the refund's
+  currency, scaled by the same refund-to-purchase rate the cap uses and
+  rounded down to what `entries.amount` keeps. `Refund.link_fitting_part!` splits that part off
+  (`Entry#split_off_refund_part`, keeping name, category, merchant, tags and
+  notes) under the same locks and links it. The rest is a transaction of its
+  own, income until it is linked to another purchase, which is how one refund
+  covers several purchases: the dialog carries on with the rest (the "Link $X"
+  button submits into the dialog's frame and `RefundsController` redirects to
+  the rest's search), and a dialog for a split part refreshes the page when
+  it closes. A rest that is itself a split part gets a sibling
+  part instead of a nested split. The offer needs the user to see the
+  purchase's other refunds, since the figure would reveal their total.
 - `Refund::PurchaseSearch` lists outflows on or before the refund's date in
   accounts the user can write to, through `Transaction::Search`. With no query,
   likely matches (same merchant, or the same name after
-  `Transaction::LabelNormalizer`) come first. Purchases that can't take the
-  refund, split parents included, are shown with the reason, not hidden.
+  `Transaction::LabelNormalizer`, with at least the refund left on it) come
+  first, and only purchases that can take the refund are suggested. A search
+  also finds the ones that can't (transfers, split parents, ones with nothing
+  left under the cap, ...), shown with the reason rather than hidden.
+  A purchase with a refund in an account the user can't see is listed as if it
+  had none; the link itself still checks the cap.
+  Each row shows its net cost and "Partly/Fully refunded" label as the list
+  does (`RefundsHelper#refund_row_label`, so only to a user who can see the
+  refunds).
 - `RefundsHelper` holds the drawer and list logic: the link offer, the refund
   section on either side, the exclude note, the delete confirmation and the
   list row's label. The transactions list and an account's activity load the

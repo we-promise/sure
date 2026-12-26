@@ -15,6 +15,7 @@ en:
               exceeds_purchase_hidden: This refund is more than what's left to refund on
                 this purchase
               missing_transactions: Both the refund and the purchase are needed
+              nothing_fits: No part of this refund fits what's left on this purchase
               same_family: The refund and the purchase must belong to the same family
             inflow_transaction:
               excluded: is excluded
