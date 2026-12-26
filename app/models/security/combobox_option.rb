@@ -13,7 +13,12 @@ class Security::ComboboxOption
 
   def to_combobox_display
     # Some providers give no exchange, which would leave empty brackets.
-    return [ symbol, name ].compact_blank.join(" - ") if exchange_name.blank?
+    if exchange_name.blank?
+      return name.to_s if symbol.blank?
+      return symbol if name.blank?
+
+      return I18n.t("securities.combobox.display_without_exchange", symbol: symbol, name: name)
+    end
 
     I18n.t(
       "securities.combobox.display",
