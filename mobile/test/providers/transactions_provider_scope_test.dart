@@ -167,4 +167,29 @@ void main() {
     expect(provider.error, isNull);
     expect(shownIds(), {'rent', 'coffee'});
   });
+
+  test('a split refresh does not clear the error of a newer fetch', () async {
+    final gate = Completer<void>();
+    sync.gates.add(gate);
+    final refresh =
+        provider.refreshAfterSplitChange(accessToken: 't', accountId: 'card');
+    await Future<void>.delayed(Duration.zero);
+
+    // Meanwhile another account's fetch fails.
+    sync.succeed = false;
+    sync.gates.add(Completer<void>()..complete());
+    await provider.fetchTransactions(
+      accessToken: 't',
+      accountId: 'checking',
+      forceSync: true,
+    );
+    expect(provider.error, isNotNull);
+
+    sync.succeed = true;
+    gate.complete();
+    await refresh;
+
+    expect(provider.error, isNotNull);
+    expect(shownIds(), {'rent'});
+  });
 }

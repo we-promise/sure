@@ -199,8 +199,9 @@ class TransactionsProvider with ChangeNotifier {
     }
   }
 
-  /// Republishes the list for the scope the screen currently shows, unless
-  /// another fetch starts meanwhile.
+  /// Republishes the list for the scope the screen currently shows. Every
+  /// scope change goes through [fetchTransactions], so a newer fetch
+  /// (generation) means the result is stale and is dropped.
   Future<void> _reloadCurrentScope() async {
     final generation = _fetchGeneration;
     final transactions = await _offlineStorage.getTransactions(
@@ -394,10 +395,7 @@ class TransactionsProvider with ChangeNotifier {
         );
         // Reload the list the screen is showing (one account or all of
         // them), not just the edited transaction's account.
-        final updatedTransactions = await _offlineStorage.getTransactions(
-          accountId: _currentAccountId,
-        );
-        _transactions = updatedTransactions;
+        await _reloadCurrentScope();
         _error = null;
         return true;
       }
@@ -445,6 +443,7 @@ class TransactionsProvider with ChangeNotifier {
   }) async {
     if (_isDisposed) return;
     _lastAccessToken = accessToken;
+    final generation = _fetchGeneration;
     await _dropDestroyedSplitChildren();
     try {
       // Sync only the changed account, but keep showing whatever list the
@@ -459,19 +458,20 @@ class TransactionsProvider with ChangeNotifier {
         await _dropDestroyedSplitChildren();
         _accountsNeedingResync.remove(accountId);
       }
-      if (_isDisposed) return;
-      _transactions = await _offlineStorage.getTransactions(
-        accountId: _currentAccountId,
-      );
+      // A fetch that started meanwhile owns the list and its error.
+      if (_isDisposed || generation != _fetchGeneration) return;
       if (result != null) _error = result.success ? null : result.error;
+      await _reloadCurrentScope();
     } catch (e) {
       _log.error(
         'TransactionsProvider',
         'Split refresh failed with ${e.runtimeType}',
       );
-      _error = 'Something went wrong. Please try again.';
+      if (generation == _fetchGeneration) {
+        _error = 'Something went wrong. Please try again.';
+      }
+      if (!_isDisposed) notifyListeners();
     }
-    if (!_isDisposed) notifyListeners();
   }
 
   /// Removes every known-destroyed split child from local storage. Each id is

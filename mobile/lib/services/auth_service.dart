@@ -74,7 +74,7 @@ class AuthService {
 
   Future<void> _saveSession(AuthTokens tokens, User? user) async {
     try {
-      await saveTokens(tokens);
+      await _saveTokens(tokens);
       if (user != null) {
         await _saveUser(user);
       }
@@ -294,9 +294,8 @@ class AuthService {
       final responseData = jsonDecode(response.body);
 
       if (response.statusCode == 200) {
-        // Not saved here: the caller saves only if its session is still the
-        // current one (see AuthProvider._performRefresh).
         final tokens = AuthTokens.fromJson(responseData);
+        await _saveTokens(tokens);
 
         return {
           'success': true,
@@ -705,7 +704,7 @@ class AuthService {
     }
   }
 
-  Future<void> saveTokens(AuthTokens tokens) async {
+  Future<void> _saveTokens(AuthTokens tokens) async {
     await _storage.write(
       key: _tokenKey,
       value: jsonEncode(tokens.toJson()),

@@ -26,34 +26,23 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadAllTransactions();
-      _loadCategories();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitialData());
   }
 
-  Future<void> _loadAllTransactions() async {
-    final authProvider = context.read<AuthProvider>();
+  /// Gets the access token once for both loads: the server rotates refresh
+  /// tokens, so two parallel refreshes of an expired token would make the
+  /// second one fail and log the user out.
+  Future<void> _loadInitialData() async {
     final transactionsProvider = context.read<TransactionsProvider>();
-
-    final accessToken = await authProvider.getValidAccessToken();
-
-    if (accessToken != null) {
-      // Load transactions for all accounts
-      await transactionsProvider.fetchTransactions(
-        accessToken: accessToken,
-        forceSync: false,
-      );
-    }
-  }
-
-  Future<void> _loadCategories() async {
-    final authProvider = context.read<AuthProvider>();
     final categoriesProvider = context.read<CategoriesProvider>();
-    final accessToken = await authProvider.getValidAccessToken();
-    if (accessToken != null) {
-      await categoriesProvider.fetchCategories(accessToken: accessToken);
-    }
+    final accessToken =
+        await context.read<AuthProvider>().getValidAccessToken();
+    if (accessToken == null) return;
+
+    await Future.wait([
+      transactionsProvider.fetchTransactions(accessToken: accessToken),
+      categoriesProvider.fetchCategories(accessToken: accessToken),
+    ]);
   }
 
   // The provider reloads the list this screen shows after a save, so there
