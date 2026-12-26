@@ -79,6 +79,31 @@ class Entry::SaveAndLockConcurrencyTest < ActiveSupport::TestCase
     assert_equal "second-post", result.reload.external_id
   end
 
+  test "an unchanged Trade Republic replay takes transaction locks in bulk edit order" do
+    provider = TradeRepublicAccount.new(kind: "cash", currency: "USD", trade_republic_item: TradeRepublicItem.new(family: @family))
+    provider.association(:account).target = @account
+    events = %w[first second].map do |id|
+      { id: id, timestamp: "2026-08-01T10:00:00Z", category: "PAYMENT_RECEIVED", detail: { amount: "20.00", currency: "USD" } }
+    end
+    provider.raw_timeline_payload = events
+    replay = -> { Entry.transaction { TradeRepublicAccount::ActivitiesProcessor.new(provider).process } }
+    assert_equal 2, replay.call[:transactions]
+    low, high = @account.entries.where(source: "trade_republic").reorder(:entryable_id).to_a
+    provider.raw_timeline_payload = events.reverse if low.external_id == "trade_republic_event_first"
+
+    result = race_with_sync(sync: replay) do |wait|
+      Entry.transaction do
+        Transaction.lock.find(low.entryable_id)
+        wait.call
+        # The importer must be waiting for low before it takes high.
+        Entry.lock_for_bulk_update!([ low.id, high.id ])
+      end
+    end
+
+    assert_equal 2, result[:transactions]
+    assert_equal 0, result[:failed]
+  end
+
   test "a provider sync waits for a user edit in progress and keeps it" do
     race_with_user_edit(
       edit: ->(entry) { entry.update(name: "User name") },
