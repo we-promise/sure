@@ -667,9 +667,8 @@ class Provider::Openai < Provider
 
       Rails.logger.info("Extracted tokens - prompt: #{prompt_tokens}, completion: #{completion_tokens}, total: #{total_tokens}")
 
-      # Log when we can't estimate the cost (e.g., custom/self-hosted models)
       if estimated_cost.nil?
-        Rails.logger.info("Recording LLM usage without cost estimate for unknown model: #{model} (custom provider: #{custom_provider?})")
+        Rails.logger.info("Recording LLM usage without cost estimate for model: #{model} (custom provider: #{custom_provider?})")
       end
 
       inferred_provider = LlmUsage.infer_provider(model)

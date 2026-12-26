@@ -134,7 +134,7 @@ class LlmUsage < ApplicationRecord
     # bill via their own provider, not Anthropic directly).
     return "anthropic" if model.start_with?("anthropic.", "anthropic/")
     return "google" if model.start_with?("gemini-", "google/")
-    return "mistral" if model.start_with?("mistralai/")
+    return "mistral" if model.start_with?("mistralai/", "mistral/")
 
     # Check each provider to see if they have pricing for this model
     PRICING.each do |provider_name, provider_pricing|

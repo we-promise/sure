@@ -151,13 +151,13 @@ class LlmUsageTest < ActiveSupport::TestCase
     end
   end
 
-  test "OpenRouter's Mistral model ID uses Mistral pricing for categorization estimates" do
-    model = "mistralai/mistral-large-4-0"
-
-    assert_equal "mistral", LlmUsage.infer_provider(model)
-    assert_in_delta 0.000455, LlmUsage.estimate_auto_categorize_cost(
-      model: model, transaction_count: 1, category_count: 5
-    ), 0.000001
+  test "OpenRouter and LiteLLM model IDs use Mistral pricing for categorization estimates" do
+    %w[mistralai/mistral-large-4-0 mistral/mistral-large-4 mistral/mistral-large-4-0].each do |model|
+      assert_equal "mistral", LlmUsage.infer_provider(model), model
+      assert_in_delta 0.000455, LlmUsage.estimate_auto_categorize_cost(
+        model: model, transaction_count: 1, category_count: 5
+      ), 0.000001, model
+    end
   end
 
   test "calculate_cost returns Anthropic pricing for Claude models" do

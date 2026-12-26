@@ -5,10 +5,12 @@ class Provider::Openai::UsageCost
 
     prompt_tokens = usage["prompt_tokens"] || usage["input_tokens"] || 0
     cache_read_tokens = split_cache_read_tokens(model, usage)
+    # An invalid cache split leaves the price unknown, but the aggregate usage is still valid.
+    return unless cache_read_tokens&.between?(0, prompt_tokens)
 
     LlmUsage.calculate_cost(
       model: model,
-      prompt_tokens: [ prompt_tokens - cache_read_tokens, 0 ].max,
+      prompt_tokens: prompt_tokens - cache_read_tokens,
       completion_tokens: usage["completion_tokens"] || usage["output_tokens"] || 0,
       cache_read_tokens: cache_read_tokens
     )
@@ -20,7 +22,14 @@ class Provider::Openai::UsageCost
     return 0 unless LlmUsage::CACHE_WRITE_MULTIPLIERS.key?(LlmUsage.infer_provider(model))
 
     details = usage["prompt_tokens_details"] || usage["input_tokens_details"]
-    details.is_a?(Hash) ? details["cached_tokens"].to_i : 0
+    return 0 if details.nil?
+    return unless details.is_a?(Hash)
+
+    case count = details["cached_tokens"]
+    when nil then 0
+    when Integer then count
+    when String then Integer(count, 10, exception: false)
+    end
   end
 
   private_class_method def self.openrouter_cost(value, uri_base)

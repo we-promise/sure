@@ -742,6 +742,37 @@ class Provider::OpenaiTest < ActiveSupport::TestCase
     assert_match(/incomplete/, usage.metadata["error"])
   end
 
+  test "a failed stream with malformed cache metadata keeps the error and aggregate token counts" do
+    family = families(:dylan_family)
+    model = "mistral-large-4"
+    provider = Provider::Openai.new("test-token", uri_base: "https://api.mistral.ai/v1", model: model)
+    provider.stubs(:supports_responses_endpoint?).returns(true)
+    provider.send(:client).responses.expects(:create).with do |parameters:|
+      parameters[:stream].call({
+        "type" => "response.failed",
+        "response" => {
+          "error" => { "message" => "Generation failed" },
+          "usage" => {
+            "input_tokens" => 1_000, "output_tokens" => 100, "total_tokens" => 1_100,
+            "input_tokens_details" => { "cached_tokens" => {} }
+          }
+        }
+      })
+      true
+    end.returns(nil)
+
+    assert_difference -> { family.llm_usages.count }, 1 do
+      response = provider.chat_response("hi", model: model, streamer: proc { |_| }, family: family)
+      assert_not response.success?
+    end
+
+    usage = family.llm_usages.order(:created_at).last
+    assert usage.failed?
+    assert_match(/Generation failed/, usage.error_message)
+    assert_equal [ 1_000, 100, 1_100 ], [ usage.prompt_tokens, usage.completion_tokens, usage.total_tokens ]
+    assert_nil usage.estimated_cost
+  end
+
   test "streaming records zero tokens when a failed response reports no usage" do
     family = families(:dylan_family)
     fake_responses = mock
