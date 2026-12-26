@@ -68,3 +68,4 @@ pin "utils/sankey_align", to: "utils/sankey_align.mjs"
 pin "utils/sankey_subcategories", to: "utils/sankey_subcategories.mjs"
 pin "leaflet" # @1.9.4
 pin "leaflet.markercluster" # @1.5.3
+pin "utils/goal_projection_months", to: "utils/goal_projection_months.mjs"
