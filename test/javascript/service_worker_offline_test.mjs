@@ -100,6 +100,7 @@ async function offlinePage({ onLine }) {
   const listeners = new Map();
   const state = { reloads: 0 };
   const probes = [];
+  const retries = [];
   const navigator = { onLine };
   const window = {
     addEventListener: (name, handler) => listeners.set(name, handler),
@@ -108,20 +109,23 @@ async function offlinePage({ onLine }) {
   const setTimeout = (callback, delay) => {
     clock.timers.push({ callback, delay, at: clock.now + delay });
   };
+  // `probes` are the followed requests, `retries` the ones that stop at a redirect.
   const fetch = (url, options) =>
     new Promise((resolve, reject) => {
+      if (options?.signal?.aborted) return reject(new DOMException("Aborted", "AbortError"));
       const probe = {
         url,
         options,
         aborted: false,
         answer: (status) => resolve({ status }),
+        redirect: () => resolve({ type: "opaqueredirect", status: 0 }),
         fail: () => reject(new TypeError("Failed to fetch")),
       };
       options?.signal?.addEventListener("abort", () => {
         probe.aborted = true;
         reject(new DOMException("Aborted", "AbortError"));
       });
-      probes.push(probe);
+      (options.redirect === "manual" ? retries : probes).push(probe);
     });
   vm.runInNewContext(script, { window, navigator, setTimeout, fetch, AbortController });
 
@@ -139,7 +143,7 @@ async function offlinePage({ onLine }) {
   const fire = (name, event = {}) => listeners.get(name)?.(event);
   // Lets the page's promise callbacks for an answered probe run.
   const settle = () => new Promise((resolve) => setImmediate(resolve));
-  return { timers: clock.timers, state, probes, tick, fire, settle, navigator };
+  return { timers: clock.timers, state, probes, retries, tick, fire, settle, navigator };
 }
 
 test("the offline page probes the server in the background every 15 seconds", async () => {
@@ -158,10 +162,15 @@ test("the offline page probes the server in the background every 15 seconds", as
 // and a reload that is slow to answer would be cancelled by the next one.
 test("the offline page stays while the probe gets a gateway error or no answer", async () => {
   for (const outcome of [502, 503, 504, "network error"]) {
-    const { probes, state, tick, settle } = await offlinePage({ onLine: true });
+    const { probes, retries, state, tick, settle } = await offlinePage({ onLine: true });
     tick(15_000);
-    if (outcome === "network error") probes[0].fail();
-    else probes[0].answer(outcome);
+    if (outcome === "network error") {
+      probes[0].fail();
+      await settle();
+      retries[0].fail();
+    } else {
+      probes[0].answer(outcome);
+    }
     await settle();
     assert.equal(state.reloads, 0, `${outcome}`);
     tick(15_000);
@@ -181,6 +190,65 @@ test("the offline page reloads once the probe gets the app's own answer", async 
     assert.equal(probes.length, 1, `status ${status}: no probe while the reload loads`);
     assert.equal(state.reloads, 1, `status ${status}`);
   }
+});
+
+// /terms and /privacy can redirect to another site, which may refuse the
+// followed request. The reload is a navigation, which nothing refuses.
+test("the offline page reloads when a redirect leads to a site that refuses the probe", async () => {
+  const { probes, retries, state, tick, settle } = await offlinePage({ onLine: true });
+  tick(15_000);
+  assert.equal(probes[0].options.redirect, "follow");
+  probes[0].fail();
+  await settle();
+  assert.equal(state.reloads, 0);
+  retries[0].redirect();
+  await settle();
+  assert.equal(state.reloads, 1);
+});
+
+// The connection can drop while the probe follows a redirect.
+test("the offline page stays when the server is gone after a failed probe", async () => {
+  for (const outcome of [502, 503, 504, "network error", "no answer"]) {
+    const { probes, retries, state, tick, settle } = await offlinePage({ onLine: true });
+    tick(15_000);
+    probes[0].fail();
+    await settle();
+    if (outcome === "network error") retries[0].fail();
+    else if (outcome === "no answer") tick(10_000);
+    else retries[0].answer(outcome);
+    await settle();
+    assert.equal(state.reloads, 0, `${outcome}`);
+    tick(15_000);
+    assert.equal(probes.length, 2, `${outcome}: probes again`);
+  }
+});
+
+// Reloading a download's address saves the file and leaves this page open.
+test("the offline page stops after two reloads that did not leave it", async () => {
+  const { probes, state, tick, fire, settle } = await offlinePage({ onLine: true });
+  tick(15_000);
+  probes[0].answer(200);
+  await settle();
+  tick(60_000);
+  probes[1].answer(200);
+  await settle();
+  assert.equal(state.reloads, 2);
+  tick(600_000);
+  assert.equal(probes.length, 2);
+  fire("online");
+  assert.equal(probes.length, 3);
+});
+
+test("a restored page starts counting its reloads again", async () => {
+  const { probes, tick, fire, settle } = await offlinePage({ onLine: true });
+  tick(15_000);
+  probes[0].answer(200);
+  await settle();
+  tick(60_000);
+  probes[1].answer(200);
+  await settle();
+  fire("pageshow", { persisted: true });
+  assert.equal(probes.length, 3);
 });
 
 // The user can stop a reload, or the browser can drop it, leaving this page
