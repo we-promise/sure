@@ -12,6 +12,7 @@ class IbkrAccount::Processor
     cash_balance = ibkr_account.cash_balance || 0
     date = balance_date
 
+    IbkrAccount::ListingMigrator.new(ibkr_account).migrate
     holdings_ok = process_holdings
     activities_ok = process_activities
 

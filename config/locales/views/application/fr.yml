@@ -122,12 +122,12 @@ fr:
           open_positions: 'Postes ouverts :'
           open_positions_fields: 'Champs : Classe d''actifs, Conid, Prix de base,
             Devise, Taux de change par rapport à la base, Prix de référence, Quantité,
-            Date du rapport, ID de titre, Type d''ID de titre, Côté, Symbole'
+            Date du rapport, ID de titre, Type d''ID de titre, Côté, Symbole, Listing Exchange'
           open_positions_options: Options : Résumé
           trades: 'Transactions boursières :'
           trades_fields: 'Champs : Classe d''actifs, Achat/Vente, Conid, Devise, Taux
             de change à la base, Commission IB, Devise de la Commission IB, Quantité,
-            Symbole, Date de transaction, ID de transaction, TradePrice, ID de transaction'
+            Symbole, Date de transaction, ID de transaction, TradePrice, ID de transaction, Listing Exchange'
           trades_options: 'Options : Exécution'
         status_configured_prefix: "%{summary}. Visitez le"
         status_configured_suffix: onglet pour gérer les comptes découverts.
