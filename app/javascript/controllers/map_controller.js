@@ -73,14 +73,16 @@ export default class extends Controller {
   // this draws at the exact coordinates regardless of clustering state.
   highlight(event) {
     const point = this.pointsById.get(String(event.params.id));
-    if (!point) return;
+    if (point) this.#highlightAt([point.lat, point.lng], 12);
+  }
 
+  #highlightAt(latLng, radius) {
     this.unhighlight();
     const color = getComputedStyle(this.element)
       .getPropertyValue("--color-link")
       .trim();
-    this.highlightCircle = L.circleMarker([point.lat, point.lng], {
-      radius: 12,
+    this.highlightCircle = L.circleMarker(latLng, {
+      radius,
       color,
       weight: 3,
       fillOpacity: 0.2,
@@ -125,14 +127,15 @@ export default class extends Controller {
       groups.get(parent).push(item);
     });
 
-    groups.forEach((items) => {
-      if (items.length > 1) this.listTarget.append(this.#groupHeader(items));
+    groups.forEach((items, parent) => {
+      if (items.length > 1)
+        this.listTarget.append(this.#groupHeader(items, parent));
       this.listTarget.append(...items);
     });
     this.listTarget.append(...hidden);
   }
 
-  #groupHeader(items) {
+  #groupHeader(items, cluster) {
     const points = items.map((item) =>
       this.pointsById.get(item.dataset.mapIdParam),
     );
@@ -140,7 +143,12 @@ export default class extends Controller {
     const header = document.createElement("li");
     header.dataset.mapGroup = "";
     header.className =
-      "flex items-center justify-between gap-2 px-2 pt-3 text-xs font-medium text-secondary";
+      "flex items-center justify-between gap-2 mt-2 px-2 py-1.5 rounded-lg bg-surface-inset text-xs font-medium text-primary";
+    // Rings the cluster bubble these rows sit under.
+    header.addEventListener("mouseenter", () =>
+      this.#highlightAt(cluster.getLatLng(), 26),
+    );
+    header.addEventListener("mouseleave", () => this.unhighlight());
 
     const places = document.createElement("p");
     places.className = "truncate";
