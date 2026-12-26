@@ -111,8 +111,10 @@ class EnableBankingEntry::Processor
       kept = legacy&.entryable.try(:provider_entry_reference)
       # Without a stored reference, a locked currency is the owner's change, not the bank's: match on amount and date
       # only. On a tie the row not in the locked currency wins, since the owner changed the entry away from its row's.
+      # Likewise, a locked or hold-frozen date is not the bank's, so it is left out of scoring and sign selection.
       match_currency = kept.present? || !legacy&.locked?(:currency)
-      match = ->(i, iban) { movement_match(legacy, rows[i], account, match_currency: match_currency, own_iban: iban) }
+      match_date = !(legacy&.locked?(:date) || legacy&.entryable.try(:extra)&.key?("auto_claimed_pending_ids"))
+      match = ->(i, iban) { movement_match(legacy, rows[i], account, match_currency: match_currency, match_date: match_date, own_iban: iban) }
       best = ->(iban) { free.map { |i| match[i, iban] }.max.to_i }
       # Sign rule above; the new sign is applied when the row is processed. Only free rows count: one with its own entry
       # says nothing about the plain one. A locked amount is the owner's change, so among several rows, one matching it
@@ -127,9 +129,7 @@ class EnableBankingEntry::Processor
       # own entry, so the plain one is another row's unless its amount matches or was edited.
       owner = free.find { |i| ref[i] == kept } if kept && indexes.any? { |i| ref[i] == kept }
       # A stored reference missing from the payload (re-issued, or aged out): keep the entry only on an exact match.
-      # The entry's date is not the bank's when the user locked it or a settled hold froze it: an amount match is then exact.
-      own_date = legacy && (legacy.locked?(:date) || legacy.entryable.try(:extra)&.key?("auto_claimed_pending_ids"))
-      owner = nil if kept && indexes.none? { |i| ref[i] == kept } && owner && score[owner] < (own_date ? 1 : 2)
+      owner = nil if kept && indexes.none? { |i| ref[i] == kept } && owner && score[owner] < 2
       owner = nil if !kept && owner && legacy && free.size < indexes.size && score[owner].zero? && !legacy.protected_from_sync? && !legacy.locked?(:amount) && !legacy.locked?(:currency)
       indexes.each { |i| ids[i] = suffixed[i] unless owner && ref[i] == ref[owner] }
     end
@@ -137,8 +137,9 @@ class EnableBankingEntry::Processor
   end
 
   # 2: same signed amount, currency and date as the entry; 1: same signed amount and currency; 0: neither.
-  # match_currency: false leaves the currency out. own_iban: the account's IBAN, for direction.
-  def self.movement_match(entry, data, account, match_currency: true, own_iban: nil)
+  # match_currency: false leaves the currency out; match_date: false leaves the date out (so an amount match is 2).
+  # own_iban: the account's IBAN, for direction.
+  def self.movement_match(entry, data, account, match_currency: true, match_date: true, own_iban: nil)
     amount = data.dig(:transaction_amount, :amount).presence || data[:amount]
     return 0 if entry.nil? || amount.blank?
 
@@ -146,7 +147,7 @@ class EnableBankingEntry::Processor
     currency = parse_currency(data.dig(:transaction_amount, :currency)) || parse_currency(data[:currency]) || account.currency
     return 0 unless entry.amount == signed && (!match_currency || entry.currency == currency)
 
-    entry.date == transaction_date(data, account.family&.timezone) ? 2 : 1
+    !match_date || entry.date == transaction_date(data, account.family&.timezone) ? 2 : 1
   rescue ArgumentError, TypeError
     0
   end
