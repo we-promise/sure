@@ -52,15 +52,10 @@ class HoldingsController < ApplicationController
     return unless require_account_permission!(@holding.account, :annotate)
 
     submitted = params.expect(security: [ :id, tag_ids: [], previous_tag_ids: [] ])
-    # A remap or a sync can give the holding another security while the drawer
-    # is open. The tags were picked for the one it showed.
-    if submitted.fetch(:id) == @holding.security_id
-      @holding.security.set_tags_for(Current.family, submitted.fetch(:tag_ids), previous_tag_ids: submitted.fetch(:previous_tag_ids))
+    with_shown_security(submitted.fetch(:id), changed_message: t("securities.tags.security_changed")) do |security|
+      security.set_tags_for(Current.family, submitted.fetch(:tag_ids), previous_tag_ids: submitted.fetch(:previous_tag_ids))
       flash[:notice] = t("securities.tags.saved")
-    else
-      flash[:alert] = t("securities.tags.security_changed")
     end
-    redirect_to_holdings_tab
   rescue ActiveRecord::Deadlocked
     # Tag#replace_and_destroy! writes taggings before it locks the tag, the
     # other way round from a save. PostgreSQL rolled this save back, so it can
@@ -237,6 +232,25 @@ class HoldingsController < ApplicationController
           end
         }
       end
+    end
+
+    # Yields the security the drawer showed, or refuses when the holding has
+    # another one by now. It is read again once the security is locked, as the
+    # wait for that lock can be long. A sync can write the holding's row again
+    # under another id, so a missing row counts while the account still holds
+    # the security.
+    def with_shown_security(shown_id, changed_message:)
+      security = @holding.security
+      saved = security.id == shown_id && security.with_lock do
+        holdings = Holding.where(account_id: @holding.account_id)
+        holding = holdings.find_by(id: @holding.id) || holdings.find_by(security_id: shown_id)
+        next false unless holding&.security_id == shown_id
+
+        yield security
+        true
+      end
+      flash[:alert] = changed_message unless saved
+      redirect_to_holdings_tab
     end
 
     # The drawer's forms submit inside its turbo-frame. A plain redirect is
