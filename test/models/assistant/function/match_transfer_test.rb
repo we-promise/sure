@@ -11,6 +11,17 @@ class Assistant::Function::MatchTransferTest < ActiveSupport::TestCase
     @loan = accounts(:loan)
   end
 
+  test "investment to crypto preview agrees with confirmation" do
+    outflow = create_transaction(account: accounts(:investment), amount: 120).transaction
+    args = { "transaction_id" => outflow.id, "target_account_id" => accounts(:crypto).id }
+
+    preview = @function.call(args.merge("dry_run" => true))
+    actual = @function.call(args)
+
+    assert_equal "funds_movement", preview[:outflow_kind]
+    assert_equal actual.dig(:transfer, :outflow, :kind), preview[:outflow_kind]
+  end
+
   test "matches with an existing counterpart" do
     outflow = create_transaction(account: @checking, amount: 120).transaction
     inflow = create_transaction(account: @card, amount: -120).transaction
