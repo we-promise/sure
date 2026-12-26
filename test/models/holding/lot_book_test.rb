@@ -416,6 +416,26 @@ class Holding::LotBookTest < ActiveSupport::TestCase
     end
   end
 
+  # 10 held from before the trades and 10 bought. A sale comes off the pool in
+  # full, so the units outside it are never fewer than the unknown ones left.
+  test "the units outside the pool are counted with or without lots" do
+    [ Holding::LotBook.new, Holding::LotBook.new(track_lots: false) ].each do |book|
+      book.add_unknown(10)
+      book.apply(BigDecimal("200"), 10)
+      assert_equal 10, book.unpooled_qty
+
+      book.apply(nil, -5)
+      assert_equal 10, book.unpooled_qty
+
+      book.split(Rational(2, 1))
+      assert_equal 20, book.unpooled_qty
+
+      book.apply(nil, -30)
+      book.apply(BigDecimal("150"), 5)
+      assert_equal 0, book.unpooled_qty
+    end
+  end
+
   test "only an average book can be built without lots" do
     assert_raises(ArgumentError) { Holding::LotBook.new(method: "fifo", track_lots: false) }
   end

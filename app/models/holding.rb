@@ -98,8 +98,13 @@ class Holding < ApplicationRecord
   # applies at the open of its ex-date. Units a sale sells beyond the position
   # are priced at the acquisitions that cover them (.shortfall_cover_cost),
   # and the figure is the cost per unit across the whole sale.
-  def avg_cost_before(entry)
-    calculate_avg_cost(through: entry.date, before: entry)
+  #
+  # With `explained`, the figure is unknown while the position still holds
+  # units the trades do not account for. They stay out of the average, which
+  # is the best there is for a row with no figure of its own, but no
+  # replacement for a stored figure that covered them.
+  def avg_cost_before(entry, explained: false)
+    calculate_avg_cost(through: entry.date, before: entry, explained: explained)
   end
 
   # The avg-cost fallback for holdings in accounts that sell by fifo, by
@@ -634,7 +639,7 @@ class Holding < ApplicationRecord
   # Only the book's figures are read, so it keeps no lots: a sale relieves no
   # lot and leaves the pool's average as it stood (see Holding::LotBook), so a
   # position with thousands of trades replays in time linear in its trades.
-  def self.replay_avg_cost(rows, all_splits, qty:, date:, through:, currency:, sale_qty: nil)
+  def self.replay_avg_cost(rows, all_splits, qty:, date:, through:, currency:, sale_qty: nil, explained: false)
     book = Holding::LotBook.new(track_lots: false)
     transferred = false
     position = opening_position(rows, all_splits, qty: qty, date: date)
@@ -675,6 +680,7 @@ class Holding < ApplicationRecord
       transferred = false if previous_position.positive? && position <= 0
     end
     apply_splits.call(through)
+    return nil if explained && book.unpooled_qty > Holding::LotBook::OPENING_RESIDUAL_BOUND
 
     average = book.average_cost unless transferred
     held = [ sale_qty, book.open_qty ].min if sale_qty
@@ -845,7 +851,7 @@ class Holding < ApplicationRecord
     # (.fifo_avg_costs), which are the position as it stands, so they say
     # nothing about the cost just before an earlier sale, and the trades'
     # pooled average is the average method's figure, not fifo's.
-    def calculate_avg_cost(through: date, before: nil)
+    def calculate_avg_cost(through: date, before: nil, explained: false)
       return nil if HoldingLot.where(account_id: account_id, security_id: security_id, clamped: true).exists?
       return before ? nil : self.class.fifo_avg_costs([ self ])[id] if account.cost_basis_fifo?
 
@@ -853,7 +859,8 @@ class Holding < ApplicationRecord
       splits = splits.where(ex_date: ..[ through, date ].max) unless before
       sale_qty = -before.entryable.qty if before && before.entryable.try(:qty).to_d.negative?
       self.class.replay_avg_cost(avg_cost_trade_rows(through: through, before: before), splits.to_a,
-                                 qty: qty, date: date, through: through, currency: currency, sale_qty: sale_qty)
+                                 qty: qty, date: date, through: through, currency: currency, sale_qty: sale_qty,
+                                 explained: explained)
     end
 
     # This security's trades up to this holding's date and up to the replay's
