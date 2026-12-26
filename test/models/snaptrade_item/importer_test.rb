@@ -109,6 +109,23 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
     assert_equal 100, @snaptrade_account.reload.current_balance
   end
 
+  test "a linked deposit takes its total from cash again once its last position has closed" do
+    record_position(securities(:aapl), 2.days.ago.to_date => 5, 1.day.ago.to_date => 0)
+
+    import_linked_deposit(cash: 125, positions: [])
+
+    assert_equal 125, @snaptrade_account.reload.current_balance
+  end
+
+  test "a linked deposit keeps its total on an empty list while a position is still open" do
+    record_position(securities(:aapl), 2.days.ago.to_date => 5, 1.day.ago.to_date => 0)
+    record_position(securities(:msft), 2.days.ago.to_date => 5, 1.day.ago.to_date => 5)
+
+    import_linked_deposit(cash: 125, positions: [])
+
+    assert_equal 100, @snaptrade_account.reload.current_balance
+  end
+
   test "a linked deposit keeps its total when balances or holdings could not be fetched" do
     failure = Provider::Snaptrade::ApiError.new("unavailable")
 
@@ -253,6 +270,15 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
   end
 
   private
+
+    # Holdings rows earlier syncs stored for a position, as date => quantity.
+    def record_position(security, quantities)
+      provider_link = @snaptrade_account.ensure_account_provider!(accounts(:depository))
+      quantities.each do |date, qty|
+        accounts(:depository).holdings.create!(security: security, date: date, qty: qty, price: 10, amount: qty * 10,
+          currency: "USD", account_provider: provider_link)
+      end
+    end
 
     # Imports a linked USD deposit with a stored total of 100, from a listing
     # without a valuation. An error in place of a value makes that fetch fail.

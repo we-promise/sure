@@ -268,16 +268,19 @@ class SnaptradeAccount < ApplicationRecord
         listing.dig(:balance, :total, :amount).nil? &&
         cash_entry.present? && !cash_entry[:cash].nil? &&
         primary_cash_currency == currency &&
-        raw_holdings_payload.blank? && !positions_imported? &&
+        raw_holdings_payload.blank? && !open_positions? &&
         non_primary_cash_entries.none? { |entry| parse_decimal(entry[:amount])&.nonzero? }
     end
 
-    # An empty list from an account that has had positions may be a bad response.
+    # An empty list from an account with open positions may be a bad response.
     # HoldingsProcessor compares it with the total, so the total must not come
-    # from cash alone. Synthetic cash holdings have an external_id.
-    def positions_imported?
-      account_provider.present? &&
-        current_account.holdings.where(account_provider_id: account_provider.id, external_id: nil).exists?
+    # from cash alone until it has written a closed position's zero row.
+    # Synthetic cash holdings have an external_id.
+    def open_positions?
+      return false unless account_provider
+
+      positions = current_account.holdings.where(account_provider_id: account_provider.id, external_id: nil)
+      positions.where(date: positions.maximum(:date)).where.not(qty: 0).exists?
     end
 
     def normalized_balance_entries
