@@ -50,6 +50,9 @@ de:
       unrealized_unconvertible:
         one: 1 Position ohne Wechselkurs ausgeschlossen
         other: "%{count} Positionen ohne Wechselkurs ausgeschlossen"
+      unrealized_unpriced:
+        one: 1 Position ohne Wert ausgeschlossen
+        other: "%{count} Positionen ohne Wert ausgeschlossen"
       unrealized_pnl: Nicht realisiertes Ergebnis
       value: Wert
     performance:

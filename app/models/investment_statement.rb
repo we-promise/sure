@@ -373,9 +373,10 @@ class InvestmentStatement
     holdings = holdings_with_avg_costs
     return nil if holdings.empty?
 
-    # Only include holdings with known cost basis in the calculation, and a
-    # currency that converts: one without a rate would add zero to both legs.
-    holdings_with_cost_basis = holdings.select { |h| h.avg_cost && convertible?(h.currency) }
+    # Only include holdings with a value and a known cost basis: one without a
+    # rate would add zero to both legs, and one without a value its whole cost
+    # as a loss.
+    holdings_with_cost_basis = priced_holdings(holdings).select(&:avg_cost)
     return nil if holdings_with_cost_basis.empty?
 
     current = holdings_with_cost_basis.sum do |h|
@@ -401,6 +402,13 @@ class InvestmentStatement
   # because their currency has no rate into the family currency.
   def unrealized_unconvertible_count
     holdings_with_avg_costs.count { |holding| holding.avg_cost && !convertible?(holding.currency) }
+  end
+
+  # How many holdings with a cost basis and a rate #unrealized_gains_trend
+  # leaves out because they have no value.
+  def unrealized_unpriced_count
+    holdings = valued_holdings(holdings_with_avg_costs)
+    (holdings - priced_holdings(holdings)).count(&:avg_cost)
   end
 
   # How many investment accounts #period_return_trend leaves out of the
@@ -571,13 +579,15 @@ class InvestmentStatement
   end
 
   # Day change for one current holding against its previous snapshot, in the
-  # holding's currency, or nil without a prior snapshot. Same result as
-  # Holding#day_change, without its per-holding query.
+  # holding's currency, or nil without a prior snapshot. Same comparison as
+  # Holding#day_change, without its per-holding query. A prior snapshot with no
+  # value gives nil too: the day a missing price comes back, the whole value is
+  # not a gain.
   def holding_day_change(holding)
     return nil unless holding.amount_money
 
     previous = previous_holdings[holding.id]
-    return nil unless previous&.amount_money
+    return nil unless previous&.amount&.positive?
 
     Trend.new(current: holding.amount_money, previous: previous.amount_money)
   end
@@ -595,8 +605,8 @@ class InvestmentStatement
   end
 
   # [covered, total]: how many current holdings #day_change sums, against how
-  # many there are. A holding without an amount or a previous snapshot, or in
-  # a currency with no rate into the family currency, is left out of it.
+  # many there are. A holding without a value, now or in its previous
+  # snapshot, or in a currency with no rate into the family currency, is left out of it.
   def day_change_coverage
     [ day_change_legs.size, current_holdings.to_a.size ]
   end
@@ -858,11 +868,10 @@ class InvestmentStatement
     end
 
     # Each current holding's day change legs in family currency, for the
-    # holdings that have a previous snapshot and a currency that converts.
-    # Memoized.
+    # holdings that have a value, a previous snapshot with one and a currency
+    # that converts. Memoized.
     def day_change_legs
-      @day_change_legs ||= current_holdings.to_a.filter_map do |h|
-        next nil unless convertible?(h.currency)
+      @day_change_legs ||= priced_holdings(current_holdings.to_a).filter_map do |h|
         t = holding_day_change(h)
         next nil unless t
         [

@@ -150,6 +150,32 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match(/\$40\.00/, line, "$40.00 is the GBP figure converted at parity")
   end
 
+  # A held position with no value (amount 0, usually a missing price) is left
+  # out of the tax-treatment unrealized gain, as it is out of the summary
+  # return, rather than counting its whole cost as a loss.
+  test "the taxable unrealized gain leaves out a held position with no value" do
+    taxable_unrealized = lambda do
+      get reports_path
+      assert_response :ok
+      card = css_select("[data-testid='tax-treatment-gains']").find { |node| node.text.include?(I18n.t("accounts.tax_treatments.taxable")) }
+      next BigDecimal(0) unless card
+      line = card.css("div.flex.justify-between").find { |node| node.text.include?(I18n.t("reports.investment_performance.unrealized_gains")) }
+      BigDecimal(line.css("span").last.text.gsub(/[^\d.-]/, ""))
+    end
+    before = taxable_unrealized.call
+    assert_select "[data-testid='unvalued-gains-note']", count: 0
+
+    account = @family.accounts.create!(name: "Brokerage Unvalued", balance: 2100, currency: "USD",
+                                       accountable: Investment.new(subtype: "brokerage"))
+    account.holdings.create!(security: Security.create!(ticker: "PRCD", name: "Priced"), date: Date.current,
+                             qty: 10, price: 210, amount: 2100, currency: "USD", cost_basis: 200, cost_basis_locked: true)
+    account.holdings.create!(security: Security.create!(ticker: "NOPX", name: "No price"), date: Date.current,
+                             qty: 5, price: 0, amount: 0, currency: "USD", cost_basis: 100, cost_basis_locked: true)
+
+    assert_equal 100, taxable_unrealized.call - before, "PRCD adds 100; NOPX has no value and adds nothing"
+    assert_select "[data-testid='unvalued-gains-note']", count: 1, text: /1 position is not included/
+  end
+
   # No JPY->USD rate for the day of a disposal in a JPY account. The gain is
   # ¥100,000 and there is nothing to convert it with: converted at 1 it read
   # as $100,000.00 (#3640). It is left out of the total, its own line shows no

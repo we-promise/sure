@@ -412,6 +412,19 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("portfolios.kpi_row.unrealized_unconvertible", count: 1), kpi_card_hint("unrealized_pnl")
   end
 
+  test "the unrealised P&L and day change cards count out a position with no value" do
+    account = @family.accounts.create!(name: "Unvalued", balance: 1_000, currency: "USD", owner: @user, accountable: Investment.new)
+    security = Security.create!(ticker: "NOPX", name: "No price")
+    account.holdings.create!(security: security, date: 1.day.ago.to_date, qty: 5, price: 100, amount: 500, currency: "USD")
+    total = InvestmentStatement.new(@family, user: @user).current_holdings.to_a.size
+    account.holdings.create!(security: security, date: Date.current, qty: 5, price: 0, amount: 0, currency: "USD", cost_basis: 100, cost_basis_locked: true)
+    get portfolio_path
+    assert_response :success
+
+    assert_equal I18n.t("portfolios.kpi_row.unrealized_unpriced", count: 1), kpi_card_hint("unrealized_pnl")
+    assert_equal I18n.t("portfolios.kpi_row.day_change_partial", covered: total - 1, total: total), kpi_card_hint("day_change")
+  end
+
   test "the value chart is mounted with the statement's series" do
     seed_investment_balances
 
