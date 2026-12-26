@@ -18,8 +18,10 @@ class MonobankAccount::Processor
       return
     end
 
+    # Capture the reading's date before the import can cross midnight.
+    date = Date.current
     process_account!
-    process_transactions
+    process_transactions.tap { anchor_current_balance(date) }
   rescue StandardError => e
     Rails.logger.error "MonobankAccount::Processor - Failed to process account monobank_account_id=#{monobank_account.id} error_class=#{e.class.name}"
     report_exception(e, "account")
@@ -41,6 +43,18 @@ class MonobankAccount::Processor
         cash_balance: balance,
         currency: currency
       )
+    end
+
+    # An account without an opening anchor keeps today's balance as its current
+    # anchor, so disconnecting it does not rebuild its balance from 0. The anchor
+    # moves forward in place: kept as a waypoint, it would shift all earlier days
+    # when a payment lands later on its date.
+    def anchor_current_balance(date)
+      account = monobank_account.current_account
+      return if account.has_opening_anchor? && !account.has_current_anchor?
+
+      account.valuations.current_anchor.first&.entry&.update(date: date)
+      account.set_current_balance(account.balance, date: date, schedule_sync: false)
     end
 
     # Delegate to the transactions processor, capturing and logging failures.
