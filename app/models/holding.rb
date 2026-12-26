@@ -28,6 +28,38 @@ class Holding < ApplicationRecord
   scope :with_locked_cost_basis, -> { where(cost_basis_locked: true) }
   scope :with_unlocked_cost_basis, -> { where(cost_basis_locked: false) }
 
+  # The provider links whose rows on their latest date are all empty, in
+  # quantity and in value: the provider closed every position it held. Its
+  # zero rows are not current positions, and their date would otherwise be
+  # the latest and hide another provider's earlier positions. A SimpleFIN
+  # link whose stored payload says it holds nothing, an explicit [] or
+  # records that are each an empty position, is closed as well, even when a
+  # calculated or manual row kept its processor from writing the zero row;
+  # the payload is encrypted, so AccountProvider.closed_by_payload reads it.
+  CLOSED_PROVIDER_IDS_SQL = <<~SQL.squish.freeze
+    SELECT latest.account_provider_id
+    FROM (
+      SELECT account_provider_id, MAX(date) AS date
+      FROM holdings
+      WHERE account_id IN (:account_ids) AND account_provider_id IS NOT NULL
+      GROUP BY account_provider_id
+    ) latest
+    WHERE NOT EXISTS (
+      SELECT 1 FROM holdings held
+      WHERE held.account_provider_id = latest.account_provider_id
+        AND held.date = latest.date
+        AND (held.qty <> 0 OR held.amount <> 0)
+    )
+  SQL
+
+  # The provider rows of the given accounts, less those of the providers
+  # that closed every position they held, by their rows or by their payload.
+  scope :from_open_providers, ->(account_ids) {
+    where.not(account_provider_id: nil)
+      .where("holdings.account_provider_id NOT IN (#{CLOSED_PROVIDER_IDS_SQL})", account_ids: account_ids)
+      .where.not(account_provider_id: AccountProvider.closed_by_payload(account_ids))
+  }
+
   delegate :ticker, to: :security
 
   # Answers derived from the attributes go when a change to them is saved,
