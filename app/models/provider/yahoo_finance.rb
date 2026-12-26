@@ -1,4 +1,5 @@
 require "set"
+require "timeout"
 
 class Provider::YahooFinance < Provider
   # US venues, which Yahoo looks up without a suffix: every US MIC in
@@ -53,7 +54,8 @@ class Provider::YahooFinance < Provider
   }.freeze
   HEALTH_STATUS_RETENTION = 1.hour
   HEALTH_LOCK_DURATION = 15.seconds
-  HEALTH_STATUS_CACHE_KEY = "yahoo_finance_health_status"
+  HEALTH_REQUEST_TIMEOUT = 5
+  HEALTH_STATUS_CACHE_KEY = "yahoo_finance_health_status/v2"
   HEALTH_LOCK_CACHE_KEY = "yahoo_finance_health_status_lock"
 
   INVALID_CRUMBS = Set.new([ "too many requests" ]).freeze
@@ -76,6 +78,10 @@ class Provider::YahooFinance < Provider
   REQUEST_SLOT_CACHE_KEY = "yahoo_finance_request_slot"
   # Longest a request queues for a shared request slot (in seconds)
   MAX_REQUEST_WAIT = 30
+
+  # Longest pause before a retry, in seconds. A 429 whose Retry-After asks for
+  # more fails right away instead of holding the caller.
+  MAX_RETRY_WAIT = 30
 
   # Runs a hook immediately before every HTTP attempt, including retries, so
   # each one claims a shared request slot.
@@ -445,91 +451,44 @@ class Provider::YahooFinance < Provider
 
     HealthCacheError = Class.new(StandardError)
 
+    # Probe the same public chart used for prices. Yahoo can throttle cookie or
+    # crumb acquisition while anonymous chart requests are still working.
     def perform_health_check
-      stage = :cookie
-
-      cookie, crumb, stage = fetch_health_cookie_and_crumb
-
-      stage = :chart
-      chart_response = health_authenticated_client(cookie).get("#{base_url}/v8/finance/chart/AAPL") do |req|
-        req.params["interval"] = "1d"
-        req.params["range"] = "1d"
-        req.params["crumb"] = crumb
+      # Net::HTTP applies its read timeout per read, so also bound the entire GET.
+      response = Timeout.timeout(HEALTH_REQUEST_TIMEOUT) do
+        health_chart_client.get("#{base_url}/v8/finance/chart/AAPL") do |req|
+          req.params["interval"] = "1d"
+          req.params["range"] = "1d"
+        end
       end
-      return health_result(:rate_limited, stage:, http_status: 429) if chart_response.status == 429
-      return health_result(:unavailable, stage:, http_status: chart_response.status) unless chart_response.success?
+      return health_result(:rate_limited, http_status: 429) if response.status == 429
+      return health_result(:unavailable, http_status: response.status) unless response.success?
 
-      data = JSON.parse(chart_response.body)
-      if data.dig("chart", "error", "code") == "Unauthorized"
-        delete_health_cache("#{@cache_prefix}_auth_crumb")
-        return health_result(:unavailable, stage:, http_status: chart_response.status)
-      end
-      return health_result(:unavailable, stage:, http_status: chart_response.status) if data.dig("chart", "error").present?
-
-      results = data.dig("chart", "result")
-      health_result(results.present? ? :healthy : :unavailable, stage:, http_status: chart_response.status)
-    rescue HealthCacheError
-      raise
-    rescue Faraday::Error, JSON::ParserError => e
-      health_result(:unavailable, stage:, exception_class: e.class.name, http_status: faraday_status(e))
-    rescue RateLimitError => e
-      health_result(:rate_limited, stage: :crumb, exception_class: e.class.name, http_status: e.details&.dig(:status))
-    rescue AuthenticationError => e
-      health_result(:unavailable, stage:, exception_class: e.class.name, http_status: e.details&.dig(:status))
+      chart = JSON.parse(response.body)["chart"]
+      result = chart["result"].first if chart.is_a?(Hash) && chart["error"].nil? && chart["result"].is_a?(Array)
+      healthy = result.is_a?(Hash) && result["meta"].is_a?(Hash) && result["meta"].present?
+      health_result(healthy ? :healthy : :unavailable, http_status: response.status)
+    rescue Faraday::Error => e
+      health_result(:unavailable, exception_class: e.class.name, http_status: e.response&.dig(:status))
     rescue => e
-      health_result(:unavailable, stage:, exception_class: e.class.name)
+      health_result(:unavailable, exception_class: e.class.name)
     end
 
-    def health_result(status, stage:, exception_class: nil, http_status: nil)
-      {
-        status: status,
-        stage: stage,
-        exception_class: exception_class,
-        http_status: http_status
-      }.compact
+    def health_result(status, exception_class: nil, http_status: nil)
+      { status: status, stage: :chart, exception_class: exception_class, http_status: http_status }.compact
     end
 
-    def fetch_health_cookie_and_crumb
-      cache_key = "#{@cache_prefix}_auth_crumb"
-      cached = read_health_cache(cache_key)
-      if cached.present?
-        return [ cached.first, cached.second, :authentication_cache ] if valid_crumb?(cached.second)
-
-        delete_health_cache(cache_key)
-      end
-
-      cookie, crumb, cache_duration = request_cookie_and_crumb(health_auth_client)
-      write_health_cache!(cache_key, [ cookie, crumb ], expires_in: cache_duration)
-      [ cookie, crumb, :crumb ]
-    end
-
-    def faraday_status(error)
-      error.response&.dig(:status) if error.respond_to?(:response)
-    end
-
-    def health_auth_client
-      @health_auth_client ||= Faraday.new(ssl: self.class.faraday_ssl_options) do |faraday|
-        configure_health_client(faraday)
-        faraday.headers["Accept"] = "*/*"
-      end
-    end
-
-    def health_authenticated_client(cookie)
-      Faraday.new(url: base_url, ssl: self.class.faraday_ssl_options) do |faraday|
-        configure_health_client(faraday)
-        faraday.request :json
+    # Keep the probe bounded to one request, even on a 429 or server error.
+    def health_chart_client
+      @health_chart_client ||= Faraday.new(url: base_url, ssl: self.class.faraday_ssl_options) do |faraday|
+        faraday.headers["User-Agent"] = random_user_agent
         faraday.headers["Accept"] = "application/json"
-        faraday.headers["Cookie"] = cookie
+        faraday.headers["Accept-Language"] = "en-US,en;q=0.9"
+        faraday.headers["Cache-Control"] = "no-cache"
+        faraday.headers["Pragma"] = "no-cache"
+        faraday.options.timeout = HEALTH_REQUEST_TIMEOUT
+        faraday.options.open_timeout = 3
       end
-    end
-
-    def configure_health_client(faraday)
-      faraday.headers["User-Agent"] = random_user_agent
-      faraday.headers["Accept-Language"] = "en-US,en;q=0.9"
-      faraday.headers["Cache-Control"] = "no-cache"
-      faraday.headers["Pragma"] = "no-cache"
-      faraday.options.timeout = 5
-      faraday.options.open_timeout = 3
     end
 
     def read_health_cache(key)
@@ -1035,13 +994,20 @@ class Provider::YahooFinance < Provider
 
     def client
       @client ||= Faraday.new(url: base_url, ssl: self.class.faraday_ssl_options) do |faraday|
+        # `retry_statuses` alone never retried a 429: `raise_error` below turns
+        # it into Faraday::TooManyRequestsError first (see Provider::Jev#client),
+        # so the 429 is named as an exception class too.
         faraday.request(:retry, {
           max: max_retries,
           interval: retry_interval,
+          max_interval: MAX_RETRY_WAIT,
           interval_randomness: 0.5,
           backoff_factor: 2,
           retry_statuses: [ 429, 500, 502, 503, 504 ],
-          exceptions: [ Faraday::ConnectionFailed, Faraday::TimeoutError ]
+          exceptions: [ Faraday::ConnectionFailed, Faraday::TimeoutError, Faraday::TooManyRequestsError ],
+          # Yahoo answers 429 to some user-agents whatever the request rate, so
+          # a retry with the same one can't succeed. Retry with another.
+          retry_block: ->(env:, exception:, **) { switch_user_agent(env) if exception.is_a?(Faraday::TooManyRequestsError) }
         })
 
         # After the retry middleware, so it runs for each attempt.
@@ -1065,6 +1031,17 @@ class Provider::YahooFinance < Provider
 
     def random_user_agent
       USER_AGENTS.sample
+    end
+
+    # Moves the retried request and the memoized client's later requests to a
+    # user-agent this request hasn't had a 429 for yet (any other one once
+    # every agent has been rejected).
+    def switch_user_agent(env)
+      rejected = (env[:rejected_user_agents] ||= [])
+      rejected << env.request_headers["User-Agent"]
+      replacement = (USER_AGENTS - rejected).sample || (USER_AGENTS - [ rejected.last ]).sample
+      env.request_headers["User-Agent"] = replacement
+      @client.headers["User-Agent"] = replacement if @client
     end
 
     def max_retries
