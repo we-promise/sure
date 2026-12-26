@@ -20,8 +20,13 @@
       </div>
 
       <%# Actuals Summary %>
-      <% if @budget.initialized? && @budget.available_to_allocate.positive? %>
-        <%= render DS::Tabs.new(active_tab: params[:tab].presence || "budgeted") do |tabs| %>
+      <% if @budget.initialized? && !@budget.available_to_allocate.negative? %>
+        <%# DS::Tabs falls back to the first panel when active_tab matches no tab id.
+           "actual" is intentionally invalid — the tab id is "actuals" — so the
+           allowlist above defaults unknown values to "budgeted" instead of hiding
+           all panels. %>
+        <% budget_summary_tab = %w[budgeted actuals].include?(params[:tab].to_s) ? params[:tab].to_s : "budgeted" %>
+        <%= render DS::Tabs.new(active_tab: budget_summary_tab) do |tabs| %>
           <% tabs.with_nav do |nav| %>
             <% nav.with_btn(id: "budgeted", label: t("budgets.show.tabs.budgeted")) %>
             <% nav.with_btn(id: "actuals", label: t("budgets.show.tabs.actual")) %>

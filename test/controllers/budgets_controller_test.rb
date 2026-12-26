@@ -29,6 +29,39 @@ class BudgetsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "show keeps Budgeted and Actual tabs when the budget is fully allocated" do
+    budget = budgets(:one)
+    budget.budget_categories.create!(
+      category: categories(:food_and_drink),
+      budgeted_spending: budget.budgeted_spending,
+      currency: budget.currency
+    )
+    assert_equal 0, budget.available_to_allocate
+
+    get budget_url(Budget.date_to_param(Date.current))
+
+    assert_response :success
+    assert_select '[role="tab"]', text: I18n.t("budgets.show.tabs.budgeted")
+    assert_select '[role="tab"]', text: I18n.t("budgets.show.tabs.actual")
+  end
+
+  test "show defaults an unrecognized tab to budgeted when tabs are visible" do
+    budget = budgets(:one)
+    budget.budget_categories.create!(
+      category: categories(:food_and_drink),
+      budgeted_spending: budget.budgeted_spending,
+      currency: budget.currency
+    )
+
+    get budget_url(Budget.date_to_param(Date.current), params: { tab: "actual" })
+
+    assert_response :success
+    assert_select '[role="tab"][aria-selected="true"]', text: I18n.t("budgets.show.tabs.budgeted")
+    assert_select '[role="tab"][aria-selected="false"]', text: I18n.t("budgets.show.tabs.actual")
+    assert_select '[role="tabpanel"][id$="panel-budgeted"]:not(.hidden)'
+    assert_select '[role="tabpanel"][id$="panel-actuals"].hidden'
+  end
+
   test "show reconciles parent overage without marking shared children over budget" do
     budget = budgets(:one)
     parent_category = Category.create!(
