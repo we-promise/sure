@@ -243,6 +243,10 @@ class Account::ProviderImportAdapter
           record_skip(entry.reload, "user_modified")
           return entry
         end
+      elsif entry.persisted? && (entry.changed? || entry.name != name || (notes.present? && entry.notes != notes))
+        # A description change can write the entry before provider metadata
+        # writes the transaction. Keep the same lock order for these saves.
+        Transaction.where(id: entry.entryable_id).lock.pick(:id)
       end
 
       # Use enrichment pattern to respect user overrides

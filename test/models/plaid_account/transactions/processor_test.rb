@@ -7,6 +7,71 @@ class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     @plaid_account = plaid_accounts(:one)
   end
 
+  test "retries a deferred fee removal after unlink even across new snapshots" do
+    fee = match_statement_charge
+    transfer = fee.transaction.reload.transfer_as_matched_fee
+    @plaid_account.update!(raw_transactions_payload: { removed: [ { transaction_id: fee.external_id } ] })
+    process_snapshot
+    replace_snapshot
+    process_snapshot
+    assert Entry.exists?(fee.id)
+
+    transfer.reject!
+    replace_snapshot
+    process_snapshot
+    assert_not Entry.exists?(fee.id)
+    replace_snapshot
+    assert_empty @plaid_account.raw_transactions_payload["removed"]
+  end
+
+  test "a fresh posting cancels a deferred removal for the same Plaid id" do
+    fee = match_statement_charge
+    @plaid_account.update!(raw_transactions_payload: { removed: [ { transaction_id: fee.external_id } ] })
+    process_snapshot
+    replace_snapshot
+    assert_equal [ fee.external_id ], @plaid_account.raw_transactions_payload["removed"].pluck("transaction_id")
+
+    fee.transaction.reload.transfer_as_matched_fee.reject!
+    replace_snapshot(added: [ { transaction_id: fee.external_id, date: Date.current.iso8601, amount: 2,
+                               iso_currency_code: "USD", original_description: "Reinstated" } ])
+    process_snapshot
+    assert_equal "Reinstated", fee.reload.name
+  end
+
+  test "a fee confirmed after removal selection survives alongside an unrelated removal" do
+    account = @plaid_account.current_account
+    fee = create_transaction(account: account, amount: 2, external_id: "late-fee", source: "plaid")
+    other = create_transaction(account: account, amount: 18, external_id: "other", source: "plaid")
+    debit = create_transaction(account: account, amount: 102)
+    create_transaction(account: accounts(:depository), amount: -100)
+    match = Transfer::FeeMatch.suggestions(debit, user: users(:family_admin)).sole
+    review = match.review_for(debit, existing: fee)
+    @plaid_account.update!(raw_transactions_payload: { removed: [ { transaction_id: fee.external_id }, { transaction_id: other.external_id } ] })
+
+    # Interleave a confirmation immediately after the candidate query returns.
+    after_confirmation = []
+    confirmed = false
+    callback = lambda do |*, payload|
+      sql = payload[:sql].squish
+      if confirmed
+        after_confirmation << sql
+      elsif sql.match?(/SELECT .* FROM "entries".*"external_id"/)
+        confirmed = true
+        match.confirm!(review: review)
+        after_confirmation.clear
+      end
+    end
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { process_snapshot }
+
+    assert_predicate fee.transaction.reload, :matched_transfer_fee?
+    assert_not Entry.exists?(other.id)
+    lock = after_confirmation.index { |sql| sql.match?(/FROM "transactions".*FOR UPDATE/) }
+    assert lock, "expected the removal to lock its candidates"
+    entry_lock = after_confirmation.index { |sql| sql.match?(/FROM "entries".*FOR UPDATE/) }
+    assert_operator lock, :<, entry_lock
+    assert_operator entry_lock, :<, after_confirmation.index { |sql| sql.include?("matched_fee_transaction_id") }
+  end
+
   test "a fee correction does not interrupt the rest of the Plaid update" do
     fee = match_statement_charge
     other = create_transaction(account: fee.account, amount: 18, external_id: "other", source: "plaid")
@@ -143,6 +208,16 @@ class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
   end
 
   private
+    def replace_snapshot(added: [])
+      snapshot = PlaidItem::AccountsSnapshot::TransactionsData.new(added: added, modified: [], removed: [])
+      @plaid_account.upsert_plaid_transactions_snapshot!(snapshot)
+      @plaid_account.reload
+    end
+
+    def process_snapshot
+      PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    end
+
     def match_statement_charge
       account = @plaid_account.current_account
       fee = create_transaction(account: account, amount: 2, external_id: "bank-fee", source: "plaid")

@@ -12,6 +12,33 @@ class Transfer::FeeMatchTest < ActiveSupport::TestCase
     @credit = create_transaction(account: @destination, amount: -100, currency: "EUR")
   end
 
+  test "a description-only refresh locks the transaction before saving the entry" do
+    @debit.update!(external_id: "wire", source: "plaid")
+    queries = capture_sql_queries do
+      Account::ProviderImportAdapter.new(@source).import_transaction(
+        external_id: "wire", source: "plaid", amount: 102, currency: "EUR", date: @debit.date,
+        name: "Updated statement name", extra: { "plaid" => { "reference" => "123" } })
+    end
+
+    assert_equal "Updated statement name", @debit.reload.name
+    lock = queries.index { |sql| sql.match?(/FROM "transactions".*FOR UPDATE/) }
+    assert lock, "expected a transaction lock before the entry write"
+    assert_operator lock, :<, queries.index { |sql| sql.start_with?('UPDATE "entries"') }
+  end
+
+  test "a single entry deletion checks for fee claims after locking the transaction" do
+    fee = create_transaction(account: @source, amount: 2, currency: "EUR")
+    match = suggestions(@debit).sole
+    match.confirm!(review: match.review_for(@debit, existing: fee))
+
+    queries = capture_sql_queries do
+      assert_raises(Entry::MatchedFeeError) { fee.destroy_unless_split_part_transferred! }
+    end
+    lock = queries.index { |sql| sql.match?(/FROM "transactions".*FOR UPDATE/) }
+    assert lock, "expected a lock that excludes concurrent fee confirmation"
+    assert_operator lock, :<, queries.index { |sql| sql.match?(/FROM "transfers".*matched_fee_transaction_id/) }
+  end
+
   test "an in-flight import cannot overwrite the principal adjusted after its protection check" do
     @debit.update!(external_id: "wire", source: "plaid")
     fee = create_transaction(account: @source, amount: 2, currency: "EUR")

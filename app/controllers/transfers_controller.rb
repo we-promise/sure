@@ -241,10 +241,8 @@ class TransfersController < ApplicationController
 
   private
     def set_transfer
-      # Finds the transfer and ensures the user has access to it. Unlinking
-      # (reject/destroy) only needs access to one side, so a user can undo a
-      # match against an account that is not shared with them. Any other
-      # update edits both entries, so it needs access to both sides.
+      # Either side can find a transfer for unlinking. The permission check
+      # also accounts for fees. Other edits require access to both sides.
       accessible_transaction_ids = Current.family.transactions
         .joins(entry: :account)
         .merge(Account.accessible_by(Current.user))
@@ -361,13 +359,12 @@ class TransfersController < ApplicationController
       "global"
     end
 
-    # Unlinking (reject/destroy) needs write access to one endpoint, plus every
-    # account holding a fee transaction, since destroying the transfer deletes
-    # those fees. Returns the account to run the permission check against: the
-    # first one the user cannot write to, or a writable endpoint.
+    # Ordinary matches allow one-sided undo. Unlinking a matched fee also
+    # releases its sync protection, so require the same access as confirmation.
+    # Transfer-owned fees are deleted and always need write access.
     def unlink_permission_account
       endpoints = [ @transfer.from_account, @transfer.to_account ].compact
-      fee_accounts = Account.where(id: @transfer.fee_transactions.joins(:entry).select("entries.account_id")).to_a
+      fee_accounts = Account.where(id: @transfer.all_fee_transactions.joins(:entry).select("entries.account_id")).to_a
       writable_ids = Current.family.accounts.writable_by(Current.user)
                        .where(id: (endpoints + fee_accounts).map(&:id))
                        .pluck(:id).to_set
@@ -375,7 +372,8 @@ class TransfersController < ApplicationController
       writable_endpoint = endpoints.find { |account| writable_ids.include?(account.id) }
       return endpoints.first unless writable_endpoint
 
-      fee_accounts.find { |account| !writable_ids.include?(account.id) } || writable_endpoint
+      required = @transfer.matched_fee? ? endpoints + fee_accounts : fee_accounts
+      required.find { |account| !writable_ids.include?(account.id) } || writable_endpoint
     end
 
     def transfer_params

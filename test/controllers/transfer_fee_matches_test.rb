@@ -9,6 +9,28 @@ class TransferFeeMatchesTest < ActionDispatch::IntegrationTest
     @credit = create_transaction(account: accounts(:connected), amount: -100)
   end
 
+  test "unlinking or rejecting a matched fee requires write access to both sides" do
+    fee = create_transaction(account: @debit.account, amount: 2)
+    match = Transfer::FeeMatch.suggestions(@debit, user: users(:family_admin)).sole
+    transfer = match.confirm!(review: match.review_for(@debit, existing: fee))
+
+    @debit.account.update!(owner: users(:family_member))
+    delete transfer_url(transfer)
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    assert_equal fee.entryable_id, transfer.reload.matched_fee_transaction_id
+
+    @debit.account.update!(owner: users(:family_admin))
+    @credit.account.update!(owner: users(:family_member))
+    patch transfer_url(transfer), params: { transfer: { status: "rejected" } }
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    assert_equal fee.entryable_id, transfer.reload.matched_fee_transaction_id
+
+    @credit.account.update!(owner: users(:family_admin))
+    delete transfer_url(transfer)
+    assert_not Transfer.exists?(transfer.id)
+    assert Entry.exists?(fee.id)
+  end
+
   test "a confirmed transfer stays successful when scheduling a refresh fails" do
     match = Transfer::FeeMatch.suggestions(@debit, user: users(:family_admin)).sole
     Transfer.any_instance.stubs(:sync_account_later).raises(ActiveRecord::LockWaitTimeout)

@@ -1156,7 +1156,7 @@ class Entry < ApplicationRecord
     end
 
     def prevent_matched_fee_deletion
-      return unless Transfer.exists?(matched_fee_transaction_id: entryable_id)
+      return unless transaction&.matched_transfer_fee_under_lock?
 
       raise MatchedFeeError.new(I18n.t("transfers.update.matched_fee"), self)
     end
