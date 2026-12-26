@@ -58,9 +58,10 @@ class Account::ProviderImportAdapter
       # the protection check (pending→booked bypass) and the auto-claim path below.
       incoming_pending = extra.is_a?(Hash) && Transaction.pending_extra?(extra.with_indifferent_access)
 
-      # Booking a pending entry depends on whether it is split, so hold its rows
-      # first: a split landing in between would leave its new parts pending forever.
-      lock_pending_entry!(entry) if entry.persisted? && !incoming_pending && entry.transaction.pending?
+      # Updating a pending entry depends on whether it is split, so hold its rows first:
+      # a split landing in between would leave its new parts pending forever once it
+      # books, or adding up to another amount than the refreshed parent.
+      lock_pending_entry!(entry) if entry.persisted? && entry.transaction.pending?
 
       # An automatically excluded pending (see Entry#auto_excluded_pending?) that
       # the provider now delivers as booked under the same id becomes a normal

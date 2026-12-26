@@ -293,6 +293,17 @@ class Account::ProviderImportAdapterSplitReconciliationTest < ActiveSupport::Tes
 
   # --- Same-external-id bypass (Enable Banking / Revolut Italy path) clears children ---
 
+  test "a pending refresh keeps the amount of an entry split while it runs" do
+    pending = { external_id: "hold", currency: "USD", date: Date.current, name: "Restaurant",
+      source: "plaid", extra: { "plaid" => { "pending" => true } } }
+    entry = @adapter.import_transaction(amount: 100, **pending)
+
+    split_once_loaded(entry) { @adapter.import_transaction(amount: 120, **pending) }
+
+    assert_equal 100, entry.reload.amount
+    assert_equal 100, entry.child_entries.sum(:amount)
+  end
+
   test "clears children's pending flags via same-external-id bypass when excluded split parent receives booked version" do
     pending_entry = create_split_pending(amount: 60.00, external_id: "eb_bypass_test", source: "enable_banking")
     child_ids = pending_entry.child_entries.pluck(:id)
