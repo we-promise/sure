@@ -114,23 +114,29 @@ class TransactionListTile extends StatelessWidget {
     this.onUndo,
   });
 
-  /// Label for a row without a category, mirroring the web app's virtual
-  /// categories (CategoriesHelper#read_only_category over
-  /// Transaction::TRANSFER_KINDS). The app does not cache whether a transfer
-  /// is matched, so this follows Transaction#payment? for an unmatched leg:
-  /// only card payments read "Payment", other transfer kinds (including an
-  /// unmatched loan payment) "Transfer", and everything else "Uncategorized".
-  static String uncategorizedLabel(AppLocalizations l, String? kind) {
-    switch (kind) {
-      case 'cc_payment':
-        return l.transactionsCategoryPayment;
-      case 'loan_payment':
-      case 'funds_movement':
-      case 'investment_contribution':
-        return l.transactionsCategoryTransfer;
-      default:
-        return l.transactionsCategoryUncategorized;
+  /// Label for a row without a category, mirroring the web app
+  /// (CategoriesHelper#read_only_category and Transaction#category_editable?):
+  /// - Rows the web lets the user categorize read "Uncategorized": regular
+  ///   transactions, unmatched transfer legs, and loan payments and
+  ///   investment contributions (their outflow leg owns a category).
+  /// - Other matched transfers read "Payment" when money moves into a
+  ///   liability (Transfer#payment?), otherwise "Transfer".
+  /// Rows cached before the app stored match state fall back to their kind.
+  static String uncategorizedLabel(
+    AppLocalizations l,
+    OfflineTransaction transaction,
+  ) {
+    final kind = transaction.kind;
+    final readOnlyTransfer = kind == 'funds_movement' || kind == 'cc_payment';
+    if (!readOnlyTransfer || transaction.transferMatched == false) {
+      return l.transactionsCategoryUncategorized;
     }
+    final payment = transaction.transferMatched == true
+        ? transaction.transferPayment ?? kind == 'cc_payment'
+        : kind == 'cc_payment';
+    return payment
+        ? l.transactionsCategoryPayment
+        : l.transactionsCategoryTransfer;
   }
 
   @override
@@ -150,7 +156,7 @@ class TransactionListTile extends StatelessWidget {
     final palette = SureColors.of(context).palette;
     final hasCategory = categoryLabel != null && categoryLabel!.isNotEmpty;
     final chipLabel =
-        hasCategory ? categoryLabel! : uncategorizedLabel(l, transaction.kind);
+        hasCategory ? categoryLabel! : uncategorizedLabel(l, transaction);
     // A split parent's children carry the categories, so it gets no
     // fallback pill.
     final showChip = hasCategory || !isSplitParent;

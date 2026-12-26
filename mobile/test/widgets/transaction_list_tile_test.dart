@@ -10,6 +10,8 @@ void main() {
   OfflineTransaction buildTransaction({
     SyncStatus syncStatus = SyncStatus.synced,
     String? kind,
+    bool? transferMatched,
+    bool? transferPayment,
     String? notes,
     bool? excluded,
   }) {
@@ -26,6 +28,8 @@ void main() {
       tagNames: const ['treats'],
       syncStatus: syncStatus,
       kind: kind,
+      transferMatched: transferMatched,
+      transferPayment: transferPayment,
       notes: notes,
       excluded: excluded,
     );
@@ -74,20 +78,32 @@ void main() {
     expect(find.text('treats'), findsOneWidget);
   });
 
-  for (final (kind, label) in [
-    (null, 'Uncategorized'),
-    ('standard', 'Uncategorized'),
-    ('funds_movement', 'Transfer'),
-    ('investment_contribution', 'Transfer'),
-    ('cc_payment', 'Payment'),
-    ('loan_payment', 'Transfer'),
+  // (kind, matched, payment) -> label, as the web app shows it.
+  for (final (kind, matched, payment, label) in [
+    (null, null, null, 'Uncategorized'),
+    ('standard', null, null, 'Uncategorized'),
+    ('funds_movement', false, null, 'Uncategorized'),
+    ('cc_payment', false, null, 'Uncategorized'),
+    ('funds_movement', true, false, 'Transfer'),
+    ('funds_movement', true, true, 'Payment'),
+    ('cc_payment', true, true, 'Payment'),
+    ('loan_payment', true, true, 'Uncategorized'),
+    ('investment_contribution', true, false, 'Uncategorized'),
+    // Cached before match state was stored: fall back to the kind.
+    ('funds_movement', null, null, 'Transfer'),
+    ('cc_payment', null, null, 'Payment'),
   ]) {
-    testWidgets('a row without a category of kind $kind shows "$label"',
-        (tester) async {
+    testWidgets(
+        'an uncategorized $kind row (matched: $matched, payment: $payment) '
+        'shows "$label"', (tester) async {
       await pumpTile(
         tester,
         TransactionListTile(
-          transaction: buildTransaction(kind: kind),
+          transaction: buildTransaction(
+            kind: kind,
+            transferMatched: matched,
+            transferPayment: payment,
+          ),
           flipSign: false,
           hideAmounts: false,
         ),

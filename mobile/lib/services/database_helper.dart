@@ -72,7 +72,7 @@ class DatabaseHelper {
 
       return await openDatabase(
         path,
-        version: 5,
+        version: 6,
         onCreate: _createDB,
         onUpgrade: _upgradeDB,
       );
@@ -122,6 +122,8 @@ class DatabaseHelper {
           kind TEXT,
           excluded INTEGER,
           split_parent INTEGER,
+          transfer_matched INTEGER,
+          transfer_payment INTEGER,
           sync_status TEXT NOT NULL,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
@@ -242,6 +244,18 @@ class DatabaseHelper {
         UPDATE transactions SET sync_status = 'pending'
         WHERE sync_status = 'failed' AND server_id IS NULL
       """);
+    }
+    if (oldVersion < 6) {
+      // Transfer match state for category labels. Rows cached before this
+      // stay null until the next sync.
+      final columns = await db.rawQuery('PRAGMA table_info(transactions)');
+      final columnNames = columns.map((c) => c['name'] as String).toSet();
+      for (final column in const ['transfer_matched', 'transfer_payment']) {
+        if (!columnNames.contains(column)) {
+          await db.execute(
+              'ALTER TABLE transactions ADD COLUMN $column INTEGER');
+        }
+      }
     }
   }
 

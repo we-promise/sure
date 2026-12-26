@@ -35,6 +35,14 @@ class Transaction {
   /// field.
   final bool? splitParent;
 
+  /// Whether this transfer-kind entry is matched to its other leg (the API's
+  /// `transfer` object). Null when the response did not say.
+  final bool? transferMatched;
+
+  /// For a matched transfer, whether money moves into a liability account
+  /// (Transfer#payment? on the server). Null when unmatched or unknown.
+  final bool? transferPayment;
+
   Transaction({
     this.id,
     required this.accountId,
@@ -57,6 +65,8 @@ class Transaction {
     this.kind,
     this.excluded,
     this.splitParent,
+    this.transferMatched,
+    this.transferPayment,
   })  : tagIds = List.unmodifiable(tagIds),
         tagNames = List.unmodifiable(tagNames),
         categoryProvided =
@@ -169,7 +179,30 @@ class Transaction {
       excluded: json['excluded'] is bool ? json['excluded'] as bool : null,
       splitParent:
           json['split_parent'] is bool ? json['split_parent'] as bool : null,
+      transferMatched:
+          !json.containsKey('transfer') ? null : json['transfer'] is Map,
+      transferPayment: _transferPayment(json, nature),
     );
+  }
+
+  static const _liabilityAccountTypes = {
+    'credit_card',
+    'loan',
+    'other_liability',
+  };
+
+  /// Mirrors Transfer#payment?: the transfer's destination (inflow) account
+  /// is a liability. The inflow leg's destination is its own account; the
+  /// outflow leg's is the other account the API names.
+  static bool? _transferPayment(Map<String, dynamic> json, String nature) {
+    final transfer = json['transfer'];
+    if (transfer is! Map) return null;
+    final destination =
+        nature == 'income' ? json['account'] : transfer['other_account'];
+    if (destination is! Map) return null;
+    final type = destination['account_type']?.toString();
+    if (type == null || type.isEmpty) return null;
+    return _liabilityAccountTypes.contains(type);
   }
 
   static String? _nonEmptyString(Object? value) {
