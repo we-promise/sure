@@ -43,7 +43,8 @@ class Assistant::Function::GetPortfolioPerformance < Assistant::Function
         only one. It is false whenever the money-weighted return is null.
 
         A figure is null when it is withheld, never when it is zero:
-        - annualised returns need at least a year of history;
+        - annualised returns need at least a year of history, and a loss of more
+          than everything has no yearly rate;
         - rate_missing means a currency had no exchange rate in the period, so no
           return or driver is reported rather than one converted at a guessed rate;
         - suppressed_days counts the days that could not be measured. Each counts

@@ -142,6 +142,8 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
 
     valuation account: @shared, date: Date.current - 80, amount: 1_000
     lay_balance account: @shared, date: Date.current - 80, opening: 1_000, closing: 1_000, start_non_cash: 1_000
+    # Early in the custom month, the setup's days are still in the last one.
+    lay_balance account: @shared, date: Date.current, opening: 2_310, closing: 2_310, start_non_cash: 2_310
 
     { "current_month" => Period.current_month_for(@family), "last_month" => Period.last_month_for(@family) }.each do |key, expected|
       assert_not_equal Period.from_key(key).start_date, expected.start_date, "the fixture really moves the month"
@@ -151,6 +153,10 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
       assert_equal expected.start_date, period[:start_date]
       assert_equal [ expected.end_date, Date.current ].min, period[:end_date]
     end
+  end
+
+  test "the description says why a year of history can still have no annualised return" do
+    assert_match(/a loss of more than everything has no yearly rate/, Assistant::Function::GetPortfolioPerformance.description.squish)
   end
 
   # The days before the first balance are not history: counted, they would
