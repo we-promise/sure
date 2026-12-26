@@ -3,7 +3,6 @@ vi:
   securities:
     combobox:
       display: "%{symbol} (%{exchange}) - %{name}"
-      display_without_exchange: "%{symbol} - %{name}"
       exchange_label: "%{symbol} (%{exchange})"
     providers:
       twelve_data: Twelve Data
