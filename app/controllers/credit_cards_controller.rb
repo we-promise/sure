@@ -23,7 +23,12 @@ class CreditCardsController < ApplicationController
     # The update saves more than once (locks), which clears saved_changes, so
     # compare the limit before and after instead.
     @available_credit_before = @account.accountable&.available_credit
-    super
+    super do
+      # Finishing setup saves the card details and the state change together.
+      if @account.draft? && @account.accountable_type_in_database == "CreditCard" && @account.credit_card?
+        @account.activate
+      end
+    end
     # Only apply provider settings once the account update succeeded; a failed
     # update renders :edit and must not persist the flag.
     if account_updated?
@@ -35,6 +40,13 @@ class CreditCardsController < ApplicationController
   end
 
   private
+    def with_account_update_lock
+      # Re-read the draft under a row lock before deciding whether to activate it.
+      return yield unless @account.draft?
+
+      @account.with_lock { yield }
+    end
+
     def update_enable_banking_settings
       eb_params = params.permit(account: { enable_banking: [ :treat_balance_as_available_credit ] })
         .dig(:account, :enable_banking)

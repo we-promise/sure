@@ -109,6 +109,47 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 5, @account.credit_card.due_day
   end
 
+  test "completes setup for an existing credit card draft" do
+    @account.update!(status: :draft)
+
+    get accounts_path
+    assert_select "a[href=?]", edit_credit_card_path(@account),
+      text: I18n.t("accounts.account.complete_setup")
+
+    get edit_credit_card_path(@account)
+    assert_select "form[action=?]", credit_card_path(@account)
+
+    assert_no_difference [ "Account.count", "CreditCard.count" ] do
+      patch credit_card_path(@account), params: { account: { name: "My credit card" } },
+        headers: { "Accept" => Mime[:turbo_stream].to_s, "Referer" => accounts_url }
+    end
+
+    assert_response :success
+    assert_select "turbo-stream[action='redirect']"
+    assert_predicate @account.reload, :active?
+    assert_equal "My credit card", @account.name
+  end
+
+  test "keeps a credit card in draft when completing setup fails validation" do
+    @account.update!(status: :draft)
+
+    patch credit_card_path(@account), params: { account: { name: "" } }
+
+    assert_response :unprocessable_entity
+    assert_predicate @account.reload, :draft?
+  end
+
+  test "editing a disabled credit card keeps it disabled" do
+    @account.disable!
+    disabled_at = @account.reload.disabled_at
+
+    patch credit_card_path(@account), params: { account: { name: "Renamed card" } }
+
+    assert_redirected_to @account
+    assert_predicate @account.reload, :disabled?
+    assert_equal disabled_at, @account.disabled_at
+  end
+
   test "clearing the statement cycle stores blanks as no cycle" do
     @account.credit_card.update!(statement_close_day: 25, due_day: 5)
 
