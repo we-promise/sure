@@ -72,7 +72,7 @@ module Syncable
         # when it failed or was cancelled: it would complete without that account.
         joinable = self.syncs.joinable
         sync = joinable.where(parent_id: parent_sync&.id).ordered.first ||
-          joinable.visible.ordered.detect { |other| parent_sync.nil? || other.parent.nil? || other.parent.in_progress? }
+          joinable.visible.ordered.detect { |other| parent_sync.nil? || !other.parent&.abandoned? }
 
         sync = nil if sync && !sync.take_request(window_start_date, window_end_date)
 

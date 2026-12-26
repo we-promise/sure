@@ -212,6 +212,12 @@ class Sync < ApplicationRecord
     completed? || failed? || stale?
   end
 
+  # Nothing new should wait on this sync: it finished, or it was cancelled, which
+  # only the sync the user cancelled records while running syncs below it finish.
+  def abandoned?
+    terminal? || cancel_requested_at? || !!parent&.abandoned?
+  end
+
   def api_error_payload
     return unless failed? || stale?
     return if stale? && error.blank?

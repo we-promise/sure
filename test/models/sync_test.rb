@@ -542,6 +542,24 @@ class SyncTest < ActiveSupport::TestCase
     end
   end
 
+  # A cancelled sync stays in syncing until its running children finish, and only
+  # the sync the user cancelled carries the request.
+  test "a sync started after a cancel does not share what the cancelled one left running" do
+    account = accounts(:connected)
+    Sync.where(syncable: account).destroy_all
+    family_sync = Sync.create!(syncable: families(:dylan_family), status: :syncing)
+    item_sync = Sync.create!(syncable: plaid_items(:one), parent: family_sync, status: :syncing)
+    running = account.syncs.create!(parent: item_sync, status: :syncing)
+    assert family_sync.request_cancel!
+    assert_equal %w[syncing syncing syncing], [ family_sync, item_sync, running ].map { |sync| sync.reload.status }
+
+    restarted = Sync.create!(syncable: families(:dylan_family), status: :syncing)
+    new_item_sync = plaid_items(:one).sync_later(parent_sync: restarted)
+
+    assert_equal restarted, new_item_sync.parent
+    assert_equal new_item_sync, account.sync_later(parent_sync: new_item_sync).parent
+  end
+
   test "a sync is still shared with a parent that is running, and with a standalone request" do
     account = accounts(:connected)
     Sync.where(syncable: account).destroy_all
