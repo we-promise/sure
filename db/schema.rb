@@ -2738,6 +2738,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
     t.boolean "pending_account_setup", default: false, null: false
     t.jsonb "raw_institution_payload"
     t.jsonb "raw_payload"
+    t.datetime "regular_sync_resume_at"
+    t.jsonb "regular_sync_resume_account_ids", default: [], null: false
+    t.jsonb "regular_sync_resume_discovered_account_ids", default: [], null: false
+    t.integer "regular_sync_resume_attempts", default: 0, null: false
     t.boolean "scheduled_for_deletion", default: false
     t.string "status", default: "good"
     t.date "sync_start_date"
