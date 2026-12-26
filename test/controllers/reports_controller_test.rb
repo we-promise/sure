@@ -349,6 +349,44 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "places maps the period's located transactions as a preview section" do
+    create_transaction(name: "Ramen in Kyoto", date: Date.current, amount: 12,
+                       location_lat: 35.0037, location_lng: 135.7788, location_name: "Gion, Kyoto")
+
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => false))
+    get reports_path
+    assert_select "section[data-section-key='places']", count: 0
+
+    enable_preview!
+    get reports_path
+    assert_response :ok
+    assert_select "section[data-section-key='places']" do
+      assert_select "[data-controller='map']"
+      assert_select "li[data-map-target='item']", text: /Ramen in Kyoto/
+    end
+  end
+
+  test "places follows the report's tag filter" do
+    enable_preview!
+    tag = @family.tags.create!(name: "Kyoto trip")
+    create_transaction(name: "Tagged ramen", date: Date.current, amount: 12, tags: [ tag ],
+                       location_lat: 35.0037, location_lng: 135.7788)
+    create_transaction(name: "Untagged coffee", date: Date.current, amount: 3,
+                       location_lat: 45.4642, location_lng: 9.19)
+
+    get reports_path(filter_tag_ids: [ tag.id ])
+
+    assert_select "section[data-section-key='places']" do
+      assert_select "li[data-map-target='item']", count: 1, text: /Tagged ramen/
+    end
+  end
+
+  test "places is left out when nothing in the period has a location" do
+    enable_preview!
+    get reports_path
+    assert_select "section[data-section-key='places']", count: 0
+  end
+
   test "the spending baseline starts at the first transaction in the user's own finances" do
     @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
     @family.entries.where(entryable_type: "Transaction").destroy_all
