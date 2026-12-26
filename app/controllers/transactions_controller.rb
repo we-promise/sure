@@ -194,7 +194,15 @@ class TransactionsController < ApplicationController
   def update
     rule_input = @entry.rule_input_snapshot
 
-    if @entry.update(permitted_entry_params)
+    # :user_edit adds the checks a person's edit must pass and a sync's need
+    # not, such as keeping a refunded purchase above what was refunded.
+    # Assigning tag_ids writes the taggings at once, so a rejected save rolls
+    # them back with it, as update would.
+    saved = Entry.transaction do
+      @entry.assign_attributes(permitted_entry_params)
+      @entry.save(context: %i[update user_edit]) || raise(ActiveRecord::Rollback)
+    end
+    if saved
       sync_needed = @entry.saved_changes_affect_balances?
       transaction = @entry.transaction
       transaction.record_category_usage!

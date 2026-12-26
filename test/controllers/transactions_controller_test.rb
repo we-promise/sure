@@ -259,6 +259,28 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", new_rule_path(resource_type: "transaction", name: merchants(:netflix).name, merchant_id: merchants(:netflix).id)
   end
 
+  test "update keeps a refunded purchase above what was refunded" do
+    purchase = create_transaction(account: accounts(:credit_card), amount: 200, name: "Refunded purchase")
+    refund = create_transaction(account: accounts(:depository), amount: -80, name: "Its refund")
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    patch transaction_url(purchase), params: { entry: { amount: 50, nature: "outflow" } }
+
+    assert_equal 200, purchase.reload.amount
+  end
+
+  test "a rejected update leaves the tags as they were" do
+    entry = create_transaction(account: accounts(:depository), name: "Tagged")
+    tag = entry.account.family.tags.create!(name: "Not saved")
+
+    patch transaction_url(entry), params: {
+      entry: { name: "", entryable_type: "Transaction", entryable_attributes: { id: entry.entryable_id, tag_ids: [ tag.id ] } }
+    }
+
+    assert_equal "Tagged", entry.reload.name
+    assert_empty entry.transaction.reload.tags
+  end
+
   test "create rule link is refreshed after an update that changes the merchant" do
     entry = create_transaction(account: accounts(:depository), name: "Payee String", merchant: merchants(:netflix))
 

@@ -1983,6 +1983,37 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert_equal "funds_movement", inflow_entry.entryable.kind
   end
 
+  test "does not match a leg of a refund link as a transfer" do
+    purchase = create_transaction(date: 10.days.ago.to_date, account: @credit_card, amount: 500)
+    outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
+    refund = create_transaction(date: Date.current, account: @other_asset, amount: -500)
+    Refund.link!(refund: refund.transaction, purchase: purchase.transaction)
+
+    assert_no_difference -> { Transfer.count } do
+      @family.auto_match_transfers!
+    end
+    assert_nil outflow.transaction.reload.transfer
+  end
+
+  test "a refund linked after the candidates were chosen skips only that pair" do
+    linked_out = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
+    linked_in = create_transaction(date: Date.current, account: @credit_card, amount: -500)
+    other_out = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 321)
+    other_in = create_transaction(date: Date.current, account: @credit_card, amount: -321)
+    candidates = @family.transfer_match_candidates(include_rejected: false, displace_pending_cross_currency: true).to_a
+
+    # Linked by the user between the candidate query and the insert.
+    purchase = create_transaction(date: 10.days.ago.to_date, account: @other_asset, amount: 600)
+    Refund.link!(refund: linked_in.transaction, purchase: purchase.transaction)
+    @family.stubs(:transfer_match_candidates).returns(candidates)
+
+    assert_nothing_raised { @family.auto_match_transfers! }
+
+    assert_not Transfer.exists?(inflow_transaction_id: linked_in.entryable_id, outflow_transaction_id: linked_out.entryable_id)
+    assert Transfer.exists?(inflow_transaction_id: other_in.entryable_id, outflow_transaction_id: other_out.entryable_id)
+    assert linked_in.transaction.reload.refund?
+  end
+
   private
     def auto_match_and_confirm_transfers!
       @family.auto_match_transfers!

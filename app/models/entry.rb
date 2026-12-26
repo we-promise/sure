@@ -20,6 +20,9 @@ class Entry < ApplicationRecord
   # and leaves the other leg behind as a standalone entry, so the transfer has
   # to be unlinked first.
   class SplitPartTransferredError < StandardError; end
+  # A split part is one side of a confirmed refund link. A subclass, so every
+  # caller that refuses a transferred part refuses this too.
+  class SplitPartRefundLinkedError < SplitPartTransferredError; end
 
   attr_accessor :unsplitting
 
@@ -79,6 +82,9 @@ class Entry < ApplicationRecord
 
   validate :cannot_unexclude_split_parent
   validate :split_child_date_matches_parent
+  # Only user edits are held to a refund link's rules. A bank sync saves
+  # without this context, so it can never make a linked entry unsavable.
+  validate :refund_link_rules_still_hold, on: :user_edit
 
   # new_record? && import_id.blank? keeps this to genuinely new manual
   # entries -- excludes CSV imports (which have their own, separately
@@ -98,6 +104,11 @@ class Entry < ApplicationRecord
 
   before_destroy :prevent_individual_child_deletion, if: :split_child?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
+  # A sign flip can break a refund link. The transaction row is locked before
+  # the entry's own update, in the order every refund path takes (transaction,
+  # then entry), so the cleanup after the save waits for no one.
+  before_save -> { Refund.lock_legs(entryable_id) }, if: :amount_sign_changing?
+  after_save -> { entryable.release_refund_links_after_sign_change!(*saved_change_to_amount) }, if: -> { transaction? && saved_change_to_amount? }
 
   # Any other write of `excluded` (a user toggling it, a rule) ends the
   # "excluded automatically" state, so a later booking cannot override it. This
@@ -735,11 +746,12 @@ class Entry < ApplicationRecord
   # split rules, a rule and an API request) can both pass a splittable? check before either
   # inserts children, and split! only validates its own amounts, so without the lock both sets
   # of children would land and the amount would count twice. A provider sync can also mark the
-  # transaction pending or a transfer in between, so those are re-checked too. Returns true
+  # transaction pending or a transfer in between, and a refund link can land just before the
+  # lock (Refund.lock_legs takes the same row), so those are re-checked too. Returns true
   # when it split.
   def split_once!(splits, lock_attributes: false)
     with_split_lock do |txn|
-      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending?
+      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending? || txn&.refund_linked?
 
       split!(splits, lock_attributes: lock_attributes)
       true
@@ -749,7 +761,8 @@ class Entry < ApplicationRecord
   # Replaces the children of a split under the same lock, so a concurrent unsplit can't be undone
   # and two edits can't both insert children. Returns false when the entry is no longer a split
   # parent. Editing an existing split doesn't re-check whether the parent is pending or a transfer:
-  # it creates no new split. Raises SplitPartTransferredError while a part is a leg of a confirmed transfer.
+  # it creates no new split. Raises SplitPartTransferredError while a part is a leg of a confirmed transfer
+  # or a confirmed refund link.
   def resplit!(splits)
     with_split_lock do
       next false unless split_parent?
@@ -761,7 +774,7 @@ class Entry < ApplicationRecord
   end
 
   # Unsplits under the same lock. Returns false when another caller already did. Raises
-  # SplitPartTransferredError while a part is a leg of a confirmed transfer.
+  # SplitPartTransferredError while a part is a leg of a confirmed transfer or a confirmed refund link.
   def unsplit_once!
     with_split_lock do
       next false unless split_parent?
@@ -772,8 +785,8 @@ class Entry < ApplicationRecord
   end
 
   # Deletes this entry for a user. A split is refused like unsplit! while a part
-  # is a leg of a confirmed transfer: deleting the parent takes the part and its
-  # transfer with it and leaves the other leg behind as a standalone entry.
+  # is a leg of a confirmed transfer or a confirmed refund link: deleting the
+  # parent takes the part and its link with it, without the user asking.
   # Syncs and imports that remove entries call destroy! directly.
   def destroy_unless_split_part_transferred!
     return destroy! unless split_parent?
@@ -905,6 +918,27 @@ class Entry < ApplicationRecord
       unscoped.where(id: ids).reorder(:id).lock("FOR UPDATE OF entries").to_a
     end
 
+    # A purchase must not be dated after its refunds, and every save checks
+    # that against the other leg's current date. When one date is given to
+    # both legs, saving them in this order never passes through an invalid
+    # state: incoming entries moving later first, then outgoing ones, then
+    # incoming entries moving earlier.
+    def bulk_save_order(entries, date)
+      # Cast as the date attribute does: an invalid date is nil here and
+      # left for validation to reject.
+      date = ActiveModel::Type::Date.new.cast(date)
+      return entries unless date
+
+      entries.each_with_index.sort_by do |entry, index|
+        rank = if entry.amount.negative?
+          date >= entry.date ? 0 : 2
+        else
+          1
+        end
+        [ rank, index ]
+      end.map(&:first)
+    end
+
     # Sets the manual reconciliation status for every transaction on the
     # account. Split parents stay out: the activity list hides them and shows
     # their children instead.
@@ -1008,7 +1042,7 @@ class Entry < ApplicationRecord
                  .group_by(&:first).transform_values { |pairs| pairs.map(&:last) }
         end
 
-        locked_entries.each do |entry|
+        bulk_save_order(locked_entries, bulk_attributes[:date]).each do |entry|
           changed = false
           if block_given?
             tags_before = tag_ids_before.fetch(entry.entryable_id, [])
@@ -1056,7 +1090,8 @@ class Entry < ApplicationRecord
             if attrs.present?
               attrs[:entryable_attributes] = attrs[:entryable_attributes].dup if attrs[:entryable_attributes].present?
               attrs[:entryable_attributes][:id] = entry.entryable_id if attrs[:entryable_attributes].present?
-              entry.update! attrs
+              entry.assign_attributes(attrs)
+              entry.save!(context: %i[update user_edit])
               entry.transaction.record_category_usage! if entry.transaction?
               changed = true
               lockable_change = attrs.except(:reconciled_status).present?
@@ -1159,6 +1194,10 @@ class Entry < ApplicationRecord
       end
     end
 
+    # Replacing or removing the parts deletes them, and a confirmed refund link
+    # on one would go with it unasked, so the user unlinks it first. A pending
+    # suggestion just disappears with its part. Refund.lock_legs takes the
+    # parts' rows locked here, so a link made at the same time waits too.
     # Locks the parts' transfers and then the parts, the order Transfer#confirm!
     # and Transfer#destroy! take them in, so a transfer created, confirmed or
     # removed on a part at the same time waits and the check sees it.
@@ -1167,6 +1206,12 @@ class Entry < ApplicationRecord
       Transfer.where(outflow_transaction_id: part_ids).or(Transfer.where(inflow_transaction_id: part_ids)).order(:id).lock.pluck(:id)
       Transaction.where(id: part_ids).order(:id).lock.pluck(:id)
       raise SplitPartTransferredError, "Remove the transfer on a split part before changing the split" if split_part_transferred?
+      raise SplitPartRefundLinkedError, "Unlink the refund on a split part before changing the split" if split_part_refund_linked?
+    end
+
+    def split_part_refund_linked?
+      part_ids = split_part_transaction_ids
+      Refund.confirmed.where(inflow_transaction_id: part_ids).or(Refund.confirmed.where(outflow_transaction_id: part_ids)).exists?
     end
 
     def split_part_transaction_ids
@@ -1185,6 +1230,78 @@ class Entry < ApplicationRecord
       return unless excluded_changed?(from: true, to: false) && split_parent?
 
       errors.add(:excluded, "cannot be toggled off for a split transaction")
+    end
+
+    # A user edit may not move a refund before its purchase, push the refunds
+    # past the purchase amount, or move a purchase after its refunds. Only the
+    # attribute that changed is checked, so an unrelated edit to an entry whose
+    # link drifted through a sync still saves. The amount cap holds only where
+    # the refunds share the purchase's currency: across currencies the rate
+    # alone can tip a full refund over, so that is allowed
+    # (Transaction#over_refunded?). A blank amount or date is left to the
+    # presence validations.
+    def refund_link_rules_still_hold
+      return unless transaction? && amount.present? && date.present?
+      return unless amount_changed? || date_changed? || currency_changed?
+      return if amount.zero?
+
+      # Locks this transaction (and a refund's purchase) the way Refund.lock_legs
+      # does, so a link made at the same time waits and the links read below
+      # are current, and the link's checks then see this edit.
+      purchase_id = Refund.where(inflow_transaction_id: entryable_id).pick(:outflow_transaction_id) if amount.negative?
+      Refund.lock_legs(*[ entryable_id, purchase_id ].compact)
+
+      if amount.negative? && (link = Refund.confirmed.find_by(inflow_transaction_id: entryable_id))
+        # A link made between the read and the lock above: lock its purchase
+        # too. This is the one lock out of id order; should it ever meet a
+        # lock cycle, Postgres aborts one side and nothing is half-saved.
+        Refund.lock_legs(link.outflow_transaction_id) unless link.outflow_transaction_id == purchase_id
+        refund_edit_fits_purchase(link)
+      elsif amount.positive?
+        purchase_edit_keeps_refunds(Refund.confirmed.where(outflow_transaction_id: entryable_id).includes(inflow_transaction: :entry).to_a)
+      end
+    end
+
+    def amount_sign_changing?
+      transaction? && persisted? && will_save_change_to_amount? && amount_in_database && amount &&
+        (amount_in_database <=> 0) != (amount <=> 0)
+    end
+
+    def refund_edit_fits_purchase(link)
+      purchase = link.purchase_entry
+      return unless purchase
+
+      errors.add(:date, :before_refunded_purchase) if date_changed? && date < purchase.date
+      return unless (amount_changed? || currency_changed?) && currency == purchase.currency
+
+      purchase_transaction = link.outflow_transaction
+      remaining = purchase_transaction.refundable_remaining(excluding: link)
+      return unless remaining && amount_money.abs > remaining
+
+      if Refund.accounts_visible?([ purchase.account_id ]) && purchase_transaction.refunds_visible?(excluding: link)
+        errors.add(:amount, :exceeds_refunded_purchase, remaining: remaining.format)
+      else
+        errors.add(:amount, :exceeds_refunded_purchase_hidden)
+      end
+    end
+
+    def purchase_edit_keeps_refunds(links)
+      return if links.empty?
+
+      # The messages quote the refunds' date and total only to a user who can
+      # see every one of them.
+      visible = Refund.accounts_visible?(links.filter_map { |link| link.refund_entry&.account_id })
+
+      if date_changed? && (earliest = links.filter_map { |link| link.refund_entry&.date }.min) && date > earliest
+        visible ? errors.add(:date, :after_its_refunds, date: I18n.l(earliest)) : errors.add(:date, :after_its_refunds_hidden)
+      end
+      return unless amount_changed? || currency_changed?
+      return unless links.all? { |link| link.refund_entry&.currency == currency }
+
+      refunded = entryable.refunded_amount(currency: currency)
+      return unless refunded && amount_money < refunded
+
+      visible ? errors.add(:amount, :below_refunded, refunded: refunded.format) : errors.add(:amount, :below_refunded_hidden)
     end
 
     def split_child_date_matches_parent
