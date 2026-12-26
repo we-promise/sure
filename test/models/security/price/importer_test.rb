@@ -1119,6 +1119,46 @@ class Security::Price::ImporterTest < ActiveSupport::TestCase
 
   # The fill starts at the carried day, after the real quote, so it never
   # passes the day the provider contradicts.
+  test "a close saved during the provider request survives and is carried forward" do
+    Security::Price.delete_all
+    saved_on = 2.days.ago.to_date
+    save_close = -> { Security::Price.create!(security: @security, date: saved_on, price: 175, currency: "USD") }
+
+    import_with([ [ 3.days.ago.to_date, 150, false ] ], quotes: { saved_on => 155 }, end_date: Date.current, during_request: save_close)
+
+    prices = Security::Price.where(security: @security).order(:date)
+    assert_equal [ 150, 175, 175, 175 ], prices.map(&:price)
+    assert_equal [ false, false, true, true ], prices.map(&:carried_forward)
+  end
+
+  test "a close that replaces a carried price during the provider request survives" do
+    Security::Price.delete_all
+    save_close = -> { Security::Price.find_by!(security: @security, date: 1.day.ago.to_date).update!(price: 175, carried_forward: false) }
+
+    import_with([ [ 2.days.ago.to_date, 150, false ], [ 1.day.ago.to_date, 150, true ], [ Date.current, 150, true ] ],
+                quotes: { 1.day.ago.to_date => 155, Date.current => 160 }, during_request: save_close)
+
+    assert_equal [ 150, 175, 160 ], Security::Price.where(security: @security).order(:date).map(&:price)
+  end
+
+  test "locks the security after the provider request and before it reads the prices it keeps" do
+    Security::Price.delete_all
+    queries = []
+    callback = ->(*, payload) { queries << payload[:sql] }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      import_with([ [ 1.day.ago.to_date, 150, false ] ], quotes: { Date.current => 155 }, end_date: Date.current,
+                  during_request: -> { queries << "provider request" })
+    end
+
+    request_index = queries.index("provider request")
+    lock_index = queries.index { |sql| sql.match?(/FROM "securities".*FOR UPDATE/m) }
+    read_index = queries.rindex { |sql| sql.match?(/SELECT "security_prices"\.\* .*BETWEEN/m) }
+    write_index = queries.index { |sql| sql.match?(/INSERT INTO "security_prices".*ON CONFLICT/m) }
+    assert lock_index, "the security is not locked"
+    assert_equal [ request_index, lock_index, read_index, write_index ], [ request_index, lock_index, read_index, write_index ].sort
+  end
+
   test "a refetched tail anchors on the stored real quote, not a contradicting provider close" do
     Security::Price.delete_all
 
@@ -1315,8 +1355,9 @@ class Security::Price::ImporterTest < ActiveSupport::TestCase
 
     # Stores [date, price, carried_forward] rows, then imports from the first
     # (or start_date) to the last (or end_date). quotes: nil expects no
-    # provider call; fetch_from pins the requested start date.
-    def import_with(rows, quotes:, fetch_from: nil, start_date: nil, end_date: nil, provisional: nil)
+    # provider call; fetch_from pins the requested start date. during_request
+    # runs while the provider is being asked.
+    def import_with(rows, quotes:, fetch_from: nil, start_date: nil, end_date: nil, provisional: nil, during_request: nil)
       rows.each do |date, price, carried|
         Security::Price.create!(security: @security, date: date, price: price, currency: "USD", carried_forward: carried, provisional: date == provisional)
       end
@@ -1331,6 +1372,7 @@ class Security::Price::ImporterTest < ActiveSupport::TestCase
           expectation = expectation.with(symbol: @security.ticker, exchange_operating_mic: @security.exchange_operating_mic,
                                          start_date: get_provider_fetch_start_date(fetch_from), end_date: end_date)
         end
+        expectation = expectation.with { during_request.call || true } if during_request
         expectation.returns(provider_success_response(quotes.map { |date, price| OpenStruct.new(security: @security, date: date, price: price, currency: "USD") }))
       end
 
