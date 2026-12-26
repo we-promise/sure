@@ -411,6 +411,30 @@ class WiseItemTest < ActiveSupport::TestCase
     assert_not Transfer.exists?(outflow_transaction_id: outflow.entryable_id)
   end
 
+  # A deadlock is transient, so it is raised, with the pair's savepoint
+  # rolled back, rather than counted as a pair that cannot be linked.
+  test "raises a deadlock while linking a pair instead of counting it as failed" do
+    book(jar_deposit("5004", "1,000 EUR"), @jar_account, @standard_account)
+    Transfer.any_instance.stubs(:confirm!).raises(ActiveRecord::Deadlocked)
+
+    assert_no_difference [ "Transfer.count", "DebugLogEntry.count" ] do
+      assert_raises(ActiveRecord::Deadlocked) { @wise_item.link_jar_transfers! }
+    end
+  end
+
+  test "counts any other error while linking a pair as failed" do
+    book(jar_deposit("5005", "1,000 EUR"), @jar_account, @standard_account)
+    Transfer.any_instance.stubs(:confirm!).raises(ActiveRecord::StatementInvalid, "statement timeout")
+    stats = nil
+
+    assert_no_difference "Transfer.count" do
+      assert_difference "DebugLogEntry.count", 1 do
+        stats = @wise_item.link_jar_transfers!
+      end
+    end
+    assert_equal 1, stats[:failed]
+  end
+
   test "leaves a conversion leg the user confirmed against another transaction" do
     inflow, outflow = book(gbp_to_eur("9000000106"), @standard_account, create_balance("GBP", "10000003"))
     bank_debit = bank_entry(amount: 1234.56, date: inflow.date)
