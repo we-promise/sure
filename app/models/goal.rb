@@ -921,35 +921,41 @@ class Goal < ApplicationRecord
   # month") then June 1 → June 1 returned 0 (falls through to
   # "remaining_amount in one month"). Now a 2-day-out deadline reports
   # ~0.07 months and `monthly_target_amount` scales accordingly.
-  def months_remaining
+  def months_remaining(as_of: Date.current)
     return nil unless target_date
 
-    days = (target_date - Date.current).to_i
+    days = (target_date - as_of).to_i
     [ (days / DAYS_PER_MONTH), 0.0 ].max
   end
 
   # What has to go in each month to reach the target on time, never below
   # zero. Status compares the pace with required_monthly instead, which goes
-  # negative when growth alone covers the target with room to spare.
-  def monthly_target_amount
-    return @monthly_target_amount if defined?(@monthly_target_amount)
+  # negative when growth alone covers the target with room to spare. Memoized
+  # per day, so a value read for one day never answers for another.
+  def monthly_target_amount(as_of: Date.current)
+    @monthly_target_amount ||= {}
+    return @monthly_target_amount[as_of] if @monthly_target_amount.key?(as_of)
 
-    @monthly_target_amount = required_monthly && [ required_monthly, 0 ].max
+    required = required_monthly(as_of: as_of)
+    @monthly_target_amount[as_of] = required && [ required, 0 ].max
   end
 
   # The monthly amount that ends on the target: grown_balance solved for it.
-  # Negative when growth alone would overshoot.
-  def required_monthly
-    return @required_monthly if defined?(@required_monthly)
+  # Negative when growth alone would overshoot. Memoized per day, as
+  # monthly_target_amount is.
+  def required_monthly(as_of: Date.current)
+    @required_monthly ||= {}
+    return @required_monthly[as_of] if @required_monthly.key?(as_of)
 
-    @required_monthly = if target_date.nil?
+    months = months_remaining(as_of: as_of)
+    @required_monthly[as_of] = if target_date.nil?
       nil
-    elsif months_remaining.zero?
+    elsif months.zero?
       remaining_amount
     elsif monthly_return.zero?
-      (remaining_amount.to_d / months_remaining.to_d).ceil(2)
+      (remaining_amount.to_d / months.to_d).ceil(2)
     else
-      factor = growth_factor(months_remaining)
+      factor = growth_factor(months)
       # Rounded first: the last digits of the division would add a cent to an
       # exact amount.
       (remaining_amount.to_d * monthly_return / (factor - 1) - current_balance.to_d * monthly_return).round(6).ceil(2)
@@ -1051,9 +1057,8 @@ class Goal < ApplicationRecord
   # pending-pledge badge) so the Stimulus controller only has to render
   # strings server-side rather than build them with its own Intl calls.
   #
-  # `today` is read once and handed to the saved history, the milestones and
-  # the projection end value, so those three agree on the day. `status` and
-  # `required_monthly` still read the clock for themselves.
+  # `today` is read once and handed to everything measured from a date. Pace
+  # is the exception: it reads the current day once per instance.
   def projection_payload
     today = Date.current
     series_values = balance_series_values(today)
@@ -1094,9 +1099,9 @@ class Goal < ApplicationRecord
       # nil, not 0, when there is no pace to measure: the chart then draws no
       # projection line rather than a flat one.
       avg_monthly: (pace.to_f if pace_measurable?),
-      required_monthly: monthly_target_amount&.to_f,
+      required_monthly: monthly_target_amount(as_of: today)&.to_f,
       currency: currency,
-      status: status.to_s,
+      status: status(as_of: today).to_s,
       projection_end_value: proj_end.to_f,
       projection_end_label: Money.new(proj_end, currency).format(precision: 0),
       projection_shortfall_label: (pace_measurable? && target_amt > proj_end ? Money.new(target_amt - proj_end, currency).format(precision: 0) : nil),
@@ -1182,20 +1187,23 @@ class Goal < ApplicationRecord
   # :behind          → has target_date and pace < required monthly
   # :no_target_date  → open-ended
   # :pace_unknown    → has target_date, but no measurable pace to compare
-  def status
-    return @status if defined?(@status)
+  #
+  # Memoized per day, as monthly_target_amount is.
+  def status(as_of: Date.current)
+    @status ||= {}
+    return @status[as_of] if @status.key?(as_of)
 
     # A reserve is never "reached": sitting at its floor is its steady state,
     # not an achievement to file away. It is either whole or short.
-    return @status = (remaining_amount.to_d.zero? ? :funded : :depleted) if maintained?
+    return @status[as_of] = (remaining_amount.to_d.zero? ? :funded : :depleted) if maintained?
 
-    @status = if completed? || remaining_amount.to_d.zero?
+    @status[as_of] = if completed? || remaining_amount.to_d.zero?
       :reached
     elsif target_date.nil?
       :no_target_date
     elsif !pace_measurable?
       :pace_unknown
-    elsif required_monthly.to_d <= pace.to_d
+    elsif required_monthly(as_of: as_of).to_d <= pace.to_d
       :on_track
     else
       :behind
