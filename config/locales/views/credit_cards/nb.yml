@@ -57,6 +57,7 @@ nb:
         of_limit: "av %{limit} kredittgrense"
         paid_since_close: "Betalt siden avslutning"
         residual_alert: "Det belastes renter i denne perioden. Fakturaen som ble avsluttet %{date} ble ikke betalt i sin helhet innen forfall, så kjøp siden siste faktura belastes renter, omtrent %{so_far} så langt og %{by_close} innen %{close}. Betaler du hver faktura i sin helhet innen forfall, får du rentefrie dager igjen."
+        residual_alert_without_due_date: "Det belastes renter i denne perioden. Fakturaen som ble avsluttet %{date} ble ikke betalt i sin helhet før den neste ble avsluttet, så kjøp siden siste faktura belastes renter, omtrent %{so_far} så langt og %{by_close} innen %{close}. Betaler du hver faktura i sin helhet innen forfall, får du rentefrie dager igjen."
         statement_to_pay: "Faktura å betale"
         still_owed: "Fortsatt skyldig"
         this_cycle: "Denne perioden"

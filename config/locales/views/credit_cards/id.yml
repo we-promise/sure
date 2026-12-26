@@ -65,6 +65,7 @@ id:
         of_limit: "dari limit %{limit}"
         paid_since_close: "Dibayar sejak ditutup"
         residual_alert: "Bunga dikenakan pada siklus ini. Tagihan yang ditutup %{date} tidak dilunasi sebelum jatuh temponya, sehingga pembelian sejak tagihan terakhir dikenakan bunga, sekitar %{so_far} sejauh ini dan %{by_close} hingga %{close}. Melunasi setiap tagihan sebelum jatuh temponya mengembalikan hari bebas bunga."
+        residual_alert_without_due_date: "Bunga dikenakan pada siklus ini. Tagihan yang ditutup %{date} tidak dilunasi sebelum tagihan berikutnya ditutup, sehingga pembelian sejak tagihan terakhir dikenakan bunga, sekitar %{so_far} sejauh ini dan %{by_close} hingga %{close}. Melunasi setiap tagihan sebelum jatuh temponya mengembalikan hari bebas bunga."
         statement_to_pay: "Tagihan yang harus dibayar"
         still_owed: "Masih terutang"
         this_cycle: "Siklus ini"

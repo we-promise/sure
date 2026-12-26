@@ -229,7 +229,7 @@ class I18nTest < ActiveSupport::TestCase
   def test_card_overview_layout_keys_exist_beside_the_statement_balance
     keys = %w[
       apr_summary credit_left forecast_amount forecast_includes_interest interest_and_rates interest_to_close_label
-      last_statement last_statement_closed next_statement nothing_to_pay of_limit paid_since_close residual_alert
+      last_statement last_statement_closed next_statement nothing_to_pay of_limit paid_since_close residual_alert residual_alert_without_due_date
       statement_to_pay still_owed this_cycle this_cycle_dates timeline_closes timeline_due timeline_owed
       timeline_statement timeline_today balance_updates balance_updates_tooltip
     ].map { |key| "credit_cards.tabs.overview.#{key}" }

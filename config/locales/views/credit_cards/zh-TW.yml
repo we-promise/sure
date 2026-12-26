@@ -71,6 +71,7 @@ zh-TW:
         of_limit: 額度 %{limit}
         paid_since_close: 結帳後已繳
         residual_alert: 本期正在計息。%{date} 結帳的帳單未在繳款截止日前全額繳清，因此自上一期帳單以來的消費會產生利息，目前約 %{so_far}，到 %{close} 約 %{by_close}。每期帳單都在繳款截止日前全額繳清，即可恢復免息期。
+        residual_alert_without_due_date: 本期正在計息。%{date} 結帳的帳單未在下一期帳單結帳前全額繳清，因此自上一期帳單以來的消費會產生利息，目前約 %{so_far}，到 %{close} 約 %{by_close}。每期帳單都在繳款截止日前全額繳清，即可恢復免息期。
         statement_to_pay: 待繳帳單
         still_owed: 尚未繳清
         this_cycle: 本期

@@ -55,6 +55,7 @@ es:
         of_limit: "de %{limit} de límite"
         paid_since_close: "Pagado desde el cierre"
         residual_alert: "Este ciclo se están cobrando intereses. El extracto cerrado el %{date} no se pagó por completo antes de su vencimiento, así que las compras desde el último extracto generan intereses: unos %{so_far} hasta ahora y %{by_close} hasta el %{close}. Pagar cada extracto por completo antes de su vencimiento recupera los días sin intereses."
+        residual_alert_without_due_date: "Este ciclo se están cobrando intereses. El extracto cerrado el %{date} no se pagó por completo antes del cierre del siguiente, así que las compras desde el último extracto generan intereses: unos %{so_far} hasta ahora y %{by_close} hasta el %{close}. Pagar cada extracto por completo antes de su vencimiento recupera los días sin intereses."
         statement_to_pay: "Extracto a pagar"
         still_owed: "Pendiente"
         this_cycle: "Este ciclo"

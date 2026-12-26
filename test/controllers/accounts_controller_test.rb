@@ -1932,6 +1932,26 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # Without a due date, August counts as carried because September closed
+  # before it was paid in full, so that is what the alert says.
+  test "credit card overview claims no missed due date when none is set" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 31, due_day: nil, due_days_after_close: nil, apr: 18, minimum_payment: nil, credit_limit: nil)
+
+    travel_to Date.new(2026, 10, 30) do
+      account.entries.create!(name: "August charge", date: Date.new(2026, 8, 15), amount: 1000, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Part payment", date: Date.new(2026, 9, 20), amount: -400, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+
+      alert = css_select("[data-testid='residual-interest-alert']").sole.text
+      assert_includes alert, I18n.l(Date.new(2026, 8, 31), format: :long)
+      assert_not_includes alert, "was not paid in full by its due date"
+    end
+  end
+
   # A close day with neither a due day nor a due offset has no due date to
   # quote, but what is left of the closed statement still leads the tab.
   test "credit card overview leads with an owed statement when no due date is set" do

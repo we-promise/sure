@@ -57,6 +57,7 @@ de:
         of_limit: "von %{limit} Limit"
         paid_since_close: "Seit Abschluss bezahlt"
         residual_alert: "In diesem Zyklus fallen Zinsen an. Die am %{date} abgeschlossene Abrechnung wurde nicht bis zur Fälligkeit vollständig bezahlt, daher werden Käufe seit der letzten Abrechnung verzinst: bisher etwa %{so_far} und %{by_close} bis zum %{close}. Wenn du jede Abrechnung bis zur Fälligkeit vollständig bezahlst, gelten wieder zinsfreie Tage."
+        residual_alert_without_due_date: "In diesem Zyklus fallen Zinsen an. Die am %{date} abgeschlossene Abrechnung wurde nicht vollständig bezahlt, bevor die nächste abgeschlossen wurde, daher werden Käufe seit der letzten Abrechnung verzinst: bisher etwa %{so_far} und %{by_close} bis zum %{close}. Wenn du jede Abrechnung bis zur Fälligkeit vollständig bezahlst, gelten wieder zinsfreie Tage."
         statement_to_pay: "Zu zahlende Abrechnung"
         still_owed: "Noch offen"
         this_cycle: "Dieser Zyklus"

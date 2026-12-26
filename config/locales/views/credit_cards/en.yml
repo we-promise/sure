@@ -104,6 +104,11 @@ en:
           %{date} was not paid in full by its due date, so purchases since the last
           statement are charged interest, about %{so_far} so far and %{by_close} by %{close}.
           Paying each statement in full by its due date brings interest-free days back.
+        residual_alert_without_due_date: Interest is being charged this cycle. The statement
+          that closed %{date} was not paid in full before the next one closed, so purchases
+          since the last statement are charged interest, about %{so_far} so far and %{by_close}
+          by %{close}. Paying each statement in full by its due date brings interest-free
+          days back.
         statement_to_pay: Statement to pay
         still_owed: Still owed
         this_cycle: This cycle

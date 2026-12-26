@@ -137,7 +137,7 @@
     <% if summary.residual_interest && summary.estimated_interest&.positive? %>
       <%= render DS::Alert.new(variant: :warning) do %>
         <span class="privacy-sensitive" data-testid="residual-interest-alert">
-          <%= t(".residual_alert",
+          <%= t(card.payment_due_date_for(summary.residual_from) ? ".residual_alert" : ".residual_alert_without_due_date",
                 date: l(summary.residual_from, format: :long),
                 so_far: format_money(summary.estimated_interest),
                 by_close: format_money(summary.interest_to_close || summary.estimated_interest),

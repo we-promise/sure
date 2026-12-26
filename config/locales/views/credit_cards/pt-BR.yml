@@ -55,6 +55,7 @@ pt-BR:
         of_limit: "de %{limit} de limite"
         paid_since_close: "Pago desde o fechamento"
         residual_alert: "Há juros neste ciclo. A fatura fechada em %{date} não foi paga integralmente até o vencimento, então as compras desde a última fatura geram juros: cerca de %{so_far} até agora e %{by_close} até %{close}. Pagar cada fatura integralmente até o vencimento traz de volta os dias sem juros."
+        residual_alert_without_due_date: "Há juros neste ciclo. A fatura fechada em %{date} não foi paga integralmente antes do fechamento da seguinte, então as compras desde a última fatura geram juros: cerca de %{so_far} até agora e %{by_close} até %{close}. Pagar cada fatura integralmente até o vencimento traz de volta os dias sem juros."
         statement_to_pay: "Fatura a pagar"
         still_owed: "Ainda devido"
         this_cycle: "Este ciclo"

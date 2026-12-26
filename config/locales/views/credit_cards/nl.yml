@@ -55,6 +55,7 @@ nl:
         of_limit: "van %{limit} limiet"
         paid_since_close: "Betaald sinds afsluiting"
         residual_alert: "Deze cyclus wordt rente berekend. Het afschrift dat op %{date} werd afgesloten, is niet volledig betaald vóór de vervaldatum, dus over aankopen sinds het laatste afschrift wordt rente berekend: tot nu toe ongeveer %{so_far} en %{by_close} tot %{close}. Betaal je elk afschrift volledig vóór de vervaldatum, dan krijg je weer rentevrije dagen."
+        residual_alert_without_due_date: "Deze cyclus wordt rente berekend. Het afschrift dat op %{date} werd afgesloten, is niet volledig betaald voordat het volgende werd afgesloten, dus over aankopen sinds het laatste afschrift wordt rente berekend: tot nu toe ongeveer %{so_far} en %{by_close} tot %{close}. Betaal je elk afschrift volledig vóór de vervaldatum, dan krijg je weer rentevrije dagen."
         statement_to_pay: "Te betalen afschrift"
         still_owed: "Nog verschuldigd"
         this_cycle: "Deze cyclus"

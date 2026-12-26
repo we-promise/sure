@@ -57,6 +57,7 @@ fr:
         of_limit: "sur une limite de %{limit}"
         paid_since_close: "Payé depuis la clôture"
         residual_alert: "Des intérêts sont facturés sur ce cycle. Le relevé clôturé le %{date} n'a pas été payé en totalité avant son échéance, donc les achats depuis le dernier relevé portent intérêts : environ %{so_far} à ce jour et %{by_close} d'ici le %{close}. Payer chaque relevé en totalité avant son échéance rétablit les jours sans intérêts."
+        residual_alert_without_due_date: "Des intérêts sont facturés sur ce cycle. Le relevé clôturé le %{date} n'a pas été payé en totalité avant la clôture du suivant, donc les achats depuis le dernier relevé portent intérêts : environ %{so_far} à ce jour et %{by_close} d'ici le %{close}. Payer chaque relevé en totalité avant son échéance rétablit les jours sans intérêts."
         statement_to_pay: "Relevé à payer"
         still_owed: "Reste dû"
         this_cycle: "Ce cycle"

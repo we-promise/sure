@@ -55,6 +55,7 @@ zh-CN:
         of_limit: "额度 %{limit}"
         paid_since_close: "出账后已还"
         residual_alert: "本周期正在计息。%{date} 出账的账单未在到期日前全额还清，因此自上期账单以来的消费需计息：目前约 %{so_far}，到 %{close} 约 %{by_close}。每期账单在到期日前全额还清即可恢复免息期。"
+        residual_alert_without_due_date: "本周期正在计息。%{date} 出账的账单未在下一期账单出账前全额还清，因此自上期账单以来的消费需计息：目前约 %{so_far}，到 %{close} 约 %{by_close}。每期账单在到期日前全额还清即可恢复免息期。"
         statement_to_pay: "待还账单"
         still_owed: "仍欠"
         this_cycle: "本周期"
