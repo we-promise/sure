@@ -4,7 +4,7 @@ class ReportsController < ApplicationController
   SIGN_AGNOSTIC_EXPENSE_KINDS = %w[loan_payment investment_contribution].freeze
 
   # Bump when the body's markup changes, so a deploy never serves the old one.
-  REPORT_BODY_CACHE_VERSION = 7
+  REPORT_BODY_CACHE_VERSION = 8
   # Every parameter the body is built from, as a background rebuild repeats
   # it and as part of the cache key: the period, the tag and entry filters,
   # the breakdown's sort and the trend chart's selection.
@@ -230,6 +230,9 @@ class ReportsController < ApplicationController
       # Spending vs normal (preview): this period against the year before it
       @spending_comparison = build_spending_comparison
 
+      # Places (preview): the period's transactions that carry a location
+      @located_entries = build_located_entries
+
       # Investment flows (contributions/withdrawals)
       @investment_flows = InvestmentFlowStatement.new(Current.family, user: Current.user).period_totals(period: @period)
 
@@ -418,6 +421,15 @@ class ReportsController < ApplicationController
           },
           visible: @has_accounts,
           collapsible: true
+        },
+        {
+          key: "places",
+          title: "reports.places.title",
+          partial: "reports/places",
+          locals: { entries: @located_entries },
+          visible: @located_entries.any?,
+          collapsible: true,
+          preview: true
         },
         {
           key: "biggest_expenses",
@@ -667,6 +679,17 @@ class ReportsController < ApplicationController
       transactions = exclude_tax_advantaged_accounts(transactions)
 
       apply_transaction_filters(transactions)
+    end
+
+    # The located transactions behind the report, newest first; the same
+    # period and filters (tags, accounts) as the rest of the page.
+    def build_located_entries
+      return [] unless preview_features_enabled?
+
+      report_transactions_scope(excluded_kinds: Current.family.analytics_excluded_kinds)
+        .merge(Entry.located)
+        .order("entries.date DESC")
+        .map(&:entry)
     end
 
     # The period's largest expenses in the family currency, largest first.

@@ -7,19 +7,6 @@ class MapsController < ApplicationController
     @breadcrumbs = [ [ t("breadcrumbs.home"), root_path ], [ t("breadcrumbs.transactions"), transactions_path ], [ t(".title"), nil ] ]
     @located_entries = filtered_located_entries
 
-    @map_data = @located_entries.map do |entry|
-      {
-        id: entry.id,
-        lat: entry.location_lat.to_f,
-        lng: entry.location_lng.to_f,
-        name: entry.location_name,
-        transaction_name: entry.name,
-        amount: entry.amount_money.format,
-        date: entry.date.to_s,
-        transaction_path: transaction_path(entry)
-      }
-    end
-
     @accounts = Current.family.accounts.accessible_by(Current.user).alphabetically
   end
 
