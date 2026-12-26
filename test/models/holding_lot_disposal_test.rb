@@ -216,6 +216,19 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
     end
   end
 
+  test "under average a transfer-in's date does not change which lot takes the rounding" do
+    [ Date.new(2024, 11, 5), Date.new(2019, 3, 4) ].each do |acquired_on|
+      book = Holding::LotBook.new(method: "average")
+      book.apply(BigDecimal("60"), 1, source_id: "buy", acquired_on: Date.new(2024, 11, 1))
+      book.apply(BigDecimal("40"), 1, source_id: "transfer", acquired_on: acquired_on)
+
+      # Both lots round up to 1e-18, and the last one booked gives it back.
+      book.apply(BigDecimal("80"), BigDecimal("-1.999999999999999999"), source_id: "sale")
+
+      assert_equal [ [ "buy", BigDecimal("1e-18"), 60 ] ], book.lots.map { |lot| [ lot.source_id, lot.qty, lot.unit_cost ] }, acquired_on.to_s
+    end
+  end
+
   test "under average a transfer-in's date changes only the date its lot shows" do
     travel_to TODAY do
       figures = [ nil, Date.new(2019, 3, 4) ].map do |acquired_on|
