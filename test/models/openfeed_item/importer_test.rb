@@ -112,6 +112,21 @@ class OpenfeedItem::ImporterTest < ActiveSupport::TestCase
     assert_equal 1, sync.reload.sync_stats["balances_failed"]
   end
 
+  test "a balance that cannot be read counts as failed and the transactions still import" do
+    link(@everyday, :depository)
+    stub_balance("acc_everyday", "currentBalance" => "NaN")
+    @provider.stubs(:get_transactions).returns([ { "transactionId" => "t1" } ])
+    sync = Sync.create!(syncable: @item)
+
+    assert_no_changes -> { @everyday.reload.values_at(:current_balance, :balance_fetched_at, :currency) } do
+      assert_equal({ success: false, accounts_failed: 0, transactions_failed: 0, balances_failed: 1 }, import(sync: sync, fetched_at: 1.day.from_now))
+    end
+
+    assert_equal 1, sync.reload.sync_stats["balances_failed"]
+    assert_equal "warn", debug_logs.sole.level
+    assert_equal %w[t1], stored_ids
+  end
+
   test "imports transactions only for linked accounts" do
     link(@everyday, :depository)
     @provider.expects(:get_transactions).with(has_entry(account_id: "acc_everyday")).once.returns([ { "transactionId" => "t1" } ])

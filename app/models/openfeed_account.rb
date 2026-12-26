@@ -97,6 +97,9 @@ class OpenfeedAccount < ProviderAccount
   def upsert_balance!(balance_data, fetched_at:)
     data = balance_data.with_indifferent_access
     current_balance = parse_decimal(data[:currentBalance])
+    if current_balance.nil? && data[:currentBalance].present?
+      raise Provider::Openfeed::Error.new("openfeed sent an unreadable balance", :malformed)
+    end
 
     update!({
       current_balance: current_balance,
