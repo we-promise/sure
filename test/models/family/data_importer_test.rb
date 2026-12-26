@@ -2304,30 +2304,87 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       "the sale closed the position, so the repurchase starts a fresh basis"
   end
 
-  # Replay puts a same-day trade entered later after the sale, so the sale
-  # cannot have sold from it.
-  test "a same-day lot listed after the sale that names it is dropped and counted" do
-    lines = lot_export.split("\n")
-    trade_lines = lines.select { |line| JSON.parse(line)["type"] == "Trade" }
-    sale_line = trade_lines.find { |line| JSON.parse(line).dig("data", "lot_source_trade_id") }
-    lot_line = trade_lines.find { |line| JSON.parse(line).dig("data", "id") == JSON.parse(sale_line).dig("data", "lot_source_trade_id") }
-    assert_operator lines.index(lot_line), :<, lines.index(sale_line), "precondition: the export lists the lot first"
+  test "a trade and its entry retain distinct timestamps at microsecond precision" do
+    source = Family.create!(name: "Trade Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    account = source.accounts.create!(name: "Trade Times", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
+    entry = create_trade(securities(:aapl), account: account, qty: 1, price: 200, date: 2.days.ago.to_date)
+    traded_at = Time.zone.parse("2024-03-04 05:06:07.123456")
+    entered_at = Time.zone.parse("2024-03-04 05:06:09.654321")
+    entry.update_columns(created_at: entered_at)
+    entry.trade.update_columns(created_at: traded_at)
 
-    { "lot listed first" => lines, "sale listed first" => lines.map { |line| { lot_line => sale_line, sale_line => lot_line }.fetch(line, line) } }
-      .each do |label, ordered|
-        family = Family.create!(name: "Target #{label}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
-        result = Family::DataImporter.new(family, ordered.join("\n")).import!
-        sale = lot_trades(family.accounts.find_by!(name: "Lot Round Trip")).fetch(-10).trade
+    Family::DataImporter.new(@family, full_export_ndjson(source)).import!
 
-        if label == "lot listed first"
-          assert_equal JSON.parse(lot_line).dig("data", "date"), JSON.parse(sale_line).dig("data", "date"), "precondition: bought the sale's day"
-          assert_not_nil sale.lot_source_entry_id, label
-          assert_equal 0, result[:summary].dig("trades", "skipped").to_i, label
-        else
-          assert_nil sale.lot_source_entry_id, label
-          assert_equal 1, result[:summary].dig("trades", "skipped"), label
-        end
-      end
+    restored = @family.accounts.find_by!(name: "Trade Times").entries.trades.sole
+    assert_equal entered_at, restored.created_at
+    assert_equal traded_at, restored.trade.created_at
+  end
+
+  test "missing, null and blank entry times fall back to the trade time" do
+    records = lot_export.lines.map { |line| JSON.parse(line) }
+    trades = records.select { |record| record["type"] == "Trade" }.pluck("data")
+    trades.first.delete("entry_created_at")
+    trades.second["entry_created_at"] = nil
+    trades.third["entry_created_at"] = ""
+    entered_at = Time.zone.parse("2024-03-04 05:06:07.123456")
+    trades.each { |data| data["created_at"] = entered_at.iso8601(6) }
+
+    result = Family::DataImporter.new(@family, build_ndjson(records)).import!
+
+    entries = lot_trades(@family.accounts.find_by!(name: "Lot Round Trip"))
+    assert_equal 3, entries.size
+    entries.each_value { |entry| assert_equal entered_at, entry.created_at }
+    assert_equal entries.fetch(40).id, entries.fetch(-10).trade.lot_source_entry_id
+    assert_equal 0, result[:summary].dig("trades", "skipped").to_i
+  end
+
+  test "same-day buys with identical entry times replay in file order" do
+    records = lot_export.lines.map { |line| JSON.parse(line) }
+    trades = records.select { |record| record["type"] == "Trade" }.pluck("data")
+    trades.each do |data|
+      data["date"] = trades.last["date"]
+      data["entry_created_at"] = "2024-03-04T05:06:07.123456Z"
+    end
+
+    Family::DataImporter.new(@family, build_ndjson(records)).import!
+
+    account = @family.accounts.find_by!(name: "Lot Round Trip")
+    assert_equal [ 60, 40, -10 ], account.entries.trades.chronological.map { |entry| entry.trade.qty.to_i }
+
+    family = Family.create!(name: "Chunked Trades", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    session = family.import_sessions.create!(expected_chunks: 2)
+    split = records.index { |record| record["data"] == trades.second }
+    [ records.take(split), records.drop(split) ].each_with_index do |chunk, index|
+      session.attach_chunk!(sequence: index + 1, content: build_ndjson(chunk),
+                            filename: "trades-#{index}.ndjson", content_type: "application/x-ndjson")
+    end
+    session.publish
+
+    account = family.accounts.find_by!(name: "Lot Round Trip")
+    assert_equal [ 60, 40, -10 ], account.entries.trades.chronological.map { |entry| entry.trade.qty.to_i }
+  end
+
+  test "a same-day named lot must be entered no later than its sale" do
+    records = lot_export.lines.map { |line| JSON.parse(line) }
+    trades = records.select { |record| record["type"] == "Trade" }.pluck("data")
+    sale = trades.find { |data| data["lot_source_trade_id"] }
+    lot = trades.find { |data| data["id"] == sale["lot_source_trade_id"] }
+    assert_equal sale["date"], lot["date"]
+    sale["entry_created_at"] = "2024-03-04T10:00:00Z"
+    # Put the sale first so only the restored entry times establish the lot's eligibility.
+    lot_index = records.index { |record| record["data"] == lot }
+    sale_index = records.index { |record| record["data"] == sale }
+    records[lot_index], records[sale_index] = records[sale_index], records[lot_index]
+
+    { "09:00" => true, "11:00" => false }.each do |time, linked|
+      lot["entry_created_at"] = "2024-03-04T#{time}:00Z"
+      family = Family.create!(name: "Target #{time}", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+      result = Family::DataImporter.new(family, build_ndjson(records)).import!
+      entries = lot_trades(family.accounts.find_by!(name: "Lot Round Trip"))
+      assert_equal linked, entries.fetch(-10).trade.lot_source_entry_id.present?
+      expected_skips = linked ? 0 : 1
+      assert_equal expected_skips, result[:summary].dig("trades", "skipped").to_i
+    end
   end
 
   test "an unusable lot cost or lot name is dropped and counted, and the trade still imports" do
