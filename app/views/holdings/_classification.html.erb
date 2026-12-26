@@ -31,9 +31,7 @@
           maxlength: Security::ClassificationAnswer::SECTOR_MAX_LENGTH,
           autocomplete: "off" %>
     <p class="text-xs text-secondary"><%= t("securities.classification.shared_note") %></p>
-    <div class="flex justify-end">
-      <%= render DS::Button.new(text: t("securities.classification.save"), type: "submit") %>
-    </div>
+    <%= f.submit t("securities.classification.save") %>
   <% end %>
   <% if security.classification_locked? %>
     <div class="flex items-center justify-between gap-2 pt-3 border-t border-tertiary">
