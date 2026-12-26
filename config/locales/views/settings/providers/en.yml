@@ -200,7 +200,11 @@ en:
         etherscan_api_key_placeholder: Paste an Etherscan API key
         etherscan_hint: Ethereum reads work without a key. Adding an Etherscan key only raises the rate limit for Ethereum.
         keep_etherscan_api_key: Leave blank to keep the existing key
+        keep_nodereal_api_key: Leave blank to keep the existing key
         manage_wallets: Manage wallets
+        nodereal_api_key_label: NodeReal API key (BNB Smart Chain)
+        nodereal_api_key_placeholder: Paste a NodeReal API key
+        nodereal_hint: BNB Smart Chain has no keyless public explorer, so it is read through NodeReal. Create a free MegaNode API key on nodereal.io and paste it here to track BNB Smart Chain wallets.
         keyless_body: Sure only ever reads public chain data. No keys, seed phrases or signatures are involved, and nothing can be spent.
         keyless_title: Read-only, no keys required
         save: Save
