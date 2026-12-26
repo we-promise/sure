@@ -213,13 +213,20 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       return
     end
 
-    @entry.destroy_unless_split_part_transferred!
+    # Checked again under the lock: a confirm landing since
+    # ensure_write_permission changes them.
+    changed_accounts = @entry.destroy_checking_transfer_removal! do |accounts|
+      accounts.all? { |account| AccountPolicy.new(current_resource_owner, account).permits?(:write) }
+    end
     @entry.sync_account_later
+    changed_accounts.each { |account| account.sync_later }
 
     render json: {
       message: "Transaction deleted successfully"
     }, status: :ok
 
+  rescue Entry::TransferRemovalNotPermittedError
+    render_json({ error: "forbidden", message: "You do not have permission to delete this transaction" }, status: :forbidden)
   rescue Entry::SplitPartTransferredError
     render json: { error: "validation_failed", message: "A part of this split is linked as a transfer. Remove that transfer before you delete the transaction." }, status: :unprocessable_entity
   rescue => e
@@ -247,7 +254,14 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     def ensure_write_permission
       level = action_name == "update" && annotate_only_update? ? :annotate : :write
 
-      require_api_account_permission!(@entry.account, level, resource: "transaction")
+      return unless require_api_account_permission!(@entry.account, level, resource: "transaction")
+      return unless action_name == "destroy"
+
+      # Deleting a transfer leg removes the transfer with its fees, and on a
+      # counterpart that counts transfers the balance it moved.
+      @entry.accounts_changed_by_transfer_removal.each do |account|
+        return unless require_api_account_permission!(account, :write, resource: "transaction")
+      end
     end
 
     # Judged on the permitted params, not raw params: keys outside

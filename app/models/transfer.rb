@@ -20,6 +20,12 @@ class Transfer < ApplicationRecord
   # (or its entry) is deleted, so the surviving leg never keeps a transfer kind
   # without a transfer.
   before_destroy :release_transactions
+  # Confirming or removing a confirmed transfer moves the balance of accounts
+  # that count transfers. Runs after commit, so callers that confirm inside
+  # their own transaction never lock an account row while holding theirs.
+  after_save :note_status_change
+  after_commit :sync_transfer_counting_accounts_later, if: :moved_transfer_counting_balances?
+  after_rollback { @status_changed_in_transaction = false }
   # Destroying locks this row before the fee transactions and the legs, the
   # order confirm! and Entry#unsplit! take them in, so an unlink and a confirm
   # or unsplit do not deadlock each other.
@@ -263,6 +269,76 @@ class Transfer < ApplicationRecord
     inflow_transaction&.entry&.sync_account_later
     outflow_transaction&.entry&.sync_account_later
     fee_transactions.each { |t| t.entry&.sync_account_later }
+  end
+
+  # Accounts that change when this transfer goes away with one of its legs:
+  # the fee transactions are deleted, and a counterpart that counts transfers
+  # moves its balance. A split fee goes with its parts, and a transfer on one
+  # of those parts goes with it.
+  def accounts_changed_by_removal(seen = Set.new)
+    return [] unless seen.add?(id)
+
+    fee_accounts = Account.where(id: fee_transactions.joins(:entry).select("entries.account_id")).to_a
+    part_accounts = fee_split_part_transfers.flat_map { |transfer| transfer.accounts_changed_by_removal(seen) }
+    (fee_accounts + transfer_counting_accounts + part_accounts).uniq
+  end
+
+  # Locks this transfer's split fees the way an unsplit does, and the
+  # transfers on their parts with them, so a confirm on such a part waits
+  # until the caller has checked accounts_changed_by_removal and is done.
+  # Call under this transfer's row lock.
+  def lock_split_fees!(seen = Set.new)
+    return unless seen.add?(id)
+
+    fee_entries = Entry.where(entryable_type: "Transaction", entryable_id: fee_transactions.select(:id)).order(:id)
+    fee_entries.select(&:split_parent?).each(&:lock_split!)
+    fee_split_part_transfers.each { |transfer| transfer.lock_split_fees!(seen) }
+  end
+
+  # Whether the user may write every account that removing this transfer
+  # changes. Locks the split fees first, so call it under this transfer's row
+  # lock right before removing it: a confirm on a fee part waits until then.
+  def removal_permitted_for?(user)
+    lock_split_fees!
+    ids = accounts_changed_by_removal.map(&:id)
+    Account.writable_by(user).where(id: ids).count == ids.size
+  end
+
+  # Transfers whose leg is a part of one of this transfer's split fees.
+  def fee_split_part_transfers
+    fee_entry_ids = Entry.where(entryable_type: "Transaction", entryable_id: fee_transactions.select(:id)).select(:id)
+    part_ids = Entry.where(parent_entry_id: fee_entry_ids, entryable_type: "Transaction").select(:entryable_id)
+
+    Transfer.where(inflow_transaction_id: part_ids).or(Transfer.where(outflow_transaction_id: part_ids)).to_a
+  end
+
+  # Accounts whose balance moves if this transfer goes away.
+  def transfer_counting_accounts
+    return [] unless confirmed?
+
+    [ from_account, to_account ].compact.select(&:balance_counts_transfers?)
+  end
+
+  # Checked after commit, when a later save in the same transaction (notes,
+  # fees) would already have cleared saved_change_to_status?.
+  def moved_transfer_counting_balances?
+    changed = @status_changed_in_transaction
+    @status_changed_in_transaction = false
+    confirmed? && (destroyed? || changed)
+  end
+
+  def note_status_change
+    @status_changed_in_transaction = true if saved_change_to_status?
+  end
+
+  # Other accounts keep their balance when a transfer is confirmed or removed.
+  def sync_transfer_counting_accounts_later
+    [ inflow_transaction, outflow_transaction ].each do |transaction|
+      entry = transaction&.entry
+      next unless entry&.account&.balance_counts_transfers? && Entry.exists?(entry.id)
+
+      entry.sync_account_later
+    end
   end
 
   def principal_only_loan_transfer?
