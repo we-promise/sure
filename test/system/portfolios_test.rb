@@ -202,4 +202,55 @@ class PortfoliosTest < ApplicationSystemTestCase
     assert_equal({ "currentColor" => 1, "var(--color-blue-500)" => 1, "var(--color-green-600)" => 2 }, paths.transform_values { |d| d.scan("M").size })
     assert paths.values.none? { |d| d.include?("NaN") }
   end
+
+  # Working out the date axis again for every point reads each date as many
+  # times as there are points, which freezes the page on a long period.
+  test "drawing the account comparison reads each date a fixed number of times" do
+    compare_two_accounts_over 30.days
+    visit portfolio_path
+    assert_selector "#portfolioComparisonChart svg path[data-chart-series]", count: 3
+
+    reads, points = page.evaluate_script(<<~JS)
+      (() => {
+        const chart = document.getElementById("portfolioComparisonChart");
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(chart, "time-series-chart");
+        const points = controller._normalDataPoints;
+        let reads = 0;
+        for (const point of points) {
+          const date = point.date;
+          Object.defineProperty(point, "date", { get: () => { reads += 1; return date; } });
+        }
+        controller._draw();
+        return [reads, points.length];
+      })()
+    JS
+
+    assert_operator points, :>=, 60
+    assert_operator reads, :>=, points
+    assert_operator reads, :<=, points * 5
+  end
+
+  test "the account comparison follows its container's width" do
+    compare_two_accounts_over 30.days
+    visit portfolio_path
+    line_end = "(() => { const path = document.querySelector('#portfolioComparisonChart svg path[data-chart-series]'); return path && Math.round(path.getPointAtLength(path.getTotalLength()).x); })()"
+    assert_selector "#portfolioComparisonChart svg path[data-chart-series]", count: 3
+    assert_operator page.evaluate_script(line_end), :>, 300
+
+    page.execute_script("document.getElementById('portfolioComparisonChart').style.width = '300px'")
+
+    page.document.synchronize(10) do
+      drawn_to = page.evaluate_script(line_end)
+      raise Capybara::ExpectationNotMet, "the line ends at #{drawn_to}px of 300" unless drawn_to == 300
+    end
+  end
+
+  private
+    def compare_two_accounts_over(period)
+      %w[First Second].each do |name|
+        account = @user.family.accounts.create!(name: name, balance: 1_100, currency: "USD", accountable: Investment.new, owner: @user)
+        lay_balance account: account, date: period.ago.to_date, opening: 1_000, closing: 1_000
+        lay_balance account: account, date: 1.day.ago.to_date, opening: 1_000, closing: 1_100, market_flow: 100
+      end
+    end
 end

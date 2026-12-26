@@ -34,6 +34,7 @@ export default class extends Controller {
 
   _d3SvgMemo = null;
   _d3GroupMemo = null;
+  _d3XScaleMemo = null;
   _d3YScaleMemo = null;
   _d3Tooltip = null;
   _d3InitialContainerWidth = 0;
@@ -169,6 +170,7 @@ export default class extends Controller {
   }
 
   _draw() {
+    this._d3XScaleMemo = null;
     this._d3YScaleMemo = null;
 
     // Guard against unmeasurable dimensions (e.g., when the container is
@@ -1209,14 +1211,16 @@ export default class extends Controller {
       .y((d) => this._d3YScale(this._getDatumValue(d)));
   }
 
+  // Both scales are built once per draw: the line generator reads them for
+  // every point.
   get _d3XScale() {
-    return d3
+    this._d3XScaleMemo ??= d3
       .scaleTime()
       .rangeRound([0, this._d3ContainerWidth])
       .domain(d3.extent(this._normalDataPoints, (d) => d.date));
+    return this._d3XScaleMemo;
   }
 
-  // Built once per draw: the line generator reads it for every point.
   get _d3YScale() {
     this._d3YScaleMemo ??= this._buildYScale();
     return this._d3YScaleMemo;
