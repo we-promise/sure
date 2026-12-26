@@ -226,6 +226,19 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_nil merge_meta
   end
 
+  test "does not merge a pending that an import settled in the meantime" do
+    pending_transaction = @pending_entry.transaction
+    # The import claims the pending after the merge has loaded it.
+    Entry.find(@pending_entry.id).update!(external_id: "enable_banking_BOOK789")
+    settled = Transaction.find(pending_transaction.id)
+    settled.update!(extra: settled.extra.except("enable_banking"))
+
+    assert_no_difference "Entry.count" do
+      assert_not pending_transaction.merge_with_duplicate!
+    end
+    assert_nil @posted_entry.transaction.reload.extra["manual_merge"]
+  end
+
   # --- C-1: concurrent deletion of posted entry ---
 
   test "returns false when posted entry is deleted between check and lock" do

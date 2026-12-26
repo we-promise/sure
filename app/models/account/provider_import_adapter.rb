@@ -185,6 +185,7 @@ class Account::ProviderImportAdapter
           # exclude it from re-import (preventing the old pending from being recreated on the
           # next sync when the stored raw payload still contains the pending transaction data).
           if entry.entryable.is_a?(Transaction)
+            entry.transaction.lock! # as above: keep a concurrent edit to `extra`
             ex = clear_pending_flags_from_extra(entry.transaction.extra)
             if old_pending_external_id.present?
               existing_claims = Array.wrap(ex["auto_claimed_pending_ids"])

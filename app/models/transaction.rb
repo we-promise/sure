@@ -724,6 +724,8 @@ class Transaction < ApplicationRecord
 
       # Abort if either entry now points at a different transaction.
       raise ActiveRecord::Rollback if pending_entry.entryable_id != id || posted_entry.entryable_id != posted_tx_id
+      # Or if an import settled the pending entry before the locks: it is a booking now, not a duplicate.
+      raise ActiveRecord::Rollback unless pending_entry.entryable.pending?
 
       # Capture after lock! (which reloads) to guarantee DB-fresh values and avoid
       # stale in-memory cached associations (e.g., loaded via touch: true).
