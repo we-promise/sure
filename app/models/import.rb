@@ -333,6 +333,12 @@ class Import < ApplicationRecord
   # write. Covers entry-producing imports and account-producing ones
   # (AccountImport creates accounts, not entries).
   def data_committed?
+    created_records?
+  end
+
+  # data_committed? without the subclasses' answers, some of which come from
+  # records older than the import.
+  def created_records?
     entries.exists? || accounts.exists?
   end
 
@@ -385,7 +391,9 @@ class Import < ApplicationRecord
     raise MaxRowCountExceededError if row_count_exceeded?
     raise InvalidRowDataError, self.class.blank_date_error_message if blank_dates?
 
-    import!
+    # An earlier attempt can have failed after its data committed, when the sync
+    # couldn't be queued. A retry then only has publishing left to finish.
+    import! unless created_records?
 
     family.sync_later
     EntryScheduledSyncJob.schedule_for_entries(entries)
@@ -589,9 +597,10 @@ class Import < ApplicationRecord
   end
 
   # Whether the wizard's upload and configuration steps are closed even to
-  # someone who may edit the import. Subclasses that need this override it.
+  # someone who may edit the import. Once a failed import's data has committed,
+  # a retry only finishes publishing, so changes would be ignored.
   def configuration_locked?
-    false
+    failed? && created_records?
   end
 
   def family_config?
