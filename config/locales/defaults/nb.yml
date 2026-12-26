@@ -237,6 +237,7 @@ nb:
     expand: Utvid
   mcp:
     errors:
+      insufficient_scope: "Dette tokenet gir ikke tilgang til MCP. Autoriser på nytt med omfanget mcp:read_write, eller legg til denne koblingen på nytt."
       invalid_session_id: Ugyldig MCP-økt-ID
       unsupported_protocol_version: 'MCP-protokollversjonen støttes ikke: %{version}'
   oauth:

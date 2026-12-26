@@ -19,6 +19,8 @@ es:
             scopes:
               not_match_configured: no coincide con los configurados en el servidor.
   doorkeeper:
+    scopes:
+      "mcp:read_write": "Leer y modificar tus datos financieros a través de MCP"
     applications:
       confirmations:
         destroy: "¿Seguro?"
