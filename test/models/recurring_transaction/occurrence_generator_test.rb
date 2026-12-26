@@ -324,4 +324,18 @@ class RecurringTransaction::OccurrenceGeneratorTest < ActiveSupport::TestCase
       assert_not_includes dues, Date.new(2026, 11, 24)
     end
   end
+
+  test "generate! returns 0 when the series is destroyed after being loaded" do
+    loaded = RecurringTransaction.find(@series.id)
+    @series.destroy!
+
+    assert_equal 0, Generator.new(loaded).generate!
+    assert_equal 0, RecurringOccurrence.where(recurring_transaction_id: loaded.id).count
+  end
+
+  test "generate! still raises a foreign key error while the series exists" do
+    RecurringOccurrence.stubs(:insert_all).raises(ActiveRecord::InvalidForeignKey, "fk violation")
+
+    assert_raises(ActiveRecord::InvalidForeignKey) { Generator.new(@series).generate! }
+  end
 end
