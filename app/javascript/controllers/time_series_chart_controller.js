@@ -399,6 +399,15 @@ export default class extends Controller {
       .attr("width", this._d3ContainerWidth * percent);
   }
 
+  // Axis dates are written in the page's language.
+  _formatAxisDate() {
+    const format = new Intl.DateTimeFormat(
+      document.documentElement.lang || undefined,
+      { day: "2-digit", month: "short", year: "numeric" },
+    );
+    return (date) => format.format(date);
+  }
+
   _drawXAxisLabels() {
     // Add ticks
     this._d3Group
@@ -412,7 +421,7 @@ export default class extends Controller {
             this._normalDataPoints[this._normalDataPoints.length - 1].date,
           ])
           .tickSize(0)
-          .tickFormat(d3.timeFormat("%b %d, %Y")),
+          .tickFormat(this._formatAxisDate()),
       )
       .select(".domain")
       .remove();
