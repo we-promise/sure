@@ -77,6 +77,8 @@ en:
       download: Download
       institution_name_hint: Institution hint
       ledger_amount: Sure ledger
+      ledger_date: Sure ledger at end of
+      ledger_date_start: Sure ledger at start of
       linked_to: Linked to %{account}.
       linking_title: Account link
       link_suggestion: Link suggestion
