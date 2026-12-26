@@ -108,7 +108,8 @@ class MintImport < Import
       separator = NUMBER_FORMATS.dig(number_format, :separator)
       return value if value.nil? || separator.blank?
 
-      value.to_s.strip.sub(/\A-?(?=#{Regexp.escape(separator)}\d)/) { |sign| "#{sign}0" }
+      # Same leading Unicode signs Import#sanitize_number maps to ASCII "-".
+      value.to_s.strip.sub(/\A[\-\u2212\u2012\u2013\u2014]?(?=#{Regexp.escape(separator)}\d)/) { |sign| "#{sign}0" }
     end
 
     def set_mappings
