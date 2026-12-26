@@ -75,11 +75,13 @@ class _FakeSync implements SyncService {
 }
 
 class _Online extends ChangeNotifier implements ConnectivityService {
-  @override
-  bool get isOnline => true;
+  bool online = true;
 
   @override
-  bool get isOffline => false;
+  bool get isOnline => online;
+
+  @override
+  bool get isOffline => !online;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -88,6 +90,7 @@ class _Online extends ChangeNotifier implements ConnectivityService {
 void main() {
   late _FakeSync sync;
   late TransactionsProvider provider;
+  late _Online connectivity;
 
   Set<String> shownIds() =>
       provider.offlineTransactions.map((t) => t.id!).toSet();
@@ -98,7 +101,7 @@ void main() {
     provider = TransactionsProvider(
       offlineStorage: storage,
       syncService: sync,
-    )..setConnectivityService(_Online());
+    )..setConnectivityService(connectivity = _Online());
   });
 
   test('a split refresh for one account keeps the all-accounts list', () async {
@@ -191,5 +194,27 @@ void main() {
 
     expect(provider.error, isNotNull);
     expect(shownIds(), {'rent'});
+  });
+
+  test('a split refresh that lands after a newer fetch still shows its rows',
+      () async {
+    sync.serverIds = {
+      'card': {'split_child'},
+    };
+    final gate = Completer<void>();
+    sync.gates.add(gate);
+    final refresh =
+        provider.refreshAfterSplitChange(accessToken: 't', accountId: 'card');
+    await Future<void>.delayed(Duration.zero);
+
+    // The screen is reopened offline and shows the cache.
+    connectivity.online = false;
+    await provider.fetchTransactions(accessToken: 't');
+    expect(shownIds(), {'rent', 'coffee'});
+
+    gate.complete();
+    await refresh;
+
+    expect(shownIds(), {'rent', 'coffee', 'split_child'});
   });
 }

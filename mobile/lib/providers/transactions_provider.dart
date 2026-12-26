@@ -458,10 +458,14 @@ class TransactionsProvider with ChangeNotifier {
         await _dropDestroyedSplitChildren();
         _accountsNeedingResync.remove(accountId);
       }
-      // A fetch that started meanwhile owns the list and its error.
-      if (_isDisposed || generation != _fetchGeneration) return;
-      if (result != null) _error = result.success ? null : result.error;
-      await _reloadCurrentScope();
+      if (_isDisposed) return;
+      // A fetch that started meanwhile owns the error, but synced changes
+      // still need to reach whatever list is showing now.
+      final isLatest = generation == _fetchGeneration;
+      if (isLatest && result != null) {
+        _error = result.success ? null : result.error;
+      }
+      if (isLatest || (result?.success ?? false)) await _reloadCurrentScope();
     } catch (e) {
       _log.error(
         'TransactionsProvider',
