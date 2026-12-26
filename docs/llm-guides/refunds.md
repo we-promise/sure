@@ -277,8 +277,8 @@ open suggestions and keeps confirmed links.
   matching skips refund-linked legs (suggested ones too), and skips just the
   pair when a link lands mid-run. The "set as transfer" rule action leaves them alone without failing
   the run, also when a link lands after its check.
-- `Transaction#splittable?` is false for either side of a link, so rules, the
-  API and the assistant never split one. The split dialog
+- `Transaction#splittable?` is false for either side of a link, so rules and
+  the API never split one. The split dialog and the assistant
   (`Transaction#splittable_by_hand?`) can split a refunded purchase when the
   user can write to all its refunds' accounts: each refund gets a part or is unlinked
   (`Entry#split_refunded_once!`, the RefundedSplit concern). Every part must
@@ -289,8 +289,8 @@ open suggestions and keeps confirmed links.
   parts and their refunds are locked together in id order before the split
   lock (`lock_split_refund_legs!`), after any transfers on them.
 - Editing a split moves its parts' refunds back to the parent and then to the
-  parts the dialog names (`Entry#resplit_refunded!`); unsplitting from the
-  dialog moves them back to the parent (`unsplit!(keep_refunds: true)`), which
+  parts the caller names (`Entry#resplit_refunded!`); unsplitting from the
+  dialog or the assistant moves them back to the parent (`unsplit!(keep_refunds: true)`), which
   skips the link checks. Unsplitting then refuses when the refunds in the
   purchase's currency come to more than the purchase, which only a split with a
   negative part allows, or when the purchase turns out to be income (`refuse_refunds_above_amount!`). Both need write access
@@ -334,6 +334,21 @@ open suggestions and keeps confirmed links.
   access to both accounts, and Preview features for linking only.
 - The split endpoints still refuse a refunded purchase, and suggestions and
   linking only the part that fits aren't in the API.
+
+## Assistant and MCP
+
+- `get_transactions` rows carry `refund_of`, or `refunds` and `net_cost`, for
+  sides the user can see, and `types` accepts `refund`.
+- `get_refund_candidates` (the dialog's search, and the pending suggestions) and
+  `link_refund` (whole or the part that fits, with `dry_run`) are preview tools;
+  `unlink_refund`, which also turns down a suggestion, is always available.
+- `split_transaction` takes each refund's part in `refund_transaction_ids`, or
+  `unlink_refund_ids`, and refuses until every refund is placed.
+  `unsplit_transaction` moves the refunds back. `update_transaction` refuses to
+  change a linked refund's category.
+- Chat runs in a job without `Current.user`, where `Refund.accounts_visible?`
+  and `Refund.accounts_writable?` allow everything. A tool that reaches those
+  rules runs in `Assistant::Function#as_user`.
 
 ## Accepted limitations
 

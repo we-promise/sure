@@ -34,7 +34,8 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         The date and amount of a split transaction, or of either side of a
         transfer, can't be changed here. Remove the split with
         unsplit_transaction, or the transfer with unmatch_transfer, change the
-        transactions, then split or match them again.
+        transactions, then split or match them again. A refund linked to a
+        purchase takes its category from the purchase, so change it there.
 
         Set `one_time: true` for a real but unusual expense or income (a trip,
         a hospital bill, a big purchase) that would skew the user's budgets and
@@ -114,6 +115,10 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
     return error("split_child", "Split child transactions cannot be edited directly. Use the split editor.") if entry.split_child?
     return error("not_authorized", "You do not have permission to update this transaction.") unless permitted_to_update?(entry.account, params)
 
+    if params.key?("category_id") && transaction.category_set_on_refunded_purchase?
+      return error("refund_category", "A linked refund takes its category from its purchase. Change the category of the purchase, or unlink the refund with unlink_refund.")
+    end
+
     entry_attrs = entry_attributes(params, entry)
     return entry_attrs if error_response?(entry_attrs)
 
@@ -181,7 +186,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         kind_changed = transaction.kind != entry_attrs[:entryable_attributes][:kind]
       end
 
-      entry.update!(entry_attrs)
+      as_user { entry.update!(entry_attrs) }
       label_changed = entry.entryable.saved_change_to_investment_activity_label?
       # Before the tag saves below, which replace the transaction's
       # saved_changes and would leave the kind and category unlocked.

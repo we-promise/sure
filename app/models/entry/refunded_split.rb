@@ -1,9 +1,9 @@
-# Splitting a purchase that has confirmed refunds. The split dialog says which
-# part each refund moves to, or that it is unlinked; a part must stay at least
-# as large as the refunds it takes (Refund#refund_fits_purchase). Other split
-# paths (rules, the API, the assistant) still refuse a refunded purchase,
-# since nobody is there to say where its refunds go. A linked refund itself is
-# never split. See docs/llm-guides/refunds.md.
+# Splitting a purchase that has confirmed refunds. The split dialog, or the
+# assistant's split_transaction tool, says which part each refund moves to, or
+# that it is unlinked; a part must stay at least as large as the refunds it
+# takes (Refund#refund_fits_purchase). Other split paths (rules, the API) still
+# refuse a refunded purchase, since they don't say where its refunds go. A
+# linked refund itself is never split. See docs/llm-guides/refunds.md.
 module Entry::RefundedSplit
   extend ActiveSupport::Concern
 
