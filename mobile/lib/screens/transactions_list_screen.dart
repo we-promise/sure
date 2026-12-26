@@ -51,15 +51,6 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
     }
   }
 
-  String? _getCategoryDisplayName(String? categoryId, String? fallbackName) {
-    if (categoryId == null) return fallbackName;
-    final categoriesProvider = Provider.of<CategoriesProvider>(context);
-    for (final cat in categoriesProvider.categories) {
-      if (cat.id == categoryId) return cat.displayName;
-    }
-    return fallbackName;
-  }
-
   List<OfflineTransaction> _getFilteredTransactions(List<OfflineTransaction> transactions) {
     if (_selectedCategoryIds.isEmpty) return transactions;
     return transactions.where((t) =>
@@ -633,9 +624,11 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
                     transaction: transaction,
                     flipSign: widget.account.isAsset || widget.account.isLiability,
                     hideAmounts: hideAmounts,
-                    categoryLabel: transaction.categoryName == null
-                        ? null
-                        : _getCategoryDisplayName(transaction.categoryId, transaction.categoryName) ?? '',
+                    categoryLabel:
+                        Provider.of<CategoriesProvider>(context).displayNameFor(
+                      transaction.categoryId,
+                      transaction.categoryName,
+                    ),
                     isSplitParent: isSplitParent,
                     isSplitChild: isSplitChild,
                     grouped: entry.grouped,

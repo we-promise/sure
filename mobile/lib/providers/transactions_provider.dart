@@ -166,17 +166,13 @@ class TransactionsProvider with ChangeNotifier {
           } else {
             _accountsNeedingResync.remove(accountId);
           }
-          if (!isCurrent()) {
-            // A newer fetch already published its list; give it the synced
-            // data without publishing this fetch's scope.
-            await _reloadCurrentScope();
-            return;
-          }
           // Reload from local storage after sync
           final updatedTransactions = await _offlineStorage.getTransactions(
             accountId: accountId,
           );
           if (!isCurrent()) {
+            // A newer fetch already published its list; give it the synced
+            // data without publishing this fetch's scope.
             await _reloadCurrentScope();
             return;
           }
@@ -451,30 +447,23 @@ class TransactionsProvider with ChangeNotifier {
     _lastAccessToken = accessToken;
     await _dropDestroyedSplitChildren();
     try {
-      if (_connectivityService?.isOnline ?? true) {
-        // Sync only the changed account, but keep showing whatever list the
-        // screen asked for: Recent transactions spans every account.
-        final result = await _syncService.syncFromServer(
-          accessToken: accessToken,
-          accountId: accountId,
-        );
-        if (result.success) {
-          await _dropDestroyedSplitChildren();
-          _accountsNeedingResync.remove(accountId);
-        } else {
-          _error = result.error;
-        }
-        if (_isDisposed) return;
-        _transactions = await _offlineStorage.getTransactions(
-          accountId: _currentAccountId,
-        );
-        if (result.success) _error = null;
-      } else {
-        if (_isDisposed) return;
-        _transactions = await _offlineStorage.getTransactions(
-          accountId: _currentAccountId,
-        );
+      // Sync only the changed account, but keep showing whatever list the
+      // screen asked for: Recent transactions spans every account.
+      final result = (_connectivityService?.isOnline ?? true)
+          ? await _syncService.syncFromServer(
+              accessToken: accessToken,
+              accountId: accountId,
+            )
+          : null;
+      if (result != null && result.success) {
+        await _dropDestroyedSplitChildren();
+        _accountsNeedingResync.remove(accountId);
       }
+      if (_isDisposed) return;
+      _transactions = await _offlineStorage.getTransactions(
+        accountId: _currentAccountId,
+      );
+      if (result != null) _error = result.success ? null : result.error;
     } catch (e) {
       _log.error(
         'TransactionsProvider',

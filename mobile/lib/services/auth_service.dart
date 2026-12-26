@@ -74,7 +74,7 @@ class AuthService {
 
   Future<void> _saveSession(AuthTokens tokens, User? user) async {
     try {
-      await _saveTokens(tokens);
+      await saveTokens(tokens);
       if (user != null) {
         await _saveUser(user);
       }
@@ -705,9 +705,7 @@ class AuthService {
     }
   }
 
-  Future<void> saveTokens(AuthTokens tokens) => _saveTokens(tokens);
-
-  Future<void> _saveTokens(AuthTokens tokens) async {
+  Future<void> saveTokens(AuthTokens tokens) async {
     await _storage.write(
       key: _tokenKey,
       value: jsonEncode(tokens.toJson()),

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../models/offline_transaction.dart';
 import '../services/log_service.dart';
+import '../theme/sure_colors.dart';
+import '../theme/sure_spacing.dart';
 import '../theme/sure_tokens.dart';
 import '../utils/amount_parser.dart';
 import '../utils/money_masker.dart';
@@ -117,8 +119,9 @@ class TransactionListTile extends StatelessWidget {
   });
 
   /// Label for a row without a category, mirroring the web app's virtual
-  /// categories: card and loan payments read "Payment", other transfer kinds
-  /// "Transfer", and everything else "Uncategorized".
+  /// categories (CategoriesHelper#read_only_category over
+  /// Transaction::TRANSFER_KINDS): card and loan payments read "Payment",
+  /// other transfer kinds "Transfer", and everything else "Uncategorized".
   static String uncategorizedLabel(AppLocalizations l, String? kind) {
     switch (kind) {
       case 'cc_payment':
@@ -146,6 +149,7 @@ class TransactionListTile extends StatelessWidget {
         !selectionMode &&
         transaction.syncStatus == SyncStatus.synced;
 
+    final palette = SureColors.of(context).palette;
     final hasCategory = categoryLabel != null && categoryLabel!.isNotEmpty;
     final chipLabel =
         hasCategory ? categoryLabel! : uncategorizedLabel(l, transaction.kind);
@@ -289,16 +293,18 @@ class TransactionListTile extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 8, vertical: 2),
+                          // The fallback pill uses the same muted tokens as
+                          // SplitBadge.
                           decoration: BoxDecoration(
                             color: hasCategory
                                 ? colorScheme.primaryContainer
                                     .withValues(alpha: 0.5)
-                                : colorScheme.surfaceContainerHighest,
+                                : palette.containerInset,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: hasCategory
                                   ? colorScheme.primary.withValues(alpha: 0.3)
-                                  : colorScheme.outlineVariant,
+                                  : palette.borderSecondary,
                             ),
                           ),
                           child: Text(
@@ -306,7 +312,7 @@ class TransactionListTile extends StatelessWidget {
                             style: textTheme.labelSmall?.copyWith(
                               color: hasCategory
                                   ? colorScheme.onPrimaryContainer
-                                  : colorScheme.onSurfaceVariant,
+                                  : palette.textSecondary,
                               fontWeight: SureTokens.weightMedium,
                             ),
                             maxLines: 1,
@@ -314,7 +320,7 @@ class TransactionListTile extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: SureSpacing.xs),
                     ],
                     Row(
                       mainAxisSize: MainAxisSize.min,

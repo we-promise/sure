@@ -15,7 +15,8 @@ class RecentTransactionsScreen extends StatefulWidget {
   const RecentTransactionsScreen({super.key});
 
   @override
-  State<RecentTransactionsScreen> createState() => _RecentTransactionsScreenState();
+  State<RecentTransactionsScreen> createState() =>
+      _RecentTransactionsScreenState();
 }
 
 class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
@@ -55,30 +56,15 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
     }
   }
 
-  Future<void> _editTransaction(OfflineTransaction transaction) async {
-    await Navigator.push<bool>(
+  // The provider reloads the list this screen shows after a save, so there
+  // is nothing to refresh when the editor closes.
+  void _editTransaction(OfflineTransaction transaction) {
+    Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (context) => TransactionEditScreen(transaction: transaction),
       ),
     );
-
-    // Saving narrows the shared provider to the edited transaction's account,
-    // so reload every account's transactions from local storage either way.
-    if (mounted) {
-      await _loadAllTransactions();
-    }
-  }
-
-  String? _categoryLabel(OfflineTransaction transaction) {
-    final fallback = transaction.categoryName;
-    if (fallback == null) return null;
-    final categoryId = transaction.categoryId;
-    if (categoryId == null) return fallback;
-    for (final category in context.read<CategoriesProvider>().categories) {
-      if (category.id == categoryId) return category.displayName;
-    }
-    return fallback;
   }
 
   Future<void> _refreshTransactions() async {
@@ -127,8 +113,8 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final transactionsProvider = context.watch<TransactionsProvider>();
     final hideAmounts = context.watch<PrivacyProvider>().hidden;
-    // Rebuild when categories load so rows show their current names.
-    context.watch<CategoriesProvider>();
+    // Watched so rows show current category names once categories load.
+    final categories = context.watch<CategoriesProvider>();
 
     final recentTransactions = _getSortedTransactions(
       transactionsProvider.offlineTransactions,
@@ -182,8 +168,12 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
                         flipSign: account?.isAsset == true ||
                             account?.isLiability == true,
                         hideAmounts: hideAmounts,
-                        categoryLabel: _categoryLabel(transaction),
-                        accountName: account?.name ?? l.recentTransactionsUnknownAccount,
+                        categoryLabel: categories.displayNameFor(
+                          transaction.categoryId,
+                          transaction.categoryName,
+                        ),
+                        accountName:
+                            account?.name ?? l.recentTransactionsUnknownAccount,
                         showNotes: true,
                         isSplitParent: transaction.splitParent == true,
                         onEdit: () => _editTransaction(transaction),

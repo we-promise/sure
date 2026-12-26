@@ -13,6 +13,17 @@ class CategoriesProvider with ChangeNotifier {
   bool _hasFetched = false;
 
   List<models.Category> get categories => List.unmodifiable(_categories);
+
+  /// The current display name ("Parent > Child") of [categoryId], or
+  /// [fallback] when the id is null or not loaded.
+  String? displayNameFor(String? categoryId, String? fallback) {
+    if (categoryId == null) return fallback;
+    for (final category in _categories) {
+      if (category.id == categoryId) return category.displayName;
+    }
+    return fallback;
+  }
+
   bool get isLoading => _isLoading;
   String? get error => _error;
   bool get hasFetched => _hasFetched;
