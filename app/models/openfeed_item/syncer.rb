@@ -18,7 +18,7 @@ class OpenfeedItem::Syncer < ProviderItem::Syncer
     end
 
     def process_arguments(synced_at:)
-      { as_of: provider_item.family.local_date(synced_at) }
+      { as_of: provider_item.local_date(synced_at) }
     end
 
     def awaiting_setup_accounts
