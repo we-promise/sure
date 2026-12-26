@@ -37,6 +37,13 @@
           <p class="text-xs text-secondary">
             <%= refund_entry_details(purchase, category: purchase.transaction.category) %>
           </p>
+          <% if purchase.transaction.tags.any? %>
+            <div class="flex flex-wrap gap-1 pt-0.5" data-testid="refund-purchase-tags">
+              <% purchase.transaction.tags.each do |tag| %>
+                <%= render DS::Pill.new(label: tag.name, custom_color: tag.color, marker: false, size: :sm, title: "") %>
+              <% end %>
+            </div>
+          <% end %>
           <% unless result.linkable? %>
             <p class="text-xs text-warning"><%= t(".blocked.#{result.blocker}") %></p>
           <% end %>

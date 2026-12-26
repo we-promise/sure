@@ -20,7 +20,7 @@ class Refund::PurchaseSearch
 
   # @param refund [Transaction] the inflow to link
   # @param user [User] limits purchases to accounts the user can write to
-  # @param query [String, nil] text matched against name, notes and merchant
+  # @param query [String, nil] text matched against name, notes, merchant and tags
   def initialize(refund:, user:, query: nil)
     @refund = refund
     @user = user
@@ -47,16 +47,28 @@ class Refund::PurchaseSearch
 
   private
     def scope
-      Transaction::Search.new(
+      scope = Transaction::Search.new(
         refund_entry.account.family,
-        filters: { search: query, nature: "outflow", end_date: refund_entry.date.to_s },
+        filters: { nature: "outflow", end_date: refund_entry.date.to_s },
         accessible_account_ids: writable_account_ids,
         # A split parent is listed with the reason it can't be picked.
-        include_split_parents: true,
-        search_merchant_names: true
+        include_split_parents: true
       ).transactions_scope
         .merge(Entry.reverse_chronological)
-        .includes({ entry: :account }, :category, :merchant, :transfer_as_inflow, :transfer_as_outflow)
+        .includes({ entry: :account }, :category, :merchant, :tags, :transfer_as_inflow, :transfer_as_outflow)
+      query ? matching(scope) : scope
+    end
+
+    # The query, taken literally, in the name, notes, merchant or a tag's
+    # name. Tags are matched with EXISTS, so a purchase with two matching
+    # tags is listed once.
+    def matching(scope)
+      scope.joins(Transaction::Search::MERCHANTS_JOIN).where(<<~SQL.squish, q: "%#{ActiveRecord::Base.sanitize_sql_like(query)}%")
+        entries.name ILIKE :q OR entries.notes ILIKE :q OR merchants.name ILIKE :q OR EXISTS (
+          SELECT 1 FROM taggings tg JOIN tags t ON t.id = tg.tag_id
+          WHERE tg.taggable_type = 'Transaction' AND tg.taggable_id = transactions.id AND t.name ILIKE :q
+        )
+      SQL
     end
 
     def writable_account_ids
