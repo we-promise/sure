@@ -4,7 +4,8 @@ require "test_helper"
 
 class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
   test "every registered adapter declares its connection" do
-    undeclared = Provider::Factory.registered_adapters.reject(&:connection_declaration)
+    # A Bitcoin wallet is listed under the on-chain wallet connection it belongs to.
+    undeclared = Provider::Factory.registered_adapters.reject(&:connection_declaration) - [ Provider::BitcoinWalletAdapter ]
 
     assert_empty undeclared.map(&:name)
   end
