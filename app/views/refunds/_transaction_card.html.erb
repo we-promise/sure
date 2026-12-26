@@ -1,0 +1,16 @@
+<%# A transaction as the list shows it, under a `heading` naming its side of
+    the link, with a refund label under the amount. With `net_cost`, the
+    amount shown is the net cost and the transaction's own amount is struck
+    through by the label. %>
+<% net_cost = local_assigns[:net_cost] %>
+<% category = local_assigns.fetch(:category) { entry.transaction.category } %>
+<% note = if local_assigns[:label]
+     tag.p(class: "text-xs text-secondary flex items-center justify-end gap-1 privacy-sensitive", data: { testid: "refund-card-label" }) do
+       render "refunds/amount_label", text: label, struck: (-entry.amount_money if net_cost)
+     end
+   end %>
+<div class="space-y-1.5">
+  <h3 class="text-xs font-medium uppercase text-secondary"><%= heading %></h3>
+  <%= render "refunds/entry_row", entry: entry, category: category, amount: -(net_cost || entry.amount_money), note: note,
+                                  class: "rounded-lg border border-secondary px-4 py-3" %>
+</div>

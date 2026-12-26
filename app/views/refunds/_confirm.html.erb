@@ -1,0 +1,27 @@
+<%# Once linked, the refund takes the purchase's category. %>
+<%= render "refunds/transaction_card", entry: entry, heading: t(".refund_heading"), label: t("transactions.transaction.refund"),
+      category: purchase_entry.transaction.category %>
+
+<%= render "refunds/transaction_card",
+      entry: purchase_entry,
+      heading: t(".purchase_heading"),
+      label: (refund_preview_label(summary) if refund_link.errors.none?),
+      net_cost: (summary&.net_cost if refund_link.errors.none?) %>
+
+<% if refund_link.errors.any? %>
+  <%= render DS::Alert.new(message: refund_link.errors.full_messages.to_sentence, variant: :error) %>
+<% elsif summary.nil? %>
+  <%= render DS::Alert.new(message: t(".no_rate"), variant: :info) %>
+<% elsif summary.over_refunded %>
+  <%= render DS::Alert.new(message: t(".over_refunded"), variant: :warning) %>
+<% end %>
+
+<%= styled_form_with url: transaction_refund_path(entry), scope: :refund, data: { turbo_frame: :_top } do |f| %>
+  <%= f.hidden_field :purchase_entry_id, value: purchase_entry.id %>
+  <div class="flex justify-end gap-2">
+    <%= render DS::Link.new(text: t(".back"), variant: :secondary, href: new_transaction_refund_path(entry), frame: :modal) %>
+    <% if refund_link.errors.none? %>
+      <%= render DS::Button.new(text: t(".submit"), type: :submit) %>
+    <% end %>
+  </div>
+<% end %>

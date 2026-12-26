@@ -247,6 +247,7 @@ class Entry < ApplicationRecord
       .where(accounts: { status: %w[draft active] })
       .where(transactions: { category_id: nil })
       .where.not(transactions: { kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS })
+      .where(Refund::NOT_CONFIRMED_REFUND_SQL)
       .where(entries: { excluded: false })
   }
 
@@ -1085,6 +1086,12 @@ class Entry < ApplicationRecord
                   attrs.delete(:entryable_attributes)
                 end
               end
+            end
+
+            # A linked refund's category is its purchase's.
+            if attrs[:entryable_attributes]&.key?(:category_id) && entry.transaction? && entry.transaction.category_set_on_refunded_purchase?
+              attrs[:entryable_attributes] = attrs[:entryable_attributes].except(:category_id)
+              attrs.delete(:entryable_attributes) if attrs[:entryable_attributes].empty?
             end
 
             if attrs.present?

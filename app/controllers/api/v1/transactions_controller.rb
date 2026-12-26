@@ -368,6 +368,8 @@ class Api::V1::TransactionsController < Api::V1::BaseController
           # "not provided" from "explicitly set to empty"
         }.compact_blank
       }
+      # A linked refund's category is its purchase's, as in the web UI.
+      entry_params[:entryable_attributes].delete(:category_id) if @entry.transaction.category_set_on_refunded_purchase?
 
       # A nature without an amount applies to the stored amount.
       if transaction_params[:amount].present?

@@ -38,7 +38,9 @@ class Transaction::Search
       # For a non-Transaction entry (Valuation, Trade) `transactions.kind` is
       # NULL (no joined transaction row), so `NOT IN (...)` evaluates to NULL
       # and the row is excluded — no separate entryable_type guard needed.
-      uncategorized_condition = "categories.id IS NULL AND transactions.kind NOT IN (?)"
+      # A linked refund carries its purchase's category, so it is never
+      # uncategorized either (Refund::NOT_CONFIRMED_REFUND_SQL).
+      uncategorized_condition = "categories.id IS NULL AND transactions.kind NOT IN (?) AND #{Refund::NOT_CONFIRMED_REFUND_SQL}"
       uncategorized_excluded_kinds = Transaction::UNCATEGORIZED_EXCLUDED_KINDS
 
       query = query.joins("LEFT JOIN categories ON categories.id = transactions.category_id")
@@ -281,7 +283,8 @@ class Transaction::Search
       # old logic (or by the merged-in branch) must not be loaded into the
       # new Totals: the field sets differ, and a size mismatch makes
       # Marshal.load raise a TypeError that the cache store does not rescue.
-      Rails.cache.fetch("transaction_search_totals/v5/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
+      # v6: the Uncategorized filter leaves linked refunds out.
+      Rails.cache.fetch("transaction_search_totals/v6/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
         # The list still shows scheduled entries, so count how many the totals
         # left out -- the summary uses it to say how many of the listed rows
         # are scheduled. (Tax-advantaged accounts also stay out of the money

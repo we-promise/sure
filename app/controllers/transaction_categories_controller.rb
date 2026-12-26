@@ -5,8 +5,10 @@ class TransactionCategoriesController < ApplicationController
     @entry = Current.accessible_entries.transactions.find(params[:transaction_id])
     return unless require_account_permission!(@entry.account, :annotate, redirect_path: transaction_path(@entry))
     # The inflow leg of a matched transfer shows its outflow's category
-    # read-only (Transaction#category_set_on_transfer_outflow?).
-    return head(:unprocessable_entity) if @entry.transaction.category_set_on_transfer_outflow?
+    # read-only (Transaction#category_set_on_transfer_outflow?), and a linked
+    # refund its purchase's (Transaction#category_set_on_refunded_purchase?).
+    transaction = @entry.transaction
+    return head(:unprocessable_entity) if transaction.category_set_on_transfer_outflow? || transaction.category_set_on_refunded_purchase?
 
     rule_input = @entry.rule_input_snapshot
     @entry.update!(entry_params)
@@ -48,6 +50,7 @@ class TransactionCategoriesController < ApplicationController
             partial: "categories/category_name_mobile",
             locals: { transaction: transaction }
           ),
+          *helpers.refund_category_streams(transaction),
           *flash_notification_stream_items
         ]
       end

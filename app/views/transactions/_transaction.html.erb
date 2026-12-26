@@ -165,9 +165,19 @@
                   <%= icon "lock", size: "sm", class: "text-secondary" %>
                 <% end %>
               <% end %>
-              <%= content_tag :p,
-                  transaction.transfer? && view_ctx == "global" ? "+/- #{format_money(entry.amount_money.abs)}" : format_money(-entry.amount_money),
-                  class: ["privacy-sensitive shrink-0", "text-green-600": entry.amount.negative?] %>
+              <%# A refunded purchase shows its net cost and a refund zero, each
+                  with its own amount struck through under it.
+                  Hovering the label lists the other side of the link. It sits
+                  here, not by the name, where the column is too narrow. %>
+              <% refund_label = refund_row_label(transaction) %>
+              <div class="text-right shrink-0">
+                <%= content_tag :p,
+                    transaction.transfer? && view_ctx == "global" ? "+/- #{format_money(entry.amount_money.abs)}" : format_money(refund_label&.dig(:amount) || -entry.amount_money),
+                    class: ["privacy-sensitive shrink-0", "text-green-600": entry.amount.negative? && refund_label.nil?] %>
+                <% if refund_label %>
+                  <%= render "transactions/refund_label", entry: entry, label: refund_label %>
+                <% end %>
+              </div>
             </div>
           </div>
         </div>
