@@ -1,11 +1,12 @@
 # Folds one security row into another that stands for the same instrument and
 # deletes it, moving everything that references it: holdings, trades, lots,
-# prices, splits, tags, classification proposals and constituents, and a
-# classification a person asserted. Rows the target already has for the same
-# key win, except holdings, where the most recently written row for an
-# (account, date, currency) is kept, and splits, where a manual row outranks a
-# provider's (Security::Split.move!). Accounts that referenced the merged row
-# are synced afterwards so their holdings and balances are rebuilt on one row.
+# prices, splits, tags, classification proposals and constituents, import
+# mappings, and a classification a person asserted. Rows the target already
+# has for the same key win, except holdings, where the most recently written
+# row for an (account, date, currency) is kept, and splits, where a manual row
+# outranks a provider's (Security::Split.move!). Accounts that referenced the
+# merged row are synced afterwards so their holdings and balances are rebuilt
+# on one row.
 class Security::Merger
   # Who asserted a classification, by how far it outranks the rest: a person by
   # hand, then a person approving a proposal. Unlisted sources rank zero.
@@ -87,6 +88,7 @@ class Security::Merger
         Security::Split.move!(from: from, to: into)
         move_classification_proposals!
         move_taggings!
+        move_import_mappings!(now)
         kept = classification_from(source, target).merge(move_constituents!(source, target, now))
         source.reload.destroy!
         # After the source is gone, and without validating: another row of
@@ -207,6 +209,13 @@ class Security::Merger
       return {} unless Security::Constituent.where(security_id: source.id).update_all(security_id: target.id, updated_at: now).positive?
 
       { constituents_fetched_at: source.constituents_fetched_at, constituents_fetched_from: source.constituents_fetched_from, constituents_replaced_at: now }
+    end
+
+    # An import that chose the source security keeps its choice, so reopening
+    # it shows the surviving security rather than a deleted one.
+    def move_import_mappings!(now)
+      Import::Mapping.where(mappable_type: "Security", mappable_id: from.id)
+        .update_all(mappable_id: into.id, updated_at: now)
     end
 
     def move_taggings!

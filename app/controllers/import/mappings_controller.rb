@@ -8,17 +8,29 @@ class Import::MappingsController < ApplicationController
   def update
     @mapping = @import.mappings.find(params[:id])
 
-    @mapping.update! \
-      create_when_empty: create_when_empty,
-      mappable: mappable,
-      value: mapping_params[:value]
+    if @mapping.is_a?(Import::SecurityMapping)
+      # Security selections arrive as a combobox id in :value with no
+      # mappable_id. A blank submission is an explicit clear; otherwise resolve
+      # it now so the confirm screen reflects the matched state immediately,
+      # or says why it couldn't be matched.
+      if mapping_params[:value].blank?
+        @mapping.clear_selection!
+      elsif !@mapping.select!(mapping_params[:value], exchange_operating_mic: mapping_params[:exchange_operating_mic])
+        flash[:alert] = @mapping.errors.full_messages.to_sentence
+      end
+    else
+      @mapping.update! \
+        create_when_empty: create_when_empty,
+        mappable: mappable,
+        value: mapping_params[:value]
+    end
 
     redirect_back_or_to import_confirm_path(@import)
   end
 
   private
     def mapping_params
-      params.require(:import_mapping).permit(:key, :mappable_id, :value)
+      params.require(:import_mapping).permit(:key, :mappable_id, :value, :exchange_operating_mic)
     end
 
     def set_import
