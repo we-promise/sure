@@ -3,34 +3,155 @@ zh-TW:
   loans:
     edit:
       edit: 編輯 %{account}
+      stale_rate_schedule: 此表單已過期。請重新載入貸款頁面並重新套用您的變更。您的變更都尚未儲存。
     form:
       interest_rate: 利率
       interest_rate_placeholder: '5.25'
       initial_balance: 原始貸款餘額
+      day_count_convention: 計息基準
+      day_count_convention_actual_365: Actual/365
+      day_count_convention_actual_actual: Actual/actual
+      day_count_convention_hint: 貸款機構如何計算每一期佔一年的比例。Actual/365 依當月實際天數計息，是英國與澳洲房貸的標準做法。30/360 則固定按十二分之一計息，這是 Sure 一直以來使用的基準。
+      day_count_convention_thirty_360: 30/360（固定十二分之一）
       rate_type: 利率類型
       term_months: 貸款期限（月）
       term_months_placeholder: '360'
       none: 無
       subtype_prompt: 選擇貸款類型
       subtype_none: 無
+      rate_type_adjustable: 可調整
+      rate_type_fixed: 固定
+      rate_type_variable: 機動
+      rate_changes: 利率變動
+      rate_changes_hint: 每一列設定從其生效日起、到下一次變動前適用的利率。重新輸入相同日期會取代該列，而不會再新增一列。
+      rate_changes_empty: 尚無利率變動紀錄。此貸款依上方的利率計算。
+      rate_change_effective_date: 生效日期
+      rate_change_rate: 利率
+      rate_change_add: 新增利率變動
+      rate_change_remove: 移除
+      start_date: 撥款日期
+      start_date_hint: 貸款撥款的日期。新貸款的餘額歷史會從這天開始，而不是期初餘額日期。留空則使用期初餘額日期。
+      down_payment: 頭期款
+      insurance_rate: 保險費率
+      insurance_rate_placeholder: '0.36'
+      insurance_rate_hint: 年費率，每月隨還款一併收取。平準型依原始餘額收取；遞減型依尚未償還的金額收取。
+      insurance_rate_type: 保險類型
+      insurance_rate_type_decreasing_life: 遞減型
+      insurance_rate_type_level_term: 平準型
+      principal_only_transfers: 連結的轉帳僅含本金
+      principal_only_transfers_hint: 如果您只轉帳本金、另外記錄利息，請開啟此選項。如果連結的轉帳就是完整的還款金額，請保持關閉。
     new:
       title: 輸入貸款詳情
     overview:
       interest_rate: 利率
       monthly_payment: 每月還款額
       not_applicable: 不適用
+      original_payoff_date: 原定還清日期
       original_principal: 原始本金
       remaining_principal: 剩餘本金
       term: 貸款期限
       type: 類型
       unknown: 未知
+    subtypes:
+      auto:
+        long: 汽車貸款
+        short: 車貸
+      business:
+        long: 企業貸款
+        short: 企業貸款
+      home_equity:
+        long: 房屋淨值貸款
+        short: 房屋淨值
+      line_of_credit:
+        long: 信用額度
+        short: 信用額度
+      mortgage:
+        long: 房屋貸款
+        short: 房貸
+      other:
+        long: 其他貸款
+        short: 其他貸款
+      student:
+        long: 學生貸款
+        short: 學貸
     tabs:
-      overview:
-        interest_rate: 利率
+      extra_repayments:
+        amount_label: 額外還款
+        amount_placeholder: '0.00'
+        apply: 套用
+        baseline_not_cleared: 依目前的還款額，此貸款在原定到期日前無法還清，屆時仍欠 %{balloon}，因此沒有更早的還清日期或節省的利息可供比較。加上這筆額外還款後，會在上方的日期還清。
+        clear: 清除
+        comparison_basis: 以今天的餘額為基準，與只繳目前還款額、不額外還款的情況比較。
+        dated_note: 每週與每兩週的額外還款，會在每筆繳付後的下一期還款時才計入，因此節省的利息若有偏差，也只會是低估。
+        extra: 額外還款
+        extra_not_cleared: 即使加上這筆額外還款，此貸款在原定到期日前仍無法還清。請試試更高的金額。
+        frequencies:
+          fortnightly: 每兩週
+          monthly: 每月
+          weekly: 每週
+        frequency_label: 頻率
+        interest_saved: 節省的利息
+        intro: 看看在正常還款之外，每週、每兩週或每月多還一筆金額，貸款能提早多久還清、可以省下多少利息。
+        invalid_amount: 請以數字輸入零或以上的金額。
+        invalid_frequency: 請選擇每週、每兩週或每月。
+        months_sooner:
+          zero: 在同一個月還清
+          one: 提早 %{count} 個月
+          other: 提早 %{count} 個月
+        no_scheduled_repayments: 此貸款已沒有排定的還款，但仍有未償餘額，因此沒有可加上額外還款的還款期。
+        not_applicable: 此貸款已無須再還款，因此無法試算額外還款。
+        payoff_with_extra: 加上額外還款後的還清日期
+        revised_schedule: 調整後的還款計畫
+        revised_schedule_intro: 加上額外還款後的每一期還款，直到貸款還清為止。「還款額」是排定的還款；「額外還款」是您在該期多還的金額。
+        total_cost: 自今天起的總成本
+        total_cost_not_cleared: 在原定到期日前無法還清
+        total_cost_saved: 比不額外還款少 %{amount}
+        variable_rate_notice: 此貸款的利率會隨時間變動。這些數字已套用目前記錄的利率變動；尚未記錄的變動會讓數字有所不同。
+      repayment_progress:
+        estimated_interest: 利息是依還款計畫估算的。
+        incomplete_data: 有些付款無法換算成貸款的貨幣，因此這些總計可能不完整。
+        instalment: 第 %{number} 期還款 · %{date}
+        insurance: 保險
+        interest: 利息
+        of_original: 共 %{amount}
+        paid_so_far: 截至 %{date} 已付
+        principal: 本金
+        principal_and_interest: 本金 + 利息
+        repaid: 已還款
+        total: 總計
+      schedule:
+        date: 日期
+        description: 依原始餘額、利率與期限推算，自 %{start_date} 起。未反映額外還款。
+        variable_rate_notice: 此貸款的利率會隨時間變動。還款計畫會在每次記錄的變動時重新攤還，維持原定還清日期並重新計算還款額；尚未記錄的變動會讓這些數字有所不同。
+        opening_payment: 首期還款
+        forecasted_payoff_date: 預計還清日期
+        forecasted_payoff_not_converged: 依目前的還款額無法還清
+        interest: 利息
         monthly_payment: 每月還款額
         not_applicable: 不適用
+        number: '#'
+        payment: 還款額
+        principal: 本金
+        remaining_balance: 剩餘餘額
+        total_cost: 總成本
+        total_interest: 總利息
+      overview:
+        insurance_rate_only: 每年 %{rate}
+        interest_rate: 利率
+        leverage: 槓桿倍數
+        leverage_band_conservative: 保守
+        leverage_band_high: 高
+        leverage_band_moderate: 適中
+        leverage_multiple: '%{ratio}x'
+        loan_to_value: 貸款成數 %{percentage}（以購買價格計）
+        monthly_payment: 每月還款額
+        not_applicable: 不適用
+        original_payoff_date: 原定還清日期
         original_principal: 原始本金
         remaining_principal: 剩餘本金
+        total_cost: 總成本
+        total_cost_with_insurance: 總成本（含保險）
+        total_insurance: 保險
         term: 貸款期限
         type: 類型
         unknown: 未知
