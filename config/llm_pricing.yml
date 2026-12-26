@@ -129,3 +129,10 @@ providers:
     claude-opus: *claude-opus-5-5
     claude-sonnet: *claude-sonnet-5-5
     claude-haiku: *claude-haiku-5-5
+  mistral:
+    # Source: https://mistral.ai/pricing ("Mistral Large costs $0.5 /M tokens in
+    # and $1.5 /M tokens out"), read 2026-12-26. `mistral-large-latest` is the
+    # alias of `mistral-large-4` per the models overview.
+    mistral-large-4: &mistral-large-4 { prompt: 0.5, completion: 1.5 }
+    mistral-large-4-0: *mistral-large-4
+    mistral-large-latest: *mistral-large-4
