@@ -1,6 +1,10 @@
 require "test_helper"
+require "support/transaction_attachment_cleanup_helper"
 
 class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
+  include TransactionAttachmentCleanupHelper
+
   setup do
     sign_in @user = users(:family_admin)
     @entry = entries(:transaction)
@@ -126,6 +130,13 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :redirect
     assert_match(/disposition=attachment/, response.redirect_url)
+  end
+
+  test "retries receipt cleanup after a storage failure" do
+    assert_receipt_cleanup_retries(@transaction) do |attachment|
+      delete transaction_attachment_path(@transaction, attachment), as: :turbo_stream
+      assert_response :success
+    end
   end
 
   test "should delete attachment via turbo_stream" do
