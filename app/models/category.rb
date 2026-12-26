@@ -150,15 +150,23 @@ class Category < ApplicationRecord
     # parent_id, but that parent never appears in `roots`). Every current
     # call site passes the full family category list, so this is latent
     # today — pass a filtered scope with care.
-    def self.for(categories)
+    #
+    # `first:` moves the group holding that category to the front, and the
+    # category ahead of its sibling subcategories, e.g. to list a
+    # transaction's current category first in a picker.
+    def self.for(categories, first: nil)
       categories_by_parent_id = categories.to_a.group_by(&:parent_id)
 
       roots = categories_by_parent_id[nil].to_a.sort_by { |category| category.name.downcase }
 
-      roots.map do |category|
+      groups = roots.map do |category|
         subcategories = categories_by_parent_id[category.id].to_a.sort_by { |sub| sub.name.downcase }
-        new(category, subcategories)
+        new(category, subcategories.partition { |sub| sub == first }.flatten)
       end
+
+      return groups unless first
+
+      groups.partition { |group| group.category == first || group.subcategories.include?(first) }.flatten
     end
 
     # Builds [label, id] pairs for plain HTML <select> elements, ordered
