@@ -4,7 +4,7 @@ import "leaflet.markercluster";
 
 // Connects to data-controller="map"
 export default class extends Controller {
-  static targets = ["container", "item"];
+  static targets = ["container", "item", "list"];
   static values = { points: Array, tileUrl: String, tileAttribution: String };
 
   connect() {
@@ -44,6 +44,7 @@ export default class extends Controller {
       maxZoom: 19,
     }).addTo(this.map);
 
+    this.markersById = new Map();
     const cluster = L.markerClusterGroup({
       iconCreateFunction: (group) => this.#clusterIcon(group),
     });
@@ -51,10 +52,13 @@ export default class extends Controller {
     this.pointsValue.forEach((point) => {
       const marker = L.marker([point.lat, point.lng], { point });
       marker.bindPopup(this.#popupHtml(point));
+      this.markersById.set(String(point.id), marker);
       cluster.addLayer(marker);
     });
 
     this.map.addLayer(cluster);
+    this.cluster = cluster;
+    cluster.on("animationend", () => this.#updateVisibleList());
 
     if (this.pointsValue.length > 0) {
       this.map.fitBounds(cluster.getBounds(), { padding: [32, 32] });
@@ -89,17 +93,65 @@ export default class extends Controller {
   }
 
   // Keeps the list in sync with whatever the user is actually looking at,
-  // rather than the full (possibly date/account-filtered) result set. Rows
-  // are rendered once in ERB; this just shows/hides them by bounds.
+  // rather than the full (possibly date/account-filtered) result set, and
+  // groups it the way the map does: rows under the same cluster sit together
+  // under a header with their places and total. Rows are rendered once in
+  // ERB; this shows/hides and reorders them.
   #updateVisibleList() {
+    if (!this.hasListTarget) return;
+
     const bounds = this.map.getBounds();
+    const groups = new Map();
+    const hidden = [];
+
+    this.listTarget
+      .querySelectorAll("[data-map-group]")
+      .forEach((header) => header.remove());
+
     this.itemTargets.forEach((item) => {
       const inView = bounds.contains([
         Number(item.dataset.lat),
         Number(item.dataset.lng),
       ]);
       item.classList.toggle("hidden", !inView);
+      if (!inView) {
+        hidden.push(item);
+        return;
+      }
+
+      const marker = this.markersById.get(item.dataset.mapIdParam);
+      const parent = this.cluster.getVisibleParent(marker) || marker;
+      if (!groups.has(parent)) groups.set(parent, []);
+      groups.get(parent).push(item);
     });
+
+    groups.forEach((items) => {
+      if (items.length > 1) this.listTarget.append(this.#groupHeader(items));
+      this.listTarget.append(...items);
+    });
+    this.listTarget.append(...hidden);
+  }
+
+  #groupHeader(items) {
+    const points = items.map((item) =>
+      this.pointsById.get(item.dataset.mapIdParam),
+    );
+
+    const header = document.createElement("li");
+    header.dataset.mapGroup = "";
+    header.className =
+      "flex items-center justify-between gap-2 px-2 pt-3 text-xs font-medium text-secondary";
+
+    const places = document.createElement("p");
+    places.className = "truncate";
+    places.textContent = [...new Set(points.map((p) => p.name))].join(", ");
+
+    const total = document.createElement("p");
+    total.className = "whitespace-nowrap privacy-sensitive";
+    total.textContent = this.#formatTotals(points);
+
+    header.append(places, total);
+    return header;
   }
 
   // The default count bubble plus a label with what its transactions add up
