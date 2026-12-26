@@ -100,6 +100,19 @@ class Goals::LifecyclePanelComponent < ApplicationComponent
 
   def show_catch_up? = goal.status == :behind && goal.monthly_target_amount.present?
 
+  # The gap is shown to the whole unit, rounded half up as Money#format
+  # rounds it, so only one that reads as more than zero is asked for. Open
+  # pledges can cover it all.
+  def show_catch_up_gap? = goal.catch_up_delta_money.amount.round(0, :half_up).positive?
+
+  # The return the figures above assume, when there is one and a target date
+  # to compound it to.
+  def assumed_return
+    return unless goal.target_date.present? && goal.return_assumed?
+
+    helpers.number_to_percentage(goal.expected_annual_return * 100, precision: 1)
+  end
+
   # No swatch for a projection line the chart does not draw.
   def show_projection_legend? = goal.target_date.present? && goal.pace_measurable?
 
