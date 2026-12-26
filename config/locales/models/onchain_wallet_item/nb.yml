@@ -1,0 +1,25 @@
+---
+nb:
+  onchain:
+    chains:
+      arbitrum: Arbitrum
+      avalanche: Avalanche
+      base: Base
+      bitcoin: Bitcoin
+      celestia: Celestia
+      dydx: dYdX
+      ethereum: Ethereum
+      gnosis: Gnosis
+      injective: Injective
+      neutron: Neutron
+      optimism: Optimism
+      osmosis: Osmosis
+      polygon: Polygon
+      solana: Solana
+      cosmos: "Cosmos Hub"
+      polkadot: "Polkadot"
+    institution_name: Egenforvaltede lommebøker
+  onchain_wallet_item:
+    movement:
+      received: Mottok %{quantity} %{symbol}
+      sent: Sendte %{quantity} %{symbol}

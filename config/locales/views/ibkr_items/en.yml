@@ -2,6 +2,8 @@
 en:
   providers:
     ibkr:
+      named_connection: Interactive Brokers (%{name})
+      named_connection_description: Link accounts from your %{name} Flex Query
       name: Interactive Brokers
       connection_description: Connect an Interactive Brokers Flex Web Service report
       institution_name: Interactive Brokers
@@ -15,6 +17,7 @@ en:
       requires_update: Credentials need attention
       error: Error
       synced: Synced %{time} ago. %{summary}.
+      synced_without_summary: Synced %{time} ago.
       never_synced: Never synced.
       setup_accounts: Set up accounts
       delete: Delete
@@ -32,7 +35,7 @@ en:
           item_1: Holdings with current prices and quantities
           item_2: Cost basis per position
           item_3: Trades, dividends, commissions, and cash deposits or withdrawals
-        warning: Historical activity is limited to the report window of the Flex Query
+        warning: Activity older than the Flex Query's period is imported over the next syncs, up to four years back
       status:
         fetching_accounts: Fetching accounts from Interactive Brokers...
         no_accounts_found_title: No accounts found.

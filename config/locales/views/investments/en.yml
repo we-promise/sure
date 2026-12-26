@@ -103,6 +103,12 @@ en:
       riester:
         short: Riester
         long: Riester-Rente
+      ike:
+        short: IKE
+        long: Individual Retirement Account (IKE)
+      ikze:
+        short: IKZE
+        long: Individual Retirement Security Account (IKZE)
       # India
       nps:
         short: NPS
@@ -198,6 +204,8 @@ en:
     value_tooltip:
       cash: Cash
       holdings: Holdings
+      projected: Projected balance
+      scheduled: Scheduled
       total: Portfolio balance
       total_value_tooltip: The total portfolio balance is the sum of brokerage cash
         (available for trading) and the current market value of your holdings.

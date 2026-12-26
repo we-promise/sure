@@ -6,6 +6,11 @@ class Account::Syncer
   end
 
   def perform_sync(sync)
+    # This syncer is shared by every account type, and only investment and
+    # crypto accounts keep lot books, so only their syncs record the method.
+    if account.accountable_type.in?(%w[Investment Crypto])
+      sync.update!(data: (sync.data || {}).merge("cost_basis_method" => account.cost_basis_method))
+    end
     Rails.logger.info("Processing balances (#{account.linked? ? 'reverse' : 'forward'})")
     import_market_data
     materialize_balances(window_start_date: sync.window_start_date)
@@ -13,11 +18,43 @@ class Account::Syncer
     report_anchor_dated_away_from_holdings
   end
 
-  def perform_post_sync
-    account.family.auto_match_transfers!(account: account)
+  # A sync from a date on (an entry saved or edited) only changed entries from
+  # that date on, so transfer matching only looks at pairs from then; a full
+  # sync matches across the account's whole history.
+  def perform_post_sync(sync = nil)
+    account.family.auto_match_transfers!(account: account, on_or_after: sync&.window_start_date)
+    restate_if_cost_basis_method_changed
+  end
+
+  # Also run by SecuritySplitRematerializeJob, which rebuilds balances outside a sync.
+  def apply_provider_balance_overrides
+    return unless account.linked_to?("IbkrAccount")
+
+    ibkr_account = account.account_providers.find_by(provider_type: "IbkrAccount")&.provider
+    return unless ibkr_account
+
+    IbkrAccount::HistoricalBalancesSync.new(ibkr_account).sync!
+  rescue => e
+    Rails.logger.error("Error syncing IBKR historical balances for account #{account.id}: #{e.class} - #{e.message}")
+    Sentry.capture_exception(e)
   end
 
   private
+    # A method saved while this run was calculating left its figures on the
+    # old one, and the form's sync_later folded into this run. Once it has
+    # completed, a new sync restates them. Post-sync also runs after a failed
+    # sync; that one queues nothing, since each failure would queue another,
+    # and the next sync to complete restates the figures.
+    def restate_if_cost_basis_method_changed
+      latest = account.syncs.ordered.first
+      return unless latest&.completed?
+
+      used = latest.data&.dig("cost_basis_method")
+      return if used.nil? || used == Account.where(id: account.id).pick(:cost_basis_method)
+
+      account.sync_later
+    end
+
     def materialize_balances(window_start_date: nil)
       strategy = account.linked? ? :reverse : :forward
       Balance::Materializer.new(account, strategy: strategy, window_start_date: window_start_date).materialize_balances
@@ -96,17 +133,5 @@ class Account::Syncer
         family: account.family,
         metadata: { anchor_date: anchor_date.to_s, holdings_date: holdings_date.to_s, gap_days: gap_days }
       )
-    end
-
-    def apply_provider_balance_overrides
-      return unless account.linked_to?("IbkrAccount")
-
-      ibkr_account = account.account_providers.find_by(provider_type: "IbkrAccount")&.provider
-      return unless ibkr_account
-
-      IbkrAccount::HistoricalBalancesSync.new(ibkr_account).sync!
-    rescue => e
-      Rails.logger.error("Error syncing IBKR historical balances for account #{account.id}: #{e.class} - #{e.message}")
-      Sentry.capture_exception(e)
     end
 end

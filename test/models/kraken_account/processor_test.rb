@@ -42,6 +42,24 @@ class KrakenAccount::ProcessorTest < ActiveSupport::TestCase
     KrakenAccount::HoldingsProcessor.any_instance.stubs(:process).returns(nil)
   end
 
+  test "drops a past snapshot overtaken by a trade once the trade is imported" do
+    yesterday = Date.current - 1
+    traded_at = yesterday.in_time_zone + 15.hours
+    @kraken_account.update!(raw_transactions_payload: { "trades" => {
+      "buy_tx" => trade_payload("buy", "0.001", "50.00", "0.10").merge("time" => traded_at.to_f)
+    } })
+    snapshot = @account.holdings.create!(
+      security: @security, qty: 0.5, amount: 25_000, currency: "USD", date: yesterday, price: 50_000,
+      external_id: "kraken_BTC_spot_#{yesterday}", account_provider_id: @account.account_providers.first.id
+    )
+    snapshot.update_columns(updated_at: yesterday.in_time_zone + 2.hours)
+
+    KrakenAccount::Processor.new(@kraken_account).process
+
+    assert @account.entries.exists?(external_id: "kraken_trade_buy_tx")
+    assert_not Holding.exists?(snapshot.id)
+  end
+
   # Sure stores positive = money out. A buy spends cash, so its entry amount is
   # positive; a sell returns cash, so its amount is negative. That is also what
   # `qty * price` yields once qty carries its own sign, which it already did.

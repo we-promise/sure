@@ -24,6 +24,15 @@ en:
         split_warning_title: Split transactions detected
         split_warning_description: "This QIF file contains split transactions. Review the detected split categories and tags below before importing."
         split_badge: split
+        selection_list_changed_title: Categories and tags have changed
+        selection_list_changed_description: "With the new date format, the file contains different categories or tags. Review the selection below; all entries are selected again."
+        unknown_account_type_name: "“%{type}”"
+        unknown_account_type_title:
+          one: Unknown account type
+          other: Unknown account types
+        unknown_account_type_description:
+          one: "This QIF file contains the account type %{types}, which %{product_name} doesn't recognize. Its transactions will be imported like a bank account."
+          other: "This QIF file contains the account types %{types}, which %{product_name} doesn't recognize. Their transactions will be imported like a bank account."
         empty_state_primary: No categories or tags were found in this QIF file.
         empty_state_secondary: All transactions will be imported without categories or tags.
         submit: Continue to review
@@ -43,6 +52,40 @@ en:
     configurations:
       update:
         success: Import configured successfully.
+        monarch_success: Account choices saved.
+      monarch:
+        title: Check each Monarch account
+        description: Choose where each account goes, what type it is, and what to bring over.
+        help_title: How each choice works
+        help_account: "Import into a new account, named as you like, or into one of your manual accounts. An existing account keeps its name, type and own entries, and its opening balance moves to the start of the Monarch history if it falls inside it. Its status follows the Status you choose. Accounts with holdings or trades can't be imported into."
+        help_closed: "Switch Status to Closed for accounts you've closed. They drop to zero the day after their last Monarch balance and are hidden from current balances, but stay in your net worth history. Accounts marked inactive had no activity in the last %{days} days, which doesn't always mean they're closed."
+        help_transactions: Turn transactions off to import only an account's balance history.
+        help_balance: "Balance today starts at Monarch's latest balance. Change it if that's out of date, and it's recorded as today's balance. Enter amounts owed on cards and loans as positive numbers."
+        table_label: Monarch accounts
+        import_column: Import
+        account_column: Account name
+        destination_column: Import into
+        type_column: Type
+        status_column: Status
+        status_open: Open
+        status_closed: Closed
+        toggle_all_label: "%{column} for every account"
+        transactions_column: Transactions
+        balance_column: Balance today
+        import_label: "Import %{name}"
+        destination_label: "Where to import %{name}"
+        name_label: "Name in Sure for %{name}"
+        monarch_name: "In Monarch: %{name}"
+        type_label: "Type of %{name}"
+        status_label: "%{name} is open"
+        transactions_label: "Import the transactions of %{name}"
+        balance_label: "Balance today for %{name}"
+        new_account: New account
+        inactive: Inactive
+        last_activity: "Last activity %{date}"
+        no_activity: No activity
+        no_transactions: None
+        submit: Review import
       account_import:
         leave_empty: Leave empty
         default: Default
@@ -101,6 +144,9 @@ en:
         price_label: Price
         account_label: Account
         name_label: Name
+        activity_label: Activity type
+        amount_label: Amount
+        activity_hint: Rows marked Dividend, Interest or Fee import with the amount column as their value. Buy and Sell rows still use quantity and price, and their label sets the direction. The quantity sign setting applies only to rows without an activity label.
         note_label: Note
         no_security_provider_warning: The security prices provider is not configured.  Your trade imports will work, but Sure will not backfill price history.  Please go to your settings to configure this.
         date_format_label: Date format
@@ -203,12 +249,30 @@ en:
           existing tags.  You can also add new tags or leave them uncategorized.
         tag_mapping_title: Assign your tags
     uploads:
+      sample_csv:
+        unavailable: A sample CSV is not available for this import type.
       handle_qif_upload:
         qif_uploaded: "QIF file uploaded successfully."
         qif_account_required: Please select an account for the QIF import
       update:
         qif_uploaded: "QIF file uploaded successfully."
+        qif_account_required: Please select an account for the QIF import
+        monarch_uploaded: Monarch exports uploaded.
+        monarch_balances_required: Choose the Monarch balances export.
       show:
+        monarch_title: Upload your Monarch exports
+        monarch_description: Bring your accounts, transactions and balance history over from Monarch.
+        monarch_export_title: Download your data from Monarch
+        monarch_export_step_settings_html: "Log in to Monarch on the web and open %{link}."
+        monarch_export_settings_link: Settings → Data
+        monarch_export_step_download: Download your transactions and your account balance history, each as a CSV file.
+        monarch_export_step_upload: Choose the files below.
+        monarch_export_help_html: "Monarch explains each download in %{link}."
+        monarch_export_help_link: its help article
+        monarch_balances_label: Balances export
+        monarch_transactions_label: Transactions export
+        monarch_transactions_hint: Leave the transactions export out to import balance history only.
+        monarch_upload_button: Upload exports
         csv_invalid: "Must be valid CSV with headers and at least one row of data"
         drop_csv_title: Drop CSV to upload
         drop_csv_subtitle: Your file will be uploaded automatically
@@ -249,6 +313,7 @@ en:
         hint_html: Upload the <strong>all.ndjson</strong> file from your data export ZIP
         ndjson_invalid: Must be valid NDJSON with at least one record
   imports:
+    configuration_locked: "This import's data is already in Sure, so its files and choices can't change. Try again to finish it, or delete it to start over."
     mapping_labels:
       account_type: "Account Type"
       account: "Account"
@@ -309,6 +374,8 @@ en:
       invalid_account: "Account not found."
     publish:
       started: "Your import has started in the background."
+      enqueue_failed: "The import couldn't be queued. Nothing was published — please try again."
+      already_claimed: "This import is already being processed. Check it again in a moment."
       max_rows_exceeded: "Your import exceeds the maximum row count of %{max}."
       guest_new_categories_or_tags: "Guests can't create categories or tags. Map them to existing ones or leave them empty."
     revert:
@@ -361,6 +428,7 @@ en:
       mint_import: "Mint import"
       actual_import: "Actual import"
       ynab_import: "YNAB import"
+      monarch_import: "Monarch import"
       qif_import: "QIF import"
       category_import: "Category import"
       rule_import: "Rule import"
@@ -370,6 +438,7 @@ en:
       sure_import: "Sure import"
     steps:
       upload: Upload
+      accounts: Accounts
       configure: Configure
       clean: Clean
       map: Map
@@ -407,6 +476,7 @@ en:
         status:
           in_progress: In progress
           uploading: Processing rows
+          cancelled: Stopped
           reverting: Reverting
           revert_failed: Revert failed
           complete: Complete
@@ -424,6 +494,7 @@ en:
       tab_financial_tools: Financial Tools & Files
       tab_raw_data: Raw Data
       import_ynab: Import from YNAB
+      import_monarch: Import from Monarch
       import_accounts: Import accounts
       import_categories: Import categories
       import_merchants: Import merchants
@@ -438,6 +509,8 @@ en:
       import_file: Import document
       import_file_description: AI-powered analysis for PDFs and searchable file upload
       requires_account: Import accounts first to unlock this option.
+      failed_documents_title: "Some documents couldn't be indexed"
+      failed_documents_description: "They aren't searchable. Upload them again to retry."
       resume: Resume %{type}
       sources: Sources
       title: New Import
@@ -453,7 +526,7 @@ en:
       duplicate_pdf_unavailable: This PDF is already stored as a statement you cannot access.
       document_too_large: Document file is too large. Maximum size is %{max_size}MB.
       invalid_document_file_type: Invalid document file type for the active vector store.
-      document_uploaded: Document uploaded successfully.
+      document_uploaded: Uploaded; it will be searchable once indexed.
       document_upload_failed: We couldn't upload the document to the vector store. Please try again.
       invalid_ndjson_file_type: Invalid file type or format. Please upload a valid .ndjson or .json export file.
       document_provider_not_configured: No vector store is configured for document uploads.
@@ -463,6 +536,26 @@ en:
     ready:
       description: Here's a summary of the new items that will be added to your account
         once you publish this import.
+      monarch_existing_names_title: Accounts with these names already exist
+      monarch_existing_names_description: "You already have accounts named %{names}. Publishing creates new accounts beside them. To import into one of them instead, choose it on the Accounts step."
+      monarch_conflicts_title: Some existing balances differ from Monarch
+      monarch_conflicts_description:
+        one: "On 1 day, an account you're importing into already has a balance update that differs from Monarch's. Your existing value is kept."
+        other: "On %{count} days, accounts you're importing into already have balance updates that differ from Monarch's. Your existing values are kept."
+      monarch_overlap_title: Existing transactions in the same period
+      monarch_overlap_description:
+        one: "1 existing transaction falls within the Monarch history of an account you're importing into and doesn't match a Monarch transaction. It's kept and counts toward the balance."
+        other: "%{count} existing transactions fall within the Monarch history of accounts you're importing into and don't match a Monarch transaction. They're kept and count toward the balance."
+      monarch_duplicates_title: Transactions already in Sure are skipped
+      monarch_duplicates_description:
+        one: "1 Monarch transaction is already in the account it's going into, from an earlier import or with the same date and amount, so it's skipped."
+        other: "%{count} Monarch transactions are already in the accounts they're going into, from an earlier import or with the same date and amount, so they're skipped."
+      monarch_kept_title: Some opening balances were left as you edited them
+      monarch_kept_description: "Undoing the import didn't restore the opening balance of %{names}, because it was changed after the import. Check it before importing again."
+      monarch_opening_title: Opening balances will move
+      monarch_opening_description:
+        one: "1 existing account's opening balance moves to the start of its Monarch history. Undoing the import puts it back."
+        other: "%{count} existing accounts' opening balances move to the start of their Monarch history. Undoing the import puts them back."
       title: Confirm your import data
       summary_item_label: Item
       summary_count_label: Count
@@ -517,6 +610,7 @@ en:
       custom_column_requires_inflow: "Custom column imports require an inflow column to be selected"
       interrupted: "The background worker was interrupted before this finished. Imported data was rolled back — you can safely try again."
       presumed_lost: "Marked as failed after the background job was presumed lost. The imported data was rolled back — you can safely try again."
+      blank_dates: "Enter a date for every row before publishing."
     document_types:
       bank_statement: Bank Statement
       credit_card_statement: Credit Card Statement
@@ -529,6 +623,8 @@ en:
       processing_title: Processing your PDF
       processing_description: We're analyzing your document using AI. This may take a moment. You'll receive an email when the analysis is complete.
       check_status: Check status
+      stop: Stop
+      stopped_title: Processing stopped
       back_to_dashboard: Back to dashboard
       failed_title: Processing failed
       failed_description: We were unable to process your PDF document. Please try again or contact support.
@@ -545,9 +641,57 @@ en:
       unknown_state_description: This import is in an unexpected state. Please return to imports.
       processing_failed_with_message: "%{message}"
       processing_failed_generic: "Processing failed: %{error}"
+      account_errors:
+        no_credit: The AI provider account has no credit remaining.
+        unauthorized: The AI provider rejected its API key.
+        rate_limited: The AI provider is rate limiting its account.
+        model_missing: The AI provider does not have the configured model.
       errors:
-        provider_not_configured: AI provider not configured
-        provider_no_pdf_support: AI provider does not support PDF processing
+        unavailable:
+          default: No model set up on this instance can read this PDF.
+          not_configured: PDF import needs an AI provider. Ask your administrator to set one up.
+          capability_missing: The AI model set up on this instance can't read documents.
+          no_text_layer: This PDF is a scan with no text, so it can't be read as text. Read it as Auto, Images or OCR if a model set up here can read scanned pages.
+          needs_documents: The AI model set up here can't read a PDF file itself. Read it as text or images instead.
+          needs_vision: The AI model set up here can't read page images. Read it as text instead.
+          needs_ocr_route: No OCR model is set up on this instance.
+          too_large: This PDF is over what the AI provider accepts as one file. Split it into smaller files, or read it as text or images instead.
+          page_too_large: A page in this PDF is too large to read as an image. Save the PDF with a smaller page size and upload it again.
+          missing_binary: "This server can't turn PDF pages into images: pdftoppm (poppler-utils) isn't installed. Ask your administrator to install it."
+          render_failed: This server couldn't turn the PDF's pages into images. Try again, or ask your administrator to check the logs.
+          unreadable: This file couldn't be opened as a PDF.
+          invalid_output: The AI model set up here answered, but not in a form Sure could read as a statement. Try another way to read it, or a model that follows JSON instructions.
+      read_as:
+        label: Read PDFs as
+        options:
+          auto: Auto
+          pdf: PDF
+          images: Images
+          ocr: OCR
+          text: Text
+        unavailable: "%{option} (%{reason})"
+        reasons:
+          needs_documents: needs a model that reads PDFs
+          needs_vision: needs a vision model
+          needs_ocr_route: needs an OCR model
+      reread:
+        label: Read again as
+        submit: Read again
+        success: Reading the statement again.
+        enqueue_failed: "The reread couldn't be queued, so the current reading was kept. Please try again."
+        not_allowed: This import can't be read again once its transactions are published.
+      review_flag:
+        title: Check these transactions before publishing
+        description: The statement was read as %{way}, and the extraction failed these checks, so some rows may be wrong or missing.
+        checks:
+          balances: The statement's opening and closing balances weren't found, so the transactions couldn't be checked against them.
+          reconciles: The opening balance plus every transaction doesn't make the closing balance.
+          amounts_in_source: Some amounts don't appear in the statement's text.
+          dates_anchored: Many dates don't match the dates printed next to their amounts.
+          complete: Some pages couldn't be read, so transactions may be missing.
+        confirm_title: Publish transactions that failed their checks?
+        confirm_body: Some rows may be wrong or missing. Review them first, or read the statement again another way.
+        confirm_button: Publish anyway
       ready_for_review_title: Ready for Review
       ready_for_review_description:
         one: "%{count} transaction from your statement isn't in this account yet. Review and publish it to add it."

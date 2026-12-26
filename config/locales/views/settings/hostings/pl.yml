@@ -300,13 +300,11 @@ pl:
       show:
         ai_assistant: Asystent AI
         clear_cache: Wyczyść pamięć podręczną danych
-        clear_cache_warning: Wyczyszczenie pamięci podręcznej danych usunie wszystkie
-          kursy walut, ceny papierów wartościowych, salda kont i inne dane. Nie usunie
-          to kont, transakcji, kategorii ani innych danych należących do użytkownika.
+        clear_cache_warning: "Wyczyszczenie pamięci podręcznej danych przelicza ponownie salda i pozycje kont Twojej rodziny oraz ponownie pobiera używane przez nie kursy walut i ceny papierów wartościowych. Usuwane są tylko salda i pozycje Twojej rodziny; kursy walut i ceny papierów wartościowych są wspólne dla wszystkich rodzin w tej instancji i zostaną zaktualizowane także dla nich. Nie usunie to kont, transakcji, kategorii ani innych danych użytkowników."
+        clear_cache_warning_without_provider: "Wyczyszczenie pamięci podręcznej danych przelicza ponownie salda i pozycje kont Twojej rodziny. Nie skonfigurowano dostawcy kursów walut ani cen papierów wartościowych, więc zapisane kursy walut i ceny pozostają bez zmian. Nie usunie to kont, transakcji, kategorii ani innych danych użytkowników."
         confirm_clear_cache:
-          body: Czy na pewno chcesz wyczyścić pamięć podręczną danych? Spowoduje to
-            usunięcie wszystkich kursów walut, cen papierów wartościowych, sald kont
-            i innych danych. Tej akcji nie można cofnąć.
+          body: "Czy na pewno chcesz wyczyścić pamięć podręczną danych? Salda i pozycje kont Twojej rodziny zostaną przeliczone ponownie, a używane przez nie kursy walut i ceny papierów wartościowych zostaną ponownie pobrane. Usuwane są tylko salda i pozycje Twojej rodziny; kursy walut i ceny papierów wartościowych są wspólne dla wszystkich rodzin w tej instancji i zostaną zaktualizowane także dla nich. Tej operacji nie można cofnąć."
+          body_without_provider: "Czy na pewno chcesz wyczyścić pamięć podręczną danych? Salda i pozycje kont Twojej rodziny zostaną przeliczone ponownie. Nie skonfigurowano dostawcy kursów walut ani cen papierów wartościowych, więc zapisane kursy walut i ceny pozostają bez zmian. Tej operacji nie można cofnąć."
           title: Wyczyścić pamięć podręczną danych?
         danger_zone: Strefa ryzyka
         financial_data_providers: Dostawcy danych finansowych
@@ -406,15 +404,13 @@ pl:
           niezależnie.
         rate_limited_title: Osiągnięto limit zapytań Yahoo Finance.
         status_active: Yahoo Finance jest aktywne i działa
-        status_healthy: Yahoo Finance działa poprawnie.
+        status_healthy: Publiczny wykres AAPL jest dostępny. Osobno sprawdź notowania wymagające uwierzytelnienia.
         status_inactive: Połączenie z Yahoo Finance nie powiodło się
         status_rate_limited: Yahoo Finance tymczasowo ogranicza liczbę zapytań.
-        status_unavailable: Yahoo Finance jest obecnie niedostępne.
+        status_unavailable: Nie udało się sprawdzić publicznego wykresu AAPL.
         status_unknown: Trwa sprawdzanie stanu Yahoo Finance.
         title: Yahoo Finance
         troubleshooting: Sprawdź połączenie internetowe i ustawienia zapory. Yahoo
           Finance może być tymczasowo niedostępne.
-        unavailable_message: Nie udało się połączyć z Yahoo Finance albo otrzymano
-          nieoczekiwaną odpowiedź. Sprawdź połączenie internetowe i spróbuj ponownie
-          później.
-        unavailable_title: Nie udało się zweryfikować Yahoo Finance.
+        unavailable_message: Sprawdź osobno odpowiednie notowanie, cenę lub kurs wymiany.
+        unavailable_title: Inne zapytania mogą nadal działać.

@@ -3,6 +3,7 @@ import * as d3 from "d3";
 import { sankey, sankeyCenter } from "d3-sankey";
 import { CHART_TOOLTIP_CLASSES } from "utils/chart_tooltip";
 import { sankeyLabelOnRight } from "utils/sankey_align";
+import { sankeyHitBands } from "utils/sankey_hit_areas";
 import {
   layoutSankeyLabels,
   sankeyHeightForLabels,
@@ -15,6 +16,7 @@ import {
   buildCategoryTransactionsUrl,
   isNavigableCategoryNode,
 } from "utils/transactions_filter_url";
+import SettledResize from "utils/settled_resize";
 
 // Connects to data-controller="sankey-chart"
 export default class extends Controller {
@@ -54,24 +56,32 @@ export default class extends Controller {
     this.connected = true;
     this.zoomRootId = null;
     this.showAllLabels = false;
-    // The chart sets its own height while every label is shown, and animates
-    // it when switching; neither should trigger another draw.
-    this.resizeObserver = new ResizeObserver(() => {
-      const chart = this.#chartElement();
-      const drawn = this.drawnSize;
-      if (this.morphing) return;
-      if (
-        drawn?.width === chart.clientWidth &&
-        drawn?.height === chart.clientHeight
-      )
-        return;
-      this.#draw();
-    });
-    this.resizeObserver.observe(this.#chartElement());
+    // Crossing the subcategory threshold changes the columns, which a
+    // stretched drawing can't show: redraw then, not only at the end.
+    const minWidth = this.constructor.SUBCATEGORY_MIN_WIDTH;
+    this.settledResize = new SettledResize(
+      this.#chartElement(),
+      // Switching the label mode animates the height; that isn't a resize to
+      // redraw for.
+      () => {
+        if (!this.morphing) this.#draw();
+      },
+      {
+        layoutChanges: (from, to) =>
+          from.width < minWidth !== to.width < minWidth,
+        // The extent's margin keeps its width, so the outer bars and their
+        // labels stay put at the edges.
+        margins: {
+          left: this.constructor.EXTENT_MARGIN,
+          right: this.constructor.EXTENT_MARGIN,
+        },
+      },
+    );
     this.tooltip = null;
     this.#createTooltip();
     this.#syncZoomControls();
     this.#draw();
+    this.settledResize.start();
 
     // A Turbo morph refresh (the sync toast's auto-refresh) keeps this
     // element and its controller but puts the server markup back around
@@ -100,7 +110,7 @@ export default class extends Controller {
   disconnect() {
     this.connected = false;
     document.removeEventListener("turbo:morph", this.onMorph);
-    this.resizeObserver?.disconnect();
+    this.settledResize?.stop();
     clearTimeout(this.drawTimeout);
     this.tooltip?.remove();
     this.tooltip = null;
@@ -157,11 +167,14 @@ export default class extends Controller {
 
       this.drawTimeout = setTimeout(() => {
         this.#render(nodes, links, width, { animate: true });
+        // With every label shown, the new view can change the chart's height.
+        this.settledResize?.drew();
       }, this.constructor.ZOOM_TRANSITION_MS / 2);
     } else {
       chart.selectAll("svg").remove();
       this.#render(nodes, links, width, { morph });
     }
+    this.settledResize?.drew();
   }
 
   #render(nodes, links, width, { animate = false, morph = false } = {}) {
@@ -189,6 +202,12 @@ export default class extends Controller {
 
     this.#createGradients(svg, sankeyData.links);
 
+    // Behind the flows, so a flow crossing a bar's column keeps its own hover.
+    const hitAreas = this.#drawHitAreas(
+      svg,
+      sankeyData.nodes,
+      padding,
+    );
     const linkPaths = this.#drawLinks(svg, sankeyData.links);
     const { nodeGroups, hiddenLabels, labelY } = this.#drawNodes(
       svg,
@@ -196,9 +215,16 @@ export default class extends Controller {
       width,
     );
 
-    this.#attachHoverEvents(linkPaths, nodeGroups, sankeyData, hiddenLabels);
+    this.#attachHoverEvents(
+      linkPaths,
+      nodeGroups,
+      hitAreas,
+      sankeyData,
+      hiddenLabels,
+    );
 
     const layout = {
+      width,
       height,
       nodes: new Map(
         sankeyData.nodes.map((d) => [d.index, { y0: d.y0, y1: d.y1 }]),
@@ -220,8 +246,6 @@ export default class extends Controller {
       this.#morph(previous, layout, { svg, linkPaths, nodeGroups });
     }
     this.layout = layout;
-    // The size the chart settles at; a morph is still on its way there.
-    this.drawnSize = { width, height };
 
     if (animate) {
       svg
@@ -276,6 +300,16 @@ export default class extends Controller {
     this.zoomRootId = node.id;
     this.#syncZoomControls();
     this.#draw({ animate: true });
+  }
+
+  // A bar zooms into its subcategories; a bar without any opens its
+  // transactions, as its label does.
+  #activateBar(d) {
+    if (sankeyNodeHasChildren(this.#drillableData(), d.id)) {
+      this.#zoomIn(d);
+    } else if (isNavigableCategoryNode(d.id)) {
+      this.#navigateToTransactions(d);
+    }
   }
 
   #navigateToTransactions(d) {
@@ -354,6 +388,13 @@ export default class extends Controller {
       .on("end", () => {
         this.morphing = false;
         if (!this.showAllLabels) chartElement.style.minHeight = "";
+        if (!this.connected) return;
+        // The drawing's own last step comes after this one, and until then it
+        // holds the chart taller than it will be.
+        svg.attr("height", layout.height);
+        // Resizes were ignored on the way; catch up if the width changed.
+        if (this.#chartWidth() === layout.width) this.settledResize.drew();
+        else this.#draw();
       });
 
     svg
@@ -493,6 +534,8 @@ export default class extends Controller {
       .data(links)
       .join("path")
       .attr("class", "sankey-link")
+      // Stays joined to its bars while a resize stretches the drawing.
+      .attr("data-settled-resize-joins", "")
       .attr("d", (d) => this.#linkPath(d, d.y0, d.y1))
       .attr("stroke", (d, i) => `url(#${this.#gradientId(d, i)})`)
       .attr("stroke-width", (d) => Math.max(1, d.width))
@@ -506,6 +549,27 @@ export default class extends Controller {
     });
   }
 
+  // Invisible bands around each bar, reaching halfway to its neighbours, so a
+  // bar thinner than a pixel can still be hovered and clicked.
+  #drawHitAreas(svg, nodes, nodePadding) {
+    const hitBands = sankeyHitBands(nodes, { edge: nodePadding / 2 });
+    return (
+      svg
+        .append("g")
+        .selectAll("rect")
+        .data(nodes)
+        .join("rect")
+        .attr("class", "sankey-hit-area")
+        .attr("x", (d) => d.x0)
+        .attr("width", (d) => d.x1 - d.x0)
+        .attr("y", (d) => hitBands.get(d).y0)
+        .attr("height", (d) => hitBands.get(d).y1 - hitBands.get(d).y0)
+        // Stays under its bar while a resize stretches the drawing.
+        .attr("data-settled-resize-keep-width", "")
+        .attr("fill", "transparent")
+    );
+  }
+
   #drawNodes(svg, nodes, width) {
     const nodeGroups = svg
       .append("g")
@@ -517,6 +581,8 @@ export default class extends Controller {
     nodeGroups
       .append("path")
       .attr("d", (d) => this.#nodePath(d))
+      // Keeps its width while a resize stretches the drawing (SettledResize).
+      .attr("data-settled-resize-keep-width", "")
       .attr("fill", (d) => d.color || this.constructor.DEFAULT_COLOR)
       .attr("stroke", (d) => (d.color ? "none" : "var(--color-gray-500)"));
 
@@ -721,7 +787,13 @@ export default class extends Controller {
     });
   }
 
-  #attachHoverEvents(linkPaths, nodeGroups, sankeyData, hiddenLabels) {
+  #attachHoverEvents(
+    linkPaths,
+    nodeGroups,
+    hitAreas,
+    sankeyData,
+    hiddenLabels,
+  ) {
     const applyHover = (targetLinks) => {
       const targetSet = new Set(targetLinks);
       const connectedNodes = new Set(
@@ -781,35 +853,38 @@ export default class extends Controller {
         this.#hideTooltip();
       });
 
-    // Hover on node rectangles (not just text)
-    nodeGroups
-      .selectAll("path")
-      .style("cursor", (d) =>
-        sankeyNodeHasChildren(this.#drillableData(), d.id)
-          ? "pointer"
-          : "default",
-      )
-      .on("mouseenter", (event, d) => {
-        const connectedLinks = sankeyData.links.filter(
-          (l) => l.source === d || l.target === d,
-        );
-        applyHover(connectedLinks);
-        this.#showTooltip(
-          event,
-          d.value,
-          d.percentage,
-          this.#tooltipContext(this.#esc(d.name)),
-        );
-      })
-      .on("mousemove", (event) => this.#updateTooltipPosition(event))
-      .on("click", (event, d) => {
-        event.stopPropagation();
-        this.#zoomIn(d);
-      })
-      .on("mouseleave", () => {
-        resetHover();
-        this.#hideTooltip();
-      });
+    // Hover on node bars (not just text), and on the invisible band that
+    // makes a thin bar reachable.
+    for (const bars of [nodeGroups.selectAll("path"), hitAreas]) {
+      bars
+        .style("cursor", (d) =>
+          sankeyNodeHasChildren(this.#drillableData(), d.id) ||
+          isNavigableCategoryNode(d.id)
+            ? "pointer"
+            : "default",
+        )
+        .on("mouseenter", (event, d) => {
+          const connectedLinks = sankeyData.links.filter(
+            (l) => l.source === d || l.target === d,
+          );
+          applyHover(connectedLinks);
+          this.#showTooltip(
+            event,
+            d.value,
+            d.percentage,
+            this.#tooltipContext(this.#esc(d.name)),
+          );
+        })
+        .on("mousemove", (event) => this.#updateTooltipPosition(event))
+        .on("click", (event, d) => {
+          event.stopPropagation();
+          this.#activateBar(d);
+        })
+        .on("mouseleave", () => {
+          resetHover();
+          this.#hideTooltip();
+        });
+    }
 
     nodeGroups
       .selectAll("text")
@@ -922,6 +997,9 @@ export default class extends Controller {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
-    return this.currencySymbolValue + formatted;
+    // Symbols written with letters (Lei, kr, CHF, Bs.) need a space before the
+    // number; "$" and "€" stay attached.
+    const space = /[\p{L}.]$/u.test(this.currencySymbolValue) ? "\u00a0" : "";
+    return this.currencySymbolValue + space + formatted;
   }
 }

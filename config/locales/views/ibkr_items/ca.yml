@@ -28,6 +28,7 @@ ca:
       requires_update: Les credencials necessiten atenció
       setup_accounts: Configura comptes
       synced: Sincronitzat fa %{time}. %{summary}.
+      synced_without_summary: Sincronitzat fa %{time}.
       syncing: Sincronitzant
     link_existing_account:
       already_linked: Aquest compte d'Interactive Brokers ja està enllaçat.
@@ -95,6 +96,8 @@ ca:
       success: La configuració d'Interactive Brokers s'ha actualitzat correctament.
   providers:
     ibkr:
+      named_connection: "Interactive Brokers (%{name})"
+      named_connection_description: "Vincula els comptes de la teva consulta Flex %{name}"
       connection_description: Connecta un informe de Flex Web Service d'Interactive
         Brokers
       institution_name: Interactive Brokers
