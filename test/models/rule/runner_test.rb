@@ -28,7 +28,7 @@ class Rule::RunnerTest < ActiveSupport::TestCase
   test "reordering changes which rule wins" do
     top = create_rule("Top", "Whole Foods", category: @groceries)
     bottom = create_rule("Bottom", "Whole Foods", category: @dining)
-    Rule::Layout.new(@family).reorder!([ "rule:#{bottom.id}", "rule:#{top.id}" ])
+    Rule::Layout.new(@family).reorder!([ "rule:#{bottom.id}", "rule:#{top.id}" ], user: users(:empty))
 
     run_active_rules
 
@@ -46,7 +46,7 @@ class Rule::RunnerTest < ActiveSupport::TestCase
 
     @whole_foods.update!(category: nil)
     loose_key = "rule:#{@family.rules.find_by!(name: "Loose").id}"
-    Rule::Layout.new(@family).reorder!([ "group:#{group.id}", loose_key ])
+    Rule::Layout.new(@family).reorder!([ "group:#{group.id}", loose_key ], user: users(:empty))
 
     run_active_rules
     assert_equal @dining, @whole_foods.reload.category

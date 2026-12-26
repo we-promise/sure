@@ -22,6 +22,10 @@ class Rule::ActionExecutor::AppendTransactionNotes < Rule::ActionExecutor
     [ :notes ]
   end
 
+  def written_attributes
+    [ :notes ]
+  end
+
   # A blank value changes nothing, so it must not keep note rules below away.
   def actionable?(value)
     value.to_s.strip.present?
