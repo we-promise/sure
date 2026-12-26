@@ -150,6 +150,7 @@ tr:
     link_existing_account:
       failed: 'Hesap bağlanamadı: %{message}'
       not_found: Hesap bulunamadı.
+      provider_account_already_linked: "Bu SnapTrade hesabı zaten başka bir hesaba bağlı"
       success: SnapTrade hesabına başarıyla bağlandı.
     oauth_device_flow:
       cancel_button: İptal
