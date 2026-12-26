@@ -179,6 +179,7 @@ class OpenfeedAccountTest < ActiveSupport::TestCase
   end
 
   test "a start date can be blank, past or today" do
+    freeze_time
     [ nil, "", 20.years.ago.to_date, @openfeed_account.openfeed_item.local_date ].each do |date|
       @openfeed_account.sync_start_date = date
       assert_predicate @openfeed_account, :valid?, date.inspect
@@ -186,6 +187,7 @@ class OpenfeedAccountTest < ActiveSupport::TestCase
   end
 
   test "a start date cannot be in the future" do
+    freeze_time
     @openfeed_account.sync_start_date = @openfeed_account.openfeed_item.local_date.tomorrow
 
     assert_not @openfeed_account.valid?
