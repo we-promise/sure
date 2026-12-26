@@ -1013,6 +1013,24 @@ class Provider::OpenaiTest < ActiveSupport::TestCase
     end
   end
 
+  test "a total-only Mistral response records the token count without a cost estimate" do
+    model = "mistral-large-4"
+    provider = Provider::Openai.new("test-token", uri_base: "https://api.mistral.ai/v1", model: model)
+    family = families(:dylan_family)
+    provider.send(:client).expects(:chat).returns(
+      "id" => "chatcmpl-synthetic", "choices" => [ { "message" => { "role" => "assistant", "content" => "Hello" } } ],
+      "usage" => { "total_tokens" => 5 }
+    )
+
+    assert_difference -> { family.llm_usages.count }, 1 do
+      assert provider.chat_response("Hello", model: model, family: family).success?
+    end
+
+    recorded = family.llm_usages.order(:created_at).last
+    assert_equal 5, recorded.total_tokens
+    assert_nil recorded.estimated_cost
+  end
+
   test "OpenRouter Responses stream forwards reported zero cost to the ledger" do
     provider = Provider::Openai.new("test-token", uri_base: "https://openrouter.ai/api/v1", model: "deepseek/example-model")
     provider.stubs(:supports_responses_endpoint?).returns(true)

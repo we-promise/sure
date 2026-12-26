@@ -57,6 +57,23 @@ class Provider::Openai::UsageCostTest < ActiveSupport::TestCase
     assert_nil calculate({ "completion_tokens" => -1 }, model: "gpt-4.1")
   end
 
+  test "a token total without a breakdown cannot be priced unless OpenRouter reports a charge" do
+    model = "mistral-large-4"
+    usage = { "total_tokens" => "5" }
+    assert_nil Provider::Openai::UsageCost.calculate(model: model, usage: usage, uri_base: @endpoint)
+    assert_equal BigDecimal("0.01"), Provider::Openai::UsageCost.calculate(
+      model: model, usage: usage.merge("cost" => 0.01), uri_base: @endpoint
+    )
+    assert_equal 0, Provider::Openai::UsageCost.calculate(
+      model: model, usage: usage.merge("cost" => 0), uri_base: @endpoint
+    )
+  end
+
+  test "explicit zero counts still produce a zero estimate" do
+    usage = { "input_tokens" => 0, "output_tokens" => 0, "total_tokens" => 0 }
+    assert_equal 0, Provider::Openai::UsageCost.calculate(model: "mistral-large-4", usage: usage, uri_base: @endpoint)
+  end
+
   test "fallback prices cached Claude input at the cache read rate" do
     usage = { "prompt_tokens" => 10_000, "completion_tokens" => 100, "prompt_tokens_details" => { "cached_tokens" => 8_000 } }
 

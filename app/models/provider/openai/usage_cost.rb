@@ -7,6 +7,9 @@ class Provider::Openai::UsageCost
     completion_tokens = token_count(usage["completion_tokens"], usage["output_tokens"])
     return unless prompt_tokens && completion_tokens
 
+    # A positive total alone doesn't tell us which input or output rate to apply.
+    return if prompt_tokens.zero? && completion_tokens.zero? && token_count(usage["total_tokens"])&.positive?
+
     cache_read_tokens = split_cache_read_tokens(model, usage)
     # An invalid cache split leaves the price unknown, but the aggregate usage is still valid.
     return unless cache_read_tokens && cache_read_tokens <= prompt_tokens
