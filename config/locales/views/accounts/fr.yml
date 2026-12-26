@@ -81,6 +81,14 @@ fr:
       new_account: Nouveau compte
       no_accounts: Aucun compte pour l'instant
     form:
+      name_placeholders:
+        vehicle: "Voiture familiale"
+        property: "Résidence principale"
+        loan: "Prêt immobilier"
+      name_labels:
+        vehicle: "Nom du véhicule"
+        property: "Nom du bien"
+        loan: "Nom du prêt"
       additional_details: Détails supplémentaires
       balance: 'Solde à la date :'
       cost_basis_method_hint: La façon dont une vente est rattachée aux titres dont elle provient. La modifier recalcule les plus-values réalisées passées et le coût moyen de ce que vous détenez. La vente de titres dont le coût est inconnu affiche une plus-value inconnue.

@@ -84,6 +84,14 @@ en:
       new_account: New account
       no_accounts: No accounts yet
     form:
+      name_placeholders:
+        vehicle: "Family car"
+        property: "Main home"
+        loan: "Home loan"
+      name_labels:
+        vehicle: "Vehicle name"
+        property: "Property name"
+        loan: "Loan name"
       balance: "Balance on date:"
       opening_balance_date_label: Opening balance date
       name_label: Account name
