@@ -4423,6 +4423,32 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a session import whose rules land in a later chunk keeps only the restored cadence" do
+    records = bills_ndjson_records
+    rules = records.select { |record| record[:type] == "RecurrenceRule" }
+    rest = records - rules
+    assert rules.any?
+
+    session = @family.import_sessions.create!(expected_chunks: 2)
+    session.attach_chunk!(sequence: 1, client_chunk_id: "bills",
+                          content: build_ndjson(rest),
+                          filename: "bills.ndjson", content_type: "application/x-ndjson")
+    session.attach_chunk!(sequence: 2, client_chunk_id: "rules",
+                          content: build_ndjson(rules),
+                          filename: "rules.ndjson", content_type: "application/x-ndjson")
+    session.publish
+
+    series = @family.recurring_transactions.find_by!(name: "Rent")
+    generated = series.recurring_occurrences.open_status.order(:due_on).pluck(:due_on)
+    assert generated.any?, "the restored series still materializes its future cycles"
+    generated.each do |due_on|
+      assert_equal 1, due_on.cwday, "#{due_on} is not the rule's Monday"
+    end
+    generated.each_cons(2) do |a, b|
+      assert_equal 14, (b - a).to_i, "#{a} to #{b} is not one biweekly step"
+    end
+  end
+
   test "an import tolerates a start date after the exported cached next expected date" do
     records = bills_ndjson_records
     records.each do |record|

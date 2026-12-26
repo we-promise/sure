@@ -94,7 +94,7 @@ class RecurringTransaction
         collect_candidates(include_closed_window: true, include_historical: true),
         suggest: false
       )
-      close_reference_settled!
+      close_reference_settled!(include_historical: true)
       written
     end
 
@@ -188,7 +188,7 @@ class RecurringTransaction
         return unless reference_bills?
 
         rehomes = []
-        reconcilable_allocations.find_each do |allocation|
+        reconcilable_allocations(include_historical: include_historical).find_each do |allocation|
           series = allocation.recurring_occurrence.recurring_transaction
           entry = allocation.entry
           next unless series.active? && entry
@@ -223,12 +223,13 @@ class RecurringTransaction
       # note names some bill's reference (released from a bill it does not
       # belong to). The note test is a coarse SQL prefilter; the exact decision
       # stays in contradicted_allocation?.
-      def reconcilable_allocations
+      def reconcilable_allocations(include_historical: false)
         base = RecurringAllocation.confirmed
                                   .where(source: "auto_matched")
                                   .where.not(entry_id: nil)
                                   .joins(recurring_occurrence: :recurring_transaction)
                                   .where(recurring_occurrences: { family_id: family.id })
+        base = base.where(recurring_occurrences: { historical: false }) unless include_historical
 
         relevant = base.where("recurring_transactions.matcher_hints->>'reference_only' = 'true'")
                        .or(base.where("recurring_allocations.match_signals->>'reference' IS NOT NULL"))
@@ -335,11 +336,16 @@ class RecurringTransaction
       # it amounted to (Allocator#close_worthy?), but that rule only runs when an
       # allocation is written. Allocations linked before it existed, or a cycle
       # reopened since, are closed here so a rerun reconciles them.
-      def close_reference_settled!
+      def close_reference_settled!(include_historical: false)
         unsettled = RecurringAllocation.confirmed
                                        .where.not("match_signals ->> 'reference' IS NULL")
                                        .select(:recurring_occurrence_id)
-        family.recurring_occurrences.open_status.where(id: unsettled).find_each do |occurrence|
+        scope = if include_historical
+          family.recurring_occurrences.open_status
+        else
+          family.recurring_occurrences.current_open
+        end
+        scope.where(id: unsettled).find_each do |occurrence|
           Allocator.new(occurrence).refresh_close_state!
         end
       end

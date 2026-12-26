@@ -119,6 +119,7 @@ class Family::DataImporter
     account_targets.each { |source_id, account| @id_mappings[:accounts][source_id] = account.id }
     @security_cache = {}
     @pending_replacements = {}
+    @imported_recurring_transaction_ids = []
     @created_account_ids = []
     @created_entry_ids = []
     @rollover_user_ids = Set.new
@@ -148,6 +149,11 @@ class Family::DataImporter
       import_recurring_allocations(records["RecurringAllocation"] || [])
       import_recurring_price_changes(records["RecurringPriceChange"] || [])
       import_recurring_match_rejections(records["RecurringMatchRejection"] || [])
+      unless @import_session
+        self.class.finalize_recurring_occurrences!(
+          @family.recurring_transactions.where(id: @imported_recurring_transaction_ids)
+        )
+      end
       import_transfers(records["Transfer"] || [])
       import_rejected_transfers(records["RejectedTransfer"] || [])
       import_trades(records["Trade"] || [])
@@ -161,6 +167,16 @@ class Family::DataImporter
     recompute_rollover_chains
 
     { account_ids: @created_account_ids, entry_ids: @created_entry_ids, summary: compact_summary }
+  end
+
+  # Occurrence generation waits until every record type has landed so a
+  # restored bill's rules are in place before its future cycles are built.
+  # Session imports defer this to ImportSession#publish, where rules may have
+  # arrived in a later chunk.
+  def self.finalize_recurring_occurrences!(series_scope)
+    series_scope.where(status: "active").find_each do |series|
+      RecurringTransaction::OccurrenceGenerator.new(series).generate!
+    end
   end
 
   # A session imports each chunk through its own importer, so a property can
@@ -835,6 +851,7 @@ class Family::DataImporter
         # fallback would leave the wrong history behind.
         recurring_transaction.skip_started_on_backfill = true
         recurring_transaction.save!
+        @imported_recurring_transaction_ids << recurring_transaction.id
         map_source!(:recurring_transactions, old_id, recurring_transaction)
         # A replacement points at another series that may not exist yet, so it
         # is resolved once every series has landed.

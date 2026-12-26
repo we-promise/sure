@@ -73,6 +73,11 @@ class RecurringTransaction < ApplicationRecord
     expected_day_of_month anchor_date end_mode end_on end_after_count weekend_adjust status currency
   ].freeze
 
+  # Attributes that actually move occurrence dates. Status and currency reshape
+  # the stream but not its dates, so they do not invalidate a start date already
+  # accepted against the current schedule.
+  SCHEDULE_DATE_ATTRIBUTES = (SCHEDULE_SHAPING_ATTRIBUTES - %w[status currency]).freeze
+
   # Set by FrequencyPreset when it rewrites the rules; cleared after the
   # post-commit regeneration consumes it.
   attr_accessor :rules_rewritten
@@ -88,7 +93,7 @@ class RecurringTransaction < ApplicationRecord
   # come. A restore brings its own occurrences and allocations.
   before_create :record_declaration_day, if: :declared_active?
   after_commit :reconstruct_history_on_declaration, on: :create, if: :declared_active?
-  after_commit :generate_occurrences, on: :create
+  after_commit :generate_occurrences, on: :create, unless: :restoring_from_export
   after_commit :backfill_history_from_started_on, if: :should_backfill_history?
   # Ahead of regeneration: activation changes status, so both run, and with
   # load_defaults 7.1+ these run in the order defined. An exception in one
@@ -295,6 +300,8 @@ class RecurringTransaction < ApplicationRecord
   # A declaration's history pass has already generated, unless the family lock
   # sent it to the job.
   def generate_occurrences
+    return if restoring_from_export
+
     OccurrenceGenerator.new(self).generate!
   end
 
@@ -456,6 +463,8 @@ class RecurringTransaction < ApplicationRecord
   # anything closed or carrying payments is untouched.
   def regenerate_future_occurrences
     self.rules_rewritten = false
+    return if restoring_from_export
+
     OccurrenceGenerator.new(self).regenerate_future!
   end
 
@@ -569,12 +578,16 @@ class RecurringTransaction < ApplicationRecord
     rules_rewritten || SCHEDULE_SHAPING_ATTRIBUTES.any? { |attribute| will_save_change_to_attribute?(attribute) }
   end
 
+  def schedule_dates_changing?
+    rules_rewritten || SCHEDULE_DATE_ATTRIBUTES.any? { |attribute| will_save_change_to_attribute?(attribute) }
+  end
+
   def started_on_within_schedule
     return if started_on.blank?
     return if expected_day_of_month.blank?
     # A start date accepted by an earlier edit stays valid on a later save that
-    # leaves both the start date and the schedule alone.
-    return if persisted? && !will_save_change_to_started_on? && !schedule_shape_changing?
+    # leaves both the start date and the schedule's dates alone.
+    return if persisted? && !will_save_change_to_started_on? && !schedule_dates_changing?
 
     # A new record (including a data import) validates before its recurrence
     # rules have landed, so it reads the stored next expected date. A persisted
@@ -584,7 +597,7 @@ class RecurringTransaction < ApplicationRecord
       boundary =
         if new_record?
           next_expected_date
-        elsif schedule_shape_changing?
+        elsif schedule_dates_changing?
           schedule.first_occurrence_after(Date.current)
         else
           next_open_occurrence&.effective_due_on || schedule.first_occurrence_after(Date.current)

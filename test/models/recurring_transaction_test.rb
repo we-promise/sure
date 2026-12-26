@@ -504,6 +504,23 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     end
   end
 
+  test "a later status change does not revalidate an unchanged start date after a frequency edit" do
+    travel_to Date.new(2026, 11, 10) do
+      series = @family.recurring_transactions.create!(
+        account: @account, name: "Dated", amount: 80, currency: "USD",
+        expected_day_of_month: 5, anchor_date: Date.new(2026, 11, 5),
+        last_occurrence_date: Date.new(2026, 10, 5), next_expected_date: Date.new(2026, 11, 5),
+        status: "active", manual: true
+      )
+      series.expected_day_of_month = 25
+      series.started_on = Date.new(2026, 11, 20)
+      series.save!
+
+      series.status = "paused"
+      assert series.valid?, series.errors.full_messages.to_sentence
+    end
+  end
+
   test "a failed history enqueue does not abort the start-date update" do
     series = @family.recurring_transactions.create!(
       account: @account, name: "Queued", amount: 80, currency: "USD",

@@ -1460,6 +1460,53 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
 
   # --- review follow-ups -----------------------------------------------------
 
+  test "a live run leaves a historical reference allocation on its historical cycle" do
+    travel_to Date.new(2026, 11, 2) do
+      series = create_series(name: "CITY WATER", amount: 80, day_offset: 0, hints: { "bank_reference" => "VN 4711" })
+      series.recurring_occurrences.destroy_all
+      historical = series.recurring_occurrences.create!(
+        family: @family, original_due_on: Date.new(2026, 10, 1), due_on: Date.new(2026, 10, 1),
+        currency: "USD", status: "scheduled", historical: true
+      )
+      current = series.recurring_occurrences.create!(
+        family: @family, original_due_on: Date.new(2026, 11, 1), due_on: Date.new(2026, 11, 1),
+        currency: "USD", status: "scheduled", historical: false
+      )
+      entry = create_entry(amount: 80, date: Date.new(2026, 10, 20), name: "CITY WATER", notes: "VN 4711")
+      allocation = RecurringTransaction::Allocator.new(historical).allocate_matched!(
+        entry: entry, state: "confirmed", confidence: 1, signals: { reference: "VN 4711" }
+      )
+
+      @matcher.run!
+
+      assert_equal historical.id, allocation.reload.recurring_occurrence_id,
+        "live reconciliation must not pull a historical payment into a current cycle"
+      assert_empty current.allocations
+    end
+  end
+
+  test "a live run does not close a historical cycle settled by a reference allocation" do
+    travel_to Date.new(2026, 11, 2) do
+      series = create_series(name: "CITY WATER", amount: 80, day_offset: 0, hints: { "bank_reference" => "VN 4711" })
+      series.recurring_occurrences.destroy_all
+      historical = series.recurring_occurrences.create!(
+        family: @family, original_due_on: Date.new(2026, 11, 1), due_on: Date.new(2026, 11, 1),
+        currency: "USD", status: "scheduled", historical: true
+      )
+      entry = create_entry(amount: 80, date: Date.new(2026, 11, 1), name: "CITY WATER", notes: "VN 4711")
+      RecurringTransaction::Allocator.new(historical).allocate_matched!(
+        entry: entry, state: "confirmed", confidence: 1, signals: { reference: "VN 4711" }
+      )
+      historical.update_columns(status: "scheduled", closed_at: nil, closed_source: nil)
+
+      @matcher.run!
+      assert historical.reload.scheduled?, "live reconciliation must not close historical cycles"
+
+      @matcher.run_backfill!
+      assert historical.reload.paid?, "backfill still settles historical cycles"
+    end
+  end
+
   test "a future-dated entry carrying the reference settles nothing in a live run" do
     series = create_series(name: "Strom", amount: 80, day_offset: 2, hints: { "bank_reference" => "VN 4711" })
     create_entry(amount: 80, date: Date.current + 5, name: "Example Energy", notes: "VN 4711")
