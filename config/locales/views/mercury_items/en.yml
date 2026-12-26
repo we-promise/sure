@@ -146,6 +146,7 @@ en:
       account_type_label: "Account Type:"
       all_accounts_linked: "All your Mercury accounts have already been set up."
       api_error: "API error: %{message}"
+      credit_accounts_temporarily_unavailable: "Mercury credit accounts are temporarily unavailable. Please try again."
       fetch_failed: "Failed to Fetch Accounts"
       no_accounts_to_setup: "No Accounts to Set Up"
       no_api_token: "Mercury API token is not configured. Please check your connection settings."
