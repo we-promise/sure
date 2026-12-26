@@ -125,6 +125,8 @@ en:
       bank_reference_hint: A stable token from the payment note (Verwendungszweck). Payments on this account whose note contains it match this bill whatever the amount or date, unless the payment carries a different merchant than a merchant-bound bill. Use something distinctive, at least 3 characters.
       autopay_label: Pays automatically
       autopay_hint: Keep it on your bills list, but stop treating it as something to do.
+      auto_post_label: Add the transaction automatically
+      auto_post_hint: On each due date, adds it to the account as a transaction unless one is already linked. Starts today, and only works with an account you update by hand.
       more_options: More options
       notes_label: Notes
       notes_placeholder: Account 4821, charged to the Amex

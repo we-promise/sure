@@ -28,6 +28,83 @@ class GenerateRecurringOccurrencesJobTest < ActiveJob::TestCase
     end
   end
 
+  test "posts the transaction of an auto-post series that fell due" do
+    series = recurring_transactions(:netflix_subscription)
+    series.recurring_occurrences.delete_all
+
+    travel_to Date.new(2026, 8, 3) do
+      series.update!(auto_post: true)
+    end
+
+    travel_to Date.new(2026, 8, 5) do
+      assert_difference -> { series.account.entries.where(date: Date.new(2026, 8, 5), amount: 15.99).count }, 1 do
+        GenerateRecurringOccurrencesJob.perform_now(@family.id)
+      end
+    end
+
+    assert series.recurring_occurrences.find_by!(due_on: Date.new(2026, 8, 5)).paid?
+  end
+
+  test "links a payment already entered instead of posting a second one" do
+    series = recurring_transactions(:netflix_subscription)
+    series.recurring_occurrences.delete_all
+    travel_to(Date.new(2026, 8, 3)) { series.update!(auto_post: true) }
+    entered = series.account.entries.create!(
+      date: Date.new(2026, 8, 5), amount: 15.99, currency: "USD", name: "Netflix",
+      entryable: Transaction.new(merchant: series.merchant)
+    )
+
+    travel_to Date.new(2026, 8, 5) do
+      assert_no_difference -> { series.account.entries.count } do
+        GenerateRecurringOccurrencesJob.perform_now(@family.id)
+      end
+    end
+
+    occurrence = series.recurring_occurrences.find_by!(due_on: Date.new(2026, 8, 5))
+    assert_equal entered, occurrence.allocations.sole.entry
+  end
+
+  test "does not run matching when no auto-post occurrence is due" do
+    series = recurring_transactions(:netflix_subscription)
+    series.recurring_occurrences.delete_all
+    travel_to(Date.new(2026, 8, 3)) { series.update!(auto_post: true) }
+
+    RecurringTransaction::Matcher.any_instance.expects(:run!).never
+    travel_to(Date.new(2026, 8, 4)) { GenerateRecurringOccurrencesJob.perform_now(@family.id) }
+  end
+
+  test "matches a payment dated the family's today when that is ahead of UTC" do
+    @family.update!(timezone: "Asia/Tokyo")
+    series = recurring_transactions(:netflix_subscription)
+    series.recurring_occurrences.delete_all
+    travel_to(Date.new(2026, 8, 3)) { series.update!(auto_post: true) }
+    entered = series.account.entries.create!(
+      date: Date.new(2026, 8, 5), amount: 15.99, currency: "USD", name: "Netflix",
+      entryable: Transaction.new(merchant: series.merchant)
+    )
+
+    # 20:00 UTC on the 4th is the morning of the 5th in Tokyo.
+    travel_to Time.utc(2026, 8, 4, 20) do
+      assert_no_difference -> { series.account.entries.count } do
+        GenerateRecurringOccurrencesJob.perform_now(@family.id)
+      end
+    end
+
+    occurrence = series.recurring_occurrences.find_by!(due_on: Date.new(2026, 8, 5))
+    assert_equal entered, occurrence.allocations.sole.entry
+  end
+
+  test "posts against the date matching ran on" do
+    @family.update!(timezone: "Asia/Tokyo")
+    series = recurring_transactions(:netflix_subscription)
+    series.recurring_occurrences.delete_all
+    travel_to(Date.new(2026, 8, 3)) { series.update!(auto_post: true) }
+
+    RecurringTransaction::AutoPoster.any_instance.expects(:post_due!).with(has_entry(as_of: Date.new(2026, 8, 5))).returns(0)
+    # 20:00 UTC on the 4th is already the 5th in Tokyo.
+    travel_to(Time.utc(2026, 8, 4, 20)) { GenerateRecurringOccurrencesJob.perform_now(@family.id) }
+  end
+
   test "does not issue one recurrence_rules query per active series (no N+1)" do
     # Ensure we have at least two active series so an N+1 would be observable.
     series1 = recurring_transactions(:netflix_subscription)

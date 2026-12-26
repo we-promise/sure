@@ -248,6 +248,27 @@ class RecurringTransaction
       end
     end
 
+    # The user corrected a transaction the AutoPoster booked: its payment
+    # follows, while expected_amount keeps what the bill asked for. Only when
+    # the entry and the occurrence have no other payment, since a shared one was
+    # divided by hand. An edit that no longer reads as this payment (zero, the
+    # other sign, another currency) leaves the record alone.
+    def sync_auto_posted!(allocation)
+      occurrence.with_lock do
+        entry = allocation.entry
+        with_entry_lock(entry) do
+          next unless RecurringAllocation.where(entry_id: entry.id).or(
+            RecurringAllocation.where(recurring_occurrence_id: occurrence.id)
+          ).ids == [ allocation.id ]
+          next unless entry.currency == occurrence.currency && !entry.amount.zero?
+          next unless entry.amount.negative? == occurrence.recurring_transaction.amount.negative?
+
+          allocation.update!(allocated_amount: entry.amount.abs, source_amount: entry.amount.abs, paid_on: entry.date)
+          refresh_close_state!
+        end
+      end
+    end
+
     # Records the (series, entry) pair so the matcher never proposes it again.
     def reject_suggestion!(allocation)
       occurrence.with_lock do
@@ -370,6 +391,10 @@ class RecurringTransaction
         # Identified by the series' bank reference: that is the cycle's payment
         # whatever it amounted to, under- or overpaid.
         return true if confirmed.any? { |allocation| allocation.match_signals.to_h["reference"].present? }
+
+        # Booked by the app as the cycle's whole payment, so a corrected amount
+        # is what the bill came to that month.
+        return true if confirmed.one? && confirmed.first.from_auto_posted?
 
         total = confirmed.sum(&:allocated_amount)
 

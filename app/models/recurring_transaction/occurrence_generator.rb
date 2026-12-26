@@ -20,29 +20,37 @@ class RecurringTransaction
     # enough to include the next occurrence even on annual cadences.
     def generate!(through: nil)
       return 0 unless series.active?
+      return 0 unless schedule_complete?
 
-      schedule = series.schedule
-      from = schedule.cycle_for(Date.current)&.begin || Date.current
+      materialize!(through: through)
+    end
 
-      # A declared bill's anchor is its first obligation, so the cycle lookback
-      # must not fabricate a previous-cycle debt. Auto-detected series keep the
-      # cycle start, since their history predates the row.
-      from = [ from, series.anchor_date ].compact.max if series.manual?
-
-      # A one-payment plan's only date can already be past. The clamp above
-      # refuses to look behind today, which would drop that only occurrence.
-      if single_payment? && series.anchor_date
-        from = [ from, series.anchor_date ].min
+    # Once a session restore has every chunk in: builds the window from the
+    # complete schedule. Rows generated from an incomplete one, while an earlier
+    # attempt of the session stood failed, are dropped; restored_ids are the
+    # rows the export itself brought.
+    def generate_restored!(restored_ids:)
+      stray = series.recurring_occurrences
+                    .open_status
+                    .where.not(id: restored_ids)
+                    .where.not(id: RecurringAllocation.select(:recurring_occurrence_id))
+      first, last = stray.pick(Arel.sql("MIN(original_due_on)"), Arel.sql("MAX(original_due_on)"))
+      if first
+        margin = Schedule::WEEKEND_MARGIN
+        scheduled = series.schedule.occurrence_pairs_between(first - margin, last + margin).map(&:original_due_on)
+        stray.where.not(original_due_on: scheduled).delete_all
       end
 
-      through ||= default_horizon(schedule)
+      return 0 unless series.active?
 
-      upsert_window(from, through)
+      materialize!
     end
 
     # After a schedule edit: drop the re-generatable future and rebuild it under
     # the new rules. Rows with payments or closed state are kept as they were.
     def regenerate_future!(through: nil)
+      return 0 unless schedule_complete?
+
       removable = series.recurring_occurrences
                         .open_status
                         .where.not(id: RecurringAllocation.select(:recurring_occurrence_id))
@@ -58,11 +66,44 @@ class RecurringTransaction
     # happens to uncovered past occurrences; this only creates rows.
     def backfill!(from:, through: Date.current)
       return 0 unless series.active?
+      return 0 unless schedule_complete?
 
       upsert_window(from, through)
     end
 
     private
+      # False while a session restore is still bringing the series in, as its
+      # rules can arrive in a later chunk. Callers preload the rules, possibly
+      # between two chunks, so a restored series reads them again once its
+      # session is no longer running.
+      def schedule_complete?
+        statuses = series.restore_session_statuses
+        return false if statuses.include?("importing")
+
+        series.recurrence_rules.reset if statuses.any?
+        true
+      end
+
+      def materialize!(through: nil)
+        schedule = series.schedule
+        from = schedule.cycle_for(Date.current)&.begin || Date.current
+
+        # A declared bill's anchor is its first obligation, so the cycle lookback
+        # must not fabricate a previous-cycle debt. Auto-detected series keep the
+        # cycle start, since their history predates the row.
+        from = [ from, series.anchor_date ].compact.max if series.manual?
+
+        # A one-payment plan's only date can already be past. The clamp above
+        # refuses to look behind today, which would drop that only occurrence.
+        if single_payment? && series.anchor_date
+          from = [ from, series.anchor_date ].min
+        end
+
+        through ||= default_horizon(schedule)
+
+        upsert_window(from, through)
+      end
+
       def single_payment?
         series.ends_after_count? && series.end_after_count == 1
       end

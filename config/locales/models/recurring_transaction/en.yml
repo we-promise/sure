@@ -12,6 +12,7 @@ en:
   activerecord:
     attributes:
       recurring_transaction:
+        auto_post: "Adding the transaction automatically"
         payment_url: "Payment link"
         bank_reference: "Bank reference"
         frequency_interval: "Repeat interval"
@@ -28,6 +29,10 @@ en:
               required_for_intervals: "is required when a rule repeats every 2 or more periods"
             bill_type:
               transfer_shape_mismatch: "can only be transfer when a destination account is set"
+            auto_post:
+              account_required: "needs an account to add the transaction to"
+              manual_account_required: "only works with an account you update by hand, not one synced from a provider"
+              transfer_unsupported: "is not available for transfers"
             expected_amount_min:
               greater_than_max: "cannot be greater than the expected maximum amount"
             account:

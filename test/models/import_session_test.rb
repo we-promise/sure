@@ -819,7 +819,83 @@ class ImportSessionTest < ActiveSupport::TestCase
     assert_equal "importing", session.reload.status
   end
 
+  test "a series restored a chunk ahead of its rules never gets the dates of the default schedule" do
+    travel_to Date.new(2026, 3, 1) do
+      session = annual_bill_session
+      family = @family
+      # A sweep between any two chunks, as a concurrent job would run it.
+      session.define_singleton_method(:process_chunk!) do |import|
+        super(import)
+        RecurringTransaction::Pipeline.new(family).run!
+      end
+
+      session.publish
+
+      assert session.reload.complete?
+      assert_equal [ Date.new(2025, 12, 20), Date.new(2027, 1, 5) ], annual_bill_dates
+    end
+
+    travel_to Date.new(2026, 3, 5) do
+      RecurringTransaction::Pipeline.new(@family).run!
+      assert_not @family.entries.where(date: Date.new(2026, 3, 5)).exists?
+    end
+  end
+
+  test "republishing a failed restore drops the dates generated without the rules" do
+    travel_to Date.new(2026, 3, 1) do
+      session = annual_bill_session
+      session.define_singleton_method(:process_chunk!) do |import|
+        raise "worker lost" if import.sequence == 2
+
+        super(import)
+      end
+      session.publish
+      assert session.reload.failed?
+
+      RecurringTransaction::Pipeline.new(@family).run!
+      assert_includes annual_bill_dates, Date.new(2026, 3, 5)
+
+      ImportSession.find(session.id).publish
+
+      assert session.reload.complete?
+      assert_equal [ Date.new(2025, 12, 20), Date.new(2027, 1, 5) ], annual_bill_dates
+    end
+  end
+
   private
+    # An annual January 5 bill whose rule, and an open occurrence from an older
+    # schedule (which stands in for January 5, 2026), arrive a chunk after the
+    # series.
+    def annual_bill_session
+      @family.import_sessions.create!(expected_chunks: 2).tap do |session|
+        [
+          [
+            { type: "Account", data: { id: "acct-1", name: "Checking", balance: "5000", currency: "USD", accountable_type: "Depository" } },
+            {
+              type: "RecurringTransaction",
+              data: {
+                id: "series-1", account_id: "acct-1", name: "Insurance", amount: "300", currency: "USD",
+                expected_day_of_month: 5, anchor_date: "2025-01-05", last_occurrence_date: "2025-01-05",
+                next_expected_date: "2027-01-05", status: "active", manual: true,
+                auto_post: true, auto_post_from: "2026-01-10"
+              }
+            }
+          ],
+          [
+            { type: "RecurrenceRule", data: { recurring_transaction_id: "series-1", position: 0, frequency: "yearly", interval: 1, day_of_month: 5, month_of_year: 1 } },
+            { type: "RecurringOccurrence", data: { id: "occurrence-1", recurring_transaction_id: "series-1", original_due_on: "2025-12-20", due_on: "2025-12-20", currency: "USD", status: "scheduled" } }
+          ]
+        ].each.with_index(1) do |records, sequence|
+          session.attach_chunk!(sequence: sequence, content: build_ndjson(records),
+                                filename: "chunk-#{sequence}.ndjson", content_type: "application/x-ndjson")
+        end
+      end
+    end
+
+    def annual_bill_dates
+      @family.recurring_transactions.find_by!(name: "Insurance").recurring_occurrences.order(:due_on).pluck(:due_on)
+    end
+
     def entity_records
       [
         {

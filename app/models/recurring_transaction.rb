@@ -59,12 +59,17 @@ class RecurringTransaction < ApplicationRecord
   validate :anchor_required_for_intervals
   validate :end_mode_fields_consistent
   validate :bill_type_matches_shape
+  # Only when the switch or the accounts change: a series whose account was
+  # linked to a provider later must still save (the matcher updates its hints),
+  # and the poster checks the account again each time it runs.
+  validate :auto_post_has_manual_account, if: :auto_post_target_changing?
 
   normalizes :payment_url, with: ->(url) { normalize_payment_url(url) }
 
   before_validation :derive_transfer_bill_type
   validate :transfer_day_not_taken, on: :update, if: :transfer_day_changing?
   before_save :sync_transfer_dedup_scope, if: :transfer_day_changing?
+  before_save :stamp_auto_post_from, if: -> { will_save_change_to_auto_post? || (auto_post? && auto_post_from.nil?) }
 
   # Columns whose change reshapes the occurrence stream. Amount is absent on
   # purpose: open occurrences inherit it at read time.
@@ -392,6 +397,18 @@ class RecurringTransaction < ApplicationRecord
     self.declared_on ||= Date.current
   end
 
+  # The statuses of the session restores that brought this series, none for one
+  # that was not restored. A session can bring the series in one chunk and its
+  # rules in a later one, so while one is importing the schedule may be
+  # incomplete and nothing is generated from it (see OccurrenceGenerator); the
+  # session generates once every chunk is in.
+  def restore_session_statuses
+    ImportSourceMapping.joins(:import_session)
+                       .where(target_type: "RecurringTransaction", target_id: id)
+                       .distinct
+                       .pluck("import_sessions.status")
+  end
+
   # Regenerating rebuilds only scheduled, allocation-free, not-yet-due rows;
   # anything closed or carrying payments is untouched.
   def regenerate_future_occurrences
@@ -444,6 +461,44 @@ class RecurringTransaction < ApplicationRecord
     else
       today.update!(new_amount: now, source: "user", entry: nil)
     end
+  end
+
+  # Auto-posting writes a transaction into the series' account, so there must
+  # be one, and it must be an account the user keeps by hand: a provider is the
+  # source of truth for a linked account and will bring the transaction itself.
+  # A transfer needs both of its legs, which the poster does not write.
+  def auto_post_has_manual_account
+    if transfer?
+      errors.add(:auto_post, :transfer_unsupported)
+    elsif account.nil?
+      errors.add(:auto_post, :account_required)
+    elsif account.linked?
+      errors.add(:auto_post, :manual_account_required)
+    end
+  end
+
+  def auto_post_target_changing?
+    auto_post? && (auto_post_changed? || account_id_changed? || destination_account_id_changed?)
+  end
+
+  # Whether the poster may write this series' transactions right now.
+  def auto_postable?
+    auto_post? && active? && !transfer? && account.present? && account.manual? &&
+      Account::VISIBLE_STATUSES.include?(account.status)
+  end
+
+  # Auto-posting starts the day it is switched on, on the family's calendar.
+  # Dates that were already due stay as they were, so enabling it never books
+  # a backlog. A restore keeps the day it was switched on at the source, so
+  # what was due there is still posted here.
+  # auto_post_enabled_at is only ever set by a person switching posting on,
+  # never by a restore: it is what releases a series an unfinished restore
+  # is holding (see AutoPoster).
+  def stamp_auto_post_from
+    return if restoring_from_export && auto_post? && auto_post_from.present?
+
+    self.auto_post_from = auto_post? ? family.local_date : nil
+    self.auto_post_enabled_at = auto_post? && !restoring_from_export ? Time.current : nil
   end
 
   # A destination account is the definition of a transfer, so the type derives
@@ -569,6 +624,11 @@ class RecurringTransaction < ApplicationRecord
     where("recurring_transactions.amount > 0")
       .merge(where(destination_account_id: nil).or(where(debt_destination.arel.exists)))
   }
+
+  # Series whose due dates the app books as transactions itself (see
+  # AutoPoster). An account that is disabled, being deleted or linked to a
+  # provider takes no postings.
+  scope :auto_posting, -> { active.where(auto_post: true, account_id: Account.visible_manual.select(:id)) }
 
   # The bills that want an action from you. Autopay bills still belong on the
   # list, but they are not tasks.
