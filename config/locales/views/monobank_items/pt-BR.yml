@@ -25,16 +25,6 @@ pt-BR:
       account_processing_failed: Não foi possível sincronizar a conta do Monobank
       account_sync_schedule_failed: Não foi possível agendar a sincronização da conta do Monobank
       transactions_failed: Não foi possível obter o extrato do Monobank
-      sync_failed: Não foi possível sincronizar a conexão do Monobank
-    sync:
-      status:
-        importing: Importando contas do Monobank...
-        checking_setup: Verificando a configuração da conta...
-        needs_setup:
-          one: "%{count} conta precisa de configuração..."
-          other: "%{count} contas precisam de configuração..."
-        processing: Processando transações...
-        calculating: Calculando saldos...
     sync_status:
       no_accounts: Nenhuma conta encontrada
       all_synced:
@@ -48,8 +38,17 @@ pt-BR:
         one: "%{count} instituição"
         other: "%{count} instituições"
   monobank_items:
+    default_connection_name: Conexão do Monobank
+    syncer:
+      failed: Não foi possível sincronizar a conexão do Monobank
+      importing_accounts: Importando contas do Monobank...
+      checking_account_configuration: Verificando a configuração da conta...
+      accounts_need_setup:
+        one: "%{count} conta precisa de configuração..."
+        other: "%{count} contas precisam de configuração..."
+      processing_transactions: Processando transações...
+      calculating_balances: Calculando saldos...
     provider_panel:
-      default_connection_name: Conexão do Monobank
       add_connection: Adicionar conexão do Monobank
       update_connection: Atualizar conexão
       connection_name_label: Nome da conexão
@@ -69,7 +68,6 @@ pt-BR:
       success: Conexão do Monobank atualizada.
     destroy:
       success: Conexão do Monobank agendada para exclusão.
-      unlink_failed: Não foi possível desconectar a conexão do Monobank
     select_accounts:
       title: Vincular contas do Monobank
       description: Escolha os cartões ou cofrinhos do Monobank que deseja adicionar.
@@ -82,13 +80,13 @@ pt-BR:
         one: "%{count} conta do Monobank vinculada."
         other: "%{count} contas do Monobank vinculadas."
       no_accounts_selected: Selecione pelo menos uma conta.
-      no_credentials_configured: Configure o Monobank nas configurações do provedor primeiro.
-      unsupported_account_type: O Monobank não é compatível com esse tipo de conta.
+      no_api_token: Configure o Monobank nas configurações do provedor primeiro.
+      invalid_account_type: O Monobank não é compatível com esse tipo de conta.
       link_failed: Nenhuma conta foi vinculada.
     select_existing_account:
       title: Vincular conta do Monobank a %{account_name}
       description: Escolha uma conta do Monobank não vinculada para conectar a esta conta.
-      no_accounts_found: Nenhuma conta não vinculada do Monobank foi encontrada.
+      all_accounts_already_linked: Nenhuma conta não vinculada do Monobank foi encontrada.
       no_credentials_configured: Configure o Monobank nas configurações do provedor primeiro.
       account_already_linked: Esta conta já está vinculada a um provedor.
       cancel: Cancelar
@@ -96,17 +94,16 @@ pt-BR:
     link_existing_account:
       success: Conta do Monobank vinculada a %{account_name}.
       account_already_linked: Esta conta já está vinculada a um provedor.
-      monobank_account_already_linked: Esta conta do Monobank já está vinculada.
-      no_account_selected: Selecione uma conta do Monobank para vincular.
+      provider_account_already_linked: Esta conta do Monobank já está vinculada.
+      missing_parameters: Selecione uma conta do Monobank para vincular.
     setup_accounts:
       title: Vincular contas do Monobank
       subtitle: Escolha como cada cartão ou cofrinho do Monobank deve aparecer no Sure.
-      no_credentials: Configure primeiro as credenciais do Monobank.
+      no_api_token: Configure primeiro as credenciais do Monobank.
       api_error: Não foi possível atualizar as contas do Monobank; por isso, são exibidas as contas salvas na última sincronização.
       no_accounts_to_setup: Nenhuma conta para configurar
       all_accounts_linked: Todas as contas do Monobank já estão vinculadas.
       choose_account_type: Escolha um tipo de conta
-      choose_account_type_description: Ignore as contas que você não deseja acompanhar.
       account_type_label: Tipo de conta
       account_types:
         skip: Ignorar
