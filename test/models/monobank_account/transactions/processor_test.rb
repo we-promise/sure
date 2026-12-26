@@ -1,6 +1,8 @@
 require "test_helper"
 
 class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
   MIDDAY_UNIX = 1_767_960_000
 
   setup do
@@ -146,6 +148,55 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_not Entry.exists?(malformed.id)
     assert Entry.exists?(false_flag.id)
     assert Entry.exists?(current.id)
+  end
+
+  # Clearing only the parent's flag would leave its parts pending forever, and clearing
+  # both would count the split next to a booking under another id.
+  test "keeps a split hold pending together with its parts" do
+    @monobank_account.update!(raw_transactions_payload: [ transaction(id: "tx_hold", hold: true) ])
+    MonobankAccount::Transactions::Processor.new(@monobank_account).process
+    entry = @account.entries.find_by(external_id: "monobank_tx_hold")
+    entry.split!([ { name: "A", amount: entry.amount - 10 }, { name: "B", amount: 10 } ])
+
+    @monobank_account.update!(raw_transactions_payload: [ unrelated_transaction ])
+    MonobankAccount::Transactions::Processor.new(@monobank_account).process
+
+    assert entry.reload.transaction.pending?
+    assert_equal [ true, true ], entry.child_entries.map { |part| part.entryable.pending? }
+  end
+
+  # Without its pending flag the hold would count next to the booking, and could not be merged.
+  test "keeps an unsplit hold pending while its suggested booking awaits review" do
+    sync = ->(record) do
+      @monobank_account.update!(raw_transactions_payload: [ record ])
+      MonobankAccount::Transactions::Processor.new(@monobank_account).process
+    end
+    sync.call(transaction(id: "tx_hold", hold: true, amount: -10_000))
+    entry = @account.entries.find_by!(external_id: "monobank_tx_hold")
+    entry.split!([ { name: "A", amount: 60 }, { name: "B", amount: 40 } ])
+    sync.call(transaction(id: "tx_settled", amount: -11_000))
+    entry.reload.unsplit_once!
+
+    sync.call(transaction(id: "tx_settled", amount: -11_000))
+
+    assert entry.reload.transaction.pending?
+    assert_equal 110, @account.entries.excluding_pending.sum(:amount)
+    assert entry.transaction.merge_with_duplicate!
+  end
+
+  { "untouched" => false, "user-modified" => true }.each do |label, user_modified|
+    test "keeps an #{label} hold split while the prune runs pending with its parts" do
+      entry = create_pending_entry("monobank_split_meanwhile", true)
+      entry.update!(user_modified: user_modified)
+
+      result = split_once_loaded(entry) do
+        MonobankAccount::Transactions::Processor.new(@monobank_account).send(:prune_stale_pending_entries, [])
+      end
+
+      assert_equal({ pruned: 0, protected: 0 }, result)
+      assert entry.reload.transaction.pending?
+      assert_equal [ true, true ], entry.child_entries.map { |part| part.entryable.pending? }
+    end
   end
 
   private

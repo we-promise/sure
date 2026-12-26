@@ -2216,6 +2216,26 @@ end
     assert_not entry.protected_from_sync?
   end
 
+  test "saving an exchange rate does not bring back a pending flag cleared since the entry was loaded" do
+    entry = create_transaction(account: accounts(:depository), amount: 100, currency: "EUR")
+    entry.transaction.update!(extra: { "plaid" => { "pending" => true } })
+
+    booked = false
+    book = ->(*, payload) do
+      next if booked || payload[:class_name] != "Transaction"
+
+      booked = true
+      Transaction.where(id: entry.entryable_id).update_all(extra: {})
+    end
+    ActiveSupport::Notifications.subscribed(book, "instantiation.active_record") do
+      patch transaction_url(entry), params: { entry: { entryable_attributes: { id: entry.entryable_id, exchange_rate: "1.5" } } }
+    end
+
+    assert booked
+    assert_equal 1.5, entry.reload.transaction.exchange_rate
+    assert_not entry.transaction.pending?
+  end
+
   test "exchange_rate endpoint returns rate for different currencies" do
     ExchangeRate.expects(:find_or_fetch_rate)
                 .with(from: "EUR", to: "USD", date: Date.current)
@@ -3653,6 +3673,33 @@ end
     assert_select "[data-testid='category-provenance'] span[title=?]", "AI history"
     assert_includes response.body, "The category was changed afterwards."
   end
+  test "a pending split shows the pending badge on the parent and its parts" do
+    entry = create_transaction(account: accounts(:depository), name: "Pending split", amount: 100)
+    entry.transaction.update!(extra: { "simplefin" => { "pending" => true } })
+    entry.split!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ])
+
+    [ false, true ].each do |compact|
+      @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => compact, "show_split_grouped" => true))
+      get transactions_url(q: { search: "Part" })
+
+      assert_response :success
+      assert_select "[title='#{I18n.t("transactions.transaction.pending_tooltip")}']", minimum: 3
+    end
+  end
+
+  test "a pending split's drawer explains why it cannot be merged with its booking" do
+    entry = create_transaction(account: accounts(:depository), name: "Pending split", amount: 100)
+    booked = create_transaction(account: accounts(:depository), name: "Booked", amount: 115)
+    entry.transaction.update!(extra: { "simplefin" => { "pending" => true }, "potential_posted_match" => { "entry_id" => booked.id } })
+    entry.split!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ])
+
+    get transaction_url(entry)
+
+    assert_response :success
+    assert_select "[role=tooltip]", text: I18n.t("transactions.show.merge_split_parent_blocked")
+    assert_select "[href='#{merge_duplicate_transaction_path(entry.transaction)}'], [action='#{merge_duplicate_transaction_path(entry.transaction)}']", count: 0
+  end
+
 
   private
     # Runs the block in the standard list and in the compact table, with notes on.

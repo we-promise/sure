@@ -1536,6 +1536,7 @@ class SimplefinItem::Importer
       stale_unmatched = account.entries
         .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
         .where(excluded: false)
+        .excluding_split_children # never auto-excluded, see Entry.auto_exclude_stale_pending
         .where("entries.date < ?", 8.days.ago.to_date)
         .where(Transaction.pending_sql)
         .where(<<~SQL.squish)

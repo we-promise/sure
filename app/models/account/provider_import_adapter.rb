@@ -58,6 +58,21 @@ class Account::ProviderImportAdapter
       # the protection check (pending→booked bypass) and the auto-claim path below.
       incoming_pending = extra.is_a?(Hash) && Transaction.pending_extra?(extra.with_indifferent_access)
 
+      # Updating a pending entry depends on whether it is split, so hold its rows first:
+      # a split landing in between would leave its new parts pending forever once it
+      # books, or adding up to another amount than the refreshed parent.
+      entry.lock_with_transaction! if entry.persisted? && entry.transaction.pending?
+
+      # Some banks book a charge under its pending id. A split booked for another amount hands
+      # that id to the booking, which is then imported on its own like one under a new id. The
+      # split keeps an id: without one it could be taken for the manual copy of a later charge.
+      rebooked_split = nil
+      if entry.persisted? && !incoming_pending && entry.transaction.pending? && entry.split_amount_changed?(amount: amount, currency: currency)
+        rebooked_split = entry
+        rebooked_split.update!(external_id: "#{external_id}:split:#{rebooked_split.id}")
+        entry = account.entries.new(external_id: external_id, source: source, entryable: Transaction.new)
+      end
+
       # An automatically excluded pending (see Entry#auto_excluded_pending?) that
       # the provider now delivers as booked under the same id becomes a normal
       # entry again. Entries the user excluded are never touched. An import_locked
@@ -74,21 +89,23 @@ class Account::ProviderImportAdapter
       if entry.persisted?
         skip_reason = determine_skip_reason(entry)
         if skip_reason
-          # Pending→booked bypass for user_modified entries: clear the stale pending flag
-          # when the provider delivers a booked version of the same transaction.
+          # Pending→booked bypass for user_modified entries and split parents: clear the stale
+          # pending flag when the provider delivers a booked version of the same transaction.
           # Some ASPSPs (e.g. Revolut Italy via Enable Banking) reuse the same transaction_id
           # for pending and booked, so the entry is found by external_id rather than going
           # through the auto-claim path. Without this, a user who categorised a pending entry
           # (setting user_modified=true) would see the pending badge stuck forever.
-          # Excluded and import_locked entries are intentionally left untouched.
+          # Entries the user excluded and import_locked entries are intentionally left untouched.
+          # A split only gets here booked for the amount it was split at; see rebooked_split.
           #
           # Load-bearing even though the namespace refresh below usually rewrites the
           # same branch: an entry that is both user_modified and import_locked reaches
           # here (determine_skip_reason reports user_modified first) but is excluded
           # from that refresh, so this is the only thing that clears its pending flag.
-          if skip_reason == "user_modified" && !incoming_pending && entry.entryable.is_a?(Transaction)
-            if entry.transaction.pending?
+          if !incoming_pending && entry.transaction.pending?
+            if skip_reason == "user_modified" || entry.split_parent?
               entry.transaction.update!(extra: clear_pending_flags_from_extra(entry.transaction.extra))
+              entry.clear_split_parts_pending!
             end
           end
           # Refresh the provider's own namespaces on a protected entry. Without this
@@ -149,12 +166,15 @@ class Account::ProviderImportAdapter
         end
       end
 
+      # A pending split the posted transaction belongs to but cannot claim; see below.
+      unclaimed_split_parent = nil
+
       if entry.new_record? && !incoming_pending
-        pending_match = nil
+        pending_match = rebooked_split
 
         # PRIORITY 1: Use Plaid's pending_transaction_id if provided (most reliable)
         # Plaid explicitly links pending→posted with this ID - no guessing required
-        if pending_transaction_id.present?
+        if pending_match.nil? && pending_transaction_id.present?
           pending_match = account.entries.find_by(external_id: pending_transaction_id, source: source)
           if pending_match
             Rails.logger.info("Reconciling pending→posted via Plaid pending_transaction_id: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
@@ -167,6 +187,27 @@ class Account::ProviderImportAdapter
           pending_match = find_pending_transaction(date: date, amount: amount, currency: currency, source: source)
           if pending_match
             Rails.logger.info("Reconciling pending→posted via exact amount match: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
+          end
+        end
+
+        if pending_match
+          pending_match.lock_with_transaction!
+
+          # Plaid's link does not verify the amount. Claiming a split for another amount (a tip,
+          # say) would leave parts that no longer add up to it, so the posted transaction is
+          # imported on its own and suggested as a duplicate for the user to review.
+          if pending_match.split_amount_changed?(amount: amount, currency: currency)
+            DebugLogEntry.capture(
+              category: "provider_import",
+              level: "info",
+              message: "Pending split not claimed: posted amount differs, suggesting a duplicate instead",
+              source: self.class.name,
+              provider_key: source,
+              family: account.family,
+              metadata: { pending_entry_id: pending_match.id, posted_external_id: external_id }
+            )
+            unclaimed_split_parent = pending_match
+            pending_match = nil
           end
         end
 
@@ -187,6 +228,7 @@ class Account::ProviderImportAdapter
               ex["auto_claimed_pending_ids"] = (existing_claims + [ old_pending_external_id ]).uniq
             end
             entry.transaction.extra = ex
+            entry.clear_split_parts_pending!
           end
         end
       end
@@ -323,7 +365,20 @@ class Account::ProviderImportAdapter
 
       # AFTER save: For NEW posted transactions, check for fuzzy matches to SUGGEST (not auto-claim)
       # This handles tip adjustments where auto-matching is too risky
-      if is_new_posted && allow_heuristic_matching
+      if is_new_posted && unclaimed_split_parent
+        # Already matched above, so no name comparison that could miss it.
+        begin
+          store_duplicate_suggestion(
+            pending_entry: unclaimed_split_parent,
+            posted_entry: entry,
+            reason: "split_parent_amount_mismatch",
+            posted_amount: amount,
+            confidence: "high"
+          )
+        rescue ActiveRecord::RecordInvalid => e
+          Rails.logger.warn("Failed to store duplicate suggestion for entry #{unclaimed_split_parent.id}: #{e.message}")
+        end
+      elsif is_new_posted && allow_heuristic_matching
         # PRIORITY 1: Try medium-confidence fuzzy match (≤30% amount difference)
         fuzzy_suggestion = find_pending_transaction_fuzzy(
           date: date,
@@ -889,6 +944,7 @@ class Account::ProviderImportAdapter
   # allows a few days either side of it, but still requires the exact amount
   # and currency. Only entries created before their own date qualify, so
   # ordinary manual entries keep find_duplicate_transaction's exact-date rule.
+  # Parts of a split never qualify: they are shares of another movement.
   #
   # @return [Entry, nil] the closest-dated match, or nil
   def find_scheduled_transaction(date:, amount:, currency:, date_window: SCHEDULED_MATCH_WINDOW_DAYS)
@@ -898,6 +954,7 @@ class Account::ProviderImportAdapter
       .where(entryable_type: "Transaction", external_id: nil, amount: amount, currency: currency)
       .where(date: (date - date_window.days)..(date + date_window.days))
       .where("entries.created_at < entries.date")
+      .excluding_split_children
       .to_a
       .min_by { |entry| [ (entry.date - date).abs, entry.created_at ] }
   end
@@ -930,7 +987,8 @@ class Account::ProviderImportAdapter
       .where(currency: currency)
       .where(date: (date - date_window.days)..date) # Pending must be ON or BEFORE posted date
       .where(Transaction.pending_sql("transactions"))
-      .where(excluded: false)
+      .not_excluded_or_split_parent
+      .excluding_split_children # parts only copy the pending flag; the parent is the charge
       .limit(2)
       .to_a
 
@@ -978,6 +1036,7 @@ class Account::ProviderImportAdapter
       .where(date: (date - date_window.days)..date) # Pending ON or BEFORE posted
       .where("ABS(entries.amount) BETWEEN ? AND ?", min_pending_abs, max_pending_abs)
       .where(Transaction.pending_sql("transactions"))
+      .excluding_split_children
 
     # If merchant_id is provided, prioritize matching by merchant
     if merchant_id.present?
@@ -1043,6 +1102,7 @@ class Account::ProviderImportAdapter
       .where(date: (date - date_window.days)..date)
       .where("ABS(entries.amount) BETWEEN ? AND ?", min_pending_abs, max_pending_abs)
       .where(Transaction.pending_sql("transactions"))
+      .excluding_split_children
 
     # For low confidence, require BOTH merchant AND name match (stronger signal needed)
     if merchant_id.present? && name.present?
@@ -1067,17 +1127,18 @@ class Account::ProviderImportAdapter
   #
   # @param pending_entry [Entry] The pending entry that may be a duplicate
   # @param posted_entry [Entry] The posted entry it may match
-  # @param reason [String] Why this was flagged (e.g., "fuzzy_amount_match", "low_confidence_match")
+  # @param reason [String] Why this was flagged (e.g., "fuzzy_amount_match", "low_confidence_match", "split_parent_amount_mismatch")
   # @param posted_amount [BigDecimal] The posted transaction amount
-  # @param confidence [String] Confidence level: "medium" (≤30% diff) or "low" (>30% diff)
+  # @param confidence [String] Confidence level: "high" (linked by the provider), "medium" (≤30% diff) or "low" (>30% diff)
   def store_duplicate_suggestion(pending_entry:, posted_entry:, reason:, posted_amount:, confidence: "medium")
     return unless pending_entry&.entryable.is_a?(Transaction)
 
     pending_transaction = pending_entry.entryable
     existing_extra = pending_transaction.extra || {}
 
-    # Don't overwrite if already has a suggestion (keep first one found)
-    return if existing_extra["potential_posted_match"].present?
+    # Don't overwrite if already has a suggestion (keep first one found), unless this one
+    # comes from the provider's own link rather than a guess
+    return if existing_extra["potential_posted_match"].present? && reason != "split_parent_amount_mismatch"
 
     # Don't suggest if the posted entry is also still pending (pending→pending match)
     # Suggestions are only for pending→posted reconciliation

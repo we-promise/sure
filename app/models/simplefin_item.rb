@@ -486,9 +486,11 @@ class SimplefinItem < ApplicationRecord
 
     # Batch query to avoid N+1
     account_ids = linked_accounts.map(&:id)
+    # Split parts are left out as in Entry.auto_exclude_stale_pending, or the count could never reach zero.
     counts_by_account = Entry.stale_pending(days: days)
       .where(excluded: false)
       .where(account_id: account_ids)
+      .excluding_split_children
       .group(:account_id)
       .count
 

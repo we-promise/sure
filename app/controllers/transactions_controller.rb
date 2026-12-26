@@ -194,7 +194,14 @@ class TransactionsController < ApplicationController
   def update
     rule_input = @entry.rule_input_snapshot
 
-    if @entry.update(permitted_entry_params)
+    # The exchange rate is saved with the rest of `extra`, so read that under lock: a stale
+    # copy would bring back the pending flag a sync just cleared.
+    updated = Entry.transaction do
+      @entry.transaction.lock!
+      @entry.update(permitted_entry_params)
+    end
+
+    if updated
       sync_needed = @entry.saved_changes_affect_balances?
       transaction = @entry.transaction
       transaction.record_category_usage!

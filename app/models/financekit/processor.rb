@@ -131,7 +131,7 @@ class Financekit::Processor
       return unless latest == observed_at
 
       account = mapping.account
-      account.with_lock do
+      account.with_lock("FOR NO KEY UPDATE") do
         Account::ProviderImportAdapter.new(account).update_balance(
           balance: Financekit::Mapping.balance(record, mapping.accountable_type), source: "financekit")
         account.update!(status: "active") if account.draft?
@@ -150,6 +150,7 @@ class Financekit::Processor
       # on the next batch and the family is asked the same question forever.
       if settled_by_family?(identity)
         identity.refresh_review_required!
+        identity.settle_edited_pending_entry!(keep_split: true)
         counts["settled"] += 1
         return
       end
@@ -157,7 +158,7 @@ class Financekit::Processor
       # An unanswered review keeps the record out of the ledger. Importing it
       # on the next capture would decide the question the family was asked.
       if existed && identity.review_required?
-        settle_edited_pending_entry!(identity.entry, record)
+        identity.settle_edited_pending_entry!
         identity.save!
         counts["review_required"] += 1
         return
@@ -186,11 +187,13 @@ class Financekit::Processor
       end
 
       account = mapping.account
-      account.with_lock do
+      # Not a plain FOR UPDATE: a new split part's foreign key check would wait on it while
+      # its split holds the entry this waits for.
+      account.with_lock("FOR NO KEY UPDATE") do
         entry = identity.entry
-        entry&.lock!
+        entry.lock_with_transaction! if entry
         if entry && protected_entry?(entry)
-          settle_edited_pending_entry!(entry, record)
+          identity.settle_edited_pending_entry!
           identity.update!(review_required: true)
           create_conflict!(mapping, identity, "protected_entry")
           counts["review_required"] += 1
@@ -225,7 +228,7 @@ class Financekit::Processor
         counts["settled"] += 1
       elsif entry
         Entry.transaction do
-          entry.lock!
+          entry.lock_with_transaction!
           if protected_entry?(entry) || entry.source != "financekit" || entry.account_id != mapping.account.id
             identity.review_required = true
             create_conflict!(mapping, identity, "protected_tombstone")
@@ -278,7 +281,7 @@ class Financekit::Processor
       return unless entry
 
       Entry.transaction do
-        entry.lock!
+        entry.lock_with_transaction!
         if protected_entry?(entry) || entry.source != "financekit" || entry.account_id != mapping.account.id
           identity.review_required = true
           create_conflict!(mapping, identity, "protected_source_update")
@@ -297,22 +300,6 @@ class Financekit::Processor
         entry.locked_attributes.present? || entry.transaction.locked_attributes.present? ||
         entry.transaction.transfer_id.present? || entry.transaction.transfer.present? ||
         entry.split_parent?
-    end
-
-    # Preserve the shared importer's pending-to-booked exception for user edits,
-    # without changing the edited ledger fields or bypassing an import lock.
-    def settle_edited_pending_entry!(entry, record)
-      return unless entry && record["status"] == "booked"
-
-      Entry.transaction do
-        entry.lock!
-        return unless entry.user_modified? && !entry.excluded? && !entry.import_locked?
-
-        transaction = entry.transaction
-        if transaction.extra&.dig("financekit", "pending")
-          transaction.update!(extra: transaction.extra.deep_merge("financekit" => { "pending" => false }))
-        end
-      end
     end
 
     # Balance observations have no source transaction, so the conflict hangs off

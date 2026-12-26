@@ -683,6 +683,7 @@ class Transaction < ApplicationRecord
   def merge_with_duplicate!
     return false unless pending?
     return false unless has_potential_duplicate?
+    return false if entry.split_parent? || entry.split_child?
 
     posted_entry = potential_duplicate_entry
     return false unless posted_entry
@@ -723,6 +724,9 @@ class Transaction < ApplicationRecord
 
       # Abort if either entry now points at a different transaction.
       raise ActiveRecord::Rollback if pending_entry.entryable_id != id || posted_entry.entryable_id != posted_tx_id
+
+      # Destroying a pending entry that was split since the check above would take its parts with it.
+      raise ActiveRecord::Rollback if pending_entry.split_parent?
 
       # Capture after lock! (which reloads) to guarantee DB-fresh values and avoid
       # stale in-memory cached associations (e.g., loaded via touch: true).
@@ -807,14 +811,17 @@ class Transaction < ApplicationRecord
 
   # Dismiss the duplicate suggestion - user says these are NOT the same transaction
   def dismiss_duplicate_suggestion!
-    return false unless potential_posted_match_data.present?
+    # Reads `extra` under lock: a stale copy would bring back the pending flag a sync just cleared.
+    with_lock do
+      next false unless potential_posted_match_data.present?
 
-    updated_extra = (extra || {}).deep_dup
-    updated_extra["potential_posted_match"]["dismissed"] = true
-    update!(extra: updated_extra)
+      updated_extra = extra.deep_dup
+      updated_extra["potential_posted_match"]["dismissed"] = true
+      update!(extra: updated_extra)
 
-    Rails.logger.info("User dismissed duplicate suggestion for entry #{entry.id}")
-    true
+      Rails.logger.info("User dismissed duplicate suggestion for entry #{entry.id}")
+      true
+    end
   end
 
   # Clear the duplicate suggestion entirely

@@ -58,7 +58,16 @@ class SimplefinPendingRestoreTest < ActiveSupport::TestCase
     assert entry.reload.excluded
   end
 
-  # update_all bypasses the updated_at bump that Family#entries_cache_version
+  test "keeps an entry excluded that was split while it runs" do
+    entry = excluded_entry("simplefin" => { "pending" => true })
+
+    split_once_loaded(entry) { restore }
+
+    assert entry.reload.split_parent?
+    assert entry.excluded
+  end
+
+  # update_columns bypasses the updated_at bump that Family#entries_cache_version
   # keys on, so without it cached totals keep serving the pre-restore sums
   # until the key rolls over (Date.current) the next day.
   test "a live restore moves the family's entries cache version" do

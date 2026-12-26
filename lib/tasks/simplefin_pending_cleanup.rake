@@ -17,6 +17,7 @@ namespace :simplefin do
       "INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'"
     ).where(source: "simplefin")
      .where(Transaction.pending_sql("transactions", providers: %w[simplefin]))
+     .excluding_split_parents # deleting one would delete the user's split
      .includes(:account)
 
     puts "Found #{pending_entries.count} pending SimpleFIN transactions"
@@ -63,8 +64,9 @@ namespace :simplefin do
         puts "  rails simplefin:pending_cleanup DATE_WINDOW=14"
       else
         print "Deleting #{duplicates_to_delete.count} duplicate pending entries... "
-        Entry.where(id: duplicates_to_delete.map(&:id)).destroy_all
+        deleted = duplicates_to_delete.count { |entry| entry.if_unsplit_pending(&:destroy) }
         puts "Done!"
+        puts "Deleted: #{deleted}, skipped (split or booked in the meantime): #{duplicates_to_delete.count - deleted}"
       end
     else
       puts "No duplicates found. Nothing to clean up."
@@ -87,6 +89,8 @@ namespace :simplefin do
       "INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'"
     ).where(excluded: true)
      .where(Transaction.pending_sql("transactions", providers: %w[simplefin plaid]))
+     .excluding_split_parents # excluded on purpose: their parts count instead
+     .excluding_split_children # excluded only by the user
 
     puts "Found #{excluded_pending.count} excluded pending transactions to evaluate"
     puts ""
@@ -123,12 +127,15 @@ namespace :simplefin do
         puts "To restore these transactions, run:"
         puts "  rails simplefin:pending_restore DRY_RUN=false"
       else
-        # Stamp updated_at too: update_all bypasses the timestamp bump that
-        # Family#entries_cache_version keys on, so without it the cached
-        # totals keep serving the pre-restore sums until the key rolls over
-        # (Date.current) the next day.
-        Entry.where(id: to_restore.map(&:id)).update_all(excluded: false, updated_at: Time.current)
-        puts "Restored #{to_restore.count} transactions!"
+        restored = to_restore.count do |pending_entry|
+          # Stamp updated_at too: update_columns bypasses the timestamp bump that
+          # Family#entries_cache_version keys on, so without it the cached
+          # totals keep serving the pre-restore sums until the key rolls over
+          # (Date.current) the next day.
+          pending_entry.if_unsplit_pending { |entry| entry.update_columns(excluded: false, updated_at: Time.current) }
+        end
+        puts "Restored #{restored} transactions!"
+        puts "Skipped #{to_restore.count - restored} split or booked in the meantime" if restored < to_restore.count
       end
     else
       puts "No wrongly excluded transactions found."

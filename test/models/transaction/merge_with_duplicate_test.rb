@@ -262,6 +262,14 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_not @pending_entry.transaction.reload.has_potential_duplicate?
   end
 
+  test "dismiss_duplicate_suggestion! keeps a pending flag cleared since loading cleared" do
+    stale = Transaction.find(@pending_entry.entryable_id)
+    @pending_entry.transaction.update!(extra: @pending_entry.transaction.extra.except(*Transaction::PENDING_PROVIDERS))
+
+    assert stale.dismiss_duplicate_suggestion!
+    assert_not stale.reload.pending?
+  end
+
   test "dismiss_duplicate_suggestion! returns false when no suggestion is present" do
     @pending_entry.transaction.update!(extra: {})
     assert_equal false, @pending_entry.transaction.dismiss_duplicate_suggestion!

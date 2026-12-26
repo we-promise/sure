@@ -110,10 +110,10 @@ class MonobankAccount::Transactions::Processor
     #
     # An entry the user has touched is never destroyed: the same three flags
     # Account::ProviderImportAdapter refuses to overwrite (excluded, user-modified,
-    # import-locked) protect it here too, because destroying one would take its splits
-    # (has_many :child_entries, dependent: :destroy) and any transfer it belongs to
-    # (transfers.on_delete: :cascade) with it. Those entries just lose the pending flag,
-    # which is what the hold disappearing actually tells us.
+    # import-locked) protect it here too, because destroying one would take any transfer
+    # it belongs to (transfers.on_delete: :cascade) with it. Those entries just lose the pending flag,
+    # which is what the hold disappearing actually tells us. One with a suggested booking
+    # still to review keeps the flag, or both would count and the merge would be refused.
     def prune_stale_pending_entries(current_pending_external_ids)
       account = monobank_account.current_account
       return { pruned: 0, protected: 0 } unless account.present?
@@ -122,18 +122,23 @@ class MonobankAccount::Transactions::Processor
         .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
         .where(source: "monobank")
         .where(Transaction.pending_sql("transactions", providers: [ "monobank" ]))
+        .excluding_split_parents # stays pending with its parts, so neither counts next to a booking under another id
       stale_pending_entries = stale_pending_entries.where.not(external_id: current_pending_external_ids) if current_pending_external_ids.any?
 
       pruned = 0
       protected_count = 0
 
       stale_pending_entries.includes(:entryable).find_each do |entry|
-        if entry.protected_from_sync?
-          clear_pending_flag(entry)
-          protected_count += 1
-        else
-          entry.destroy!
-          pruned += 1
+        entry.if_unsplit_pending do
+          next if entry.entryable.potential_duplicate_entry
+
+          if entry.protected_from_sync?
+            clear_pending_flag(entry)
+            protected_count += 1
+          else
+            entry.destroy!
+            pruned += 1
+          end
         end
       end
 

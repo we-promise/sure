@@ -4,6 +4,7 @@ en:
     new:
       title: Split Transaction
       description: Split this transaction into multiple entries with different categories and amounts.
+      pending_warning: This transaction is still pending, so its splits stay pending too. If a posted transaction with the same amount is found, the split is kept. If the amount changes (e.g. a tip was added), the posted transaction may be suggested for you to review. If no match is found, the split stays pending and you can delete it.
       submit: Split Transaction
       cancel: Cancel
       add_row: Add split

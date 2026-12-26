@@ -8,12 +8,14 @@ namespace :lunchflow do
       .where("transactions.extra -> 'lunchflow' ->> 'pending' = 'true'")
       .includes(:entry)
       .where(entries: { source: "lunchflow" })
+      .merge(Entry.excluding_split_parents) # deleting one would delete the user's split
 
     puts "Found #{stuck_pending.count} pending Lunchflow transactions"
     puts ""
 
     deleted_count = 0
     kept_count = 0
+    skipped_count = 0
 
     stuck_pending.each do |transaction|
       pending_entry = transaction.entry
@@ -40,9 +42,13 @@ namespace :lunchflow do
         puts "  Posted:  #{posted_match.date} | #{posted_match.name} | #{posted_match.amount} | #{posted_match.external_id}"
 
         # Delete the pending entry (this will also delete the transaction via cascade)
-        pending_entry.destroy!
-        deleted_count += 1
-        puts "  ✓ Deleted"
+        if pending_entry.if_unsplit_pending(&:destroy!)
+          deleted_count += 1
+          puts "  ✓ Deleted"
+        else
+          skipped_count += 1
+          puts "  Skipped: split or booked in the meantime"
+        end
         puts ""
       else
         puts "KEEPING (no posted duplicate found):"
@@ -57,5 +63,6 @@ namespace :lunchflow do
     puts "Cleanup complete!"
     puts "  Deleted: #{deleted_count} duplicate pending entries"
     puts "  Kept: #{kept_count} entries (no posted version found)"
+    puts "  Skipped: #{skipped_count} entries (split or booked in the meantime)"
   end
 end

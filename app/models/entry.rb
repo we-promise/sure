@@ -195,6 +195,8 @@ class Entry < ApplicationRecord
     SQL
   }
 
+  scope :excluding_split_children, -> { where(parent_entry_id: nil) }
+
   # The entries in `ids` and the children of any of them that was split, which
   # stand in for their excluded parent wherever money is counted.
   scope :with_split_children, ->(ids) { where(id: ids).or(where(parent_entry_id: ids)) }
@@ -266,7 +268,7 @@ class Entry < ApplicationRecord
   #   (see Account::ProviderImportAdapter). Entries excluded by the user carry no mark.
   # @return [Integer] Number of entries excluded
   def self.auto_exclude_stale_pending(account:, days: 8, mark: false)
-    stale_entries = account.entries.stale_pending(days: days).where(excluded: false)
+    stale_entries = account.entries.stale_pending(days: days).where(excluded: false).excluding_split_parents.excluding_split_children
     count = stale_entries.count
 
     if count > 0
@@ -340,8 +342,9 @@ class Entry < ApplicationRecord
 
     not_pending_sql = Transaction.not_pending_sql
 
-    # Get pending entries to check
-    scope = Entry.pending.where(excluded: false)
+    # Get pending entries to check — skip split parents (already excluded) and split children
+    # (they inherit pending from parent and should stay pending until the parent reconciles)
+    scope = Entry.pending.where(excluded: false).excluding_split_parents.excluding_split_children
     scope = scope.where(account: account) if account
 
     scope.includes(:account, :entryable).find_each do |pending_entry|
@@ -470,12 +473,13 @@ class Entry < ApplicationRecord
     stats
   end
 
-  # True when no other live pending could claim this posted entry: the same
+  # True when no other open pending could claim this posted entry: the same
   # amount/currency lookup Account::ProviderImportAdapter#find_pending_transaction
   # runs at import time, seen from the posted side.
   def self.sole_pending_for?(posted_entry, date_window:)
     posted_entry.account.entries.pending
-      .where(excluded: false)
+      .not_excluded_or_split_parent
+      .excluding_split_children
       .where(currency: posted_entry.currency)
       .where(amount: posted_entry.amount)
       .where(source: posted_entry.source)
@@ -727,6 +731,16 @@ class Entry < ApplicationRecord
     end
   end
 
+  # Takes FOR UPDATE on the transaction row, then on this entry (lock! also reloads both). Splits,
+  # imports and deletes all lock through here: in one order they cannot deadlock each other.
+  # Call it inside a database transaction. Returns the transaction, or nil for other entryables.
+  def lock_with_transaction!
+    txn = entryable if entryable.is_a?(Transaction)
+    txn&.lock!
+    lock!
+    txn
+  end
+
   def split_parent?
     child_entries.exists?
   end
@@ -734,12 +748,11 @@ class Entry < ApplicationRecord
   # Splits this entry unless it stopped being splittable. Two callers (the split dialog, two
   # split rules, a rule and an API request) can both pass a splittable? check before either
   # inserts children, and split! only validates its own amounts, so without the lock both sets
-  # of children would land and the amount would count twice. A provider sync can also mark the
-  # transaction pending or a transfer in between, so those are re-checked too. Returns true
-  # when it split.
+  # of children would land and the amount would count twice. The transaction can also become a
+  # transfer in between, so that is re-checked too. Returns true when it split.
   def split_once!(splits, lock_attributes: false)
     with_split_lock do |txn|
-      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending?
+      next false if split_parent? || excluded? || txn&.transfer?
 
       split!(splits, lock_attributes: lock_attributes)
       true
@@ -776,16 +789,55 @@ class Entry < ApplicationRecord
   # transfer with it and leaves the other leg behind as a standalone entry.
   # Syncs and imports that remove entries call destroy! directly.
   def destroy_unless_split_part_transferred!
-    return destroy! unless split_parent?
-
     with_split_lock do
       refuse_while_split_part_transferred! if split_parent?
       destroy!
+    end
+  rescue ActiveRecord::RecordNotFound
+    destroy! # a sync removed it first: only marks this copy destroyed
+  end
+
+  # For syncs that retire pending entries from a list they loaded earlier. Yields this entry,
+  # locked and reloaded, and returns the block's result. Returns false without yielding when it
+  # is a pending split by now, as deleting it would delete the parts, or when it is already gone.
+  def unless_pending_split
+    with_split_lock do |txn|
+      next false if txn&.pending? && split_parent?
+
+      yield self
+    end
+  rescue ActiveRecord::RecordNotFound
+    false
+  end
+
+  # For cleanups of entries that were pending when selected. Like unless_pending_split, but also
+  # returns false when the entry has booked since: it is no longer the cleanup's to remove.
+  def if_unsplit_pending
+    unless_pending_split do
+      next false unless entryable.try(:pending?)
+
+      yield self
     end
   end
 
   def split_child?
     parent_entry_id.present?
+  end
+
+  # True when the bank booked this split for another amount than it was split at, so its
+  # parts no longer add up to the charge. Cast as the column is: some providers send floats.
+  def split_amount_changed?(amount:, currency:)
+    booked_amount = self.class.type_for_attribute(:amount).cast(amount)
+    (self.amount != booked_amount || self.currency != currency) && split_parent?
+  end
+
+  # Drops the pending flag split! copied to the parts, once the bank has booked the parent.
+  # Saves each part normally: the touch it carries to the entry expires cached rows and totals.
+  # Reads the parts under lock, as `extra` also holds the exchange rate the user can edit.
+  def clear_split_parts_pending!
+    Transaction.where(id: split_part_transaction_ids).order(:id).lock.each do |part|
+      part.update!(extra: part.extra.except(*Transaction::PENDING_PROVIDERS))
+    end
   end
 
   # The other side of a split: a child's parent, or a parent's children. Both
@@ -807,6 +859,13 @@ class Entry < ApplicationRecord
       raise ActiveRecord::RecordInvalid.new(self), "Split amounts must sum to parent amount (expected #{amount}, got #{total})"
     end
 
+    # The parts of a pending charge are pending too, so they stay out of budgets and
+    # balances until it books. Only the flag is copied; other provider metadata
+    # stays on the parent.
+    pending_extra = (entryable.try(:extra) || {}).slice(*Transaction::PENDING_PROVIDERS)
+      .select { |provider, data| Transaction.pending_extra?(provider => data) }
+      .transform_values { { "pending" => true } }
+
     self.class.transaction do
       children = splits.map do |split_attrs|
         child_transaction = Transaction.new(
@@ -814,7 +873,8 @@ class Entry < ApplicationRecord
           merchant_id: split_attrs[:merchant_id].presence || entryable.try(:merchant_id),
           tag_ids: split_attrs[:tag_ids] || [],
           kind: entryable.try(:kind),
-          investment_activity_label: entryable.try(:investment_activity_label)
+          investment_activity_label: entryable.try(:investment_activity_label),
+          extra: pending_extra
         )
         if lock_attributes
           locked_at = Time.current
@@ -1144,19 +1204,12 @@ class Entry < ApplicationRecord
       end
     end
 
-    # Takes FOR UPDATE on the transaction row, then on this entry (lock! also reloads both), always
-    # in that order so the split methods can't deadlock each other. Yields the transaction, or nil
-    # for other entryables.
+    # Yields what lock_with_transaction! returns, holding its locks.
     #
     # Explicit transaction + lock!, not with_lock: Entry#transaction is the delegated_type
     # accessor for the Transaction entryable, so with_lock silently never yields.
     def with_split_lock
-      self.class.transaction do
-        txn = entryable if entryable.is_a?(Transaction)
-        txn&.lock!
-        lock!
-        yield txn
-      end
+      self.class.transaction { yield lock_with_transaction! }
     end
 
     # Locks the parts' transfers and then the parts, the order Transfer#confirm!

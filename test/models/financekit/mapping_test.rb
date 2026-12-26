@@ -553,4 +553,84 @@ class Financekit::MappingTest < ActiveSupport::TestCase
     assert_equal 2, @source.financekit_balance_observations.count
     assert_equal BigDecimal("111.25"), @source.account.reload.balance
   end
+
+  # Splitting locks the transaction, then the entry, then has each new part's foreign
+  # key check hold KEY SHARE on the account, which a plain FOR UPDATE would block.
+  test "locks rows in the order splitting does" do
+    event = financekit_events.last
+    event["transaction"]["status"] = "pending"
+    event["transaction"].delete("posted_at")
+    first = accept_and_apply(financekit_payload(events: [ event ]))
+    entry = @source.account.entries.sole
+    entry.split!([ { name: "A", amount: entry.amount - 1 }, { name: "B", amount: 1 } ])
+
+    booked = financekit_events.last
+    tombstone = { "kind" => "transaction_tombstone",
+      "tombstone" => booked["transaction"].slice("source_id", "source_account_id", "lineage_id", "mapping_version") }
+
+    # Books it, books it again while it awaits review, then retracts it.
+    [ booked, booked, tombstone ].each.with_index(2) do |record, sequence|
+      batch, = accept_batch(financekit_payload(sequence: sequence, predecessor_digest: first.payload_digest, events: [ record ]))
+      locks = []
+      record_lock = ->(*, payload) { locks << "#{$1} #{$2}" if payload[:sql] =~ /FROM "(accounts|transactions|entries)".*(FOR .*UPDATE)/ }
+      ActiveSupport::Notifications.subscribed(record_lock, "sql.active_record") do
+        assert Financekit::Processor.new(@item).apply_next!
+      end
+
+      assert_equal [ "transactions FOR UPDATE", "entries FOR UPDATE" ], locks.reject { |lock| lock.start_with?("accounts") }.first(2)
+      assert_not_includes locks, "accounts FOR UPDATE"
+      first = batch.reload
+    end
+  end
+
+  { "same amount" => "12.34", "another amount" => "15.00" }.each do |label, booked_amount|
+    test "a pending split booked for the #{label} #{booked_amount == "12.34" ? "settles" : "stays pending"} with its parts" do
+      event = financekit_events.last
+      event["transaction"]["status"] = "pending"
+      event["transaction"].delete("posted_at")
+      first = accept_and_apply(financekit_payload(events: [ event ]))
+      entry = @source.account.entries.sole
+      half = entry.amount / 2
+      entry.split!([ { name: "A", amount: half }, { name: "B", amount: half } ])
+
+      booked = financekit_events.last
+      booked["transaction"]["amount"]["amount"] = booked_amount
+      accept_and_apply(financekit_payload(sequence: 2, predecessor_digest: first.payload_digest, events: [ booked ]))
+
+      pending = booked_amount != "12.34"
+      assert_equal pending, entry.reload.transaction.pending?
+      assert_equal [ pending, pending ], entry.child_entries.map { |part| part.entryable.pending? }
+      assert_equal 1, @item.financekit_conflicts.open.count
+    end
+  end
+
+  { "before" => true, "after" => false }.each do |label, answer_first|
+    test "a pending split settles as split when the family keeps it #{label} it books for another amount" do
+      event = financekit_events.last
+      event["transaction"]["status"] = "pending"
+      event["transaction"].delete("posted_at")
+      batch = accept_and_apply(financekit_payload(events: [ event ]))
+      entry = @source.account.entries.sole
+      entry.split!([ { name: "A", amount: entry.amount - 1 }, { name: "B", amount: 1 } ])
+      booked = financekit_events.last
+      booked["transaction"]["amount"]["amount"] = "15.00"
+      keep = -> { @item.financekit_conflicts.open.sole.resolve!(user: @user, resolution: "keep_sure") }
+
+      if answer_first
+        batch = accept_and_apply(financekit_payload(sequence: 2, predecessor_digest: batch.payload_digest, events: [ event ]))
+        keep.call
+        assert entry.reload.transaction.pending?, "still a hold"
+      end
+      accept_and_apply(financekit_payload(sequence: batch.sequence + 1, predecessor_digest: batch.payload_digest, events: [ booked ]))
+      unless answer_first
+        Entry.expects(:sync_account_from).with(@source.account, entry.date)
+        keep.call
+      end
+
+      assert_not entry.reload.transaction.pending?
+      assert_equal [ false, false ], entry.child_entries.map { |part| part.entryable.pending? }
+      assert_equal BigDecimal("12.34"), @source.account.entries.excluding_pending.where(excluded: false).sum(:amount)
+      assert_empty @item.financekit_conflicts.open
+    end
+  end
 end
