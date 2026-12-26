@@ -96,13 +96,21 @@ class Security::ClassificationProposal < ApplicationRecord
     end
   end
 
-  def approve!
+  # The answer a reviewer read. `propose!` replaces a pending answer in place,
+  # so an approval or a rejection carries this back and is refused once the
+  # answer has changed, rather than deciding on one the person never saw.
+  # Microseconds, because a replacement can land in the same second as the read.
+  def revision
+    updated_at&.utc&.iso8601(6)
+  end
+
+  def approve!(revision:)
     self.class.transaction(requires_new: true) do
       locked_security = Security.lock.find_by(id: security_id)
       next false unless locked_security
 
       lock!
-      next false unless pending? && security_id == locked_security.id
+      next false unless pending? && security_id == locked_security.id && self.revision == revision
 
       self.security = locked_security
       next false if security.classification_locked? || security.classification_source == "manual"
@@ -123,12 +131,13 @@ class Security::ClassificationProposal < ApplicationRecord
   # Conditional for the same reason `approve!` is: a stale form from another tab
   # would otherwise move an already-approved proposal to `rejected` while the
   # security stays classified `"ai"`, leaving a row that denies a classification
-  # still in force.
-  def reject!
+  # still in force. A replaced answer is refused too: the person dismissed the
+  # one they read, not its replacement.
+  def reject!(revision:)
     rejected = false
 
     with_lock do
-      next unless pending?
+      next unless pending? && self.revision == revision
 
       update!(status: "rejected")
       rejected = true
