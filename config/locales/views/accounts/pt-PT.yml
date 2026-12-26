@@ -187,7 +187,11 @@ pt-PT:
       uk: Reino Unido
       ca: Canadá
       au: Austrália
-      eu: Europa
+      fr: França
+      de: Alemanha
+      ch: Suíça
+      se: Suécia
+      pl: Polónia
       in: Índia
       generic: Geral
     confirm_unlink:

@@ -180,7 +180,11 @@ it:
       uk: Regno Unito
       ca: Canada
       au: Australia
-      eu: Europa
+      fr: Francia
+      de: Germania
+      ch: Svizzera
+      se: Svezia
+      pl: Polonia
       in: India
       generic: Generale
     confirm_unlink:
