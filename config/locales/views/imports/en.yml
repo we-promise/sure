@@ -201,6 +201,14 @@ en:
         category_label: Category (optional)
         notes_label: Memo (optional)
         apply_configuration: Apply configuration
+      mediolanum_import:
+        preconfigured_notice: We have pre-configured your Mediolanum import (preamble skipped, Uscite/Entrate parsed). Please proceed to the next step.
+        amount_notice: Amounts are taken from Uscite (outflows) and Entrate (inflows). Descriptions are cleaned automatically.
+        apply_configuration: Apply configuration
+      revolut_import:
+        preconfigured_notice: We have pre-configured your Revolut import. Please proceed to the next step.
+        amount_notice: When a State column is present, only COMPLETED / COMPLETATO rows are imported; blank states are kept. Fees (Fee/Costo) are added into the amount. Pocket products are appended to the description.
+        apply_configuration: Apply configuration
       rule_import:
         description: Configure your rule import. Rules will be created or updated based
           on the CSV data.
@@ -428,6 +436,8 @@ en:
       mint_import: "Mint import"
       actual_import: "Actual import"
       ynab_import: "YNAB import"
+      mediolanum_import: "Mediolanum import"
+      revolut_import: "Revolut import"
       monarch_import: "Monarch import"
       qif_import: "QIF import"
       category_import: "Category import"
@@ -466,6 +476,8 @@ en:
           mint_import: "Mint"
           actual_import: "Actual"
           ynab_import: "YNAB"
+          mediolanum_import: "Mediolanum"
+          revolut_import: "Revolut"
           qif_import: "QIF"
           category_import: "Category"
           rule_import: "Rule"
@@ -499,6 +511,8 @@ en:
       import_categories: Import categories
       import_merchants: Import merchants
       import_mint: Import from Mint
+      import_mediolanum: Import from Mediolanum
+      import_revolut: Import from Revolut
       import_actual: Import from Actual Budget
       import_portfolio: Import investments
       import_rules: Import rules
@@ -611,6 +625,8 @@ en:
       interrupted: "The background worker was interrupted before this finished. Imported data was rolled back — you can safely try again."
       presumed_lost: "Marked as failed after the background job was presumed lost. The imported data was rolled back — you can safely try again."
       blank_dates: "Enter a date for every row before publishing."
+      mediolanum_unrecognized: "This does not look like a Mediolanum export. Expected a header with Operazione / Descrizione / Uscite / Entrate (or Amount)."
+      revolut_unrecognized: "This does not look like a Revolut account statement. Expected Completed Date / Description / Amount (or Italian equivalents)."
     document_types:
       bank_statement: Bank Statement
       credit_card_statement: Credit Card Statement

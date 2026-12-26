@@ -52,7 +52,7 @@ class Import < ApplicationRecord
 
   DOCUMENT_TYPES = %w[bank_statement credit_card_statement investment_statement financial_document contract other].freeze
 
-  TYPES = %w[TransactionImport TradeImport AccountImport MintImport ActualImport YnabImport MonarchImport CategoryImport RuleImport MerchantImport PdfImport QifImport SureImport].freeze
+  TYPES = %w[TransactionImport TradeImport AccountImport MintImport ActualImport YnabImport MonarchImport MediolanumImport RevolutImport CategoryImport RuleImport MerchantImport PdfImport QifImport SureImport].freeze
   # Imports that write family-wide configuration (categories, tags, rules,
   # merchants), which guests may view but not change.
   FAMILY_CONFIG_TYPES = %w[CategoryImport MerchantImport RuleImport SureImport MonarchImport].freeze
@@ -826,7 +826,7 @@ class Import < ApplicationRecord
     end
 
     def normalize_header(header)
-      header.to_s.strip.downcase.gsub(/\*/, "").gsub(/[\s-]+/, "_")
+      header.to_s.delete_prefix("\uFEFF").strip.downcase.gsub(/\*/, "").gsub(/[\s-]+/, "_")
     end
 
     def parsed_csv

@@ -138,6 +138,14 @@ it:
         category_label: Categoria (opzionale)
         notes_label: Memo (opzionale)
         apply_configuration: Applica configurazione
+      mediolanum_import:
+        preconfigured_notice: Abbiamo preconfigurato l'import Mediolanum (preamble saltato, Uscite/Entrate parsate). Procedi al passo successivo.
+        amount_notice: Gli importi arrivano da Uscite ed Entrate. Le descrizioni vengono ripulite automaticamente.
+        apply_configuration: Applica configurazione
+      revolut_import:
+        preconfigured_notice: Abbiamo preconfigurato l'import Revolut. Procedi al passo successivo.
+        amount_notice: Se c'è la colonna State/Stato, importiamo solo COMPLETATO / COMPLETED (le righe senza stato restano). Fee/Costo vengono sommati all'importo. I prodotti Pocket vengono aggiunti alla descrizione.
+        apply_configuration: Applica configurazione
       rule_import:
         description: Configura la tua importazione di regole. Le regole verranno create o aggiornate in base ai dati CSV.
         process_button: Elabora regole
@@ -308,6 +316,8 @@ it:
       mint_import: "Importazione Mint"
       actual_import: "Importazione Actual"
       ynab_import: "Importazione YNAB"
+      mediolanum_import: "Importazione Mediolanum"
+      revolut_import: "Importazione Revolut"
       qif_import: "Importazione QIF"
       category_import: "Importazione categorie"
       rule_import: "Importazione regole"
@@ -343,6 +353,8 @@ it:
           mint_import: "Mint"
           actual_import: "Actual"
           ynab_import: "YNAB"
+          mediolanum_import: "Mediolanum"
+          revolut_import: "Revolut"
           qif_import: "QIF"
           category_import: "Categoria"
           rule_import: "Regola"
@@ -372,6 +384,8 @@ it:
       import_categories: Importa categorie
       import_merchants: Importa esercenti
       import_mint: Importa da Mint
+      import_mediolanum: Importa da Mediolanum
+      import_revolut: Importa da Revolut
       import_actual: Importa da Actual Budget
       import_portfolio: Importa investimenti
       import_rules: Importa regole
@@ -413,6 +427,8 @@ it:
       back_to_imports: Torna alle importazioni
     errors:
       custom_column_requires_inflow: "Le importazioni con colonne personalizzate richiedono la selezione di una colonna di flusso in entrata"
+      mediolanum_unrecognized: "Questo non sembra un export Mediolanum. Serve un'intestazione con Operazione / Descrizione / Uscite / Entrate (o Importo)."
+      revolut_unrecognized: "Questo non sembra un estratto conto Revolut. Servono Data di completamento / Descrizione / Importo (o equivalenti EN)."
     document_types:
       bank_statement: Estratto conto bancario
       credit_card_statement: Estratto carta di credito

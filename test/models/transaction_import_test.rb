@@ -93,6 +93,26 @@ class TransactionImportTest < ActiveSupport::TestCase
     assert_equal "2024-05-15", @import.csv_rows.first[@import.date_col_label]
   end
 
+  test "generates rows when the date header carries a BOM" do
+    @import.update!(
+      raw_file_str: "\uFEFFdate,amount,name\n2024-05-15,-42.5,Grocery\n",
+      date_col_label: "date",
+      amount_col_label: "amount",
+      name_col_label: "name",
+      date_format: "%Y-%m-%d",
+      number_format: "1,234.56",
+      amount_type_strategy: "signed_amount",
+      signage_convention: "inflows_positive",
+      col_sep: ","
+    )
+
+    @import.generate_rows_from_csv
+
+    row = @import.rows.first
+    assert_equal "2024-05-15", row.date
+    assert_equal "Grocery", row.name
+  end
+
   test "recognises a Sure export whose extra header holds a quoted line break" do
     @import.raw_file_str = "#{Family::DataExporter::TRANSACTIONS_CSV_HEADERS.join(",")},\"counterparty\nIBAN\"\n2024-05-15,Checking,42.5,Grocery,,,,USD,\n"
 

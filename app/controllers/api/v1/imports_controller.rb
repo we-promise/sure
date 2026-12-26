@@ -77,6 +77,9 @@ class Api::V1::ImportsController < Api::V1::BaseController
 
     # 2. Build the import object with permitted config attributes
     @import = family.imports.build(import_config_params.merge(type: type))
+    if @import.respond_to?(:lock_explicit_col_sep!) && import_config_params[:col_sep].present?
+      @import.lock_explicit_col_sep!(import_config_params[:col_sep])
+    end
 
     # The target account must be one the API user can write to.
     if params[:account_id].present?
@@ -128,6 +131,10 @@ class Api::V1::ImportsController < Api::V1::BaseController
       # Generate rows if file content was provided
       if @import.uploaded?
         begin
+          # Only bank imports preset via API (separator detection); generic
+          # presets must not overwrite settings the API caller supplied.
+          @import.preset_for_uploaded_csv if @import.respond_to?(:lock_explicit_col_sep!)
+          @import.save! if @import.changed?
           @import.generate_rows_from_csv
           @import.reload
         rescue StandardError => e
@@ -138,7 +145,9 @@ class Api::V1::ImportsController < Api::V1::BaseController
       # If the import is configured (has rows), we can try to auto-publish or just leave it as pending
       # For API simplicity, if enough info is provided, we might want to trigger processing
 
-      if @import.configured? && @publish
+      # Unattended publish needs a resolvable destination account; without
+      # one the import stays pending for mapping in the web app.
+      if @import.configured? && @publish && (@import.account.present? || @import.mappings.accounts.exists?)
         if current_resource_owner.guest? && @import.creates_categories_or_tags?
           return render_json({ error: "forbidden", message: "Guests cannot create categories or tags", import_id: @import.id }, status: :forbidden)
         end
