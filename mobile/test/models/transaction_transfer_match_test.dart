@@ -70,4 +70,48 @@ void main() {
     expect(restored.transferMatched, isTrue);
     expect(restored.transferPayment, isTrue);
   });
+
+  group('categorizable', () {
+    test('a loan payment is categorizable from either leg', () {
+      final outflow =
+          Transaction.fromJson(_json(transfer: _transferTo('loan')));
+      final inflow = Transaction.fromJson(_json(
+        classification: 'income',
+        accountType: 'loan',
+        transfer: _transferTo('depository'),
+      ));
+      expect(outflow.transferCategorizable, isTrue);
+      expect(inflow.transferCategorizable, isTrue);
+    });
+
+    test('a contribution into an investment account is categorizable', () {
+      final t =
+          Transaction.fromJson(_json(transfer: _transferTo('investment')));
+      expect(t.transferCategorizable, isTrue);
+    });
+
+    test('moving money between investment accounts is not', () {
+      final t = Transaction.fromJson(_json(
+        accountType: 'crypto',
+        transfer: _transferTo('investment'),
+      ));
+      expect(t.transferCategorizable, isFalse);
+    });
+
+    test('a card payment is not', () {
+      final t =
+          Transaction.fromJson(_json(transfer: _transferTo('credit_card')));
+      expect(t.transferCategorizable, isFalse);
+    });
+
+    test('survives the offline database round trip', () {
+      final offline = OfflineTransaction.fromTransaction(
+        Transaction.fromJson(_json(transfer: _transferTo('loan'))),
+        localId: 'local_1',
+      );
+      final restored =
+          OfflineTransaction.fromDatabaseMap(offline.toDatabaseMap());
+      expect(restored.transferCategorizable, isTrue);
+    });
+  });
 }

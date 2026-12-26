@@ -12,6 +12,7 @@ void main() {
     String? kind,
     bool? transferMatched,
     bool? transferPayment,
+    bool? transferCategorizable,
     String? notes,
     bool? excluded,
   }) {
@@ -30,6 +31,7 @@ void main() {
       kind: kind,
       transferMatched: transferMatched,
       transferPayment: transferPayment,
+      transferCategorizable: transferCategorizable,
       notes: notes,
       excluded: excluded,
     );
@@ -78,24 +80,29 @@ void main() {
     expect(find.text('treats'), findsOneWidget);
   });
 
-  // (kind, matched, payment) -> label, as the web app shows it.
-  for (final (kind, matched, payment, label) in [
-    (null, null, null, 'Uncategorized'),
-    ('standard', null, null, 'Uncategorized'),
-    ('funds_movement', false, null, 'Uncategorized'),
-    ('cc_payment', false, null, 'Uncategorized'),
-    ('funds_movement', true, false, 'Transfer'),
-    ('funds_movement', true, true, 'Payment'),
-    ('cc_payment', true, true, 'Payment'),
-    ('loan_payment', true, true, 'Uncategorized'),
-    ('investment_contribution', true, false, 'Uncategorized'),
+  // (kind, matched, payment, categorizable) -> label, as the web app shows
+  // it.
+  for (final (kind, matched, payment, categorizable, label) in [
+    (null, null, null, null, 'Uncategorized'),
+    ('standard', null, null, null, 'Uncategorized'),
+    ('funds_movement', false, null, null, 'Uncategorized'),
+    ('cc_payment', false, null, null, 'Uncategorized'),
+    ('funds_movement', true, false, false, 'Transfer'),
+    ('cc_payment', true, true, false, 'Payment'),
+    // A card payment's inflow leg on the card.
+    ('funds_movement', true, true, false, 'Payment'),
+    // A loan payment: both legs fall back to "Uncategorized".
+    ('loan_payment', true, true, true, 'Uncategorized'),
+    ('funds_movement', true, true, true, 'Uncategorized'),
+    ('investment_contribution', true, false, true, 'Uncategorized'),
     // Cached before match state was stored: fall back to the kind.
-    ('funds_movement', null, null, 'Transfer'),
-    ('cc_payment', null, null, 'Payment'),
+    ('funds_movement', null, null, null, 'Transfer'),
+    ('cc_payment', null, null, null, 'Payment'),
+    ('loan_payment', null, null, null, 'Uncategorized'),
   ]) {
     testWidgets(
-        'an uncategorized $kind row (matched: $matched, payment: $payment) '
-        'shows "$label"', (tester) async {
+        'an uncategorized $kind row (matched: $matched, payment: $payment, '
+        'categorizable: $categorizable) shows "$label"', (tester) async {
       await pumpTile(
         tester,
         TransactionListTile(
@@ -103,6 +110,7 @@ void main() {
             kind: kind,
             transferMatched: matched,
             transferPayment: payment,
+            transferCategorizable: categorizable,
           ),
           flipSign: false,
           hideAmounts: false,

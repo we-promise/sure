@@ -43,6 +43,11 @@ class Transaction {
   /// (Transfer#payment? on the server). Null when unmatched or unknown.
   final bool? transferPayment;
 
+  /// For a matched transfer, whether its outflow leg owns a category
+  /// (Transfer#categorizable?): money into a loan, or into an investment or
+  /// crypto account from outside one. Null when unmatched or unknown.
+  final bool? transferCategorizable;
+
   Transaction({
     this.id,
     required this.accountId,
@@ -67,6 +72,7 @@ class Transaction {
     this.splitParent,
     this.transferMatched,
     this.transferPayment,
+    this.transferCategorizable,
   })  : tagIds = List.unmodifiable(tagIds),
         tagNames = List.unmodifiable(tagNames),
         categoryProvided =
@@ -182,6 +188,7 @@ class Transaction {
       transferMatched:
           !json.containsKey('transfer') ? null : json['transfer'] is Map,
       transferPayment: _transferPayment(json, nature),
+      transferCategorizable: _transferCategorizable(json, nature),
     );
   }
 
@@ -195,14 +202,44 @@ class Transaction {
   /// is a liability. The inflow leg's destination is its own account; the
   /// outflow leg's is the other account the API names.
   static bool? _transferPayment(Map<String, dynamic> json, String nature) {
+    final types = _transferAccountTypes(json, nature);
+    if (types == null) return null;
+    return _liabilityAccountTypes.contains(types.destination);
+  }
+
+  static const _investmentAccountTypes = {'investment', 'crypto'};
+
+  /// Mirrors Transfer#categorizable? via Transfer.kind_for_account: the
+  /// outflow leg's kind is loan_payment or investment_contribution.
+  static bool? _transferCategorizable(
+    Map<String, dynamic> json,
+    String nature,
+  ) {
+    final types = _transferAccountTypes(json, nature);
+    if (types == null) return null;
+    if (types.destination == 'loan') return true;
+    return _investmentAccountTypes.contains(types.destination) &&
+        !_investmentAccountTypes.contains(types.source);
+  }
+
+  /// The transfer's (destination, source) account types: the inflow leg's
+  /// destination is its own account and its source the other account the API
+  /// names, and the reverse for the outflow leg.
+  static ({String destination, String source})? _transferAccountTypes(
+    Map<String, dynamic> json,
+    String nature,
+  ) {
     final transfer = json['transfer'];
     if (transfer is! Map) return null;
-    final destination =
-        nature == 'income' ? json['account'] : transfer['other_account'];
-    if (destination is! Map) return null;
-    final type = destination['account_type']?.toString();
-    if (type == null || type.isEmpty) return null;
-    return _liabilityAccountTypes.contains(type);
+    final own = json['account'];
+    final other = transfer['other_account'];
+    if (own is! Map || other is! Map) return null;
+    final ownType = own['account_type']?.toString() ?? '';
+    final otherType = other['account_type']?.toString() ?? '';
+    if (ownType.isEmpty || otherType.isEmpty) return null;
+    return nature == 'income'
+        ? (destination: ownType, source: otherType)
+        : (destination: otherType, source: ownType);
   }
 
   static String? _nonEmptyString(Object? value) {

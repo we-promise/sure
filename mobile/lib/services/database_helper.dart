@@ -124,6 +124,7 @@ class DatabaseHelper {
           split_parent INTEGER,
           transfer_matched INTEGER,
           transfer_payment INTEGER,
+          transfer_categorizable INTEGER,
           sync_status TEXT NOT NULL,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
@@ -250,10 +251,14 @@ class DatabaseHelper {
       // stay null until the next sync.
       final columns = await db.rawQuery('PRAGMA table_info(transactions)');
       final columnNames = columns.map((c) => c['name'] as String).toSet();
-      for (final column in const ['transfer_matched', 'transfer_payment']) {
+      for (final column in const [
+        'transfer_matched',
+        'transfer_payment',
+        'transfer_categorizable',
+      ]) {
         if (!columnNames.contains(column)) {
-          await db.execute(
-              'ALTER TABLE transactions ADD COLUMN $column INTEGER');
+          await db
+              .execute('ALTER TABLE transactions ADD COLUMN $column INTEGER');
         }
       }
     }

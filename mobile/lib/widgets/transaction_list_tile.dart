@@ -116,27 +116,46 @@ class TransactionListTile extends StatelessWidget {
 
   /// Label for a row without a category, mirroring the web app
   /// (CategoriesHelper#read_only_category and Transaction#category_editable?):
-  /// - Rows the web lets the user categorize read "Uncategorized": regular
-  ///   transactions, unmatched transfer legs, and loan payments and
-  ///   investment contributions (their outflow leg owns a category).
-  /// - Other matched transfers read "Payment" when money moves into a
-  ///   liability (Transfer#payment?), otherwise "Transfer".
+  /// - "Uncategorized" for rows the web lets the user categorize (regular
+  ///   transactions and unmatched transfer legs) and for both legs of a
+  ///   categorizable transfer (into a loan or an investment account), whose
+  ///   inflow leg shows the outflow's category. The API does not send that
+  ///   category, so the inflow leg shows the uncategorized fallback.
+  /// - Otherwise a matched transfer reads "Payment" when money moves into a
+  ///   liability (Transfer#payment?) and "Transfer" otherwise.
   /// Rows cached before the app stored match state fall back to their kind.
   static String uncategorizedLabel(
     AppLocalizations l,
     OfflineTransaction transaction,
   ) {
     final kind = transaction.kind;
-    final readOnlyTransfer = kind == 'funds_movement' || kind == 'cc_payment';
-    if (!readOnlyTransfer || transaction.transferMatched == false) {
-      return l.transactionsCategoryUncategorized;
+    const transferKinds = {
+      'funds_movement',
+      'cc_payment',
+      'loan_payment',
+      'investment_contribution',
+    };
+    final String label;
+    if (!transferKinds.contains(kind) || transaction.transferMatched == false) {
+      label = 'uncategorized';
+    } else if (transaction.transferMatched == true) {
+      label = transaction.transferCategorizable ?? false
+          ? 'uncategorized'
+          : (transaction.transferPayment ?? kind == 'cc_payment')
+              ? 'payment'
+              : 'transfer';
+    } else {
+      label = switch (kind) {
+        'cc_payment' => 'payment',
+        'funds_movement' => 'transfer',
+        _ => 'uncategorized',
+      };
     }
-    final payment = transaction.transferMatched == true
-        ? transaction.transferPayment ?? kind == 'cc_payment'
-        : kind == 'cc_payment';
-    return payment
-        ? l.transactionsCategoryPayment
-        : l.transactionsCategoryTransfer;
+    return switch (label) {
+      'payment' => l.transactionsCategoryPayment,
+      'transfer' => l.transactionsCategoryTransfer,
+      _ => l.transactionsCategoryUncategorized,
+    };
   }
 
   @override
