@@ -9235,7 +9235,10 @@ paths:
           - sure_cli
           - flutter_android
           - flutter_ios
+          - flutter_web
+          - flutter_desktop
           - swift_mobile
+          - kotlin_mobile
           - other
           - unknown
       tags:

@@ -161,9 +161,9 @@ zh-TW:
       search_placeholder: 搜尋
       default_label: 請選擇...
     submit:
-      create: 建立 %{model}
-      submit: 儲存 %{model}
-      update: 更新 %{model}
+      create: 建立%{model}
+      submit: 儲存%{model}
+      update: 更新%{model}
   number:
     currency:
       format:
