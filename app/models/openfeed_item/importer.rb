@@ -36,7 +36,7 @@ class OpenfeedItem::Importer
     failures = stats.slice("accounts_failed", "transactions_failed", "balances_failed").symbolize_keys
     { success: failures.values.all?(&:zero?), **failures }
   rescue Provider::Openfeed::AuthenticationError
-    openfeed_item.update!(status: :requires_update)
+    openfeed_item.mark_sign_in_ended!
     raise
   end
 

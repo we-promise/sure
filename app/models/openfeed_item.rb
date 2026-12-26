@@ -80,6 +80,12 @@ class OpenfeedItem < ProviderItem
     )
   end
 
+  # Newer tokens, stored while a request still used the old one, are left as they are
+  def mark_sign_in_ended!
+    used_token = access_token
+    with_lock { update!(status: :requires_update) if access_token == used_token }
+  end
+
   # Discovery and the waits between attempts stay outside the row lock, so an outage
   # at openfeed does not block other work on the connection
   def fresh_access_token(rejected: nil)

@@ -31,7 +31,7 @@ class OpenfeedItem::AccountFlow < ProviderItem::AccountFlow
 
       provider.list_accounts.map { |account| account.merge("id" => account["accountId"]) }
     rescue Provider::Openfeed::AuthenticationError
-      item.update!(status: :requires_update)
+      item.mark_sign_in_ended!
       raise
     end
 

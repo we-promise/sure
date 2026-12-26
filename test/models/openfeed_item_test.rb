@@ -367,6 +367,25 @@ class OpenfeedItemTest < ActiveSupport::TestCase
     assert @item.reload.requires_update?
   end
 
+  test "a revoked grant asks for sign-in" do
+    @item.store_tokens!(tokens(access_token: "old-access"))
+    stub_revoked_grant
+
+    assert_raises(Provider::Openfeed::GrantRequiredError) { @item.import_latest_openfeed_data }
+
+    assert @item.reload.requires_update?
+  end
+
+  test "a revoked grant does not undo a sign-in finished during the import" do
+    @item.store_tokens!(tokens(access_token: "old-access"))
+    stub_revoked_grant { OpenfeedItem.find(@item.id).store_tokens!(tokens(refresh_token: "r2", grant_id: "g2")) }
+
+    assert_raises(Provider::Openfeed::GrantRequiredError) { @item.import_latest_openfeed_data }
+
+    assert @item.reload.good?
+    assert_equal %w[new-access r2 g2], [ @item.access_token, @item.refresh_token, @item.grant_id ]
+  end
+
   test "an import without a sign-in is refused and logged" do
     @item.update!(refresh_token: nil)
 
@@ -462,6 +481,14 @@ class OpenfeedItemTest < ActiveSupport::TestCase
         /\/balance\z/ => { currency: "AUD" },
         /\/transactions\?/ => [ { transactionId: "t1" } ]
       }.each { |url, data| stub_request(:get, url).to_return(status: 200, body: { data: data }.to_json) }
+    end
+
+    # A block runs while openfeed answers
+    def stub_revoked_grant
+      stub_request(:get, ACCOUNTS_URL).to_return do
+        yield if block_given?
+        { status: 403, body: { code: "disclosure_grant_required" }.to_json }
+      end
     end
 
     def stub_refresh(**attributes)
