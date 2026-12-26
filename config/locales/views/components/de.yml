@@ -180,6 +180,8 @@ de:
           legend: Diagrammreihen
     period_picker:
       aria_label: 'Zeitraum: %{period}'
+    currency_picker:
+      aria_label: 'Währung: %{currency}'
   ds:
     alert:
       variants:
