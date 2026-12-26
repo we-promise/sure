@@ -72,6 +72,16 @@ class Provider::Openai::UsageCostTest < ActiveSupport::TestCase
     assert_in_delta 0.000406, calculate({ "prompt_tokens_details" => { "cached_tokens" => "800" } }, model: model), 0.000001
   end
 
+  test "false token details invalidate the cache split in either usage format" do
+    model = "mistral-large-4"
+    assert_nil calculate({ "prompt_tokens_details" => false }, model: model)
+    assert_nil calculate({ "input_tokens_details" => false }, model: model)
+
+    usage = { "prompt_tokens_details" => nil, "input_tokens_details" => { "cached_tokens" => 800 } }
+    assert_in_delta 0.000406, calculate(usage, model: model), 0.000001
+    assert_nil calculate(usage.merge("prompt_tokens_details" => false), model: model)
+  end
+
   test "invalid cache counts leave the estimate unknown but preserve an OpenRouter charge" do
     model = "mistral-large-4"
     assert_nil calculate({ "prompt_tokens_details" => [] }, model: model)

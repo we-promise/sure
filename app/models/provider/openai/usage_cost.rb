@@ -21,7 +21,8 @@ class Provider::Openai::UsageCost
   private_class_method def self.split_cache_read_tokens(model, usage)
     return 0 unless LlmUsage::CACHE_WRITE_MULTIPLIERS.key?(LlmUsage.infer_provider(model))
 
-    details = usage["prompt_tokens_details"] || usage["input_tokens_details"]
+    details = usage["prompt_tokens_details"]
+    details = usage["input_tokens_details"] if details.nil?
     return 0 if details.nil?
     return unless details.is_a?(Hash)
 

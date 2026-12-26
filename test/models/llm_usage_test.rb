@@ -151,6 +151,13 @@ class LlmUsageTest < ActiveSupport::TestCase
     end
   end
 
+  test "unlisted Mistral versions do not inherit the price of a shorter alias" do
+    %w[mistral-large-4-1 mistralai/mistral-large-4-1 mistral/mistral-large-4-1 mistral-large-4-0-preview].each do |model|
+      assert_equal "mistral", LlmUsage.infer_provider(model), model
+      assert_nil LlmUsage.calculate_cost(model: model, prompt_tokens: 1_000, completion_tokens: 100), model
+    end
+  end
+
   test "OpenRouter and LiteLLM model IDs use Mistral pricing for categorization estimates" do
     %w[mistralai/mistral-large-4-0 mistral/mistral-large-4 mistral/mistral-large-4-0].each do |model|
       assert_equal "mistral", LlmUsage.infer_provider(model), model

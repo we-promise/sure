@@ -93,10 +93,13 @@ class LlmUsage < ApplicationRecord
   def self.find_pricing(provider, model)
     return nil unless PRICING.key?(provider)
 
-    model = model.delete_prefix("#{provider}/")
-    model = model.delete_prefix("mistralai/") if provider == "mistral"
-
     provider_pricing = PRICING[provider]
+    # Mistral uses hyphenated minor versions. Only price explicitly listed IDs and aliases.
+    if provider == "mistral"
+      return provider_pricing[model.sub(%r{\A(?:mistral|mistralai)/}, "")]
+    end
+
+    model = model.delete_prefix("#{provider}/")
 
     # Claude: the exact version row (ignoring snapshot dates and suffixes), else
     # the family row, so "claude-opus-5-6" doesn't take the "claude-opus-5" rate.
