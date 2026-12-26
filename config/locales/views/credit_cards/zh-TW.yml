@@ -58,14 +58,36 @@ zh-TW:
       treat_balance_as_available_credit_lunchflow_limit_note: 請在「可用額度」欄位中填寫卡片的總額度：欠款依此計算。「信用額度」欄位不會改變欠款，它只決定顯示已使用多少額度。
     tabs:
       overview:
+        apr_summary: 年利率 %{rate}
+        credit_left: 可用 %{amount}
+        forecast_amount: 約 %{amount}
+        forecast_includes_interest: 包含約 %{amount} 的利息
+        interest_and_rates: 利息與利率
+        interest_to_close_label: 至 %{date} 的利息（預估）
+        last_statement: 上一期帳單
+        last_statement_closed: 上一期帳單，%{date} 結帳
+        next_statement: 下一期帳單
+        nothing_to_pay: 無須繳款
+        of_limit: 額度 %{limit}
+        paid_since_close: 結帳後已繳
+        residual_alert: 本期正在計息。%{date} 結帳的帳單未在繳款截止日前全額繳清，因此自上一期帳單以來的消費會產生利息，目前約 %{so_far}，到 %{close} 約 %{by_close}。每期帳單都在繳款截止日前全額繳清，即可恢復免息期。
+        statement_to_pay: 待繳帳單
+        still_owed: 尚未繳清
+        this_cycle: 本期
+        this_cycle_dates: 本期，%{from} 至 %{to}
+        timeline_closes: 帳單結帳日
+        timeline_due: 繳款截止日
+        timeline_owed: 待繳 %{amount}
+        timeline_statement: 帳單 %{amount}
+        timeline_today: 今天
+        balance_updates_tooltip: 銀行回報的餘額與已記錄交易之間的差額
         above_minimum: 此期帳單金額為 %{balance}，高於最低還款額 %{minimum}。若只繳最低還款額，卡上餘額將按此年利率計息。
         unpaid_after_due_date: 此期帳單仍有 %{remaining} 未繳，將按此年利率計息。
         earlier_unpaid_after_due_date: 先前帳單（%{date} 到期）仍有 %{remaining} 未繳，將按此年利率計息。
         unpaid_after_payment: 此期帳單仍有 %{remaining} 未繳。若未在繳款截止日前全額繳清，將按此年利率計息。
         annual_percentage_rate: 年利率（APR）
         apr: 年利率
-        balance_carried_label: 累積未繳餘額
-        balance_updates: 餘額更新
+        balance_updates: 餘額更正
         bank_minimum_label: 銀行的最低還款額
         charges: 消費
         estimated_interest_label: 預估利息
