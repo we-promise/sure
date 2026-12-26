@@ -82,14 +82,29 @@ self.addEventListener("push", (event) => {
   }
 
   event.waitUntil(
-    self.registration.showNotification(typeof payload.title === "string" && payload.title ? payload.title : "Sure", {
-      body: typeof payload.body === "string" ? payload.body : "",
-      icon: "/android-chrome-192x192.png",
-      tag: typeof payload.tag === "string" ? payload.tag : "sure-financial-alert",
-      data: { path: insightNotificationPath(payload.data?.path) },
-    }),
+    Promise.all([
+      self.registration.showNotification(typeof payload.title === "string" && payload.title ? payload.title : "Sure", {
+        body: typeof payload.body === "string" ? payload.body : "",
+        icon: "/android-chrome-192x192.png",
+        tag: typeof payload.tag === "string" ? payload.tag : "sure-financial-alert",
+        data: { path: insightNotificationPath(payload.data?.path) },
+      }),
+      updateAppBadge(payload.badge),
+    ]),
   );
 });
+
+// Mirrors the unread insight count onto the installed app's icon. Browsers
+// without the Badging API, and pushes without a count, leave it untouched.
+async function updateAppBadge(count) {
+  const navigator = self.navigator;
+  if (!Number.isInteger(count) || count < 0 || typeof navigator?.setAppBadge !== "function") return;
+  try {
+    await (count > 0 ? navigator.setAppBadge(count) : navigator.clearAppBadge());
+  } catch {
+    // Refused without notification permission; the notification still shows.
+  }
+}
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();

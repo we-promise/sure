@@ -135,6 +135,36 @@ class InsightsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-insights-badge]", count: 2
   end
 
+  test "both lightbulb badges hand the unread count to the app icon badge" do
+    create_hidden_unread_insight
+    unread = @user.family.insights.unread.count
+    assert_operator unread, :<, @user.family.insights.active.count, "the hidden insight must not count"
+    assert_operator unread, :>, 0, "fixtures need an unread insight"
+
+    get root_url
+
+    assert_select "[data-insights-badge][data-controller~=app-badge][data-app-badge-count-value=?]", unread.to_s, count: 2
+  end
+
+  test "with nothing unread the app icon badge is handed 0 so it clears" do
+    @user.family.insights.active.update_all(status: "read")
+
+    get root_url
+
+    assert_select "[data-insights-badge][data-controller~=app-badge][data-app-badge-count-value=?]", "0", count: 2
+  end
+
+  test "acknowledge hands the new count to the app icon badge" do
+    create_hidden_unread_insight
+    unread = @user.family.insights.unread.count
+
+    patch acknowledge_insight_url(@insight), as: :turbo_stream
+
+    assert_select "turbo-stream[action=replace][targets=?]", "[data-insights-badge]" do
+      assert_select "template [data-insights-badge][data-app-badge-count-value=?]", (unread - 1).to_s
+    end
+  end
+
   test "acknowledge refreshes the unread badge in both lightbulb copies" do
     unread = @user.family.insights.active.count
     assert_operator unread, :>, 1, "fixtures need more than one unread insight"
@@ -332,5 +362,12 @@ class InsightsControllerTest < ActionDispatch::IntegrationTest
 
     def disable_preview_features
       @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => false))
+    end
+
+    # Active, but about an account nobody can see, so the feed hides it.
+    def create_hidden_unread_insight
+      @user.family.insights.create!(insight_type: "idle_cash", priority: "low", status: "active",
+        title: "Hidden", body: "body", dedup_key: "idle_cash:badge-hidden", generated_at: Time.current,
+        metadata: { "account_id" => SecureRandom.uuid })
     end
 end
