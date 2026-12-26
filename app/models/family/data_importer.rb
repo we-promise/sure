@@ -42,7 +42,8 @@ class Family::DataImporter
   }.freeze
 
   # What the loan and credit card forms edit, restored on import. The loan's
-  # rate schedule is restored separately (see assign_liability_details).
+  # rate schedule and term changes are restored separately (see
+  # assign_liability_details).
   LOAN_DETAIL_ATTRIBUTES = %w[
     interest_rate rate_type term_months start_date down_payment initial_balance
     insurance_rate insurance_rate_type day_count_convention principal_only_transfers
@@ -423,6 +424,15 @@ class Family::DataImporter
       if accountable.is_a?(Loan) && schedule.is_a?(Hash)
         accountable.rate_changes = schedule.map { |date, rate| { "effective_date" => date, "rate" => rate } }
       end
+
+      # The same for a term change that cannot be read, is invalid on its own
+      # or is dated too early for the loan's start date. The checks that need
+      # the account, the schedule among them, wait for the next form save, as
+      # for a loan a provider writes: a provider's rate or term update does not
+      # check the stored rows, so an untouched export can hold a row those
+      # checks now refuse, and refusing it here would refuse the whole restore.
+      term_changes = accountable_data["term_changes"]
+      accountable.term_change_rows = term_changes if accountable.is_a?(Loan) && term_changes.is_a?(Array)
     end
 
     # A card detail as stored, and as its numericality validation reads it:
