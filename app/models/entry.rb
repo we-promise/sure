@@ -15,6 +15,9 @@ class Entry < ApplicationRecord
   # stale or as the duplicate of a booking.
   AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
 
+  # Key in transactions.extra marking an exclusion the user made by hand.
+  USER_EXCLUDED_KEY = "user_excluded".freeze
+
   # Raised when a split would be replaced or removed while one of its parts is
   # a leg of a confirmed transfer. Destroying that part destroys the transfer
   # and leaves the other leg behind as a standalone entry, so the transfer has
@@ -102,8 +105,9 @@ class Entry < ApplicationRecord
   # Any other write of `excluded` (a user toggling it, a rule) ends the
   # "excluded automatically" state, so a later booking cannot override it. This
   # also covers a write of the same value, e.g. a user excluding the entry from a
-  # page loaded before the sync excluded it.
-  before_save :clear_auto_excluded_pending_mark, if: -> { @excluded_assigned }
+  # page loaded before the sync excluded it. A change of `excluded` also ends the
+  # user's own exclusion.
+  before_save :clear_exclusion_marks, if: -> { @excluded_assigned }
   after_save -> { @excluded_assigned = false }
 
   # Split rows in the order they were entered. Without an ORDER BY PostgreSQL
@@ -284,9 +288,7 @@ class Entry < ApplicationRecord
           count = Entry.where(id: ids).update_all(excluded: true, updated_at: Time.current)
         end
       else
-        # With no mark to tell this from a user's exclusion (user_excluded?), drop
-        # the `excluded` lock an earlier un-exclude may have left.
-        stale_entries.update_all([ "excluded = TRUE, locked_attributes = entries.locked_attributes - 'excluded', updated_at = ?", Time.current ])
+        stale_entries.update_all(excluded: true, updated_at: Time.current)
       end
       Rails.logger.info("Auto-excluded #{count} stale pending transaction(s) for account #{account.id} (#{account.name})") if count > 0
     end
@@ -305,11 +307,23 @@ class Entry < ApplicationRecord
     excluded? && entryable.is_a?(Transaction) && entryable.extra&.dig(AUTO_EXCLUDED_PENDING_KEY) == true
   end
 
-  # Excluded by hand, not by Sure's pending cleanups. Excluding a transaction by
-  # hand locks the attribute and those cleanups never add a lock; the mark check
-  # covers an automatic exclusion of an entry still locked from an earlier un-exclude.
+  # Excluded by hand, not by a cleanup or a rule. The `excluded` lock cannot tell:
+  # un-excluding leaves the same lock, and Sure may exclude the entry again later.
+  # Exclusions older than the mark count as not the user's.
   def user_excluded?
-    excluded? && !auto_excluded_pending? && locked?(:excluded)
+    excluded? && entryable.is_a?(Transaction) && entryable.extra&.dig(USER_EXCLUDED_KEY) == true
+  end
+
+  # Does nothing if the entry was included again since it was loaded.
+  def mark_user_excluded!
+    return unless entryable.is_a?(Transaction)
+
+    marked = Transaction.where(id: Entry.where(id: id, excluded: true).select(:entryable_id))
+      .update_all([ "extra = COALESCE(extra, '{}'::jsonb) || jsonb_build_object(?::text, true)", USER_EXCLUDED_KEY ])
+    return if marked.zero?
+
+    entryable.extra = (entryable.extra || {}).merge(USER_EXCLUDED_KEY => true)
+    entryable.clear_attribute_changes([ :extra ])
   end
 
   # Excludes a pending that looks like the duplicate of a booking, and marks the
@@ -498,9 +512,12 @@ class Entry < ApplicationRecord
     amount.negative? ? "income" : "expense"
   end
 
+  # Called after a user's own edit, never by a sync or a rule.
   def lock_saved_attributes!
+    excluded_by_user = saved_change_to_excluded? && excluded? # super saves again, which resets saved changes
     super
     entryable.lock_saved_attributes!
+    mark_user_excluded! if excluded_by_user
   end
 
   # Columns no rule condition or action reads: how an entry was edited, and
@@ -1142,14 +1159,17 @@ class Entry < ApplicationRecord
   private
     # Works on the stored row: the loaded transaction may predate the sync
     # that wrote the mark.
-    def clear_auto_excluded_pending_mark
+    def clear_exclusion_marks
       return unless entryable_type == "Transaction" && entryable_id
 
-      Transaction.where(id: entryable_id).where("transactions.extra ->> ? IS NOT NULL", AUTO_EXCLUDED_PENDING_KEY)
-        .update_all([ "extra = extra - ?::text", AUTO_EXCLUDED_PENDING_KEY ])
+      keys = [ AUTO_EXCLUDED_PENDING_KEY ]
+      keys << USER_EXCLUDED_KEY if will_save_change_to_excluded?
 
-      if association(:entryable).loaded? && entryable.extra&.key?(AUTO_EXCLUDED_PENDING_KEY)
-        entryable.extra = entryable.extra.except(AUTO_EXCLUDED_PENDING_KEY)
+      Transaction.where(id: entryable_id).where("transactions.extra ?| ARRAY[:keys]", keys: keys)
+        .update_all([ "extra = extra - ARRAY[?]", keys ])
+
+      if association(:entryable).loaded? && entryable.extra&.keys&.intersect?(keys)
+        entryable.extra = entryable.extra.except(*keys)
       end
     end
 

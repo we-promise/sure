@@ -486,6 +486,16 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_not @posted_entry.reload.excluded?
   end
 
+  test "leaves the booking included when an exclusion from before the mark may be automatic" do
+    # Un-excluded by the user, which leaves a lock, then excluded by an older
+    # SimpleFIN cleanup. A manual exclusion from that time looks the same.
+    @pending_entry.lock_attr!(:excluded)
+    @pending_entry.update_columns(excluded: true)
+
+    assert @pending_entry.transaction.merge_with_duplicate!
+    assert_not @posted_entry.reload.excluded?
+  end
+
   test "does not carry over a marked stale-pending exclusion" do
     @pending_entry.update!(excluded: true)
     @pending_entry.transaction.update!(extra: @pending_entry.transaction.extra.merge(Entry::AUTO_EXCLUDED_PENDING_KEY => true))

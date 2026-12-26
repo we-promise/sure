@@ -209,7 +209,7 @@ class PendingDuplicateMergesControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:family_member)
     pending_transaction = create_pending_transaction(amount: -50, account: @account)
     pending_transaction.update!(excluded: true)
-    pending_transaction.lock_attr!(:excluded)
+    pending_transaction.lock_saved_attributes!
     posted_transaction = create_transaction(amount: -50, account: @account)
 
     post transaction_pending_duplicate_merges_path(pending_transaction), params: {
