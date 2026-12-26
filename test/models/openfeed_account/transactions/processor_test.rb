@@ -292,10 +292,18 @@ class OpenfeedAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
   test "a merchant that cannot be stored does not stop its transaction" do
     Account::ProviderImportAdapter.any_instance.stubs(:find_or_create_merchant).raises(ActiveRecord::RecordInvalid)
 
-    assert process(row("t1", "merchantName" => "Woolworths"))[:success]
+    assert_difference -> { debug_logs.where(level: "warn").count }, 1 do
+      assert process(row("t1", "merchantName" => "Woolworths"))[:success]
+    end
 
     assert_equal "Woolworths", entry("t1").name
     assert_nil entry("t1").transaction.merchant
+
+    log = debug_logs.last
+    assert_equal @openfeed_account.account_provider, log.account_provider
+    assert_equal [ "t1", "ActiveRecord::RecordInvalid" ], log.metadata.values_at("transaction_id", "error_class")
+    assert_predicate log.metadata["error"], :present?
+    assert_no_match(/Woolworths/, log.attributes.to_s)
   end
 
   test "keeps openfeed's own fields beside the transaction" do
