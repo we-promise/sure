@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_21_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -226,6 +226,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.string "currency"
     t.decimal "current_balance", precision: 19, scale: 4
     t.string "formatted_account"
+    t.boolean "ignored", default: false, null: false
     t.jsonb "institution_metadata"
     t.string "name"
     t.string "provider"
@@ -580,18 +581,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   end
 
   create_table "credit_cards", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.decimal "after_intro_apr", precision: 10, scale: 2
     t.decimal "annual_fee", precision: 10, scale: 2
     t.decimal "apr", precision: 10, scale: 2
     t.decimal "available_credit", precision: 10, scale: 2
     t.datetime "created_at", null: false
+    t.decimal "credit_limit", precision: 10, scale: 2
+    t.string "day_count_convention", default: "actual_365", null: false
     t.integer "due_day"
+    t.integer "due_days_after_close"
     t.date "expiration_date"
+    t.date "intro_apr_expires_on"
     t.jsonb "locked_attributes", default: {}
     t.decimal "minimum_payment", precision: 10, scale: 2
+    t.decimal "minimum_payment_floor", precision: 10, scale: 2
+    t.decimal "minimum_payment_percent", precision: 5, scale: 2
     t.integer "statement_close_day"
     t.string "subtype"
     t.datetime "updated_at", null: false
+    t.check_constraint "day_count_convention::text = ANY (ARRAY['actual_365'::character varying::text, 'actual_360'::character varying::text])", name: "chk_credit_cards_day_count_convention"
     t.check_constraint "due_day >= 1 AND due_day <= 31", name: "chk_credit_cards_due_day"
+    t.check_constraint "due_days_after_close >= 1 AND due_days_after_close <= 60", name: "chk_credit_cards_due_days_after_close"
+    t.check_constraint "minimum_payment_percent >= 0::numeric AND minimum_payment_percent <= 100::numeric", name: "chk_credit_cards_minimum_payment_percent"
     t.check_constraint "statement_close_day >= 1 AND statement_close_day <= 31", name: "chk_credit_cards_statement_close_day"
   end
 
@@ -1768,6 +1779,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.boolean "pending_account_setup", default: false
     t.jsonb "raw_institution_payload"
     t.jsonb "raw_payload"
+    t.datetime "requires_update_at"
     t.boolean "scheduled_for_deletion", default: false
     t.string "status", default: "good"
     t.datetime "sync_start_date"
@@ -2318,6 +2330,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.datetime "account_details_fetched_at"
     t.string "account_status"
     t.string "account_type"
+    t.decimal "available_balance", precision: 19, scale: 4
     t.string "connection_id"
     t.datetime "created_at", null: false
     t.string "currency", null: false

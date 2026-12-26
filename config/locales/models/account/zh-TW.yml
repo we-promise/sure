@@ -7,6 +7,9 @@ zh-TW:
     balance_desc:
       label: 餘額（高到低）
       label_short: 餘額 ↓
+    manual:
+      label: 手動（拖曳以重新排序）
+      label_short: 手動
     name_asc:
       label: 名稱（A-Z）
       label_short: 名稱 ↑
@@ -20,8 +23,24 @@ zh-TW:
         currency: 幣別
         family: '%{moniker}'
         family_id: '%{moniker}'
+        logo: 圖示
         name: 名稱
         subtype: 次類型
+      depository:
+        subtype: 帳戶類型
+      investment:
+        subtype: 投資類型
+      loan:
+        subtype: 貸款類型
+    errors:
+      models:
+        account:
+          attributes:
+            logo:
+              invalid_content_type: 必須是 PNG、JPEG、GIF、WebP 或 ICO 圖片
+              too_large: 必須小於 %{max_size} MB
+            base:
+              cost_tag_other_family: 成本標籤必須是您自己的標籤之一
     models:
       account: 帳戶
       account/credit: 信用卡

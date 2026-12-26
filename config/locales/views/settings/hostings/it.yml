@@ -146,6 +146,10 @@ it:
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance fornisce accesso gratuito a prezzi azionari, tassi di cambio e dati finanziari senza richiedere una chiave API.
+        status_healthy: Il grafico pubblico di AAPL è disponibile. Verifica separatamente le quotazioni che richiedono l’autenticazione.
+        status_unavailable: La verifica del grafico pubblico di AAPL non è riuscita.
+        unavailable_title: Le altre richieste potrebbero ancora funzionare.
+        unavailable_message: Verifica separatamente la quotazione, il prezzo o il tasso di cambio interessato.
         status_active: Yahoo Finance è attivo e funzionante
         status_inactive: Connessione Yahoo Finance fallita
         connection_failed: Impossibile connettersi a Yahoo Finance

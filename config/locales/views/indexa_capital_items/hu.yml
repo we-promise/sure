@@ -105,6 +105,7 @@ hu:
       setup_description: "%{linked} / %{total} számla összekapcsolva. Válaszd ki az újonnan importált IndexaCapital számlák típusait."
       setup_needed: "Új számlák beállításra várnak"
       status: "Szinkronizálva %{timestamp} ezelőtt — %{summary}"
+      status_without_summary: "Szinkronizálva %{timestamp} ezelőtt"
       status_never: "Még nem szinkronizált"
       syncing: "Szinkronizálás..."
       total: "Összesen"

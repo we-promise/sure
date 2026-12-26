@@ -771,6 +771,56 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
     end
   end
 
+  # Destroy never writes the Connectable concern, so an include it added would name a
+  # module that does not exist and Family would no longer load.
+  test "destroy does not add the provider's include to the Family model" do
+    Dir.mktmpdir do |dir|
+      path = "app/models/family.rb"
+      original = Rails.root.join(path).read
+      FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
+      File.write(File.join(dir, path), original)
+
+      output = Dir.chdir(dir) do
+        capture_io { Provider::FamilyGenerator.new([ "gocardless" ], {}, behavior: :revoke).update_family_model }.first
+      end
+
+      assert_equal original, File.read(File.join(dir, path))
+      assert_not File.exist?(File.join(dir, "app/models/family/gocardless_connectable.rb"))
+      assert_not_includes output, "GocardlessConnectable"
+    end
+  end
+
+  # Destroy keeps the Connectable concern (create_models skips a file that
+  # exists), so it keeps the include that loads it.
+  test "generate adds the provider's include to the Family model and destroy keeps it with its concern" do
+    Dir.mktmpdir do |dir|
+      path = "app/models/family.rb"
+      concern = "app/models/family/gocardless_connectable.rb"
+      FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
+      File.write(File.join(dir, path), Rails.root.join(path).read)
+
+      generated, destroyed = Dir.chdir(dir) do
+        run = lambda do |behavior|
+          generator = Provider::FamilyGenerator.new([ "gocardless" ], {}, behavior: behavior)
+          capture_io do
+            generator.create_models
+            generator.update_family_model
+          end
+        end
+
+        run.call(:invoke)
+        assert File.exist?(concern), "generate writes the concern"
+        generated = File.read(path)
+        run.call(:revoke)
+        assert File.exist?(concern), "destroy keeps the concern"
+        [ generated, File.read(path) ]
+      end
+
+      assert_match(/^class Family < ApplicationRecord\n  include GocardlessConnectable\n/, generated)
+      assert_equal generated, destroyed
+    end
+  end
+
   # An adapter the generator did not write (it existed, or --skip-adapter) lacks the
   # template's declaration, so the generator has to say what to add.
   test "recognises an adapter that declares its panel" do

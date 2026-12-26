@@ -1,0 +1,7 @@
+---
+es:
+  provider_items:
+    destroy:
+      unlink_failed:
+        one: No se pudo desvincular %{count} cuenta. Inténtalo de nuevo.
+        other: No se pudieron desvincular %{count} cuentas. Inténtalo de nuevo.

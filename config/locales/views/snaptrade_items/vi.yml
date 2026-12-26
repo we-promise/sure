@@ -38,6 +38,7 @@ vi:
       success: "Đã liên kết thành công với tài khoản SnapTrade."
       failed: "Liên kết tài khoản thất bại: %{message}"
       not_found: "Không tìm thấy tài khoản."
+      provider_account_already_linked: "Tài khoản SnapTrade này đã được liên kết với tài khoản khác"
     connections:
       unknown_brokerage: "Brokerage không xác định"
     delete_connection:
@@ -86,6 +87,7 @@ vi:
       requires_update: "Kết nối cần cập nhật"
       error: "Lỗi đồng bộ"
       status: "Đồng bộ lần cuối %{timestamp} trước - %{summary}"
+      status_without_summary: "Đồng bộ lần cuối %{timestamp} trước"
       status_never: "Chưa bao giờ đồng bộ"
       reconnect: "Kết nối lại"
       connect_brokerage: "Kết nối Brokerage"
