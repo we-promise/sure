@@ -78,10 +78,11 @@ class Security::Merger
       next [] unless locked.size == 2
       next [] if condition && !condition.call(source)
 
-      referencing_account_ids.tap do
+      referencing_account_ids.tap do |account_ids|
         now = Time.current
         move_holdings!
         @counts[:trades] = Trade.where(security_id: from.id).update_all(security_id: into.id, updated_at: now)
+        Holding.forget_cost_basis_unknown!(Holding.where(security_id: into.id, account_id: account_ids))
         move_lots!(now)
         move_unless_target_has(Security::Price, :date, :currency)
         Security::Split.move!(from: from, to: into)

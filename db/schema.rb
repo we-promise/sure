@@ -1254,6 +1254,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
     t.decimal "cost_basis_locked_qty", precision: 34, scale: 18
     t.decimal "cost_basis_locked_unit_cost", precision: 19, scale: 4
     t.string "cost_basis_source"
+    t.boolean "cost_basis_unknown", default: false, null: false
     t.datetime "created_at", null: false
     t.string "currency", null: false
     t.date "date", null: false

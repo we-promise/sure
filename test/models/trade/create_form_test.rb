@@ -30,6 +30,16 @@ class Trade::CreateFormTest < ActiveSupport::TestCase
     assert_equal "matched", pledge.reload.status
   end
 
+  test "a new trade clears the unknown cost mark of its security's holdings" do
+    security = securities(:aapl)
+    marked = @account.holdings.create!(security: security, date: 40.days.ago.to_date, qty: 1, price: 100, amount: 100, currency: "USD", cost_basis_unknown: true)
+
+    entry = create_activity("buy", date: Date.current, qty: 1, price: 10, ticker: "AAPL|XNAS")
+
+    assert entry.persisted?
+    assert_not marked.reload.cost_basis_unknown?
+  end
+
   test "a buy that fails to save does not leave a new security behind" do
     Security.stubs(:search_provider).returns([])
 
