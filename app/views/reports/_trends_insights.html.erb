@@ -89,14 +89,7 @@
       <% trend_series = category_trend.series %>
       <% if trend_series.any? %>
         <div class="rounded-xl bg-container-inset p-4">
-          <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-secondary mb-3">
-            <% trend_series.each do |series| %>
-              <span class="inline-flex items-center gap-1.5">
-                <span class="h-2 w-2 rounded-full" style="background-color: <%= series[:color] %>"></span>
-                <%= series[:name] %>
-              </span>
-            <% end %>
-          </div>
+          <%= render "shared/chart_legend", items: trend_series.map { |series| { name: series[:name], color: series[:color] } } %>
           <div class="w-full h-64 privacy-sensitive"
                data-controller="multi-series-chart"
                data-multi-series-chart-data-value="<%= category_trend.to_json %>"

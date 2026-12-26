@@ -19,15 +19,18 @@ module Periodable
         period_key = Current.user&.default_period
       end
 
-      @period = if period_key == "current_month"
-        Period.current_month_for(Current.family)
-      elsif period_key == "last_month"
-        Period.last_month_for(Current.family)
-      else
-        Period.from_key(period_key)
-      end
+      @period = period_for_key(period_key)
     rescue Period::InvalidKeyError
       @period = Period.last_30_days
+    end
+
+    # The period for a key, with the family's own month start applied.
+    def period_for_key(period_key)
+      case period_key
+      when "current_month" then Period.current_month_for(Current.family)
+      when "last_month" then Period.last_month_for(Current.family)
+      else Period.from_key(period_key)
+      end
     end
 
     # Scoped to its own rescue so a bad/backwards date range (the only
