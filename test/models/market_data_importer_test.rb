@@ -338,7 +338,206 @@ class MarketDataImporterTest < ActiveSupport::TestCase
     assert_equal 1, Security::Price.where(security: security, date: snapshot_start_date).count
   end
 
+  test "a benchmark nobody holds is priced from the day before the family's earliest period" do
+    benchmark = Security.create!(ticker: "BNCH", exchange_operating_mic: "XNAS")
+    Family.create!(name: "Smith", currency: "USD").benchmarks.create!(security: benchmark)
+
+    assert_equal({ "BNCH" => [ [ ten_year_start, market_today ] ] }, price_requests)
+  end
+
+  test "a followed security of a family with older activity is priced from the day before its All Time period" do
+    watched = Security.create!(ticker: "WTCH", exchange_operating_mic: "XNAS")
+    family = Family.create!(name: "Smith", currency: "USD")
+    first_activity = 12.years.ago.to_date
+    account = family.accounts.create!(name: "Cash", currency: "USD", balance: 0, accountable: Depository.new)
+    account.entries.create!(name: "Coffee", date: first_activity, amount: 5, currency: "USD", entryable: Transaction.new)
+    family.watchlist_items.create!(security: watched)
+
+    assert_equal({ "WTCH" => [ [ first_activity - 1.month - 1.day, market_today ] ] }, price_requests)
+  end
+
+  # Without a transaction or trade, All Time starts at the oldest entry of any
+  # kind, and not a month before it.
+  test "a followed security of a family with valuations only is priced from the day before the oldest one" do
+    watched = Security.create!(ticker: "WTCH", exchange_operating_mic: "XNAS")
+    family = Family.create!(name: "Smith", currency: "USD")
+    account = family.accounts.create!(name: "House", currency: "USD", balance: 0, accountable: Property.new)
+    account.entries.create!(name: "Bought", date: 12.years.ago.to_date, amount: 5, currency: "USD", entryable: Valuation.new(kind: "reconciliation"))
+    family.watchlist_items.create!(security: watched)
+
+    assert_equal({ "WTCH" => [ [ 12.years.ago.to_date - 1.day, market_today ] ] }, price_requests)
+  end
+
+  # Families are read in id order, so the older one is first for one security
+  # and last for the other.
+  test "a security two families follow is requested once from the earlier start" do
+    first, newer, last = 3.times.map { |n| Family.create!(name: "Family #{n}", currency: "USD") }.sort_by(&:id)
+    older_first = Security.create!(ticker: "FRST", exchange_operating_mic: "XNAS")
+    older_last = Security.create!(ticker: "LAST", exchange_operating_mic: "XNAS")
+    [ first, last ].each do |family|
+      account = family.accounts.create!(name: "Cash", currency: "USD", balance: 0, accountable: Depository.new)
+      account.entries.create!(name: "Coffee", date: 12.years.ago.to_date, amount: 5, currency: "USD", entryable: Transaction.new)
+    end
+    first.benchmarks.create!(security: older_first)
+    newer.watchlist_items.create!(security: older_first)
+    newer.watchlist_items.create!(security: older_last)
+    last.benchmarks.create!(security: older_last)
+
+    range = [ 12.years.ago.to_date - 1.month - 1.day, market_today ]
+    assert_equal({ "FRST" => [ range ], "LAST" => [ range ] }, price_requests)
+  end
+
+  test "a held security that is also followed is requested once from the earlier start" do
+    recent = Security.create!(ticker: "RCNT", exchange_operating_mic: "XNAS")
+    old = Security.create!(ticker: "OLDR", exchange_operating_mic: "XNAS")
+    holder = Family.create!(name: "Holder", currency: "USD")
+    follower = Family.create!(name: "Follower", currency: "USD")
+    trade(recent, holder, on: 40.days.ago.to_date)
+    trade(old, holder, on: 15.years.ago.to_date)
+    [ recent, old ].each do |security|
+      follower.benchmarks.create!(security: security)
+      follower.watchlist_items.create!(security: security)
+    end
+
+    assert_equal({
+      "RCNT" => [ [ ten_year_start, market_today ] ],
+      "OLDR" => [ [ 15.years.ago.to_date, market_today ] ]
+    }, price_requests)
+  end
+
+  # Ids decide the order within each group, so the followed one gets the lower id.
+  test "held securities are priced before followed-only ones when the provider's allowance runs out" do
+    followed, held = 2.times.map { |n| Security.create!(ticker: "SEC#{n}", exchange_operating_mic: "XNAS") }.sort_by(&:id)
+    trade(held, Family.create!(name: "Holder", currency: "USD"), on: 40.days.ago.to_date)
+    Family.create!(name: "Follower", currency: "USD").benchmarks.create!(security: followed)
+    quote = OpenStruct.new(date: 40.days.ago.to_date, price: 100, currency: "USD")
+    responses = [ provider_success_response([ quote ]), provider_error_response(StandardError.new("rate limit exceeded")) ]
+    @provider.define_singleton_method(:fetch_security_prices) { |**| responses.shift }
+    @provider.stubs(:fetch_security_info).returns(provider_success_response(OpenStruct.new(name: "Name", logo_url: "logo")))
+
+    MarketDataImporter.new(mode: :full).import_security_prices
+
+    assert_empty responses, "both securities were asked for"
+    assert held.prices.exists?
+    assert_not followed.prices.exists?
+  end
+
+  # price_requests lists securities in the order they were asked for. Ids decide
+  # the order within a group, so the followed-only security gets the lowest id
+  # and the held one the highest.
+  %i[snapshot full].each do |mode|
+    test "a #{mode} import prices held securities first, then sold ones someone follows, then followed-only ones" do
+      family = Family.create!(name: "Smith", currency: "USD")
+      followed_only, sold_long_ago, sold_lately, held = 4.times.map { |n| Security.create!(ticker: "SEC#{n}", exchange_operating_mic: "XNAS") }.sort_by(&:id)
+      trade(held, family, on: 40.days.ago.to_date)
+      { sold_long_ago => 60, sold_lately => 5 }.each do |security, days|
+        trade(security, family, on: 90.days.ago.to_date)
+        trade(security, family, on: days.days.ago.to_date, qty: -1)
+      end
+      [ sold_long_ago, sold_lately, followed_only, held ].each { |security| family.watchlist_items.create!(security: security) }
+
+      assert_equal [ held, sold_long_ago, sold_lately, followed_only ].map(&:ticker), price_requests(mode: mode).keys
+    end
+  end
+
+  test "a sold security nobody follows is still priced before a followed-only one" do
+    family = Family.create!(name: "Smith", currency: "USD")
+    followed_only, sold = 2.times.map { |n| Security.create!(ticker: "SEC#{n}", exchange_operating_mic: "XNAS") }.sort_by(&:id)
+    trade(sold, family, on: 90.days.ago.to_date)
+    trade(sold, family, on: 60.days.ago.to_date, qty: -1)
+    family.watchlist_items.create!(security: followed_only)
+
+    assert_equal [ sold, followed_only ].map(&:ticker), price_requests.keys
+  end
+
+  test "an offline followed security is not imported" do
+    family = Family.create!(name: "Smith", currency: "USD")
+    family.benchmarks.create!(security: Security.create!(ticker: "OFFL", exchange_operating_mic: "XNAS", offline: true))
+    family.benchmarks.create!(security: Security.create!(ticker: "ONLN", exchange_operating_mic: "XNAS"))
+
+    assert_equal [ "ONLN" ], price_requests.keys
+  end
+
+  test "a snapshot asks for a followed security's snapshot range only" do
+    benchmark = Security.create!(ticker: "BNCH", exchange_operating_mic: "XNAS")
+    Family.create!(name: "Smith", currency: "USD").benchmarks.create!(security: benchmark)
+
+    assert_equal({ "BNCH" => [ [ snapshot_start_date, market_today ] ] }, price_requests(mode: :snapshot))
+  end
+
+  test "a followed-only security gets no classification or constituents request" do
+    benchmark = Security.create!(ticker: "BNCH", exchange_operating_mic: "XNAS")
+    Family.create!(name: "Smith", currency: "USD").benchmarks.create!(security: benchmark)
+
+    Security.any_instance.expects(:import_provider_prices).once
+    Security.any_instance.expects(:import_provider_details)
+            .with(clear_cache: false, include_classification: false, include_constituents: false).once
+
+    MarketDataImporter.new(mode: :full).import_security_prices
+  end
+
+  test "a held security that is also followed keeps its classification and constituents request" do
+    held = Security.create!(ticker: "HELD", exchange_operating_mic: "XNAS")
+    family = Family.create!(name: "Smith", currency: "USD")
+    trade(held, family, on: 40.days.ago.to_date)
+    family.watchlist_items.create!(security: held)
+
+    Security.any_instance.expects(:import_provider_prices).once
+    Security.any_instance.expects(:import_provider_details)
+            .with(clear_cache: false, include_classification: true, include_constituents: true).once
+
+    MarketDataImporter.new(mode: :snapshot).import_security_prices
+  end
+
+  # Following it prices it again, but its position closed before the snapshot.
+  test "a followed security sold before the snapshot gets no classification request from a snapshot" do
+    sold = Security.create!(ticker: "SOLD", exchange_operating_mic: "XNAS")
+    family = Family.create!(name: "Smith", currency: "USD")
+    trade(sold, family, on: 90.days.ago.to_date)
+    trade(sold, family, on: 60.days.ago.to_date, qty: -1)
+    family.watchlist_items.create!(security: sold)
+
+    Security.any_instance.expects(:import_provider_prices).once
+    Security.any_instance.expects(:import_provider_details)
+            .with(clear_cache: false, include_classification: false, include_constituents: false).once
+
+    MarketDataImporter.new(mode: :snapshot).import_security_prices
+  end
+
   private
+    # Runs an import and returns the ranges asked of the provider by ticker,
+    # without the days the price importer adds before each start.
+    def price_requests(mode: :full)
+      requests = Hash.new { |hash, symbol| hash[symbol] = [] }
+      empty = provider_success_response([])
+      @provider.define_singleton_method(:fetch_security_prices) do |symbol:, start_date:, end_date:, **|
+        requests[symbol] << [ start_date + SECURITY_PRICE_BUFFER, end_date ]
+        empty
+      end
+      @provider.stubs(:fetch_security_info).returns(provider_success_response(OpenStruct.new(name: "Name", logo_url: "logo")))
+
+      MarketDataImporter.new(mode: mode).import_security_prices
+      requests
+    end
+
+    def trade(security, family, on:, qty: 1)
+      account = family.accounts.find_or_create_by!(name: "Brokerage") do |new_account|
+        new_account.assign_attributes(currency: "USD", balance: 0, accountable: Investment.new)
+      end
+      account.entries.create!(name: "Trade", date: on, amount: qty * 100, currency: "USD",
+                              entryable: Trade.new(security: security, qty: qty, price: 100, currency: "USD",
+                                                   investment_activity_label: qty.positive? ? "Buy" : "Sell"))
+    end
+
+    def market_today
+      Date.current.in_time_zone("America/New_York").to_date
+    end
+
+    # The base day of ten years for a family still on yesterday's date.
+    def ten_year_start
+      market_today.yesterday - 10.years - 1.day
+    end
+
     def snapshot_start_date
       MarketDataImporter::SNAPSHOT_DAYS.days.ago.to_date
     end

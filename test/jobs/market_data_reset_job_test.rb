@@ -102,6 +102,30 @@ class MarketDataResetJobTest < ActiveJob::TestCase
     assert_enqueued_jobs Account.count, only: SyncJob
   end
 
+  test "a reset deletes and re-imports a followed-only security" do
+    MarketDataImporter.any_instance.unstub(:required_security_price_windows)
+    followed = Security.create!(ticker: "FLWD", name: "Followed", logo_url: "logo", exchange_operating_mic: "XNAS")
+    families(:empty).benchmarks.create!(security: followed)
+    # In a currency the provider no longer quotes: the import alone would leave it.
+    stale = followed.prices.create!(date: 20.days.ago.to_date, price: 1, currency: "EUR")
+    MarketDataImporter.any_instance.stubs(:import_exchange_rates)
+    Security.any_instance.stubs(:import_provider_details)
+    Security.any_instance.stubs(:price_data_provider).returns(@securities_provider)
+    requested = []
+    @securities_provider.define_singleton_method(:fetch_security_prices) do |symbol:, start_date:, end_date:, **|
+      requested << symbol
+      quotes = (start_date..end_date).map { |date| OpenStruct.new(date: date, price: 7, currency: "USD") }
+      Provider::Response.new(success?: true, data: quotes, error: nil)
+    end
+
+    MarketDataResetJob.perform_now
+
+    assert_equal 1, requested.count("FLWD")
+    window = Security::Price::FollowedWindows.new(today: MarketDataImporter.new.end_date).to_h.fetch(followed.id)
+    assert_equal (window.start_date..window.end_date).count, followed.prices.count
+    assert_not Security::Price.exists?(stale.id)
+  end
+
   test "enqueue_once queues one reset until it has run" do
     use_own_guard_key
     stub_imports
