@@ -14,6 +14,54 @@ en:
       binance_public: Binance
       moex_public: MOEX
       mansa: Mansa
+    classification:
+      asset_class_label: Asset class
+      asset_sub_class_label: Sub-class
+      cash_refused: A cash position always counts as cash, so it cannot be classified.
+      description: What this security is. Once you save, providers no longer change it.
+      manual_label: Set by hand
+      region_label: Region
+      reset: Reset classification
+      reset_confirm_body: This clears the classification for every family on this server that holds the security. Providers can fill it in again on the next sync.
+      reset_confirm_body_no_provider: This clears the classification for every family on this server that holds the security. No provider here classifies it, so someone has to set it again by hand.
+      reset_confirm_title: Reset classification?
+      reset_done: Classification reset. Providers can fill it in again on the next sync.
+      reset_done_no_provider: Classification reset. No provider here classifies this security, so set it again by hand if you need it.
+      save: Save classification
+      saved: Classification saved.
+      sector_label: Sector
+      sector_placeholder: e.g. Technology
+      security_changed: This holding now has a different security. Open it again to classify it.
+      shared_note: Securities are shared. This changes the classification for every family on this server that holds this one.
+      title: Classification
+      unset: Not set
+    taxonomy:
+      asset_classes:
+        alternative_investment: Alternative
+        commodity: Commodity
+        equity: Equity
+        fixed_income: Fixed income
+        liquidity: Liquidity
+        real_estate: Real estate
+      asset_sub_classes:
+        bond: Bond
+        cash: Cash
+        collectible: Collectible
+        commodity: Commodity
+        cryptocurrency: Cryptocurrency
+        etf: ETF
+        loan: Loan
+        mutual_fund: Mutual fund
+        precious_metal: Precious metal
+        private_equity: Private equity
+        real_estate: Real estate
+        stock: Stock
+      regions:
+        asia_pacific: Asia-Pacific
+        europe: Europe
+        latin_america: Latin America
+        middle_east_africa: Middle East & Africa
+        north_america: North America
     tags:
       description: Group this security your own way. Only your household sees these tags, and they apply in every account that holds it.
       label: Tags

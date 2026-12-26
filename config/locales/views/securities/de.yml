@@ -14,6 +14,54 @@ de:
       binance_public: Binance
       moex_public: MOEX
       mansa: "Mansa"
+    classification:
+      asset_class_label: Anlageklasse
+      asset_sub_class_label: Unterklasse
+      cash_refused: Eine Barposition zählt immer als Bargeld und kann nicht klassifiziert werden.
+      description: Was dieses Wertpapier ist. Nach dem Speichern ändern Anbieter es nicht mehr.
+      manual_label: Von Hand gesetzt
+      region_label: Region
+      reset: Klassifizierung zurücksetzen
+      reset_confirm_body: Das löscht die Klassifizierung für jede Familie auf diesem Server, die das Wertpapier hält. Anbieter können sie beim nächsten Abgleich wieder setzen.
+      reset_confirm_body_no_provider: Das löscht die Klassifizierung für jede Familie auf diesem Server, die das Wertpapier hält. Kein Anbieter hier klassifiziert es, also muss es jemand wieder von Hand setzen.
+      reset_confirm_title: Klassifizierung zurücksetzen?
+      reset_done: Klassifizierung zurückgesetzt. Anbieter können sie beim nächsten Abgleich wieder setzen.
+      reset_done_no_provider: Klassifizierung zurückgesetzt. Kein Anbieter hier klassifiziert dieses Wertpapier. Setze sie bei Bedarf wieder von Hand.
+      save: Klassifizierung speichern
+      saved: Klassifizierung gespeichert.
+      sector_label: Sektor
+      sector_placeholder: z. B. Technologie
+      security_changed: Diese Position hat jetzt ein anderes Wertpapier. Öffne sie erneut, um es zu klassifizieren.
+      shared_note: Wertpapiere werden geteilt. Das ändert die Klassifizierung für jede Familie auf diesem Server, die dieses hält.
+      title: Klassifizierung
+      unset: Nicht gesetzt
+    taxonomy:
+      asset_classes:
+        alternative_investment: Alternative Anlagen
+        commodity: Rohstoffe
+        equity: Aktien
+        fixed_income: Anleihen
+        liquidity: Liquidität
+        real_estate: Immobilien
+      asset_sub_classes:
+        bond: Anleihe
+        cash: Bargeld
+        collectible: Sammlerstück
+        commodity: Rohstoff
+        cryptocurrency: Kryptowährung
+        etf: ETF
+        loan: Darlehen
+        mutual_fund: Investmentfonds
+        precious_metal: Edelmetall
+        private_equity: Private Equity
+        real_estate: Immobilien
+        stock: Aktie
+      regions:
+        asia_pacific: Asien-Pazifik
+        europe: Europa
+        latin_america: Lateinamerika
+        middle_east_africa: Naher Osten & Afrika
+        north_america: Nordamerika
     tags:
       description: Ordne dieses Wertpapier nach deinem eigenen Schema. Nur dein Haushalt sieht diese Tags, und sie gelten in jedem Konto, das es enthält.
       label: Tags

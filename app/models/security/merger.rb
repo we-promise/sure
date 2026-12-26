@@ -190,7 +190,7 @@ class Security::Merger
 
       sub_class = attributes.key?(:asset_sub_class) ? attributes[:asset_sub_class] : target.asset_sub_class
       if source.region.blank? && sub_class.in?(%w[etf mutual_fund]) &&
-          target.region.present? && target.region == Security::REGIONS.dig(target.country_code.to_s.upcase, "region")
+          target.region_from_listing?
         attributes[:region] = nil
       end
       attributes

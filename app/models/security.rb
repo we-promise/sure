@@ -88,6 +88,9 @@ class Security < ApplicationRecord
     precious_metal private_equity real_estate stock
   ].freeze
 
+  # Wrappers, not kinds of asset: a fund can hold any class.
+  FUND_SUB_CLASSES = %w[etf mutual_fund].freeze
+
   # Same shape as Holding's cost-basis provenance: who set the classification,
   # so a later writer knows whether it may replace it. `classification_locked`
   # is the user's veto over every source.
@@ -277,6 +280,40 @@ class Security < ApplicationRecord
         Tagging.insert_all(missing.map { |id| { tag_id: id, taggable_type: "Security", taggable_id: self.id } })
       end
       taggings.reset
+    end
+  end
+
+  # Whether the region is the one the listing country implies, as far as the row
+  # can tell: nothing records who wrote it.
+  def region_from_listing?
+    region.present? && region == REGIONS.dig(country_code.to_s.upcase, "region")
+  end
+
+  # The region the listing country implies. Nil when the country may be only a
+  # family's search hint (see #apply_default_region).
+  def listing_region
+    REGIONS.dig(country_code.to_s.upcase, "region") unless country_hint? || offline?
+  end
+
+  # Clears a locked classification so providers and defaults can answer again.
+  # The values go too: a provider fills only an empty sector or industry. So
+  # does the record of the last request, which stops a provider being asked
+  # twice. Rules on the rest of the row are not checked, as they say nothing
+  # about the classification.
+  #
+  # A fund stays marked as one. Without that, this save or the next would give
+  # it its listing country's region, and only some providers name a fund again.
+  # Cash and crypto have defaults of their own, which a kept fund would block.
+  def reset_classification
+    with_lock do
+      next unless classification_locked?
+
+      fund = asset_sub_class.presence_in(FUND_SUB_CLASSES) unless cash? || crypto?
+      assign_attributes(asset_class: nil, asset_sub_class: fund, sector: nil, industry: nil, region: nil,
+                        classification_source: nil, classification_locked: false,
+                        classification_fetched_at: nil, classification_fetched_from: nil)
+      apply_classification_defaults
+      save!(validate: false)
     end
   end
 
@@ -584,7 +621,7 @@ class Security < ApplicationRecord
       end
       return if offline?
 
-      derived = REGIONS.dig(country_code.to_s.upcase, "region")
+      derived = listing_region
 
       if region.blank?
         self.region = derived
