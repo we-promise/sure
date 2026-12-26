@@ -96,6 +96,8 @@ class OpenfeedItem < ProviderItem
 
   # `fetched_at` is the sync's start, so importing and processing agree on the day
   def import_latest_openfeed_data(sync: nil, fetched_at: Time.current)
+    # A sign-in can store new tokens after the job loads this item but before the sync is marked running
+    reload
     provider = openfeed_provider
     raise StandardError, I18n.t("openfeed_items.errors.provider_not_configured") unless provider
 

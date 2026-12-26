@@ -322,6 +322,18 @@ class OpenfeedItemTest < ActiveSupport::TestCase
     end
   end
 
+  test "an import uses the tokens a sign-in stored after the sync loaded the connection" do
+    @item.store_tokens!(tokens(access_token: "old-access"))
+    OpenfeedItem.find(@item.id).store_tokens!(tokens(access_token: "new-access", grant_id: "g2"))
+    accounts_url = "https://api.openfeed.au/v1/banking/accounts"
+    stub_request(:get, accounts_url).to_return(status: 200, body: { data: [] }.to_json)
+
+    @item.import_latest_openfeed_data
+
+    assert_requested :get, accounts_url, headers: { "Authorization" => "DPoP new-access" }, times: 1
+    assert_not_requested :get, accounts_url, headers: { "Authorization" => "DPoP old-access" }
+  end
+
   test "an import without a sign-in is refused and logged" do
     @item.update!(refresh_token: nil)
 
