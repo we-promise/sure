@@ -14,12 +14,15 @@
                                   placeholder: t("vehicles.form.model_placeholder") %>
       </div>
 
-      <div class="flex items-center gap-2">
-        <%= vehicle_form.number_field :year,
-                                    label: t("vehicles.form.year"),
-                                    placeholder: t("vehicles.form.year_placeholder"),
-                                    min: 1900,
-                                    max: Time.current.year + 1 %>
+      <%# On a phone the year takes its own row; mileage and its unit share one. %>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <div class="col-span-2 sm:col-span-1">
+          <%= vehicle_form.number_field :year,
+                                      label: t("vehicles.form.year"),
+                                      placeholder: t("vehicles.form.year_placeholder"),
+                                      min: 1900,
+                                      max: Time.current.year + 1 %>
+        </div>
         <%= vehicle_form.number_field :mileage_value,
                                     label: t("vehicles.form.mileage"),
                                     placeholder: t("vehicles.form.mileage_placeholder"),
@@ -30,7 +33,10 @@
       </div>
 
       <% unless account.linked? %>
-        <div class="flex items-center gap-2">
+        <%# One field per line on a phone, where half the width left the
+            price's input only a few pixels; from sm up the price and the
+            purchase date (shown once the account exists) share the row. %>
+        <div class="grid grid-cols-1 <%= "sm:grid-cols-2" if account.persisted? %> gap-2">
           <%= vehicle_form.money_field :initial_balance,
                                      label: t("vehicles.form.purchase_price"),
                                      currency_value_override: account.currency,
