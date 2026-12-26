@@ -85,6 +85,8 @@ class IbkrAccount::HoldingsProcessor
       security = resolve_position_security(sample)
       return unless security
 
+      assign_isin_logo(security, rows)
+
       currency = extract_currency(sample, fallback: @ibkr_account.currency)
       external_id = [ "ibkr", @ibkr_account.ibkr_account_id, position_key(sample), report_date, currency ].join("_")
 
@@ -166,6 +168,45 @@ class IbkrAccount::HoldingsProcessor
       return nil if ticker.blank?
 
       Security.find_by(ticker: ticker) || create_unlisted_security(ticker, row)
+    end
+
+    # The ISIN is what Brandfetch can match to a brand; the bare ticker has no
+    # listing venue. Bonds and unlisted assets have no logo to find. The
+    # security is found by ticker alone, so one that carries an exchange was
+    # written by another flow and may be another issuer's: Security keeps its
+    # logo, checking the exchange under its row lock.
+    #
+    # The rows of a listed group share one conid, so any lot that carries the
+    # ISIN names the instrument for all of them.
+    def assign_isin_logo(security, rows)
+      row = rows.first
+      return if unlisted?(row) || bond?(row)
+      isin = rows.lazy.filter_map { |lot| isin_of(lot) }.first
+      return unless isin
+      # One security row per ticker: two listings sharing a symbol under
+      # different ISINs would take whichever came first, so neither is used.
+      return if isins_by_symbol[row[:symbol].to_s.strip.upcase].size > 1
+
+      security.assign_isin_logo(isin)
+    end
+
+    # nil for anything not shaped like an ISIN ("", "N/A"), so a stray value on
+    # one lot neither names the instrument nor counts as a second ISIN.
+    def isin_of(row)
+      return unless row[:security_id_type].to_s.strip.upcase == "ISIN"
+
+      isin = row[:security_id].to_s.strip.upcase
+      isin if isin.match?(Security::ISIN_FORMAT)
+    end
+
+    def isins_by_symbol
+      @isins_by_symbol ||= Array(@ibkr_account.raw_holdings_payload).each_with_object(Hash.new { |h, k| h[k] = Set.new }) do |position, map|
+        data = position.with_indifferent_access
+        next if unlisted?(data) || bond?(data)
+
+        isin = isin_of(data)
+        map[data[:symbol].to_s.strip.upcase] << isin if isin
+      end
     end
 
     def unlisted?(row)
