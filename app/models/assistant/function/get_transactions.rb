@@ -105,7 +105,7 @@ class Assistant::Function::GetTransactions < Assistant::Function
         },
         amount: {
           type: "string",
-          description: "Amount for transactions (must be used with amount_operator)"
+          description: "Amount for transactions as a plain decimal, such as \"12.34\": no exponent, at most 4 decimals (must be used with amount_operator)"
         },
         amount_operator: {
           type: "string",
