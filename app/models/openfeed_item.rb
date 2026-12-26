@@ -5,6 +5,7 @@ class OpenfeedItem < ProviderItem
 
   TOKEN_REFRESH_BUFFER = 60.seconds
   DEFAULT_TIME_ZONE = "Australia/Sydney"
+  DEFAULT_INITIAL_HISTORY_DAYS = 90
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
@@ -63,6 +64,10 @@ class OpenfeedItem < ProviderItem
 
   def local_date(time = Time.current)
     time.in_time_zone(time_zone).to_date
+  end
+
+  def default_sync_start_date(time = Time.current)
+    local_date(time) - DEFAULT_INITIAL_HISTORY_DAYS.days
   end
 
   def store_tokens!(tokens)

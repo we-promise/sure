@@ -5,7 +5,7 @@
     <%= t("openfeed_items.setup_accounts.sync_start_date_label") %>
   </label>
   <%= date_field_tag "account_extras[#{field_key}][sync_start_date]",
-                     sync_start_date || OpenfeedItem::Importer::DEFAULT_INITIAL_HISTORY_DAYS.days.ago.to_date,
+                     sync_start_date || openfeed_item.default_sync_start_date,
                      id: "sync_start_date_#{field_key}",
                      max: openfeed_item.local_date,
                      autocomplete: "off",

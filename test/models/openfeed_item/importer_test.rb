@@ -154,6 +154,14 @@ class OpenfeedItem::ImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "the first import counts from the sync's start by the connection's calendar" do
+    link(@everyday, :depository)
+    @item.family.update!(timezone: nil)
+
+    expect_transactions_since(Date.new(2026, 4, 2))
+    import(fetched_at: Time.utc(2026, 6, 30, 14))
+  end
+
   test "the first import honours the chosen start date" do
     link(@everyday, :depository)
     @everyday.update!(sync_start_date: Date.new(2026, 1, 15))
@@ -479,8 +487,8 @@ class OpenfeedItem::ImporterTest < ActiveSupport::TestCase
     @everyday.update!(raw_transactions_payload: [])
     @item.stubs(:last_synced_at).returns(Time.current)
 
-    expect_transactions_since(90.days.ago.to_date)
-    import
+    expect_transactions_since(Date.new(2026, 4, 1))
+    import(fetched_at: Time.utc(2026, 6, 30, 12))
   end
 
   test "a hold stops moving the start date once the setting is off" do

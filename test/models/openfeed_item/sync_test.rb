@@ -8,6 +8,7 @@ class OpenfeedItem::SyncTest < ActiveSupport::TestCase
   ACCOUNT_URL = "#{API_URL}/v1/banking/accounts/acc_everyday"
 
   test "a sync renews the sign-in, then brings in the balance and transactions" do
+    freeze_time
     item = openfeed_items(:one)
     item.update!(**OpenfeedTestHelper.keys, access_token: "old-access", access_token_expires_at: 1.hour.ago)
     item.family.update!(timezone: "Australia/Sydney")
@@ -24,7 +25,7 @@ class OpenfeedItem::SyncTest < ActiveSupport::TestCase
       { accountId: "acc_everyday", displayName: "Everyday", providerName: "ANZ", productCategory: "TRANS_AND_SAVINGS_ACCOUNTS" }
     ])
     stub_data("#{ACCOUNT_URL}/balance", { accountId: "acc_everyday", currency: "AUD", currentBalance: "1234.56" })
-    stub_data("#{ACCOUNT_URL}/transactions?oldestDate=#{90.days.ago.to_date}", [
+    stub_data("#{ACCOUNT_URL}/transactions?oldestDate=#{item.default_sync_start_date}", [
       { transactionId: "t1", accountId: "acc_everyday", status: "POSTED", amount: "-12.50",
         postedDateTime: "2026-03-09T20:00:00Z", description: "Coffee" },
       { transactionId: "t2", accountId: "acc_everyday", status: "PENDING", amount: "-30.00",

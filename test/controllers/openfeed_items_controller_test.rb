@@ -608,7 +608,6 @@ class OpenfeedItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='account_types[#{term_deposit.id}]'][value=Depository]"
     assert_select "[data-type=Depository] input[name='account_subtypes[#{term_deposit.id}]'][value=cd]"
     assert_select "input[name='account_types[#{openfeed_accounts(:home_loan).id}]'][value=Loan]"
-    assert_select "input[type=date][name='account_extras[#{term_deposit.id}][sync_start_date]'][value='#{90.days.ago.to_date}']"
   end
 
   test "picking accounts shows each one's bank and history start date" do
@@ -625,16 +624,16 @@ class OpenfeedItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=date][name='account_extras[acc_everyday][sync_start_date]'][value='2026-01-02']"
   end
 
-  test "a history start date can be picked up to today by the connection's calendar" do
+  test "a history start date defaults to 90 days ago and stops at today by the connection's calendar" do
     @item.family.update!(timezone: nil)
     Provider::Openfeed.any_instance.stubs(:list_accounts).returns([ { "accountId" => "acc_everyday", "displayName" => "Everyday" } ])
 
     travel_to Time.utc(2026, 6, 30, 14) do
       get select_accounts_openfeed_items_url(accountable_type: "Depository")
-      assert_select "input[type=date][name='account_extras[acc_everyday][sync_start_date]'][max='2026-07-01']"
+      assert_select "input[type=date][name='account_extras[acc_everyday][sync_start_date]'][value='2026-04-02'][max='2026-07-01']"
 
       get setup_accounts_openfeed_item_url(@item)
-      assert_select "input[type=date][name='account_extras[#{openfeed_accounts(:everyday).id}][sync_start_date]'][max='2026-07-01']"
+      assert_select "input[type=date][name='account_extras[#{openfeed_accounts(:everyday).id}][sync_start_date]'][value='2026-04-02'][max='2026-07-01']"
     end
   end
 
