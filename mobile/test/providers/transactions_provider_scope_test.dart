@@ -15,24 +15,28 @@ class _FakeStorage implements OfflineStorageService {
     'card': {'coffee'},
   };
 
+  bool failReads = false;
+
   @override
-  Future<List<OfflineTransaction>> getTransactions({String? accountId}) async =>
-      [
-        for (final entry in idsByAccount.entries)
-          if (accountId == null || entry.key == accountId)
-            for (final id in entry.value)
-              OfflineTransaction(
-                id: id,
-                localId: 'local_$id',
-                accountId: entry.key,
-                name: id,
-                date: '2026-06-01',
-                amount: r'$1.00',
-                currency: 'USD',
-                nature: 'expense',
-                syncStatus: SyncStatus.synced,
-              ),
-      ];
+  Future<List<OfflineTransaction>> getTransactions({String? accountId}) async {
+    if (failReads) throw StateError('disk error');
+    return [
+      for (final entry in idsByAccount.entries)
+        if (accountId == null || entry.key == accountId)
+          for (final id in entry.value)
+            OfflineTransaction(
+              id: id,
+              localId: 'local_$id',
+              accountId: entry.key,
+              name: id,
+              date: '2026-06-01',
+              amount: r'$1.00',
+              currency: 'USD',
+              nature: 'expense',
+              syncStatus: SyncStatus.synced,
+            ),
+    ];
+  }
 
   @override
   Future<void> deleteTransactionByServerId(String serverId) async {
@@ -91,12 +95,13 @@ void main() {
   late _FakeSync sync;
   late TransactionsProvider provider;
   late _Online connectivity;
+  late _FakeStorage storage;
 
   Set<String> shownIds() =>
       provider.offlineTransactions.map((t) => t.id!).toSet();
 
   setUp(() {
-    final storage = _FakeStorage();
+    storage = _FakeStorage();
     sync = _FakeSync(storage);
     provider = TransactionsProvider(
       offlineStorage: storage,
@@ -216,5 +221,18 @@ void main() {
     await refresh;
 
     expect(shownIds(), {'rent', 'coffee', 'split_child'});
+  });
+
+  test('a split refresh keeps an earlier error if its reload fails', () async {
+    await provider.fetchTransactions(accessToken: 't');
+    sync.succeed = false;
+    await provider.refreshAfterSplitChange(accessToken: 't', accountId: 'card');
+    expect(provider.error, isNotNull);
+
+    sync.succeed = true;
+    storage.failReads = true;
+    await provider.refreshAfterSplitChange(accessToken: 't', accountId: 'card');
+
+    expect(provider.error, isNotNull);
   });
 }

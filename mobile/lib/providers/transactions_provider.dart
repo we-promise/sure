@@ -462,10 +462,14 @@ class TransactionsProvider with ChangeNotifier {
       // A fetch that started meanwhile owns the error, but synced changes
       // still need to reach whatever list is showing now.
       final isLatest = generation == _fetchGeneration;
-      if (isLatest && result != null) {
-        _error = result.success ? null : result.error;
+      final synced = result?.success ?? false;
+      if (isLatest && result != null && !synced) _error = result.error;
+      if (isLatest || synced) await _reloadCurrentScope();
+      // Clear an earlier error only once the reload has succeeded too.
+      if (synced && generation == _fetchGeneration && !_isDisposed) {
+        _error = null;
+        notifyListeners();
       }
-      if (isLatest || (result?.success ?? false)) await _reloadCurrentScope();
     } catch (e) {
       _log.error(
         'TransactionsProvider',
