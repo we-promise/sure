@@ -200,11 +200,11 @@ module Enrichable
   end
 
   def lock_attr!(attr)
-    update!(locked_attributes: locked_attributes.merge(attr.to_s => Time.current))
+    update_locked_attributes! { |locks| locks.merge(attr.to_s => Time.current) }
   end
 
   def unlock_attr!(attr)
-    update!(locked_attributes: locked_attributes.except(attr.to_s))
+    update_locked_attributes! { |locks| locks.except(attr.to_s) }
   end
 
   def lock_saved_attributes!
@@ -262,6 +262,19 @@ module Enrichable
   end
 
   private
+    # Starts from the stored locks, not this copy's, so locks another process added
+    # or removed since the load stay that way. The row lock is the one the UPDATE takes.
+    def update_locked_attributes!
+      self.class.transaction do
+        stored = self.class.unscoped.lock("FOR NO KEY UPDATE").where(id: id).pick(:locked_attributes)
+        if stored
+          self.locked_attributes = stored
+          clear_attribute_changes([ :locked_attributes ])
+        end
+        update!(locked_attributes: yield(locked_attributes))
+      end
+    end
+
     # The rollback removes the join rows a collection setter such as tag_ids=
     # inserted, but not the records it loaded into the association. Resetting
     # makes the next read go to the database, so the instance stops reporting
