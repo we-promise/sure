@@ -213,6 +213,7 @@ id:
         label: "Detail tambahan (key=value)"
     action_executors:
       append_transaction_notes: "Tambahkan baris ke catatan transaksi"
+      fill_merchant_category: "Isi kategori dari merchant (tanpa AI)"
       set_transaction_notes: "Tetapkan catatan transaksi"
     ai_unavailable:
       title: "Tindakan AI tidak akan berjalan"

@@ -193,6 +193,7 @@ pt-BR:
       sources:
         ai: pela IA
         bayes: pelo classificador Bayes local
+        merchant_category: pela categoria habitual do estabelecimento
       labels:
         ai:
           current: IA
@@ -200,6 +201,9 @@ pt-BR:
         bayes:
           current: Bayes
           history: Histórico Bayes
+        merchant_category:
+          current: Estabelecimento
+          history: Histórico do estabelecimento
     header:
       edit_categories: Editar categorias
       edit_imports: Editar importações
@@ -411,7 +415,7 @@ pt-BR:
           without: Sem anexo
         ai_filter:
           current: IA
-          current_description: A categoria ainda é a atribuída automaticamente (IA ou Bayes).
+          current_description: A categoria ainda é a atribuída automaticamente (IA, Bayes ou histórico do estabelecimento).
           history: Histórico de IA
           history_description: Foi categorizada automaticamente, mas a categoria foi alterada depois.
         type_filter:

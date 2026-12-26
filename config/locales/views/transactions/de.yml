@@ -286,7 +286,7 @@ de:
           without: Ohne Anhang
         ai_filter:
           current: KI
-          current_description: Die Kategorie ist noch die automatisch zugewiesene (KI oder Bayes).
+          current_description: Die Kategorie ist noch die automatisch zugewiesene (KI, Bayes oder Händler-Historie).
           history: KI-Verlauf
           history_description: Wurde automatisch kategorisiert, die Kategorie wurde seitdem aber geändert.
         type_filter:
@@ -456,6 +456,7 @@ de:
       sources:
         ai: "KI"
         bayes: "den lokalen Bayes-Klassifikator"
+        merchant_category: "die übliche Kategorie des Händlers"
       labels:
         ai:
           current: "KI"
@@ -463,3 +464,6 @@ de:
         bayes:
           current: "Bayes"
           history: "Bayes-Verlauf"
+        merchant_category:
+          current: "Händler"
+          history: "Händler-Verlauf"

@@ -378,7 +378,7 @@ id:
           without: Tanpa lampiran
         ai_filter:
           current: AI
-          current_description: Kategori masih merupakan kategori yang ditetapkan secara otomatis (AI atau Bayes).
+          current_description: Kategori masih merupakan kategori yang ditetapkan secara otomatis (AI, Bayes, atau riwayat merchant).
           history: Riwayat AI
           history_description: Sebelumnya dikategorikan otomatis, namun kategorinya telah diubah sejak saat itu.
         type_filter:
@@ -441,6 +441,7 @@ id:
       sources:
         ai: "AI"
         bayes: "pengklasifikasi Bayes lokal"
+        merchant_category: "kategori biasa merchant-nya"
       labels:
         ai:
           current: "AI"
@@ -448,6 +449,9 @@ id:
         bayes:
           current: "Bayes"
           history: "Riwayat Bayes"
+        merchant_category:
+          current: "Merchant"
+          history: "Riwayat merchant"
     reconcile:
       success: "Ditandai sebagai %{status}"
       failure: "Tidak dapat memperbarui status rekonsiliasi"

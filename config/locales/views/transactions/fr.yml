@@ -252,7 +252,7 @@ fr:
           filter_accounts: Filtrer les comptes
         ai_filter:
           current: IA
-          current_description: La catégorie est toujours celle attribuée automatiquement (IA ou Bayes).
+          current_description: La catégorie est toujours celle attribuée automatiquement (IA, Bayes ou historique du marchand).
           history: Historique IA
           history_description: A été catégorisée automatiquement, mais la catégorie a été modifiée depuis.
         amount_filter:

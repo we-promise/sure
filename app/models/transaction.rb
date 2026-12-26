@@ -8,7 +8,8 @@ class Transaction < ApplicationRecord
   has_many :taggings, as: :taggable, dependent: :destroy
   has_many :tags, through: :taggings
 
-  # Enrichment rows recording automatic category assignments (AI, Bayes),
+  # Enrichment rows recording automatic category assignments
+  # (AUTO_CATEGORY_SOURCES: AI, Bayes, merchant history),
   # newest first; read by Transaction::CategoryProvenance.
   has_many :auto_category_enrichments,
     -> { where(attribute_name: "category_id", source: AUTO_CATEGORY_SOURCES).order(updated_at: :desc) },
@@ -234,7 +235,7 @@ class Transaction < ApplicationRecord
   REASSIGN_TOUCH_BATCH_SIZE = 5_000
 
   # DataEnrichment sources that represent automatic category assignment
-  AUTO_CATEGORY_SOURCES = %w[ai bayes].freeze
+  AUTO_CATEGORY_SOURCES = %w[ai bayes merchant_category].freeze
 
   # Excludes enrichments (aliased de) whose value a later change superseded;
   # see #supersede_automatic_category_claims.
@@ -372,7 +373,7 @@ class Transaction < ApplicationRecord
     sanitize_sql_array([ "#{sql})", { attribute: attribute, sources: sources.flatten.map(&:to_s), since: since, metadata: metadata&.to_json } ])
   end
 
-  # Marks the AI's and Bayes' category enrichments of the given transactions
+  # Marks the automatic category enrichments of the given transactions
   # superseded: their category changed, so it is no longer the value they
   # recorded as theirs, even where it later equals it again. Callers hold the
   # transactions' row locks, so the enrichments are locked after them, as a
@@ -950,7 +951,7 @@ class Transaction < ApplicationRecord
       FamilyMerchantAssociation.where(family: family, merchant: merchant).delete_all
     end
 
-    # The AI's or Bayes' category counts as theirs while it is still the value
+    # An automatic category counts as its source's while it is still the value
     # they recorded, which a category changed away and back again would
     # satisfy too. Any change marks their records superseded; the records stay
     # as history (the "AI history" filter). A change the source makes itself
