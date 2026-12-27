@@ -86,6 +86,20 @@ class DialogUnsavedEntriesTest < ApplicationSystemTestCase
     assert_question
   end
 
+  # A checkbox or radio has already changed by the time its click is heard.
+  test "a checkbox or radio changed by a click alone counts" do
+    open_binance_account_choice
+    find("input[name='binance_account_id']", match: :first).execute_script("this.click()")
+    execute_script("document.querySelector('#modal dialog').requestClose()")
+    discard
+    assert_no_selector "dialog[open]"
+
+    visit merge_categories_path
+    find("dialog[open] input[name='source_ids[]']", match: :first).execute_script("this.click()")
+    execute_script("document.querySelector('dialog[open]').requestClose()")
+    assert_question
+  end
+
   test "a dialog whose save was refused still asks" do
     open_new_transaction
     type_amount

@@ -249,13 +249,20 @@ export default class extends Controller {
 
   // Before the first key press or click changes anything, but after the page's
   // own scripts have filled in the fields. A form that comes back from a refused
-  // save already holds entries, so whatever is in it counts as changed.
-  #rememberValues() {
+  // save already holds entries, so whatever is in it counts as changed. So does one
+  // whose checkbox or radio is clicked with no press before it, as that has
+  // changed by the time the click gets here.
+  #rememberValues({ type, target } = {}) {
     this._sending = false;
+    const toggled =
+      type === "click" &&
+      ["checkbox", "radio"].includes(target.type) &&
+      target.form;
     for (const form of this.#entryForms()) {
       if (this._initialValues.has(form)) continue;
-      const refused = form.getAttribute("action") === this._refusedAction;
-      this._initialValues.set(form, refused ? null : formValues(form));
+      const changed =
+        form === toggled || form.getAttribute("action") === this._refusedAction;
+      this._initialValues.set(form, changed ? null : formValues(form));
     }
   }
 
