@@ -1264,15 +1264,52 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
   test "keeps the calculated basis of an adopted row when trades since the lock leave the same quantity" do
     account, adapter, account_provider = provider_holding_setup
     reported, chosen, first_day = locked_remapped_position(account, adapter, account_provider, basis: 150)
-    [ 5, -5 ].each do |qty|
-      account.entries.create!(name: "Trade", date: first_day + 1, amount: qty * 100, currency: "USD",
-        entryable: Trade.new(security: chosen, qty: qty, price: 100, currency: "USD", investment_activity_label: qty.positive? ? "Buy" : "Sell"))
-    end
+    buy_and_sell(account, chosen, first_day + 1)
     calculated_holding(account, chosen, first_day + 1, qty: 10, basis: 133)
 
     row = import_daily_holding(adapter, account_provider, reported, first_day + 1, cost_basis: 95).reload
 
     assert_equal [ 133, "calculated", false ], [ row.cost_basis, row.cost_basis_source, row.cost_basis_locked? ]
+  end
+
+  # Entered after the lock but dated before it: the quantity and the dates since
+  # the lock show nothing. A day in between holds a copy of the lock, which does
+  # not record when the user set it.
+  [ [ "the row the user locked", 1 ], [ "a row the lock was carried onto", 2 ] ].each do |label, days|
+    test "keeps the calculated basis when back-dated trades were entered after the lock (from #{label})" do
+      account, adapter, account_provider = provider_holding_setup
+      reported, chosen, first_day = locked_remapped_position(account, adapter, account_provider, basis: 150)
+      import_daily_holding(adapter, account_provider, reported, first_day + 1) if days == 2
+      buy_and_sell(account, chosen, first_day - 1)
+      calculated_holding(account, chosen, first_day + days, qty: 10, basis: 175)
+
+      row = import_daily_holding(adapter, account_provider, reported, first_day + days, cost_basis: 95).reload
+
+      assert_equal [ 175, "calculated", false ], [ row.cost_basis, row.cost_basis_source, row.cost_basis_locked? ]
+    end
+  end
+
+  test "keeps the calculated basis when the position has grown beyond the units the lock covers" do
+    account, adapter, account_provider = provider_holding_setup
+    reported, chosen, first_day = locked_remapped_position(account, adapter, account_provider, basis: 150)
+    import_daily_holding(adapter, account_provider, reported, first_day, quantity: 15)
+    calculated_holding(account, chosen, first_day + 1, qty: 15, basis: 133)
+
+    row = import_daily_holding(adapter, account_provider, reported, first_day + 1, cost_basis: 95, quantity: 15).reload
+
+    assert_equal [ 133, "calculated", false ], [ row.cost_basis, row.cost_basis_source, row.cost_basis_locked? ]
+  end
+
+  test "trades entered before the lock do not end its carry" do
+    account, adapter, account_provider = provider_holding_setup
+    reported, chosen, first_day = locked_remapped_position(account, adapter, account_provider, basis: 150)
+    buy_and_sell(account, chosen, first_day - 1)
+    account.holdings.find_by!(security: chosen, date: first_day).set_manual_cost_basis!(160)
+    calculated_holding(account, chosen, first_day + 1, qty: 10, basis: 99)
+
+    row = import_daily_holding(adapter, account_provider, reported, first_day + 1, cost_basis: 95).reload
+
+    assert_equal [ 160, "manual", true, true ], [ row.cost_basis, row.cost_basis_source, row.cost_basis_locked?, row.cost_basis_carried? ]
   end
 
   test "carries the lock over a calculated basis while the position has not moved" do
@@ -3143,6 +3180,13 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       import_daily_holding(adapter, account_provider, reported, first_day).remap_security!(chosen)
       account.holdings.find_by!(security: chosen, date: first_day).set_manual_cost_basis!(basis)
       [ reported, chosen, first_day ]
+    end
+
+    def buy_and_sell(account, security, date)
+      [ 5, -5 ].each do |qty|
+        account.entries.create!(name: "Trade", date: date, amount: qty * 100, currency: "USD",
+          entryable: Trade.new(security: security, qty: qty, price: 100, currency: "USD", investment_activity_label: qty.positive? ? "Buy" : "Sell"))
+      end
     end
 
     def calculated_holding(account, security, date, qty:, basis:)

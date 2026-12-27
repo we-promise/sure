@@ -645,7 +645,8 @@ class Account::ProviderImportAdapter
             # Same provider (or unowned). Apply latest snapshot and attach external_id for idempotency.
             # A position with one id for good was found on its earlier row, which
             # stays as that day's history and gives up the id and its corrections.
-            moved_from = account.holdings.find(holding.id) if holding.persisted? && holding.date_in_database < date
+            # Locked for the same reason as the row being adopted.
+            moved_from = account.holdings.lock.find(holding.id) if holding.persisted? && holding.date_in_database < date
             if moved_from
               carried = moved_from
               corrections = corrections_from(moved_from, provider_security_id: security.id)
@@ -1265,14 +1266,24 @@ class Account::ProviderImportAdapter
     end
 
     # Whether `row` has a calculated basis that accounts for a trade or a split
-    # since the user locked the one on `locked`. The materializer stops carrying
-    # a lock on the same terms (Holding::Materializer#carried_manual_cost_basis).
+    # since the user locked the one on `locked`. These are the terms on which
+    # Holding::Materializer#carried_manual_cost_basis stops carrying a lock.
     def recalculated_since?(locked, row, quantity)
       return false unless row.cost_basis_source == "calculated" && row.cost_basis.present?
 
-      locked.qty != quantity || account.trades.joins(:entry)
-        .where(security_id: row.security_id, entries: { date: (locked.date + 1)..row.date })
-        .where.not(qty: 0).exists?
+      # A row the lock was carried onto does not record when, or for how many
+      # units, the user set it.
+      lock = account.holdings
+        .where(security_id: locked.security_id, currency: locked.currency, cost_basis_locked: true, cost_basis_carried: false)
+        .where(date: ..locked.date).order(date: :desc).first || locked
+      return true if lock.qty != quantity
+      return true if lock.cost_basis_locked_qty && quantity > lock.cost_basis_locked_qty
+
+      trades = account.trades.where(security_id: row.security_id).where.not(qty: 0)
+      return true if trades.where(entries: { date: (lock.date + 1)..row.date }).exists?
+
+      lock.cost_basis_locked_at.present? &&
+        trades.where(entries: { date: ..lock.date }).where("entries.created_at > ?", lock.cost_basis_locked_at).exists?
     end
 
     # The latest earlier holding of the security the provider reports. A
