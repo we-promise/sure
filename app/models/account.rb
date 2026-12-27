@@ -77,6 +77,7 @@ class Account < ApplicationRecord
     @scheduled_entry_flows = nil
     @current_holdings_total = nil
     @supported_history = nil
+    remove_instance_variable(:@preloaded_first_valuation) if defined?(@preloaded_first_valuation)
     super
   end
 
@@ -899,7 +900,17 @@ class Account < ApplicationRecord
   end
 
   def first_valuation
+    return @preloaded_first_valuation if defined?(@preloaded_first_valuation)
+
     entries.valuations.order(:date).first
+  end
+
+  # Reads #first_valuation for all of the accounts in one query, for a caller
+  # about to ask each of them and change none.
+  def self.preload_first_valuations(accounts)
+    first = Entry.valuations.where(account_id: accounts.map(&:id))
+                 .select("DISTINCT ON (entries.account_id) entries.*").order(:account_id, :date).index_by(&:account_id)
+    accounts.each { |account| account.instance_variable_set(:@preloaded_first_valuation, first[account.id]) }
   end
 
   def first_valuation_amount
