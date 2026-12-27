@@ -90,7 +90,9 @@ class Portfolio::SectionRegistry
           key: "performance",
           title: "portfolios.sections.performance",
           partial: "portfolios/performance",
-          locals: shared_locals.merge(performance: performance, returns: returns),
+          # Only an admin can set the risk-free rate, so only an admin's
+          # prompt links to the setting.
+          locals: shared_locals.merge(performance: performance, returns: returns, can_set_risk_free_rate: user&.admin? || false),
           visible: true,
           collapsible: true
         },
@@ -207,18 +209,19 @@ class Portfolio::SectionRegistry
       @value_unavailable = statement.portfolio_value_unconvertible_count == statement.investment_accounts.size
     end
 
-    # One Portfolio::Performance for the request, so the six figures below and
+    # One Portfolio::Performance for the request, so the figures below and
     # the disclosure flags all come from a single computation over a single
-    # period rather than from six that could each re-derive it.
+    # period rather than from several that could each re-derive it.
     def performance
       @performance ||= statement.performance(period: period)
     end
 
-    # The six return figures, read here so the partial only formats. Each may
+    # The return figures, read here so the partial only formats. Each may
     # be nil -- a missing rate, fewer than two balance days, or no
     # money-weighted return for a valuation-only scope -- and nil is passed
     # through rather than defaulted, because a zero return and no return are
-    # different statements.
+    # different statements. Sharpe and Sortino are also nil with no risk-free
+    # rate set.
     def returns
       @returns ||= {
         twr: performance.time_weighted_return,
@@ -226,7 +229,9 @@ class Portfolio::SectionRegistry
         mwr: performance.money_weighted_return,
         annualized_mwr: performance.annualized_money_weighted_return,
         volatility: performance.volatility,
-        max_drawdown: performance.max_drawdown
+        max_drawdown: performance.max_drawdown,
+        sharpe: performance.sharpe,
+        sortino: performance.sortino
       }
     end
 

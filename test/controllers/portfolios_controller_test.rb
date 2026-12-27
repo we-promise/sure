@@ -606,12 +606,15 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_match I18n.t("portfolios.kpi_row.no_data"), response.body
   end
 
-  # Six cards of the same shape, each a rate: distinct figures per card, so a
-  # card that printed its neighbour's would show.
+  # Eight cards of the same shape: distinct figures per card, so a card that
+  # printed its neighbour's would show. Six are rates; Sharpe and Sortino are
+  # ratios, printed as plain numbers rather than percentages.
   test "each return card prints its own figure" do
+    @family.update!(risk_free_rate_percent: 4)
     {
       time_weighted_return: "0.1", annualized_time_weighted_return: "0.2", money_weighted_return: "0.3",
-      annualized_money_weighted_return: "0.4", volatility: "0.05", max_drawdown: "0.06"
+      annualized_money_weighted_return: "0.4", volatility: "0.05", max_drawdown: "0.06",
+      sharpe: "1.254", sortino: "-2.5"
     }.each { |method, rate| Portfolio::Performance.any_instance.stubs(method).returns(BigDecimal(rate)) }
     Portfolio::Performance.any_instance.stubs(:rate_missing?).returns(false)
     Portfolio::Performance.any_instance.stubs(:suppressed_dates).returns([])
@@ -623,8 +626,9 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
       [ card.at_css("span").text.strip, card.at_css("p").text.strip ]
     end
     expected = { twr: "10.00%", annualized_twr: "20.00%", mwr: "30.00%", annualized_mwr: "40.00%",
-                 volatility: "5.00%", max_drawdown: "6.00%" }
+                 volatility: "5.00%", max_drawdown: "6.00%", sharpe: "1.25", sortino: "-2.50" }
     assert_equal expected.transform_keys { |key| I18n.t("portfolios.performance.#{key}") }, cards
+    assert_select "#portfolio-risk-free-rate-prompt", count: 0
   end
 
   # A time-weighted return removes external flows by definition. With any
