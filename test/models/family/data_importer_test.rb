@@ -1880,6 +1880,135 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "Other transaction", other_entry.reload.name
   end
 
+  # Two source ids can resolve to one family tag, as when an export's tags
+  # are matched to existing tags by name.
+  test "session transaction reimport tags a transaction once when two source tags map to one tag" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    account = @family.accounts.create!(name: "Session Checking", accountable: Depository.new, balance: 100, currency: "USD")
+    tag = @family.tags.create!(name: "Shared")
+    entry = account.entries.create!(
+      date: Date.parse("2024-01-01"), amount: -10, currency: "USD", name: "Tagged transaction",
+      source: "sure_import_session:#{session.id}", external_id: "Transaction:txn-1",
+      entryable: Transaction.new(kind: "standard")
+    )
+    transaction = entry.entryable
+    transaction.taggings.create!(tag: tag)
+
+    session.source_mappings.create!(family: @family, source_type: "Account", source_id: "acct-1", target: account)
+    session.source_mappings.create!(family: @family, source_type: "Tag", source_id: "tag-1", target: tag)
+    session.source_mappings.create!(family: @family, source_type: "Tag", source_id: "tag-2", target: tag)
+    session.source_mappings.create!(family: @family, source_type: "Transaction", source_id: "txn-1", target: transaction)
+
+    ndjson = build_ndjson([
+      {
+        type: "Transaction",
+        data: {
+          id: "txn-1", account_id: "acct-1", tag_ids: [ "tag-1", "tag-2" ],
+          date: "2024-02-01", amount: "-12.34", currency: "USD", name: "Updated transaction"
+        }
+      }
+    ])
+
+    Family::DataImporter.new(@family, ndjson, import_session: session).import!
+
+    assert_equal [ tag.id ], transaction.reload.taggings.pluck(:tag_id)
+    assert_equal "Updated transaction", entry.reload.name
+  end
+
+  # The tag write must not re-validate the transaction: one whose stored
+  # rate is flagged invalid still takes the file's tags.
+  test "session transaction reimport tags a replayed transaction that no longer validates" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    account = @family.accounts.create!(name: "Session Checking", accountable: Depository.new, balance: 100, currency: "USD")
+    tag = @family.tags.create!(name: "Kept")
+    entry = account.entries.create!(
+      date: Date.parse("2024-01-01"), amount: -10, currency: "USD", name: "Flagged transaction",
+      source: "sure_import_session:#{session.id}", external_id: "Transaction:txn-1",
+      entryable: Transaction.new(kind: "standard")
+    )
+    transaction = entry.entryable
+    transaction.update_column(:extra, { "exchange_rate" => "bad", "exchange_rate_invalid" => true })
+    assert_not transaction.reload.valid?
+
+    session.source_mappings.create!(family: @family, source_type: "Account", source_id: "acct-1", target: account)
+    session.source_mappings.create!(family: @family, source_type: "Tag", source_id: "tag-1", target: tag)
+    session.source_mappings.create!(family: @family, source_type: "Transaction", source_id: "txn-1", target: transaction)
+
+    ndjson = build_ndjson([
+      {
+        type: "Transaction",
+        data: {
+          id: "txn-1", account_id: "acct-1", tag_ids: [ "tag-1" ],
+          date: "2024-02-01", amount: "-12.34", currency: "USD", name: "Replayed"
+        }
+      }
+    ])
+
+    assert_difference -> { transaction.taggings.count } => 1 do
+      Family::DataImporter.new(@family, ndjson, import_session: session).import!
+    end
+    assert_equal "Replayed", entry.reload.name
+  end
+
+  test "session transaction reimport without tags clears the replayed transaction's tags only" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    account = @family.accounts.create!(name: "Session Checking", accountable: Depository.new, balance: 100, currency: "USD")
+    tag = @family.tags.create!(name: "Dropped")
+    entry = account.entries.create!(
+      date: Date.parse("2024-01-01"), amount: -10, currency: "USD", name: "Tagged transaction",
+      source: "sure_import_session:#{session.id}", external_id: "Transaction:txn-1",
+      entryable: Transaction.new(kind: "standard")
+    )
+    transaction = entry.entryable
+    transaction.taggings.create!(tag: tag)
+    bystander = account.entries.create!(
+      date: Date.parse("2024-01-02"), amount: -5, currency: "USD", name: "Bystander",
+      entryable: Transaction.new(kind: "standard", tags: [ tag ])
+    ).entryable
+
+    session.source_mappings.create!(family: @family, source_type: "Account", source_id: "acct-1", target: account)
+    session.source_mappings.create!(family: @family, source_type: "Transaction", source_id: "txn-1", target: transaction)
+
+    ndjson = build_ndjson([
+      {
+        type: "Transaction",
+        data: { id: "txn-1", account_id: "acct-1", date: "2024-02-01", amount: "-12.34", currency: "USD", name: "Replayed" }
+      },
+      {
+        type: "Transaction",
+        data: { id: "txn-new", account_id: "acct-1", date: "2024-02-02", amount: "-1.00", currency: "USD", name: "New untagged" }
+      }
+    ])
+
+    assert_difference -> { transaction.taggings.count } => -1, -> { bystander.taggings.count } => 0 do
+      Family::DataImporter.new(@family, ndjson, import_session: session).import!
+    end
+
+    assert_empty @family.entries.find_by!(name: "New untagged").transaction.taggings
+  end
+
+  test "a new transaction or split line without tags does not look up its tags" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "acct-1", name: "Untagged Checking", balance: "100", currency: "USD", accountable_type: "Depository" } },
+      {
+        type: "Transaction",
+        data: { id: "txn-1", account_id: "acct-1", date: "2024-02-02", amount: "1.00", currency: "USD", name: "Untagged" }
+      },
+      {
+        type: "Transaction",
+        data: {
+          id: "txn-2", account_id: "acct-1", date: "2024-02-03", amount: "10.00", currency: "USD", name: "Untagged split",
+          split_lines: [ { id: "line-1", amount: "6.00", name: "Untagged line A" }, { id: "line-2", amount: "4.00", name: "Untagged line B" } ]
+        }
+      }
+    ])
+
+    assert_no_queries_match(/"taggings"/) { Family::DataImporter.new(@family, ndjson).import! }
+
+    names = [ "Untagged", "Untagged line A", "Untagged line B" ]
+    assert_equal names, @family.entries.where(name: names).order(:name).pluck(:name)
+  end
+
   test "imports trades with securities" do
     ndjson = build_ndjson([
       {

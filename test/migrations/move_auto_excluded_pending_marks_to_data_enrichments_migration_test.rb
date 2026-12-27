@@ -12,14 +12,14 @@ class MoveAutoExcludedPendingMarksToDataEnrichmentsMigrationTest < ActiveSupport
     @account = accounts(:depository)
   end
 
-  test "turns a marked stale pending into a recorded automatic exclusion" do
+  test "preserves a marked automatic exclusion without assuming why it was excluded" do
     entry = create_marked_pending(excluded: true)
 
     run_migration(:up)
 
     entry.reload
     assert entry.auto_excluded_pending?
-    assert_equal({ "reason" => "stale_pending", "provider" => "enable_banking", "days" => 8 }, entry.auto_exclusion.metadata)
+    assert_equal({ "reason" => "legacy_pending", "provider" => "enable_banking" }, entry.auto_exclusion.metadata)
     assert_equal({ "enable_banking" => { "pending" => true } }, entry.transaction.extra)
   end
 
@@ -36,6 +36,16 @@ class MoveAutoExcludedPendingMarksToDataEnrichmentsMigrationTest < ActiveSupport
   test "down puts the mark back" do
     entry = create_marked_pending(excluded: true)
     run_migration(:up)
+
+    run_migration(:down)
+
+    assert_equal true, entry.transaction.reload.extra[MARK]
+  end
+
+  test "down restores the shared mark for a newly reconciled pending" do
+    entry = create_marked_pending(excluded: false)
+    run_migration(:up)
+    assert entry.reload.exclude_automatically!(reason: "posted_match")
 
     run_migration(:down)
 

@@ -11,6 +11,9 @@ class Entry < ApplicationRecord
   DESCRIPTIVE_ATTRIBUTES = %w[name notes updated_at].freeze
   DESCRIPTIVE_TRANSACTION_ATTRIBUTES = %w[category_id merchant_id updated_at].freeze
 
+  # Key in transactions.extra marking an exclusion the user made by hand.
+  USER_EXCLUDED_KEY = "user_excluded".freeze
+
   # Raised when a split would be replaced or removed while one of its parts is
   # a leg of a confirmed transfer. Destroying that part destroys the transfer
   # and leaves the other leg behind as a standalone entry, so the transfer has
@@ -98,11 +101,13 @@ class Entry < ApplicationRecord
 
   before_destroy :prevent_individual_child_deletion, if: :split_child?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
-  # Any other write of `excluded` (a user toggling it, a rule) ends the "excluded
-  # by the sync" state: the drawer no longer credits the sync, and a later booking
-  # cannot override it. This also covers a write of the same value, e.g. a user
-  # excluding the entry from a page loaded before the sync excluded it.
-  before_save :forget_auto_exclusion, if: -> { @excluded_assigned }
+
+  # Any other write of `excluded` (a user toggling it, a rule) ends the
+  # "excluded automatically" state, so a later booking cannot override it. This
+  # also covers a write of the same value, e.g. a user excluding the entry from a
+  # page loaded before the sync excluded it. A change of `excluded` also ends the
+  # user's own exclusion.
+  before_save :clear_exclusion_marks, if: -> { @excluded_assigned }
   after_save -> { @excluded_assigned = false }
 
   # Split rows in the order they were entered. Without an ORDER BY PostgreSQL
@@ -294,12 +299,39 @@ class Entry < ApplicationRecord
     super
   end
 
-  # True for a pending entry that auto_exclude_stale_pending excluded. The
-  # checks on loaded data come first, so imports only query the record for
-  # excluded entries that are still pending.
+  # Both stale pendings and apparent duplicates can book under their own id.
+  # Only look up the explanation if the entry is still excluded and pending.
   def auto_excluded_pending?
     excluded? && entryable.is_a?(Transaction) && entryable.pending? &&
-      auto_exclusion&.metadata&.dig("reason") == "stale_pending"
+      auto_exclusion.present?
+  end
+
+  # Excluded by hand, not by a cleanup or a rule. The `excluded` lock cannot tell:
+  # un-excluding leaves the same lock, and Sure may exclude the entry again later.
+  # Exclusions older than the mark count as not the user's.
+  def user_excluded?
+    excluded? && entryable.is_a?(Transaction) && entryable.extra&.dig(USER_EXCLUDED_KEY) == true
+  end
+
+  # Does nothing if the entry was included again since it was loaded.
+  def mark_user_excluded!
+    return unless entryable.is_a?(Transaction)
+
+    marked = Transaction.where(id: Entry.where(id: id, excluded: true).select(:entryable_id))
+      .update_all([ "extra = COALESCE(extra, '{}'::jsonb) || jsonb_build_object(?::text, true)", USER_EXCLUDED_KEY ])
+    return if marked.zero?
+
+    entryable.extra = (entryable.extra || {}).merge(USER_EXCLUDED_KEY => true)
+    entryable.clear_attribute_changes([ :extra ])
+  end
+
+  # Makes an automatically excluded pending a normal entry again. Re-checks the
+  # mark under the row locks: a user who excluded the entry since it was loaded
+  # has cleared it, and their exclusion must stand.
+  def reactivate_auto_excluded_pending!
+    with_split_lock do
+      update!(excluded: false) if auto_excluded_pending? # also drops the mark
+    end
   end
 
   # Retroactively reconcile pending transactions that have a matching posted version
@@ -464,17 +496,16 @@ class Entry < ApplicationRecord
 
   # Excludes the entry on behalf of a sync and records why, so support and the
   # user can tell it apart from a manual exclusion. Returns false when the entry
-  # is gone or already excluded.
+  # is gone, already excluded or no longer pending.
   def exclude_automatically!(reason:, **details)
     raise ArgumentError, "unknown auto-exclusion reason: #{reason}" unless reason.in?(AUTO_EXCLUSION_REASONS)
 
-    self.class.transaction do
-      # Reload under a row lock: the user may have changed the entry since it was loaded.
-      lock!
-      return false if excluded?
+    # The pending may have booked or been excluded by hand since the match.
+    with_split_lock do |txn|
+      next false if excluded? || !txn&.pending?
 
       # Exclude first: the write of `excluded` drops any earlier record (see
-      # forget_auto_exclusion), so the record must come after it.
+      # clear_exclusion_marks), so the record must come after it.
       update!(excluded: true)
       self.class.record_auto_exclusions([ [ id, source ] ], reason: reason, **details)
       true
@@ -509,9 +540,12 @@ class Entry < ApplicationRecord
     amount.negative? ? "income" : "expense"
   end
 
+  # Called after a user's own edit, never by a sync or a rule.
   def lock_saved_attributes!
+    excluded_by_user = saved_change_to_excluded? && excluded? # super saves again, which resets saved changes
     super
     entryable.lock_saved_attributes!
+    mark_user_excluded! if excluded_by_user
   end
 
   # Columns no rule condition or action reads: how an entry was edited, and
@@ -1151,6 +1185,22 @@ class Entry < ApplicationRecord
   end
 
   private
+    # The loaded transaction may predate a manual exclusion on the stored row.
+    def clear_exclusion_marks
+      return if new_record?
+
+      if will_save_change_to_excluded? && entryable_type == "Transaction" && entryable_id
+        Transaction.where(id: entryable_id).where("transactions.extra ? :key", key: USER_EXCLUDED_KEY)
+          .update_all([ "extra = extra - ?::text", USER_EXCLUDED_KEY ])
+
+        if association(:entryable).loaded? && entryable.extra&.key?(USER_EXCLUDED_KEY)
+          entryable.extra = entryable.extra.except(USER_EXCLUDED_KEY)
+        end
+      end
+
+      data_enrichments.sync_exclusion.delete_all
+    end
+
     # Takes FOR UPDATE on the transaction row, then on this entry (lock! also reloads both), always
     # in that order so the split methods can't deadlock each other. Yields the transaction, or nil
     # for other entryables.
@@ -1164,12 +1214,6 @@ class Entry < ApplicationRecord
         lock!
         yield txn
       end
-    end
-
-    def forget_auto_exclusion
-      return if new_record?
-
-      data_enrichments.sync_exclusion.delete_all
     end
 
     # Locks the parts' transfers and then the parts, the order Transfer#confirm!
