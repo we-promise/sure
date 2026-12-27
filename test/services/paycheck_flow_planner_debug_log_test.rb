@@ -70,7 +70,7 @@ class PaycheckFlowPlannerDebugLogTest < ActiveSupport::TestCase
     @family.recurring_occurrences.destroy_all
     @family.recurring_transactions.destroy_all
 
-    PaycheckFlowPlanner.for_family(family: @family, month: Date.new(2026, 11, 1))
+    PaycheckFlowPlanner.for_family(family: @family, month: Date.new(2026, 11, 1), user: users(:family_admin))
 
     entry = DebugLogEntry.where(category: "paycheck_planner").recent.first
     assert_not_nil entry, "for_family should log a planning failure when there is no income"

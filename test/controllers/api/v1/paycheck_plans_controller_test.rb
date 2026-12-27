@@ -17,6 +17,11 @@ class Api::V1::PaycheckPlansControllerTest < ActionDispatch::IntegrationTest
       currency: "USD", balance: 0, accountable: Depository.new)
     jakob_fun = @family.accounts.create!(name: "Jakob Fun", owner: @other,
       currency: "USD", balance: 0, accountable: Depository.new)
+    # P1-1 per-user scoping: Bob's request sees Jakob's accounts only because
+    # they are SHARED with him (account_shares). An unshared partner account
+    # stays hidden — covered by the dedicated P1-1 test below.
+    AccountShare.create!(account: jakob_checking, user: @user, permission: "read_write")
+    AccountShare.create!(account: jakob_fun, user: @user, permission: "read_write")
 
     bob_payroll = create_income_series(account: bob_checking, name: "Bob Payroll", amount: 900)
     jakob_payroll = create_income_series(account: jakob_checking, name: "Jakob Payroll", amount: 100)
@@ -207,5 +212,35 @@ class Api::V1::PaycheckPlansControllerTest < ActionDispatch::IntegrationTest
       # empty + declared all hold.
       assert_nil body["beyond_occurrence_horizon"]
     end
+  end
+
+  # P1-1 regression (per-user scoping): a partner's UNshared account, income
+  # series, and bill are invisible to the requester — the planner scopes every
+  # account / income / obligation query to Account.accessible_by(user) +
+  # RecurringTransaction.accessible_by(user), mirroring the assistant paycheck
+  # planner. (The money-map test above sees Jakob's accounts only because
+  # build_money_map shares them with Bob.)
+  test "hides a partner's unshared accounts from the requester" do
+    jakob_private = @family.accounts.create!(name: "Jakob Private", owner: @other,
+      currency: "USD", balance: 0, accountable: Depository.new)
+    jakob_secret = create_income_series(account: jakob_private, name: "Secret Payroll", amount: 500)
+    @family.recurring_transactions.create!(
+      name: "Private Bill", account: jakob_private, amount: 50, currency: "USD",
+      bill_type: "bill", expected_day_of_month: 5,
+      last_occurrence_date: 1.month.ago.to_date, next_expected_date: 5.days.from_now.to_date,
+      status: "active"
+    )
+
+    get "/api/v1/families/#{@family.id}/paycheck-plans", params: { month: "2026-11" },
+      headers: api_headers(@auth)
+    assert_response :success
+    body = response.parsed_body.to_s
+
+    # Bob (the requester) owns none of it and holds no share -> nothing leaks.
+    refute_includes body, "Jakob Private"
+    refute_includes body, jakob_private.id
+    refute_includes body, "Secret Payroll"
+    refute_includes body, jakob_secret.id
+    refute_includes body, "Private Bill"
   end
 end

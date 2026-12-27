@@ -28,8 +28,8 @@ class PaycheckFlowPlanner
   # payable shape PaycheckPlanner funds — monthly-equivalent in family
   # currency. A series' owner is the owner of the account its income lands
   # in (the income table has no owner column of its own).
-  def self.for_family(family:, month:)
-    report = new(**inputs_for(family: family, month: month)).plan
+  def self.for_family(family:, month:, user:)
+    report = new(**inputs_for(family: family, month: month, user: user)).plan
     # P2-6: income comes ONLY from stored occurrence rows, materialized ~90
     # days out (RecurringTransaction::OccurrenceGenerator::HORIZON_DAYS), so a
     # requested month beyond the horizon yields an empty plan a client cannot
@@ -57,12 +57,12 @@ class PaycheckFlowPlanner
   # The `new` kwargs for one month, fetched from AR. Split out of for_family
   # so callers (the flow page's draft preview) can swap :allocations for a
   # shadow set without re-fetching.
-  def self.inputs_for(family:, month:)
+  def self.inputs_for(family:, month:, user:)
     {
       month: month,
-      incomes: PaycheckFlow::IncomeSeriesBuilder.for_month(family: family, month: month),
-      allocations: edge_rows(family),
-      obligations_by_account: PaycheckFlow::PlanConstraints.obligations_by_account(family: family),
+      incomes: PaycheckFlow::IncomeSeriesBuilder.for_month(family: family, month: month, user: user),
+      allocations: edge_rows(family, user: user),
+      obligations_by_account: PaycheckFlow::PlanConstraints.obligations_by_account(family: family, user: user),
       partners: family.users.order(:created_at, :id).pluck(:id),
       leftover_distribution: family.family_plan_settings&.leftover_distribution || "income_ratio"
     }
@@ -73,8 +73,8 @@ class PaycheckFlowPlanner
   # draft merge so the two can never drift. Logic lives in
   # PaycheckFlow::PlanConstraints (pipeline seam ii); this is the seam the
   # controller and inputs_for call.
-  def self.edge_rows(family)
-    PaycheckFlow::PlanConstraints.edge_rows(family)
+  def self.edge_rows(family, user:)
+    PaycheckFlow::PlanConstraints.edge_rows(family, user: user)
   end
 
   # Money in the family currency, in integer cents. An unconvertible amount
@@ -105,8 +105,8 @@ class PaycheckFlowPlanner
   # :plan_allocations (bank -> item allocations), :plan_max_links,
   # :plan_roles, :incomes — replaces the saved set WHOLESALE. The controller
   # composes the shadow set; the planner never reads the database.
-  def self.plan_graph(family:, month:, draft: nil)
-    report = new(**graph_inputs_for(family: family, month: month), draft: draft).plan_graph
+  def self.plan_graph(family:, month:, user:, draft: nil)
+    report = new(**graph_inputs_for(family: family, month: month, user: user), draft: draft).plan_graph
     capture_planning_failures(family: family, month: month, report: report, surface: "graph")
     report
   end
@@ -169,18 +169,18 @@ class PaycheckFlowPlanner
 
   # The `new` kwargs for plan_graph: everything inputs_for fetches (the edge
   # level + PR#1 report), plus the allocation-level inputs.
-  def self.graph_inputs_for(family:, month:)
-    base = inputs_for(family: family, month: month)
+  def self.graph_inputs_for(family:, month:, user:)
+    base = inputs_for(family: family, month: month, user: user)
 
     incomes = PaycheckFlow::IncomeSeriesBuilder.graph_enrichment(
-      family: family, base_incomes: base[:incomes]
+      family: family, base_incomes: base[:incomes], user: user
     )
 
     base.merge(
       incomes: incomes,
       currency: family.currency,
-      **graph_shadow(family),
-      recommendations: recommendation_rows(family)
+      **graph_shadow(family, user: user),
+      recommendations: recommendation_rows(family, user: user)
     )
   end
 
@@ -189,8 +189,8 @@ class PaycheckFlowPlanner
   # this set and hands the whole thing back as `draft:` (the planner applies
   # each present key wholesale), so a preview never re-queries per row. Logic
   # lives in PaycheckFlow::PlanConstraints (pipeline seam ii).
-  def self.graph_shadow(family)
-    PaycheckFlow::PlanConstraints.graph_shadow(family)
+  def self.graph_shadow(family, user:)
+    PaycheckFlow::PlanConstraints.graph_shadow(family, user: user)
   end
 
   # Logic lives in PaycheckFlow::PlanConstraints (pipeline seam ii); this is
@@ -202,8 +202,8 @@ class PaycheckFlowPlanner
   # The "Recommended" rows the page's autofill reads (spec section 4, query
   # part). Logic lives in PaycheckFlow::RecommendationBuilder (pipeline seam
   # iv); this is the seam graph_inputs_for calls.
-  def self.recommendation_rows(family)
-    PaycheckFlow::RecommendationBuilder.build(family)
+  def self.recommendation_rows(family, user:)
+    PaycheckFlow::RecommendationBuilder.build(family, user: user)
   end
 
   # `incomes` is { id:, owner_id:, occurrences: [{ date:, amount_cents: }] }

@@ -27,7 +27,7 @@ class Api::V1::PaycheckPlansController < Api::V1::BaseController
       return invalid_query("invalid_month", "month must be a YYYY-MM month")
     end
 
-    render json: PaycheckFlowPlanner.for_family(family: family, month: month)
+    render json: PaycheckFlowPlanner.for_family(family: family, month: month, user: current_resource_owner)
   end
 
   private

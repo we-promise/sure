@@ -10,7 +10,7 @@ module PaycheckFlow
   class RecommendationBuilder
     # The "Recommended" rows the page's autofill reads (spec section 4, query
     # part). Plain hashes — the planner stays AR-free.
-    def self.build(family)
+    def self.build(family, user:)
       rows = []
 
       # (a) Detected bills not yet covered by any allocation: an active bill /
@@ -22,6 +22,8 @@ module PaycheckFlow
            .where(status: :active, bill_type: %w[bill subscription installment])
            .where.not(account_id: nil)
            .where.not(id: covered)
+           # Per-user privacy (P1-1): only bills the requester can access.
+           .merge(RecurringTransaction.accessible_by(user))
            .order(:name, :id)
            .each do |series|
         rows << {
@@ -44,7 +46,7 @@ module PaycheckFlow
       # sourced from the account OR named after it (the autofill name, below);
       # source bank stays a user choice.
       alloc_names = family.plan_allocations.pluck(:name).map { |name| name.to_s.strip.downcase }.to_set
-      family.accounts.visible.where.not(plan_role: nil).order(:name, :id).each do |account|
+      family.accounts.visible.merge(Account.accessible_by(user)).where.not(plan_role: nil).order(:name, :id).each do |account|
         next if family.plan_allocations.exists?(account_id: account.id)
         next if alloc_names.include?(account.name.to_s.strip.downcase)
 

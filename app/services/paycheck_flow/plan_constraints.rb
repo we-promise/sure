@@ -21,7 +21,7 @@ module PaycheckFlow
     # mirrors RecurringTransaction::PaycheckPlanner#open_payable_occurrences,
     # which deliberately includes transfer-shaped debt payments (no bill_type
     # filter at all).
-    def self.obligations_by_account(family:)
+    def self.obligations_by_account(family:, user:)
       debt_accounts = Account.where(family_id: family.id, accountable_type: %w[CreditCard Loan]).select(:id)
       family.recurring_transactions
                   .where(status: :active, bill_type: %w[bill subscription installment transfer])
@@ -31,6 +31,10 @@ module PaycheckFlow
                       RecurringTransaction.where(destination_account_id: debt_accounts)
                     )
                   )
+                  # Per-user privacy (P1-1): a bill paying from an account the
+                  # requester cannot access is not their obligation to plan
+                  # around (mirrors PaycheckPlanner#open_payable_occurrences).
+                  .merge(RecurringTransaction.accessible_by(user))
                   .to_a
                   .group_by { |series| series.account_id }
                   .transform_values do |series|
@@ -41,8 +45,17 @@ module PaycheckFlow
     # The family's income -> bank edge rows in the planner's key shape (the
     # draft-able `allocations` set). Shared by inputs_for and the controller's
     # draft merge so the two can never drift.
-    def self.edge_rows(family)
-      family.income_account_allocations.to_a.map do |allocation|
+    def self.edge_rows(family, user:)
+      # Per-user privacy (P1-1): an edge is only the requester's if BOTH its
+      # income series lands in an account they can access AND its target bank
+      # is one they can access — otherwise the row leaks a partner's unshared
+      # account / income into the plan.
+      family.income_account_allocations
+            .joins(:income_series)
+            .merge(RecurringTransaction.accessible_by(user))
+            .joins(:account)
+            .merge(Account.accessible_by(user))
+            .to_a.map do |allocation|
         {
           income_id: allocation.income_series_id,
           account_id: allocation.account_id,
@@ -57,17 +70,24 @@ module PaycheckFlow
     # receives from the AR seam. A controller merges the form's draft rows over
     # this set and hands the whole thing back as `draft:` (the planner applies
     # each present key wholesale), so a preview never re-queries per row.
-    def self.graph_shadow(family)
+    def self.graph_shadow(family, user:)
+      # Per-user privacy (P1-1): every account-derived row is scoped to the
+      # accounts the requester can access (owned or shared). The graph surface
+      # ships in the A2 UI PR; this keeps the seam consistent with the shipped
+      # plan() path's scoping. plan_allocations / plan_max_links /
+      # linked_bank_counts are FK- or income-level (weak exposure — the account
+      # metadata below is the leak vector), so they stay family-scoped.
+      accounts = family.accounts.merge(Account.accessible_by(user))
       {
         plan_allocations: plan_allocation_rows(family),
-        required_amounts: required_amount_rows(family),
+        required_amounts: required_amount_rows(family, user: user),
         plan_max_links: family.recurring_transactions
                               .where(status: :active, bill_type: "income")
                               .where.not(plan_max_account_links: nil)
                               .pluck(:id, :plan_max_account_links)
                               .to_h,
-        plan_roles: family.accounts.where.not(plan_role: nil).pluck(:id, :plan_role).to_h,
-        auto_transfers: family.accounts
+        plan_roles: accounts.where.not(plan_role: nil).pluck(:id, :plan_role).to_h,
+        auto_transfers: accounts
                          .where.not(auto_transfer_to_account_id: nil)
                          .pluck(:id, :auto_transfer_to_account_id)
                          .to_h,
@@ -75,30 +95,30 @@ module PaycheckFlow
         # ordered auto-transfer fan-out targets (parent => [child_ids]). The
         # array order is the diagram's band order, so the raw column flows
         # through untouched; empty arrays are dropped (no fan-out declared).
-        sub_account_links: family.accounts
+        sub_account_links: accounts
                             .where.not(parent_account_id: nil)
                             .pluck(:id, :parent_account_id)
                             .to_h,
-        auto_transfer_targets: family.accounts
+        auto_transfer_targets: accounts
                                 .pluck(:id, :auto_transfer_target_ids)
                                 .reject { |_id, targets| Array(targets).empty? }
                                 .to_h,
         # Round 11 issue 8: bank display names (the over-plan line names the
         # unsatisfied bucket; the sankey labels themselves come from page
         # state, so this is payload-side only).
-        account_names: family.accounts.pluck(:id, :name).to_h,
+        account_names: accounts.pluck(:id, :name).to_h,
         # Round 16 (owner note 4): the plaintext last-4 of each bank from
         # plaid_accounts.mask via account_providers (accounts.plaid_account_id
         # is NULL everywhere in dev; the live link is account_providers with
         # provider_type "PlaidAccount"). Blank masks emit nil — the payload
         # NEVER carries fabricated digits.
-        account_last4s: account_last4s_for(family),
+        account_last4s: account_last4s_for(family, user: user),
         # Round 16 (owner note 3b): the explicit per-account logo slugs
         # (accounts.bank_logo_slug, set from the bank config dialog's picker)
         # plus the pure input maps for keyword auto-match + the vendored set.
         # Resolution happens in build_graph_report (explicit -> keyword -> nil)
         # so the pure-core tests cover the order.
-        account_bank_logos: family.accounts
+        account_bank_logos: accounts
                               .where.not(bank_logo_slug: nil)
                               .pluck(:id, :bank_logo_slug)
                               .to_h,
@@ -108,11 +128,11 @@ module PaycheckFlow
         # allocation rows can carry the Sure category's color.
         categories: family.categories.pluck(:id, :name, :color)
                                .to_h { |id, name, color| [ id, { name: name, color: color } ] },
-        plan_ordered: family.accounts
-                          .where.not(plan_order: nil)
-                          .order(:plan_order)
-                          .pluck(:id, :plan_order)
-                          .to_h,
+        plan_ordered: accounts
+                        .where.not(plan_order: nil)
+                        .order(:plan_order)
+                        .pluck(:id, :plan_order)
+                        .to_h,
         linked_bank_counts: family.income_account_allocations.group(:income_series_id).count
       }
     end
@@ -141,8 +161,8 @@ module PaycheckFlow
     # plaintext plaid_accounts.mask column, joined through account_providers
     # (the legacy accounts.plaid_account_id FK is NULL everywhere in dev).
     # Two small queries; blank masks become nil — never a fabricated digit.
-    def self.account_last4s_for(family)
-      rows = family.accounts
+    def self.account_last4s_for(family, user:)
+      rows = family.accounts.merge(Account.accessible_by(user))
                      .joins(:account_providers)
                      .where(account_providers: { provider_type: "PlaidAccount" })
                      .pluck(:id, "account_providers.provider_id")
@@ -159,7 +179,7 @@ module PaycheckFlow
     # Required-mode allocations with no explicit value resolve their amount
     # from the linked transaction's monthly equivalent (AR seam; the pure core
     # receives the map).
-    def self.required_amount_rows(family)
+    def self.required_amount_rows(family, user:)
       ids = family.plan_allocations
                   .where(mode: "required", value_cents: nil)
                   .where.not(recurring_transaction_id: nil)
@@ -169,6 +189,7 @@ module PaycheckFlow
 
       family.recurring_transactions
            .where(id: ids)
+           .merge(RecurringTransaction.accessible_by(user))
            .to_a
            .to_h { |series| [ series.id, PaycheckFlowPlanner.to_family_cents(series.monthly_equivalent_amount, family.currency) ] }
     end

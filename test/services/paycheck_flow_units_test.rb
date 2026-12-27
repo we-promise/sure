@@ -16,7 +16,7 @@ class PaycheckFlowUnitsTest < ActiveSupport::TestCase
     category = @family.categories.create!(name: "Pet Savings", color: "#0d9488")
     @budget.budget_categories.create!(category: category, budgeted_spending: 120, currency: "USD")
 
-    rows = PaycheckFlow::RecommendationBuilder.build(@family)
+    rows = PaycheckFlow::RecommendationBuilder.build(@family, user: users(:family_admin))
     row = rows.find { |r| r[:type] == "budget_category" && r[:name] == "Pet Savings" }
 
     assert_not_nil row, "an unfunded budget category should produce a budget_category row"
@@ -36,7 +36,7 @@ class PaycheckFlowUnitsTest < ActiveSupport::TestCase
       account: accounts(:depository)
     )
 
-    rows = PaycheckFlow::RecommendationBuilder.build(@family)
+    rows = PaycheckFlow::RecommendationBuilder.build(@family, user: users(:family_admin))
     names = rows.select { |r| r[:type] == "budget_category" }.map { |r| r[:name].to_s.downcase }
 
     refute_includes names, "emergency fund"
@@ -59,7 +59,7 @@ class PaycheckFlowUnitsTest < ActiveSupport::TestCase
       expected_amount: 1000, status: "scheduled"
     )
 
-    incomes = PaycheckFlow::IncomeSeriesBuilder.for_month(family: @family, month: month)
+    incomes = PaycheckFlow::IncomeSeriesBuilder.for_month(family: @family, month: month, user: users(:family_admin))
     entry = incomes.find { |i| i[:id] == series.id }
 
     assert_not_nil entry, "the declared income series should appear in the month"
@@ -88,7 +88,7 @@ class PaycheckFlowUnitsTest < ActiveSupport::TestCase
       status: "active"
     )
 
-    obligations = PaycheckFlow::PlanConstraints.obligations_by_account(family: @family)
+    obligations = PaycheckFlow::PlanConstraints.obligations_by_account(family: @family, user: users(:family_admin))
 
     # netflix 15.99 (1599c) + the card payoff transfer 400.00 (40000c) both
     # land under the SOURCE account (depository); the savings transfer (25000c)
