@@ -63,11 +63,14 @@ class IbkrAccount::HistoricalBalancesSync
     # It stops before the anchor date, whose balance is the statement's own,
     # and is not extended at all when the latest statement reported no NAV:
     # its balance then comes from positions and cash, and the stored NAV is
-    # older than it.
+    # older than it. For the same reason a stored NAV row on the anchor date
+    # or later is then left out.
     def fill_gaps(totals, cash_by_date)
       anchor_date = [ account.current_anchor_date || Date.current, Date.current ].min
 
       totals.each_with_index.flat_map do |(date, total), index|
+        next [] if date >= anchor_date && !ibkr_account.current_statement_reports_equity_summary?
+
         next_date, = totals[index + 1]
         gap_end = next_date ? next_date - 1.day : trailing_carry_end(date, anchor_date)
         carried_days = (gap_end - date).to_i

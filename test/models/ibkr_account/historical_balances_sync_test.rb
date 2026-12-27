@@ -255,6 +255,22 @@ class IbkrAccount::HistoricalBalancesSyncTest < ActiveSupport::TestCase
     assert_equal BigDecimal("1500.00"), @account.balances.find_by!(date: Date.new(2026, 5, 11), currency: "CHF").end_balance
   end
 
+  test "a statement without NAV keeps its balance over a stored NAV row on the same date" do
+    @ibkr_account.update!(
+      raw_equity_summary_payload: [ { report_date: "2026-05-08", total: "900.00" }, { report_date: "2026-05-11", total: "1000.00" } ],
+      institution_metadata: { "equity_summary_current" => false }
+    )
+    Account.any_instance.stubs(:current_anchor_date).returns(Date.new(2026, 5, 11))
+    seed_balance(date: Date.new(2026, 5, 10), balance: 500.00, cash_balance: 500.00)
+    seed_balance(date: Date.new(2026, 5, 11), balance: 1500.00, cash_balance: 500.00)
+
+    IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
+
+    assert_equal BigDecimal("1500.00"), @account.balances.find_by!(date: Date.new(2026, 5, 11), currency: "CHF").end_balance
+    assert_equal BigDecimal("900.00"), @account.balances.find_by!(date: Date.new(2026, 5, 10), currency: "CHF").end_balance,
+      "the weekend before it still carries the older NAV"
+  end
+
   test "the carried NAV stops before the anchor date, whose balance is the statement's own" do
     @ibkr_account.update!(raw_equity_summary_payload: [ { report_date: "2026-05-08", total: "1000.00" } ])
     Account.any_instance.stubs(:current_anchor_date).returns(Date.new(2026, 5, 11))
