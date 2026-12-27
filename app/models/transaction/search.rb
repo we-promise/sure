@@ -270,13 +270,17 @@ class Transaction::Search
     end
   end
 
-  # Amounts are ordered by size, ignoring direction, in the family's currency.
-  # Ones with no exchange rate go last either way.
   # A transfer is listed once, by its outflow, unless only its inflow matches.
-  def sorted_transactions_scope(sort)
+  def listed_transactions_scope
     transfer_with_listed_outflow = Transfer.where("transfers.inflow_transaction_id = transactions.id")
                                            .where(outflow_transaction_id: transactions_scope.select(:id))
-    scope = transactions_scope.where.not(transfer_with_listed_outflow.arel.exists)
+    transactions_scope.where.not(transfer_with_listed_outflow.arel.exists)
+  end
+
+  # Amounts are ordered by size, ignoring direction, in the family's currency.
+  # Ones with no exchange rate go last either way.
+  def sorted_transactions_scope(sort)
+    scope = listed_transactions_scope
     amount_sql = "ABS(entries.amount * #{family_currency_rate_sql})"
 
     sorted = case sort
@@ -305,12 +309,13 @@ class Transaction::Search
       # old logic (or by the merged-in branch) must not be loaded into the
       # new Totals: the field sets differ, and a size mismatch makes
       # Marshal.load raise a TypeError that the cache store does not rescue.
-      Rails.cache.fetch("transaction_search_totals/v5/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
+      # v6: excluded_scheduled_count counts a transfer once, as the list does.
+      Rails.cache.fetch("transaction_search_totals/v6/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
         # The list still shows scheduled entries, so count how many the totals
         # left out -- the summary uses it to say how many of the listed rows
         # are scheduled. (Tax-advantaged accounts also stay out of the money
         # figures; this count deliberately ignores that.)
-        excluded_scheduled_count = look_ahead? ? 0 : transactions_scope.where("entries.date > ?", Date.current).count
+        excluded_scheduled_count = look_ahead? ? 0 : listed_transactions_scope.where("entries.date > ?", Date.current).count
         scope = totals_scope
 
         # Left out, not counted at 1, when the currency has no rate.

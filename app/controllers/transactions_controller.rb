@@ -237,12 +237,8 @@ class TransactionsController < ApplicationController
           is_flat_compact = is_compact && (@list_without_date_groups || !Current.user.transactions_group_by_date?)
           @accessible_account_ids ||= Current.user.accessible_accounts.pluck(:id) if is_compact
           view_ctx, is_filtered = @view_ctx, @is_filtered
-          running_balance = nil
-          hide_balance = true
-          if is_flat_compact
-            running_balance = Account::RunningBalanceCalculator.new([ @entry ]).running_balances[@entry.id]
-            hide_balance = view_ctx != "account" || is_filtered ? true : false
-          end
+          hide_balance = !is_flat_compact || view_ctx != "account" || is_filtered
+          running_balance = Account::RunningBalanceCalculator.new([ @entry ]).running_balances[@entry.id] unless hide_balance
           entry_row_stream = if is_compact
             turbo_stream.replace(
               dom_id(@entry),

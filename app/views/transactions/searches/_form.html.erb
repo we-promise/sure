@@ -56,7 +56,7 @@
       <% Transaction::Search::SORTS.each do |sort| %>
         <% menu.with_item(
           variant: "link",
-          text: t("transactions.searches.sorts.#{sort}"),
+          text: t("transactions.searches.sorts.#{sort}", currency: Current.family.currency),
           href: transactions_path(request.query_parameters.except(:page).merge(sort: sort)),
           selected: sort == (@sort || "date_desc"),
           data: { turbo_frame: "_top", turbo_prefetch: false }

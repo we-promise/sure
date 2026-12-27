@@ -74,7 +74,7 @@
         <%= styled_form_with model: @entry,
               url: transaction_path(@entry),
               class: "space-y-2",
-              data: { controller: "auto-submit-form", action: ("turbo:submit-end->DS--dialog#reloadOnCloseAfterSave" if @sort&.start_with?("amount")) } do |f| %>
+              data: { controller: "auto-submit-form", action: ("turbo:submit-end->DS--dialog#reloadOnCloseAfterSave" if @list_without_date_groups) } do |f| %>
           <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
           <%= compact_row_context_fields %>
           <%= f.date_field :date,

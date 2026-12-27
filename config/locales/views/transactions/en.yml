@@ -461,8 +461,8 @@ en:
       sorts:
         date_desc: Newest first
         date_asc: Oldest first
-        amount_desc: Largest amount first
-        amount_asc: Smallest amount first
+        amount_desc: "Largest amount first (in %{currency})"
+        amount_asc: "Smallest amount first (in %{currency})"
         name_asc: Name (A–Z)
         name_desc: Name (Z–A)
     attachments:
