@@ -1,0 +1,20 @@
+require "application_system_test_case"
+
+class BudgetFormTest < ApplicationSystemTestCase
+  # Income is optional, so nothing would stop a blanked one from being saved.
+  test "switching autosuggest off brings back the amounts it replaced" do
+    Budget.any_instance.stubs(:estimated_income).returns(3_000)
+    Budget.any_instance.stubs(:estimated_spending).returns(2_000)
+    budgets(:one).update!(budgeted_spending: 5_000, expected_income: 7_000)
+    sign_in users(:family_admin)
+    visit edit_budget_path(Budget.date_to_param(Date.current))
+
+    find("label[for=auto_fill]").click
+    assert_field "budget_expected_income", with: "3000.00"
+    assert_field "budget_budgeted_spending", with: "2000.00"
+
+    find("label[for=auto_fill]").click
+    assert_field "budget_expected_income", with: "7000.00"
+    assert_field "budget_budgeted_spending", with: "5000.00"
+  end
+end
