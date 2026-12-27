@@ -134,6 +134,19 @@ class IbkrItem::ImporterHistoryTest < ActiveSupport::TestCase
     assert @account.entries.exists?(external_id: "ibkr_trade_701")
   end
 
+  test "a refused window the earlier walk imported is skipped without ending the walk" do
+    save_legacy_history("from" => WINDOW_2.first.iso8601)
+    refused = Provider::IbkrFlex::ApiError.new("Statement is not available", error_code: "1003")
+    provider = history_provider(WINDOW_1 => refused, WINDOW_3 => window_xml(*WINDOW_3, trade_id: "701", nav_date: "2022-06-01"))
+
+    IbkrItem::Importer::MAX_HISTORY_FAILURES.times { import(provider) }
+    assert_equal [ CURRENT, WINDOW_1 ] * IbkrItem::Importer::MAX_HISTORY_FAILURES, provider.calls
+
+    import(provider)
+    assert_equal [ CURRENT, WINDOW_2, WINDOW_3, WINDOW_4 ], provider.calls.last(4)
+    assert @account.entries.exists?(external_id: "ibkr_trade_701")
+  end
+
   test "a window crossing where the earlier walk stopped is cut there" do
     save_legacy_history("from" => "2024-01-01")
     cut = [ Date.new(2024, 1, 1), Date.new(2024, 5, 7) ]

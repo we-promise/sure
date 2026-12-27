@@ -98,7 +98,15 @@ class IbkrItem::Importer
 
       pending&.each do |ibkr_account, state|
         failures = state["failures"].to_i + 1
-        save_history_state(ibkr_account, state.merge("failures" => failures, "done" => failures >= MAX_HISTORY_FAILURES))
+        given_up = failures >= MAX_HISTORY_FAILURES
+        if given_up && equity_summary_only?(state, from_date)
+          # An earlier walk imported this window, so the refusal is not where
+          # IBKR's history ends: only its NAV is skipped, not the older windows.
+          save_history_state(ibkr_account, state.merge("from" => from_date.iso8601, "done" => from_date == oldest_available_date,
+                                                       "failures" => 0, "row_failures" => 0, "parse_failures" => 0))
+        else
+          save_history_state(ibkr_account, state.merge("failures" => failures, "done" => given_up))
+        end
       end
       false
     end

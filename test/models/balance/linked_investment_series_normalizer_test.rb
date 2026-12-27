@@ -858,6 +858,21 @@ class Balance::LinkedInvestmentSeriesNormalizerTest < ActiveSupport::TestCase
     assert_equal Money.new(4000, "CHF"), normalized.values.first.value
   end
 
+  test "a period before the cash and holdings split of an IBKR account shows its NAV as total value only" do
+    account = families(:empty).accounts.create!(name: "IBKR Old Period", balance: 5000, currency: "USD", accountable: Investment.new)
+    ibkr_account = families(:empty).ibkr_items.create!(name: "IBKR", query_id: "QUERY123", token: "TOKEN123")
+      .ibkr_accounts.create!(name: "Main", ibkr_account_id: "U1234567", currency: "USD")
+    ibkr_account.ensure_account_provider!(account)
+    ibkr_account.merge_older_equity_summary([ { "currency" => "USD", "report_date" => 3.years.ago.to_date.iso8601, "total" => "5000.00" } ])
+    ibkr_account.save!
+    account.set_opening_anchor_balance(balance: 5000, date: 1.year.ago.to_date)
+    points = { 2.years.ago.to_date => 5_000, 2.years.ago.to_date + 30 => 5_000 }
+
+    assert_equal points.keys, normalize_series(account, :balance, points).values.map(&:date)
+    assert_empty normalize_series(account, :holdings_balance, points).values
+    assert_empty normalize_series(account, :cash_balance, points).values
+  end
+
   test "coarse sampling past the first activity of an IBKR account with NAV still prepends the opening point" do
     account = families(:empty).accounts.create!(name: "IBKR Monthly Activity", balance: 0, currency: "CHF", accountable: Investment.new)
     ibkr_account = families(:empty).ibkr_items.create!(name: "IBKR", query_id: "QUERY123", token: "TOKEN123")

@@ -212,7 +212,9 @@ class Balance::LinkedInvestmentSeriesNormalizer
     return series unless first_supported_history_date.present?
 
     active_points = series.values.select { |value| value.date >= first_supported_history_date }
-    return series if active_points.blank?
+    # Before the split starts, the balances of an account with reported NAV
+    # hold all of it as holdings, so a view of either part shows nothing.
+    return view.to_sym != :balance && reported_nav_start_date ? empty_series : series if active_points.blank?
 
     opening_money = Money.new(opening_amount(first_supported_history_date), active_points.first.value.currency)
 
@@ -333,6 +335,16 @@ class Balance::LinkedInvestmentSeriesNormalizer
       when :cash_balance then balance&.start_cash_balance
       when :holdings_balance then balance&.start_non_cash_balance
       end || 0
+    end
+
+    def empty_series
+      Series.new(
+        start_date: series.start_date,
+        end_date: series.end_date,
+        interval: series.interval,
+        values: [],
+        favorable_direction: series.favorable_direction
+      )
     end
 
     def opening_point(date:, date_formatted:, value:)
