@@ -16,14 +16,14 @@ en:
       income: Dividends and interest
       incomplete_title: Some of these amounts may be incomplete
       market: Market movement
-      rate_missing: An exchange rate was missing for part of this period, so amounts in that currency are left out.
+      rate_missing: An exchange rate was missing for part of this period, so amounts in that currency may be left out or counted without being converted.
       revaluations: Revaluations
       unexplained: Unexplained
       unreconciled_body: The components above do not add up to the change in value. The gap is measured rather than assumed, so it points at data this page cannot account for.
       unreconciled_title: These figures do not reconcile
       unvalued_journal_days:
-        one: On one day, units were transferred with no price or exchange rate to value them. Their value is counted as market movement.
-        other: "On %{count} days, units were transferred with no price or exchange rate to value them. Their value is counted as market movement."
+        one: One day is affected by units transferred with no price or exchange rate to value them. Their value is counted as market movement.
+        other: "%{count} days are affected by units transferred with no price or exchange rate to value them. Their value is counted as market movement."
       value_close: Closing value
       value_open: Opening value
     empty_state:

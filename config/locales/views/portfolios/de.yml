@@ -13,14 +13,14 @@ de:
       income: Dividenden und Zinsen
       incomplete_title: Einige dieser Beträge sind möglicherweise unvollständig
       market: Marktbewegung
-      rate_missing: Für einen Teil dieses Zeitraums fehlte ein Wechselkurs. Beträge in dieser Währung sind nicht enthalten.
+      rate_missing: Für einen Teil dieses Zeitraums fehlte ein Wechselkurs. Beträge in dieser Währung fehlen möglicherweise oder sind nicht umgerechnet.
       revaluations: Neubewertungen
       unexplained: Nicht erklärt
       unreconciled_body: Die Komponenten oben ergeben nicht die Wertänderung. Die Lücke wird gemessen und nicht angenommen und weist daher auf Daten hin, die diese Seite nicht erklären kann.
       unreconciled_title: Diese Zahlen gehen nicht auf
       unvalued_journal_days:
-        one: An einem Tag wurden Anteile übertragen, für die ein Kurs oder Wechselkurs fehlt. Ihr Wert zählt als Marktbewegung.
-        other: "An %{count} Tagen wurden Anteile übertragen, für die ein Kurs oder Wechselkurs fehlt. Ihr Wert zählt als Marktbewegung."
+        one: Ein Tag ist von übertragenen Anteilen betroffen, für die ein Kurs oder Wechselkurs fehlt. Ihr Wert zählt als Marktbewegung.
+        other: "%{count} Tage sind von übertragenen Anteilen betroffen, für die ein Kurs oder Wechselkurs fehlt. Ihr Wert zählt als Marktbewegung."
       value_close: Schlusswert
       value_open: Anfangswert
     empty_state:
