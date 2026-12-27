@@ -18,7 +18,7 @@ class ContextMerchantIconClientTest < ActiveSupport::TestCase
     [
       { status: 302, headers: { "Location" => ICON } },
       { status: 429 }, { status: 503 }, profile(partial: true), profile(domain: "other.com"),
-      profile(url: ICON + "?token=private"), profile(url: ICON.sub(".png", ".svg")),
+      profile(url: ICON + "?size=128"), profile(url: ICON.sub(".png", ".svg")),
       profile(url: ICON.sub(".dev/", ".dev.example/")), profile(width: 12), profile(width: 16, height: 16),
       profile.merge(body: "{"), profile.merge(body: " " * ContextMerchantIconClient::MAX_BYTES + profile[:body])
     ].each do |response|
