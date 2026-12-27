@@ -791,4 +791,26 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
     parent_surplus = g[:banks].find { |b| b[:id] == "P" }[:surplus_month]
     assert_operator BigDecimal(parent_surplus), :>=, BigDecimal("0.00")
   end
+
+  # P2-5 regression: a required allocation whose amount source is gone (the
+  # linked transaction deleted — dependent: :nullify leaves no value_cents
+  # and no link, and required_amount_rows skips nil links) must not report a
+  # silent $0 "ok". It gets "missing_amount". The pure inputs here are
+  # exactly the nullified state series.destroy! leaves behind.
+  test "required allocation with a nullified amount source is not ok" do
+    g = graph(
+      month: Date.new(2026, 11, 1),
+      incomes: [ income(id: "A", amounts: [ 100_000 ]) ],
+      allocations: [ edge(income_id: "A", account_id: "chk", mode: "leftover") ],
+      plan_allocations: [
+        alloc(id: "b1", account_id: "chk", name: "Mortgage", kind: "debt", mode: "required")
+      ],
+      required_amounts: {}
+    )
+
+    bills = g[:allocations].find { |a| a[:id] == "b1" }
+    assert_equal "missing_amount", bills[:status]
+    assert_equal "0.00", bills[:wanted_month]
+    assert_equal "0.00", bills[:got_month]
+  end
 end

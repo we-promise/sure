@@ -1122,7 +1122,7 @@ class PaycheckFlowPlanner
             wanted: money(result[:wanted]),
             got: money(result[:got]),
             shortfall: money(result[:shortfall]),
-            status: allocation_status(result[:kind], result[:got], result[:shortfall])
+            status: amount_source_missing?(allocation) ? "missing_amount" : allocation_status(result[:kind], result[:got], result[:shortfall])
           }
         end
 
@@ -1150,7 +1150,7 @@ class PaycheckFlowPlanner
           wanted_month: money(wanted_month),
           got_month: money(got_month),
           shortfall_month: money(shortfall_month),
-          status: allocation_status(allocation[:kind], got_month, shortfall_month),
+          status: amount_source_missing?(allocation) ? "missing_amount" : allocation_status(allocation[:kind], got_month, shortfall_month),
           # The RED node: the fun money the over-plan flag names, when it is
           # actually short.
           over_planned: over_plan_target_ids.include?(allocation[:id]) && shortfall_month.positive?
@@ -1231,6 +1231,21 @@ class PaycheckFlowPlanner
       return "partly" if kind == "bill" || kind == "debt"
 
       got.zero? ? "over" : "partly"
+    end
+
+    # P2-5: a required allocation whose amount source is gone — the linked
+    # transaction was deleted (dependent: :nullify leaves the row with no
+    # value_cents and no link, and required_amount_rows skips nil links) —
+    # resolves to a silent $0 with shortfall 0, which allocation_status would
+    # report as "ok". That is silent corruption of the plan's most important
+    # rows (a deleted $1,200 mortgage reading as a funded $0 "ok"), so it
+    # gets its own status instead of falling through.
+    def amount_source_missing?(allocation)
+      return false unless allocation[:mode] == "required"
+      return false if allocation[:value_cents]
+
+      allocation[:recurring_transaction_id].nil? ||
+        !@required_amounts.key?(allocation[:recurring_transaction_id])
     end
 
     def suggested_fix(deltas, partner_actual_month)
