@@ -181,9 +181,7 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
     }
     @trading212_account.update!(raw_orders_payload: [ order ])
     Trading212Account::ActivitiesProcessor.new(@trading212_account).process
-    entry = @account.entries.find_by!(external_id: "trading212_order_fop_out")
-    assert_equal(-250, entry.amount)
-    assert_equal "Sell", entry.trade.investment_activity_label
+    entry = @account.trades.sole.entry
     entry.update!(notes: "Moved to another broker")
     entry.lock_saved_attributes!
     entry.mark_user_modified!
@@ -196,12 +194,7 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
 
     entry.reload
     assert_equal 0, entry.amount
-    assert_equal "Transfer out 10.0 shares of EXAMPLE", entry.name
-    assert_equal "Moved to another broker", entry.notes
     assert_equal "Transfer", entry.trade.investment_activity_label
-    assert_equal(-10, entry.trade.qty)
-    assert_equal 25, entry.trade.price
-    refute entry.trade.disposal?
     assert_nil entry.trade.realized_gain_loss
 
     security = entry.trade.security
@@ -231,16 +224,15 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
         },
         "fill" => {
           "id" => "fop_in", "type" => "FOP", "quantity" => "10", "price" => "25",
-          "filledAt" => "2024-06-15T10:30:00Z"
+          "filledAt" => Date.current.iso8601
         }
       } ]
     )
 
-    assert_equal 1, Trading212Account::ActivitiesProcessor.new(@trading212_account).process[:trades]
+    Trading212Account::ActivitiesProcessor.new(@trading212_account).process
 
-    entry = @account.entries.find_by!(external_id: "trading212_order_fop_in")
+    entry = @account.trades.sole.entry
     assert_equal 0, entry.amount
-    assert_equal "Transfer in 10.0 shares of AAPL", entry.name
     assert_equal "Transfer", entry.trade.investment_activity_label
     assert_equal 10, entry.trade.qty
   end

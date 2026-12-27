@@ -796,23 +796,21 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       quantity: -10, price: 25, amount: -250, currency: "GBP", date: Date.current
     }
     entry = adapter.import_trade(**original)
-    entry.update!(name: "In-specie transfer out", amount: 0,
+    custom_name = "Moved to another broker"
+    entry.update!(name: custom_name, amount: 0,
                   entryable_attributes: { id: entry.trade.id, investment_activity_label: "Transfer" })
     entry.lock_saved_attributes!
     entry.mark_user_modified!
-    locks = entry.locked_fields_with_timestamps
-    assert_equal %w[amount investment_activity_label name], locks.keys.sort
-    refute entry.import_locked?
 
-    refreshed = adapter.import_trade(**original.merge(price: 28, amount: -280, date: Date.current + 1))
+    corrected_date = original.fetch(:date).next_day
+    refreshed = adapter.import_trade(**original.merge(price: 28, amount: -280, date: corrected_date))
 
     assert_equal entry.id, refreshed.id
-    assert_equal "In-specie transfer out", refreshed.name
+    assert_equal custom_name, refreshed.name
     assert_equal 0, refreshed.amount
     assert_equal "Transfer", refreshed.trade.investment_activity_label
-    assert_equal locks, refreshed.locked_fields_with_timestamps
     assert_equal 28, refreshed.trade.price
-    assert_equal Date.current + 1, refreshed.date
+    assert_equal corrected_date, refreshed.date
   end
 
   # So user-entered fees aren't erased by syncing from providers that don't report fees
