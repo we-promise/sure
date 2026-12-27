@@ -726,6 +726,56 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal 0, RuleRun.last.transactions_awaiting_ai
   end
 
+  test "a request sent again re-reads the shares, not the query cache, when another process revoked one meanwhile" do
+    probes = ai_scope_probes
+    category = families(:dylan_family).categories.create!(name: "AI scope category")
+    run_ai_rule("auto_categorize", user: users(:family_member))
+    share = account_shares(:depository_shared_with_member)
+    sent = []
+    stub_ai(:categorize) do |request|
+      ids = request.schema.dig(:properties, :categorizations, :items, :properties, :transaction_id, :enum)
+      sent << ids.sort
+      next { categorizations: ids.map { { transaction_id: _1, category_name: category.name } } } if sent.size > 1
+
+      # Through the raw connection, as another process would: Active Record's own writes clear its query cache.
+      AccountShare.connection.raw_connection.exec_params("DELETE FROM account_shares WHERE id = $1", [ share.id ])
+      raise Ai::Error::Preempted, "an interactive request needed the model host"
+    end
+    retry_stubbed_requests!
+
+    ActiveRecord::Base.cache { perform_enqueued_jobs(only: Ai::GenerationJob) }
+
+    assert_equal [ probes.values_at(:shared, :member_private).sort, [ probes[:member_private] ] ], sent
+  end
+
+  test "a shadow run doesn't count against the model an account whose share was revoked as its request was sent" do
+    probes = ai_scope_probes
+    family = families(:dylan_family)
+    family.update!(categorization_shadow_rate: 1.0)
+    category = family.categories.create!(name: "AI scope category")
+    shadow_requests = 0
+    stub_ai do |request|
+      unless request.is_a?(Ai::Transport::Base::JudgeRequest)
+        next { categorizations: probes.values.map { { transaction_id: _1, category_name: category.name } } }
+      end
+
+      if (shadow_requests += 1) == 1
+        account_shares(:depository_shared_with_member).destroy!
+        raise Ai::Error::Preempted, "an interactive request needed the model host"
+      end
+      request.states.transform_values { { category: [ category.name, 0.9 ] } }
+    end
+    retry_stubbed_requests!
+
+    with_env_overrides(CATEGORIZATION_SHADOW_RATE: nil) do
+      run_ai_rule("auto_categorize", user: users(:family_member))
+      perform_enqueued_jobs(only: Ai::GenerationJob)
+      perform_enqueued_jobs(only: Ai::ShadowJob)
+    end
+
+    assert_equal [ [ probes[:member_private], true ] ], Ai::Comparison.where(family:).pluck(:subject_id, :agreed)
+  end
+
   test "a shadow run leaves out an account whose share was revoked after the primary ran" do
     probes = ai_scope_probes
     family = families(:dylan_family)

@@ -42,7 +42,9 @@ module Ai::Shadow
     remaining = {}.compare_by_identity
     result.remaining.each { |item| remaining[item] = true }
     sent = generation.items.reject { remaining.key?(_1) }
-    Ai::ShadowJob.perform_later(feature.to_s, generation.family.id, fingerprint(generation, sent), side(generation, result), requester_args)
+    args = [ feature.to_s, generation.family.id, fingerprint(generation, sent), side(generation, result) ]
+    args << requester_args if requester_args.present?   # four, as an older worker takes, when there are none
+    Ai::ShadowJob.perform_later(*args)
   rescue StandardError => error
     Rails.logger.warn("[Ai::Shadow] #{feature} for family #{generation.family&.id} not enqueued: #{error.class}: #{error.message}")
     nil

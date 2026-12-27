@@ -163,6 +163,7 @@ class Ai::Generation
 
     @logged_ids = Set.new
     @skipped = []
+    @filtered = []
     @skipped_in_slice = Set.new
     result = Ai::Sequencer.cancellable(cancelled) do
       batch_key ? call_batched(routes, batches:, cancelled:, answered_before:) : call_single(routes, cancelled:)
@@ -358,8 +359,8 @@ class Ai::Generation
 
       # Part of the slice was answered: keep the answers. The rest is retried later when a route
       # failed over or was down (a timeout, an outage), and left unanswered when it fits no route,
-      # breaks every answer or can't take the input.
-      if answers.any?
+      # breaks every answer or can't take the input. A piece #sendable emptied answered nothing.
+      if answers.any? { |(_, _, value)| value }
         return [ ordered.call, pending ] if transient
 
         log_unanswered(pending)
@@ -507,7 +508,9 @@ class Ai::Generation
     # The coerced answer, or nil when #sendable left nothing of `slice` to send.
     def run(route, slice)
       if slice && @sendable
-        slice = @sendable.call(slice)
+        kept = @sendable.call(slice)
+        @filtered.concat(slice - kept)
+        slice = kept
         return if slice.empty?
       end
 
@@ -588,6 +591,6 @@ class Ai::Generation
     def prompt_locale = user&.locale.presence || family&.locale.presence
 
     def result(value:, route:, remaining: [], answered_by: {})
-      Ai::Result.new(value:, route:, remaining:, answered_by:, skipped: @skipped.dup)
+      Ai::Result.new(value:, route:, remaining:, answered_by:, skipped: @skipped.dup, filtered: @filtered.dup)
     end
 end

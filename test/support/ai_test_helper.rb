@@ -105,6 +105,14 @@ module AiTestHelper
   end
   Ai::Transport.singleton_class.prepend(TransportStub)
 
+  # FakeTransport sends each request once; extended with this, it sends `generate` and `judge` as
+  # the real transports do, retrying through Ai::Transport::Base#attempt (retry_stubbed_requests!).
+  module Attempting
+    private
+      def run_generate(request) = attempt { super }
+      def run_judge(request) = attempt { super }
+  end
+
   # A transport that answers `generate`, `judge`, `embed` and `ocr` from the test, through Ai::Transport::Base,
   # so the call context and the `.ai` events are the real ones.
   class FakeTransport < Ai::Transport::Base
@@ -183,6 +191,15 @@ module AiTestHelper
     end
     AiTestHelper.transport_stub = ->(endpoint) { FakeTransport.new(endpoint, responder) }
     requests
+  end
+
+  # After stub_ai: its requests go through Ai::Transport::Base#attempt, so a retryable error or
+  # Ai::Error::Preempted raised from the stub sends the request again, at once.
+  def retry_stubbed_requests!
+    Ai::Transport::Base.any_instance.stubs(:retry_delay).returns(0)
+    Ai::Config::Endpoint.any_instance.stubs(:max_retries).returns(1)
+    fake = AiTestHelper.transport_stub
+    AiTestHelper.transport_stub = ->(endpoint) { fake.call(endpoint).extend(Attempting) }
   end
 
   # Routes AI through the test setup for the rest of the test, with the named features' routes

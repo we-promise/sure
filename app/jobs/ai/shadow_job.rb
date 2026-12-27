@@ -44,6 +44,9 @@ class Ai::ShadowJob < ApplicationJob
       result = generation.call(plan:)
       next log_failure(shadow_feature, family, result.error) unless result.success?
 
+      # An item that stopped being sendable before its request was the access rules', not the model's.
+      primary = Ai::Shadow.only(primary, (unchanged - result.filtered).map { _1[:id].to_s }) if result.filtered.any?
+
       ActiveSupport::Notifications.instrument(
         Ai::Shadow::EVENT,
         feature: generation.feature_key, family_id: family.id, subject_type: generation.shadow_subject,

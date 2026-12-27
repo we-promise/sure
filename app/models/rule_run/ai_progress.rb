@@ -53,11 +53,13 @@ module RuleRun::AiProgress
     def permitted(scope) = Rule::AiEnrichment.scope(scope, family:, user_id: @user_id)
 
     # `generation`, checking `permitted` again right before each request (Ai::Generation#sendable).
+    # Uncached: the job runs with the query cache on, and the same check repeated after a wait would
+    # otherwise miss a share another process revoked meanwhile.
     def checked_before_each_request(generation)
       return generation if @user_id.nil?
 
       generation.sendable = lambda do |items|
-        ids = permitted(family.transactions.where(id: items.pluck(:id))).pluck(:id).to_set
+        ids = Transaction.uncached { permitted(family.transactions.where(id: items.pluck(:id))).pluck(:id).to_set }
         items.select { ids.include?(_1[:id]) }
       end
       generation

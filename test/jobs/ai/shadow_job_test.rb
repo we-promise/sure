@@ -134,6 +134,20 @@ class Ai::ShadowJobTest < ActiveJob::TestCase
     assert_equal 1, enqueued.size, "the primary enqueues its shadow; the shadow enqueues nothing of its own"
   end
 
+  test "a shadow whose requester needs no arguments is enqueued with the four an older worker takes" do
+    @family.update!(categorization_shadow_rate: 1.0)
+    txn = create_transaction(account: @account, name: "Coffee shop").transaction
+    category = @family.categories.create!(name: "Coffee")
+    answer_both(llm: { txn.id => category.name }, jev: { txn.id => [ category.name, 0.9 ] })
+
+    enqueued = []
+    Ai::ShadowJob.stub(:perform_later, ->(*args) { enqueued << args }) do
+      perform_enqueued_jobs { categorize([ txn.id ]) }
+    end
+
+    assert_equal [ 4 ], enqueued.map(&:size)
+  end
+
   test "a deadlock is discarded, not retried" do
     Family.stubs(:find_by).raises(ActiveRecord::Deadlocked)
 
