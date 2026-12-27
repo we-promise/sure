@@ -176,6 +176,27 @@ en:
       summary:
         one: From 1 sale in this period
         other: From %{count} sales in this period
+    rebalance_plan:
+      actions:
+        buy: Buy
+        deploy: Use cash
+        keep: Keep as cash
+        sell: Sell
+      cash: New cash to invest
+      columns:
+        action: Action
+        amount: Amount
+      copied: Copied
+      copy: Copy as text
+      explainer: Amounts by asset class that move your whole portfolio towards its targets. Holdings that are not classified are left alone, and taxes and fees are not counted.
+      no_cash: There is no cash to invest. Enter an amount of new cash to see where it should go.
+      on_target: Your portfolio is already at its targets, so there is nothing to buy or sell.
+      strategies:
+        cash_flow: Buy only
+        hybrid: Buy and sell
+      strategy: How to reach the targets
+      title: Rebalance plan
+      update: Update plan
     sections:
       accounts: Accounts
       comparison: Account comparison
@@ -204,6 +225,7 @@ en:
       missing_rates_body: There is no exchange rate from %{currencies} to %{currency}. Without it some holdings would be left out, so nothing is compared with your targets.
       missing_rates_title: Your holdings cannot be compared yet
       nothing_classified: Nothing you hold has a known asset class yet, so there is nothing to compare with your targets.
+      plan: Plan a rebalance
       points: "%{points} pts"
       prompt: Choose how your portfolio should be split between asset classes, and see here how far it has moved from that.
       set: Set targets
