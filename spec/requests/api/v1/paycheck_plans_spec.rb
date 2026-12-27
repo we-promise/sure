@@ -64,7 +64,12 @@ RSpec.describe 'API V1 Paycheck Plans', type: :request do
     other_family.users.create!(
       email: 'api-other-user@example.com',
       password: 'Password123!',
-      password_confirmation: 'Password123!'
+      password_confirmation: 'Password123!',
+      # Opt in so the "not a member of this family" example reaches the
+      # family-membership check rather than being short-circuited by the
+      # preview gate -- otherwise rswag (which checks only status + schema)
+      # would still pass if the membership check were removed.
+      preferences: { 'preview_features_enabled' => true }
     )
   end
 
