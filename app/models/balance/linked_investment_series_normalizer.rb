@@ -155,9 +155,11 @@ class Balance::LinkedInvestmentSeriesNormalizer
         account_ids = Array(account_ids).compact
         return {} if account_ids.empty?
 
+        # One query for both: the first activity, and the provider's first.
         activity = activity_entries(Entry.where(account_id: account_ids)).group(:account_id)
-        provider_activity_dates = activity.where.not(source: nil).minimum(:date)
-        activity_dates = activity.minimum(:date)
+          .pluck(:account_id, Arel.sql("MIN(entries.date)"), Arel.sql("MIN(entries.date) FILTER (WHERE entries.source IS NOT NULL)"))
+        activity_dates = activity.to_h { |account_id, first_date, _provider_date| [ account_id, first_date ] }
+        provider_activity_dates = activity.to_h { |account_id, _first_date, provider_date| [ account_id, provider_date ] }.compact
 
         stable_holding_dates = stable_provider_holding_start_dates(account_ids)
         if include_nav
