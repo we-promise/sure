@@ -24,7 +24,8 @@ module WiseItem::AmountCorrection
     return false unless transaction.is_a?(Transaction)
     return false if entry.import_locked? || entry.locked?(:amount) || entry.locked?(:currency) || entry.reconciled_at.present?
 
-    !entry.split_parent? && transaction.transfer_id.nil? && transaction.transfer_as_inflow.nil? && transaction.transfer_as_outflow.nil?
+    !entry.split_parent? && transaction.transfer_id.nil? && !transaction.matched_transfer_fee? &&
+      transaction.transfer_as_inflow.nil? && transaction.transfer_as_outflow.nil?
   end
   private_class_method :correctable?
 end

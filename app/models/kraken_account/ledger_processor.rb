@@ -329,7 +329,9 @@ class KrakenAccount::LedgerProcessor
     def in_transfer?(transaction)
       return true if transaction.transfer_id.present?
 
-      Transfer.where(inflow_transaction_id: transaction.id).or(Transfer.where(outflow_transaction_id: transaction.id)).exists?
+      Transfer.where(inflow_transaction_id: transaction.id)
+              .or(Transfer.where(outflow_transaction_id: transaction.id))
+              .or(Transfer.where(matched_fee_transaction_id: transaction.id)).exists?
     end
 
     # A coin arriving from outside has a cost nothing here knows, so it is a

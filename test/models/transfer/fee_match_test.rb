@@ -25,6 +25,20 @@ class Transfer::FeeMatchTest < ActiveSupport::TestCase
     assert Entry.exists?(fee.id)
   end
 
+  test "a description-only refresh locks the transaction before saving the entry" do
+    @debit.update!(external_id: "wire", source: "plaid")
+    queries = capture_sql_queries do
+      Account::ProviderImportAdapter.new(@source).import_transaction(
+        external_id: "wire", source: "plaid", amount: 102, currency: "EUR", date: @debit.date,
+        name: "Updated statement name", extra: { "plaid" => { "reference" => "123" } })
+    end
+
+    assert_equal "Updated statement name", @debit.reload.name
+    lock = queries.index { |sql| sql.match?(/FROM "transactions".*FOR UPDATE/) }
+    assert lock, "expected a transaction lock before the entry write"
+    assert_operator lock, :<, queries.index { |sql| sql.start_with?('UPDATE "entries"') }
+  end
+
   test "a single entry deletion checks for fee claims after locking the transaction" do
     fee = create_transaction(account: @source, amount: 2, currency: "EUR")
     match = suggestions(@debit).sole
@@ -36,6 +50,24 @@ class Transfer::FeeMatchTest < ActiveSupport::TestCase
     lock = queries.index { |sql| sql.match?(/FROM "transactions".*FOR UPDATE/) }
     assert lock, "expected a lock that excludes concurrent fee confirmation"
     assert_operator lock, :<, queries.index { |sql| sql.match?(/FROM "transfers".*matched_fee_transaction_id/) }
+  end
+
+  test "an in-flight import cannot overwrite the principal adjusted after its protection check" do
+    @debit.update!(external_id: "wire", source: "plaid")
+    fee = create_transaction(account: @source, amount: 2, currency: "EUR")
+    match = suggestions(@debit).sole
+    review = match.review_for(@debit, existing: fee)
+    adapter = Account::ProviderImportAdapter.new(@source)
+    adapter.define_singleton_method(:determine_skip_reason) do |entry|
+      super(entry).tap { match.confirm!(review: review) }
+    end
+
+    adapter.import_transaction(external_id: "wire", amount: 103, currency: "EUR",
+      date: Date.yesterday, name: "Wire", source: "plaid")
+
+    assert_equal 100, @debit.reload.amount
+    assert_equal Date.current, @debit.date
+    assert_equal 2, @debit.transaction.transfer.total_fee
   end
 
   test "deleting the fee account unlinks the transfer before destroying the charge" do

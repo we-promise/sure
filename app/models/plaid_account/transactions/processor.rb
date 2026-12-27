@@ -14,11 +14,8 @@ class PlaidAccount::Transactions::Processor
       ).process
     end
 
-    PlaidAccount.transaction do
-      removed_transactions.each do |transaction|
-        remove_plaid_transaction(transaction)
-      end
-    end
+    remove_transactions
+    apply_deferred_fee_corrections
   end
 
   private
@@ -42,17 +39,56 @@ class PlaidAccount::Transactions::Processor
       plaid_account.current_account
     end
 
-    # Entries are imported through Account::ProviderImportAdapter, which keys them
-    # on external_id + source and leaves plaid_id empty. Only entries that predate
-    # the adapter carry plaid_id, so a removal has to look in both places.
-    def remove_plaid_transaction(raw_transaction)
-      transaction_id = raw_transaction["transaction_id"]
-      return if transaction_id.blank?
+    # Plaid sends deltas, so an empty sync after unlink may be the only
+    # chance to apply the bank's last correction. Never recreate a removed row.
+    def apply_deferred_fee_corrections
+      marker = { plaid: { deferred_fee: { account_id: plaid_account.id } } }
+      candidates = Transaction.where("transactions.extra @> ?", marker.to_json)
+      candidates.where.missing(:transfer_as_matched_fee).pluck(:id).each do |id|
+        Transaction.transaction do
+          # Reload both the correction and its target under the same locks
+          # as fee confirmation. A newer posting or removal may have won.
+          transaction = candidates.lock.find_by(id: id)
+          next unless transaction
+          next if Transfer.uncached { transaction.matched_transfer_fee? }
+          next if transaction.transfer || transaction.transfer_id?
 
-      account.entries
-             .where(external_id: transaction_id, source: PlaidEntry::Processor::SOURCE)
-             .or(account.entries.where(plaid_id: transaction_id))
-             .destroy_all
+          correction = transaction.extra.dig("plaid", "deferred_fee")
+          entry = account.entries.lock.find_by(entryable: transaction,
+            external_id: correction["transaction_id"], source: PlaidEntry::Processor::SOURCE)
+          next unless entry
+
+          apply_correction(entry, correction.fetch("fields"))
+          transaction.extra["plaid"].delete("deferred_fee")
+          transaction.save!
+        end
+      end
+    end
+
+    def apply_correction(entry, correction)
+      return if entry.protected_from_sync? || entry.reconciled? || entry.statement_reconciled?
+
+      fields = correction.slice("amount", "currency", "date")
+      fields.except!("amount", "currency") if entry.locked?(:amount) || entry.locked?(:currency)
+      fields.delete("date") if entry.locked?(:date)
+      entry.update!(fields)
+    end
+
+    def remove_transactions
+      ids = removed_transactions.pluck("transaction_id").compact_blank
+      return if ids.empty?
+
+      PlaidAccount.transaction do
+        # An entry can become a fee or be claimed by a posted transaction
+        # after selection. Lock in confirmation order, then recheck both.
+        candidates = plaid_account.removal_candidates(ids)
+        locked = Entry.lock_for_bulk_update!(candidates.pluck(:id), deleting: true)
+        Transfer.uncached do
+          candidates.where(id: locked.map(&:id))
+                    .where.not(entryable_id: Transfer.where.not(matched_fee_transaction_id: nil).select(:matched_fee_transaction_id))
+                    .destroy_all
+        end
+      end
     end
 
     # Since we find_or_create_by transactions, we don't need a distinction between added/modified

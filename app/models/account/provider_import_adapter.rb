@@ -35,6 +35,8 @@ class Account::ProviderImportAdapter
   # @param name_extra_keys [Hash{String=>Array<String>}] Keys, per namespace, that `name`
   #   was built from. When a protected entry keeps its name, these keep their stored values
   #   too, so the name and the data it came from cannot drift apart.
+  # @yield [Hash] financial fields deferred while a statement fee is linked,
+  #   so delta-based providers can retain a correction with their metadata
   # @return [Entry] The created or updated entry
   def import_transaction(external_id:, amount:, currency:, date:, name:, source:, category_id: nil, kind: nil, merchant: nil, notes: nil, pending_transaction_id: nil, extra: nil, investment_activity_label: nil, allow_heuristic_matching: true, replace_extra_namespaces: [], name_extra_keys: {})
     raise ArgumentError, "external_id is required" if external_id.blank?
@@ -232,6 +234,24 @@ class Account::ProviderImportAdapter
       end
       entry.assign_attributes(financial_attributes)
 
+      # Enrichment can save the whole entry. Recheck before the first save,
+      # locking transaction then entry in the same order as fee confirmation.
+      if entry.persisted? && (entry.will_save_change_to_amount? || entry.will_save_change_to_currency? || entry.will_save_change_to_date?)
+        if entry.transaction.matched_transfer_fee_under_lock?
+          yield financial_attributes if block_given?
+          entry.restore_attributes(%w[amount currency date])
+        elsif !entry.user_modified? && Entry.unscoped.where(id: entry.id).lock.pick(:user_modified)
+          # A confirmation adjusted the principal after the initial check.
+          # A scheduled bill already marked as edited can still be claimed.
+          record_skip(entry.reload, "user_modified")
+          return entry
+        end
+      elsif entry.persisted? && (entry.changed? || entry.name != name || (notes.present? && entry.notes != notes))
+        # A description change can write the entry before provider metadata
+        # writes the transaction. Keep the same lock order for these saves.
+        Transaction.where(id: entry.entryable_id).lock.pick(:id)
+      end
+
       # Use enrichment pattern to respect user overrides
       entry.enrich_attribute(:name, name, source: source)
 
@@ -295,7 +315,10 @@ class Account::ProviderImportAdapter
         if auto_kind.present?
           transfer = matched_transfer_for(entry)
           transfer = nil if transfer&.pending?
-          entry.transaction.assign_attributes(kind: transfer ? transfer.kind_for_leg(entry.transaction) : auto_kind)
+          new_kind = transfer ? transfer.kind_for_leg(entry.transaction) : auto_kind
+          unless entry.transaction.kind == new_kind || entry.transaction.matched_transfer_fee_under_lock?
+            entry.transaction.assign_attributes(kind: new_kind)
+          end
         end
 
         # Only while the leg is a contribution: a matched transfer can make it

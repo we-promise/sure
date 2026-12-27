@@ -1,8 +1,227 @@
 require "test_helper"
 
 class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
   setup do
     @plaid_account = plaid_accounts(:one)
+  end
+
+  test "a corrected fee waits across empty snapshots and applies once after unlink" do
+    fee = match_statement_charge
+    transfer = fee.transaction.reload.transfer_as_matched_fee
+    correct_fee(fee, amount: 9, currency: "EUR", date: Date.yesterday)
+    2.times do
+      replace_snapshot
+      process_snapshot
+      assert_equal [ 2, "USD", Date.current ], fee.reload.values_at(:amount, :currency, :date)
+    end
+
+    transfer.reject!
+    replace_snapshot
+    process_snapshot
+    assert_equal [ 9, "EUR", Date.yesterday ], fee.reload.values_at(:amount, :currency, :date)
+    fee.update!(amount: 15)
+    replace_snapshot
+    process_snapshot
+    assert_equal 15, fee.reload.amount
+  end
+
+  test "the most recent posting replaces a deferred correction and a withdrawal" do
+    fee = match_statement_charge
+    transfer = fee.transaction.reload.transfer_as_matched_fee
+    correct_fee(fee, amount: 5)
+    replace_snapshot(removed: [ { transaction_id: fee.external_id } ])
+    process_snapshot
+    correct_fee(fee, amount: 8, kind: :added)
+    replace_snapshot
+    transfer.reject!
+    process_snapshot
+    assert_equal 8, fee.reload.amount
+  end
+
+  test "a bank reversal to the original amount cancels the queued change" do
+    fee = match_statement_charge
+    correct_fee(fee, amount: 7)
+    correct_fee(fee, amount: 2)
+    fee.transaction.reload.transfer_as_matched_fee.reject!
+    replace_snapshot
+    process_snapshot
+    assert_equal 2, fee.reload.amount
+  end
+
+  test "a deferred change cannot rewrite a charge reconciled after unlink" do
+    fee = match_statement_charge
+    correct_fee(fee, amount: 7)
+    fee.transaction.reload.transfer_as_matched_fee.reject!
+    fee.reload.mark_reconciled!
+    replace_snapshot
+    process_snapshot
+    assert_equal 2, fee.reload.amount
+  end
+
+  test "a new fee match delays the same correction until the final unlink" do
+    fee = match_statement_charge
+    correct_fee(fee, amount: 7)
+    fee.transaction.reload.transfer_as_matched_fee.reject!
+    debit = create_transaction(account: fee.account, amount: 202)
+    create_transaction(account: accounts(:depository), amount: -200)
+    match = Transfer::FeeMatch.suggestions(debit, user: users(:family_admin)).sole
+    transfer = match.confirm!(review: match.review_for(debit, existing: fee.reload))
+
+    replace_snapshot
+    process_snapshot
+    assert_equal 2, fee.reload.amount
+    transfer.reject!
+    process_snapshot
+    assert_equal 7, fee.reload.amount
+  end
+
+  test "a withdrawal supersedes a deferred correction without recreating the charge" do
+    fee = match_statement_charge
+    correct_fee(fee, amount: 7)
+    replace_snapshot(removed: [ { transaction_id: fee.external_id } ])
+    process_snapshot
+    fee.transaction.reload.transfer_as_matched_fee.reject!
+    2.times do
+      replace_snapshot
+      process_snapshot
+    end
+    assert_not fee.account.entries.exists?(external_id: "bank-fee")
+  end
+
+  test "a later field lock protects the amount without losing the corrected date" do
+    fee = match_statement_charge
+    correct_fee(fee, amount: 7, date: Date.yesterday)
+    fee.transaction.reload.transfer_as_matched_fee.reject!
+    fee.reload.lock_attr!(:amount)
+    replace_snapshot
+    process_snapshot
+    assert_equal 2, fee.reload.amount
+    assert_equal Date.yesterday, fee.date
+  end
+
+  test "a correction cannot override a user edit or revive a manually deleted charge" do
+    fee = match_statement_charge
+    correct_fee(fee, amount: 7)
+    fee.transaction.reload.transfer_as_matched_fee.reject!
+    fee.reload.update!(amount: 15, user_modified: true)
+    replace_snapshot
+    process_snapshot
+    assert_equal 15, fee.reload.amount
+    fee.destroy!
+    replace_snapshot
+    process_snapshot
+    assert_not fee.account.entries.exists?(external_id: "bank-fee")
+  end
+
+  test "a removal batch locks all affected transfers in order before their legs" do
+    account = @plaid_account.current_account
+    legs = [ 17, 23 ].map do |amount|
+      debit = create_transaction(account: account, amount: amount, external_id: "wire-#{amount}", source: "plaid")
+      credit = create_transaction(account: accounts(:depository), amount: -amount)
+      Transfer.create!(outflow_transaction: debit.transaction, inflow_transaction: credit.transaction).confirm!
+      debit
+    end
+    @plaid_account.update!(raw_transactions_payload: { removed: legs.map { |leg| { transaction_id: leg.external_id } } })
+
+    queries = capture_sql_queries { process_snapshot }
+    transfer_lock = queries.index { |sql| sql.match?(/FROM "transfers".*ORDER BY "transfers"."id".*FOR UPDATE/) }
+    transaction_lock = queries.index { |sql| sql.match?(/FROM "transactions".*FOR UPDATE/) }
+    assert transfer_lock, "expected a sorted lock on the transfers before removing their legs"
+    assert_operator transfer_lock, :<, transaction_lock
+    assert_not Entry.exists?(id: legs.map(&:id))
+  end
+
+  test "retries a deferred fee removal after unlink even across new snapshots" do
+    fee = match_statement_charge
+    transfer = fee.transaction.reload.transfer_as_matched_fee
+    @plaid_account.update!(raw_transactions_payload: { removed: [ { transaction_id: fee.external_id } ] })
+    process_snapshot
+    replace_snapshot
+    process_snapshot
+    assert Entry.exists?(fee.id)
+
+    transfer.reject!
+    replace_snapshot
+    process_snapshot
+    assert_not Entry.exists?(fee.id)
+    replace_snapshot
+    assert_empty @plaid_account.raw_transactions_payload["removed"]
+  end
+
+  test "a fresh posting cancels a deferred removal for the same Plaid id" do
+    fee = match_statement_charge
+    @plaid_account.update!(raw_transactions_payload: { removed: [ { transaction_id: fee.external_id } ] })
+    process_snapshot
+    replace_snapshot
+    assert_equal [ fee.external_id ], @plaid_account.raw_transactions_payload["removed"].pluck("transaction_id")
+
+    fee.transaction.reload.transfer_as_matched_fee.reject!
+    replace_snapshot(added: [ { transaction_id: fee.external_id, date: Date.current.iso8601, amount: 2,
+                               iso_currency_code: "USD", original_description: "Reinstated" } ])
+    process_snapshot
+    assert_equal "Reinstated", fee.reload.name
+  end
+
+  test "a fee confirmed after removal selection survives alongside an unrelated removal" do
+    account = @plaid_account.current_account
+    fee = create_transaction(account: account, amount: 2, external_id: "late-fee", source: "plaid")
+    other = create_transaction(account: account, amount: 18, external_id: "other", source: "plaid")
+    debit = create_transaction(account: account, amount: 102)
+    create_transaction(account: accounts(:depository), amount: -100)
+    match = Transfer::FeeMatch.suggestions(debit, user: users(:family_admin)).sole
+    review = match.review_for(debit, existing: fee)
+    @plaid_account.update!(raw_transactions_payload: { removed: [ { transaction_id: fee.external_id }, { transaction_id: other.external_id } ] })
+
+    # Interleave a confirmation immediately after the candidate query returns.
+    after_confirmation = []
+    confirmed = false
+    callback = lambda do |*, payload|
+      sql = payload[:sql].squish
+      if confirmed
+        after_confirmation << sql
+      elsif sql.match?(/SELECT .* FROM "entries".*"external_id"/)
+        confirmed = true
+        match.confirm!(review: review)
+        after_confirmation.clear
+      end
+    end
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { process_snapshot }
+
+    assert_predicate fee.transaction.reload, :matched_transfer_fee?
+    assert_not Entry.exists?(other.id)
+    lock = after_confirmation.index { |sql| sql.match?(/FROM "transactions".*FOR UPDATE/) }
+    assert lock, "expected the removal to lock its candidates"
+    entry_lock = after_confirmation.index { |sql| sql.match?(/FROM "entries".*FOR UPDATE/) }
+    assert_operator lock, :<, entry_lock
+    assert_operator entry_lock, :<, after_confirmation.index { |sql| sql.include?("matched_fee_transaction_id") }
+  end
+
+  test "a fee correction does not interrupt the rest of the Plaid update" do
+    fee = match_statement_charge
+    other = create_transaction(account: fee.account, amount: 18, external_id: "other", source: "plaid")
+    changes = [ fee, other ].map do |entry|
+      { "transaction_id" => entry.external_id, "date" => Date.yesterday.iso8601, "amount" => 9,
+        "iso_currency_code" => "USD", "original_description" => "Corrected" }
+    end
+    @plaid_account.update!(raw_transactions_payload: { modified: changes })
+
+    PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    assert_equal 2, fee.reload.amount
+    assert_equal Date.current, fee.date
+    assert_equal 9, other.reload.amount
+    assert_equal Date.yesterday, other.date
+  end
+
+  test "a fee removal preserves the fee and still removes unrelated Plaid transactions" do
+    fee = match_statement_charge
+    other = create_transaction(account: fee.account, amount: 18, external_id: "other", source: "plaid")
+    @plaid_account.update!(raw_transactions_payload: { removed: [ { transaction_id: fee.external_id }, { transaction_id: other.external_id } ] })
+
+    PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    assert_predicate fee.reload.transaction, :matched_transfer_fee?
+    assert_not Entry.exists?(other.id)
   end
 
   test "processes added and modified plaid transactions" do
@@ -113,4 +332,31 @@ class PlaidAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
 
     assert_nil Entry.find_by(plaid_id: destroyable_transaction_id)
   end
+
+  private
+    def correct_fee(fee, amount:, currency: "USD", date: Date.current, kind: :modified)
+      replace_snapshot(kind => [ { transaction_id: fee.external_id, date: date.iso8601,
+                                   amount: amount, iso_currency_code: currency, original_description: "Correction" } ])
+      process_snapshot
+    end
+
+    def replace_snapshot(added: [], modified: [], removed: [])
+      snapshot = PlaidItem::AccountsSnapshot::TransactionsData.new(added: added, modified: modified, removed: removed)
+      @plaid_account.upsert_plaid_transactions_snapshot!(snapshot)
+      @plaid_account.reload
+    end
+
+    def process_snapshot
+      PlaidAccount::Transactions::Processor.new(@plaid_account).process
+    end
+
+    def match_statement_charge
+      account = @plaid_account.current_account
+      fee = create_transaction(account: account, amount: 2, external_id: "bank-fee", source: "plaid")
+      debit = create_transaction(account: account, amount: 102)
+      create_transaction(account: accounts(:depository), amount: -100)
+      match = Transfer::FeeMatch.suggestions(debit, user: users(:family_admin)).sole
+      match.confirm!(review: match.review_for(debit, existing: fee))
+      fee
+    end
 end

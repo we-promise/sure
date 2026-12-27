@@ -11,8 +11,8 @@
 # auto-match won't suggest it again. reject: false only unlinks
 # (Transfer#destroy!).
 #
-# Transfer fee transactions belong to the transfer and are deleted with it, as
-# in the UI; the result lists them and the affected accounts are resynced.
+# Only manually created transfer fees are deleted. Matched statement charges
+# stay in the ledger, including charges split out of an imported entry.
 class Assistant::Function::UnmatchTransfer < Assistant::Function
   include Assistant::Function::TransferSupport
 
@@ -34,8 +34,9 @@ class Assistant::Function::UnmatchTransfer < Assistant::Function
 
         By default the pairing is also recorded as rejected, so Sure's
         auto-match won't suggest it again; pass reject: false to only unlink.
-        Fee transactions attached to the transfer are deleted with it (listed
-        in the result). Pass dry_run: true to see the effect first.
+        Fees created with the transfer are deleted. Matched statement fees
+        are kept. The result lists deleted and retained fees separately.
+        Pass dry_run: true to see the effect first.
       INSTRUCTIONS
     end
   end
@@ -129,7 +130,8 @@ class Assistant::Function::UnmatchTransfer < Assistant::Function
         status: transfer.status,
         outflow: serialize_transaction(transfer.outflow_transaction),
         inflow: serialize_transaction(transfer.inflow_transaction),
-        deleted_fee_transactions: transfer.fee_transactions.map { |t| serialize_transaction(t) }
+        deleted_fee_transactions: transfer.fee_transactions.map { |t| serialize_transaction(t) },
+        retained_fee_transactions: Array(transfer.matched_fee_transaction).map { |t| serialize_transaction(t) }
       }
     end
 

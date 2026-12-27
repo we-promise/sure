@@ -9,6 +9,20 @@ class Assistant::Function::DeleteTransactionTest < ActiveSupport::TestCase
     @function = Assistant::Function::DeleteTransaction.new(@user)
   end
 
+  test "deleting a writable leg cannot release a matched fee outside the tool user's write access" do
+    debit = create_transaction(account: accounts(:depository), amount: 102)
+    credit = create_transaction(account: accounts(:connected), amount: -100)
+    fee = create_transaction(account: debit.account, amount: 2)
+    match = Transfer::FeeMatch.suggestions(debit, user: @user).sole
+    transfer = match.confirm!(review: match.review_for(debit, existing: fee))
+    debit.account.update!(owner: users(:family_member))
+
+    result = @function.call("id" => credit.entryable_id)
+    assert_equal "matched_transfer_fee", result[:error]
+    assert_equal fee.entryable_id, transfer.reload.matched_fee_transaction_id
+    assert Entry.exists?(credit.id)
+  end
+
   test "deletes a transaction and its ledger entry" do
     entry_id = @transaction.entry.id
 
