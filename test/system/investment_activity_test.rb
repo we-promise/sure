@@ -58,6 +58,10 @@ class InvestmentActivityTest < ApplicationSystemTestCase
     visit account_url(@account, tab: "activity", q: { search: "Quarterly" })
     apply_activity_filter("Dividend", button: "#activity-filters-button")
     assert_selector "#account-activity-filters li", text: "Dividend"
+    assert_current_path account_path(@account), ignore_query: true do |uri|
+      query = Rack::Utils.parse_nested_query(uri.query)
+      query["tab"] == "activity" && query.dig("q", "activity_types") == [ "Dividend" ] && query.dig("q", "search") == "Quarterly"
+    end
 
     within "##{dom_id(@dividend)}" do
       click_button "Dividend"
@@ -68,6 +72,10 @@ class InvestmentActivityTest < ApplicationSystemTestCase
     assert_selector "#account-activity-filters li", text: "Dividend"
     assert_selector "#account-activity-filters li", text: "Quarterly"
     assert_text I18n.t("accounts.show.activity.no_entries")
+    assert_current_path account_path(@account), ignore_query: true do |uri|
+      query = Rack::Utils.parse_nested_query(uri.query)
+      query["tab"] == "activity" && query.dig("q", "activity_types") == [ "Dividend" ] && query.dig("q", "search") == "Quarterly"
+    end
     assert_equal "Interest", @dividend.transaction.reload.investment_activity_label
   ensure
     ActionController::Base.allow_forgery_protection = original_forgery_protection
