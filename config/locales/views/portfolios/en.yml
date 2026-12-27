@@ -50,6 +50,28 @@ en:
       subtitle: Give each asset class its weight in your whole portfolio. The weights must add up to 100. Leave a class empty if you do not want to hold it.
       title: Allocation targets
       weight: "%{asset_class} (%)"
+    edit_x_ray_settings:
+      cancel: Cancel
+      goal: Emergency fund goal
+      goal_automatic: Choose automatically
+      invalid: Every limit has to be a number from 0 to 100, and a minimum cannot be above its maximum.
+      limits:
+        account_concentration:
+          max_share: Limit (%)
+        asset_class_range:
+          equity_max: Equity, maximum (%)
+          equity_min: Equity, minimum (%)
+          fixed_income_max: Fixed income, maximum (%)
+          fixed_income_min: Fixed income, minimum (%)
+        currency_concentration:
+          max_other_share: Any other currency, maximum (%)
+          min_family_share: Main currency, minimum (%)
+        liquidity:
+          min_share: Minimum (%)
+      no_goals: You have no reserve goal to check yet.
+      save: Save checks
+      subtitle: Turn a check off, or change its limit. Limits are shares of your whole portfolio.
+      title: X-ray checks
     empty_state:
       add_account: Add an investment account
       description: Brokerage, retirement and crypto accounts you include in your finances and reports are listed here with their balance.
@@ -239,6 +261,8 @@ en:
       whole_portfolio: This section covers your whole portfolio, not only the account you picked.
     update_allocation_targets:
       success: Allocation targets saved.
+    update_x_ray_settings:
+      success: X-ray checks saved.
     value_chart:
       as_of: As of %{date}
       no_data: Not enough data to chart this period.
@@ -247,6 +271,7 @@ en:
       columns:
         check: Check
         result: Result
+      edit: Change checks
       explainer: Simple checks on how your whole portfolio is spread. They compare it with common limits and are not advice.
       just_over: just over %{share}
       just_under: just under %{share}
@@ -268,7 +293,7 @@ en:
         emergency_fund:
           fail: Your goal %{goal} is below its target.
           name: Emergency fund
-          no_data: No goal could be read as your emergency fund. It has to be the only active reserve goal measured in months of expenses, with an exchange rate for every balance in it.
+          no_data: No goal could be read as your emergency fund, or a balance in it has no exchange rate. You can choose the goal under “Change checks”.
           pass: Your goal %{goal} is fully funded.
         liquidity:
           measured_html: Cash is %{share} of your investments. The minimum is %{limit}.

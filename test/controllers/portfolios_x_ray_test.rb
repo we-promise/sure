@@ -30,7 +30,6 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
     ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.current, rate: 1)
     hold "Broker A", currency: "EUR", equity: 80_004
     hold "Broker B", cash: 4_998, fixed_income: 14_998
-    settings = Portfolio::XRay::Settings.new(@user)
     settings.update!("account_concentration" => { "max_share" => 80 }, "currency_concentration" => { "max_other_share" => 80 })
 
     get portfolio_path
@@ -99,7 +98,6 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
   test "the user's own limits and choices are read" do
     hold "Broker A", equity: 70_000
     hold "Broker B", equity: 30_000
-    settings = Portfolio::XRay::Settings.new(@user)
     settings.update!("account_concentration" => { "max_share" => 72.5 }, "liquidity" => { "enabled" => false })
 
     get portfolio_path
@@ -131,17 +129,112 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
     assert_match "<b>Broker</b>", results["account_concentration"].first
   end
 
+  test "the form has every check, its limits and the reserve goals, filled with what is saved" do
+    goal = reserve(balance: 9_000, target: 6_000)
+    settings.update!("account_concentration" => { "max_share" => 72.5 }, "liquidity" => { "enabled" => false }, "emergency_fund" => { "goal_id" => goal.id })
+
+    get edit_x_ray_settings_portfolio_path
+
+    assert_equal Portfolio::XRay::RULES.map(&:key), css_select("form [data-portfolio-x-ray-rule]").map { |rule| rule["data-portfolio-x-ray-rule"] }
+    assert_equal({ "account_concentration[max_share]" => "72.5", "currency_concentration[min_family_share]" => "50", "currency_concentration[max_other_share]" => "50",
+                   "asset_class_range[equity_min]" => "40", "asset_class_range[equity_max]" => "80", "asset_class_range[fixed_income_min]" => "0",
+                   "asset_class_range[fixed_income_max]" => "50", "liquidity[min_share]" => "5" }, form_limits)
+    assert_equal %w[account_concentration currency_concentration asset_class_range emergency_fund], enabled_checks
+    assert_select "select[name='x_ray[emergency_fund][goal_id]'] option[selected]", text: "Rainy day"
+    assert_select "[role=alert]", count: 0
+  end
+
+  test "with no reserve goal the form says so" do
+    get edit_x_ray_settings_portfolio_path
+
+    assert_select "form", text: /#{I18n.t("portfolios.edit_x_ray_settings.no_goals")}/
+    assert_select "select", count: 0
+  end
+
+  test "saving changes the checks and goes back to the page under the modal" do
+    goal = reserve(balance: 9_000, target: 6_000)
+    page = portfolio_url(period: "last_30_days")
+
+    patch update_x_ray_settings_portfolio_path, params: { x_ray: { account_concentration: { enabled: "1", max_share: "72.5" }, liquidity: { enabled: "0", min_share: "5" }, emergency_fund: { enabled: "1", goal_id: goal.id } } },
+                                                headers: { "Turbo-Frame" => "modal", "Referer" => page }
+
+    assert_match page, response.body
+    assert_equal I18n.t("portfolios.update_x_ray_settings.success"), flash[:notice]
+    @user.reload
+    assert_equal 72.5, settings.thresholds_for(Portfolio::XRay::Rules::AccountConcentration)["max_share"]
+    assert_not settings.enabled?(Portfolio::XRay::Rules::Liquidity)
+    assert_equal goal.id, settings.thresholds_for(Portfolio::XRay::Rules::EmergencyFund)["goal_id"]
+
+    patch update_x_ray_settings_portfolio_path, params: { x_ray: { emergency_fund: { goal_id: "" } } }
+    assert_redirected_to portfolio_path
+    @user.reload
+    assert_nil settings.thresholds_for(Portfolio::XRay::Rules::EmergencyFund)["goal_id"]
+    assert_not settings.enabled?(Portfolio::XRay::Rules::Liquidity), "a check that was not sent keeps its setting"
+  end
+
+  test "a limit that is no share, or a minimum above its maximum, is refused and nothing is stored" do
+    { "account_concentration" => { "max_share" => [ "", "abc", "-1", "100.01", "1e400" ] },
+      "asset_class_range" => { "equity_min" => [ "80.01" ], "fixed_income_max" => [ "-0.01" ] } }.each do |rule, limits|
+      limits.each do |name, values|
+        values.each do |value|
+          patch update_x_ray_settings_portfolio_path, params: { x_ray: { rule => { enabled: "0", name => value }, liquidity: { min_share: "7" } } }
+
+          assert_response :unprocessable_entity, "#{name} #{value}"
+          assert_select "[role=alert]", text: /#{I18n.t("portfolios.edit_x_ray_settings.invalid")}/
+          assert_equal [ value, "7" ], form_limits.values_at("#{rule}[#{name}]", "liquidity[min_share]")
+          assert_not_includes enabled_checks, rule
+          assert_empty @user.reload.portfolio_x_ray_preferences
+        end
+      end
+    end
+  end
+
+  test "a minimum equal to its maximum, and both ends of the scale, are stored" do
+    patch update_x_ray_settings_portfolio_path, params: { x_ray: { asset_class_range: { equity_min: "80", equity_max: "80", fixed_income_min: "0", fixed_income_max: "100" } } }
+
+    assert_redirected_to portfolio_path
+    assert_equal({ "equity_min" => 80, "equity_max" => 80, "fixed_income_min" => 0, "fixed_income_max" => 100 }, @user.reload.portfolio_x_ray_preferences["asset_class_range"])
+  end
+
+  test "a request without checks is refused, and a user without preview features is turned away" do
+    [ {}, { x_ray: "1" }, { x_ray: { unknown: { enabled: "0" } } } ].each do |params|
+      patch update_x_ray_settings_portfolio_path, params: params
+      assert_response :bad_request
+    end
+
+    @user.update!(preferences: {})
+    get edit_x_ray_settings_portfolio_path
+    assert_response :redirect
+    patch update_x_ray_settings_portfolio_path, params: { x_ray: { liquidity: { enabled: "0" } } }
+    assert_response :redirect
+    assert_empty @user.reload.portfolio_x_ray_preferences
+  end
+
   # A rule added without its texts would show a missing translation.
-  test "every rule has a name and its sentences in English and German" do
+  test "every rule has a name, its sentences and its limits' labels in English and German" do
     %i[en de].each do |locale|
       Portfolio::XRay::RULES.each do |rule|
         sentences = rule < Portfolio::XRay::AllocationRule ? %w[measured_html] : %w[pass fail no_data]
+        rule::DEFAULTS.each_key { |name| assert I18n.exists?("portfolios.edit_x_ray_settings.limits.#{rule.key}.#{name}", locale, fallback: false), "#{locale} #{rule.key}.#{name}" }
         [ "name", *sentences ].each { |key| assert I18n.exists?("portfolios.x_ray.rules.#{rule.key}.#{key}", locale, fallback: false), "#{locale} #{rule.key}.#{key}" }
       end
     end
   end
 
   private
+    def settings
+      Portfolio::XRay::Settings.new(@user)
+    end
+
+    # { "rule[limit]" => value } of the form's number inputs.
+    def form_limits
+      css_select("form input[type=number]").to_h { |input| [ input["name"].delete_prefix("x_ray[").sub("]", ""), input["value"].to_s ] }
+    end
+
+    def enabled_checks
+      css_select("form [data-portfolio-x-ray-rule]").select { |rule| rule.css("input[type=checkbox][checked]").any? }.map { |rule| rule["data-portfolio-x-ray-rule"] }
+    end
+
     # { rule => [ name and sentence, verdict ] }
     def results
       css_select("#portfolio-x-ray-results tr[data-portfolio-x-ray-rule]").to_h do |row|

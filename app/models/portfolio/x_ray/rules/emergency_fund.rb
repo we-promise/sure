@@ -15,6 +15,11 @@ class Portfolio::XRay::Rules::EmergencyFund < Portfolio::XRay::Rule
   DEFAULTS = {}.freeze
   ID_SETTINGS = %w[goal_id].freeze
 
+  # The goals that can be chosen.
+  def self.reserves(family)
+    family.goals.where(kind: "maintained").where.not(state: Goal::RELEASED_STATES)
+  end
+
   def evaluate
     goal = chosen_reserve || only_months_reserve
     return no_data if goal.nil?
@@ -28,7 +33,7 @@ class Portfolio::XRay::Rules::EmergencyFund < Portfolio::XRay::Rule
 
   private
     def reserves
-      statement.family.goals.where(kind: "maintained").where.not(state: Goal::RELEASED_STATES)
+      self.class.reserves(statement.family)
     end
 
     def chosen_reserve

@@ -66,11 +66,7 @@ class PortfoliosController < ApplicationController
     @targets = Portfolio::AllocationTargets.new(weights: submitted[:weights].to_h.compact_blank, band: submitted[:band])
 
     if @targets.save_for(Current.user)
-      # Back to the page under the modal, with its account filter and dates. On
-      # the form's own page there is none, and the form is the referer.
-      page = url_from(request.referer) if turbo_frame_request?
-      page = nil if page && URI(page).path == edit_allocation_targets_portfolio_path
-      frame_redirect_to page || portfolio_path, notice: t(".success")
+      redirect_to_page_under(edit_allocation_targets_portfolio_path, notice: t(".success"))
     else
       render :edit_allocation_targets, status: :unprocessable_entity
     end
@@ -88,7 +84,41 @@ class PortfoliosController < ApplicationController
     render status: @plan.valid? ? :ok : :unprocessable_entity
   end
 
+  def edit_x_ray_settings
+    @submitted = {}
+    load_x_ray_form
+  end
+
+  # The checks to run and their limits, in the user's own preferences like the
+  # targets.
+  def update_x_ray_settings
+    known = Portfolio::XRay::RULES.to_h { |rule| [ rule.key.to_sym, [ :enabled, *rule::DEFAULTS.keys, *rule::ID_SETTINGS ] ] }
+    @submitted = params.expect(x_ray: [ known ]).to_h
+    settings = Portfolio::XRay::Settings.new(Current.user)
+
+    if settings.accepts?(@submitted)
+      settings.update!(@submitted)
+      redirect_to_page_under(edit_x_ray_settings_portfolio_path, notice: t(".success"))
+    else
+      load_x_ray_form
+      render :edit_x_ray_settings, status: :unprocessable_entity
+    end
+  end
+
   private
+    def load_x_ray_form
+      @settings = Portfolio::XRay::Settings.new(Current.user)
+      @reserves = Portfolio::XRay::Rules::EmergencyFund.reserves(Current.family).order(:name)
+    end
+
+    # Back to the page a form's modal was opened on, with its account filter and
+    # dates. On the form's own page there is none, and the form is the referer.
+    def redirect_to_page_under(form_path, notice:)
+      page = url_from(request.referer) if turbo_frame_request?
+      page = nil if page && URI(page).path == form_path
+      frame_redirect_to page || portfolio_path, notice: notice
+    end
+
     # Allow-list: only the two portfolio keys, and within them only the
     # registry's own section keys, so nothing is stored that the registry
     # would never read. User#update_section_preferences drops any value that

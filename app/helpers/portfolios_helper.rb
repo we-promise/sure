@@ -102,6 +102,12 @@ module PortfoliosHelper
     number && number == number.to_i ? number.to_i : number
   end
 
+  # A limit as a number input's value: 72.5, not 0.725e2. What a refused form
+  # sent goes back as it was typed.
+  def x_ray_input_value(limit)
+    limit.is_a?(String) ? limit : target_input_value(limit)
+  end
+
   X_RAY_VERDICT_TONES = { pass: :success, fail: :warning, no_data: :neutral }.freeze
 
   # One sentence on what a Portfolio::XRay::Rule::Result measured and the limit

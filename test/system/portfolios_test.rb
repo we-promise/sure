@@ -333,6 +333,28 @@ class PortfoliosTest < ApplicationSystemTestCase
     assert_equal({ "equity" => 80, "fixed_income" => 20 }, @user.reload.portfolio_allocation_targets["weights"])
   end
 
+  test "a check can be turned off and its limit changed from the X-ray section" do
+    @user.family.accounts.destroy_all
+    [ 70_000, 30_000 ].each_with_index do |amount, index|
+      account = @user.family.accounts.create!(name: "Broker #{index}", balance: amount, currency: "USD", accountable: Investment.new, owner: @user)
+      security = Security.create!(ticker: "XR#{index}", exchange_operating_mic: "XNAS", offline: true, asset_class: "equity")
+      account.holdings.create!(security: security, date: Date.current, qty: 1, price: amount, amount: amount, currency: "USD")
+    end
+    visit portfolio_path
+    assert_selector "[data-portfolio-x-ray-rule=account_concentration]", text: I18n.t("portfolios.x_ray.verdicts.fail")
+
+    click_link I18n.t("portfolios.x_ray.edit")
+    within "dialog" do
+      fill_in "x_ray[account_concentration][max_share]", with: "75"
+      find("label[for=x_ray_liquidity_enabled]", text: I18n.t("portfolios.x_ray.rules.liquidity.name")).click
+      click_button I18n.t("portfolios.edit_x_ray_settings.save")
+    end
+
+    assert_text I18n.t("portfolios.update_x_ray_settings.success")
+    assert_selector "[data-portfolio-x-ray-rule=account_concentration]", text: I18n.t("portfolios.x_ray.verdicts.pass")
+    assert_no_selector "[data-portfolio-x-ray-rule=liquidity]"
+  end
+
   private
     def compare_two_accounts_over(period)
       %w[First Second].each do |name|
