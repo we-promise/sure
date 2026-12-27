@@ -1217,6 +1217,18 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal icon, merchant.logo_url
   end
 
+  test "restores an existing merchant with an unchanged icon and a reformatted website" do
+    Setting.stubs(:brand_fetch_client_id).returns(nil)
+    ContextMerchantIconClient.any_instance.expects(:fetch).never
+    icon = "https://media.brand.dev/00000000-0000-4000-8000-000000000000.png"
+    merchant = @family.merchants.create!(name: "Studio", website_url: "https://linear.app/", logo_url: icon)
+    data = { id: "merchant-2", name: merchant.name, website_url: "linear.app", logo_url: icon }
+    Family::DataImporter.new(@family, build_ndjson([ { type: "Merchant", data: data } ])).import!
+
+    assert_equal data[:website_url], merchant.reload.website_url
+    assert_equal icon, merchant.logo_url
+  end
+
   test "imports merchants" do
     ndjson = build_ndjson([
       {

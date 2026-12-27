@@ -696,6 +696,11 @@ class Family::DataImporter
         )
         # Older or hand-built files omit website_url; don't clear an existing one.
         merchant.website_url = data["website_url"] if data.key?("website_url")
+        # A restore supplies the website and icon together. Rails otherwise
+        # treats an identical icon URL as a website-only edit and clears it.
+        if merchant.website_url_changed? && FamilyMerchant::ContextIcon.stored?(data["logo_url"])
+          merchant.logo_url_will_change!
+        end
         merchant.save!
         map_source!(:merchants, old_id, merchant)
         increment_summary("Merchant", created ? :created : :updated)
