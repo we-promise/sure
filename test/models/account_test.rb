@@ -1700,7 +1700,7 @@ class AccountTest < ActiveSupport::TestCase
     # Self target is rejected.
     parent.auto_transfer_target_ids = [ parent.id ]
     assert_not parent.valid?
-    parent.errors[:auto_transfer_target_ids].any? { |m| m.include?("itself") }
+    assert parent.errors[:auto_transfer_target_ids].any? { |m| m.include?("itself") }
 
     # A target outside the family is rejected.
     other_family = Family.create!(name: "Other", currency: "USD", locale: "en",
@@ -1709,19 +1709,19 @@ class AccountTest < ActiveSupport::TestCase
                                             currency: "USD", accountable: Depository.new)
     parent.auto_transfer_target_ids = [ foreign.id ]
     assert_not parent.valid?
-    parent.errors[:auto_transfer_target_ids].any? { |m| m.include?("same family") }
+    assert parent.errors[:auto_transfer_target_ids].any? { |m| m.include?("same family") }
 
     # A same-family account that is NOT a sub-account of the source is
     # rejected (the round-11 strict rule: the source only fans out to its
     # own sub-accounts).
     parent.auto_transfer_target_ids = [ stranger.id ]
     assert_not parent.valid?
-    parent.errors[:auto_transfer_target_ids].any? { |m| m.include?("sub-accounts of this account") }
+    assert parent.errors[:auto_transfer_target_ids].any? { |m| m.include?("sub-accounts of this account") }
 
     # Unknown ids are rejected.
     parent.auto_transfer_target_ids = [ SecureRandom.uuid ]
     assert_not parent.valid?
-    parent.errors[:auto_transfer_target_ids].any? { |m| m.include?("family accounts") }
+    assert parent.errors[:auto_transfer_target_ids].any? { |m| m.include?("family accounts") }
 
     # Two own sub-accounts (array order = the band order) are valid.
     parent.auto_transfer_target_ids = [ other_child.id, child.id ]
@@ -1734,7 +1734,55 @@ class AccountTest < ActiveSupport::TestCase
     other_child.parent_account_id = other_parent.id
     other_child.save!
     assert_not parent.valid?
-    parent.errors[:auto_transfer_target_ids].any? { |m| m.include?("sub-accounts of this account") }
+    assert parent.errors[:auto_transfer_target_ids].any? { |m| m.include?("sub-accounts of this account") }
+  end
+
+  # cycle-6 residual [0]: plan_owner is an optional belongs_to, so it resolves
+  # to nil for a dangling id; plan_owner_belongs_to_family must reject a
+  # plan_owner_user_id that names no user (the column has no database FK).
+  test "plan_owner_user_id naming no user is rejected" do
+    account = create_depository("Dangling Plan Owner")
+    account.plan_ownership = "user"
+    account.plan_owner_user_id = SecureRandom.uuid
+    assert_not account.valid?
+    assert account.errors[:plan_owner].any? { |m| m.include?("real family member") }
+  end
+
+  # cycle-6 (Bucket 3): parent_account and auto_transfer_to are belongs_to with
+  # no FK, so a dangling id resolves to nil; the validations must reject a
+  # reference that names no account rather than letting it pass silently.
+  test "parent_account_id naming no account is rejected" do
+    account = create_depository("Dangling Parent")
+    account.parent_account_id = SecureRandom.uuid
+    assert_not account.valid?
+    assert account.errors[:parent_account].any? { |m| m.include?("real account") }
+  end
+
+  test "auto_transfer_to_account_id naming no account is rejected" do
+    account = create_depository("Dangling AutoTransfer")
+    account.auto_transfer_to_account_id = SecureRandom.uuid
+    assert_not account.valid?
+    assert account.errors[:auto_transfer_to].any? { |m| m.include?("real account") }
+  end
+
+  # cycle-6 (Bucket 3): a blank fan-out target would reach plan_graph as a
+  # ""-id bank row and a duplicate would fan out twice to the same child; both
+  # are rejected at the model.
+  test "blank fan-out target ids are rejected" do
+    parent = create_depository("Blank Fan Out Parent")
+    parent.auto_transfer_target_ids = [ "" ]
+    assert_not parent.valid?
+    assert parent.errors[:auto_transfer_target_ids].any? { |m| m.include?("blank") }
+  end
+
+  test "duplicate fan-out target ids are rejected" do
+    parent = create_depository("Dup Fan Out Parent")
+    child = create_depository("Dup Fan Out Child")
+    child.parent_account_id = parent.id
+    child.save!
+    parent.auto_transfer_target_ids = [ child.id, child.id ]
+    assert_not parent.valid?
+    assert parent.errors[:auto_transfer_target_ids].any? { |m| m.include?("duplicated") }
   end
 
   private

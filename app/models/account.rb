@@ -1202,9 +1202,17 @@ class Account < ApplicationRecord
     # The plan owner label must name a member of the account's own family
     # (same pattern as RecurringTransaction#plan_owner_belongs_to_family).
     def plan_owner_belongs_to_family
-      return if family_id.blank? || plan_owner.blank?
+      return if family_id.blank? || plan_owner_user_id.blank?
 
-      errors.add(:plan_owner, :invalid, message: "must belong to the same family as the account") if plan_owner.family_id != family_id
+      # plan_owner is an optional belongs_to: it resolves to nil for a dangling
+      # id, so guard on plan_owner_user_id (not plan_owner.blank?) and reject a
+      # reference that names no user. The column has no database FK, so the
+      # model validation is the only guard against a nonexistent plan owner.
+      if plan_owner.nil?
+        errors.add(:plan_owner, :invalid, message: "must name a real family member")
+      elsif plan_owner.family_id != family_id
+        errors.add(:plan_owner, :invalid, message: "must belong to the same family as the account")
+      end
     end
 
     # M2 PR#2b: the auto-transfer target must be a real account of the same
@@ -1216,8 +1224,14 @@ class Account < ApplicationRecord
         return
       end
 
-      errors.add(:auto_transfer_to, "must belong to the same family") if
-        auto_transfer_to.present? && auto_transfer_to.family_id != family_id
+      # auto_transfer_to is a belongs_to with no database FK: a dangling
+      # auto_transfer_to_account_id resolves to nil, so reject a reference that
+      # names no account rather than letting it pass silently.
+      if auto_transfer_to_account_id.present? && auto_transfer_to.nil?
+        errors.add(:auto_transfer_to, "must name a real account")
+      elsif auto_transfer_to.present? && auto_transfer_to.family_id != family_id
+        errors.add(:auto_transfer_to, "must belong to the same family")
+      end
     end
 
     # A sub-account link must point at a real account of
@@ -1239,7 +1253,12 @@ class Account < ApplicationRecord
       end
 
       parent = parent_account
-      if parent.present?
+      # parent_account is a belongs_to with no database FK: a dangling
+      # parent_account_id resolves to nil and would slip past a
+      # parent.present? guard, so reject a reference that names no account.
+      if parent_account_id.present? && parent.nil?
+        errors.add(:parent_account, "must name a real account")
+      elsif parent.present?
         if parent.family_id != family_id
           errors.add(:parent_account, "must belong to the same family")
         elsif parent.parent_account_id.present?
@@ -1253,8 +1272,21 @@ class Account < ApplicationRecord
     # sub-account of THIS account — the source only fans out to its own
     # sub-accounts.
     def auto_transfer_targets_consistent
+      seen = []
       Array(auto_transfer_target_ids).each do |target_id|
-        next if target_id.blank?
+        # A blank entry would be skipped and later reach graph_shadow /
+        # plan_graph as a ""-id bank row; reject it. A duplicate would fan out
+        # twice to the same child; reject it too (a single occurrence keeps
+        # its current behavior).
+        if target_id.blank?
+          errors.add(:auto_transfer_target_ids, "cannot be blank")
+          next
+        end
+        if seen.include?(target_id)
+          errors.add(:auto_transfer_target_ids, "cannot be duplicated")
+          next
+        end
+        seen << target_id
 
         target = Account.find_by(id: target_id)
         if target_id == id
