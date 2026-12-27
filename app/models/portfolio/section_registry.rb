@@ -302,14 +302,15 @@ class Portfolio::SectionRegistry
     def month_bars(months)
       grouping = %i[month quarter year].find { |unit| unit == :year || months.map { |month, *| month.public_send(:"beginning_of_#{unit}") }.uniq.size <= MAX_BARS }
       several_years = months.map { |month, *| month.year }.uniq.many?
+      precision = Money::Currency.new(statement.family.currency).default_precision
 
       months.group_by { |month, *| month.public_send(:"beginning_of_#{grouping}") }.map do |start, rows|
         {
           date: start,
           label: bar_label(start, grouping),
           short_label: bar_label(start, grouping, short: true, with_year: several_years),
-          income: rows.sum { |_month, above, _below| above }.to_f.round(2),
-          expense: rows.sum { |_month, _above, below| below }.to_f.round(2)
+          income: rows.sum { |_month, above, _below| above }.to_f.round(precision),
+          expense: rows.sum { |_month, _above, below| below }.to_f.round(precision)
         }
       end
     end

@@ -21,6 +21,7 @@
           controller: "bar-chart",
           bar_chart_data_value: bars.to_json,
           bar_chart_currency_value: currency,
+          bar_chart_precision_value: Money::Currency.new(currency).default_precision,
           bar_chart_income_label_value: above_label,
           bar_chart_expense_label_value: below_label
         } %>
