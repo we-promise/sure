@@ -96,10 +96,13 @@ module AccountsHelper
     # The totals can have been drawn while a rate was still being fetched
     # (DefersExchangeRates). Read once a page: the phone's and the desktop's
     # sidebars share the family's totals, so a rate stored in between must not
-    # be in the second key.
+    # be in the second key. The two dates are of the rates those totals read
+    # (ExchangeRate.any_stored_rates): the latest by today, or else the first after.
+    today = ExchangeRate.connection.quote(Date.current)
     @sidebar_rate_dates ||= ExchangeRate
       .where(from_currency: family.accounts.select(:currency), to_currency: family.currency).where("rate > 0")
-      .group(:from_currency).maximum(:date).sort
+      .group(:from_currency).order(:from_currency)
+      .pluck(:from_currency, Arel.sql("MAX(date) FILTER (WHERE date <= #{today})"), Arel.sql("MIN(date) FILTER (WHERE date > #{today})"))
 
     [
       family.build_cache_key("account_sidebar_tabs_v13", invalidate_on_data_updates: true),
