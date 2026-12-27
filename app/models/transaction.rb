@@ -31,6 +31,11 @@ class Transaction < ApplicationRecord
 
   validate :validate_attachments, if: -> { attachments.attached? }
 
+  def purge_attachment(attachment)
+    # Active Storage schedules the dependent blob purge after destroy commits.
+    with_lock { attachments_attachments.find(attachment.id).destroy! }
+  end
+
   accepts_nested_attributes_for :taggings, allow_destroy: true
 
   # A tag can be applied to a transaction only once, but assigning the same
@@ -675,7 +680,8 @@ class Transaction < ApplicationRecord
   # Merge this pending transaction with its suggested posted match.
   # The pending entry is destroyed; the posted entry survives with attributes inherited from both sides.
   # Attribute inheritance: Date + Category from pending, Name + Merchant from posted (booked).
-  def merge_with_duplicate!
+  # carry_exclusion: false for a user who may not exclude transactions on this account.
+  def merge_with_duplicate!(carry_exclusion: true)
     return false unless pending?
     return false unless has_potential_duplicate?
 
@@ -694,6 +700,11 @@ class Transaction < ApplicationRecord
     merge_succeeded = false
 
     ApplicationRecord.transaction(requires_new: true) do
+      # Attaching a file locks its transaction and then touches the entry.
+      # Lock both sides in the same order before counting or moving files.
+      posted_tx_id = posted_entry.entryable_id
+      Transaction.where(id: [ id, posted_tx_id ]).order(:id).lock.load
+
       # Row-level locks prevent concurrent merges on the same pair of entries.
       # If a concurrent request already destroyed the pending entry, lock! raises
       # RecordNotFound — treat that as an idempotent success.
@@ -711,6 +722,9 @@ class Transaction < ApplicationRecord
         raise ActiveRecord::Rollback
       end
 
+      # Abort if either entry now points at a different transaction.
+      raise ActiveRecord::Rollback if pending_entry.entryable_id != id || posted_entry.entryable_id != posted_tx_id
+
       # Capture after lock! (which reloads) to guarantee DB-fresh values and avoid
       # stale in-memory cached associations (e.g., loaded via touch: true).
       external_id        = pending_entry.external_id
@@ -718,10 +732,7 @@ class Transaction < ApplicationRecord
 
       # Batch all changes to the surviving posted Transaction into a single update!
       # to avoid firing after_save callbacks twice on the same row.
-      # Lock the Transaction row so concurrent merges into the same posted entry
-      # cannot race on reading/writing extra (e.g., the manual_merge array).
       posted_tx = posted_entry.entryable
-      posted_tx.lock! if posted_tx.is_a?(Transaction)
 
       # Moving the attachments bypasses validation, so refuse a merge that would
       # leave the posted transaction over the limit instead of dropping files.
@@ -782,7 +793,17 @@ class Transaction < ApplicationRecord
       notes = merged_notes(posted_entry.notes, pending_entry.notes)
       entry_attrs[:notes] = notes if notes != posted_entry.notes
 
+      # So is an exclusion (a refunded charge, say): the booking is the same
+      # transaction, so it stays out of reports and budgets too. Not if the user
+      # un-excluded the booking itself, which leaves it included but locked.
+      exclude_posted = carry_exclusion && pending_entry.user_excluded? && !posted_entry.locked?(:excluded)
+      if exclude_posted
+        entry_attrs[:excluded] = true
+        entry_attrs[:locked_attributes] = posted_entry.locked_attributes.merge("excluded" => Time.current)
+      end
+
       posted_entry.update!(entry_attrs) if entry_attrs.any?
+      posted_entry.mark_user_excluded! if exclude_posted
 
       # Lock the posted entry so future syncs cannot overwrite the merged state
       posted_entry.mark_user_modified!

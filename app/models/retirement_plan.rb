@@ -84,10 +84,8 @@ class RetirementPlan < ApplicationRecord
   # gets its own stream, so counting its payment here too would count it twice.
   LIVING_COSTS_EXCLUDED_KINDS = %w[investment_contribution loan_payment].freeze
 
-  # `as_of` dates the balances and the living costs window. The spending and
-  # income medians behind the savings rate are always today's: IncomeStatement
-  # takes them over the history up to now, so call this with today's date
-  # rather than a past one.
+  # `as_of` dates the balances and the 12 whole months that living costs, and
+  # the spending and income medians behind the savings rate, are read over.
   #
   # The assets come first: converting them can fetch and store a missing rate,
   # and the medians read stored rates only. Every account is converted, linked
@@ -98,8 +96,8 @@ class RetirementPlan < ApplicationRecord
 
     RetirementPlan::Projection.new(
       annual_living_costs: annual_living_costs(as_of),
-      annual_expenses: annual_expenses,
-      annual_income: annual_income,
+      annual_expenses: annual_expenses(as_of),
+      annual_income: annual_income(as_of),
       current_assets: current_assets,
       safe_withdrawal_rate: safe_withdrawal_rate,
       savings_rate: savings_rate
@@ -109,17 +107,17 @@ class RetirementPlan < ApplicationRecord
   # Only the savings side of #projection: tracked income, spending and the
   # saved rate, without the balances and living costs #projection converts
   # and queries. Its FI number and progress are left empty.
-  def savings_projection
-    RetirementPlan::Projection.new(annual_living_costs: 0, annual_expenses: annual_expenses, annual_income: annual_income,
+  def savings_projection(as_of:)
+    RetirementPlan::Projection.new(annual_living_costs: 0, annual_expenses: annual_expenses(as_of), annual_income: annual_income(as_of),
                                    current_assets: 0, safe_withdrawal_rate: safe_withdrawal_rate, savings_rate: savings_rate)
   end
 
-  def annual_income
-    income_statement.median_income(interval: "month").to_d * 12
+  def annual_income(as_of)
+    income_statement.median_income(interval: "month", period: living_costs_period(as_of)).to_d * 12
   end
 
-  def annual_expenses
-    income_statement.median_expense(interval: "month", excluding_kinds: SAVING_KINDS).to_d * 12
+  def annual_expenses(as_of)
+    income_statement.median_expense(interval: "month", excluding_kinds: SAVING_KINDS, period: living_costs_period(as_of)).to_d * 12
   end
 
   # --- The year-by-year planner ---------------------------------------------
@@ -338,12 +336,12 @@ class RetirementPlan < ApplicationRecord
     end
 
     # Two spending figures, on purpose. The contribution before retirement is
-    # #projection's: income less the median month over all history, without
-    # contributions, loan payments in. Spending after it is the streams. The
-    # living-costs stream is seeded once from #annual_living_costs, the
-    # figure the FI number is built from, but the user can change or delete
-    # it and the FI number keeps following the last 12 months' spending. The
-    # planner says so beside the streams.
+    # #projection's: income less the median month over the last 12 whole
+    # months, without contributions, loan payments in. Spending after it is
+    # the streams. The living-costs stream is seeded once from
+    # #annual_living_costs, the figure the FI number is built from, but the
+    # user can change or delete it and the FI number keeps following the last
+    # 12 months' spending. The planner says so beside the streams.
     def simulation_inputs(as_of:)
       {
         as_of: as_of,
@@ -427,9 +425,10 @@ class RetirementPlan < ApplicationRecord
       end
     end
 
-    # The 12 whole months before the reference date's month. The median is
-    # taken over the months in it with spending: a month with none is left
-    # out, not counted as zero.
+    # The 12 whole months before the reference date's month, for living costs
+    # and the savings rate alike. The median is taken over the months in it
+    # with spending (or income): a month with none is left out, not counted
+    # as zero.
     def living_costs_period(as_of)
       month_start = as_of.beginning_of_month
       Period.custom(start_date: month_start - 12.months, end_date: month_start - 1.day)

@@ -181,6 +181,14 @@
                 aria-label="<%= t("global.expand") %>">
                 <%= icon("maximize-2", size: "sm", class: "!w-3.5 !h-3.5") %>
               </button>
+              <%= render DS::ExpandToggle.new(
+                expand_label: t("pages.dashboard.cashflow_sankey.show_all_labels"),
+                collapse_label: t("pages.dashboard.cashflow_sankey.compact_labels"),
+                data: { cashflow_expand_target: "labelModeToggle", action: "click->cashflow-expand#toggleLabelMode" },
+                variant: :ghost,
+                hidden: true,
+                class_name: "opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100"
+              ) %>
             <% end %>
             <% if @customizing_dashboard %>
               <% hide_label = t("pages.dashboard.customize.hide", title: t(section[:title])) %>
