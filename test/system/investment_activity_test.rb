@@ -124,11 +124,23 @@ class InvestmentActivityTest < ApplicationSystemTestCase
         assert_selector "##{dom_id(@sale)}"
         assert_selector "##{dom_id(@trade)}"
         assert_no_selector "##{dom_id(@dividend)}"
+        within "##{dom_id(@sale)}" do
+          assert_text "Sell" if compact
+          assert_text @category.name
+        end
 
         visit transactions_url(clear_filters: true)
         apply_activity_filter("Sell", button: "#transaction-filters-button")
         assert_selector "##{dom_id(@sale)}"
         assert_no_selector "##{dom_id(@dividend)}"
+        within "##{dom_id(@sale)}" do
+          assert_text @category.name
+          assert_text "Sell" if compact
+          if width == 2400
+            assert_button "Sell"
+            assert_selector "##{dom_id(@sale.transaction, 'category_menu_desktop')}", text: @category.name
+          end
+        end
       end
     end
   end
@@ -151,6 +163,40 @@ class InvestmentActivityTest < ApplicationSystemTestCase
           category_cell = find("[role='cell']", text: @category.name, exact_text: true)
           assert_in_delta activity_header.evaluate_script("this.getBoundingClientRect().left"), activity_cell.evaluate_script("this.getBoundingClientRect().left"), 1
           assert_in_delta category_header.evaluate_script("this.getBoundingClientRect().left"), category_cell.evaluate_script("this.getBoundingClientRect().left"), 1
+        end
+      end
+    end
+  end
+
+  test "compact Transactions aligns investment and regular account columns" do
+    @sale.update!(name: "Column alignment sale")
+    regular = create_transaction(account: accounts(:depository), name: "Column alignment grocery", category: categories(:food_and_drink))
+    user = users(:family_admin)
+    page.current_window.resize_to(2400, 1200)
+
+    [ true, false ].each do |grouped|
+      user.update!(preferences: user.preferences.merge(
+        "preview_features_enabled" => true,
+        "transactions_compact" => true,
+        "transactions_group_by_date" => grouped
+      ))
+      visit transactions_url(q: { search: "Column alignment" })
+      within "#transactions" do
+        headers = all("[role='columnheader']", visible: :all)
+        activity_header = find("[role='columnheader']", text: "ACTIVITY TYPE")
+        category_header = find("[role='columnheader']", text: "CATEGORY")
+
+        [ @sale, regular ].each do |entry|
+          within "##{dom_id(entry)}" do
+            cells = all("[role='cell']", visible: :all)
+            assert_equal headers.size, cells.size
+            activity_cell = cells[headers.index(activity_header)]
+            category_cell = cells[headers.index(category_header)]
+            assert_in_delta activity_header.evaluate_script("this.getBoundingClientRect().left"), activity_cell.evaluate_script("this.getBoundingClientRect().left"), 1
+            assert_in_delta category_header.evaluate_script("this.getBoundingClientRect().left"), category_cell.evaluate_script("this.getBoundingClientRect().left"), 1
+            assert_equal entry == @sale ? "Sell" : "", activity_cell.text
+            assert_equal entry.transaction.category.name, category_cell.text
+          end
         end
       end
     end

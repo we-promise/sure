@@ -1,6 +1,6 @@
 <%# locals: (entry:, balance_trend: nil, view_ctx: "global", is_filtered: false, in_split_group: false, running_balance: nil, hide_balance: false, flat: false, density: :comfortable) %>
 <% transaction = entry.entryable %>
-<% separate_activity_type = view_ctx == "account" && entry.account.supports_trades? %>
+<% separate_activity_type = view_ctx == "global" || entry.account.supports_trades? %>
 <% show_date = flat %>
 <% show_balance = flat && view_ctx == "account" && !hide_balance %>
 <% show_notes = Current.user.transactions_show_notes? %>
@@ -83,18 +83,14 @@
         <% end %>
       <% end %>
 
-      <% if separate_activity_type && !transaction.transfer? %>
+      <% if entry.account.supports_trades? && !transaction.transfer? %>
         <% row.with_activity_type do %>
           <%= render "investment_activity/quick_edit_badge", entry: entry, entryable: transaction, view_ctx: view_ctx, is_filtered: is_filtered %>
         <% end %>
       <% end %>
 
       <% row.with_category do %>
-        <% if !separate_activity_type && entry.account.supports_trades? && !transaction.transfer? %>
-          <%= render "investment_activity/quick_edit_badge", entry: entry, entryable: transaction, view_ctx: view_ctx, is_filtered: is_filtered %>
-        <% else %>
-          <%= render "transactions/transaction_category", transaction: transaction, variant: "desktop", in_split_group: in_split_group %>
-        <% end %>
+        <%= render "transactions/transaction_category", transaction: transaction, variant: "desktop", in_split_group: in_split_group %>
       <% end %>
 
       <% row.with_labels do %>

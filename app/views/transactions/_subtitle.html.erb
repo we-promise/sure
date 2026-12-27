@@ -27,6 +27,9 @@
       </span>
     <% end %>
     <div class="flex min-w-0 items-center gap-1 <%= compact ? "@3xl/compact-table:hidden" : "lg:hidden" %>">
+      <% if compact && entry.account.supports_trades? && transaction.investment_activity_label.present? %>
+        <span class="shrink-0"><%= investment_activity_label_name(transaction.investment_activity_label) %> •</span>
+      <% end %>
       <%= render "categories/category_name_mobile", transaction: transaction %>
       <% if transaction.merchant&.present? %>
         <span class="min-w-0 truncate">• <%= transaction.merchant.name %></span>

@@ -719,6 +719,7 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
 
   test "compact trade row mobile subtitle has no orphan bullet" do
     @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+    @entry.trade.update!(investment_activity_label: "Buy")
 
     patch trade_url(@entry), params: {
       view_ctx: "global",
@@ -738,7 +739,18 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     mobile_spans = doc.css("span[class*='compact-table:hidden']")
     assert mobile_spans.any?, "Expected a mobile-only subtitle span in the compact trade row"
     mobile_spans.each do |span|
-      assert_no_match(/•/, span.text, "Orphan bullet in mobile trade subtitle")
+      assert_match(/ • Buy\z/, span.text.strip)
+    end
+
+    patch trade_url(@entry), params: {
+      view_ctx: "global",
+      entry: { entryable_attributes: { id: @entry.entryable_id, investment_activity_label: "" } }
+    }, as: :turbo_stream
+
+    assert_response :success
+    doc = Nokogiri::HTML.fragment(turbo_stream_row_html(@entry))
+    doc.css("span[class*='compact-table:hidden']").each do |span|
+      assert_no_match(/•/, span.text, "Orphan bullet after clearing the activity label")
     end
   end
 
