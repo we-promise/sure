@@ -75,6 +75,15 @@ class IbkrAccount::EquitySummaryTest < ActiveSupport::TestCase
     assert_equal [ %w[2025-05-08 900.0] ], stored_rows
   end
 
+  test "NAV dated after the report date is stored but does not count as the statement's own" do
+    @ibkr_account.update!(raw_equity_summary_payload: [ nav("2026-05-08", "900.00") ])
+
+    @ibkr_account.upsert_from_ibkr_statement!(statement([ nav("2026-05-11", "910.00") ]))
+
+    assert_not @ibkr_account.reload.current_statement_reports_equity_summary?
+    assert_equal [ %w[2026-05-08 900.0], %w[2026-05-11 910.0] ], stored_rows
+  end
+
   test "stores only the date, currency and total of a row, also for rows stored in full before" do
     full_row = ->(date, total) { nav(date, total).merge("cash" => "100.00", "stock" => "800.00", "account_id" => "U1234567") }
     @ibkr_account.update!(raw_equity_summary_payload: [ full_row.call("2025-05-08", "1,900.50") ])

@@ -49,6 +49,8 @@ class IbkrAccount < ApplicationRecord
     data = account_data.with_indifferent_access
     currency = parse_currency(data[:currency]) || "USD"
     equity_summary = merged_equity_summary(data[:equity_summary_in_base], currency, prefer_incoming: true)
+    # As the parser picks the balance: NAV dated after the report date is not it.
+    balance_from_nav = nav_totals_by_date(data[:equity_summary_in_base], currency).keys.any? { |date| date <= data[:report_date] }
 
     update!(
       ibkr_account_id: data[:ibkr_account_id],
@@ -62,7 +64,7 @@ class IbkrAccount < ApplicationRecord
         statement_to_date: data.dig(:statement, :to_date)
       }.compact.merge(institution_metadata.to_h.slice("history"))
         .merge(equity_summary_metadata(equity_summary, currency))
-        .merge("equity_summary_current" => nav_totals_by_date(data[:equity_summary_in_base], currency).any?)
+        .merge("equity_summary_current" => balance_from_nav)
         .compact,
       report_date: data[:report_date],
       raw_holdings_payload: data[:open_positions] || [],
@@ -96,9 +98,10 @@ class IbkrAccount < ApplicationRecord
     institution_metadata.to_h["equity_summary_from"]&.to_date
   end
 
-  # Whether the latest statement reported NAV in the base currency. When it
-  # did not, its balance comes from positions and cash, and the stored NAV
-  # is older than it. Accounts synced before this was recorded count as yes.
+  # Whether the latest statement reported NAV in the base currency for its
+  # report date or before. When it did not, its balance comes from positions
+  # and cash, and the stored NAV up to that date is older than it. Accounts
+  # synced before this was recorded count as yes.
   def current_statement_reports_equity_summary?
     institution_metadata.to_h["equity_summary_current"] != false
   end

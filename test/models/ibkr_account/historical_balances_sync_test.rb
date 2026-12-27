@@ -283,6 +283,8 @@ class IbkrAccount::HistoricalBalancesSyncTest < ActiveSupport::TestCase
 
     assert_equal BigDecimal("1500.00"), @account.balances.find_by!(date: Date.new(2026, 5, 11), currency: "CHF").end_balance
     assert_equal BigDecimal("900.00"), @account.balances.find_by!(date: Date.new(2026, 5, 10), currency: "CHF").end_balance
+    assert_equal BigDecimal("1000.00"), @account.balances.find_by!(date: Date.new(2026, 5, 12), currency: "CHF").end_balance,
+      "NAV reported for a later day is kept"
   end
 
   test "the carried NAV stops before the anchor date, whose balance is the statement's own" do
