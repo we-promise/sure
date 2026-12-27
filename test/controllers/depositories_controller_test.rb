@@ -54,14 +54,14 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     hint = I18n.t("accounts.form.opening_balance_date_hint")
 
     get new_depository_url
-    assert_select "input[name='account[opening_balance_date]'][aria-describedby='opening-balance-date-hint']"
-    assert_select "#opening-balance-date-hint", text: hint
+    hint_id = css_select("input[name='account[opening_balance_date]']").sole["aria-describedby"]
+    assert_select "##{hint_id}", text: hint
 
     # Theirs is the day of the amount borrowed or the purchase price.
     [ new_loan_url, new_vehicle_url ].each do |url|
       get url
       assert_select "input[name='account[opening_balance_date]']:not([aria-describedby])"
-      assert_select "#opening-balance-date-hint", count: 0
+      assert_select "p", text: hint, count: 0
     end
   end
 
