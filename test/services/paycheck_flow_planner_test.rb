@@ -284,6 +284,37 @@ class PaycheckFlowPlannerTest < ActiveSupport::TestCase
     assert_equal [], plan[:shortfalls]
   end
 
+  # P1-3 regression: a subset-funded account prorates over the paychecks that
+  # FUND it (the required edge's income occurrences), not the month's total —
+  # plan_graph's funding-count proration backported into plan(). A 1200/mo
+  # obligation funded by 2 of the family's 4 paychecks gets 600 per funding
+  # paycheck (1200 total); the global divisor gave 300 (600 total, half
+  # silently missing with no shortfall flag).
+  test "subset-funded obligations prorate over the funding paychecks" do
+    a = income(id: "A", owner_id: P1, amounts: [ 70_000, 70_000 ]) # funds accObl
+    b = income(id: "B", owner_id: P2, amounts: [ 30_000, 30_000 ]) # no edge to accObl
+    plan = planner(
+      month: Date.new(2026, 11, 1),
+      incomes: [ a, b ],
+      allocations: [
+        edge(income_id: "A", account_id: "accObl", mode: "required"),
+        edge(income_id: "A", account_id: "accFunA", mode: "leftover"),
+        edge(income_id: "B", account_id: "accFunB", mode: "leftover")
+      ],
+      obligations: { "accObl" => BigDecimal(120_000) },
+      partners: [ P1, P2 ]
+    )
+
+    acc = plan[:accounts].find { |x| x[:id] == "accObl" }
+    assert_equal "1200.00", acc[:required_month]
+    assert_equal "600.00", acc[:required_per_paycheck] # 1200 / 2 funding paychecks
+    # Summing the per-paycheck figure over the funding paychecks lands on the
+    # monthly base exactly.
+    total = plan[:paychecks].sum { |p| BigDecimal(p[:by_account]["accObl"] || "0.00") }
+    assert_equal BigDecimal("1200.00"), total
+    assert_equal [], plan[:shortfalls]
+  end
+
   # Round 11 issue 8 (regression guard): the PR#1 plan() path is
   # BYTE-IDENTICAL for a family with sub-accounts + fan-out configured —
   # inputs_for carries no sub-account keys and the PR#1 resolver ignores

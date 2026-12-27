@@ -253,12 +253,24 @@ class PaycheckFlowPlanner
     paycheck_events = @incomes.flat_map { |income| income[:occurrences] }
     total_occurrences = paycheck_events.size
 
-    # Monthly obligations prorated over the month's actual occurrences. With
-    # no paychecks there is nothing to spread across, so the per-paycheck
-    # figure stays the monthly total (it is never applied — no paychecks).
+    # Monthly obligations prorated over the paychecks that FUND the account —
+    # the occurrences of the incomes with a required edge to it — mirroring
+    # plan_graph's required_edge_funding_counts proration (the /N artifact
+    # fix, owner round 10 issue 1): an account funded by k of the month's N
+    # paychecks gets monthly/k per funding paycheck, so summing the figure
+    # over them lands on the monthly base. The global divisor under-allocated
+    # subset-funded obligations (a mortgage funded by 2 of 4 paychecks got a
+    # quarter of its base per paycheck, half silently missing, no flag). An
+    # account with NO required edge keeps the legacy global-divisor figure
+    # (its obligation never flows through an edge; the figure is informational
+    # for the report), and a month with no paychecks keeps the monthly total
+    # (it is never applied — no paychecks).
     divisor = [ total_occurrences, 1 ].max
-    required_per_paycheck = @obligations_by_account
-                            .transform_values { |monthly| monthly / divisor }
+    edge_funding = required_edge_funding_counts
+    required_per_paycheck = @obligations_by_account.each_with_object({}) do |(account_id, monthly), per_paycheck|
+      funding = edge_funding.fetch(account_id, 0)
+      per_paycheck[account_id] = funding.positive? ? monthly / funding : monthly / divisor
+    end
 
     resolve_edges(required_per_paycheck:)
 
@@ -912,14 +924,15 @@ class PaycheckFlowPlanner
       @obligations_by_account.fetch(child_id, BigDecimal(0))
     end
 
-    # The paycheck count that funds each bank at the edge level (plan_graph
-    # only): the occurrences in the month of the incomes with a REQUIRED
+    # The paycheck count that funds each bank at the edge level (plan and
+    # plan_graph): the occurrences in the month of the incomes with a REQUIRED
     # edge to the bank. A bank's required base prorates over exactly these
     # paychecks -- summing the per-paycheck figure over them lands on the
     # monthly base, which is what the bank's allocations resolve against
     # (the dialog copy: "prorated over this month's paychecks" -- the
     # source bank's paychecks). A bank with no required edge receives no
-    # reservation at all.
+    # reservation at all (plan()) or keeps the legacy global-divisor figure
+    # for its informational required_per_paycheck (plan()).
     def required_edge_funding_counts
       counts = Hash.new(0)
       @allocations.each do |edge|
