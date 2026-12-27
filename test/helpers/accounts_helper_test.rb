@@ -92,6 +92,19 @@ class AccountsHelperTest < ActionView::TestCase
     assert_not_equal without, key.call
   end
 
+  # The totals take the latest rate by today or, without one, the first after,
+  # so either arriving has to change the key.
+  test "the sidebar key changes when a rate the totals would read arrives" do
+    accounts(:depository).update!(currency: "CHF")
+    keys = [ nil, 3, 1, 0 ].map do |days|
+      ExchangeRate.create!(from_currency: "CHF", to_currency: "USD", date: days.days.from_now.to_date, rate: 1.1) if days
+      @sidebar_rate_dates = nil
+      account_sidebar_tabs_cache_key(family: @family, active_tab: "all", mobile: false)
+    end
+
+    assert_equal keys.uniq, keys
+  end
+
   # One page draws the sidebar twice, for a phone and for a desktop, from the
   # same totals. With the rate in the second key only, the old totals would be
   # kept as if they had it.
