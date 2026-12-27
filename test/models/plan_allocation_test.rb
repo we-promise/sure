@@ -57,7 +57,7 @@ class PlanAllocationTest < ActiveSupport::TestCase
     assert_not build(mode: "leftover", value_percent: 0.5).valid?
   end
 
-  # Round 10 issue 4: a savings bucket is a MONTHLY figure (mode forced
+  # A savings bucket is a MONTHLY figure (mode forced
   # "required" by the controller; the dialog hides the detected-bill link,
   # so the bucket always needs its typed value).
   test "required savings bucket: the monthly value is required" do
@@ -134,7 +134,7 @@ class PlanAllocationTest < ActiveSupport::TestCase
     assert fun.valid?
   end
 
-  # Round 16 (owner note 2): the optional Sure category link (the diagram's
+  # The optional Sure category link (the diagram's
   # band color). Nil is the default (no color); a category from another
   # family is rejected like the other cross-family references.
   test "category is optional and must belong to the allocation's family" do

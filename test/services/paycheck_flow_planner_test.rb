@@ -342,7 +342,7 @@ class PaycheckFlowPlannerTest < ActiveSupport::TestCase
     assert_equal [], plan[:shortfalls]
   end
 
-  # Round 11 issue 8 (regression guard): the PR#1 plan() path is
+  # Regression guard: the PR#1 plan() path is
   # BYTE-IDENTICAL for a family with sub-accounts + fan-out configured —
   # inputs_for carries no sub-account keys and the PR#1 resolver ignores
   # them (they exist for plan_graph only).

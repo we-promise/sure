@@ -22,20 +22,20 @@ class PlanAllocation < ApplicationRecord
 
   belongs_to :family
   # The source bank the money is pulled from (the diagram's "SOURCE BANK").
-  # Optional (owner review round 3, R3): a bank removed from the plan leaves
+  # Optional: a bank removed from the plan leaves
   # its allocations behind, unassigned ("No Assignment" marker) — they are
   # excluded from resolution until re-assigned.
   # The source bank the money is pulled from (the diagram's "SOURCE BANK").
-  # Optional (owner review round 3, R3): a bank removed from the plan leaves
+  # Optional: a bank removed from the plan leaves
   # its allocations behind, unassigned ("No Assignment" marker) — they are
-  # excluded from resolution until re-assigned. For kind "savings" (owner
-  # round 10, issue 4) this SAME field is the bucket's associated account:
+  # excluded from resolution until re-assigned. For kind "savings"
+  # this SAME field is the bucket's associated account:
   # the planner resolution and the Sankey band both key off it, and the
   # dialog labels it "Which Account is this Savings Bucket Associated to".
   belongs_to :account, optional: true
   # The detected bill/debt this allocation represents (autofill source).
   belongs_to :recurring_transaction, optional: true
-  # Round 16 (owner note 2): the Sure category whose color the diagram uses
+  # The Sure category whose color the diagram uses
   # for this allocation's band. Optional — an allocation without a category
   # renders with no color (nil), never a fabricated one.
   belongs_to :category, optional: true
@@ -62,7 +62,7 @@ class PlanAllocation < ApplicationRecord
       case mode
       when "required"
         if kind == "savings"
-          # Round 10 issue 4: a savings bucket's monthly figure is always
+          # A savings bucket's monthly figure is always
           # TYPED (the dialog hides the detected-bill link for kind
           # "savings"), so a linked recurring transaction is no substitute
           # — the explicit monthly amount is required.

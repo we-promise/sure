@@ -38,7 +38,7 @@ module PaycheckFlow
       end
 
       # (b) Accounts labeled with a plan role that have no allocation yet —
-      # the "bank as allocation" case (round 20: any of the five roles). Debt
+      # the "bank as allocation" case (any of the five roles). Debt
       # roles (CC / loan payoff) autofill a "Pay off <name>" debt row; the
       # rest (savings bucket / checking / investment) are money destinations
       # and autofill a plain savings-style row. The frozen allocation schema
@@ -98,7 +98,7 @@ module PaycheckFlow
       rows
     end
 
-    # The allocation the (b) autofill proposes for a role account. Round 20:
+    # The allocation the (b) autofill proposes for a role account:
     # debt roles keep the "Pay off <name>" label; the other roles
     # (savings bucket / checking / investment) are destinations, not payoffs.
     def self.role_allocation_name(account)

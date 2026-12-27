@@ -96,7 +96,7 @@ module PaycheckFlow
                          .where.not(auto_transfer_to_account_id: nil)
                          .pluck(:id, :auto_transfer_to_account_id)
                          .to_h,
-        # Round 11 issue 8: the sub-account links (child => parent) and the
+        # The sub-account links (child => parent) and the
         # ordered auto-transfer fan-out targets (parent => [child_ids]). The
         # array order is the diagram's band order, so the raw column flows
         # through untouched; empty arrays are dropped (no fan-out declared).
@@ -108,17 +108,17 @@ module PaycheckFlow
                                 .pluck(:id, :auto_transfer_target_ids)
                                 .reject { |_id, targets| Array(targets).empty? }
                                 .to_h,
-        # Round 11 issue 8: bank display names (the over-plan line names the
+        # Bank display names (the over-plan line names the
         # unsatisfied bucket; the sankey labels themselves come from page
         # state, so this is payload-side only).
         account_names: accounts.pluck(:id, :name).to_h,
-        # Round 16 (owner note 4): the plaintext last-4 of each bank from
+        # The plaintext last-4 of each bank from
         # plaid_accounts.mask via account_providers (accounts.plaid_account_id
         # is NULL everywhere in dev; the live link is account_providers with
         # provider_type "PlaidAccount"). Blank masks emit nil — the payload
         # NEVER carries fabricated digits.
         account_last4s: account_last4s_for(family, user: user),
-        # Round 16 (owner note 2): category id => { name, color } so the
+        # Category id => { name, color } so the
         # allocation rows can carry the Sure category's color.
         categories: family.categories.pluck(:id, :name, :color)
                                .to_h { |id, name, color| [ id, { name: name, color: color } ] },
@@ -144,14 +144,14 @@ module PaycheckFlow
           cadence: allocation.cadence,
           recurring_transaction_id: allocation.recurring_transaction_id,
           auto_transfer: allocation.auto_transfer,
-          # Round 16: the Sure category the diagram colors the band with.
+          # The Sure category the diagram colors the band with.
           # nil = no category (the row carries category_name/color nil too).
           category_id: allocation.category_id
         }
       end
     end
 
-    # Round 16 (owner note 4): { account_id => mask-or-nil } from the
+    # { account_id => mask-or-nil } from the
     # plaintext plaid_accounts.mask column, joined through account_providers
     # (the legacy accounts.plaid_account_id FK is NULL everywhere in dev).
     # Two small queries; blank masks become nil — never a fabricated digit.

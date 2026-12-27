@@ -103,8 +103,8 @@ class Account < ApplicationRecord
 
   # Paycheck Flow Planner (M2 PR#2b): the "bank as allocation" role. A
   # nullable plain string (deliberately NOT an enum) so adding a new role is
-  # a data change, not a schema migration. nil = ordinary bank. Round 20:
-  # the bank config dialog offers exactly the owner's five account kinds
+  # a data change, not a schema migration. nil = ordinary bank. The
+  # bank config dialog offers exactly the owner's five account kinds
   # (Savings / Checking / Credit Card / Loan / Investment); the two debt
   # roles are the ones the planner's role autofill renders as a
   # "Pay off <name>" debt row (everything else is a savings-style
@@ -125,7 +125,7 @@ class Account < ApplicationRecord
   validate :auto_transfer_target_consistent,
            if: -> { auto_transfer_to_account_id.present? && family_id.present? }
 
-  # Round 11 issue 8: sub-accounts (a bucket under a plan bank). Depth 1
+  # Sub-accounts (a bucket under a plan bank). Depth 1
   # only -- the sankey renders one child column and
   # sub_account_consistent rejects chains. auto_transfer_target_ids is the
   # ordered fan-out target list (array order = the diagram's band order);
@@ -1220,7 +1220,7 @@ class Account < ApplicationRecord
         auto_transfer_to.present? && auto_transfer_to.family_id != family_id
     end
 
-    # Round 11 issue 8: a sub-account link must point at a real account of
+    # A sub-account link must point at a real account of
     # the same family, never at the account itself, and DEPTH 1 only — the
     # parent's own parent must be nil (no chains; the sankey renders one
     # child column).
@@ -1248,7 +1248,7 @@ class Account < ApplicationRecord
       end
     end
 
-    # Round 11 issue 8 (strict rule): every auto-transfer fan-out target must
+    # Strict rule: every auto-transfer fan-out target must
     # be a real account of the same family, not the account itself, and a
     # sub-account of THIS account — the source only fans out to its own
     # sub-accounts.

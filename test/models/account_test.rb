@@ -1641,7 +1641,7 @@ class AccountTest < ActiveSupport::TestCase
     assert_equal credit, depository.auto_transfer_to
   end
 
-  # Round 11 issue 8: the sub-account link (parent_account_id) and the
+  # The sub-account link (parent_account_id) and the
   # ordered auto-transfer fan-out targets (auto_transfer_target_ids).
   def create_depository(name)
     @family.accounts.create!(

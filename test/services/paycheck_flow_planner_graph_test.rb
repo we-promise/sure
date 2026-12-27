@@ -415,7 +415,7 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
     assert_equal "0.4250", g[:suggested_fix][:suggested_percent]
   end
 
-  # Round 4 (ghost banks): a plan-ordered account with no flow must be a
+  # Ghost banks: a plan-ordered account with no flow must be a
   # bank in the graph — the Add Account modal sets plan_order only, and a
   # bank the diagram does not draw is a ghost: gone from the add-accounts
   # modal yet invisible (and unreachable) on the map.
@@ -434,7 +434,7 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
     assert bank[:inflow].empty?
   end
 
-  # Round 11 issue 8 (fan-out, plan_graph only): (a) the parent's
+  # Fan-out (plan_graph only): (a) the parent's
   # per-paycheck reservation includes the child bases, (b) a child with no
   # own required edge draws its share of the parent's post-allocation pool
   # on the parent's funding dates.
@@ -483,7 +483,7 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
     assert_equal "Bucket", child_row[:name]
   end
 
-  # Round 11 issue 8 (fan-out): over-fan-out — the parent's own required
+  # Over-fan-out — the parent's own required
   # allocations resolve first, the buckets draw their base shares of what
   # is left, each short bucket reports its shortfall, and the over-plan
   # line names the income and the FIRST unsatisfied bucket (target order).
@@ -528,7 +528,7 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
     assert_equal "200.00", flag[:shortfall_month]
   end
 
-  # Round 11 issue 8 (fan-out, owner Q2): a child WITH its own required
+  # Fan-out: a child WITH its own required
   # edges resolves the own-edge pool independently; the fan-out pool adds
   # on top. The child's base is counted ONCE in the parent's reservation
   # (no double counting), and the fan-out transfer beyond the already-met
@@ -573,7 +573,7 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
     assert_empty g[:over_plans]
   end
 
-  # Round 11 issue 8 (fan-out, draft parity): the fan-out inputs are
+  # Fan-out (draft parity): the fan-out inputs are
   # SAVED state, not draftable — a wholesale draft edge swap must leave
   # the sub-account/fan-out inputs intact and resolve against the drafted
   # inflow.
@@ -656,7 +656,7 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
     assert_equal "0.01", c2[:got_month]
   end
 
-  # Round 16 (owner note 4): the plaintext last-4 rides on every bank row,
+  # The plaintext last-4 rides on every bank row,
   # nil when the account has no mask — never a fabricated digit.
   test "bank rows carry the last-4 map value, nil when the bank has no mask" do
     g = graph(
@@ -676,7 +676,7 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
     assert_nil sav[:last4]
   end
 
-  # Round 16 (owner note 2): the allocation rows carry the Sure category's
+  # The allocation rows carry the Sure category's
   # name + color so the diagram band matches the category; nil / nil when the
   # allocation has no category (never a fabricated color).
   test "allocation rows carry the category name and color, nil when unset" do
@@ -702,7 +702,7 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
     assert_nil b2[:category_color]
   end
 
-  # Round 16 (owner note 2): a category id that is NOT in the categories map
+  # A category id that is NOT in the categories map
   # (deleted / foreign) still reads nil — no fabricated color.
   test "allocation rows read nil when the category id is absent from the map" do
     g = graph(

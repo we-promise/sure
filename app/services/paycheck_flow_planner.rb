@@ -245,7 +245,7 @@ class PaycheckFlowPlanner
     @plan_ordered = plan_ordered
     @linked_bank_counts = linked_bank_counts
     @recommendations = recommendations
-    # Round 11 issue 8: sub-account links {child_id => parent_id} and the
+    # Sub-account links {child_id => parent_id} and the
     # ordered auto-transfer fan-out targets {parent_id => [child_ids]} (the
     # array order IS the diagram's band order). plan_graph only — the PR#1
     # plan() path never reads them (inputs_for carries no such keys).
@@ -255,7 +255,7 @@ class PaycheckFlowPlanner
     # other row, and the over-plan line names the unsatisfied bucket by its
     # ACCOUNT name (the sankey itself pulls labels from page-load state).
     @account_names = account_names
-    # Round 16: last-4 {id => mask-or-nil} + category id => { name, color }.
+    # Last-4 {id => mask-or-nil} + category id => { name, color }.
     # All optional; plan_graph emits nil where a row has no value (no
     # fabricated data).
     @account_last4s = account_last4s
@@ -281,7 +281,7 @@ class PaycheckFlowPlanner
     # Monthly obligations prorated over the paychecks that FUND the account —
     # the occurrences of the incomes with a required edge to it — mirroring
     # plan_graph's required_edge_funding_counts proration (the /N artifact
-    # fix, owner round 10 issue 1): an account funded by k of the month's N
+    # fix): an account funded by k of the month's N
     # paychecks gets monthly/k per funding paycheck, so summing the figure
     # over them lands on the monthly base. The global divisor under-allocated
     # subset-funded obligations (a mortgage funded by 2 of 4 paychecks got a
@@ -370,7 +370,7 @@ class PaycheckFlowPlanner
     # count. The global divisor (the pre-fix behavior) split a bank's base
     # across payees whose paychecks never reach the bank, so a bank fed by
     # one partner's two paychecks received a quarter of its bills' base and
-    # its allocations ran structurally short (owner round 10, issue 1: the
+    # its allocations ran structurally short (the
     # /8 artifact). No required edge into a bank means no reservation: the
     # base never flows, and the bank-level fallback shows the full
     # shortfall (see resolve_graph).
@@ -383,7 +383,7 @@ class PaycheckFlowPlanner
 
     resolve_edges(required_per_paycheck:)
     attribution = compute_attribution
-    # Unassigned allocations (owner review round 3, R3: a bank was removed
+    # Unassigned allocations (a bank was removed
     # from the plan, the allocation persisted without a source bank) take no
     # part in resolution -- they are reported in the graph with status
     # "unassigned" (see build_graph_report) and never become a bank key.
@@ -563,8 +563,8 @@ class PaycheckFlowPlanner
       # on which any resolved income -> bank edge (any mode) fires for the
       # bank. An allocation's MONTHLY figure prorates over its source
       # bank's paychecks -- not the month's total paycheck count, which
-      # spans payees whose paychecks never reach the bank (owner round 10,
-      # issue 1: the /N artifact). Banks with no funding dates (no edges
+      # spans payees whose paychecks never reach the bank (the
+      # /N artifact). Banks with no funding dates (no edges
       # into them) keep the legacy global shape: entries on every paycheck
       # date, got 0, so the UI still shows the full monthly shortfall.
       bank_funding_dates = {}
@@ -781,11 +781,11 @@ class PaycheckFlowPlanner
         }
       end
 
-      # Round 11 issue 8 (fan-out pool): the auto-transfer fan-out delivers
+      # Fan-out pool: the auto-transfer fan-out delivers
       # the parent's buckets from the parent's POST-ALLOCATION surplus — the
       # parent's own allocations resolved first above (bills pay first), so
       # when the parent is underfunded the bills take their share and the
-      # buckets come up short, never the other way round (owner Q3: report
+      # buckets come up short, never the other way round (report
       # it, hide nothing). Per parent funding date each target — in
       # target-array order, which is the diagram's band order — draws
       # min(its prorated wanted, its share of the pool), share = the child's
@@ -793,7 +793,7 @@ class PaycheckFlowPlanner
       # edges already resolved its own inflow in the main loop above (the
       # own-edge pool); the fan-out pool is independent and adds on top,
       # and its demand was counted exactly once — in the parent's required
-      # base (graph_required_monthly) — so no double counting (owner Q2).
+      # base (graph_required_monthly) — so no double counting.
       @auto_transfer_targets.each do |parent_id, targets|
         parent_funding = bank_funding_dates.fetch(parent_id, [])
         next if parent_funding.empty? || targets.empty?
@@ -844,7 +844,7 @@ class PaycheckFlowPlanner
             # hidden). The own-edge pool (main loop) may have recorded the
             # same allocation on this date already: it keeps its own
             # proration; the fan-out wanted is added only when the row did
-            # not exist (no double count — owner Q2).
+            # not exist (no double count).
             child_results = per[target_id] ||= {}
             child_allocs.each do |allocation|
               wanted = allocation_monthly(allocation) / parent_funding.size
@@ -960,13 +960,13 @@ class PaycheckFlowPlanner
         # BigDecimal), so `||=` would never assign — key? instead.
         required_monthly[account_id] = monthly unless required_monthly.key?(account_id)
       end
-      # Round 11 issue 8 (fan-out): a parent's required base includes the
+      # Fan-out: a parent's required base includes the
       # required base of every auto-transfer target — the reservation its
       # funding paychecks must cover for the buckets. required_edge_
       # funding_counts is UNCHANGED: the fan-out adds demand, not funding,
       # so required_per_paycheck[parent] prorates (own base + child bases)
       # over the parent's funding paychecks — the sum over them still lands
-      # on the parent's total monthly base (the round 10 issue 1 invariant).
+      # on the parent's total monthly base (the funding-count invariant).
       @auto_transfer_targets.each do |parent_id, targets|
         required_monthly[parent_id] += targets.sum { |target_id| fan_out_child_base(target_id) }
       end
@@ -1048,12 +1048,12 @@ class PaycheckFlowPlanner
 
       # Banks: the accounts the edges and the allocations touch (plus the
       # labeled role accounts and the plan-ordered accounts added via the
-      # Add Account modal — owner review round 4: a plan-ordered bank with
+      # Add Account modal — a plan-ordered bank with
       # no flow yet must still render, or it is a ghost: gone from the
       # add-accounts modal, invisible on the map, unreachable from the UI).
-      # Unassigned allocations (account_id nil, owner review round 3, R3)
+      # Unassigned allocations (account_id nil)
       # name no bank.
-      # Round 11 issue 8: sub-accounts and fan-out targets get rows even
+      # Sub-accounts and fan-out targets get rows even
       # with no edge or allocation of their own — the sankey's child column
       # needs both endpoints of every fan-out band.
       bank_ids = (@allocations.map { |edge| edge[:account_id] } |
@@ -1078,13 +1078,13 @@ class PaycheckFlowPlanner
         {
           id: bank_id,
           name: @account_names[bank_id],
-          # Round 16 (owner note 4): the plaintext last-4 from the vendored
+          # The plaintext last-4 from the vendored
           # map; nil when the bank has no mask (never fabricated).
           last4: @account_last4s[bank_id],
           plan_order: @plan_ordered[bank_id],
           plan_role: @plan_roles[bank_id],
           auto_transfer_to_account_id: @auto_transfers[bank_id],
-          # Round 11 issue 8: the sub-account link + the ordered fan-out
+          # The sub-account link + the ordered fan-out
           # targets (the legacy single-target key stays one more round).
           parent_account_id: @sub_account_links[bank_id],
           sub_account: @sub_account_links.key?(bank_id),
@@ -1104,7 +1104,7 @@ class PaycheckFlowPlanner
       allocations = @plan_allocations.map do |allocation|
         account_id = allocation[:account_id]
 
-        # Unassigned (owner review round 3, R3): the source bank was removed
+        # Unassigned: the source bank was removed
         # from the plan. The allocation persists, is excluded from resolution,
         # and is reported with a zero footprint + status "unassigned" so the
         # diagram can draw it with a "No Assignment" marker (no flow band).
@@ -1119,7 +1119,7 @@ class PaycheckFlowPlanner
             cadence: allocation[:cadence],
             recurring_transaction_id: allocation[:recurring_transaction_id],
             auto_transfer: allocation[:auto_transfer],
-            # Round 16 (owner note 2): the Sure category's name + color so
+            # The Sure category's name + color so
             # the diagram band matches the category. nil / nil when the
             # allocation has no category (never a fabricated color).
             category_name: category_for(allocation[:category_id])[:name],
@@ -1164,7 +1164,7 @@ class PaycheckFlowPlanner
           cadence: allocation[:cadence],
           recurring_transaction_id: allocation[:recurring_transaction_id],
           auto_transfer: allocation[:auto_transfer],
-          # Round 16 (owner note 2): the Sure category's name + color so
+          # The Sure category's name + color so
           # the diagram band matches the category. nil / nil when the
           # allocation has no category (never a fabricated color).
           category_name: category_for(allocation[:category_id])[:name],
@@ -1199,7 +1199,7 @@ class PaycheckFlowPlanner
       }
     end
 
-    # Round 16 (owner note 2): category id => { name, color } row; a missing
+    # Category id => { name, color } row; a missing
     # category reads as an empty hash so both lookups return nil (no
     # fabricated color).
     def category_for(category_id)
