@@ -138,7 +138,88 @@ class TransactionLocationTest < ApplicationSystemTestCase
     assert_equal 2.3522, entry.location_lng.to_f
   end
 
+  test "a failed save does not overwrite a newer queued change" do
+    entry = open_located_entry
+    hold_first_save
+
+    clear_then_pick_barcelona
+    page.execute_script("window.failHeldSave()")
+
+    wait_until { entry.reload.location_name == "Barcelona, Spain" }
+    assert_equal "Barcelona, Spain", entry.location_name
+    assert_selector "[data-location-picker-target='displayText']", text: "Barcelona, Spain"
+  end
+
+  test "a queued change still saves after its form leaves the page" do
+    entry = open_located_entry
+    hold_first_save
+
+    clear_then_pick_barcelona
+    page.execute_script("document.getElementById(arguments[0]).remove()", dom_id(entry, :location))
+    page.execute_script("window.failHeldSave()")
+
+    wait_until { entry.reload.location_name == "Barcelona, Spain" }
+    assert_equal "Barcelona, Spain", entry.location_name
+  end
+
+  test "a save that never gets an answer does not block the next one" do
+    entry = open_located_entry
+    # Stands in for the save timeout, so the test decides when it runs out.
+    page.execute_script(<<~JS)
+      const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+      AbortSignal.timeout = () => {
+        AbortSignal.timeout = realTimeout;
+        const controller = new AbortController();
+        window.expireHeldSave = () => controller.abort();
+        return controller.signal;
+      };
+    JS
+    hold_first_save
+
+    clear_then_pick_barcelona
+    page.execute_script("window.expireHeldSave()")
+
+    wait_until { entry.reload.location_name == "Barcelona, Spain" }
+    assert_equal "Barcelona, Spain", entry.location_name
+  end
+
   private
+
+    def open_located_entry
+      entry = create_transaction(account: accounts(:depository), name: "Travelodge Malaga", amount: 100)
+      entry.update!(location_lat: 36.7213, location_lng: -4.4214, location_name: "Malaga, Spain")
+
+      Geocoding::NominatimClient.any_instance.stubs(:search).returns(
+        [ Geocoding::NominatimClient::Result.new(lat: 41.3851, lng: 2.1734, display_name: "Barcelona, Spain") ]
+      )
+
+      visit transaction_path(entry)
+      find("summary", text: /#{I18n.t("transactions.show.details")}/i).click
+      entry
+    end
+
+    def clear_then_pick_barcelona
+      find("button[aria-label='#{I18n.t("ds.location_picker.clear_label")}']").click
+      fill_in I18n.t("ds.location_picker.search_label"), with: "Barcelona"
+      find_field(I18n.t("ds.location_picker.search_label")).send_keys(:enter)
+      find("li", text: "Barcelona, Spain").click
+    end
+
+    # Leaves the first save unanswered until failHeldSave() drops it or the
+    # request's own abort signal fires.
+    def hold_first_save
+      page.execute_script(<<~JS)
+        const realFetch = window.fetch;
+        window.fetch = (url, options = {}) => {
+          if ((options.method || "GET").toUpperCase() === "GET") return realFetch(url, options);
+          window.fetch = realFetch;
+          return new Promise((_resolve, reject) => {
+            window.failHeldSave = () => reject(new TypeError("Failed to fetch"));
+            options.signal?.addEventListener("abort", () => reject(options.signal.reason));
+          });
+        };
+      JS
+    end
 
     # Flags a node the update's turbo_stream response always replaces, so the
     # flag's disappearance means those streams have been applied.
@@ -165,40 +246,5 @@ class TransactionLocationTest < ApplicationSystemTestCase
         controller.marker.setLatLng([arguments[0], arguments[1]]);
         controller.marker.fire("dragend");
       JS
-    end
-
-    test "a failed save does not overwrite a newer queued change" do
-      entry = create_transaction(account: accounts(:depository), name: "Travelodge Malaga", amount: 100)
-      entry.update!(location_lat: 36.7213, location_lng: -4.4214, location_name: "Malaga, Spain")
-
-      Geocoding::NominatimClient.any_instance.stubs(:search).returns(
-        [ Geocoding::NominatimClient::Result.new(lat: 41.3851, lng: 2.1734, display_name: "Barcelona, Spain") ]
-      )
-
-      visit transaction_path(entry)
-      find("summary", text: /#{I18n.t("transactions.show.details")}/i).click
-
-      # Pauses the first save, then fails it like a dropped connection.
-      page.execute_script(<<~JS)
-      document.addEventListener("turbo:before-fetch-request", (event) => {
-        if (event.detail.fetchOptions.method === "GET") return;
-        event.preventDefault();
-        window.failHeldSave = () => {
-          event.detail.url.port = "9";
-          event.detail.resume();
-        };
-      }, { once: true });
-    JS
-
-      find("button[aria-label='#{I18n.t("ds.location_picker.clear_label")}']").click
-      fill_in I18n.t("ds.location_picker.search_label"), with: "Barcelona"
-      find_field(I18n.t("ds.location_picker.search_label")).send_keys(:enter)
-      find("li", text: "Barcelona, Spain").click
-
-      page.execute_script("window.failHeldSave()")
-
-      wait_until { entry.reload.location_name == "Barcelona, Spain" }
-      assert_equal "Barcelona, Spain", entry.location_name
-      assert_selector "[data-location-picker-target='displayText']", text: "Barcelona, Spain"
     end
 end
