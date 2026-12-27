@@ -752,6 +752,35 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal 12, account.renewal_term_months
   end
 
+  test "malformed lock metadata does not abort an import or unlock an existing account" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    data = { id: "deposit", name: "Deposit", balance: "100", accountable_type: "Depository", subtype: "savings", liquidity: "locked" }
+    first = build_ndjson([ { type: "Account", data: data.merge(locked_attributes: { liquidity: "2026-10-01T00:00:00Z" }) } ])
+    account = @family.accounts.find(Family::DataImporter.new(@family, first, import_session: session).import![:account_ids].first)
+
+    [ [], "broken" ].each do |locks|
+      ndjson = build_ndjson([ { type: "Account", data: data.merge(locked_attributes: locks, name: "Updated") } ])
+      Family::DataImporter.new(@family, ndjson, import_session: session).import!
+      assert_equal "Updated", account.reload.name
+      assert_equal "locked", account.liquidity
+      assert account.liquidity_manual?
+    end
+  end
+
+  test "unsupported renewal values keep the previous setting on a matured deposit" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    data = { id: "cd", name: "Deposit", balance: "100", accountable_type: "Depository",
+             subtype: "cd", available_on: "2024-01-01", renewal_term_months: 12 }
+    [ [ false, false ], [ "no", false ], [ "invalid", false ], [ "true", true ],
+      [ "invalid", true ], [ "false", false ], [ 1, true ], [ 0, false ] ].each do |value, expected|
+      ndjson = build_ndjson([ { type: "Account", data: data.merge(auto_renew: value) } ])
+      Family::DataImporter.new(@family, ndjson, import_session: session).import!
+      account = @family.accounts.sole
+      assert_equal expected, account.auto_renew?, value.inspect
+      assert_equal !expected, account.available_now?(Date.new(2026, 1, 1))
+    end
+  end
+
   test "a re-import without availability fields keeps the account's release settings" do
     session = @family.import_sessions.create!(expected_chunks: 1)
     account_data = {

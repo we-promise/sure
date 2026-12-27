@@ -60,6 +60,14 @@ class Family::DataImporter
     ACCOUNTABLE_TYPE_CLASSES[type.to_s]
   end
 
+  # Unlike Rails' boolean cast, unknown strings must never enable renewal.
+  def self.auto_renew_value(value)
+    case value.to_s.strip.downcase
+    when "true", "1", "t", "on" then true
+    when "false", "0", "f", "off" then false
+    end
+  end
+
   MAPPING_TYPES = {
     accounts: "Account",
     categories: "Category",
@@ -525,19 +533,22 @@ class Family::DataImporter
     # value clears the field.
     def assign_imported_liquidity(account, data)
       level = data["liquidity"].to_s
-      if level.in?(Account::Liquidity::LEVELS)
-        manual = data.dig("locked_attributes", "liquidity").present?
+      locks = data["locked_attributes"]
+      if level.in?(Account::Liquidity::LEVELS) && (locks.nil? || locks.is_a?(Hash))
+        manual = locks&.dig("liquidity").present?
         account.liquidity_choice = manual ? level : Account::Liquidity::AUTOMATIC
       end
 
       assign_importable(account, :available_on, data) { |value| parse_import_date(value) }
+      return unless data.key?("auto_renew") || data.key?("renewal_term_months")
+
+      renew = data.key?("auto_renew") ? self.class.auto_renew_value(data["auto_renew"]) : account.auto_renew?
+      return if renew.nil?
+
       assign_importable(account, :renewal_term_months, data) do |value|
         importable_integer(value, 1..Account::Liquidity::MAX_RENEWAL_TERM_MONTHS)
       end
-      if data.key?("auto_renew") || data.key?("renewal_term_months")
-        renew = data.key?("auto_renew") ? ActiveModel::Type::Boolean.new.cast(data["auto_renew"]) == true : account.auto_renew?
-        account.auto_renew = account.renewal_term_months.present? && renew
-      end
+      account.auto_renew = account.renewal_term_months.present? && renew
     end
 
     def assign_importable(account, attribute, data)
