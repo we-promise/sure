@@ -272,7 +272,16 @@ class SureImport::Preflight
     # Availability is optional and never blocks an import: an unknown level
     # falls back to the subtype default, as for a new account.
     def validate_account_liquidity(record)
-      liquidity = record[:data]["liquidity"]
+      data = record[:data]
+      locks = data["locked_attributes"]
+      unless locks.nil? || locks.is_a?(Hash)
+        add_warning(:invalid_account_locked_attributes, "Line #{record[:line_number]} Account locked_attributes must be an object. The imported liquidity choice is ignored.")
+      end
+      if data.key?("auto_renew") && Family::DataImporter.auto_renew_value(data["auto_renew"]).nil?
+        add_warning(:invalid_account_auto_renew, "Line #{record[:line_number]} Account auto_renew is invalid. The imported renewal settings are ignored.")
+      end
+
+      liquidity = data["liquidity"]
       return if liquidity.blank? || liquidity.to_s.in?(Account::Liquidity::LEVELS)
 
       add_warning(:invalid_account_liquidity, "Line #{record[:line_number]} Account has unknown liquidity #{liquidity.inspect}; it is ignored, so a new account takes its subtype default and an existing one keeps its current setting.")

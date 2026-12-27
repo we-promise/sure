@@ -211,6 +211,11 @@ id:
         less_than_or_equal_to: Lebih kecil atau sama dengan
       transaction_additional_detail:
         label: "Detail tambahan (key=value)"
+    action_executors:
+      append_transaction_notes: "Tambahkan baris ke catatan transaksi"
+      set_transaction_notes: "Tetapkan catatan transaksi"
+    ai_unavailable:
+      title: "Tindakan AI tidak akan berjalan"
   rule:
     conditions:
       condition_group:

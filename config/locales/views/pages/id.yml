@@ -145,6 +145,7 @@ id:
         trades: "Transaksi efek"
         no_investments: "Tidak ada rekening investasi"
         add_investment: "Tambahkan rekening investasi untuk memantau portofolio Anda"
+        top_holdings_label: "Kepemilikan teratas"
       money_flow:
         title: "Uang Masuk / Keluar"
         date_range: "%{start_date} hingga %{end_date}"

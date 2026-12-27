@@ -119,6 +119,7 @@ id:
       select_connection: Pilih koneksi Mercury di Pengaturan Penyedia.
       title: Pilih Rekening Mercury
       unexpected_error: Terjadi kesalahan yang tidak terduga. Silakan coba lagi nanti.
+      credit_accounts_temporarily_unavailable: "Rekening kredit Mercury sedang tidak tersedia sementara. Silakan coba lagi."
     select_existing_account:
       account_already_linked: Rekening ini sudah ditautkan ke penyedia lain
       all_accounts_already_linked: Semua rekening Mercury sudah tertaut

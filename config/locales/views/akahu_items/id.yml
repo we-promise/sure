@@ -22,7 +22,6 @@ id:
       account_sync_schedule_failed: Tidak dapat menjadwalkan sinkronisasi rekening Akahu
       pending_transactions_failed: Tidak dapat mengambil transaksi tertunda Akahu
       transactions_failed: Tidak dapat mengambil transaksi Akahu
-      sync_failed: Tidak dapat menyinkronkan koneksi Akahu
     sync_status:
       no_accounts: Tidak ada rekening ditemukan
       all_synced:
@@ -36,8 +35,10 @@ id:
         one: 1 institusi
         other: "%{count} institusi"
   akahu_items:
+    default_connection_name: Koneksi Akahu
+    syncer:
+      failed: Tidak dapat menyinkronkan koneksi Akahu
     provider_panel:
-      default_connection_name: Koneksi Akahu
       add_connection: Tambah koneksi Akahu
       update_connection: Perbarui koneksi
       connection_name_label: Nama koneksi
@@ -59,7 +60,6 @@ id:
       success: Koneksi Akahu diperbarui.
     destroy:
       success: Koneksi Akahu dijadwalkan untuk dihapus.
-      unlink_failed: Tidak dapat memutuskan koneksi Akahu
     select_accounts:
       title: Tautkan rekening Akahu
       description: Pilih rekening Akahu yang ingin ditambahkan.
@@ -72,13 +72,13 @@ id:
         one: Menautkan 1 rekening Akahu.
         other: "Menautkan %{count} rekening Akahu."
       no_accounts_selected: Pilih setidaknya satu rekening.
-      no_credentials_configured: Konfigurasikan Akahu di pengaturan penyedia terlebih dahulu.
-      unsupported_account_type: Akahu tidak mendukung jenis rekening tersebut.
+      no_api_token: Konfigurasikan Akahu di pengaturan penyedia terlebih dahulu.
+      invalid_account_type: Akahu tidak mendukung jenis rekening tersebut.
       link_failed: Tidak ada rekening yang ditautkan.
     select_existing_account:
       title: "Tautkan rekening Akahu ke %{account_name}"
       description: Pilih rekening Akahu yang belum tertaut untuk dihubungkan ke rekening ini.
-      no_accounts_found: Tidak ada rekening Akahu yang belum tertaut ditemukan.
+      all_accounts_already_linked: Tidak ada rekening Akahu yang belum tertaut ditemukan.
       no_credentials_configured: Konfigurasikan Akahu di pengaturan penyedia terlebih dahulu.
       account_already_linked: Rekening ini sudah ditautkan ke penyedia lain.
       cancel: Batal
@@ -86,17 +86,16 @@ id:
     link_existing_account:
       success: "Menautkan rekening Akahu ke %{account_name}."
       account_already_linked: Rekening ini sudah ditautkan ke penyedia lain.
-      akahu_account_already_linked: Rekening Akahu ini sudah tertaut.
+      provider_account_already_linked: Rekening Akahu ini sudah tertaut.
     setup_accounts:
       title: Atur Rekening Akahu
       subtitle: Pilih bagaimana setiap rekening Akahu harus tampil di Sure.
-      no_credentials: Konfigurasikan kredensial Akahu terlebih dahulu.
+      no_api_token: Konfigurasikan kredensial Akahu terlebih dahulu.
       api_error: Tidak dapat mengambil rekening Akahu.
       fetch_failed: Tidak dapat mengambil rekening
       no_accounts_to_setup: Tidak ada rekening untuk diatur
       all_accounts_linked: Semua rekening Akahu sudah tertaut.
       choose_account_type: Pilih jenis rekening
-      choose_account_type_description: Lewati rekening yang tidak ingin Anda lacak.
       account_type_label: Jenis rekening
       account_types:
         skip: Lewati

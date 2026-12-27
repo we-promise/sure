@@ -48,6 +48,11 @@ namespace :securities do
         holdings_count = Holding.where(security_id: security.id).count
         trades_count = Trade.where(security_id: security.id).count
         prices_count = Security::Price.where(security_id: security.id).count
+        # A tag the canonical security already carries is not moved; the
+        # duplicate's row goes with it.
+        taggings_count = Tagging.where(taggable_type: "Security", taggable_id: security.id)
+          .where.not(tag_id: Tagging.where(taggable_type: "Security", taggable_id: canonical.id).select(:tag_id))
+          .count
         lots_count = HoldingLot.where(security_id: security.id).count
         references_count = reference_count.call(security.id)
 
@@ -55,6 +60,7 @@ namespace :securities do
         puts "    - #{holdings_count} holdings"
         puts "    - #{trades_count} trades"
         puts "    - #{prices_count} prices"
+        puts "    - #{taggings_count} taggings"
         puts "    - #{lots_count} lots"
         puts "    - #{references_count} references"
 
@@ -83,6 +89,7 @@ namespace :securities do
     total_holdings = 0
     total_trades = 0
     total_prices = 0
+    total_taggings = 0
     total_lots = 0
     total_references = 0
 
@@ -101,12 +108,18 @@ namespace :securities do
       holdings_count = Holding.where(security_id: duplicates).count
       trades_count = Trade.where(security_id: duplicates).count
       prices_count = Security::Price.where(security_id: duplicates).count
+      # Each tag moves once (the first duplicate carries it over), and not at
+      # all when the canonical security already has it.
+      taggings_count = Tagging.where(taggable_type: "Security", taggable_id: duplicates.map(&:id))
+        .where.not(tag_id: Tagging.where(taggable_type: "Security", taggable_id: canonical.id).select(:tag_id))
+        .distinct.count(:tag_id)
       lots_count = HoldingLot.where(security_id: duplicates).count
       references_count = reference_count.call(duplicates.map(&:id))
 
       total_holdings += holdings_count
       total_trades += trades_count
       total_prices += prices_count
+      total_taggings += taggings_count
       total_lots += lots_count
       total_references += references_count
 
@@ -114,6 +127,7 @@ namespace :securities do
       puts "    - #{holdings_count} holdings"
       puts "    - #{trades_count} trades"
       puts "    - #{prices_count} prices"
+      puts "    - #{taggings_count} taggings"
       puts "    - #{lots_count} lots"
       puts "    - #{references_count} references"
 
@@ -134,6 +148,7 @@ namespace :securities do
     puts "    - #{total_holdings} holdings"
     puts "    - #{total_trades} trades"
     puts "    - #{total_prices} prices"
+    puts "    - #{total_taggings} taggings"
     puts "    - #{total_lots} lots"
     puts "    - #{total_references} references"
     puts "  Mode: #{dry_run ? 'Dry run (no changes made)' : 'Live run (changes applied)'}"

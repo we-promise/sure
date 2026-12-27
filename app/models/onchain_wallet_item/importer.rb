@@ -11,6 +11,12 @@
 # a newly seen token becomes trackable only when the user ticks it in the token
 # review screen.
 class OnchainWalletItem::Importer
+  # Keys under which the data source's own USD price, and the day it was read,
+  # are kept in raw_payload. Both are left out of the change digest.
+  INDEXER_PRICE_KEY = "indexer_usd_price"
+  INDEXER_PRICE_DATE_KEY = "indexer_price_on"
+  INDEXER_PRICE_KEYS = [ INDEXER_PRICE_KEY, INDEXER_PRICE_DATE_KEY ].freeze
+
   attr_reader :onchain_wallet_item
 
   def initialize(onchain_wallet_item)
@@ -78,15 +84,40 @@ class OnchainWalletItem::Importer
       # was left out once — a Solana placeholder that gained a real name produced
       # the old digest and was never rewritten — and then the truncation flags,
       # leaving the UI claiming an incomplete history after one became complete.
-      digest = Digest::SHA256.hexdigest(canonical(attributes).to_json)
+      digest = Digest::SHA256.hexdigest(canonical(without_volatile_price(attributes)).to_json)
 
-      return nil if account.content_hash == digest
+      if account.content_hash == digest
+        # The indexer's price moves on every read while the wallet sits still, so
+        # it is kept out of the digest and stored quietly instead, at most once a
+        # day; the post-sync revaluation picks it up when it is used.
+        store_indexer_price(account, attributes)
+        return nil
+      end
 
       report_truncation(chain: chain, address: address, snapshot: snapshot) if snapshot.history_truncated? || snapshot.assets_truncated?
 
       account.update!(attributes.merge(content_hash: digest))
 
       account.id
+    end
+
+    def without_volatile_price(attributes)
+      payload = attributes[:raw_payload]
+      return attributes unless payload.is_a?(Hash) && INDEXER_PRICE_KEYS.any? { |key| payload.key?(key) }
+
+      attributes.merge(raw_payload: payload.except(*INDEXER_PRICE_KEYS))
+    end
+
+    # The price only feeds a daily security price, so the first read of the day
+    # is enough: an idle wallet writes one row per priced token per day, not one
+    # per sync. A price that disappeared is removed straight away.
+    def store_indexer_price(account, attributes)
+      observed = attributes[:raw_payload].to_h.slice(*INDEXER_PRICE_KEYS)
+      stored = account.raw_payload.to_h
+      return if observed.empty? && stored.slice(*INDEXER_PRICE_KEYS).empty?
+      return if observed.any? && observed[INDEXER_PRICE_DATE_KEY] == stored[INDEXER_PRICE_DATE_KEY]
+
+      account.update_columns(raw_payload: stored.except(*INDEXER_PRICE_KEYS).merge(observed), updated_at: Time.current)
     end
 
     # Key order carries no information, and jsonb does not preserve it: an `extra`
@@ -197,11 +228,12 @@ class OnchainWalletItem::Importer
 
     # Digest of everything that would change what we write downstream. No
     # timestamps: two identical reads of an idle wallet must produce the same
-    # digest so the syncer can skip it.
+    # digest so the syncer can skip it. The indexer's price and its date are
+    # stored here too, but without_volatile_price keeps them out of the digest.
     def asset_payload(asset)
       return {} if asset.nil?
 
-      {
+      payload = {
         "kind" => asset.kind,
         "symbol" => asset.symbol,
         "name" => asset.name,
@@ -209,6 +241,9 @@ class OnchainWalletItem::Importer
         "contract" => asset.contract_key,
         "quantity" => normalize(asset.quantity).to_s("F")
       }
+      return payload if asset.usd_price.nil?
+
+      payload.merge(INDEXER_PRICE_KEY => asset.usd_price.to_d.to_s("F"), INDEXER_PRICE_DATE_KEY => Date.current.iso8601)
     end
 
     def movement_payload(movement)

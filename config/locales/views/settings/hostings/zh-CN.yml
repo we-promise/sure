@@ -163,13 +163,13 @@ zh-CN:
       yahoo_finance_settings:
         title: Yahoo Finance 设置
         description: Yahoo Finance 提供免费的股票价格、汇率和金融数据访问，无需 API 密钥。
-        status_healthy: Yahoo Finance 正常运行中。
+        status_healthy: 可访问 AAPL 的公开走势图。请单独检查需要身份验证的行情。
         status_rate_limited: Yahoo Finance 目前正在限制请求频率。
         rate_limited_title: 已达到 Yahoo Finance 速率限制。
         rate_limited_message: 无需任何操作。Sure 将在 30 分钟内避免额外的健康检查。价格和汇率操作将独立继续运行。
-        status_unavailable: Yahoo Finance 当前不可用。
-        unavailable_title: 无法验证 Yahoo Finance。
-        unavailable_message: 无法连接到 Yahoo Finance 或返回了异常响应。请检查您的网络连接并稍后重试。
+        status_unavailable: AAPL 公开走势图检查失败。
+        unavailable_title: 其他请求仍可能成功。
+        unavailable_message: 请单独核实受影响的报价、价格或汇率。
         status_unknown: 正在检查 Yahoo Finance 状态。
       assistant_settings:
         title: AI 助手
@@ -211,6 +211,10 @@ zh-CN:
             - 保存端点和令牌后，Sure 将从 /v1/models 发现可用代理。
             - 外部服务决定每个代理背后的模型；Sure 仅选择代理路由。
             - 认证、端点或代理错误均由外部服务返回。请求失败时请查看其日志。
+      ai_local_chat_first_settings:
+        title: 本地模型，单家庭模式
+        description: 适用于在自有硬件上运行本地模型且仅有一个 Worker 进程的单家庭部署。优先读取已上传的 PDF 并为文档建立索引，再执行交易分类或商户识别，并允许聊天及其他等待中的请求中断本地模型上的这些后台任务；在聊天框输入时也会将这些后台任务暂缓一分钟。当多个家庭或用户共享 AI 时请保持关闭，以免后台任务停滞。
+        env_configured_message: 由 AI_LOCAL_CHAT_FIRST 环境变量设置。
       llm_provider_selector:
         title: AI 提供商
         description: 选择 Sure 调用的 LLM 提供商。

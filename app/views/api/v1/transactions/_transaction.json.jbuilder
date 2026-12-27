@@ -86,6 +86,7 @@ if transaction.merchant.present?
   json.merchant do
     json.id transaction.merchant.id
     json.name transaction.merchant.name
+    json.logo_url api_merchant_logo_url(transaction.merchant)
   end
 else
   json.merchant nil

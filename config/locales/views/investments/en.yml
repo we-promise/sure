@@ -112,6 +112,12 @@ en:
       vl:
         short: VL
         long: Capital-Forming Savings (VL)
+      ike:
+        short: IKE
+        long: Individual Retirement Account (IKE)
+      ikze:
+        short: IKZE
+        long: Individual Retirement Security Account (IKZE)
       # India
       nps:
         short: NPS

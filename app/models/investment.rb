@@ -58,6 +58,8 @@ class Investment < ApplicationRecord
     "ruerup" => { short: "Rürup", long: "Rürup-Rente (Basisrente)", region: "eu", tax_treatment: :tax_deferred },
     "bav" => { short: "bAV", long: "Company Pension (bAV)", region: "eu", tax_treatment: :tax_deferred },
     "vl" => { short: "VL", long: "Capital-Forming Savings (VL)", region: "eu", tax_treatment: :taxable },
+    "ike" => { short: "IKE", long: "Individual Retirement Account (IKE)", region: "eu", tax_treatment: :tax_exempt },
+    "ikze" => { short: "IKZE", long: "Individual Retirement Security Account (IKZE)", region: "eu", tax_treatment: :tax_deferred },
 
     # === India ===
     # Pensions & insurance

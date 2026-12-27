@@ -98,8 +98,13 @@ insights; it does not introduce additional financial analysis or thresholds.
 
 ## Configure Web Push
 
-Run the included database migrations and set these variables in the secret store
-for both Rails and Sidekiq:
+Run the included database migrations, then configure the VAPID key pair in one of
+two ways. Both stored and environment values can coexist: when an environment
+variable is set, it takes precedence over the stored value and its field is
+disabled in the app.
+
+**Option 1: environment variables.** Use this when your deployment manages keys
+in a secret store. Set these variables for both Rails and Sidekiq:
 
 | Variable | Purpose |
 | --- | --- |
@@ -107,12 +112,24 @@ for both Rails and Sidekiq:
 | `WEB_PUSH_VAPID_PRIVATE_KEY` | Matching URL-safe Base64 private VAPID key; server-side only |
 | `WEB_PUSH_VAPID_SUBJECT` | Operator contact URI, such as `mailto:operator@example.com` or an HTTPS URL |
 
-Generate the key pair once with the maintained `web-push` gem, for example from
-your deployment's Rails console using `WebPush.generate_key`. Store its
-`public_key` and `private_key` in your secret store. Keep the same pair on web and
-worker processes and across deploys. Never commit the private key. Rotating the
-pair requires a new browser subscription; Enable this device replaces an old-key
-subscription when the browser is next enabled.
+Generate the pair once with the maintained `web-push` gem, for example from your
+deployment's Rails console using `WebPush.generate_key`. Keep the same pair on
+web and worker processes and across deploys. Never commit the private key.
+**Generate key pair** is unavailable while either key variable is set.
+
+**Option 2: in the app, no shell.** Use this on instances without the key
+variables. Open **Settings → Self-Hosting → Browser notifications** and select
+**Generate key pair**. The private key is stored encrypted in the instance
+settings; the public key is stored as plain text. The contact URI keeps its
+current value when one exists. Otherwise it defaults to your instance URL, or to
+the administrator's `mailto:` address when Rails receives the request over plain
+HTTP (for example behind a proxy that terminates TLS without forwarding the
+protocol). You can also paste your own pair there. Only instance settings
+managers can generate or change keys.
+
+Rotating the pair (including **Regenerate key pair**) requires a new browser
+subscription; Enable this device replaces an old-key subscription when the
+browser is next enabled.
 
 The application must be served over HTTPS, and workers must consume `high_priority` and `scheduled`.
 Allow outbound TLS on port 443 to the browser push services: `fcm.googleapis.com`,
