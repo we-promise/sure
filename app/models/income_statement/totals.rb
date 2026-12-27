@@ -39,15 +39,30 @@ class IncomeStatement::Totals
     end
   end
 
+  # Currencies of the entries that add to these totals, with or without a rate.
+  # `include_invested: false` keeps to the income and expense totals.
+  def currencies(include_invested: true)
+    return [] if @included_account_ids&.empty?
+
+    ActiveRecord::Base.connection.select_values(ActiveRecord::Base.sanitize_sql_array([
+      "SELECT DISTINCT ae.currency FROM (#{@transactions_scope.to_sql}) at #{entries_join_sql('at')} #{accounts_join_sql} WHERE #{reportable_conditions_sql('at')} AND ae.amount <> 0#{" AND #{not_invested_sql('at')}" unless include_invested}",
+      sql_params
+    ]))
+  end
+
   def reportable_transactions
     sql = ActiveRecord::Base.sanitize_sql_array([
-      "SELECT at.id FROM (#{@transactions_scope.to_sql}) at #{entries_join_sql('at')} #{accounts_join_sql} WHERE #{reportable_conditions_sql('at')} AND (#{classification_sql('at')}) != 'investment'",
+      "SELECT at.id FROM (#{@transactions_scope.to_sql}) at #{entries_join_sql('at')} #{accounts_join_sql} WHERE #{reportable_conditions_sql('at')} AND #{not_invested_sql('at')}",
       sql_params
     ])
     @family.transactions.where("transactions.id IN (#{sql})")
   end
 
   private
+    def not_invested_sql(t)
+      "(#{classification_sql(t)}) != 'investment'"
+    end
+
     # any_converted is false when no entry in the group had an exchange rate to
     # the family currency, so its total of 0 is not a recorded 0.
     TotalsRow = Data.define(:parent_category_id, :category_id, :classification, :total, :transactions_count, :any_converted, :is_uncategorized_investment, :month) do

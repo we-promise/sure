@@ -37,6 +37,7 @@ pl:
         zaimportowanych kont IndexaCapital.
       setup_needed: Nowe konta gotowe do konfiguracji
       status: Zsynchronizowano %{timestamp} temu — %{summary}
+      status_without_summary: Zsynchronizowano %{timestamp} temu
       status_never: Nigdy nie synchronizowano
       syncing: Trwa synchronizacja...
       total: Łącznie

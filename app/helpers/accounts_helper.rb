@@ -30,11 +30,11 @@ module AccountsHelper
     }
   end
 
-  # The activity Filter menu leaves out the account itself, AI status and
-  # attachments (the account search applies neither), and manual
+  # The activity Filter menu leaves out the account itself, attachments
+  # (the account search doesn't filter by them), and manual
   # reconciliation on an account with a live sync.
   def account_activity_excluded_filters(account)
-    excluded = %w[account_filter ai_filter attachment_filter]
+    excluded = %w[account_filter attachment_filter]
     excluded << "reconcile_status_filter" unless account.manual?
     excluded
   end
@@ -93,12 +93,23 @@ module AccountsHelper
     # Linking or unlinking a provider doesn't touch the account, but changes its sparkline versions.
     providers_version = AccountProvider.where(account_id: family.accounts.select(:id))
       .pick(Arel.sql("count(*)"), Arel.sql("max(account_providers.updated_at)"))
+    # The totals can have been drawn while a rate was still being fetched
+    # (DefersExchangeRates). Read once a page: the phone's and the desktop's
+    # sidebars share the family's totals, so a rate stored in between must not
+    # be in the second key. The two dates are of the rates those totals read
+    # (ExchangeRate.any_stored_rates): the latest by today, or else the first after.
+    today = ExchangeRate.connection.quote(Date.current)
+    @sidebar_rate_dates ||= ExchangeRate
+      .where(from_currency: family.accounts.select(:currency), to_currency: family.currency).where("rate > 0")
+      .group(:from_currency).order(:from_currency)
+      .pluck(:from_currency, Arel.sql("MAX(date) FILTER (WHERE date <= #{today})"), Arel.sql("MIN(date) FILTER (WHERE date > #{today})"))
 
     [
       family.build_cache_key("account_sidebar_tabs_v13", invalidate_on_data_updates: true),
       Current.user&.id,
       Current.account_share_version,
       providers_version,
+      @sidebar_rate_dates,
       active_tab,
       mobile,
       I18n.locale,
