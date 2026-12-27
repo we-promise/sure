@@ -48,7 +48,12 @@ module PaycheckFlow
       alloc_names = family.plan_allocations.pluck(:name).map { |name| name.to_s.strip.downcase }.to_set
       family.accounts.visible.merge(Account.accessible_by(user)).where.not(plan_role: nil).order(:name, :id).each do |account|
         next if family.plan_allocations.exists?(account_id: account.id)
+        # Cycle-3 item 5 (B3a): exclude on the RAW name AND the autofill name a
+        # debt role would render ("Pay off <name>"). Comparing only the raw name
+        # let a "Pay off X" allocation sourced from another account slip past the
+        # exclusion and re-suggest account X.
         next if alloc_names.include?(account.name.to_s.strip.downcase)
+        next if alloc_names.include?(role_allocation_name(account).to_s.strip.downcase)
 
         rows << {
           type: "account",

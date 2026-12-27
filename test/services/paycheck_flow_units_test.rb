@@ -96,4 +96,33 @@ class PaycheckFlowUnitsTest < ActiveSupport::TestCase
     assert_equal BigDecimal(41_599), obligations[accounts(:depository).id]
     refute obligations.key?(accounts(:investment).id)
   end
+
+  # Seam (iv), section (b), cycle-3 item 5 (B3a) regression: a debt-role
+  # account whose autofill name ("Pay off <name>") is already used by an
+  # allocation sourced from a DIFFERENT account must not be re-suggested. The
+  # exclusion compares both the raw name and the debt autofill name.
+  test "RecommendationBuilder does not re-suggest a debt account already named by another allocation" do
+    credit_card = accounts(:credit_card)
+    credit_card.update!(plan_role: "credit_card_payoff")
+    # A second debt-role account with NO allocation: the positive control that
+    # section (b) still suggests role accounts in general.
+    loan = accounts(:loan)
+    loan.update!(plan_role: "loan_payoff")
+
+    # An allocation that already carries the credit card's autofill name, but is
+    # sourced from the depository (a different account).
+    @family.plan_allocations.create!(
+      name: "Pay off Credit Card", kind: "debt", mode: "specific",
+      value_cents: 5_000, cadence: "monthly", auto_transfer: false,
+      account: accounts(:depository)
+    )
+
+    rows = PaycheckFlow::RecommendationBuilder.build(@family, user: users(:family_admin))
+    account_rows = rows.select { |r| r[:type] == "account" }
+
+    refute_includes account_rows.map { |r| r[:name] }, "Pay off Credit Card",
+      "the debt autofill name is already used; the credit card must not be re-suggested"
+    assert_includes account_rows.map { |r| r[:name] }, "Pay off Mortgage Loan",
+      "an un-suggested debt role account is still offered"
+  end
 end
