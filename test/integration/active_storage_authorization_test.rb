@@ -489,9 +489,10 @@ class ActiveStorageAuthorizationTest < ActionDispatch::IntegrationTest
     assert_empty owners.grep(/\A#/)
   end
 
-  # Logos and avatars are not sensitive. Archived exports have no owning family;
+  # Logos and avatars are not sensitive (an institution group's logo is an
+  # account logo it shares). Archived exports have no owning family;
   # ArchivedExportsController releases them by download token.
-  PUBLIC_ATTACHMENTS = %w[User#profile_image ArchivedExport#export_file Account#logo Merchant#logo].freeze
+  PUBLIC_ATTACHMENTS = %w[User#profile_image ArchivedExport#export_file Account#logo Merchant#logo InstitutionGroup#logo].freeze
 
   private
 

@@ -76,7 +76,7 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
       DS::Select.new(
         form: self,
         method: method,
-        items: collection.map { |item| { value: item.public_send(value_method), label: item.public_send(text_method), object: item } },
+        items: collection.map { |item| { value: item.public_send(value_method), label: text_method.respond_to?(:call) ? text_method.call(item) : item.public_send(text_method), object: item } },
         selected: selected_value,
         placeholder: placeholder,
         searchable: options.fetch(:searchable, false),

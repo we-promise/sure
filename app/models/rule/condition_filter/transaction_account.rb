@@ -4,7 +4,7 @@ class Rule::ConditionFilter::TransactionAccount < Rule::ConditionFilter
   end
 
   def options
-    family.accounts.accessible_by(Current.user).alphabetically.pluck(:name, :id)
+    Account::OptionNames.new(family).options_for(family.accounts.accessible_by(Current.user).alphabetically)
   end
 
   def apply(scope, operator, value)
