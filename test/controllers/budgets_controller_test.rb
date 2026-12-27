@@ -209,6 +209,24 @@ class BudgetsControllerTest < ActionDispatch::IntegrationTest
     assert_match I18n.t("budgets.available_cash.free"), response.body
   end
 
+  test "the budget points to savings goals until preview features are on" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => false))
+    get budget_url(Budget.date_to_param(Date.current))
+
+    assert_select "p", text: "You can also set savings goals. They are a preview feature: turn on preview features in your preferences to use them."
+    link = css_select("#budget-goals-hint a").sole["href"]
+
+    get link
+    assert_response :success
+    assert_select "input[type=checkbox]##{URI(link).fragment}[name=?]", "user[preview_features_enabled]"
+
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => true))
+    get budget_url(Budget.date_to_param(Date.current))
+
+    assert_select "#budget-goals-hint", count: 0
+    assert_match I18n.t("budgets.available_cash.heading"), response.body
+  end
+
   test "the free figure is the cash panel's one hero figure" do
     @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
     start_date = Date.current.beginning_of_month
@@ -289,6 +307,18 @@ class BudgetsControllerSharingTest < ActionDispatch::IntegrationTest
     patch budget_url(Budget.date_to_param(@date), params: { owner: @owner.id }),
           params: { budget: { budgeted_spending: 1000, expected_income: 2000 } }
     assert_response :not_found
+  end
+
+  test "a read_only viewer is pointed to savings goals too" do
+    Budget.find_or_bootstrap(@family, start_date: @date, user: @owner)
+    BudgetShare.create!(owner: @owner, viewer: @viewer, permission: "read_only")
+    assert_not @viewer.preview_features_enabled?
+    sign_in @viewer
+
+    get budget_url(Budget.date_to_param(@date), params: { owner: @owner.id })
+
+    assert_response :success
+    assert_select "#budget-goals-hint a", count: 1
   end
 
   test "a read_write BudgetShare lets the viewer edit the owner's budget" do
