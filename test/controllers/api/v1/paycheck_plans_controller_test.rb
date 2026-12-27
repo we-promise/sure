@@ -182,7 +182,10 @@ class Api::V1::PaycheckPlansControllerTest < ActionDispatch::IntegrationTest
     assert_equal jakob_checking.id, fix["account_id"]
     assert_equal "0.5000", fix["current_percent"]
     assert_equal "0.7222", fix["suggested_percent"] # 0.5 + 400/1800
-    assert_equal "500.00", fix["new_leftover_month"]
+    # Projected from the ROUNDED 0.7222 the resolver would actually apply
+    # ((0.7222 - 0.5) * 1800 = 399.96 absorbed), not the unrounded 400 shift:
+    # 900 - 399.96 = 500.04.
+    assert_equal "500.04", fix["new_leftover_month"]
 
     assert_equal [], body["shortfalls"]
   end
@@ -281,6 +284,9 @@ class Api::V1::PaycheckPlansControllerTest < ActionDispatch::IntegrationTest
       # 2027-02 straddles the horizon (start 2027-02-01 within, end 2027-02-28
       # beyond 2027-02-13): the partial plan is flagged.
       assert_equal true, body["beyond_occurrence_horizon"]
+      # The flag marks the plan partial -- it must not drop the paycheck that
+      # did land inside the month (2027-02-10).
+      assert_includes body["paycheck_dates"], "2027-02-10"
     end
   end
 

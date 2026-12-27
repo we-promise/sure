@@ -141,6 +141,34 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
     assert_equal [], g[:over_plans]
   end
 
+  # 3b. The over-plan DEMAND side must subtract specific allocations from the
+  # percent pool exactly as the resolution does. A bank carrying specific money
+  # plus a percent allocation must not fabricate an over-plan: the percent share
+  # is of the post-required, post-specific residual.
+  test "percent demand subtracts specific allocations (no false over-plan)" do
+    g = graph(
+      month: Date.new(2026, 11, 1),
+      incomes: [ income(id: "A", amounts: [ 10_000 ]) ],
+      allocations: [
+        edge(income_id: "A", account_id: "Y", mode: "leftover")
+      ],
+      plan_allocations: [
+        alloc(id: "s1", account_id: "Y", name: "Savings", kind: "savings", mode: "specific", value_cents: BigDecimal(8_000)),
+        alloc(id: "p1", account_id: "Y", name: "Pct", kind: "savings", mode: "percent", value_percent: BigDecimal("0.5"))
+      ]
+    )
+
+    # Y inflow 100; specific 80 resolves first; percent = 50% of the (100-80)
+    # residual = 10; surplus 10. Demand = 80 + 10 = 90 < 100 inflow, so no
+    # over-plan flag. The bug computed 50% of the full 100 (demand 130) and
+    # fabricated a 30 over-plan against the 100 paycheck.
+    assert_equal [], g[:over_plans]
+    y = g[:banks].find { |b| b[:id] == "Y" }
+    assert_equal "10.00", y[:surplus_month]
+    pct = g[:allocations].find { |a| a[:id] == "p1" }
+    assert_equal "10.00", pct[:got_month]
+  end
+
   # 4. Leftover mode splits the bank's final residual equally among the
   # leftover allocations; the last share absorbs the remainder exactly.
   test "leftover mode splits the residual equally" do

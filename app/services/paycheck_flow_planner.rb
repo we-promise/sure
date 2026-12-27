@@ -657,7 +657,13 @@ class PaycheckFlowPlanner
           funding = bank_funding_dates.fetch(bank_id, [])
           bills = allocs.select { |a| a[:mode] == "required" }.sum { |a| allocation_monthly(a) } /
             (funding.empty? ? divisor : funding.size)
-          pool = inflow[bank_id] - bills
+          # The percent share is of the pool left after required AND specific
+          # allocations -- the resolution below subtracts both before its
+          # percent step. Subtracting only required here overstated percent
+          # demand and fabricated an over-plan whenever a bank also carried
+          # specific money.
+          specific = allocs.select { |a| a[:mode] == "specific" }.sum { |a| a[:value_cents] || BigDecimal(0) }
+          pool = inflow[bank_id] - bills - specific
           percent_wanted = pool.positive? ? allocs.select { |a| a[:mode] == "percent" }
                                         .sum { |a| (pool * a[:value_percent]).round(0, half: :up) }
                                           : BigDecimal(0)
@@ -1255,13 +1261,20 @@ class PaycheckFlowPlanner
       suggested = edge[:value_percent] + shift
       return nil unless suggested >= 0 && suggested <= 1
 
+      rounded_percent = (suggested * 10_000).round(0, half: :up) / 10_000
       {
         user_id: partner,
         income_series_id: edge[:income_id],
         account_id: edge[:account_id],
         current_percent: edge[:value_percent],
-        suggested_percent: (suggested * 10_000).round(0, half: :up) / 10_000,
-        new_leftover_month: partner_actual_month[partner] - delta
+        suggested_percent: rounded_percent,
+        # Project the leftover from the ROUNDED percentage that would actually
+        # be applied -- not the unrounded ideal shift. The resolver absorbs
+        # (rounded - current) * stream_month, so the advertised leftover tracks
+        # the applied percentage instead of drifting by the 4-dp rounding
+        # residual.
+        new_leftover_month: partner_actual_month[partner] -
+          (rounded_percent - edge[:value_percent]) * stream_month
       }
     end
 
