@@ -199,6 +199,26 @@ namespace :evals do
     end
   end
 
+  desc "Check assistant answers in a transcript file against their tool results (calls no model)"
+  task :check_answers, [ :file_path ] => :environment do |_t, args|
+    file_path = args[:file_path] || ENV["FILE"]
+    abort("Usage: rake evals:check_answers[path/to/transcripts.yml]") if file_path.blank?
+    abort("Error: File not found: #{file_path}") unless File.exist?(file_path)
+
+    graded = Eval::AnswerCheck.grade_file(file_path)
+    graded.reject { |answer| answer.check.faithful? }.each do |answer|
+      puts "#{answer.id}: #{answer.answer["text"].squish.truncate(100)}"
+      answer.check.problems.each { |problem| puts "  #{problem.code}: #{problem.detail}" }
+    end
+
+    puts "#{graded.size} answers, #{graded.count { |answer| !answer.check.faithful? }} with a problem"
+    labelled = graded.select(&:labelled?)
+    if labelled.any?
+      puts "Against #{labelled.size} labels: #{labelled.count(&:false_pass?)} wrong answers passed, " \
+           "#{labelled.count(&:false_fail?)} right answers failed"
+    end
+  end
+
   desc "Generate report for specific runs"
   task :report, [ :run_ids ] => :environment do |_t, args|
     run_ids = run_ids_from(args[:run_ids], args.extras, "RUN_IDS")

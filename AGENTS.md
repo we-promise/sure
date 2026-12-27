@@ -30,6 +30,7 @@ When touching ERB, view components or CSS, follow the [design system guide](docs
 - Amounts use `form.money_field` and other decimals `form.decimal_field`, never `number_field`, which drops a comma decimal; only whole numbers may be number inputs (`test/architecture/no_number_inputs_test.rb`). Settings, rates, percentages and rule/filter limits pass `calculator: false`; pick the field with the "Choosing a number field" table in the [design system guide](docs/llm-guides/design-system.md) (`test/architecture/calculator_choice_test.rb`).
 - Use the `icon` helper, never `lucide_icon` directly; no raw SVG outside DS primitives. Use `t()` for user-facing strings and scale tokens instead of arbitrary pixel values when a scale token fits.
 - Adding styles to `app/assets/tailwind/sure-design-system.css` or `app/assets/tailwind/application.css` requires explicit permission.
+- When changing Transactions or Account Activity, verify both classic and compact layouts on desktop and mobile. To test Compact table, enable preview features under **Settings → Preferences**, then enable **Compact table** under **Settings → Appearance → Transactions**.
 - Reviewers escalate DS reuse and repeated-shape violations to close/rewrite; token and icon/SVG/localization/scale violations are request-changes.
 
 ## API changes

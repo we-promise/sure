@@ -3,6 +3,13 @@ require "test_helper"
 class ImportTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
+  test "saving strips null bytes from the raw file" do
+    import = imports(:transaction)
+    import.update!(raw_file_str: "date,amount\u0000\n2024-01-01,10\u0000\n")
+
+    assert_equal "date,amount\n2024-01-01,10\n", import.reload.raw_file_str
+  end
+
   test "the API can create every import type except Monarch" do
     assert_equal Import::TYPES - %w[MonarchImport], Import.api_creatable_types
   end

@@ -174,7 +174,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       get settings_hosting_url
 
       assert_response :success
-      bar = css_select("div.w-52.bg-surface-inset > div.bg-green-500").sole
+      bar = css_select("div.w-52.bg-surface-inset > div.bg-success").sole
       assert_equal "width: 100%;", bar["style"]
     end
   end
@@ -184,7 +184,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       get settings_hosting_url
 
       assert_response :success
-      bar = css_select("div.w-52.bg-surface-inset > div.bg-green-500").sole
+      bar = css_select("div.w-52.bg-surface-inset > div.bg-success").sole
       assert_equal "width: 10%;", bar["style"]
     end
   end
@@ -198,8 +198,47 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       get settings_hosting_url
 
       assert_response :success
-      bar = css_select("div.w-52.bg-surface-inset > div.bg-green-500").sole
+      bar = css_select("div.w-52.bg-surface-inset > div.bg-success").sole
       assert_equal "width: 2%;", bar["style"]
+    end
+  end
+
+  test "a Twelve Data plan without a daily cap is not shown as failing" do
+    use_twelve_data_answer("current_usage" => 1, "plan_limit" => 55, "plan_category" => "grow")
+
+    with_self_hosting do
+      get settings_hosting_url
+
+      assert_response :success
+      assert_not_includes twelve_data_key_field_classes, "border-red-500"
+      assert_includes response.body, I18n.t("settings.hostings.twelve_data_settings.plan", plan: "grow")
+      assert_includes response.body, "SYNTH"
+      assert_empty css_select("div.w-52.bg-surface-inset")
+    end
+  end
+
+  test "a rejected Twelve Data key is still shown as failing" do
+    use_twelve_data_answer("code" => 401, "message" => "Invalid API key", "status" => "error")
+
+    with_self_hosting do
+      get settings_hosting_url
+
+      assert_response :success
+      assert_includes twelve_data_key_field_classes, "border-red-500"
+      assert_not_includes response.body, "SYNTH"
+    end
+  end
+
+  test "a Twelve Data plan with a daily cap shows its bar and restricted securities" do
+    use_twelve_data_answer("daily_usage" => 400, "plan_daily_limit" => 800, "plan_category" => "basic")
+
+    with_self_hosting do
+      get settings_hosting_url
+
+      assert_response :success
+      assert_equal "width: 50.0%;", css_select("div.w-52.bg-surface-inset > div").sole["style"]
+      assert_includes response.body, "400 / 800"
+      assert_includes response.body, "SYNTH"
     end
   end
 
@@ -498,19 +537,20 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     with_env_overrides("EXCHANGE_RATE_PROVIDER" => "yahoo_finance") do
       with_self_hosting do
         get settings_hosting_url
-        assert_includes response.body, "Yahoo Finance is active and working."
+        assert_includes response.body, "The public AAPL chart is available. Verify authenticated quotes separately."
         assert_select "div[class~=?]", "bg-success"
 
         get settings_hosting_url
-        assert_includes response.body, "Yahoo Finance is currently unavailable."
-        assert_includes response.body, "Could not verify Yahoo Finance."
-        assert_includes response.body, "Check your internet connection and try again later."
+        assert_includes response.body, "The public AAPL chart check failed."
+        assert_includes response.body, "Other requests may still work."
+        assert_includes response.body, "Check the affected quote, price or exchange rate separately."
+        assert_not_includes response.body, "Yahoo Finance is currently unavailable."
         assert_not_includes response.body, "firewall"
         assert_select "div[class~=?]", "bg-destructive"
 
         get settings_hosting_url
         assert_includes response.body, "Yahoo Finance status is being checked."
-        assert_not_includes response.body, "Could not verify Yahoo Finance."
+        assert_not_includes response.body, "Other requests may still work."
         assert_not_includes response.body, "Yahoo Finance rate limit reached."
         assert_select "div[class~=?]", "bg-surface-inset"
       end
@@ -518,17 +558,21 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "renders Spanish Yahoo Finance health guidance" do
-    @provider.stubs(:health_status).returns(:rate_limited, :unavailable, :unknown)
+    @provider.stubs(:health_status).returns(:healthy, :rate_limited, :unavailable, :unknown)
 
     with_env_overrides("EXCHANGE_RATE_PROVIDER" => "yahoo_finance") do
       with_self_hosting do
+        get settings_hosting_url(locale: :es)
+        assert_includes response.body, "El gráfico público de AAPL está disponible. Comprueba por separado las cotizaciones que requieren autenticación."
+
         get settings_hosting_url(locale: :es)
         assert_includes response.body, "Yahoo Finance está limitando temporalmente las solicitudes."
         assert_includes response.body, "No es necesario realizar ninguna acción."
 
         get settings_hosting_url(locale: :es)
-        assert_includes response.body, "Yahoo Finance no está disponible en este momento."
-        assert_includes response.body, "Comprueba tu conexión a internet"
+        assert_includes response.body, "No se pudo verificar el gráfico público de AAPL."
+        assert_includes response.body, "Otras solicitudes podrían funcionar."
+        assert_includes response.body, "Comprueba por separado la cotización, el precio o el tipo de cambio afectado."
 
         get settings_hosting_url(locale: :es)
         assert_includes response.body, "Se está comprobando el estado de Yahoo Finance."
@@ -2490,6 +2534,19 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # The real client reading a stubbed /api_usage answer, and one holding that
+    # needs a higher plan.
+    def use_twelve_data_answer(body)
+      provider = Provider::TwelveData.new("synthetic_key")
+      provider.stubs(:client).returns(stub(get: stub(body: body.to_json)))
+      Provider::Registry.stubs(:get_provider).with(:twelve_data).returns(provider)
+      Family.any_instance.stubs(:securities_with_plan_restrictions).returns([ { ticker: "SYNTH", name: "Synthetic Fund", required_plan: "Pro" } ])
+    end
+
+    def twelve_data_key_field_classes
+      css_select("input[name='setting[twelve_data_api_key]']").sole.ancestors("div.form-field").first["class"].split
+    end
+
     def enable_preview_features!
       @user = users(:family_admin)
       @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
