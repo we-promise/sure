@@ -203,6 +203,32 @@ class PortfoliosTest < ApplicationSystemTestCase
     assert paths.values.none? { |d| d.include?("NaN") }
   end
 
+  # The whole loop an admin follows: no rate, so a prompt in place of the two
+  # cards; the prompt's link to Preferences; a rate entered there saves on
+  # change; back on the page the cards are shown and the prompt is gone.
+  test "setting a risk-free rate from the prompt shows Sharpe and Sortino" do
+    visit portfolio_path
+
+    within("#portfolio-performance") do
+      assert_no_text I18n.t("portfolios.performance.sharpe")
+      click_link I18n.t("portfolios.performance.risk_free_rate_link")
+    end
+
+    assert_current_path settings_preferences_path
+    fill_in I18n.t("settings.preferences.show.risk_free_rate_percent"), with: "4.25"
+    find("body").click
+    assert_selector "input[name='user[family_attributes][risk_free_rate_percent]'][value='4.25']"
+    assert_equal BigDecimal("4.25"), @user.family.reload.risk_free_rate_percent
+
+    visit portfolio_path
+
+    within("#portfolio-performance") do
+      assert_text I18n.t("portfolios.performance.sharpe")
+      assert_text I18n.t("portfolios.performance.sortino")
+      assert_no_selector "#portfolio-risk-free-rate-prompt"
+    end
+  end
+
   # Working out the date axis again for every point reads each date as many
   # times as there are points, which freezes the page on a long period.
   test "drawing the account comparison reads each date a fixed number of times" do

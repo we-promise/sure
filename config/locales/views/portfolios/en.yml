@@ -123,9 +123,18 @@ en:
       mwr_ambiguous_hint: The money paid in and taken out changes direction more than once, so more than one rate can fit these flows. This is one of them.
       mwr_hint: Money-weighted, over the period. It reflects when money was invested, so money that arrived part-way through is expressed over the whole period — which is why this can differ from a broker's holding-period figure.
       rate_missing: An exchange rate was missing for part of this period, so affected figures are withheld rather than converted at parity.
+      risk_adjusted_flows_unknown: Not shown while an account has no record of the money paid into or taken out of it. Its returns include that money, so they do not measure return for risk.
+      risk_free_rate_link: Set a risk-free rate
+      risk_free_rate_prompt: Sharpe and Sortino ratios compare your return with what you could have earned without risk. Set a risk-free rate to see them.
+      risk_free_rate_prompt_member: Sharpe and Sortino ratios compare your return with what you could have earned without risk. They appear once an admin sets a risk-free rate.
+      sharpe: Sharpe ratio
+      sharpe_hint: Return above the risk-free rate per unit of volatility. Days with nothing held are left out. Annualised from 365 days held; over the days held below that.
+      sortino: Sortino ratio
+      sortino_hint: As Sharpe, but measured against falls below the risk-free rate only. Days with nothing held are left out. Annualised from 365 days held; over the days held below that.
       suppressed_days:
         one: One day was counted as a zero return because it could not be measured.
         other: "%{count} days were counted as a zero return because they could not be measured."
+      suppressed_days_ratios: Sharpe and Sortino leave out any of these days on which nothing was held.
       twr: Time-weighted return
       twr_hint: What the investments did, with the effect of your contributions removed. Daily, net of fees, with each contribution counted from the start of its day.
       value_return: Value return
