@@ -329,9 +329,12 @@ class Portfolio::Performance
       )
     end
 
+    # With a rate missing the fee ratio is withheld, as above, and the reinvested
+    # split is not called complete: a reinvestment with no rate is not among the
+    # entries, and the dividend that paid for it would read as cash.
     def income_metrics(series)
       income = Portfolio::Income.new(series).to_h
-      series.rate_missing? ? income.merge(fee_ratio: nil) : income
+      series.rate_missing? ? income.merge(fee_ratio: nil, reinvestment_shortfall: true) : income
     end
 
     # One day's growth applied to a level, rounded to CHAIN_PRECISION
