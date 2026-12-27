@@ -41,6 +41,11 @@ module PaycheckFlow
         }
         entry[:occurrences] << {
           date: occurrence.due_on,
+          # Occurrence identity (P1-4): the solver keys @resolved by this, not
+          # the mutable due_on — the DB's unique index is
+          # (recurring_transaction_id, original_due_on), so identity survives
+          # a reschedule that moves due_on onto another occurrence's date.
+          occurrence_id: occurrence.id,
           amount_cents: PaycheckFlowPlanner.to_family_cents(occurrence.resolved_expected_amount_money, family.currency)
         }
       end.values

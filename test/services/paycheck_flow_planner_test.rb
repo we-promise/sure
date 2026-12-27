@@ -447,4 +447,38 @@ class PaycheckFlowPlannerTest < ActiveSupport::TestCase
     assert_equal [ { kind: "no_income" } ],
                  PaycheckFlowPlanner.planning_failure_descriptors(report)
   end
+
+  # P1-4 regression: occurrence identity (not the mutable date) keys the
+  # resolution. Two occurrences of ONE series sharing a due_on (a rescheduled
+  # move landing on another's date) previously collapsed onto one key — the
+  # second silently overwrote the first (UI showed two paychecks, math used
+  # one). Both must resolve: the per-date total reflects both, total_paychecks
+  # 2 stays consistent with the resolved entries.
+  test "same-series occurrences sharing a due_on both resolve" do
+    a = { id: "A", owner_id: P1,
+          occurrences: [
+            { date: Date.new(2026, 11, 6), occurrence_id: "occ-1", amount_cents: BigDecimal(10_000) },
+            { date: Date.new(2026, 11, 6), occurrence_id: "occ-2", amount_cents: BigDecimal(15_000) }
+          ] }
+    plan = planner(
+      month: Date.new(2026, 11, 1),
+      incomes: [ a ],
+      allocations: [
+        edge(income_id: "A", account_id: "accReq", mode: "required"),
+        edge(income_id: "A", account_id: "accLeft", mode: "leftover")
+      ],
+      obligations: { "accReq" => BigDecimal(5_000) },
+      partners: [ P1 ]
+    )
+
+    assert_equal 2, plan[:total_paychecks]
+    paycheck = plan[:paychecks].first
+    # Both occurrences land on Nov 6: 100 + 150 = 250 total (the overwrite bug
+    # showed only the last, 150). Required 50.00/mo prorates over the 2 funding
+    # paychecks -> 25.00 each = 50.00 total (not a single overwritten 25.00).
+    assert_equal "250.00", paycheck[:total_income]
+    assert_equal "50.00", paycheck[:by_account]["accReq"]
+    assert_equal "200.00", paycheck[:by_account]["accLeft"]
+    assert_equal [], plan[:shortfalls]
+  end
 end

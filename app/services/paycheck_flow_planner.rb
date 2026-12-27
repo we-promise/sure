@@ -277,7 +277,8 @@ class PaycheckFlowPlanner
     # Per-paycheck (per date) view: what each paycheck resolves to, per edge
     # and per account.
     by_date = Hash.new { |h, k| h[k] = { total: BigDecimal(0), by_account: {} } }
-    @resolved.each do |(income_id, date), entry|
+    @resolved.each do |_key, entry|
+      date = entry[:date]
       bucket = by_date[date]
       bucket[:total] += entry[:amount]
       entry[:amounts].each { |account_id, amount| bucket[:by_account][account_id] = (bucket[:by_account][account_id] || BigDecimal(0)) + amount }
@@ -390,7 +391,14 @@ class PaycheckFlowPlanner
       @incomes.each do |income|
         edges = @allocations.select { |edge| edge[:income_id] == income[:id] }
         income[:occurrences].each do |occurrence|
-          key = [ income[:id], occurrence[:date] ]
+          # Key by occurrence IDENTITY (the seam supplies occurrence_id; the
+          # DB's unique index is (series, original_due_on) while due_on is a
+          # mutable scheduling column), falling back to the date for callers
+          # that supply neither. Two occurrences of ONE series sharing a due_on
+          # (a rescheduled move landing on another's date) previously collapsed
+          # onto one key — the second silently overwrote the first (UI showed
+          # two paychecks, math used one).
+          key = [ income[:id], occurrence[:occurrence_id] || occurrence[:date] ]
           amounts = {}
           spent = BigDecimal(0)
           edges.each do |edge|
@@ -417,6 +425,7 @@ class PaycheckFlowPlanner
           leftover = occurrence[:amount_cents] - spent
 
           resolved[key] = {
+            date: occurrence[:date],
             amounts: amounts,
             leftover: leftover,
             edges: edges,
@@ -440,7 +449,7 @@ class PaycheckFlowPlanner
         next unless @allocations.any? { |edge| edge[:income_id] == income[:id] && edge[:mode] == "leftover" }
 
         pool_by_income[income[:id]] =
-          income[:occurrences].sum { |occ| @resolved[[ income[:id], occ[:date] ]][:leftover] }
+          income[:occurrences].sum { |occ| @resolved[[ income[:id], occ[:occurrence_id] || occ[:date] ]][:leftover] }
       end
       pool_month = pool_by_income.values.sum
 
@@ -477,7 +486,7 @@ class PaycheckFlowPlanner
         next unless income[:owner_id]
 
         partner_actual_month[income[:owner_id]] +=
-          income[:occurrences].sum { |occ| @resolved[[ income[:id], occ[:date] ]][:leftover] }
+          income[:occurrences].sum { |occ| @resolved[[ income[:id], occ[:occurrence_id] || occ[:date] ]][:leftover] }
       end
       actual_total = partner_actual_month.values.sum
       target = n.positive? ? actual_total / n : BigDecimal(0)
@@ -591,22 +600,23 @@ class PaycheckFlowPlanner
         # leftover edge's signed remainder included).
         inflow = {}
         @incomes.each do |income|
-          occurrence = income[:occurrences].find { |occ| occ[:date] == date }
-          next unless occurrence
+          income[:occurrences].select { |occ| occ[:date] == date }.each do |occurrence|
+            entry = @resolved[[ income[:id], occurrence[:occurrence_id] || occurrence[:date] ]]
+            next unless entry
 
-          entry = @resolved[[ income[:id], date ]]
-          entry[:amounts].each do |account_id, amount|
-            inflow[account_id] = (inflow[account_id] || BigDecimal(0)) + amount
-            bands << { income_id: income[:id], account_id: account_id, date: date, amount: amount, mode: entry[:edges].find { |e| e[:account_id] == account_id }&.dig(:mode) }
-          end
-          leftover_edge = entry[:edges].find { |e| e[:mode] == "leftover" }
-          if leftover_edge
-            account_id = leftover_edge[:account_id]
-            inflow[account_id] = (inflow[account_id] || BigDecimal(0)) + entry[:leftover]
-            bands << { income_id: income[:id], account_id: account_id, date: date, amount: entry[:leftover], mode: "leftover" }
-          else
-            # No leftover edge: the remainder never flows to a bank.
-            unallocated << { income_id: income[:id], date: date, amount: [ entry[:leftover], BigDecimal(0) ].max }
+            entry[:amounts].each do |account_id, amount|
+              inflow[account_id] = (inflow[account_id] || BigDecimal(0)) + amount
+              bands << { income_id: income[:id], account_id: account_id, date: date, amount: amount, mode: entry[:edges].find { |e| e[:account_id] == account_id }&.dig(:mode) }
+            end
+            leftover_edge = entry[:edges].find { |e| e[:mode] == "leftover" }
+            if leftover_edge
+              account_id = leftover_edge[:account_id]
+              inflow[account_id] = (inflow[account_id] || BigDecimal(0)) + entry[:leftover]
+              bands << { income_id: income[:id], account_id: account_id, date: date, amount: entry[:leftover], mode: "leftover" }
+            else
+              # No leftover edge: the remainder never flows to a bank.
+              unallocated << { income_id: income[:id], date: date, amount: [ entry[:leftover], BigDecimal(0) ].max }
+            end
           end
         end
         bank_inflow[date] = inflow
@@ -708,7 +718,7 @@ class PaycheckFlowPlanner
         shortfall_month = BigDecimal(0)
         target_id = nil
         income[:occurrences].each do |occurrence|
-          entry = @resolved[[ income[:id], occurrence[:date] ]]
+          entry = @resolved[[ income[:id], occurrence[:occurrence_id] || occurrence[:date] ]]
           next unless entry
 
           date = occurrence[:date]
@@ -842,8 +852,10 @@ class PaycheckFlowPlanner
         # already names that income's gap.
         first_funding_date = parent_funding.min
         first_funding_income = @incomes.find do |income|
-          income[:occurrences].any? { |occ| occ[:date] == first_funding_date } &&
-            (@resolved[[ income[:id], first_funding_date ]] || {}).fetch(:amounts, {}).key?(parent_id)
+          income[:occurrences].any? do |occ|
+            occ[:date] == first_funding_date &&
+              (@resolved[[ income[:id], occ[:occurrence_id] || occ[:date] ]] || {}).fetch(:amounts, {}).key?(parent_id)
+          end
         end
         next if first_funding_income.nil?
 
@@ -1304,27 +1316,31 @@ class PaycheckFlowPlanner
       }
     end
 
-    # Edge rows for one paycheck date, in the order the streams resolve.
+    # Edge rows for one paycheck date, in the order the streams resolve. One
+    # row per occurrence landing on the date (same-date same-series occurrences
+    # each resolve — P1-4).
     def resolved_allocations(date)
       rows = []
       @incomes.each do |income|
-        next unless income[:occurrences].any? { |occ| occ[:date] == date }
+        income[:occurrences].select { |occ| occ[:date] == date }.each do |occ|
+          entry = @resolved[[ income[:id], occ[:occurrence_id] || occ[:date] ]]
+          next unless entry
 
-        entry = @resolved[[ income[:id], date ]]
-        entry[:amounts].each do |account_id, amount|
-          mode = entry[:edges].find { |e| e[:account_id] == account_id }[:mode]
-          rows << { income_series_id: income[:id], account_id: account_id, mode: mode, amount: money(amount) }
-        end
+          entry[:amounts].each do |account_id, amount|
+            mode = entry[:edges].find { |e| e[:account_id] == account_id }[:mode]
+            rows << { income_series_id: income[:id], account_id: account_id, mode: mode, amount: money(amount) }
+          end
 
-        leftover_edge = entry[:edges].find { |e| e[:mode] == "leftover" }
-        if leftover_edge
-          rows << {
-            income_series_id: income[:id],
-            account_id: leftover_edge[:account_id],
-            mode: "leftover",
-            amount: money(entry[:leftover]),
-            shortfall: entry[:leftover].negative?
-          }
+          leftover_edge = entry[:edges].find { |e| e[:mode] == "leftover" }
+          if leftover_edge
+            rows << {
+              income_series_id: income[:id],
+              account_id: leftover_edge[:account_id],
+              mode: "leftover",
+              amount: money(entry[:leftover]),
+              shortfall: entry[:leftover].negative?
+            }
+          end
         end
       end
       rows
