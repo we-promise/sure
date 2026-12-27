@@ -57,13 +57,15 @@ class Ai::Instrumentation::UsageSubscriber
     end
 
     # The provider's reported cost first, otherwise the published prices. Unknown tokens have no
-    # cost. LlmUsage prices cache reads and writes apart only for Anthropic; any other
-    # provider's cached input is priced as input, as its own usage recorder does.
+    # cost. LlmUsage prices cache reads and writes apart for the providers that bill them
+    # separately; any other provider's cached input is priced as input, as its own usage
+    # recorder does.
     def cost(tokens, model)
       return tokens.cost unless tokens.cost.nil?
       return unless tokens.known?
 
-      prompt = LlmUsage.infer_provider(model) == "anthropic" ? tokens.input_tokens : tokens.prompt_tokens
+      provider = LlmUsage.infer_provider(model)
+      prompt = LlmUsage::CACHE_WRITE_MULTIPLIERS.key?(provider) ? tokens.input_tokens : tokens.prompt_tokens
       LlmUsage.calculate_cost(model:, prompt_tokens: prompt.to_i, completion_tokens: tokens.output_tokens.to_i,
                               cache_creation_tokens: tokens.cache_write_tokens.to_i, cache_read_tokens: tokens.cache_read_tokens.to_i)
     end

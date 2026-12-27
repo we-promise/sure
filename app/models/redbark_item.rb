@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-class RedbarkItem < ApplicationRecord
-  include Syncable, Provided, Unlinking, Encryptable, DestroyableLater
+class RedbarkItem < ProviderItem
+  include Provided, Encryptable, DestroyableLater
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
@@ -26,17 +26,12 @@ class RedbarkItem < ApplicationRecord
   scope :syncable, -> { active }
   scope :ordered, -> { order(created_at: :desc) }
   scope :needs_update, -> { where(status: :requires_update) }
-
-  def syncer
-    RedbarkItem::Syncer.new(self)
-  end
+  scope :with_credentials, -> { where.not(api_key: [ nil, "" ]) }
 
   # Import data from provider API
-  # `fetched_at` is the sync's own clock, injected so that the account-details
-  # snapshot is stamped with the same instant the processing phase dates its
-  # findings by (see RedbarkItem::Syncer). A caller outside a sync -- the
-  # manual refresh in RedbarkItemsController -- stamps the real fetch time,
-  # which is what it means.
+  # `fetched_at` is the sync's own clock, injected by RedbarkItem::Syncer so
+  # that the account-details snapshot is stamped with the same instant the
+  # processing phase dates its findings by.
   def import_latest_redbark_data(sync: nil, fetched_at: Time.current)
     provider = redbark_provider
     unless provider
@@ -138,11 +133,6 @@ class RedbarkItem < ApplicationRecord
     redbark_accounts.joins(:account_provider)
   end
 
-  # Unlinked accounts still awaiting setup (no AccountProvider link, not skipped by the user)
-  def unlinked_redbark_accounts
-    redbark_accounts.needs_setup
-  end
-
   def sync_status_summary
     if account_counts[:total] == 0
       I18n.t("redbark_items.sync_status.no_accounts")
@@ -188,6 +178,10 @@ class RedbarkItem < ApplicationRecord
 
   def credentials_configured?
     api_key.present?
+  end
+
+  def credentials_update_required?
+    requires_update?
   end
 
   private
