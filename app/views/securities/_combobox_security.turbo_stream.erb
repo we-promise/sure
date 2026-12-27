@@ -9,7 +9,7 @@
         <%= combobox_security.name.presence || combobox_security.symbol %>
       </span>
       <span class="text-xs text-secondary">
-        <%= t("securities.combobox.exchange_label", symbol: combobox_security.symbol, exchange: combobox_security.exchange_name) %>
+        <%= combobox_security.ticker_label %>
         <% if combobox_security.isin.present? %>
           <span class="text-xs text-tertiary">&middot; <%= combobox_security.isin %></span>
         <% end %>

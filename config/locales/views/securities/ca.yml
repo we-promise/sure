@@ -1,8 +1,6 @@
 ---
 ca:
   securities:
-    combobox:
-      exchange_label: "%{symbol} (%{exchange})"
     providers:
       alpha_vantage: Alpha Vantage
       binance_public: Binance
