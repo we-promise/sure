@@ -276,11 +276,11 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     assert_nil flash[:alert]
   end
 
-  test "create attaches an icon uploaded in the new account form" do
+  test "create stores an icon uploaded in the new account form" do
     post depositories_path, params: { account: { name: "Krungsri savings", balance: 100, currency: "USD", accountable_type: "Depository",
                    institution_domain: "krungsri.com", accountable_attributes: { subtype: "savings" } }.merge(logo: fixture_file_upload("square-placeholder.png", "image/png")) }
 
-    assert Account.order(:created_at).last.logo.attached?
+    assert_equal file_fixture("square-placeholder.png").binread, Account.order(:created_at).last.logo.download
   end
 
   test "new account form offers the picker without an account id" do

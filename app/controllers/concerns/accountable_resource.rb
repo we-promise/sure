@@ -40,14 +40,15 @@ module AccountableResource
     rescue Date::Error
       nil
     end || (Time.zone.today - 2.years)
-    Account.transaction do
-      # A new account has no sales to restate, so it starts on the default method.
-      @account = Current.family.accounts.create_and_sync(
-        account_params.except(:return_to, :opening_balance_date, :cost_basis_method).merge(owner: Current.user, logo_chosen: logo_chosen?),
-        opening_balance_date: opening_balance_date
-      )
-      @account.lock_saved_attributes!
-    end
+    # A new account has no sales to restate, so it starts on the default method.
+    # Not wrapped in another transaction: `create_and_sync` has its own, and an
+    # uploaded logo is only stored once that has committed. The sync it then
+    # schedules reloads the account, which drops an upload still waiting.
+    @account = Current.family.accounts.create_and_sync(
+      account_params.except(:return_to, :opening_balance_date, :cost_basis_method).merge(owner: Current.user, logo_chosen: logo_chosen?),
+      opening_balance_date: opening_balance_date
+    )
+    @account.lock_saved_attributes!
     apply_logo_choice
 
     # Prefer the form-carried return_to, then the session value StoreLocation
@@ -61,8 +62,8 @@ module AccountableResource
   rescue ActiveRecord::RecordInvalid => e
     # `create_and_sync` saves with `save!`. A validation the user can trip from
     # the form (a half-filled loan rate change, say) must come back as the form
-    # with the error and what they typed, not as the generic 422 page. The
-    # transaction above has already rolled back. The record on the exception is
+    # with the error and what they typed, not as the generic 422 page. Its
+    # transaction has already rolled back. The record on the exception is
     # usually the unsaved account with its nested accountable still attached --
     # but the opening valuation's `entries.create!` or `lock_saved_attributes!`
     # can raise too, and then it is an Entry or the accountable, neither of
