@@ -164,4 +164,48 @@ class Api::V1::PaycheckPlansControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal [], body["shortfalls"]
   end
+
+  # P2-6 regression: a month beyond the occurrence materialization horizon
+  # (~90 days) yields an empty plan that is indistinguishable from "no
+  # paychecks declared" — the payload now carries an honest flag. (Cadence
+  # synthesis for beyond-horizon months is deferred per triage.)
+  test "flags a month beyond the occurrence horizon" do
+    travel_to Date.new(2026, 11, 15) do
+      @family.recurring_transactions.create!(
+        name: "Horizon Payroll", account: accounts(:depository), amount: 1000,
+        currency: "USD", expected_day_of_month: 6,
+        last_occurrence_date: Date.new(2026, 9, 6), next_expected_date: Date.new(2026, 12, 20),
+        status: "active", bill_type: "income", manual: true
+      )
+
+      get "/api/v1/families/#{@family.id}/paycheck-plans", params: { month: "2027-06" },
+        headers: api_headers(@auth)
+      assert_response :success
+      body = response.parsed_body
+      # 2027-06-01 is beyond 2026-11-15 + 90 days (2027-02-13); the declared
+      # series has no occurrences in that window.
+      assert_equal true, body["beyond_occurrence_horizon"]
+      assert_equal 0, body["total_paychecks"]
+    end
+  end
+
+  test "does not flag a month within the occurrence horizon" do
+    travel_to Date.new(2026, 11, 15) do
+      @family.recurring_transactions.create!(
+        name: "Horizon Payroll", account: accounts(:depository), amount: 1000,
+        currency: "USD", expected_day_of_month: 6,
+        last_occurrence_date: Date.new(2026, 9, 6), next_expected_date: Date.new(2026, 12, 20),
+        status: "active", bill_type: "income", manual: true
+      )
+
+      get "/api/v1/families/#{@family.id}/paycheck-plans", params: { month: "2026-12" },
+        headers: api_headers(@auth)
+      assert_response :success
+      body = response.parsed_body
+      # 2026-12 is within the horizon (and the declared series may have
+      # occurrences); either way the flag is absent unless beyond-horizon +
+      # empty + declared all hold.
+      assert_nil body["beyond_occurrence_horizon"]
+    end
+  end
 end

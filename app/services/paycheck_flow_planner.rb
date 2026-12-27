@@ -30,8 +30,28 @@ class PaycheckFlowPlanner
   # in (the income table has no owner column of its own).
   def self.for_family(family:, month:)
     report = new(**inputs_for(family: family, month: month)).plan
+    # P2-6: income comes ONLY from stored occurrence rows, materialized ~90
+    # days out (RecurringTransaction::OccurrenceGenerator::HORIZON_DAYS), so a
+    # requested month beyond the horizon yields an empty plan a client cannot
+    # distinguish from "no paychecks declared". Flag it honestly here (the AR
+    # seam); the deeper cadence synthesis for beyond-horizon months is
+    # deferred (triage). The flag is additive and set only when true, so a
+    # normal month's payload is byte-identical.
+    report[:beyond_occurrence_horizon] = true if beyond_occurrence_horizon?(family: family, month: month, report: report)
     capture_planning_failures(family: family, month: month, report: report, surface: "plan")
     report
+  end
+
+  # P2-6: the month starts beyond the occurrence materialization horizon, the
+  # plan is empty (no occurrences landed in the window), and the family HAS
+  # declared income series — the emptiness is a horizon artifact, not an
+  # absent plan. The declared-income predicate matches IncomeSeriesBuilder's
+  # series filter (active / income / manual).
+  def self.beyond_occurrence_horizon?(family:, month:, report:)
+    return false if report[:total_paychecks].to_i.positive?
+    return false if month.beginning_of_month <= Date.current + RecurringTransaction::OccurrenceGenerator::HORIZON_DAYS
+
+    family.recurring_transactions.where(status: :active, bill_type: :income, manual: true).exists?
   end
 
   # The `new` kwargs for one month, fetched from AR. Split out of for_family
