@@ -122,24 +122,29 @@ class RetirementPlan < ApplicationRecord
 
   # --- The year-by-year planner ---------------------------------------------
 
-  # The year-by-year projection for a traditional plan, retiring in the
-  # #planned_retirement_year (or `retirement_year`, when given). Nil until the plan has
+  # The year-by-year projection for a traditional plan, retiring on the plan's
+  # date (or on 1 January of #planned_retirement_year when that date is past,
+  # or of `retirement_year`, when given). Nil until the plan has
   # a birth year and a retirement date: without them there is no end age and
   # no retirement to plan to. Nil too when retirement falls after the end age,
   # since there is then no retirement inside the plan to fund, and while the
-  # plan has no spending from that year on (see #retirement_spending?).
+  # plan has no spending from that year on (see #retirement_spending?). A FIRE
+  # plan retires on 1 January of the year the solver answers, so its date's day
+  # is never read.
   def simulation(as_of:, retirement_year: planned_retirement_year(as_of: as_of))
     return nil if retirement_year.nil? || !plannable?(as_of)
     return nil if retirement_year > birth_year + end_age
     return nil unless retirement_spending?(as_of: as_of, retirement_year: retirement_year)
 
-    RetirementPlan::Simulation.new(**simulation_inputs(as_of:), retirement_year: retirement_year)
+    RetirementPlan::Simulation.new(**simulation_inputs(as_of:), retirement_year: retirement_year,
+                                   retirement_on: retirement_day_in(retirement_year))
   end
 
   # The milestones on the path the planner draws: a quarter, a half, three
   # quarters and all of #projection's FI number, and Coast FI measured to the
-  # plan's retirement date. The page hands in the simulation it draws, so in
-  # FIRE mode they follow the path to the solved retirement year.
+  # plan's retirement date (in FIRE mode to 1 January of its year). The page
+  # hands in the simulation it draws, so in FIRE mode they follow the path to
+  # the solved retirement year.
   #
   # Coast FI needs the plan's saved retirement date. A FIRE plan that leaves
   # the date blank and relies on the solver gets the four FI milestones and
@@ -147,12 +152,14 @@ class RetirementPlan < ApplicationRecord
   def milestones(as_of:, simulation: self.simulation(as_of: as_of))
     return [] if simulation.nil? || !plannable?(as_of)
 
+    retirement_day = retirement_day_in(retirement_date&.year)
     RetirementPlan::Milestones.new(
       rows: simulation.rows, current_assets: simulation.current_assets,
       fi_number: projection(as_of: as_of).fi_number,
       expected_annual_return: expected_annual_return, inflation_rate: inflation_rate,
       retirement_year: retirement_date&.year, path_retirement_year: simulation.retirement_year,
-      first_year: as_of.year, first_year_fraction: simulation.first_year_fraction, birth_year: birth_year
+      first_year: as_of.year, first_year_fraction: simulation.first_year_fraction, birth_year: birth_year,
+      retirement_fraction: retirement_day ? BigDecimal(retirement_day.yday - 1) / retirement_day.end_of_year.yday : 0
     ).all
   end
 
@@ -175,7 +182,7 @@ class RetirementPlan < ApplicationRecord
     Zlib.crc32(id.to_s)
   end
 
-  # The run for this plan: retiring in its #planned_retirement_year, or in
+  # The run for this plan: retiring as #simulation does, or in
   # FIRE mode in the expected-returns year. Nil while the plan cannot be simulated, on the
   # same terms as #simulation: unsaved (the seed is the plan's id), no years
   # to plan, no retirement date, retirement after the end age, or no
@@ -191,7 +198,8 @@ class RetirementPlan < ApplicationRecord
     RetirementPlan::MonteCarlo.new(
       simulation_inputs: simulation_inputs(as_of:), retirement_year: year,
       annual_income: projection.annual_income, savings_rate: projection.effective_savings_rate,
-      volatility: return_volatility, seed: monte_carlo_seed, paths: MONTE_CARLO_PATHS
+      volatility: return_volatility, seed: monte_carlo_seed, paths: MONTE_CARLO_PATHS,
+      retirement_on: retirement_day_in(year)
     )
   end
 
@@ -323,6 +331,13 @@ class RetirementPlan < ApplicationRecord
     # plan with no spending in any of them, which withdraws nothing.
     def plannable?(as_of)
       years_to_plan?(as_of: as_of) && retirement_spending?(as_of: as_of)
+    end
+
+    # The day a traditional plan retires on, when it falls in `year`. Nil for a
+    # FIRE plan, which retires on 1 January of the year the solver answers, and
+    # when the plan retires in another year than its date's.
+    def retirement_day_in(year)
+      retirement_date if mode != "fire" && retirement_date&.year == year
     end
 
     # Called only for a plannable plan, so `solve` always answers. A FIRE

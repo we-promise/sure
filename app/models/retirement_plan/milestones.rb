@@ -11,12 +11,13 @@
 # rather than the nominal value.
 #
 # Coast FI is the first year from which the portfolio, with no further saving,
-# would grow at the real return to the FI number by the retirement year:
+# would grow at the real return to the FI number by retirement:
 #
-#   end_value_real(t) >= FI / (1 + real)^(retirement_year - t - 1)
+#   end_value_real(t) >= FI / (1 + real)^(retirement_year - t - 1 + q)
 #
 # where real = (1 + r) / (1 + i) - 1. A year's end value has the years after it,
-# up to the one before retirement, left to grow.
+# up to the one before retirement, left to grow, and the saving part q of the
+# retirement year: 0 retiring on 1 January, 181/365 on 1 July 2030.
 class RetirementPlan::Milestones
   FRACTIONS = { "fi_25" => BigDecimal("0.25"), "fi_50" => BigDecimal("0.5"), "fi_75" => BigDecimal("0.75"), "fi_100" => BigDecimal("1") }.freeze
 
@@ -29,7 +30,7 @@ class RetirementPlan::Milestones
   # `coast` as "not applicable", never as reached.
   Milestone = Data.define(:key, :year, :age, :reached_already)
 
-  def initialize(rows:, current_assets:, fi_number:, expected_annual_return:, inflation_rate:, retirement_year:, first_year:, first_year_fraction:, birth_year:, path_retirement_year: nil)
+  def initialize(rows:, current_assets:, fi_number:, expected_annual_return:, inflation_rate:, retirement_year:, first_year:, first_year_fraction:, birth_year:, path_retirement_year: nil, retirement_fraction: 0)
     @rows = rows
     @current_assets = current_assets.to_d
     @fi_number = fi_number&.to_d
@@ -42,6 +43,7 @@ class RetirementPlan::Milestones
     # Today's assets have only the part of this year left to grow before the
     # whole years after it, as the Simulation's first row does.
     @first_year_fraction = first_year_fraction.to_d
+    @retirement_fraction = retirement_fraction.to_d
     # Required: every milestone reached in a year carries the age it is
     # reached at. RetirementPlan#milestones only calls this for a plannable
     # plan, which has one.
@@ -64,29 +66,48 @@ class RetirementPlan::Milestones
       milestone(key, row&.year, reached_already: false)
     end
 
-    # Only the saving years count: from the retirement year, the plan's or the
+    # Only the saving years count: once retired, on the plan's date or on the
     # path's if earlier, there is nothing left to coast on. A retirement year
     # already past leaves none at all.
     def coast
       return nil if @retirement_year.nil? || @retirement_year < @first_year
       return milestone("coast", nil, reached_already: true) if @current_assets >= today_coast_target
 
-      row = @rows.detect { |r| r.year < @saving_until && r.end_value_real >= coast_target(r.year) }
+      row = @rows.detect { |r| saves_in?(r.year) && r.end_value_real >= coast_target(r.year) }
       milestone("coast", row&.year, reached_already: false)
     end
 
-    # The value at the end of `year` that grows to the FI number by the start
-    # of the retirement year.
+    # The retirement year saves too when the plan retires partway through it.
+    def saves_in?(year)
+      year < @saving_until || (year == @retirement_year && year == @saving_until && @retirement_fraction.positive?)
+    end
+
+    # The value at the end of `year` that grows to the FI number by
+    # retirement: the whole number once the plan has retired.
     def coast_target(year)
-      @fi_number / (@real_growth**[ @retirement_year - year - 1, 0 ].max)
+      return @fi_number if year == @retirement_year
+
+      @fi_number / (@real_growth**[ @retirement_year - year - 1, 0 ].max * retirement_year_real_growth)
     end
 
     # Today's assets have the rest of this year to grow as well as the whole
-    # years before retirement.
+    # years before retirement and the saving part of the retirement year.
+    # Retiring this year, they have only the days from the reference date to
+    # the retirement date, none once it has passed.
     def today_coast_target
+      return @fi_number / real_growth_over(@retirement_fraction + @first_year_fraction - 1) if @retirement_year == @first_year
+
       growth = @real_growth**[ @retirement_year - @first_year - 1, 0 ].max
-      growth *= first_year_real_growth if @retirement_year > @first_year
+      growth *= first_year_real_growth * retirement_year_real_growth if @retirement_year > @first_year
       @fi_number / growth
+    end
+
+    def real_growth_over(fraction)
+      fraction.positive? ? @real_growth.power(fraction, 20) : 1
+    end
+
+    def retirement_year_real_growth
+      @retirement_fraction.zero? ? 1 : @real_growth.power(@retirement_fraction, 20)
     end
 
     # BigDecimal#** takes only whole exponents exactly; a part year needs

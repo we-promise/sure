@@ -17,9 +17,9 @@ class RetirementPlan::MonteCarloTest < ActiveSupport::TestCase
     }.merge(overrides)
   end
 
-  def monte_carlo(volatility: BigDecimal("0.12"), seed: 42, paths: 500, retirement_year: 2036, **overrides)
+  def monte_carlo(volatility: BigDecimal("0.12"), seed: 42, paths: 500, retirement_year: 2036, retirement_on: nil, **overrides)
     RetirementPlan::MonteCarlo.new(
-      simulation_inputs: inputs(**overrides), retirement_year: retirement_year,
+      simulation_inputs: inputs(**overrides), retirement_year: retirement_year, retirement_on: retirement_on,
       annual_income: 50_000, savings_rate: BigDecimal("0.4"),
       volatility: volatility, seed: seed, paths: paths
     )
@@ -174,6 +174,33 @@ class RetirementPlan::MonteCarloTest < ActiveSupport::TestCase
     mc = monte_carlo(current_assets: 50_000_000)
 
     assert_equal AS_OF.year, mc.confident_year(BigDecimal("0.9"))
+  end
+
+  # The Simulation test's example at no volatility: 500,000 at 0%, 20,000 saved
+  # and 40,000 spent a year, retiring on 1 July 2030. 2030 ends at 569,753.42,
+  # where retiring from 1 January it ends at 540,000.
+  test "at zero volatility the run on the plan's date replays the split row" do
+    mc = monte_carlo(volatility: 0, retirement_year: 2030, retirement_on: Date.new(2030, 7, 1),
+                     current_assets: 500_000, expected_annual_return: 0, inflation_rate: 0, end_age: 90,
+                     streams: [ Stream.new(kind: "expense", annual_amount: 40_000, seeded: true) ])
+
+    RetirementPlan::MonteCarlo::PERCENTILES.each do |p|
+      assert_equal "569753.42", mc.percentiles.fetch(p)[2030 - AS_OF.year].to_d.round(2).to_s("F"), "p#{p}"
+    end
+  end
+
+  # At 0% with nothing saved yet, 31,500 a year saved and 30,000 a year spent
+  # to 2050: retiring from 1 January 2038 runs out, from 1 July 2038 it lasts
+  # (half a year more saved, half a year less spent), and from 2039 it lasts.
+  # The plan's own run retires on its date; the confident year is a year.
+  test "the confident year is searched in whole years" do
+    mc = monte_carlo(volatility: 0, retirement_year: 2038, retirement_on: Date.new(2038, 7, 1),
+                     current_assets: 0, annual_contribution: 31_500, expected_annual_return: 0, inflation_rate: 0,
+                     streams: [ Stream.new(kind: "expense", annual_amount: 30_000, seeded: true) ])
+
+    assert_equal 1.0, mc.success_rate, "the plan's own run lasts on its date"
+    assert_equal 0.0, mc.success_rate(retirement_year: 2038), "a run at a year retires on 1 January"
+    assert_equal 2039, mc.confident_year(BigDecimal("0.5"))
   end
 
   test "the heatmap never lowers success for a higher return or savings rate, and its centre is the plain success rate" do
