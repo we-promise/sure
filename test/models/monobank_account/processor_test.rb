@@ -355,9 +355,12 @@ class MonobankAccount::ProcessorTest < ActiveSupport::TestCase
     @bank.statement += lines({ "2027-01-15" => -500 })
     travel_to Time.utc(2027, 3, 26, 12)
     account = link
+    opening = account.entries.valuations.pluck(:date, :amount)
+    assert_equal [ [ Date.new(2025, 3, 26), 12_000 ] ], opening
     sync
 
-    assert_equal [ [ Date.new(2025, 3, 26), 11_500 ] ], account.entries.valuations.pluck(:date, :amount)
+    assert_equal 11_500, account.reload.balance
+    assert_equal opening, account.entries.valuations.pluck(:date, :amount)
   end
 
   test "a payment without an exchange rate leaves the opening balance until there is one" do
