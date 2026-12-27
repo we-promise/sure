@@ -1,0 +1,6 @@
+<%# locals: (merchant:, large:) %>
+
+<span class="relative block shrink-0 overflow-hidden rounded-full <%= large ? "w-9 h-9" : "w-8 h-8" %>" data-context-icon>
+  <%= render DS::FilledIcon.new(variant: :text, text: merchant.name, hex_color: merchant.color, size: large ? "lg" : "md", rounded: true) %>
+  <%= image_tag merchant.logo_url, class: "absolute inset-0 w-full h-full bg-container", alt: "", loading: "lazy", data: ProviderLogo::REMOVE_ON_ERROR %>
+</span>

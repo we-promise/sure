@@ -1,6 +1,10 @@
 require "application_system_test_case"
 
 class MerchantContextIconsTest < ApplicationSystemTestCase
+  setup do
+    FamilyMerchant::ContextIcon.stubs(:shared_cache?).returns(true)
+  end
+
   test "review the domain and cost and close without spending credits" do
     user = users(:family_admin)
     user.update!(role: :super_admin)
@@ -27,7 +31,7 @@ class MerchantContextIconsTest < ApplicationSystemTestCase
     end
   end
 
-  test "confirming once saves the verified URL without loading the external image" do
+  test "an unavailable hosted icon falls back to initials on the list and details page" do
     browser = page.driver.browser
     skip "requires Chromium network controls" unless browser.respond_to?(:execute_cdp)
 
@@ -59,8 +63,12 @@ class MerchantContextIconsTest < ApplicationSystemTestCase
 
         assert_no_selector "dialog[open]"
         within "tr", text: merchant.name do
-          assert_selector "img[src='#{url}']", visible: :all
+          assert_selector "[data-context-icon]", text: "L"
+          assert_no_selector "[data-context-icon] img", visible: :all
         end
+        visit merchant_path(merchant)
+        assert_selector "header [data-context-icon]", text: "L"
+        assert_no_selector "header [data-context-icon] img", visible: :all
         assert_equal url, merchant.reload.logo_url
         assert_not merchant.logo.attached?
       end

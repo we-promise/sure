@@ -33,6 +33,53 @@ class FamilyMerchant::ContextIconTest < ActiveSupport::TestCase
     end
   end
 
+  test "a stale website edit clears an icon committed after the form loaded" do
+    editor = FamilyMerchant.find(@merchant.id)
+    @merchant.update!(logo_url: ICON)
+    editor.update!(website_url: "other.com")
+    assert_nil editor.reload.logo_url
+  end
+
+  test "only a shared Redis cache allows the paid action" do
+    ContextMerchantIconClient.any_instance.expects(:fetch).never
+    with_self_hosting do
+      with_env_overrides("CONTEXT_DEV_API_KEY" => "test-only") do
+        [ ActiveSupport::Cache::NullStore.new, ActiveSupport::Cache::MemoryStore.new ].each do |store|
+          Rails.stubs(:cache).returns(store)
+          assert_not FamilyMerchant::ContextIcon.enabled?
+          assert_equal :unavailable, @icon.apply("linear.app")
+        end
+        cache = ActiveSupport::Cache::RedisCacheStore.new
+        Rails.stubs(:cache).returns(cache)
+        cache.expects(:write).with("merchant-context-icon", true, expires_in: 1.minute, unless_exist: true).returns(nil)
+        assert_equal :limited, @icon.apply("linear.app")
+      end
+    end
+  end
+
+  test "logs only safe diagnostic fields for failures that may consume credits" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    FamilyMerchant::ContextIcon.stubs(:enabled?).returns(true)
+    request = stub_request(:post, "https://api.context.dev/v1/brand")
+    request.to_return(status: 429, body: "sensitive").then
+      .to_return(status: 200, headers: { "Content-Type" => "application/json" }, body: '{"partial":true}').then
+      .to_raise(Net::ReadTimeout.new("sensitive"))
+    with_env_overrides("CONTEXT_DEV_API_KEY" => "test-only") do
+      [ [ "http_error", 429 ], [ "incomplete_response", 200 ], [ "exception", nil ] ].each do |reason, status|
+        Rails.cache.clear
+        assert_difference -> { DebugLogEntry.count }, 1 do
+          assert_equal :unavailable, @icon.apply("linear.app")
+        end
+        entry = DebugLogEntry.where(provider_key: "context_dev", family: @merchant.family).order(:created_at).last
+        assert_equal "ContextMerchantIconClient", entry.source
+        expected = { "reason" => reason, "stage" => "brand", "status" => status }.compact
+        expected["exception"] = "Net::ReadTimeout" if reason == "exception"
+        assert_equal expected, entry.metadata
+        assert_equal "Merchant icon lookup failed", entry.message
+      end
+    end
+  end
+
   test "changing the website clears a Context icon but preserves unrelated links" do
     @merchant.update!(logo_url: ICON)
     @merchant.update!(website_url: "other.com")

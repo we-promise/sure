@@ -25,11 +25,13 @@ Merchants that already have a website but no logo, for example because they were
 
 On a self-hosted instance without Brandfetch, an administrator who manages instance settings can look up a single family merchant's icon with [Context.dev Brand](https://docs.context.dev/brand/overview.md). This is optional. The server owner provides the API key and pays for lookups. Uploaded logos, provider merchants and existing image links are left alone.
 
-1. Set `CONTEXT_DEV_API_KEY` on the web service through your secret manager. Leave the Brandfetch client ID empty. Enable the shared cache (Redis in production) and restart the web service.
+1. Set `CONTEXT_DEV_API_KEY` on the web service through your secret manager. Leave the Brandfetch client ID empty. Set `REDIS_URL` so all web workers use the same Redis cache and restart the web service.
 2. In **Settings → Merchants**, create a family merchant named Linear with website `linear.app`. Save the merchant. This does not request an icon.
 3. Open the merchant menu and select **Find icon with Context.dev**. Check the domain and estimated cost. Close the dialog to cancel, or select **Look up and use this icon** to send the request.
 4. When a matching square PNG is available, its icon replaces the initials. Select **Remove Context.dev icon** to remove the link. Changing the website also clears it. Removing the API key stops new lookups. Previously saved links can still be removed.
 
 Sure sends the confirmed domain and the lookup type to Context.dev over HTTPS. No transaction or household fields are included. Use a public registrable domain without paths, credentials, queries or private subdomains. The server checks a public PNG on `media.brand.dev` without sending the API key. Sure saves only the public URL. Browsers that display the icon contact that host directly, so it receives their IP addresses. Availability of an external link can change.
+
+The lookup action is hidden without a Redis cache. If Redis cannot reserve the quota, Sure skips the lookup. Administrators can inspect failed requests in **Settings → Debug** by filtering for `context_dev`. Entries record the stage and failure reason without the domain, image URL, response body or API key.
 
 The server allows one attempt per minute across the instance. A lookup currently costs an estimated 10 credits. An unsuccessful image check may still use credits. A timeout, a missing icon, a provider error or a concurrent edit leaves the merchant unchanged. No automatic retries, bulk requests or lookups during imports are performed.

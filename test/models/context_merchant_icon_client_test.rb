@@ -39,6 +39,17 @@ class ContextMerchantIconClientTest < ActiveSupport::TestCase
     end
   end
 
+  test "rejects corrupt pixel data even with a valid chunk checksum" do
+    body = png[:body]
+    offset = body.index("IDAT")
+    length = body.byteslice(offset - 4, 4).unpack1("N")
+    body[offset + 4, length] = "\0" * length
+    body[offset + 4 + length, 4] = [ Zlib.crc32(body.byteslice(offset, length + 4)) ].pack("N")
+    stub_request(:post, API).to_return(profile)
+    stub_request(:get, ICON).to_return(png.merge(body: body))
+    assert_nil fetch
+  end
+
   test "timeouts never retry a credit-consuming request" do
     request = stub_request(:post, API).to_timeout
     assert_nil fetch

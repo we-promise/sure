@@ -1205,6 +1205,18 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal tag.id, @family.accounts.find_by!(name: "Kept Plot").property.cost_tag_id
   end
 
+  test "restores a Context icon together with its merchant website without a lookup" do
+    Setting.stubs(:brand_fetch_client_id).returns(nil)
+    ContextMerchantIconClient.any_instance.expects(:fetch).never
+    icon = "https://media.brand.dev/00000000-0000-4000-8000-000000000000.png"
+    data = { id: "merchant-1", name: "Restored Studio", website_url: "linear.app", logo_url: icon }
+    Family::DataImporter.new(@family, build_ndjson([ { type: "Merchant", data: data } ])).import!
+
+    merchant = @family.merchants.find_by!(name: data[:name])
+    assert_equal data[:website_url], merchant.website_url
+    assert_equal icon, merchant.logo_url
+  end
+
   test "imports merchants" do
     ndjson = build_ndjson([
       {

@@ -7,6 +7,7 @@ class MerchantContextIconsControllerTest < ActionDispatch::IntegrationTest
     @user = users(:family_admin)
     @user.update!(role: :super_admin)
     sign_in @user
+    FamilyMerchant::ContextIcon.stubs(:shared_cache?).returns(true)
     Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     Setting.stubs(:brand_fetch_client_id).returns(nil)
     @merchant = merchants(:netflix)

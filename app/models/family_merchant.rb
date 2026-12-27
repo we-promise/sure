@@ -72,7 +72,15 @@ class FamilyMerchant < Merchant
     def generate_logo_url_from_website
       if website_url.present? && Setting.brand_fetch_client_id.present?
         self.logo_url = Setting.brand_fetch_icon_url(extract_domain(website_url))
-      elsif website_url.blank? || (website_url_changed? && ContextIcon.stored?(self[:logo_url]))
+      elsif persisted? && website_url_changed? && !will_save_change_to_logo_url?
+        # A lookup may have saved an icon since this editor loaded the record.
+        # Serialize against that write without discarding pending form fields.
+        current_logo = self.class.where(id: id).lock.pick(:logo_url)
+        if website_url.blank? || ContextIcon.stored?(current_logo)
+          logo_url_will_change!
+          self.logo_url = nil
+        end
+      elsif website_url.blank?
         self.logo_url = nil
       end
     end

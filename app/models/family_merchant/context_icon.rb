@@ -3,7 +3,11 @@ require "public_suffix"
 class FamilyMerchant::ContextIcon
   def self.enabled?
     Rails.configuration.app_mode.self_hosted? && ENV["CONTEXT_DEV_API_KEY"].present? &&
-      Setting.brand_fetch_client_id.blank?
+      Setting.brand_fetch_client_id.blank? && shared_cache?
+  end
+
+  def self.shared_cache?
+    Rails.cache.is_a?(ActiveSupport::Cache::RedisCacheStore)
   end
 
   def self.stored?(url)
@@ -33,13 +37,19 @@ class FamilyMerchant::ContextIcon
     return :unavailable unless approved && confirmed_domain == approved && self.class.enabled?
 
     # One shared BYOK quota, including simultaneous requests from different tabs.
-    return :limited if Rails.cache.is_a?(ActiveSupport::Cache::NullStore)
     return :limited unless Rails.cache.write("merchant-context-icon", true, expires_in: 1.minute, unless_exist: true)
 
     family_id = @merchant.family_id
     version = @merchant.updated_at
-    url = ContextMerchantIconClient.new.fetch(approved, ENV.fetch("CONTEXT_DEV_API_KEY"))
-    return :unavailable unless self.class.stored?(url)
+    client = ContextMerchantIconClient.new
+    url = client.fetch(approved, ENV.fetch("CONTEXT_DEV_API_KEY"))
+    unless self.class.stored?(url)
+      DebugLogEntry.capture(
+        category: "provider", level: "warn", source: client.class.name, provider_key: "context_dev",
+        family_id: family_id, message: "Merchant icon lookup failed", metadata: client.failure || {}
+      )
+      return :unavailable
+    end
 
     @merchant.with_lock do
       next :unavailable unless @merchant.family_id == family_id && @merchant.updated_at == version &&
