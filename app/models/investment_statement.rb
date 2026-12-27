@@ -685,14 +685,23 @@ class InvestmentStatement
       @series_cache ||= {}
       @series_cache[[ kind, period.start_date, period.end_date ]] ||= Rails.cache.fetch(series_cache_key(kind, period)) do
         series = yield(series_builder(period))
-        start_date = Balance::LinkedInvestmentSeriesNormalizer.supported_history_start_for(
-          historical_scope.account_ids, series_history_start, include_nav: kind.in?(%i[valued_balance value])
-        )
+        start_date = supported_history_start(include_nav: kind.in?(%i[valued_balance value]))
         # #trim_before hands a series back untrimmed when none of its points
         # reach the supported start.
         next empty_series(series) if start_date && series.values.any? && series.values.last.date < start_date
 
         Balance::LinkedInvestmentSeriesNormalizer.trim_before(series, start_date)
+      end
+    end
+
+    # Memoized: it depends on the scope alone, and a page charts several
+    # series and periods of it.
+    def supported_history_start(include_nav:)
+      @supported_history_starts ||= {}
+      @supported_history_starts.fetch(include_nav) do
+        @supported_history_starts[include_nav] = Balance::LinkedInvestmentSeriesNormalizer.supported_history_start_for(
+          historical_scope.account_ids, series_history_start, include_nav: include_nav
+        )
       end
     end
 
