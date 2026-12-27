@@ -29,8 +29,62 @@ id:
     sections:
       accounts: Rekening
       holdings: Kepemilikan
+      index_chart: "Indeks imbal hasil"
+      kpis: "Ringkasan"
+      performance: "Kinerja"
+      value_chart: "Nilai portofolio"
     show:
       section_aria: "Bagian %{title}. Tekan Enter atau Spasi untuk mengambil guna mengurutkan ulang, lalu gunakan tombol panah untuk memindahkan."
       sections_aria: Bagian portofolio
       subtitle: Apa yang Anda miliki di seluruh rekening investasi Anda, dan nilai masing-masing rekening.
       title: Portofolio
+    index_chart:
+      explainer: "Dibasis ulang ke 100 pada awal periode, dengan pengaruh dana yang Anda setor atau tarik dihilangkan. Level 121 berarti imbal hasil 21%."
+      explainer_value_return: "Dibasis ulang ke 100 pada awal periode. Beberapa rekening tidak memiliki catatan dana yang disetor atau ditarik, sehingga dana tersebut tidak dihilangkan dan memengaruhi garis ini. Level 121 berarti nilai naik 21%."
+    kpi_row:
+      as_of: "Per %{date}"
+      day_change: "Perubahan harian"
+      day_change_partial: "%{covered} dari %{total} posisi"
+      income: "Pendapatan"
+      income_hint: "Dividen dan bunga"
+      net_contributions: "Kontribusi bersih"
+      no_data: "Data tidak cukup"
+      period_return: "Imbal hasil periode"
+      unconvertible_accounts:
+        one: "tidak menyertakan 1 rekening tanpa nilai tukar"
+        other: "tidak menyertakan %{count} rekening tanpa nilai tukar"
+      unpriced_journal_accounts:
+        one: "tidak menyertakan 1 rekening dengan transfer keluar tanpa harga"
+        other: "tidak menyertakan %{count} rekening dengan transfer keluar tanpa harga"
+      unrealized_missing_cost_basis:
+        one: "tidak menyertakan 1 posisi tanpa basis biaya"
+        other: "tidak menyertakan %{count} posisi tanpa basis biaya"
+      unrealized_pnl: "Laba/Rugi belum terealisasi"
+      unrealized_unconvertible:
+        one: "tidak menyertakan 1 posisi tanpa nilai tukar"
+        other: "tidak menyertakan %{count} posisi tanpa nilai tukar"
+      value: "Nilai"
+    performance:
+      annualized_hint: "Diekstrapolasikan ke satu tahun penuh berdasarkan hari kalender; tidak ditampilkan untuk periode kurang dari satu tahun."
+      annualized_mwr: "Tertimbang uang disetahunkan"
+      annualized_twr: "Tertimbang waktu disetahunkan"
+      annualized_value_return: "Imbal hasil nilai disetahunkan"
+      incomplete_title: "Beberapa angka tidak dapat dihitung"
+      max_drawdown: "Penurunan maksimum"
+      max_drawdown_hint: "Penurunan terbesar dari puncak ke lembah dalam periode ini."
+      mwr: "Imbal hasil tertimbang uang (periode)"
+      mwr_ambiguous_hint: "Dana yang disetor dan ditarik berubah arah lebih dari sekali, sehingga lebih dari satu tingkat imbal hasil dapat cocok dengan arus kas ini. Ini salah satunya."
+      mwr_hint: "Tertimbang uang, selama periode ini. Mencerminkan kapan dana diinvestasikan, sehingga dana yang masuk di tengah periode dinyatakan atas seluruh periode — itulah sebabnya angka ini dapat berbeda dari angka periode kepemilikan pialang."
+      rate_missing: "Nilai tukar tidak tersedia untuk sebagian periode ini, sehingga angka yang terdampak tidak ditampilkan alih-alih dikonversi dengan paritas."
+      suppressed_days:
+        one: "Satu hari dihitung sebagai imbal hasil nol karena tidak dapat diukur."
+        other: "%{count} hari dihitung sebagai imbal hasil nol karena tidak dapat diukur."
+      twr: "Imbal hasil tertimbang waktu"
+      twr_hint: "Kinerja investasi dengan pengaruh kontribusi Anda dihilangkan. Harian, bersih setelah biaya, dengan setiap kontribusi dihitung sejak awal harinya."
+      value_return: "Imbal hasil nilai"
+      value_return_hint: "Perubahan nilai, bersih setelah biaya. Beberapa rekening tidak memiliki catatan dana yang disetor atau ditarik, sehingga dana tersebut tidak dihilangkan dan dihitung sebagai imbal hasil."
+      volatility: "Volatilitas"
+      volatility_hint: "Simpangan baku tahunan dari imbal hasil harian, berdasarkan hari kalender alih-alih hari bursa."
+    value_chart:
+      as_of: "Per %{date}"
+      no_data: "Data tidak cukup untuk membuat grafik periode ini."

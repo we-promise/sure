@@ -122,9 +122,14 @@ module Account::Liquidity
       when *LEVELS
         self.locked_attributes = (locked_attributes || {}).merge("liquidity" => Time.current.iso8601)
         self.liquidity = liquidity_choice
-        # Written even when unchanged: a subtype change saved in the same form
-        # writes the subtype default from the accountable's callback first.
+        # A nested subtype save can apply the new default and clear the release
+        # details before this save. Persist the whole choice even if unchanged.
         liquidity_will_change!
+        if accountable&.will_save_change_to_attribute?(:subtype)
+          available_on_will_change!
+          auto_renew_will_change!
+          renewal_term_months_will_change!
+        end
       end
 
       clear_release_fields unless liquidity == "locked"

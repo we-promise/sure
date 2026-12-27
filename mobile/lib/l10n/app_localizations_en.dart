@@ -1395,4 +1395,61 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get transactionsListSplitStatusUnknown =>
       'Couldn\'t check whether this transaction is split. Please try again.';
+
+  @override
+  String get accountTypeDepository => 'Bank Account';
+
+  @override
+  String get accountTypeCreditCard => 'Credit Card';
+
+  @override
+  String get accountTypeInvestment => 'Investment';
+
+  @override
+  String get accountTypeLoan => 'Loan';
+
+  @override
+  String get accountTypeProperty => 'Property';
+
+  @override
+  String get accountTypeVehicle => 'Vehicle';
+
+  @override
+  String get accountTypeCrypto => 'Crypto';
+
+  @override
+  String get accountTypeOtherAsset => 'Other Asset';
+
+  @override
+  String get accountTypeOtherLiability => 'Other Liability';
+
+  @override
+  String get netWorthTitle => 'Net Worth';
+
+  @override
+  String get netWorthOutdated => 'Outdated';
+
+  @override
+  String get netWorthAssets => 'Assets';
+
+  @override
+  String get netWorthLiabilities => 'Liabilities';
+
+  @override
+  String get syncStatusPending => 'Pending';
+
+  @override
+  String get syncStatusPendingSemantics => 'Transaction pending sync';
+
+  @override
+  String get syncStatusDeleting => 'Deleting';
+
+  @override
+  String get syncStatusDeletingSemantics => 'Transaction pending deletion';
+
+  @override
+  String get syncStatusFailed => 'Failed';
+
+  @override
+  String get syncStatusFailedSemantics => 'Sync failed';
 }

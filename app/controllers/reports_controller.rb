@@ -3,8 +3,8 @@ class ReportsController < ApplicationController
 
   SIGN_AGNOSTIC_EXPENSE_KINDS = %w[loan_payment investment_contribution].freeze
 
-  # Bump when the body's markup changes, so a deploy never serves the old one.
-  REPORT_BODY_CACHE_VERSION = 6
+  # Bump when the body's markup or figures change, so a deploy never serves the old one.
+  REPORT_BODY_CACHE_VERSION = 8
   # Every parameter the body is built from, as a background rebuild repeats
   # it and as part of the cache key: the period, the tag and entry filters,
   # the breakdown's sort and the trend chart's selection.
@@ -12,6 +12,8 @@ class ReportsController < ApplicationController
     period_type start_date end_date sort_by sort_direction filter_category_id filter_account_id
     filter_amount_min filter_amount_max filter_date_start filter_date_end trend_granularity
   ].freeze
+  # The period types that follow the calendar, by length in months.
+  PERIOD_MONTHS = { monthly: 1, quarterly: 3, ytd: 12, last_6_months: 6, last_12_months: 12 }.freeze
   # The views warmed after each sync, as their URLs carry them.
   WARMED_PERIOD_TYPES = %i[monthly quarterly ytd last_6_months all_time].freeze
 
@@ -517,12 +519,29 @@ class ReportsController < ApplicationController
       end
     end
 
+    # A month is compared with the calendar month before it, and a quarter, a
+    # year or a run of months with as many months before: counting days back
+    # instead can reach a second payday or miss a rent paid on the 1st. While the
+    # period is in progress it is compared up to the same date (March 30 with the
+    # whole of February). A custom range has no calendar period, so it keeps the
+    # same number of days.
     def build_previous_period
-      duration = (@end_date - @start_date).to_i
-      previous_end = @start_date - 1.day
-      previous_start = previous_end - duration.days
+      months = PERIOD_MONTHS[@period_type]&.months
+      period_end = @start_date + months - 1.day if months
 
-      Period.custom(start_date: previous_start, end_date: previous_end)
+      if months.nil? || @end_date > period_end
+        previous_end = @start_date - 1.day
+        return Period.custom(start_date: previous_end - (@end_date - @start_date).to_i.days, end_date: previous_end)
+      end
+
+      today = Date.current
+      reached = today.between?(@start_date, @end_date) ? today : @end_date
+      in_progress = reached < period_end || reached == today
+
+      Period.custom(
+        start_date: @start_date - months,
+        end_date: in_progress ? reached - months : @start_date - 1.day
+      )
     end
 
     def build_summary_metrics
@@ -677,8 +696,12 @@ class ReportsController < ApplicationController
       family_currency = Current.family.currency
       # Loan payments and investment contributions are expenses whatever their
       # sign (some importers store them negative), as in the income statement.
+      # Pending and future-dated rows are left out, as the income statement
+      # leaves them out of spending.
       expenses = report_transactions_scope(excluded_kinds: Current.family.analytics_excluded_kinds - [ "one_time" ])
         .where("entries.amount > 0 OR (entries.amount < 0 AND transactions.kind IN (?))", SIGN_AGNOSTIC_EXPENSE_KINDS)
+        .excluding_pending
+        .merge(Entry.excluding_scheduled)
       expense_amount_sql = Arel.sql(ActiveRecord::Base.sanitize_sql_array([
         "CASE WHEN transactions.kind IN (?) THEN ABS(entries.amount) ELSE entries.amount END DESC", SIGN_AGNOSTIC_EXPENSE_KINDS
       ]))
@@ -919,17 +942,9 @@ class ReportsController < ApplicationController
         .includes(:security, entry: { account: :accountable })
         .to_a
 
-      # Each sale's basis position in one query, before the rates: the rate
-      # preload keys on the currency that position is carried in.
-      Trade.preload_basis_holdings(sell_trades)
-
-      # What each fifo sale took from which lot, read once for the whole set.
-      lot_disposals = HoldingLotDisposal.readable_by_sale(sell_trades)
-      sell_trades.each { |trade| trade.preloaded_lot_disposals = lot_disposals[trade.entry.id] }
-
-      # The rates the proceeds conversion needs, in one query rather than one
-      # per foreign disposal.
-      Trade.preload_exchange_rates(sell_trades)
+      # Each sale's basis snapshot, consumed lots and rates, read once for the
+      # whole set rather than per sale.
+      Trade.preload_realized_gains(sell_trades)
 
       trades_by_treatment = sell_trades.group_by { |t| t.entry.account.tax_treatment || :taxable }
 

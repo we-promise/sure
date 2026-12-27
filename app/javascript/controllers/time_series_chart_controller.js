@@ -8,6 +8,13 @@ const parseLocalDate = d3.timeParse("%Y-%m-%d");
 export default class extends Controller {
   static values = {
     data: Object,
+    // Optional. A second line drawn dashed beside the trendline, on the same
+    // scales, and added to its tooltip with its difference from the
+    // trendline: { label, difference_label, values: [{ date, value,
+    // difference }] }, where `difference` is a serialized Trend. Only the
+    // account chart's Total value view passes it; every other caller
+    // takes the single-line path unchanged.
+    comparison: Object,
     strokeWidth: { type: Number, default: 2 },
     useLabels: { type: Boolean, default: true },
     useTooltip: { type: Boolean, default: true },
@@ -22,11 +29,15 @@ export default class extends Controller {
 
   _d3SvgMemo = null;
   _d3GroupMemo = null;
+  _d3YScaleMemo = null;
   _d3Tooltip = null;
   _d3InitialContainerWidth = 0;
   _d3InitialContainerHeight = 0;
   _normalDataPoints = [];
   _settledResize = null;
+  _comparisonPoints = [];
+  _comparisonByTime = new Map();
+  _yExtent = [0, 0];
   _d3DragSelectBrush = null;
   _d3DragSelectGroup = null;
   // d3 only nulls a truly zero-width selection, so 1-3px of jitter on a click
@@ -49,7 +60,7 @@ export default class extends Controller {
   // display — only pixel density changes.
   _yAxisPadding = 0.12;      // breathing room above and below the series
   _yAxisMinRelSpan = 0.015;  // smallest movement allowed to fill the chart,
-                             // as a fraction of the average balance  
+                             // as a fraction of the average balance
 
   connect() {
     this._install();
@@ -80,6 +91,9 @@ export default class extends Controller {
     this._d3GroupMemo = null;
     this._d3Tooltip = null;
     this._normalDataPoints = [];
+    this._comparisonPoints = [];
+    this._comparisonByTime = new Map();
+    this._yExtent = [0, 0];
     this._d3DragSelectBrush = null;
     this._d3DragSelectGroup = null;
     clearTimeout(this._touch?.timer);
@@ -104,6 +118,24 @@ export default class extends Controller {
       value: d.value,
       trend: d.trend,
     }));
+
+    this._comparisonPoints = this.hasComparisonValue
+      ? (this.comparisonValue.values || []).map((d) => ({
+          date: parseLocalDate(d.date),
+          value: d.value,
+          difference: d.difference,
+        }))
+      : [];
+
+    this._comparisonByTime = new Map(
+      this._comparisonPoints.map((p) => [p.date.getTime(), p]),
+    );
+    // Both lines share the y scale, so both set its domain. Read once here,
+    // not on every point the line generator scales.
+    this._yExtent = d3.extent(
+      this._normalDataPoints.concat(this._comparisonPoints),
+      this._getDatumValue,
+    );
   }
 
   _rememberInitialContainerSize() {
@@ -112,6 +144,8 @@ export default class extends Controller {
   }
 
   _draw() {
+    this._d3YScaleMemo = null;
+
     // Guard against unmeasurable dimensions (e.g., when the container is
     // collapsed or not yet rendered). A hidden container measures 0x0, and the
     // ResizeObserver re-installs the chart as soon as layout gives it a real
@@ -169,6 +203,14 @@ export default class extends Controller {
   }
 
   _drawChart() {
+    if (this._referenceLine) this._drawReferenceLine();
+
+    // Drawn first, so the trendline it sits beside is painted over it. From
+    // two points, as the legend's condition is: one point draws nothing.
+    if (this._comparisonPoints.length >= 2) {
+      this._drawComparisonLine();
+    }
+
     this._drawTrendline();
 
     if (this.useLabelsValue) {
@@ -202,6 +244,62 @@ export default class extends Controller {
       // "no change", consistent across light and dark (#2137).
       .attr("stroke-width", this._isFlatSeries ? 1 : this.strokeWidthValue)
       .attr("stroke-opacity", this._isFlatSeries ? 0.4 : 1);
+  }
+
+  // A fixed level drawn across the chart, such as a card's credit limit. The
+  // band between its threshold and the line is tinted only when the payload
+  // says the balance has reached the threshold.
+  get _referenceLine() {
+    return this.dataValue.reference_line || null;
+  }
+
+  _drawReferenceLine() {
+    const ref = this._referenceLine;
+    const y = this._d3YScale(ref.value);
+
+    if (ref.tinted) {
+      // The threshold is not in the y-domain, so it can fall below the plot.
+      const yThreshold = Math.min(this._d3YScale(ref.threshold), this._d3ContainerHeight);
+      this._d3Group
+        .append("rect")
+        .attr("data-chart-reference", "band")
+        .attr("x", 0)
+        .attr("y", Math.min(y, yThreshold))
+        .attr("width", this._d3ContainerWidth)
+        .attr("height", Math.abs(yThreshold - y))
+        .style("fill", `var(${ref.token})`)
+        .style("opacity", ref.band_opacity);
+    }
+
+    this._d3Group
+      .append("line")
+      .attr("data-chart-reference", "line")
+      .attr("x1", 0)
+      .attr("x2", this._d3ContainerWidth)
+      .attr("y1", y)
+      .attr("y2", y)
+      .attr("stroke", `var(${ref.token})`)
+      .attr("stroke-width", 1);
+  }
+
+  // Secondary to the trendline, so dashed and in a muted token colour, with
+  // no gradient or fill. It follows the trendline's hover split and its
+  // flat-series fade, so it never stands out over the primary line.
+  _drawComparisonLine() {
+    this._installComparisonSplit();
+
+    this._d3Group
+      .append("path")
+      .datum(this._comparisonPoints)
+      .attr("fill", "none")
+      .attr("stroke", `url(#${this.element.id}-comparison-gradient)`)
+      .attr("stroke-opacity", this._isFlatSeries ? 0.4 : 1)
+      .attr("stroke-width", 1.5)
+      .attr("stroke-dasharray", "4, 4")
+      .attr("stroke-linejoin", "round")
+      .attr("stroke-linecap", "round")
+      .attr("pointer-events", "none")
+      .attr("d", this._d3Line);
   }
 
   get _isFlatSeries() {
@@ -248,8 +346,42 @@ export default class extends Controller {
       .attr("stop-color", "var(--color-gray-400)");
   }
 
+  // The comparison line's own split: the text-secondary token before the
+  // hovered point, faded after it, as the trendline greys after its split.
+  // The stops take currentColor from the gradient's class.
+  _installComparisonSplit() {
+    const gradient = this._d3Svg
+      .append("defs")
+      .append("linearGradient")
+      .attr("id", `${this.element.id}-comparison-gradient`)
+      .attr("class", "text-secondary")
+      .attr("gradientUnits", "userSpaceOnUse")
+      .attr("x1", this._d3XScale.range()[0])
+      .attr("x2", this._d3XScale.range()[1]);
+
+    [
+      ["start-color", "0%", 1],
+      ["split-before", "100%", 1],
+      ["split-after", "100%", 0.4],
+      ["end-color", "100%", 0.4],
+    ].forEach(([name, offset, opacity]) => {
+      gradient
+        .append("stop")
+        .attr("class", name)
+        .attr("offset", offset)
+        .attr("stop-color", "currentColor")
+        .attr("stop-opacity", opacity);
+    });
+  }
+
   _setTrendlineSplitAt(percent) {
     const position = percent * 100;
+
+    this._d3Svg
+      .selectAll(
+        `#${this.element.id}-comparison-gradient .split-before, #${this.element.id}-comparison-gradient .split-after`,
+      )
+      .attr("offset", `${position}%`);
 
     // Update both stops at the split point
     this._d3Svg
@@ -813,6 +945,7 @@ export default class extends Controller {
       .style("left", `${adjustedX}px`)
       .style("top", `${pageY - 10}px`);
 
+    this._appendComparisonTooltip(datum);
     if (touch) this._placeTooltipAboveFinger(pageX, pageY);
   }
 
@@ -880,11 +1013,63 @@ export default class extends Controller {
     `;
   }
 
+  // The comparison's figure for the hovered date and its difference from the
+  // trendline, signed, with the difference as a percentage of the comparison.
+  // The percentage is left off when it has no finite value (a comparison of
+  // zero), rather than shown as infinity, and when both figures are zero.
+  //
+  // Built as DOM nodes with d3's `.text()`, not as an HTML string, so no
+  // label or amount is ever parsed as markup.
+  _appendComparisonTooltip(datum) {
+    const point = this._comparisonByTime.get(datum.date.getTime());
+    if (!point || !this._d3Tooltip) return;
+
+    const difference = point.difference;
+    const amount = this._extractNumericValue(difference.value);
+    const sign = amount > 0 ? "+" : "";
+    // percent_formatted arrives signed and in the page's locale.
+    const percent =
+      difference.percent === null || difference.percent === undefined
+        ? ""
+        : ` (${difference.percent_formatted})`;
+
+    const block = this._d3Tooltip
+      .append("div")
+      .attr("class", "mt-1 space-y-0.5");
+
+    const contributionsRow = block
+      .append("div")
+      .attr("class", "flex items-center justify-between gap-4");
+    contributionsRow
+      .append("span")
+      .attr("class", "text-secondary")
+      .text(this.comparisonValue.label);
+    contributionsRow
+      .append("span")
+      .attr("class", "text-primary tabular-nums")
+      .text(this._extractFormattedValue(point.value));
+
+    const differenceRow = block
+      .append("div")
+      .attr("class", "flex items-center justify-between gap-4");
+    differenceRow
+      .append("span")
+      .attr("class", "text-secondary")
+      .text(this.comparisonValue.difference_label);
+    differenceRow
+      .append("span")
+      .attr("class", "tabular-nums")
+      .style("color", difference.color)
+      .text(
+        `${sign}${this._extractFormattedValue(difference.value)}${percent}`,
+      );
+  }
+
   _getTrendIcon(datum) {
-    const isIncrease =
-      Number(datum.trend.previous.amount) < Number(datum.trend.current.amount);
-    const isDecrease =
-      Number(datum.trend.previous.amount) > Number(datum.trend.current.amount);
+    const previous = this._extractNumericValue(datum.trend.previous);
+    const current = this._extractNumericValue(datum.trend.current);
+    const isIncrease = previous < current;
+    const isDecrease = previous > current;
 
     if (isIncrease) {
       return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${datum.trend.color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up-right-icon lucide-arrow-up-right"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>`;
@@ -989,9 +1174,19 @@ export default class extends Controller {
       .domain(d3.extent(this._normalDataPoints, (d) => d.date));
   }
 
+  // Built once per draw: the line generator reads it for every point.
   get _d3YScale() {
-    const dataMin = d3.min(this._normalDataPoints, this._getDatumValue);
-    const dataMax = d3.max(this._normalDataPoints, this._getDatumValue);
+    this._d3YScaleMemo ??= this._buildYScale();
+    return this._d3YScaleMemo;
+  }
+
+  _buildYScale() {
+    // Both lines' points, read once per data change (_normalizeDataPoints),
+    // and a reference line, which joins the domain so it is always on the
+    // chart.
+    const reference = this._referenceLine?.value;
+    const dataMin = d3.min([this._yExtent[0], reference]);
+    const dataMax = d3.max([this._yExtent[1], reference]);
 
     // All values identical: fall back to a fixed pad so the line sits centered.
     if (dataMin === dataMax) {

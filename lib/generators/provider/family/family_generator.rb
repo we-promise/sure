@@ -203,6 +203,10 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
   end
 
   def update_family_model
+    # Destroy keeps the Connectable concern (create_models skips existing files), so it
+    # leaves Family's include alone too, and never adds one for a concern it won't create.
+    return if behavior == :revoke
+
     family_model_path = "app/models/family.rb"
     return unless File.exist?(family_model_path)
 

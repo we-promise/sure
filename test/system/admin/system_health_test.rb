@@ -125,9 +125,9 @@ class Admin::SystemHealthTest < ApplicationSystemTestCase
     Apns::Client.expects(:new).never
     assert_enqueued_jobs 1, only: DeliverTestPushNotificationJob do
       click_button "Send test push notification"
-      assert_text "Test notification queued"
+      assert_text "Latest test requested at"
+      assert_text "Queued"
     end
-    assert_text "Queued"
     assert_button "Send test push notification", disabled: true
     Apns::Client.unstub(:new)
     Apns::Client.any_instance.stubs(:deliver_test).returns(stub(ok?: true))

@@ -41,33 +41,63 @@ class ReportsCategoryTrendTest < ApplicationSystemTestCase
       click_button I18n.t("reports.trends.category_trend.select")
       find("label", text: categories(:food_and_drink).display_name).click
       assert_checked_field categories(:food_and_drink).display_name, visible: :all
-      # At a phone height the popover opens over the fixed bottom navigation
-      # and is positioned asynchronously, so a click sent while it still moves
-      # can land on the navigation's Transactions tab. Wait until it stands
-      # still and Apply is the element a tap at its centre reaches, then
-      # click it with the pointer, so an Apply covered by the navigation
-      # still fails here.
+      # A WebDriver element click can scroll again and reposition this floating
+      # panel over the bottom navigation. Tap the viewport point we hit-tested.
       apply = find_button(I18n.t("reports.trends.category_trend.apply"))
-      last_top = nil
-      page.document.synchronize do
-        top, on_top = page.evaluate_script(<<~JS, apply)
+      point = page.document.synchronize do
+        center = page.evaluate_script(<<~JS, apply)
           (function (button) {
             const rect = button.getBoundingClientRect()
-            const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
-            return [rect.top, !!hit && button.contains(hit)]
+            const x = Math.floor(rect.left + rect.width / 2)
+            const y = Math.floor(rect.top + rect.height / 2)
+            return button.contains(document.elementFromPoint(x, y)) ? [x, y] : null
           })(arguments[0])
         JS
-        settled = top == last_top
-        last_top = top
-        raise Capybara::ExpectationNotMet unless settled && on_top
+        center || raise(Capybara::ExpectationNotMet)
       end
-      apply.click
+      page.driver.browser.action.move_to_location(*point, duration: 0).click.perform
     end
 
     # Apply performs a Turbo visit that replaces the section, so re-find it in
     # the new document instead of asserting through the stale section node.
     assert_current_path(/trend_category_ids/)
     assert_selector "section[data-section-key='trends_insights'] [data-controller='multi-series-chart'] svg"
+  end
+
+  test "a keyboard user can tab to the trend data table and scroll it" do
+    # Enough wide column headers that the table overflows a phone screen.
+    names = 4.times.map { |i| "Scrollable trend category #{i + 1}" }
+    names.each { |name| users(:family_admin).family.categories.create!(name: name, color: "#787878") }
+
+    page.driver.browser.manage.window.resize_to(390, 844)
+    visit reports_path(
+      period_type: :custom,
+      start_date: 2.years.ago.beginning_of_year.to_date,
+      end_date: Date.current.end_of_month.to_date
+    )
+
+    within "section[data-section-key='trends_insights']" do
+      click_button I18n.t("reports.trends.category_trend.select")
+      names.each { |name| find("label", text: name).click }
+      click_button I18n.t("reports.trends.category_trend.apply")
+    end
+    assert_current_path(/trend_category_ids/)
+
+    summary = find("section[data-section-key='trends_insights'] summary", text: I18n.t("reports.trends.category_trend.data_table"))
+    summary.click
+    region = find("[role='region'][aria-label='#{I18n.t('reports.trends.category_trend.data_table_caption')}']")
+
+    # Tab from the disclosure's summary lands on the scroll box.
+    summary.send_keys(:tab)
+    assert_equal region.native, page.driver.browser.switch_to.active_element
+
+    assert_operator region.evaluate_script("this.scrollWidth - this.clientWidth"), :>, 0
+    # Send the keys to the focused element as a keyboard user would, without
+    # Selenium clicking the region first. Smooth scrolling animates, so wait.
+    page.send_keys(:right, :right, :right)
+    assert_selector "[role='region'][aria-label='#{I18n.t('reports.trends.category_trend.data_table_caption')}']" do |node|
+      node.evaluate_script("this.scrollLeft").positive?
+    end
   end
 
   test "a monthly trend spanning two years labels both years" do
