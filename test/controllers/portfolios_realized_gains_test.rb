@@ -79,6 +79,20 @@ class PortfoliosRealizedGainsTest < ActionDispatch::IntegrationTest
     assert_equal bars.map { |bar| bar["label"] }, bars.map { |bar| bar["short_label"] }
   end
 
+  # A dinar has three decimals: rounded to two, a month's small gain has no bar.
+  test "the bars keep the currency's own precision, and the chart is told it" do
+    sell date: Date.new(2026, 9, 10), qty: 1, price: 100.49
+    get portfolio_path(period: "last_30_days")
+    assert_equal [ 0.49, "2" ], [ bars.sole["income"], chart["data-bar-chart-precision-value"] ]
+
+    @user.family.update!(currency: "KWD")
+    broker = create_portfolio_account(family: @user.family, currency: "KWD")
+    broker.update!(owner: @user)
+    sell account: broker, date: Date.new(2026, 9, 10), qty: 1, price: 100.004
+    get portfolio_path(period: "last_30_days", account_id: broker.id)
+    assert_equal [ 0.004, "3" ], [ bars.sole["income"], chart["data-bar-chart-precision-value"] ]
+  end
+
   test "the section says nothing was sold, with no figure and no chart" do
     get portfolio_path(period: "last_30_days")
 
@@ -146,7 +160,11 @@ class PortfoliosRealizedGainsTest < ActionDispatch::IntegrationTest
     end
 
     def bars
-      JSON.parse(css_select("#portfolio-realized-gains [data-controller=bar-chart]").sole["data-bar-chart-data-value"])
+      JSON.parse(chart["data-bar-chart-data-value"])
+    end
+
+    def chart
+      css_select("#portfolio-realized-gains [data-controller=bar-chart]").sole
     end
 
     def legend

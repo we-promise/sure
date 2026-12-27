@@ -1,6 +1,8 @@
 require "application_system_test_case"
 
 class PortfoliosTest < ApplicationSystemTestCase
+  include PortfolioReturnsTestHelper
+
   setup do
     @user = users(:family_admin)
     @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
@@ -134,6 +136,21 @@ class PortfoliosTest < ApplicationSystemTestCase
       assert_selector ".lucide-arrow-up-right", visible: :all
       assert_no_selector ".lucide-minus", visible: :all
     end
+  end
+
+  test "a realised gain's tooltip shows its cents" do
+    holding_snapshot account: accounts(:investment), date: Date.current, qty: 10, price: 100.49, cost_basis: 100, security: security_under_test
+    sell_trade account: accounts(:investment), date: Date.current, qty: 1, price: 100.49, security: security_under_test
+    visit portfolio_path
+
+    page.execute_script("document.querySelector('#portfolio-realized-gains').scrollIntoView({ block: 'center' })")
+    page.execute_script(<<~JS)
+      const bar = Array.from(document.querySelectorAll("#portfolio-realized-gains svg rect, #portfolio-realized-gains svg path")).find((el) => el.getBoundingClientRect().height > 20);
+      const box = bar.getBoundingClientRect();
+      for (const type of ["mouseover", "mouseenter", "mousemove"]) bar.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: box.x + 2, clientY: box.y + 2 }));
+    JS
+
+    assert_text "#{I18n.t("portfolios.realized_gains.gains")}: $0.49"
   end
 
   test "the index chart draws its levels as a line" do
