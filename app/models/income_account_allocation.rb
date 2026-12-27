@@ -13,6 +13,7 @@ class IncomeAccountAllocation < ApplicationRecord
   validate :value_matches_mode
   validate :income_series_is_income
   validate :references_belong_to_family
+  validate :at_most_one_leftover_edge
 
   # specific: positive per-paycheck amount (major units). percent: a fraction
   # in (0, 1]. required and leftover are derived at solve time, so a stored
@@ -26,6 +27,21 @@ class IncomeAccountAllocation < ApplicationRecord
     when "percent"
       errors.add(:value, :numericality, greater_than: 0, less_than_or_equal_to: 1) unless value.present? && value > 0 && value <= 1
     end
+  end
+
+  # The solver honors exactly ONE leftover edge per income series (the
+  # remainder routes via the first leftover edge found), so a second leftover
+  # edge would be silently ignored — misrouting the user's declared
+  # destination. The unique index [income_series_id, account_id] permits two
+  # leftover edges to DIFFERENT accounts; this closes the ambiguous case at
+  # the door (the code's singular "the leftover edge's account" language is
+  # the convention).
+  def at_most_one_leftover_edge
+    return if mode != "leftover" || income_series_id.blank?
+
+    scope = IncomeAccountAllocation.where(income_series_id: income_series_id, mode: "leftover")
+    scope = scope.where.not(id: id) if persisted?
+    errors.add(:mode, :invalid, message: "allows at most one leftover edge per income series") if scope.exists?
   end
 
   # A crafted id could pin an edge to a bill or another family's income

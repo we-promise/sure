@@ -80,4 +80,27 @@ class IncomeAccountAllocationTest < ActiveSupport::TestCase
     assert_not allocation.valid?
     assert allocation.errors[:account].any?
   end
+
+  # P2-9 regression: the solver honors exactly one leftover edge per income
+  # series; a second (to a DIFFERENT account, which the unique index permits)
+  # would be silently ignored, so it is rejected at the door.
+  test "at most one leftover edge per income series" do
+    first = build(mode: "leftover", value: nil)
+    assert first.valid?
+    first.save!
+
+    second = build(mode: "leftover", value: nil)
+    other_account = @family.accounts.create!(
+      name: "Second Savings", owner: users(:family_admin), currency: "USD",
+      balance: 0, accountable: Depository.new
+    )
+    second.account = other_account
+    assert_not second.valid?
+    assert second.errors[:mode].any?
+
+    # A non-leftover edge on the same series is unaffected.
+    specific = build(mode: "specific", value: 100)
+    specific.account = other_account
+    assert specific.valid?
+  end
 end
