@@ -157,7 +157,7 @@ fr:
         cost_basis: Prix de revient
         cost_basis_in_currency: Prix de revient en %{currency}
         cost_transactions:
-          one: 1 opération avec l'étiquette %{tag}
+          one: "%{count} opération avec l'étiquette %{tag}"
           other: "%{count} opérations avec l'étiquette %{tag}"
         gain_after_costs: Plus-value après frais
         gain_after_costs_in_currency: Plus-value après frais en %{currency}

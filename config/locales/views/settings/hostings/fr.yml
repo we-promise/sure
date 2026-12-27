@@ -331,7 +331,7 @@ fr:
         page_cache_days_label: "Conserver les pages en cache pendant (jours)"
         page_cache_days_description: "Les rapports sont construits à l'avance après chaque synchronisation et conservés ce nombre de jours si personne ne les ouvre. Par défaut : %{default_days}. PAGE_CACHE_DAYS remplace ce champ."
         page_cache_cooldown_minutes_label: "Reconstruire les pages en cache au plus toutes les (minutes)"
-        page_cache_cooldown_minutes_description: "Quand les données d'une page en cache changent, l'ancienne page reste affichée pendant qu'une nouvelle est construite en arrière-plan, au plus une fois dans ce nombre de minutes. Actualiser la page la reconstruit immédiatement. 0 reconstruit après chaque changement. Par défaut : %{default_minutes}. PAGE_CACHE_COOLDOWN_MINUTES remplace ce champ."
+        page_cache_cooldown_minutes_description: "Quand les données d'une page en cache changent, l'ancienne page reste affichée pendant qu'une nouvelle est construite en arrière-plan, au plus une fois dans ce nombre de minutes. Le bouton « Actualiser » de la page la reconstruit immédiatement. 0 reconstruit après chaque changement. Par défaut : %{default_minutes}. PAGE_CACHE_COOLDOWN_MINUTES remplace ce champ."
         auto_sync_description: Lorsque cette option est activée, tous les comptes seront automatiquement synchronisés quotidiennement à l'heure spécifiée.
         auto_sync_label: Activer la synchronisation automatique
         auto_sync_time_description: Spécifiez l'heure à laquelle la synchronisation automatique doit se produire.

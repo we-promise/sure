@@ -66,7 +66,7 @@ fr:
         minimum_label: "Minimum"
         intro_apr_until:
           other: "Jusqu'au %{date} (%{count} jours), puis %{rate}"
-          one: "Jusqu'au %{date} (1 jour), puis %{rate}"
+          one: "Jusqu'au %{date} (%{count} jour), puis %{rate}"
         grace_line: "Payez %{amount} avant le %{date} et les achats effectués depuis ne produisent pas d'intérêts"
         earlier_bill_unknown: "Un montant inconnu d'un relevé précédent est dû d'ici là"
         earlier_bill_remaining: "%{amount} d'un relevé précédent sont dus d'ici là"

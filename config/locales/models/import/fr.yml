@@ -14,9 +14,9 @@ fr:
         import/row:
           attributes:
             entity_type:
-              unsupported_trade_activity: "doit être Achat, Vente, Dividende, Intérêts ou Frais"
+              unsupported_trade_activity: "doit être Buy, Sell, Dividend, Interest ou Fee"
             amount:
-              required_for_trade_activity: "est obligatoire pour les lignes de dividende, d'intérêts et de frais"
+              required_for_trade_activity: "est obligatoire pour les lignes Dividend, Interest et Fee"
         import:
           attributes:
             raw_file_str:

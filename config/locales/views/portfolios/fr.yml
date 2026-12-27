@@ -13,7 +13,7 @@ fr:
       twr: "Rendement pondéré par le temps"
       suppressed_days:
         other: "%{count} journées ont été comptées comme un rendement nul faute de pouvoir être mesurées."
-        one: "Une journée a été comptée comme un rendement nul faute de pouvoir être mesurée."
+        one: "%{count} journée a été comptée comme un rendement nul faute de pouvoir être mesurée."
       rate_missing: "Un taux de change manquait sur une partie de la période : les chiffres concernés sont masqués plutôt que convertis à parité."
       mwr_hint: "Pondéré par les capitaux, sur la période. Il reflète le moment où l'argent a été investi : de l'argent arrivé en cours de route est exprimé sur toute la période, d'où un écart possible avec le chiffre d'un courtier sur la durée de détention."
       mwr_ambiguous_hint: "Les versements et retraits changent de sens plusieurs fois, plusieurs taux peuvent donc correspondre à ces flux. Celui-ci en est un."
@@ -29,17 +29,17 @@ fr:
       value: "Valeur"
       unrealized_unconvertible:
         other: "hors %{count} positions sans taux de change"
-        one: "hors 1 position sans taux de change"
+        one: "hors %{count} position sans taux de change"
       unrealized_pnl: "Plus ou moins-value latente"
       unrealized_missing_cost_basis:
         other: "hors %{count} positions sans prix de revient"
-        one: "hors 1 position sans prix de revient"
+        one: "hors %{count} position sans prix de revient"
       unpriced_journal_accounts:
         other: "hors %{count} comptes avec un transfert sortant non valorisé"
-        one: "hors 1 compte avec un transfert sortant non valorisé"
+        one: "hors %{count} compte avec un transfert sortant non valorisé"
       unconvertible_accounts:
         other: "hors %{count} comptes sans taux de change"
-        one: "hors 1 compte sans taux de change"
+        one: "hors %{count} compte sans taux de change"
       period_return: "Rendement de la période"
       no_data: "Données insuffisantes"
       net_contributions: "Versements nets"

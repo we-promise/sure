@@ -110,7 +110,7 @@ fr:
       trade_import:
         amount_label: "Montant"
         activity_label: "Type d'activité"
-        activity_hint: "Les lignes marquées Dividende, Intérêts ou Frais sont importées avec la valeur de la colonne montant. Les lignes Achat et Vente utilisent toujours la quantité et le prix, et leur libellé détermine le sens. Le réglage du signe de la quantité ne s'applique qu'aux lignes sans libellé d'activité."
+        activity_hint: "Les lignes marquées Dividend, Interest ou Fee sont importées avec la valeur de la colonne montant. Les lignes Buy et Sell utilisent toujours la quantité et le prix, et leur libellé détermine le sens. Le réglage du signe de la quantité ne s'applique qu'aux lignes sans libellé d'activité."
         account_label: Compte
         apply_configuration: Appliquer la configuration
         buys_are_negative: Les achats sont en quantité négative

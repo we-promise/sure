@@ -20,7 +20,7 @@ fr:
       create:
         part_transferred:
           other: "%{count} transactions ventilées n'ont pas été supprimées : une partie de chacune est liée à un virement. Supprimez d'abord ces virements."
-          one: "1 transaction ventilée n'a pas été supprimée : une partie est liée à un virement. Supprimez d'abord ce virement."
+          one: "%{count} transaction ventilée n'a pas été supprimée : une partie est liée à un virement. Supprimez d'abord ce virement."
     activity_labels:
       buy: Achat
       contribution: Contribution

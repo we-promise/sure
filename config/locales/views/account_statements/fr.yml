@@ -28,7 +28,7 @@ fr:
         la taille limite.
       no_files: Sélectionnez au moins un fichier de relevé.
       success:
-        one: 1 relevé importé.
+        one: "%{count} relevé importé."
         other: "%{count} relevés importés."
     destroy:
       failure: Le relevé n'a pas pu être supprimé.

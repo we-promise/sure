@@ -9,7 +9,7 @@ fr:
         net_cash_hint: "Liquidités des comptes choisis, moins leurs dettes"
         net_cash_accounts:
           other: "%{count} comptes"
-          one: "1 compte"
+          one: "%{count} compte"
         net_cash: "Trésorerie nette"
         apply: "Appliquer"
         add_accounts: Ajoutez vos comptes %{name} pour voir une ventilation complète
