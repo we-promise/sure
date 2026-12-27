@@ -14,6 +14,47 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "label[for=account_accountable_attributes_subtype]", text: "Investment type"
   end
 
+  test "only a linked investment shows the SimpleFIN basis setting" do
+    get edit_investment_path(@account)
+    assert_select "select[name='account[simplefin][cost_basis_override]']", count: 0
+
+    link_simplefin_account.update!(cost_basis_override: "per_share")
+    get edit_investment_path(@account)
+    assert_select "select[name='account[simplefin][cost_basis_override]'] option[selected][value='per_share']", text: "Per share"
+  end
+
+  test "changing or clearing the SimpleFIN basis override resyncs only on change" do
+    provider = link_simplefin_account
+
+    assert_enqueued_with(job: SyncJob) do
+      patch investment_path(@account), params: { account: { simplefin: { cost_basis_override: "per_share" } } }
+    end
+    assert_redirected_to account_path(@account)
+    assert_equal "per_share", provider.reload.cost_basis_override
+
+    assert_no_enqueued_jobs only: SyncJob do
+      patch investment_path(@account), params: { account: { simplefin: { cost_basis_override: "per_share" } } }
+      patch investment_path(@account), params: { account: { name: "Renamed" } }
+    end
+    assert_equal "per_share", provider.reload.cost_basis_override
+
+    patch investment_path(@account), params: { account: { simplefin: { cost_basis_override: "" } } }
+    assert_nil provider.reload.cost_basis_override
+  end
+
+  test "a failed account update or invalid setting preserves the SimpleFIN override" do
+    provider = link_simplefin_account
+    provider.update!(cost_basis_override: "total")
+
+    assert_no_enqueued_jobs only: SyncJob do
+      patch investment_path(@account), params: { account: { name: "", simplefin: { cost_basis_override: "per_share" } } }
+      assert_response :unprocessable_entity
+      patch investment_path(@account), params: { account: { simplefin: { cost_basis_override: "unsupported" } } }
+      assert flash[:alert].present?
+    end
+    assert_equal "total", provider.reload.cost_basis_override
+  end
+
   test "changing the method starts one sync of the account" do
     assert @account.cost_basis_average?
     Account.any_instance.expects(:sync_later).once
@@ -93,4 +134,14 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
     assert @account.locked?(:name)
     assert @account.cost_basis_fifo?
   end
+
+  private
+    def link_simplefin_account
+      item = SimplefinItem.create!(family: @account.family, name: "SimpleFIN", access_url: "https://example.com/token")
+      provider = item.simplefin_accounts.create!(
+        name: "Brokerage", account_id: "linked-investment", account_type: "investment", currency: "USD", current_balance: 1000
+      )
+      AccountProvider.create!(account: @account, provider: provider)
+      provider
+    end
 end

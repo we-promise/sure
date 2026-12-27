@@ -7,10 +7,28 @@ class InvestmentsController < ApplicationController
     super
     # Only if the account itself saved. A failed update renders :edit and
     # shouldn't save the portfolio's settings either.
-    update_sharesight_settings if account_updated?
+    return unless account_updated?
+
+    update_sharesight_settings
+    update_simplefin_settings
   end
 
   private
+
+    def update_simplefin_settings
+      settings = params.permit(account: { simplefin: [ :cost_basis_override ] }).dig(:account, :simplefin)
+      return unless settings&.key?(:cost_basis_override)
+
+      provider = @account.provider_account_for("SimplefinAccount")
+      return unless provider
+
+      if provider.update(cost_basis_override: settings[:cost_basis_override].presence)
+        provider.simplefin_item.sync_later if provider.saved_change_to_cost_basis_override?
+      else
+        flash.delete(:notice)
+        flash[:alert] = provider.errors.full_messages.to_sentence
+      end
+    end
 
     def update_sharesight_settings
       sharesight_account = @account.provider_account_for("SharesightAccount")

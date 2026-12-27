@@ -253,7 +253,7 @@ class SimplefinAccount::Investments::HoldingsProcessor
     # Exception: a small allowlist of brokerages (Vanguard, Fidelity, Schwab)
     # is known to populate cost_basis with the total position cost in
     # violation of the spec (#1718, #1182, #2626). For those connections
-    # only, divide by qty.
+    # only, divide by qty unless the account specifies how it reports basis.
     #
     # An earlier revision of this fix used a magnitude heuristic
     # (share_price × √qty midpoint). It was withdrawn because a legitimate
@@ -280,6 +280,12 @@ class SimplefinAccount::Investments::HoldingsProcessor
     TOTAL_BASIS_INSTITUTIONS = %w[vanguard fidelity schwab etrade e*trade].freeze
 
     def institution_reports_total_basis?
+      # Two connections to the same brokerage can report different units.
+      case simplefin_account.cost_basis_override
+      when "per_share" then return false
+      when "total" then return true
+      end
+
       org = simplefin_account.respond_to?(:org_data) ? simplefin_account.org_data : nil
       return false if org.blank?
 

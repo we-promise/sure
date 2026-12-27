@@ -137,7 +137,7 @@ class SimplefinAccount::Investments::HoldingsProcessorTest < ActiveSupport::Test
     }
 
     cases.each do |org, expected|
-      account = Struct.new(:org_data).new(org)
+      account = SimplefinAccount.new(org_data: org)
       processor = SimplefinAccount::Investments::HoldingsProcessor.new(account)
       assert_equal expected,
         processor.send(:institution_reports_total_basis?),
@@ -348,6 +348,36 @@ class SimplefinAccount::Investments::HoldingsProcessorTest < ActiveSupport::Test
     assert_in_delta 100.0, position[:cost_basis].to_f, 0.01
   end
 
+  test "a Vanguard account reporting per-share cost keeps the same basis across lot sizes" do
+    [ [ 10 ], [ 5, 5 ], [ 2, 8 ] ].each do |lots|
+      rows = lots.each_with_index.map do |qty, i|
+        { "id" => i.to_s, "symbol" => "AAPL", "shares" => qty.to_s,
+          "cost_basis" => "80", "market_value" => (qty * 100).to_s, "purchase_price" => "0.00" }
+      end
+
+      position = process_position(rows, institution: "Vanguard", override: "per_share")
+      assert_equal 80, position[:cost_basis]
+      assert_equal 10, position[:quantity]
+      assert_equal 1000, position[:amount]
+
+      rows.each { |row| row["cost_basis"] = (row["shares"].to_i * 80).to_s }
+      assert_equal 80, process_position(rows, institution: "Vanguard")[:cost_basis]
+    end
+  end
+
+  test "the account override applies to ambiguous basis fields only" do
+    lot = { "id" => "lot", "symbol" => "AAPL", "shares" => "10", "market_value" => "1000" }
+
+    %w[cost_basis basis].each do |key|
+      assert_equal 80, process_position([ lot.merge(key => "800") ], institution: "Other", override: "total")[:cost_basis]
+      assert_equal 80, process_position([ lot.merge(key => "80") ], institution: "Vanguard", override: "per_share")[:cost_basis]
+    end
+
+    %w[total_cost value].each do |key|
+      assert_equal 80, process_position([ lot.merge(key => "800") ], institution: "Vanguard", override: "per_share")[:cost_basis]
+    end
+  end
+
   test "a missing, unparseable, non-finite or negative market_value still falls back to purchase_price" do
     [ nil, "", "n/a", "NaN", "-Infinity", "-100.00" ].each do |raw|
       holding = { "id" => "lot-a", "symbol" => "AAPL", "shares" => "2", "purchase_price" => "50.00" }
@@ -362,15 +392,16 @@ class SimplefinAccount::Investments::HoldingsProcessorTest < ActiveSupport::Test
 
   private
     def process_single_holding(holding)
-      processor = SimplefinAccount::Investments::HoldingsProcessor.new(nil)
-      processor.stubs(:holdings_data).returns([ holding ])
+      process_position([ holding ])
+    end
+
+    def process_position(holdings, institution: nil, override: nil)
+      provider = SimplefinAccount.new(org_data: { "name" => institution }, cost_basis_override: override)
+      provider.stubs(:with_lock).yields
+      processor = SimplefinAccount::Investments::HoldingsProcessor.new(provider)
+      processor.stubs(:holdings_data).returns(holdings)
       processor.stubs(:account).returns(accounts(:investment))
       processor.stubs(:resolve_security).returns(securities(:aapl))
-      processor.stubs(:institution_reports_total_basis?).returns(false)
-      processor.stubs(:simplefin_account).returns(
-        stub(id: "sfa-test", name: "Test Investment Account", account_provider: nil)
-      )
-      processor.send(:simplefin_account).stubs(:with_lock).yields
 
       recorder = Class.new do
         attr_reader :calls
