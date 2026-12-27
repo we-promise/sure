@@ -194,6 +194,20 @@ class MonobankAccount::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
+  test "an opening balance the user confirms in its drawer is kept as they saw it when a sync moved it meanwhile" do
+    @item.update!(sync_start_date: Date.new(2026, 11, 1))
+    account = link
+    sync
+    seen = account.entries.valuations.sole
+    reach_further_back
+    sync
+    assert_equal [ [ Date.new(2026, 11, 28), 13_000 ] ], account.entries.valuations.pluck(:date, :amount)
+
+    assert_predicate account.update_reconciliation(seen, balance: 14_000, date: Date.new(2026, 11, 30)), :success?
+
+    assert_equal [ [ Date.new(2026, 11, 30), 14_000 ] ], account.entries.valuations.pluck(:date, :amount)
+  end
+
   test "an opening balance changed while the card was disconnected stays once it is linked again" do
     account = link
     sync
@@ -309,6 +323,41 @@ class MonobankAccount::ProcessorTest < ActiveSupport::TestCase
     sync
 
     assert_equal [ [ Date.new(2026, 11, 30), 14_000 ] ], account.entries.valuations.pluck(:date, :amount)
+  end
+
+  test "a gap after a long break without any payment before it leaves the opening balance as it was" do
+    @bank.statement = []
+    account = link
+    sync
+    assert_equal [ [ Date.new(2026, 12, 25), 12_000 ] ], account.entries.valuations.pluck(:date, :amount)
+    @bank.accounts = [ card(11_500) ]
+    @bank.statement = lines({ "2027-01-15" => -500 })
+    travel_to Time.utc(2027, 3, 26, 12)
+    assert_predicate sync, :completed?
+
+    assert_equal 11_500, account.reload.balance
+    assert_equal [ [ Date.new(2026, 12, 25), 12_000 ] ], account.entries.valuations.pluck(:date, :amount)
+
+    # An earlier start date lets the next syncs walk back and close the gap.
+    @bank.statement += lines({ "2026-12-24" => 1_000 })
+    @item.update!(sync_start_date: Date.new(2026, 12, 20))
+    4.times { sync }
+
+    assert_equal [ [ Date.new(2026, 12, 23), 11_000 ] ], account.entries.valuations.pluck(:date, :amount)
+    assert_balances({ "2026-12-24" => 12_000, "2027-01-14" => 12_000, "2027-01-15" => 11_500, "2027-03-26" => 11_500 }, account)
+  end
+
+  test "a gap from before the account was made leaves the opening balance as it was" do
+    disconnected = link
+    sync
+    disconnect(disconnected)
+    @bank.accounts = [ card(11_500) ]
+    @bank.statement += lines({ "2027-01-15" => -500 })
+    travel_to Time.utc(2027, 3, 26, 12)
+    account = link
+    sync
+
+    assert_equal [ [ Date.new(2025, 3, 26), 11_500 ] ], account.entries.valuations.pluck(:date, :amount)
   end
 
   test "a payment without an exchange rate leaves the opening balance until there is one" do

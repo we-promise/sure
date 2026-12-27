@@ -95,8 +95,13 @@ class Account::ReconciliationManager
       )
 
       # A provider's opening balance somebody sets here is theirs from now on,
-      # even at the same value.
-      valuation_record.user_modified = true if valuation_record.source.present?
+      # even at the same value. Both fields are always written: a sync may have
+      # moved them since this record was read.
+      if valuation_record.source.present?
+        valuation_record.user_modified = true
+        valuation_record.amount_will_change!
+        valuation_record.date_will_change!
+      end
 
       # A provider may have labelled this day's reconciliation (see
       # Property#name_avm_valuation!); a later write — e.g. a manual edit —

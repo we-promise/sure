@@ -164,12 +164,13 @@ class MonobankAccount < ProviderAccount
     [ snapshot[:balance], snapshot[:creditLimit].presence || 0 ].all? { |value| BigDecimal(value.to_s, exception: false)&.finite? }
   end
 
-  # Whether the statement was fetched since +time+ and joins up with all that was
-  # stored before: a payment older than the history marker has a gap above it.
+  # Whether the statement was fetched since +time+ and has no gap: it reaches back,
+  # unbroken, to when the account was made and to every payment stored before.
   def statement_complete_since?(time)
     return false unless time && history_synced_from && statement_synced_through&.>=(time)
 
-    raw_transactions_payload.to_a.none? { |line| line["time"].present? && line["time"].to_i < history_synced_from.to_i }
+    payments = raw_transactions_payload.to_a.filter_map { |line| line["time"].presence&.to_i }
+    history_synced_from.to_i <= [ current_account.created_at.to_i, *payments ].min
   end
 
   # Persist the latest raw transactions payload for this account.
