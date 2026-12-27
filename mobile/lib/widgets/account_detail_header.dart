@@ -103,7 +103,7 @@ class _AccountDetailHeaderState extends State<AccountDetailHeader> {
       if (accountResult['error'] == 'unauthorized' ||
           balancesResult['error'] == 'unauthorized' ||
           holdingsResult?['error'] == 'unauthorized') {
-        await authProvider.logout();
+        await authProvider.invalidateAuthentication();
         return;
       }
 

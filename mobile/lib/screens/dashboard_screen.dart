@@ -113,7 +113,7 @@ class DashboardScreenState extends State<DashboardScreen> {
     
     // Check if unauthorized
     if (accountsProvider.errorMessage == 'unauthorized') {
-      await authProvider.logout();
+      await authProvider.invalidateAuthentication();
     }
   }
 

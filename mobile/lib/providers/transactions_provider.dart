@@ -399,6 +399,7 @@ class TransactionsProvider with ChangeNotifier {
         await _offlineStorage.upsertTransactionFromServer(
           transactionToCache,
           accountId: transaction.accountId,
+          shouldContinue: () => _sessionGuard.isCurrent(session),
         );
         if (!_sessionGuard.isCurrent(session)) return false;
         final updatedTransactions = await _offlineStorage.getTransactions(

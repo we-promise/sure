@@ -20,6 +20,7 @@ class AuthProvider with ChangeNotifier {
   final Future<void> Function()? _clearCachedAccounts;
   final VoidCallback? _invalidateSessionWork;
   Future<void> _pendingLogoutCleanup = Future<void>.value();
+  late final Future<void> _storedAuthLoad;
   int _nextSessionMarker = 0;
   int? _sessionMarker;
   String? _sessionOwnerId;
@@ -27,6 +28,10 @@ class AuthProvider with ChangeNotifier {
   // cleanup detect that the session was ended while it was suspended, so a
   // sign-in cannot resurrect a session that was cleared mid-recording.
   int _sessionEndCount = 0;
+  // Set by an explicit logout and cleared once local data is actually erased,
+  // so a retry repeats exactly the cleanup that is still owed: a failed logout
+  // is never downgraded, and a failed expiry never erases pending offline work.
+  bool _localDataClearPending = false;
 
   User? _user;
   AuthTokens? _tokens;
@@ -83,7 +88,7 @@ class AuthProvider with ChangeNotifier {
         _clearSessionMemory = clearSessionMemory,
         _clearCachedAccounts = clearCachedAccounts,
         _invalidateSessionWork = invalidateSessionWork {
-    _loadStoredAuth();
+    _storedAuthLoad = _loadStoredAuth();
   }
 
   void _logAuthException(String operation, Object error) {
@@ -107,12 +112,14 @@ class AuthProvider with ChangeNotifier {
         if (_apiKey != null) {
           _isApiKeyAuth = true;
           ApiConfig.setApiKeyAuth(_apiKey!);
-          await _recordAuthenticatedSession();
+          await _recordAuthenticatedSession(restored: true);
         }
       } else {
         _tokens = await _authService.getStoredTokens();
         _user = await _authService.getStoredUser();
-        if (_tokens != null) await _recordAuthenticatedSession();
+        if (_tokens != null) {
+          await _recordAuthenticatedSession(restored: true);
+        }
 
         // If tokens exist but are expired, try to refresh only when online
         if (_tokens != null && _tokens!.isExpired) {
@@ -627,14 +634,22 @@ class AuthProvider with ChangeNotifier {
   /// logout or session invalidation cleared the session while owner-change
   /// cleanup was in flight; callers must then treat the sign-in as unsuccessful
   /// instead of resurrecting the cleared session.
-  Future<bool> _recordAuthenticatedSession() async {
+  ///
+  /// Set [restored] when the session was loaded from storage rather than
+  /// signed in to: its cached data is its own even if no owner was recorded.
+  Future<bool> _recordAuthenticatedSession({bool restored = false}) async {
+    final endCountBefore = _sessionEndCount;
     final newOwnerId = _currentOwnerIdentity();
     final hadPreviousOwner = _sessionOwnerId != null;
-    if (hadPreviousOwner &&
+    final ownerChanged = hadPreviousOwner &&
         newOwnerId != null &&
-        _sessionOwnerId != newOwnerId) {
-      // The authenticated user changed to a known, different user: erase the
-      // previous user's locally cached data — including pending offline
+        _sessionOwnerId != newOwnerId;
+    // App versions that did not record an owner also left cached rows behind on
+    // logout, so data without an owner may belong to somebody else.
+    final unknownPreviousOwner = !hadPreviousOwner && !restored;
+    if (ownerChanged || unknownPreviousOwner) {
+      // The local data is, or may be, another user's: erase the previous
+      // user's locally cached data — including pending offline
       // transactions — before the new session becomes usable. Otherwise
       // connectivity-restored auto-sync or a manual sync could replay one
       // user's queued rows under another user's token.
@@ -656,9 +671,8 @@ class AuthProvider with ChangeNotifier {
         return _rejectUnsafeSession();
       }
     }
-    // The first sign-in after launch has no prior owner to reconcile, and a
-    // same-user re-authentication (e.g. after an expired session) keeps its
-    // cached data and pending offline work.
+    // A restored session, or the same user re-authenticating (e.g. after an
+    // expired session), keeps its cached data and pending offline work.
     if (newOwnerId != null) {
       try {
         await _authService.saveSessionOwner(newOwnerId);
@@ -671,6 +685,7 @@ class AuthProvider with ChangeNotifier {
         );
         return _rejectUnsafeSession();
       }
+      if (_sessionEndCount != endCountBefore) return _rejectUnsafeSession();
     }
     _sessionMarker = ++_nextSessionMarker;
     _sessionOwnerId = newOwnerId;
@@ -741,6 +756,9 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<bool> _waitForLogoutCleanup() async {
+    // An SSO callback can cold-start the app. Until the stored owner is loaded,
+    // a returning user would look unknown and lose their pending offline work.
+    await _storedAuthLoad;
     while (true) {
       final pending = _pendingLogoutCleanup;
       try {
@@ -749,11 +767,7 @@ class AuthProvider with ChangeNotifier {
         // Retry once before blocking authentication. A database operation that
         // was already being drained can make the first clear fail transiently.
         final retry = pending.catchError((Object _) {}).then(
-              (_) => _performLogoutCleanup(
-                // If even memory-only invalidation failed, a full clear is the
-                // only safe state from which to accept another identity.
-                clearLocalData: true,
-              ),
+              (_) => _performLogoutCleanup(),
             );
         _pendingLogoutCleanup = retry;
         try {
@@ -821,22 +835,21 @@ class AuthProvider with ChangeNotifier {
     _showMfaInput = false;
     _clearSsoOnboardingState();
     if (clearLocalData) {
+      _localDataClearPending = true;
       _sessionMarker = null;
       _sessionOwnerId = null;
     }
     ApiConfig.clearApiKeyAuth();
 
     final cleanup = _pendingLogoutCleanup
-        .catchError(
-          (Object _) => _performLogoutCleanup(clearLocalData: true),
-        )
-        .then((_) => _performLogoutCleanup(clearLocalData: clearLocalData));
+        .catchError((Object _) {})
+        .then((_) => _performLogoutCleanup());
     _pendingLogoutCleanup = cleanup;
     notifyListeners();
     return cleanup;
   }
 
-  Future<void> _performLogoutCleanup({required bool clearLocalData}) async {
+  Future<void> _performLogoutCleanup() async {
     Object? firstError;
     StackTrace? firstStackTrace;
 
@@ -853,10 +866,11 @@ class AuthProvider with ChangeNotifier {
       firstStackTrace = stackTrace;
     }
 
-    if (clearLocalData) {
+    if (_localDataClearPending) {
       try {
         await _clearSessionData?.call();
         await _authService.clearSessionOwner();
+        _localDataClearPending = false;
       } catch (e, stackTrace) {
         _logAuthException('Local session cleanup', e);
         _captureTelemetryException(

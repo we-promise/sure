@@ -101,9 +101,10 @@ void main() {
       expect(_assistantText(provider), 'fresh reply');
 
       // The superseded poll's response lands late with stale content; it must
-      // be dropped rather than clobbering the fetched chat.
+      // be dropped rather than clobbering the fetched chat. It is longer than
+      // the fresh reply because polls only ever replace content with more.
       service.pending[0]
-          .complete({'success': true, 'chat': _chat('chat_1', assistant: 'stale reply')});
+          .complete({'success': true, 'chat': _chat('chat_1', assistant: 'stale reply that is longer')});
       async.flushMicrotasks();
       expect(_assistantText(provider), 'fresh reply');
 

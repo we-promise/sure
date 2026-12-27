@@ -189,8 +189,13 @@ class OfflineStorageService {
     return false;
   }
 
+  /// Upserts [serverTransactions] into the local cache. [shouldContinue] is
+  /// checked right before every write, so a sync that outlives its session
+  /// stops instead of restoring rows that logout has already cleared.
   Future<void> syncTransactionsFromServer(
-      List<Transaction> serverTransactions) async {
+    List<Transaction> serverTransactions, {
+    bool Function()? shouldContinue,
+  }) async {
     _log.info('OfflineStorage',
         'syncTransactionsFromServer called with ${serverTransactions.length} transactions from server');
 
@@ -201,11 +206,15 @@ class OfflineStorageService {
     int upsertedCount = 0;
     int emptyAccountIdCount = 0;
     for (final transaction in serverTransactions) {
+      if (shouldContinue != null && !shouldContinue()) return;
       if (transaction.id != null) {
         if (transaction.accountId.isEmpty) {
           emptyAccountIdCount++;
         }
-        await upsertTransactionFromServer(transaction);
+        await upsertTransactionFromServer(
+          transaction,
+          shouldContinue: shouldContinue,
+        );
         upsertedCount++;
       }
     }
@@ -221,6 +230,7 @@ class OfflineStorageService {
   Future<void> upsertTransactionFromServer(
     Transaction transaction, {
     String? accountId,
+    bool Function()? shouldContinue,
   }) async {
     if (transaction.id == null) {
       _log.warning('OfflineStorage', 'Skipping transaction with null ID');
@@ -244,6 +254,7 @@ class OfflineStorageService {
 
     // Check if we already have this transaction
     final existing = await getTransactionByServerId(transaction.id!);
+    if (shouldContinue != null && !shouldContinue()) return;
 
     if (existing != null) {
       if (existing.syncStatus == SyncStatus.pendingDelete) return;

@@ -466,7 +466,10 @@ class SyncService with ChangeNotifier {
         _log.info('SyncService',
             'Full sync - clearing and replacing all transactions');
         // Full sync - replace all transactions
-        await _offlineStorage.syncTransactionsFromServer(allTransactions);
+        await _offlineStorage.syncTransactionsFromServer(
+          allTransactions,
+          shouldContinue: () => _sessionGuard.isCurrent(session),
+        );
         if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
       } else {
         _log.info(
@@ -480,6 +483,7 @@ class SyncService with ChangeNotifier {
           await _offlineStorage.upsertTransactionFromServer(
             transaction,
             accountId: accountId,
+            shouldContinue: () => _sessionGuard.isCurrent(session),
           );
           if (!_sessionGuard.isCurrent(session)) return _cancelledResult();
           upsertCount++;
