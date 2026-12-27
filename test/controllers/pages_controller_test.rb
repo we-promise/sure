@@ -15,6 +15,53 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
   end
 
+  test "an empty dashboard offers an admin every way to start" do
+    sign_in users(:empty)
+
+    get root_path
+
+    assert_response :ok
+    assert_equal [ new_account_path, new_import_path, settings_providers_path, settings_profile_path(anchor: "sample-data"), settings_guides_path ],
+                 css_select("#no-accounts a").pluck("href")
+    assert_select "#no-accounts a[data-turbo-frame=modal]", count: 2
+
+    get settings_profile_path
+    assert_select "#sample-data a[href=?], #sample-data form[action=?]", *[ reset_with_sample_data_user_path(users(:empty)) ] * 2
+  end
+
+  test "an empty dashboard offers members and guests only what they may use" do
+    user = users(:new_email)
+    sign_in user
+
+    %w[member guest].each do |role|
+      user.update_columns(role: role)
+      get root_path
+
+      assert_response :ok
+      assert_equal [ new_account_path, new_import_path, settings_guides_path ], css_select("#no-accounts a").pluck("href"), role
+    end
+  end
+
+  # Sample data replaces the whole family's data.
+  test "an empty dashboard does not offer sample data when the family has an account the admin cannot see" do
+    admin = users(:empty)
+    admin.family.accounts.create!(name: "Private savings", balance: 100, currency: "USD", accountable: Depository.new, owner: users(:josh))
+    assert_empty admin.accessible_accounts
+    sign_in admin
+
+    get root_path
+
+    assert_select "#no-accounts a[href=?]", new_import_path, count: 1
+    assert_select "#no-accounts a[href*=?]", settings_profile_path, count: 0
+  end
+
+  test "the dashboard drops the ways to start once there is an account" do
+    get root_path
+
+    assert_select "#no-accounts", count: 0
+    assert_select "#dashboard_sections section", minimum: 1
+  end
+
   test "balance sheet net cash saves the accounts the user picks, including none" do
     patch dashboard_preferences_path, params: {
       preferences: { net_cash_account_ids: [ "", accounts(:depository).id, accounts(:credit_card).id ] }
