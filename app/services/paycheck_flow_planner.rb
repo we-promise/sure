@@ -228,8 +228,8 @@ class PaycheckFlowPlanner
                  currency: nil, plan_allocations: [], required_amounts: {}, plan_max_links: {},
                  plan_roles: {}, auto_transfers: {}, plan_ordered: {}, linked_bank_counts: {},
                  recommendations: [], sub_account_links: {}, auto_transfer_targets: {},
-                 account_names: {}, account_last4s: {}, account_bank_logos: {},
-                 bank_logo_keywords: [], bank_logos: {}, categories: {}, draft: nil)
+                 account_names: {}, account_last4s: {},
+                 categories: {}, draft: nil)
     @month = month
     @incomes = incomes
     @allocations = allocations
@@ -255,14 +255,10 @@ class PaycheckFlowPlanner
     # other row, and the over-plan line names the unsatisfied bucket by its
     # ACCOUNT name (the sankey itself pulls labels from page-load state).
     @account_names = account_names
-    # Round 16: last-4 {id => mask-or-nil}, explicit logo slugs {id => slug},
-    # keyword pairs [normalized_keyword, slug] (longest first), the vendored
-    # {slug => label} set, and category id => { name, color }. All optional;
-    # plan_graph emits nil where a row has no value (no fabricated data).
+    # Round 16: last-4 {id => mask-or-nil} + category id => { name, color }.
+    # All optional; plan_graph emits nil where a row has no value (no
+    # fabricated data).
     @account_last4s = account_last4s
-    @account_bank_logos = account_bank_logos
-    @bank_logo_keywords = bank_logo_keywords
-    @bank_logos = bank_logos
     @categories = categories
     apply_draft(draft) if draft
   end
@@ -1085,10 +1081,6 @@ class PaycheckFlowPlanner
           # Round 16 (owner note 4): the plaintext last-4 from the vendored
           # map; nil when the bank has no mask (never fabricated).
           last4: @account_last4s[bank_id],
-          # Round 16 (owner note 3b): the logo slug — explicit per-account
-          # override -> keyword match on the account name -> nil. The value
-          # is always a slug from the vendored set (bank_logos), never a URL.
-          logo: bank_logo_for(bank_id),
           plan_order: @plan_ordered[bank_id],
           plan_role: @plan_roles[bank_id],
           auto_transfer_to_account_id: @auto_transfers[bank_id],
@@ -1197,10 +1189,6 @@ class PaycheckFlowPlanner
         incomes: incomes,
         banks: banks,
         allocations: allocations,
-        # Round 16 (owner note 3b): the full usable logo set at the payload
-        # root, so the bank config dialog's searchable picker needs no new
-        # endpoint (client-side filtering over this list).
-        available_bank_logos: available_bank_logos_rows,
         over_plans: graph[:over_plans].map do |income_id, over|
           { income_id: income_id, target: over[:target], target_id: over[:target_id], shortfall_month: money(over[:shortfall]) }
         end,
@@ -1209,43 +1197,6 @@ class PaycheckFlowPlanner
         recommendations: @recommendations,
         suggested_fix: format_fix(fix)
       }
-    end
-
-    # Round 16 (owner note 3b): the usable logo set as picker rows
-    # ({ slug, label }), sorted by label for a readable dialog. bank_logos
-    # is already the file+label intersection (BankLogoSlugs.available), so
-    # every row here is a file the asset pipeline serves same-origin.
-    def available_bank_logos_rows
-      @bank_logos.sort_by { |slug, label| label.to_s.downcase }
-                 .map { |slug, label| { slug: slug, label: label } }
-    end
-
-    # Round 16 (owner note 3b): the owner's resolution order — the explicit
-    # per-account slug wins when usable; then the first keyword hit on the
-    # account name (longest keyword first); otherwise nil. Only slugs from
-    # the vendored set are ever emitted (never a broken <img>).
-    def bank_logo_for(bank_id)
-      explicit = @account_bank_logos[bank_id].to_s
-      return explicit if @bank_logos.key?(explicit)
-
-      name = @account_names[bank_id].to_s.downcase.gsub(/[^a-z0-9]/, "")
-      return nil if name.empty?
-
-      # Longest keyword first, GUARANTEED here (the spec's resolution order),
-      # so the pure core does not trust the caller's input order.
-      hit = bank_logo_keywords_longest_first.find { |keyword, _| name.include?(keyword) }
-      return nil unless hit
-
-      @bank_logos.key?(hit.last) ? hit.last : nil
-    end
-
-    # [keyword, slug] pairs sorted longest-keyword-first (the "navyfederal"
-    # beats "navy" rule). BankLogoSlugs.keywords already sorts, but the
-    # planner guarantees the order itself so the pure-core unit tests pass
-    # with inputs in any order.
-    def bank_logo_keywords_longest_first
-      @bank_logo_keywords_longest_first ||=
-        @bank_logo_keywords.sort_by { |keyword, _| -keyword.length }
     end
 
     # Round 16 (owner note 2): category id => { name, color } row; a missing

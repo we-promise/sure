@@ -8,7 +8,7 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
   P1 = "partner-1".freeze
   P2 = "partner-2".freeze
 
-  def graph(month:, incomes:, allocations: [], obligations: {}, plan_allocations: [], required_amounts: {}, plan_max_links: {}, plan_roles: {}, auto_transfers: {}, plan_ordered: {}, linked_bank_counts: {}, recommendations: [], partners: [ P1 ], sub_account_links: {}, auto_transfer_targets: {}, account_names: {}, account_last4s: {}, account_bank_logos: {}, bank_logo_keywords: [], bank_logos: {}, categories: {}, draft: nil)
+  def graph(month:, incomes:, allocations: [], obligations: {}, plan_allocations: [], required_amounts: {}, plan_max_links: {}, plan_roles: {}, auto_transfers: {}, plan_ordered: {}, linked_bank_counts: {}, recommendations: [], partners: [ P1 ], sub_account_links: {}, auto_transfer_targets: {}, account_names: {}, account_last4s: {}, categories: {}, draft: nil)
     PaycheckFlowPlanner.new(
       month: month,
       incomes: incomes,
@@ -29,9 +29,6 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
       auto_transfer_targets: auto_transfer_targets,
       account_names: account_names,
       account_last4s: account_last4s,
-      account_bank_logos: account_bank_logos,
-      bank_logo_keywords: bank_logo_keywords,
-      bank_logos: bank_logos,
       categories: categories,
       draft: draft
     ).plan_graph
@@ -677,61 +674,6 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
     sav = g[:banks].find { |b| b[:id] == "sav" }
     assert_equal "8979", chk[:last4]
     assert_nil sav[:last4]
-  end
-
-  # Round 16 (owner note 3b): the logo slug resolution order — explicit
-  # per-account override wins when usable; otherwise the first (longest-first)
-  # keyword hit on the account name; otherwise nil. Only slugs from the
-  # vendored set are ever emitted.
-  test "bank rows carry the logo slug in resolution order (explicit, keyword, nil)" do
-    g = graph(
-      month: Date.new(2026, 11, 1),
-      incomes: [ income(id: "A", amounts: [ 100_000 ]) ],
-      allocations: [
-        edge(income_id: "A", account_id: "sofi", mode: "leftover"),
-        edge(income_id: "A", account_id: "navy", mode: "leftover"),
-        edge(income_id: "A", account_id: "other", mode: "leftover"),
-        edge(income_id: "A", account_id: "stale", mode: "leftover")
-      ],
-      account_names: {
-        "sofi" => "SoFi Savings",
-        "navy" => "NAVY Vari Bills",
-        "other" => "Some Unknown Bank",
-        "stale" => "Stale Override"
-      },
-      # "sofi" has an explicit slug; "stale" has an explicit slug that is NOT
-      # in the vendored set (must fall through to the keyword match, miss, nil).
-      account_bank_logos: { "sofi" => "sofi", "stale" => "not-vendored" },
-      bank_logo_keywords: [ [ "navyfederal", "navy-federal" ], [ "navy", "navy-federal" ], [ "sofi", "sofi" ] ],
-      bank_logos: { "sofi" => "SoFi", "navy-federal" => "Navy Federal Credit Union" }
-    )
-
-    assert_equal "sofi", g[:banks].find { |b| b[:id] == "sofi" }[:logo]
-    # "NAVY Vari Bills" normalizes to "navyvaribills" -> keyword "navy" hit.
-    assert_equal "navy-federal", g[:banks].find { |b| b[:id] == "navy" }[:logo]
-    assert_nil g[:banks].find { |b| b[:id] == "other" }[:logo]
-    # Explicit slug missing from the vendored set is ignored, no keyword hit.
-    assert_nil g[:banks].find { |b| b[:id] == "stale" }[:logo]
-    # The usable logo set rides at the payload root, sorted by label.
-    assert_equal [ { slug: "navy-federal", label: "Navy Federal Credit Union" },
-                   { slug: "sofi", label: "SoFi" } ],
-                 g[:available_bank_logos]
-  end
-
-  # Round 16 (owner note 3b): longest keyword wins when several match.
-  test "longest keyword wins when several match the account name" do
-    g = graph(
-      month: Date.new(2026, 11, 1),
-      incomes: [ income(id: "A", amounts: [ 100_000 ]) ],
-      allocations: [ edge(income_id: "A", account_id: "navyfed", mode: "leftover") ],
-      account_names: { "navyfed" => "Navy Federal Savings" },
-      # Both keywords hit the normalized name; the LONGER one must win.
-      # (If "navy" were tried first it would resolve to "ally" instead.)
-      bank_logo_keywords: [ [ "navy", "ally" ], [ "navyfederal", "navy-federal" ] ],
-      bank_logos: { "ally" => "Ally Financial", "navy-federal" => "Navy Federal Credit Union" }
-    )
-
-    assert_equal "navy-federal", g[:banks].find { |b| b[:id] == "navyfed" }[:logo]
   end
 
   # Round 16 (owner note 2): the allocation rows carry the Sure category's

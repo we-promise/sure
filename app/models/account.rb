@@ -118,12 +118,6 @@ class Account < ApplicationRecord
 
   validates :plan_role, inclusion: { in: PLAN_ROLES }, allow_nil: true
 
-  # Round 16: explicit per-account logo slug (the bank config dialog's
-  # searchable picker). nil = no explicit choice (the diagram falls back to
-  # the account-name keyword match or no logo). Validated against the
-  # VENDORED set only (app/assets/images/bank-logos/): no runtime fetching.
-  validate :validate_bank_logo_slug
-
   # Paycheck Flow Planner (M2 PR#2b): this account auto-transfers to another
   # family account. Set = auto-transfer enabled (data only this round).
   belongs_to :auto_transfer_to, class_name: "Account", optional: true,
@@ -844,19 +838,6 @@ class Account < ApplicationRecord
     balance.to_d - goal_earmarked_total
   end
 
-  # Round 20: the plan-flow bank config dialog's avatar URL. A custom
-  # uploaded logo (the ActiveStorage attachment) wins; then the explicit
-  # bank_logo_slug (a VENDORED app asset, data-driven — the built-in set is
-  # swapped out from under this path by later rounds); otherwise nil (the
-  # dialog renders a neutral circle). Deliberately excludes the cloud
-  # brandfetch / provider logo URLs: the plan flow is 100% local.
-  def plan_flow_avatar_url
-    return Rails.application.routes.url_helpers.rails_blob_path(logo, only_path: true) if logo.attached?
-
-    if bank_logo_slug.present? && BankLogoSlugs.available.key?(bank_logo_slug)
-      ActionController::Base.helpers.asset_path("bank-logos/#{bank_logo_slug}.svg")
-    end
-  end
   # Marks the account pending_deletion and enqueues DestroyJob. If the enqueue
   # fails, the account goes back to the status it had, so it is not left hidden
   # from every list with no job coming to delete it. Mirrors DestroyableLater,
@@ -1286,16 +1267,6 @@ class Account < ApplicationRecord
           errors.add(:auto_transfer_target_ids, "must be sub-accounts of this account")
         end
       end
-    end
-
-    # Round 16: the logo slug must name a vendored file (app/assets/images/
-    # bank-logos/<slug>.svg). Unknown slugs 422 inline through the house
-    # update contract; nil is always allowed (no explicit logo).
-    def validate_bank_logo_slug
-      return if bank_logo_slug.blank?
-
-      errors.add(:bank_logo_slug, "is not a known bank logo") unless
-        BankLogoSlugs.available.key?(bank_logo_slug)
     end
 
     def cost_tag_in_family

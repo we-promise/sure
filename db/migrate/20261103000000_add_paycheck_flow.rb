@@ -223,13 +223,12 @@ class AddPaycheckFlow < ActiveRecord::Migration[8.1]
       on_delete: :nullify
 
     # 20261101130000_add_bank_logo_slug_to_accounts
-    # favicon. The default resolution is a keyword match on the account name
-    # (config/bank_logo_slugs.yml); this column lets the owner pin an explicit
-    # logo per account from the bank config dialog's searchable picker.
-    #
-    # Nullable string: no slug = no logo (the diagram falls back to the keyword
-    # match or nothing). The model validates the value against the vendored
-    # logo set (app/services/bank_logo_slugs.rb); no runtime fetching anywhere.
+    # Nullable string: an explicit per-account bank-logo slug, pinned from the
+    # bank config dialog's searchable picker. The picker, the vendored logo
+    # catalog, keyword resolution, and the model validation all ship in the
+    # stacked A2 UI PR; this backend PR keeps the column as additive data
+    # model (nil = no explicit logo), so a fresh checkout carries no logo
+    # assets or resolver.
     add_column :accounts, :bank_logo_slug, :string
 
     # 20261102100000_extend_plan_role_check_constraint

@@ -118,17 +118,6 @@ module PaycheckFlow
         # provider_type "PlaidAccount"). Blank masks emit nil — the payload
         # NEVER carries fabricated digits.
         account_last4s: account_last4s_for(family, user: user),
-        # Round 16 (owner note 3b): the explicit per-account logo slugs
-        # (accounts.bank_logo_slug, set from the bank config dialog's picker)
-        # plus the pure input maps for keyword auto-match + the vendored set.
-        # Resolution happens in build_graph_report (explicit -> keyword -> nil)
-        # so the pure-core tests cover the order.
-        account_bank_logos: accounts
-                              .where.not(bank_logo_slug: nil)
-                              .pluck(:id, :bank_logo_slug)
-                              .to_h,
-        bank_logo_keywords: BankLogoSlugs.keywords,
-        bank_logos: BankLogoSlugs.available,
         # Round 16 (owner note 2): category id => { name, color } so the
         # allocation rows can carry the Sure category's color.
         categories: family.categories.pluck(:id, :name, :color)
