@@ -1,4 +1,4 @@
-<%# locals: (form:, entry:, candidates:, accounts:, fee_matches:) %>
+<%# locals: (form:, entry:, candidates:, accounts:) %>
 
 <% account_items = accounts.map { |account| { value: account.id, label: account.name, object: account } } %>
 
@@ -41,7 +41,7 @@
   </div>
 <% else %>
   <p class="text-sm text-secondary">
-    <%= fee_matches.any? ? t(".create_instead") : t(".no_matching_transactions") %>
+    <%= t(".no_matching_transactions") %>
   </p>
 
   <%= form.hidden_field :method, value: "new" %>
