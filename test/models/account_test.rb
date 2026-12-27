@@ -1676,7 +1676,7 @@ class AccountTest < ActiveSupport::TestCase
     orphan = create_depository("Orphan Vault")
     orphan.parent_account_id = foreign.id
     assert_not orphan.valid?
-    orphan.errors[:parent_account].any? { |m| m.include?("same family") }
+    assert orphan.errors[:parent_account].any? { |m| m.include?("same family") }
 
     # DEPTH 2 is rejected: the parent is already a sub-account.
     grandchild = create_depository("Grandchild Vault")
@@ -1684,7 +1684,7 @@ class AccountTest < ActiveSupport::TestCase
     child.save!
     grandchild.parent_account_id = child.id
     assert_not grandchild.valid?
-    grandchild.errors[:parent_account].any? { |m| m.include?("depth-1 only") }
+    assert grandchild.errors[:parent_account].any? { |m| m.include?("depth-1 only") }
   end
 
   test "auto_transfer_target_ids: every target must be a sub-account of the account (round-11 strict rule)" do
