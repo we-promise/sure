@@ -191,13 +191,17 @@ class FamilyMerchantConcurrencyTest < ActiveSupport::TestCase
       # it reached the INSERT (not the early find_by return) and is genuinely
       # waiting on the writer's uncommitted row -- only then is releasing the
       # writer guaranteed to exercise the RecordNotUnique/savepoint path rather
-      # than a RecordInvalid from a stale read, or no conflict at all.
+      # than a RecordInvalid from a stale read, or no conflict at all. The poll
+      # is uncached: with the query cache on, every later poll would return the
+      # first one's result.
       deadline = Time.current + 10.seconds
       wait_event_type = nil
       loop do
-        wait_event_type = ActiveRecord::Base.connection.select_value(
-          "SELECT wait_event_type FROM pg_stat_activity WHERE pid = #{pid}"
-        )
+        wait_event_type = ActiveRecord::Base.uncached do
+          ActiveRecord::Base.connection.select_value(
+            "SELECT wait_event_type FROM pg_stat_activity WHERE pid = #{pid}"
+          )
+        end
         break if wait_event_type == "Lock" || Time.current > deadline || !reader.alive?
         sleep 0.01
       end
