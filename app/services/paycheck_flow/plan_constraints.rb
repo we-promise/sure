@@ -23,7 +23,12 @@ module PaycheckFlow
     # filter at all).
     def self.obligations_by_account(family:, user:)
       debt_accounts = Account.where(family_id: family.id, accountable_type: %w[CreditCard Loan]).select(:id)
+      # recurrence_rules feed Schedule.for / FrequencyPreset.detect, which
+      # monthly_equivalent_amount reads per bill in the rollup below; preload
+      # them so the whole family's rules load in one batch query instead of one
+      # per bill (N+1). Mirrors BillsController#load_all_series.
       family.recurring_transactions
+                  .includes(:recurrence_rules)
                   .where(status: :active, bill_type: %w[bill subscription installment transfer])
                   .where.not(account_id: nil)
                   .merge(

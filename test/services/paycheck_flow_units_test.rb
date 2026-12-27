@@ -125,4 +125,33 @@ class PaycheckFlowUnitsTest < ActiveSupport::TestCase
     assert_includes account_rows.map { |r| r[:name] }, "Pay off Mortgage Loan",
       "an un-suggested debt role account is still offered"
   end
+
+  # Seam (ii), cycle-4 (B3b) regression: obligations_by_account sums every
+  # active bill's monthly_equivalent_amount, which reads recurrence_rules
+  # through Schedule.for / FrequencyPreset.detect. Without a preload that is
+  # one recurrence_rules query per bill; the includes on the relation makes it
+  # a single batch query regardless of bill count. Mirrors the bills "all"
+  # view regression (bills_controller_test.rb "loads recurrence rules in one
+  # query regardless of bill count").
+  test "obligations_by_account preloads recurrence rules (one batch query, not one per bill)" do
+    3.times do |i|
+      @family.recurring_transactions.create!(
+        name: "Rules bill #{i}", account: accounts(:depository),
+        amount: 10 + i, currency: "USD", expected_day_of_month: 5,
+        last_occurrence_date: 1.month.ago.to_date,
+        next_expected_date: 5.days.from_now.to_date,
+        status: "active", bill_type: "subscription"
+      )
+    end
+
+    rule_queries = []
+    callback = ->(*, payload) { rule_queries << payload[:sql] if payload[:sql].include?('FROM "recurrence_rules"') }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      PaycheckFlow::PlanConstraints.obligations_by_account(family: @family, user: users(:family_admin))
+    end
+
+    # One batch preload for the whole family (fixtures + the three bills
+    # above), not one query per bill.
+    assert_operator rule_queries.size, :<=, 1
+  end
 end
