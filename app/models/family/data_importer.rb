@@ -1502,8 +1502,8 @@ class Family::DataImporter
 
       lot ||= HoldingLot.new(account_id: entry.account_id, source_entry: entry, security: trade.security,
                              acquired_on: entry.date, qty: trade.qty, currency: entry.account.currency)
-      currency = raw_currency.presence || entry.account.currency
-      return invalid_record!("Trade", "lot_total_cost_currency", raw_currency) unless Money::Currency.all.key?(currency.to_s.downcase)
+      currency = missing_import_value?(raw_currency) ? entry.account.currency : raw_currency
+      return invalid_record!("Trade", "lot_total_cost_currency", raw_currency) unless currency.is_a?(String) && Money::Currency.all.key?(currency.downcase)
 
       # Currencies are compared as written: rates use the ISO spelling, and an
       # account keeps the file's.

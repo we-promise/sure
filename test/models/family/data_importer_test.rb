@@ -2371,6 +2371,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       "a non-numeric cost" => [ ->(data) { data["lot_total_cost"] = "abc" if data["lot_total_cost"] }, :no_lot_cost ],
       "a negative cost" => [ ->(data) { data["lot_total_cost"] = "-5" if data["lot_total_cost"] }, :no_lot_cost ],
       "a cost in an unknown currency" => [ ->(data) { data["lot_total_cost_currency"] = "ZZZ" if data["lot_total_cost"] }, :no_lot_cost ],
+      "a cost whose currency is false" => [ ->(data) { data["lot_total_cost_currency"] = false if data["lot_total_cost"] }, :no_lot_cost ],
+      "a cost whose currency is a list" => [ ->(data) { data["lot_total_cost_currency"] = [] if data["lot_total_cost"] }, :no_lot_cost ],
       "a cost on a sale" => [ ->(data) { data["lot_total_cost"] = "50" if data["qty"].to_d.negative? }, :only_the_buys_lot ],
       "an unknown named lot" => [ ->(data) { data["lot_source_trade_id"] = SecureRandom.uuid if data["lot_source_trade_id"] }, :no_choice ],
       "a sale naming itself" => [ ->(data) { data["lot_source_trade_id"] = data["id"] if data["lot_source_trade_id"] }, :no_choice ],

@@ -911,7 +911,12 @@ class HoldingLotTest < ActiveSupport::TestCase
       change_currency_to_eur(rate: 25_000, days: 1..10)
       materialize(:forward)
 
-      assert_nil @account.holdings.find_by!(security: security, date: d(9), currency: "EUR").cost_basis
+      row = @account.holdings.find_by!(security: security, date: d(9), currency: "EUR")
+      assert_nil row.cost_basis
+      assert_nil Holding.find(row.id).avg_cost
+      batch = [ Holding.find(row.id) ]
+      Holding.preload_avg_costs(batch)
+      assert_nil batch.first.avg_cost
     end
   end
 

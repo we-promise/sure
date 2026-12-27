@@ -290,9 +290,10 @@ class Holding < ApplicationRecord
     rate = "CASE WHEN #{holding_currency} = #{account_currency} THEN COALESCE(#{own_rate}, exchange_rates.rate) ELSE exchange_rates.rate END"
     factor = "CASE WHEN trades.currency <> #{holding_currency} THEN CASE WHEN #{rate} > 0 THEN #{rate} END ELSE 1 END"
     lot_factor = "CASE WHEN lots.manual_total_cost = 0 OR #{holding_currency} = #{LOT_COST_CURRENCY_SQL} THEN 1 WHEN lot_rates.rate > 0 THEN lot_rates.rate END"
+    lot_unit_cost = "lots.manual_total_cost / trades.qty * #{lot_factor}"
     unit_cost = <<~SQL.squish
       CASE
-        WHEN lots.id IS NOT NULL THEN lots.manual_total_cost / trades.qty * #{lot_factor}
+        WHEN lots.id IS NOT NULL THEN CASE WHEN #{lot_unit_cost} < #{HoldingLot::MAX_UNIT_COST.to_i} THEN #{lot_unit_cost} END
         WHEN trades.qty > 0 THEN (trades.price + COALESCE(trades.fee, 0) / trades.qty) * #{factor}
       END
     SQL
