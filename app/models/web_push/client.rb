@@ -5,21 +5,32 @@ require "web_push"
 class WebPush::Client
   class TransientError < StandardError; end
 
+  # Each value comes from its environment variable when set, otherwise from the
+  # instance setting editable on Settings > Hosting. `configured?` verifies the
+  # resulting pair, so a mismatched mix is reported as unconfigured.
   def self.vapid
     {
-      public_key: ENV["WEB_PUSH_VAPID_PUBLIC_KEY"],
-      private_key: ENV["WEB_PUSH_VAPID_PRIVATE_KEY"],
-      subject: ENV["WEB_PUSH_VAPID_SUBJECT"]
+      public_key: ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].presence || Setting.web_push_vapid_public_key.presence,
+      private_key: ENV["WEB_PUSH_VAPID_PRIVATE_KEY"].presence || Setting.web_push_vapid_private_key.presence,
+      subject: ENV["WEB_PUSH_VAPID_SUBJECT"].presence || Setting.web_push_vapid_subject.presence
     }
+  end
+
+  def self.valid_subject?(value)
+    return false if value.blank?
+
+    subject = URI.parse(value.to_s)
+    contact_email = subject.is_a?(URI::MailTo) && subject.to.to_s.match?(URI::MailTo::EMAIL_REGEXP)
+    contact_url = subject.is_a?(URI::HTTPS) && subject.host.present? && subject.userinfo.nil?
+    contact_email || contact_url
+  rescue URI::Error
+    false
   end
 
   def self.configured?
     values = vapid
     return false unless values.values.all?(&:present?)
-    subject = URI.parse(values[:subject])
-    contact_email = subject.is_a?(URI::MailTo) && subject.to.to_s.match?(URI::MailTo::EMAIL_REGEXP)
-    contact_url = subject.is_a?(URI::HTTPS) && subject.host.present? && subject.userinfo.nil?
-    return false unless contact_email || contact_url
+    return false unless valid_subject?(values[:subject])
     WebPush::VapidKey.from_keys(values[:public_key], values[:private_key]).curve.check_key
   rescue URI::Error, OpenSSL::OpenSSLError, ArgumentError
     false

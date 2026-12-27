@@ -1,4 +1,16 @@
 module TransactionsHelper
+  def transaction_transfer_subtitle(entry)
+    transaction = entry.entryable
+    label = transaction.loan_payment? ? t("transactions.show.loan_payment") : t("transactions.show.transfer")
+    accounts = entry.account.name
+    if transaction.transfer.present?
+      outflow = transaction.transfer_as_outflow.present?
+      counterpart = outflow ? transaction.transfer.to_account : transaction.transfer.from_account
+      accounts = "#{accounts} #{outflow ? '→' : '←'} #{counterpart.name}" if counterpart && @accessible_account_ids&.include?(counterpart.id)
+    end
+    "#{label} • #{accounts}"
+  end
+
   # @param exclude [Array<String>] filter keys to leave out (e.g. the account
   #   tab doesn't apply to the account activity feed, which is already scoped
   #   to one account)
@@ -109,6 +121,10 @@ module TransactionsHelper
   # transaction_row_cache_key.
   TRANSACTION_ROW_SOURCES = %w[
     app/views/transactions/_transaction.html.erb
+    app/views/transactions/_badges.html.erb
+    app/views/transactions/_subtitle.html.erb
+    app/views/transactions/_note.html.erb
+    app/views/transactions/_reconcile_badge.html.erb
     app/views/transactions/_transaction_category.html.erb
     app/views/transactions/_transfer_match.html.erb
     app/views/categories/_*.html.erb
@@ -134,8 +150,9 @@ module TransactionsHelper
   # - the displayed attributes of the accounts and categories it shows, and
   #   whether an account supports trades (a crypto account's subtype); their
   #   record versions would change on every balance sync or category pick
-  # - per-user or per-request state (locale, user, family display settings,
-  #   whether the user may annotate the account or see the counterpart,
+  # - per-user or per-request state (locale, user and their show-notes
+  #   setting, family display settings, whether the user may annotate the
+  #   account, see the counterpart or read the transfer's note,
   #   whether the entry is a split parent, grouped rendering, view context)
   # - a digest of the row's templates, the helpers and DS components it
   #   renders and the locale files (TRANSACTION_ROW_SOURCES), plus the image
@@ -146,7 +163,7 @@ module TransactionsHelper
   # - the Brandfetch settings that shape logo URLs
   #
   # Add a file to TRANSACTION_ROW_SOURCES when the row starts rendering it.
-  def transaction_row_cache_key(entry, view_ctx:, in_split_group:)
+  def transaction_row_cache_key(entry, view_ctx:, in_split_group:, is_filtered: false)
     transaction = entry.entryable
     transfer = transaction.transfer
     outflow_leg = transaction.transfer_as_outflow.present?
@@ -162,9 +179,12 @@ module TransactionsHelper
       ENV["BUILD_COMMIT_SHA"].presence || (@app_version ||= Sure.version.to_s),
       I18n.locale,
       Current.user&.id,
+      Current.user&.transactions_show_notes?,
+      transfer_note_visible?(transaction),
       Current.family&.currency,
       Current.family&.locale,
       view_ctx,
+      is_filtered,
       in_split_group,
       split_parent,
       # The "Transfer?" hint is drawn inside the cached row.
@@ -478,11 +498,34 @@ module TransactionsHelper
   end
 
   # A pending transfer match as the viewer may see it from `transaction`'s
-  # row. The accounts and transactions pages set @accessible_account_ids;
-  # a view that does not, such as the turbo stream that redraws a match,
-  # looks the viewer's accessible accounts up once per request.
+  # row.
   def pending_transfer_match(transaction)
-    @transfer_match_visible_account_ids ||= (@accessible_account_ids || accessible_accounts.pluck(:id)).to_set
-    Transfer::PendingMatch.new(transaction, visible_account_ids: @transfer_match_visible_account_ids)
+    Transfer::PendingMatch.new(transaction, visible_account_ids: transfer_visible_account_ids)
+  end
+
+  # The note a transaction's row shows. The transfer drawer edits the
+  # transfer's own note, so that one comes first; without it, or for a viewer
+  # who may not open the drawer, the row falls back to the entry's note.
+  def transaction_row_note(entry)
+    transaction = entry.entryable
+    transfer_note = transaction.transfer.notes if transfer_note_visible?(transaction)
+    transfer_note.presence || entry.notes
+  end
+
+  # Whether the viewer may read the note of the transaction's transfer: its
+  # drawer opens only with access to the inflow side
+  # (TransfersController#set_transfer).
+  def transfer_note_visible?(transaction)
+    return false if transaction.transfer.blank?
+
+    transaction.transfer_as_inflow.present? ||
+      transfer_visible_account_ids.include?(transaction.transfer.inflow_transaction.entry.account_id)
+  end
+
+  # The accounts and transactions pages set @accessible_account_ids; a view
+  # that does not, such as the turbo stream that redraws a match, looks the
+  # viewer's accessible accounts up once per request.
+  def transfer_visible_account_ids
+    @transfer_visible_account_ids ||= (@accessible_account_ids || accessible_accounts.pluck(:id)).to_set
   end
 end

@@ -67,6 +67,7 @@ id:
       success: "Berhasil ditautkan ke rekening SnapTrade."
       failed: "Gagal menautkan rekening: %{message}"
       not_found: "Rekening tidak ditemukan."
+      provider_account_already_linked: "Rekening SnapTrade ini sudah ditautkan ke rekening lain"
     connections:
       unknown_brokerage: "Pialang Tidak Dikenal"
     delete_connection:
@@ -123,6 +124,7 @@ id:
       requires_update: "Koneksi perlu diperbarui"
       error: "Kesalahan sinkronisasi"
       status: "Terakhir disinkronkan %{timestamp} lalu - %{summary}"
+      status_without_summary: "Terakhir disinkronkan %{timestamp} lalu"
       status_never: "Belum pernah disinkronkan"
       reconnect: "Hubungkan Ulang"
       connect_brokerage: "Hubungkan Pialang"

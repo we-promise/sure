@@ -31,6 +31,17 @@ class Onchain::SecurityResolver
       new(symbol: symbol).ticker_symbol.present?
     end
 
+    # Orders securities sharing a ticker under different MICs: an online row
+    # first, since an offline one is never priced, then our own row, so the
+    # choice does not depend on row order.
+    def by_preference(securities)
+      securities.order(
+        :offline,
+        Arel.sql(Security.sanitize_sql_array([ "CASE WHEN UPPER(exchange_operating_mic) = ? THEN 0 ELSE 1 END", EXCHANGE_MIC ])),
+        :created_at
+      )
+    end
+
     # Whether anything is configured that can price crypto at all. When it is
     # not, every on-chain holding is valued at zero — which users report as a
     # sync bug — so the UI says so before they link rather than after.
@@ -78,15 +89,9 @@ class Onchain::SecurityResolver
     # Deliberately ignores exchange_operating_mic. A Security for this ticker may
     # already exist under another MIC (an exchange provider created it first);
     # reusing it keeps one asset in one record instead of splitting holdings
-    # across two rows for the same coin. When several MICs exist, an online row
-    # wins, since an offline one is never priced, then our own row, so the
-    # choice does not depend on row order.
+    # across two rows for the same coin.
     def existing_security
-      security = Security.where(ticker: ticker).order(
-        :offline,
-        Arel.sql(Security.sanitize_sql_array([ "CASE WHEN UPPER(exchange_operating_mic) = ? THEN 0 ELSE 1 END", EXCHANGE_MIC ])),
-        :created_at
-      ).first
+      security = self.class.by_preference(Security.where(ticker: ticker)).first
       return nil if security.nil?
 
       # A blank price_provider falls back to whichever provider happens to be

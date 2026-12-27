@@ -45,6 +45,7 @@ class Family < ApplicationRecord
   has_many :imports, dependent: :destroy
   has_many :import_sessions, dependent: :destroy
   has_many :import_source_mappings, dependent: :destroy
+  has_many :import_profiles, dependent: :destroy
   has_many :family_exports, dependent: :destroy
   has_many :account_statements, dependent: :destroy
 
@@ -210,8 +211,14 @@ class Family < ApplicationRecord
   # refresh is asynchronous, and its polling chain schedules a distinct item
   # sync after the cursor advances (or after the bounded polling fallback), so
   # fresh transactions are imported even if the baseline family sync runs first.
-  def request_plaid_transactions_refreshes_later(source:)
-    enqueued_job = PlaidTransactionsRefreshAllJob.perform_later(self, source: source)
+  def request_plaid_transactions_refreshes_later(source:, automatic: false)
+    return nil unless Setting.plaid_transactions_refresh_enabled?(automatic: automatic)
+
+    enqueued_job = if automatic
+      PlaidTransactionsRefreshAllJob.perform_later(self, source: source, automatic: true)
+    else
+      PlaidTransactionsRefreshAllJob.perform_later(self, source: source)
+    end
     return enqueued_job if enqueued_job
 
     capture_plaid_refresh_enqueue_failure(source:, error_class: "ActiveJob::EnqueueError")
@@ -709,7 +716,8 @@ class Family < ApplicationRecord
   def build_cache_key(key, invalidate_on_data_updates: false)
     # Our data sync process updates this timestamp whenever any family account successfully completes a data update.
     # By including it in the cache key, we can expire caches every time family account data changes.
-    data_invalidation_key = invalidate_on_data_updates ? latest_sync_completed_at : nil
+    # Full precision, because several syncs can complete within one second.
+    data_invalidation_key = invalidate_on_data_updates ? latest_sync_completed_at&.to_f : nil
 
     [
       id,

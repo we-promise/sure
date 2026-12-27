@@ -153,6 +153,8 @@ and change it to `true`
 RAILS_ASSUME_SSL: "true"
 ```
 
+Links in emails then use `https://` too. A setup that keeps `RAILS_ASSUME_SSL` off sets `APP_PROTOCOL` for that instead; see [Sending email (SMTP)](#sending-email-smtp).
+
 If you only need HTTPS inside your own [Tailscale](https://tailscale.com) network, see [Reaching Sure over HTTPS with Tailscale](tailscale.md) instead; that setup keeps `RAILS_ASSUME_SSL` at `"false"`.
 
 #### Sending email (SMTP)
@@ -180,6 +182,7 @@ Invitations are emailed only when SMTP is fully set up: `SMTP_ADDRESS` and `APP_
 | `SSL_CA_FILE` | Path inside the container to a CA certificate (PEM) for verifying a server with a self-signed or internal certificate. The file must be mounted into the containers; see **Using a custom CA certificate** below. | None |
 | `EMAIL_SENDER` | Address that emails are sent from, for example `sure@example.com`. | `sender@sure.local` |
 | `APP_DOMAIN` | Host name your instance is reached at, for example `sure.example.com`. Used to build links in emails. It does not restrict which `Host` the app answers to unless `ALLOWED_HOSTS` is also set; see [Restricting who can reach your instance](#restricting-who-can-reach-your-instance). | None |
+| `APP_PROTOCOL` | `https` or `http`: the scheme of links in emails. Emails are built outside any web request, so links can't take the scheme from it. Set `https` when a proxy serves your instance over HTTPS while `RAILS_FORCE_SSL` and `RAILS_ASSUME_SSL` are both `"false"`, as with [Tailscale](tailscale.md). | `https` when `RAILS_FORCE_SSL` or `RAILS_ASSUME_SSL` is on, otherwise `http` |
 
 A few things to watch:
 
@@ -806,13 +809,15 @@ curl --fail --location --silent --show-error --output sure-backup https://raw.gi
 sh sure-backup upgrade-postgres
 ```
 
+Before stopping services or mounting the data volume, the command checks that PostgreSQL 18+ has a single data mount at `/var/lib/postgresql` and uses `PGDATA=/var/lib/postgresql/<major>/docker`. Keep the same volume name/source when changing the mount destination. Remove an old `PGDATA` override (or set it to the target version’s default); custom target layouts and overlapping PostgreSQL mounts (including service-level `tmpfs`) are refused. A trailing slash on the mount destination is accepted. The existing data being PostgreSQL 16 while the target image is PostgreSQL 18 is expected, not a configuration error.
+
 It asks you to confirm that this PostgreSQL server is used only for Sure, then:
 
 1. stops Sure and takes a full backup (kept under `backups/`, marked `pre-upgrade`, never pruned);
 2. sets the PostgreSQL 16 data aside inside the same volume, in a `pg16-old` folder; nothing is deleted;
 3. starts PostgreSQL 18, restores the backup into it and starts Sure.
 
-If it fails or is interrupted before step 2, your data is unchanged but Sure stays stopped: fix the problem and run the command again, or set the image and mount back to PostgreSQL 16 and run `docker compose up -d`. If it fails during step 2 or 3, it prints the commands that put the old data back. Until then `db-version-check` keeps the database from starting, and running `upgrade-postgres` again prints those commands instead of upgrading.
+If it fails or is interrupted before step 2, your data is unchanged but Sure stays stopped: fix the problem and run the command again, or set the image and mount back to PostgreSQL 16 and run `docker compose up -d`. If it fails during step 2 or 3, it prints the commands that put the old data back. Until recovery is complete, keep services stopped. Before rerunning `upgrade-postgres`, correct the target image, mount destination and `PGDATA` so the preflight passes, keeping the same volume name/source. Do not run `docker compose up` first. Only after the preflight passes can the command inspect an incomplete-upgrade marker and print its saved recovery instructions instead of upgrading. Follow those instructions before starting services; do not delete the marker or old data to bypass recovery.
 
 If the restore succeeds but Sure itself does not start, the upgrade is complete: the database is on PostgreSQL 18 and running the command again does nothing. It prints the startup error; fix that and run `docker compose up -d`, or go back as described [below](#going-back-to-postgresql-16).
 

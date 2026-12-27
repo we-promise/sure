@@ -1250,7 +1250,9 @@ against official sources on that date, except the Claude and OpenAI rows: those
 were last reviewed on November 1, 2026, without re-checking the Gemini rows.
 The file's `verified_on` supplies the full-table verification date shown on
 the LLM usage screen. This is a manual review date, not a claim that providers
-changed every price that day.
+changed every price that day. The Mistral rows added on December 26, 2026 were
+checked on that date and the full-table date was left alone, so they read as
+newer than it.
 
 The **Refresh LLM pricing** workflow runs on every release tag and on demand.
 It runs `bin/update_llm_pricing`, which reads
@@ -1682,6 +1684,7 @@ Read and analysis:
 
 Write:
 - `update_transaction`, `update_budget`, `create_goal`
+- `split_transaction` / `unsplit_transaction` - Split a transaction into parts, re-split it, or undo the split
 - `unmatch_transfer` - Unlink a wrongly matched transfer
 - `update_transfer` - Count a transfer into an investment account as spending or as a plain transfer
 - `create_tag` / `update_tag`, `create_category` / `update_category` / `delete_category`
