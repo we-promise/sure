@@ -16,7 +16,10 @@ RSpec.describe 'API V1 Paycheck Plans', type: :request do
     family.users.create!(
       email: 'api-user@example.com',
       password: 'Password123!',
-      password_confirmation: 'Password123!'
+      password_confirmation: 'Password123!',
+      # The endpoint is preview-gated: opt the requester in so these response
+      # tests exercise the plan, not the gate.
+      preferences: { 'preview_features_enabled' => true }
     )
   end
 
