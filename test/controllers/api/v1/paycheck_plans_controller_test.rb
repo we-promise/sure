@@ -9,6 +9,9 @@ class Api::V1::PaycheckPlansControllerTest < ActionDispatch::IntegrationTest
     @auth = ApiKey.create!(user: @user, name: "Paycheck Plans Read", scopes: [ "read" ],
       display_key: "test_ro_#{SecureRandom.hex(8)}", source: "mobile")
     Redis.new.del("api_rate_limit:#{@auth.id}")
+    # The endpoint is preview-gated (cycle-5 item 1): opt the requester in so
+    # the money-map tests exercise the plan, not the gate.
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
   end
 
   def build_money_map
@@ -79,9 +82,23 @@ class Api::V1::PaycheckPlansControllerTest < ActionDispatch::IntegrationTest
     other_key = ApiKey.create!(user: other_user, name: "Other Read", scopes: [ "read" ],
       display_key: "test_ro_#{SecureRandom.hex(8)}", source: "mobile")
     Redis.new.del("api_rate_limit:#{other_key.id}")
+    # Opt the outsider into preview features so the request reaches the family
+    # membership check (the gate would otherwise 403 first, masking the
+    # membership denial this test asserts).
+    other_user.update!(preferences: (other_user.preferences || {}).merge("preview_features_enabled" => true))
     get "/api/v1/families/#{@family.id}/paycheck-plans", headers: api_headers(other_key)
     assert_response :forbidden
     assert_equal "forbidden", response.parsed_body["error"]
+  end
+
+  # Cycle-5 item 1 regression: the endpoint is preview-gated. A user who has
+  # not opted into preview features gets 403 feature_disabled (the same
+  # contract as Api::V1::InsightsController), never the plan payload.
+  test "is gated behind preview features" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => false))
+    get "/api/v1/families/#{@family.id}/paycheck-plans", headers: api_headers(@auth)
+    assert_response :forbidden
+    assert_equal "feature_disabled", response.parsed_body["error"]
   end
 
   test "malformed family ids are not found" do

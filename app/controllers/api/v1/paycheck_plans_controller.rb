@@ -7,6 +7,11 @@
 # page later and mobile even later.
 class Api::V1::PaycheckPlansController < Api::V1::BaseController
   before_action :ensure_read_scope
+  # Preview-gated per the PR description (the Paycheck Flow money map is an
+  # opt-in preview feature, self-served via Settings -> Preferences). Mirrors
+  # Api::V1::InsightsController's API gate: 403 feature_disabled, never a UI
+  # redirect (this is a JSON endpoint).
+  before_action :require_preview_features_for_api
 
   def show
     family = family_for_request
@@ -34,6 +39,17 @@ class Api::V1::PaycheckPlansController < Api::V1::BaseController
 
     def ensure_read_scope
       authorize_scope!(:read)
+    end
+
+    # Preview-feature gate (API flavor): 403 JSON for a user who has not opted
+    # into preview features. Same contract as Api::V1::InsightsController.
+    def require_preview_features_for_api
+      return if current_resource_owner.preview_features_enabled?
+
+      render_json(
+        { error: "feature_disabled", message: "Preview features are not enabled for this user" },
+        status: :forbidden
+      )
     end
 
     # 404 on a malformed id, 403 when the caller is not a member of this family.
