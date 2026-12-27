@@ -50,6 +50,21 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
                   "a guest was offered a link require_connector_create! refuses"
   end
 
+  test "the new account form says which day its balance is for" do
+    hint = I18n.t("accounts.form.opening_balance_date_hint")
+
+    get new_depository_url
+    assert_select "input[name='account[opening_balance_date]'][aria-describedby='opening-balance-date-hint']"
+    assert_select "#opening-balance-date-hint", text: hint
+
+    # Theirs is the day of the amount borrowed or the purchase price.
+    [ new_loan_url, new_vehicle_url ].each do |url|
+      get url
+      assert_select "input[name='account[opening_balance_date]']:not([aria-describedby])"
+      assert_select "#opening-balance-date-hint", count: 0
+    end
+  end
+
   test "create falls back to the stored return_to when no form param is present" do
     get new_account_path(return_to: transactions_path) # StoreLocation captures it into the session
 

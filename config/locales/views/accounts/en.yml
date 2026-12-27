@@ -85,6 +85,7 @@ en:
       no_accounts: No accounts yet
     form:
       balance: "Balance on date:"
+      opening_balance_date_hint: Enter the balance on this date. For your current balance, choose today. If you will add older transactions, choose a date before the first one.
       opening_balance_date_label: Opening balance date
       name_label: Account name
       name_placeholder: Example account name
