@@ -789,6 +789,32 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal [ "Buy", "Reinvestment" ], [ edited, untouched ].map { |entry| entry.trade.reload.investment_activity_label }
   end
 
+  test "re-importing a trade preserves locked fields and refreshes unlocked fields" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    original = {
+      external_id: "locked_trade", source: "trading212", security: securities(:aapl),
+      quantity: -10, price: 25, amount: -250, currency: "GBP", date: Date.current
+    }
+    entry = adapter.import_trade(**original)
+    entry.update!(name: "In-specie transfer out", amount: 0,
+                  entryable_attributes: { id: entry.trade.id, investment_activity_label: "Transfer" })
+    entry.lock_saved_attributes!
+    entry.mark_user_modified!
+    locks = entry.locked_fields_with_timestamps
+    assert_equal %w[amount investment_activity_label name], locks.keys.sort
+    refute entry.import_locked?
+
+    refreshed = adapter.import_trade(**original.merge(price: 28, amount: -280, date: Date.current + 1))
+
+    assert_equal entry.id, refreshed.id
+    assert_equal "In-specie transfer out", refreshed.name
+    assert_equal 0, refreshed.amount
+    assert_equal "Transfer", refreshed.trade.investment_activity_label
+    assert_equal locks, refreshed.locked_fields_with_timestamps
+    assert_equal 28, refreshed.trade.price
+    assert_equal Date.current + 1, refreshed.date
+  end
+
   # So user-entered fees aren't erased by syncing from providers that don't report fees
   test "preserves existing trade fee when reimport omits it" do
     investment_account = accounts(:investment)

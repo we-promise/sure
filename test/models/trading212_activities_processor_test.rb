@@ -163,6 +163,70 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
     assert_in_delta(-3900, entry.amount * entry.entryable.exchange_rate, 0.001)
   end
 
+  test "reimports a misclassified outbound FOP fill as a single cashless transfer" do
+    @account.update!(currency: "GBP")
+    @trading212_account.update!(currency: "GBP")
+    order = {
+      "order" => {
+        "status" => "FILLED", "side" => "SELL",
+        "instrument" => { "ticker" => "EXAMPLE_GB_EQ", "currency" => "GBP" }
+      },
+      "fill" => {
+        "id" => "fop_out", "quantity" => "-10", "price" => "25",
+        "filledAt" => "2024-06-15T10:30:00Z",
+        "walletImpact" => { "currency" => "GBP", "netValue" => "250" }
+      }
+    }
+    @trading212_account.update!(raw_orders_payload: [ order ])
+    Trading212Account::ActivitiesProcessor.new(@trading212_account).process
+    entry = @account.entries.find_by!(external_id: "trading212_order_fop_out")
+    assert_equal(-250, entry.amount)
+    assert_equal "Sell", entry.trade.investment_activity_label
+    entry.update!(notes: "Moved to another broker")
+    entry.lock_saved_attributes!
+    entry.mark_user_modified!
+
+    order["fill"]["type"] = "FOP"
+    @trading212_account.update!(raw_orders_payload: [ order ])
+    assert_no_difference -> { @account.entries.count } do
+      2.times { Trading212Account::ActivitiesProcessor.new(@trading212_account).process }
+    end
+
+    entry.reload
+    assert_equal 0, entry.amount
+    assert_equal "Transfer out 10.0 shares of EXAMPLE", entry.name
+    assert_equal "Moved to another broker", entry.notes
+    assert_equal "Transfer", entry.trade.investment_activity_label
+    assert_equal(-10, entry.trade.qty)
+    assert_equal 25, entry.trade.price
+    refute entry.trade.disposal?
+    assert_nil entry.trade.realized_gain_loss
+  end
+
+  test "uses the signed fill quantity for a new inbound FOP transfer" do
+    @trading212_account.update!(
+      raw_orders_payload: [ {
+        "order" => {
+          "status" => "FILLED",
+          "instrument" => { "ticker" => "AAPL_US_EQ", "currency" => "USD" },
+          "filledValue" => "250"
+        },
+        "fill" => {
+          "id" => "fop_in", "type" => "FOP", "quantity" => "10", "price" => "25",
+          "filledAt" => "2024-06-15T10:30:00Z"
+        }
+      } ]
+    )
+
+    assert_equal 1, Trading212Account::ActivitiesProcessor.new(@trading212_account).process[:trades]
+
+    entry = @account.entries.find_by!(external_id: "trading212_order_fop_in")
+    assert_equal 0, entry.amount
+    assert_equal "Transfer in 10.0 shares of AAPL", entry.name
+    assert_equal "Transfer", entry.trade.investment_activity_label
+    assert_equal 10, entry.trade.qty
+  end
+
   test "stores a pence-quoted fill in pounds" do
     @account.update!(currency: "CZK")
     @trading212_account.update!(

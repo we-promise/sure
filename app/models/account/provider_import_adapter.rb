@@ -758,10 +758,19 @@ class Account::ProviderImportAdapter
         raise ArgumentError, "Entry with external_id '#{external_id}' already exists with different entryable type: #{entry.entryable_type}"
       end
 
-      # Always update Trade attributes (works for both new and existing records),
-      # except a label the user set by editing the trade.
+      trade = entry.entryable
+      if entry.persisted?
+        # Read locks under the same row locks used by edits. Nested trade edits save the trade first.
+        trade.lock!
+        entry.lock!
+        entry.entryable = trade
+      end
+
       label = activity_label || (quantity > 0 ? "Buy" : "Sell")
-      label = entry.entryable.investment_activity_label if entry.user_modified? && entry.entryable.investment_activity_label.present?
+      # Some older edits only marked the entry as modified.
+      if entry.user_modified? && entry.locked_attributes.empty? && trade.locked_attributes.empty?
+        label = trade.investment_activity_label.presence || label
+      end
       trade_attributes = {
         security: security,
         qty: quantity,
@@ -772,14 +781,23 @@ class Account::ProviderImportAdapter
       trade_attributes[:exchange_rate] = exchange_rate unless exchange_rate.nil?
       trade_attributes[:fee] = fee unless fee.nil?
 
-      entry.entryable.assign_attributes(trade_attributes)
-
-      entry.assign_attributes(
+      entry_attributes = {
         date: date,
         amount: amount,
         currency: currency,
         name: trade_name
-      )
+      }
+
+      if entry.persisted?
+        entry_attributes.except!(:amount, :currency) if entry.locked?(:amount) || entry.locked?(:currency)
+        entry_attributes.reject! { |attribute, _| entry.locked?(attribute) }
+        trade_attributes.delete(:security) if trade.locked?(:security_id)
+        trade_attributes.delete(:exchange_rate) if trade.locked?(:extra)
+        trade_attributes.reject! { |attribute, _| trade.locked?(attribute) }
+      end
+
+      trade.assign_attributes(trade_attributes)
+      entry.assign_attributes(entry_attributes)
 
       entry.save!
 
