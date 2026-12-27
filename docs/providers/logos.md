@@ -20,3 +20,16 @@ Alternatively, you can provide the client id using the `BRAND_FETCH_CLIENT_ID` e
 Merchants that already have a website but no logo, for example because they were matched before the Client ID was configured, get their logo on the next sync.
 
 ![CLIENT_ID screenshot](logos-clientid.png)
+
+## Look up a missing merchant icon with Context.dev
+
+On a self-hosted instance without Brandfetch, an administrator who manages instance settings can look up a single family merchant's icon with [Context.dev Brand](https://docs.context.dev/brand/overview.md). This is optional. The server owner provides the API key and pays for lookups. Uploaded logos, provider merchants and existing image links are left alone.
+
+1. Set `CONTEXT_DEV_API_KEY` on the web service through your secret manager. Leave the Brandfetch client ID empty. Enable the shared cache (Redis in production) and restart the web service.
+2. In **Settings → Merchants**, create a family merchant named Linear with website `linear.app`. Save the merchant. This does not request an icon.
+3. Open the merchant menu and select **Find icon with Context.dev**. Check the domain and estimated cost. Close the dialog to cancel, or select **Look up and use this icon** to send the request.
+4. When a matching square PNG is available, its icon replaces the initials. Select **Remove Context.dev icon** to remove the link. Changing the website also clears it. Removing the API key stops new lookups. Previously saved links can still be removed.
+
+Sure sends the confirmed domain and the lookup type to Context.dev over HTTPS. No transaction or household fields are included. Use a public registrable domain without paths, credentials, queries or private subdomains. The server checks a public PNG on `media.brand.dev` without sending the API key. Sure saves only the public URL. Browsers that display the icon contact that host directly, so it receives their IP addresses. Availability of an external link can change.
+
+The server allows one attempt per minute across the instance. A lookup currently costs an estimated 10 credits. An unsuccessful image check may still use credits. A timeout, a missing icon, a provider error or a concurrent edit leaves the merchant unchanged. No automatic retries, bulk requests or lookups during imports are performed.

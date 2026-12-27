@@ -1,0 +1,10 @@
+<%= render DS::Dialog.new do |dialog| %>
+  <% dialog.with_header(title: t(".title")) %>
+  <% dialog.with_body do %>
+    <%= styled_form_with url: family_merchant_context_icon_path(@merchant), method: :post, class: "space-y-4", data: { turbo_frame: "_top" } do %>
+      <p class="text-sm text-secondary"><%= t(".disclosure", domain: @domain) %></p>
+      <%= hidden_field_tag :domain, @domain %>
+      <%= render DS::Button.new(text: t(".submit"), type: :submit, name: "confirmed", value: "1") %>
+    <% end %>
+  <% end %>
+<% end %>

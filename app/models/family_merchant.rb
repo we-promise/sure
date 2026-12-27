@@ -72,7 +72,7 @@ class FamilyMerchant < Merchant
     def generate_logo_url_from_website
       if website_url.present? && Setting.brand_fetch_client_id.present?
         self.logo_url = Setting.brand_fetch_icon_url(extract_domain(website_url))
-      elsif website_url.blank?
+      elsif website_url.blank? || (website_url_changed? && ContextIcon.stored?(self[:logo_url]))
         self.logo_url = nil
       end
     end

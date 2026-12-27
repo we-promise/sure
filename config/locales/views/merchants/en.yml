@@ -1,5 +1,16 @@
 ---
 en:
+  merchant_context_icons:
+    new:
+      title: Find a merchant icon
+      disclosure: "Send only %{domain} to Context.dev. A lookup costs an estimated 10 credits on this server's Context.dev account. If successful, Sure saves a public image link. Household browsers load the image from media.brand.dev, which can see their IP address."
+      submit: "Look up and use this icon"
+    create:
+      success: Merchant icon added
+      unavailable: No icon was added. Check the website, key and available credits.
+      limited: This server allows one lookup per minute. Try again later.
+    destroy:
+      success: Context.dev icon removed
   family_merchants:
     create:
       error: 'Error creating merchant: %{error}'
@@ -44,6 +55,8 @@ en:
         actions: Actions
         source: Source
     family_merchant:
+      find_icon: Find icon with Context.dev
+      remove_icon: Remove Context.dev icon
       edit: Edit
       delete: Delete
     merchant:

@@ -551,6 +551,8 @@ Rails.application.routes.draw do
   end
 
   resources :family_merchants, only: %i[index new create edit update destroy] do
+    resource :context_icon, only: %i[new create destroy], controller: :merchant_context_icons
+
     collection do
       get :merge
       post :perform_merge

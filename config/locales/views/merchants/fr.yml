@@ -1,5 +1,16 @@
 ---
 fr:
+  merchant_context_icons:
+    new:
+      title: Rechercher l’icône du marchand
+      disclosure: "Seul le domaine %{domain} sera envoyé à Context.dev. La recherche coûte environ 10 crédits sur le compte Context.dev de ce serveur. Si elle aboutit, Sure enregistre le lien public de l’image. Les navigateurs du foyer chargeront l’image depuis media.brand.dev, qui pourra voir leur adresse IP."
+      submit: Rechercher et utiliser cette icône
+    create:
+      success: Icône du marchand ajoutée
+      unavailable: Aucune icône ajoutée. Vérifiez le site, la clé et les crédits disponibles.
+      limited: Ce serveur autorise une recherche par minute. Réessayez plus tard.
+    destroy:
+      success: Icône Context.dev supprimée
   family_merchants:
     create:
       error: 'Erreur lors de la création du marchand : %{error}'
@@ -13,6 +24,8 @@ fr:
       already_running: Une amélioration est déjà en cours. Veuillez attendre qu'elle se termine.
       success: L'amélioration des marchands du fournisseur a démarré. Les marchands seront améliorés et les doublons fusionnés sous peu.
     family_merchant:
+      find_icon: Rechercher une icône avec Context.dev
+      remove_icon: Supprimer l’icône Context.dev
       delete: Supprimer
       edit: Modifier
     form:
