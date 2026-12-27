@@ -2,7 +2,6 @@
 tr:
   securities:
     combobox:
-      display: "%{symbol} (%{exchange}) - %{name}"
       exchange_label: "%{symbol} (%{exchange})"
     providers:
       alpha_vantage: Alpha Vantage

@@ -2,7 +2,6 @@
 pt-PT:
   securities:
     combobox:
-      display: "%{symbol} (%{exchange}) - %{name}"
       exchange_label: "%{symbol} (%{exchange})"
     providers:
       twelve_data: Twelve Data
