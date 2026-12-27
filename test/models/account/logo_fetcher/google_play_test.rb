@@ -28,13 +28,22 @@ class Account::LogoFetcher::GooglePlayTest < ActiveSupport::TestCase
     assert_nil @store.icon("com.krungsri.kma")
   end
 
+  test "reads non-ASCII app names as UTF-8" do
+    stub_app("com.krungsri.kma", "https://www.krungsri.com/", "Яндекс Банк - Apps on Google Play")
+
+    name = @store.icon("com.krungsri.kma").name
+
+    assert_equal "Яндекс Банк", name
+    assert_equal Encoding::UTF_8, name.encoding
+  end
+
   private
     def stub_app(package, developer_url, title, icon: ICON)
       page = %(<meta property="og:title" content="#{title}"><meta property="og:image" content="#{icon}=s0-br30">) +
              %(<meta name="appstore:developer_url" content="#{developer_url}">)
       stub_request(:get, "https://play.google.com/store/apps/details")
         .with(query: hash_including(id: package))
-        .to_return(status: 200, body: page)
+        .to_return(status: 200, body: page.b)
     end
 
     def png(size)

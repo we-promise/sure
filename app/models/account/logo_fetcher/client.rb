@@ -35,6 +35,12 @@ class Account::LogoFetcher::Client
     nil
   end
 
+  # The body of a 200 response as UTF-8 text, for pages that are scraped
+  # rather than parsed as JSON.
+  def text(url)
+    get(url)&.dup&.force_encoding(Encoding::UTF_8)&.scrub
+  end
+
   def json(url)
     body = get(url)
     JSON.parse(body) if body
