@@ -92,6 +92,7 @@ en:
           date: Paid on
         label: Payments from %{security}
         reinvested: "%{amount} of the %{total} was reinvested."
+        two_years: "Recorded: %{current} in the last 12 months, %{previous} in the 12 months before."
       period_total: Dividends and interest in this period
       rate_missing_body: An exchange rate to %{currency} was missing on some days, so income and fees in that currency are left out of the figures below. They may be too low.
       rate_missing_title: Some income may be missing

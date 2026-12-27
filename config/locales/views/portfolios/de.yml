@@ -89,6 +89,7 @@ de:
           date: Gezahlt am
         label: Zahlungen von %{security}
         reinvested: "%{amount} von %{total} wurden wieder angelegt."
+        two_years: "Erfasst: %{current} in den letzten 12 Monaten, %{previous} in den 12 Monaten davor."
       period_total: Dividenden und Zinsen in diesem Zeitraum
       rate_missing_body: An einigen Tagen fehlte ein Wechselkurs nach %{currency}. Erträge und Gebühren in dieser Währung sind in den folgenden Werten nicht enthalten. Sie können zu niedrig ausfallen.
       rate_missing_title: Einige Erträge fehlen möglicherweise
