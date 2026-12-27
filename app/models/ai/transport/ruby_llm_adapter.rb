@@ -68,7 +68,7 @@ module Ai::Transport::RubyLlmAdapter
     def ruby_llm_chat(model, timeout: endpoint.timeout_seconds)
       ruby_llm_context(timeout:)
         .chat(model: model.name, provider: ruby_llm_provider, protocol: ruby_llm_protocol, assume_model_exists: true)
-        .with_headers(Ai::Transport::Http.headers(endpoint))
+        .with_headers(Ai::Transport::Http.headers(endpoint, session_id: Ai::CallContext.session_id))
     end
 
     # One completion for a generation, without running tools (`Chat#generate`). The schema

@@ -33,7 +33,8 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert endpoint.responses_api
     assert endpoint.vector_store?
     assert_equal 90, endpoint.timeout_seconds
-    assert_equal({ "X-Team" => "a" }, endpoint.extra_headers)
+    assert_equal({ "X-Team" => "a", "X-Session" => "{session_id}" }, endpoint.extra_headers)
+    assert_equal({ "X-Team" => "a" }, Ai::Transport::Http.headers(endpoint))
     assert_equal "gpt-4.1", first_model(config, :bill_setup).name
     assert first_model(config, :chat).capable?(:tools, :streaming, :structured_output, :vision)
     assert_equal :openai, config.vector_store_backend
