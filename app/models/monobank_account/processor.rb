@@ -3,11 +3,13 @@ class MonobankAccount::Processor
 
   SanitizedProcessingError = Class.new(StandardError)
 
-  attr_reader :monobank_account
+  attr_reader :monobank_account, :synced_at
 
-  # Build a processor for the given +monobank_account+.
-  def initialize(monobank_account)
+  # Build a processor for the given +monobank_account+. +synced_at+ is when the sync
+  # that imported it started; without it the opening balance is left alone.
+  def initialize(monobank_account, synced_at: nil)
     @monobank_account = monobank_account
+    @synced_at = synced_at
   end
 
   # Sync the linked account's balance and process its transactions. No-op when
@@ -19,7 +21,7 @@ class MonobankAccount::Processor
     end
 
     process_account!
-    process_transactions
+    process_transactions.tap { |result| correct_opening_anchor if result[:success] }
   rescue StandardError => e
     Rails.logger.error "MonobankAccount::Processor - Failed to process account monobank_account_id=#{monobank_account.id} error_class=#{e.class.name}"
     report_exception(e, "account")
@@ -41,6 +43,37 @@ class MonobankAccount::Processor
         cash_balance: balance,
         currency: currency
       )
+    end
+
+    # A new account opens at the balance it was linked with, two years back. With
+    # its history imported, the opening anchor becomes the balance that history
+    # leads back to (from today's, or from the first one the user recorded), on
+    # the day before it starts. Moved again as each sync reaches further back,
+    # and left as it was when the balance or any payment behind it is missing.
+    def correct_opening_anchor
+      return unless monobank_account.balance_reported? && monobank_account.statement_complete_since?(synced_at)
+
+      account = monobank_account.current_account
+      cache = Balance::SyncCache.new(account, report_missing_rates: false)
+      entries = cache.entries.reject { |entry| entry.valuation? && entry.entryable.opening_anchor? }
+      return if cache.unconvertible_entry_count.positive?
+
+      recorded = entries.find(&:valuation?)
+      flows = entries.reject { |entry| entry.valuation? || (recorded && entry.date > recorded.date) }
+
+      # Read under a lock, so an edit made meanwhile is seen. Not with_lock,
+      # which never yields on an entry (see Entry#with_split_lock).
+      Entry.transaction do
+        anchor = account.entries.valuations.where(entryable_id: account.valuations.opening_anchor.select(:id)).lock.first
+
+        # Monobank's only if the link created it (MonobankItem::AccountFlow#account_created).
+        if anchor&.source == "monobank" && !anchor.protected_from_sync?
+          anchor.update!(
+            amount: (recorded || account.balance_money).amount + flows.sum(&:amount),
+            date: [ account.created_at.to_date, *entries.map(&:date) ].min.prev_day
+          )
+        end
+      end
     end
 
     # Delegate to the transactions processor, capturing and logging failures.

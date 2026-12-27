@@ -1,6 +1,7 @@
 require "test_helper"
 
 class BudgetsControllerTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
   include EntriesTestHelper
 
   setup do
@@ -19,6 +20,28 @@ class BudgetsControllerTest < ActionDispatch::IntegrationTest
     get budget_url(Budget.date_to_param(Date.current))
 
     assert_response :success
+  end
+
+  # A provider can make its caller wait up to a minute for its rate limit.
+  test "show never asks the provider for an exchange rate" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
+    account = @user.family.accounts.create!(name: "Euro cash", accountable: Depository.new, owner: @user, currency: "EUR", balance: 100)
+    category = @user.family.categories.create!(name: "Storage", color: "#e99537", lucide_icon: "box")
+    bill = @user.family.recurring_transactions.create!(
+      name: "Berlin storage", account: account, amount: 100, currency: "EUR", bill_type: "bill", category: category,
+      expected_day_of_month: Date.current.day, anchor_date: Date.current, last_occurrence_date: Date.current,
+      next_expected_date: Date.current, status: "active", manual: true
+    )
+    bill.recurring_occurrences.destroy_all
+    bill.recurring_occurrences.create!(family: @user.family, original_due_on: Date.current, due_on: Date.current, currency: "EUR", expected_amount: 100)
+    ExchangeRate.stubs(provider: mock("rate provider"), fallback_provider?: false)
+
+    assert_enqueued_with(job: FetchExchangeRateJob, args: [ { from: "EUR", to: "USD", date: Date.current } ]) do
+      get budget_url(Budget.date_to_param(Date.current))
+    end
+
+    assert_response :success
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("budgets.available_cash.currency_warning", currencies: "EUR", currency: "USD"))
   end
 
   test "show leaves expected income out when the budget has none" do

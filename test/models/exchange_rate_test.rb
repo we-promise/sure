@@ -493,6 +493,34 @@ class ExchangeRateTest < ActiveSupport::TestCase
     assert_empty ExchangeRate.currencies_without_rate(%w[JPY], to: "USD")
   end
 
+  test "a deferred lookup queues the rate instead of asking the provider" do
+    ExchangeRate.stubs(:provider).returns(mock("rate provider"))
+    { "SEK" => 5, "CHF" => 6, "NOK" => 10, "DKK" => 11 }.each do |from, days|
+      ExchangeRate.create!(from_currency: from, to_currency: "JPY", date: Date.current - days, rate: 14)
+    end
+    queued = []
+    FetchExchangeRateJob.stubs(:enqueue).with { |rate| queued << rate[:from] }
+
+    found = Current.set(defer_exchange_rates: true) do
+      %w[SEK CHF NOK DKK PLN].select { |from| ExchangeRate.find_or_fetch_rate(from: from, to: "JPY") }
+    end
+
+    assert_equal %w[SEK CHF NOK], found
+    assert_equal %w[CHF NOK DKK PLN], queued
+    assert_not Current.defer_exchange_rates
+  end
+
+  test "a deferred lookup for a past date queues nothing" do
+    ExchangeRate.stubs(:provider).returns(mock("rate provider"))
+    ExchangeRate.create!(from_currency: "SEK", to_currency: "JPY", date: Date.current - 45, rate: 14)
+    FetchExchangeRateJob.expects(:enqueue).never
+
+    Current.set(defer_exchange_rates: true) do
+      assert_equal 14, ExchangeRate.find_or_fetch_rate(from: "SEK", to: "JPY", date: Date.current - 40).rate
+      assert_nil ExchangeRate.find_or_fetch_rate(from: "SEK", to: "JPY", date: Date.current - 39)
+    end
+  end
+
   test "rates_for converts the target currency itself at 1" do
     @provider.expects(:fetch_exchange_rate).never
 
