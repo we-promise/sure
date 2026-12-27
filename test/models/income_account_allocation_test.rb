@@ -103,4 +103,17 @@ class IncomeAccountAllocationTest < ActiveSupport::TestCase
     specific.account = other_account
     assert specific.valid?
   end
+
+  # cycle-7 CodeRabbit (add_paycheck_flow.rb:33): the percent fraction must
+  # survive the numeric column without scale rounding. income_account_allocations
+  # .value is numeric(12,6), so 0.125 (12.5%) and 0.1234 (12.34%) round-trip
+  # exactly — a scale-2 column would silently store 0.13 (13%) instead.
+  test "percent fraction round-trips at full precision (no scale rounding)" do
+    allocation = build(mode: "percent", value: 0.125)
+    assert allocation.valid?
+    allocation.save!
+    assert_equal BigDecimal("0.125"), allocation.reload.value
+    allocation.update!(value: 0.1234)
+    assert_equal BigDecimal("0.1234"), allocation.reload.value
+  end
 end

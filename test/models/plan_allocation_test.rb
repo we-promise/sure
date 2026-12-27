@@ -51,6 +51,19 @@ class PlanAllocationTest < ActiveSupport::TestCase
     assert_not build(mode: "percent", value_cents: 100).valid?
   end
 
+  # cycle-7 CodeRabbit (add_paycheck_flow.rb:33): plan_allocations.value_percent
+  # is an unrestricted numeric, so fractional percentages round-trip exactly.
+  # (The only scale-2 column, value_cents, is dollar-only and NULL in percent
+  # mode.) Guards against a future scale being introduced on this column.
+  test "percent fraction round-trips at full precision (no scale rounding)" do
+    allocation = build(mode: "percent", value_percent: 0.125)
+    assert allocation.valid?
+    allocation.save!
+    assert_equal BigDecimal("0.125"), allocation.reload.value_percent
+    allocation.update!(value_percent: 0.1234)
+    assert_equal BigDecimal("0.1234"), allocation.reload.value_percent
+  end
+
   test "leftover: no stored value at all" do
     assert build(mode: "leftover").valid?
     assert_not build(mode: "leftover", value_cents: 100).valid?
