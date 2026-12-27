@@ -140,6 +140,7 @@ vi:
       rate_limited: "Bị giới hạn tốc độ %{time_ago}"
       recently: gần đây
       errors: "Lỗi: %{count}"
+      sync_failed: Lần đồng bộ gần nhất thất bại
       pending_reconciled:
         one: "%{count} giao dịch chờ trùng lặp đã được đối chiếu"
         other: "%{count} giao dịch chờ trùng lặp đã được đối chiếu"

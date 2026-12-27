@@ -26,6 +26,20 @@ class PortfoliosTest < ApplicationSystemTestCase
     ActionController::Base.allow_forgery_protection = original
   end
 
+  test "picking an account narrows the page and keeps the choice in the address bar" do
+    investment = accounts(:investment)
+    crypto_card = "#portfolio-accounts a[href='#{account_path(accounts(:crypto), tab: "holdings")}']"
+    visit portfolio_path
+    assert_selector crypto_card
+
+    find("button[aria-label='#{I18n.t("portfolios.account_filter.aria_label", account: I18n.t("portfolios.account_filter.all"))}']").click
+    find("a[role=menuitemradio]", text: investment.name).click
+
+    assert_no_selector crypto_card
+    assert_selector "#portfolio-accounts a[href='#{account_path(investment, tab: "holdings")}']"
+    assert_current_path portfolio_path(account_id: investment.id)
+  end
+
   test "a holding's toggle reveals and hides its per-account positions" do
     visit portfolio_path
 

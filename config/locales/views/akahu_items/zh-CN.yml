@@ -22,7 +22,6 @@ zh-CN:
       account_sync_schedule_failed: 无法安排 Akahu 账户同步
       pending_transactions_failed: 无法获取 Akahu 待处理交易
       transactions_failed: 无法获取 Akahu 交易
-      sync_failed: 无法同步 Akahu 连接
     sync_status:
       no_accounts: 未找到账户
       all_synced:
@@ -36,8 +35,10 @@ zh-CN:
         one: 1 个机构
         other: "%{count} 个机构"
   akahu_items:
+    default_connection_name: Akahu 连接
+    syncer:
+      failed: 无法同步 Akahu 连接
     provider_panel:
-      default_connection_name: Akahu 连接
       add_connection: 添加 Akahu 连接
       update_connection: 更新 连接
       connection_name_label: 连接名称
@@ -59,7 +60,6 @@ zh-CN:
       success: Akahu 连接已更新。
     destroy:
       success: 已安排删除 Akahu 连接。
-      unlink_failed: 无法断开 Akahu 连接
     select_accounts:
       title: 关联 Akahu 账户
       description: 选择要添加的 Akahu 账户。
@@ -72,13 +72,13 @@ zh-CN:
         one: 已关联 1 个 Akahu 账户。
         other: 已关联 %{count} 个 Akahu 账户。
       no_accounts_selected: 请选择至少一个账户。
-      no_credentials_configured: 请先在提供商设置中配置 Akahu。
-      unsupported_account_type: Akahu 不支持该账户类型。
+      no_api_token: 请先在提供商设置中配置 Akahu。
+      invalid_account_type: Akahu 不支持该账户类型。
       link_failed: 没有账户被关联。
     select_existing_account:
       title: 将 Akahu 账户关联到 %{account_name}
       description: 选择一个未关联的 Akahu 账户连接到此账户。
-      no_accounts_found: 未找到未关联的 Akahu 账户。
+      all_accounts_already_linked: 未找到未关联的 Akahu 账户。
       no_credentials_configured: 请先在提供商设置中配置 Akahu。
       account_already_linked: 此账户已关联到提供商。
       cancel: 取消
@@ -86,17 +86,16 @@ zh-CN:
     link_existing_account:
       success: 已将 Akahu 账户关联到 %{account_name}。
       account_already_linked: 此账户已关联到提供商。
-      akahu_account_already_linked: 此 Akahu 账户已关联。
+      provider_account_already_linked: 此 Akahu 账户已关联。
     setup_accounts:
       title: 设置 Akahu 账户
       subtitle: 选择每个 Akahu 账户在 Sure 中的显示方式。
-      no_credentials: 请先配置 Akahu 凭据。
+      no_api_token: 请先配置 Akahu 凭据。
       api_error: 无法获取 Akahu 账户。
       fetch_failed: 无法获取账户
       no_accounts_to_setup: 没有需要设置的账户
       all_accounts_linked: 所有 Akahu 账户都已关联。
       choose_account_type: 选择账户类型
-      choose_account_type_description: 跳过不想跟踪的账户。
       account_type_label: 账户类型
       account_types:
         skip: 跳过

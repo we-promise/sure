@@ -3312,6 +3312,45 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
     assert_not daily_returns(account_ids: ids).rows.last.rate_missing, "a convertible internal move is not flagged"
   end
 
+  # The journals' part of external_flow, on days that also carry cash flows,
+  # a buy of the same security, income and a fee.
+  test "net security transfers sums the journals and leaves every other entry out" do
+    day_three = @day_two + 1.day
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    security_journal account: @account, date: @day_two, qty: 5, price: 100
+    deposit account: @account, date: @day_two, amount: 300
+    buy_trade account: @account, date: @day_two, qty: 2, price: 100
+    income_trade account: @account, date: @day_two, amount: 7
+    fee_entry account: @account, date: @day_two, amount: 3
+    security_journal account: @account, date: day_three, qty: -2, price: 110
+    deposit account: @account, date: day_three, amount: -50
+
+    returns = daily_returns(end_date: day_three)
+
+    assert_equal BigDecimal("280"), returns.net_security_transfers, "500 in, 220 out"
+    assert_equal BigDecimal("250"), returns.rows.sum(&:external_flow) - returns.net_security_transfers,
+                 "the rest of the external flow is the cash: 300 in, 50 out"
+  end
+
+  test "net security transfers counts a journal carried to its first priced day in the period" do
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    security_journal account: @account, date: @day_one - 1.day, qty: 5, price: 0
+    @account.holdings.create!(security: security_under_test, date: @day_two, qty: 5, price: 10,
+                              amount: 50, currency: @account.currency)
+
+    assert_equal BigDecimal("50"), daily_returns.net_security_transfers
+    assert_equal BigDecimal("0"), daily_returns(end_date: @day_one).net_security_transfers, "not priced yet"
+  end
+
+  test "net security transfers leaves out a journal between two accounts of the scope" do
+    other = create_portfolio_account(family: @family)
+    security_journal account: @account, date: @day_two, qty: -5, price: 100
+    security_journal account: other, date: @day_two, qty: 5, price: 100
+
+    assert_equal BigDecimal("0"), daily_returns(account_ids: [ @account.id, other.id ]).net_security_transfers
+    assert_equal BigDecimal("500"), daily_returns(account_ids: [ other.id ]).net_security_transfers
+  end
+
   private
     # The other leg of an internal journal out of an arriving account on day
     # two: `qty` units land in @account, priced at 110 there.

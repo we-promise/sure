@@ -4,18 +4,15 @@ fr:
     complete_account_setup:
       all_skipped: Tous les comptes ont été ignorés. Aucun compte n'a été créé.
       creation_failed: 'Impossible de créer les comptes : %{error}'
-      creation_failed_generic: Impossible de créer les comptes.
+      creation_failed_count: "Impossible de créer %{count} compte(s)."
       no_accounts: Aucun compte à configurer.
-      setup_failed: 'Impossible de créer %{count} compte(s). Rien d''autre n''a été modifié : corrigez le problème et réessayez.'
       success: "%{count} compte(s) créé(s) avec succès."
     create:
       success: Connexion Redbark créée avec succès
     default_name: Connexion Redbark
+    default_connection_name: Connexion Redbark
     destroy:
       success: Connexion Redbark supprimée
-      unlink_failed:
-        one: Impossible de délier %{count} compte. Veuillez réessayer.
-        other: Impossible de délier %{count} comptes. Veuillez réessayer.
     errors:
       provider_not_configured: Le fournisseur Redbark n'est pas configuré
     index:
@@ -25,12 +22,14 @@ fr:
         one: "%{count} institution"
         other: "%{count} institutions"
       none: Aucune institution connectée
+    link_accounts:
+      no_api_token: "La clé d'API Redbark n'est pas configurée. Configurez-la dans les paramètres."
     link_existing_account:
+      no_api_token: Clé d'API Redbark introuvable. Configurez-la dans les paramètres des fournisseurs.
       account_already_linked: Ce compte est déjà lié à un fournisseur
       api_error: 'Erreur d''API : %{message}'
       invalid_account_name: Impossible de lier un compte dont le nom est vide
       missing_parameters: Paramètres requis manquants
-      no_api_key: Clé d'API Redbark introuvable. Configurez-la dans les paramètres des fournisseurs.
       provider_account_already_linked: Ce compte Redbark est déjà lié à un autre compte
       provider_account_not_found: Compte Redbark introuvable
       success: "%{account_name} lié à Redbark avec succès"
@@ -38,6 +37,8 @@ fr:
       loading_message: Chargement des comptes Redbark...
       loading_title: Chargement
     panel:
+      save_and_connect: Enregistrer la configuration
+      update_connection: Mettre à jour la configuration
       fields:
         api_key:
           label: Clé d'API
@@ -45,22 +46,16 @@ fr:
           placeholder_update: Saisissez la nouvelle clé d'API pour la mettre à jour
       optional: "(facultatif)"
       optional_with_default: "(facultatif, %{default_value} par défaut)"
-      save_button: Enregistrer la configuration
       step_1: Créez une clé d'API sur app.redbark.com, dans les paramètres
       step_2: Saisissez votre clé d'API ci-dessous et cliquez sur Enregistrer
       step_3: Une fois la connexion établie, ouvrez l'onglet Comptes pour configurer de nouveaux comptes
-      update_button: Mettre à jour la configuration
     redbark_item:
       accounts_need_setup: Des comptes sont à configurer
       delete: Supprimer la connexion
       deletion_in_progress: suppression en cours...
       error: Erreur
-      more_accounts_available:
-        one: "%{count} compte supplémentaire disponible"
-        other: "%{count} comptes supplémentaires disponibles"
       no_accounts_description: Cette connexion n'a encore aucun compte lié.
       no_accounts_title: Aucun compte
-      provider_name: Redbark
       requires_update: La connexion doit être mise à jour
       setup_action: Configurer de nouveaux comptes
       setup_description: "%{linked} sur %{total} comptes liés. Choisissez le type de vos comptes Redbark nouvellement importés."
@@ -76,11 +71,11 @@ fr:
       accounts_selected: comptes sélectionnés
       api_error: 'Erreur d''API : %{message}'
       cancel: Annuler
-      configure_name_in_provider: 'Importation impossible : renseignez le nom du compte dans Redbark'
+      configure_name_in_redbark: 'Importation impossible : renseignez le nom du compte dans Redbark'
       description: Sélectionnez les comptes que vous souhaitez lier à votre compte %{product_name}.
       link_accounts: Lier les comptes sélectionnés
       no_accounts_found: Aucun compte trouvé. Vérifiez la configuration de votre clé d'API.
-      no_api_key: La clé d'API Redbark n'est pas configurée. Configurez-la dans les paramètres.
+      no_api_token: La clé d'API Redbark n'est pas configurée. Configurez-la dans les paramètres.
       no_credentials_configured: Configurez d'abord vos identifiants Redbark dans les paramètres des fournisseurs.
       no_name_placeholder: "(sans nom)"
       title: Sélectionner des comptes Redbark
@@ -88,26 +83,18 @@ fr:
       account_already_linked: Ce compte est déjà lié à un fournisseur
       all_accounts_already_linked: Tous les comptes Redbark sont déjà liés
       api_error: 'Erreur d''API : %{message}'
-      balance_label: 'Solde :'
       cancel: Annuler
-      cancel_button: Annuler
-      configure_name_in_provider: 'Importation impossible : renseignez le nom du compte dans Redbark'
-      connect_hint: Connectez un compte Redbark pour activer la synchronisation automatique.
+      configure_name_in_redbark: 'Importation impossible : renseignez le nom du compte dans Redbark'
       description: Sélectionnez un compte Redbark à lier à ce compte. Les transactions seront synchronisées et dédoublonnées automatiquement.
-      header: Lier à Redbark
       link_account: Lier le compte
-      link_button: Lier ce compte
-      linking_to: 'Liaison avec :'
       no_account_specified: Aucun compte indiqué
-      no_accounts: Aucun compte Redbark non lié n'a été trouvé.
       no_accounts_found: Aucun compte Redbark trouvé. Vérifiez la configuration de votre clé d'API.
-      no_api_key: La clé d'API Redbark n'est pas configurée. Configurez-la dans les paramètres.
+      no_api_token: La clé d'API Redbark n'est pas configurée. Configurez-la dans les paramètres.
       no_credentials_configured: Configurez d'abord vos identifiants Redbark dans les paramètres des fournisseurs.
       no_name_placeholder: "(sans nom)"
-      settings_link: Ouvrir les paramètres des fournisseurs
-      subtitle: Choisissez un compte Redbark
       title: Lier %{account_name} à Redbark
     setup_accounts:
+      no_api_token: La clé d'API Redbark n'est pas configurée. Vérifiez les paramètres de votre connexion.
       account_type_label: 'Type de compte :'
       account_types:
         credit_card: Carte de crédit
@@ -126,14 +113,12 @@ fr:
       create_accounts: Créer les comptes
       creating: Création des comptes...
       creating_accounts: Création des comptes...
-      done: Terminé
       fetch_failed: Impossible de récupérer les comptes
       historical_data_range: 'Période de l''historique :'
       import_selected: Importer les comptes sélectionnés
       instructions: Sélectionnez les comptes que vous souhaitez importer depuis Redbark. Vous pouvez en choisir plusieurs.
       no_accounts: Aucun compte non lié n'a été trouvé pour cette connexion Redbark.
       no_accounts_to_setup: Aucun compte à configurer
-      no_api_key: La clé d'API Redbark n'est pas configurée. Vérifiez les paramètres de votre connexion.
       select_all: Tout sélectionner
       subtitle: Choisissez le bon type pour les comptes importés
       subtype_labels:
@@ -160,18 +145,22 @@ fr:
       sync_start_date_label: 'Synchroniser les transactions à partir du :'
       title: Configurer vos comptes Redbark
     setup_required:
+      setup_steps: "Étapes de configuration :"
+      setup_step_1_html: "Accédez à <strong>Paramètres → Fournisseurs</strong>."
+      setup_step_2_html: "Recherchez la section <strong>Redbark</strong>"
+      setup_step_3: "Entrez votre clé API Redbark"
+      setup_step_4: "Revenez ici pour lier vos comptes"
       go_to_provider_settings: Ouvrir les paramètres des fournisseurs
       not_configured_description: Ajoutez votre clé d'API Redbark dans les paramètres des fournisseurs, puis revenez ici pour lier des comptes.
       not_configured_title: Redbark n'est pas encore connecté
       title: Connectez d'abord Redbark
+    syncer:
+      accounts_need_setup: "%{count} comptes à configurer..."
+      calculating_balances: Calcul des soldes...
+      checking_account_configuration: Vérification de la configuration des comptes...
+      importing_accounts: Importation des comptes depuis Redbark...
+      processing_transactions: Traitement des transactions...
     sync:
-      status:
-        calculating: Calcul des soldes...
-        checking_setup: Vérification de la configuration des comptes...
-        importing: Importation des comptes depuis Redbark...
-        importing_data: Importation des données des comptes...
-        needs_setup: "%{count} comptes à configurer..."
-        processing: Traitement des transactions...
       success: Synchronisation lancée
     sync_status:
       no_accounts: Aucun compte trouvé

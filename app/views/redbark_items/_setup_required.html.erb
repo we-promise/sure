@@ -1,23 +1,7 @@
-<%= turbo_frame_tag "modal" do %>
-  <%= render DS::Dialog.new do |dialog| %>
-    <% dialog.with_header(title: t(".title")) %>
-    <% dialog.with_body do %>
-      <div class="space-y-4">
-        <%= render DS::Alert.new(
-              title: t(".not_configured_title"),
-              message: t(".not_configured_description"),
-              variant: :warning
-            ) %>
-
-        <div class="flex justify-end">
-          <%= render DS::Link.new(
-                text: t(".go_to_provider_settings"),
-                href: settings_providers_path,
-                variant: :primary,
-                data: { turbo: false }
-              ) %>
-        </div>
-      </div>
-    <% end %>
-  <% end %>
-<% end %>
+<%= render ProviderItem::SetupRequiredComponent.new(
+      provider_key: "redbark",
+      heading: t(".not_configured_title"),
+      description: t(".not_configured_description"),
+      steps: [ t(".setup_step_1_html"), t(".setup_step_2_html"), t(".setup_step_3"), t(".setup_step_4") ],
+      link_text: t(".go_to_provider_settings")
+    ) %>

@@ -103,6 +103,8 @@ zh-CN:
       push_notification:
         title: "Sure 测试通知"
         body: "这是一条发送给您 Sure 账户的测试推送通知。"
+      run_ai_checks:
+        queued: "AI 检查已加入队列。后台 Worker 将执行检查，完成后结果会显示在下方，通常在一分钟内完成。"
       optional_services:
         title: 可选服务
         description: "可选的运维集成。未配置的服务仅供参考。这些检查仅检查配置项，不会测试连通性、发送测试事件或更改分析同意设置。展开某项服务可查看配置详情。"
@@ -243,6 +245,7 @@ zh-CN:
           queue: 队列
           size: 数量
           latency: 延迟
+          undelivered_ai_runs: 等待重新投递的 AI 运行
         values:
           healthy: 健康
           unhealthy: 降级
@@ -253,6 +256,10 @@ zh-CN:
         ai:
           worker_unhealthy_warning: "AI 检查目前可能无法运行 — 后台任务处理进程似乎已停止或发生积压。请检查您的 Sidekiq worker 是否正在运行。"
           run_checks: 重新运行检查
+          last_checked_in_worker: "Worker 上次运行检查于 %{time_ago}前。"
+          run_checks_help: "运行检查以验证服务可用性。检查由 Worker 进程执行，与实际运行 AI 任务的方式相同。"
+          loading_results: "正在加载最新检查结果…"
+          checked_ago: "检查于 %{time_ago}前"
           alerts:
             custom_openai:
               title: 此自定义端点未通过托管向量存储检查
@@ -321,6 +328,7 @@ zh-CN:
             pdf_vision_processing: PDF 视觉/原生路径
             llm_request_timeout: LLM 请求超时
             probe_request_timeout: 健康检查探测超时
+            probe_cache_ttl: 结果保留时长
             openai_credentials: OpenAI 凭据
             openai_compatible_credentials: OpenAI 兼容 API 凭据
             anthropic_credentials: Anthropic 凭据
@@ -397,6 +405,8 @@ zh-CN:
             extension_not_enabled: PostgreSQL vector 扩展未启用
             table_not_found: 未找到 vector_store_chunks 数据表
             missing_binary: 此容器中缺少 pdftoppm 渲染器（poppler-utils）
+            images_refused: 该模型不支持图像输入。带有文本层的 PDF 仍可导入。
+            render_failed: pdftoppm（poppler-utils）无法在此容器中渲染测试页。请检查 Worker 的内存限制和日志。
             timeout: 服务未在探测超时时间内响应
             request_failed: 服务请求失败
             no_credit: 由于该密钥余额已耗尽，服务拒绝了请求
@@ -404,9 +414,12 @@ zh-CN:
             unreachable: 无法连接到该服务
             unsupported_provider: 该提供商不支持此项检查
           worker:
+            ran_by_title: 执行检查的 Worker
+            ran_by_description: 上述检查在 Sidekiq Worker 进程中运行，AI 任务（助手回复、PDF 处理、嵌入生成、自动分类和商户识别）同样在此运行。每次运行都会记录执行它的进程，以及该进程解析的配置是否与当前 Web 进程一致。
             run_coverage_notice: "每次检查仅验证领取该任务的单个 Worker 进程。如果有多个 Worker 副本，单次通过并不代表所有 Worker 都健康；可再次运行检查以抽样其他副本。"
             empty:
               title: 尚无 Worker 回报检查结果
+              run_description: 点击“重新运行检查”将检查加入队列。待 Worker 进程执行完成后，结果将显示在此处。
             labels:
               process: Worker 进程
               checked_at: 检查时间

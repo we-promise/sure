@@ -298,6 +298,84 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "contributions", @goal.reload.progress_basis
   end
 
+  test "create saves the expected return as a fraction" do
+    account = unclaimed_account("Return Pot")
+
+    post goals_url, params: {
+      goal: { name: "Growing goal", target_amount: "1000", expected_annual_return_percent: "6.5", account_ids: [ account.id ] }
+    }
+
+    goal = @user.family.goals.find_by!(name: "Growing goal")
+    assert_redirected_to goal_path(goal)
+    assert_equal BigDecimal("0.065"), goal.expected_annual_return
+  end
+
+  test "update sets and clears the expected return" do
+    assert_nil @goal.expected_annual_return
+
+    patch goal_url(@goal), params: { goal: { expected_annual_return_percent: "4" } }
+    assert_redirected_to goal_path(@goal)
+    assert_equal BigDecimal("0.04"), @goal.reload.expected_annual_return
+
+    patch goal_url(@goal), params: { goal: { expected_annual_return_percent: "" } }
+    assert_redirected_to goal_path(@goal)
+    assert_nil @goal.reload.expected_annual_return
+  end
+
+  # The column keeps hundredths of a percent. A stored value off the field's
+  # step would fail the browser's validation and block every later submit.
+  test "the edit form steps the expected return in the stored precision" do
+    @goal.update_column(:expected_annual_return, BigDecimal("0.0655"))
+
+    get edit_goal_url(@goal)
+    field = css_select("input[name='goal[expected_annual_return_percent]']").first
+    assert_equal BigDecimal("6.55"), BigDecimal(field["value"])
+    assert_equal 0, BigDecimal(field["value"]) % BigDecimal(field["step"]),
+                 "#{field['value']} is off the field's step of #{field['step']}"
+  end
+
+  test "update refuses an expected return past 50%" do
+    patch goal_url(@goal), params: { goal: { expected_annual_return_percent: "51" } }
+
+    assert_response :unprocessable_entity
+    assert_nil @goal.reload.expected_annual_return
+    assert_select "input[name='goal[expected_annual_return_percent]']", 1
+    assert_select "p.text-destructive", text: "must be 50% or less"
+  end
+
+  test "the edit form notes a balance trend that already includes growth" do
+    note = I18n.t("goals.form.fields.expected_annual_return_balance_trend")
+    account = unclaimed_account("Trend Pot")
+    goal = @user.family.goals.create!(
+      name: "Trend goal", target_amount: 5_000, target_date: 2.years.from_now.to_date, currency: "USD"
+    ) { |g| g.goal_accounts.build(account: account) }
+
+    get edit_goal_url(goal)
+    assert_select "p", text: note, count: 0
+
+    # A year of balance history and a recorded value: now measured from its trend.
+    account.balances.create!(date: 400.days.ago.to_date, balance: 900, start_cash_balance: 900, currency: "USD")
+    create_valuation(account: account, amount: 1_000, date: 30.days.ago.to_date)
+
+    get edit_goal_url(goal)
+    assert_select "p", text: note
+  end
+
+  test "update refuses a return on an account tracked only by balance updates" do
+    account = unclaimed_account("Trend Refusal Pot")
+    account.balances.create!(date: 400.days.ago.to_date, balance: 900, start_cash_balance: 900, currency: "USD")
+    create_valuation(account: account, amount: 1_000, date: 30.days.ago.to_date)
+    goal = @user.family.goals.create!(
+      name: "Trend refusal", target_amount: 5_000, target_date: 2.years.from_now.to_date, currency: "USD"
+    ) { |g| g.goal_accounts.build(account: account) }
+
+    patch goal_url(goal), params: { goal: { expected_annual_return_percent: "5" } }
+
+    assert_response :unprocessable_entity
+    assert_nil goal.reload.expected_annual_return
+    assert_select "p.text-destructive", text: I18n.t("activerecord.errors.models.goal.attributes.expected_annual_return.growth_in_balance_trend")
+  end
+
   test "update refuses an unknown progress basis" do
     patch goal_url(@goal), params: { goal: { progress_basis: "speculative" } }
 

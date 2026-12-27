@@ -176,6 +176,7 @@ zh-CN:
       rate_limited: "%{time_ago} 前触发限流"
       recently: 最近
       errors: 错误：%{count}
+      sync_failed: 上次同步失败
       pending_reconciled:
         one: 已核对 %{count} 笔重复待处理交易
         other: 已核对 %{count} 笔重复待处理交易

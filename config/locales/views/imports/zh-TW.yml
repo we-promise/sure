@@ -261,6 +261,8 @@ zh-TW:
     publish:
       started: 您的匯入已在背景開始執行。
       max_rows_exceeded: 您的匯入超過了 %{max} 列的上限。
+      enqueue_failed: 無法將這次匯入排入佇列，未發布任何內容。請再試一次。
+      already_claimed: 這次匯入已在處理中，請稍後再查看。
     revert:
       started: 正在背景還原匯入。
     cancel:
@@ -360,6 +362,7 @@ zh-TW:
           revert_failed: 還原失敗
           complete: 已完成
           failed: 已失敗
+          cancelled: 已停止
         actions:
           revert: 還原
           confirm_revert: 這將刪除已匯入的交易紀錄，但您仍然可以隨時檢視並重新匯入您的資料。
@@ -390,6 +393,8 @@ zh-TW:
       resume: 繼續處理 %{type}
       sources: 來源
       title: 新增匯入
+      failed_documents_title: 有些文件無法建立索引
+      failed_documents_description: 這些文件無法搜尋。請重新上傳以再試一次。
     create:
       file_too_large: 檔案太大，上限為 %{max_size}MB。
       invalid_file_type: 檔案類型無效，請上傳 CSV 檔案。
@@ -401,7 +406,7 @@ zh-TW:
       duplicate_pdf_unavailable: 這份 PDF 已經存成一份您無法存取的對帳單。
       document_too_large: 文件檔案太大，上限為 %{max_size}MB。
       invalid_document_file_type: 對目前啟用的向量儲存區而言，這個文件檔案類型無效。
-      document_uploaded: 文件上傳成功。
+      document_uploaded: 已上傳，建立索引後即可搜尋。
       document_upload_failed: 我們無法將文件上傳到向量儲存區。請再試一次。
       invalid_ndjson_file_type: 檔案類型或格式無效。請上傳有效的 .ndjson 或 .json 匯出檔案。
       document_provider_not_configured: 尚未為文件上傳設定向量儲存區。
@@ -420,6 +425,7 @@ zh-TW:
       custom_column_requires_inflow: 自訂欄位匯入必須選擇一個流入欄位
       interrupted: 背景工作在完成前被中斷。已匯入的資料已復原，您可以安心重試。
       presumed_lost: 背景工作推定已遺失，因此標記為失敗。已匯入的資料已復原，您可以安心重試。
+      blank_dates: 發布前請為每一列輸入日期。
     document_types:
       bank_statement: 銀行對帳單
       credit_card_statement: 信用卡對帳單
@@ -466,3 +472,56 @@ zh-TW:
       review_transactions: 檢視交易
       select_account_to_continue: 請先在上方選擇一個帳戶才能繼續。
       unknown_document_type: 未知
+      errors:
+        unavailable:
+          default: 這個執行個體設定的模型都無法讀取這份 PDF。
+          not_configured: PDF 匯入需要 AI 供應商，請聯絡管理員設定。
+          capability_missing: 這個執行個體設定的 AI 模型無法讀取文件。
+          no_text_layer: 這份 PDF 是沒有文字的掃描檔，無法以文字讀取。如果這裡設定的模型能讀取掃描頁面，請改以「自動」、「圖片」或「OCR」讀取。
+          needs_documents: 這裡設定的 AI 模型無法直接讀取 PDF 檔案，請改以文字或圖片讀取。
+          needs_vision: 這裡設定的 AI 模型無法讀取頁面圖片，請改以文字讀取。
+          needs_ocr_route: 這個執行個體沒有設定 OCR 模型。
+          too_large: 這份 PDF 超過 AI 供應商單一檔案的上限。請分成較小的檔案，或改以文字或圖片讀取。
+          unreadable: 無法將這個檔案當作 PDF 開啟。
+          page_too_large: 這份 PDF 有頁面太大，無法以圖片讀取。請以較小的頁面尺寸另存 PDF 後重新上傳。
+          missing_binary: 這台伺服器無法將 PDF 頁面轉成圖片：未安裝 pdftoppm（poppler-utils）。請聯絡管理員安裝。
+          render_failed: 這台伺服器無法將 PDF 的頁面轉成圖片。請再試一次，或請管理員檢查紀錄檔。
+          invalid_output: 這裡設定的 AI 模型有回應，但格式不是 Sure 能當作對帳單讀取的。請改用其他讀取方式，或使用能遵循 JSON 指示的模型。
+      read_as:
+        label: PDF 讀取方式
+        options:
+          auto: 自動
+          pdf: PDF
+          images: 圖片
+          ocr: OCR
+          text: 文字
+        unavailable: '%{option}（%{reason}）'
+        reasons:
+          needs_documents: 需要能讀取 PDF 的模型
+          needs_vision: 需要具備視覺能力的模型
+          needs_ocr_route: 需要 OCR 模型
+      reread:
+        label: 重新讀取方式
+        submit: 重新讀取
+        success: 正在重新讀取對帳單。
+        enqueue_failed: 無法將重新讀取排入佇列，已保留目前的讀取結果，請再試一次。
+        not_allowed: 這次匯入的交易已發布，無法再重新讀取。
+      review_flag:
+        title: 發布前請檢查這些交易
+        description: 這份對帳單是以「%{way}」方式讀取的，擷取結果沒有通過以下檢查，因此部分列可能有誤或遺漏。
+        checks:
+          balances: 找不到對帳單的期初與期末餘額，因此無法用它們核對交易。
+          reconciles: 期初餘額加上所有交易，不等於期末餘額。
+          amounts_in_source: 有些金額沒有出現在對帳單的文字中。
+          dates_anchored: 許多日期與金額旁印出的日期不符。
+          complete: 有些頁面無法讀取，因此可能遺漏交易。
+        confirm_title: 要發布未通過檢查的交易嗎？
+        confirm_body: 部分列可能有誤或遺漏。請先審核，或改用其他方式重新讀取對帳單。
+        confirm_button: 仍要發布
+      account_errors:
+        no_credit: AI 供應商帳戶的額度已用完。
+        unauthorized: AI 供應商拒絕了所設定的 API 金鑰。
+        rate_limited: AI 供應商正在限制這個帳戶的請求速率。
+        model_missing: AI 供應商不提供所設定的模型。
+      stop: 停止
+      stopped_title: 已停止處理
