@@ -191,8 +191,8 @@ class InvestmentStatement
   end
 
   # Allocation of the portfolio grouped by a classification column of the
-  # security, by :account, :currency or :kind (cash, crypto, standard), or by
-  # :security (the #allocation roll-up).
+  # security, by :account, :currency or :kind (cash, crypto, standard), by the
+  # family's own :tag, or by :security (the #allocation roll-up).
   # Every grouping measures the same portfolio: the holdings plus each
   # account's cash -- its balance less its holdings, positive only
   # (`positive_account_cash`) -- placed where the grouping says cash belongs.
@@ -201,6 +201,9 @@ class InvestmentStatement
   # first. Amounts convert to the family currency at the latest rate. A
   # position in a currency with no rate is left out, and so is the cash of an
   # account that holds one (`positive_account_cash`).
+  #
+  # ALLOCATION_GROUPINGS is the list a picker offers. "tag" is not in it: it
+  # joins once it has a label.
   ALLOCATION_GROUPINGS = %w[security asset_class asset_sub_class sector region account currency kind].freeze
 
   # The bucket a holding falls into when the column it is grouped by is empty.
@@ -215,7 +218,7 @@ class InvestmentStatement
   CASH_SUB_CLASS = "cash".freeze
 
   # One level down from a classification segment: asset class -> sub-class ->
-  # positions. Security, sector, region, account, currency and kind do not
+  # positions. Security, sector, region, account, currency, kind and tag do not
   # nest, so they return [].
   #
   # `parent` is the asset class the sub-class was reached through. A sub-class
@@ -241,6 +244,7 @@ class InvestmentStatement
     when "asset_sub_class" then allocation_by_classification(:asset_sub_class, cash_bucket: CASH_SUB_CLASS)
     when "sector" then allocation_by_classification(:sector)
     when "region" then allocation_by_classification(:region)
+    when "tag" then allocation_by_tag
     else allocation_by_security
     end
   end
@@ -967,6 +971,49 @@ class InvestmentStatement
       grouped[cash_bucket || UNCLASSIFIED] += account_cash_total if account_cash_total.positive?
 
       build_segments(grouped.map { |bucket, value| [ bucket, bucket, value ] })
+    end
+
+    # Value by the family's own tags. A security can carry several, so a holding
+    # is split equally between its tags: counting it once per tag would make the
+    # segments sum to more than the portfolio. The last tag by name takes the
+    # remainder, so the parts sum to the holding exactly.
+    #
+    # An untagged holding and account cash, which has no tag, are UNCLASSIFIED.
+    def allocation_by_tag
+      grouped = Hash.new(0)
+      names = { UNCLASSIFIED => UNCLASSIFIED }
+      tags = tags_by_security
+
+      allocatable_holdings.each do |holding|
+        value = convert_to_family_currency(holding.amount, holding.currency)
+        *others, last = tags[holding.security_id]
+
+        if last.nil?
+          grouped[UNCLASSIFIED] += value
+          next
+        end
+
+        share = value / (others.size + 1)
+        others.each { |tag| grouped[tag.id] += share }
+        grouped[last.id] += value - share * others.size
+        [ *others, last ].each { |tag| names[tag.id] = tag.name }
+      end
+
+      grouped[UNCLASSIFIED] += account_cash_total if account_cash_total.positive?
+
+      build_segments(grouped.map { |key, value| [ key, names[key], value ] })
+    end
+
+    # The family's tags on each held security, by name. Read from `family.tags`
+    # because the security row is shared, so its taggings include other
+    # families' tags. One query for the portfolio.
+    def tags_by_security
+      family.tags
+        .joins(:taggings)
+        .where(taggings: { taggable_type: "Security", taggable_id: allocatable_holdings.map(&:security_id).uniq })
+        .alphabetically
+        .select("tags.*", "taggings.taggable_id AS security_id")
+        .group_by(&:security_id)
     end
 
     # Sub-classes inside one asset class. Cash is carried here too: it belongs

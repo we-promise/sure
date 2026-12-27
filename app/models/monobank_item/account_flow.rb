@@ -73,6 +73,12 @@ class MonobankItem::AccountFlow < ProviderItem::AccountFlow
       monobank_account
     end
 
+    # Marks the opening balance made with the account as Monobank's, so syncs may
+    # correct it (MonobankAccount::Processor) until a person sets it.
+    def account_created(account)
+      account.valuations.opening_anchor.sole.entry.update!(source: provider_key)
+    end
+
     def remember_skipped_account(monobank_account)
       monobank_account.update!(ignored: true)
     end

@@ -173,7 +173,7 @@ GEM
     cronex (0.15.0)
       tzinfo
       unicode (>= 0.4.4.5)
-    css_parser (3.3.0)
+    css_parser (3.8.0)
       addressable
       base64
       ssrf_filter (~> 1.5)
@@ -204,7 +204,6 @@ GEM
     diff-lcs (1.6.2)
     digest-crc (0.7.0)
       rake (>= 12.0.0, < 14.0.0)
-    docile (1.4.1)
     doorkeeper (5.9.10)
       railties (>= 5)
     dotenv (3.1.8)
@@ -593,7 +592,7 @@ GEM
       rack
       railties (>= 7.0.0)
     public_suffix (7.1.0)
-    puma (7.2.3)
+    puma (7.2.5)
       nio4r (~> 2.0)
     pundit (2.5.2)
       activesupport (>= 3.0.0)
@@ -825,12 +824,7 @@ GEM
       faraday (>= 0.17.5, < 3.a)
       jwt (>= 1.5, < 4.0)
       multi_json (~> 1.10)
-    simplecov (0.22.0)
-      docile (~> 1.1)
-      simplecov-html (~> 0.11)
-      simplecov_json_formatter (~> 0.1)
-    simplecov-html (0.13.1)
-    simplecov_json_formatter (0.1.4)
+    simplecov (1.3.3)
     skylight (6.0.4)
       activesupport (>= 5.2.0)
     smart_properties (1.17.0)
