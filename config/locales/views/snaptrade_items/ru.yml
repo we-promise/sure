@@ -119,6 +119,7 @@ ru:
     link_existing_account:
       failed: 'Не удалось связать счёт: %{message}'
       not_found: Счёт не найден.
+      provider_account_already_linked: "Этот счёт SnapTrade уже привязан к другому счёту"
       success: Успешно связан со счётом SnapTrade.
     preload_accounts:
       not_configured: SnapTrade не настроен.
@@ -206,6 +207,7 @@ ru:
       setup_description: Некоторые счета из SnapTrade нужно связать с счетами Sure.
       setup_needed: Счета требуют настройки
       status: Последняя синхронизация %{timestamp} назад - %{summary}
+      status_without_summary: Последняя синхронизация %{timestamp} назад
       status_never: Никогда не синхронизировалось
       syncing: Синхронизация...
     oauth_authorize:

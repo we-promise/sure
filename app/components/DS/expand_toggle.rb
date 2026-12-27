@@ -25,28 +25,51 @@
 # (e.g. `account_sidebar_expand_all:` / `balance_sheet_expand_all:`). It is
 # passed as `true` so Rails renders a bare `data-...` attribute; a `nil`
 # value would be dropped by the tag helper and break the selector.
+#
+# `hidden: true` starts the button hidden, for a toggle that JS reveals once
+# there is something to expand.
 class DS::ExpandToggle < DesignSystemComponent
-  # Shared icon-only outline style. The button is a compact square: centered
-  # icon, 8px padding (32px total with the 16px icon), the same border and
-  # background as the previous labelled button. The sidebar call site appends
-  # `shrink-0` so the button does not compress next to the flex-1 "New" link.
-  DEFAULT_CLASSES = "inline-flex items-center justify-center rounded-lg border border-primary bg-container p-2 text-primary hover:bg-surface-inset transition-colors"
+  # `outline` is a compact square: centered icon, 8px padding (32px total with
+  # the 16px icon), the same border and background as the previous labelled
+  # button. The sidebar call site appends `shrink-0` so the button does not
+  # compress next to the flex-1 "New" link.
+  #
+  # `ghost` is the 24px borderless button of a dashboard card header.
+  VARIANTS = {
+    outline: {
+      button: "inline-flex items-center justify-center rounded-lg border border-primary bg-container p-2 text-primary hover:bg-surface-inset transition-colors",
+      icon: nil
+    },
+    ghost: {
+      button: "flex items-center justify-center w-6 h-6 rounded-md text-secondary hover:text-primary hover:bg-container-inset-hover transition-colors",
+      icon: "!w-3.5 !h-3.5"
+    }
+  }.freeze
 
-  attr_reader :expand_label, :collapse_label, :data, :extra_classes
+  attr_reader :expand_label, :collapse_label, :data, :variant, :hidden, :extra_classes
 
-  def initialize(expand_label:, collapse_label:, data:, class_name: nil)
+  def initialize(expand_label:, collapse_label:, data:, variant: :outline, hidden: false, class_name: nil)
+    raise ArgumentError, "Invalid variant: #{variant.inspect}. Must be one of #{VARIANTS.keys.inspect}" unless VARIANTS.key?(variant)
+
     @expand_label = expand_label
     @collapse_label = collapse_label
     @data = data
+    @variant = variant
+    @hidden = hidden
     @extra_classes = class_name
   end
 
   def merged_opts
     {
       type: "button",
-      class: class_names(DEFAULT_CLASSES, extra_classes),
+      hidden: hidden,
+      class: class_names(VARIANTS.dig(variant, :button), extra_classes),
       data: data.merge(expand_label: expand_label, collapse_label: collapse_label),
       aria: { expanded: false, label: expand_label }
     }
+  end
+
+  def icon_classes
+    VARIANTS.dig(variant, :icon)
   end
 end
