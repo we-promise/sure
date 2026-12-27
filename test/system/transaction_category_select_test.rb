@@ -176,6 +176,26 @@ class TransactionCategorySelectTest < ApplicationSystemTestCase
     end
   end
 
+  test "Enter on a name as the list shows it picks that category instead of creating one" do
+    { "en" => [ "food & drink > restaurants", "Food & Drink > Restaurants" ],
+      "es" => [ "comida y bebida", "Comida y bebida" ] }.each do |locale, (typed, shown)|
+      @user.update!(locale: locale)
+      visit new_transaction_url
+      find("[data-controller='category-select'] button").click
+
+      assert_no_difference "Category.count" do
+        within "[data-controller='category-select']" do
+          find("[data-category-select-target='search']").set(typed)
+          assert_selector "[role='option']", exact_text: shown
+          assert_no_selector "[data-category-select-target='createForm']"
+          find("[data-category-select-target='search']").send_keys(:enter)
+
+          assert_selector "[data-category-select-target='selectionContainer']", exact_text: shown
+        end
+      end
+    end
+  end
+
   test "a subcategory row names its parent only while a search hides the parent's row" do
     visit new_transaction_url
     find("[data-controller='category-select'] button").click

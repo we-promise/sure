@@ -84,7 +84,7 @@ export default class extends Controller {
       option.classList.toggle("hidden", !matches);
       if (matches) anyVisible = true;
 
-      if (name === query) exactMatch = true;
+      if (this.#isNamed(option, query)) exactMatch = true;
     });
 
     updateChildRowNames(
@@ -139,9 +139,7 @@ export default class extends Controller {
       (option) => !option.classList.contains("hidden"),
     );
     const match =
-      visible.find(
-        (option) => option.dataset.categoryName.toLowerCase() === query,
-      ) ?? visible[0];
+      visible.find((option) => this.#isNamed(option, query)) ?? visible[0];
     if (!match) return;
 
     this.selectOption(match);
@@ -300,6 +298,15 @@ export default class extends Controller {
       this.creating = false;
       this.#setCreating(false);
     }
+  }
+
+  // A category goes by its stored name, the name it shows, and the full name
+  // with its parent.
+  #isNamed(option, query) {
+    const { categoryName, categoryDisplayLabel, filterName } = option.dataset;
+    return [categoryName, categoryDisplayLabel, filterName].some(
+      (name) => name.toLowerCase() === query,
+    );
   }
 
   #parentPickerOpen() {
