@@ -51,13 +51,97 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "new keeps the transaction's category on the first row" do
+    @entry.entryable.update!(category: categories(:food_and_drink))
+
+    get new_transaction_split_path(@entry)
+
+    assert_select "#split_splits_0_category_id[value=?]", categories(:food_and_drink).id
+  end
+
+  test "new offers to repeat the last split of the same bill" do
+    get new_transaction_split_path(@entry)
+    assert_select "a[href=?]", new_transaction_split_path(@entry, repeat: true), count: 0
+
+    previous = create_transaction(amount: 400, name: "Grocery Store", date: 1.month.ago.to_date, account: accounts(:depository))
+    previous.split!([ { name: "Mine", amount: 100 }, { name: "Roommates", amount: 300 } ])
+
+    get new_transaction_split_path(@entry)
+    assert_select "a[href=?]", new_transaction_split_path(@entry, repeat: true)
+
+    get new_transaction_split_path(@entry, repeat: true)
+    assert_select "#split_splits_0_amount[value=?]", "25.00"
+    assert_select "#split_splits_1_amount[value=?]", "75.00"
+  end
+
+  test "edit shows an expense's parts as positive amounts" do
+    @entry.split!([ { name: "Part 1", amount: 130 }, { name: "Refund", amount: -30 } ])
+
+    get edit_transaction_split_path(@entry)
+
+    assert_select "#split_splits_0_amount[value=?]", "130.00"
+    assert_select "#split_splits_1_amount[value=?]", "-30.00"
+  end
+
+  test "create splits by percentage after fixed amounts" do
+    post transaction_split_path(@entry), params: {
+      split: { splits: [
+        { name: "Fixed", type: "fixed", amount: "10" },
+        { name: "Mine", type: "percentage", share: "25" },
+        { name: "Theirs", type: "percentage", share: "75" }
+      ] }
+    }
+
+    assert_equal I18n.t("splits.create.success"), flash[:notice]
+    assert_equal [ 10, 22.5, 67.5 ], @entry.child_entries.in_split_order.map { |child| child.amount.to_f }
+  end
+
+  test "create rejects percentages that do not total 100" do
+    assert_no_difference "Entry.count" do
+      post transaction_split_path(@entry), params: {
+        split: { splits: [
+          { name: "Mine", type: "percentage", share: "25" },
+          { name: "Theirs", type: "percentage", share: "50" }
+        ] }
+      }
+    end
+
+    assert_equal I18n.t("splits.create.invalid_shares"), flash[:alert]
+  end
+
+  test "create suggests a rule unless a split rule already matches" do
+    parts = [ { name: "Mine", amount: "25" }, { name: "Theirs", amount: "75" } ]
+
+    post transaction_split_path(@entry), params: { split: { splits: parts } }
+    assert_equal({ type: "split_rule", entry_id: @entry.id }, flash[:cta].to_h.symbolize_keys)
+    follow_redirect!
+    assert_select "#cta a", text: I18n.t("rules.category_rule_cta.create_rule")
+
+    rule = @entry.account.family.rules.build(resource_type: "transaction", active: true)
+    rule.conditions.build(condition_type: "transaction_name", operator: "like", value: "Grocery Store")
+    rule.actions.build(action_type: "split_transaction", value: Entry::SplitRuleSuggestion.new(@entry).action_value)
+    rule.save!
+
+    post transaction_split_path(create_transaction(amount: 100, name: "Grocery Store", account: accounts(:depository))),
+      params: { split: { splits: parts } }
+    assert_nil flash[:cta]
+  end
+
+  test "create does not suggest a rule when prompts are turned off" do
+    @user.update!(rule_prompts_disabled: true)
+
+    post transaction_split_path(@entry), params: { split: { splits: [ { name: "A", amount: "25" }, { name: "B", amount: "75" } ] } }
+
+    assert_nil flash[:cta]
+  end
+
   test "create with valid params splits transaction" do
     assert_difference "Entry.count", 2 do
       post transaction_split_path(@entry), params: {
         split: {
           splits: [
-            { name: "Groceries", amount: "-70", category_id: categories(:food_and_drink).id },
-            { name: "Household", amount: "-30", category_id: "" }
+            { name: "Groceries", amount: "70", category_id: categories(:food_and_drink).id },
+            { name: "Household", amount: "30", category_id: "" }
           ]
         }
       }
@@ -74,8 +158,8 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
       post transaction_split_path(@entry), params: {
         split: {
           splits: [
-            { name: "Part 1", amount: "-60", category_id: "" },
-            { name: "Part 2", amount: "-20", category_id: "" }
+            { name: "Part 1", amount: "60", category_id: "" },
+            { name: "Part 2", amount: "20", category_id: "" }
           ]
         }
       }
@@ -129,8 +213,8 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
       post transaction_split_path(@entry), params: {
         split: {
           splits: [
-            { name: "Main expense", amount: "-130", category_id: "" },
-            { name: "Refund", amount: "30", category_id: "" }
+            { name: "Main expense", amount: "130", category_id: "" },
+            { name: "Refund", amount: "-30", category_id: "" }
           ]
         }
       }
@@ -159,8 +243,8 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
       post transaction_split_path(@entry), params: {
         split: {
           splits: [
-            { name: "Groceries", amount: "-70", category_id: categories(:food_and_drink).id, excluded: "true" },
-            { name: "Household", amount: "-30", category_id: "", excluded: "false" }
+            { name: "Groceries", amount: "70", category_id: categories(:food_and_drink).id, excluded: "true" },
+            { name: "Household", amount: "30", category_id: "", excluded: "false" }
           ]
         }
       }
@@ -179,8 +263,8 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
       post transaction_split_path(@entry), params: {
         split: {
           splits: [
-            { name: "Groceries", amount: "-70", category_id: "", merchant_id: merchants(:amazon).id, tag_ids: [ tags(:one).id, tags(:two).id ] },
-            { name: "Household", amount: "-30", category_id: "" }
+            { name: "Groceries", amount: "70", category_id: "", merchant_id: merchants(:amazon).id, tag_ids: [ tags(:one).id, tags(:two).id ] },
+            { name: "Household", amount: "30", category_id: "" }
           ]
         }
       }
@@ -204,8 +288,8 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
       post transaction_split_path(@entry), params: {
         split: {
           splits: [
-            { name: "Groceries", amount: "-70", category_id: "", merchant_id: foreign_merchant.id, tag_ids: [ foreign_tag.id ] },
-            { name: "Household", amount: "-30", category_id: "" }
+            { name: "Groceries", amount: "70", category_id: "", merchant_id: foreign_merchant.id, tag_ids: [ foreign_tag.id ] },
+            { name: "Household", amount: "30", category_id: "" }
           ]
         }
       }
@@ -272,9 +356,9 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     patch transaction_split_path(@entry), params: {
       split: {
         splits: [
-          { name: "Food", amount: "-50", category_id: categories(:food_and_drink).id },
-          { name: "Transport", amount: "-30", category_id: "" },
-          { name: "Other", amount: "-20", category_id: "" }
+          { name: "Food", amount: "50", category_id: categories(:food_and_drink).id },
+          { name: "Transport", amount: "30", category_id: "" },
+          { name: "Other", amount: "20", category_id: "" }
         ]
       }
     }
@@ -295,8 +379,8 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     patch transaction_split_path(@entry), params: {
       split: {
         splits: [
-          { name: "Part 1", amount: "-70", category_id: "" },
-          { name: "Part 2", amount: "-20", category_id: "" }
+          { name: "Part 1", amount: "70", category_id: "" },
+          { name: "Part 2", amount: "20", category_id: "" }
         ]
       }
     }
@@ -316,8 +400,8 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     patch transaction_split_path(@entry), params: {
       split: {
         splits: [
-          { name: "Groceries", amount: "-70", category_id: "", excluded: "true" },
-          { name: "Household", amount: "-30", category_id: "", excluded: "false" }
+          { name: "Groceries", amount: "70", category_id: "", excluded: "true" },
+          { name: "Household", amount: "30", category_id: "", excluded: "false" }
         ]
       }
     }
@@ -337,8 +421,8 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     patch transaction_split_path(@entry), params: {
       split: {
         splits: [
-          { name: "Part 1", amount: "-60", category_id: "", merchant_id: merchants(:netflix).id, tag_ids: [ tags(:three).id ] },
-          { name: "Part 2", amount: "-40", category_id: "" }
+          { name: "Part 1", amount: "60", category_id: "", merchant_id: merchants(:netflix).id, tag_ids: [ tags(:three).id ] },
+          { name: "Part 2", amount: "40", category_id: "" }
         ]
       }
     }
@@ -383,7 +467,7 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     link_split_part_to_loan(part)
 
     patch transaction_split_path(@entry), params: {
-      split: { splits: [ { name: "A", amount: "-50" }, { name: "B", amount: "-50" } ] }
+      split: { splits: [ { name: "A", amount: "50" }, { name: "B", amount: "50" } ] }
     }
 
     assert_redirected_to transactions_url

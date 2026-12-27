@@ -2,8 +2,16 @@ class SplitsController < ApplicationController
   before_action :set_entry
   before_action :require_split_write_permission!, only: %i[create update destroy]
 
+  class InvalidShares < StandardError; end
+
   def new
     set_form_options
+    @previous_split = Entry::PreviousSplit.for(@entry, scope: Current.accessible_entries)
+    @rows = @previous_split.rows if params[:repeat].present? && @previous_split
+    @rows ||= [
+      { name: @entry.name, category_id: @entry.entryable.try(:category_id) },
+      { name: t("splits.new.others_name", name: @entry.name) }
+    ]
   end
 
   def create
@@ -12,6 +20,9 @@ class SplitsController < ApplicationController
       return
     end
 
+    # Asked before splitting: rules never match a transaction once it is split.
+    suggest_rule = suggest_split_rule?
+
     # A rule run, an API request or a double submit can split it between the check above and
     # here; split_once! re-checks under a lock.
     unless @entry.split_once!(build_splits)
@@ -19,8 +30,11 @@ class SplitsController < ApplicationController
       return
     end
     @entry.sync_account_later
+    flash[:cta] = { type: "split_rule", entry_id: @entry.id } if suggest_rule
 
     redirect_back_or_to transactions_path, notice: t("splits.create.success")
+  rescue InvalidShares
+    redirect_back_or_to transactions_path, alert: t("splits.create.invalid_shares")
   rescue ActiveRecord::RecordInvalid => e
     redirect_back_or_to transactions_path, alert: e.message
   end
@@ -34,7 +48,16 @@ class SplitsController < ApplicationController
     end
 
     set_form_options
-    @children = @entry.child_entries.in_split_order.includes(entryable: :tags)
+    @rows = @entry.child_entries.in_split_order.includes(entryable: :tags).map do |child|
+      {
+        name: child.name,
+        amount: child.amount * @entry.split_direction,
+        category_id: child.entryable.try(:category_id),
+        # Blank means "the transaction's merchant", which is what an inherited one is.
+        merchant_id: child.entryable.try(:merchant_id).then { |id| id unless id == @entry.entryable.try(:merchant_id) },
+        tag_ids: child.entryable.try(:tag_ids) || []
+      }
+    end
   end
 
   def update
@@ -58,6 +81,8 @@ class SplitsController < ApplicationController
     redirect_to transactions_path, notice: t("splits.update.success")
   rescue Entry::SplitPartTransferredError
     redirect_to transactions_path, alert: t("splits.edit.part_transferred")
+  rescue InvalidShares
+    redirect_to transactions_path, alert: t("splits.create.invalid_shares")
   rescue ActiveRecord::RecordInvalid => e
     redirect_to transactions_path, alert: e.message
   end
@@ -83,6 +108,10 @@ class SplitsController < ApplicationController
 
   private
 
+    def suggest_split_rule?
+      !Current.user.guest? && !Current.user.rule_prompts_snoozed? && @entry.transaction.eligible_for_split_rule?
+    end
+
     def set_entry
       @entry = Current.accessible_entries.find(params[:transaction_id])
     end
@@ -96,7 +125,7 @@ class SplitsController < ApplicationController
     end
 
     def split_params
-      params.require(:split).permit(splits: [ :name, :amount, :category_id, :merchant_id, :excluded, tag_ids: [] ])
+      params.require(:split).permit(splits: [ :name, :type, :amount, :share, :category_id, :merchant_id, :excluded, tag_ids: [] ])
     end
 
     def set_form_options
@@ -114,14 +143,41 @@ class SplitsController < ApplicationController
       raw_splits = split_params[:splits] || []
       raw_splits = raw_splits.values if raw_splits.respond_to?(:values)
 
-      raw_splits.map do |s|
+      amounts = percentage_amounts(raw_splits, references)
+
+      raw_splits.each_with_index.map do |s, index|
         {
           name: s[:name],
-          amount: s[:amount].to_d * -1,
+          amount: amounts ? amounts[index] : s[:amount].to_d * @entry.split_direction,
           excluded: s[:excluded],
           **references.scope(category_id: s[:category_id], merchant_id: s[:merchant_id], tag_ids: s[:tag_ids])
         }
       end
+    end
+
+    # Signed amounts for a split with percentage rows, worked out exactly as split rules do it
+    # (fixed amounts come off first, the percentages divide the rest and the last one takes the
+    # rounding). Nil when every row is an amount.
+    def percentage_amounts(rows, references)
+      percentages, fixed = rows.partition { |row| row[:type] == "percentage" }
+      return if percentages.empty?
+
+      shares = percentages.map { |row| row[:share].to_d }
+      total_is_100 = (shares.sum - 100).abs <= Rule::ActionExecutor::SplitTransaction::PERCENTAGE_TOTAL_TOLERANCE
+      raise InvalidShares unless shares.all?(&:positive?) && total_is_100 && fixed.all? { |row| row[:amount].present? }
+
+      config = {
+        "splits" => rows.map do |row|
+          percentage = row[:type] == "percentage"
+          { "type" => percentage ? "percentage" : "fixed", "share" => percentage ? row[:share] : row[:amount] }
+        end
+      }
+      splits = Rule::ActionExecutor::SplitTransaction.build_splits(
+        config, @entry.amount, references, precision: @entry.split_amount_precision
+      )
+      raise InvalidShares unless splits
+
+      splits.pluck(:amount)
     end
 
     def grouped_categories

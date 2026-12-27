@@ -61,13 +61,8 @@ class TransactionCategoriesController < ApplicationController
 
     def needs_rule_notification?(transaction)
       return false if Current.user.guest?
-      return false if Current.user.rule_prompts_disabled
+      return false if Current.user.rule_prompts_snoozed?
       return false if transaction.category_id.blank?
-
-      if Current.user.rule_prompt_dismissed_at.present?
-        time_since_last_rule_prompt = Time.current - Current.user.rule_prompt_dismissed_at
-        return false if time_since_last_rule_prompt < 1.day
-      end
 
       transaction.saved_change_to_category_id? &&
       transaction.eligible_for_category_rule?

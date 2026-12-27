@@ -1,0 +1,106 @@
+<%# locals: (entry:, rows:, http_method:, submit_text:, categories:, merchants:, tags:, previous_split: nil) %>
+
+<% currency = Money::Currency.new(entry.currency) %>
+<% precision = entry.split_amount_precision %>
+<% row_options = { currency: currency, precision: precision, categories: categories, merchants: merchants, tags: tags } %>
+
+<%= render DS::Dialog.new(variant: "modal") do |dialog| %>
+  <% dialog.with_header do %>
+    <div class="flex items-start justify-between gap-4">
+      <div>
+        <h2 class="text-lg font-semibold text-primary"><%= entry.name %></h2>
+        <p class="text-sm text-secondary flex items-center gap-1.5">
+          <span><%= entry.date.strftime("%b %d, %Y") %></span>
+          <% if (category = entry.entryable.try(:category)) %>
+            <span class="text-secondary">&middot;</span>
+            <span style="color: <%= category.color %>"><%= icon category.lucide_icon, size: "xs", color: "current" %></span>
+            <span><%= category.display_name %></span>
+          <% end %>
+        </p>
+      </div>
+      <div class="text-right shrink-0">
+        <p class="text-xs font-medium text-secondary uppercase tracking-wide"><%= t("splits.new.original_amount") %></p>
+        <p class="text-lg font-semibold text-primary"><%= format_money(entry.amount_money.abs) %></p>
+      </div>
+    </div>
+  <% end %>
+
+  <% dialog.with_body do %>
+    <%= form_with(
+          url: transaction_split_path(entry),
+          method: http_method,
+          scope: :split,
+          class: "space-y-3",
+          data: {
+            controller: "split-transaction",
+            split_transaction_total_value: entry.amount.abs.to_f,
+            split_transaction_precision_value: precision,
+            split_transaction_delimiter_value: currency.delimiter,
+            split_transaction_others_name_value: t("splits.new.others_name", name: entry.name),
+            turbo_frame: :_top
+          }
+        ) do %>
+
+      <% if previous_split %>
+        <%= render DS::Link.new(
+              text: t("splits.new.repeat_previous"),
+              title: l(previous_split.date, format: :long),
+              icon: "repeat",
+              variant: :ghost,
+              size: :sm,
+              class: "pointer-coarse:min-h-11",
+              href: new_transaction_split_path(entry, repeat: true),
+              frame: :modal
+            ) %>
+      <% end %>
+
+      <div data-split-transaction-target="rowsContainer" class="space-y-3">
+        <% rows.each_with_index do |row, index| %>
+          <%= render "splits/row", index: index, **row, **row_options %>
+        <% end %>
+      </div>
+
+      <template data-split-transaction-target="rowTemplate">
+        <%= render "splits/row", index: "ROW_IDX_PLACEHOLDER", **row_options %>
+      </template>
+
+      <%# Add split button %>
+      <button type="button"
+              class="flex items-center justify-center gap-1.5 w-full py-2 text-sm font-medium text-secondary hover:text-primary border border-dashed border-secondary hover:border-primary rounded-lg transition-colors"
+              data-action="click->split-transaction#addRow">
+        <%= icon "plus", size: "sm" %>
+        <%= t("splits.new.add_row") %>
+      </button>
+
+      <%# Remaining balance indicator; the controller fills in the figure and its colours. %>
+      <div data-split-transaction-target="remainingContainer" class="p-3 rounded-lg border border-secondary bg-container text-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-secondary font-medium"><%= t("splits.new.remaining") %></span>
+          <span data-split-transaction-target="remaining" class="font-semibold text-primary tabular-nums"></span>
+        </div>
+        <p data-split-transaction-target="error" class="text-destructive text-xs mt-1.5 hidden">
+          <%= t("splits.new.amounts_must_match") %>
+        </p>
+        <p data-split-transaction-target="percentHint" class="text-secondary text-xs mt-1.5 hidden">
+          <%= t("splits.new.percentage_hint") %>
+        </p>
+      </div>
+
+      <%# Actions %>
+      <div class="flex justify-end gap-3 pt-4 border-t border-primary">
+        <%= render DS::Button.new(
+          text: t("splits.new.cancel"),
+          variant: "outline",
+          type: "button",
+          data: { action: "click->DS--dialog#close" }
+        ) %>
+        <%= render DS::Button.new(
+          text: submit_text,
+          variant: "primary",
+          type: "submit",
+          data: { split_transaction_target: "submitButton" }
+        ) %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

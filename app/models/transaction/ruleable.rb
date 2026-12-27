@@ -16,6 +16,15 @@ module Transaction::Ruleable
          .none? { |rule| rule.matches_transaction?(self) }
   end
 
+  # Offer to make a rule from a split unless an active split rule already matches.
+  def eligible_for_split_rule?
+    rules.where(active: true, resource_type: "transaction")
+         .joins(:actions)
+         .where(actions: { action_type: "split_transaction" })
+         .distinct
+         .none? { |rule| rule.matches_transaction?(self) }
+  end
+
   private
     def rules
       entry.account.family.rules

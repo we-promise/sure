@@ -335,6 +335,11 @@ class User < ApplicationRecord
     end || false
   end
 
+  # Rule prompts are turned off, or were dismissed within the last day.
+  def rule_prompts_snoozed?
+    rule_prompts_disabled || (rule_prompt_dismissed_at.present? && rule_prompt_dismissed_at > 1.day.ago)
+  end
+
   private
 
     def losing_super_admin_privileges?
