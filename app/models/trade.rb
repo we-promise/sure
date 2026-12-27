@@ -264,18 +264,43 @@ class Trade < ApplicationRecord
 
   # What #realized_gain_loss reads, for a whole set of sales: each sale's
   # basis snapshot, the lots each fifo sale consumed, and the proceeds-to-basis
-  # rates. The count of queries is fixed only for sales priced from a lot
-  # record or a snapshot that stores its cost basis; a sale whose snapshot
-  # stores none replays its trades on its own (Holding#avg_cost_before), a few
-  # queries each. Snapshots go first, because the rate preload keys on the
-  # currency the position is carried in.
+  # rates, and for a sale whose snapshot stores no cost, the position's average
+  # cost just before it. The count of queries is fixed, however many sales
+  # there are. Snapshots go first, because the rate preload keys on the
+  # currency the position is carried in, and lots before costs, because a sale
+  # they price needs no replay.
   def self.preload_realized_gains(trades)
     return if trades.empty?
 
     preload_basis_holdings(trades)
     lot_disposals = HoldingLotDisposal.readable_by_sale(trades)
     trades.each { |trade| trade.preloaded_lot_disposals = lot_disposals[trade.entry.id] }
+    preload_costs_before_sale(trades)
     preload_exchange_rates(trades)
+  end
+
+  # Holding.avg_costs_before for the sales that would replay their trades.
+  def self.preload_costs_before_sale(trades)
+    pending = trades.map { |trade| [ trade.replayed_basis_holding, trade.entry ] }.select(&:first)
+    costs = Holding.avg_costs_before(pending)
+    trades.each { |trade| trade.preloaded_cost_before_sale = costs[trade.entry.id] if costs.key?(trade.entry.id) }
+  end
+  private_class_method :preload_costs_before_sale
+
+  # Set by .preload_realized_gains: the position's average cost just before
+  # this sale, nil when it is unknown.
+  def preloaded_cost_before_sale=(value)
+    @preloaded_cost_before_sale = value
+    remove_instance_variable(:@realized_gain_loss) if defined?(@realized_gain_loss)
+  end
+
+  # The holding #snapshot_cost would replay this sale's cost from, or nil when
+  # it is priced another way.
+  def replayed_basis_holding
+    return if !disposal? || entry.account.cost_basis_fifo? || disposed_lots_cost
+
+    holding = basis_holding
+    holding if holding && holding.stored_avg_cost.nil?
   end
 
   # The currency this disposal's basis is carried in, where it can be answered
@@ -439,8 +464,12 @@ class Trade < ApplicationRecord
       holding = basis_holding
       return unless holding
 
-      avg_cost = holding.stored_avg_cost || holding.avg_cost_before(entry)
+      avg_cost = holding.stored_avg_cost || cost_before_sale(holding)
       avg_cost * qty.abs if avg_cost
+    end
+
+    def cost_before_sale(holding)
+      defined?(@preloaded_cost_before_sale) ? @preloaded_cost_before_sale : holding.avg_cost_before(entry)
     end
 
     def calculate_realized_gain_loss
