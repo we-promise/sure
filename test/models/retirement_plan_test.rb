@@ -159,7 +159,7 @@ class RetirementPlanTest < ActiveSupport::TestCase
   # projection for a new currency pair counts that spending as nothing.
   test "spending reads the rate the asset conversion fetched" do
     account = own_account(owner: @member, amount: 1_000, currency: "EUR")
-    create_transaction(account: account, date: AS_OF, amount: 1_000, currency: "EUR")
+    create_transaction(account: account, date: AS_OF - 1.month, amount: 1_000, currency: "EUR")
     provider = mock
     provider.stubs(:fetch_exchange_rate).returns(Provider::Response.new(
       success?: true, error: nil,
@@ -180,7 +180,7 @@ class RetirementPlanTest < ActiveSupport::TestCase
   test "spending reads the rate fetched for an account the plan is not funded from" do
     linked = own_account(owner: @member, amount: 5_000)
     unlinked = own_account(owner: @member, amount: 1_000, currency: "EUR")
-    create_transaction(account: unlinked, date: AS_OF, amount: 1_000, currency: "EUR")
+    create_transaction(account: unlinked, date: AS_OF - 1.month, amount: 1_000, currency: "EUR")
     provider = mock
     provider.stubs(:fetch_exchange_rate).returns(Provider::Response.new(
       success?: true, error: nil,
@@ -207,9 +207,9 @@ class RetirementPlanTest < ActiveSupport::TestCase
 
   test "an account excluded from reports counts in neither assets nor spending" do
     kept = own_account(owner: @member, amount: 1_000)
-    create_transaction(account: kept, date: AS_OF, amount: 1_000)
+    create_transaction(account: kept, date: AS_OF - 1.month, amount: 1_000)
     hidden = own_account(owner: @member, amount: 50_000)
-    create_transaction(account: hidden, date: AS_OF, amount: 9_000)
+    create_transaction(account: hidden, date: AS_OF - 1.month, amount: 9_000)
     hidden.update!(exclude_from_reports: true)
 
     projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
@@ -220,9 +220,9 @@ class RetirementPlanTest < ActiveSupport::TestCase
 
   test "a disabled account's spending does not count" do
     kept = own_account(owner: @member, amount: 1_000)
-    create_transaction(account: kept, date: AS_OF, amount: 1_000)
+    create_transaction(account: kept, date: AS_OF - 1.month, amount: 1_000)
     closed = own_account(owner: @member, amount: 0)
-    create_transaction(account: closed, date: AS_OF, amount: 9_000)
+    create_transaction(account: closed, date: AS_OF - 1.month, amount: 9_000)
     closed.update_columns(status: "disabled")
 
     assert_equal BigDecimal("12000"), RetirementPlan.for(@member).projection(as_of: AS_OF).annual_expenses
@@ -240,9 +240,9 @@ class RetirementPlanTest < ActiveSupport::TestCase
   test "spending and income come from the viewer's accounts, not the whole family's" do
     mine = own_account(owner: @member, amount: 1_000)
     theirs = own_account(owner: @admin, amount: 1_000)
-    create_transaction(account: mine, date: AS_OF, amount: 1_000)
-    create_transaction(account: theirs, date: AS_OF, amount: 5_000)
-    create_transaction(account: mine, date: AS_OF, amount: -3_000)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 1_000)
+    create_transaction(account: theirs, date: AS_OF - 1.month, amount: 5_000)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: -3_000)
 
     projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
 
@@ -311,9 +311,37 @@ class RetirementPlanTest < ActiveSupport::TestCase
     # The median of 1,000 and 3,000; either day outside would make it 3,000.
     assert_equal BigDecimal("24000"), projection.annual_living_costs
     assert_equal BigDecimal("600000"), projection.fi_number
-    # The savings rate's spending still runs over all history: months of
-    # 9,000, 1,000, 3,000 and 9,000.
-    assert_equal BigDecimal("72000"), projection.annual_expenses
+    # The savings rate's spending reads the same window.
+    assert_equal BigDecimal("24000"), projection.annual_expenses
+  end
+
+  # Over all history, years of sparse early months would set the median: the
+  # savings rate compares the same 12 whole months the FI number reads.
+  test "the savings rate reads income over the 12 whole months before the reference month" do
+    mine = own_account(owner: @member, amount: 1_000)
+    create_transaction(account: mine, date: Date.new(2025, 3, 1), amount: -4_000)
+    create_transaction(account: mine, date: Date.new(2026, 2, 28), amount: -6_000)
+    [ Date.new(2024, 1, 10), Date.new(2024, 2, 10), Date.new(2025, 2, 28), Date.new(2026, 3, 1) ].each do |date|
+      create_transaction(account: mine, date: date, amount: -100)
+    end
+
+    projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+    # The median of 4,000 and 6,000; any month outside would pull it down.
+    assert_equal BigDecimal("60000"), projection.annual_income
+  end
+
+  test "the settings form's savings figures read the same window" do
+    mine = own_account(owner: @member, amount: 1_000)
+    create_transaction(account: mine, date: Date.new(2026, 2, 10), amount: -5_000)
+    create_transaction(account: mine, date: Date.new(2026, 2, 10), amount: 1_000)
+    create_transaction(account: mine, date: Date.new(2026, 3, 1), amount: -100)
+    create_transaction(account: mine, date: Date.new(2026, 3, 1), amount: 9_000)
+
+    projection = RetirementPlan.for(@member).savings_projection(as_of: AS_OF)
+
+    assert_equal BigDecimal("60000"), projection.annual_income
+    assert_equal BigDecimal("12000"), projection.annual_expenses
   end
 
   test "the projection runs on the plan's own settings" do

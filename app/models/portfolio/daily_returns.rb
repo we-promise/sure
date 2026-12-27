@@ -106,9 +106,16 @@ class Portfolio::DailyReturns
       .transform_values { |date| date.to_date.iso8601 }
   end
 
-  # Signed value of external security journals recognised in the period.
+  # Signed value of external security journals recognised in the period: the
+  # journals' part of what #rows sums as external_flow. It reads the journals
+  # alone, not each day's balances or every other entry, so it costs a
+  # fraction of #rows on an account with years of trades.
   def net_security_transfers
-    sql = "SELECT SUM(security_transfer_flow) FROM (#{query}) AS daily"
+    sql = <<~SQL
+      #{daily_ctes(journals_only: true)}
+      SELECT COALESCE((SELECT SUM(journal_flow) FROM flows_by_account_date), 0)
+        + COALESCE((SELECT SUM(carried_flow) FROM carried_journals_by_date), 0)
+    SQL
     decimal(ActiveRecord::Base.connection.select_value(bind_and_splice(sql)))
   end
 
@@ -141,7 +148,7 @@ class Portfolio::DailyReturns
         # withdrawal would: the value that arrived is added, the value that
         # left is taken away, and the rest of the scope's genuine return that day
         # survives. An empty account arriving or leaving carries zero and changes
-        # nothing. See arrivals_by_date and departures_by_date in #query.
+        # nothing. See arrivals_by_date and departures_by_date in #daily_ctes.
         composition_flow = decimal(raw["arrived_value"]) - decimal(raw["departed_value"])
         external_flow = decimal(raw["external_flow"])
         denominator = value_open + external_flow + composition_flow
@@ -382,12 +389,16 @@ class Portfolio::DailyReturns
     # deliberately: the same LATERAL LOCF over balances, the same two-way LOCF
     # over exchange_rates for balance levels, and the same active-until
     # windowing. The builder has since gained strict currency conversion and a
-    # missing_currency column; those are not mirrored here, where a missing
+    # missing_currencies column; those are not mirrored here, where a missing
     # rate raises Row#rate_missing instead. The FX half is why -- the older pattern in
     # InvestmentStatement#period_return_trend joins `er.date = b.date` and
     # COALESCEs a miss to 1, silently converting at parity on every weekend and
     # holiday.
-    def query
+    #
+    # `journals_only` keeps flows_by_account_date to security journals: its
+    # journal_flow is unchanged, and every other column covers them alone.
+    # Postgres runs only the CTEs the statement reads.
+    def daily_ctes(journals_only: false)
       <<~SQL
         WITH dates AS (
           SELECT generate_series(DATE :start_date, DATE :end_date, '1 day'::interval)::date AS date
@@ -836,6 +847,7 @@ class Portfolio::DailyReturns
             -- include_excluded). A split parent is the exception: SyncCache
             -- skips it and its children carry the amount.
             AND #{not_split_parent_sql}
+            #{"AND #{fragment(:journal_predicate)}" if journals_only}
           GROUP BY entries.account_id, entries.date
         ),
         flows_by_date AS (
@@ -1099,6 +1111,12 @@ class Portfolio::DailyReturns
             AND (sa.active_until_date IS NULL OR fb.date <= sa.active_until_date)
           GROUP BY fb.date
         )
+      SQL
+    end
+
+    def query
+      <<~SQL
+        #{daily_ctes}
         SELECT
           b.date,
           b.value_close,
@@ -1145,7 +1163,6 @@ class Portfolio::DailyReturns
           (COALESCE(f.journal_unpriced, false) OR COALESCE(cj.carry_incomplete, false)
            OR COALESCE(cj.carry_rate_missing, false)) AS journal_unpriced,
           COALESCE(f.external_flow, 0) + COALESCE(cj.carried_flow, 0) AS external_flow,
-          COALESCE(f.journal_flow, 0) + COALESCE(cj.carried_flow, 0) AS security_transfer_flow,
           COALESCE(f.income, 0) AS income,
           COALESCE(f.fees, 0) + COALESCE(f.trade_fees, 0) AS fees
         FROM balances_by_date b
@@ -1312,7 +1329,7 @@ class Portfolio::DailyReturns
 
     # The conditions flow_rate_missing and journal_unpriced test, kept apart
     # from the flow class so each column and its contribution_ twin narrow the
-    # same expression (see #query).
+    # same expression (see #daily_ctes).
     def entry_rate_missing_sql
       <<~SQL.squish
         ((entry_fx.rate IS NULL OR fx.rate IS NULL)

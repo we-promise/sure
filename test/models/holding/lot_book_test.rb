@@ -6,7 +6,9 @@ class Holding::LotBookTest < ActiveSupport::TestCase
 
   # The pre-lot tracker implementation, copied exactly and kept here as the
   # oracle: under the average method the lot book must give the same
-  # figure at every step, to the last digit.
+  # figure at every step, to 18 places. The tracker restates the cost
+  # at every sale, which drifts from the average beyond the 30th digit; the
+  # book keeps the average a sale leaves unchanged.
   class ReferenceTracker
     def initialize
       reset
@@ -129,7 +131,8 @@ class Holding::LotBookTest < ActiveSupport::TestCase
         if reference.average_cost.nil?
           assert_nil book.average_cost, "step #{index} (#{op})"
         else
-          assert_equal reference.average_cost, book.average_cost, "step #{index} (#{op})"
+          assert_in_delta reference.average_cost, book.average_cost,
+                          BigDecimal("1e-18"), "step #{index} (#{op})"
         end
       end
     end
@@ -318,6 +321,103 @@ class Holding::LotBookTest < ActiveSupport::TestCase
     tracker.split(Rational(2, 1))
 
     assert_equal BigDecimal("75"), tracker.average_cost
+  end
+
+  # Random sequences, seeded so a failure replays: buys with and without a
+  # price, transfers in, sales up to and beyond what is held (a shortfall the
+  # next acquisitions fill), non-terminating reliefs and splits that do not
+  # divide evenly.
+  test "a book without lots gives the same figures as one with lots at every step" do
+    random = Random.new(20261211)
+    ratios = [ Rational(2, 1), Rational(1, 3), Rational(3, 2), Rational(1, 7), Rational(10, 1) ]
+
+    200.times do |sequence|
+      with_lots = Holding::LotBook.new
+      without_lots = Holding::LotBook.new(track_lots: false)
+
+      40.times do |step|
+        label = "sequence #{sequence}, step #{step}"
+        case random.rand(10)
+        when 0..3
+          price = random.rand(20).zero? ? nil : BigDecimal(random.rand(1..1_000_000)) / 100
+          qty = BigDecimal(random.rand(1..1_000_000)) / 10_000
+          [ with_lots, without_lots ].each { |book| book.apply(price, qty, source_id: step) }
+        when 4
+          qty = BigDecimal(random.rand(1..100_000)) / 1_000
+          [ with_lots, without_lots ].each { |book| book.add_unknown(qty, source_id: step) }
+        when 5..8
+          held = with_lots.open_qty
+          qty = if random.rand(4).zero? || held.zero?
+            THIRD * random.rand(1..5)
+          else
+            (held * random.rand(1..120) / 100).round(8).nonzero? || held
+          end
+          [ with_lots, without_lots ].each { |book| book.apply(nil, -qty) }
+        when 9
+          ratio = ratios[random.rand(ratios.size)]
+          [ with_lots, without_lots ].each { |book| book.split(ratio) }
+        end
+
+        assert_equal with_lots.open_qty, without_lots.open_qty, label
+        assert_equal with_lots.shortfall, without_lots.shortfall, label
+        assert_equal with_lots.unpriced?, without_lots.unpriced?, label
+        if with_lots.average_cost.nil?
+          assert_nil without_lots.average_cost, label
+        else
+          assert_equal with_lots.average_cost, without_lots.average_cost, label
+        end
+      end
+    end
+  end
+
+  test "a book without lots refuses to answer from lots" do
+    book = Holding::LotBook.new(track_lots: false)
+    book.apply(BigDecimal("10"), 10, source_id: "buy")
+    book.add_unknown(5, source_id: "transfer")
+
+    assert_raises(ArgumentError) { book.lots }
+    assert_raises(ArgumentError) { book.ledger }
+    assert_raises(ArgumentError) { book.unknown_cost? }
+    assert_raises(ArgumentError) { book.restate(BigDecimal("12"), held_qty: 15) }
+    assert_raises(ArgumentError) { book.settle_opening(15, bound: Holding::LotBook::OPENING_RESIDUAL_BOUND) }
+    assert_equal 15, book.open_qty
+    assert_equal 10, book.average_cost
+  end
+
+  test "a sale leaves the average as it stood and the cost's precision bounded" do
+    book = Holding::LotBook.new(track_lots: false)
+    book.apply(BigDecimal("10"), 3)
+    book.apply(BigDecimal("11"), 4)
+    average = book.average_cost
+
+    book.apply(nil, -1)
+    book.apply(nil, BigDecimal("-0.7"))
+    assert_equal average, book.average_cost
+
+    # Restating the cost at every sale lengthened it by about a dozen digits a
+    # sale, so a few thousand trades carried tens of thousands of digits.
+    2_000.times do |step|
+      book.apply(BigDecimal(10 + step % 7), 3)
+      book.apply(nil, -(book.open_qty / 7).round(8))
+    end
+    assert_operator book.average_cost.precision, :<, 100
+  end
+
+  test "a position of a few units of 10^-18 keeps its cost across a sale" do
+    [ Holding::LotBook.new, Holding::LotBook.new(track_lots: false) ].each do |book|
+      book.apply(BigDecimal("0.1"), BigDecimal("2e-18"))
+      book.apply(nil, BigDecimal("-1e-18"))
+      book.apply(BigDecimal("0.1"), BigDecimal("1e-18"))
+      assert_equal BigDecimal("0.1"), book.average_cost
+
+      book.apply(nil, BigDecimal("-1e-18"))
+      book.split(Rational(2, 1))
+      assert_equal BigDecimal("0.05"), book.average_cost
+    end
+  end
+
+  test "only an average book can be built without lots" do
+    assert_raises(ArgumentError) { Holding::LotBook.new(method: "fifo", track_lots: false) }
   end
 
   # --- Through the calculators and the materializer -------------------------

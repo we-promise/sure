@@ -109,6 +109,7 @@ fr:
     link_existing_account:
       failed: 'Échec de la liaison du compte : %{message}'
       not_found: Compte introuvable.
+      provider_account_already_linked: "Ce compte SnapTrade est déjà lié à un autre compte"
       success: Compte SnapTrade lié avec succès.
     oauth_authorize:
       not_configured: L'autorisation SnapTrade par navigateur nécessite SNAPTRADE_OAUTH_CLIENT_SECRET en plus de SNAPTRADE_OAUTH_CLIENT_ID. Définissez-le et redémarrez, ou autorisez plutôt avec un code d'appareil.
@@ -208,6 +209,7 @@ fr:
       setup_description: Certains comptes de SnapTrade doivent être liés à des comptes Sure.
       setup_needed: Comptes à configurer
       status: Dernière synchronisation il y a %{timestamp} - %{summary}
+      status_without_summary: Dernière synchronisation il y a %{timestamp}
       status_never: Jamais synchronisé
       syncing: Synchronisation…
     start_oauth_device_flow:

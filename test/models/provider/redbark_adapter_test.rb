@@ -17,6 +17,10 @@ class Provider::RedbarkAdapterTest < ActiveSupport::TestCase
     assert configs.first[:can_connect]
   end
 
+  test "its settings panel is one connection form" do
+    assert_equal :single, Provider::RedbarkAdapter.panel_declaration[:shape]
+  end
+
   test "builds provider with valid credentials" do
     provider = Provider::RedbarkAdapter.build_provider(family: families(:dylan_family))
 

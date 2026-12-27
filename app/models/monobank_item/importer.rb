@@ -348,16 +348,25 @@ class MonobankItem::Importer
     # it stops reporting it, so a hold that settled (Monobank may issue the settled
     # record under a different id) or was cancelled leaves storage and the transactions
     # processor retires the pending entry it created. A hold below what the response
-    # actually covered is kept: see #stale_pending?.
+    # actually covered is kept: see #stale_pending?. A hold older than one statement
+    # window is stored as posted: see #settle_aged_hold.
     # Note on growth: like the other providers here, settled history accumulates in the
     # account's raw_transactions_payload and is re-processed in full on every sync. That
     # is fine for the default 31-day window; a connection configured to reach back years
     # will make each sync progressively heavier.
     def store_transactions(monobank_account, fresh_transactions:, pending_covered_from: nil)
+      aged_before = Time.current - Provider::Monobank::MAX_STATEMENT_WINDOW
+
+      fresh_transactions = fresh_transactions.map { |tx| settle_aged_hold(tx, aged_before: aged_before) }
       fresh_transactions = fresh_transactions.reject { |tx| MonobankEntry::Processor.pending?(tx) } unless include_pending?
 
+      # Drop holds the statement covered and left out before aging the rest: a hold can
+      # cross the age cutoff between the forward fetch and this point, and a confirmed
+      # absence must still win over its age.
       existing = monobank_account.raw_transactions_payload.to_a
-      retained = existing.reject { |tx| stale_pending?(tx, covered_from: pending_covered_from) }
+      retained = existing
+        .reject { |tx| stale_pending?(tx, covered_from: pending_covered_from) }
+        .map { |tx| settle_aged_hold(tx, aged_before: aged_before) }
 
       by_id = {}
       retained.each do |tx|
@@ -408,6 +417,8 @@ class MonobankItem::Importer
     # #merge_transactions pairs the same two checks): below that point Monobank was never
     # asked, and dropping the hold would delete a pre-authorization that is still
     # blocking funds — a hotel or car hire hold outlives the pending lookback easily.
+    # A hold kept here because it lies below that point and is older than one
+    # statement window is then stored as posted by #settle_aged_hold.
     def stale_pending?(transaction, covered_from:)
       return false unless transaction.is_a?(Hash)
       return false unless MonobankEntry::Processor.pending?(transaction)
@@ -416,11 +427,29 @@ class MonobankItem::Importer
       time = transaction_time(transaction)
       # Undated, or covered by the statement just fetched and absent from it: the hold
       # settled or was cancelled.
-      return true if time.blank? || time >= covered_from
+      time.blank? || time >= covered_from
+    end
 
-      # Older than one statement window, so Monobank cannot be asked about it again.
-      # Keeping it would leave a pending entry that can never clear.
-      time < Time.current - Provider::Monobank::MAX_STATEMENT_WINDOW
+    # Monobank leaves some charges flagged hold: true for good (ride-hailing, cash
+    # withdrawals at a checkout), although the money was taken and is already in the
+    # card's running balance. Once a hold is older than one statement window, the
+    # forward window can no longer ask about it, so it would otherwise stay pending
+    # forever or be dropped and lose a real charge. Store it as posted instead: it was
+    # either still reported by the last statement that could cover it, or it arrived
+    # from a history window, where Monobank reports it alongside settled history.
+    #
+    # The record keeps its Monobank id (and so its canonical external id), so it still
+    # dedupes if Monobank ever reports it settled under the same id, and an entry
+    # already imported as pending is updated in place rather than pruned. The record is
+    # marked "sure_hold_aged_out" so support can tell it arrived flagged as a hold.
+    def settle_aged_hold(transaction, aged_before:)
+      return transaction unless transaction.is_a?(Hash)
+      return transaction unless MonobankEntry::Processor.pending?(transaction)
+
+      time = transaction_time(transaction)
+      return transaction if time.blank? || time >= aged_before
+
+      transaction.stringify_keys.merge("hold" => false, "sure_hold_aged_out" => true)
     end
 
     # Timestamp of the oldest hold still on file. A hold can stay unsettled for longer
