@@ -57,8 +57,8 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     hint_id = css_select("input[name='account[opening_balance_date]']").sole["aria-describedby"]
     assert_select "##{hint_id}", text: hint
 
-    # Theirs is the day of the amount borrowed or the purchase price.
-    [ new_loan_url, new_vehicle_url ].each do |url|
+    # Their balance does not follow their transactions.
+    [ new_loan_url, new_vehicle_url, new_other_asset_url, new_other_liability_url ].each do |url|
       get url
       assert_select "input[name='account[opening_balance_date]']:not([aria-describedby])"
       assert_select "p", text: hint, count: 0
