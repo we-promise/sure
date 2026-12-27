@@ -1687,6 +1687,24 @@ class AccountTest < ActiveSupport::TestCase
     assert grandchild.errors[:parent_account].any? { |m| m.include?("depth-1 only") }
   end
 
+  # cycle-7 CodeRabbit (account.rb:1246): the depth-2 guard above only covers a
+  # sub-account whose PROPOSED PARENT is already a sub-account. The mirror case —
+  # an account that ALREADY HAS children trying to become a sub-account itself
+  # (C -> A -> B) — is rejected by the child-side guard in sub_account_consistent
+  # (the `sub_accounts.exists?` early return). Lock it in.
+  test "an account that already has sub-accounts cannot become a sub-account (C->A->B)" do
+    parent = create_depository("Chain Parent")
+    child = create_depository("Chain Child")
+    child.parent_account_id = parent.id
+    child.save!
+    assert_includes parent.reload.sub_accounts, child
+
+    root = create_depository("Chain Root")
+    parent.parent_account_id = root.id
+    assert_not parent.valid?, "C->A->B must be rejected: the account already has sub-accounts"
+    assert parent.errors[:parent_account].any? { |m| m.include?("already has sub-accounts") }
+  end
+
   test "auto_transfer_target_ids: every target must be a sub-account of the account (round-11 strict rule)" do
     parent = create_depository("Fan Out Parent")
     child = create_depository("Fan Out Child")
