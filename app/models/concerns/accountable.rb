@@ -170,6 +170,8 @@ module Accountable
 
   private
     def refresh_account_liquidity
-      account&.refresh_default_liquidity! if account&.persisted?
+      # A provider may have cached the account before a manual override.
+      # Read the current choice under lock inside the subtype update transaction.
+      Account.lock.find_by(accountable: self)&.refresh_default_liquidity!
     end
 end

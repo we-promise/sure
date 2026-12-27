@@ -729,6 +729,29 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_not account.auto_renew?, "renewal needs a term"
   end
 
+  test "a re-import changing subtype and choosing locked preserves unchanged release details" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    data = {
+      id: "deposit", name: "Deposit", balance: "5000", accountable_type: "Depository",
+      accountable: { subtype: "cd" }, liquidity: "locked", available_on: "2027-03-31",
+      auto_renew: true, renewal_term_months: 12
+    }
+    first = build_ndjson([ { type: "Account", data: data } ])
+    account = @family.accounts.find(Family::DataImporter.new(@family, first, import_session: session).import![:account_ids].first)
+    assert_not account.liquidity_manual?
+
+    manual = data.merge(accountable: { subtype: "savings" }, locked_attributes: { liquidity: "2026-10-01T00:00:00Z" })
+    second = build_ndjson([ { type: "Account", data: manual } ])
+    Family::DataImporter.new(@family, second, import_session: session).import!
+
+    assert_equal "savings", account.reload.subtype
+    assert_equal "locked", account.liquidity
+    assert account.liquidity_manual?
+    assert_equal Date.new(2027, 3, 31), account.available_on
+    assert account.auto_renew?
+    assert_equal 12, account.renewal_term_months
+  end
+
   test "a re-import without availability fields keeps the account's release settings" do
     session = @family.import_sessions.create!(expected_chunks: 1)
     account_data = {

@@ -153,6 +153,21 @@ class Account::LiquidityTest < ActiveSupport::TestCase
     assert_not account.available_now?(@today)
   end
 
+  test "a provider holding a stale account respects a newer manual choice" do
+    account = create_account(Depository, "checking")
+    provider = Depository.find(account.accountable_id)
+    assert_not provider.account.liquidity_manual?
+    account.update!(liquidity_choice: "locked", available_on: @today + 10, auto_renew: true, renewal_term_months: 6)
+
+    provider.update!(subtype: "hsa")
+
+    assert_equal "locked", account.reload.liquidity
+    assert account.liquidity_manual?
+    assert_equal @today + 10, account.available_on
+    assert account.auto_renew?
+    assert_equal 6, account.renewal_term_months
+  end
+
   test "a provider changing the subtype away from locked clears the release fields" do
     account = create_account(Depository, "cd")
     account.update!(available_on: @today + 10, auto_renew: true, renewal_term_months: 12)
