@@ -154,4 +154,84 @@ class PaycheckFlowUnitsTest < ActiveSupport::TestCase
     # above), not one query per bill.
     assert_operator rule_queries.size, :<=, 1
   end
+
+  # Seam (ii), cycle-6 residual [27]: required_amount_rows resolves each
+  # required allocation's amount from the linked series' monthly_equivalent_
+  # amount, which reads recurrence_rules through Schedule.for. Without a
+  # preload that is one recurrence_rules query per series on the graph path;
+  # the includes makes it a single batch query. Mirrors the B3b
+  # obligations_by_account regression above.
+  test "required_amount_rows preloads recurrence rules (one batch query, not one per series)" do
+    3.times do |i|
+      series = @family.recurring_transactions.create!(
+        name: "Rules rent #{i}", account: accounts(:depository),
+        amount: 100 + i, currency: "USD", expected_day_of_month: 5,
+        last_occurrence_date: 1.month.ago.to_date,
+        next_expected_date: 5.days.from_now.to_date,
+        status: "active", bill_type: "bill"
+      )
+      @family.plan_allocations.create!(
+        name: "Rent #{i}", kind: "bill", mode: "required",
+        value_cents: nil, cadence: "monthly", auto_transfer: false,
+        account: accounts(:depository), recurring_transaction: series
+      )
+    end
+
+    rule_queries = []
+    callback = ->(*, payload) { rule_queries << payload[:sql] if payload[:sql].include?('FROM "recurrence_rules"') }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      PaycheckFlow::PlanConstraints.required_amount_rows(@family, user: users(:family_admin))
+    end
+
+    assert_operator rule_queries.size, :<=, 1
+  end
+
+  # Seam (ii), cycle-6 (Bucket 3): a parent's fan-out target the requester
+  # cannot access is filtered out of the shadow, so the graph never plans a
+  # transfer into a bank outside the requester's scope (extends P1-1).
+  test "graph_shadow filters fan-out targets to the requester's accessible accounts" do
+    parent = accounts(:depository)
+    accessible_child = @family.accounts.create!(
+      name: "Accessible Fan-out", owner: users(:family_admin),
+      currency: "USD", balance: 0, accountable: Depository.new, status: "active",
+      parent_account: parent
+    )
+    private_child = @family.accounts.create!(
+      name: "Partner Fan-out", owner: users(:family_member),
+      currency: "USD", balance: 0, accountable: Depository.new, status: "active",
+      parent_account: parent
+    )
+    parent.update!(auto_transfer_target_ids: [accessible_child.id, private_child.id])
+
+    shadow = PaycheckFlow::PlanConstraints.graph_shadow(@family, user: users(:family_admin))
+    targets = shadow[:auto_transfer_targets][parent.id]
+
+    assert_includes targets, accessible_child.id
+    refute_includes targets, private_child.id
+  end
+
+  # Seam (ii), cycle-6 (Bucket 3): linked_bank_counts counts only the
+  # income->bank edges whose bank the requester can access, so the graph's
+  # link-limit warning reflects the requester's own linked banks (extends
+  # P1-1). The shipped plan() path does not read this key.
+  test "graph_shadow scopes linked_bank_counts to the requester's accessible accounts" do
+    income = @family.recurring_transactions.create!(
+      name: "Linked Payroll", account: accounts(:depository), amount: 2000,
+      currency: "USD", expected_day_of_month: 6,
+      last_occurrence_date: 1.month.ago.to_date,
+      next_expected_date: 5.days.from_now.to_date,
+      status: "active", bill_type: "income", manual: true
+    )
+    private_bank = @family.accounts.create!(
+      name: "Partner Bank", owner: users(:family_member),
+      currency: "USD", balance: 0, accountable: Depository.new, status: "active"
+    )
+    @family.income_account_allocations.create!(income_series: income, account: accounts(:depository), mode: "required")
+    @family.income_account_allocations.create!(income_series: income, account: private_bank, mode: "required")
+
+    shadow = PaycheckFlow::PlanConstraints.graph_shadow(@family, user: users(:family_admin))
+    count = shadow[:linked_bank_counts][income.id]
+
+    assert_equal 1, count, "only the requester-accessible bank is counted"
+  end
 end

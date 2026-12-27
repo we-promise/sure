@@ -83,6 +83,10 @@ module PaycheckFlow
       # linked_bank_counts are FK- or income-level (weak exposure — the account
       # metadata below is the leak vector), so they stay family-scoped.
       accounts = family.accounts.merge(Account.accessible_by(user))
+      # Per-user privacy (P1-1 / cycle-6): the fan-out target list is filtered
+      # to the accounts the requester can access, so a parent's auto-transfer
+      # never plans a delivery into a bank outside the requester's scope.
+      accessible_ids = accounts.pluck(:id)
       {
         plan_allocations: plan_allocation_rows(family),
         required_amounts: required_amount_rows(family, user: user),
@@ -106,8 +110,10 @@ module PaycheckFlow
                             .to_h,
         auto_transfer_targets: accounts
                                 .pluck(:id, :auto_transfer_target_ids)
-                                .reject { |_id, targets| Array(targets).empty? }
-                                .to_h,
+                                .each_with_object({}) do |(parent_id, targets), map|
+                                  kept = Array(targets) & accessible_ids
+                                  map[parent_id] = kept if kept.any?
+                                end,
         # Bank display names (the over-plan line names the
         # unsatisfied bucket; the sankey labels themselves come from page
         # state, so this is payload-side only).
@@ -127,7 +133,15 @@ module PaycheckFlow
                         .order(:plan_order)
                         .pluck(:id, :plan_order)
                         .to_h,
-        linked_bank_counts: family.income_account_allocations.group(:income_series_id).count
+        # Per-user privacy (P1-1 / cycle-6): count only the income->bank edges
+        # whose bank the requester can access, so the graph's link-limit
+        # warning reflects the requester's own linked banks. This feeds
+        # build_graph_report (the graph surface) only -- the shipped plan()
+        # path does not read linked_bank_counts.
+        linked_bank_counts: family.income_account_allocations
+                              .joins(:account)
+                              .merge(Account.accessible_by(user))
+                              .group(:income_series_id).count
       }
     end
 
@@ -182,6 +196,11 @@ module PaycheckFlow
       return {} if ids.empty?
 
       family.recurring_transactions
+           # recurrence_rules feed Schedule.for / monthly_equivalent_amount
+           # per series below; preload so the graph path's required amounts
+           # resolve in one batch query instead of one per series (N+1).
+           # Mirrors obligations_by_account's preload (cycle-4 B3b).
+           .includes(:recurrence_rules)
            .where(id: ids)
            .merge(RecurringTransaction.accessible_by(user))
            .to_a
