@@ -45,7 +45,8 @@ class SnaptradeItem::SyncerTest < ActiveSupport::TestCase
   end
 
   test "an account disabled or being deleted in Sure is not read, so it has no errors" do
-    @provider.stubs(:get_positions).raises(Provider::Snaptrade::ApiError.new("HTTP 404"))
+    @provider.expects(:get_positions).never
+    @provider.expects(:get_account_activities).never
 
     %w[disabled pending_deletion].each do |status|
       @linked.reload.current_account.update_columns(status: status)
