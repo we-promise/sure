@@ -20,7 +20,6 @@ pl:
     errors:
       account_processing_failed: Nie można zsynchronizować konta Monobank
       account_sync_schedule_failed: Nie można zaplanować synchronizacji konta Monobank
-      sync_failed: Nie można zsynchronizować połączenia Monobank
       transactions_failed: Nie można pobrać wyciągu Monobank
     institution_summary:
       count:
@@ -30,17 +29,6 @@ pl:
         other: "%{count} instytucji"
       none: Brak połączonych instytucji
       one: 1 instytucja
-    sync:
-      status:
-        calculating: Obliczanie sald...
-        checking_setup: Sprawdzanie konfiguracji konta...
-        importing: Importowanie kont z Monobank...
-        needs_setup:
-          few: "%{count} konta wymagają konfiguracji..."
-          many: "%{count} kont wymaga konfiguracji..."
-          one: 1 konto wymaga konfiguracji...
-          other: "%{count} kont wymaga konfiguracji..."
-        processing: Przetwarzanie transakcji...
     sync_status:
       all_synced:
         few: "%{count} konta zsynchronizowane"
@@ -50,6 +38,18 @@ pl:
       no_accounts: Nie znaleziono kont
       partial: "%{linked} zsynchronizowanych, %{unlinked} wymaga konfiguracji"
   monobank_items:
+    default_connection_name: Połączenie Monobank
+    syncer:
+      failed: Nie można zsynchronizować połączenia Monobank
+      calculating_balances: Obliczanie sald...
+      checking_account_configuration: Sprawdzanie konfiguracji konta...
+      importing_accounts: Importowanie kont z Monobank...
+      accounts_need_setup:
+        few: "%{count} konta wymagają konfiguracji..."
+        many: "%{count} kont wymaga konfiguracji..."
+        one: 1 konto wymaga konfiguracji...
+        other: "%{count} kont wymaga konfiguracji..."
+      processing_transactions: Przetwarzanie transakcji...
     complete_account_setup:
       all_skipped: Nie utworzono żadnych kont Monobank.
       creation_failed: Nie można utworzyć kont Monobank.
@@ -63,21 +63,20 @@ pl:
       success: Połączenie z Monobank zapisane.
     destroy:
       success: Zaplanowano usunięcie połączenia Monobank.
-      unlink_failed: Nie można rozłączyć połączenia Monobank
     link_accounts:
       link_failed: Nie połączono żadnych kont.
       no_accounts_selected: Wybierz co najmniej jedno konto.
-      no_credentials_configured: Najpierw skonfiguruj Monobank w ustawieniach dostawcy.
+      no_api_token: Najpierw skonfiguruj Monobank w ustawieniach dostawcy.
       success:
         few: Połączono %{count} konta Monobank.
         many: Połączono %{count} kont Monobank.
         one: Połączono 1 konto Monobank.
         other: Połączono %{count} kont Monobank.
-      unsupported_account_type: Monobank nie obsługuje tego typu konta.
+      invalid_account_type: Monobank nie obsługuje tego typu konta.
     link_existing_account:
       account_already_linked: To konto jest już połączone z dostawcą.
-      monobank_account_already_linked: To konto Monobank jest już połączone.
-      no_account_selected: Wybierz konto Monobank do połączenia.
+      provider_account_already_linked: To konto Monobank jest już połączone.
+      missing_parameters: Wybierz konto Monobank do połączenia.
       success: Połączono konto Monobank z %{account_name}.
     monobank_item:
       delete: Usuń
@@ -98,7 +97,6 @@ pl:
       add_connection: Dodaj połączenie Monobank
       connection_name_label: Nazwa połączenia
       connection_name_placeholder: Moje Monobank
-      default_connection_name: Połączenie Monobank
       disconnect: Rozłącz
       disconnect_confirm: Czy na pewno chcesz rozłączyć %{name}?
       keep_access_token_placeholder: Pozostaw puste, aby zachować istniejący token
@@ -120,7 +118,7 @@ pl:
       cancel: Anuluj
       description: Wybierz niepołączone konto Monobank do połączenia z tym kontem.
       link_account: Połącz konto
-      no_accounts_found: Nie znaleziono niepołączonych kont Monobank.
+      all_accounts_already_linked: Nie znaleziono niepołączonych kont Monobank.
       no_credentials_configured: Najpierw skonfiguruj Monobank w ustawieniach dostawcy.
       title: Połącz konto Monobank z %{account_name}
     setup_accounts:
@@ -133,10 +131,9 @@ pl:
         podczas ostatniej synchronizacji.
       cancel: Anuluj
       choose_account_type: Wybierz typ konta
-      choose_account_type_description: Pomiń konta, których nie chcesz śledzić.
       create_accounts: Utwórz konta
       no_accounts_to_setup: Brak kont do skonfigurowania
-      no_credentials: Najpierw skonfiguruj dane uwierzytelniające Monobank.
+      no_api_token: Najpierw skonfiguruj dane uwierzytelniające Monobank.
       subtitle: Wybierz, jak każda karta lub skarbonka Monobank ma być wyświetlana
         w Sure.
       title: Połącz konta Monobank

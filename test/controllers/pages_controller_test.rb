@@ -419,6 +419,19 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-controller='sankey-chart']"
   end
 
+  test "dashboard names the sankey cash flow and surplus nodes in the user's language" do
+    @user.update!(locale: "it")
+    create_transaction(account: @family.accounts.first, name: "Salary", amount: -100_000, category: categories(:income))
+
+    get root_path
+    assert_response :ok
+
+    chart = css_select("[data-controller='sankey-chart']").first
+    names = JSON.parse(chart["data-sankey-chart-data-value"])["nodes"].to_h { |node| [ node["id"], node["name"] ] }
+    assert_equal "Flusso di cassa", names["cash_flow_node"]
+    assert_equal "Avanzo", names["surplus_node"]
+  end
+
   test "dashboard renders the cash flow rings with unspent income as a muted track on the outflows ring" do
     create_transaction(account: @family.accounts.first, name: "Salary", amount: -100_000, category: categories(:income))
     create_transaction(account: @family.accounts.first, name: "Groceries", amount: 100, category: categories(:food_and_drink))
