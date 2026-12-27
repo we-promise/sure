@@ -618,6 +618,47 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
     assert_equal "0.00", parent[:surplus_month]
   end
 
+  # Cycle-3 item 4 regression (fan-out rounding remainder): the pool truncate
+  # remainder must go to a POSITIVE-base target, never a zero-base one. Three
+  # targets with bases [1c, 1c, 0] and a 1c pool: the zero-base bucket must
+  # receive nothing and the remainder lands on the last positive-base sibling.
+  test "fan-out remainder goes to a positive-base target, never a zero-base one" do
+    g = graph(
+      month: Date.new(2026, 11, 1),
+      incomes: [ income(id: "K", amounts: [ 90_000, 90_000 ]) ],
+      allocations: [ edge(income_id: "K", account_id: "parent", mode: "required") ],
+      plan_allocations: [
+        alloc(id: "pb", account_id: "parent", name: "Bills", kind: "bill", mode: "required", value_cents: BigDecimal(10_000)),
+        alloc(id: "c1", account_id: "c1", name: "Bucket One", kind: "savings", mode: "required", value_cents: BigDecimal(1)),
+        alloc(id: "c2", account_id: "c2", name: "Bucket Two", kind: "savings", mode: "required", value_cents: BigDecimal(1))
+        # c3 has NO required allocation and no obligations -> fan-out base 0.
+      ],
+      sub_account_links: { "c1" => "parent", "c2" => "parent", "c3" => "parent" },
+      auto_transfer_targets: { "parent" => [ "c1", "c2", "c3" ] },
+      account_names: { "parent" => "SoFi", "c1" => "Bucket One", "c2" => "Bucket Two", "c3" => "Bucket Three" }
+    )
+
+    # Parent base = own 100.00 + child bases (0.01 + 0.01 + 0) = 100.02 over 2
+    # funding paychecks = 50.01 each; the own bill (50.00 each) resolves first,
+    # leaving a 0.01 pool per paycheck.
+    parent = g[:banks].find { |b| b[:id] == "parent" }
+    assert_equal "100.02", parent[:inflow_month]
+
+    # The zero-base bucket (c3) receives NOTHING: its bank surplus stays 0.00.
+    # (Before the fix the 0.01 remainder landed here.)
+    c3 = g[:banks].find { |b| b[:id] == "c3" }
+    assert c3, "the zero-base target must still appear as a bank row"
+    assert_equal "0.00", c3[:surplus_month]
+
+    # The remainder goes to the last POSITIVE-base sibling (c2), which absorbs
+    # the full 0.01 pool (capped at its 0.01 wanted); c1 (truncated to 0.00)
+    # stays short.
+    c1 = g[:allocations].find { |a| a[:id] == "c1" }
+    c2 = g[:allocations].find { |a| a[:id] == "c2" }
+    assert_equal "0.00", c1[:got_month]
+    assert_equal "0.01", c2[:got_month]
+  end
+
   # Round 16 (owner note 4): the plaintext last-4 rides on every bank row,
   # nil when the account has no mask — never a fabricated digit.
   test "bank rows carry the last-4 map value, nil when the bank has no mask" do

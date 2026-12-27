@@ -812,19 +812,22 @@ class PaycheckFlowPlanner
           pool = [ (bank_surplus[date] || {})[parent_id] || BigDecimal(0), BigDecimal(0) ].max
           consumed_this_date = BigDecimal(0)
 
-          # Fan-out pool split (P2-8): truncate every share but the last,
-          # which absorbs the remainder — the exact-absorb pattern of the
-          # leftover split above. Independent half-up rounding per target
-          # could deliver more than the pool (101c across two equal-base
+          # Fan-out pool split (P2-8 / cycle-3 item 4): truncate every share but
+          # the remainder target, which absorbs the remainder — the exact-absorb
+          # pattern of the leftover split above. Independent half-up rounding per
+          # target could deliver more than the pool (101c across two equal-base
           # targets -> 51 + 51 = 102c), creating money out of the parent's
-          # surplus.
+          # surplus. The remainder target is the LAST POSITIVE-base one: a
+          # zero-base target has no demand to fund, so handing it the remainder
+          # would deliver money to a bucket that asked for nothing.
           pool_shares =
             if pool.positive? && total_base.positive?
+              remainder_idx = bases.each_index.to_a.reverse.find { |idx| bases[idx].positive? }
               truncated = bases.each_index.map do |idx|
-                idx == targets.size - 1 ? nil : (pool * (bases[idx] / total_base)).truncate(0)
+                idx == remainder_idx ? nil : (pool * (bases[idx] / total_base)).truncate(0)
               end
               distributed = truncated.compact.sum
-              truncated.each_index { |idx| truncated[idx] = pool - distributed if truncated[idx].nil? }
+              truncated[remainder_idx] = pool - distributed
               truncated
             elsif pool.positive?
               base = (pool / targets.size).truncate(0)
