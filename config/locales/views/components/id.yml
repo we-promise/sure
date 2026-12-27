@@ -176,6 +176,7 @@ id:
       rate_limited: "Terakhir mengalami pembatasan laju: %{time_ago}"
       recently: baru-baru ini
       errors: "Kesalahan: %{count}"
+      sync_failed: Sinkronisasi terakhir gagal
       pending_reconciled:
         one: "%{count} transaksi tertunda duplikat telah direkonsiliasi"
         other: "%{count} transaksi tertunda duplikat telah direkonsiliasi"

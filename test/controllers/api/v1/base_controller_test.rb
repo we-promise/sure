@@ -414,25 +414,28 @@ class Api::V1::BaseControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should return 429 when rate limit exceeded" do
-    # Make 100 requests to exhaust the rate limit
-    100.times do
+    # All requests must use the same hourly rate-limit bucket.
+    freeze_time do
+      # Make 100 requests to exhaust the rate limit
+      100.times do
+        get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
+        assert_response :success
+      end
+
+      # 101st request should be rate limited
       get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
-      assert_response :success
+      assert_response :too_many_requests
+
+      response_body = JSON.parse(response.body)
+      assert_equal "rate_limit_exceeded", response_body["error"]
+      assert_includes response_body["message"], "Rate limit exceeded"
+
+      # Check response headers
+      assert_equal "100", response.headers["X-RateLimit-Limit"]
+      assert_equal "0", response.headers["X-RateLimit-Remaining"]
+      assert_not_nil response.headers["X-RateLimit-Reset"]
+      assert_not_nil response.headers["Retry-After"]
     end
-
-    # 101st request should be rate limited
-    get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
-    assert_response :too_many_requests
-
-    response_body = JSON.parse(response.body)
-    assert_equal "rate_limit_exceeded", response_body["error"]
-    assert_includes response_body["message"], "Rate limit exceeded"
-
-    # Check response headers
-    assert_equal "100", response.headers["X-RateLimit-Limit"]
-    assert_equal "0", response.headers["X-RateLimit-Remaining"]
-    assert_not_nil response.headers["X-RateLimit-Reset"]
-    assert_not_nil response.headers["Retry-After"]
   end
 
   test "should not apply rate limiting to OAuth requests" do
@@ -446,20 +449,23 @@ class Api::V1::BaseControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should provide detailed rate limit information in 429 response" do
-    # Exhaust the rate limit
-    100.times do
+    # All requests must use the same hourly rate-limit bucket.
+    freeze_time do
+      # Exhaust the rate limit
+      100.times do
+        get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
+      end
+
+      # Make the rate-limited request
       get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
+      assert_response :too_many_requests
+
+      response_body = JSON.parse(response.body)
+      assert_equal "rate_limit_exceeded", response_body["error"]
+      assert response_body["details"]["limit"] == 100
+      assert response_body["details"]["current"] >= 100
+      assert response_body["details"]["reset_in_seconds"] > 0
     end
-
-    # Make the rate-limited request
-    get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
-    assert_response :too_many_requests
-
-    response_body = JSON.parse(response.body)
-    assert_equal "rate_limit_exceeded", response_body["error"]
-    assert response_body["details"]["limit"] == 100
-    assert response_body["details"]["current"] >= 100
-    assert response_body["details"]["reset_in_seconds"] > 0
   end
 
   test "rate limiting should be per API key" do
