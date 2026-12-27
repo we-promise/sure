@@ -549,7 +549,7 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
 
     SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
 
-    get connection_status_sophtron_item_url(@item, poll_attempt: 5, post_mfa: true)
+    get connection_status_sophtron_item_url(@item, poll_attempt: 5, post_mfa: true, accountable_type: "Depository")
 
     assert_response :success
     assert_includes response.body, "Sophtron Checking"
@@ -559,6 +559,100 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     assert_nil @item.current_job_id
     assert_equal "good", @item.status
     assert @item.pending_account_setup?
+  end
+
+  test "connecting without an account type ends in account setup" do
+    accounts = { accounts: [ { id: "acct-1", account_id: "acct-1", account_name: "Visa", balance: "42.00", currency: "USD" }.with_indifferent_access ], total: 1 }
+
+    [ { SuccessFlag: true, LastStatus: "Completed" }, { TokenInput: "123456", LastStep: "TokenInput", LastStatus: "Completed" } ].each do |job|
+      @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", raw_job_payload: nil, job_status: nil)
+      provider = mock
+      provider.expects(:get_job_information).with("job-1").returns(job)
+      provider.stubs(:get_accounts).with("ui-1").returns(accounts)
+      SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+      # The search and connect forms send the missing type as an empty field.
+      get connection_status_sophtron_item_url(@item, accountable_type: "", return_to: accounts_path)
+
+      assert_redirected_to setup_accounts_sophtron_item_path(@item)
+      assert_nil @item.reload.current_job_id
+
+      get select_accounts_sophtron_items_url(return_to: accounts_path)
+      assert_redirected_to setup_accounts_sophtron_item_path(@item)
+    end
+
+    follow_redirect!
+    assert_select "select[name^='account_types']", count: 1
+  end
+
+  test "account setup lists an account the bank added to a connection that already has one" do
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1")
+    known = @item.sophtron_accounts.create!(account_id: "acct-1", name: "Checking", currency: "USD", balance: 1)
+    AccountProvider.create!(account: accounts(:depository), provider: known)
+    provider = mock
+    provider.expects(:get_job_information).with("job-1").returns({ SuccessFlag: true })
+    provider.stubs(:get_accounts).with("ui-1").returns({ accounts: [ { id: "acct-2", account_id: "acct-2", account_name: "New Visa", balance: "42.00", currency: "USD" }.with_indifferent_access ], total: 1 })
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    get connection_status_sophtron_item_url(@item)
+    follow_redirect!
+
+    assert_select "select[name^='account_types']", count: 1
+    assert_includes response.body, "New Visa"
+  end
+
+  test "the search form keeps an account type unset when none was given" do
+    get select_accounts_sophtron_items_url(return_to: accounts_path)
+
+    assert_select "input[name=accountable_type]:not([value])"
+  end
+
+  test "a failed connection attempt leaves no empty connection behind" do
+    @item.update!(user_institution_id: "ui-1", status: :good)
+    provider = mock
+    provider.expects(:create_user_institution).raises(Provider::Sophtron::Error.new("down", :api_error))
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    assert_no_difference "SophtronItem.count" do
+      post connect_institution_sophtron_item_url(@item), params: { institution_id: "inst-2", bank_username: "u", bank_password: "p", connect_new_institution: true }
+    end
+
+    assert_redirected_to select_accounts_sophtron_items_path(connect_new_institution: "true")
+  end
+
+  test "a failed connection attempt keeps the connection it was started from" do
+    provider = mock
+    provider.expects(:create_user_institution).raises(Provider::Sophtron::Error.new("down", :api_error))
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    assert_no_difference "SophtronItem.count" do
+      post connect_institution_sophtron_item_url(@item), params: { institution_id: "inst-1", bank_username: "u", bank_password: "p" }
+    end
+  end
+
+  test "polling keeps an account type unset when none was given" do
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1")
+    provider = mock
+    provider.expects(:get_job_information).with("job-1").returns({ LastStatus: "Started" })
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    get connection_status_sophtron_item_url(@item, accountable_type: "")
+
+    assert_select "[data-polling-url-value]", count: 1
+    assert_select "[data-polling-url-value*='accountable_type=Depository']", count: 0
+  end
+
+  test "connecting for an existing account still ends in linking that account" do
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1")
+    provider = mock
+    provider.expects(:get_job_information).with("job-1").returns({ SuccessFlag: true })
+    provider.stubs(:get_accounts).returns({ accounts: [ { id: "acct-1", account_id: "acct-1", account_name: "Visa", balance: "42.00", currency: "USD" }.with_indifferent_access ], total: 1 })
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    get connection_status_sophtron_item_url(@item, accountable_type: "", account_id: accounts(:depository).id)
+
+    assert_response :success
+    assert_select "form[action='#{link_existing_account_sophtron_items_path}']"
   end
 
   test "connection_status keeps polling when post mfa completed job has no accounts yet" do

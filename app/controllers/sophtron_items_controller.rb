@@ -69,7 +69,13 @@ class SophtronItemsController < ApplicationController
     end
 
     @available_accounts = item.reject_already_linked(item.fetch_remote_accounts)
-    @accountable_type = params[:accountable_type] || "Depository"
+
+    if account_setup_flow?
+      redirect_to setup_accounts_sophtron_item_path(item)
+      return
+    end
+
+    @accountable_type = params[:accountable_type].presence || "Depository"
     @return_to = safe_return_to_path
 
     if @available_accounts.empty?
@@ -125,6 +131,8 @@ class SophtronItemsController < ApplicationController
     redirect_to connection_status_sophtron_item_path(item, connection_context_params)
   rescue Provider::Sophtron::Error => e
     Rails.logger.error("Sophtron connect institution error: #{e.message}")
+    # An empty connection left behind would become the one the institution search uses.
+    item.destroy! if item != @sophtron_item
     redirect_to select_accounts_sophtron_items_path(connection_context_params), alert: t(".api_error", message: e.message)
   end
 
@@ -980,7 +988,7 @@ class SophtronItemsController < ApplicationController
     def prepare_connection_form(item, account: nil)
       @sophtron_item = item
       @account = account
-      @accountable_type = params[:accountable_type] || "Depository"
+      @accountable_type = params[:accountable_type]
       @return_to = safe_return_to_path
       @connect_new_institution = connect_new_institution_flow?
       @institution_search = params[:institution_name].to_s.strip
@@ -991,8 +999,19 @@ class SophtronItemsController < ApplicationController
       end
     end
 
+    # Without an account type or an account to link, let the user pick a type per account.
+    def account_setup_flow?
+      params[:accountable_type].blank? && params[:account_id].blank?
+    end
+
     def render_account_selection(item, force_refresh: false)
       @available_accounts = item.reject_already_linked(item.fetch_remote_accounts(force: force_refresh))
+
+      if account_setup_flow?
+        redirect_to setup_accounts_sophtron_item_path(item)
+        return
+      end
+
       @accountable_type = params[:accountable_type] || "Depository"
       @return_to = safe_return_to_path
 
@@ -1014,6 +1033,11 @@ class SophtronItemsController < ApplicationController
         pending_account_setup: true,
         status: :good
       )
+
+      if account_setup_flow?
+        redirect_to setup_accounts_sophtron_item_path(item)
+        return true
+      end
 
       @available_accounts = item.reject_already_linked(accounts)
       @accountable_type = params[:accountable_type] || "Depository"
@@ -1044,7 +1068,7 @@ class SophtronItemsController < ApplicationController
     end
 
     def prepare_connection_status_context
-      @accountable_type = params[:accountable_type] || "Depository"
+      @accountable_type = params[:accountable_type]
       @account_id = params[:account_id]
       @return_to = safe_return_to_path
       @manual_sync_flow = manual_sync_flow?
