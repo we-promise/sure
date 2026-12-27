@@ -256,6 +256,18 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_in_delta 10 / 995.0, result.income[:fee_ratio].to_f, 0.000001
   end
 
+  # The entry with no rate may be a reinvestment, which would then leave the
+  # dividend that paid for it counted as cash.
+  test "the reinvested split is not called complete when an exchange rate is missing" do
+    eur = eur_account_with_fee
+
+    assert_equal true, performance(account_ids: [ eur.id ]).income[:reinvestment_shortfall]
+
+    set_rate from: "EUR", to: "USD", date: @day_one, rate: 1.0
+    set_rate from: "EUR", to: "USD", date: @day_two, rate: 1.0
+    assert_equal false, performance(account_ids: [ eur.id ]).income[:reinvestment_shortfall]
+  end
+
   # A rate stored after an instance read its returns: the rows it read are not
   # cached under the key a later instance reads, which computes the income
   # from rows that have the rate. The instance's own income is read at its
