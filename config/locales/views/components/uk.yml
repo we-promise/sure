@@ -149,6 +149,7 @@ uk:
       rate_limited: "Обмеження швидкості %{time_ago}"
       recently: "нещодавно"
       errors: "Помилки: %{count}"
+      sync_failed: "Остання синхронізація не вдалася"
       pending_reconciled:
         one: "%{count} дублікат незавершеної транзакції звірено"
         other: "%{count} дублікатів незавершених транзакцій звірено"

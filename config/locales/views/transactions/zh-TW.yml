@@ -1,6 +1,11 @@
 ---
 zh-TW:
   transactions:
+    bulk_deletions:
+      create:
+        part_transferred:
+          one: 有 1 筆拆分交易未刪除：其中一部分已連結為轉帳。請先移除該筆轉帳。
+          other: 有 %{count} 筆拆分交易未刪除：每筆都有一部分已連結為轉帳。請先移除這些轉帳。
     bulk_updates:
       new:
         cancel: 取消
@@ -12,10 +17,14 @@ zh-TW:
         merchant_prompt: 選擇一個商家
         name_label: 名稱
         name_placeholder: 輸入要套用到所選交易的名稱
+        no_change: （不變更）
         none: （無）
         notes_label: 備註
         notes_placeholder: 輸入要套用到所選交易的備註
         overview: 概覽
+        reconciled_status_hint: 僅適用於手動輸入的帳戶（未與銀行同步）。
+        reconciled_status_label: 對帳狀態
+        transfer_fields_hint: 轉帳的日期與商家會維持不變。分類僅會套用到允許設定分類的轉出交易。
         save: 儲存
         tags_label: 標籤
         transactions_section: 交易紀錄
@@ -23,6 +32,7 @@ zh-TW:
     selection_bar:
       duplicate: 複製
       edit: 編輯
+      reconcile: 對帳
       selected: 已選擇
     form:
       details: 詳情
@@ -32,10 +42,16 @@ zh-TW:
       category: 分類
       category_label: 分類
       category_prompt: 選擇分類
+      category_search_placeholder: 搜尋分類
+      create_category: 建立「%{name}」
+      create_category_error: 無法建立分類
+      create_as_subcategory: 新增為子分類…
+      choose_parent: 將「%{name}」建立於：
+      back_to_categories: 返回
       date: 日期
       description: 描述
       description_placeholder: 描述此筆交易
-      description_placeholder_optional: "留空以使用類別／商家名稱，或先選擇其中一項"
+      description_placeholder_optional: 留空以使用類別／商家名稱，或先選擇其中一項
       expense: 支出
       income: 收入
       merchant_label: 商家
@@ -43,9 +59,14 @@ zh-TW:
       note_label: 備註
       note_placeholder: 輸入備註
       create_tag: 建立
+      create_merchant: 建立
+      create_merchant_error: 無法建立商家
+      merchant_search_placeholder: 搜尋或建立商家
+      no_matching_categories: 沒有符合的分類
       submit: 新增交易
       tag_search_placeholder: 搜尋或建立標籤
       tags_label: 標籤
+      tags_save_error: 無法儲存標籤。請再變更一次以重試，或重新載入頁面。
       transfer: 轉帳
     create:
       created: 交易已建立
@@ -53,18 +74,33 @@ zh-TW:
       updated: 交易已更新
     new:
       new_transaction: 新增交易
+    transaction_category:
+      set_on_outflow: 分類屬於這筆轉帳的轉出端，只能在轉出端變更
     show:
+      category_set_on_hidden_outflow: 這是轉帳的轉入端。其分類屬於轉出端，位於您無法存取的帳戶中，只能在那裡變更。
+      category_set_on_outflow: 這是轉帳的轉入端。其分類屬於轉出端，只能在那裡變更，這樣預算才只會計算一次。
       keep_both: 不要，兩筆都保留
       loan_payment: 貸款還款
       mark_recurring: 標記為定期交易
+      create_bill: 建立帳單
       mark_recurring_subtitle: 將此筆交易追蹤為定期交易。系統會根據過去 6 個月的類似交易自動計算金額變動範圍。
       mark_recurring_title: 定期交易
+      create_rule: 建立規則
+      create_rule_subtitle: 讓日後類似這筆的交易自動套用設定。
+      create_rule_title: 建立規則
+      applied_to_title: 這筆交易支付的帳單
+      applied_to_detail: '%{amount} 用於支付 %{date} 到期的帳單'
+      applied_to_unreviewed: 待檢視
       merge_duplicate: 好，合併
       potential_duplicate_description: 這筆待處理交易可能和下面那筆已入帳的交易是同一筆。若是如此，請合併這兩筆，以免重複計算。
       potential_duplicate_title: 偵測到可能重複的交易
       transfer: 轉帳
       account_label: 帳戶
       amount: 金額
+      balance_unavailable: 尚無餘額資料
+      labels: 標籤
+      transfer_tooltip: '%{type}：%{from_account} %{arrow} %{to_account}'
+      transfer_tooltip_account_only: '%{type}：%{account}'
       category_label: 分類
       date_label: 日期
       delete: 刪除
@@ -101,10 +137,31 @@ zh-TW:
       payee: 收款人
       description: 描述
       memo: 備註
+      original_description: 原始描述
+      payment_channel: 付款管道
+      transaction_code: 交易代碼
       provider_extras: 供應商額外資訊
+      plaid_payment_meta_label: 付款中繼資料 · %{name}
+      plaid_counterparty_label: 交易對手 %{index}
+      provider_extra_fields:
+        by_order_of: 委託人
+        confidence_level: 信賴度
+        entity_id: 實體 ID
+        logo_url: Logo 網址
+        name: 名稱
+        payee: 收款人
+        payer: 付款人
+        phone_number: 電話號碼
+        ppd_id: PPD ID
+        reason: 事由
+        reference_number: 參考編號
+        type: 類型
+        website: 網站
       transfer_or_debt_payment: 轉帳或債務還款？
       open_matcher: 開啟配對工具
       convert: 轉換
+      account: 帳戶
+      notes: 備註
     activity_labels:
       buy: 買入
       sell: 賣出
@@ -124,20 +181,36 @@ zh-TW:
     mark_recurring_title: 定期交易
     potential_duplicate_title: 偵測到可能重複的交易
     potential_duplicate_description: 這筆待處理交易可能和下面那筆已入帳的交易是同一筆。若是如此，請合併這兩筆，以免重複計算。
-    merge_duplicate:
-      success: 交易合併成功
-      failure: 無法合併交易
     keep_both: 不要，兩筆都保留
     split_parent_row:
       split_label: 拆分
     transfer_match:
       auto_matched: 自動配對
       auto_matched_short: 自動
+      auto_matched_tooltip_html: '%{date} 在 %{account} 中的 %{amount}。點一下以檢視。'
+      auto_matched_tooltip_hidden: 您無權檢視的帳戶中的一筆交易。
       confirm_match: 確認配對
       payment_confirmed: 還款已確認
       reject_match: 拒絕配對
       transfer_confirmed: 轉帳已確認
+    category_provenance:
+      title: 自動分類
+      assigned: '%{time_ago}前由%{source}指定為「%{category}」。'
+      changed_afterwards: 此分類之後已被變更。
+      deleted_category: 已不存在的分類
+      sources:
+        ai: AI
+        bayes: 本機貝氏分類器
+      labels:
+        ai:
+          current: AI
+          history: AI 紀錄
+        bayes:
+          current: 貝氏
+          history: 貝氏紀錄
     transaction:
+      one_time_income_tooltip: 一次性收入（不計入平均值）
+      one_time_expense_tooltip: 一次性支出（不計入平均值）
       pending: 待處理
       pending_tooltip: 待處理交易 - 入帳後可能會有變動
       linked_with_provider: 已與 %{provider} 連結
@@ -146,12 +219,34 @@ zh-TW:
       potential_duplicate_tooltip: 這筆可能和另一筆交易重複
       review_recommended: 待檢視
       review_recommended_tooltip: 金額差距很大 - 建議檢視一下是不是重複的交易
+      scheduled: 已排程
+      scheduled_tooltip: 日期在未來，在那之前不會影響您的餘額
       split: 拆分
       split_tooltip: 這筆交易已被拆分成多筆項目
       split_child_tooltip: 屬於某筆拆分交易的一部分
+      transfer_hint: 轉帳？
+      transfer_hint_dismiss: 不是轉帳
+      transfer_hint_tooltip: 另一個帳戶中有筆相符的交易，看起來像是這筆轉帳的另一端，點一下即可配對
+      view_merchant: 檢視商家
+    merge_duplicate:
+      success: 交易合併成功
+      failure: 無法合併交易
     dismiss_duplicate:
       success: 已保留為各自獨立的交易
       failure: 無法忽略重複交易的提示
+    reconcile:
+      success: 已標記為%{status}
+      failure: 無法更新對帳狀態
+      unavailable: 此家庭未啟用對帳功能
+      not_manual_account: 對帳狀態僅適用於手動輸入的帳戶（未與銀行同步）
+      statuses:
+        unreconciled: 未對帳
+        cleared: 已核實
+        reconciled: 已對帳
+      badge:
+        unreconciled_tooltip: 尚未與對帳單核對。點一下以標記為已核實。
+        cleared_tooltip: 已在對帳單上確認，但尚未完成對帳。點一下以標記為已對帳。
+        reconciled_tooltip: 此對帳單期間已完成對帳。點一下以重設為未對帳。
     pending_duplicate_merge:
       possible_duplicate: 重複？
       possible_duplicate_short: 重複？
@@ -161,6 +256,9 @@ zh-TW:
       reject_title: 保留為各自獨立的交易
     summary:
       total_transactions: 交易總數
+      scheduled_count:
+        one: 含 %{count} 筆已排程
+        other: 含 %{count} 筆已排程
       income: 收入
       expenses: 支出
       inflow: 流入
@@ -227,14 +325,19 @@ zh-TW:
     toggle_recurring_section: 切換即將到來的定期交易顯示狀態
     search:
       filters:
+        balance_updates: 餘額
         account: 帳戶
         date: 日期
         type: 類型
         status: 狀態
+        reconcile_status: 對帳狀態
+        reconcile_status_hint: 僅包含手動輸入的帳戶。
         amount: 金額
         category: 分類
         tag: 標籤
         merchant: 商家
+        ai: AI
+        attachment: 附件
     convert_to_trade:
       title: 轉換為證券交易
       description: 把這筆交易轉換成帶有證券資訊的證券交易
@@ -279,6 +382,11 @@ zh-TW:
         unexpected_error: 轉換過程中發生非預期的錯誤：%{error}
     searches:
       filters:
+        balance_updates_filter:
+          always_shown: 已設定為一律顯示，設定位置：
+          hint: 僅適用於目前的檢視。若要一律顯示，請至以下位置開啟：
+          preferences_link: 偏好設定
+          show: 顯示同步的餘額更新
         account_filter:
           filter_accounts: 篩選帳戶
         category_filter:
@@ -296,6 +404,7 @@ zh-TW:
           less_than: 小於
           placeholder: '0'
         badge:
+          balance_updates: 同步的餘額
           expense: 支出
           income: 收入
           on_or_after: '%{date} 當日或之後'
@@ -303,6 +412,19 @@ zh-TW:
           transfer: 轉帳
           confirmed: 已確認
           pending: 待處理
+          ai_current: AI
+          ai_history: AI 紀錄
+          attachment_with: 有附件
+          attachment_without: 無附件
+          budget: 預算：%{name}
+        attachment_filter:
+          with: 有附件
+          without: 無附件
+        ai_filter:
+          current: AI
+          current_description: 分類仍是自動指定的那一個（AI 或貝氏）。
+          history: AI 紀錄
+          history_description: 曾經自動分類，但之後分類已被變更。
         type_filter:
           expense: 支出
           income: 收入
@@ -318,7 +440,9 @@ zh-TW:
         category_filter: 分類
         clear_filters: 清除篩選
         date_filter: 日期
+        loading: 正在載入篩選條件...
         merchant_filter: 商家
+        reconcile_status_filter: 對帳狀態
         status_filter: 狀態
         tag_filter: 標籤
         type_filter: 類型
@@ -331,6 +455,7 @@ zh-TW:
         search_placeholder: 搜尋交易...
         filter: 篩選
     attachments:
+      too_many_parts: 每次最多只能上傳 %{count} 個檔案
       cannot_exceed: 每筆交易最多只能有 %{count} 個附件
       uploaded_one: 附件上傳成功
       uploaded_many: '%{count} 個附件上傳成功'

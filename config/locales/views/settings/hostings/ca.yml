@@ -213,13 +213,13 @@ ca:
         status_inactive: La connexió a Yahoo Finance ha fallat
         title: Yahoo Finance
         troubleshooting: Comprova la connexió a Internet i la configuració del tallafoc. És possible que Yahoo Finance estigui temporalment no disponible.
-        status_healthy: Yahoo Finance està actiu i funciona.
+        status_healthy: El gràfic públic d’AAPL està disponible. Comprova per separat les cotitzacions que requereixen autenticació.
         status_rate_limited: Yahoo Finance està limitant temporalment les sol·licituds.
         rate_limited_title: S'ha arribat al límit de sol·licituds de Yahoo Finance.
         rate_limited_message: No cal fer res. Sure evitarà comprovacions d'estat addicionals durant 30 minuts. Les operacions de preus i tipus de canvi continuen de manera independent.
-        status_unavailable: Yahoo Finance no està disponible en aquest moment.
-        unavailable_title: No s'ha pogut verificar Yahoo Finance.
-        unavailable_message: No s'ha pogut accedir a Yahoo Finance o ha retornat una resposta inesperada. Comprova la connexió a Internet i torna-ho a provar més tard.
+        status_unavailable: No s’ha pogut verificar el gràfic públic d’AAPL.
+        unavailable_title: Altres sol·licituds podrien funcionar.
+        unavailable_message: Comprova per separat la cotització, el preu o el tipus de canvi afectat.
         status_unknown: S'està comprovant l'estat de Yahoo Finance.
       llm_provider_selector:
         title: Proveïdor d'IA
