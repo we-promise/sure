@@ -107,6 +107,7 @@
         is nothing to project the return over. %>
     <div data-goal-kind-target="dateField">
       <%= f.decimal_field :expected_annual_return_percent,
+                          calculator: false,
                           label: t("goals.form.fields.expected_annual_return"),
                           step: "0.01", min: "-50", max: "50",
                           placeholder: t("goals.form.fields.expected_annual_return_placeholder") %>

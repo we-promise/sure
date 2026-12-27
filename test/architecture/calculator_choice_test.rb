@@ -16,6 +16,7 @@ class CalculatorChoiceTest < ActiveSupport::TestCase
       "after_intro_apr" => "a rate",
       "minimum_payment_percent" => "a percentage"
     },
+    "app/views/goals/_form.html.erb" => { "expected_annual_return_percent" => "a rate" },
     "app/views/loans/_form.html.erb" => {
       "interest_rate" => "a rate",
       "insurance_rate" => "a rate"
