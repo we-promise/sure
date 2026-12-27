@@ -99,8 +99,8 @@ fr:
       area_label: Zone (facultatif)
       area_placeholder: '1200'
       area_unit_label: Unité de surface
-      name_label: Nom
-      name_placeholder: Maison de vacances
+      name_label: Nom du bien
+      name_placeholder: Résidence principale
       property_type_label: Type de propriété
       square_feet: Pieds carrés
       square_meters: Mètres carrés

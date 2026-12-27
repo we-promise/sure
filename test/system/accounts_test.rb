@@ -64,7 +64,7 @@ class AccountsTest < ApplicationSystemTestCase
     click_link "Property"
 
     account_name = "[system test] Property Account"
-    fill_in "Name*", with: account_name
+    fill_in "account[name]", with: account_name
     select "Single Family Home", from: "Property type*"
     fill_in "Year Built (optional)", with: 2005
     fill_in "Area (optional)", with: 2250
