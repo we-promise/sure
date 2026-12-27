@@ -10,12 +10,21 @@ module PaycheckFlow
   # (PaycheckFlowPlanner.to_family_cents / ::CENTS).
   class PlanConstraints
     # { account_id => monthly BigDecimal cents } for the family's active
-    # bills / subscriptions / installments that pay from a real account (or a
-    # debt account), grouped by the paying account.
+    # bills / subscriptions / installments / transfer-shaped debt payoffs that
+    # pay from a real account (or a debt account), grouped by the paying
+    # account. The whitelist admits "transfer" because a destination account
+    # IS the definition of a transfer (derive_transfer_bill_type forces
+    # bill_type "transfer" on any series with a destination), so loan /
+    # credit-card payoff transfers would otherwise be silently dropped — the
+    # merge below (destination nil OR a debt account) is what keeps only debt
+    # payments: a transfer to a savings auto-transfer stays excluded. This
+    # mirrors RecurringTransaction::PaycheckPlanner#open_payable_occurrences,
+    # which deliberately includes transfer-shaped debt payments (no bill_type
+    # filter at all).
     def self.obligations_by_account(family:)
       debt_accounts = Account.where(family_id: family.id, accountable_type: %w[CreditCard Loan]).select(:id)
       family.recurring_transactions
-                  .where(status: :active, bill_type: %w[bill subscription installment])
+                  .where(status: :active, bill_type: %w[bill subscription installment transfer])
                   .where.not(account_id: nil)
                   .merge(
                     RecurringTransaction.where(destination_account_id: nil).or(

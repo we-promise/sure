@@ -66,4 +66,34 @@ class PaycheckFlowUnitsTest < ActiveSupport::TestCase
     assert_equal [ due ], entry[:occurrences].map { |o| o[:date] }
     assert_operator entry[:occurrences].first[:amount_cents], :>, 0
   end
+
+  # Seam (ii), P1-2 regression: a destination account forces bill_type
+  # "transfer" (derive_transfer_bill_type), so the obligations whitelist must
+  # admit "transfer" or loan / credit-card payoff transfers silently vanish
+  # from the plan. The debt_accounts merge still excludes transfers to
+  # non-debt accounts (the savings auto-transfer below stays out).
+  test "obligations_by_account includes transfer-shaped debt payoffs, excludes non-debt transfers" do
+    @family.recurring_transactions.create!(
+      name: "Card Payoff", account: accounts(:depository),
+      destination_account: accounts(:credit_card),
+      amount: 400, currency: "USD", expected_day_of_month: 5,
+      last_occurrence_date: 1.month.ago.to_date, next_expected_date: 5.days.from_now.to_date,
+      status: "active"
+    )
+    @family.recurring_transactions.create!(
+      name: "Savings Auto-Transfer", account: accounts(:depository),
+      destination_account: accounts(:investment),
+      amount: 250, currency: "USD", expected_day_of_month: 5,
+      last_occurrence_date: 1.month.ago.to_date, next_expected_date: 5.days.from_now.to_date,
+      status: "active"
+    )
+
+    obligations = PaycheckFlow::PlanConstraints.obligations_by_account(family: @family)
+
+    # netflix 15.99 (1599c) + the card payoff transfer 400.00 (40000c) both
+    # land under the SOURCE account (depository); the savings transfer (25000c)
+    # is excluded by the debt_accounts merge, so investment is not a key.
+    assert_equal BigDecimal(41_599), obligations[accounts(:depository).id]
+    refute obligations.key?(accounts(:investment).id)
+  end
 end
