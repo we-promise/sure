@@ -221,8 +221,14 @@ class Api::V1::PaycheckPlansControllerTest < ActionDispatch::IntegrationTest
   # planner. (The money-map test above sees Jakob's accounts only because
   # build_money_map shares them with Bob.)
   test "hides a partner's unshared accounts from the requester" do
+    # Bob's OWN accessible income gives the exclusion a non-zero baseline: the
+    # plan must reflect Bob's payroll and nothing of Jakob's private income.
+    create_income_series(account: accounts(:depository), name: "Bob Payroll", amount: 100)
     jakob_private = @family.accounts.create!(name: "Jakob Private", owner: @other,
       currency: "USD", balance: 0, accountable: Depository.new)
+    # Jakob's private income lands in an account Bob cannot access. It must not
+    # reach Bob's plan amounts (CWE-862 regression: IncomeSeriesBuilder scopes
+    # income occurrences to RecurringTransaction.accessible_by(user)).
     jakob_secret = create_income_series(account: jakob_private, name: "Secret Payroll", amount: 500)
     @family.recurring_transactions.create!(
       name: "Private Bill", account: jakob_private, amount: 50, currency: "USD",
@@ -234,13 +240,21 @@ class Api::V1::PaycheckPlansControllerTest < ActionDispatch::IntegrationTest
     get "/api/v1/families/#{@family.id}/paycheck-plans", params: { month: "2026-11" },
       headers: api_headers(@auth)
     assert_response :success
-    body = response.parsed_body.to_s
+    body = response.parsed_body
 
-    # Bob (the requester) owns none of it and holds no share -> nothing leaks.
-    refute_includes body, "Jakob Private"
-    refute_includes body, jakob_private.id
-    refute_includes body, "Secret Payroll"
-    refute_includes body, jakob_secret.id
-    refute_includes body, "Private Bill"
+    # The BITING assertion (cycle-3 item 1): the returned amounts carry Bob's
+    # $100 payroll and NOT Jakob's private $500. Delete the income access
+    # filter and the private occurrences join the plan, making this 600.00.
+    paycheck = body["paychecks"].find { |p| p["date"] == "2026-11-06" }
+    assert_equal "100.00", paycheck["total_income"]
+
+    # Belt-and-suspenders: none of Jakob's private account / income / bill
+    # leaks into the payload.
+    raw = body.to_s
+    refute_includes raw, "Jakob Private"
+    refute_includes raw, jakob_private.id
+    refute_includes raw, "Secret Payroll"
+    refute_includes raw, jakob_secret.id
+    refute_includes raw, "Private Bill"
   end
 end
