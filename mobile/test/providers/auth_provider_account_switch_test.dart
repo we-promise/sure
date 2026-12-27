@@ -229,4 +229,53 @@ void main() {
     failClear = false;
     expect(await provider.loginWithApiKey(apiKey: 'key-A'), isTrue);
   });
+
+  test('a sign-in superseded while saving its owner keeps the newer session',
+      () async {
+    final gate = Completer<void>();
+    final authService = _FakeAuthService()..ownerSaveGate = gate;
+    final provider = AuthProvider(authService: authService);
+    await _settle(provider);
+
+    final superseded = provider.loginWithApiKey(apiKey: 'key-A');
+    while (authService.savedOwners.isEmpty) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    authService.ownerSaveGate = null;
+    await provider.invalidateAuthentication();
+    expect(await provider.loginWithApiKey(apiKey: 'key-B'), isTrue);
+    final marker = provider.sessionMarker;
+
+    gate.complete();
+    expect(await superseded, isFalse);
+    expect(provider.isAuthenticated, isTrue);
+    expect(provider.sessionMarker, marker);
+    expect(provider.errorMessage, isNull);
+  });
+
+  test('a sign-in superseded during cleanup keeps the newer session', () async {
+    final gate = Completer<void>();
+    var clearCalls = 0;
+    final provider = AuthProvider(
+      authService: _FakeAuthService(),
+      clearSessionData: () async {
+        if (++clearCalls == 1) await gate.future;
+      },
+    );
+    await _settle(provider);
+
+    final superseded = provider.loginWithApiKey(apiKey: 'key-A');
+    while (clearCalls == 0) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await provider.invalidateAuthentication();
+    expect(await provider.loginWithApiKey(apiKey: 'key-B'), isTrue);
+    final marker = provider.sessionMarker;
+
+    gate.complete();
+    expect(await superseded, isFalse);
+    expect(provider.isAuthenticated, isTrue);
+    expect(provider.sessionMarker, marker);
+    expect(provider.errorMessage, isNull);
+  });
 }

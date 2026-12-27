@@ -658,7 +658,7 @@ class AuthProvider with ChangeNotifier {
         operation: 'auth.owner_change_cleanup',
         logLabel: 'Owner-change cleanup',
       )) {
-        return _rejectUnsafeSession();
+        return _rejectUnsafeSession(endCountBefore);
       }
     } else if (hadPreviousOwner && newOwnerId == null) {
       // No authenticated identity is available. Do not expose server-derived
@@ -668,7 +668,7 @@ class AuthProvider with ChangeNotifier {
         operation: 'auth.unverified_owner_account_cache',
         logLabel: 'Unverified-owner account cache cleanup',
       )) {
-        return _rejectUnsafeSession();
+        return _rejectUnsafeSession(endCountBefore);
       }
     }
     // A restored session, or the same user re-authenticating (e.g. after an
@@ -683,9 +683,11 @@ class AuthProvider with ChangeNotifier {
           stackTrace,
           operation: 'auth.session_owner_persistence',
         );
-        return _rejectUnsafeSession();
+        return _rejectUnsafeSession(endCountBefore);
       }
-      if (_sessionEndCount != endCountBefore) return _rejectUnsafeSession();
+      if (_sessionEndCount != endCountBefore) {
+        return _rejectUnsafeSession(endCountBefore);
+      }
     }
     _sessionMarker = ++_nextSessionMarker;
     _sessionOwnerId = newOwnerId;
@@ -740,7 +742,12 @@ class AuthProvider with ChangeNotifier {
     return _sessionEndCount == endCountBefore;
   }
 
-  Future<bool> _rejectUnsafeSession() async {
+  /// Rejects the sign-in that began when [_sessionEndCount] was
+  /// [endCountBefore]. If a teardown has happened since, it already cleared
+  /// this sign-in's credentials, and any present now belong to a newer session
+  /// that must be left alone.
+  Future<bool> _rejectUnsafeSession(int endCountBefore) async {
+    if (_sessionEndCount != endCountBefore) return false;
     try {
       await _endSession(
         clearLocalData: false,

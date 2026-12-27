@@ -1,11 +1,33 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' hide Transaction;
+import 'package:sure_mobile/models/offline_transaction.dart';
 import 'package:sure_mobile/models/transaction.dart';
 import 'package:sure_mobile/services/database_helper.dart';
 import 'package:sure_mobile/services/offline_storage_service.dart';
 import 'package:sure_mobile/services/session_guard.dart';
+
+/// Storage that holds the lookup of one server transaction open, so the session
+/// can end between looking a row up and writing it.
+class _GatedLookupStorage extends OfflineStorageService {
+  _GatedLookupStorage(this.gatedId);
+
+  final String gatedId;
+  final lookupStarted = Completer<void>();
+  final releaseLookup = Completer<void>();
+
+  @override
+  Future<OfflineTransaction?> getTransactionByServerId(String serverId) async {
+    final existing = await super.getTransactionByServerId(serverId);
+    if (serverId == gatedId) {
+      lookupStarted.complete();
+      await releaseLookup.future;
+    }
+    return existing;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -37,28 +59,26 @@ void main() {
       }),
   ];
 
-  // End the session at each check in turn, covering both the gap between rows
-  // and the gap between looking a row up and writing it.
-  for (final endAt in [1, 2, 7, 8]) {
-    test('a sync ended at check $endAt leaves no rows after logout', () async {
+  // Cover the first row, and a later one after earlier rows were written.
+  for (final row in [0, 3]) {
+    test('a lookup of row $row that outlives logout writes nothing', () async {
       final guard = SessionGuard();
       final session = guard.current;
-      Future<void>? clear;
-      var checks = 0;
+      final gated = _GatedLookupStorage('tx-$row');
 
-      await storage.syncTransactionsFromServer(
+      final sync = gated.syncTransactionsFromServer(
         rows,
-        shouldContinue: () {
-          if (++checks == endAt) {
-            guard.invalidate();
-            clear = storage.clearAllData();
-          }
-          return guard.isCurrent(session);
-        },
+        shouldContinue: () => guard.isCurrent(session),
       );
-      await clear;
+      await gated.lookupStarted.future;
+      expect(await storage.getTransactions(), hasLength(row));
 
-      expect(checks, greaterThanOrEqualTo(endAt));
+      // Logout finishes clearing while the lookup is still pending.
+      guard.invalidate();
+      await storage.clearAllData();
+      gated.releaseLookup.complete();
+      await sync;
+
       expect(await storage.getTransactions(), isEmpty);
     });
   }
