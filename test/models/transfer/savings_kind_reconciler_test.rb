@@ -16,7 +16,7 @@ class Transfer::SavingsKindReconcilerTest < ActiveSupport::TestCase
 
     assert_equal "investment_contribution", transfer.outflow_transaction.reload.kind
     assert_equal "funds_movement", transfer.inflow_transaction.reload.kind
-    assert_equal({ "funds_movement->investment_contribution" => 1 }, result.changed)
+    assert_equal({ "funds_movement->investment_contribution" => 1, "category->investment_contributions" => 1 }, result.changed)
   end
 
   test "gives a reclassified saving the Investment Contributions category" do
@@ -27,6 +27,17 @@ class Transfer::SavingsKindReconcilerTest < ActiveSupport::TestCase
     Transfer::SavingsKindReconciler.new.run
 
     assert_equal category, transfer.outflow_transaction.reload.category
+  end
+
+  test "reclassifies a saving without filling a category the user locked as empty" do
+    transfer = create_transfer(from: accounts(:depository), to: @term_deposit, outflow_kind: "funds_movement")
+    transfer.outflow_transaction.lock_attr!(:category_id)
+
+    result = Transfer::SavingsKindReconciler.new.run
+
+    assert_equal "investment_contribution", transfer.outflow_transaction.reload.kind
+    assert_nil transfer.outflow_transaction.category_id
+    assert_equal({ "funds_movement->investment_contribution" => 1 }, result.changed)
   end
 
   test "leaves pending suggestions alone" do
@@ -82,10 +93,12 @@ class Transfer::SavingsKindReconcilerTest < ActiveSupport::TestCase
   test "dry run reports without writing and a real run is idempotent" do
     transfer = create_transfer(from: accounts(:depository), to: @term_deposit, outflow_kind: "funds_movement")
 
-    assert_equal({ "funds_movement->investment_contribution" => 1 }, Transfer::SavingsKindReconciler.new(dry_run: true).run.changed)
+    preview = Transfer::SavingsKindReconciler.new(dry_run: true).run
+    assert_equal({ "funds_movement->investment_contribution" => 1, "category->investment_contributions" => 1 }, preview.changed)
     assert_equal "funds_movement", transfer.outflow_transaction.reload.kind
+    assert_nil transfer.outflow_transaction.category_id
 
-    Transfer::SavingsKindReconciler.new.run
+    assert_equal preview.changed, Transfer::SavingsKindReconciler.new.run.changed
     assert_empty Transfer::SavingsKindReconciler.new.run.changed
   end
 
