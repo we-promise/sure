@@ -762,4 +762,33 @@ class PaycheckFlowPlannerGraphTest < ActiveSupport::TestCase
     assert_equal "A", descriptors.first[:income_id]
     assert_equal "100.00", descriptors.first[:shortfall_month]
   end
+
+  # P2-8 regression: the fan-out pool split truncates every share but the
+  # last (which absorbs the remainder), mirroring the leftover split. Per-
+  # target independent half-up rounding could deliver more than the pool
+  # (101c across two equal-base targets -> 51 + 51 = 102c), creating money
+  # out of the parent's surplus.
+  test "fan-out pool split sums exactly to the pool (no money creation)" do
+    g = graph(
+      month: Date.new(2026, 11, 1),
+      incomes: [ income(id: "A", amounts: [ 100_000 ]) ],
+      allocations: [ edge(income_id: "A", account_id: "P", mode: "specific", value_cents: BigDecimal(100_000)) ],
+      plan_allocations: [
+        alloc(id: "p1", account_id: "P", name: "Bills", kind: "bill", mode: "required", value_cents: BigDecimal(99_899)),
+        alloc(id: "c1", account_id: "c1", name: "Bucket 1", kind: "bill", mode: "required", value_cents: BigDecimal(5_000)),
+        alloc(id: "c2", account_id: "c2", name: "Bucket 2", kind: "bill", mode: "required", value_cents: BigDecimal(5_000))
+      ],
+      auto_transfer_targets: { "P" => [ "c1", "c2" ] }
+    )
+
+    # Parent surplus after its own bills: 1000.00 - 998.99 = 1.01 (101c).
+    # Two equal-base targets split it 50c + 51c (sum exactly 101c); the
+    # parent's post-fan-out surplus is 0.00, never negative.
+    c1 = g[:allocations].find { |a| a[:id] == "c1" }
+    c2 = g[:allocations].find { |a| a[:id] == "c2" }
+    gains = BigDecimal(c1[:got_month]) + BigDecimal(c2[:got_month])
+    assert_equal BigDecimal("1.01"), gains
+    parent_surplus = g[:banks].find { |b| b[:id] == "P" }[:surplus_month]
+    assert_operator BigDecimal(parent_surplus), :>=, BigDecimal("0.00")
+  end
 end

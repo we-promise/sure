@@ -783,6 +783,29 @@ class PaycheckFlowPlanner
           pool = [ (bank_surplus[date] || {})[parent_id] || BigDecimal(0), BigDecimal(0) ].max
           consumed_this_date = BigDecimal(0)
 
+          # Fan-out pool split (P2-8): truncate every share but the last,
+          # which absorbs the remainder — the exact-absorb pattern of the
+          # leftover split above. Independent half-up rounding per target
+          # could deliver more than the pool (101c across two equal-base
+          # targets -> 51 + 51 = 102c), creating money out of the parent's
+          # surplus.
+          pool_shares =
+            if pool.positive? && total_base.positive?
+              truncated = bases.each_index.map do |idx|
+                idx == targets.size - 1 ? nil : (pool * (bases[idx] / total_base)).truncate(0)
+              end
+              distributed = truncated.compact.sum
+              truncated.each_index { |idx| truncated[idx] = pool - distributed if truncated[idx].nil? }
+              truncated
+            elsif pool.positive?
+              base = (pool / targets.size).truncate(0)
+              bases.each_index.map do |idx|
+                idx == targets.size - 1 ? pool - (targets.size - 1) * base : base
+              end
+            else
+              Array.new(targets.size, BigDecimal(0))
+            end
+
           targets.each_with_index do |target_id, index|
             child_allocs = @plan_allocations.select do |allocation|
               allocation[:mode] == "required" && allocation[:account_id] == target_id
@@ -802,12 +825,7 @@ class PaycheckFlowPlanner
                                                  shortfall: wanted, kind: allocation[:kind] }
             end
 
-            share = if total_base.positive?
-              bases[index] / total_base
-            else
-              BigDecimal(1) / targets.size
-            end
-            pool_share = pool.positive? ? (pool * share).round(0, half: :up) : BigDecimal(0)
+            pool_share = pool_shares[index]
             next if pool_share.zero?
 
             # Bills pay first: the transfer tops up the allocation's
