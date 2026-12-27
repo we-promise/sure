@@ -79,7 +79,17 @@ class RetirementPlan::Milestones
 
     # The retirement year saves too when the plan retires partway through it.
     def saves_in?(year)
-      year < @saving_until || (year == @retirement_year && year == @saving_until && @retirement_fraction.positive?)
+      year < @saving_until || (year == @retirement_year && year == @saving_until && retirement_year_saving_fraction.positive?)
+    end
+
+    # The part of the retirement year that still saves: when that is this year,
+    # only the days from the reference date to the retirement date, and not
+    # above zero once it has passed. Rounded, as the parts of a year can add up
+    # to a hair over one.
+    def retirement_year_saving_fraction
+      return @retirement_fraction if @retirement_year > @first_year
+
+      (@retirement_fraction + @first_year_fraction - 1).round(10)
     end
 
     # The value at the end of `year` that grows to the FI number by
@@ -95,7 +105,7 @@ class RetirementPlan::Milestones
     # Retiring this year, they have only the days from the reference date to
     # the retirement date, none once it has passed.
     def today_coast_target
-      return @fi_number / real_growth_over(@retirement_fraction + @first_year_fraction - 1) if @retirement_year == @first_year
+      return @fi_number / real_growth_over(retirement_year_saving_fraction) if @retirement_year == @first_year
 
       growth = @real_growth**[ @retirement_year - @first_year - 1, 0 ].max
       growth *= first_year_real_growth * retirement_year_real_growth if @retirement_year > @first_year

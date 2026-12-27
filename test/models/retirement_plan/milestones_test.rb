@@ -215,6 +215,21 @@ class RetirementPlan::MilestonesTest < ActiveSupport::TestCase
     assert coast.reached_already
   end
 
+  test "this year counts for Coast FI only while the plan still saves in it" do
+    # The year ends above 1,000,000 each time; today's assets fall short of it.
+    coast_year = ->(as_of, retirement_on, assets) do
+      coast = find(milestones(as_of: as_of, retirement_year: 2026, current_assets: assets, fi_number: 1_000_000, expected_annual_return: BigDecimal("0.10"),
+                              retirement_fraction: BigDecimal(retirement_on.yday - 1) / 365).all, "coast")
+      assert_not coast.reached_already
+      coast.year
+    end
+
+    assert_nil coast_year.(Date.new(2026, 9, 1), Date.new(2026, 7, 1), 990_000), "retired in July, read in September"
+    # On some days the two parts of the year add up to a hair over one.
+    (Date.new(2026, 1, 2)..Date.new(2026, 11, 1)).each { |day| assert_nil coast_year.(day, day, 990_000), "retiring on the day it is read, #{day}" }
+    assert_equal 2026, coast_year.(Date.new(2026, 3, 1), Date.new(2026, 11, 1), 930_000), "retiring in November, read in March"
+  end
+
   test "milestones need a birth year to give an age" do
     assert_raises(ArgumentError) do
       RetirementPlan::Milestones.new(
