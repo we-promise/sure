@@ -207,10 +207,63 @@ class Api::V1::PaycheckPlansControllerTest < ActionDispatch::IntegrationTest
         headers: api_headers(@auth)
       assert_response :success
       body = response.parsed_body
-      # 2026-12 is within the horizon (and the declared series may have
-      # occurrences); either way the flag is absent unless beyond-horizon +
-      # empty + declared all hold.
+      # 2026-12 ends (2026-12-31) within the horizon (2027-02-13), so the flag
+      # is absent: only a month that EXTENDS past the horizon is flagged.
       assert_nil body["beyond_occurrence_horizon"]
+    end
+  end
+
+  # Cycle-3 item 2 regression: the horizon flag is scoped to the REQUESTER's
+  # accessible income. The family has a declared income series, but none of it
+  # is accessible to Bob, so his beyond-horizon month is not flagged off
+  # Jakob's series.
+  test "does not flag a beyond-horizon month when the requester has no accessible income" do
+    travel_to Date.new(2026, 11, 15) do
+      jakob_private = @family.accounts.create!(name: "Jakob Private", owner: @other,
+        currency: "USD", balance: 0, accountable: Depository.new)
+      # Jakob declares income in an account NOT shared with Bob.
+      @family.recurring_transactions.create!(
+        name: "Jakob Payroll", account: jakob_private, amount: 1000,
+        currency: "USD", expected_day_of_month: 6,
+        last_occurrence_date: Date.new(2026, 9, 6), next_expected_date: Date.new(2026, 12, 20),
+        status: "active", bill_type: "income", manual: true
+      )
+
+      get "/api/v1/families/#{@family.id}/paycheck-plans", params: { month: "2027-06" },
+        headers: api_headers(@auth)
+      assert_response :success
+      # The family HAS declared income, but none of it is accessible to Bob:
+      # the flag is scoped to the requester, so it stays unset.
+      assert_nil response.parsed_body["beyond_occurrence_horizon"]
+    end
+  end
+
+  # Cycle-3 item 3 regression: a month that STRADDLES the horizon (starts
+  # within, ends beyond) lands only the paychecks inside the window — a partial
+  # plan. It is flagged even though one paycheck did land, so a partial plan is
+  # never passed off as complete.
+  test "flags a straddling month that extends past the occurrence horizon" do
+    travel_to Date.new(2026, 11, 15) do
+      series = @family.recurring_transactions.create!(
+        name: "Straddling Payroll", account: accounts(:depository), amount: 1000,
+        currency: "USD", expected_day_of_month: 10,
+        last_occurrence_date: Date.new(2026, 9, 10), next_expected_date: Date.new(2027, 2, 10),
+        status: "active", bill_type: "income", manual: true
+      )
+      series.recurring_occurrences.destroy_all
+      # One paycheck lands INSIDE the month (2027-02-10 <= horizon 2027-02-13),
+      # but the month runs to 2027-02-28, past the horizon.
+      series.recurring_occurrences.create!(family: @family, due_on: Date.new(2027, 2, 10),
+        original_due_on: Date.new(2027, 2, 10), currency: "USD", expected_amount: 1000,
+        status: "scheduled")
+
+      get "/api/v1/families/#{@family.id}/paycheck-plans", params: { month: "2027-02" },
+        headers: api_headers(@auth)
+      assert_response :success
+      body = response.parsed_body
+      # 2027-02 straddles the horizon (start 2027-02-01 within, end 2027-02-28
+      # beyond 2027-02-13): the partial plan is flagged.
+      assert_equal true, body["beyond_occurrence_horizon"]
     end
   end
 
