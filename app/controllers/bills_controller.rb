@@ -196,6 +196,8 @@ class BillsController < ApplicationController
                                      .order(due_on: :desc)
                                      .first
 
+    @documents = @series.documents.accessible_by(Current.user)
+                        .includes(:account, file_attachment: :blob).order(created_at: :desc)
     render :drawer, layout: false
   end
 

@@ -1,4 +1,4 @@
-<%# locals: (document:, accounts:, bills:) %>
+<%# locals: (document:, accounts:, bills:, can_move:) %>
 <%= styled_form_with model: document, class: "space-y-3" do |form| %>
   <% if document.errors.any? %>
     <%= render DS::Alert.new(message: document.errors.full_messages.to_sentence, variant: :error) %>
@@ -6,7 +6,7 @@
 
   <% if document.new_record? %>
     <div class="space-y-1">
-      <%= form.file_field :file, required: true, accept: AccountDocument::CONTENT_TYPES.join(","),
+      <%= form.file_field :file, label: t("account_documents.form.file"), required: true, accept: AccountDocument::CONTENT_TYPES.join(","),
                           class: "form-field__input" %>
       <p class="text-xs text-secondary">
         <%= t("account_documents.form.limits", size: AccountDocument::MAX_FILE_SIZE / 1.megabyte) %>
@@ -19,10 +19,13 @@
   <%= form.select :category,
                   AccountDocument::CATEGORIES.map { |category| [ t("account_documents.categories.#{category}"), category ] },
                   { label: t("account_documents.form.category") } %>
-  <%= form.select :account_id, accounts.map { |account| [ account.name, account.id ] },
-                  { label: t("account_documents.form.account"), selected: document.account_id,
-                    include_blank: t("account_documents.form.no_account") } %>
-  <% if bills.any? %>
+  <% if can_move %>
+    <%= form.select :account_id, accounts.map { |account| [ account.name, account.id ] },
+                    { label: t("account_documents.form.account"), selected: document.account_id,
+                      include_blank: t("account_documents.form.no_account") } %>
+  <% end %>
+  <%# A linked bill the user cannot see is left out, so saving keeps the link. %>
+  <% if bills.any? && (document.recurring_transaction_id.nil? || bills.any? { |bill| bill.id == document.recurring_transaction_id }) %>
     <%= form.select :recurring_transaction_id, bills.map { |bill| [ bill.display_name, bill.id ] },
                     { label: t("account_documents.form.bill"), include_blank: t("account_documents.form.no_bill"),
                       selected: document.recurring_transaction_id } %>

@@ -1248,6 +1248,17 @@ class UserTest < ActiveSupport::TestCase
     assert_equal user, plaid_item.owner
   end
 
+  test "transfer_to_family! moves documents" do
+    user = users(:family_admin)
+    document = AccountDocument.create!(family: user.family, owner: user, name: "Deed", category: "deed",
+      file: { io: StringIO.new("%PDF-1.4\n%%EOF\n"), filename: "deed.pdf", content_type: "application/pdf" })
+    new_family = families(:empty)
+
+    user.transfer_to_family!(new_family, role: "admin")
+
+    assert_equal new_family, document.reload.family
+  end
+
   test "transfer_to_family! moves unmapped FinanceKit items owned by the user" do
     user = users(:family_member)
     source_family = user.family

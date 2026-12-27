@@ -63,7 +63,7 @@
             suggestion: @drawer_suggestion,
             settled_occurrence: @latest_paid_occurrence %>
 
-      <%= render "account_documents/bill_documents", series: @series %>
+      <%= render "account_documents/bill_documents", series: @series, documents: @documents %>
 
       <%# The collapsible sections: Overview, Coming up, History and Notes.
           Lazy, so opening a bill costs no more than its summary;

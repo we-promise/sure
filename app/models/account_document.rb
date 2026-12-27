@@ -31,6 +31,18 @@ class AccountDocument < ApplicationRecord
   validate :account_has_room, if: :account_id_changed?
   validate :account_belongs_to_family
 
+  # Documents follow their owner and accounts to another family. Bills stay
+  # behind, so the links to them are dropped.
+  def self.move_to_family(family, owner:, accounts:)
+    where(account: accounts).or(where(account_id: nil, owner: owner))
+      .update_all(family_id: family.id, recurring_transaction_id: nil, updated_at: Time.current)
+  end
+
+  # Locks the account so that concurrent uploads cannot both take the last slot.
+  def save_within_limit
+    account ? account.with_lock { save } : save
+  end
+
   def readable_by?(user)
     return false unless family_id == user&.family_id
 

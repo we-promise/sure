@@ -1,6 +1,6 @@
 <%= content_for :page_title, t(".title") %>
 
-<div class="bg-container shadow-border-xs rounded-xl p-4 space-y-4">
+<%= render DS::Card.new(class: "space-y-4") do %>
   <div class="flex flex-wrap items-start justify-between gap-3">
     <p class="text-sm text-secondary min-w-0 flex-1"><%= t(".description") %></p>
 
@@ -20,9 +20,9 @@
 
   <% if @documents.any? %>
     <ul class="space-y-2">
-      <%= render partial: "account_documents/document", collection: @documents, locals: { context: :library } %>
+      <%= render partial: "account_documents/document", collection: @documents, locals: { context: :library, visible_bill_ids: @visible_bill_ids } %>
     </ul>
   <% else %>
     <p class="text-sm text-secondary"><%= t(".empty") %></p>
   <% end %>
-</div>
+<% end %>

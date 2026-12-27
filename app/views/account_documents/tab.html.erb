@@ -1,5 +1,5 @@
 <%= turbo_frame_tag dom_id(@account, :documents_tab) do %>
-  <div class="bg-container shadow-border-xs rounded-xl p-4 space-y-4">
+  <%= render DS::Card.new(class: "space-y-4") do %>
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="space-y-1 min-w-0 flex-1">
         <h3 class="text-sm font-medium text-primary"><%= t(".title") %></h3>
@@ -14,12 +14,12 @@
 
     <% if @documents.any? %>
       <ul class="space-y-2">
-        <%= render partial: "account_documents/document", collection: @documents, locals: { context: :account } %>
+        <%= render partial: "account_documents/document", collection: @documents, locals: { context: :account, visible_bill_ids: @visible_bill_ids } %>
       </ul>
     <% else %>
       <p class="text-sm text-secondary"><%= t(".empty") %></p>
     <% end %>
 
     <%= link_to t(".all"), account_documents_path, class: "text-sm text-link", data: { turbo_frame: "_top" } %>
-  </div>
+  <% end %>
 <% end %>

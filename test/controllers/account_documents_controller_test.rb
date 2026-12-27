@@ -9,6 +9,10 @@ class AccountDocumentsControllerTest < ActionDispatch::IntegrationTest
       next_expected_date: 1.month.from_now.to_date, status: "active", manual: true)
   end
 
+  teardown do
+    FileUtils.remove_entry(@upload_dir) if @upload_dir
+  end
+
   test "adds a named document linked to a bill" do
     assert_difference -> { @account.documents.count }, 1 do
       post account_documents_path, params: { account_document: {
@@ -129,9 +133,12 @@ class AccountDocumentsControllerTest < ActionDispatch::IntegrationTest
     create_document
     PlaidItem.any_instance.stubs(:remove_plaid_item)
 
-    Family::FinancialDataReset.new(family: @user.family, dry_run: false, confirmed: true).call
+    perform_enqueued_jobs do
+      Family::FinancialDataReset.new(family: @user.family, dry_run: false, confirmed: true).call
+    end
 
     assert_equal 0, AccountDocument.count
+    assert_equal 0, ActiveStorage::Attachment.where(record_type: "AccountDocument").count
   end
 
   test "a read-only member reads documents but cannot add, change or delete them" do
@@ -164,9 +171,54 @@ class AccountDocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "does not name a bill to someone who cannot see it" do
+    hidden = @user.family.recurring_transactions.create!(name: "Private premium", amount: 10, currency: "USD",
+      account: accounts(:investment), expected_day_of_month: 5, last_occurrence_date: Date.current,
+      next_expected_date: 1.month.from_now.to_date, status: "active", manual: true)
+    accounts(:investment).account_shares.destroy_all
+    account = accounts(:depository)
+    account.account_shares.where(user: users(:family_member)).update_all(permission: "full_control")
+    document = create_document(recurring_transaction: hidden)
+    sign_in users(:family_member)
+
+    get account_documents_path
+    assert_select "a[href=?]", bill_path(hidden), count: 0
+
+    get edit_account_document_path(document)
+    assert_select "select[name=?]", "account_document[recurring_transaction_id]", count: 0
+
+    patch account_document_path(document), params: { account_document: { name: "Renamed", category: "contract" } }
+    assert_equal [ "Renamed", hidden, account ], [ document.reload.name, document.recurring_transaction, document.account ]
+  end
+
+  test "moving a filed document takes write access to the destination" do
+    source, destination = accounts(:depository), accounts(:credit_card)
+    member = users(:family_member)
+    source.account_shares.where(user: member).update_all(permission: "full_control")
+    destination.account_shares.where(user: member).delete_all
+    destination.account_shares.create!(user: member, permission: "read_write")
+    document = create_document(account: source)
+    sign_in member
+
+    patch account_document_path(document), params: { account_document: { account_id: destination.id } }
+
+    assert_equal source, document.reload.account
+  end
+
+  test "documents follow their owner to another family" do
+    filed = create_document(recurring_transaction: @bill)
+    unfiled = create_document(account: nil)
+    family = families(:empty)
+
+    AccountDocument.move_to_family(family, owner: @user, accounts: [ @account ])
+
+    assert_equal [ [ family.id, nil ] ] * 2, [ filed, unfiled ].map { |d| d.reload.values_at(:family_id, :recurring_transaction_id) }
+  end
+
   private
     def pdf
-      path = Rails.root.join("tmp/contract.pdf")
+      @upload_dir ||= Dir.mktmpdir
+      path = Pathname(@upload_dir).join("contract.pdf")
       path.write("%PDF-1.4\n%%EOF\n")
       fixture_file_upload(path, "application/pdf")
     end

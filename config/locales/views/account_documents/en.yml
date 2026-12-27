@@ -40,6 +40,7 @@ en:
     edit:
       title: Edit document
     form:
+      file: File
       no_account: "No account"
       limits: PDF or image, up to %{size} MB.
       name: Name

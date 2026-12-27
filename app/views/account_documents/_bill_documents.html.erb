@@ -1,6 +1,4 @@
-<%# locals: (series:) %>
-<% documents = series.documents.accessible_by(Current.user)
-                     .includes(:account, file_attachment: :blob).order(created_at: :desc) %>
+<%# locals: (series:, documents:) %>
 <section class="space-y-2">
   <div class="flex items-center justify-between gap-3">
     <h3 class="text-xs font-medium text-secondary uppercase"><%= t("account_documents.bill_documents.title") %></h3>

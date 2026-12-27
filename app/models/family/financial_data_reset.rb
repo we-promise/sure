@@ -293,6 +293,7 @@ class Family::FinancialDataReset
     def active_storage_attachment_scopes
       scopes = [
         attachment_scope(Account, account_ids),
+        attachment_scope(AccountDocument, scope(:account_documents).select(:id)),
         attachment_scope(AccountStatement, scope(:account_statements).select(:id)),
         attachment_scope(FamilyExport, scope(:family_exports).select(:id)),
         attachment_scope(Import, scope(:imports).select(:id)),

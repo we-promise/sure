@@ -1,4 +1,4 @@
-<%# locals: (document:, context:) %>
+<%# locals: (document:, context:, visible_bill_ids: []) %>
 <%# `context` is the page listing it (:account, :bill or :library), which leaves
     out the link back to itself. %>
 <li class="flex items-center justify-between gap-3 p-3 border border-primary rounded-lg">
@@ -9,7 +9,7 @@
       <p class="text-xs text-secondary">
         <%= t("account_documents.categories.#{document.category}") %> · <%= l(document.created_at.to_date, format: :long) %>
       </p>
-      <% if context != :bill && document.recurring_transaction %>
+      <% if context != :bill && visible_bill_ids.include?(document.recurring_transaction_id) %>
         <%= link_to t("account_documents.document.bill", name: document.recurring_transaction.display_name),
                     bill_path(document.recurring_transaction),
                     class: "text-xs text-link block truncate", data: { turbo_frame: :drawer } %>

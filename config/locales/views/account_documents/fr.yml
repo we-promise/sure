@@ -40,6 +40,7 @@ fr:
     edit:
       title: Modifier le document
     form:
+      file: Fichier
       no_account: "Aucun compte"
       limits: PDF ou image, %{size} Mo maximum.
       name: Nom
