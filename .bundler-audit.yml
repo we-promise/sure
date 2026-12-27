@@ -1,0 +1,7 @@
+ignore:
+  # Temporary accepted risk: retain PDF text extraction while awaiting an
+  # upstream fix. This suppresses the finding, not the underlying CPU risk.
+  # Remove when a patched pdf-reader release is installed and recognized by
+  # the refreshed audit. Check upstream release notes and metadata daily.
+  # https://github.com/advisories/GHSA-c435-jmvx-qpw9
+  - CVE-2026-159134

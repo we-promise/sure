@@ -8,7 +8,7 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should upload attachment to transaction" do
-    file = fixture_file_upload("test.txt", "application/pdf")
+    file = fixture_file_upload("profile_image.png", "image/png")
 
     assert_difference "@transaction.attachments.count", 1 do
       post transaction_attachments_path(@transaction), params: { attachment: file }
@@ -19,8 +19,8 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should upload multiple attachments to transaction" do
-    file1 = fixture_file_upload("test.txt", "application/pdf")
-    file2 = fixture_file_upload("test.txt", "image/jpeg")
+    file1 = fixture_file_upload("profile_image.png", "image/png")
+    file2 = fixture_file_upload("square-placeholder.png", "image/png")
 
     assert_difference "@transaction.attachments.count", 2 do
       post transaction_attachments_path(@transaction), params: { attachments: [ file1, file2 ] }
@@ -31,7 +31,7 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should ignore blank attachments in array" do
-    file = fixture_file_upload("test.txt", "application/pdf")
+    file = fixture_file_upload("profile_image.png", "image/png")
 
     assert_difference "@transaction.attachments.count", 1 do
       # Simulate Rails behavior where an empty string is often sent in the array
@@ -52,14 +52,14 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should reject unsupported file types" do
-    file = fixture_file_upload("test.txt", "text/plain")
+    file = fixture_file_upload("test.txt", "image/png")
 
     assert_no_difference "@transaction.attachments.count" do
       post transaction_attachments_path(@transaction), params: { attachment: file }
     end
 
     assert_redirected_to transaction_path(@transaction)
-    assert_match "unsupported format", flash[:alert]
+    assert_match "Failed to upload attachment: file 1 has unsupported format", flash[:alert]
   end
 
   test "should reject exceeding attachment count limit" do
@@ -72,7 +72,7 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
       )
     end
 
-    file = fixture_file_upload("test.txt", "application/pdf")
+    file = fixture_file_upload("profile_image.png", "image/png")
 
     assert_no_difference "@transaction.attachments.count" do
       post transaction_attachments_path(@transaction), params: { attachment: file }
@@ -96,7 +96,7 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should upload attachment via turbo_stream" do
-    file = fixture_file_upload("test.txt", "application/pdf")
+    file = fixture_file_upload("profile_image.png", "image/png")
 
     assert_difference "@transaction.attachments.count", 1 do
       post transaction_attachments_path(@transaction), params: { attachment: file }, as: :turbo_stream

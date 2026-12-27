@@ -251,13 +251,23 @@ class IncomeStatement
     end
   end
 
-  def median_income(interval: "month")
-    family_stats(interval: interval).find { |stat| stat.classification == "income" }&.median || 0
+  def median_income(interval: "month", period: nil)
+    family_stats(interval: interval, period: period).find { |stat| stat.classification == "income" }&.median || 0
   end
 
   def reportable_transactions(period:)
     Totals.new(family, transactions_scope: period_transactions(period), date_range: period.date_range,
       included_account_ids:).reportable_transactions
+  end
+
+  # Currencies of the entries the period's totals cover. `account_ids` narrows
+  # them to those accounts, matching `totals_for`. Pass `include_invested: false`
+  # where only income and expenses are shown.
+  def reportable_currencies(period:, account_ids: nil, include_invested: true)
+    scope = period_transactions(period)
+    scope = scope.where(entries: { account_id: account_ids }) if account_ids.present?
+
+    Totals.new(family, transactions_scope: scope, date_range: period.date_range, included_account_ids:).currencies(include_invested:)
   end
 
   # The accounts these reports count; nil means every family account.

@@ -45,6 +45,28 @@ class Provider::TwelveDataTest < ActiveSupport::TestCase
     assert_instance_of Provider::TwelveData::Error, result.error
   end
 
+  test "usage succeeds without a daily limit" do
+    [ { "plan_daily_limit" => nil }, {} ].each do |figures|
+      stub_usage({ "current_usage" => 1, "plan_limit" => 55, "plan_category" => "grow" }.merge(figures))
+
+      result = @provider.usage
+
+      assert result.success?
+      assert_equal "grow", result.data.plan
+      assert_nil result.data.limit
+      assert_nil result.data.utilization
+    end
+  end
+
+  test "usage fails when the answer names no plan and has no daily limit" do
+    stub_usage("code" => 401, "message" => "Invalid API key", "status" => "error")
+
+    result = @provider.usage
+
+    assert_not result.success?
+    assert_instance_of Provider::TwelveData::Error, result.error
+  end
+
   test "usage fails when daily_usage is missing or not a number" do
     [ {}, { "daily_usage" => "abc" } ].each do |figures|
       stub_usage({ "plan_category" => "basic", "plan_daily_limit" => 800 }.merge(figures))
