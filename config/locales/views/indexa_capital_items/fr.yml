@@ -31,6 +31,7 @@ fr:
         de compte pour vos comptes Indexa Capital nouvellement importés."
       setup_needed: Nouveaux comptes prêts à être configurés
       status: Synchronisé il y a %{timestamp} — %{summary}
+      status_without_summary: Synchronisé il y a %{timestamp}
       status_never: Jamais synchronisé
       syncing: Synchronisation…
       total: Total

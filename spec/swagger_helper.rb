@@ -104,6 +104,7 @@ RSpec.configure do |config|
                       properties: {
                         name: { type: :string, nullable: true, description: 'Defaults to the parent name when omitted' },
                         amount: { type: :string, description: 'Same sign convention as the transaction amount' },
+                        notes: { type: :string, nullable: true, description: 'Optional notes for this child transaction' },
                         category_id: { type: :string, nullable: true },
                         merchant_id: { type: :string, nullable: true, description: "Omitted or null, the child takes the parent's merchant" },
                         tag_ids: { type: :array, items: { type: :string }, nullable: true, description: 'No tags when omitted' },
@@ -1060,6 +1061,16 @@ RSpec.configure do |config|
               pagination: { '$ref' => '#/components/schemas/Pagination' }
             }
           },
+          TransactionAttachmentMetadata: {
+            type: :object,
+            required: %w[id filename content_type byte_size],
+            properties: {
+              id: { type: :string, format: :uuid },
+              filename: { type: :string },
+              content_type: { type: :string },
+              byte_size: { type: :integer, minimum: 1 }
+            }
+          },
           Transaction: {
             type: :object,
             required: %w[id entry_id date amount amount_decimal currency name classification kind excluded split_parent account tags created_at updated_at],
@@ -1575,11 +1586,17 @@ RSpec.configure do |config|
           },
           ProviderConnectionAccounts: {
             type: :object,
-            required: %w[total_count linked_count unlinked_count],
+            required: %w[total_count linked_count unlinked_count linked_account_ids],
             properties: {
               total_count: { type: :integer, minimum: 0 },
               linked_count: { type: :integer, minimum: 0 },
-              unlinked_count: { type: :integer, minimum: 0 }
+              unlinked_count: { type: :integer, minimum: 0 },
+              linked_account_ids: {
+                type: :array,
+                items: { type: :string, format: :uuid },
+                uniqueItems: true,
+                description: "Linked account IDs accessible to the authenticated user. Counts remain connection-wide and may exceed the number of visible IDs."
+              }
             }
           },
           ProviderConnectionSyncLatest: {
