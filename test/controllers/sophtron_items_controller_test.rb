@@ -710,7 +710,7 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Unable to connect to the institution"
     assert_includes response.body, "Bank credentials"
     assert_includes response.body, "Verification code"
-    assert_includes response.body, "Try connecting again"
+    assert_select "a[data-turbo-frame=modal]:not([data-turbo=false])", text: "Try connecting again"
     assert_not_includes response.body, "Check Provider Settings"
     @item.reload
     assert_equal "requires_update", @item.status

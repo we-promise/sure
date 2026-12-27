@@ -1,4 +1,4 @@
-<%# locals: (error_message:, return_path: nil, heading: nil, issue_keys: nil, action_label: nil) %>
+<%# locals: (error_message:, return_path: nil, heading: nil, issue_keys: nil, action_label: nil, action_frame: nil) %>
 <% heading ||= t("sophtron_items.api_error.unable_to_connect") %>
 <% issue_keys ||= %w[incorrect_user_id invalid_access_key expired_credentials network_issue service_down] %>
 <% action_path = return_path.presence || settings_providers_path %>
@@ -33,7 +33,7 @@
                 text: action_label,
                 href: action_path,
                 variant: :primary,
-                data: { turbo: false }
+                data: action_frame ? { turbo_frame: action_frame } : { turbo: false }
               ) %>
         </div>
       </div>
