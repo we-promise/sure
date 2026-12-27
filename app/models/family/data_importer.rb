@@ -684,8 +684,12 @@ class Family::DataImporter
 
         require_source_id!("Merchant", old_id)
 
-        merchant = mapped_record(:merchants, old_id, @family.merchants, record_type: "Merchant")
-        merchant ||= @family.merchants.find_by(name: data["name"])
+        # Read the existing row under the same lock as icon removal. The outer
+        # import transaction holds it until the restored changes commit.
+        restoring_icon = FamilyMerchant::ContextIcon.stored?(data["logo_url"])
+        scope = restoring_icon ? @family.merchants.lock : @family.merchants
+        merchant = mapped_record(:merchants, old_id, scope, record_type: "Merchant")
+        merchant ||= scope.find_by(name: data["name"])
         created = merchant.blank?
         merchant ||= @family.merchants.build
 
@@ -698,9 +702,7 @@ class Family::DataImporter
         merchant.website_url = data["website_url"] if data.key?("website_url")
         # A restore supplies the website and icon together. Rails otherwise
         # treats an identical icon URL as a website-only edit and clears it.
-        if merchant.website_url_changed? && FamilyMerchant::ContextIcon.stored?(data["logo_url"])
-          merchant.logo_url_will_change!
-        end
+        merchant.logo_url_will_change! if restoring_icon && merchant.website_url_changed?
         merchant.save!
         map_source!(:merchants, old_id, merchant)
         increment_summary("Merchant", created ? :created : :updated)

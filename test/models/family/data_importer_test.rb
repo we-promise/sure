@@ -1223,10 +1223,26 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     icon = "https://media.brand.dev/00000000-0000-4000-8000-000000000000.png"
     merchant = @family.merchants.create!(name: "Studio", website_url: "https://linear.app/", logo_url: icon)
     data = { id: "merchant-2", name: merchant.name, website_url: "linear.app", logo_url: icon }
-    Family::DataImporter.new(@family, build_ndjson([ { type: "Merchant", data: data } ])).import!
+    queries = capture_sql_queries do
+      Family::DataImporter.new(@family, build_ndjson([ { type: "Merchant", data: data } ])).import!
+    end
 
+    assert queries.any? { |sql| sql.match?(/SELECT .*FROM "merchants".*FOR UPDATE/) }
     assert_equal data[:website_url], merchant.reload.website_url
     assert_equal icon, merchant.logo_url
+  end
+
+  test "restoring a Context icon takes precedence over generating a Brandfetch link" do
+    Setting.stubs(:brand_fetch_client_id).returns("configured")
+    ContextMerchantIconClient.any_instance.expects(:fetch).never
+    icon = "https://media.brand.dev/00000000-0000-4000-8000-000000000000.png"
+    data = { id: "merchant-3", name: "Imported Studio", website_url: "linear.app", logo_url: icon }
+    ordinary = { id: "merchant-4", name: "Other Studio", website_url: "example.org" }
+    records = [ data, ordinary ].map { |row| { type: "Merchant", data: row } }
+    Family::DataImporter.new(@family, build_ndjson(records)).import!
+
+    assert_equal icon, @family.merchants.find_by!(name: data[:name]).logo_url
+    assert_equal Setting.brand_fetch_icon_url("example.org"), @family.merchants.find_by!(name: ordinary[:name]).logo_url
   end
 
   test "imports merchants" do
