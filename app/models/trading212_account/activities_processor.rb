@@ -54,9 +54,12 @@ class Trading212Account::ActivitiesProcessor
       t212_ticker = instrument[:ticker].presence || order[:ticker].to_s
       return false if t212_ticker.blank?
 
-      quantity = parse_decimal(fill[:quantity])
-      fill_price = parse_decimal(fill[:price])
-      return false unless quantity && fill_price && !quantity.zero?
+      quantity        = parse_decimal(fill[:quantity])
+      filled_quantity = quantity&.abs
+      fill_price      = parse_decimal(fill[:price])
+
+      return false unless filled_quantity && fill_price
+      return false if filled_quantity.zero?
 
       isin     = instrument[:isin].presence
       ticker   = standard_ticker(t212_ticker)
@@ -64,21 +67,18 @@ class Trading212Account::ActivitiesProcessor
       security = resolve_security_direct(isin, ticker, name)
       return false unless security
 
-      transfer = fill[:type].to_s.casecmp?("FOP")
-      buy = order[:side].to_s.casecmp?("BUY")
-      quantity = buy ? quantity.abs : -quantity.abs unless transfer
+      transfer        = fill[:type].to_s.upcase == "FOP"
+      is_buy          = transfer ? quantity.positive? : order[:side].to_s.upcase == "BUY"
+      activity_label  = transfer ? Trade::TRANSFER_LABEL : (is_buy ? "Buy" : "Sell")
+      signed_quantity = is_buy ? filled_quantity : -filled_quantity
       instrument_ccy, fill_price = normalize_minor_units(instrument[:currency].presence || currency, fill_price)
 
       if transfer
         # An in-specie transfer's wallet value is a valuation. Only the shares move.
         amount, exchange_rate = 0, nil
-        activity_label = Trade::TRANSFER_LABEL
-        action = quantity.positive? ? "Transfer in" : "Transfer out"
       else
-        amount, exchange_rate = trade_amount_and_rate(order, fill, instrument_ccy, fill_price * quantity.abs)
-        amount = -amount unless buy
-        activity_label = buy ? "Buy" : "Sell"
-        action = activity_label
+        amount, exchange_rate = trade_amount_and_rate(order, fill, instrument_ccy, fill_price * filled_quantity)
+        amount = is_buy ? amount : -amount
       end
 
       date           = parse_date(fill[:filledAt] || order[:createdAt]) || Date.current
@@ -88,12 +88,12 @@ class Trading212Account::ActivitiesProcessor
       import_adapter.import_trade(
         external_id:    external_id,
         security:       security,
-        quantity:       quantity,
+        quantity:       signed_quantity,
         price:          fill_price,
         amount:         amount,
         currency:       instrument_ccy,
         date:           date,
-        name:           "#{action} #{quantity.abs} shares of #{security.ticker}",
+        name:           build_order_name(security.ticker, signed_quantity, transfer: transfer),
         source:         "trading212",
         activity_label: activity_label,
         exchange_rate:  exchange_rate
@@ -234,6 +234,15 @@ class Trading212Account::ActivitiesProcessor
       when FEE_TYPE
         [ "Fee", amount.abs ]
       end
+    end
+
+    def build_order_name(ticker, signed_quantity, transfer:)
+      action = if transfer
+        signed_quantity.negative? ? "Transfer out" : "Transfer in"
+      else
+        signed_quantity.negative? ? "Sell" : "Buy"
+      end
+      "#{action} #{signed_quantity.abs} shares of #{ticker}"
     end
 
     def build_dividend_name(security)
