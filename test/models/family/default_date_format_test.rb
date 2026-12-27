@@ -13,6 +13,13 @@ class Family::DefaultDateFormatTest < ActiveSupport::TestCase
     assert_equal "%Y-%m-%d", family.default_date_format_for_country
   end
 
+  test "a family with other members keeps its format" do
+    family = families(:dylan_family)
+    family.assign_attributes(country: "FR", date_format: "%Y-%m-%d")
+
+    assert_equal "%Y-%m-%d", family.default_date_format_for_country
+  end
+
   test "every suggestion is a format a family can choose" do
     assert_empty Family::DATE_FORMAT_COUNTRIES.keys - Family::DATE_FORMATS.map(&:last)
   end
