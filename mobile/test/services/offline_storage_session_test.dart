@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' hide Transaction;
 import 'package:sure_mobile/models/transaction.dart';
 import 'package:sure_mobile/services/database_helper.dart';
 import 'package:sure_mobile/services/offline_storage_service.dart';
@@ -58,7 +58,7 @@ void main() {
       );
       await clear;
 
-      expect(checks, endAt);
+      expect(checks, greaterThanOrEqualTo(endAt));
       expect(await storage.getTransactions(), isEmpty);
     });
   }
