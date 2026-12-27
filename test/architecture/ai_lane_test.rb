@@ -9,24 +9,24 @@ class AiLaneTest < ActiveSupport::TestCase
   end
 
   test "every AI job is queued on its feature's lane" do
-    jobs = {
-      AssistantResponseJob.new => :chat,
-      ProcessPdfJob.new => :extract_pdf,
-      Ai::ToolJob.new(Assistant::Function::ImportBankStatement.name, users(:family_admin), {}) => :extract_pdf,
-      Ai::ToolJob.new(Assistant::Function::SearchFamilyFiles.name, users(:family_admin), {}) => :search_documents,
-      IndexAccountStatementJob.new => :embed,
-      IndexFamilyDocumentJob.new => :embed,
-      VectorStore::IndexStatusJob.new => :embed,
-      VectorStore::PurgeDocumentFileJob.new => :embed,
-      VectorStore::RequeueIndexPollsJob.new => :embed,
-      Ai::ShadowJob.new(:categorize) => :shadow_categorize
-    }
+    jobs = lane_jobs
     Ai::Routes.features.each { |feature| jobs[Ai::GenerationJob.new(feature)] = feature }
 
     jobs.each do |job, feature|
       assert_equal Ai::Routes::QUEUES.fetch(Ai::Routes.fetch(feature)[:lane]), job.queue_name, "#{job.class.name} (#{feature})"
     end
     assert_equal Ai::Routes::QUEUES.fetch(:background), Ai::ProbeJob.new.queue_name
+  end
+
+  # A job takes its queue from Ai::Routes.queue_for, and ApplicationJob#run_in_ai_capsule takes
+  # its lane from that queue, so a job missing from lane_jobs could pick a queue that disagrees
+  # with the lane its feature declares, unnoticed.
+  test "every job that picks an AI queue is checked against its feature's lane" do
+    checked = lane_jobs.keys.map { _1.class.name } + [ "Ai::GenerationJob" ]
+    picking = Rails.root.glob("app/jobs/**/*.rb").select { _1.read.include?("Ai::Routes.queue_for") }
+                    .map { _1.relative_path_from(Rails.root.join("app/jobs")).to_s.delete_suffix(".rb").camelize }
+
+    assert_empty picking - checked, "add these jobs to lane_jobs with their feature, so a mismatch fails"
   end
 
   test "no job names an AI queue itself" do
@@ -96,4 +96,20 @@ class AiLaneTest < ActiveSupport::TestCase
     assert_kind_of Ai::Error::MarkedDown, job.set(queue: Ai::Routes::QUEUES.fetch(:background)).perform_now.error
     assert_equal 1, requests.size
   end
+
+  private
+    def lane_jobs
+      {
+        AssistantResponseJob.new => :chat,
+        ProcessPdfJob.new => :extract_pdf,
+        Ai::ToolJob.new(Assistant::Function::ImportBankStatement.name, users(:family_admin), {}) => :extract_pdf,
+        Ai::ToolJob.new(Assistant::Function::SearchFamilyFiles.name, users(:family_admin), {}) => :search_documents,
+        IndexAccountStatementJob.new => :embed,
+        IndexFamilyDocumentJob.new => :embed,
+        VectorStore::IndexStatusJob.new => :embed,
+        VectorStore::PurgeDocumentFileJob.new => :embed,
+        VectorStore::RequeueIndexPollsJob.new => :embed,
+        Ai::ShadowJob.new(:categorize) => :shadow_categorize
+      }
+    end
 end

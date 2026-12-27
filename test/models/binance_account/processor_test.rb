@@ -677,6 +677,68 @@ class BinanceAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal "2024-01-01T00:00:00Z", @ba.reload.raw_transactions_payload.dig("spot_scanned_from", "BTCUSDT")
   end
 
+  test "repairs a cached trade with a legacy quoted security" do
+    stub_securities_providers("binance_public")
+    @family.update!(currency: "USD")
+    old_security = Security.create!(ticker: "BTCBRL", name: "BTC / BRL")
+    entry = create_cached_trade(old_security)
+    stub_empty_provider
+
+    assert_no_difference "Entry.count" do
+      BinanceAccount::Processor.new(@ba).process
+    end
+
+    assert_equal "CRYPTO:BTC", entry.reload.entryable.security.ticker
+    assert @ba.reload.raw_transactions_payload["legacy_securities_repaired"]
+  end
+
+  test "repairs legacy holdings before the import moves today's row" do
+    stub_securities_providers("binance_public")
+    @family.update!(currency: "USD")
+    BinanceAccount::HoldingsProcessor.any_instance.unstub(:process)
+    @ba.update!(raw_payload: { "assets" => [ { "symbol" => "ETH", "total" => "1", "source" => "spot" } ] })
+    pair = Security.create!(ticker: "ETHBRL", name: "ETH / BRL")
+    provider_id = @ba.account_provider.id
+    today = @account.holdings.create!(security: pair, date: Date.current, qty: 1, price: 2000, amount: 2000, currency: "USD",
+      account_provider_id: provider_id, provider_security: pair, external_id: "binance_ETH_spot_#{Date.current}")
+    history = @account.holdings.create!(security: pair, date: 1.day.ago.to_date, qty: 1, price: 1900, amount: 1900, currency: "USD")
+    provider = stub(get_all_p2p_trades: [], get_spot_trades: [], get_futures_trades: [], get_spot_price: "2000")
+    @item.stubs(:binance_provider).returns(provider)
+    @ba.stubs(:binance_item).returns(@item)
+
+    BinanceAccount::Processor.new(@ba).process
+
+    assert_equal "CRYPTO:ETH", today.reload.security.ticker
+    assert_not Holding.exists?(history.id)
+    assert_not @account.holdings.exists?(security: pair)
+    assert @ba.reload.raw_transactions_payload["legacy_securities_repaired"]
+  end
+
+  test "waits for the crypto price provider before repairing cached trades" do
+    stub_securities_providers("twelve_data")
+    @family.update!(currency: "USD")
+    old_security = Security.create!(ticker: "BTCBRL", name: "BTC / BRL")
+    entry = create_cached_trade(old_security)
+    stub_empty_provider
+    BinanceAccount::SecurityRepair.expects(:new).never
+
+    BinanceAccount::Processor.new(@ba).process
+
+    assert_equal old_security, entry.reload.entryable.security
+    assert_not @ba.reload.raw_transactions_payload["legacy_securities_repaired"]
+  end
+
+  test "repairs cached securities only once" do
+    stub_securities_providers("binance_public")
+    @ba.update!(raw_transactions_payload: { "spot" => { "BTCUSDT" => [ { "id" => 42 } ] }, "legacy_securities_repaired" => true })
+    stub_empty_provider
+    BinanceAccount::SecurityRepair.expects(:new).never
+
+    BinanceAccount::Processor.new(@ba).process
+
+    assert @ba.reload.raw_transactions_payload["legacy_securities_repaired"]
+  end
+
   test "processes futures trades correctly" do
     @family.update!(currency: "USD")
     @ba.update!(raw_payload: { "assets" => [ { "symbol" => "BTC", "total" => "1.0" } ] })
@@ -881,4 +943,18 @@ class BinanceAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal 3.years.ago.to_date.prev_day, account.opening_anchor_date
     assert_equal 0, account.opening_anchor_balance
   end
+
+  private
+    def create_cached_trade(security)
+      @ba.update!(raw_transactions_payload: { "spot" => { "BTCUSDT" => [ { "id" => 42 } ] } })
+      @account.entries.create!(date: Date.current, name: "Buy BTC", amount: 10, currency: "USD",
+        external_id: "binance_spot_BTCUSDT_42", source: "binance",
+        entryable: Trade.new(security: security, qty: 1, price: 10, currency: "USD", investment_activity_label: "Buy"))
+    end
+
+    def stub_empty_provider
+      provider = stub(get_all_p2p_trades: [], get_spot_trades: [], get_futures_trades: [])
+      @item.stubs(:binance_provider).returns(provider)
+      @ba.stubs(:binance_item).returns(@item)
+    end
 end

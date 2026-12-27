@@ -23,6 +23,24 @@ class DocumentFile::PageImagesTest < ActiveSupport::TestCase
     end
   end
 
+  test "pdftoppm runs under the CPU limit, and the address-space limit where the OS has one" do
+    Dir.mktmpdir do |dir|
+      binary = fake_pdftoppm(dir, "ulimit -t > #{dir}/cpu; ulimit -v > #{dir}/memory; exit 1")
+
+      error = assert_raises(DocumentFile::Error) { DocumentFile::PageImages.render(statement("bac_ocr"), binary:) }
+
+      assert_equal :failed, error.code
+      assert_equal "60", File.read(File.join(dir, "cpu")).strip
+      expected_memory = RUBY_PLATFORM.include?("darwin") ? "unlimited" : (1.gigabyte / 1024).to_s
+      assert_equal expected_memory, File.read(File.join(dir, "memory")).strip
+    end
+  end
+
+  test "the address-space limit is left out only on macOS" do
+    assert_equal({ rlimit_cpu: 60, rlimit_as: 1.gigabyte }, DocumentFile::PageImages.rlimits("x86_64-linux"))
+    assert_equal({ rlimit_cpu: 60 }, DocumentFile::PageImages.rlimits("arm64-darwin24"))
+  end
+
   test "pdftoppm gets an empty environment: no keys or database URL" do
     Dir.mktmpdir do |dir|
       binary = fake_pdftoppm(dir, "env > #{dir}/env; exit 1")

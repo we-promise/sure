@@ -147,6 +147,7 @@ pt-PT:
       rate_limited: "Limite de pedidos há %{time_ago}"
       recently: recentemente
       errors: "Erros: %{count}"
+      sync_failed: A última sincronização falhou
       pending_reconciled:
         one: "%{count} transação pendente duplicada reconciliada"
         other: "%{count} transações pendentes duplicadas reconciliadas"

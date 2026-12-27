@@ -5,11 +5,16 @@ class InvestmentStatement
 
   monetize :total_contributions, :total_dividends, :total_interest, :unrealized_gains
 
-  attr_reader :family, :user
+  attr_reader :family, :user, :account_scope
 
-  def initialize(family, user: nil)
+  # `account_ids` narrows every figure to those investment accounts, as the
+  # portfolio page's account filter does; nil keeps every account the user
+  # counts. A settlement account stays in #totals with the accounts it serves
+  # (see #totals_account_ids for the one Trade Republic shares).
+  def initialize(family, user: nil, account_ids: nil)
     @family = family
     @user = user || Current.user
+    @account_scope = account_ids&.map(&:to_s)&.sort
   end
 
   # Get totals for a specific period
@@ -58,6 +63,19 @@ class InvestmentStatement
   # currency has no rate into the family currency.
   def portfolio_value_unconvertible_count
     investment_accounts.to_a.count { |a| !convertible?(a.currency) }
+  end
+
+  # The currencies with no rate into the family currency in which the
+  # allocation drops value: those of the investment accounts with a positive
+  # balance or a positive current holding, and those of the positive
+  # holdings themselves. An empty or negative account with no holdings, or a
+  # closed position, drops nothing, so its currency is not named.
+  def unconvertible_currencies
+    positive_holdings = current_holdings.select { |h| h.amount.positive? }
+    holding_account_ids = positive_holdings.map(&:account_id).to_set
+    accounts = investment_accounts.select { |a| (a.balance || 0).positive? || holding_account_ids.include?(a.id) }
+    currencies = accounts.map(&:currency) + positive_holdings.map(&:currency)
+    currencies.compact.uniq.reject { |currency| convertible?(currency) }.sort
   end
 
   # Total cash in investment accounts
@@ -173,8 +191,8 @@ class InvestmentStatement
   end
 
   # Allocation of the portfolio grouped by a classification column of the
-  # security, by :account, :currency or :kind (cash, crypto, standard), or by
-  # :security (the #allocation roll-up).
+  # security, by :account, :currency or :kind (cash, crypto, standard), by the
+  # family's own :tag, or by :security (the #allocation roll-up).
   # Every grouping measures the same portfolio: the holdings plus each
   # account's cash -- its balance less its holdings, positive only
   # (`positive_account_cash`) -- placed where the grouping says cash belongs.
@@ -183,6 +201,9 @@ class InvestmentStatement
   # first. Amounts convert to the family currency at the latest rate. A
   # position in a currency with no rate is left out, and so is the cash of an
   # account that holds one (`positive_account_cash`).
+  #
+  # ALLOCATION_GROUPINGS is the list a picker offers. "tag" is not in it: it
+  # joins once it has a label.
   ALLOCATION_GROUPINGS = %w[security asset_class asset_sub_class sector region account currency kind].freeze
 
   # The bucket a holding falls into when the column it is grouped by is empty.
@@ -197,7 +218,7 @@ class InvestmentStatement
   CASH_SUB_CLASS = "cash".freeze
 
   # One level down from a classification segment: asset class -> sub-class ->
-  # positions. Security, sector, region, account, currency and kind do not
+  # positions. Security, sector, region, account, currency, kind and tag do not
   # nest, so they return [].
   #
   # `parent` is the asset class the sub-class was reached through. A sub-class
@@ -223,6 +244,7 @@ class InvestmentStatement
     when "asset_sub_class" then allocation_by_classification(:asset_sub_class, cash_bucket: CASH_SUB_CLASS)
     when "sector" then allocation_by_classification(:sector)
     when "region" then allocation_by_classification(:region)
+    when "tag" then allocation_by_tag
     else allocation_by_security
     end
   end
@@ -510,7 +532,7 @@ class InvestmentStatement
   end
 
   def historical_scope
-    @historical_scope ||= HistoricalScope.new(family, user: user)
+    @historical_scope ||= HistoricalScope.new(family, user: user, account_ids: account_scope)
   end
 
   # The snapshot before each current holding, keyed by the current holding's
@@ -638,7 +660,7 @@ class InvestmentStatement
 
   # Investment accounts
   def investment_accounts
-    @investment_accounts ||= report_accounts.where(accountable_type: HistoricalScope::INVESTMENT_ACCOUNTABLE_TYPES)
+    @investment_accounts ||= account_scope ? all_investment_accounts.where(id: account_scope) : all_investment_accounts
   end
 
   # An account's balance in the family's currency, at today's rate, as the
@@ -739,8 +761,10 @@ class InvestmentStatement
         # with no provider history (manual, or valuations only), so a series
         # cached under a trim that cut it is not served again. "empty-before"
         # marks the empty series for a period before any history, which was
-        # cached as zeros.
-        "start-#{series_history_start}-own-history-empty-before",
+        # cached as zeros. "user-activity" marks the trim that keeps the
+        # entries a user imported or entered before the provider's history.
+        "start-#{series_history_start}-own-history-empty-before-user-activity",
+        ("accounts-#{Digest::MD5.hexdigest(account_scope.join(","))}" if account_scope),
         user&.id,
         ExchangeRate::CONVERSION_CACHE_VERSION,
         ExchangeRate.updated_at_version,
@@ -947,6 +971,49 @@ class InvestmentStatement
       grouped[cash_bucket || UNCLASSIFIED] += account_cash_total if account_cash_total.positive?
 
       build_segments(grouped.map { |bucket, value| [ bucket, bucket, value ] })
+    end
+
+    # Value by the family's own tags. A security can carry several, so a holding
+    # is split equally between its tags: counting it once per tag would make the
+    # segments sum to more than the portfolio. The last tag by name takes the
+    # remainder, so the parts sum to the holding exactly.
+    #
+    # An untagged holding and account cash, which has no tag, are UNCLASSIFIED.
+    def allocation_by_tag
+      grouped = Hash.new(0)
+      names = { UNCLASSIFIED => UNCLASSIFIED }
+      tags = tags_by_security
+
+      allocatable_holdings.each do |holding|
+        value = convert_to_family_currency(holding.amount, holding.currency)
+        *others, last = tags[holding.security_id]
+
+        if last.nil?
+          grouped[UNCLASSIFIED] += value
+          next
+        end
+
+        share = value / (others.size + 1)
+        others.each { |tag| grouped[tag.id] += share }
+        grouped[last.id] += value - share * others.size
+        [ *others, last ].each { |tag| names[tag.id] = tag.name }
+      end
+
+      grouped[UNCLASSIFIED] += account_cash_total if account_cash_total.positive?
+
+      build_segments(grouped.map { |key, value| [ key, names[key], value ] })
+    end
+
+    # The family's tags on each held security, by name. Read from `family.tags`
+    # because the security row is shared, so its taggings include other
+    # families' tags. One query for the portfolio.
+    def tags_by_security
+      family.tags
+        .joins(:taggings)
+        .where(taggings: { taggable_type: "Security", taggable_id: allocatable_holdings.map(&:security_id).uniq })
+        .alphabetically
+        .select("tags.*", "taggings.taggable_id AS security_id")
+        .group_by(&:security_id)
     end
 
     # Sub-classes inside one asset class. Cash is carried here too: it belongs
@@ -1484,6 +1551,11 @@ class InvestmentStatement
       user ? scope.included_in_finances_for(user) : scope
     end
 
+    # The investment accounts before account_ids narrows them.
+    def all_investment_accounts
+      report_accounts.where(accountable_type: HistoricalScope::INVESTMENT_ACCOUNTABLE_TYPES)
+    end
+
     # The accounts #totals reads: the investment accounts, plus the cash
     # account a broker settles their trades on when it keeps the cash in an
     # account of its own. Trade Republic does: its Cash account is a
@@ -1504,6 +1576,12 @@ class InvestmentStatement
     # the investment accounts alone, on which each settlement counts as a
     # contribution or a withdrawal again.
     #
+    # Narrowed by account_ids, the statement reads the Cash account with its
+    # connection's Portfolio account, whose deposits and income it holds, and
+    # with the Crypto account only while the Portfolio account is not on the
+    # page: a Crypto account only trades. On the Crypto account alone, each of
+    # its settlements counts as a contribution or a withdrawal.
+    #
     # Only a provider that books trade settlements this way is followed, not
     # every account of the same connection: a bank connection with a checking
     # and a brokerage account would otherwise make every deposit from that
@@ -1516,7 +1594,12 @@ class InvestmentStatement
       @settlement_account_ids ||= if investment_account_ids.empty?
         []
       else
-        report_accounts.where(id: TradeRepublicAccount.settlement_account_ids_for(investment_account_ids)).pluck(:id)
+        ids = TradeRepublicAccount.settlement_account_ids_for(investment_account_ids)
+        if account_scope
+          left_out = all_investment_accounts.where.not(id: account_scope).select(:id)
+          ids = ids.where.not(account_id: TradeRepublicAccount.settlement_account_ids_for(left_out, kinds: %w[portfolio]))
+        end
+        report_accounts.where(id: ids).pluck(:id)
       end
     end
 

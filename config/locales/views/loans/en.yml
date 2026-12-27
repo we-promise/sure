@@ -146,6 +146,7 @@ en:
         leverage_band_high: High
         leverage_band_moderate: Moderate
         leverage_multiple: "%{ratio}x"
+        loan_to_value: "%{percentage} loan-to-value (of purchase price)"
         monthly_payment: Monthly Payment
         not_applicable: N/A
         original_payoff_date: Original Payoff Date

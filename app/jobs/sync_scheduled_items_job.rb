@@ -31,12 +31,12 @@ class SyncScheduledItemsJob < ApplicationJob
   end
 
   private
-    # Plaid only hands over transactions it has pulled from the bank on its
-    # own cadence unless asked to refresh, as every other sync entry point
-    # does (its cooldown keeps the requests apart).
+    # Only call Plaid's billable `/transactions/refresh` endpoint on scheduled
+    # syncs when explicitly opted in; otherwise rely on cursor-based
+    # `/transactions/sync` via `sync_later`.
     def sync(item)
-      if item.respond_to?(:sync_later_with_provider_refresh)
-        item.sync_later_with_provider_refresh
+      if item.respond_to?(:sync_later_with_provider_refresh) && Setting.plaid_auto_refresh_transactions_enabled?
+        item.sync_later_with_provider_refresh(automatic: true)
       else
         item.sync_later
       end

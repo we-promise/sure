@@ -40,6 +40,7 @@ de:
       rate_limited: "Rate-Limit vor %{time_ago}"
       recently: kürzlich
       errors: "Fehler: %{count}"
+      sync_failed: Der letzte Sync ist fehlgeschlagen
       pending_reconciled:
         one: "%{count} ausstehende Doppelbuchung abgeglichen"
         other: "%{count} ausstehende Doppelbuchungen abgeglichen"

@@ -4,6 +4,7 @@ zh-TW:
     disabled: 透過 Sure 重設密碼的功能已停用。請透過您的身分驗證供應商（Identity Provider）來重設密碼。
     sso_only_user: 您的帳號使用 SSO 驗證，請聯絡管理員來管理您的憑證。
     edit:
+      submit: 重設密碼
       title: 重設密碼
     new:
       requested: 請檢查您的電子郵件，以取得重設密碼的連結。

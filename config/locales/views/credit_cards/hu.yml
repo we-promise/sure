@@ -10,6 +10,8 @@ hu:
       apr_placeholder: '15.99'
       available_credit: Rendelkezésre álló hitelkeret
       available_credit_placeholder: '10000'
+      credit_limit: "Hitelkeret"
+      credit_limit_placeholder: '10000'
       expiration_date: Lejárati dátum
       minimum_payment: Minimális törlesztőrészlet
       minimum_payment_placeholder: '100'
