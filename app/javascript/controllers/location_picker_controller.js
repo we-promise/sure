@@ -1,6 +1,8 @@
 import { Controller } from "@hotwired/stimulus";
 import L from "leaflet";
 
+const SAVE_TIMEOUT_MS = 15_000;
+
 // Connects to data-controller="location-picker"
 export default class extends Controller {
   static targets = [
@@ -206,54 +208,64 @@ export default class extends Controller {
     this.#submitForm();
   }
 
-  // Picking a suggestion and then immediately dragging the pin (or any two
-  // rapid changes) could otherwise have two PATCHes in flight together, with
-  // no guarantee the server applies them in the order the user made the
-  // changes. Queuing so the next submit's request isn't even sent until the
-  // previous one's response has landed removes that race at its source:
-  // each queued attempt still gets its own save/restore in the order it was
-  // made, even if a later change is already queued behind it by the time
-  // its response arrives.
+  // Two rapid changes (picking a suggestion, then dragging the pin) could
+  // otherwise have two PATCHes in flight with no guarantee the server applies
+  // them in order, so each save waits for the previous one to finish.
   #submitForm() {
     const form = this.element.closest("form");
     const controllers = (form?.dataset.controller || "").split(/\s+/);
     if (!form || !controllers.includes("auto-submit-form")) return;
 
     const attempted = this.#fieldState();
+    // Captured now, so a queued save still goes out if the form has left the
+    // page by the time its turn comes.
+    const url = form.action;
+    const body = new FormData(form);
     // Every user edit (select, clear, drag) bumps dragGeneration, so this
     // tells a failed save whether a newer edit now owns the fields.
     const generation = this.dragGeneration;
 
-    this.submitQueue = (this.submitQueue ?? Promise.resolve()).then(() =>
-      this.#performSubmit(form, attempted, generation),
+    this.submitQueue = (this.submitQueue ?? Promise.resolve()).then(
+      async () => {
+        const saved = await this.#save(url, body);
+        // The picker can be gone by now (navigated away, drawer closed) --
+        // nothing left here to update or restore.
+        if (!this.element.isConnected) return;
+
+        if (saved) {
+          this.savedState = attempted;
+        } else if (generation === this.dragGeneration) {
+          this.#restore(this.savedState);
+        }
+      },
     );
   }
 
-  #performSubmit(form, attempted, generation) {
-    return new Promise((resolve) => {
-      const onSubmitEnd = (event) => {
-        form.removeEventListener("turbo:submit-end", onSubmitEnd);
-        // The controller can be gone by the time this fires (navigated
-        // away, frame torn down) -- nothing left here to save or restore.
-        if (this.element.isConnected) {
-          if (event.detail.success) {
-            this.savedState = attempted;
-          } else if (generation === this.dragGeneration) {
-            this.#restore(this.savedState);
-          }
-        }
-        resolve();
-      };
-      form.addEventListener("turbo:submit-end", onSubmitEnd);
+  // Never rejects, and gives up after a timeout: a save that fails or hangs
+  // must not block the ones queued behind it.
+  async #save(url, body) {
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          Accept: "text/vnd.turbo-stream.html",
+          "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')
+            ?.content,
+        },
+        body,
+        signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+      });
+      // An expired session redirects to the sign-in page, which is a 200 too.
+      const isStream = response.headers
+        .get("Content-Type")
+        ?.startsWith("text/vnd.turbo-stream.html");
+      if (!response.ok || !isStream) return false;
 
-      // Turbo reads the form's fields synchronously inside requestSubmit, so
-      // swapping the captured values in around it sends this attempt's
-      // location while leaving whatever the user has on screen now in place.
-      const current = this.#fieldState();
-      this.#writeFields(attempted);
-      form.requestSubmit();
-      this.#writeFields(current);
-    });
+      Turbo.renderStreamMessage(await response.text());
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   #fieldState() {
