@@ -33,6 +33,14 @@ module Family::AutoTransferMatchable
   # (two queries each) before it matches the whole history instead.
   AUTO_MATCH_WINDOW_MAX_STEPS = 5
 
+  # An 8-digit run in one of these shapes reads as a 19xx/20xx date
+  # (YYYYMMDD, DDMMYYYY or MMDDYYYY), not a bank reference (reference_match_sql).
+  REFERENCE_DATE_PATTERN = [
+    "(19|20)[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])",
+    "(0[1-9]|[12][0-9]|3[01])(0[1-9]|1[0-2])(19|20)[0-9]{2}",
+    "(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])(19|20)[0-9]{2}"
+  ].join("|").freeze
+
   # Read at call time rather than frozen into a constant at boot, so a bad value falls back
   # instead of raising inside every sync: Family::Syncer and Account::Syncer both call
   # auto_match_transfers! without a tolerance of their own.
@@ -614,13 +622,15 @@ module Family::AutoTransferMatchable
     # (rank 0) come before FX-tolerance guesses (rank 1). auto_match_transfers! consumes
     # candidates greedily, so without the rank a coincidental cross-currency candidate
     # one day closer would claim a transaction whose real exact-amount counterpart
-    # appears one day later.
+    # appears one day later. Within a rank, a pair whose descriptions share a bank
+    # reference (reference_match_sql) comes before a closer date.
     #
     # NOTE: this is passed through `.squish`, which collapses all whitespace (including
     # newlines) into single spaces -- a `--` SQL line comment anywhere in this heredoc would
     # swallow the remainder of the query. Put explanatory comments here in Ruby instead.
     def transfer_match_candidates_sql
       provider_exclusion_condition = provider_exclusion_condition_sql
+      reference_match = reference_match_sql
 
       <<~SQL.squish
         SELECT transfer_match_candidates.*
@@ -630,6 +640,7 @@ module Family::AutoTransferMatchable
             outflow_candidates.entryable_id AS outflow_transaction_id,
             ABS(inflow_candidates.date - outflow_candidates.date) AS date_diff,
             0 AS match_rank,
+            #{reference_match} AS reference_match,
             rejected_transfers.id AS rejected_transfer_id
           FROM entries inflow_candidates
           JOIN accounts inflow_accounts ON inflow_accounts.id = inflow_candidates.account_id
@@ -689,6 +700,7 @@ module Family::AutoTransferMatchable
             outflow_candidates.entryable_id AS outflow_transaction_id,
             ABS(inflow_candidates.date - outflow_candidates.date) AS date_diff,
             1 AS match_rank,
+            #{reference_match} AS reference_match,
             rejected_transfers.id AS rejected_transfer_id
           FROM entries inflow_candidates
           JOIN accounts inflow_accounts ON inflow_accounts.id = inflow_candidates.account_id
@@ -787,9 +799,29 @@ module Family::AutoTransferMatchable
         ) transfer_match_candidates
         ORDER BY
           transfer_match_candidates.match_rank ASC,
+          transfer_match_candidates.reference_match DESC,
           transfer_match_candidates.date_diff ASC,
           transfer_match_candidates.inflow_transaction_id ASC,
           transfer_match_candidates.outflow_transaction_id ASC
+      SQL
+    end
+
+    # 1 when the inflow's description holds a run of at least 8 digits that is also
+    # a whole digit run in the outflow's description, else 0. Many banks print the
+    # same transfer reference on both legs. Shorter runs are too often amounts or
+    # short dates, and matching only whole runs keeps a reference from matching a
+    # slice of a card number. An 8-digit run that reads as a 19xx/20xx date
+    # (YYYYMMDD, DDMMYYYY or MMDDYYYY) is a value date, which every transfer that
+    # day may carry, so it doesn't count. regexp_matches returns a set, so it
+    # stays inside EXISTS to keep one row per pair.
+    def reference_match_sql
+      <<~SQL.squish
+        CASE WHEN EXISTS (
+          SELECT 1 FROM regexp_matches(inflow_candidates.name, '[0-9]{8,}', 'g') AS inflow_references(token)
+          WHERE
+            inflow_references.token[1] !~ '^(#{REFERENCE_DATE_PATTERN})$' AND
+            outflow_candidates.name ~ ('(^|[^0-9])' || inflow_references.token[1] || '([^0-9]|$)')
+        ) THEN 1 ELSE 0 END
       SQL
     end
 
