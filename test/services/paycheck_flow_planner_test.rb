@@ -125,8 +125,9 @@ class PaycheckFlowPlannerTest < ActiveSupport::TestCase
     assert_equal BigDecimal("600.00"), total_three
   end
 
-  # 4. Percent rounding: the half-cent is rounded up into the percent edge and
-  # the remainder lands in leftover, so the two sum exactly to the income.
+  # 4. Percent truncation (P2-7): the percent edge truncates to the cent and
+  # the remainder lands in leftover, so the two sum exactly to the income and
+  # spent can never spuriously exceed it.
   test "percent rounding remainder lands in leftover" do
     a = income(id: "A", owner_id: P1, amounts: [ 9_999 ]) # 99.99
     plan = planner(
@@ -142,10 +143,36 @@ class PaycheckFlowPlannerTest < ActiveSupport::TestCase
     paycheck = plan[:paychecks].first
     pct = paycheck[:allocations].find { |x| x[:account_id] == "accPct" }[:amount]
     left = paycheck[:allocations].find { |x| x[:account_id] == "accLeft" }
-    # 99.99 * 0.5 = 49.995 -> rounds half-up to 50.00; remainder 49.99.
-    assert_equal "50.00", pct
-    assert_equal "49.99", left[:amount]
+    # 99.99 * 0.5 = 49.995 -> truncates to 49.99; remainder 50.00.
+    assert_equal "49.99", pct
+    assert_equal "50.00", left[:amount]
     assert_equal BigDecimal("99.99"), BigDecimal(pct) + BigDecimal(left[:amount])
+  end
+
+  # P2-7 regression: percent edges truncate, so spending can never spuriously
+  # exceed the income. Two 50% edges of a 101-cent paycheck: half-up rounded
+  # each to 51 (102 total > 101 -> a false shortfall misattributed to
+  # required/fixed); truncated they are 50 + 50 = 100, leftover 1, no flag.
+  test "percent edges truncate so spent never exceeds income" do
+    a = income(id: "A", owner_id: P1, amounts: [ 101 ])
+    plan = planner(
+      month: Date.new(2026, 11, 1),
+      incomes: [ a ],
+      allocations: [
+        edge(income_id: "A", account_id: "accPct1", mode: "percent", value_percent: BigDecimal(0.5)),
+        edge(income_id: "A", account_id: "accPct2", mode: "percent", value_percent: BigDecimal(0.5)),
+        edge(income_id: "A", account_id: "accLeft", mode: "leftover")
+      ],
+      partners: [ P1 ]
+    )
+
+    paycheck = plan[:paychecks].first
+    assert_equal "0.50", paycheck[:allocations].find { |x| x[:account_id] == "accPct1" }[:amount]
+    assert_equal "0.50", paycheck[:allocations].find { |x| x[:account_id] == "accPct2" }[:amount]
+    left = paycheck[:allocations].find { |x| x[:account_id] == "accLeft" }
+    assert_equal "0.01", left[:amount]
+    assert_not left[:shortfall]
+    assert_equal [], plan[:shortfalls]
   end
 
   # 5. Multiple income streams can fund the same account.

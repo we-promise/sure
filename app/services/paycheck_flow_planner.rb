@@ -402,8 +402,13 @@ class PaycheckFlowPlanner
               amounts[edge[:account_id]] = edge[:value_cents]
               spent += edge[:value_cents]
             when "percent"
-              # Round to the cent; the remainder deliberately lands in leftover.
-              amount = (occurrence[:amount_cents] * edge[:value_percent]).round(0, half: :up)
+              # Truncate (never round up): the remainder genuinely lands in
+              # leftover, and spent can never spuriously exceed the income —
+              # half-up rounding could push two 50% edges of a 101-cent
+              # paycheck to 51 + 51 = 102, a false shortfall misattributed to
+              # required/fixed. Matches the graph path's capped behavior
+              # (wanted <= remaining there, so half-up is safe only there).
+              amount = (occurrence[:amount_cents] * edge[:value_percent]).truncate(0)
               amounts[edge[:account_id]] = amount
               spent += amount
               # leftover is computed below
