@@ -271,6 +271,28 @@ class PortfoliosTest < ApplicationSystemTestCase
     end
   end
 
+  test "a preset replaces the weights in the targets form, and saving it shows them on the filtered page" do
+    Portfolio::AllocationTargets.new(weights: { equity: 50, commodity: 50 }).save_for(@user)
+    filtered = portfolio_path(account_id: accounts(:investment).id)
+    visit filtered
+    click_link I18n.t("portfolios.targets.edit")
+
+    within("dialog[open]") do
+      find("#preset_trigger").click
+      find("[role=option][data-value=growth]").click
+
+      assert_field "allocation_targets[weights][equity]", with: "80"
+      assert_field "allocation_targets[weights][fixed_income]", with: "20"
+      assert_field "allocation_targets[weights][commodity]", with: ""
+      click_button I18n.t("portfolios.edit_allocation_targets.save")
+    end
+
+    assert_text I18n.t("portfolios.update_allocation_targets.success")
+    assert_current_path filtered
+    assert_no_selector "dialog[open]"
+    assert_equal({ "equity" => 80, "fixed_income" => 20 }, @user.reload.portfolio_allocation_targets["weights"])
+  end
+
   private
     def compare_two_accounts_over(period)
       %w[First Second].each do |name|

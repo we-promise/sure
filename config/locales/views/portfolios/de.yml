@@ -1,6 +1,14 @@
 ---
 de:
   portfolios:
+    allocation:
+      asset_classes:
+        alternative_investment: Alternative
+        commodity: Rohstoffe
+        equity: Aktien
+        fixed_income: Anleihen
+        liquidity: Liquidität
+        real_estate: Immobilien
     comparison:
       explainer: Deine größten Konten im Vergleich zum gesamten Portfolio. Jede Linie beginnt am ersten Tag mit Bestand bei 100, Ein- und Auszahlungen sind herausgerechnet. Sie zeigt also, wie gut sich ein Konto entwickelt hat, nicht wie groß es ist.
       explainer_value_return: Deine größten Konten im Vergleich zum gesamten Portfolio. Jede Linie beginnt am ersten Tag mit Bestand bei 100 und zeigt, wie stark sich ein Konto verändert hat, nicht wie groß es ist. Für einige Konten sind Ein- und Auszahlungen nicht erfasst, daher bewegen sie deren Linien.
@@ -27,6 +35,18 @@ de:
         other: "%{count} Tage sind von übertragenen Anteilen betroffen, für die ein Kurs oder Wechselkurs fehlt. Ihr Wert zählt als Marktbewegung."
       value_close: Schlusswert
       value_open: Anfangswert
+    edit_allocation_targets:
+      band: Toleranzband (Prozentpunkte)
+      cancel: Abbrechen
+      preset: Mit einer Vorlage beginnen
+      preset_placeholder: Vorlage auswählen
+      presets:
+        balanced: Ausgewogen (60 % Aktien, 40 % Anleihen)
+        growth: Wachstum (80 % Aktien, 20 % Anleihen)
+      save: Ziele speichern
+      subtitle: Gib jeder Anlageklasse ihre Gewichtung in deinem gesamten Portfolio. Zusammen müssen sie 100 ergeben. Lass eine Klasse leer, wenn du sie nicht halten willst.
+      title: Zielaufteilung
+      weight: "%{asset_class} (%)"
     empty_state:
       add_account: Anlagekonto hinzufügen
       description: Depot-, Vorsorge- und Krypto-Konten, die du in deine Finanzen und Berichte einbeziehst, erscheinen hier mit ihrem Saldo.
@@ -163,12 +183,36 @@ de:
       kpis: Überblick
       performance: Wertentwicklung
       realized_gains: Realisiertes Ergebnis
+      targets: Zielaufteilung
       value_chart: Portfoliowert
     show:
       section_aria: "Abschnitt %{title}. Drücke Enter oder Leertaste, um ihn zum Umsortieren zu greifen, dann bewege ihn mit den Pfeiltasten."
       sections_aria: Portfolio-Abschnitte
       subtitle: Was du über deine Anlagekonten hinweg hältst, und was jedes Konto wert ist.
       title: Portfolio
+    targets:
+      columns:
+        actual: Ist
+        asset_class: Anlageklasse
+        gap: Abweichung
+        target: Ziel
+      edit: Ziele bearbeiten
+      explainer: Eine Klasse liegt im Band, solange sie höchstens %{band} Pp. von ihrem Ziel abweicht.
+      missing_rates_body: Es fehlt ein Wechselkurs von %{currencies} nach %{currency}. Ohne ihn blieben einige Bestände außen vor, daher wird nichts mit deinen Zielen verglichen.
+      missing_rates_title: Deine Bestände lassen sich noch nicht vergleichen
+      nothing_classified: Für deine Bestände ist noch keine Anlageklasse bekannt, daher gibt es nichts mit deinen Zielen zu vergleichen.
+      points: "%{points} Pp."
+      prompt: Lege fest, wie sich dein Portfolio auf die Anlageklassen verteilen soll, und sieh hier, wie weit es davon abweicht.
+      set: Ziele festlegen
+      statuses:
+        in_band: Im Band
+        overweight: Übergewichtet
+        underweight: Untergewichtet
+      target: Ziel %{weight}
+      unclassified_html: "%{figures} nicht klassifiziert, nicht mitgezählt"
+      whole_portfolio: Dieser Abschnitt umfasst dein gesamtes Portfolio, nicht nur das ausgewählte Konto.
+    update_allocation_targets:
+      success: Zielaufteilung gespeichert.
     value_chart:
       as_of: Stand %{date}
       no_data: Nicht genug Daten für ein Diagramm in diesem Zeitraum.

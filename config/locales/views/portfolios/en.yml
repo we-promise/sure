@@ -4,6 +4,14 @@ en:
     account_filter:
       all: All accounts
       aria_label: "Accounts shown: %{account}"
+    allocation:
+      asset_classes:
+        alternative_investment: Alternative
+        commodity: Commodity
+        equity: Equity
+        fixed_income: Fixed income
+        liquidity: Liquidity
+        real_estate: Real estate
     comparison:
       explainer: Your largest accounts against the whole portfolio. Each line starts at 100 on the first day it held anything, with the effect of money you paid in or took out removed, so it shows how well an account did, not how big it is.
       explainer_value_return: Your largest accounts against the whole portfolio. Each line starts at 100 on the first day it held anything, so it shows how much an account changed, not how big it is. Some accounts have no record of the money paid into or taken out of them, so that money moves their lines.
@@ -30,6 +38,18 @@ en:
         other: "%{count} days are affected by units transferred with no price or exchange rate to value them. Their value is counted as market movement."
       value_close: Closing value
       value_open: Opening value
+    edit_allocation_targets:
+      band: Tolerance band (percentage points)
+      cancel: Cancel
+      preset: Start from a preset
+      preset_placeholder: Choose a preset
+      presets:
+        balanced: Balanced (60% equity, 40% fixed income)
+        growth: Growth (80% equity, 20% fixed income)
+      save: Save targets
+      subtitle: Give each asset class its weight in your whole portfolio. The weights must add up to 100. Leave a class empty if you do not want to hold it.
+      title: Allocation targets
+      weight: "%{asset_class} (%)"
     empty_state:
       add_account: Add an investment account
       description: Brokerage, retirement and crypto accounts you include in your finances and reports are listed here with their balance.
@@ -166,12 +186,36 @@ en:
       kpis: Overview
       performance: Performance
       realized_gains: Realised P&L
+      targets: Allocation targets
       value_chart: Portfolio value
     show:
       section_aria: "%{title} section. Press Enter or Space to grab for reordering, then use arrow keys to move."
       sections_aria: Portfolio sections
       subtitle: What you hold across your investment accounts, and what each account is worth.
       title: Portfolio
+    targets:
+      columns:
+        actual: Actual
+        asset_class: Asset class
+        gap: Gap
+        target: Target
+      edit: Edit targets
+      explainer: A class is in band while it is within %{band} pts of its target.
+      missing_rates_body: There is no exchange rate from %{currencies} to %{currency}. Without it some holdings would be left out, so nothing is compared with your targets.
+      missing_rates_title: Your holdings cannot be compared yet
+      nothing_classified: Nothing you hold has a known asset class yet, so there is nothing to compare with your targets.
+      points: "%{points} pts"
+      prompt: Choose how your portfolio should be split between asset classes, and see here how far it has moved from that.
+      set: Set targets
+      statuses:
+        in_band: In band
+        overweight: Overweight
+        underweight: Underweight
+      target: Target %{weight}
+      unclassified_html: "%{figures} not classified, not counted"
+      whole_portfolio: This section covers your whole portfolio, not only the account you picked.
+    update_allocation_targets:
+      success: Allocation targets saved.
     value_chart:
       as_of: As of %{date}
       no_data: Not enough data to chart this period.
