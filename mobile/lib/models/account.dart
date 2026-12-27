@@ -1,4 +1,5 @@
 import '../utils/json_parsing.dart';
+import '../utils/split_math.dart';
 
 class Account {
   final String id;
@@ -68,12 +69,78 @@ class Account {
   bool get isLiability => classification == 'liability';
 
   double get balanceAsDouble {
-    try {
-      // Remove commas and any other non-numeric characters except dots and minus signs
-      final cleanedBalance = balance.replaceAll(RegExp(r'[^\d.-]'), '');
-      return double.parse(cleanedBalance);
-    } catch (e) {
-      return 0.0;
+    return _parseAmount(balance, currency: currency);
+  }
+
+  // Parses amounts formatted by any server locale. Handles comma or dot
+  // grouping (including Indian lakh/crore) and either decimal separator, so a
+  // German or Indian formatted balance never silently becomes zero.
+  static double _parseAmount(String raw, {String? currency}) {
+    // Currency symbols can contain separators, such as NPR's "Rs.". Parse only
+    // the region between the first and last digit so symbol punctuation cannot
+    // be mistaken for grouping or decimal separators.
+    final firstDigit = raw.indexOf(RegExp(r'\d'));
+    if (firstDigit < 0) return 0.0;
+    final lastDigit = raw.lastIndexOf(RegExp(r'\d'));
+    final numeric = raw
+        .substring(firstDigit, lastDigit + 1)
+        .replaceAll(RegExp(r'[^\d.,]'), '');
+    if (numeric.isEmpty) return 0.0;
+
+    final negative = raw.contains('-') ||
+        raw.contains('\u2212') ||
+        (raw.contains('(') && raw.contains(')'));
+    final fractionDigits = _fractionDigitsFor(currency);
+
+    final lastDot = numeric.lastIndexOf('.');
+    final lastComma = numeric.lastIndexOf(',');
+
+    String normalized;
+    if (lastDot >= 0 && lastComma >= 0) {
+      final decimalIndex = lastDot > lastComma ? lastDot : lastComma;
+      final integerPart =
+          numeric.substring(0, decimalIndex).replaceAll(RegExp(r'[.,]'), '');
+      final fractionPart =
+          numeric.substring(decimalIndex + 1).replaceAll(RegExp(r'[.,]'), '');
+      normalized =
+          fractionPart.isEmpty ? integerPart : '$integerPart.$fractionPart';
+    } else if (lastComma >= 0) {
+      normalized = _groupsToCanonical(numeric.split(','), fractionDigits);
+    } else if (lastDot >= 0) {
+      normalized = _groupsToCanonical(numeric.split('.'), fractionDigits);
+    } else {
+      normalized = numeric;
     }
+
+    final value = double.tryParse(normalized) ?? 0.0;
+    return negative ? -value : value;
+  }
+
+  static int _fractionDigitsFor(String? currency) {
+    if (currency == null || currency.trim().isEmpty) return 2;
+    return SplitMath.currencyDecimals(currency);
+  }
+
+  static String _groupsToCanonical(List<String> groups, int fractionDigits) {
+    if (groups.length > 2) return groups.join();
+
+    if (groups.length == 2) {
+      final integerPart = groups[0];
+      final fractionPart = groups[1];
+      if (fractionPart.isEmpty) return integerPart;
+
+      // A single separator followed by exactly three digits is grouping for
+      // currencies with fewer than three fractional digits: "1,234" and the
+      // German "1.234" both mean one thousand. Currencies with three or more
+      // fractional digits (KWD, OMR, BHD) can legitimately print "1.234" as a
+      // decimal amount, so do not join those groups.
+      if (fractionPart.length == 3 && fractionDigits < 3) {
+        return groups.join();
+      }
+
+      return '${integerPart.isEmpty ? '0' : integerPart}.$fractionPart';
+    }
+
+    return groups.first;
   }
 }
