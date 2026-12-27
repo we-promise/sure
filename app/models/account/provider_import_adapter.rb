@@ -758,12 +758,13 @@ class Account::ProviderImportAdapter
         raise ArgumentError, "Entry with external_id '#{external_id}' already exists with different entryable type: #{entry.entryable_type}"
       end
 
-      trade = entry.entryable
-      if entry.persisted?
-        # Read locks under the same row locks used by edits. Nested trade edits save the trade first.
-        trade.lock!
-        entry.lock!
-        entry.entryable = trade
+      trade = if entry.persisted?
+        # Match the lock order of nested edits so neither row can change while we check field locks.
+        locked_trade = Trade.lock("FOR NO KEY UPDATE").find(entry.entryable_id)
+        entry.lock!("FOR NO KEY UPDATE")
+        entry.entryable = locked_trade
+      else
+        entry.entryable
       end
 
       label = activity_label || (quantity > 0 ? "Buy" : "Sell")

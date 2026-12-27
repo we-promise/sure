@@ -164,7 +164,9 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
   end
 
   test "reimports a misclassified outbound FOP fill as a single cashless transfer" do
-    @account.update!(currency: "GBP")
+    transfer_date = 2.days.ago.to_date
+    before_transfer = transfer_date.prev_day
+    @account.update!(balance: 225, cash_balance: 100, currency: "GBP")
     @trading212_account.update!(currency: "GBP")
     order = {
       "order" => {
@@ -173,7 +175,7 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
       },
       "fill" => {
         "id" => "fop_out", "quantity" => "-10", "price" => "25",
-        "filledAt" => "2024-06-15T10:30:00Z",
+        "filledAt" => transfer_date.iso8601,
         "walletImpact" => { "currency" => "GBP", "netValue" => "250" }
       }
     }
@@ -201,6 +203,22 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal 25, entry.trade.price
     refute entry.trade.disposal?
     assert_nil entry.trade.realized_gain_loss
+
+    security = entry.trade.security
+    @account.holdings.create!(account_provider: @trading212_account.account_provider, security: security,
+                              date: Date.current, qty: 5, price: 25, amount: 125, currency: "GBP")
+    @account.entries.create!(name: "Current balance", date: Date.current, amount: 225, currency: "GBP",
+                             entryable: Valuation.new(kind: "current_anchor"))
+    @account.entries.create!(name: "Opening balance", date: before_transfer, amount: 475, currency: "GBP",
+                             entryable: Valuation.new(kind: "opening_anchor"))
+    security.prices.create!(date: before_transfer, price: 25, currency: "GBP")
+    security.prices.create!(date: transfer_date, price: 25, currency: "GBP")
+
+    Balance::Materializer.new(@account, strategy: :reverse).materialize_balances
+
+    dates = [ before_transfer, transfer_date ]
+    assert_equal [ 15, 5 ], @account.holdings.where(security: security, date: dates).order(:date).pluck(:qty)
+    assert_equal [ 100, 100 ], @account.balances.where(date: dates).order(:date).pluck(:end_cash_balance)
   end
 
   test "uses the signed fill quantity for a new inbound FOP transfer" do
