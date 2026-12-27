@@ -2,9 +2,11 @@
 <section class="space-y-2">
   <div class="flex items-center justify-between gap-3">
     <h3 class="text-xs font-medium text-secondary uppercase"><%= t("account_documents.bill_documents.title") %></h3>
-    <%= render DS::Link.new(href: new_account_document_path(recurring_transaction_id: series.id, account_id: series.account_id),
-                            text: t("account_documents.bill_documents.add"), icon: "plus", variant: :outline, size: :sm,
-                            data: { turbo_frame: :modal }) %>
+    <% if series.account.nil? || AccountPolicy.new(Current.user, series.account).annotate? %>
+      <%= render DS::Link.new(href: new_account_document_path(recurring_transaction_id: series.id, account_id: series.account_id),
+                              text: t("account_documents.bill_documents.add"), icon: "plus", variant: :outline, size: :sm,
+                              data: { turbo_frame: :modal }) %>
+    <% end %>
   </div>
 
   <% if documents.any? %>

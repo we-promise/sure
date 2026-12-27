@@ -205,6 +205,31 @@ class AccountDocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_equal source, document.reload.account
   end
 
+  test "offers no upload from a bill on a read-only account" do
+    bill = @user.family.recurring_transactions.create!(name: "Card fee", amount: 10, currency: "USD",
+      account: accounts(:credit_card), expected_day_of_month: 5, last_occurrence_date: Date.current,
+      next_expected_date: 1.month.from_now.to_date, status: "active", manual: true)
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+    add_link = new_account_document_path(recurring_transaction_id: bill.id, account_id: bill.account_id)
+
+    get bill_path(bill), headers: { "Turbo-Frame" => "drawer" }
+    assert_response :success
+    assert_select "a[href=?]", add_link, count: 0
+
+    get add_link
+    assert_response :redirect
+  end
+
+  test "does not save a document that moved to another family meanwhile" do
+    document = create_document(account: nil)
+    AccountDocument.move_to_family(families(:empty), owner: @user, accounts: [])
+    document.name = "Renamed"
+
+    assert_raises(ActiveRecord::RecordNotFound) { document.save_within_limit }
+  end
+
   test "documents follow their owner to another family" do
     filed = create_document(recurring_transaction: @bill)
     unfiled = create_document(account: nil)

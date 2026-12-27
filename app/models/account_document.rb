@@ -38,9 +38,14 @@ class AccountDocument < ApplicationRecord
       .update_all(family_id: family.id, recurring_transaction_id: nil, updated_at: Time.current)
   end
 
-  # Locks the account so that concurrent uploads cannot both take the last slot.
+  # Locks the account so that concurrent uploads cannot both take the last slot,
+  # and the document so that a family transfer cannot move it mid-save.
   def save_within_limit
-    account ? account.with_lock { save } : save
+    transaction do
+      account&.lock!
+      self.class.lock.find_by!(id: id, family_id: family_id) if persisted?
+      save
+    end
   end
 
   def readable_by?(user)

@@ -29,6 +29,9 @@ class AccountDocumentsController < ApplicationController
   def new
     @document = AccountDocument.new(account: accessible_accounts.find_by(id: params[:account_id]),
                                     recurring_transaction: bills.find_by(id: params[:recurring_transaction_id]))
+    # The form could not offer this account, and would save the file unfiled.
+    return unless @document.account.nil? || require_account_permission!(@document.account, :annotate)
+
     load_options
   end
 
