@@ -16,6 +16,7 @@ ca:
       requires_update: La clau API necessita atenció
       error: Error
       synced: Sincronitzat fa %{time}. %{summary}.
+      synced_without_summary: Sincronitzat fa %{time}.
       never_synced: Mai sincronitzat.
       setup_accounts: Configura els comptes
       delete: Elimina

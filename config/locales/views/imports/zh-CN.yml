@@ -562,7 +562,7 @@ zh-CN:
       duplicate_pdf_unavailable: 暂时无法检查重复 PDF。
       document_too_large: 文档过大，最大允许 %{max_size}。
       invalid_document_file_type: 文档文件类型无效。
-      document_uploaded: 文档已成功上传。
+      document_uploaded: 已上传；索引完成后即可搜索。
       document_upload_failed: 文档上传失败。
       invalid_ndjson_file_type: NDJSON 文件类型无效。
       document_provider_not_configured: 文档处理提供商尚未配置。

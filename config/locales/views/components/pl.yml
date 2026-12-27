@@ -156,6 +156,7 @@ pl:
         many: "%{count} transakcji"
         one: "%{count} transakcja"
         other: "%{count} transakcji"
+      sync_failed: Ostatnia synchronizacja nie powiodła się
       title: Kondycja
       view_data_quality: Zobacz szczegóły jakości danych
       view_duplicate_suggestions: Zobacz sugerowane duplikaty

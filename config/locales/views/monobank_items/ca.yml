@@ -25,16 +25,6 @@ ca:
       account_processing_failed: No s'ha pogut sincronitzar el compte de Monobank
       account_sync_schedule_failed: No s'ha pogut programar la sincronització del compte de Monobank
       transactions_failed: No s'ha pogut obtenir l'extracte de Monobank
-      sync_failed: No s'ha pogut sincronitzar la connexió de Monobank
-    sync:
-      status:
-        importing: S'estan important comptes de Monobank...
-        checking_setup: S'està comprovant la configuració dels comptes...
-        needs_setup:
-          one: '%{count} compte necessita configuració...'
-          other: '%{count} comptes necessiten configuració...'
-        processing: S'estan processant les transaccions...
-        calculating: S'estan calculant els saldos...
     sync_status:
       no_accounts: No s'han trobat comptes
       all_synced:
@@ -48,8 +38,17 @@ ca:
         one: '%{count} entitat'
         other: '%{count} entitats'
   monobank_items:
+    default_connection_name: Connexió de Monobank
+    syncer:
+      failed: No s'ha pogut sincronitzar la connexió de Monobank
+      importing_accounts: S'estan important comptes de Monobank...
+      checking_account_configuration: S'està comprovant la configuració dels comptes...
+      accounts_need_setup:
+        one: '%{count} compte necessita configuració...'
+        other: '%{count} comptes necessiten configuració...'
+      processing_transactions: S'estan processant les transaccions...
+      calculating_balances: S'estan calculant els saldos...
     provider_panel:
-      default_connection_name: Connexió de Monobank
       add_connection: Afegeix una connexió de Monobank
       update_connection: Actualitza la connexió
       connection_name_label: Nom de la connexió
@@ -69,7 +68,6 @@ ca:
       success: S'ha actualitzat la connexió de Monobank.
     destroy:
       success: S'ha programat l'eliminació de la connexió de Monobank.
-      unlink_failed: No s'ha pogut desconnectar la connexió de Monobank
     select_accounts:
       title: Enllaça comptes de Monobank
       description: Tria les targetes o guardioles de Monobank que vols afegir.
@@ -82,13 +80,13 @@ ca:
         one: S'ha enllaçat %{count} compte de Monobank.
         other: S'han enllaçat %{count} comptes de Monobank.
       no_accounts_selected: Selecciona almenys un compte.
-      no_credentials_configured: Primer configura Monobank a la configuració del proveïdor.
-      unsupported_account_type: Monobank no admet aquest tipus de compte.
+      no_api_token: Primer configura Monobank a la configuració del proveïdor.
+      invalid_account_type: Monobank no admet aquest tipus de compte.
       link_failed: No s'ha enllaçat cap compte.
     select_existing_account:
       title: Enllaça un compte de Monobank amb %{account_name}
       description: Tria un compte de Monobank sense enllaçar per connectar-lo a aquest compte.
-      no_accounts_found: No s'ha trobat cap compte de Monobank sense enllaçar.
+      all_accounts_already_linked: No s'ha trobat cap compte de Monobank sense enllaçar.
       no_credentials_configured: Primer configura Monobank a la configuració del proveïdor.
       account_already_linked: Aquest compte ja està enllaçat a un proveïdor.
       cancel: Cancel·la
@@ -96,17 +94,16 @@ ca:
     link_existing_account:
       success: S'ha enllaçat el compte de Monobank amb %{account_name}.
       account_already_linked: Aquest compte ja està enllaçat a un proveïdor.
-      monobank_account_already_linked: Aquest compte de Monobank ja està enllaçat.
-      no_account_selected: Selecciona un compte de Monobank per enllaçar.
+      provider_account_already_linked: Aquest compte de Monobank ja està enllaçat.
+      missing_parameters: Selecciona un compte de Monobank per enllaçar.
     setup_accounts:
       title: Enllaça comptes de Monobank
       subtitle: Tria com ha d'aparèixer a Sure cada targeta o guardiola de Monobank.
-      no_credentials: Primer configura les credencials de Monobank.
+      no_api_token: Primer configura les credencials de Monobank.
       api_error: No s'han pogut actualitzar els comptes de Monobank, així que es mostren els comptes desats a l'última sincronització.
       no_accounts_to_setup: No hi ha comptes per configurar
       all_accounts_linked: Tots els comptes de Monobank ja estan enllaçats.
       choose_account_type: Tria un tipus de compte
-      choose_account_type_description: Omet els comptes que no vulguis seguir.
       account_type_label: Tipus de compte
       account_types:
         skip: Omet

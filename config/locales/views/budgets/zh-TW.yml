@@ -1,6 +1,9 @@
 ---
 zh-TW:
   budgets:
+    switcher:
+      aria_label: 切換預算
+      household: 家庭
     budget_donut:
       spent: 已支出
       new_budget: 新增預算
@@ -35,6 +38,14 @@ zh-TW:
     name:
       custom_range: '%{start} - %{end_date}'
       month_year: '%{month}'
+    available_cash:
+      heading: 手邊現金
+      subtitle: 與上方的預算並列，但不屬於預算的一部分。
+      available: 可用現金
+      earmarked: 已指定給目標
+      free: 實際可自由運用
+      goals_link: 查看目標
+      currency_warning: '%{currencies} 的餘額未計入，因為目前還沒有兌換為 %{currency} 的匯率。'
     show:
       categories:
         amount: 金額
@@ -64,17 +75,43 @@ zh-TW:
       no_source: 找不到可以複製的先前預算
       already_initialized: 這份預算已經設定過了
   budget_categories:
+    bills_reserved: 已為帳單保留 %{amount}
+    bills_reserved_unconvertible:
+      one: 有 1 筆帳單未保留，因為沒有可用的匯率
+      other: 有 %{count} 筆帳單未保留，因為沒有可用的匯率
     allocation_progress:
       budget_exceeded_html: 預算超支 <span class="text-red-500 privacy-sensitive">%{amount}</span>
       left_to_allocate: 尚待分配
       over_set: 已設定 > 100%
       percent_set: 已設定 %{percent}
+    budget_category:
+      rolled_over: +%{amount} 已結轉
     budget_category_form:
       monthly_average: 平均每月 %{amount}
+      rollover_label: 結轉
+      rollover_title: 將這個分類未花完的金額保留到下個月
       shared_placeholder: 共享
       shared_title: 留白即共用上層分類的預算
     confirm_button:
       confirm: 確認
+    move:
+      button_title: 從這個分類移出金額
+      cancel: 取消
+      dialog_title: 移動金額
+      no_destination: 目前沒有其他可以移入金額的預算分類——分類無法將金額移給自己的上層分類或子分類。
+      submit: 移動
+      amount_label: 金額
+      available: 可用 %{amount}
+      from_label: 從
+      to_label: 至
+      success: 金額已移動。
+      errors:
+        different_budgets: 兩個分類必須屬於同一份預算。
+        insufficient_funds: 這超過了此分類已分配的金額。
+        non_positive_amount: 請輸入大於零的金額。
+        parent_child: 金額無法在分類與其子分類之間移動——請直接調整子分類。
+        same_category: 請選擇另一個分類來接收這筆金額。
+        uncategorized: 「未分類」不是真正的預算分類，因此無法移入或移出金額。
     no_categories:
       oops: 糟糕！
       no_categories_message: 您還沒有建立任何支出分類，也還沒把分類指定給任何交易。
@@ -91,6 +128,7 @@ zh-TW:
       overspent: 已超出
       left: 可用
       budgeted: 預算
+      rolled_over: 已結轉
       monthly_average_spending: 每月平均支出
       monthly_median_spending: 每月支出中位數
       recent_transactions: 近期交易

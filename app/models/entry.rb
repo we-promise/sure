@@ -11,7 +11,8 @@ class Entry < ApplicationRecord
   DESCRIPTIVE_ATTRIBUTES = %w[name notes updated_at].freeze
   DESCRIPTIVE_TRANSACTION_ATTRIBUTES = %w[category_id merchant_id updated_at].freeze
 
-  # Key in transactions.extra marking a stale pending the sync excluded on its own.
+  # Key in transactions.extra marking a pending the sync excluded on its own, as
+  # stale or as the duplicate of a booking.
   AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
 
   # Raised when a split would be replaced or removed while one of its parts is
@@ -98,7 +99,7 @@ class Entry < ApplicationRecord
   before_destroy :prevent_individual_child_deletion, if: :split_child?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
 
-  # Any other write of `excluded` (a user toggling it, a reconciliation) ends the
+  # Any other write of `excluded` (a user toggling it, a rule) ends the
   # "excluded automatically" state, so a later booking cannot override it. This
   # also covers a write of the same value, e.g. a user excluding the entry from a
   # page loaded before the sync excluded it.
@@ -296,9 +297,34 @@ class Entry < ApplicationRecord
     super
   end
 
-  # True for a pending entry that auto_exclude_stale_pending(mark: true) excluded.
+  # True for a pending entry that auto_exclude_stale_pending(mark: true) or
+  # reconcile_pending_duplicates excluded.
   def auto_excluded_pending?
     excluded? && entryable.is_a?(Transaction) && entryable.extra&.dig(AUTO_EXCLUDED_PENDING_KEY) == true
+  end
+
+  # Excludes a pending that looks like the duplicate of a booking, and marks the
+  # exclusion as automatic: amount and date can also match a different purchase,
+  # which then books under its own id and must be re-activated by the import.
+  # Returns false, changing nothing, when the entry was excluded or booked since
+  # it was loaded.
+  def exclude_reconciled_pending!
+    with_split_lock do |txn|
+      next false if excluded? || !txn&.pending?
+
+      # Mark last: writing `excluded` clears the mark.
+      update!(excluded: true)
+      txn.update!(extra: txn.extra.merge(AUTO_EXCLUDED_PENDING_KEY => true))
+    end
+  end
+
+  # Makes an automatically excluded pending a normal entry again. Re-checks the
+  # mark under the row locks: a user who excluded the entry since it was loaded
+  # has cleared it, and their exclusion must stand.
+  def reactivate_auto_excluded_pending!
+    with_split_lock do
+      update!(excluded: false) if auto_excluded_pending? # also drops the mark
+    end
   end
 
   # Retroactively reconcile pending transactions that have a matching posted version
@@ -357,11 +383,12 @@ class Entry < ApplicationRecord
           account: acct.name,
           match_type: "exact"
         }
+        next unless dry_run || pending_entry.exclude_reconciled_pending!
+
         stats[:details] << detail
         stats[:reconciled] += 1
 
         unless dry_run
-          pending_entry.update!(excluded: true)
           Rails.logger.info("Reconciled pending→posted duplicate: excluded entry #{pending_entry.id} (#{pending_entry.name}) matched to #{posted_match.id}")
         end
         next
@@ -513,7 +540,7 @@ class Entry < ApplicationRecord
   def sync_account_later
     sync_start_date = [ @earliest_saved_date, date_previously_was, date ].compact.min unless destroyed?
     @earliest_saved_date = nil
-    account.sync_later(window_start_date: sync_start_date)
+    self.class.sync_account_from(account, sync_start_date)
 
     # No scheduled? gate here: schedule_for judges "future" in the family's
     # time zone, and the app-zone check would skip entries that are still
@@ -1067,10 +1094,39 @@ class Entry < ApplicationRecord
 
       # Moving a date changes balances (and may make an entry scheduled), so
       # mirror Entry#sync_account_later -- once per account, not per entry.
-      sync_windows.each { |account, window_start| account.sync_later(window_start_date: window_start) }
+      sync_windows.each { |account, window_start| sync_account_from(account, window_start) }
       EntryScheduledSyncJob.schedule_for_entries(Entry.unscoped.where(id: rescheduled_ids)) if rescheduled_ids.any?
 
       updated_count
+    end
+
+    # Queues a sync of `account` from `window_start_date`. A running sync has
+    # already read its window, and sync_later would reuse it without widening
+    # it (Sync#expand_window_if_needed only widens a pending one), so it is
+    # asked for a full resync once it finishes, as Sync#queue_full_resync
+    # does -- checked under its lock, so a sync that finished meanwhile is not
+    # flagged after it read the flag. That lock is taken once every open
+    # transaction has committed: held inside one, with a bulk update's entry
+    # rows or a finalizing sync's own row, it would be taken in no fixed order
+    # against other syncs' locks. Run after a commit, the caller's changes
+    # have committed, so a failure to queue is reported rather than raised
+    # into it; run straight away, with no transaction open, it raises as before.
+    def sync_account_from(account, window_start_date)
+      deferred = false
+      ActiveRecord.after_all_transactions_commit do
+        running = account.syncs.visible.where(status: "syncing").first
+        flagged = running&.with_lock do
+          running.syncing? && running.update!(full_resync_requested: true)
+        end
+
+        account.sync_later(window_start_date: window_start_date) unless flagged
+      rescue => e
+        raise unless deferred
+
+        Rails.logger.error("Error queueing a sync for Account (#{account.id}): #{e.message}")
+        Sentry.capture_exception(e)
+      end
+      deferred = true
     end
   end
 

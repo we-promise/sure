@@ -54,6 +54,25 @@ class Loan::PaidBreakdownTest < ActiveSupport::TestCase
     assert_equal Money.new(120, "USD"), paid.interest
   end
 
+  test "a reconciliation after the requested date does not change the split before it" do
+    account = create_loan_account(initial_balance: 12_000, term_months: 12, entries: [
+      { type: "opening_anchor", date: OPENING_DATE, balance: 12_000 },
+      { type: "transaction", date: Date.new(2026, 1, 10), amount: -500 },
+      { type: "reconciliation", date: Date.new(2026, 1, 16), balance: 11_000 }
+    ])
+    enable_preview_features_for_family!(account.family)
+
+    before = account.loan.paid_breakdown(as_of: Date.new(2026, 1, 15))
+    assert_equal Money.new(120, "USD"), before.interest
+    assert_equal Money.new(380, "USD"), before.principal
+
+    # From its own date the reconciliation leaves the payment only the 15
+    # 30/360 days before it.
+    after = account.loan.paid_breakdown(as_of: Date.new(2026, 1, 16))
+    assert_equal Money.new(60, "USD"), after.interest
+    assert_equal Money.new(440, "USD"), after.principal
+  end
+
   test "falls back to the current anchor when there is no opening anchor" do
     account = create_loan_account(initial_balance: 12_000, term_months: 12, entries: [
       { type: "current_anchor", date: Date.current, balance: 11_053.81 }
