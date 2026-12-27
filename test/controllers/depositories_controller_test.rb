@@ -283,6 +283,24 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     assert_equal file_fixture("square-placeholder.png").binread, Account.order(:created_at).last.logo.download
   end
 
+  test "create saves nothing when its sync cannot be recorded" do
+    create = -> do
+      post depositories_path, params: { account: { name: "Krungsri savings", balance: 100, currency: "USD", accountable_type: "Depository",
+                     accountable_attributes: { subtype: "savings" } }.merge(logo: fixture_file_upload("square-placeholder.png", "image/png")) }
+    end
+
+    Sync.any_instance.stubs(:save!).raises(ActiveRecord::StatementInvalid.new("sync insert failed"))
+    assert_no_difference [ "Account.count", "Valuation.count" ] do
+      assert_raises(ActiveRecord::StatementInvalid) { create.call }
+    end
+    Sync.any_instance.unstub(:save!)
+
+    assert_difference [ "Account.count", "Valuation.count" ], 1 do
+      create.call
+    end
+    assert_equal file_fixture("square-placeholder.png").binread, Account.order(:created_at).last.logo.download
+  end
+
   test "new account form offers the picker without an account id" do
     get new_depository_path
 
