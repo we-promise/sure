@@ -27,6 +27,10 @@ class Trade::Display
     security.present? && security.name.present? && (mutual_fund_account? || mutual_fund_security?)
   end
 
+  def private_name?
+    entry.source == BitcoinWalletAccount::Processor::SOURCE
+  end
+
   def icon_text
     return security&.ticker.to_s.presence || entry.name.to_s unless show_security_name?
 
