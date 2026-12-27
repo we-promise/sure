@@ -93,8 +93,11 @@ module AccountsHelper
     # Linking or unlinking a provider doesn't touch the account, but changes its sparkline versions.
     providers_version = AccountProvider.where(account_id: family.accounts.select(:id))
       .pick(Arel.sql("count(*)"), Arel.sql("max(account_providers.updated_at)"))
-    # The totals can have been drawn while a rate was still being fetched (DefersExchangeRates).
-    latest_rate_dates = ExchangeRate
+    # The totals can have been drawn while a rate was still being fetched
+    # (DefersExchangeRates). Read once a page: the phone's and the desktop's
+    # sidebars share the family's totals, so a rate stored in between must not
+    # be in the second key.
+    @sidebar_rate_dates ||= ExchangeRate
       .where(from_currency: family.accounts.select(:currency), to_currency: family.currency).where("rate > 0")
       .group(:from_currency).maximum(:date).sort
 
@@ -103,7 +106,7 @@ module AccountsHelper
       Current.user&.id,
       Current.account_share_version,
       providers_version,
-      latest_rate_dates,
+      @sidebar_rate_dates,
       active_tab,
       mobile,
       I18n.locale,

@@ -79,7 +79,8 @@ class AccountsHelperTest < ActionView::TestCase
   # Totals drawn before a rate was stored must not outlive its arrival.
   test "sidebar cache key changes when a rate its totals lacked is stored" do
     accounts(:depository).update!(currency: "CHF")
-    key = -> { account_sidebar_tabs_cache_key(family: @family, active_tab: "all", mobile: false) }
+    # Each call is another page.
+    key = -> { @sidebar_rate_dates = nil; account_sidebar_tabs_cache_key(family: @family, active_tab: "all", mobile: false) }
     ExchangeRate.create!(from_currency: "CHF", to_currency: "USD", date: Date.current - 30, rate: 1.1)
     without = key.call
 
@@ -89,6 +90,20 @@ class AccountsHelperTest < ActionView::TestCase
     # A provider can answer with a quote some days old.
     ExchangeRate.create!(from_currency: "CHF", to_currency: "USD", date: Date.current - 7, rate: 1.2)
     assert_not_equal without, key.call
+  end
+
+  # One page draws the sidebar twice, for a phone and for a desktop, from the
+  # same totals. With the rate in the second key only, the old totals would be
+  # kept as if they had it.
+  test "a rate stored while a page renders is in neither of its sidebar keys" do
+    accounts(:depository).update!(currency: "CHF")
+    key = ->(mobile) { account_sidebar_tabs_cache_key(family: @family, active_tab: "all", mobile: mobile) }
+    before = key.call(false)
+    phone = key.call(true)
+
+    ExchangeRate.create!(from_currency: "CHF", to_currency: "USD", date: Date.current, rate: 1.2)
+
+    assert_equal [ before, phone ], [ key.call(false), key.call(true) ]
   end
 
   test "logo caption names where the shown icon comes from" do

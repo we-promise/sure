@@ -24,6 +24,34 @@ class FetchExchangeRateJobTest < ActiveJob::TestCase
     FetchExchangeRateJob.enqueue(**RATE)
   end
 
+  # perform_later raises for some queue failures and returns false for others.
+  test "a rate that cannot be queued is in the debug log, with the pair and the family" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    Current.stubs(:family).returns(families(:dylan_family))
+
+    FetchExchangeRateJob.stubs(:perform_later).raises(RedisClient::CannotConnectError)
+    assert_difference("DebugLogEntry.count", 1) { FetchExchangeRateJob.enqueue(**RATE) }
+
+    entry = DebugLogEntry.order(:created_at).last
+    assert_equal [ "exchange_rates", "error", families(:dylan_family) ], [ entry.category, entry.level, entry.family ]
+    assert_equal({ "from" => "EUR", "to" => "JPY", "date" => "2026-05-04" }, entry.metadata)
+
+    FetchExchangeRateJob.unstub(:perform_later)
+    ActiveJob::Base.queue_adapter.stubs(:enqueue).raises(ActiveJob::EnqueueError, "full")
+    ActiveJob::Base.queue_adapter.stubs(:enqueue_at).raises(ActiveJob::EnqueueError, "full")
+    assert_difference("DebugLogEntry.count", 1) { FetchExchangeRateJob.enqueue(**RATE) }
+  end
+
+  # The Redis cache answers nil when it cannot be reached, which is not the
+  # false it gives for a key already there.
+  test "a rate is still queued, or its failure logged, when the cache is down" do
+    Rails.stubs(:cache).returns(stub(write: nil, delete: nil))
+    assert_enqueued_jobs(1, only: FetchExchangeRateJob) { FetchExchangeRateJob.enqueue(**RATE) }
+
+    FetchExchangeRateJob.stubs(:perform_later).raises(RedisClient::CannotConnectError)
+    assert_difference("DebugLogEntry.count", 1) { FetchExchangeRateJob.enqueue(**RATE) }
+  end
+
   test "is queued once in five minutes for a rate, however often pages ask" do
     Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
 
