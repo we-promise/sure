@@ -1,6 +1,8 @@
 require "test_helper"
 
 class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
+  include ActionView::RecordIdentifier
+
   setup do
     # Exercise controller jobs independently of the daily login sync.
     families(:dylan_family).update!(auto_sync_on_login: false)
@@ -63,6 +65,41 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_includes response.body, "Connect Sophtron Institution"
     assert_includes response.body, 'name="connect_new_institution"'
+  end
+
+  test "a connection with no institution links its card to the institution search" do
+    get accounts_url
+
+    assert_select "##{dom_id(@item)}" do
+      assert_select "a[href='#{select_accounts_sophtron_items_path(return_to: accounts_path)}'][data-turbo-frame=modal]", text: "Connect Sophtron Institution"
+      assert_select "a[href='#{setup_accounts_sophtron_item_path(@item)}']", count: 0
+    end
+  end
+
+  test "a connected institution with no accounts yet links its card to account setup" do
+    @item.update!(user_institution_id: "ui-1", status: :good)
+
+    get accounts_url
+
+    assert_select "##{dom_id(@item)}" do
+      assert_select "a[href='#{setup_accounts_sophtron_item_path(@item)}']", text: "Set Up New Accounts"
+      assert_select "a[href^='#{select_accounts_sophtron_items_path}']", count: 0
+    end
+  end
+
+  test "an older card with no institution asks for a new connection when a newer one is connected" do
+    @user.family.sophtron_items.create!(
+      name: "Newer",
+      user_id: "developer-user",
+      access_key: Base64.strict_encode64("secret-key"),
+      customer_id: "cust-1",
+      user_institution_id: "ui-1",
+      created_at: 1.minute.from_now
+    )
+
+    get accounts_url
+
+    assert_select "##{dom_id(@item)} a[href='#{select_accounts_sophtron_items_path(connect_new_institution: true, return_to: accounts_path)}']"
   end
 
   test "member cannot access Sophtron account selection" do

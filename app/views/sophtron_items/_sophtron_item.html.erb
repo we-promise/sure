@@ -151,13 +151,28 @@
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".no_accounts_title") %></p>
             <p class="text-secondary text-sm"><%= t(".no_accounts_description") %></p>
-            <%= render DS::Link.new(
-              text: t(".setup_action"),
-              icon: "settings",
-              variant: "primary",
-              href: setup_accounts_sophtron_item_path(sophtron_item),
-              frame: :modal
-            ) %>
+            <% if sophtron_item.connected_to_institution? %>
+              <%= render DS::Link.new(
+                text: t(".setup_action"),
+                icon: "settings",
+                variant: "primary",
+                href: setup_accounts_sophtron_item_path(sophtron_item),
+                frame: :modal
+              ) %>
+            <% else %>
+              <%# The institution search works on the family's newest connection.
+                  From an older card, ask it for a new one instead. %>
+              <%= render DS::Link.new(
+                text: t("sophtron_items.connect.title"),
+                icon: "plus",
+                variant: "primary",
+                href: select_accounts_sophtron_items_path(
+                  return_to: accounts_path,
+                  connect_new_institution: (true if sophtron_item != sophtron_item.family.configured_sophtron_item)
+                ),
+                frame: :modal
+              ) %>
+            <% end %>
           </div>
         <% end %>
       </div>
