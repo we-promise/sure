@@ -147,6 +147,19 @@ class IbkrItem::ImporterHistoryTest < ActiveSupport::TestCase
     assert @account.entries.exists?(external_id: "ibkr_trade_701")
   end
 
+  test "a window the earlier walk imported does not end the walk when IBKR leaves the account or the range out" do
+    { "without the account" => window_xml(*WINDOW_1, account_id: "U7654321"), "for another range" => @current }.each do |answer, xml|
+      @ibkr_account.reload
+      save_legacy_history("from" => WINDOW_2.first.iso8601)
+      provider = history_provider(WINDOW_1 => xml, WINDOW_3 => window_xml(*WINDOW_3, trade_id: "701", nav_date: "2022-06-01"))
+
+      import(provider)
+
+      assert_equal [ CURRENT, WINDOW_1, WINDOW_2, WINDOW_3, WINDOW_4 ], provider.calls, answer
+    end
+    assert @account.entries.exists?(external_id: "ibkr_trade_701")
+  end
+
   test "a window crossing where the earlier walk stopped is cut there" do
     save_legacy_history("from" => "2024-01-01")
     cut = [ Date.new(2024, 1, 1), Date.new(2024, 5, 7) ]

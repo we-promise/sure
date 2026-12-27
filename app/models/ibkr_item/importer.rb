@@ -74,8 +74,12 @@ class IbkrItem::Importer
         data = statements.find { |row| row[:ibkr_account_id] == ibkr_account.ibkr_account_id }
         # Done once IBKR's reach is covered, the account did not exist yet, or
         # IBKR answered for another range than the one asked (it ignored fd/td).
-        done = from_date == oldest_available_date || data.nil? || data[:statement]["from_date"].to_s.to_date != from_date
-        failed_rows = data ? import_history_rows(ibkr_account, data, equity_summary_only: equity_summary_only?(state, from_date)) : []
+        # The last two say nothing of the older windows when an earlier walk
+        # already imported this one.
+        nav_only = equity_summary_only?(state, from_date)
+        done = from_date == oldest_available_date ||
+          (!nav_only && (data.nil? || data[:statement]["from_date"].to_s.to_date != from_date))
+        failed_rows = data ? import_history_rows(ibkr_account, data, equity_summary_only: nav_only) : []
         if failed_rows.empty? || rows_skipped?(ibkr_account, state, failed_rows)
           save_history_state(ibkr_account, state.merge("from" => from_date.iso8601, "done" => done, "failures" => 0, "row_failures" => 0, "parse_failures" => 0))
         else
