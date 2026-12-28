@@ -57,6 +57,7 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
       "Sweep In" => "Sweep In",
       "Sweep Out" => "Sweep Out",
       "Transfer" => "Überweisung",
+      "Vest" => "Vesting",
       "Withdrawal" => "Entnahme"
     }
 
@@ -67,6 +68,8 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
 
       assert_equal translation,
                    I18n.t("trades.header.#{key}", locale: :de, fallback: false, default: nil)
+      # A trade can't be relabeled as a vest.
+      next if activity_label == Trade::VEST_LABEL
 
       @entry.trade.update!(investment_activity_label: activity_label)
 

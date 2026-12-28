@@ -7,16 +7,30 @@ class Transactions::BulkDeletionsController < ApplicationController
                       .where(account_id: writable_account_ids)
                       .where(parent_entry_id: nil)
     kept = []
+    vest_parts = []
     destroyed = entries_scope.where(id: bulk_delete_params[:entry_ids]).filter_map do |entry|
       entry.destroy_unless_split_part_transferred!
     rescue Entry::SplitPartTransferredError
       kept << entry
       nil
+    rescue Entry::VestPartDeletionError
+      vest_parts << entry
+      nil
+    rescue ActiveRecord::RecordNotFound
+      # Already deleted with an entry selected before it, such as its vest.
+      vest_parts << entry
+      nil
     end
+    # A part of a vest also selected went with that vest, whichever came first.
+    removed_with_vest, vest_parts = vest_parts.partition { |part| !Entry.exists?(part.id) }
     destroyed.map(&:account).uniq.each(&:sync_later)
+    deleted = destroyed.count + removed_with_vest.size
 
-    flash[:alert] = t(".part_transferred", count: kept.size) if kept.any?
-    redirect_back_or_to transactions_url, notice: "#{destroyed.count} transaction#{destroyed.count == 1 ? "" : "s"} deleted"
+    alerts = []
+    alerts << t(".part_transferred", count: kept.size) if kept.any?
+    alerts << t(".vest_part", count: vest_parts.size) if vest_parts.any?
+    flash[:alert] = alerts.join(" ") if alerts.any?
+    redirect_back_or_to transactions_url, notice: t(".success", count: deleted)
   end
 
   private
