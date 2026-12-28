@@ -113,6 +113,27 @@ class SearchableSelectTest < ApplicationSystemTestCase
     end
   end
 
+  test "typing on the closed field keeps the highlighted match in view, not the selected row" do
+    family = users(:family_admin).family
+    40.times { |n| family.categories.create!(name: format("Rest %02d", n)) }
+    @entry.child_entries.sole.entryable.update!(category: family.categories.find_by!(name: "Rest 39"))
+    visit edit_transaction_split_path(@entry)
+
+    within category_picker do
+      # Focusing the field from a script opens the list, so close it first.
+      trigger.send_keys(:escape, "r")
+      assert_selector "[data-select-target='menu'].opacity-100"
+      assert_selector HIGHLIGHTED, count: 1
+
+      assert find(HIGHLIGHTED).evaluate_script(<<~JS)
+        (() => {
+          const row = this.getBoundingClientRect(), list = this.closest("[role=listbox]").getBoundingClientRect()
+          return row.top >= list.top - 1 && row.bottom <= list.bottom + 1
+        })()
+      JS
+    end
+  end
+
   test "the arrow keys drop the highlight, and going back to the search box brings it back for Enter" do
     within category_picker do
       search = open_list
