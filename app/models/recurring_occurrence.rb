@@ -56,7 +56,7 @@ class RecurringOccurrence < ApplicationRecord
     scope = RecurringAllocation.confirmed
     if account_ids
       scope = scope.left_joins(:entry)
-                   .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids.to_a)
+                   .where("recurring_allocations.entry_id IS NULL OR entries.account_id IN (?)", account_ids.to_a)
     end
     sums = scope.where(recurring_occurrence_id: occurrences.map(&:id))
                 .group(:recurring_occurrence_id)
@@ -81,7 +81,7 @@ class RecurringOccurrence < ApplicationRecord
     scope = RecurringAllocation.confirmed
     if account_ids
       scope = scope.left_joins(:entry)
-                   .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids.to_a)
+                   .where("recurring_allocations.entry_id IS NULL OR entries.account_id IN (?)", account_ids.to_a)
     end
     latest_splits = scope
       .joins(:recurring_occurrence, :entry)
@@ -144,7 +144,7 @@ class RecurringOccurrence < ApplicationRecord
     scope = RecurringAllocation.confirmed
     if account_ids
       scope = scope.left_joins(:entry)
-                   .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids.to_a)
+                   .where("recurring_allocations.entry_id IS NULL OR entries.account_id IN (?)", account_ids.to_a)
     end
     sums = scope.where(recurring_occurrence_id: occurrences.map(&:id))
                 .group(:recurring_occurrence_id)

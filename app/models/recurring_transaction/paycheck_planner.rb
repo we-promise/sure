@@ -322,7 +322,7 @@ class RecurringTransaction
         account_ids = Account.accessible_by(user).where(family_id: family.id).pluck(:id)
         RecurringAllocation.confirmed
                            .left_joins(:entry)
-                           .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids)
+                           .where("recurring_allocations.entry_id IS NULL OR entries.account_id IN (?)", account_ids)
       end
 
       def to_family_currency(money)

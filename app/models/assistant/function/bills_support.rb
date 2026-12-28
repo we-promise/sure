@@ -171,7 +171,7 @@ module Assistant::Function::BillsSupport
     def visible_confirmed_allocations
       RecurringAllocation.confirmed
                          .left_joins(:entry)
-                         .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", accessible_account_ids.to_a)
+                         .where("recurring_allocations.entry_id IS NULL OR entries.account_id IN (?)", accessible_account_ids.to_a)
     end
 
     # current_occurrence resolved from the preloaded association instead of
