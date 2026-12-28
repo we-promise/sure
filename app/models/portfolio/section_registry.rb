@@ -513,8 +513,8 @@ class Portfolio::SectionRegistry
     # picked: a payment that dropped out for want of one could be the latest, and
     # an older amount would stand in its place. An older one that dropped out
     # ends its run there. A security has none either while an account holding it
-    # has a dividend that names no security and is newer than its last payment:
-    # that could be the one that looks overdue.
+    # has a dividend that names no security and is newer than its last payment
+    # there: that could be the one that looks overdue.
     def expected_payments
       return [] if holdings_rows.empty? || trailing_performance.rate_missing?
 
@@ -524,7 +524,13 @@ class Portfolio::SectionRegistry
       unnamed = paid.unattributed_events.select { |event| event.label == "Dividend" }
       holders = holdings_rows.to_h { |row| [ row.security.id, row.positions.map(&:account_id) ] }
       rows = paid.rows.reject do |row|
-        row.security.cash? || unnamed.any? { |event| event.date > row.events.last.date && holders[row.security.id]&.include?(event.account_id) }
+        # A stock dividend carries no cash, so a security can have no events.
+        next true if row.security.cash? || row.events.empty?
+
+        last_paid = row.events.group_by(&:account_id).transform_values { |events| events.map(&:date).max }
+        unnamed.any? do |event|
+          holders[row.security.id]&.include?(event.account_id) && event.date > last_paid.fetch(event.account_id, last_paid.values.max)
+        end
       end
 
       Portfolio::IncomeCalendar.new(

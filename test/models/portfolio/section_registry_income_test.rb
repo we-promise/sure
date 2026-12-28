@@ -432,6 +432,42 @@ class Portfolio::SectionRegistryIncomeTest < ActiveSupport::TestCase
     assert_empty income_locals[:expected]
   end
 
+  # The other account's payment, named and later, is not this one.
+  test "a dividend that names no security is compared with the last payment into its own account" do
+    other = create_portfolio_account(family: @family)
+    [ @account, other ].each do |account|
+      4.times { |quarter| income_trade account: account, date: (@as_of - 95) << (3 * quarter), amount: 50, security: aapl }
+      hold aapl, account: account
+    end
+    assert_equal [ 100 ], income_locals[:expected].map(&:amount)
+
+    income_transaction account: @account, date: @as_of - 4, amount: 50
+    income_trade account: other, date: @as_of - 3, amount: 50, security: aapl
+    assert_empty income_locals[:expected]
+  end
+
+  test "in an account the security has not paid into yet, it is compared with the last payment anywhere" do
+    other = create_portfolio_account(family: @family)
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 95) << (3 * quarter), amount: 50, security: aapl }
+    hold aapl
+    hold aapl, account: other
+
+    income_transaction account: other, date: @as_of - 120, amount: 50
+    assert_equal [ 50 ], income_locals[:expected].map(&:amount)
+
+    income_transaction account: other, date: @as_of - 3, amount: 50
+    assert_empty income_locals[:expected]
+  end
+
+  # Its entry carries no cash, so the security is listed with no payments.
+  test "a security that has paid only in stock has no expected payment" do
+    income_trade account: @account, date: @as_of - 40, amount: 0, security: aapl
+    income_transaction account: @account, date: @as_of - 3, amount: 50
+    hold aapl
+
+    assert_empty income_locals[:expected]
+  end
+
   test "a rate missing only in the picked period hides no expected payment" do
     4.times { |quarter| income_trade account: @account, date: (@as_of - 40) << (3 * quarter), amount: 50, security: aapl }
     hold aapl
