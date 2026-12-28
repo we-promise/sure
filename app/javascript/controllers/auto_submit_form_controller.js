@@ -19,11 +19,19 @@ export default class extends Controller {
     });
     this.element.addEventListener("turbo:submit-start", this.#saveStarted);
     this.element.addEventListener("turbo:submit-end", this.#saveEnded);
+    this.element.addEventListener(
+      "turbo:before-morph-element",
+      this.#keepUnsaved,
+    );
   }
 
   disconnect() {
     this.element.removeEventListener("turbo:submit-start", this.#saveStarted);
     this.element.removeEventListener("turbo:submit-end", this.#saveEnded);
+    this.element.removeEventListener(
+      "turbo:before-morph-element",
+      this.#keepUnsaved,
+    );
     this.autoTargets.forEach((element) => {
       const event = this.#getTriggerEvent(element);
       element.removeEventListener(event, this.handleInput);
@@ -33,16 +41,30 @@ export default class extends Controller {
   handleInput = (event) => {
     const target = event.target;
 
+    this.unsaved = true;
+    this.#queueSave(this.#debounceTimeout(target));
+  };
+
+  // A save sends the whole form, so one that overtakes the previous save would be overwritten by
+  // it: it waits its turn. A GET form saves nothing, and its latest submission replaces the others.
+  #queueSave(delay) {
     clearTimeout(this.timeout);
     this.timeout = setTimeout(() => {
+      if (this.saving && this.#form.method !== "get") {
+        this.#queueSave(delay);
+        return;
+      }
+
+      this.unsaved = false;
       this.#form.requestSubmit();
-    }, this.#debounceTimeout(target));
-  };
+    }, delay);
+  }
 
   // Drops the queued save, and holds the submitted form back until a save already sent has
   // finished: the server could otherwise apply the two in either order.
   submitLast(event) {
     clearTimeout(this.timeout);
+    this.unsaved = false;
     if (!this.saving) return;
 
     event.preventDefault();
@@ -61,6 +83,12 @@ export default class extends Controller {
     // would cancel a submission of its own.
     this.heldForm?.submit();
     this.heldForm = null;
+  };
+
+  // The page a save comes back with does not know of a change made since that save was sent, and
+  // would undo it before its own save reads the form.
+  #keepUnsaved = (event) => {
+    if (this.unsaved && this.#form.method !== "get") event.preventDefault();
   };
 
   get #form() {

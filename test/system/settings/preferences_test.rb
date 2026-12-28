@@ -65,7 +65,35 @@ class Settings::PreferencesTest < ApplicationSystemTestCase
     assert_nil @user.family.reload.investment_subtype_regions
   end
 
+  test "a country turned on while another one is being saved is kept" do
+    @user.family.update!(investment_subtype_regions: %w[us])
+    visit settings_preferences_path
+
+    # The second switch is flipped while the server holds the first save. In one
+    # case that save ends before the second is due, in the other after it.
+    [ [ 0.6, %w[fr de] ], [ 2.5, %w[se ch] ] ].each do |delay, regions|
+      slow_down_user_updates(delay, only_first: true) do
+        toggle_regions(*regions, delay: 1000)
+        page.document.synchronize(10) do
+          raise Capybara::ExpectationNotMet unless (regions - @user.family.reload.investment_subtype_regions).empty?
+        end
+      end
+      regions.each { |region| assert_selector "#investment_subtype_region_#{region}:checked", visible: :all }
+    end
+
+    assert_equal %w[us fr de ch se], @user.family.reload.investment_subtype_regions
+  end
+
   private
+    def toggle_regions(first, second, delay:)
+      execute_script(<<~JS, first, second, delay)
+        const [first, second, delay] = arguments;
+        const toggle = (region) => document.getElementById(`investment_subtype_region_${region}`).click();
+        toggle(first);
+        setTimeout(() => toggle(second), delay);
+      JS
+    end
+
     def toggle_region_and_reset(delay: 0)
       execute_script(<<~JS, I18n.t("settings.preferences.show.investment_subtypes_follow_country"), delay)
         const [label, delay] = arguments;
