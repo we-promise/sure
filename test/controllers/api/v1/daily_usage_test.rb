@@ -14,10 +14,12 @@ class Api::V1::DailyUsageTest < ActionDispatch::IntegrationTest
   end
 
   test "successful API key requests capture the client without changing the response" do
-    Usage.expects(:capture).with("api_served_daily", client: "sure_cli").once
-    get "/api/v1/test", headers: @headers
-    assert_response :success
-    assert_equal "test_success", response.parsed_body["message"]
+    Usage::API_CLIENTS.each do |client|
+      Usage.expects(:capture).with("api_served_daily", client: client).once
+      get "/api/v1/test", headers: @headers.merge("X-Sure-Client" => client)
+      assert_response :success
+      assert_equal "test_success", response.parsed_body["message"]
+    end
   end
 
   test "OAuth requests use the same capture path" do

@@ -14,8 +14,12 @@ class ProviderItem::Syncer
     end
   end
 
-  # A whole import failure the provider reported in its result rather than raised.
+  # An import result that prevents the sync from continuing.
   class ImportFailedError < StandardError; end
+
+  # An account that failed processing, for a provider whose balances need
+  # complete transactions.
+  class ProcessingFailedError < StandardError; end
 
   attr_reader :provider_item
 
@@ -63,7 +67,9 @@ class ProviderItem::Syncer
       mark_import_started(sync)
       Rails.logger.info "#{self.class.name} - Processing #{linked_count} linked accounts"
       process_results = provider_item.process_accounts(**process_arguments(synced_at: synced_at))
-      sync_errors.concat(result_failure_errors(process_results, category: :account_processing_error, message_key: :account_processing_failed))
+      processing_errors = result_failure_errors(process_results, category: :account_processing_error, message_key: :account_processing_failed)
+      sync_errors.concat(processing_errors)
+      raise ProcessingFailedError, processing_errors.first[:message] if requires_complete_transactions? && processing_errors.any?
       Rails.logger.info "#{self.class.name} - Finished processing accounts"
       collect_processing_warnings(sync, linked_accounts)
 
@@ -95,8 +101,11 @@ class ProviderItem::Syncer
       source: self.class.name,
       provider_key: provider_key,
       family: provider_item.family,
-      metadata: { "#{provider_key}_item_id": provider_item.id, error_message: import_result[:error] }
+      metadata: { "#{provider_key}_item_id": provider_item.id, error_message: import_result[:error].presence || e.message }
     )
+    collect_health_stats(sync, errors: sync_errors)
+    raise SafeSyncError.new(e.message), cause: nil
+  rescue ProcessingFailedError => e
     collect_health_stats(sync, errors: sync_errors)
     raise SafeSyncError.new(e.message), cause: nil
   rescue => e
@@ -184,12 +193,19 @@ class ProviderItem::Syncer
       errors
     end
 
-    # The provider reported the import failed without naming any account, transaction
-    # or balance that failed (its accounts fetch failed, say): nothing was imported, so
-    # the sync fails rather than completing on stale data.
     def import_failed?(result)
-      result.is_a?(Hash) && result[:success] == false &&
-        %i[accounts_failed transactions_failed balances_failed].all? { |key| result[key].to_i.zero? }
+      return false unless result.is_a?(Hash) && result[:success] == false
+      return true if requires_complete_transactions? && result[:transactions_failed].to_i.positive?
+
+      # No individual failures means the import failed as a whole.
+      %i[accounts_failed transactions_failed balances_failed].all? { |key| result[key].to_i.zero? }
+    end
+
+    # Some providers cannot safely process balances or advance the sync date
+    # when a transaction fetch or an account's processing fails, even for a
+    # single account.
+    def requires_complete_transactions?
+      false
     end
 
     def result_failure_errors(results, category:, message_key:)
