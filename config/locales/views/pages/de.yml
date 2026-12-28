@@ -98,11 +98,7 @@ de:
         title: "Cashflow-Ringe"
         date_range: "%{start_date} bis %{end_date}"
         month_picker_aria_label: "Monat wählen"
-        filter_accounts: "Konten filtern (%{count})"
-        filter_accounts_all: "Alle Konten"
         period_scope_hint: "Zeigt den Monat, den du hier wählst – unabhängig vom Zeitraum oben im Dashboard."
-        search_accounts: "Konten suchen"
-        apply: "Übernehmen"
         no_data: "Kein Cashflow in diesem Monat"
         spent: "Ausgegeben"
         of_income: "von %{amount} Einnahmen"
@@ -134,7 +130,6 @@ de:
         chart_span: Letzte %{count} Monate
         date_range: "%{start_date} bis %{end_date}"
         expenses: Ausgaben
-        filter_accounts: Konten filtern (%{count})
         filter_accounts_all: Alle Konten
         income: Einnahmen
         month_picker_aria_label: Monat wählen
@@ -151,7 +146,6 @@ de:
         compare_months:
           one: "ggü. Vormonat"
           other: "ggü. den letzten %{count} Monaten"
-        filter_categories: "Kategorien filtern (%{count})"
         filter_categories_all: "Alle Kategorien"
         search_categories: "Kategorien suchen"
         apply: "Übernehmen"

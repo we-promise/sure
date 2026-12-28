@@ -101,7 +101,6 @@ ca:
         title: Entrades / Sortides
         date_range: Del %{start_date} al %{end_date}
         month_picker_aria_label: Selecciona el mes
-        filter_accounts: Filtra comptes (%{count})
         filter_accounts_all: Tots els comptes
         period_scope_hint: Mostra els mesos que triïs aquí, independentment del període del tauler de la part superior.
         search_accounts: Cerca comptes

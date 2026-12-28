@@ -45,11 +45,7 @@ zh-CN:
         title: 现金流环形图
         date_range: "%{start_date} 至 %{end_date}"
         month_picker_aria_label: 选择月份
-        filter_accounts: 筛选账户 (%{count})
-        filter_accounts_all: 所有账户
         period_scope_hint: 显示您在此处选择的月份 — 独立于仪表盘顶部的时间周期。
-        search_accounts: 搜索账户
-        apply: 应用
         no_data: 本月暂无现金流
         spent: 已支出
         of_income: 共 %{amount} 收入
@@ -169,7 +165,6 @@ zh-CN:
         title: 资金流入 / 流出
         date_range: "%{start_date} 至 %{end_date}"
         month_picker_aria_label: 选择月份
-        filter_accounts: 筛选账户 (%{count})
         filter_accounts_all: 所有账户
         period_scope_hint: 显示您在此处选择的月份 — 独立于顶部仪表盘的时间范围。
         search_accounts: 搜索账户
@@ -184,7 +179,6 @@ zh-CN:
         date_range_short: "%{year}年%{start_date} - %{end_day}日"
         date_range_short_single: "%{year}年%{date}"
         month_picker_aria_label: 选择月份
-        filter_categories: 筛选分类 (%{count})
         filter_categories_all: 所有分类
         search_categories: 搜索分类
         apply: 应用

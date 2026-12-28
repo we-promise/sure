@@ -34,6 +34,17 @@ class IncomeStatement::AccountSankeyTest < ActiveSupport::TestCase
     assert_balanced result
   end
 
+  test "only covers the accounts the statement was narrowed to" do
+    transaction(@checking, 300, @shopping)
+    transaction(@card, 200, @shopping)
+    statement = @family.income_statement(accounts: Account.where(id: @card.id))
+    result = IncomeStatement::AccountSankey.new(statement, period: Period.custom(start_date: @month, end_date: @month.end_of_month)).as_json
+
+    assert_equal "200.0", result[:spending]
+    assert_nil node(result, "account_#{@checking.id}")
+    assert node(result, "account_#{@card.id}")
+  end
+
   test "an account taking in more than it spends feeds Surplus, one spending more is fed by Deficit" do
     transaction(@checking, -1000, @salary)
     transaction(@checking, 100, @shopping)
