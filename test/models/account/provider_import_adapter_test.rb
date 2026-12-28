@@ -803,7 +803,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     entry.mark_user_modified!
 
     corrected_date = original.fetch(:date).next_day
-    refreshed = adapter.import_trade(**original.merge(price: 28, amount: 0, date: corrected_date), activity_label: "Transfer")
+    refreshed = adapter.import_trade(**original.merge(price: 28, amount: 0, date: corrected_date), activity_label: "Transfer", cashless_transfer: true)
 
     assert_equal entry.id, refreshed.id
     assert_equal custom_name, refreshed.name
@@ -824,12 +824,12 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     entry.trade.update!(exchange_rate: 1.2)
     entry.trade.lock_saved_attributes!
 
-    adapter.import_trade(**attributes.merge(amount: 0), activity_label: "Transfer")
+    adapter.import_trade(**attributes.merge(amount: 0), activity_label: "Transfer", cashless_transfer: true)
 
     assert_equal 0, entry.reload.amount
     assert_equal "GBP", entry.currency
     assert_equal "Transfer", entry.trade.investment_activity_label
-    assert_equal true, entry.trade.extra.dig("trading212", "fop")
+    assert entry.trade.provider_cashless_transfer?
     assert_equal 1.2, entry.trade.exchange_rate
   end
 
@@ -842,7 +842,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     entry.lock_attr!(:amount)
 
     assert_raises(ArgumentError) do
-      adapter.import_trade(**attributes.merge(external_id: "locked_cash", amount: 0, activity_label: "Transfer"))
+      adapter.import_trade(**attributes.merge(external_id: "locked_cash", amount: 0, activity_label: "Transfer", cashless_transfer: true))
     end
     assert_equal(-100, entry.reload.amount)
     assert_equal "Sell", entry.trade.investment_activity_label
@@ -852,7 +852,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
   test "Trading 212 FOP replay preserves explicit label and direction corrections" do
     adapter = Account::ProviderImportAdapter.new(accounts(:investment))
     attributes = { security: securities(:aapl), quantity: -1, price: 100, amount: 0,
-                   currency: "USD", date: Date.current, source: "trading212", activity_label: "Transfer" }
+                   currency: "USD", date: Date.current, source: "trading212", activity_label: "Transfer", cashless_transfer: true }
 
     { investment_activity_label: "Sell", qty: 1 }.each do |field, correction|
       entry = adapter.import_trade(**attributes, external_id: field.to_s)
@@ -873,6 +873,31 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal "Sweep Out", legacy_entry.trade.reload.investment_activity_label
     assert_equal 0, legacy_entry.reload.amount
     assert_equal 110, legacy_entry.trade.price
+  end
+
+  test "cashless imports from another provider keep valuation locks without mixing currencies" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    attributes = { source: "plaid", security: securities(:aapl), quantity: 1, price: 100, amount: 0,
+                   currency: "USD", date: Date.current, activity_label: "Transfer", cashless_transfer: true }
+
+    [ :price, :currency ].each do |field|
+      entry = adapter.import_trade(**attributes, external_id: field.to_s)
+      entry.trade.lock_attr!(field)
+
+      assert_raises(ArgumentError) do
+        adapter.import_trade(**attributes.merge(quantity: 2, price: 110, currency: "EUR"), external_id: field.to_s)
+      end
+      assert_equal [ BigDecimal("1"), BigDecimal("100"), "USD" ], entry.trade.reload.attributes.values_at("qty", "price", "currency")
+      assert_equal 0, entry.reload.amount
+      assert entry.trade.provider_cashless_transfer?
+    end
+
+    entry = adapter.import_trade(**attributes, external_id: "locked_pair")
+    assert_match(/\ATransfer in /, entry.name)
+    entry.trade.lock_attr!(:price)
+    entry.trade.lock_attr!(:currency)
+    adapter.import_trade(**attributes.merge(quantity: 2, price: 110, currency: "EUR"), external_id: "locked_pair")
+    assert_equal [ BigDecimal("2"), BigDecimal("100"), "USD" ], entry.trade.reload.attributes.values_at("qty", "price", "currency")
   end
 
   # So user-entered fees aren't erased by syncing from providers that don't report fees

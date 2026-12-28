@@ -295,6 +295,8 @@ class Portfolio::FlowClassifier
         WHEN entries.entryable_type NOT IN ('Trade', 'Transaction') THEN NULL
         WHEN entries.entryable_type = 'Transaction' AND (#{pending_sql}) THEN NULL
         WHEN transactions.transfer_id IS NOT NULL AND transactions.kind = 'standard' THEN 'fee'
+        WHEN entries.entryable_type = 'Trade' AND (#{Trade.provider_cashless_transfer_sql(entry: 'entries', trade: 'trades')})
+          THEN CASE WHEN #{security_transfer_counterpart_in_scope_sql} THEN 'internal' ELSE #{direction_sql} END
         WHEN #{label_sql} IN (#{quote_list(INCOME_LABELS)}) THEN 'income'
         WHEN #{label_sql} IN (#{quote_list(FEE_LABELS)}) THEN 'fee'
         WHEN #{label_sql} IN (#{quote_list(INTERNAL_LABELS)}) THEN 'internal'
@@ -313,7 +315,7 @@ class Portfolio::FlowClassifier
 
   private
     def classify_trade(entry, trade)
-      rule = LABEL_RULES[trade.investment_activity_label]
+      rule = LABEL_RULES[trade.provider_cashless_transfer? ? TRANSFER_LABEL : trade.investment_activity_label]
 
       case rule
       when nil then :internal
@@ -443,11 +445,15 @@ class Portfolio::FlowClassifier
     end
 
     def security_transfer_legs(entry, security_id, qty)
+      counterpart_trades = Arel::Table.new(:counterpart_trades)
+      transfer_label = counterpart_trades[:investment_activity_label].eq(TRANSFER_LABEL)
+      cashless = Trade.provider_cashless_transfer_condition(entry: Entry.arel_table, trade: counterpart_trades)
       legs = Entry
         .joins("JOIN trades counterpart_trades ON counterpart_trades.id = entries.entryable_id AND entries.entryable_type = 'Trade'")
         .where(account_id: scope_account_ids.select { |account_id| in_scope_on?(account_id, entry.date) })
         .where(date: entry.date)
-        .where(counterpart_trades: { security_id: security_id, qty: qty, investment_activity_label: TRANSFER_LABEL })
+        .where(counterpart_trades: { security_id: security_id, qty: qty })
+        .where(transfer_label.or(cashless))
       legs = legs.where("counterpart_trades.qty * entries.amount <= 0") if strict_leg_pairing
       include_excluded ? legs : legs.where(excluded: false)
     end
@@ -601,7 +607,8 @@ class Portfolio::FlowClassifier
           AND counterpart_entries.entryable_type = 'Trade'
         WHERE #{in_scope_sql('counterpart_entries.account_id', date_expression: 'counterpart_entries.date')}
           #{"AND counterpart_entries.excluded = false" unless include_excluded}
-          AND counterpart_trades.investment_activity_label = '#{TRANSFER_LABEL}'
+          AND (counterpart_trades.investment_activity_label = '#{TRANSFER_LABEL}'
+               OR (#{Trade.provider_cashless_transfer_sql(entry: 'counterpart_entries', trade: 'counterpart_trades')}))
       SQL
     end
 

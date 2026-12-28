@@ -308,8 +308,9 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "updating a Trading 212 transfer's price keeps its cash amount zero" do
+    transfer_name = Trade.build_name("transfer_out", 2, securities(:aapl).ticker)
     entry = @investment_account.entries.create!(
-      name: "Transfer shares", date: Date.current, amount: 0, currency: "USD", source: "trading212", external_id: "fop_price_edit",
+      name: transfer_name, date: Date.current, amount: 0, currency: "USD", source: "trading212", external_id: "fop_price_edit",
       entryable: Trade.new(security: securities(:aapl), qty: -2, price: 100, currency: "USD",
                            investment_activity_label: "Transfer")
     )
@@ -320,15 +321,18 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, entry.reload.amount
     assert_equal 110, entry.trade.price
     assert_equal "Transfer", entry.trade.investment_activity_label
-    assert_equal "Transfer shares", entry.name
+    assert_equal transfer_name, entry.name
+    assert_not entry.locked?(:name)
 
     adapter = Account::ProviderImportAdapter.new(@investment_account)
     2.times do
       adapter.import_trade(external_id: "fop_price_edit", security: securities(:aapl), quantity: -2, price: 100,
-                           amount: 0, currency: "USD", date: Date.current, source: "trading212", activity_label: "Transfer")
+                           amount: 0, currency: "USD", date: Date.current, source: "trading212", activity_label: "Transfer", cashless_transfer: true)
     end
     assert_equal 0, entry.reload.amount
     assert_equal 110, entry.trade.price
+
+    assert_equal transfer_name, entry.name
 
     patch api_v1_trade_url(entry.trade), params: { trade: { amount: -220 } }, headers: api_headers(read_write_api_key)
     assert_response :success
@@ -337,7 +341,7 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     patch api_v1_trade_url(entry.trade), params: { trade: { nature: "outflow" } }, headers: api_headers(read_write_api_key)
     assert_response :success
     adapter.import_trade(external_id: "fop_price_edit", security: securities(:aapl), quantity: -2, price: 100,
-                         amount: 0, currency: "USD", date: Date.current, source: "trading212", activity_label: "Transfer")
+                         amount: 0, currency: "USD", date: Date.current, source: "trading212", activity_label: "Transfer", cashless_transfer: true)
     assert_equal 2, entry.trade.reload.qty
     assert_equal "Transfer", entry.trade.investment_activity_label
     assert_equal 0, entry.reload.amount

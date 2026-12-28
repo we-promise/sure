@@ -147,7 +147,7 @@ class TradesController < ApplicationController
 
     def update_entry_params
       update_params = entry_params
-      update_params[:amount] = 0 if @entry.trade.trading212_fop?
+      update_params[:amount] = 0 if @entry.trade.provider_cashless_transfer?
 
       # Income trades (Dividend/Interest) store amounts as negative (inflow convention).
       # The form displays the absolute value, so we re-negate before saving.
@@ -175,7 +175,7 @@ class TradesController < ApplicationController
         qty = is_sell ? -qty.to_d.abs : qty.to_d.abs
         fee_val = fee.present? ? fee.to_d : (@entry.trade&.fee || 0)
         update_params[:entryable_attributes][:qty] = qty
-        update_params[:amount] = if @entry.trade.trading212_cashless? && (@entry.trade.trading212_fop? || !update_params.key?(:amount))
+        update_params[:amount] = if @entry.trade.cashless_transfer? && (@entry.trade.provider_cashless_transfer? || !update_params.key?(:amount))
           0
         else
           qty * price.to_d + fee_val
@@ -191,7 +191,7 @@ class TradesController < ApplicationController
 
         # Update entry name to reflect Buy/Sell change
         ticker = @entry.trade&.security&.ticker
-        if ticker.present? && !@entry.trade.trading212_cashless?
+        if ticker.present? && !@entry.trade.cashless_transfer?
           update_params[:name] = Trade.build_name(is_sell ? "sell" : "buy", qty.abs, ticker)
         end
       end

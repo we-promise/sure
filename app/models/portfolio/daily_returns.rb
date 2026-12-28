@@ -303,12 +303,11 @@ class Portfolio::DailyReturns
     SQL
   end
 
-  # FOP valuations retain their instrument currency when the cash denomination is edited.
+  # Cashless transfers retain their instrument currency when the cash denomination is edited.
   def self.trade_price_currency_sql(entry:, trade:, account:)
     <<~SQL.squish
       COALESCE(
-        CASE WHEN #{entry}.source = 'trading212'
-                   AND #{trade}.extra->'trading212'->'fop' = 'true'::jsonb
+        CASE WHEN #{Trade.provider_cashless_transfer_sql(entry: entry, trade: trade)}
              THEN #{trade}.currency END,
         #{entry}.currency, #{account}.currency)
     SQL
@@ -334,7 +333,7 @@ class Portfolio::DailyReturns
   # Takes the aliases of the entry and its trade, as each query names them.
   def self.journal_sql(entry:, trade:)
     "#{entry}.entryable_type = 'Trade' " \
-      "AND #{trade}.investment_activity_label = '#{Portfolio::FlowClassifier::TRANSFER_LABEL}' " \
+      "AND (#{trade}.investment_activity_label = '#{Portfolio::FlowClassifier::TRANSFER_LABEL}' OR (#{Trade.provider_cashless_transfer_sql(entry: entry, trade: trade)})) " \
       "AND #{entry}.amount = 0"
   end
 
@@ -1004,6 +1003,9 @@ class Portfolio::DailyReturns
           FROM entries
           #{fragment(:flow_class_joins)}
           JOIN accounts entry_accounts ON entry_accounts.id = entries.account_id
+          LEFT JOIN LATERAL (
+            SELECT #{self.class.trade_price_currency_sql(entry: 'entries', trade: 'trades', account: 'entry_accounts')} AS currency
+          ) trade_price_currency ON TRUE
           LEFT JOIN account_windows carry_windows ON carry_windows.account_id = entries.account_id
           LEFT JOIN LATERAL (
             SELECT h.price
@@ -1011,7 +1013,7 @@ class Portfolio::DailyReturns
             WHERE h.account_id = entries.account_id
               AND h.security_id = trades.security_id
               AND h.date = entries.date
-            ORDER BY (h.currency = COALESCE(entries.currency, entry_accounts.currency)) DESC, h.currency
+            ORDER BY (h.currency = trade_price_currency.currency) DESC, h.currency
             LIMIT 1
           ) journal_day ON TRUE
           JOIN LATERAL (
@@ -1022,7 +1024,7 @@ class Portfolio::DailyReturns
               AND h.date > entries.date
               AND h.date <= DATE :end_date
               AND h.price > 0
-            ORDER BY h.date, (h.currency = COALESCE(entries.currency, entry_accounts.currency)) DESC, h.currency
+            ORDER BY h.date, (h.currency = trade_price_currency.currency) DESC, h.currency
             LIMIT 1
           ) first_priced ON TRUE
           -- The row the first priced day opens from: the last one before it,

@@ -36,6 +36,8 @@ class Trade < ApplicationRecord
   # same ownership-preserving rule.
   TRANSFER_LABEL = "Transfer".freeze
 
+  NAME_PREFIXES = { "buy" => "Buy", "sell" => "Sell", "transfer_in" => "Transfer in", "transfer_out" => "Transfer out" }.freeze
+
   # The activity badge's "None" sends an empty string.
   normalizes :investment_activity_label, with: ->(label) { label.presence }
 
@@ -43,21 +45,35 @@ class Trade < ApplicationRecord
   validates :price, :currency, presence: true
   validates :investment_activity_label, inclusion: { in: ACTIVITY_LABELS }, allow_nil: true
 
-  def trading212_fop?
-    return false unless entry&.source == "trading212"
+  def provider_cashless_transfer?
+    reported = extra&.fetch("cashless_transfer", nil)
+    return reported == true unless reported.nil?
 
-    extra&.dig("trading212", "fop") == true
+    entry&.source == "trading212" && extra&.dig("trading212", "fop") == true
   end
 
-  def trading212_cashless?
-    return false unless entry&.source == "trading212"
+  def cashless_transfer?
+    reported = extra&.fetch("cashless_transfer", nil)
+    reported = extra&.dig("trading212", "fop") if reported.nil? && entry&.source == "trading212"
+    return reported == true unless reported.nil?
 
-    reported_fop = extra&.dig("trading212", "fop")
-    return reported_fop == true unless reported_fop.nil?
+    entry&.source == "trading212" && investment_activity_label == TRANSFER_LABEL && entry.amount.zero?
+  end
 
-    # Preserve an older import's cashless valuation edits until its provider
-    # classification is refreshed. Explicit cash corrections remain possible.
-    investment_activity_label == TRANSFER_LABEL && entry.amount.zero?
+  def self.provider_cashless_transfer_sql(entry:, trade:)
+    provider_cashless_transfer_condition(entry: Arel::Table.new(entry), trade: Arel::Table.new(trade)).to_sql
+  end
+
+  def self.provider_cashless_transfer_condition(entry:, trade:)
+    reported = Arel::Nodes::NamedFunction.new("jsonb_extract_path", [ trade[:extra], Arel::Nodes.build_quoted("cashless_transfer") ])
+    legacy_flag = Arel::Nodes::NamedFunction.new("jsonb_extract_path", [ trade[:extra], Arel::Nodes.build_quoted("trading212"), Arel::Nodes.build_quoted("fop") ])
+    legacy = Arel::Nodes::Case.new.when(entry[:source].eq("trading212")).then(legacy_flag)
+    classification = Arel::Nodes::NamedFunction.new("COALESCE", [
+      Arel::Nodes::NamedFunction.new("NULLIF", [ reported, Arel.sql("'null'::jsonb") ]),
+      legacy,
+      Arel.sql("'false'::jsonb")
+    ])
+    classification.eq(Arel.sql("'true'::jsonb"))
   end
 
   def exchange_rate
@@ -125,10 +141,9 @@ class Trade < ApplicationRecord
     sell? && !internal_movement?
   end
 
-  # A negative quantity that left for another account you own. It looks exactly
-  # like a sale — same sign, same shape — and only the label tells them apart.
+  # Ownership-preserving movements include provider-confirmed cashless transfers.
   def internal_movement?
-    INTERNAL_MOVEMENT_LABELS.include?(investment_activity_label)
+    provider_cashless_transfer? || INTERNAL_MOVEMENT_LABELS.include?(investment_activity_label)
   end
 
   # The acquisitions this sale can name as the lot it sold from: buys and
@@ -154,13 +169,14 @@ class Trade < ApplicationRecord
 
   class << self
     def build_name(type, qty, ticker)
-      prefix = type == "buy" ? "Buy" : "Sell"
+      prefix = NAME_PREFIXES.fetch(type, "Sell")
       "#{prefix} #{qty.to_d.abs} shares of #{ticker}"
     end
   end
 
   def unrealized_gain_loss
     return nil unless qty.positive?
+    return nil if provider_cashless_transfer?
     current_price = security.current_price_in(currency)
     return nil if current_price.nil?
 
@@ -376,9 +392,12 @@ class Trade < ApplicationRecord
     # emptied. Nothing is excluded then: a lot that turns out to be empty
     # falls back to the account's method when the sale replays.
     def lots_emptied_before_sale
+      internal_label = Trade.arel_table[:investment_activity_label].in(INTERNAL_MOVEMENT_LABELS)
+      cashless = Trade.provider_cashless_transfer_condition(entry: Entry.arel_table, trade: Trade.arel_table)
       later_transfers_out = on_or_after_sale(
         entry.account.entries.where(entryable_type: "Trade",
-          entryable_id: Trade.where(security_id: security_id, investment_activity_label: INTERNAL_MOVEMENT_LABELS)
+          entryable_id: Trade.left_joins(:entry).where(security_id: security_id)
+                             .where(internal_label.or(cashless))
                              .where("qty < 0").select(:id))
       )
       return HoldingLot.none.select(:source_entry_id) if later_transfers_out.exists?

@@ -96,6 +96,7 @@ class Trading212Account::ActivitiesProcessor
         name:           build_order_name(security.ticker, signed_quantity, transfer: transfer),
         source:         "trading212",
         activity_label: activity_label,
+        cashless_transfer: transfer,
         exchange_rate:  exchange_rate,
         clear_exchange_rate: transfer
       )
@@ -238,12 +239,9 @@ class Trading212Account::ActivitiesProcessor
     end
 
     def build_order_name(ticker, signed_quantity, transfer:)
-      action = if transfer
-        signed_quantity.negative? ? "Transfer out" : "Transfer in"
-      else
-        signed_quantity.negative? ? "Sell" : "Buy"
-      end
-      "#{action} #{signed_quantity.abs} shares of #{ticker}"
+      type = signed_quantity.negative? ? "sell" : "buy"
+      type = signed_quantity.negative? ? "transfer_out" : "transfer_in" if transfer
+      Trade.build_name(type, signed_quantity, ticker)
     end
 
     def build_dividend_name(security)

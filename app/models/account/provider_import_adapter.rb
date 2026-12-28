@@ -726,11 +726,12 @@ class Account::ProviderImportAdapter
   # @param exchange_rate [BigDecimal, Numeric, nil] Optional provider-supplied FX rate into the account currency
   # @param clear_exchange_rate [Boolean] Clear a previously imported FX rate when no rate applies
   # @param fee [BigDecimal, Numeric, nil] Optional provider-reported transaction fee, already included in `amount`
+  # @param cashless_transfer [Boolean, nil] Provider-confirmed in-kind transfer classification
   # @return [Entry] The created entry with trade
-  def import_trade(security:, quantity:, price:, amount:, currency:, date:, name: nil, external_id: nil, source:, activity_label: nil, exchange_rate: nil, clear_exchange_rate: false, fee: nil)
+  def import_trade(security:, quantity:, price:, amount:, currency:, date:, name: nil, external_id: nil, source:, activity_label: nil, exchange_rate: nil, clear_exchange_rate: false, fee: nil, cashless_transfer: nil)
     raise ArgumentError, "security is required" if security.nil?
     raise ArgumentError, "source is required" if source.blank?
-    fop_transfer = source == "trading212" && activity_label == Trade::TRANSFER_LABEL
+    raise ArgumentError, "Cashless transfers must have zero cash" if cashless_transfer && !amount.to_d.zero?
 
     Account.transaction do
       # Generate name if not provided
@@ -738,6 +739,7 @@ class Account::ProviderImportAdapter
         name
       else
         trade_type = quantity.negative? ? "sell" : "buy"
+        trade_type = quantity.negative? ? "transfer_out" : "transfer_in" if cashless_transfer
         Trade.build_name(trade_type, quantity, security.ticker)
       end
 
@@ -760,7 +762,7 @@ class Account::ProviderImportAdapter
         raise ArgumentError, "Entry with external_id '#{external_id}' already exists with different entryable type: #{entry.entryable_type}"
       end
 
-      trade = if entry.persisted? && fop_transfer
+      trade = if entry.persisted? && cashless_transfer
         # Match the lock order of nested edits so neither row can change while we check field locks.
         locked_trade = Trade.lock("FOR NO KEY UPDATE").find(entry.entryable_id)
         entry.lock!("FOR NO KEY UPDATE")
@@ -771,13 +773,18 @@ class Account::ProviderImportAdapter
 
       label = activity_label || (quantity > 0 ? "Buy" : "Sell")
       existing_label = trade.investment_activity_label
-      fop_side_correction = fop_transfer && Trade::SIDE_LABELS.include?(existing_label)
-      if entry.user_modified? && !fop_side_correction
+      side_correction = cashless_transfer && Trade::SIDE_LABELS.include?(existing_label)
+      if entry.user_modified? && !side_correction
         label = trade.investment_activity_label.presence || label
       end
 
-      if fop_transfer && entry.persisted? && entry.locked?(:amount) && !entry.amount.zero?
+      if cashless_transfer && entry.persisted? && entry.locked?(:amount) && !entry.amount.zero?
         raise ArgumentError, "Locked amount conflicts with a cashless transfer"
+      end
+
+      if cashless_transfer && entry.persisted? && currency != trade.currency && trade.locked?(:price) != trade.locked?(:currency)
+        retained_price = trade.locked?(:price) ? trade.price : price.to_d
+        raise ArgumentError, "Locked valuation conflicts with provider currency" unless retained_price.zero?
       end
       trade_attributes = {
         security: security,
@@ -796,7 +803,7 @@ class Account::ProviderImportAdapter
         name: trade_name
       }
 
-      if entry.persisted? && fop_transfer
+      if entry.persisted? && cashless_transfer
         entry_attributes.reject! { |attribute, _| entry.locked?(attribute) }
         trade_attributes.delete(:security) if trade.locked?(:security_id)
         trade_attributes.delete(:exchange_rate) if trade.locked?(:extra)
@@ -804,11 +811,8 @@ class Account::ProviderImportAdapter
       end
 
       trade.assign_attributes(trade_attributes)
-      # The FX writer also updates extra. Refresh provider-owned classification
-      # afterwards while retaining locked FX and other user-edited metadata.
-      if source == "trading212"
-        trade.extra = (trade.extra || {}).deep_merge("trading212" => { "fop" => activity_label == Trade::TRANSFER_LABEL })
-      end
+      # The FX writer also updates extra. Apply provider classification afterwards.
+      trade.extra = (trade.extra || {}).merge("cashless_transfer" => cashless_transfer) unless cashless_transfer.nil?
       entry.assign_attributes(entry_attributes)
 
       entry.save!

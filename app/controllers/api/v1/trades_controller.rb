@@ -198,7 +198,7 @@ class Api::V1::TradesController < Api::V1::BaseController
         }.compact_blank
       }.compact
 
-      entry_params[:amount] = 0 if @trade.trading212_fop?
+      entry_params[:amount] = 0 if @trade.provider_cashless_transfer?
 
       type_or_nature = flat[:type].presence || flat[:nature].presence
       return entry_params unless flat.key?(:qty) || flat.key?(:price) || type_or_nature
@@ -213,10 +213,10 @@ class Api::V1::TradesController < Api::V1::BaseController
       signed_qty = is_sell ? -qty : qty
       entry_params[:entryable_attributes].merge!(qty: signed_qty, price: price)
       ticker = @trade.security&.ticker
-      entry_params[:name] = Trade.build_name(is_sell ? "sell" : "buy", qty, ticker) if ticker.present? && !@trade.trading212_cashless?
+      entry_params[:name] = Trade.build_name(is_sell ? "sell" : "buy", qty, ticker) if ticker.present? && !@trade.cashless_transfer?
       type_label = Trade::CreateForm::SECURITY_TRADE_LABELS[flat[:type].to_s.downcase]
       entry_params[:entryable_attributes][:investment_activity_label] = flat[:investment_activity_label].presence || type_label || @trade.label_for_side(sell: is_sell)
-      entry_params[:amount] = if @trade.trading212_cashless? && (@trade.trading212_fop? || !flat.key?(:amount))
+      entry_params[:amount] = if @trade.cashless_transfer? && (@trade.provider_cashless_transfer? || !flat.key?(:amount))
         0
       else
         signed_qty * price + @trade.fee

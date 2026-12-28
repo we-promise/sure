@@ -196,8 +196,9 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
     entry.reload
     assert_equal 0, entry.amount
     assert_equal "Transfer", entry.trade.investment_activity_label
+    assert_match(/\ATransfer out /, entry.name)
     assert_nil entry.trade.exchange_rate
-    assert_equal true, entry.trade.extra.dig("trading212", "fop")
+    assert entry.trade.provider_cashless_transfer?
 
     security = entry.trade.security
     @account.holdings.create!(account_provider: @trading212_account.account_provider, security: security,
@@ -246,6 +247,7 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
     assert_nil entry.trade.exchange_rate
     assert_equal "Transfer", entry.trade.investment_activity_label
     assert_equal 10, entry.trade.qty
+    assert_match(/\ATransfer in /, entry.name)
     cache = Balance::SyncCache.new(@account)
     assert_equal entry.id, cache.entries.sole.id
     assert_equal 0, cache.entries.sole.amount

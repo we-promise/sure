@@ -763,7 +763,7 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
     ExchangeRate.create!(from_currency: "GBP", to_currency: "USD", date: @day_two, rate: 1.5)
     adapter = Account::ProviderImportAdapter.new(arriving)
     attributes = { external_id: "opening_fop", source: "trading212", security: security_under_test,
-                   quantity: -10, price: 100, amount: 0, currency: "EUR", date: @day_two, activity_label: "Transfer" }
+                   quantity: -10, price: 100, amount: 0, currency: "EUR", date: @day_two, activity_label: "Transfer", cashless_transfer: true }
     entry = adapter.import_trade(**attributes)
     entry.update!(currency: "GBP")
     entry.lock_attr!(:currency)
@@ -783,6 +783,32 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
     assert daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.rate_missing
     statement = InvestmentStatement.new(@family, user: nil)
     assert_equal 1, statement.period_return_unconvertible_count(period: Period.custom(start_date: @day_one, end_date: @day_two))
+  end
+
+  test "a foreign cashless transfer is counted once when a zero-priced cash-currency holding also exists" do
+    lay_balance account: @account, date: @day_one, opening: 0, closing: 1_200, market_flow: 1_200
+    lay_balance account: @account, date: @day_two, opening: 1_200, closing: 1_200, start_non_cash: 1_200
+    [ @day_one, @day_two ].each do |date|
+      ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: date, rate: 1.2)
+      @account.holdings.create!(security: security_under_test, date: date, qty: 10, price: 100, amount: 1_000, currency: "EUR")
+    end
+    @account.holdings.create!(security: security_under_test, date: @day_one, qty: 10, price: 0, amount: 0, currency: "GBP")
+    entry = @account.entries.create!(
+      name: "Transfer shares", date: @day_one, amount: 0, currency: "GBP", source: "trading212",
+      entryable: Trade.new(security: security_under_test, qty: 10, price: 100, currency: "EUR",
+                           investment_activity_label: "Transfer", extra: { "trading212" => { "fop" => true } })
+    )
+    entry.lock_attr!(:currency)
+
+    series = daily_returns
+
+    assert_equal [ BigDecimal("1200"), BigDecimal("0") ], series.rows.map(&:external_flow)
+    assert_equal BigDecimal("1200"), series.net_security_transfers
+
+    entry.trade.update!(investment_activity_label: "Buy")
+    assert_equal :external_inflow, Portfolio::FlowClassifier.new(scope_account_ids: [ @account.id ]).classify(entry.reload)
+    assert_equal BigDecimal("1200"), daily_returns.net_security_transfers
+    assert_equal [ BigDecimal("1200"), BigDecimal("0") ], daily_returns.rows.map(&:external_flow)
   end
 
   # A bought unit priced in a currency with no rate into the account's: what
