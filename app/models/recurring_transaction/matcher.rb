@@ -543,11 +543,13 @@ class RecurringTransaction
       # still reaches a paused bill's overdue leftover.
       def open_occurrences(include_historical: false)
         scope = include_historical ? family.recurring_occurrences.open_status : family.recurring_occurrences.current_open
+        scope = scope.joins(:recurring_transaction)
+                     .where.not(recurring_transactions: { status: "ended" })
+        if include_historical
+          scope = scope.where("recurring_occurrences.historical = FALSE OR recurring_transactions.status = ?", "active")
+        end
 
-        scope.joins(:recurring_transaction)
-             .where.not(recurring_transactions: { status: "ended" })
-             .includes(recurring_transaction: :recurrence_rules)
-             .to_a
+        scope.includes(recurring_transaction: :recurrence_rules).to_a
       end
 
       # Settled cycles of bills that carry a bank reference stay candidates for

@@ -677,13 +677,42 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a linked payment on an account the viewer cannot reach is shown as manual" do
+    paid_on = Date.current - 47.days
     hidden_entry = accounts(:investment).entries.create!(
-      date: Date.current, amount: 61, currency: "USD", name: "Brokerage secret fee",
+      date: paid_on, amount: 61, currency: "USD", name: "Brokerage secret fee",
       entryable: Transaction.new
     )
     @occurrence.allocations.create!(
-      entry: hidden_entry, allocated_amount: 61, paid_on: Date.current,
+      entry: hidden_entry, allocated_amount: 61, paid_on: paid_on,
       currency: "USD", source: "user_confirmed", state: "confirmed"
+    )
+    @occurrence.close!("paid", source: "user")
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+    get recurring_occurrence_url(@occurrence), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_no_match "Brokerage secret fee", response.body
+    assert_no_match "$61.00", response.body, "a hidden payment's allocation amount must not show through"
+    assert_no_match I18n.l(paid_on, format: :short_with_year), response.body
+    assert_match I18n.t("recurring_occurrences.show.manual_payment"), response.body
+    assert_match I18n.t("recurring_occurrences.show.settled"), response.body
+    assert_match I18n.t("recurring_occurrences.show.paid_of", paid: "$0.00", expected: "$15.99"), response.body
+  end
+
+  test "a pending suggestion on an account the viewer cannot reach hides its amount and date" do
+    due_on = @occurrence.due_on
+    paid_on = Date.current - 47.days
+    hidden_entry = accounts(:investment).entries.create!(
+      date: paid_on, amount: 61, currency: "USD", name: "Brokerage secret fee",
+      entryable: Transaction.new
+    )
+    @occurrence.allocations.create!(
+      entry: hidden_entry, allocated_amount: 61, paid_on: paid_on,
+      currency: "USD", source: "auto_matched", state: "suggested",
+      match_confidence: 0.7, match_signals: { name: 0.35, reference: "SECRET-REF-991" }
     )
 
     member = users(:family_member)
@@ -693,7 +722,11 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_no_match "Brokerage secret fee", response.body
+    assert_no_match "$61.00", response.body, "a hidden suggestion's amount must not show through"
+    assert_no_match I18n.l(paid_on, format: :short_with_year), response.body
+    assert_no_match "SECRET-REF-991", response.body
     assert_match I18n.t("recurring_occurrences.show.manual_payment"), response.body
+    assert_equal due_on, @occurrence.due_on
   end
 
   test "unlinking a payment reopens an auto-closed occurrence" do

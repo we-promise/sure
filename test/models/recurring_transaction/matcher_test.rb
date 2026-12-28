@@ -762,6 +762,22 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_equal cycle.id, RecurringAllocation.find_by!(entry_id: entry.id).recurring_occurrence_id
   end
 
+  test "a paused series's historical cycles are not auto-matched during backfill" do
+    paused = create_series(name: "CITY WATER", amount: 80, day_offset: -10)
+    paused.recurring_occurrences.destroy_all
+    cycle = paused.recurring_occurrences.create!(
+      family: @family, original_due_on: Date.current - 40, due_on: Date.current - 40,
+      currency: "USD", status: "scheduled", historical: true
+    )
+    entry = create_entry(amount: 80, date: cycle.due_on, name: "CITY WATER")
+    paused.update_columns(status: "paused")
+
+    @matcher.run_backfill!
+
+    assert_nil RecurringAllocation.find_by(entry_id: entry.id),
+      "backfill must not confirm payments onto a paused bill's historical cycles"
+  end
+
   # --- Bank reference (Verwendungszweck) -------------------------------------
 
   test "a bank reference lets a variable bill link although the amount is outside tolerance" do
