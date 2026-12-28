@@ -1,4 +1,9 @@
 class Transactions::FiltersController < ApplicationController
+  include DefersExchangeRates
+
+  # The account list follows the sidebar's order, which converts balances.
+  defer_exchange_rates only: :show
+
   # Renders the transactions search filter menu, lazy-loaded into the filter
   # popover so the index doesn't pay for the account/category/merchant/tag
   # lists on every request while the popover is closed.

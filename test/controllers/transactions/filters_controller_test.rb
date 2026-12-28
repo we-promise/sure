@@ -37,6 +37,18 @@ class Transactions::FiltersControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=checkbox][aria-label='Cash']:not([name])"
   end
 
+  test "queues a missing exchange rate instead of making the menu wait for the provider" do
+    accounts(:depository).update!(currency: "SEK")
+    ExchangeRate.stubs(provider: mock("rate provider"), fallback_provider?: false)
+
+    assert_enqueued_with(job: FetchExchangeRateJob, args: [ { from: "SEK", to: "USD", date: Date.current } ]) do
+      get filters_transactions_url, headers: { "Turbo-Frame" => "transaction-filters" }
+    end
+
+    assert_response :success
+    assert_select "details input[name='q[accounts][]'][value=?]", accounts(:depository).name
+  end
+
   test "groups subcategories immediately after their parent in the category filter" do
     get filters_transactions_url, headers: { "Turbo-Frame" => "transaction-filters" }
     assert_response :success
