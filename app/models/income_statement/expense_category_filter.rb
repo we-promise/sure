@@ -46,9 +46,12 @@ class IncomeStatement::ExpenseCategoryFilter
   # Names of the checked subcategories of `parent` that have a transaction in
   # `period`, for a link to the transactions list. The others would add nothing
   # to that list, only length to the address, which servers limit.
-  def subcategory_names_in_use(parent, period:)
+  # `account_ids` are the accounts the statement counts (nil for every family
+  # account), so a name says nothing about an account the viewer can't see.
+  def subcategory_names_in_use(parent, period:, account_ids:)
     subcategories = options.select { |option| option.checked && option.category.parent_id == parent.id }.map(&:category)
-    used_ids = Transaction.joins(:entry).where(category_id: subcategories, entries: { date: period.date_range }).distinct.pluck(:category_id).to_set
+    entries = { date: period.date_range, account_id: account_ids }.compact
+    used_ids = Transaction.joins(:entry).where(category_id: subcategories, entries: entries).distinct.pluck(:category_id).to_set
 
     subcategories.select { |category| used_ids.include?(category.id) }.map(&:name)
   end

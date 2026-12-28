@@ -322,6 +322,28 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "Subcategory 0" ], dashboard_link_params("#outflows-donut-section a[data-category-id='#{parent.id}']")["q"]["categories"]
   end
 
+  test "an Outflows link names no subcategory used only in accounts the widget leaves out" do
+    checking, card = accounts(:depository), accounts(:credit_card)
+    private_account = @family.accounts.create!(owner: users(:family_member), name: "Member private", currency: @family.currency, balance: 0, accountable: Depository.new)
+    parent = @family.categories.create!(name: "Health")
+    dentist, optician, therapy, hidden = %w[Dentist Optician Therapy Gym].map { |name| @family.categories.create!(name: name, parent: parent) }
+    { dentist => checking, optician => card, therapy => private_account }.each do |category, account|
+      create_transaction(account: account, name: category.name, amount: 100, category: category)
+    end
+    hide("outflows_donut_categories", hidden.id)
+    named = -> do
+      get root_path
+      link = dashboard_link_params("#outflows-donut-section a[data-category-id='#{parent.id}']")["q"]["categories"]
+      assert_equal link, outflows_segments.find { |segment| segment["id"] == parent.id }["filter_value"]
+      link
+    end
+
+    assert_equal %w[Dentist Optician], named.call, "another member's private account"
+
+    show_only("outflows_donut_accounts", checking.id)
+    assert_equal %w[Dentist], named.call, "an account turned off in the widget"
+  end
+
   test "customize mode focuses the widget that was just added back, or its re-add button once hidden" do
     @user.update_dashboard_section_hidden("net_worth_chart", true)
 
