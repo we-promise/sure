@@ -144,6 +144,21 @@ class AccountsHelperTest < ActionView::TestCase
   # One page draws the sidebar twice, for a phone and for a desktop, from the
   # same totals. With the rate in the second key only, the old totals would be
   # kept as if they had it.
+  test "a rate stored after a page's account filter was drawn is not in its sidebar key" do
+    accounts(:depository).update!(currency: "CHF")
+    key = -> { account_sidebar_tabs_cache_key(family: @family, active_tab: "all", mobile: false) }
+    without = key.call
+
+    @sidebar_rate_dates = nil
+    account_filter_groups(@user.accessible_accounts)
+    ExchangeRate.create!(from_currency: "CHF", to_currency: "USD", date: Date.current, rate: 1.2)
+    assert_equal without, key.call
+
+    # The next page draws the totals again, with the rate.
+    @sidebar_rate_dates = nil
+    assert_not_equal without, key.call
+  end
+
   test "a rate stored while a page renders is in neither of its sidebar keys" do
     accounts(:depository).update!(currency: "CHF")
     key = ->(mobile) { account_sidebar_tabs_cache_key(family: @family, active_tab: "all", mobile: mobile) }

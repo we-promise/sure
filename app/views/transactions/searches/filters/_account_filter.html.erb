@@ -9,9 +9,19 @@
           action: "input->list-filter#filter"
         }
       ) %>
-  <div class="my-2" id="list" data-list-filter-target="list">
+  <div class="my-2" id="list" data-list-filter-target="list" data-controller="unmatched-accounts" data-action="change->unmatched-accounts#clear">
     <% accounts = Current.user.accessible_accounts.to_a %>
     <% checked = transaction_filter_checked_accounts(accounts, @q) %>
+    <%# A link's accounts can match none listed here (one was deleted, say). With
+        no box to show them, they go along hidden until a box is changed, so
+        applying another filter doesn't widen the list to every account. %>
+    <% if checked.empty? %>
+      <% @q.slice(:accounts, :account_ids).each do |key, values| %>
+        <% values.each do |value| %>
+          <%= form.hidden_field key, multiple: true, value: value, id: nil, data: { unmatched_accounts_target: "field" } %>
+        <% end %>
+      <% end %>
+    <% end %>
     <%= render layout: "accounts/filter_groups", locals: { accounts: accounts, checked: checked } do |account| %>
       <div class="filterable-item flex items-center gap-2 p-1.5" data-filter-name="<%= account.name %>">
         <%= form.check_box :account_ids,

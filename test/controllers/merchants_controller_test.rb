@@ -141,6 +141,18 @@ class MerchantsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "queues a missing exchange rate instead of making the page wait for the provider" do
+    accounts(:depository).update!(currency: "SEK")
+    ExchangeRate.stubs(provider: mock("rate provider"), fallback_provider?: false)
+
+    assert_enqueued_with(job: FetchExchangeRateJob, args: [ { from: "SEK", to: "USD", date: Date.current } ]) do
+      get merchant_url(@merchant)
+    end
+
+    assert_response :success
+    assert_select "details input[name='q[account_ids][]'][value=?]", accounts(:depository).id
+  end
+
   test "filter menu carries no active_accounts_only field, which the merchant page does not accept" do
     get merchant_url(@merchant, q: { active_accounts_only: "false" })
 

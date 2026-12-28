@@ -30,6 +30,22 @@ class Transactions::FiltersControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "keeps an account filter that matches no listed account, so another change does not drop it" do
+    checking, card = accounts(:depository), accounts(:credit_card)
+    [
+      { "account_ids" => [ SecureRandom.uuid ] },
+      { "accounts" => [ "Closed account" ] },
+      { "accounts" => [ checking.name ], "account_ids" => [ card.id ] }
+    ].each do |q|
+      get filters_transactions_url(q: q), headers: { "Turbo-Frame" => "transaction-filters" }
+
+      assert_response :success
+      assert_select "input[type=checkbox][name='q[account_ids][]'][checked]", count: 0
+      kept = css_select("input[type=hidden][name^='q[account']").map { |input| [ input["name"], input["value"] ] }
+      assert_equal q.flat_map { |key, values| values.map { |value| [ "q[#{key}][]", value ] } }, kept
+    end
+  end
+
   test "tells apart two accounts with the same name" do
     checking, card = accounts(:depository), accounts(:credit_card)
     card.update!(name: checking.name)

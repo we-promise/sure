@@ -1,5 +1,8 @@
 class MerchantsController < ApplicationController
-  include FilterClearable
+  include DefersExchangeRates, FilterClearable
+
+  # The filter menu's account list follows the sidebar's order, which converts balances.
+  defer_exchange_rates only: :show
 
   def show
     @merchant = find_merchant

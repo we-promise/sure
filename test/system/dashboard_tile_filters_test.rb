@@ -123,6 +123,37 @@ class DashboardTileFiltersTest < ApplicationSystemTestCase
     end
   end
 
+  test "a link whose accounts match nothing stays empty until an account is checked" do
+    checking, card = accounts(:depository), accounts(:credit_card)
+    create_transaction(account: checking, name: "Checking lunch", amount: 100)
+    create_transaction(account: card, name: "Card lunch", amount: 100)
+    link = { "accounts" => [ checking.name ], "account_ids" => [ card.id ] }
+    start_date = 10.days.ago.to_date
+    sign_in users(:family_admin)
+
+    visit transactions_path(q: link)
+    find("#transaction-filters-button").click
+    within "#transaction-filters-menu" do
+      click_button "Date"
+      fill_in "q_start_date", with: start_date
+      click_button "Apply"
+    end
+
+    assert_selector "#transaction-search-filters", text: start_date.to_s
+    [ "Checking lunch", "Card lunch" ].each { |name| assert_no_text name }
+    assert_equal link, Rack::Utils.parse_nested_query(URI.parse(current_url).query)["q"].slice("accounts", "account_ids")
+
+    find("#transaction-filters-button").click
+    within "#transaction-filters-menu" do
+      find("input[aria-label='Credit Cards']").check
+      click_button "Apply"
+    end
+
+    assert_text "Card lunch"
+    assert_no_text "Checking lunch"
+    assert_equal({ "account_ids" => [ card.id ] }, Rack::Utils.parse_nested_query(URI.parse(current_url).query)["q"].slice("accounts", "account_ids"))
+  end
+
   # Named one by one, this many subcategories are more than the web server takes in an address.
   test "a category with hundreds of subcategories, one hidden, opens from its link and its chart slice" do
     user = users(:family_admin)
