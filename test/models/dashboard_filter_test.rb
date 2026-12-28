@@ -57,6 +57,25 @@ class DashboardFilterTest < ActiveSupport::TestCase
     assert_empty reloaded.hidden_ids
   end
 
+  test "saves only accounts the user can see" do
+    member = users(:family_member)
+    shared, unshared = accounts(:depository), accounts(:investment)
+    DashboardFilter.new(member, "money_flow_accounts").update!(offered_ids: [ shared.id, unshared.id ], checked_ids: [])
+
+    assert_equal [ shared.id ], DashboardFilter.new(member.reload, "money_flow_accounts").hidden_ids
+  end
+
+  test "an account hidden before it was unshared is still hidden once shared again" do
+    member = users(:family_member)
+    checking, card = accounts(:depository), accounts(:credit_card)
+    filter = -> { DashboardFilter.new(User.find(member.id), "money_flow_accounts") }
+    filter.call.update!(offered_ids: [ card.id ], checked_ids: [])
+
+    card.account_shares.where(user: member).destroy_all
+    filter.call.update!(offered_ids: [ checking.id ], checked_ids: [])
+    assert_equal [ card.id, checking.id ].sort, filter.call.hidden_ids.sort
+  end
+
   test "shown ids are nil when none of them is hidden, and empty when all are" do
     filter = DashboardFilter.new(@user, "money_flow_accounts")
     first, second = @family.accounts.ids.first(2)
