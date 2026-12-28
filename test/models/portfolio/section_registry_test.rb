@@ -12,9 +12,9 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
   test "registers the built-in sections with their partials and locals" do
     sections = registry.sections
 
-    assert_equal %w[kpis performance drivers index_chart value_chart realized_gains holdings accounts], Portfolio::SectionRegistry::KEYS
+    assert_equal %w[kpis performance drivers index_chart comparison value_chart realized_gains holdings accounts], Portfolio::SectionRegistry::KEYS
     assert_equal Portfolio::SectionRegistry::KEYS, sections.map { |s| s[:key] }
-    assert_equal %w[portfolios/kpi_row portfolios/performance portfolios/drivers portfolios/index_chart portfolios/value_chart portfolios/realized_gains portfolios/holdings portfolios/accounts], sections.map { |s| s[:partial] }
+    assert_equal %w[portfolios/kpi_row portfolios/performance portfolios/drivers portfolios/index_chart portfolios/comparison portfolios/value_chart portfolios/realized_gains portfolios/holdings portfolios/accounts], sections.map { |s| s[:partial] }
     assert sections.all? { |s| s[:collapsible] }
 
     # Every partial gets its locals passed in: none of them reaches for
@@ -379,7 +379,7 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
   test "orders sections by the user's saved order, appending anything it omits" do
     @user.update_section_preferences("portfolio", order: %w[stub])
 
-    assert_equal %w[stub kpis performance drivers index_chart value_chart realized_gains holdings accounts], registry(extra_sections: [ stub_section ]).sections.map { |s| s[:key] }
+    assert_equal %w[stub kpis performance drivers index_chart comparison value_chart realized_gains holdings accounts], registry(extra_sections: [ stub_section ]).sections.map { |s| s[:key] }
   end
 
   test "a saved order that repeats a key renders that section once" do
@@ -387,19 +387,19 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
 
     keys = registry(extra_sections: [ stub_section ]).sections.map { |s| s[:key] }
 
-    assert_equal %w[stub accounts kpis performance drivers index_chart value_chart realized_gains holdings], keys
+    assert_equal %w[stub accounts kpis performance drivers index_chart comparison value_chart realized_gains holdings], keys
   end
 
   test "ignores keys in the saved order that no longer exist" do
     @user.update_section_preferences("portfolio", order: %w[gone accounts])
 
-    assert_equal %w[accounts kpis performance drivers index_chart value_chart realized_gains holdings], registry.sections.map { |s| s[:key] }
+    assert_equal %w[accounts kpis performance drivers index_chart comparison value_chart realized_gains holdings], registry.sections.map { |s| s[:key] }
   end
 
   test "appends extra sections after the built-ins" do
     sections = registry(extra_sections: [ stub_section ]).sections
 
-    assert_equal %w[kpis performance drivers index_chart value_chart realized_gains holdings accounts stub], sections.map { |s| s[:key] }
+    assert_equal %w[kpis performance drivers index_chart comparison value_chart realized_gains holdings accounts stub], sections.map { |s| s[:key] }
   end
 
   # A family whose investment accounts hold nothing has no rows to list, so

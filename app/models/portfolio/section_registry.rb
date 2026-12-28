@@ -17,7 +17,7 @@ class Portfolio::SectionRegistry
   # The built-in section keys, in declaration order. The preferences
   # endpoint accepts only these, so a saved order or collapsed set cannot
   # carry arbitrary strings into the user's preferences.
-  KEYS = %w[kpis performance drivers index_chart value_chart realized_gains holdings accounts].freeze
+  KEYS = %w[kpis performance drivers index_chart comparison value_chart realized_gains holdings accounts].freeze
 
   # Everything an account card's logo reads, preloaded onto the cards.
   CARD_PRELOADS = [ { logo_attachment: :blob }, :accountable, :plaid_account, :simplefin_account, { account_providers: :provider } ].freeze
@@ -118,6 +118,16 @@ class Portfolio::SectionRegistry
           visible: index_chart_series.present?,
           collapsible: true
         },
+        # Hidden with fewer than two accounts to compare: one account and the
+        # portfolio it makes up are the same line twice.
+        {
+          key: "comparison",
+          title: "portfolios.sections.comparison",
+          partial: "portfolios/comparison",
+          locals: shared_locals.merge(lines: comparison_lines, flows_known: performance.flows_known?),
+          visible: comparison_lines.drop(1).size >= 2,
+          collapsible: true
+        },
         {
           key: "value_chart",
           title: "portfolios.sections.value_chart",
@@ -209,6 +219,72 @@ class Portfolio::SectionRegistry
       }
     end
 
+    # Portfolio::Performance#index_series as the chart draws it.
+    #
+    # Rounded to two places HERE, because nothing downstream will do it.
+    # A chained level is a BigDecimal division result --
+    # 112.30000000000000000000000000000311 for an ordinary two-day series
+    # -- and Series#display_amount passes a non-Money value through
+    # untouched, Trend#as_json emits it raw, and the chart's
+    # _extractFormattedValue returns it verbatim. The hover would read
+    # every one of those digits. The percentage half is already fine:
+    # Trend#percent_formatted rounds it.
+    #
+    # The levels start after the first day's return, so the base they start
+    # from is drawn the day before, where the first day's move starts from.
+    def chart_points(levels, base: 100)
+      [ { date: levels.first.first - 1, value: base.to_d.round(2) },
+        *levels.map { |date, level| { date: date, value: level.round(2) } } ]
+    end
+
+    # The whole portfolio's index, then each of its largest accounts' own, as
+    # { name:, values: }. An account is measured as a scope of its own: money
+    # moved in from another account is a contribution to it, not its return.
+    #
+    # The portfolio's line is always the first, or there are none: its index can
+    # be withheld, or an overdrawn account leave the whole with nothing held.
+    #
+    # Each account costs a Portfolio::Performance, so they are not computed when
+    # the portfolio's own line is missing or there are not two to compare.
+    def comparison_lines
+      @comparison_lines ||= begin
+        accounts = statement.comparison_accounts(period: period)
+        whole = held_points(performance)
+
+        if accounts.size < 2 || whole.empty?
+          []
+        else
+          lines = accounts.map { |account| { name: account.name, values: held_points(account_performance(account)) } }
+          [ { name: I18n.t("portfolios.comparison.whole_portfolio"), values: whole }, *lines.select { |line| line[:values].any? } ]
+        end
+      end
+    end
+
+    # An index over the days something was held, up to `as_of`. A day nothing
+    # was held leaves the level where it was, which drawn would read as a
+    # return of 0%, so the line starts at the first held day and breaks, at a
+    # nil value, where the holding did.
+    def held_points(measured)
+      idle = measured.idle_dates.to_set
+      level = BigDecimal(100)
+
+      measured.index_series.reject { |date, _level| date > as_of }
+        .chunk_while { |(before, _), (after, _)| idle.include?(before) == idle.include?(after) }
+        .reject { |run| idle.include?(run.first.first) }
+        .flat_map { |run|
+          points = chart_points(run, base: level)
+          level = run.last.last
+          [ *points, { date: run.last.first + 1, value: nil } ]
+        }[0...-1].to_a
+    end
+
+    # Over the days the portfolio's own line covers. No cut-off date is passed:
+    # an account whose history stops before the period does is not one of the
+    # comparison's accounts.
+    def account_performance(account)
+      Portfolio::Performance.new(family: statement.family, account_ids: [ account.id ], period: performance.period, user: statement.user)
+    end
+
     # Portfolio::Drivers#to_h, the form Portfolio::Performance caches.
     def drivers
       @drivers ||= performance.drivers
@@ -258,21 +334,7 @@ class Portfolio::SectionRegistry
       levels = performance.index_series
       @index_chart_series =
         if levels.size >= 2
-          # Rounded to two places HERE, because nothing downstream will do it.
-          # A chained level is a BigDecimal division result --
-          # 112.30000000000000000000000000000311 for an ordinary two-day series
-          # -- and Series#display_amount passes a non-Money value through
-          # untouched, Trend#as_json emits it raw, and the chart's
-          # _extractFormattedValue returns it verbatim. The hover would read
-          # every one of those digits. The percentage half is already fine:
-          # Trend#percent_formatted rounds it.
-          #
-          # The levels start after the first day's return, so the base of 100
-          # is drawn the day before, where the first day's move starts from.
-          base = { date: levels.first.first - 1, value: BigDecimal(100) }
-          series = Series.from_raw_values(
-            [ base, *levels.map { |date, level| { date: date, value: level.round(2) } } ]
-          )
+          series = Series.from_raw_values(chart_points(levels))
           # from_raw_values measures the first point against zero, which the
           # tooltip would show as a gain of the whole base. Nothing precedes the
           # base, so it reads as no change. Not a nil trend: the chart's tooltip

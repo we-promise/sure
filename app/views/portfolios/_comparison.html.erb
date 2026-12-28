@@ -1,0 +1,24 @@
+<%# locals: (statement:, period:, as_of:, lines:, flows_known:) %>
+
+<%# The whole portfolio's return index beside each of its largest accounts' own.
+    The chart has no tooltip, so the legend is what names the lines. The first
+    line is drawn in currentColor: its dot and the chart both carry
+    text-primary. %>
+<% series = comparison_series(lines) %>
+<div id="portfolio-comparison" class="space-y-2">
+  <div class="px-4 space-y-2">
+    <p class="text-sm text-secondary"><%= flows_known ? t("portfolios.comparison.explainer") : t("portfolios.comparison.explainer_value_return") %></p>
+
+    <ul class="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <% series.each do |line| %>
+        <li class="flex items-center gap-1.5 text-xs text-secondary min-w-0">
+          <span class="w-2 h-2 rounded-full shrink-0 text-primary" style="background-color: <%= line[:color] %>"></span>
+          <span class="wrap-anywhere"><%= line[:name] %></span>
+        </li>
+      <% end %>
+    </ul>
+  </div>
+
+  <%= tag.div id: "portfolioComparisonChart", class: "w-full h-52 privacy-sensitive text-primary",
+        data: { controller: "time-series-chart", time_series_chart_series_value: series.to_json } %>
+</div>
