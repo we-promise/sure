@@ -162,8 +162,13 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
       assert_equal text, I18n.t("bills.due_label.#{key}", locale: :de, fallback: false)
     end
 
-    days_until_due = (@occurrence.effective_due_on - Date.current).to_i
-    localized_due_date = I18n.l(@occurrence.effective_due_on, locale: :de, format: :short).strip
+    due_on = @occurrence.effective_due_on
+    days_until_due = (due_on - Date.current).to_i
+    # Mirror bills_upcoming_date: the date gains the year only when it falls in
+    # another one, so a late-December run whose due date lands in January expects
+    # the year (the rule the helper test pins), not bare day-and-month.
+    localized_due_date = I18n.l(due_on, locale: :de,
+      format: due_on.year == Date.current.year ? :short : :short_with_year).strip
     german_due_label = I18n.t("bills.due_label.upcoming", count: days_until_due,
       date: localized_due_date, locale: :de, fallback: false)
     english_due_label = I18n.t("bills.due_label.upcoming", count: days_until_due,
