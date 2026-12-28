@@ -53,7 +53,7 @@ class Portfolio::IncomeBySecurity
   # security, each when there is any, then the total they add up to.
   def table_rows
     cash, paying = rows.partition { |row| row.security.cash? }
-    cash_row = Row.new(kind: :cash, security: nil, amount: cash.sum(BigDecimal(0), &:amount), events: cash.flat_map(&:events), reinvested: BigDecimal(0))
+    cash_row = Row.new(kind: :cash, security: nil, amount: cash.sum(BigDecimal(0), &:amount), events: in_order(cash.flat_map(&:events)), reinvested: BigDecimal(0))
     unattributed_row = Row.new(kind: :unattributed, security: nil, amount: unattributed, events: unattributed_events, reinvested: BigDecimal(0))
     total_row = Row.new(kind: :total, security: nil, amount: total, events: [], reinvested: reinvested)
 
@@ -95,7 +95,7 @@ class Portfolio::IncomeBySecurity
   def unattributed_events
     @unattributed_events ||= begin
       named = rows.map { |row| row.security.id.to_s }
-      events_by_security.reject { |id, _| named.include?(id) }.values.flatten.sort_by { |event| [ event.date, event.entry_id.to_s ] }
+      in_order(events_by_security.reject { |id, _| named.include?(id) }.values.flatten)
     end
   end
 
@@ -117,6 +117,10 @@ class Portfolio::IncomeBySecurity
   end
 
   private
+    def in_order(events)
+      events.sort_by { |event| [ event.date, event.entry_id.to_s ] }
+    end
+
     def canonical_sums(amounts)
       (amounts || {}).each_with_object({}) do |(id, amount), keyed|
         key = self.class.canonical_id(id)

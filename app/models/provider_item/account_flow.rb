@@ -235,6 +235,7 @@ class ProviderItem::AccountFlow
         account = Account.create_and_sync(attributes.merge(family: family, accountable_type: accountable_type), skip_initial_sync: true, anchor_opening_balance: anchor_new_accounts?)
 
         AccountProvider.create!(account: account, provider: provider_account)
+        account_created(account)
         extras = account_extras[account_id.to_s]
         provider_account.update!(extras) if extras.present?
         created_accounts << account
@@ -454,6 +455,11 @@ class ProviderItem::AccountFlow
     # calculation runs from the balance it reports today.
     def anchor_new_accounts?
       true
+    end
+
+    # Runs in the transaction that creates and links a new account, never for
+    # an existing account the user links.
+    def account_created(_account)
     end
 
     def unlinked_accounts(accounts)

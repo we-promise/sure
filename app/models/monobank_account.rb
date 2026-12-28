@@ -156,6 +156,23 @@ class MonobankAccount < ProviderAccount
     save!
   end
 
+  # Whether the latest snapshot holds a usable balance. A missing or malformed
+  # one is stored as 0, like a balance that really is 0.
+  def balance_reported?
+    snapshot = raw_payload.to_h.with_indifferent_access
+
+    [ snapshot[:balance], snapshot[:creditLimit].presence || 0 ].all? { |value| BigDecimal(value.to_s, exception: false)&.finite? }
+  end
+
+  # Whether the statement was fetched since +time+ and has no gap: it reaches back,
+  # unbroken, to when the account was made and to every payment stored before.
+  def statement_complete_since?(time)
+    return false unless time && history_synced_from && statement_synced_through&.>=(time)
+
+    payments = raw_transactions_payload.to_a.filter_map { |line| line["time"].presence&.to_i }
+    history_synced_from.to_i <= [ current_account.created_at.to_i, *payments ].min
+  end
+
   # Persist the latest raw transactions payload for this account.
   def upsert_monobank_transactions_snapshot!(transactions_snapshot)
     assign_attributes(raw_transactions_payload: transactions_snapshot)
