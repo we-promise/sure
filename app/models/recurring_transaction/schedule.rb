@@ -30,7 +30,7 @@ class RecurringTransaction
     def self.for(recurring_transaction)
       new(
         expected_day_of_month: recurring_transaction.expected_day_of_month,
-        rules: recurring_transaction.recurrence_rules.map { |rule|
+        rules: recurring_transaction.recurrence_rules.reject(&:marked_for_destruction?).map { |rule|
           Rule.new(
             frequency: rule.frequency,
             interval: rule.interval,
