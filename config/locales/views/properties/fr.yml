@@ -150,21 +150,12 @@ fr:
       commercial:
         long: Propriété commerciale
         short: Commercial
-      condominium:
-        long: Copropriété
-        short: Copropriété
       plot:
         long: Terrain / Parcelle
         short: Terrain
       rented:
         long: Propriété louée
         short: Loué
-      single_family_home:
-        long: Maison individuelle
-        short: Maison
-      townhouse:
-        long: Maison de ville
-        short: Maison de ville
     tabs:
       overview:
         cost_basis: Prix de revient
