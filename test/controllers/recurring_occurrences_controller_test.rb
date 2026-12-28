@@ -699,7 +699,8 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
     assert_no_match I18n.l(paid_on, format: :short_with_year), response.body
     assert_match I18n.t("recurring_occurrences.show.manual_payment"), response.body
     assert_match I18n.t("recurring_occurrences.show.settled"), response.body
-    assert_match I18n.t("recurring_occurrences.show.paid_of", paid: "$0.00", expected: "$15.99"), response.body
+    assert_no_match I18n.t("recurring_occurrences.show.paid_of", paid: "$0.00", expected: "$15.99"), response.body
+    assert_no_match "$15.99", response.body, "hidden-payment remainders must not leak expected totals"
   end
 
   test "a pending suggestion on an account the viewer cannot reach hides its amount and date" do

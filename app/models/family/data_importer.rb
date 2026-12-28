@@ -148,6 +148,7 @@ class Family::DataImporter
       import_recurring_allocations(records["RecurringAllocation"] || [])
       import_recurring_price_changes(records["RecurringPriceChange"] || [])
       import_recurring_match_rejections(records["RecurringMatchRejection"] || [])
+      generate_upcoming_for_imported_recurring_series!
       import_transfers(records["Transfer"] || [])
       import_rejected_transfers(records["RejectedTransfer"] || [])
       import_trades(records["Trade"] || [])
@@ -844,6 +845,18 @@ class Family::DataImporter
         @family.recurring_transactions.where(id: series_id).update_all(replaced_by_id: replacement_id)
       end
       @pending_replacements.clear
+    end
+
+    # Create callbacks skip generation during restore (restoring_from_export).
+    # Once rules/occurrences/allocations are in place, materialize upcoming
+    # cycles so imported series don't depend on a later background run.
+    def generate_upcoming_for_imported_recurring_series!
+      ids = @id_mappings[:recurring_transactions].values.compact
+      return if ids.empty?
+
+      @family.recurring_transactions.where(id: ids).active.find_each do |series|
+        RecurringTransaction::OccurrenceGenerator.new(series).generate!
+      end
     end
 
     def imported_bill_type(value)
