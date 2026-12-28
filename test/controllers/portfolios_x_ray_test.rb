@@ -44,6 +44,19 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
     assert_match "Fixed income is just under 15%", results["asset_class_range"].first
   end
 
+  # The sentence shows two decimals of a limit, whatever was typed.
+  test "a share is just over or just under a limit that shows as the same number" do
+    hold "Broker A", equity: 33_334
+    hold "Broker B", equity: 33_333
+    hold "Broker C", fixed_income: 33_333
+    settings.update!("account_concentration" => { "max_share" => 33.333 }, "asset_class_range" => { "equity_min" => 0, "equity_max" => 100, "fixed_income_min" => 33.3334 })
+
+    get portfolio_path
+
+    assert_match "holds just over 33.33% of your investments. The limit is 33.33%.", results["account_concentration"].first
+    assert_match "Fixed income is just under 33.33% of your investments. The range is 33.33% to 50%.", results["asset_class_range"].first
+  end
+
   test "a share exactly on its limit passes and is not just over it" do
     %w[A B].each { |name| hold "Broker #{name}", equity: 50_000 }
 

@@ -116,7 +116,7 @@ module PortfoliosHelper
     return x_ray_missing_data(result, statement) if result.verdict == :no_data
     return t("portfolios.x_ray.rules.#{result.key}.#{result.verdict}", goal: result.detail) if result.figure.nil?
 
-    limits = Array(result.threshold)
+    limits = Array(result.threshold).map { |limit| limit.round(2) }
     other_currency = result.key == "currency_concentration" && result.detail != statement.family.currency
     share = x_ray_percentage(result.figure)
     # The rules compare amounts, so a share can fail a limit it rounds to.
