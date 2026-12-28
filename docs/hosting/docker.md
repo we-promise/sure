@@ -522,9 +522,9 @@ Sure caches calculated results, such as report totals and net worth charts, in R
 CACHE_DEFAULT_EXPIRY_DAYS=7   # default 2
 ```
 
-Any other value is ignored, with a warning in the log. A higher number means fewer recalculations but more memory used by Redis.
+Leave it empty for the default. Any other value is ignored, with a warning in the log. A higher number means fewer recalculations but more memory used by Redis.
 
-The value only reaches the app if your compose file passes it: the current `compose.example.yml` and `compose.example.ai.yml` forward it in the `x-rails-env` block. If your `compose.yml` was copied from an older example, add `CACHE_DEFAULT_EXPIRY_DAYS: ${CACHE_DEFAULT_EXPIRY_DAYS:-}` under `x-rails-env`. After changing it, run `docker compose up -d web worker` to recreate both services.
+The value only reaches the app if your compose file passes it: the current `compose.example.yml` and `compose.example.ai.yml` forward it in the `x-rails-env` block. If your `compose.yml` was copied from an older example, add `CACHE_DEFAULT_EXPIRY_DAYS: ${CACHE_DEFAULT_EXPIRY_DAYS:-}` under `x-rails-env`. After changing it, run `docker compose up -d web worker` (`docker compose -f compose.ai.yml up -d web worker` for the AI compose file) to recreate both services.
 
 The setting applies to entries written from then on. Entries stored without an expiry by an earlier version stay in Redis.
 

@@ -45,7 +45,7 @@ class AccountLogoBackfillJobTest < ActiveJob::TestCase
     AccountLogoBackfillJob.perform_now(batch_size: 1)
     clear_enqueued_jobs
 
-    travel 25.hours do
+    travel 6.days do
       AccountLogoBackfillJob.perform_now(batch_size: 1)
       assert_enqueued_with(job: AccountLogoFetchJob, args: [ second ])
     end
