@@ -177,7 +177,7 @@ class Family < ApplicationRecord
     users.with_preview_features.exists?
   end
 
-  validates :locale, inclusion: { in: I18n.available_locales.map(&:to_s) }
+  validates :locale, inclusion: { in: InterfaceLocales.method(:valid_for) }
   validates :date_format, inclusion: { in: DATE_FORMATS.map(&:last) }
   validates :month_start_day, inclusion: { in: 1..28 }
   # Annual, in percent. nil means none is set, and Sharpe and Sortino are not

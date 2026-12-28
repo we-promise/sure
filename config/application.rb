@@ -1,6 +1,7 @@
 require_relative "boot"
 
 require "rails/all"
+require_relative "../lib/interface_locales"
 
 # Require the gems listed in Gemfile, including any gems
 # you've limited to :test, :development, or :production.
@@ -50,6 +51,12 @@ module Sure
 
     # TODO: This is here for incremental adoption of localization.  This can be removed when all translations are implemented.
     config.i18n.fallbacks = true
+
+    config.x.interface_locales = InterfaceLocales.parse(ENV["SURE_LOCALES"])
+    if config.x.interface_locales
+      config.paths.add "config/locales", glob: "**/*.{rb,yml}",
+        exclude: InterfaceLocales.excluded_files(root.join("config/locales"), config.x.interface_locales)
+    end
 
     # Exact opt-in: version metadata is authenticated by default.
     config.public_version_endpoint = ENV["PUBLIC_VERSION_ENDPOINT"] == "true"

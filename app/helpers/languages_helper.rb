@@ -154,29 +154,7 @@ module LanguagesHelper
     "en-IND"
   ].freeze
 
-  # Locales with complete/extensive translations
-  SUPPORTED_LOCALES = [
-    "en",   # English
-    "fr",   # French
-    "de",   # German
-    "es",   # Spanish
-    "it",   # Italian
-    "tr",   # Turkish
-    "nb",   # Norwegian Bokmål
-    "ca",   # Catalan
-    "ro",   # Romanian
-    "ru",   # Russian
-    "pl",   # Polish
-    "pt-PT", # Portuguese (Portugal)
-    "pt-BR", # Brazilian Portuguese
-    "zh-CN", # Chinese (Simplified)
-    "zh-TW",  # Chinese (Traditional)
-    "nl",   # Dutch
-    "hu",   # Hungarian
-    "vi",   # Vietnamese
-    "uk",   # Ukrainian
-    "id"    # Indonesian
-  ].freeze
+  SUPPORTED_LOCALES = InterfaceLocales::SUPPORTED
 
   COUNTRY_MAPPING = {
     AF: "🇦🇫 Afghanistan",
@@ -387,7 +365,7 @@ module LanguagesHelper
   end
 
   def language_options
-    I18n.available_locales
+    InterfaceLocales.available
       .select { |locale| SUPPORTED_LOCALES.include?(locale.to_s) }
       .map do |locale|
         label = LANGUAGE_MAPPING[locale.to_sym] || locale.to_s.humanize
