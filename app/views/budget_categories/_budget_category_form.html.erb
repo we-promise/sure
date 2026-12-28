@@ -37,7 +37,8 @@
 
     <%# A subcategory line follows its parent, so it has nothing to set. %>
     <% unless left_out && budget_category.subcategory? %>
-      <div class="flex items-center gap-3">
+      <%# On a phone the amount drops under the switches when both don't fit. %>
+      <div class="flex flex-wrap sm:flex-nowrap items-center justify-end gap-x-3 gap-y-2">
         <%# Stacked, so a parent line's second switch takes no width from its name. %>
         <div class="flex flex-col items-end gap-1">
           <% unless budget_category.subcategory? %>
