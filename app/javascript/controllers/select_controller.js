@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { autoUpdate } from "@floating-ui/dom"
+import { normalizeSearch } from "utils/normalize_search"
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -9,6 +10,11 @@ const FOCUSABLE_SELECTOR = [
   "select:not([disabled])",
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ")
+
+// Same accents, whichever way Unicode spells them.
+const asTyped = name => name.normalize("NFC").toLowerCase()
+// The name after a country's flag or a time zone's offset, as in "(+07:00) ".
+const withoutPrefix = name => name.replace(/^(\p{RI}{2}|\([+-]\d\d:\d\d\)) /u, "")
 
 export default class extends Controller {
   static targets = ["button", "menu", "input", "content", "option"]
@@ -174,8 +180,12 @@ export default class extends Controller {
     this.close()
   }
 
+  get searchInput() {
+    return this.menuTarget.querySelector('input[type="search"]')
+  }
+
   focusSearch() {
-    const input = this.menuTarget.querySelector('input[type="search"]')
+    const input = this.searchInput
     if (input) { input.focus({ preventScroll: true }); return true }
     return false
   }
@@ -187,7 +197,7 @@ export default class extends Controller {
   }
 
   scrollToSelected() {
-    const selected = this.menuTarget.querySelector(".bg-container-inset")
+    const selected = this.topMatch || this.menuTarget.querySelector(".bg-container-inset")
     if (!selected) return
 
     const container = this.hasContentTarget ? this.contentTarget : this.menuTarget
@@ -221,6 +231,13 @@ export default class extends Controller {
   }
 
   handleKeydown(event) {
+    if (event.target === this.buttonTarget && this.searchInput && this.isTypedCharacter(event)) {
+      if (!this.isOpen) this.openMenu()
+      // The browser then types the character into the newly focused search box.
+      this.focusSearch()
+      return
+    }
+
     if (!this.isOpen && event.target === this.buttonTarget) {
       if (["ArrowDown", "ArrowUp", " ", "Enter"].includes(event.key)) {
         event.preventDefault()
@@ -263,6 +280,13 @@ export default class extends Controller {
     const visibleOptions = this.visibleOptions()
 
     if (fromSearch) {
+      // Safari marks the Enter that ends an IME composition only by key code 229.
+      if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
+        // Never falls through to submit the surrounding form.
+        event.preventDefault()
+        this.topMatch?.click()
+        return
+      }
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
       if (visibleOptions.length === 0) return
       event.preventDefault()
@@ -290,8 +314,47 @@ export default class extends Controller {
     this.focusOption(visibleOptions[nextIndex])
   }
 
+  isTypedCharacter(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return false
+    return /^[\p{L}\p{N}]$/u.test(event.key)
+  }
+
+  // Highlights the option Enter picks from the search box.
+  highlightTopMatch(event) {
+    const query = event.target.value.trim()
+    const visible = this.visibleOptions()
+    const named = (normalize, part = name => name) => visible.find(option =>
+      this.namesOf(option).some(name => normalize(part(name)) === normalize(query)))
+    // As typed first, so "Café" still finds itself next to a "Cafe", and whole
+    // names first, so "Travel" does next to a "🇫🇷 Travel".
+    const exact = named(asTyped) || named(normalizeSearch) ||
+      named(asTyped, withoutPrefix) || named(normalizeSearch, withoutPrefix)
+    this.setTopMatch(query ? exact || visible[0] : null)
+  }
+
+  // A child option goes by its full label and by its own name.
+  namesOf(option) {
+    return [option.dataset.filterName, option.querySelector("[data-own-name]")?.textContent]
+      .filter(Boolean)
+      .map(name => name.trim())
+  }
+
+  setTopMatch(option) {
+    this.topMatch?.classList.remove("bg-container-inset-hover")
+    this.topMatch = option
+    this.topMatch?.classList.add("bg-container-inset-hover")
+    this.topMatch?.scrollIntoView({ block: "nearest" })
+    // Focus stays in the search box, so this is how a screen reader learns of it.
+    if (option) {
+      this.searchInput?.setAttribute("aria-activedescendant", option.id)
+    } else {
+      this.searchInput?.removeAttribute("aria-activedescendant")
+    }
+  }
+
   focusOption(option) {
     if (!option) return
+    this.setTopMatch(null)
     option.focus({ preventScroll: true })
     option.scrollIntoView({ block: "nearest" })
   }
@@ -335,7 +398,7 @@ export default class extends Controller {
   handleTurboLoad() { if (this.isOpen) this.close() }
 
   clearSearch() {
-    const input = this.menuTarget.querySelector('input[type="search"]')
+    const input = this.searchInput
     if (!input) return
     input.value = ""
     input.dispatchEvent(new Event("input", { bubbles: true }))

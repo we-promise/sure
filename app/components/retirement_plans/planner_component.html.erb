@@ -47,7 +47,7 @@
           <% end %>
         </ul>
         <% if coast? %>
-          <p class="text-xs text-subdued mt-2"><%= t("retirement_plans.planner.milestones.coast_hint", year: plan.retirement_date.year) %></p>
+          <p class="text-xs text-subdued mt-2"><%= coast_hint %></p>
         <% end %>
         <% if fi_before_fi_number? %>
           <p class="text-xs text-subdued mt-2" data-fire-before-fi-number><%= fi_before_fi_number_note %></p>

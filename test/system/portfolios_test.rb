@@ -271,6 +271,46 @@ class PortfoliosTest < ApplicationSystemTestCase
     end
   end
 
+  test "switching strategy keeps the cash typed, and Enter keeps the strategy" do
+    Portfolio::AllocationTargets.new(weights: { equity: 60, fixed_income: 40 }).save_for(@user)
+    visit portfolio_path
+    click_link I18n.t("portfolios.targets.plan")
+
+    within "#portfolio-rebalance-plan" do
+      assert_selector "button[value=hybrid][aria-pressed=true]"
+      fill_in "cash", with: "1000"
+      click_button I18n.t("portfolios.rebalance_plan.strategies.cash_flow")
+
+      assert_selector "button[value=cash_flow][aria-pressed=true]"
+      assert_field "cash", with: "1000.00"
+      assert_no_text I18n.t("portfolios.rebalance_plan.actions.sell")
+
+      fill_in "cash", with: "2500"
+      find_field("cash").send_keys(:enter)
+
+      assert_selector "button[value=cash_flow][aria-pressed=true]"
+      assert_field "cash", with: "2500.00"
+    end
+    assert_current_path portfolio_path
+  end
+
+  # A finished sync refreshes the page with a morph.
+  test "a page refresh keeps the open plan and the cash it was made with" do
+    Portfolio::AllocationTargets.new(weights: { equity: 60, fixed_income: 40 }).save_for(@user)
+    visit portfolio_path
+    click_link I18n.t("portfolios.targets.plan")
+    fill_in "cash", with: "1000"
+    click_button I18n.t("portfolios.rebalance_plan.strategies.cash_flow")
+    assert_selector "button[value=cash_flow][aria-pressed=true]"
+
+    page.execute_script(%(document.addEventListener("turbo:morph", () => document.documentElement.dataset.morphed = "1", { once: true }); Turbo.visit(location.href, { action: "replace" })))
+
+    assert_selector "html[data-morphed]"
+    assert_selector "turbo-frame#portfolio-rebalance-plan[complete]:not([busy])"
+    assert_selector "button[value=cash_flow][aria-pressed=true]"
+    assert_field "cash", with: "1000.00"
+  end
+
   test "a preset replaces the weights in the targets form, and saving it shows them on the filtered page" do
     Portfolio::AllocationTargets.new(weights: { equity: 50, commodity: 50 }).save_for(@user)
     filtered = portfolio_path(account_id: accounts(:investment).id)
@@ -291,6 +331,32 @@ class PortfoliosTest < ApplicationSystemTestCase
     assert_current_path filtered
     assert_no_selector "dialog[open]"
     assert_equal({ "equity" => 80, "fixed_income" => 20 }, @user.reload.portfolio_allocation_targets["weights"])
+  end
+
+  # An amount pushed past the table's edge is still in the DOM, so the
+  # assertion is on where it is drawn.
+  test "an income row opens on its payments on a phone, with the amounts in view" do
+    payer = Security.create!(ticker: "TSTINC", name: "Test Income Fund")
+    account = @user.family.accounts.create!(name: "Broker", balance: 1_000, currency: "USD", accountable: Investment.new, owner: @user)
+    account.balances.create!(date: Date.current, currency: "USD", balance: 1_000)
+    account.entries.create!(
+      name: "Dividend", date: Date.current, amount: -12, currency: "USD",
+      entryable: Trade.new(security: payer, qty: 0, price: 0, currency: "USD", investment_activity_label: "Dividend")
+    )
+    page.current_window.resize_to(390, 844)
+    visit portfolio_path
+
+    toggle = find("[data-portfolio-income-row='TSTINC'] button[aria-controls]")
+    assert_no_selector "[data-portfolio-income-payment]"
+    toggle.click
+
+    assert_selector "##{toggle["aria-controls"]} [data-portfolio-income-payment]", text: "$12.00"
+    assert_equal "true", toggle["aria-expanded"]
+    region = find("#portfolio-income-securities > [role='region']")
+    assert page.evaluate_script("arguments[0].scrollWidth <= arguments[0].clientWidth", region), "the payments run past the table's edge"
+
+    toggle.click
+    assert_no_selector "[data-portfolio-income-payment]"
   end
 
   private

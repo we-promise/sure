@@ -17,7 +17,7 @@ class Portfolio::SectionRegistry
   # The built-in section keys, in declaration order. The preferences
   # endpoint accepts only these, so a saved order or collapsed set cannot
   # carry arbitrary strings into the user's preferences.
-  KEYS = %w[kpis performance drivers index_chart comparison value_chart realized_gains income holdings accounts targets].freeze
+  KEYS = %w[kpis performance drivers index_chart comparison value_chart realized_gains income holdings accounts targets x_ray].freeze
 
   # Everything an account card's logo reads, preloaded onto the cards.
   CARD_PRELOADS = [ { logo_attachment: :blob }, :accountable, :plaid_account, :simplefin_account, { account_providers: :provider } ].freeze
@@ -30,8 +30,8 @@ class Portfolio::SectionRegistry
   # falls back to its defaults for anything else.
   #
   # `whole_statement` is the unfiltered one when `statement` covers only the
-  # account the page is filtered to. The targets are for the whole portfolio,
-  # so their section reads it.
+  # account the page is filtered to. The targets and the X-ray checks are for the
+  # whole portfolio, so their sections read it.
   #
   # `extra_sections` are appended after the built-ins, in the order given. It
   # is the seam that keeps this list open: a section can be added (or a test
@@ -185,7 +185,15 @@ class Portfolio::SectionRegistry
           key: "targets",
           title: "portfolios.sections.targets",
           partial: "portfolios/targets",
-          locals: shared_locals.merge(drift: drift, filtered: !statement.equal?(whole_statement)),
+          locals: shared_locals.merge(drift: drift, filtered: filtered?),
+          visible: true,
+          collapsible: true
+        },
+        {
+          key: "x_ray",
+          title: "portfolios.sections.x_ray",
+          partial: "portfolios/x_ray",
+          locals: shared_locals.merge(results: x_ray_results, whole_statement: whole_statement, filtered: filtered?),
           visible: true,
           collapsible: true
         }
@@ -520,6 +528,15 @@ class Portfolio::SectionRegistry
 
     def drift
       @drift ||= Portfolio::Drift.new(whole_statement, user ? Portfolio::AllocationTargets.for(user) : Portfolio::AllocationTargets.new)
+    end
+
+    # The thresholds are the user's, so without one there is nothing to check.
+    def x_ray_results
+      @x_ray_results ||= user ? Portfolio::XRay.new(whole_statement, user: user).results : []
+    end
+
+    def filtered?
+      !statement.equal?(whole_statement)
     end
 
     def shared_locals

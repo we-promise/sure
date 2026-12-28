@@ -102,6 +102,49 @@ module PortfoliosHelper
     number && number == number.to_i ? number.to_i : number
   end
 
+  X_RAY_VERDICT_TONES = { pass: :success, fail: :warning, no_data: :neutral }.freeze
+
+  # One sentence on what a Portfolio::XRay::Rule::Result measured and the limit
+  # it was held to, or on what is missing. `statement` is the one it read.
+  def x_ray_explanation(result, statement)
+    return x_ray_missing_data(result, statement) if result.verdict == :no_data
+    return t("portfolios.x_ray.rules.#{result.key}.#{result.verdict}", goal: result.detail) if result.figure.nil?
+
+    limits = Array(result.threshold).map { |limit| limit.round(2) }
+    other_currency = result.key == "currency_concentration" && result.detail != statement.family.currency
+    share = x_ray_percentage(result.figure)
+    # The rules compare amounts, so a share can fail a limit it rounds to.
+    share = t("portfolios.x_ray.just_under", share: share) if result.breached == :min && result.figure == limits.first
+    share = t("portfolios.x_ray.just_over", share: share) if result.breached == :max && result.figure == limits.last
+
+    t("portfolios.x_ray.rules.#{result.key}.#{other_currency ? "other_currency" : "measured"}_html",
+      subject: result.key == "account_concentration" ? result.detail : asset_class_name(result.detail),
+      share: tag.span(share, class: "privacy-sensitive"), limit: x_ray_percentage(limits.first), maximum: x_ray_percentage(limits.last))
+  end
+
+  # The strategies the plan panel offers, its default first. sell_to_rebalance
+  # gives the same amounts as hybrid (Portfolio::RebalancePlan::STRATEGIES).
+  REBALANCE_STRATEGIES = %w[hybrid cash_flow].freeze
+
+  # What a Portfolio::RebalancePlan row asks for. A buy of the liquidity class
+  # is cash that is not spent.
+  def rebalance_action(row)
+    kept = row.side == :buy && row.bucket == Portfolio::RebalancePlan::LIQUIDITY
+    t("portfolios.rebalance_plan.actions.#{kept ? :keep : row.side}")
+  end
+
+  # The plan as plain text, one line per row, to copy.
+  def rebalance_plan_text(plan)
+    plan.rows.map { |row| "#{asset_class_name(row.bucket)}: #{rebalance_action(row)} #{format_money(row.amount)}" }.join("\n")
+  end
+
+  # Why a valid plan has no rows. With nothing classified held there is no mix
+  # to be at its targets, only cash to split by them.
+  def rebalance_nothing_to_do(plan)
+    key = plan.strategy == "cash_flow" || plan.drift.rows.empty? ? :no_cash : :on_target
+    t("portfolios.rebalance_plan.#{key}")
+  end
+
   # The account comparison's line colours, in order: the whole portfolio, then
   # up to five accounts. The first takes the text colour of the element it is
   # used in, so it follows the theme.
@@ -119,4 +162,24 @@ module PortfoliosHelper
   def comparison_series(lines)
     lines.zip(COMPARISON_COLORS).map { |line, color| line.merge(color: color) }
   end
+
+  private
+    def x_ray_percentage(value)
+      number_to_percentage(value, precision: 2, strip_insignificant_zeros: true)
+    end
+
+    # The order Portfolio::XRay::AllocationRule gives up in: a rate, then a
+    # holding, then its class.
+    def x_ray_missing_data(result, statement)
+      return t("portfolios.x_ray.rules.emergency_fund.#{result.detail ? "no_rate" : "no_data"}", goal: result.detail) if result.key == "emergency_fund"
+
+      currencies = statement.unconvertible_currencies
+      if currencies.any?
+        t("portfolios.x_ray.missing.rates", currencies: currencies.to_sentence, currency: statement.family.currency)
+      elsif statement.allocation_by("account").empty?
+        t("portfolios.x_ray.missing.holdings")
+      else
+        t("portfolios.x_ray.missing.asset_classes")
+      end
+    end
 end

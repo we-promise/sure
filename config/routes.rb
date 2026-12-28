@@ -514,6 +514,7 @@ Rails.application.routes.draw do
     patch :update_preferences
     get :edit_allocation_targets
     patch :update_allocation_targets
+    get :rebalance_plan
   end
 
   resources :budgets, only: %i[index show edit update], param: :month_year do
@@ -746,6 +747,7 @@ Rails.application.routes.draw do
       delete :destroy_all
       patch :reorder
       get :confirm_all
+      get :health
       post :apply_all
       post :clear_ai_cache
     end
