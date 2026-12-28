@@ -102,6 +102,25 @@ class SearchableSelectTest < ApplicationSystemTestCase
     end
   end
 
+  test "a space before or after a pasted name doesn't change what Enter picks" do
+    family = users(:family_admin).family
+    rent = [ "Bank Rent", "Rent", "Rent Insurance" ].map { |name| family.categories.create!(name: name) }.second
+    income = categories(:income)
+    visit edit_transaction_split_path(@entry)
+
+    within category_picker do
+      { "Rent " => rent, "Income" => income, " Rent" => rent }.each do |query, picked|
+        search = open_list
+        search.set(query)
+        assert_selector HIGHLIGHTED, count: 1, exact_text: picked.name
+        search.send_keys(:enter)
+
+        assert_selector "button[aria-expanded='false']", exact_text: picked.name
+        assert_equal picked.id, find("input[type='hidden']", visible: :all).value
+      end
+    end
+  end
+
   test "the search box names the option Enter picks, for screen readers" do
     within category_picker do
       search = open_list
