@@ -230,6 +230,14 @@ class Trade < ApplicationRecord
   def preloaded_holdings=(value)
     @preloaded_holdings = value
     remove_instance_variable(:@realized_gain_loss) if defined?(@realized_gain_loss)
+    remove_instance_variable(:@preloaded_snapshot_stale) if defined?(@preloaded_snapshot_stale)
+  end
+
+  # Set by .preload_basis_holdings: whether the preloaded holding's stored
+  # figure misses an acquisition or a split (.stale_snapshot_entry_ids).
+  def preloaded_snapshot_stale=(value)
+    @preloaded_snapshot_stale = value
+    remove_instance_variable(:@realized_gain_loss) if defined?(@realized_gain_loss)
   end
 
   # Each disposal's basis position, for a whole set in one query: per trade,
@@ -260,6 +268,49 @@ class Trade < ApplicationRecord
 
     by_entry = holdings.index_by { |holding| holding["basis_for_entry_id"] }
     trades.each { |trade| trade.preloaded_holdings = Array(by_entry[trade.entry.id]) }
+
+    # Whether each stored figure can be trusted, in one more query for the set.
+    stored = trades.filter_map { |trade| [ trade, by_entry[trade.entry.id] ] if by_entry[trade.entry.id]&.stored_avg_cost }
+    stale = stale_snapshot_entry_ids(stored)
+    stored.each { |trade, _| trade.preloaded_snapshot_stale = stale.include?(trade.entry.id) }
+  end
+
+  # The sales, by entry id, whose basis row does not describe the position as
+  # it stood just before them. The row's stored figure is the average at the
+  # close of its day, and the sale needs the one at its own place in that
+  # order; the two differ exactly when an acquisition counts towards one and
+  # not the other -- bought later on the sale's day, or between an older row
+  # and the sale -- or when a split took effect after the row's day. A sale or
+  # a transfer out between them does not move an average, so it does not count.
+  #
+  # Acquisitions sort as Holding::AVG_COST_REPLAY_ORDER does, and the replay
+  # reads every trade with no filter on the entry, so this does too.
+  def self.stale_snapshot_entry_ids(trades_and_holdings)
+    return Set.new if trades_and_holdings.empty?
+
+    entries = trades_and_holdings.map { |trade, _| trade.entry }
+    wanted = [ entries.map(&:id), entries.map(&:account_id), trades_and_holdings.map { |trade, _| trade.security_id },
+               entries.map(&:date), entries.map(&:created_at), trades_and_holdings.map { |_, holding| holding.date } ]
+
+    connection.select_values(sanitize_sql_array([ <<~SQL.squish, *wanted ])).to_set
+      SELECT wanted.entry_id
+      FROM unnest(ARRAY[?]::uuid[], ARRAY[?]::uuid[], ARRAY[?]::uuid[], ARRAY[?]::date[], ARRAY[?]::timestamp[], ARRAY[?]::date[])
+        AS wanted(entry_id, account_id, security_id, date, created_at, snapshot_date)
+      WHERE EXISTS (
+        SELECT 1 FROM trades
+        JOIN entries ON entries.entryable_type = 'Trade' AND entries.entryable_id = trades.id
+        WHERE entries.account_id = wanted.account_id
+          AND trades.security_id = wanted.security_id
+          AND trades.qty > 0
+          AND (entries.date <= wanted.snapshot_date) <>
+              ((entries.date, entries.created_at, FALSE, entries.id) < (wanted.date, wanted.created_at, TRUE, wanted.entry_id))
+      ) OR EXISTS (
+        SELECT 1 FROM security_splits
+        WHERE security_splits.security_id = wanted.security_id
+          AND security_splits.ex_date > wanted.snapshot_date
+          AND security_splits.ex_date <= wanted.date
+      )
+    SQL
   end
 
   # What #realized_gain_loss reads, for a whole set of sales: each sale's
@@ -428,19 +479,31 @@ class Trade < ApplicationRecord
     end
 
     # The position's average cost just before the sale, applied to the units
-    # sold. A sale that closes the position leaves a snapshot with nothing held
-    # and no basis, so the cost has to come from the trades before the sale.
-    # Average cost does not move on a sale, so where the snapshot has a figure
-    # it is the same one. Where it has none, the replay up to the sale is the
-    # figure, and also the right one when trades fall between the snapshot's
-    # date and the sale, so the history is replayed once rather than through
-    # the snapshot's date first.
+    # sold. Average cost does not move on a sale, so the snapshot's stored
+    # figure is the one wanted -- unless an acquisition or a split counts
+    # towards one and not the other (.stale_snapshot_entry_ids): synced
+    # holdings have a row every day, so the row is usually the sale's own day,
+    # and its figure includes what was bought later that day. Then, and when
+    # the row has no figure (a sale that closes the position leaves a row with
+    # nothing held and no basis), the cost comes from replaying the trades up
+    # to the sale. A replay that stands in for a stored figure must account for
+    # every unit held: a provider's figure covers units from before the trades
+    # begin, which the replay would leave out of its average, so the cost is
+    # unknown then.
     def snapshot_cost
       holding = basis_holding
       return unless holding
 
-      avg_cost = holding.stored_avg_cost || holding.avg_cost_before(entry)
+      stored = holding.stored_avg_cost
+      stale = stored.present? && snapshot_stale?(holding)
+      avg_cost = stale ? holding.avg_cost_before(entry, explained: true) : stored || holding.avg_cost_before(entry)
       avg_cost * qty.abs if avg_cost
+    end
+
+    def snapshot_stale?(holding)
+      return @preloaded_snapshot_stale if defined?(@preloaded_snapshot_stale)
+
+      self.class.stale_snapshot_entry_ids([ [ self, holding ] ]).include?(entry.id)
     end
 
     def calculate_realized_gain_loss

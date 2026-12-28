@@ -43,10 +43,11 @@
 # and the rest oldest first. A name that matches no open lot is ignored, and
 # under average there is no per-lot consumption to direct.
 #
-# A caller that reads only the figures (#average_cost, #open_qty, #shortfall,
-# #unpriced?) can build the book with `track_lots: false`. A pro-rata relief
-# restates every open lot, so replaying many trades through the lots costs the
-# square of their number. Without lots the book keeps the open quantity as one
+# A caller that reads only the figures (#average_cost, #open_qty,
+# #unpooled_qty, #shortfall, #unpriced?) can build the book with
+# `track_lots: false`. A pro-rata relief restates every open lot, so
+# replaying many trades through the lots costs the square of their number.
+# Without lots the book keeps the open quantity as one
 # figure instead: the exact total the lots are settled to after every relief
 # and split. Only the average method can drop its lots, since fifo figures are
 # read from them.
@@ -266,6 +267,13 @@ class Holding::LotBook
 
   def open_qty
     @track_lots ? @lots.sum(BigDecimal("0"), &:qty) : @open_qty
+  end
+
+  # The open units outside the pool: an opening position or a transfer in,
+  # held at a cost nothing here knows. A sale takes its whole quantity from
+  # the pool while one is left, so this never understates them.
+  def unpooled_qty
+    open_qty - @total_qty
   end
 
   # Every lot booked, open or closed; a closed lot is at qty 0.
