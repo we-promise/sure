@@ -20,11 +20,17 @@ export default class extends Controller {
   #fillField(id, value) {
     const field = this.element.querySelector(`input[id="${id}"]`);
     field.dataset.replacedValue = field.value;
-    field.value = value;
+    this.#setValue(field, value);
   }
 
   #restoreField(id) {
     const field = this.element.querySelector(`input[id="${id}"]`);
-    field.value = field.dataset.replacedValue ?? "";
+    this.#setValue(field, field.dataset.replacedValue ?? "");
+  }
+
+  // Setting a value fires no event, and the money field checks it on input.
+  #setValue(field, value) {
+    field.value = value;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
   }
 }
