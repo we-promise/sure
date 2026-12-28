@@ -25,7 +25,9 @@
             <% when :conflicts %>
               <p><%= t("rules.health.conflicts.entry_html", rules: refs.(entry.rules), attribute: rule_health_attributes([ entry.attribute ])) %></p>
               <p class="text-secondary">
-                <% if entry.blocked_by.any? %>
+                <% if entry.uncertain %>
+                  <%= t("rules.health.conflicts.uncertain") %>
+                <% elsif entry.blocked_by.any? %>
                   <%= t("rules.health.conflicts.blocked_html", rules: refs.(entry.blocked_by)) %>
                 <% elsif entry.winner.nil? %>
                   <%= t("rules.health.conflicts.no_winner") %>

@@ -478,6 +478,20 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-rule-health-entry='shadowed'] a[href='#{edit_rule_path(second)}']"
   end
 
+  test "the health report avoids naming a winner when a rename can change which rules match" do
+    family = @user.family
+    account = family.accounts.create!(name: "Health", balance: 1000, currency: "USD", accountable: Depository.new)
+    create_transaction(date: Date.current, account: account, name: "Original shop zq")
+    create_health_rule(family, "renamed shop zq").update!(stop_processing: true)
+    create_health_rule(family, "original shop zq", action: Rule::Action.new(action_type: "set_transaction_name", value: "Renamed shop zq"))
+    create_health_rule(family, "renamed shop zq", action: category_action(categories(:food_and_drink)))
+    create_health_rule(family, "renamed shop zq", action: category_action(categories(:income)))
+
+    get health_rules_url, headers: { "Turbo-Frame" => "rule_health_report" }
+
+    assert_select "[data-rule-health-entry='conflicts']", text: /the winner can vary/
+  end
+
   test "a guest can read the health report but gets no edit links" do
     first, second = 2.times.map { create_health_rule(@user.family, "woolworths") }
     sign_in family_guest
