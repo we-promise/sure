@@ -138,6 +138,7 @@ en:
       outflows_donut:
         title: "Outflows"
         total_outflows: "Total Outflows"
+        no_data: "No spending data for this time period"
         categories: "Categories"
         value: "Value"
         weight: "Weight"
