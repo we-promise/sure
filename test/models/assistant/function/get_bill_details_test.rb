@@ -74,6 +74,27 @@ class Assistant::Function::GetBillDetailsTest < ActiveSupport::TestCase
     assert_equal "user_confirmed", payment[:source], "the payment itself still belongs to the bill"
   end
 
+  test "a deleted hidden linked entry does not expose amount or date" do
+    series = create_series(name: "Shared water", amount: 80, account: nil)
+    entry = accounts(:investment).entries.create!(
+      date: Date.current, amount: 80, currency: "USD", name: "Brokerage secret fee",
+      entryable: Transaction.new
+    )
+    occurrence = series.recurring_occurrences.order(:due_on).first
+    occurrence.allocations.create!(
+      entry: entry, allocated_amount: 80, currency: "USD", source: "user_confirmed", paid_on: Date.current
+    )
+    occurrence.close!("paid", source: "user")
+    entry.destroy!
+    @user = users(:family_member)
+
+    payment = call_tool(series.id)[:history].sole[:payments].sole
+
+    assert_nil payment[:transaction_name]
+    assert_nil payment[:amount], "deleted hidden payment amount must not leak"
+    assert_nil payment[:paid_on], "deleted hidden payment date must not leak"
+  end
+
   test "configuration reports the bill's start date" do
     series = create_series(name: "CITY WATER", amount: 80, started_on: Date.new(2025, 1, 15))
 
