@@ -8,6 +8,9 @@ class Rule::Health
   # exactly as written: folding it would make `\d` and `\D` look alike.
   CASE_INSENSITIVE_OPERATORS = %w[like not_like starts_with ends_with].freeze
 
+  # Conditions whose text a match must contain, compared for overlaps.
+  TEXT_OPERATORS = %w[like = starts_with ends_with].freeze
+
   # The field each condition type reads that a rule's action can change.
   CONDITION_FIELDS = {
     "transaction_name" => :name,
@@ -20,6 +23,7 @@ class Rule::Health
 
   Conflict = Data.define(:rules, :attribute, :winner, :blocked_by, :uncertain)
   Shadowed = Data.define(:rule, :reason, :by, :attributes, :match_count)
+  Overlap = Data.define(:rule, :other, :attributes, :shared_count, :match_count, :same_text)
 
   attr_reader :rules
 
@@ -78,6 +82,22 @@ class Rule::Health
   def shadowed
     dry_run
     @shadowed
+  end
+
+  # Active rules below another that sets the same field on transactions both
+  # match, or whose conditions name the same or contained text and are
+  # otherwise the same. Pairs already listed as duplicates or conflicts, and
+  # shadowed rules, are left out.
+  def overlaps
+    @overlaps ||= begin
+      skipped = shadowed.map { |entry| entry.rule.id }.to_set
+      skipped.merge(failed.map(&:id))
+      active = rules.select { |rule| rule.active? && !skipped.include?(rule.id) }
+
+      active.each_with_index.flat_map do |rule, index|
+        active.first(index).filter_map { |other| overlap(rule, other) }
+      end
+    end
   end
 
   def match_nothing
@@ -197,6 +217,182 @@ class Rule::Health
         attributes = blockers.map { |attribute| field_for(attribute) }.uniq
         Shadowed.new(rule: rule, reason: :claimed, by: by.sort_by { |r| position(r) }, attributes: attributes,
           match_count: unstopped.size)
+      end
+    end
+
+    def overlap(rule, other)
+      return if listed_together?(rule, other)
+
+      attributes = competing_fields(rule, other)
+      return if attributes.empty?
+
+      shared = matches[rule.id] & matches[other.id]
+      same_text = same_text?(rule, other)
+      return if shared.empty? && !same_text
+
+      Overlap.new(rule: rule, other: other, attributes: attributes, shared_count: shared.size,
+        match_count: matches[rule.id].size, same_text: same_text)
+    end
+
+    # An earlier claim competes only if it would block a later action.
+    # Appending two different lines to the notes, for example, is additive.
+    def competing_fields(rule, other)
+      @blockers ||= {}.compare_by_identity
+      blockers = @blockers[rule] ||= rule.actions.flat_map do |action|
+        next [] if action.marked_for_destruction?
+
+        # Classifiers respect earlier category claims without reserving one.
+        action.executor.actionable?(action.value) ? action.blocking_attributes : []
+      rescue Rule::Registry::UnsupportedActionError
+        []
+      end
+      (field_values(other).keys & blockers).map { |attribute| field_for(attribute) }.uniq
+    end
+
+    def listed_together?(rule, other)
+      (duplicates + conflicts.map(&:rules)).any? { |group| group.include?(rule) && group.include?(other) }
+    end
+
+    # Only when nothing else separates them: their other conditions are the
+    # same, they don't require different merchants, and the names they
+    # require can all hold at once.
+    def same_text?(rule, other)
+      return false unless conditions_besides_text(rule) == conditions_besides_text(other)
+
+      merchant_ids, other_merchant_ids = merchant_ids(rule), merchant_ids(other)
+      return false if merchant_ids.any? && other_merchant_ids.any? && merchant_ids != other_merchant_ids
+      return false if contradicting_names?(rule, other)
+
+      texts(rule).any? { |text| texts(other).any? { |other_text| same_or_contained?(text, other_text) } }
+    end
+
+    # `=` is exact and compares case, so its text only overlaps a condition it
+    # would itself match. A merchant `=` compares the merchant, not its name.
+    def same_or_contained?((text, operator, merchant_id), (other_text, other_operator, other_merchant_id))
+      return merchant_id == other_merchant_id if merchant_id && other_merchant_id
+      return text == other_text if operator == "=" && other_operator == "="
+      return matches_text?(text, other_text, other_operator) if operator == "="
+      return matches_text?(other_text, text, operator) if other_operator == "="
+
+      text, other_text = text.downcase, other_text.downcase
+      if operator == "starts_with" && other_operator == "starts_with"
+        text.start_with?(other_text) || other_text.start_with?(text)
+      elsif operator == "ends_with" && other_operator == "ends_with"
+        text.end_with?(other_text) || other_text.end_with?(text)
+      else
+        text.include?(other_text) || other_text.include?(text)
+      end
+    end
+
+    # One name has to satisfy all the groups at once. Try exact names first.
+    # Otherwise any number of contains conditions can fit between the two ends.
+    def contradicting_names?(rule, other)
+      groups = name_groups(rule) + name_groups(other)
+      return false if groups.size < 2
+
+      groups.flatten(1).each do |name|
+        next unless name.last == "="
+        return false if groups.all? { |group| group.any? { |candidate| same_or_contained?(name, candidate) } }
+      end
+
+      groups.reject! { |group| group.any? { |_, operator| operator == "like" } }
+      groups.any? && !compatible_name_edges?(groups)
+    end
+
+    # Only the longest required prefix and suffix matter, so try those pairs
+    # instead of enumerating every combination of alternatives.
+    def compatible_name_edges?(groups)
+      edges = groups.map do |group|
+        starts = group.filter_map { |text, operator| text.downcase if operator == "starts_with" }
+        ends = group.filter_map { |text, operator| text.downcase if operator == "ends_with" }
+        return false if starts.empty? && ends.empty?
+
+        [ starts, ends ]
+      end
+
+      prefixes = edges.flat_map(&:first).uniq
+      suffixes = edges.flat_map(&:last).uniq
+      prefixes << "" if prefixes.empty?
+      suffixes << "" if suffixes.empty?
+      prefixes.any? do |prefix|
+        suffixes.any? do |suffix|
+          edges.all? { |starts, ends| prefix.start_with?(*starts) || suffix.end_with?(*ends) }
+        end
+      end
+    end
+
+    def name_groups(rule)
+      required_groups(rule).filter_map do |group|
+        next unless group.all? { |condition| condition.condition_type == "transaction_name" && TEXT_OPERATORS.include?(condition.operator) }
+
+        group.map { |condition| [ condition.value.to_s.gsub(/\s+/, " ").strip, condition.operator ] }
+      end
+    end
+
+    # Each match satisfies at least one condition in each group.
+    def required_groups(rule)
+      @required_groups ||= {}.compare_by_identity
+      @required_groups[rule] ||= rule.conditions.reject(&:marked_for_destruction?).flat_map do |condition|
+        next [ [ condition ] ] unless condition.compound?
+
+        children = condition.sub_conditions.reject(&:marked_for_destruction?)
+        next [] if children.empty?
+
+        condition.operator == "and" ? children.map { |child| [ child ] } : [ children ]
+      end
+    end
+
+    def merchant_ids(rule)
+      required_groups(rule).filter_map do |group|
+        condition = group.first
+        condition.value.to_s if group.one? && condition.condition_type == "transaction_merchant" && condition.operator == "="
+      end.to_set
+    end
+
+    # Whether an exact value passes a contains, starts with or ends with
+    # condition, which all ignore case.
+    def matches_text?(value, text, operator)
+      value, text = value.downcase, text.downcase
+      case operator
+      when "starts_with" then value.start_with?(text)
+      when "ends_with" then value.end_with?(text)
+      else value.include?(text)
+      end
+    end
+
+    # The text a match must contain, with a merchant condition read as its
+    # merchant's name, its operator, and the merchant's id for a merchant
+    # condition.
+    def texts(rule)
+      @texts ||= {}
+      @texts[rule.id] ||= leaf_conditions(rule).filter_map do |condition|
+        next unless TEXT_OPERATORS.include?(condition.operator)
+
+        text = case condition.condition_type
+        when "transaction_name" then condition.value
+        when "transaction_merchant" then merchant_names[condition.value.to_s]
+        end
+        text = text.to_s.gsub(/\s+/, " ").strip.presence
+        [ text, condition.operator, (condition.value.to_s if condition.condition_type == "transaction_merchant") ] if text
+      end
+    end
+
+    # The conditions other than the compared text, with groups flattened.
+    def conditions_besides_text(rule)
+      condition_signature(leaf_conditions(rule).reject do |condition|
+        %w[transaction_name transaction_merchant].include?(condition.condition_type) && TEXT_OPERATORS.include?(condition.operator)
+      end)
+    end
+
+    def visible_merchants
+      @visible_merchants ||= Current.user ? family.available_merchants_for(Current.user) : family.available_merchants
+    end
+
+    def merchant_names
+      @merchant_names ||= begin
+        ids = rules.flat_map { |rule| leaf_conditions(rule) }
+          .select { |condition| condition.condition_type == "transaction_merchant" }.map(&:value).compact_blank.uniq
+        visible_merchants.where(id: ids.select { |id| UuidFormat.valid?(id) }).pluck(:id, :name).to_h { |id, name| [ id.to_s, name ] }
       end
     end
 
