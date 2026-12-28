@@ -327,7 +327,104 @@ class RetirementPlan::SimulationTest < ActiveSupport::TestCase
       [ jan1[2027].contribution, jan1[2028].contribution ].map { _1.round(10) }
   end
 
+  # --- The retirement date --------------------------------------------------
+
+  # 500,000 at 0%, 20,000 saved a year and 40,000 of seeded living costs,
+  # retiring on 1 July 2030: 181 of 2030's 365 days save and 184 are retired.
+  # 20,000 x 181/365 = 9,917.81 goes in, 40,000 x 184/365 = 20,164.38 comes
+  # out, so the row withdraws 10,246.58 net.
+  test "retiring on 1 July splits the retirement-year row" do
+    rows = dated_simulation(Date.new(2030, 7, 1)).rows.index_by(&:year)
+
+    assert_equal 0, rows[2030].contribution
+    assert_equal "10246.58", rows[2030].withdrawal.round(2).to_s("F")
+    assert_equal "569753.42", rows[2030].end_value.round(2).to_s("F")
+    assert_equal [ 20_000, 0 ], [ rows[2029].contribution, rows[2029].withdrawal ]
+    assert_equal [ 0, 40_000 ], [ rows[2031].contribution, rows[2031].withdrawal ]
+  end
+
+  # 364 days save and one is retired: 19,945.21 - 109.59 goes in.
+  test "retiring on 31 December saves almost the whole year" do
+    row = dated_simulation(Date.new(2030, 12, 31)).rows.find { _1.year == 2030 }
+
+    assert_equal "19835.62", row.contribution.to_d.round(2).to_s("F")
+    assert_equal 0, row.withdrawal
+  end
+
+  # Read on 1 March 2026: 122 days save before 1 July and 184 are retired,
+  # together the 306 days the first row covers.
+  test "retiring in the reference year counts from the reference date" do
+    row = dated_simulation(Date.new(2026, 7, 1), as_of: Date.new(2026, 3, 1)).rows.first
+
+    assert_equal "13479.45", row.withdrawal.round(2).to_s("F")
+  end
+
+  # 2028 has 366 days: 182 save and 184 are retired. Over 365 the row would
+  # withdraw 10,191.78.
+  test "a leap year's shares are over 366 days" do
+    row = dated_simulation(Date.new(2028, 7, 1)).rows.find { _1.year == 2028 }
+
+    assert_equal "10163.93", row.withdrawal.round(2).to_s("F")
+  end
+
+  test "retiring on 1 January matches a whole-year retirement" do
+    assert_equal dated_simulation(nil, retirement_year: 2030).rows, dated_simulation(Date.new(2030, 1, 1)).rows
+  end
+
+  # Read on 1 September, after the date: the 122 days left are all retired.
+  test "a reference date after the retirement date retires the rest of the year" do
+    dated = dated_simulation(Date.new(2026, 7, 1), as_of: Date.new(2026, 9, 1))
+
+    assert_equal "13369.86", dated.rows.first.withdrawal.round(2).to_s("F")
+    assert_equal dated_simulation(nil, as_of: Date.new(2026, 9, 1), retirement_year: 2026).rows, dated.rows
+  end
+
+  # 40,000 x 2/365 and 40,000 x 363/365 add up to a hair over 40,000.
+  test "a manual stream across a split year is counted once" do
+    [ Date.new(2026, 1, 3), Date.new(2026, 7, 1), Date.new(2026, 12, 31) ].each do |date|
+      sim = dated_simulation(date, current_assets: 40_000, annual_contribution: 0,
+                             streams: [ Stream.new(kind: "expense", annual_amount: 40_000, start_year: 2026, end_year: 2026) ])
+
+      assert_equal 40_000, sim.rows.first.withdrawal
+      assert_nil sim.depletion_year, "it has exactly enough"
+    end
+  end
+
+  # Four years at 0% save 80,000, and 181 of 2030's days save 9,917.81. The
+  # seeded living costs start on the date.
+  test "the value at retirement is what has been saved by the date" do
+    assert_equal "589917.81", dated_simulation(Date.new(2030, 7, 1)).value_at_retirement.round(2).to_s("F")
+    assert_equal "505041.1", dated_simulation(Date.new(2026, 7, 1), as_of: Date.new(2026, 3, 31)).value_at_retirement.round(2).to_s("F"), "92 days from the reference date"
+  end
+
+  # From 2 July 2026 at 5% and 3% inflation: 105,660.06 on 1 January 2027, less
+  # the 5,000 one-off, grows for 181 days, and 6,350 a year is saved. The
+  # 106,321.10 is 103,232.73 in today's money.
+  test "the value at retirement grows, saves, spends and deflates as the rows do" do
+    sim = simulation(as_of: Date.new(2026, 7, 2), expected_annual_return: BigDecimal("0.05"), inflation_rate: BigDecimal("0.03"), retirement_year: 2027, retirement_on: Date.new(2027, 7, 1), streams: [
+      Stream.new(kind: "expense", annual_amount: 3_650),
+      Stream.new(kind: "one_off", annual_amount: 5_000, start_year: 2027, indexed: false)
+    ])
+
+    assert_equal "103232.73", sim.value_at_retirement.round(2).to_s("F")
+  end
+
+  test "a plan with no day left to save has no value at retirement" do
+    assert_nil dated_simulation(nil, retirement_year: 2030).value_at_retirement
+    assert_nil dated_simulation(Date.new(2030, 1, 1)).value_at_retirement
+    assert_nil dated_simulation(Date.new(2026, 7, 1), as_of: Date.new(2026, 7, 1)).value_at_retirement
+  end
+
+  test "a retirement date outside the retirement year is refused" do
+    assert_raises(ArgumentError) { dated_simulation(Date.new(2031, 7, 1), retirement_year: 2030) }
+  end
+
   private
+    def dated_simulation(retirement_on, retirement_year: retirement_on.year, **overrides)
+      simulation(current_assets: 500_000, annual_contribution: 20_000, retirement_year: retirement_year, retirement_on: retirement_on,
+                 streams: [ Stream.new(kind: "expense", annual_amount: 40_000, seeded: true) ], **overrides)
+    end
+
     def simulation(**overrides)
       RetirementPlan::Simulation.new(**{
         as_of: AS_OF,

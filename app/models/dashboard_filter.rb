@@ -35,7 +35,7 @@ class DashboardFilter
   # Only ids the form offered change, so one hidden elsewhere since the form
   # was rendered stays hidden and one added since then stays shown.
   def update!(offered_ids:, checked_ids:)
-    offered = offered_ids & known_ids
+    offered = offered_ids & selectable_ids
     unchecked = offered - checked_ids - partly_checked_parent_ids(checked_ids)
     save { |hidden| ((hidden & known_ids) - offered) | unchecked }
   end
@@ -59,6 +59,12 @@ class DashboardFilter
 
     def known_ids
       @known_ids ||= category_filter? ? [ *@user.family.categories.ids, Category::UNCATEGORIZED_FILTER_VALUE ] : @user.family.accounts.ids
+    end
+
+    # What a form can change. An account no longer shared with the user keeps
+    # its saved choice (known_ids), in case it's shared again.
+    def selectable_ids
+      category_filter? ? known_ids : @user.accessible_accounts.ids
     end
 
     # The form unchecks a parent as soon as one of its subcategories is

@@ -710,6 +710,11 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert money_flow_bars.all? { |bar| bar["income"].zero? && bar["expense"].zero? }
     # An empty account list on the transactions page would list everything.
     assert_select "#money-flow-section a[href^='/transactions']", count: 0
+    # Nor do the rows look like links.
+    assert_select "#money-flow-section div.border", text: /#{I18n.t("pages.dashboard.money_flow.income")}/ do |rows|
+      assert_no_match "hover:", rows.sole["class"]
+      assert_select rows, "svg", count: 0
+    end
     assert_select "#money-flow-section button[name='show_all']"
   end
 
@@ -1558,6 +1563,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
       get root_path, params: outflows_params
       assert_response :ok
       assert_select "#outflows-donut-section [data-controller='donut-chart']", count: 0
+      assert_select "#outflows-donut-section p", text: "No spending data for this time period"
       assert_select "form[action='#{dashboard_filter_path("outflows_donut_accounts")}'] button[name='show_all']"
     end
   end
