@@ -1,23 +1,116 @@
 ---
 zh-TW:
   credit_cards:
+    due:
+      in_days:
+        zero: 今天到期
+        one: 明天到期
+        other: '%{count} 天後到期'
+      overdue:
+        one: 昨天到期
+        other: 逾期 %{count} 天
     edit:
       edit: 編輯 %{account}
     form:
+      after_intro_apr: 優惠期後利率
+      after_intro_apr_placeholder: '24.9'
       annual_fee: 年費
       annual_fee_placeholder: '99'
       apr: 年利率
       apr_placeholder: '15.99'
       available_credit: 可用額度
       available_credit_placeholder: '10000'
-      credit_limit: "信用額度"
+      credit_limit: 信用額度
       credit_limit_placeholder: '10000'
+      day_count_convention: 計息基準
+      day_count_convention_actual_360: Actual/360
+      day_count_convention_actual_365: Actual/365
+      day_count_convention_hint: 您的發卡機構如何將年利率換算成日利率。
+      due_day: 繳款截止日
+      due_days_after_close: 結帳日至繳款截止日的天數
+      due_days_after_close_hint: 適用於每期帳單結帳後固定天數到期的信用卡。設定後會取代「繳款截止日」。上傳的對帳單會提供每月實際的結帳日。
       expiration_date: 到期日期
+      intro_apr: 優惠利率
+      intro_apr_description: 如有優惠利率，請在上方年利率欄位填入優惠利率，並填寫優惠結束日與之後的利率。在那天之前會以優惠利率計息，從那天起則以優惠期後利率計息。清除結束日，即會將優惠期後利率設為您的年利率。
+      intro_apr_expires_on: 優惠利率結束日
       minimum_payment: 最低還款額
       minimum_payment_placeholder: '100'
+      minimum_payment_floor: 最低還款額下限
+      minimum_payment_floor_placeholder: '20'
+      minimum_payment_percent: 最低還款比例 %
+      minimum_payment_percent_placeholder: '2'
+      minimum_payment_rule_description: 如果您信用卡的最低還款額是每期帳單的某個比例，請輸入該百分比以及最低可為多少金額。最低還款額就會依每期帳單餘額計算，無條件捨去到分，並取代上方的固定最低還款額。只設定下限不會有任何作用，必須搭配百分比才會套用。透過 Plaid 連結的信用卡，以銀行回報的最低還款額為準。超過額度的金額或先前帳單未繳的金額不會計入。
+      statement_close_day: 帳單結帳日
+      statement_cycle_description: 每月帳單結帳的日子與繳款截止日。設定後，「概覽」分頁會顯示上一期帳單的金額，以及正在累積到下一期的金額。已連結的信用卡會自動填入這些資訊，並保留您手動設定的內容。
+      sophtron_balance_sign_auto: 自動
+      sophtron_balance_sign_credit: 貸方（銀行欠您）
+      sophtron_balance_sign_debt: 借方（您欠銀行）
+      sophtron_balance_sign_description: 僅在 Sophtron 回報的正負號不明確時才使用覆寫。「自動」會繼續將信用卡餘額與交易的正負號反轉。覆寫也會在下次同步時修正這張卡的交易正負號。
+      sophtron_balance_sign_label: Sophtron 餘額含義
+      simplefin_balance_sign_auto: 自動
+      simplefin_balance_sign_credit: 貸方（銀行欠您）
+      simplefin_balance_sign_debt: 借方（您欠銀行）
+      simplefin_balance_sign_description: 僅在 SimpleFIN 回報的正負號不明確時才使用覆寫。「自動」會繼續依據交易紀錄與供應商回報的餘額判斷。
+      simplefin_balance_sign_label: SimpleFIN 餘額含義
       treat_balance_as_available_credit_description: 如果您的銀行是以剩餘可用額度而非應付金額來回報這張卡的餘額，請啟用此選項。負債金額會改由銀行回報的信用額度推算；若銀行未提供，則由「可用額度」欄位推算。
       treat_balance_as_available_credit_label: 餘額為可用額度
-      treat_balance_as_available_credit_limit_note: "如果銀行未提供額度，請在「可用額度」欄位中填寫卡片的總額度：欠款依此計算。「信用額度」欄位不會改變欠款，它只決定顯示已使用多少額度。"
-      treat_balance_as_available_credit_lunchflow_limit_note: "請在「可用額度」欄位中填寫卡片的總額度：欠款依此計算。「信用額度」欄位不會改變欠款，它只決定顯示已使用多少額度。"
+      treat_balance_as_available_credit_limit_note: 如果銀行未提供額度，請在「可用額度」欄位中填寫卡片的總額度：欠款依此計算。「信用額度」欄位不會改變欠款，它只決定顯示已使用多少額度。
+      treat_balance_as_available_credit_lunchflow_limit_note: 請在「可用額度」欄位中填寫卡片的總額度：欠款依此計算。「信用額度」欄位不會改變欠款，它只決定顯示已使用多少額度。
+    tabs:
+      overview:
+        above_minimum: 此期帳單金額為 %{balance}，高於最低還款額 %{minimum}。若只繳最低還款額，卡上餘額將按此年利率計息。
+        unpaid_after_due_date: 此期帳單仍有 %{remaining} 未繳，將按此年利率計息。
+        earlier_unpaid_after_due_date: 先前帳單（%{date} 到期）仍有 %{remaining} 未繳，將按此年利率計息。
+        unpaid_after_payment: 此期帳單仍有 %{remaining} 未繳。若未在繳款截止日前全額繳清，將按此年利率計息。
+        annual_percentage_rate: 年利率（APR）
+        apr: 年利率
+        balance_carried_label: 累積未繳餘額
+        balance_updates: 餘額更新
+        bank_minimum_label: 銀行的最低還款額
+        charges: 消費
+        estimated_interest_label: 預估利息
+        interest_awaiting_sync: 餘額更新前，無法得知利息。
+        interest_if_not_paid_by: 若未在 %{date} 前全額繳清：%{amount}
+        interest_not_paid_by: 未在 %{date} 前全額繳清：%{amount}
+        interest_if_not_paid: 若帳單未全額繳清：%{amount}
+        grace_line: 在 %{date} 前繳清 %{amount}，結帳後的新消費就不會產生利息
+        intro_apr_until:
+          one: 至 %{date}（1 天），之後為 %{rate}
+          other: 至 %{date}（%{count} 天），之後為 %{rate}
+        minimum_label: 最低還款額
+        interest_residual: 先前帳單未全額繳清所產生的剩餘利息：%{amount}
+        daily_rate_label: 日利率
+        closes_on_days:
+          zero: 帳單結帳日 %{date}（今天）
+          one: 帳單結帳日 %{date}（1 天後）
+          other: 帳單結帳日 %{date}（%{count} 天後）
+        due_overdue_days:
+          one: '%{date} 到期（已逾期 1 天）'
+          other: '%{date} 到期（已逾期 %{count} 天）'
+        due_on_days:
+          zero: '%{date} 到期（今天）'
+          one: '%{date} 到期（1 天後）'
+          other: '%{date} 到期（%{count} 天後）'
+        credit_limit: 信用額度
+        credit_toward_next: 將抵減下一期帳單
+        earlier_bill_remaining: 先前帳單的 %{amount} 須在此之前繳清
+        earlier_bill_unknown: 先前帳單有一筆金額不明的款項須在此之前繳清
+        edit_card_details: 編輯卡片詳細資訊
+        next_statement_forecast: 若不再繳款或消費，下一期帳單約為 %{amount}，%{date} 到期
+        payments_applied: 已計入的繳款
+        scheduled_payment: 預定於 %{date} 繳款 %{amount}
+        since_last_statement: 自上一期帳單以來
+        statement_balance: 帳單餘額
+        statement_gap: 不在您帳戶的紀錄中
+        statement_gap_on_records: 在您的紀錄中，但不在帳單上
+        status_paid: 已繳清
+        status_partial: 部分繳款
+        multi_currency_unavailable: 此期帳單彙總了以多種貨幣記錄的項目，若沒有每種貨幣的匯率，就無法在此計算總額。餘額會留空，而不會用猜測的數字。
+        no_cycle_description: 設定帳單結帳日與繳款截止日後，此分頁就會顯示上一期帳單的金額，以及正在累積到下一期的金額。已連結的信用卡通常會自動幫您填入這些資訊。
+        no_cycle_title: 尚未設定帳單週期
+        unknown: 未知
+        utilization: 已使用 %{percent} 的額度
     new:
       title: 請輸入信用卡詳細資訊
+    update:
+      sophtron_balance_sign_error: 無法套用 Sophtron 餘額含義設定。已保留您先前的設定。請再試一次。

@@ -45,6 +45,7 @@ class Family < ApplicationRecord
   has_many :imports, dependent: :destroy
   has_many :import_sessions, dependent: :destroy
   has_many :import_source_mappings, dependent: :destroy
+  has_many :import_profiles, dependent: :destroy
   has_many :family_exports, dependent: :destroy
   has_many :account_statements, dependent: :destroy
 
@@ -54,6 +55,7 @@ class Family < ApplicationRecord
   has_many :rule_groups, dependent: :destroy
   has_many :trades, through: :accounts
   has_many :holdings, through: :accounts
+  has_many :benchmarks, class_name: "FamilyBenchmark", dependent: :destroy
 
   has_many :tags, dependent: :destroy
   has_many :security_classification_proposals, class_name: "Security::ClassificationProposal", dependent: :delete_all
@@ -715,7 +717,8 @@ class Family < ApplicationRecord
   def build_cache_key(key, invalidate_on_data_updates: false)
     # Our data sync process updates this timestamp whenever any family account successfully completes a data update.
     # By including it in the cache key, we can expire caches every time family account data changes.
-    data_invalidation_key = invalidate_on_data_updates ? latest_sync_completed_at : nil
+    # Full precision, because several syncs can complete within one second.
+    data_invalidation_key = invalidate_on_data_updates ? latest_sync_completed_at&.to_f : nil
 
     [
       id,

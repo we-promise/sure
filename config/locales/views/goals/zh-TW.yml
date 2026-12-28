@@ -1,6 +1,12 @@
 ---
 zh-TW:
   goals:
+    currency_warning:
+      title: 有部分餘額未計入
+      body:
+        one: 目前還沒有 %{from} → %{to} 的匯率，因此 %{from} 的餘額未計入這個總額。
+        other: 目前還沒有從 %{from} 換算為 %{to} 的匯率，因此這些餘額未計入這個總額。
+      settings_link: 匯率供應商設定
     color_picker:
       trigger_label: 選擇顏色與圖示
       color_heading: 顏色
@@ -39,6 +45,9 @@ zh-TW:
           paused:
             one: 1 個已暫停
             other: '%{count} 個已暫停'
+          pace_unknown:
+            one: 1 個速度不明
+            other: '%{count} 個速度不明'
         on_track_sub_all_good: 所有進行中的目標都跟得上進度
         on_track_all_caught_up: 全部都跟上了
       goals_section:
@@ -57,6 +66,7 @@ zh-TW:
         empty_with_both: 在這個篩選條件下，沒有符合「%{query}」的目標。
         clear_search: 清除搜尋
         show_all: 顯示全部
+      chips_aria: 依狀態篩選目標
       chips:
         all: 全部
         on_track: 進度正常
@@ -94,8 +104,36 @@ zh-TW:
     reopen:
       success: 目標已重新開啟。
       invalid_transition: 目標在目前的狀態下無法重新開啟。
+    consume:
+      title: 記錄一筆動用
+      subtitle: '%{goal}'
+      amount_label: 您用了多少？
+      amount_hint: 目前有 %{saved} 指定給這個目標。
+      account_label: 從哪個帳戶支出？
+      earmark_note: 您記錄的金額將不再保留給這個目標，因此該帳戶上的其他目標會拿回它們的份額。
+      goal_currency_hint: 請以 %{currency} 輸入金額。若帳戶使用其他幣別，會先依今天的匯率換算，再從該帳戶的指定金額中扣除。
+      cancel: 取消
+      submit: 記錄
+      success: 已記錄動用 %{amount}。
+      errors:
+        missing_exchange_rate: 這個帳戶的幣別目前還沒有可用的匯率，因此無法記錄這筆動用。
+        non_positive: 請輸入大於零的金額。
+        maintained: 預備金是提領後再補回，而不是花掉；它的缺口已經顯示在目標上。
+        exceeds_target: 這超過了這個目標原本打算存下的金額。
+        account_required: 這個目標由多個帳戶提供資金，請指出這筆錢是從哪個帳戶出去的。
+        account_not_linked: 該帳戶並未為這個目標提供資金。
+        not_active: 這個目標已不在進行中，因此無法再為它記錄任何動用。
+        exceeds_earmark: 這超過了這個目標在此帳戶上的指定金額。
+        transaction_already_claimed: 這筆流出已經歸屬過了。
+        transaction_not_found: 這筆流出已無法歸屬。
+        no_linked_account: 這個目標已經沒有任何資金帳戶。
+    unattributed_outflows:
+      heading: 有資金從這些帳戶流出
+      body: 如果其中有任何一筆是花在 %{goal} 上，請標示出來，它就不會再從目標進度中扣除。
+      attribute: 就是這筆
     show:
       edit: 編輯
+      consume: 我動用了其中一部分的錢
       pause: 暫停
       resume: 恢復
       complete: 標示為完成
@@ -103,12 +141,17 @@ zh-TW:
       unarchive: 還原
       reopen: 重新開啟目標
       delete: 刪除
+      reserve_shortfall:
+        heading: 預備金低於目標餘額
+        body: 您目前持有 %{saved}，目標為 %{target}。再存入 %{missing} 就能回到目標餘額。
       record_pledge_cta: 記錄投入
       pledge_just_transferred: 記錄一筆您已完成的轉帳
       pledge_just_saved: 記錄一筆您已存起來的錢
       funding_accounts_heading: 資金帳戶
       funding_accounts:
         earmarked_of: '%{balance} 中已指定 %{earmarked}'
+        converted: ≈ %{amount}
+        rate_unavailable: 目前還沒有匯率，因此這個帳戶未計入。
         empty:
           heading: 尚未連結任何資金帳戶
           body: 編輯這個目標，連結您用來存錢的存款帳戶。
@@ -116,10 +159,12 @@ zh-TW:
       funding_last_30d: 近 30 天
       funding_last_90d: 近 90 天
       status_callout:
+        depleted: 比目標餘額少 %{amount}，補足後即可恢復預備金
         behind: 每月多存 %{amount} 就能追上
         behind_covered: 待確認投入補上了這個缺口
         on_track: 大約在 %{date} 達成目標
         no_target_date: 設定目標日期就能推算完成時間
+        pace_unknown: 目前還無法從這些帳戶推算速度；需要過去一年內有餘額更新，並有一整年的餘額歷史
       pending_pledge:
         title:
           zero: 待確認：%{amount} 存入 %{account} · 今天到期
@@ -138,26 +183,30 @@ zh-TW:
         target_by: 目標 %{amount}，期限 %{date}
         target_by_past: 目標 %{amount} · 原定期限 %{date}
       ring:
+        including_used: 包含已動用的 %{amount}
         saved: 已存
         of: ／%{target}
         to_go: 還差 %{amount}
         of_target: 佔目標比例
         market_value: 市值 %{amount}
-        aria_label: 目標已完成 %{percent}%。目標 %{target} 中已存 %{amount}。
         basis:
           balance: 計入帳戶目前的價值
           contributions: 僅計入您投入的資金
         basis_at_completion:
           balance: 依目標完成時帳戶的價值計入
           contributions: 僅計入目標完成時您已投入的資金
+        aria_label: 目標已完成 %{percent}%。目標 %{target} 中已存 %{amount}。
+        aria_label_with_used: 目標已完成 %{percent}%。目標 %{target} 中已有 %{amount}，包含已動用的 %{used}。
       projection:
         heading: 預測
         legend_saved: 已存
         legend_projection: 預測
         legend_required: 所需
+        reserve: 預備金是要維持在目標餘額，因此沒有可預測的完成日。
         reached: 您已經達標了，不需要預測。
         no_target_date: 尚未設定目標日期。設定之後就能推算完成時間。
         no_pace: 還沒有任何存入。先存錢到已連結的帳戶，才能開始預測。
+        pace_unknown: 這些帳戶的歷史紀錄還不足以推算速度，因此無法預測。
         behind: 以目前的速度會達不到目標。
         on_track_html: 以您目前的速度，大約會在 <strong class="text-primary whitespace-nowrap">%{date}</strong> 達成這個目標。
         aria_label: '%{name} 的預測圖表'
@@ -165,8 +214,8 @@ zh-TW:
         tooltip_projected: 預測：%{amount}
         tooltip_saved: 已存：%{amount}
         tooltip_target_relation: 佔 %{target} 目標的 %{percent}%
-        target_label: "目標 · %{amount}"
-        shortfall_label: "還差 %{amount}"
+        target_label: 目標 · %{amount}
+        shortfall_label: 還差 %{amount}
       catch_up:
         title: 每月多存 %{amount} 就能追上
         body: 目前速度每月 %{avg} · 要達標每月需要 %{required}。
@@ -179,7 +228,7 @@ zh-TW:
       confirm_archive_body: 封存的目標不會出現在主清單中，您之後可以再還原。
       confirm_archive_cta: 封存
       confirm_delete_title: 要刪除這個目標嗎？
-      confirm_delete_body: "%{name} 和它的投入紀錄會被永久移除。您已連結的帳戶、餘額與交易都不會受到影響。若想保留成紀錄，請改為封存。"
+      confirm_delete_body: '%{name} 和它的投入紀錄會被永久移除。您已連結的帳戶、餘額與交易都不會受到影響。若想保留成紀錄，請改為封存。'
       confirm_delete_cta: 刪除目標
       paused_banner:
         title: 這個目標已暫停
@@ -190,7 +239,13 @@ zh-TW:
         body: 還原它就能繼續投入，或是留著當作紀錄。
         restore_cta: 還原目標
       celebration:
+        heading_reserve: 預備金完好
+        body_reserve: 您的預備金已達到目標餘額，目標 %{target} 中已有 %{saved}。不需要做任何事，這筆錢會繼續指定給這個目標。
         heading: 目標達成，做得好。
+        body_reached: 您已達成目標，目標 %{target} 中已存 %{saved}。這個目標還沒結束，這筆錢仍指定給它。
+        close_cta: 結束這個目標
+        close_hint: 結束後，指定的金額會釋出給同一帳戶上的其他目標。請在實際花掉這筆錢之後再結束。
+        frozen: 於 %{date} 達成 · %{amount}
         body: 目標在 %{target} 中存到 %{saved} 時結束。留著當紀錄，或是現在就封存。
         archive_cta: 封存目標
       inactive:
@@ -212,11 +267,14 @@ zh-TW:
       completed: 已完成
       archived: 已封存
     status:
+      funded: 預備金完好
+      depleted: 需要補足
       on_track: 進度正常
       behind: 落後
       reached: 已達成
       completed: 已完成
       no_target_date: 未設期限
+      pace_unknown: 速度不明
       paused: 已暫停
       archived: 已封存
     empty_state:
@@ -227,6 +285,8 @@ zh-TW:
       no_depository_accounts: 建立目標前，您至少需要有一個存款類帳戶（支票、儲蓄、HSA、定存、貨幣市場）。
       add_account: 新增帳戶
     goal_card:
+      including_used: 包含已動用的 %{amount}
+      partial_total: 有部分餘額未計入（尚無匯率）
       no_accounts: 沒有已連結的帳戶
       n_accounts: '%{first} +%{count}'
       left: 剩餘
@@ -242,8 +302,12 @@ zh-TW:
         other: 剩餘 %{count} 天
       pace_with_target: 每月 %{avg} · 目標每月 %{target}
       pace_no_target: 平均每月 %{avg}
+      pace_unknown_with_target: 速度不明 · 目標每月 %{target}
+      pace_unknown: 速度不明
       footer_paused: 已暫停
       footer_archived: 已封存
+      footer_reserve_intact: 預備金完好
+      footer_reserve_short: 還需補足 %{amount}
       footer_reached: 目標達成
       footer_catch_up: 每月存 %{amount} 就能追上
       footer_no_deadline: 未設期限
@@ -257,35 +321,9 @@ zh-TW:
         one: 最近一筆投入在 1 天前配對成功
         other: 最近一筆投入在 %{count} 天前配對成功
     form:
-      create: 建立目標
-      save: 儲存變更
-      suggested_with_date: 在 {accounts} 中每月存 {monthly}，就能準時達標。
-      suggested_no_date: 設定目標日期就能推算完成時間。
-      errors:
-        name_required: 請為您的目標取個名稱。
-        amount_required: 請設定一個大於零的目標金額。
-        accounts_required: 請至少選擇一個資金帳戶。
-      fields:
-        name: 名稱
-        name_placeholder: 緊急預備金、購屋頭期款...
-        target_amount: 目標金額
-        target_date: 目標日期
-        color: 顏色
-        notes: 備註（選填）
-        notes_placeholder: 留給未來的自己的提醒...
-        funding_accounts: 資金帳戶
-        funding_accounts_hint: 這個目標的餘額，就是這些帳戶的餘額（或其中指定的部分）。
-        whole_balance: "留空即全部餘額"
-        earmark_for: 為 %{account} 指定金額
-        earmark_hint: 把金額留白，就會把該帳戶的全部餘額都投入這個目標。
-        progress_basis: 此目標計入什麼
-      subtypes:
-        checking: 支票帳戶 (Checking)
-        savings: 儲蓄帳戶 (Savings)
-        hsa: 健康儲蓄帳戶 (HSA)
-        cd: 定期存款 (CD)
-        money_market: 貨幣市場帳戶
-        other: 其他
+      target_modes:
+        fixed: 固定金額
+        months_of_expenses: 以幾個月的支出計算
       progress_basis_locked: 此目標的進度已在完成時凍結。重新開啟或還原後才能變更計入方式。
       progress_bases:
         balance:
@@ -294,3 +332,52 @@ zh-TW:
         contributions:
           label: 僅我投入的資金
           hint: 淨投入。不計市場收益與虧損。
+      kinds:
+        one_off:
+          hint: 為某件事存錢，花掉之後就結束這個目標。
+          label: 一次性目標
+        maintained:
+          hint: 要持續維持的餘額，例如緊急預備金。不會結束。
+          label: 要維持的預備金
+      create: 建立目標
+      save: 儲存變更
+      suggested_with_date: 在 {accounts} 中每月存 {monthly}，就能準時達標。
+      suggested_no_date: 設定目標日期就能推算完成時間。
+      errors:
+        name_required: 請為您的目標取個名稱。
+        amount_required: 請設定一個大於零的目標金額。
+        accounts_required: 請至少選擇一個資金帳戶。
+      earmark:
+        headroom: 這個帳戶還有 {left} 可以指定。
+        converted: 這筆指定金額 ≈ {amount}。
+        prorata: 您在這個帳戶上的目標合計 {total}，但餘額為 {balance}，這些目標會按比例推進。
+        whole_balance: 這個帳戶扣除其他指定金額後，剩下的部分都會投入這個目標。
+        whole_balance_alone: 這個目標會使用這個帳戶的全部餘額。
+      fields:
+        target_mode: 目標餘額的設定方式
+        target_months: 支出月數
+        target_months_hint: 每月 1 日會依您每月支出的中位數重新計算。
+        name: 名稱
+        name_placeholder: 緊急預備金、購屋頭期款...
+        target_amount: 目標金額
+        target_balance: 目標餘額
+        target_balance_pending: 儲存時計算
+        target_balance_hint: 依您每月支出的中位數與上方的月數計算，每月更新。
+        target_date: 目標日期
+        color: 顏色
+        notes: 備註（選填）
+        notes_placeholder: 留給未來的自己的提醒...
+        funding_accounts: 資金帳戶
+        progress_basis: 此目標計入什麼
+        funding_accounts_hint: 這個目標的餘額，就是這些帳戶的餘額（或其中指定的部分）。
+        whole_balance: 留空即全部餘額
+        earmark_for: 為 %{account} 指定金額
+        earmark_hint: 把金額留白，就會把該帳戶的全部餘額都投入這個目標。
+        currency_conversion_hint: 各帳戶可以使用不同的幣別。總額會換算為 %{currency}；帳戶的指定金額則維持各帳戶自己的幣別。
+      subtypes:
+        checking: 支票帳戶 (Checking)
+        savings: 儲蓄帳戶 (Savings)
+        hsa: 健康儲蓄帳戶 (HSA)
+        cd: 定期存款 (CD)
+        money_market: 貨幣市場帳戶
+        other: 其他

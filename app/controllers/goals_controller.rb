@@ -1,4 +1,8 @@
 class GoalsController < ApplicationController
+  include DefersExchangeRates
+
+  defer_exchange_rates only: %i[index show]
+
   before_action :require_preview_features!
   before_action :set_goal, only: %i[show edit update destroy pause resume complete archive unarchive reopen consume record_consumption]
 
@@ -205,11 +209,11 @@ class GoalsController < ApplicationController
     end
 
     def goal_params
-      params.require(:goal).permit(:name, :target_amount, :target_date, :color, :icon, :notes, :kind, :target_mode, :target_months, :progress_basis)
+      params.require(:goal).permit(:name, :target_amount, :target_date, :color, :icon, :notes, :kind, :target_mode, :target_months, :progress_basis, :expected_annual_return_percent)
     end
 
     def goal_update_params
-      params.require(:goal).permit(:name, :target_amount, :target_date, :color, :icon, :notes, :kind, :target_mode, :target_months, :progress_basis)
+      params.require(:goal).permit(:name, :target_amount, :target_date, :color, :icon, :notes, :kind, :target_mode, :target_months, :progress_basis, :expected_annual_return_percent)
     end
 
     def lookup_accounts(ids)

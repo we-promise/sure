@@ -18,13 +18,16 @@ class HoldingLot < ApplicationRecord
   validates :manual_total_cost, numericality: { greater_than_or_equal_to: 0, less_than: BigDecimal("1e15") }, allow_nil: true
   validate :manual_unit_cost_fits, if: :manual_total_cost
 
+  before_save :keep_manual_total_cost_currency
+
   def opening?
     source_entry_id.nil?
   end
 
-  # What the user says the parcel cost when it was acquired, in the account's
-  # currency. The calculators spread it over the acquiring trade's quantity,
-  # so it holds through later splits and sales.
+  # What the user says the parcel cost when it was acquired. The calculators
+  # spread it over the acquiring trade's quantity, so it holds through later
+  # splits and sales, and convert it at the acquisition's day when the account
+  # has changed currency since.
   def set_manual_total_cost!(total)
     update!(manual_total_cost: total)
   end
@@ -37,11 +40,18 @@ class HoldingLot < ApplicationRecord
     !manual_total_cost.nil?
   end
 
+  # The currency the user's total is in. A row's `currency` is that of its
+  # computed unit cost, which every materialization restates in the account's.
+  # The two differ once the account changes currency.
+  def manual_cost_currency
+    manual_total_cost_currency || currency
+  end
+
   # The places the cost editor shows a saved total to: the currency's, or as
   # many as the column keeps when the total needs them, so saving the form
   # unchanged keeps it.
   def manual_total_cost_precision
-    places = Money::Currency.new(currency).default_precision
+    places = Money::Currency.new(manual_cost_currency).default_precision
     return places if manual_total_cost.nil? || manual_total_cost.round(places) == manual_total_cost
 
     self.class.columns_hash["manual_total_cost"].scale
@@ -119,6 +129,12 @@ class HoldingLot < ApplicationRecord
   end
 
   private
+    # A saved total keeps its currency until it is cleared: the editor shows
+    # that currency, so a corrected figure is in it too.
+    def keep_manual_total_cost_currency
+      self.manual_total_cost_currency = manual_total_cost && manual_cost_currency
+    end
+
     # The calculators divide the total by the acquiring trade's quantity.
     def manual_unit_cost_fits
       qty = source_entry&.trade&.qty

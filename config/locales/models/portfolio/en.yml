@@ -9,3 +9,8 @@ en:
               out_of_range: for %{class_name} must be a number from 0 to 100
               total: must add up to 100, not %{total}
               unknown_class: name an unknown asset class, %{class_name}
+        portfolio/rebalance_plan:
+          attributes:
+            base:
+              missing_rates: There is no exchange rate for %{currencies}, so the plan would leave holdings out
+              no_targets: Set allocation targets that add up to 100% first
