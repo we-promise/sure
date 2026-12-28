@@ -45,9 +45,12 @@ class SplitsTest < ApplicationSystemTestCase
       click_button I18n.t("splits.edit.submit")
     end
 
-    assert_text I18n.t("splits.update.success")
+    # The success notice dismisses itself. Check the saved row after Turbo redirects.
+    assert_current_path transactions_path, wait: 20
 
     child = @entry.reload.child_entries.find_by!(name: "Groceries")
+    assert_selector "##{dom_id(child)}", text: merchant.name
+    assert_selector "##{dom_id(child)}", text: tags(:one).name
     assert_equal merchant.id, child.entryable.merchant_id
     assert_equal [ tags(:one).id ], child.entryable.tag_ids
   end

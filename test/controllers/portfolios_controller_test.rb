@@ -759,11 +759,11 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_nil @user.reload.preferences["reports_section_order"]
   end
 
-  # `drivers` is a key not in Portfolio::SectionRegistry::KEYS, and is
+  # `allocation` is a key not in Portfolio::SectionRegistry::KEYS, and is
   # dropped like any other unknown key.
   test "drops section keys the registry does not know, in both shapes" do
     patch update_preferences_portfolio_path,
-      params: { preferences: { portfolio_section_order: %w[kpis drivers nonsense value_chart accounts], portfolio_collapsed_sections: { kpis: true, drivers: true, nonsense: true } } },
+      params: { preferences: { portfolio_section_order: %w[kpis allocation nonsense value_chart accounts], portfolio_collapsed_sections: { kpis: true, allocation: true, nonsense: true } } },
       as: :json
 
     assert_response :ok
