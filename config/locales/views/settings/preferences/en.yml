@@ -71,4 +71,4 @@ en:
         sharing_private: Keep private by default
         preview:
           title: Enable preview features
-          description: Opt in to in-progress features tagged preview or canary.
+          description: Opt in to features still being worked on, such as savings goals, bills and the portfolio page.

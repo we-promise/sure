@@ -420,8 +420,11 @@ class Rule < ApplicationRecord
   # resolved, so an immediate run doesn't scan the whole family. One array
   # parameter, like Rule.excluding_transaction_ids, so a large bulk edit stays
   # below PostgreSQL's bind limit.
-  def matching_scope(only_id: nil, within_ids: nil)
+  # Read-only reports can limit matches to the viewer's accounts before a
+  # pattern is resolved. The runner still evaluates the whole family's rules.
+  def matching_scope(only_id: nil, within_ids: nil, account_ids: nil)
     scope = registry.resource_scope
+    scope = scope.where(entries: { account_id: account_ids }) if account_ids
     scope = scope.where(id: only_id) if only_id
     scope = scope.where("transactions.id = ANY(?::uuid[])", PG::TextEncoder::Array.new.encode(within_ids)) if within_ids
 
