@@ -346,7 +346,9 @@ class PortfoliosTest < ApplicationSystemTestCase
     click_link I18n.t("portfolios.x_ray.edit")
     within "dialog" do
       fill_in "x_ray[account_concentration][max_share]", with: "75"
-      find("label[for=x_ray_liquidity_enabled]", text: I18n.t("portfolios.x_ray.rules.liquidity.name")).click
+      name = find("p", exact_text: I18n.t("portfolios.x_ray.rules.liquidity.name"))
+      assert_selector "#x_ray_liquidity_enabled[aria-labelledby='#{name[:id]}']", visible: :all
+      find("label[for=x_ray_liquidity_enabled]").click
       click_button I18n.t("portfolios.edit_x_ray_settings.save")
     end
 

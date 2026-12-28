@@ -11,11 +11,11 @@
         <% typed = @submitted.fetch(rule.key, {}) %>
         <% limits = @settings.thresholds_for(rule).merge(typed) %>
         <div class="space-y-3" data-portfolio-x-ray-rule="<%= rule.key %>">
-          <div class="flex items-center justify-between gap-3">
-            <%= label_tag "x_ray_#{rule.key}_enabled", t("portfolios.x_ray.rules.#{rule.key}.name"), class: "text-sm font-medium text-primary" %>
+          <%= render DS::SettingRow.new(label: t("portfolios.x_ray.rules.#{rule.key}.name")) do |row| %>
             <%= render DS::Toggle.new(id: "x_ray_#{rule.key}_enabled", name: "x_ray[#{rule.key}][enabled]",
-                  checked: typed.key?("enabled") ? typed["enabled"] == "1" : @settings.enabled?(rule)) %>
-          </div>
+                  checked: typed.key?("enabled") ? typed["enabled"] == "1" : @settings.enabled?(rule),
+                  "aria-labelledby": row.label_id) %>
+          <% end %>
 
           <%= form.fields_for rule.key do |fields| %>
             <% if rule::DEFAULTS.any? %>
