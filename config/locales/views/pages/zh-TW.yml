@@ -176,7 +176,6 @@ zh-TW:
         title: 資金流入 / 流出
         date_range: '%{start_date} 至 %{end_date}'
         month_picker_aria_label: 選擇月份
-        filter_accounts: 篩選帳戶 (%{count})
         filter_accounts_all: 所有帳戶
         period_scope_hint: 顯示您在這裡選擇的月份，與上方儀表板的時間區間無關。
         search_accounts: 搜尋帳戶

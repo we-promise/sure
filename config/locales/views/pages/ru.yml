@@ -98,7 +98,6 @@ ru:
         title: Доходы / расходы
         date_range: '%{start_date} – %{end_date}'
         month_picker_aria_label: Выбрать месяц
-        filter_accounts: Фильтр счетов (%{count})
         filter_accounts_all: Все счета
         period_scope_hint: Показывает месяцы, выбранные здесь, — независимо от периода панели вверху.
         search_accounts: Поиск счетов

@@ -1,62 +1,61 @@
-# A category filter over an IncomeStatement's daily expense series (the
-# dashboard's spending widget): which categories it offers, which of them are
-# checked, and what the selection resolves to.
+# A category filter over an IncomeStatement's spending (the dashboard's
+# spending and outflows widgets): which categories it offers, which of them
+# are checked, and what the selection resolves to.
 #
 # Options are listed by category group (a top-level category and its
-# subcategories): every group with spending in the given periods, plus any
-# group with a picked category. A group is listed whole, so a
-# parent/subcategory cascade sees every child; picking a parent covers them
-# all. Ordered like the transactions category filter, with Uncategorized
-# first. An option is checked when it was picked, or its parent was, or
-# nothing was picked at all; it's live when its group has spending.
+# subcategories): every group with a used category, plus any group with a
+# hidden one, so what's hidden can always be checked again, even in a period
+# where it's empty. A group is listed whole, so a parent/subcategory cascade
+# sees every child. Ordered like the transactions category filter, with
+# Uncategorized first.
 #
-# The selection resolves to nil (unfiltered) when every option is checked
-# and live: that draws exactly what the unfiltered series does. A picked
-# category with no spending keeps the filter, so it survives a period where
-# it's empty.
+# Hiding a parent hides its subcategories. Hiding a subcategory also unchecks
+# its parent, since a checked parent stands for the whole group.
 class IncomeStatement::ExpenseCategoryFilter
-  Option = Data.define(:category, :value, :checked, :live)
+  Option = Data.define(:category, :value, :checked)
 
+  # `category_ids` is what IncomeStatement narrows its totals to: every
+  # category that isn't hidden, or nil when none is.
   attr_reader :options, :category_ids
 
-  # `category_ids` holds category ids and/or
-  # Category::UNCATEGORIZED_FILTER_VALUE, already limited to the family's
-  # own; nil means nothing was picked.
-  def initialize(income_statement, periods:, category_ids:)
-    @income_statement = income_statement
-    @options = build_options(periods, category_ids)
-    @category_ids = category_ids unless @options.all? { |option| option.checked && option.live }
+  # `used_ids` holds the ids of the categories with spending, nil standing for
+  # uncategorized spending. `hidden_ids` holds category ids and/or
+  # Category::UNCATEGORIZED_FILTER_VALUE; ids that aren't the family's are
+  # ignored.
+  def initialize(family, used_ids:, hidden_ids:)
+    @used_ids = used_ids
+    categories = family.categories.alphabetically_by_hierarchy.to_a
+    all = build_options([ Category.uncategorized, *categories ], hidden_ids.to_set)
+    offered = all.select { |option| !option.checked || used_ids.include?(option.category.id) }
+    offered_groups = offered.map { |option| group_id(option.category) }.to_set
+
+    @options = all.select { |option| offered_groups.include?(group_id(option.category)) }
+    @category_ids = all.select(&:checked).map(&:value) unless all.all?(&:checked)
   end
 
-  # How many categories the selection covers, counted where spending is
-  # filed: a category with subcategories counts as its subcategories, not
-  # itself as well. So a picked parent with all 8 subcategories counts 8,
-  # and unchecking one of them lowers the count by one.
-  def selected_count
+  # How many categories are hidden, counted where spending is filed: a
+  # category with subcategories counts as its subcategories, and itself as
+  # well only when it has spending of its own.
+  def hidden_count
     parent_ids = options.filter_map { |option| option.category.parent_id }
-    options.count { |option| option.checked && !parent_ids.include?(option.category.id) }
+    options.count do |option|
+      !option.checked && (!parent_ids.include?(option.category.id) || @used_ids.include?(option.category.id))
+    end
   end
 
   private
-    def build_options(periods, category_ids)
-      used_ids = periods.flat_map { |period| @income_statement.daily_expense_category_ids(period: period) }.uniq
-      selected_ids = Array(category_ids)
-
-      categories = @income_statement.family.categories.alphabetically_by_hierarchy.to_a
-      group_of = ->(category) { category.parent_id || category.id }
-      live_groups = categories.select { |c| used_ids.include?(c.id) }.map(&group_of)
-      shown_groups = live_groups + categories.select { |c| selected_ids.include?(c.id) }.map(&group_of)
-      categories.select! { |c| shown_groups.include?(group_of.call(c)) }
-      categories.unshift(Category.uncategorized) if used_ids.include?(nil) || selected_ids.include?(Category::UNCATEGORIZED_FILTER_VALUE)
+    def build_options(categories, hidden_ids)
+      partly_hidden_ids = categories.filter_map { |category| category.parent_id if hidden_ids.include?(category.id) }.to_set
 
       categories.map do |category|
         value = category.persisted? ? category.id : category.filter_value
-        Option.new(
-          category: category,
-          value: value,
-          checked: category_ids.nil? || category_ids.include?(value) || category_ids.include?(category.parent_id),
-          live: category.persisted? ? live_groups.include?(group_of.call(category)) : used_ids.include?(nil)
-        )
+        hidden = hidden_ids.include?(value) || hidden_ids.include?(category.parent_id) || partly_hidden_ids.include?(category.id)
+        Option.new(category:, value:, checked: !hidden)
       end
+    end
+
+    # nil for Uncategorized, which is a group of its own.
+    def group_id(category)
+      category.parent_id || category.id
     end
 end

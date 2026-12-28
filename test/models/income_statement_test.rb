@@ -1313,6 +1313,34 @@ class IncomeStatementTest < ActiveSupport::TestCase
     assert_in_delta 100.0, food_net.weight, 0.1
   end
 
+  test "net_category_totals narrows to the picked categories" do
+    Entry.joins(:account).where(accounts: { family_id: @family.id }).destroy_all
+    rent = @family.categories.create!(name: "Net Filter Rent")
+    create_transaction(account: @checking_account, amount: 50, category: @food_category)
+    create_transaction(account: @checking_account, amount: 200, category: @groceries_category)
+    create_transaction(account: @checking_account, amount: -20, category: @groceries_category)
+    create_transaction(account: @checking_account, amount: 700, category: rent)
+    create_transaction(account: @checking_account, amount: 15)
+
+    statement = IncomeStatement.new(@family)
+    period = Period.last_30_days
+    totals = ->(category_ids) do
+      statement.net_category_totals(period: period, category_ids: category_ids).net_expense_categories.to_h { |ct| [ ct.category.id, ct.total ] }
+    end
+
+    assert_equal({ @food_category.id => 230 }, totals.call([ @food_category.id ]))
+    # Without its parent picked, a subcategory leaves out what is filed on the parent.
+    assert_equal({ @food_category.id => 180 }, totals.call([ @groceries_category.id ]))
+    assert_equal({ nil => 15 }, totals.call([ Category::UNCATEGORIZED_FILTER_VALUE ]))
+
+    picked = statement.net_category_totals(period: period, category_ids: [ @groceries_category.id, Category::UNCATEGORIZED_FILTER_VALUE ])
+    assert_equal 195, picked.total_net_expense
+    assert_in_delta 100, picked.net_expense_categories.sum(&:weight), 0.1
+
+    assert_equal 945, statement.net_category_totals(period: period).total_net_expense
+    assert_equal [ @food_category.id, @groceries_category.id, rent.id, nil ].to_set, statement.expense_category_ids(period: period).to_set
+  end
+
   test "net_category_totals places category on income side when refunds exceed expenses" do
     Entry.joins(:account).where(accounts: { family_id: @family.id }).destroy_all
 

@@ -113,7 +113,6 @@ pt-PT:
         title: "Rendimentos e Despesas"
         date_range: "%{start_date} a %{end_date}"
         month_picker_aria_label: "Selecionar mês"
-        filter_accounts: "Filtrar contas (%{count})"
         filter_accounts_all: "Todas as contas"
         period_scope_hint: "Apresenta os meses selecionados aqui, independentemente do período definido no topo da visão geral."
         search_accounts: "Procurar contas"
