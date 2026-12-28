@@ -1599,14 +1599,61 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_equal close.id, RecurringAllocation.find_by!(entry_id: entry.id).recurring_occurrence.recurring_transaction_id
   end
 
+  test "an accountless bill does not match entries on accounts hidden from another member" do
+    series = create_series(name: "Broker fee", amount: 60, day_offset: 0, account: nil)
+    accounts(:investment).entries.create!(
+      date: Date.current, amount: 60, currency: "USD", name: "Broker fee",
+      entryable: Transaction.new
+    )
+
+    assert_equal 0, @matcher.run!
+    assert_empty first_occurrence(series).allocations
+
+    visible = create_entry(amount: 60, date: Date.current, name: "Broker fee")
+    assert_equal 1, @matcher.run!
+    assert_equal visible.id, first_occurrence(series).allocations.sole.entry_id
+  end
+
+  test "explain keeps showing an accountless bill an entry on the user's own account" do
+    series = create_series(name: "Broker fee", amount: 60, day_offset: 0, account: nil)
+    entry = accounts(:investment).entries.create!(
+      date: Date.current, amount: 60, currency: "USD", name: "Broker fee",
+      entryable: Transaction.new
+    )
+
+    assert_not_nil @matcher.explain(first_occurrence(series), entry)
+  end
+
+  test "orphan repair skips hidden replacements for an accountless bill" do
+    series = create_series(name: "Broker fee", amount: 60, day_offset: 2, account: nil)
+    occurrence = first_occurrence(series)
+    original = create_entry(amount: 60, date: Date.current, name: "Broker fee")
+    @matcher.run!
+    allocation = occurrence.allocations.sole
+
+    original.destroy!
+    assert_nil allocation.reload.entry_id
+
+    accounts(:investment).entries.create!(
+      date: allocation.paid_on, amount: 60, currency: "USD", name: "Broker fee",
+      entryable: Transaction.new
+    )
+    @matcher.repair_orphans!
+    assert_nil allocation.reload.entry_id
+
+    replacement = create_entry(amount: 60, date: allocation.paid_on, name: "Broker fee")
+    @matcher.repair_orphans!
+    assert_equal replacement.id, allocation.reload.entry_id
+  end
+
   private
-    def create_series(amount:, day_offset:, name: nil, merchant: nil, dedup_scope: "", preset: "monthly", bill_type: "bill", destination: nil, hints: {})
+    def create_series(amount:, day_offset:, name: nil, merchant: nil, dedup_scope: "", preset: "monthly", bill_type: "bill", destination: nil, hints: {}, account: @account)
       due = Date.current + day_offset
 
       series = @family.recurring_transactions.create!(
         name: name,
         merchant: merchant,
-        account: @account,
+        account: account,
         destination_account: destination,
         amount: amount,
         currency: "USD",

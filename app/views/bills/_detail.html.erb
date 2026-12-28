@@ -178,7 +178,8 @@
                   <% if payments.size > 1 %>
                     &middot; <%= t("bills.detail.payment_count", count: payments.size) %>
                   <% elsif (payment = payments.first) %>
-                    &middot; <%= payment.entry&.name.presence || t("bills.detail.manual_payment") %>
+                    <% payment_entry = Current.accessible_entry?(payment.entry) ? payment.entry : nil %>
+                    &middot; <%= payment_entry&.name.presence || t("bills.detail.manual_payment") %>
                   <% end %>
                 <% end %>
               </p>

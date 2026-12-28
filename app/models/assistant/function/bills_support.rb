@@ -141,6 +141,16 @@ module Assistant::Function::BillsSupport
       { id: account.id, name: account.name }
     end
 
+    def accessible_entry?(entry)
+      return false if entry.nil?
+
+      accessible_account_ids.include?(entry.account_id)
+    end
+
+    def accessible_account_ids
+      @accessible_account_ids ||= Account.accessible_by(user).where(family_id: family.id).pluck(:id).to_set
+    end
+
     # One grouped SUM for the given occurrences, injected through the same
     # cache the list views use, so serialization issues no per-row queries.
     def preload_allocation_sums(occurrences)

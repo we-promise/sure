@@ -147,7 +147,7 @@ class Assistant::Function::GetBillDetails < Assistant::Function
             paid_on: allocation.paid_on&.iso8601,
             source: allocation.source,
             state: allocation.state,
-            transaction_name: allocation.entry&.name
+            transaction_name: accessible_entry?(allocation.entry) ? allocation.entry.name : nil
           }.compact
         end
       )

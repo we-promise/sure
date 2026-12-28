@@ -287,7 +287,11 @@ class BillsController < ApplicationController
         { year: year.to_date.year, total: Money.new(total, @series.currency), average: Money.new(total / count, @series.currency) }
       end.sort_by { |row| -row[:year] }.first(4)
 
-      last_allocation = confirmed.where.not(entry_id: nil).includes(entry: :account).order(paid_on: :desc, created_at: :desc).first
+      last_allocation = confirmed.where.not(entry_id: nil)
+                                 .where(entry_id: Current.accessible_entries.select(:id))
+                                 .includes(entry: :account)
+                                 .order(paid_on: :desc, created_at: :desc)
+                                 .first
       @last_account = last_allocation&.entry&.account
     end
 

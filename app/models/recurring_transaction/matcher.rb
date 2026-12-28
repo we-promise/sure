@@ -133,7 +133,13 @@ class RecurringTransaction
           .where.not(id: RecurringAllocation.where.not(entry_id: nil).select(:entry_id))
           # A transaction the person rejected for this bill stays off it here too.
           .where.not(id: RecurringMatchRejection.where(recurring_transaction_id: series.id).select(:entry_id))
-          .then { |scope| series.account_id.present? ? scope.where(account_id: series.account_id) : scope }
+          .then do |scope|
+            if series.account_id.present?
+              scope.where(account_id: series.account_id)
+            else
+              scope.where(account_id: universally_accessible_account_ids.to_a)
+            end
+          end
           .includes(entryable: :merchant)
           .find { |entry| repair_identity?(series, entry) }
 
@@ -156,7 +162,7 @@ class RecurringTransaction
 
     def explain(occurrence, entry)
       series = occurrence.recurring_transaction
-      return nil unless identity_matches?(series, entry)
+      return nil unless identity_matches?(series, entry, require_universal: false)
       return nil unless within_window?(occurrence, entry) || matched_reference(series, entry)
 
       confidence, signals = score(occurrence, series, entry)
@@ -599,7 +605,9 @@ class RecurringTransaction
           REFERENCE_LOOKBACK_DAYS.days.ago.to_date
         end
 
-        source_account_ids = occurrences.map(&:recurring_transaction).select(&:transfer?).map(&:account_id).uniq
+        source_account_ids = occurrences.map(&:recurring_transaction).select(&:transfer?).flat_map do |series|
+          series.account_id.present? ? series.account_id : universally_accessible_account_ids.to_a
+        end.uniq
         preload_transfer_destinations(source_account_ids, [ window_min, reference_floor ].min..[ window_max, Date.current ].max)
 
         candidates_scope = family.entries
@@ -717,11 +725,12 @@ class RecurringTransaction
         # of the other sign, or a transfer leg of an ordinary bill, is never it.
         return false if series.amount.positive? != entry.amount.positive?
         return false if !series.transfer? && entry.entryable.transfer?
+        return false if series.account_id.blank? && !universally_accessible_account?(entry.account_id)
 
         # A transfer leg's name is generic ("Transfer", a bank reference), so
         # the account pair is the identity here too, as in identity_matches?.
         return reference_only_identity?(series, entry) if reference_only?(series)
-        return transfer_destination(entry) == series.destination_account_id if series.transfer?
+        return transfer_identity?(series, entry) if series.transfer?
         return true if reference_identity?(series, entry)
 
         if series.merchant_id.present? && entry.entryable.merchant_id.present?
@@ -744,15 +753,23 @@ class RecurringTransaction
       # transfer is identified by its account pair instead: the entry must be
       # the outflow of a transfer into the series' destination account. Any
       # other series never matches a transfer leg.
-      def identity_matches?(series, entry)
+      def identity_matches?(series, entry, require_universal: true)
         return false unless entry.currency == series.currency
         return false if series.account_id.present? && entry.account_id != series.account_id
+        # An accountless series is family-wide, so it may only draw from
+        # accounts every active member can see; a hidden member's account must
+        # not leak into its history through a match. Manual suggestion views
+        # have already scoped candidates to the current user's accounts, so
+        # they opt out and keep showing the user's own accounts.
+        if require_universal && series.account_id.blank? && !universally_accessible_account?(entry.account_id)
+          return false
+        end
 
         expense_series = series.amount.positive?
         return false if expense_series != entry.amount.positive?
 
-        return reference_only_identity?(series, entry) if reference_only?(series)
-        return transfer_destination(entry) == series.destination_account_id if series.transfer?
+        return reference_only_identity?(series, entry, require_universal: require_universal) if reference_only?(series)
+        return transfer_identity?(series, entry, require_universal: require_universal) if series.transfer?
         return false if entry.entryable.transfer?
         return true if reference_identity?(series, entry)
 
@@ -786,14 +803,39 @@ class RecurringTransaction
 
       # A recurring transfer additionally keeps its account pair; for every other
       # series name and merchant are not compared at all.
-      def reference_only_identity?(series, entry)
+      def reference_only_identity?(series, entry, require_universal: true)
         if series.transfer?
-          return false unless transfer_destination(entry) == series.destination_account_id
+          return false unless transfer_identity?(series, entry, require_universal: require_universal)
         elsif entry.entryable.transfer?
           return false
         end
 
         matched_reference(series, entry).present?
+      end
+
+      # The outflow leg must pay into the series' destination. An accountless
+      # transfer has no source account to pin it to, so both legs must be
+      # visible to every active family member.
+      def transfer_identity?(series, entry, require_universal: true)
+        destination_id = transfer_destination(entry)
+        return false unless destination_id == series.destination_account_id
+        return true if series.account_id.present? || !require_universal
+
+        universally_accessible_account?(entry.account_id) &&
+          universally_accessible_account?(destination_id)
+      end
+
+      def universally_accessible_account?(account_id)
+        return false if account_id.blank?
+
+        universally_accessible_account_ids.include?(account_id)
+      end
+
+      def universally_accessible_account_ids
+        @universally_accessible_account_ids ||= Account.accessible_by_all_active_members
+                                                       .where(family_id: family.id)
+                                                       .pluck(:id)
+                                                       .to_set
       end
 
       def known_names(series)

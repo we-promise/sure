@@ -68,8 +68,9 @@
             <% @occurrence.allocations.order(:paid_on).each do |allocation| %>
               <div class="flex items-center justify-between gap-3 px-3 py-2">
                 <div class="min-w-0">
+                  <% allocation_entry = Current.accessible_entry?(allocation.entry) ? allocation.entry : nil %>
                   <p class="text-sm text-primary truncate">
-                    <%= allocation.entry&.name.presence || t(".manual_payment") %>
+                    <%= allocation_entry&.name.presence || t(".manual_payment") %>
                   </p>
                   <% if allocation.paid_on %>
                     <p class="text-xs text-secondary"><%= l(allocation.paid_on, format: :short_with_year) %></p>
@@ -100,8 +101,9 @@
           <div class="bg-container-inset rounded-lg p-3 space-y-3">
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0 space-y-0.5">
+                <% suggestion_entry = Current.accessible_entry?(@pending_suggestion.entry) ? @pending_suggestion.entry : nil %>
                 <p class="text-sm font-medium text-primary truncate">
-                  <%= @pending_suggestion.entry&.name.presence || t(".manual_payment") %>
+                  <%= suggestion_entry&.name.presence || t(".manual_payment") %>
                 </p>
                 <% if @pending_suggestion.paid_on %>
                   <p class="text-xs text-secondary"><%= l(@pending_suggestion.paid_on, format: :short_with_year) %></p>
@@ -115,12 +117,12 @@
             <%# The matcher has always stored why it proposed this. Until now
                 the page showed a bare percentage of it instead. %>
             <% reasons = bills_match_reasons(
-                 @pending_suggestion.match_signals,
+                 suggestion_entry ? @pending_suggestion.match_signals : {},
                  currency: @occurrence.currency,
                  expected: @occurrence.resolved_expected_amount,
-                 actual: @pending_suggestion.entry&.amount&.abs,
+                 actual: suggestion_entry&.amount&.abs,
                  due_on: @occurrence.effective_due_on,
-                 paid_on: @pending_suggestion.paid_on
+                 paid_on: suggestion_entry ? @pending_suggestion.paid_on : nil
                ) %>
             <% if reasons.any? %>
               <div class="flex flex-wrap gap-1.5">

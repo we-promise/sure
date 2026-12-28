@@ -561,6 +561,45 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     end
   end
 
+  test "resuming a paused declared bill rebuilds its history when the queue is down" do
+    past_payments("CITY WATER", 3)
+    series = declare_bill("CITY WATER", run_history: false)
+    series.update!(status: "paused")
+    perform_enqueued_jobs(only: BackfillRecurringHistoryJob)
+    assert_equal 0, confirmed_allocations_for(series), "a paused bill gets no history"
+
+    BackfillRecurringHistoryJob.stubs(:perform_later).raises(StandardError, "queue down")
+    assert_nothing_raised { series.update!(status: "active") }
+
+    assert_equal 3, confirmed_allocations_for(series),
+      "the inline fallback rebuilds the history the pause skipped"
+  end
+
+  test "clearing the start date on a paused bill only trims history when the queue is down" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Paused rent", amount: 80, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "paused", manual: true, started_on: 2.months.ago.to_date
+    )
+    unpaid = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 4.months.ago.to_date, due_on: 4.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: false
+    )
+    old_history = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 3.months.ago.to_date, due_on: 3.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: true
+    )
+
+    BackfillRecurringHistoryJob.stubs(:perform_later).raises(StandardError, "queue down")
+    assert_nothing_raised { series.update!(started_on: nil) }
+
+    assert RecurringOccurrence.exists?(unpaid.id),
+      "a non-historical unpaid cycle is prior debt, not generated history"
+    assert_not RecurringOccurrence.exists?(old_history.id),
+      "unallocated open history is still trimmed"
+  end
+
   test "resuming an inactive bill with a start date queues its history reconstruction" do
     series = @family.recurring_transactions.create!(
       account: @account, name: "Resumed inactive", amount: 80, currency: "USD",

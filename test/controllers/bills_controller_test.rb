@@ -2812,6 +2812,58 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Hidden brokerage sub", response.body
   end
 
+  test "the review strip hides a linked entry from an account the member cannot reach" do
+    bill = create_bill(name: "Shared water", amount: 60)
+    occurrence = bill.recurring_occurrences.open_status.order(:due_on).first
+    hidden_entry = accounts(:investment).entries.create!(
+      date: Date.current, amount: 61, currency: "USD", name: "Brokerage secret fee",
+      entryable: Transaction.new
+    )
+    occurrence.allocations.create!(
+      entry: hidden_entry, allocated_amount: 60, paid_on: Date.current,
+      currency: "USD", source: "auto_matched", state: "suggested",
+      match_confidence: 0.7, match_signals: { name: 0.35, reference: "SECRET-REF-991" }
+    )
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+    get bills_url
+
+    assert_response :success
+    assert_no_match "Brokerage secret fee", response.body
+    assert_no_match "$61.00", response.body, "the hidden entry's actual amount must not show through"
+    assert_no_match "SECRET-REF-991", response.body
+    assert_match I18n.t("bills.index.suggestion_unknown_entry"), response.body
+  end
+
+  test "bill history hides a linked entry and last account the member cannot reach" do
+    bill = create_bill(name: "Shared water", amount: 60)
+    due = 2.months.ago.to_date
+    occurrence = bill.recurring_occurrences.create!(
+      family: @family, original_due_on: due, due_on: due, currency: "USD"
+    )
+    hidden_entry = accounts(:investment).entries.create!(
+      date: due, amount: 61, currency: "USD", name: "Brokerage secret fee",
+      entryable: Transaction.new
+    )
+    occurrence.allocations.create!(
+      entry: hidden_entry, allocated_amount: 60, paid_on: due,
+      currency: "USD", source: "user_confirmed", state: "confirmed"
+    )
+    occurrence.close!("paid", source: "user")
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+    get_bill_history(bill)
+
+    assert_response :success
+    assert_no_match "Brokerage secret fee", response.body
+    assert_no_match accounts(:investment).name, response.body
+    assert_match I18n.t("bills.detail.manual_payment"), response.body
+  end
+
   test "the suggested strip only shows series on accounts the member can reach" do
     create_suggested(name: "Hidden brokerage sub", account: accounts(:investment))
     create_suggested(name: "Visible sub", account: accounts(:depository))

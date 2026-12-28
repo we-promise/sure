@@ -153,6 +153,27 @@ class RecurringTransaction::HistoryBackfillerTest < ActiveSupport::TestCase
     end
   end
 
+  test "backfilling an accountless bill never links an entry on a hidden account" do
+    travel_to Date.new(2026, 8, 10) do
+      series = @family.recurring_transactions.create!(
+        name: "Shared utility", account: nil, amount: 80, currency: "USD",
+        expected_day_of_month: 9, anchor_date: Date.new(2026, 7, 9),
+        last_occurrence_date: Date.new(2026, 7, 9), next_expected_date: Date.new(2026, 8, 9),
+        status: "active", manual: true
+      )
+      series.update_column(:started_on, Date.new(2026, 6, 1))
+      hidden = accounts(:investment).entries.create!(
+        date: Date.new(2026, 7, 9), amount: 80, currency: "USD",
+        name: "Shared utility", entryable: Transaction.new
+      )
+
+      Backfiller.new(@family).run!
+
+      assert_not RecurringAllocation.exists?(entry_id: hidden.id),
+        "an accountless bill must not confirm history from an unshared account"
+    end
+  end
+
   test "declared history keeps the cycle before a future next due" do
     travel_to Date.new(2026, 11, 23) do
       series = create_series(name: "CITY WATER", amount: 80, day_offset: 20)

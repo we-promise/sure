@@ -461,9 +461,22 @@ class RecurringTransaction < ApplicationRecord
     BackfillRecurringHistoryJob.perform_later(id, Date.current)
   rescue StandardError => e
     Rails.error.report(e, handled: true, context: { recurring_transaction_id: id })
+    reconstruct_declared_history_now
   end
 
+  # The inline fallback mirrors the job: a paused or inactive bill only trims
+  # generated open history, never runs the family-wide matcher that could
+  # confirm payments onto it.
   def reconstruct_declared_history_now
+    unless active?
+      acquired = Pipeline.with_family_lock(family_id) do
+        RecurringTransaction.find_by(id: id)&.trim_unallocated_history_before_started_on!
+      end
+      raise BackfillRecurringHistoryJob::FamilyLockHeld unless acquired
+
+      return
+    end
+
     reconstruct_history!
   rescue StandardError => e
     Rails.error.report(e, handled: true, context: { recurring_transaction_id: id })

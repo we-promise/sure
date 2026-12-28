@@ -163,7 +163,8 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
     end
 
     days_until_due = (@occurrence.effective_due_on - Date.current).to_i
-    localized_due_date = I18n.l(@occurrence.effective_due_on, locale: :de, format: :short).strip
+    date_format = @occurrence.effective_due_on.year == Date.current.year ? :short : :short_with_year
+    localized_due_date = I18n.l(@occurrence.effective_due_on, locale: :de, format: date_format).strip
     german_due_label = I18n.t("bills.due_label.upcoming", count: days_until_due,
       date: localized_due_date, locale: :de, fallback: false)
     english_due_label = I18n.t("bills.due_label.upcoming", count: days_until_due,
@@ -673,6 +674,26 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
 
     assert_not RecurringAllocation.exists?(other.id)
     assert RecurringMatchRejection.exists?(recurring_transaction: @series, entry: entry)
+  end
+
+  test "a linked payment on an account the viewer cannot reach is shown as manual" do
+    hidden_entry = accounts(:investment).entries.create!(
+      date: Date.current, amount: 61, currency: "USD", name: "Brokerage secret fee",
+      entryable: Transaction.new
+    )
+    @occurrence.allocations.create!(
+      entry: hidden_entry, allocated_amount: 61, paid_on: Date.current,
+      currency: "USD", source: "user_confirmed", state: "confirmed"
+    )
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+    get recurring_occurrence_url(@occurrence), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_no_match "Brokerage secret fee", response.body
+    assert_match I18n.t("recurring_occurrences.show.manual_payment"), response.body
   end
 
   test "unlinking a payment reopens an auto-closed occurrence" do

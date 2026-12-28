@@ -53,6 +53,25 @@ class Assistant::Function::GetBillDetailsTest < ActiveSupport::TestCase
     assert_equal "user_confirmed", payment[:source]
   end
 
+  test "a linked transaction on an account the caller cannot read is not named" do
+    series = create_series(name: "Shared water", amount: 80, account: nil)
+    entry = accounts(:investment).entries.create!(
+      date: Date.current, amount: 80, currency: "USD", name: "Brokerage secret fee",
+      entryable: Transaction.new
+    )
+    occurrence = series.recurring_occurrences.order(:due_on).first
+    occurrence.allocations.create!(
+      entry: entry, allocated_amount: 80, currency: "USD", source: "user_confirmed"
+    )
+    occurrence.close!("paid", source: "user")
+    @user = users(:family_member)
+
+    payment = call_tool(series.id)[:history].sole[:payments].sole
+
+    assert_nil payment[:transaction_name]
+    assert_equal "user_confirmed", payment[:source], "the payment itself still belongs to the bill"
+  end
+
   test "configuration reports the bill's start date" do
     series = create_series(name: "CITY WATER", amount: 80, started_on: Date.new(2025, 1, 15))
 
