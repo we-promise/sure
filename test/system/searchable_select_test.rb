@@ -82,6 +82,37 @@ class SearchableSelectTest < ApplicationSystemTestCase
     end
   end
 
+  test "Enter finds a name typed without its accents, unless another name is spelled that way" do
+    family = users(:family_admin).family
+    [ "Bank préstecs", "Préstecs", "Cafe", "Café" ].each { |name| family.categories.create!(name: name) }
+    visit edit_transaction_split_path(@entry)
+
+    within category_picker do
+      { "prestecs" => "Préstecs", "cafe" => "Cafe", "café" => "Café" }.each do |query, picked|
+        search = open_list
+        search.set(query)
+        assert_selector HIGHLIGHTED, count: 1, exact_text: picked
+        search.send_keys(:enter)
+
+        assert_selector "button[aria-expanded='false']", exact_text: picked
+      end
+    end
+  end
+
+  test "the search box names the option Enter picks, for screen readers" do
+    within category_picker do
+      search = open_list
+      assert_no_selector "input[aria-activedescendant]"
+      assert_equal find("[role='listbox']")["id"], search["aria-controls"]
+
+      search.send_keys("rest")
+      assert_selector "input[aria-activedescendant='#{find(HIGHLIGHTED)["id"]}']"
+
+      search.send_keys(:arrow_down)
+      assert_no_selector "input[aria-activedescendant]"
+    end
+  end
+
   test "the arrow keys drop the highlight, and going back to the search box brings it back for Enter" do
     within category_picker do
       search = open_list

@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { autoUpdate } from "@floating-ui/dom"
+import { normalizeSearch } from "utils/normalize_search"
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -314,9 +315,12 @@ export default class extends Controller {
 
   // Highlights the option Enter picks from the search box.
   highlightTopMatch(event) {
-    const query = event.target.value.trim().toLowerCase()
+    const query = event.target.value.trim()
     const visible = this.visibleOptions()
-    const exact = visible.find(option => this.namesOf(option).includes(query))
+    const named = normalize => visible.find(option =>
+      this.namesOf(option).some(name => normalize(name) === normalize(query)))
+    // As typed first, so "Café" still finds itself next to a "Cafe".
+    const exact = named(name => name.toLowerCase()) || named(normalizeSearch)
     this.setTopMatch(query ? exact || visible[0] : null)
   }
 
@@ -324,7 +328,7 @@ export default class extends Controller {
   namesOf(option) {
     return [option.dataset.filterName, option.querySelector("[data-own-name]")?.textContent]
       .filter(Boolean)
-      .map(name => name.trim().toLowerCase())
+      .map(name => name.trim())
   }
 
   setTopMatch(option) {
@@ -332,6 +336,12 @@ export default class extends Controller {
     this.topMatch = option
     this.topMatch?.classList.add("bg-container-inset-hover")
     this.topMatch?.scrollIntoView({ block: "nearest" })
+    // Focus stays in the search box, so this is how a screen reader learns of it.
+    if (option) {
+      this.searchInput?.setAttribute("aria-activedescendant", option.id)
+    } else {
+      this.searchInput?.removeAttribute("aria-activedescendant")
+    }
   }
 
   focusOption(option) {
