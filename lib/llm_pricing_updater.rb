@@ -13,7 +13,8 @@ class LlmPricingUpdater
   LITELLM = {
     "openai" => [ "", "openai" ],
     "google" => [ "gemini/", "gemini" ],
-    "anthropic" => [ "", "anthropic" ]
+    "anthropic" => [ "", "anthropic" ],
+    "mistral" => [ "mistral/", "mistral" ]
   }.freeze
 
   # Releases the fallback rows would otherwise only estimate. Dated snapshots
@@ -75,8 +76,8 @@ class LlmPricingUpdater
       next line unless match && LITELLM.key?(provider)
 
       model = match[:model]
-      row = litellm_row(provider, model)
       current = YAML.safe_load(match[:row])
+      row = litellm_row(provider, model, current: current)
 
       if row.nil?
         missing << "`#{provider}/#{model}`: not in LiteLLM, or its entry is incomplete"
@@ -122,7 +123,7 @@ class LlmPricingUpdater
       end
     end
 
-    def litellm_row(provider, model)
+    def litellm_row(provider, model, current: {})
       prefix, litellm_provider = LITELLM.fetch(provider)
       entry = @prices["#{prefix}#{model}"]
       return unless entry.is_a?(Hash) && entry["litellm_provider"] == litellm_provider
@@ -132,13 +133,16 @@ class LlmPricingUpdater
       return unless prompt && completion
 
       row = { "prompt" => prompt, "completion" => completion }
-      # Sure prices cache reads for Anthropic only, at 0.1x input unless set.
-      # Without a source rate, a reviewed cache_read would silently revert to 0.1x.
-      if provider == "anthropic"
-        cache_read = per_million(entry["cache_read_input_token_cost"])
-        return unless cache_read
+      if %w[anthropic mistral].include?(provider)
+        if entry.key?("cache_read_input_token_cost")
+          cache_read = per_million(entry["cache_read_input_token_cost"])
+          return unless cache_read
 
-        row["cache_read"] = cache_read if cache_read != (prompt * 0.1).round(6)
+          row["cache_read"] = cache_read if cache_read != (prompt * 0.1).round(6)
+        elsif provider != "mistral" || current.key?("cache_read")
+          # Only Mistral's implicit 0.1x rate can follow a prompt price without a cache quote.
+          return
+        end
       end
 
       threshold = entry.keys.filter_map { |key| key[/\Ainput_cost_per_token_above_(\d+)k_tokens\z/, 1]&.to_i }.min

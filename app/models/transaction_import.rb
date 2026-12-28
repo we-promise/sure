@@ -148,10 +148,20 @@ class TransactionImport < Import
   def apply_template!(import_template)
     return super unless sure_export_csv?(raw_file_str, col_sep)
 
-    update!(template_attributes(import_template).merge(SURE_EXPORT_SETTINGS.stringify_keys, sure_export_labels.stringify_keys))
+    update!(template_attributes(import_template).merge(sure_export_attributes))
   end
 
   private
+    # A profile saved from another bank's file does not fit a Sure export
+    # either (see #apply_template!).
+    def settings_from_profile(profile)
+      sure_export_csv?(raw_file_str, col_sep) ? super.merge(sure_export_attributes) : super
+    end
+
+    def sure_export_attributes
+      SURE_EXPORT_SETTINGS.stringify_keys.merge(sure_export_labels.stringify_keys)
+    end
+
     def sure_export_csv?(csv_str, separator)
       # A dropped file is read as binary bytes; read it as UTF-8 so a BOM or
       # non-ASCII characters elsewhere in the file cannot raise.

@@ -97,6 +97,7 @@ fr:
       requires_update: La clé d'API requiert votre attention
       setup_accounts: Configurer les comptes
       synced: Synchronisé il y a %{time}. %{summary}.
+      synced_without_summary: Synchronisé il y a %{time}.
       syncing: Synchronisation
     update:
       success: Configuration Trading 212 mise à jour avec succès.

@@ -45,9 +45,12 @@ class SplitsTest < ApplicationSystemTestCase
       click_button I18n.t("splits.edit.submit")
     end
 
-    assert_text I18n.t("splits.update.success")
+    # The success notice dismisses itself. Check the saved row after Turbo redirects.
+    assert_current_path transactions_path, wait: 20
 
     child = @entry.reload.child_entries.find_by!(name: "Groceries")
+    assert_selector "##{dom_id(child)}", text: merchant.name
+    assert_selector "##{dom_id(child)}", text: tags(:one).name
     assert_equal merchant.id, child.entryable.merchant_id
     assert_equal [ tags(:one).id ], child.entryable.tag_ids
   end
@@ -65,6 +68,17 @@ class SplitsTest < ApplicationSystemTestCase
 
         assert_equal 1, picker_heights.uniq.size, "tag picker with a tag differs: #{picker_heights}"
       end
+    end
+  end
+
+  test "adding a split with the keyboard moves to its name" do
+    visit edit_transaction_split_path(@entry)
+
+    within "dialog" do
+      find_button(I18n.t("splits.new.add_row")).send_keys(:enter)
+
+      assert_selector "[data-split-transaction-target='row']", count: 3
+      assert_selector "[data-split-transaction-target='row']:last-child [data-split-transaction-target='nameInput']:focus"
     end
   end
 

@@ -83,6 +83,45 @@ class Api::V1::SplitsControllerTest < ActionDispatch::IntegrationTest
     assert_includes categories, nil
   end
 
+  test "assigns and preserves notes on children" do
+    params = { split: { splits: [
+      { name: "Clothing",  amount: (@entry.amount / 2).to_s, notes: "2 x Kids Socks - $12.99\nhttps://example.com/order/1" },
+      { name: "Household", amount: (@entry.amount / 2).to_s }
+    ] } }
+
+    post api_v1_transaction_split_url(@transaction), params: params, headers: api_headers(@api_key), as: :json
+    assert_response :created
+
+    children = JSON.parse(response.body)["children"]
+    clothing = children.find { |c| c["name"] == "Clothing" }
+    household = children.find { |c| c["name"] == "Household" }
+    assert_equal "2 x Kids Socks - $12.99\nhttps://example.com/order/1", clothing["notes"]
+    assert_nil household["notes"]
+
+    resent = children.map do |c|
+      { name: c["name"], amount: c["amount_decimal"], notes: c["notes"], excluded: c["excluded"] }
+    end
+    patch api_v1_transaction_split_url(@transaction), params: { split: { splits: resent } },
+          headers: api_headers(@api_key), as: :json
+    assert_response :success
+
+    assert_equal "2 x Kids Socks - $12.99\nhttps://example.com/order/1",
+                 @entry.reload.child_entries.find_by(name: "Clothing").notes
+    assert_nil @entry.child_entries.find_by(name: "Household").notes
+  end
+
+  test "returns 422 when child notes is not a string" do
+    [ 123, true, [ "a" ], { text: "a" } ].each do |notes|
+      params = halves
+      params[:split][:splits][0][:notes] = notes
+
+      post api_v1_transaction_split_url(@transaction), params: params, headers: api_headers(@api_key), as: :json
+      assert_response :unprocessable_entity, "notes: #{notes.inspect}"
+      assert_equal "notes must be a string", JSON.parse(response.body)["message"], "notes: #{notes.inspect}"
+    end
+    assert_not @entry.reload.split_parent?
+  end
+
   test "returns 422 when the children do not sum to the parent" do
     params = { split: { splits: [ { name: "Too small", amount: "1.00" } ] } }
 
@@ -223,7 +262,7 @@ class Api::V1::SplitsControllerTest < ActionDispatch::IntegrationTest
 
   test "a read-only share cannot split, even with a read_write key" do
     other = User.create!(family: @family, email: "viewer-#{SecureRandom.hex(4)}@example.com",
-                         password: "password123", password_confirmation: "password123", role: "member")
+                         password: "Password123!", password_confirmation: "Password123!", role: "member")
     @account.update!(owner: @user)
     AccountShare.create!(account: @account, user: other, permission: "read_only")
     other.api_keys.active.destroy_all

@@ -19,7 +19,7 @@ class Assistant::Function::SplitTransaction < Assistant::Function
         e.g. a supermarket shop that was half groceries and half household, or
         a rent payment where half is a flatmate's share.
 
-        Each part becomes its own transaction with its own name, amount,
+        Each part becomes its own transaction with its own name, amount, notes,
         category, merchant and tags. A part can be excluded from budgets and
         reports (e.g. someone else's share). The original stays in the ledger
         but is excluded, so only the parts count.
@@ -62,6 +62,7 @@ class Assistant::Function::SplitTransaction < Assistant::Function
             properties: {
               name: { type: "string", description: "Name of this part. Defaults to the transaction's name." },
               amount: { type: "string", description: "Positive amount of this part as a decimal string, e.g. \"295.00\"." },
+              notes: { type: [ "string", "null" ], description: "Optional notes for this part." },
               category_id: { type: [ "string", "null" ], description: "Category ID from get_categories." },
               merchant_id: { type: [ "string", "null" ], description: "Merchant ID from get_merchants. Defaults to the transaction's merchant." },
               tag_ids: { type: "array", items: { type: "string" }, description: "Tag IDs from get_tags." },

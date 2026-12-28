@@ -24,4 +24,16 @@ class Settings::PreferencesTest < ApplicationSystemTestCase
     visit settings_preferences_path
     assert_selector "button#timezone_trigger", text: "(+07:00) Asia/Ho Chi Minh"
   end
+
+  test "Enter picks the country typed, not an earlier one that only contains its name" do
+    visit settings_preferences_path
+
+    trigger = find("button#country_trigger")
+    trigger.click
+    search = trigger.ancestor("div.relative", match: :first).find("[data-select-target='menu'].opacity-100 input[type='search']")
+    search.set("guinea")
+    search.send_keys(:enter)
+
+    assert_selector "button#country_trigger", text: /\A\S+ Guinea\z/
+  end
 end

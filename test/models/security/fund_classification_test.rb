@@ -142,9 +142,9 @@ class Security::FundClassificationTest < ActiveSupport::TestCase
   # SH: a short stock position plus cash collateral above 100%.
   test "an inverse ETF is left unclassified" do
     sh = Security.create!(ticker: "SH", exchange_operating_mic: "ARCX", country_code: "US")
-    import(info(kind: "ETF", fund_weights: eodhd_weights("Asset_Allocation" => {
-      "Stock US" => { "Net_Assets_%" => "-100.2" }, "Cash" => { "Net_Assets_%" => "200.2" }
-    })), security: sh)
+    import(info(kind: "ETF", fund_weights: {
+      asset_class: { "equity" => -100.2, "liquidity" => 200.2 }, leveraged_or_inverse: true
+    }), security: sh)
 
     assert_nil sh.reload.asset_class
     assert_equal "etf", sh.asset_sub_class
@@ -152,10 +152,7 @@ class Security::FundClassificationTest < ActiveSupport::TestCase
   end
 
   test "a fund whose category says leveraged or inverse is left unclassified" do
-    import(info(kind: "ETF", fund_weights: eodhd_weights(
-      { "Asset_Allocation" => { "Stock US" => { "Net_Assets_%" => "99.0" } } },
-      "Trading--Leveraged Equity"
-    )))
+    import(info(kind: "ETF", fund_weights: { asset_class: { "equity" => 99.0 }, leveraged_or_inverse: true }))
 
     assert_nil @security.reload.asset_class
   end
@@ -173,8 +170,25 @@ class Security::FundClassificationTest < ActiveSupport::TestCase
     assert_equal "equity", @security.reload.asset_class
   end
 
-  test "weights that are not plain long holdings leave a fund unclassified" do
-    import(info(kind: "ETF", fund_weights: { asset_class: { "equity" => 200.0, "liquidity" => -100.0 } }))
+  test "a fund holding exactly the dominant weight of one class is classified, just under it is not" do
+    import(info(kind: "ETF", fund_weights: { asset_class: { "equity" => 90.0, "liquidity" => 10.0 } }))
+    assert_equal "equity", @security.reload.asset_class
+
+    under = Security.create!(ticker: "VWRL", exchange_operating_mic: "XAMS", country_code: "NL")
+    import(info(kind: "ETF", fund_weights: { asset_class: { "equity" => 89.9, "liquidity" => 10.1 } }), security: under)
+    assert_nil under.reload.asset_class
+  end
+
+  # The negative line keeps the total within tolerance, so only the per-class
+  # bound can reject it.
+  test "a class weight above 100% beyond the tolerance leaves a fund unclassified" do
+    import(info(kind: "ETF", fund_weights: { asset_class: { "equity" => 115.0, "liquidity" => -9.0 } }))
+
+    assert_nil @security.reload.asset_class
+  end
+
+  test "a class weight below zero beyond the tolerance leaves a fund unclassified" do
+    import(info(kind: "ETF", fund_weights: { asset_class: { "equity" => 100.0, "liquidity" => -15.0 } }))
 
     assert_nil @security.reload.asset_class
   end
@@ -182,27 +196,23 @@ class Security::FundClassificationTest < ActiveSupport::TestCase
   # DBC, USO: futures exposure, T-bills and cash as collateral.
   test "a commodity ETF that holds mostly cash is not classified as liquidity" do
     dbc = Security.create!(ticker: "DBC", exchange_operating_mic: "ARCX", country_code: "US")
-    import(info(kind: "ETF", fund_weights: eodhd_weights("Asset_Allocation" => {
-      "Cash" => { "Net_Assets_%" => "92.0" }, "Other" => { "Net_Assets_%" => "8.0" }
-    })), security: dbc)
+    import(info(kind: "ETF", fund_weights: { asset_class: { "liquidity" => 92.0 } }), security: dbc)
 
     assert_nil dbc.reload.asset_class
   end
 
   test "a fund's category decides its class over its holdings" do
     dbc = Security.create!(ticker: "DBC", exchange_operating_mic: "ARCX", country_code: "US")
-    import(info(kind: "ETF", fund_weights: eodhd_weights(
-      { "Asset_Allocation" => { "Cash" => { "Net_Assets_%" => "92.0" }, "Bond" => { "Net_Assets_%" => "8.0" } } },
-      "Commodities Broad Basket"
-    )), security: dbc)
+    import(info(kind: "ETF", fund_weights: {
+      asset_class: { "liquidity" => 92.0, "fixed_income" => 8.0 }, category_asset_class: "commodity"
+    }), security: dbc)
 
     assert_equal [ "commodity", "etf", nil ], [ dbc.reload.asset_class, dbc.asset_sub_class, dbc.region ]
 
     mmf = Security.create!(ticker: "VMFXX", exchange_operating_mic: "XNAS", country_code: "US")
-    import(info(kind: "FUND", fund_weights: eodhd_weights(
-      { "Asset_Allocation" => { "Cash" => { "Net_%" => "97.0" }, "Bonds" => { "Net_%" => "3.0" } } },
-      "Money Market-Taxable"
-    )), security: mmf)
+    import(info(kind: "FUND", fund_weights: {
+      asset_class: { "liquidity" => 97.0, "fixed_income" => 3.0 }, category_asset_class: "liquidity"
+    }), security: mmf)
 
     assert_equal [ "liquidity", "mutual_fund" ], [ mmf.reload.asset_class, mmf.asset_sub_class ]
   end
@@ -210,11 +220,11 @@ class Security::FundClassificationTest < ActiveSupport::TestCase
   # World_Regions and Sector_Weights are percentages of the equity sleeve.
   test "a bond fund's region and sector do not come from a small equity sleeve" do
     aggg = Security.create!(ticker: "AGGG", exchange_operating_mic: "XLON", country_code: "GB")
-    import(info(kind: "ETF", fund_weights: eodhd_weights(
-      "Asset_Allocation" => { "Bond" => { "Net_Assets_%" => "98.0" }, "Stock US" => { "Net_Assets_%" => "1.0" }, "Cash" => { "Net_Assets_%" => "1.0" } },
-      "World_Regions" => { "North America" => { "Equity_%" => "100" } },
-      "Sector_Weights" => { "Energy" => { "Equity_%" => "100" } }
-    )), security: aggg)
+    import(info(kind: "ETF", fund_weights: {
+      asset_class: { "fixed_income" => 98.0, "equity" => 1.0, "liquidity" => 1.0 },
+      equity_region: { "north_america" => 100.0 },
+      equity_sector: { "Energy" => 100.0 }
+    }), security: aggg)
 
     aggg.reload
     assert_equal "fixed_income", aggg.asset_class
@@ -223,10 +233,9 @@ class Security::FundClassificationTest < ActiveSupport::TestCase
   end
 
   test "an unclassified fund takes neither its listing region nor its equity sleeve's" do
-    import(info(kind: "ETF", fund_weights: eodhd_weights(
-      "Asset_Allocation" => { "Stock US" => { "Net_Assets_%" => "60.0" }, "Bond" => { "Net_Assets_%" => "40.0" } },
-      "World_Regions" => { "North America" => { "Equity_%" => "100" } }
-    )))
+    import(info(kind: "ETF", fund_weights: {
+      asset_class: { "equity" => 60.0, "fixed_income" => 40.0 }, equity_region: { "north_america" => 100.0 }
+    }))
 
     assert_nil @security.reload.asset_class
     assert_nil @security.region
@@ -250,11 +259,6 @@ class Security::FundClassificationTest < ActiveSupport::TestCase
   end
 
   private
-    def eodhd_weights(etf_data, category = nil)
-      provider = Provider::Eodhd.new("test_api_key")
-      category ? provider.send(:fund_weights_from, etf_data, category: category) : provider.send(:fund_weights_from, etf_data)
-    end
-
     def info(kind:, fund_weights: nil, sector: nil)
       Provider::SecurityConcept::SecurityInfo.new(
         symbol: "X", name: nil, links: nil, logo_url: nil, description: nil, kind: kind,

@@ -1,0 +1,7 @@
+---
+zh-TW:
+  push_notifications:
+    budget_description: 預算分類接近上限時也通知我。超出預算的提醒一律會傳送。預設關閉。
+    budget_title: 預算警示
+    description: 適用於你已啟用的所有裝置（瀏覽器與 iOS）。
+    title: 推播通知

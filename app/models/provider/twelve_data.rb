@@ -51,6 +51,10 @@ class Provider::TwelveData < Provider
 
       limit = parsed.dig("plan_daily_limit")
       used = parsed.dig("daily_usage")
+      plan = parsed.dig("plan_category")
+
+      # Only the Basic plan has a daily limit.
+      next UsageData.new(used: used, limit: nil, utilization: nil, plan: plan) if limit.nil? && plan.present?
 
       unless used.is_a?(Numeric) && limit.is_a?(Numeric) && limit.positive?
         raise Error, "Twelve Data returned no usable usage figures"
@@ -60,7 +64,7 @@ class Provider::TwelveData < Provider
         used: used,
         limit: limit,
         utilization: (used.to_f / limit * 100).round(1),
-        plan: parsed.dig("plan_category"),
+        plan: plan,
       )
     end
   end

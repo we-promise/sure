@@ -11,6 +11,12 @@ fr:
         number_format: Format numérique
     errors:
       models:
+        import/row:
+          attributes:
+            entity_type:
+              unsupported_trade_activity: "doit être Buy, Sell, Dividend, Interest ou Fee"
+            amount:
+              required_for_trade_activity: "est obligatoire pour les lignes Dividend, Interest et Fee"
         import:
           attributes:
             raw_file_str:
