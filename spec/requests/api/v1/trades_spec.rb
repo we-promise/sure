@@ -612,14 +612,15 @@ RSpec.describe 'API V1 Trades', type: :request do
             type: :object,
             properties: {
               date: { type: :string, format: :date },
-              qty: { type: :number, description: 'Positive quantity. Sending qty, price, type or nature recomputes the entry amount as signed qty * price + fee, where qty is negative on a sell; what the request leaves out is taken from the trade. Trading 212 FOP fills remain cashless when edited. Legacy cashless transfers without provider classification retain zero cash unless amount is also supplied.' },
+              qty: { type: :number, description: 'Positive quantity. Sending qty, price, type or nature recomputes signed qty * price + fee in the trade currency and converts it to the entry currency with the applicable exchange rate. A missing conversion rate returns 422. What the request leaves out is taken from the trade. Trading 212 FOP fills remain cashless when edited. Legacy Trading 212 cashless transfers without provider classification retain zero cash unless amount is also supplied.' },
               price: { type: :number, description: 'Positive price per unit' },
               type: { type: :string, enum: %w[buy sell sweep_in sweep_out reinvestment], description: 'Side of the trade; takes precedence over nature' },
               nature: { type: :string, enum: %w[inflow outflow], description: 'inflow is a sell, outflow a buy' },
               name: { type: :string },
               notes: { type: :string },
               currency: { type: :string },
-              investment_activity_label: { type: :string, description: 'Changing the label preserves the stored cash amount and name. Trading 212 FOP fills remain cashless when edited.' }
+              amount: { type: :number, description: 'Cash amount in the entry currency. Quantity, price, type or nature edits recompute this amount. Trading 212 FOP fills remain cashless when edited.' },
+              investment_activity_label: { type: :string, description: 'A label-only edit preserves the stored cash amount and name. Trading 212 FOP fills remain cashless when edited.' }
             }
           }
         }

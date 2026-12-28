@@ -152,6 +152,28 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal(-280, @entry.reload.amount)
   end
 
+  test "drawer valuations convert to the cash currency and reject an unavailable rate" do
+    @entry.update!(currency: "EUR", amount: 100)
+    @entry.trade.update!(currency: "EUR", qty: 1, price: 100, fee: 0, exchange_rate: nil)
+    ExchangeRate.find_or_initialize_by(from_currency: "EUR", to_currency: "GBP", date: @entry.date).update!(rate: 0.8)
+
+    patch trade_url(@entry), params: {
+      entry: { currency: "GBP", nature: "outflow", entryable_attributes: { id: @entry.entryable_id, qty: 1, price: 120 } }
+    }
+    assert_redirected_to account_url(@entry.account)
+    assert_equal 96, @entry.reload.amount
+    assert_equal "GBP", @entry.currency
+
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    patch trade_url(@entry), params: {
+      entry: { currency: "JPY", nature: "outflow", entryable_attributes: { id: @entry.entryable_id, qty: 1, price: 130 } }
+    }
+    assert_response :unprocessable_entity
+    assert_equal 96, @entry.reload.amount
+    assert_equal "GBP", @entry.currency
+    assert_equal 120, @entry.trade.price
+  end
+
   test "creates deposit entry" do
     from_account = accounts(:depository) # Account the deposit is coming from
 

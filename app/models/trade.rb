@@ -60,6 +60,14 @@ class Trade < ApplicationRecord
     investment_activity_label == TRANSFER_LABEL && entry.amount.zero?
   end
 
+  def cash_amount_from_valuation(qty:, price:, currency:, date:, fee: self.fee)
+    amount = qty * price + fee
+    return amount if amount.zero? || self.currency.to_s.casecmp?(currency.to_s)
+
+    custom_rate = exchange_rate if currency.to_s.casecmp?(entry.account.currency.to_s)
+    Money.new(amount, self.currency).exchange_to(currency, date: date.to_s.to_date, custom_rate: custom_rate).amount
+  end
+
   def exchange_rate
     extra&.dig("exchange_rate")
   end

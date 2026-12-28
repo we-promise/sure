@@ -857,6 +857,45 @@ class EntryTest < ActiveSupport::TestCase
     assert_not entry.reload.user_modified?
   end
 
+  test "changing a cash-only trade's cash denomination discards its previous rate" do
+    account = accounts(:investment)
+    entry = account.entries.create!(
+      name: "Dividend", date: Date.current, amount: -5, currency: "EUR",
+      entryable: Trade.new(security: securities(:aapl), qty: 0, price: 0, currency: account.currency,
+                          investment_activity_label: "Dividend", exchange_rate: 1.2)
+    )
+    ExchangeRate.find_or_initialize_by(from_currency: "GBP", to_currency: account.currency, date: Date.current).update!(rate: 1.3)
+
+    entry.trade.extra["memo"] = "Retain metadata"
+    entry.update!(currency: "GBP")
+
+    assert_nil entry.reload.trade.exchange_rate
+    assert_nil entry.cash_exchange_rate
+    assert_equal "Retain metadata", entry.trade.extra["memo"]
+    assert_equal(-6.5, Balance::SyncCache.new(account).entries.find { |row| row.id == entry.id }.amount)
+
+    entry.update!(currency: "EUR", entryable_attributes: { id: entry.entryable_id, exchange_rate: 1.4 })
+    assert_equal 1.4, entry.reload.trade.exchange_rate
+  end
+
+  test "unlocking reloads an entry whose protection was changed through another instance" do
+    entry = accounts(:investment).entries.create!(
+      name: "Buy AAPL", date: Date.current, amount: 100, currency: "USD",
+      entryable: Trade.new(security: securities(:aapl), qty: 1, price: 100, currency: "USD")
+    )
+    stale_entry = Entry.find(entry.id)
+    stale_entry.trade
+    entry.update!(user_modified: true, import_locked: true, locked_attributes: { "amount" => true })
+    entry.trade.update!(locked_attributes: { "qty" => true })
+
+    stale_entry.unlock_for_sync!
+
+    assert_not entry.reload.user_modified?
+    assert_not entry.import_locked?
+    assert_empty entry.locked_attributes
+    assert_empty entry.trade.locked_attributes
+  end
+
   private
     # A posted purchase, then a pending one at another merchant for the same
     # amount, which the reconciliation takes for its duplicate.

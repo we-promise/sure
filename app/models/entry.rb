@@ -35,7 +35,7 @@ class Entry < ApplicationRecord
     return unless entryable.respond_to?(:exchange_rate)
     if entryable.is_a?(Trade)
       trade_currency = entryable.currency.to_s.upcase
-      cash_only_rate = entryable.qty.zero? && trade_currency == account.currency.to_s.upcase
+      cash_only_rate = entryable.qty&.zero? && trade_currency == account.currency.to_s.upcase
       return unless trade_currency == currency.to_s.upcase || cash_only_rate
     end
 
@@ -96,6 +96,8 @@ class Entry < ApplicationRecord
 
   validate :cannot_unexclude_split_parent
   validate :split_child_date_matches_parent
+
+  before_validation :clear_stale_cash_trade_rate, if: -> { persisted? && will_save_change_to_currency? }
 
   # new_record? && import_id.blank? keeps this to genuinely new manual
   # entries -- excludes CSV imports (which have their own, separately
@@ -761,9 +763,12 @@ class Entry < ApplicationRecord
   # keeps the two from deadlocking on one leg.
   def unlock_for_sync!
     self.class.transaction do
-      entryable&.lock!
+      locked_entryable = entryable
+      locked_entryable&.lock!
+      lock!("FOR NO KEY UPDATE")
+      self.entryable = locked_entryable
       update!(user_modified: false, import_locked: false, locked_attributes: {})
-      entryable&.update!(locked_attributes: {})
+      locked_entryable&.update!(locked_attributes: {})
     end
   end
 
@@ -1171,6 +1176,17 @@ class Entry < ApplicationRecord
   end
 
   private
+    def clear_stale_cash_trade_rate
+      return unless trade? && trade.qty&.zero? && trade.currency.to_s.casecmp?(account.currency.to_s)
+      return if currency.to_s.casecmp?(currency_in_database.to_s) || currency.to_s.casecmp?(trade.currency.to_s)
+      previous_extra, updated_extra = trade.extra_change_to_be_saved
+      return if previous_extra&.dig("exchange_rate") != updated_extra&.dig("exchange_rate")
+
+      # The old rate describes the previous cash denomination. A replacement
+      # supplied with this edit belongs to the new currency and is retained.
+      trade.exchange_rate = nil
+    end
+
     # Works on the stored row: the loaded transaction may predate the sync
     # that wrote the mark.
     def clear_exclusion_marks
