@@ -358,25 +358,41 @@ class Rule::Health
       end
     end
 
-    # An OR group needs at least one alternative compatible with every other
-    # group. A non-name alternative can satisfy it without constraining the name.
+    # One name has to satisfy all the groups at once. Try exact names first.
+    # Otherwise any number of contains conditions can fit between the two ends.
     def contradicting_names?(rule, other)
       groups = name_groups(rule) + name_groups(other)
-      groups.any? do |alternatives|
-        alternatives.none? do |name|
-          groups.all? { |group| group.any? { |candidate| compatible_names?(name, candidate) } }
-        end
+      return false if groups.size < 2
+
+      groups.flatten(1).each do |name|
+        next unless name.last == "="
+        return false if groups.all? { |group| group.any? { |candidate| same_or_contained?(name, candidate) } }
       end
+
+      groups.reject! { |group| group.any? { |_, operator| operator == "like" } }
+      groups.any? && !compatible_name_edges?(groups)
     end
 
-    # Without an exact name, only two prefixes or two suffixes can rule each
-    # other out. Two unrelated contains conditions can both match.
-    def compatible_names?(name, other)
-      operator, other_operator = name.last, other.last
-      same_edge = operator == other_operator && %w[starts_with ends_with].include?(operator)
-      return true unless operator == "=" || other_operator == "=" || same_edge
+    # Only the longest required prefix and suffix matter, so try those pairs
+    # instead of enumerating every combination of alternatives.
+    def compatible_name_edges?(groups)
+      edges = groups.map do |group|
+        starts = group.filter_map { |text, operator| text.downcase if operator == "starts_with" }
+        ends = group.filter_map { |text, operator| text.downcase if operator == "ends_with" }
+        return false if starts.empty? && ends.empty?
 
-      same_or_contained?(name, other)
+        [ starts, ends ]
+      end
+
+      prefixes = edges.flat_map(&:first).uniq
+      suffixes = edges.flat_map(&:last).uniq
+      prefixes << "" if prefixes.empty?
+      suffixes << "" if suffixes.empty?
+      prefixes.any? do |prefix|
+        suffixes.any? do |suffix|
+          edges.all? { |starts, ends| prefix.start_with?(*starts) || suffix.end_with?(*ends) }
+        end
+      end
     end
 
     def name_groups(rule)
@@ -442,11 +458,15 @@ class Rule::Health
       end)
     end
 
+    def visible_merchants
+      @visible_merchants ||= Current.user ? family.available_merchants_for(Current.user) : family.available_merchants
+    end
+
     def merchant_names
       @merchant_names ||= begin
         ids = rules.flat_map { |rule| leaf_conditions(rule) }
           .select { |condition| condition.condition_type == "transaction_merchant" }.map(&:value).compact_blank.uniq
-        Merchant.where(id: ids.select { |id| UuidFormat.valid?(id) }).pluck(:id, :name).to_h { |id, name| [ id.to_s, name ] }
+        visible_merchants.where(id: ids.select { |id| UuidFormat.valid?(id) }).pluck(:id, :name).to_h { |id, name| [ id.to_s, name ] }
       end
     end
 

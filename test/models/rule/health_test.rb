@@ -420,6 +420,15 @@ class Rule::HealthTest < ActiveSupport::TestCase
     assert_empty health.overlaps
   end
 
+  test "merchant names in the report come from the family's available merchants" do
+    merchant = families(:dylan_family).merchants.create!(name: "Test shop")
+    create_rule(merchant_condition(merchant), category: @groceries)
+    create_rule(name_condition("like", "Test shop"), category: @dining)
+
+    Current.stubs(:user).returns(users(:empty))
+    assert_empty health.overlaps
+  end
+
   test "rules that share name text but require different merchants do not overlap" do
     uber = @family.merchants.create!(name: "Uber")
     deliveroo = @family.merchants.create!(name: "Deliveroo")
@@ -493,6 +502,21 @@ class Rule::HealthTest < ActiveSupport::TestCase
     assert_empty health.overlaps
 
     alternatives.first.update!(value: "Metro Market")
+    assert_equal [ [ below, above ] ], health.overlaps.map { |overlap| [ overlap.rule, overlap.other ] }
+  end
+
+  test "one name must satisfy all OR groups across both rules" do
+    group = ->(prefix, suffix) do
+      Rule::Condition.new(condition_type: "compound", operator: "or",
+        sub_conditions: [ name_condition("starts_with", prefix), name_condition("ends_with", suffix) ])
+    end
+    above = create_rule(group.("uber", "eats"), group.("uber", "taxi"), category: @groceries)
+    alternative = group.("deliveroo", "eats")
+    below = create_rule(alternative, group.("deliveroo", "taxi"), category: @dining)
+
+    assert_empty health.overlaps
+
+    alternative.sub_conditions.detect { |condition| condition.operator == "ends_with" }.update!(value: "TAXI")
     assert_equal [ [ below, above ] ], health.overlaps.map { |overlap| [ overlap.rule, overlap.other ] }
   end
 
