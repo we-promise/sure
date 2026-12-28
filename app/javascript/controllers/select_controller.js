@@ -1,6 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 import { autoUpdate } from "@floating-ui/dom"
 import { updateChildRowNames } from "utils/child_row_names"
+import { normalizeSearch } from "utils/normalize_search"
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -193,7 +194,7 @@ export default class extends Controller {
   }
 
   scrollToSelected() {
-    const selected = this.menuTarget.querySelector(".bg-container-inset")
+    const selected = this.topMatch || this.menuTarget.querySelector(".bg-container-inset")
     if (!selected) return
 
     const container = this.hasContentTarget ? this.contentTarget : this.menuTarget
@@ -276,7 +277,8 @@ export default class extends Controller {
     const visibleOptions = this.visibleOptions()
 
     if (fromSearch) {
-      if (event.key === "Enter" && !event.isComposing) {
+      // Safari marks the Enter that ends an IME composition only by key code 229.
+      if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
         // Never falls through to submit the surrounding form.
         event.preventDefault()
         this.topMatch?.click()
@@ -316,17 +318,21 @@ export default class extends Controller {
 
   // Highlights the option Enter picks from the search box.
   highlightTopMatch(event) {
-    const query = event.target.value.trim().toLowerCase()
+    const query = event.target.value.trim()
     const visible = this.visibleOptions()
-    const exact = visible.find(option => this.namesOf(option).includes(query))
+    const named = normalize => visible.find(option =>
+      this.namesOf(option).some(name => normalize(name) === normalize(query)))
+    // As typed first, so "Café" still finds itself next to a "Cafe".
+    const exact = named(name => name.toLowerCase()) || named(normalizeSearch)
     this.setTopMatch(query ? exact || visible[0] : null)
   }
 
-  // A child option goes by its full label and by its own name.
+  // A child option goes by its full label and by its own name, and any option by
+  // what follows a flag or a time zone's offset.
   namesOf(option) {
     return [option.dataset.filterName, option.querySelector("[data-own-name]")?.textContent]
       .filter(Boolean)
-      .map(name => name.trim().toLowerCase())
+      .flatMap(name => [name.trim(), name.replace(/^\P{L}+/u, "").trim()])
   }
 
   setTopMatch(option) {
@@ -334,6 +340,12 @@ export default class extends Controller {
     this.topMatch = option
     this.topMatch?.classList.add("bg-container-inset-hover")
     this.topMatch?.scrollIntoView({ block: "nearest" })
+    // Focus stays in the search box, so this is how a screen reader learns of it.
+    if (option) {
+      this.searchInput?.setAttribute("aria-activedescendant", option.id)
+    } else {
+      this.searchInput?.removeAttribute("aria-activedescendant")
+    }
   }
 
   focusOption(option) {
