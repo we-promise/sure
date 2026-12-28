@@ -257,6 +257,22 @@ class VestsTest < ApplicationSystemTestCase
     assert_no_text I18n.t("vests.form.price_found")
   end
 
+  test "a pasted price equal to the close shown is kept when the date changes" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+
+    paste_into "input[name='vest[price]']", "$12.34"
+    assert_no_text I18n.t("vests.form.price_found")
+    fill_in I18n.t("vests.form.date"), with: @day_before
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: "12.34"
+  end
+
   test "a vest saved while the close for a new date is being looked up gets that date's close" do
     visit new_vest_path(account_id: @account.id)
 
@@ -423,8 +439,10 @@ class VestsTest < ApplicationSystemTestCase
           if (!String(url).includes("/vests/close")) return fetchNow(url, options);
           return new Promise((resolve) => {
             window.answerClose = () => {
-              window.closeAnswer = fetchNow(url, options);
-              resolve(window.closeAnswer);
+              const answer = fetchNow(url, options);
+              // Cloned before the form reads it, however fast it comes.
+              window.closeAnswer = answer.then((response) => response.clone());
+              resolve(answer);
             };
           });
         };
@@ -446,7 +464,7 @@ class VestsTest < ApplicationSystemTestCase
       page.execute_script("window.answerClose()")
       page.evaluate_async_script(<<~JS)
         const done = arguments[0];
-        window.closeAnswer.then((response) => response.clone().json()).then(() => window.#{wait}(done, 100));
+        window.closeAnswer.then((response) => response.json()).then(() => window.#{wait}(done, 100));
       JS
     end
 

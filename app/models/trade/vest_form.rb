@@ -450,7 +450,8 @@ class Trade::VestForm
     # or the one the ticker names. A save resolves it as the vest will record
     # it; a lookup, and any typed ticker, finds it only if Sure already has it,
     # the way Security::Resolver looks first, so a typo shown a close isn't
-    # saved as a security.
+    # saved as a security. A picked price provider is set on it unsaved, so the
+    # close shown is the one a save, which does store that choice, would use.
     def listed_security(lookup_only:)
       return entry.trade.security if entry
       return security if ticker.present? && !lookup_only
@@ -458,8 +459,11 @@ class Trade::VestForm
       parsed = ticker.present? ? Security.parse_combobox_id(ticker) : { ticker: manual_ticker }
       return if parsed[:ticker].blank?
 
-      Security.find_by_ticker_and_exchange(ticker: parsed[:ticker].strip.upcase,
-                                           exchange_operating_mic: Security.canonical_exchange_operating_mic(parsed[:exchange_operating_mic]))
+      listed = Security.find_by_ticker_and_exchange(ticker: parsed[:ticker].strip.upcase,
+                                                    exchange_operating_mic: Security.canonical_exchange_operating_mic(parsed[:exchange_operating_mic]))
+      picked_provider = Security::Resolver.validated_price_provider(parsed[:price_provider])
+      listed.price_provider = picked_provider if listed && picked_provider
+      listed
     end
 
     # A value with more whole digits than its column holds would fail the

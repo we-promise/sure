@@ -563,6 +563,30 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal "VNEW", form.entry.trade.security.ticker
   end
 
+  test "the close shown for a ticker picked under another price provider is the one a save uses" do
+    day = 3.days.ago.to_date
+    security = Security.create!(ticker: "VPROV", name: "Vest provider", exchange_operating_mic: "XNAS", price_provider: "twelve_data")
+    Setting.stubs(:enabled_securities_providers).returns(%w[twelve_data yahoo_finance])
+    { "twelve_data" => 12, "yahoo_finance" => 10 }.each do |name, close|
+      price = Security::Price.new(date: day, price: close, currency: "USD")
+      Security.stubs(:provider_for).with(name).returns(stub(fetch_security_price: Provider::Response.new(success?: true, data: price, error: nil)))
+    end
+    picked = { vested_qty: 100, price: "", manual_ticker: nil, ticker: "VPROV|XNAS|yahoo_finance", date: day }
+
+    shown = vest_form(**picked).vest_day_close(lookup_only: true)
+    assert_equal 10, shown
+    assert_equal "twelve_data", security.reload.price_provider, "looking the close up changes no security"
+    assert_empty security.prices
+
+    at_once = vest_form(**picked)
+    after_the_lookup = vest_form(**picked, price: shown)
+    [ at_once, after_the_lookup ].each do |form|
+      assert form.save, form.errors.full_messages.to_sentence
+      assert_equal(-1000, Trade::VestForm.parts_of(form.entry).first.amount)
+    end
+    assert_equal "yahoo_finance", security.reload.price_provider
+  end
+
   test "a price the importer carried forward to the vest day doesn't stand in for its close" do
     day = 3.days.ago.to_date
     security = Security.create!(ticker: "VCARRY", name: "Vest carried")

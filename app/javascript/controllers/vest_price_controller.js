@@ -33,19 +33,18 @@ export default class extends Controller {
   // only an input event the user caused marks the price as theirs. A paste
   // or keystroke the money field takes over enters no such event: it
   // converts some and enters them itself, and refuses others. Those mark
-  // the price once the field has handled them, if they changed it and no
-  // close was shown meanwhile.
+  // the price once the field has handled them, if it entered them, even as the
+  // same price, and no close was shown meanwhile.
   typed(event) {
     if (event.type === "input") {
+      this.entered = (this.entered ?? 0) + 1;
       if (event.isTrusted) this.#markTyped();
       return;
     }
 
-    const before = this.priceTarget.value;
-    const shown = this.shown;
+    const { entered, shown } = this;
     setTimeout(() => {
-      if (this.priceTarget.value !== before && this.shown === shown)
-        this.#markTyped();
+      if (this.entered !== entered && this.shown === shown) this.#markTyped();
     });
   }
 
