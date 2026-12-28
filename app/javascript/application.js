@@ -72,8 +72,29 @@ Turbo.StreamActions.redirect = function () {
 // Loads a frame's part of the current page again. Does nothing on pages
 // without that frame.
 Turbo.StreamActions.reload_frame = function () {
-  for (const frame of this.targetElements) frame.src = window.location.href;
+  for (const frame of this.targetElements) {
+    frame.addEventListener("turbo:before-frame-render", keepLinks, { once: true });
+    frame.src = window.location.href;
+  }
 };
+
+// Links with an id stay the same elements and get the new content, so a drawer
+// opened from one can still return focus to it on closing.
+function keepLinks({ detail }) {
+  const { render } = detail;
+  detail.render = (frame, newFrame) => {
+    const focused = document.activeElement;
+    for (const link of newFrame.querySelectorAll("a[id]")) {
+      const kept = frame.querySelector(`#${CSS.escape(link.id)}`);
+      if (!kept) continue;
+      kept.replaceChildren(...link.childNodes);
+      link.replaceWith(kept);
+    }
+    render(frame, newFrame);
+    // Moving an element takes its focus away.
+    if (frame.contains(focused)) focused.focus({ preventScroll: true });
+  };
+}
 
 // Register service worker for PWA offline support
 if ('serviceWorker' in navigator) {

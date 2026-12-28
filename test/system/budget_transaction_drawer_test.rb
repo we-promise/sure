@@ -30,6 +30,9 @@ class BudgetTransactionDrawerTest < ApplicationSystemTestCase
 
     assert_budget_card_without "$43.21"
     assert_equal "Half-typed", find("dialog[open] input[name='entry[name]']").value
+
+    find("dialog[open] [data-action='DS--dialog#close']", match: :first).click
+    assert_focus_on_budget_card
   end
 
   test "an edit made just before closing is saved and updates the budget" do
@@ -49,6 +52,7 @@ class BudgetTransactionDrawerTest < ApplicationSystemTestCase
       assert_no_selector "dialog[open]"
       within("##{dom_id(@budget_category)}") { assert_text "$12.34" }
       assert_equal 12.34, @entry.reload.amount.to_f
+      assert_focus_on_budget_card
     end
   end
 
@@ -61,6 +65,11 @@ class BudgetTransactionDrawerTest < ApplicationSystemTestCase
       end
       within("dialog[open]") { click_on @entry.name }
       assert_selector "dialog[open] input[name='entry[name]'][value='#{@entry.name}']"
+    end
+
+    def assert_focus_on_budget_card
+      assert_no_selector "dialog[open]"
+      assert_equal dom_id(@budget_category, :link), page.evaluate_script("document.activeElement.id")
     end
 
     # The open drawer makes the page behind it inert, which hides it from Capybara's text.
