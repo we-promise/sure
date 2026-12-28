@@ -240,6 +240,15 @@ class Rule::HealthTest < ActiveSupport::TestCase
     assert_empty health.overlaps
   end
 
+  test "appending notes overlaps with replacing them but not another append" do
+    first = create_rule(name_condition("like", "metro"), append_notes: "Check receipt")
+    second = create_rule(name_condition("like", "woolworths metro"), append_notes: "Reimbursable")
+    replacement = create_rule(name_condition("like", "woolworths"), notes: "Groceries")
+
+    assert_equal [ [ replacement, first, [ :notes ] ], [ replacement, second, [ :notes ] ] ],
+      health.overlaps.map { |entry| [ entry.rule, entry.other, entry.attributes ] }
+  end
+
   test "rules whose text is the same or contained overlap even without shared transactions" do
     above = create_rule(name_condition("like", "uber"), category: @groceries)
     below = create_rule(name_condition("=", "UBER EATS"), category: @dining)
@@ -378,6 +387,18 @@ class Rule::HealthTest < ActiveSupport::TestCase
     below = create_rule(name_condition("starts_with", "uber zz"), name_condition("ends_with", "eats"), category: @dining)
 
     assert_equal [ [ below, above, true ] ], health.overlaps.map { |overlap| [ overlap.rule, overlap.other, overlap.same_text ] }
+  end
+
+  test "an exact name must satisfy every required name condition even when one matches" do
+    create_rule(name_condition("=", "Star Market"), category: @groceries)
+    grouped = create_rule(
+      Rule::Condition.new(condition_type: "compound", operator: "and", sub_conditions: [ name_condition("starts_with", "Metro"), name_condition("like", "Market") ]),
+      category: @dining
+    )
+    create_rule(name_condition("=", "Metro Station"), category: @groceries)
+    compatible = create_rule(name_condition("=", "METRO Market"), category: @groceries)
+
+    assert_equal [ [ compatible, grouped ] ], health.overlaps.map { |overlap| [ overlap.rule, overlap.other ] }
   end
 
   test "prefixes that cannot both hold are not an overlap" do

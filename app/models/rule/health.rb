@@ -84,12 +84,11 @@ class Rule::Health
   def overlaps
     @overlaps ||= begin
       skipped = shadowed.map { |entry| entry.rule.id }.to_set
-      active = rules.select(&:active?).reject { |rule| failed.include?(rule) }
+      skipped.merge(failed.map(&:id))
+      active = rules.select { |rule| rule.active? && !skipped.include?(rule.id) }
 
       active.each_with_index.flat_map do |rule, index|
-        next [] if skipped.include?(rule.id)
-
-        active.first(index).reject { |other| skipped.include?(other.id) }.filter_map { |other| overlap(rule, other) }
+        active.first(index).filter_map { |other| overlap(rule, other) }
       end
     end
   end
@@ -211,7 +210,7 @@ class Rule::Health
     def overlap(rule, other)
       return if listed_together?(rule, other)
 
-      attributes = field_values(rule).keys & field_values(other).keys
+      attributes = competing_fields(rule, other)
       return if attributes.empty?
 
       shared = matches[rule.id] & matches[other.id]
@@ -220,6 +219,16 @@ class Rule::Health
 
       Overlap.new(rule: rule, other: other, attributes: attributes, shared_count: shared.size,
         match_count: matches[rule.id].size, same_text: same_text)
+    end
+
+    # An earlier claim competes only if it would block a later action.
+    # Appending two different lines to the notes, for example, is additive.
+    def competing_fields(rule, other)
+      @blockers ||= {}.compare_by_identity
+      blockers = @blockers[rule] ||= rule.actions.flat_map do |action|
+        reserves_claims?(action) ? action.blocking_attributes : []
+      end
+      (field_values(other).keys & blockers).map { |attribute| field_for(attribute) }.uniq
     end
 
     def listed_together?(rule, other)
@@ -257,20 +266,23 @@ class Rule::Health
       end
     end
 
-    # Two different exact names, or two prefixes (or suffixes) neither of
-    # which extends the other.
+    # An exact name must satisfy every required text condition. Without an
+    # exact name, only two prefixes or two suffixes can rule each other out.
     def contradicting_names?(rule, other)
-      names = ->(r) { required_conditions(r).select { |condition| condition.condition_type == "transaction_name" } }
-      names.(rule).product(names.(other)).any? do |condition, other_condition|
-        next false unless condition.operator == other_condition.operator
+      (required_names(rule) + required_names(other)).combination(2).any? do |name, other_name|
+        operator, other_operator = name.last, other_name.last
+        same_edge = operator == other_operator && %w[starts_with ends_with].include?(operator)
+        next false unless operator == "=" || other_operator == "=" || same_edge
 
-        text, other_text = [ condition, other_condition ].map { |c| c.value.to_s.gsub(/\s+/, " ").strip }
-        case condition.operator
-        when "=" then text != other_text
-        when "starts_with" then !text.downcase.start_with?(other_text.downcase) && !other_text.downcase.start_with?(text.downcase)
-        when "ends_with" then !text.downcase.end_with?(other_text.downcase) && !other_text.downcase.end_with?(text.downcase)
-        else false
-        end
+        !same_or_contained?(name, other_name)
+      end
+    end
+
+    def required_names(rule)
+      required_conditions(rule).filter_map do |condition|
+        next unless condition.condition_type == "transaction_name" && TEXT_OPERATORS.include?(condition.operator)
+
+        [ condition.value.to_s.gsub(/\s+/, " ").strip, condition.operator ]
       end
     end
 
