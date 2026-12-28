@@ -110,6 +110,71 @@ class SearchableSelectTest < ApplicationSystemTestCase
     assert_equal "Food & Drink > Restaurants", find("[role='option'][data-value='#{categories(:subcategory).id}']").text
   end
 
+  test "Enter finds a name typed without its accents, unless another name is spelled that way" do
+    family = users(:family_admin).family
+    [ "Bank préstecs", "Préstecs", "Cafe", "Café" ].each { |name| family.categories.create!(name: name) }
+    visit edit_transaction_split_path(@entry)
+
+    within category_picker do
+      { "prestecs" => "Préstecs", "cafe" => "Cafe", "café" => "Café" }.each do |query, picked|
+        search = open_list
+        search.set(query)
+        assert_selector HIGHLIGHTED, count: 1, exact_text: picked
+        search.send_keys(:enter)
+
+        assert_selector "button[aria-expanded='false']", exact_text: picked
+      end
+    end
+  end
+
+  test "the search box names the option Enter picks, for screen readers" do
+    within category_picker do
+      search = open_list
+      assert_no_selector "input[aria-activedescendant]"
+      assert_equal find("[role='listbox']")["id"], search["aria-controls"]
+
+      search.send_keys("rest")
+      assert_selector "input[aria-activedescendant='#{find(HIGHLIGHTED)["id"]}']"
+
+      search.send_keys(:arrow_down)
+      assert_no_selector "input[aria-activedescendant]"
+    end
+  end
+
+  test "the Enter that ends a Chinese or Japanese composition in Safari doesn't pick a row" do
+    within category_picker do
+      search = open_list
+      search.set("rest")
+      assert_selector HIGHLIGHTED, count: 1, text: "Restaurants"
+
+      # Safari sends that Enter after the composition ends, marked only by this key code.
+      search.execute_script("this.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }))")
+      assert_selector "button[aria-expanded='true']"
+      assert_selector HIGHLIGHTED, count: 1, text: "Restaurants"
+    end
+  end
+
+  test "typing on the closed field keeps the highlighted match in view, not the selected row" do
+    family = users(:family_admin).family
+    40.times { |n| family.categories.create!(name: format("Rest %02d", n)) }
+    @entry.child_entries.sole.entryable.update!(category: family.categories.find_by!(name: "Rest 39"))
+    visit edit_transaction_split_path(@entry)
+
+    within category_picker do
+      # Focusing the field from a script opens the list, so close it first.
+      trigger.send_keys(:escape, "r")
+      assert_selector "[data-select-target='menu'].opacity-100"
+      assert_selector HIGHLIGHTED, count: 1
+
+      assert find(HIGHLIGHTED).evaluate_script(<<~JS)
+        (() => {
+          const row = this.getBoundingClientRect(), list = this.closest("[role=listbox]").getBoundingClientRect()
+          return row.top >= list.top - 1 && row.bottom <= list.bottom + 1
+        })()
+      JS
+    end
+  end
+
   test "the arrow keys drop the highlight, and going back to the search box brings it back for Enter" do
     within category_picker do
       search = open_list

@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus";
+import { normalizeSearch } from "utils/normalize_search";
 
 // Basic functionality to filter a list based on a provided text attribute.
 export default class extends Controller {
@@ -39,7 +40,7 @@ export default class extends Controller {
     // still match nothing — "".includes("") is true, so without this split
     // it would show every row instead of filtering.
     const rawFilterValue = this.inputTarget.value;
-    const filterValue = this.normalize(rawFilterValue);
+    const filterValue = normalizeSearch(rawFilterValue);
     const items = this.listTarget.querySelectorAll(".filterable-item");
     let noMatchFound = true;
 
@@ -61,7 +62,7 @@ export default class extends Controller {
     }
 
     items.forEach((item) => {
-      const text = this.normalize(item.getAttribute("data-filter-name"));
+      const text = normalizeSearch(item.getAttribute("data-filter-name"));
       const shouldDisplay =
         rawFilterValue.length === 0 ||
         (filterValue.length > 0 && text.includes(filterValue));
@@ -111,24 +112,6 @@ export default class extends Controller {
       });
 
     if (!searching) this.openBeforeSearch.clear();
-  }
-
-  // Case- and diacritic-insensitive: "prestecs" should match "Prèstecs".
-  // NFD splits each accented char into base char + combining mark, then
-  // \p{Mark} strips the marks, so both sides compare on bare base characters.
-  // Not \p{Diacritic}: that property is broader than combining marks — it
-  // also covers standalone characters like "^", "`", the middot, and
-  // modifier letters (e.g. the Hawaiian ʻokina) — so a query of just one of
-  // those would normalize to "", and "".includes() matches everything,
-  // silently showing every row instead of filtering.
-  // Underscores read as spaces, so an identifier typed as "America/New_York"
-  // finds its label "America/New York".
-  normalize(value) {
-    return value
-      .normalize("NFD")
-      .replace(/\p{Mark}/gu, "")
-      .replaceAll("_", " ")
-      .toLowerCase();
   }
 
   handleKeydown(event) {
