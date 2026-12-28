@@ -443,19 +443,25 @@ class RetirementPlanTest < ActiveSupport::TestCase
     assert_equal BigDecimal("24000"), projection.annual_living_costs
   end
 
-  # An import marks the credit on the loan as a loan_payment before the user
-  # confirms its match: 2,000 + 900 on each side + 600.
-  test "an unconfirmed principal-only transfer pays none of the interest either" do
+  # An import marks the credit on the loan as a loan_payment, which counts as a
+  # full repayment. A suggested match says nothing about it until the user
+  # confirms one: 2,000 + 900 on each side, before, during and after.
+  test "a suggested match leaves a principal-only loan's spending as it was" do
     mine = own_account(owner: @member, amount: 1_000)
     loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
     loan.loan.update!(principal_only_transfers: true)
     create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
-    transfer = create_transfer(from_account: mine, to_account: loan, amount: 900, date: AS_OF - 1.month)
-    [ transfer.outflow_transaction, transfer.inflow_transaction ].each { |transaction| transaction.update!(kind: "loan_payment") }
-    transfer.update!(status: "pending")
     create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
+    paid, received = { mine => 900, loan => -900 }.map do |account, amount|
+      create_transaction(account: account, date: AS_OF - 1.month, amount: amount, kind: "loan_payment").transaction
+    end
+    expenses = -> { RetirementPlan.for(@member).projection(as_of: AS_OF).annual_expenses }
 
-    assert_equal BigDecimal("52800"), RetirementPlan.for(@member).projection(as_of: AS_OF).annual_expenses
+    assert_equal BigDecimal("45600"), expenses.call
+    suggestion = Transfer.create!(outflow_transaction: paid, inflow_transaction: received, status: "pending")
+    assert_equal BigDecimal("45600"), expenses.call
+    suggestion.reject!
+    assert_equal BigDecimal("45600"), expenses.call
   end
 
   # A repayment recorded on the loan itself is a full one whatever the option
@@ -493,13 +499,17 @@ class RetirementPlanTest < ActiveSupport::TestCase
 
   # The loan is charged about 20 of interest a day. In February 2026 that is 28
   # postings, or 20 on weekdays, where a Monday's covers three days in one
-  # posting or in three. One lender was shut for five days.
+  # posting, two or three, or a Friday's does. One lender missed a day, and one
+  # was shut for five.
   test "a premium beside interest posted daily stays in living costs" do
     february = Date.new(2026, 2, 1)..Date.new(2026, 2, 28)
     weekdays = february.select(&:on_weekday?)
     postings = {
       "every day" => february.map { |date| [ date, 20 ] },
       "Mondays in one" => weekdays.map { |date| [ date, date.monday? ? 60 : 20 ] },
+      "a day missed" => february.reject { |date| date.day == 12 }.map { |date| [ date, date.day == 13 ? 40 : 20 ] },
+      "Fridays in one" => weekdays.map { |date| [ date, date.friday? ? 60 : 20 ] },
+      "Mondays in two" => weekdays.flat_map { |date| date.monday? ? [ [ date, 20 ], [ date, 40 ] ] : [ [ date, 20 ] ] },
       "Mondays in three" => weekdays.flat_map { |date| [ [ date, 19 ] ] * (date.monday? ? 3 : 1) },
       "a long holiday" => february.reject { |date| date.day.in?(5..8) }.map { |date| [ date, date.day == 9 ? 100 : 20 ] }
     }
@@ -513,6 +523,34 @@ class RetirementPlanTest < ActiveSupport::TestCase
         assert_equal (2_000 + kept) * 12, RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs, "#{label} and #{others}"
         [ mine, loan ].each(&:destroy!)
       end
+    end
+  end
+
+  # Each premium is near three days' interest, but every day of the month has its
+  # own posting already. Where weekends are posted together it cannot be told
+  # from one.
+  test "a premium worth several days' interest stays when every day has its own" do
+    [ 60, 65 ].each do |premium|
+      { [ 20 ] * 28 => premium, [ 20 ] * 30 => premium, [ 20 ] * 16 + [ 60 ] * 4 => 0 }.each do |interest, kept|
+        mine, loan = loan_charged(interest + [ premium ])
+
+        assert_equal (2_000 + kept) * 12, RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs, "#{premium} beside #{interest.tally}"
+        [ mine, loan ].each(&:destroy!)
+      end
+    end
+  end
+
+  # 200,000 at 3.6% is 600 for a twelfth of a year. By the day it is 552.33 for
+  # February's 28, or 611.51 for the 31 to a payment on the 15th. The premium of
+  # 45 brings February's near 600.
+  test "a month's interest is judged by the loan's day count" do
+    { [ "actual_365", 276.16, 276.17, 45 ] => 45, [ "actual_actual", 276.16, 276.17, 45 ] => 45,
+      [ "actual_365", 305.75, 305.76, 45 ] => 45, [ "thirty_360", 300, 300, 45 ] => 45 }.each do |(convention, *charges), kept|
+      mine, loan = loan_charged(charges)
+      loan.loan.update!(day_count_convention: convention, start_date: Date.new(2025, 6, 15))
+
+      assert_equal (2_000 + kept) * 12, RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs, "#{charges} by #{convention}"
+      [ mine, loan ].each(&:destroy!)
     end
   end
 
@@ -540,6 +578,16 @@ class RetirementPlanTest < ActiveSupport::TestCase
       assert_equal (2_000 + kept) * 12, RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs, "#{[ interest, premium ].compact} with a reset on #{reset_on}"
       [ mine, loan ].each(&:destroy!)
     end
+  end
+
+  # A provider can date a loan's first rate on the day it starts.
+  test "a loan's first interest is judged at the rate it started on" do
+    loan = own_account(owner: @member, amount: 200_000,
+                       accountable: Loan.new(rate_type: "variable", interest_rate: 3.6, term_months: 300, initial_balance: 200_000,
+                                             start_date: Date.new(2026, 2, 10), variable_rate_schedule: { "2026-02-10" => "1.6" }))
+    pay_loan_with_interest(loan, interest: 267)
+
+    assert_equal BigDecimal("24000"), RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs
   end
 
   # 150,000 of the 200,000 was repaid after the month: its interest was on the

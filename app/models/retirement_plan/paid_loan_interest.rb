@@ -34,14 +34,15 @@
 class RetirementPlan::PaidLoanInterest
   include IncomeStatement::ScopedTransactionsQuery
 
-  # What a month's interest may come to, as a share of a twelfth of the year's
-  # on what was owed. It runs further below than above: an offset account or an
-  # extra repayment lowers it, while a longer month adds a few per cent.
+  # What a month's interest may come to, as a share of what the loan's rate and
+  # day count charge on what was owed. It runs further below than above: an
+  # offset account or an extra repayment lowers it, while a lender that counts
+  # days on a loan recorded as 30/360 adds a few per cent in a longer month.
   INTEREST_RANGE = BigDecimal("0.5")..BigDecimal("1.2")
 
   # How near a charge on its own must be, as a share of that, to be the interest
-  # with nothing added: otherwise a small fee beside it could make up the days
-  # by which a month differs from a twelfth of a year.
+  # with nothing added: otherwise a small fee beside it could make up the
+  # difference where the lender counts the days another way.
   NEAR = BigDecimal("0.1")
 
   # The most charges in a month to try in every combination. A lender that posts
@@ -87,26 +88,34 @@ class RetirementPlan::PaidLoanInterest
 
   private
     # The charges that make up each month's interest. The payment pays for the
-    # period that opened at the due date before it, so that is the rate to look
-    # for, as Loan::Simulator does. A lender can also charge by the calendar
-    # month, so when a rate changes between the two, the nearer match counts.
+    # period that opened at the due date before it, at the rate it opened on, as
+    # Loan::Simulator charges it. A lender can also charge by the calendar month,
+    # so where the two differ, the nearer match counts.
     def interest_among(loan, loan_charges)
       rates = Loan::RateResolver.for(loan)
 
       loan_charges.group_by { |charge| charge.date.beginning_of_month }.flat_map do |month, month_charges|
         candidates = month_charges.select { |charge| charge.amount&.positive? && !charge.transfer_fee }
-        [ period_opening(loan, month), month ].map { |date| month_charges.first.owed * rates.accrual_rate_for(date) / 1200 }.uniq
+        [ payment_period(loan, month), [ month, month.next_month ] ]
+          .map { |opening, closing| month_charges.first.owed * accrual_factor(loan, rates, opening, closing) }.uniq
           .map { |expected| [ adding_up_to(expected, candidates), expected ] }.reject { |set, _| set.empty? }
           .min_by { |set, expected| (set.sum(&:amount) / expected - 1).abs }&.first || []
       end
     end
 
-    # The day the period paid for in `month` opened: the due date before, or the
-    # start of the loan.
-    def period_opening(loan, month)
+    # The period paid for in `month`: from the due date before, or the start of
+    # the loan, to the next one.
+    def payment_period(loan, month)
       start = loan.origination_date
-      due = (month.year - start.year) * 12 + month.month - start.month
-      start >> [ due - 1, 0 ].max
+      due = [ (month.year - start.year) * 12 + month.month - start.month, 1 ].max
+      [ start >> due - 1, start >> due ]
+    end
+
+    def accrual_factor(loan, rates, opening, closing)
+      Loan::AmortizationMath.accrual_factor(
+        annual_percentage: rates.accrual_rate_for(opening), period_start: opening, period_end: closing,
+        day_count_convention: loan.day_count_convention
+      )
     end
 
     # Nothing on a loan's rows says which are interest, and a lender can post it
@@ -127,15 +136,18 @@ class RetirementPlan::PaidLoanInterest
 
     # The charges that are a day's interest, or several days' posted together
     # after a weekend or a holiday. Most of them are one day's, so the middle one
-    # is. A premium that is a whole number of days' interest is taken for them,
-    # and interest whose daily amount changes in the month is left with the others.
+    # is. Where the single days alone come nearer to the whole month, the longer
+    # ones are premiums, not interest. Beside a lender that does post several days
+    # together, a premium that is a whole number of days' interest is taken for
+    # them, and interest whose daily amount changes in the month is left with the
+    # others.
     def daily(charges)
       day = charges.map(&:amount).sort[charges.size / 2]
+      month = day * charges.first.date.end_of_month.day
 
-      charges.select do |charge|
-        days = (charge.amount / day).round
-        days.between?(1, LONGEST_GAP) && (charge.amount - day * days).abs <= day * days * NEAR
-      end
+      days_posted = charges.group_by { |charge| (charge.amount / day).round }.slice(*1..LONGEST_GAP)
+        .to_h { |days, posted| [ days, posted.select { |charge| (charge.amount - day * days).abs <= day * days * NEAR } ] }
+      [ days_posted.fetch(1), days_posted.values.flatten ].min_by { |set| (set.sum(&:amount) - month).abs }
     end
 
     # Every charge in a month with a payment that counts, `paid_in_full` when
@@ -166,7 +178,7 @@ class RetirementPlan::PaidLoanInterest
       <<~SQL
         WITH paid_months AS (
           SELECT COALESCE(inflows.account_id, ae.account_id) AS loan_id, date_trunc('month', ae.date) AS month,
-                 BOOL_OR(inflows.id IS NULL AND NOT EXISTS (SELECT 1 FROM transfers WHERE inflow_transaction_id = t.id)) AS repaid_on_loan
+                 BOOL_OR(inflows.id IS NULL AND NOT EXISTS (SELECT 1 FROM transfers WHERE inflow_transaction_id = t.id AND status = 'confirmed')) AS repaid_on_loan
           FROM transactions t
           #{entries_join_sql("t")}
           #{accounts_join_sql}
