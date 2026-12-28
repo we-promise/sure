@@ -17,23 +17,28 @@ class Portfolio::SectionRegistry
   # The built-in section keys, in declaration order. The preferences
   # endpoint accepts only these, so a saved order or collapsed set cannot
   # carry arbitrary strings into the user's preferences.
-  KEYS = %w[kpis performance drivers index_chart comparison value_chart realized_gains income holdings accounts].freeze
+  KEYS = %w[kpis performance drivers index_chart comparison value_chart realized_gains income holdings accounts targets].freeze
 
   # Everything an account card's logo reads, preloaded onto the cards.
   CARD_PRELOADS = [ { logo_attachment: :blob }, :accountable, :plaid_account, :simplefin_account, { account_providers: :provider } ].freeze
 
-  attr_reader :statement, :period, :as_of, :user, :sort, :dir, :extra_sections
+  attr_reader :statement, :whole_statement, :period, :as_of, :user, :sort, :dir, :extra_sections
 
   # `sort` and `dir` are the holdings table's query-string state, passed
   # through as given: the statement whitelists them
   # (InvestmentStatement::HOLDINGS_SORT_KEYS, HOLDINGS_SORT_DIRECTIONS) and
   # falls back to its defaults for anything else.
   #
+  # `whole_statement` is the unfiltered one when `statement` covers only the
+  # account the page is filtered to. The targets are for the whole portfolio,
+  # so their section reads it.
+  #
   # `extra_sections` are appended after the built-ins, in the order given. It
   # is the seam that keeps this list open: a section can be added (or a test
   # can add one) without editing the built-in list.
-  def initialize(statement:, period:, as_of:, user:, sort: nil, dir: nil, extra_sections: [])
+  def initialize(statement:, period:, as_of:, user:, sort: nil, dir: nil, whole_statement: statement, extra_sections: [])
     @statement = statement
+    @whole_statement = whole_statement
     @period = period
     @as_of = as_of
     @user = user
@@ -90,7 +95,9 @@ class Portfolio::SectionRegistry
           key: "performance",
           title: "portfolios.sections.performance",
           partial: "portfolios/performance",
-          locals: shared_locals.merge(performance: performance, returns: returns),
+          # Only an admin can set the risk-free rate, so only an admin's
+          # prompt links to the setting.
+          locals: shared_locals.merge(performance: performance, returns: returns, can_set_risk_free_rate: user&.admin? || false),
           visible: true,
           collapsible: true
         },
@@ -152,8 +159,8 @@ class Portfolio::SectionRegistry
           title: "portfolios.sections.income",
           partial: "portfolios/income",
           locals: shared_locals.merge(income: performance.income, trailing: trailing_performance.income, bars: income_bars,
-                                      securities: income_by_security, rate_missing: income_rate_missing?,
-                                      card_total: kpis[:income]),
+                                      securities: income_by_security, yields: income_yields,
+                                      rate_missing: income_rate_missing?, card_total: kpis[:income]),
           visible: true,
           collapsible: true
         },
@@ -171,6 +178,15 @@ class Portfolio::SectionRegistry
           partial: "portfolios/accounts",
           locals: shared_locals.merge(accounts: accounts_for_cards),
           visible: accounts_for_cards.any?,
+          collapsible: true
+        },
+        # Always visible: with no targets set it is where they are set.
+        {
+          key: "targets",
+          title: "portfolios.sections.targets",
+          partial: "portfolios/targets",
+          locals: shared_locals.merge(drift: drift, filtered: !statement.equal?(whole_statement)),
+          visible: true,
           collapsible: true
         }
       ]
@@ -207,18 +223,19 @@ class Portfolio::SectionRegistry
       @value_unavailable = statement.portfolio_value_unconvertible_count == statement.investment_accounts.size
     end
 
-    # One Portfolio::Performance for the request, so the six figures below and
+    # One Portfolio::Performance for the request, so the figures below and
     # the disclosure flags all come from a single computation over a single
-    # period rather than from six that could each re-derive it.
+    # period rather than from several that could each re-derive it.
     def performance
       @performance ||= statement.performance(period: period)
     end
 
-    # The six return figures, read here so the partial only formats. Each may
+    # The return figures, read here so the partial only formats. Each may
     # be nil -- a missing rate, fewer than two balance days, or no
     # money-weighted return for a valuation-only scope -- and nil is passed
     # through rather than defaulted, because a zero return and no return are
-    # different statements.
+    # different statements. Sharpe and Sortino are also nil with no risk-free
+    # rate set.
     def returns
       @returns ||= {
         twr: performance.time_weighted_return,
@@ -226,7 +243,9 @@ class Portfolio::SectionRegistry
         mwr: performance.money_weighted_return,
         annualized_mwr: performance.annualized_money_weighted_return,
         volatility: performance.volatility,
-        max_drawdown: performance.max_drawdown
+        max_drawdown: performance.max_drawdown,
+        sharpe: performance.sharpe,
+        sortino: performance.sortino
       }
     end
 
@@ -375,6 +394,49 @@ class Portfolio::SectionRegistry
       @income_by_security ||= Portfolio::IncomeBySecurity.from_income(performance.income)
     end
 
+    # Each listed security's last twelve months of income over what the units
+    # held now cost: { security id => fraction }. The twelve months and not the
+    # row's own amount, because a yield is a yearly figure and must not move
+    # with the period.
+    #
+    # Today's cost, so a position partly sold in the year reads high and one
+    # bought in it reads low.
+    #
+    # Only income paid into the accounts that hold it now, whose units make up
+    # the cost: a closed broker's dividends came from units no longer in it.
+    #
+    # Absent, never zero, when either side is partial: the security is not held,
+    # a position's cost is unknown or in a currency with no rate, an account
+    # holding it has a dividend in the year that names no security, only other
+    # accounts were paid, or some of the year's income may have dropped out for
+    # want of a rate.
+    def income_yields
+      @income_yields ||= if trailing_performance.rate_missing?
+        {}
+      else
+        trailing = Portfolio::IncomeBySecurity.from_income(trailing_performance.income)
+        held = holdings_rows.index_by { |row| row.security.id }
+        unnamed = trailing.unattributed_events.select { |event| event.label == "Dividend" }.map(&:account_id)
+
+        income_by_security.rows.each_with_object({}) do |row, yields|
+          cost = known_cost(held[row.security.id])
+          next unless cost&.positive?
+
+          account_ids = held[row.security.id].positions.map(&:account_id)
+          income = trailing.amount_from(row.security, account_ids)
+          yields[row.security.id] = income / cost unless income.zero? || account_ids.intersect?(unnamed)
+        end
+      end
+    end
+
+    # A held security's cost over every unit of it, in the family currency, or
+    # nil when it covers only some of them.
+    def known_cost(holdings_row)
+      return if holdings_row.nil? || holdings_row.missing_cost_basis || holdings_row.unvalued_positions.positive?
+
+      holdings_row.avg_cost.amount * holdings_row.qty if holdings_row.avg_cost
+    end
+
     # A month whose reversals exceed its payments goes on the second bar, so
     # the first less the second is the period's total.
     def income_bars
@@ -454,6 +516,10 @@ class Portfolio::SectionRegistry
         ActiveRecord::Associations::Preloader.new(records: accounts, associations: CARD_PRELOADS).call
         accounts
       end
+    end
+
+    def drift
+      @drift ||= Portfolio::Drift.new(whole_statement, user ? Portfolio::AllocationTargets.for(user) : Portfolio::AllocationTargets.new)
     end
 
     def shared_locals

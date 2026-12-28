@@ -203,6 +203,32 @@ class PortfoliosTest < ApplicationSystemTestCase
     assert paths.values.none? { |d| d.include?("NaN") }
   end
 
+  # The whole loop an admin follows: no rate, so a prompt in place of the two
+  # cards; the prompt's link to Preferences; a rate entered there saves on
+  # change; back on the page the cards are shown and the prompt is gone.
+  test "setting a risk-free rate from the prompt shows Sharpe and Sortino" do
+    visit portfolio_path
+
+    within("#portfolio-performance") do
+      assert_no_text I18n.t("portfolios.performance.sharpe")
+      click_link I18n.t("portfolios.performance.risk_free_rate_link")
+    end
+
+    assert_current_path settings_preferences_path
+    fill_in I18n.t("settings.preferences.show.risk_free_rate_percent"), with: "4.25"
+    find("body").click
+    assert_selector "input[name='user[family_attributes][risk_free_rate_percent]'][value='4.25']"
+    assert_equal BigDecimal("4.25"), @user.family.reload.risk_free_rate_percent
+
+    visit portfolio_path
+
+    within("#portfolio-performance") do
+      assert_text I18n.t("portfolios.performance.sharpe")
+      assert_text I18n.t("portfolios.performance.sortino")
+      assert_no_selector "#portfolio-risk-free-rate-prompt"
+    end
+  end
+
   # Working out the date axis again for every point reads each date as many
   # times as there are points, which freezes the page on a long period.
   test "drawing the account comparison reads each date a fixed number of times" do
@@ -243,6 +269,68 @@ class PortfoliosTest < ApplicationSystemTestCase
       drawn_to = page.evaluate_script(line_end)
       raise Capybara::ExpectationNotMet, "the line ends at #{drawn_to}px of 300" unless drawn_to == 300
     end
+  end
+
+  test "switching strategy keeps the cash typed, and Enter keeps the strategy" do
+    Portfolio::AllocationTargets.new(weights: { equity: 60, fixed_income: 40 }).save_for(@user)
+    visit portfolio_path
+    click_link I18n.t("portfolios.targets.plan")
+
+    within "#portfolio-rebalance-plan" do
+      assert_selector "button[value=hybrid][aria-pressed=true]"
+      fill_in "cash", with: "1000"
+      click_button I18n.t("portfolios.rebalance_plan.strategies.cash_flow")
+
+      assert_selector "button[value=cash_flow][aria-pressed=true]"
+      assert_field "cash", with: "1000.00"
+      assert_no_text I18n.t("portfolios.rebalance_plan.actions.sell")
+
+      fill_in "cash", with: "2500"
+      find_field("cash").send_keys(:enter)
+
+      assert_selector "button[value=cash_flow][aria-pressed=true]"
+      assert_field "cash", with: "2500.00"
+    end
+    assert_current_path portfolio_path
+  end
+
+  # A finished sync refreshes the page with a morph.
+  test "a page refresh keeps the open plan and the cash it was made with" do
+    Portfolio::AllocationTargets.new(weights: { equity: 60, fixed_income: 40 }).save_for(@user)
+    visit portfolio_path
+    click_link I18n.t("portfolios.targets.plan")
+    fill_in "cash", with: "1000"
+    click_button I18n.t("portfolios.rebalance_plan.strategies.cash_flow")
+    assert_selector "button[value=cash_flow][aria-pressed=true]"
+
+    page.execute_script(%(document.addEventListener("turbo:morph", () => document.documentElement.dataset.morphed = "1", { once: true }); Turbo.visit(location.href, { action: "replace" })))
+
+    assert_selector "html[data-morphed]"
+    assert_selector "turbo-frame#portfolio-rebalance-plan[complete]:not([busy])"
+    assert_selector "button[value=cash_flow][aria-pressed=true]"
+    assert_field "cash", with: "1000.00"
+  end
+
+  test "a preset replaces the weights in the targets form, and saving it shows them on the filtered page" do
+    Portfolio::AllocationTargets.new(weights: { equity: 50, commodity: 50 }).save_for(@user)
+    filtered = portfolio_path(account_id: accounts(:investment).id)
+    visit filtered
+    click_link I18n.t("portfolios.targets.edit")
+
+    within("dialog[open]") do
+      find("#preset_trigger").click
+      find("[role=option][data-value=growth]").click
+
+      assert_field "allocation_targets[weights][equity]", with: "80"
+      assert_field "allocation_targets[weights][fixed_income]", with: "20"
+      assert_field "allocation_targets[weights][commodity]", with: ""
+      click_button I18n.t("portfolios.edit_allocation_targets.save")
+    end
+
+    assert_text I18n.t("portfolios.update_allocation_targets.success")
+    assert_current_path filtered
+    assert_no_selector "dialog[open]"
+    assert_equal({ "equity" => 80, "fixed_income" => 20 }, @user.reload.portfolio_allocation_targets["weights"])
   end
 
   private

@@ -31,6 +31,10 @@ en:
         month_start_day_warning: Your budgets and MTD calculations will use this custom start day instead of the 1st of each month.
         investment_contributions_as_spending: Count investing as spending
         investment_contributions_as_spending_hint: Money moved into investment accounts counts as spending in budgets, reports and the cash flow chart. Turn off to show it as invested instead.
+        investments_title: Investments
+        investments_subtitle: Settings the portfolio page measures against
+        risk_free_rate_percent: Risk-free rate (% a year)
+        risk_free_rate_percent_hint: The return you could earn without risk, such as a cash or short-term government rate. Sharpe and Sortino ratios measure your portfolio against it. Leave blank to hide them.
         personal_budgets: Personal budgets
         personal_budgets_hint: Enable individual budgets for each family member.
         household_budget_enabled: Household budget
