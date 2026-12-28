@@ -1,0 +1,75 @@
+---
+en:
+  equity_grants:
+    create:
+      created: Grant added
+    update:
+      updated: Grant updated
+    destroy:
+      deleted: Grant deleted
+    forfeit:
+      forfeited: Remaining units marked as forfeited
+    tab:
+      actions: Actions
+      add_grant: Add grant
+      add_grant_title: Add a grant
+      add_vest: Add vests
+      add_vest_hint: For a repeating schedule, set how many months apart and how many vests; each gets the same number of units. Dates that already have a vest are skipped.
+      add_vest_title: Add vests
+      count: Number of vests
+      delete: Delete
+      empty_description: Track stock grants (RSUs or options) and their vesting schedules to see what vests next and what it's worth. Add a grant below.
+      empty_title: No grants yet
+      estimated_value: Value now
+      every_months: Every N months
+      forfeit: Forfeit remaining
+      forfeit_confirm_body: Vests after today stop counting, for example after leaving the company. The grant and its past vests are kept.
+      forfeit_confirm_title: Forfeit the remaining units?
+      forfeited_on: "Forfeited %{date}"
+      grant: Grant
+      grant_date: Grant date
+      grant_identifier: Grant ID
+      grant_types:
+        option: Options
+        rsu: RSUs
+      granted: Granted
+      grants_title: Grants
+      net_proceeds: Net proceeds
+      next_12_months: Vesting in the next 12 months
+      next_vest: Next vest
+      none: "—"
+      past_title: Past vests
+      strike_price: Strike price (options)
+      strike_price_hint: For options, the price per share to exercise. Options are valued at the amount the share price is above it.
+      ticker: Ticker
+      type: Type
+      units:
+        one: "%{count} unit"
+        other: "%{count} units"
+      units_heading: Units
+      unknown_value: "—"
+      unvalued:
+        one: 1 grant without a price yet
+        other: "%{count} grants without a price yet"
+      unvested: Unvested value
+      unvested_heading: Unvested
+      upcoming_title: Upcoming vests
+      value_note: Values use the latest stored share price and don't include taxes. Grants don't change this account's balance.
+      vest_date: Vest date
+      vested: Vested
+      vests:
+        one: "%{count} vest"
+        other: "%{count} vests"
+      withheld: Withheld
+  equity_vests:
+    create:
+      created:
+        zero: No new vests added
+        one: Vest added
+        other: "%{count} vests added"
+      invalid: Enter a valid vest date
+      skipped:
+        one: 1 date already had a vest and was skipped.
+        other: "%{count} dates already had a vest and were skipped."
+    destroy:
+      deleted: Vest deleted
