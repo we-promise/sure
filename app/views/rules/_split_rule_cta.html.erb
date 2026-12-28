@@ -1,0 +1,5 @@
+<%# locals: (entry:, action_value:) %>
+<%= render "rules/rule_prompt_cta",
+           message: t(".message", name: entry.name),
+           description: t(".description"),
+           rule_href: new_rule_path(resource_type: "transaction", action_type: "split_transaction", action_value: action_value, name: entry.name) %>

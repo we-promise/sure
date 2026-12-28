@@ -9,10 +9,17 @@ en:
       add_row: Add split
       remove_row: Remove
       remaining: Remaining
+      fill_remaining: Use the remaining amount
+      others_name: "%{name} (rest)"
+      repeat_previous: Repeat last split
+      more_options: Merchant and tags
       amounts_must_match: Split amounts must equal the original transaction amount.
       name_label: Name
       name_placeholder: Split name
       amount_label: Amount
+      type_label: Type
+      share_label: Percent
+      percentage_hint: Fixed amounts are subtracted first. Percentages then divide what's left and must total 100.
       category_label: Category
       uncategorized: "(uncategorized)"
       merchant_label: Merchant
@@ -25,6 +32,7 @@ en:
     create:
       success: Transaction split successfully
       not_splittable: This transaction cannot be split.
+      invalid_shares: Percentages must be above zero, total 100 and leave each part an amount.
     destroy:
       success: Transaction unsplit successfully
     show:

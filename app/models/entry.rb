@@ -172,6 +172,7 @@ class Entry < ApplicationRecord
   SPLIT_PARENT_SQL = "EXISTS (SELECT 1 FROM entries ce WHERE ce.parent_entry_id = entries.id)".freeze
   private_constant :SPLIT_PARENT_SQL
 
+  scope :split_parents, -> { where(SPLIT_PARENT_SQL) }
   scope :excluding_split_parents, -> { where("NOT #{SPLIT_PARENT_SQL}") }
 
   # Non-excluded entries plus split parents. split! excludes the parent so its
@@ -812,6 +813,18 @@ class Entry < ApplicationRecord
 
   def split_child?
     parent_entry_id.present?
+  end
+
+  # The split form shows amounts relative to this entry: a part of an expense is positive although
+  # expenses are displayed as negative, and a negative part goes the other way (a refund).
+  def split_direction
+    amount.negative? ? -1 : 1
+  end
+
+  # Decimals a split part of this entry can have: the currency's, or more when the stored amount
+  # already has more, since the parts must add up to it exactly.
+  def split_amount_precision
+    [ Rule::ActionExecutor::SplitTransaction.amount_precision(currency), amount.scale ].max
   end
 
   # The other side of a split: a child's parent, or a parent's children. Both

@@ -34,10 +34,23 @@ module Notifiable
     end
 
     def resolve_cta(cta)
+      # A CTA carried across a redirect comes back with string keys.
+      cta = cta.to_h.with_indifferent_access
+
       case cta[:type]
       when "category_rule"
         { partial: "rules/category_rule_cta", locals: { cta: } }
+      when "split_rule"
+        split_rule_cta(cta[:entry_id])
       end
+    end
+
+    def split_rule_cta(entry_id)
+      entry = Current.accessible_entries.find_by(id: entry_id)
+      action_value = entry && Entry::SplitRuleSuggestion.new(entry).action_value
+      return unless action_value
+
+      { partial: "rules/split_rule_cta", locals: { entry:, action_value: } }
     end
 
     def resolve_notifications(type, data)

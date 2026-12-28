@@ -1,4 +1,4 @@
-<%# locals: (index:, categories:, merchants:, tags:, name: nil, amount: nil, category_id: nil, merchant_id: nil, tag_ids: [], removable: true) %>
+<%# locals: (index:, currency:, precision:, categories:, merchants:, tags:, name: nil, amount: nil, category_id: nil, merchant_id: nil, tag_ids: []) %>
 
 <%# Styled builder fields and DS pickers, the same controls as the transaction form. %>
 <div class="p-3 rounded-lg border border-secondary bg-container space-y-2" data-split-transaction-target="row">
@@ -13,59 +13,88 @@
             container_class: "w-full md:flex-1 min-w-0",
             data: { split_transaction_target: "nameInput" } %>
 
-      <%= row.number_field :amount,
+      <%= row.select :type,
+            [ [ currency.symbol, "fixed" ], [ "%", "percentage" ] ],
+            { selected: "fixed", label: t("splits.new.type_label"), container_class: "w-20 shrink-0" },
+            data: { split_transaction_target: "typeSelect", action: "change->split-transaction#changeType" } %>
+
+      <%= row.money_field :amount,
             value: amount,
             label: t("splits.new.amount_label"),
-            placeholder: "0.00",
-            step: "0.01",
+            currency_value_override: currency.iso_code,
+            hide_currency: true,
+            precision: precision,
             required: true,
+            container_class: "flex-1 min-w-0 md:flex-none md:w-40",
+            amount_data: { split_transaction_target: "amountInput", action: "input->split-transaction#amountChanged" } %>
+
+      <%= row.number_field :share,
+            label: t("splits.new.share_label"),
+            step: "0.01",
+            min: "0",
             autocomplete: "off",
-            container_class: "flex-1 md:flex-none md:w-32",
-            data: { split_transaction_target: "amountInput", action: "input->split-transaction#updateRemaining" } %>
+            required: true,
+            disabled: true,
+            container_class: "hidden flex-1 min-w-0 md:flex-none md:w-40",
+            data: { split_transaction_target: "shareInput", action: "input->split-transaction#amountChanged" } %>
 
-      <% if removable %>
-        <%= icon "x",
-                  size: "sm",
-                  as_button: true,
-                  aria: { label: t("splits.new.remove_row") },
-                  data: { action: "click->split-transaction#removeRow" } %>
-      <% else %>
-        <div class="w-8 shrink-0 hidden md:block"></div>
+      <%= icon "equal",
+                size: "sm",
+                as_button: true,
+                title: t("splits.new.fill_remaining"),
+                aria: { label: t("splits.new.fill_remaining") },
+                data: { split_transaction_target: "fillButton", action: "click->split-transaction#fillRemaining" } %>
+
+      <%# Hidden by the controller while only two parts are left. %>
+      <%= icon "x",
+                size: "sm",
+                as_button: true,
+                aria: { label: t("splits.new.remove_row") },
+                data: { split_transaction_target: "removeButton", action: "click->split-transaction#removeRow" } %>
+    </div>
+
+    <p class="hidden text-xs text-secondary tabular-nums privacy-sensitive" data-split-transaction-target="shareAmount"></p>
+
+    <div class="category-select-container min-w-0">
+      <%= row.collection_select :category_id,
+            categories,
+            :id,
+            :display_name,
+            { selected: category_id, include_blank: t("splits.new.uncategorized"), label: t("splits.new.category_label"),
+              variant: :badge, searchable: true, scoped_ids: true } %>
+    </div>
+
+    <%# Rarely changed per part, so closed unless the part has its own merchant or tags. %>
+    <%= render DS::Disclosure.new(variant: :inline, open: merchant_id.present? || tag_ids.present?) do |disclosure| %>
+      <% disclosure.with_summary_content do %>
+        <span class="flex items-center gap-1 text-xs text-secondary pointer-coarse:min-h-11">
+          <%= disclosure_chevron %>
+          <%= t("splits.new.more_options") %>
+        </span>
       <% end %>
-    </div>
 
-    <%# Category and merchant share a row and tags get their own, like in the rule form, so the
-        category badge has room for real category names. %>
-    <div class="grid grid-cols-1 md:grid-cols-2 items-start gap-2">
-      <div class="category-select-container min-w-0">
-        <%= row.collection_select :category_id,
-              categories,
-              :id,
-              :display_name,
-              { selected: category_id, include_blank: t("splits.new.uncategorized"), label: t("splits.new.category_label"),
-                variant: :badge, searchable: true, scoped_ids: true } %>
-      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 items-start gap-2">
+        <div class="min-w-0">
+          <%= render DS::MerchantSelect.new(
+                form: row,
+                method: :merchant_id,
+                merchants: merchants,
+                selected_id: merchant_id,
+                label: t("splits.new.merchant_label"),
+                include_blank: t("splits.new.no_merchant")
+              ) %>
+        </div>
 
-      <div class="min-w-0">
-        <%= render DS::MerchantSelect.new(
-              form: row,
-              method: :merchant_id,
-              merchants: merchants,
-              selected_id: merchant_id,
-              label: t("splits.new.merchant_label"),
-              include_blank: t("splits.new.no_merchant")
-            ) %>
+        <div class="min-w-0">
+          <%= render DS::TagSelect.new(
+                form: row,
+                tags: tags,
+                selected_ids: Array(tag_ids),
+                label: t("splits.new.tags_label"),
+                compact: true
+              ) %>
+        </div>
       </div>
-
-      <div class="min-w-0 md:col-span-2">
-        <%= render DS::TagSelect.new(
-              form: row,
-              tags: tags,
-              selected_ids: Array(tag_ids),
-              label: t("splits.new.tags_label"),
-              compact: true
-            ) %>
-      </div>
-    </div>
+    <% end %>
   <% end %>
 </div>
