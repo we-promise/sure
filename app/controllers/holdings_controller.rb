@@ -10,7 +10,7 @@ class HoldingsController < ApplicationController
     @current_holdings = @account.current_holdings.includes(:security).to_a
     Holding.preload_avg_costs(@current_holdings)
     # Listed whether or not the preview is on: the account's value includes them.
-    @bond_positions = @account.bond_positions.where(purchased_on: ..Date.current).order(:maturity_date).to_a
+    @bond_positions = @account.bond_positions.open.where(purchased_on: ..Date.current).order(:maturity_date).to_a
     @trade_republic_categories = trade_republic_categories_for(@account)
   end
 

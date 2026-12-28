@@ -21,6 +21,7 @@ en:
       transaction_history: Transaction history
       investment_trades: Investment trades
       categories_tags_rules: Categories, tags and rules
+      bond_positions_excluded: Bonds are not included yet. Their purchase and settlement transactions are.
       note_label: Note
       note_description: This export includes all of your data, but only some of the data can be imported back via the CSV import feature. We support account, transaction (with category and tags), and trade imports. Other account data cannot be imported and is for your records only.
       cancel: Cancel

@@ -354,6 +354,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_120000) do
   create_table "bond_positions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "account_id", null: false
     t.uuid "entry_id", null: false
+    t.uuid "settlement_entry_id"
     t.string "subtype", null: false
     t.string "product_code"
     t.date "purchased_on", null: false
@@ -364,11 +365,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_120000) do
     t.date "maturity_date", null: false
     t.string "cusip"
     t.string "isin"
+    t.date "closed_on"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["account_id", "maturity_date"], name: "index_bond_positions_on_account_id_and_maturity_date"
     t.index ["entry_id"], name: "index_bond_positions_on_entry_id", unique: true
+    t.index ["settlement_entry_id"], name: "index_bond_positions_on_settlement_entry_id", unique: true
     t.check_constraint "amount > 0::numeric", name: "check_bond_positions_positive_amount"
+    t.check_constraint "closed_on IS NULL OR closed_on >= purchased_on", name: "check_bond_positions_closed_after_purchase"
     t.check_constraint "coupon_frequency::text = ANY (ARRAY['monthly'::character varying, 'quarterly'::character varying, 'semi_annual'::character varying, 'annual'::character varying, 'at_maturity'::character varying]::text[])", name: "check_bond_positions_coupon_frequency_valid"
     t.check_constraint "interest_rate >= 0::numeric", name: "check_bond_positions_non_negative_interest_rate"
     t.check_constraint "maturity_date >= purchased_on", name: "check_bond_positions_maturity_after_purchase"
@@ -3436,6 +3440,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_120000) do
   add_foreign_key "binance_items", "families"
   add_foreign_key "bond_positions", "accounts", on_delete: :cascade
   add_foreign_key "bond_positions", "entries", on_delete: :cascade
+  add_foreign_key "bond_positions", "entries", column: "settlement_entry_id", on_delete: :nullify
   add_foreign_key "brex_accounts", "brex_items"
   add_foreign_key "brex_items", "families"
   add_foreign_key "budget_categories", "budgets", on_delete: :cascade

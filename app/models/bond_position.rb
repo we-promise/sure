@@ -2,18 +2,29 @@
 # than a market price. Buying one books a purchase entry that moves the amount
 # paid from the account's cash into the bond (see Balance::BaseCalculator);
 # the bond's accrued value then counts toward the account's holdings each day
-# (Balance::SyncCache#get_holdings_value).
+# (Balance::SyncCache#get_holdings_value). At maturity it settles: a settlement
+# entry moves its maturity value back into cash and the bond closes, after
+# which it is read-only.
 class BondPosition < ApplicationRecord
   SUBTYPES = %w[zero_coupon fixed_coupon].freeze
   COUPON_FREQUENCIES = BondPosition::Accrual::PERIOD_MONTHS.keys.freeze
 
-  # The key in a purchase entry's Transaction#extra that names its bond.
+  # The key in a purchase or settlement entry's Transaction#extra that names
+  # its bond.
   ENTRY_EXTRA_KEY = "bond_position_id".freeze
+  # Marks the settlement entry, which carries ENTRY_EXTRA_KEY too.
+  SETTLEMENT_EXTRA_KEY = "bond_settlement".freeze
 
   belongs_to :account
   # Created with the position in save_with_purchase_entry!; the column is NOT
   # NULL, and deleting the entry deletes the position.
   belongs_to :entry, optional: true, inverse_of: :bond_position
+  # Booked when the bond settles (settle_if_matured!).
+  belongs_to :settlement_entry, class_name: "Entry", optional: true, inverse_of: :settled_bond_position
+
+  scope :open, -> { where(closed_on: nil) }
+
+  after_destroy :destroy_other_entries
 
   before_validation :apply_product
   before_validation :pay_zero_coupon_at_maturity
@@ -53,11 +64,19 @@ class BondPosition < ApplicationRecord
       entry.lock_saved_attributes!
       entry.mark_user_modified!
       save!
+      settle_if_matured!
     end
   end
 
+  # A settled bond's settlement entry was booked from its terms, so it no
+  # longer changes. A bond corrected to a maturity already past settles now.
   def update_with_purchase_entry!(attributes)
     with_lock do
+      if settled?
+        errors.add(:base, :settled)
+        raise ActiveRecord::RecordInvalid, self
+      end
+
       update!(attributes)
 
       entry.bond_position_write = true
@@ -68,22 +87,57 @@ class BondPosition < ApplicationRecord
       )
       entry.lock_saved_attributes!
       entry.mark_user_modified!
+      settle_if_matured!
     end
   end
 
   # The purchase entry owns the position (Entry has_one :bond_position,
-  # dependent: :destroy), so removing the entry removes both.
+  # dependent: :destroy), so removing the entry removes the bond, and the bond
+  # takes its settlement entry with it (destroy_other_entries).
   def destroy_with_purchase_entry!
     with_lock { entry.destroy! }
+  end
+
+  # Books the settlement once the bond has matured: an entry dated the
+  # maturity date moves the maturity value into cash, and the bond stops
+  # counting toward holdings from that date (held_on?). Returns whether it
+  # settled now. Callers outside a bond save sync the account afterwards.
+  def settle_if_matured!(on: Date.current)
+    with_lock do
+      next false if settled? || !matured?(on:)
+
+      value = estimated_current_value(on: maturity_date).round(4)
+      self.settlement_entry = account.entries.create!(
+        date: maturity_date,
+        name: I18n.t("bond_positions.activity.settlement_name", name: display_name),
+        amount: -value,
+        currency: account.currency,
+        entryable: Transaction.new(
+          kind: "funds_movement",
+          extra: { ENTRY_EXTRA_KEY => id, SETTLEMENT_EXTRA_KEY => true }
+        )
+      )
+      settlement_entry.lock_saved_attributes!
+      settlement_entry.mark_user_modified!
+      update!(closed_on: maturity_date)
+      true
+    end
+  end
+
+  def settled?
+    closed_on.present?
   end
 
   def product
     BondPosition::Catalog.find(product_code)
   end
 
-  # A position counts toward the account's holdings from its purchase date.
+  # A position counts toward the account's holdings from its purchase date
+  # until the day it settles, when its value moves to cash.
   def held_on?(date)
-    purchased_on.present? && date >= purchased_on
+    return false if purchased_on.blank? || date < purchased_on
+
+    closed_on.nil? || date < closed_on
   end
 
   def matured?(on: Date.current)
@@ -125,6 +179,14 @@ class BondPosition < ApplicationRecord
   end
 
   private
+    # Deleting either entry deletes the bond; the bond then removes the other
+    # one, so no cash movement is left behind without its bond.
+    def destroy_other_entries
+      via = destroyed_by_association&.name
+      ids = [ (entry_id unless via == :bond_position), (settlement_entry_id unless via == :settled_bond_position) ].compact
+      Entry.where(id: ids).find_each(&:destroy!)
+    end
+
     def accrual
       key = [ amount, interest_rate, purchased_on, maturity_date, coupon_frequency ]
       @accrual = nil unless @accrual_key == key

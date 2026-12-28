@@ -2,6 +2,7 @@
     the header, overview and history show the saved bond. %>
 <% saved_position = @saved_bond_position || @bond_position %>
 <% can_edit = @account.permission_for(Current.user).in?([ :owner, :full_control ]) %>
+<% settled = saved_position.settled? %>
 
 <%= render DS::Dialog.new(frame: "drawer", responsive: true) do |dialog| %>
   <% dialog.with_header(custom_header: true) do %>
@@ -21,9 +22,16 @@
     <% dialog.with_section(title: t(".overview"), open: true) do %>
       <dl class="space-y-3 px-3 py-2">
         <%= render DS::DetailRow.new(label: t(".principal"), value: format_money(Money.new(saved_position.amount, @account.currency)), value_class: "privacy-sensitive") %>
-        <%= render DS::DetailRow.new(label: t(".current_value"), value: format_money(saved_position.current_value_money), value_class: "privacy-sensitive") %>
+        <% if settled %>
+          <%= render DS::DetailRow.new(label: t(".settlement_value"), value: format_money(saved_position.current_value_money(on: saved_position.closed_on)), value_class: "privacy-sensitive") %>
+        <% else %>
+          <%= render DS::DetailRow.new(label: t(".current_value"), value: format_money(saved_position.current_value_money), value_class: "privacy-sensitive") %>
+        <% end %>
         <%= render DS::DetailRow.new(label: t(".rate"), value: number_to_percentage(saved_position.interest_rate, precision: 3)) %>
         <%= render DS::DetailRow.new(label: t(".maturity"), value: l(saved_position.maturity_date)) %>
+        <% if settled %>
+          <%= render DS::DetailRow.new(label: t(".settled_on"), value: l(saved_position.closed_on)) %>
+        <% end %>
         <% if saved_position.product %>
           <%= render DS::DetailRow.new(label: t("bond_positions.form.product_code"), value: saved_position.product.label) %>
         <% end %>
@@ -35,11 +43,17 @@
         <% end %>
       </dl>
       <p class="px-3 pb-2 text-xs text-secondary">
-        <%= t(saved_position.matured? ? ".matured_hint" : ".book_value_hint") %>
+        <% if settled %>
+          <%= t(".settled_hint") %>
+        <% elsif saved_position.matured? %>
+          <%= t(".matured_hint") %>
+        <% else %>
+          <%= t(".book_value_hint") %>
+        <% end %>
       </p>
     <% end %>
 
-    <% if can_edit %>
+    <% if can_edit && !settled %>
       <% dialog.with_section(title: t(".details"), open: @bond_position.errors.any?) do %>
         <div class="px-3 py-2">
           <%= render "form", account: @account, bond_position: @bond_position, url: bond_position_path(@bond_position) %>
@@ -86,7 +100,7 @@
 
     <% if can_edit %>
       <% dialog.with_section(title: t(".settings"), open: true) do %>
-        <%= render DS::SettingRow.new(label: t(".delete_title"), hint: t(".delete_subtitle"), class: "px-3 py-2") do %>
+        <%= render DS::SettingRow.new(label: t(".delete_title"), hint: t(settled ? ".delete_settled_subtitle" : ".delete_subtitle"), class: "px-3 py-2") do %>
           <%= render DS::Button.new(
                 text: t(".delete"),
                 variant: "outline_destructive",

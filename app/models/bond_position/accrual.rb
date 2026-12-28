@@ -1,12 +1,13 @@
 # Accrues interest on a bond from its purchase date to its maturity date.
 #
 # Interest accrues period by period, a period being the coupon interval (12
-# months for bonds that pay at maturity). Each period earns
-# value x rate x days / days-in-year, counting the days of the bond year (from
-# one purchase anniversary to the next) that the period falls in. A bond that
-# pays at maturity compounds: each full period's interest joins the value the
-# next period earns on. A coupon bond earns simple interest: its coupons are
-# kept in its value until it settles, as no coupon cash entry is booked.
+# months for bonds that pay at maturity). Following actual/actual (ICMA), a
+# full period earns value x rate / periods-per-year, so every coupon of a bond
+# is the same; a period cut short earns that share of it by its days
+# elapsed / days in the period. A bond that pays at maturity compounds: each
+# full period's interest joins the value the next period earns on. A coupon
+# bond earns simple interest: its coupons are kept in its value until it
+# settles, as no coupon cash entry is booked.
 #
 # Valuation and the bond's period history read the same steps, so they can't
 # disagree. Valuing a bond for every day of a balance sync resumes from the
@@ -81,12 +82,12 @@ class BondPosition::Accrual
     # Advances from `state` to the next period boundary, or to `target` when
     # that comes first. Remembers each boundary reached for value_on.
     def step(state, target)
+      # Steps start on a period boundary, so a full period's share is exactly 1.
       boundary = boundary_on(state.index + 1)
       next_cursor = [ boundary, target ].min
-      bond_year = (state.index * @period_months) / 12
-      days_in_year = (boundary_on_month(12 * (bond_year + 1)) - boundary_on_month(12 * bond_year)).to_i
-      interest = state.value * annual_rate * ((next_cursor - state.cursor).to_i.to_d / days_in_year)
       full_period = next_cursor == boundary
+      share = (next_cursor - state.cursor).to_i.to_d / (boundary - state.cursor).to_i
+      interest = state.value * annual_rate * @period_months / 12 * share
 
       closing_value = compounding? && full_period ? state.value + interest : state.value
       unpaid_coupons = compounding? && full_period ? state.unpaid_coupons : state.unpaid_coupons + interest

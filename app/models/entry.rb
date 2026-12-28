@@ -45,11 +45,15 @@ class Entry < ApplicationRecord
   # Read side only, so a transaction can say which bills it paid. The foreign key
   # already nullifies on delete, so this adds no lifecycle behaviour.
   has_many :recurring_allocations, dependent: nil, inverse_of: :entry
-  # A bond's purchase entry. Deleting the entry deletes the bond.
+  # A bond's purchase entry, and the settlement entry booked when it matures.
+  # Deleting either deletes the bond, which removes the other (see
+  # BondPosition#destroy_other_entries).
   has_one :bond_position, dependent: :destroy, inverse_of: :entry
+  has_one :settled_bond_position, class_name: "BondPosition", foreign_key: :settlement_entry_id,
+                                  dependent: :destroy, inverse_of: :settlement_entry
 
-  # Attributes of a bond's purchase entry that only the bond may change: they
-  # decide when and how much moves between cash and the bond.
+  # Attributes of a bond's purchase or settlement entry that only the bond may
+  # change: they decide when and how much moves between cash and the bond.
   BOND_POSITION_MANAGED_ATTRIBUTES = %w[date amount currency account_id excluded parent_entry_id].freeze
 
   # Set by BondPosition while it rewrites its own purchase entry.
@@ -1236,7 +1240,7 @@ class Entry < ApplicationRecord
 
       changed_attributes = changed & BOND_POSITION_MANAGED_ATTRIBUTES
       changed_attributes << "kind" if entryable.kind_changed?
-      changed_attributes << "extra" if Transaction.bond_position_id_in(entryable.extra) != Transaction.bond_position_id_in(entryable.extra_in_database)
+      changed_attributes << "extra" if Transaction.bond_extra_in(entryable.extra) != Transaction.bond_extra_in(entryable.extra_in_database)
       return if changed_attributes.empty?
 
       errors.add(:base, :bond_position_managed)

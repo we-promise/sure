@@ -8,10 +8,15 @@
     <div class="col-span-4 flex items-center gap-4">
       <%= render DS::FilledIcon.new(icon: "landmark", size: "md", rounded: true) %>
       <div class="space-y-0.5">
-        <%= link_to bond_position.display_name,
-                    bond_position_path(bond_position),
-                    data: { turbo_frame: :drawer },
-                    class: "hover:underline" %>
+        <%# The drawer is part of the preview; without it the name is plain text. %>
+        <% if preview_features_enabled? %>
+          <%= link_to bond_position.display_name,
+                      bond_position_path(bond_position),
+                      data: { turbo_frame: :drawer },
+                      class: "hover:underline" %>
+        <% else %>
+          <%= tag.p bond_position.display_name %>
+        <% end %>
         <%= tag.p bond_position.isin.presence || bond_position.cusip.presence || maturity, class: "text-secondary text-xs uppercase" %>
       </div>
     </div>

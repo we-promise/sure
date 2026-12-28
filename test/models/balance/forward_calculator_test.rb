@@ -1247,6 +1247,29 @@ class Balance::ForwardCalculatorTest < ActiveSupport::TestCase
     assert_equal 4000 + value_today, today.balance
   end
 
+  test "a settled bond moves its maturity value back into cash on the maturity date" do
+    account = create_account_with_ledger(
+      account: { type: Investment, currency: "USD" },
+      entries: [ { type: "opening_anchor", date: Date.new(2025, 12, 1), balance: 5000 } ]
+    )
+    bond = create_bond_position(account: account, purchased_on: Date.new(2026, 1, 1), amount: 1000,
+                                interest_rate: 4, term_months: 6, coupon_frequency: "semi_annual")
+
+    assert bond.settled?
+    maturity_value = bond.estimated_current_value(on: Date.new(2026, 7, 1))
+    assert_equal BigDecimal("1020"), maturity_value.round(4)
+
+    calculated = Balance::ForwardCalculator.new(account).calculate.index_by(&:date)
+
+    day_before = calculated.fetch(Date.new(2026, 6, 30))
+    assert_equal 4000, day_before.cash_balance
+    assert_operator day_before.balance, :>, 5000
+
+    maturity_day = calculated.fetch(Date.new(2026, 7, 1))
+    assert_equal BigDecimal("5020"), maturity_day.cash_balance, "the maturity value is paid into cash"
+    assert_equal BigDecimal("5020"), maturity_day.balance, "the bond no longer counts toward holdings"
+  end
+
   private
     def assert_balances(calculated_data:, expected_balances:)
       # Sort calculated data by date to ensure consistent ordering

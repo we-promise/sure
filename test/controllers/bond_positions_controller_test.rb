@@ -216,7 +216,7 @@ class BondPositionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "holdings name a bond by its product and say when it matured" do
-    create_position(product_code: "us_t_bill_4w", purchased_on: 2.months.ago.to_date)
+    travel_to(40.days.ago) { create_position(product_code: "us_t_bill_4w", purchased_on: Date.current) }
     matured_on = I18n.l(@account.bond_positions.sole.maturity_date)
 
     get holdings_path(account_id: @account.id)
@@ -224,6 +224,60 @@ class BondPositionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a", text: "US T-Bill (4 weeks)"
     assert_includes @response.body, "Matured #{matured_on}"
     assert_not_includes @response.body, "Matures #{matured_on}"
+  end
+
+  test "without the preview a bond in the holdings is plain text, not a link to its drawer" do
+    create_position(product_code: "us_t_note_2y")
+    enable_preview(@user, false)
+
+    get holdings_path(account_id: @account.id)
+
+    assert_response :success
+    assert_select "p", text: "US T-Note (2 years)"
+    assert_select "a", text: "US T-Note (2 years)", count: 0
+    assert_select "a[href^='/bond_positions/']", count: 0
+  end
+
+  test "a settled bond leaves the holdings and opens read-only" do
+    position = create_position(purchased_on: 2.years.ago.to_date, amount: 4321)
+    assert position.settled?
+
+    get holdings_path(account_id: @account.id)
+    assert_not_includes @response.body, "$4,321"
+
+    get bond_position_path(position)
+    assert_response :success
+    assert_includes @response.body, ERB::Util.h(I18n.t("bond_positions.show.settled_hint"))
+    assert_includes @response.body, I18n.t("bond_positions.show.delete_settled_subtitle")
+    assert_select "form[action='#{bond_position_path(position)}'] input[name='bond_position[amount]']", count: 0
+
+    get edit_bond_position_path(position)
+    assert_redirected_to account_path(@account)
+
+    patch bond_position_path(position), params: { bond_position: { amount: 9999 } }
+    assert_redirected_to account_path(@account)
+    assert_equal I18n.t("bond_positions.settled_error"), flash[:alert]
+    assert_equal BigDecimal("4321"), position.reload.amount
+  end
+
+  test "destroying a settled bond removes its purchase and settlement" do
+    position = create_position(purchased_on: 2.years.ago.to_date)
+
+    assert_difference [ "BondPosition.count" ], -1 do
+      assert_difference "Entry.count", -2 do
+        delete bond_position_path(position)
+      end
+    end
+  end
+
+  test "the export dialog says bonds aren't exported to a family holding them" do
+    get new_family_export_path
+    assert_not_includes @response.body, ERB::Util.h(I18n.t("family_exports.new.bond_positions_excluded"))
+
+    create_position
+
+    get new_family_export_path
+    assert_includes @response.body, ERB::Util.h(I18n.t("family_exports.new.bond_positions_excluded"))
   end
 
   test "account activity menu offers a new bond only on manual investment accounts with the preview" do

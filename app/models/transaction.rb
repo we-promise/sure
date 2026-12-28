@@ -492,13 +492,20 @@ class Transaction < ApplicationRecord
     TRANSFER_KINDS.include?(kind)
   end
 
-  # The bond a purchase entry belongs to, from its `extra`.
+  # The bond a purchase or settlement entry belongs to, from its `extra`.
   def self.bond_position_id_in(extra)
     extra[BondPosition::ENTRY_EXTRA_KEY].presence if extra.is_a?(Hash)
   end
 
-  # A bond's purchase: it moves value between the account's cash and the
-  # bond, so it has no category and changes only through the bond.
+  # The keys of `extra` that the bond owns; providers may add their own.
+  def self.bond_extra_in(extra)
+    return {} unless extra.is_a?(Hash)
+
+    extra.slice(BondPosition::ENTRY_EXTRA_KEY, BondPosition::SETTLEMENT_EXTRA_KEY)
+  end
+
+  # A bond's purchase or settlement: it moves value between the account's
+  # cash and the bond, so it has no category and changes only through the bond.
   def bond_position_movement?
     self.class.bond_position_id_in(extra).present?
   end

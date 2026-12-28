@@ -16,7 +16,9 @@ class BondPositionsController < ApplicationController
 
   def edit
     @account = @bond_position.account
-    require_account_permission!(@account)
+    return unless require_account_permission!(@account)
+
+    require_open_bond_position!
   end
 
   def create
@@ -37,6 +39,7 @@ class BondPositionsController < ApplicationController
   def update
     @account = @bond_position.account
     return unless require_account_permission!(@account)
+    return unless require_open_bond_position!
 
     old_purchased_on = @bond_position.purchased_on
     @bond_position.update_with_purchase_entry!(bond_position_params)
@@ -76,6 +79,15 @@ class BondPositionsController < ApplicationController
                                    .where(accounts: { family_id: Current.family.id })
                                    .merge(Account.accessible_by(Current.user))
                                    .find(params[:id])
+    end
+
+    # A settled bond's settlement entry was booked from its terms, so it is
+    # read-only. Deleting it is still allowed.
+    def require_open_bond_position!
+      return true unless @bond_position.settled?
+
+      redirect_back_or_to account_path(@account), alert: t("bond_positions.settled_error")
+      false
     end
 
     def require_bond_account!(account)

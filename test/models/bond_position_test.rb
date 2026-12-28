@@ -303,6 +303,99 @@ class BondPositionTest < ActiveSupport::TestCase
     assert history.none?(&:partial?)
   end
 
+  test "every full coupon period earns the rate divided by the coupons a year" do
+    position = build_position(purchased_on: Date.new(2024, 1, 1), term_months: 24, interest_rate: 4, coupon_frequency: "semi_annual")
+    position.valid?
+
+    history = position.accrual_history(on: Date.new(2026, 1, 1))
+
+    assert_equal [ 182, 184, 181, 184 ], history.map { |period| (period.end_on - period.start_on).to_i }
+    assert_equal [ BigDecimal("20") ] * 4, history.map(&:interest)
+  end
+
+  test "a period cut short earns its share of the period by days" do
+    position = build_position(purchased_on: Date.new(2024, 1, 1), term_months: 24, interest_rate: 4, coupon_frequency: "semi_annual")
+    position.valid?
+
+    assert_equal BigDecimal("1000") + BigDecimal("20") * 91 / 182, position.estimated_current_value(on: Date.new(2024, 4, 1))
+  end
+
+  test "a bond saved after its maturity settles into cash at once" do
+    position = create_position(purchased_on: Date.new(2024, 1, 1), term_months: 12, interest_rate: 4, coupon_frequency: "semi_annual")
+
+    assert position.settled?
+    assert_equal Date.new(2025, 1, 1), position.closed_on
+
+    settlement = position.settlement_entry
+    assert_equal Date.new(2025, 1, 1), settlement.date
+    assert_equal BigDecimal("-1040"), settlement.amount
+    assert_equal "USD", settlement.currency
+    assert_equal "Bond matured: Fixed Coupon Bond", settlement.name
+    assert_equal "funds_movement", settlement.transaction.kind
+    assert_equal({ "bond_position_id" => position.id, "bond_settlement" => true }, settlement.transaction.extra)
+    assert_equal position, settlement.transaction.bond_position
+
+    assert position.held_on?(Date.new(2024, 12, 31))
+    assert_not position.held_on?(Date.new(2025, 1, 1))
+  end
+
+  test "settle_if_matured! waits for the maturity date and settles once" do
+    position = travel_to(Date.new(2026, 1, 1)) { create_position(purchased_on: Date.new(2026, 1, 1), term_months: 6) }
+
+    assert_not position.settle_if_matured!(on: Date.new(2026, 6, 30))
+    assert_not position.settled?
+
+    assert_difference "Entry.count", 1 do
+      assert position.settle_if_matured!(on: Date.new(2026, 7, 3))
+      assert_not position.settle_if_matured!(on: Date.new(2026, 7, 4))
+    end
+    assert_equal Date.new(2026, 7, 1), position.reload.closed_on
+  end
+
+  test "a bond corrected to a maturity already past settles" do
+    position = create_position(purchased_on: Date.new(2026, 1, 1), term_months: 24)
+
+    position.update_with_purchase_entry!(purchased_on: Date.new(2024, 1, 1))
+
+    assert position.reload.settled?
+    assert_equal Date.new(2026, 1, 1), position.settlement_entry.date
+  end
+
+  test "a settled bond can't be changed" do
+    position = create_position(purchased_on: Date.new(2024, 1, 1), term_months: 12)
+
+    error = assert_raises(ActiveRecord::RecordInvalid) { position.update_with_purchase_entry!(amount: 5000) }
+    assert error.record.errors.of_kind?(:base, :settled)
+    assert_equal BigDecimal("1000"), position.reload.amount
+  end
+
+  test "a settlement entry changes only through its bond" do
+    settlement = create_position(purchased_on: Date.new(2024, 1, 1), term_months: 12).settlement_entry
+
+    assert_not settlement.update(amount: -5)
+    assert settlement.errors.of_kind?(:base, :bond_position_managed)
+  end
+
+  test "deleting a settled bond removes its purchase and settlement" do
+    position = create_position(purchased_on: Date.new(2024, 1, 1), term_months: 12)
+    entry_ids = [ position.entry_id, position.settlement_entry_id ]
+
+    position.destroy_with_purchase_entry!
+
+    assert_not BondPosition.exists?(position.id)
+    assert_empty Entry.where(id: entry_ids)
+  end
+
+  test "deleting a settlement entry deletes its bond and purchase" do
+    position = create_position(purchased_on: Date.new(2024, 1, 1), term_months: 12)
+    purchase_id = position.entry_id
+
+    position.settlement_entry.destroy!
+
+    assert_not BondPosition.exists?(position.id)
+    assert_not Entry.exists?(purchase_id)
+  end
+
   private
     def build_position(**attributes)
       @account.bond_positions.build({

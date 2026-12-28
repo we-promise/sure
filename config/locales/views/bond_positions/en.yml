@@ -2,6 +2,7 @@
 en:
   bond_positions:
     unsupported_account: Bonds can only be added to manual investment accounts.
+    settled_error: This bond has settled and can no longer be changed.
     products:
       us_t_bill_4w: US T-Bill (4 weeks)
       us_t_bill_52w: US T-Bill (52 weeks)
@@ -36,7 +37,10 @@ en:
       rate: Interest rate
       maturity: Maturity date
       book_value_hint: Value accrues from the bond's rate. It is not a market price.
-      matured_hint: This bond has matured. Its value stays at its maturity value until you remove it.
+      matured_hint: This bond has matured. Its maturity value moves to the account's cash within a day.
+      settled_hint: This bond has settled. Its maturity value was paid into the account's cash.
+      settlement_value: Paid at maturity
+      settled_on: Settled
       details: Details
       history: History
       no_history: No interest has accrued yet.
@@ -49,6 +53,7 @@ en:
       settings: Settings
       delete_title: Delete bond
       delete_subtitle: Remove this bond and its purchase entry.
+      delete_settled_subtitle: Remove this bond with its purchase and settlement entries.
       delete: Delete
       delete_confirm: Remove this bond?
     form:
@@ -74,3 +79,4 @@ en:
       update: Update bond
     activity:
       purchase_name: "Bond purchase: %{name}"
+      settlement_name: "Bond matured: %{name}"
