@@ -1,0 +1,21 @@
+<%= render DS::Dialog.new do |dialog| %>
+  <% dialog.with_header(title: t(".title"), subtitle: t(".subtitle")) %>
+  <% dialog.with_body do %>
+    <%= styled_form_with model: @schedule, scope: :equity_vest, url: account_equity_vests_path(@account), class: "space-y-4" do |form| %>
+      <%= render "shared/form_errors", model: @schedule if @schedule.errors.any? %>
+
+      <div class="space-y-3">
+        <%= form.select :equity_grant_id, @account.equity_grants.ordered.map { |grant| [ grant.label, grant.id ] }, { label: t(".grant") } %>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <%= form.date_field :vest_date, label: t(".vest_date"), required: true %>
+          <%= form.number_field :units, label: t(".units"), step: "any", min: 0, required: true %>
+          <%= form.number_field :count, label: t(".count"), min: 1, max: EquityVest::Schedule::MAX_VESTS %>
+          <%= form.number_field :every_months, label: t(".every_months"), min: 1, max: EquityVest::Schedule::MAX_VESTS %>
+        </div>
+        <p class="text-xs text-secondary px-1"><%= t(".hint") %></p>
+      </div>
+
+      <%= form.submit t(".save") %>
+    <% end %>
+  <% end %>
+<% end %>

@@ -1,0 +1,23 @@
+<%# locals: (grant:, url:) %>
+
+<%= styled_form_with model: grant, url: url, class: "space-y-4" do |form| %>
+  <%= render "shared/form_errors", model: grant if grant.errors.any? %>
+
+  <div class="space-y-3">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <%= form.text_field :ticker, label: t(".ticker"), required: true, maxlength: 20, placeholder: t(".ticker_placeholder") %>
+      <%= form.select :grant_type, EquityGrant::GRANT_TYPES.map { |type| [ t("equity_grants.types.#{type}"), type ] }, { label: t(".type") } %>
+      <%= form.text_field :grant_identifier, label: t(".grant_identifier"), maxlength: 100 %>
+      <%= form.date_field :grant_date, label: t(".grant_date") %>
+      <%= form.number_field :total_units, label: t(".granted"), step: "any", min: 0 %>
+      <%= form.number_field :strike_price, label: t(".strike_price"), step: "any", min: 0 %>
+    </div>
+    <p class="text-xs text-secondary px-1"><%= t(".strike_price_hint") %></p>
+    <% if grant.persisted? %>
+      <%= form.date_field :forfeited_on, label: t(".forfeited_on"), help_text: t(".forfeited_on_hint") %>
+    <% end %>
+    <%= form.text_field :notes, label: t(".notes"), maxlength: 500 %>
+  </div>
+
+  <%= form.submit t(".save") %>
+<% end %>

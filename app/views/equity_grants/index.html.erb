@@ -1,0 +1,27 @@
+<%= turbo_frame_tag dom_id(@account, :grants) do %>
+  <div class="space-y-4" data-testid="grants-tab">
+    <% if @can_edit && @summary.any? %>
+      <div class="flex flex-wrap justify-end gap-2">
+        <%= render DS::Link.new(text: t(".add_vests"), variant: :outline, icon: "calendar-plus", href: new_account_equity_vest_path(@account), frame: :modal) %>
+        <%= render DS::Link.new(text: t(".add_grant"), variant: :primary, icon: "plus", href: new_account_equity_grant_path(@account), frame: :modal) %>
+      </div>
+    <% end %>
+
+    <% if @summary.any? %>
+      <%= render "equity_grants/figures", summary: @summary %>
+      <%= render "equity_grants/vests", vests: @summary.upcoming, title: t(".upcoming_title"), past: false, can_edit: @can_edit if @summary.upcoming.any? %>
+      <%= render "equity_grants/grants", grants: @summary.grants, can_edit: @can_edit %>
+      <%= render "equity_grants/vests", vests: @summary.past, title: t(".past_title"), past: true, can_edit: @can_edit if @summary.past.any? %>
+    <% else %>
+      <%= render DS::Card.new do %>
+        <%= render DS::EmptyState.new(icon: "award", title: t(".empty_title"), description: t(".empty_description")) do |empty| %>
+          <% if @can_edit %>
+            <% empty.with_action do %>
+              <%= render DS::Link.new(text: t(".add_grant"), variant: :primary, icon: "plus", href: new_account_equity_grant_path(@account), frame: :modal) %>
+            <% end %>
+          <% end %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>

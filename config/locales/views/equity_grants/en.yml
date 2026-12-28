@@ -1,6 +1,9 @@
 ---
 en:
   equity_grants:
+    types:
+      option: Options
+      rsu: RSUs
     create:
       created: Grant added
     update:
@@ -10,66 +13,96 @@ en:
     forfeit:
       forfeited: Remaining units marked as forfeited
     tab:
-      actions: Actions
+      loading: Loading grants...
+    index:
       add_grant: Add grant
-      add_grant_title: Add a grant
-      add_vest: Add vests
-      add_vest_hint: For a repeating schedule, set how many months apart and how many vests; each gets the same number of units. Dates that already have a vest are skipped.
-      add_vest_title: Add vests
-      count: Number of vests
-      delete: Delete
-      empty_description: Track stock grants (RSUs or options) and their vesting schedules to see what vests next and what it's worth. Add a grant below.
+      add_vests: Add vests
+      empty_description: Track stock grants (RSUs or options) and their vesting schedules to see what vests next and what it's worth.
       empty_title: No grants yet
-      estimated_value: Value now
-      every_months: Every N months
-      forfeit: Forfeit remaining
-      forfeit_confirm_body: Vests after today stop counting, for example after leaving the company. The grant and its past vests are kept.
-      forfeit_confirm_title: Forfeit the remaining units?
-      forfeited_on: "Forfeited %{date}"
-      grant: Grant
-      grant_date: Grant date
-      grant_identifier: Grant ID
-      grant_types:
-        option: Options
-        rsu: RSUs
-      granted: Granted
-      grants_title: Grants
-      net_proceeds: Net proceeds
+      past_title: Past vests
+      upcoming_title: Upcoming vests
+    figures:
       next_12_months: Vesting in the next 12 months
       next_vest: Next vest
       none: "—"
-      past_title: Past vests
-      strike_price: Strike price (options)
-      strike_price_hint: For options, the price per share to exercise. Options are valued at the amount the share price is above it.
-      ticker: Ticker
-      type: Type
       units:
-        one: "%{count} unit"
-        other: "%{count} units"
-      units_heading: Units
+        one: "%{formatted} unit"
+        other: "%{formatted} units"
       unknown_value: "—"
-      unvalued:
-        one: 1 grant without a price yet
-        other: "%{count} grants without a price yet"
+      unvalued_grants:
+        one: 1 grant couldn't be valued
+        other: "%{count} grants couldn't be valued"
+      unvalued_vests:
+        one: 1 vest couldn't be valued
+        other: "%{count} vests couldn't be valued"
       unvested: Unvested value
-      unvested_heading: Unvested
-      upcoming_title: Upcoming vests
-      value_note: Values use the latest stored share price and don't include taxes. Grants don't change this account's balance.
-      vest_date: Vest date
-      vested: Vested
+      value_note: Values use the latest stored share price and don't include taxes. Units aren't adjusted for stock splits. Grants don't change this account's balance.
       vests:
         one: "%{count} vest"
         other: "%{count} vests"
+    vests:
+      actions: Actions
+      delete: "Delete the %{date} vest"
+      estimated_value: Value now
+      grant: Grant
+      net_proceeds: Net proceeds
+      none: "—"
+      units: Units
+      vest_date: Vest date
       withheld: Withheld
+    grants:
+      actions: Actions
+      add_vests: "Add vests to %{grant}"
+      delete: "Delete %{grant}"
+      edit: "Edit %{grant}"
+      forfeit: "Forfeit the rest of %{grant}"
+      forfeit_confirm: Forfeit
+      forfeit_confirm_body: Vests after today stop counting, for example after leaving the company. The grant and its past vests are kept. You can change or clear the date by editing the grant.
+      forfeit_confirm_title: Forfeit the remaining units?
+      forfeited_on: "Forfeited %{date}"
+      grant: Grant
+      granted: Granted
+      none: "—"
+      overscheduled: The vests add up to more than was granted
+      title: Grants
+      type: Type
+      unvested: Unvested
+      vested: Vested
+    new:
+      title: Add a grant
+    edit:
+      title: Edit grant
+    form:
+      forfeited_on: Forfeited on
+      forfeited_on_hint: Vests after this date don't count. Clear it if the grant is still vesting.
+      grant_date: Grant date
+      grant_identifier: Grant ID
+      granted: Units granted
+      notes: Notes
+      save: Save grant
+      strike_price: Strike price (options)
+      strike_price_hint: For options, the price per share to exercise, in the currency the stock trades in. Options are valued at the amount the share price is above it.
+      ticker: Ticker
+      ticker_placeholder: ACME
+      type: Type
   equity_vests:
     create:
       created:
-        zero: No new vests added
-        one: Vest added
-        other: "%{count} vests added"
-      invalid: Enter a valid vest date
+        zero: No new vests added.
+        one: 1 vest added.
+        other: "%{count} vests added."
       skipped:
         one: 1 date already had a vest and was skipped.
         other: "%{count} dates already had a vest and were skipped."
     destroy:
       deleted: Vest deleted
+    new:
+      count: Number of vests
+      every_months: Months between vests
+      grant: Grant
+      hint: Leave the number of vests empty to add just one. For a repeating schedule, each vest gets the same number of units, and dates that already have a vest are skipped.
+      save: Add vests
+      subtitle: One vest, or a repeating schedule
+      title: Add vests
+      units: Units per vest
+      vest_date: First vest date
