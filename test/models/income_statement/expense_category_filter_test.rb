@@ -42,7 +42,10 @@ class IncomeStatement::ExpenseCategoryFilterTest < ActiveSupport::TestCase
     create_transaction(account: @checking, amount: 20, date: Date.new(2026, 7, 1), category: elsewhere)
     create_transaction(account: @checking, amount: 30, date: Date.new(2026, 6, 5), category: @dining)
 
-    assert_equal [ "Groceries", "Refunded" ], build_filter([ @dining.id ]).subcategory_names_in_use(@food, period: @period)
+    filter = build_filter([ @dining.id ])
+    assert_equal [ "Groceries", "Refunded" ], filter.subcategory_names_in_use(@food, period: @period, account_ids: nil)
+    assert_equal [ "Groceries", "Refunded" ], filter.subcategory_names_in_use(@food, period: @period, account_ids: [ @checking.id ])
+    assert_empty filter.subcategory_names_in_use(@food, period: @period, account_ids: [])
   end
 
   test "hiding a subcategory unchecks its parent but not its siblings" do
