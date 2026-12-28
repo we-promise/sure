@@ -498,10 +498,7 @@ class RecurringTransaction < ApplicationRecord
     end
   end
 
-  # A cutoff edit must not commit while a pipeline is reconciling an older
-  # cutoff: the transaction-scoped lock shares the pipeline's advisory key, so
-  # in-flight work finishes first and the successor job sees the new date.
-  def serialize_started_on_reconciliation
+  def self.lock_family_reconciliation!(family_id)
     return if family_id.blank?
 
     connection = ActiveRecord::Base.lease_connection
@@ -510,6 +507,13 @@ class RecurringTransaction < ApplicationRecord
         [ "SELECT pg_advisory_xact_lock(?)", Pipeline.advisory_lock_key(family_id) ]
       )
     )
+  end
+
+  # A cutoff edit must not commit while a pipeline is reconciling an older
+  # cutoff: the transaction-scoped lock shares the pipeline's advisory key, so
+  # in-flight work finishes first and the successor job sees the new date.
+  def serialize_started_on_reconciliation
+    self.class.lock_family_reconciliation!(family_id)
   end
 
   # A confirmed detection is not a declaration: its past was observed, so it

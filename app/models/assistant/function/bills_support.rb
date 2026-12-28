@@ -125,13 +125,15 @@ module Assistant::Function::BillsSupport
         occurrence.derived_state.to_s
       end
 
+      remaining = occurrence.paid? ? 0 : [ expected - paid, 0 ].max
+
       {
         due_on: occurrence.due_on.iso8601,
         effective_due_on: occurrence.effective_due_on.iso8601,
         state: state,
         expected: Money.new(expected, occurrence.currency).format,
         paid: Money.new(paid, occurrence.currency).format,
-        remaining: Money.new([ expected - paid, 0 ].max, occurrence.currency).format,
+        remaining: Money.new(remaining, occurrence.currency).format,
         partially_paid: occurrence.scheduled? && paid.positive? && paid < expected
       }
     end
@@ -171,7 +173,7 @@ module Assistant::Function::BillsSupport
     def visible_confirmed_allocations
       RecurringAllocation.confirmed
                          .left_joins(:entry)
-                         .where("recurring_allocations.entry_id IS NULL OR entries.account_id IN (?)", accessible_account_ids.to_a)
+                         .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", accessible_account_ids.to_a)
     end
 
     # current_occurrence resolved from the preloaded association instead of

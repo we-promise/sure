@@ -117,6 +117,7 @@ class RecurringTransaction
     # because only the caller knows whether its user may annotate the transaction.
     def allocate!(amount: nil, entry: nil, paid_on: nil, source: nil, cap_at_remaining: false, categorize: false)
       occurrence.with_lock do
+        lock_series_row!
         with_entry_lock(entry) do
           allocated, source_amount, source_currency = resolve_amounts(amount, entry)
           guard_entry_capacity!(entry, source_amount) if entry
@@ -167,10 +168,26 @@ class RecurringTransaction
       end
     end
 
+    # Used by matcher cleanup: only remove if the allocation is still the
+    # auto-matched row we loaded. A user may have confirmed it in the meantime.
+    def unallocate_if_auto_matched!(allocation)
+      occurrence.with_lock do
+        with_entry_lock(allocation.entry) do
+          current = RecurringAllocation.find_by(id: allocation.id)
+          return unless current&.from_auto_matched? && current.allocation_confirmed?
+          return unless current.recurring_occurrence_id == occurrence.id
+
+          current.destroy!
+          refresh_close_state!
+        end
+      end
+    end
+
     # The Matcher's write path: confirmed at the exact tier, suggested at the
     # high tier. Suggestions never move close state.
     def allocate_matched!(entry:, state:, confidence:, signals:)
       occurrence.with_lock do
+        lock_series_row!
         raise UnsettleableOccurrenceError unless historical_occurrence_settleable?
 
         with_entry_lock(entry) do
@@ -314,9 +331,13 @@ class RecurringTransaction
         true
       end
 
+      def lock_series_row!
+        RecurringTransaction.lock.where(id: occurrence.recurring_transaction_id).pluck(:id)
+      end
+
       # Serializes every write touching this entry, whichever occurrence it
       # targets. Always taken inside the occurrence row lock, so the ordering is
-      # occurrence then entry and no pair can deadlock.
+      # occurrence then series then entry and no pair can deadlock.
       def with_entry_lock(entry)
         return yield if entry.nil?
 

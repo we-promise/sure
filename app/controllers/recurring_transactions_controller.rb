@@ -156,6 +156,9 @@ class RecurringTransactionsController < ApplicationController
     @source_entry = Current.accessible_entries.find_by(id: params[:entry_id])
     saved = if @source_entry && !separate_bill_chosen?
       Entry.transaction do
+        # Take family reconciliation lock before entry lock to avoid deadlock
+        # with pipeline/backfill paths that lock family then entry.
+        RecurringTransaction.lock_family_reconciliation!(Current.family.id) if @recurring_transaction.started_on.present?
         RecurringTransaction::Allocator.lock_entry!(@source_entry)
         @covering_series = covering_series_for(@source_entry)
         @covering_series.nil? && @recurring_transaction.errors.none? && save_declared_bill

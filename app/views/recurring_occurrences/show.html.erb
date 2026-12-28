@@ -1,8 +1,8 @@
 <% series = @occurrence.recurring_transaction %>
 <% expected = @occurrence.resolved_expected_amount_money %>
 <% confirmed_allocations = @occurrence.allocations.select(&:allocation_confirmed?) %>
-<% hidden_allocations = confirmed_allocations.any? { |allocation| allocation.entry.present? && !Current.accessible_entry?(allocation.entry) } %>
-<% visible_paid = confirmed_allocations.sum { |allocation| allocation.entry.nil? || Current.accessible_entry?(allocation.entry) ? allocation.allocated_amount : 0 } %>
+<% hidden_allocations = confirmed_allocations.any? { |allocation| allocation.entry_id.nil? ? !allocation.from_user_created? : !Current.accessible_entry?(allocation.entry) } %>
+<% visible_paid = confirmed_allocations.sum { |allocation| (allocation.entry_id.nil? ? allocation.from_user_created? : Current.accessible_entry?(allocation.entry)) ? allocation.allocated_amount : 0 } %>
 <% paid = Money.new(visible_paid, @occurrence.currency) %>
 <% remaining = Money.new([ expected.amount - visible_paid, 0 ].max, @occurrence.currency) %>
 <% percent = expected.amount.positive? ? [ (visible_paid / expected.amount * 100).round, 100 ].min : 0 %>
@@ -77,7 +77,7 @@
               <div class="flex items-center justify-between gap-3 px-3 py-2">
                 <div class="min-w-0">
                   <% allocation_entry = Current.accessible_entry?(allocation.entry) ? allocation.entry : nil %>
-                  <% allocation_visible = allocation.entry.nil? || allocation_entry.present? %>
+                  <% allocation_visible = allocation.entry_id.nil? ? allocation.from_user_created? : allocation_entry.present? %>
                   <p class="text-sm text-primary truncate">
                     <%= allocation_entry&.name.presence || t(".manual_payment") %>
                   </p>
@@ -113,7 +113,7 @@
             <div class="flex items-start justify-between gap-3">
               <div class="min-w-0 space-y-0.5">
                 <% suggestion_entry = Current.accessible_entry?(@pending_suggestion.entry) ? @pending_suggestion.entry : nil %>
-                <% suggestion_visible = @pending_suggestion.entry.nil? || suggestion_entry.present? %>
+                <% suggestion_visible = @pending_suggestion.entry_id.nil? ? @pending_suggestion.from_user_created? : suggestion_entry.present? %>
                 <p class="text-sm font-medium text-primary truncate">
                   <%= suggestion_entry&.name.presence || t(".manual_payment") %>
                 </p>

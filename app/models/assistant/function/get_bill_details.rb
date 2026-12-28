@@ -142,7 +142,7 @@ class Assistant::Function::GetBillDetails < Assistant::Function
       serialize_occurrence(occurrence).merge(
         status: occurrence.status,
         payments: occurrence.allocations.map do |allocation|
-          visible = allocation.entry.nil? || accessible_entry?(allocation.entry)
+          visible = allocation.entry_id.nil? ? allocation.from_user_created? : accessible_entry?(allocation.entry)
           {
             amount: (allocation.allocated_amount_money.format if visible),
             paid_on: (allocation.paid_on&.iso8601 if visible),

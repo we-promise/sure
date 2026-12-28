@@ -165,8 +165,8 @@
       <div class="bg-container-inset rounded-lg divide-y divide-subdued">
         <% history.each do |occurrence| %>
           <% confirmed_payments = occurrence.allocations.select(&:allocation_confirmed?) %>
-          <% visible_payments = confirmed_payments.select { |payment| payment.entry.nil? || Current.accessible_entry?(payment.entry) } %>
-          <% hidden_payment = confirmed_payments.any? { |payment| payment.entry.present? && !Current.accessible_entry?(payment.entry) } %>
+          <% visible_payments = confirmed_payments.select { |payment| payment.entry_id.nil? ? payment.from_user_created? : Current.accessible_entry?(payment.entry) } %>
+          <% hidden_payment = confirmed_payments.any? { |payment| payment.entry_id.nil? ? !payment.from_user_created? : !Current.accessible_entry?(payment.entry) } %>
           <% visible_paid = Money.new(visible_payments.sum(&:allocated_amount), occurrence.currency) %>
           <%= link_to recurring_occurrence_path(occurrence),
                 data: { turbo_frame: :drawer, turbo_prefetch: false },
@@ -174,7 +174,7 @@
             <div class="min-w-0">
               <p class="text-sm text-primary"><%= l(occurrence.due_on, format: :long) %></p>
               <p class="text-xs text-secondary truncate">
-                <% if occurrence.historical? && occurrence.scheduled? && visible_payments.empty? %>
+                <% if occurrence.historical? && occurrence.scheduled? && confirmed_payments.empty? %>
                   <%= t("bills.detail.no_payment") %>
                 <% else %>
                   <%= t("recurring_occurrences.history_status.#{occurrence.status}") %>

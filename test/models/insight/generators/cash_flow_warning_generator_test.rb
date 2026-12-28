@@ -20,7 +20,7 @@ class Insight::Generators::CashFlowWarningGeneratorTest < ActiveSupport::TestCas
       )
     end
     RecurringAllocation.create!(
-      recurring_occurrence: @occurrences.first, state: :confirmed, source: :user_confirmed,
+      recurring_occurrence: @occurrences.first, state: :confirmed, source: :user_created,
       allocated_amount: 40, currency: "USD", paid_on: Date.current
     )
   end

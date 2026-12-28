@@ -191,7 +191,7 @@ class RecurringTransaction
           entry = allocation.entry
           next if entry.nil? || universally_accessible_account?(entry.account_id)
 
-          Allocator.new(allocation.recurring_occurrence).unallocate!(allocation)
+          Allocator.new(allocation.recurring_occurrence).unallocate_if_auto_matched!(allocation)
         end
       end
 
@@ -284,6 +284,8 @@ class RecurringTransaction
         target = target_cycle(series, entry, include_historical: include_historical)
         return if target.nil? || target.id == current.id
         return unless rehome_target?(target, current, entry)
+        return if target.historical? && series.started_on.present? && target.due_on < series.started_on
+        return if target.historical? && !series.active?
 
         move_allocation!(allocation, current, target, entry)
       end
@@ -333,8 +335,12 @@ class RecurringTransaction
       # none does, to the nearest by due date.
       def target_cycle(series, entry, include_historical: false)
         cycles = series.recurring_occurrences.reload.select do |occurrence|
-          (occurrence.scheduled? || occurrence.paid?) &&
-            (include_historical || !occurrence.historical?)
+          next false unless occurrence.scheduled? || occurrence.paid?
+          next false unless include_historical || !occurrence.historical?
+          next false if occurrence.historical? && series.started_on.present? && occurrence.due_on < series.started_on
+          next false if occurrence.historical? && !series.active?
+
+          true
         end
 
         pick_cycle(cycles, entry)

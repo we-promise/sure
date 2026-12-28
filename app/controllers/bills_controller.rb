@@ -203,7 +203,7 @@ class BillsController < ApplicationController
                                      .order(due_on: :desc)
                                      .find do |occurrence|
                                        occurrence.allocations.confirmed.any? do |allocation|
-                                         allocation.entry.nil? || Current.accessible_entry?(allocation.entry)
+                                         allocation.entry_id.nil? ? allocation.from_user_created? : Current.accessible_entry?(allocation.entry)
                                        end
                                      end
 
@@ -321,7 +321,7 @@ class BillsController < ApplicationController
       account_ids = Current.accessible_account_ids.to_a
       RecurringAllocation.confirmed
                          .left_joins(:entry)
-                         .where("recurring_allocations.entry_id IS NULL OR entries.account_id IN (?)", account_ids)
+                         .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids)
     end
 
     # The management table: every series of every type and status, filterable
