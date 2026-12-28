@@ -54,6 +54,50 @@ class CategoryFilterNamesTest < ApplicationSystemTestCase
     within("[data-controller~='category-filter']") { assert_parent_shown_when_its_row_is_hidden }
   end
 
+  test "a phone shows all of a long name with its parent" do
+    categories(:food_and_drink).update!(name: "Household transportation expenses")
+    page.current_window.resize_to(375, 844)
+    full_name = "Household transportation expenses > Restaurants"
+
+    visit transactions_url
+    find("#transaction-filters-button").click
+    within "#transaction-filters-menu" do
+      click_button "Category"
+      fill_in_search "restaurants"
+      assert_names full_name
+    end
+
+    visit root_url
+    within "#spending-trend-section" do
+      click_button I18n.t("pages.dashboard.spending_trend.filter_categories_all")
+      fill_in_search "restaurants"
+      assert_names full_name
+    end
+
+    visit reports_url
+    within "section[data-section-key='trends_insights']" do
+      click_button I18n.t("reports.trends.category_trend.select")
+      fill_in_search "restaurants"
+      assert_names full_name
+    end
+
+    visit settings_classifier_url
+    click_button I18n.t("settings.classifiers.category_training.categories_all")
+    within "[data-controller~='category-filter']" do
+      fill_in_search "restaurants"
+      assert_names full_name
+    end
+
+    visit new_transaction_url
+    within "[data-controller='category-select']" do
+      find("button", match: :first).click
+      fill_in "Search categories", with: "restaurants"
+      assert_names full_name
+      find("button[role='option']", text: full_name).click
+      assert_names full_name
+    end
+  end
+
   private
     def assert_parent_shown_when_its_row_is_hidden
       assert_selector "[data-testid='category-name']", exact_text: "Restaurants"
@@ -75,6 +119,6 @@ class CategoryFilterNamesTest < ApplicationSystemTestCase
       assert_selector "[data-testid='category-name']", count: names.size
       shown = all("[data-testid='category-name']")
       assert_equal names, shown.map(&:text)
-      assert shown.none? { |name| name.evaluate_script("this.scrollWidth > this.clientWidth") }, "a name is cut off"
+      assert shown.none? { |name| name.evaluate_script("this.scrollWidth > this.clientWidth || this.getBoundingClientRect().right > innerWidth") }, "a name is cut off"
     end
 end
