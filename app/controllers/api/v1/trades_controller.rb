@@ -216,7 +216,7 @@ class Api::V1::TradesController < Api::V1::BaseController
       entry_params[:name] = Trade.build_name(is_sell ? "sell" : "buy", qty, ticker) if ticker.present?
       type_label = Trade::CreateForm::SECURITY_TRADE_LABELS[flat[:type].to_s.downcase]
       entry_params[:entryable_attributes][:investment_activity_label] = flat[:investment_activity_label].presence || type_label || @trade.label_for_side(sell: is_sell)
-      entry_params[:amount] = if @trade.trading212_fop?
+      entry_params[:amount] = if @trade.trading212_cashless?
         0
       else
         signed_qty * price + @trade.fee

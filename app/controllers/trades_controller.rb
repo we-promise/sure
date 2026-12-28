@@ -49,11 +49,7 @@ class TradesController < ApplicationController
   def update
     return unless require_account_permission!(@entry.account)
 
-    if @entry.update(update_entry_params)
-      @entry.lock_saved_attributes!
-      @entry.mark_user_modified!
-      @entry.sync_account_later
-
+    if update_trade_entry
       # Reload to ensure fresh state for turbo stream rendering
       @entry.reload
 
@@ -111,6 +107,21 @@ class TradesController < ApplicationController
   end
 
   private
+    def update_trade_entry
+      Entry.transaction do
+        trade = @entry.trade
+        trade.lock!("FOR NO KEY UPDATE")
+        @entry.lock!("FOR NO KEY UPDATE")
+        @entry.entryable = trade
+        next false unless @entry.update(update_entry_params)
+
+        @entry.lock_saved_attributes!
+        @entry.mark_user_modified!
+        @entry.sync_account_later
+        true
+      end
+    end
+
     def set_entry_for_unlock
       trade = Current.family.trades
                 .joins(entry: :account)
@@ -134,6 +145,7 @@ class TradesController < ApplicationController
 
     def update_entry_params
       update_params = entry_params
+      update_params[:amount] = 0 if @entry.trade.trading212_fop? && update_params.key?(:amount)
 
       # Income trades (Dividend/Interest) store amounts as negative (inflow convention).
       # The form displays the absolute value, so we re-negate before saving.
@@ -161,7 +173,7 @@ class TradesController < ApplicationController
         qty = is_sell ? -qty.to_d.abs : qty.to_d.abs
         fee_val = fee.present? ? fee.to_d : (@entry.trade&.fee || 0)
         update_params[:entryable_attributes][:qty] = qty
-        update_params[:amount] = qty * price.to_d + fee_val
+        update_params[:amount] = @entry.trade.trading212_cashless? ? 0 : qty * price.to_d + fee_val
 
         # Sync investment_activity_label with Buy/Sell type if not explicitly set to something else
         # Check both the submitted param and the existing record's label

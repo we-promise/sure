@@ -321,10 +321,6 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 110, entry.trade.price
     assert_equal "Transfer", entry.trade.investment_activity_label
 
-    patch api_v1_trade_url(entry.trade), params: { trade: { amount: -220 } }, headers: api_headers(read_write_api_key)
-    assert_response :success
-    assert_equal 0, entry.reload.amount
-
     adapter = Account::ProviderImportAdapter.new(@investment_account)
     2.times do
       adapter.import_trade(external_id: "fop_price_edit", security: securities(:aapl), quantity: -2, price: 100,
@@ -332,6 +328,10 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     end
     assert_equal 0, entry.reload.amount
     assert_equal 110, entry.trade.price
+
+    patch api_v1_trade_url(entry.trade), params: { trade: { amount: -220 } }, headers: api_headers(read_write_api_key)
+    assert_response :success
+    assert_equal 0, entry.reload.amount
   end
 
   test "label-only edits preserve a Trading 212 FOP fill's cash and name with a zero valuation" do
@@ -365,6 +365,14 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal(-200, entry.reload.amount)
 
     patch api_v1_trade_url(entry.trade), params: { trade: { price: 110 } }, headers: api_headers(read_write_api_key)
+    assert_response :success
+    assert_equal(-220, entry.reload.amount)
+
+    # Legacy cash-settled fills can lack provider classification and need an
+    # explicit cash correction after being manually labeled Transfer.
+    entry.update!(amount: 0)
+    entry.trade.update!(extra: {})
+    patch api_v1_trade_url(entry.trade), params: { trade: { amount: -220 } }, headers: api_headers(read_write_api_key)
     assert_response :success
     assert_equal(-220, entry.reload.amount)
   end

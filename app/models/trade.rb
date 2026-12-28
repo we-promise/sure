@@ -46,11 +46,17 @@ class Trade < ApplicationRecord
   def trading212_fop?
     return false unless entry&.source == "trading212"
 
+    extra&.dig("trading212", "fop") == true
+  end
+
+  def trading212_cashless?
+    return false unless entry&.source == "trading212"
+
     reported_fop = extra&.dig("trading212", "fop")
     return reported_fop == true unless reported_fop.nil?
 
-    # Older imports have no provider classification. Preserve their cashless state
-    # until the next import records whether the fill was FOP.
+    # Preserve an older import's cashless valuation edits until its provider
+    # classification is refreshed. Explicit cash corrections remain possible.
     investment_activity_label == TRANSFER_LABEL && entry.amount.zero?
   end
 
