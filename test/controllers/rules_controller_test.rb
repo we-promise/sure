@@ -506,6 +506,22 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{edit_rule_path(first)}']", count: 0
   end
 
+  test "the health report checks matches only on accounts shared with a guest" do
+    family = @user.family
+    account = family.accounts.create!(owner: @user, name: "Shop", balance: 1000, currency: "USD", accountable: Depository.new)
+    create_transaction(date: Date.current, account: account, name: "Health shop zq")
+    rule = create_health_rule(family, "health shop zq")
+    sign_in family_guest
+
+    get health_rules_url, headers: { "Turbo-Frame" => "rule_health_report" }
+    assert_select "[data-rule-health-entry='match_nothing']", text: /#{Regexp.escape(rule.name)}/
+
+    account.account_shares.create!(user: family_guest, permission: :read_only)
+    get health_rules_url, headers: { "Turbo-Frame" => "rule_health_report" }
+    assert_select "[data-rule-health-entry='match_nothing']", text: /#{Regexp.escape(rule.name)}/, count: 0
+    assert_select "[data-rule-health-entry='failed']", text: /#{Regexp.escape(rule.name)}/, count: 0
+  end
+
   test "the health report names a broader rule that stops both conflicting rules" do
     family = @user.family
     account = family.accounts.create!(name: "Health", balance: 1000, currency: "USD", accountable: Depository.new)

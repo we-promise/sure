@@ -25,6 +25,7 @@ class Rule::Health
 
   def initialize(family)
     @family = family
+    @account_ids = Current.user&.accessible_accounts&.select(:id)
     @rules = family.rules.ordered.includes(:actions, conditions: :sub_conditions).to_a
     Rule.share_option_lists(@rules)
   end
@@ -60,7 +61,7 @@ class Rule::Health
         # Even a stop with identical conditions can miss transactions that
         # start matching between the stop and a later setter.
         dry_run
-        uncertain = active.any? { |rule| @uncertain.include?(rule.id) }
+        uncertain = active.any? { |rule| @uncertain.include?(rule.id) || matches[rule.id].nil? }
         first = active.first unless uncertain
         blocked_by = first ? blockers_above(first, group) : []
         Conflict.new(rules: conflicting, attribute: attribute, winner: (first if blocked_by.empty?),
@@ -97,7 +98,9 @@ class Rule::Health
     attr_reader :family
 
     def blockers_above(rule, group)
-      stop = group.take_while { |other| other != rule }.find { |other| other.active? && other.stop_processing? }
+      stop = group.take_while { |other| other != rule }.find do |other|
+        other.active? && other.stop_processing? && matches[other.id]
+      end
       return [ stop ] if stop
 
       # A broader rule may stop or claim every current match.
@@ -111,7 +114,7 @@ class Rule::Health
     # In its own savepoint, so a failing query rolls back alone and the rest
     # of the report still runs.
     def read_matches(rule)
-      Rule.transaction(requires_new: true) { rule.matching_scope.pluck(:id).to_set }
+      Rule.transaction(requires_new: true) { rule.matching_scope(account_ids: @account_ids).pluck(:id).to_set }
     rescue => e
       Rails.logger.warn("Rule::Health could not read matches of rule #{rule.id}: #{e.class}: #{e.message}")
       nil
