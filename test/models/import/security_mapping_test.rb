@@ -447,6 +447,46 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
     assert_nil msft.offline_reason
   end
 
+  test "an offline listing on a disabled provider is priced by the provider that confirmed it" do
+    tsla = Security.create!(ticker: "TSLA", exchange_operating_mic: "XNAS", name: "Tesla",
+      price_provider: "tiingo", offline: true, offline_reason: "health_check_failed")
+    stub_securities_providers("twelve_data")
+    Security.stubs(:provider_for).returns(nil)
+    Security.stubs(:provider_for).with("twelve_data").returns(:twelve_data_provider)
+    Security.stubs(:providers).returns([ :twelve_data_provider ])
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "TSLA", exchange_operating_mic: "XNAS", price_provider: "twelve_data")
+    ])
+    mapping = build_mapping(key: "TESLA INC")
+
+    assert mapping.select!("tsla")
+    assert_equal tsla, mapping.reload.mappable
+    assert_equal "TSLA|XNAS|twelve_data", mapping.value
+    assert mapping.valid?
+    assert_equal "tiingo", tsla.reload.price_provider, "a draft selection must not change the shared security"
+
+    mapping.bring_selection_online!
+    tsla.reload
+    assert_equal "twelve_data", tsla.price_provider
+    assert_not tsla.offline?
+  end
+
+  test "an offline selection no enabled provider can price blocks publishing" do
+    tsla = Security.create!(ticker: "TSLA", exchange_operating_mic: "XNAS", name: "Tesla",
+      price_provider: "tiingo", offline: true, offline_reason: "health_check_failed")
+    stub_securities_providers("yahoo_finance")
+    Security.stubs(:providers).returns([ :yahoo_provider ])
+    mapping = build_mapping(key: "TESLA INC", value: "TSLA|XNAS|twelve_data", mappable: tsla)
+
+    assert_not mapping.valid?
+    assert_equal [ "TSLA is offline and no enabled provider can price it. Enable its provider in Settings, or choose another listing." ],
+      mapping.errors.full_messages
+
+    mapping.bring_selection_online!
+    assert tsla.reload.offline?
+    assert_equal "tiingo", tsla.price_provider
+  end
+
   test "an unresolved selection shows the ticker entered" do
     mapping = build_mapping(key: "TESLA INC", value: "TSLA||alpha_vantage")
 

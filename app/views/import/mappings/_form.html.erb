@@ -43,6 +43,9 @@
                         disabled: mapping.import.complete?,
                         "data-auto-submit-form-target": "auto", id: dom_id(mapping, :exchange_operating_mic) %>
       <% end %>
+      <% if mapping.mappable&.offline? && mapping.invalid? %>
+        <p class="text-xs text-destructive"><%= mapping.errors.full_messages.to_sentence %></p>
+      <% end %>
     </div>
   <% elsif mapping.mappable_class.present? %>
     <%= form.select :mappable_id,

@@ -3,6 +3,7 @@ class Import::SecurityMapping < Import::Mapping
   # published. Auto-matched rows satisfy this immediately; others require an
   # explicit selection, which resolves only to the exact listing chosen.
   validates :mappable, presence: true
+  validate :selection_can_be_priced
 
   # "TICKER|MIC", where a "|" or "\" inside the ticker is backslash-escaped, so
   # the first unescaped "|" is always the separator.
@@ -179,14 +180,23 @@ class Import::SecurityMapping < Import::Mapping
     errors.empty?
   end
 
-  # A selection may be an offline listing its provider has just confirmed.
+  # A selection may be an offline listing a provider has just confirmed.
   # Bringing it back online changes a security every family shares, so it
-  # waits until the import is published.
+  # waits until the import is published. When the listing's own provider
+  # can't price it (disabled, say), the provider that confirmed it takes
+  # over, as when a security is picked from search elsewhere.
   def bring_selection_online!
     security = mappable
-    return unless value.present? && security&.offline? && security.price_data_provider.present?
+    return unless value.present? && security&.offline?
 
-    security.update!(offline: false, offline_reason: nil, failed_fetch_count: 0, failed_fetch_at: nil)
+    attributes = { offline: false, offline_reason: nil, failed_fetch_count: 0, failed_fetch_at: nil }
+    unless security.price_data_provider.present?
+      return unless confirming_provider_key
+
+      attributes[:price_provider] = confirming_provider_key
+    end
+
+    security.update!(attributes)
   end
 
   # The ticker the user entered, while it has not resolved to a security.
@@ -275,6 +285,22 @@ class Import::SecurityMapping < Import::Mapping
       value.to_s.include?("|")
     end
 
+    # An offline selection must have an enabled provider to price it once
+    # published, or the trades would land on a security that never updates.
+    def selection_can_be_priced
+      return unless value.present? && mappable&.offline? && Security.providers.any?
+
+      return if mappable.price_data_provider.present? || confirming_provider_key
+
+      errors.add(:base, :unpriced, ticker: mappable.ticker)
+    end
+
+    # The provider that confirmed the selection, while it is still enabled.
+    def confirming_provider_key
+      confirmed_by = Security.parse_combobox_id(value)[:price_provider]
+      confirmed_by if confirmed_by.present? && Security.provider_for(confirmed_by).present?
+    end
+
     def local_listings(symbol)
       Security.where("UPPER(ticker) = ?", symbol).order(:exchange_operating_mic, :id).to_a
     end
@@ -310,7 +336,12 @@ class Import::SecurityMapping < Import::Mapping
 
       listing_mic = Security.canonical_exchange_operating_mic(match.exchange_operating_mic) || mic
       security = Security.find_or_initialize_by_ticker_and_exchange(ticker: symbol, exchange_operating_mic: listing_mic)
-      return security if security.persisted?
+      if security.persisted?
+        # Remember which provider confirmed an offline listing, so publishing
+        # can price it with that one if its own can't.
+        update_columns(value: "#{symbol}|#{listing_mic}|#{match.price_provider}") if security.offline?
+        return security
+      end
 
       security.name = match.name
       security.assign_country(match.country_code, source: "provider") if match.country_code.present?
