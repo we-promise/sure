@@ -18,11 +18,15 @@ class UI::Account::Chart < ApplicationComponent
   # `net_contributions` is false when the request only wants a frame the chart
   # is not in (an activity feed page): Turbo discards the chart, so its
   # comparison line is not built.
-  def initialize(account:, period: nil, view: nil, loan_chart: nil, extra_repayment: nil, activity_filters: nil, net_contributions: true)
+  #
+  # `balance_view` is "projected" to open on the projected balance; anything
+  # else shows the current one.
+  def initialize(account:, period: nil, view: nil, balance_view: nil, loan_chart: nil, extra_repayment: nil, activity_filters: nil, net_contributions: true)
     @account = account
     @net_contributions = net_contributions
     @period = period
     @view = view
+    @balance_view = balance_view
     @loan_chart = loan_chart
     @extra_repayment = extra_repayment
     @activity_filters = activity_filters.to_h.stringify_keys
@@ -193,7 +197,7 @@ class UI::Account::Chart < ApplicationComponent
   def view_balance_money
     case view
     when "balance"
-      account.balance_money
+      projected_balance_view? ? account.projected_balance_money : account.balance_money
     when "holdings_balance"
       holdings_value_money
     when "cash_balance"
@@ -255,11 +259,32 @@ class UI::Account::Chart < ApplicationComponent
     return nil unless foreign_currency?
 
     begin
-      base_money = view == "gains" ? gains_money : account.balance_money
+      base_money = view == "gains" || projected_balance_view? ? view_balance_money : account.balance_money
       base_money.exchange_to(account.family.currency)
     rescue Money::ConversionError
       nil
     end
+  end
+
+  # An account with scheduled (future-dated) entries can switch its main
+  # figure between today's balance and the balance once they have posted.
+  # The current balance stays the default. Accounts that hold trades pick a
+  # view with their own select, whose tooltip already shows the projection.
+  # Compared as displayed, so the switch never offers two identical figures.
+  def balance_view_toggle?
+    !account.supports_trades? && account.projected_balance_money.for_display != account.balance_money.for_display
+  end
+
+  def projected_balance_view?
+    @balance_view == "projected" && balance_view_toggle?
+  end
+
+  # The page with the other figure: same range, activity filters and applied
+  # loan extra. Only Projected is named in the URL, as Current is the default.
+  def balance_view_href(projected:)
+    params = chart_params.except(:balance_view).merge(custom_range_params)
+    params[:balance_view] = "projected" if projected
+    account_path(account, with_activity_filters(params, @activity_filters))
   end
 
   def view
@@ -362,11 +387,7 @@ class UI::Account::Chart < ApplicationComponent
   # filters, so switching between balance, holdings, cash and gains keeps the
   # selection and the activity it filters.
   def chart_view_hidden_fields
-    fields = {}
-    if @period && @period.key.blank?
-      fields[:start_date] = @period.start_date.iso8601
-      fields[:end_date] = @period.end_date.iso8601
-    end
+    fields = custom_range_params
     fields[:q] = @activity_filters if @activity_filters.present?
     flatten_params(fields)
   end
@@ -453,9 +474,19 @@ class UI::Account::Chart < ApplicationComponent
 
     def chart_params
       return { chart_view: view } if account.supports_trades?
-      return {} unless @extra_repayment&.applied?
 
-      { tab: "extra_repayments", extra_payment: @extra_repayment.to_params }
+      params = {}
+      params[:balance_view] = "projected" if projected_balance_view?
+      params.merge!(tab: "extra_repayments", extra_payment: @extra_repayment.to_params) if @extra_repayment&.applied?
+      params
+    end
+
+    # A range dragged on the chart. Unlike a preset it is not remembered for
+    # the user, so a link that reloads the chart has to carry it.
+    def custom_range_params
+      return {} unless @period && @period.key.blank?
+
+      { start_date: @period.start_date.iso8601, end_date: @period.end_date.iso8601 }
     end
 
     def with_activity_filters(params, filters)

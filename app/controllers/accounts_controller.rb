@@ -81,6 +81,7 @@ class AccountsController < ApplicationController
       [ @account.name, nil ]
     ]
     @chart_view = params[:chart_view] || "balance"
+    @balance_view = params[:balance_view]
     @tab = params[:tab]
     # One reference date for everything on the page that is date-sensitive:
     # the chart, its projection, the cards and the Schedule tab. Read
@@ -248,7 +249,7 @@ class AccountsController < ApplicationController
   def clear_filter
     redirect_to account_path(@account, q: without_cleared_filter(activity_search_params.to_h), tab: "activity", page: params[:page], per_page: params[:per_page],
                                        start_date: params[:start_date], end_date: params[:end_date],
-                                       chart_view: params[:chart_view])
+                                       chart_view: params[:chart_view], balance_view: params[:balance_view])
   end
 
   def sparkline

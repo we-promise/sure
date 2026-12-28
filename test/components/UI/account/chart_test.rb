@@ -3,6 +3,7 @@ require "test_helper"
 class UI::Account::ChartTest < ViewComponent::TestCase
   include BalanceTestHelper
   include PortfolioFlowTestHelper
+  include EntriesTestHelper
 
   setup do
     @account = accounts(:investment)
@@ -781,7 +782,123 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     end
   end
 
+  test "an account with scheduled entries opens on its current balance and links to the projected one" do
+    account = accounts(:depository)
+    create_transaction(account: account, amount: 200, date: 3.days.from_now.to_date)
+
+    render_inline(UI::Account::Chart.new(account: account))
+
+    assert_text "$5,000.00"
+    assert_no_text "$4,800.00"
+    assert_equal({}, query_of(balance_segment("current", active: true)))
+    assert_equal({ "balance_view" => "projected" }, query_of(balance_segment("projected")))
+  end
+
+  test "the projected view shows the projected balance and links back to the current one" do
+    account = accounts(:depository)
+    create_transaction(account: account, amount: 200, date: 3.days.from_now.to_date)
+
+    render_inline(UI::Account::Chart.new(account: account, balance_view: "projected"))
+
+    assert_text "$4,800.00"
+    assert_no_text "$5,000.00"
+    assert_equal({}, query_of(balance_segment("current")))
+    assert_equal({ "balance_view" => "projected" }, query_of(balance_segment("projected", active: true)))
+  end
+
+  test "every period link keeps the projected view" do
+    account = accounts(:depository)
+    create_transaction(account: account, amount: 200, date: 3.days.from_now.to_date)
+    dragged = Period.custom(start_date: 20.days.ago.to_date, end_date: 5.days.ago.to_date)
+
+    render_inline(UI::Account::Chart.new(account: account, period: dragged, balance_view: "projected"))
+    links = page.all("a[role='menuitemradio']", visible: :all)
+    assert_equal Period.key_options.size + 1, links.size
+    assert links.all? { |link| query_of(link)["balance_view"] == "projected" }
+
+    render_inline(UI::Account::Chart.new(account: account, period: dragged))
+    assert page.all("a[role='menuitemradio']", visible: :all).none? { |link| query_of(link).key?("balance_view") }
+  end
+
+  test "the balance switch keeps a dragged range and the activity filters" do
+    account = accounts(:depository)
+    create_transaction(account: account, amount: 200, date: 3.days.from_now.to_date)
+    range = { "start_date" => 20.days.ago.to_date.iso8601, "end_date" => 5.days.ago.to_date.iso8601 }
+    kept = range.merge("q" => { "search" => "grocery" })
+
+    render_inline(UI::Account::Chart.new(
+      account: account, activity_filters: { search: "grocery" },
+      period: Period.custom(start_date: 20.days.ago.to_date, end_date: 5.days.ago.to_date)
+    ))
+
+    assert_equal kept, query_of(balance_segment("current", active: true))
+    assert_equal kept.merge("balance_view" => "projected"), query_of(balance_segment("projected"))
+  end
+
+  test "a scheduled amount below one currency unit still offers the balance switch" do
+    account = accounts(:depository)
+    create_transaction(account: account, amount: 0.25, date: 3.days.from_now.to_date)
+
+    render_inline(UI::Account::Chart.new(account: account, balance_view: "projected"))
+
+    assert balance_segment("projected", active: true)
+    assert_text "$4,999.75"
+  end
+
+  test "no balance switch without scheduled entries, even when the URL asks for the projection" do
+    render_inline(UI::Account::Chart.new(account: accounts(:depository), balance_view: "projected"))
+
+    assert_no_balance_switch
+    assert_text "$5,000.00"
+    assert page.all("a[role='menuitemradio']", visible: :all).none? { |link| query_of(link).key?("balance_view") }
+  end
+
+  test "no balance switch when scheduled entries cancel out" do
+    account = accounts(:depository)
+    create_transaction(account: account, amount: 200, date: 3.days.from_now.to_date)
+    create_transaction(account: account, amount: -200, date: 5.days.from_now.to_date)
+
+    render_inline(UI::Account::Chart.new(account: account))
+
+    assert_no_balance_switch
+  end
+
+  test "accounts that hold trades keep their own view select instead of the balance switch" do
+    create_transaction(account: @account, amount: 200, date: 3.days.from_now.to_date)
+
+    render_inline(UI::Account::Chart.new(account: @account, balance_view: "projected"))
+
+    assert_no_balance_switch
+    assert_selector "select[name='chart_view']"
+    assert_text @account.balance_money.format
+  end
+
+  test "the projected figure is converted for a foreign-currency account" do
+    account = accounts(:depository)
+    account.update!(currency: "EUR")
+    create_transaction(account: account, amount: 200, date: 3.days.from_now.to_date, currency: "EUR")
+    ExchangeRate.create!(date: Date.current, from_currency: "EUR", to_currency: "USD", rate: 1.1)
+
+    component = UI::Account::Chart.new(account: account, balance_view: "projected")
+
+    assert_equal "€4,800.00", component.view_balance_display
+    assert_equal "$5,280.00", component.converted_balance_display
+  end
+
   private
+    def balance_segment(key, active: false)
+      state = active ? "[aria-current='true']" : ":not([aria-current])"
+      page.find("a.segmented-control__segment#{state}", text: I18n.t("UI.account.chart.balance_view.#{key}"))
+    end
+
+    def assert_no_balance_switch
+      assert_no_selector "[role='group'][aria-label='#{I18n.t("UI.account.chart.balance_view.label")}']"
+    end
+
+    def query_of(link)
+      Rack::Utils.parse_nested_query(URI.parse(link[:href]).query)
+    end
+
     # A card chart whose balance series plots `amounts`, one a day up to today.
     def card_chart_plotting(account, *amounts)
       dates = amounts.each_index.map { |i| Date.current - (amounts.size - 1 - i) }
