@@ -1405,8 +1405,15 @@ class Holding::MaterializerTest < ActiveSupport::TestCase
       security
     end
 
+    # Reports price many sales at once, so every gain here is checked that way too.
     def realized_gain(sale)
-      Trade.find(sale.entryable_id).realized_gain_loss&.value&.amount
+      gain = Trade.find(sale.entryable_id).realized_gain_loss&.value&.amount
+      batch = Trade.where(id: sale.entryable_id).to_a
+      Trade.preload_realized_gains(batch)
+      batched = batch.first.realized_gain_loss&.value&.amount
+
+      assert gain == batched, "alone the sale gains #{gain.inspect}, in a set #{batched.inspect}"
+      gain
     end
 
     def materialize_reverse

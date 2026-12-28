@@ -100,11 +100,110 @@ class Holding < ApplicationRecord
   # and the figure is the cost per unit across the whole sale.
   #
   # The trades alone miss what a provider or the user says the position cost,
-  # so the replay starts over from their latest figures (#cost_anchors). When
-  # neither gives a cost, a provider's first figure may still be on the row it
-  # zeroed since (#zeroed_provider_cost).
+  # so the replay starts over from their latest figures (.cost_anchors_before).
+  # When neither gives a cost, a provider's first figure may still be on the
+  # row it zeroed since (#zeroed_provider_cost).
   def avg_cost_before(entry)
-    calculate_avg_cost(through: entry.date, before: entry) || zeroed_provider_cost(entry)
+    anchors = self.class.cost_anchors_before([ [ self, entry ] ]).first
+    calculate_avg_cost(through: entry.date, before: entry, anchors: anchors) || zeroed_provider_cost(anchors) do
+      account.trades.with_entry.where(security_id: security_id, entries: { date: date..entry.date }).where("trades.qty > 0").exists?
+    end
+  end
+
+  # #avg_cost_before for many sales, as { entry id => Money or nil }, from
+  # [ holding, entry ] pairs: the same trades, read through the same SQL
+  # (.avg_cost_trades), replayed by the same code (.replay_avg_cost), with the
+  # same lot rules and the same figures to start over from
+  # (.cost_anchors_before), so the batch cannot answer differently from a sale
+  # on its own. One query reads the trades, one the splits and one the figures,
+  # however many sales there are. A sale whose own entry is not among the
+  # trades read, as an unsaved one's is not, or has moved to another day since
+  # it was loaded, has no key.
+  def self.avg_costs_before(pairs)
+    return {} if pairs.empty?
+
+    # Sales of one position replay the same trades, so each position is read once.
+    position = ->(holding) { [ holding.account_id, holding.security_id, holding.currency ] }
+    readers = pairs.map(&:first).uniq(&position).index_by(&position)
+    rows = avg_cost_trades(readers.values, Arel.sql("entries.id")).group_by(&:first)
+    splits = Security::Split.where(security_id: pairs.map { |holding, _| holding.security_id }.uniq).order(:ex_date).to_a.group_by(&:security_id)
+
+    pairs.zip(cost_anchors_before(pairs)).each_with_object({}) do |((holding, entry), anchors), costs|
+      trades = rows.fetch(readers.fetch(position.call(holding)).id, [])
+      # They are in the replay's order, so the sale's place is its cutoff.
+      cutoff = trades.index { |row| row.last == entry.id && row.second == entry.date }
+      next if cutoff.nil?
+
+      _, *, fifo, clamped, _ = trades.first
+      average = unless fifo || (clamped && anchors.empty?)
+        sale_qty = -entry.entryable.qty if entry.entryable.qty.negative?
+        replay_avg_cost(trades.each_with_index.map { |row, index| row[1..4] + [ index < cutoff ] }, splits.fetch(holding.security_id, []),
+                        qty: holding.qty, date: holding.date, through: entry.date, currency: holding.currency, sale_qty: sale_qty, anchors: anchors)
+      end
+      costs[entry.id] = average || holding.zeroed_provider_cost(anchors) do
+        trades.any? { |_, date, qty| qty.positive? && date.between?(holding.date, entry.date) }
+      end
+    end
+  end
+
+  # What a provider last reported for the units held before each sale's day,
+  # and what the user last locked, as .replay_avg_cost starts over from them:
+  # an array of CostAnchor per [ holding, entry ] pair, in the pairs' order,
+  # in one query. A row a lock was only carried onto states neither, nor does
+  # a provider's row that still shows a figure the user released. On a day with
+  # rows in two currencies the account's wins, as in the calculators. A figure
+  # in another currency converts at the last rate stored up to its day, else
+  # the next one after it, and is unknown when none is stored.
+  def self.cost_anchors_before(pairs)
+    wanted = [ pairs.map { |holding, _| holding.account_id }, pairs.map { |holding, _| holding.security_id },
+               pairs.map { |holding, _| holding.currency }, pairs.map { |_, entry| entry.date } ]
+    stated = find_by_sql([ cost_anchors_sql, *wanted ]).group_by { |row| row["place"] }
+
+    (1..pairs.size).map do |place|
+      stated.fetch(place, []).uniq(&:id).map do |row|
+        CostAnchor.new(date: row.date, qty: row.qty, unit_cost: row["unit_cost"], locked: row.cost_basis_locked?)
+      end
+    end
+  end
+
+  # .cost_anchors_before's query: for each sale, the latest row a provider
+  # reported a cost on and the latest one the user locked, oldest first. The
+  # two can be the same row.
+  def self.cost_anchors_sql
+    unit_rate = ExchangeRate.rate_sql(from: "stated.currency", to: "wanted.currency", on: "stated.date")
+    <<~SQL.squish
+      SELECT stated.*, wanted.place, stated.cost_basis * #{unit_rate} AS unit_cost
+      FROM unnest(ARRAY[?]::uuid[], ARRAY[?]::uuid[], ARRAY[?]::text[], ARRAY[?]::date[])
+        WITH ORDINALITY AS wanted(account_id, security_id, currency, cutoff, place)
+      JOIN accounts ON accounts.id = wanted.account_id
+      CROSS JOIN (VALUES (FALSE), (TRUE)) AS pick(locked)
+      CROSS JOIN LATERAL (
+        SELECT holdings.* FROM holdings
+        WHERE holdings.account_id = wanted.account_id
+          AND holdings.security_id = wanted.security_id
+          AND holdings.date < wanted.cutoff
+          AND holdings.qty > 0
+          AND NOT holdings.cost_basis_carried
+          AND CASE WHEN pick.locked THEN holdings.cost_basis_locked
+              ELSE holdings.account_provider_id IS NOT NULL AND holdings.cost_basis > 0
+                AND (holdings.cost_basis_locked OR holdings.cost_basis_source IS DISTINCT FROM 'manual') END
+        ORDER BY holdings.date DESC, (holdings.currency = accounts.currency) DESC, holdings.id
+        LIMIT 1
+      ) AS stated
+      ORDER BY wanted.place, stated.date, stated.cost_basis_locked, pick.locked
+    SQL
+  end
+  private_class_method :cost_anchors_sql
+
+  # The cost a provider reported on the day the position was sold and left on
+  # the row when it zeroed it. The row no longer tells how many units that
+  # covered, so it prices none when units came in from that day through the
+  # sale's, which the block answers, and none that an earlier figure
+  # (`anchors`) speaks for.
+  def zeroed_provider_cost(anchors)
+    return unless qty.zero? && account_provider_id && cost_basis_source == "provider"
+
+    stored_avg_cost unless anchors.any? || yield
   end
 
   # The avg-cost fallback for holdings in accounts that sell by fifo, by
@@ -198,33 +297,7 @@ class Holding < ApplicationRecord
     pending = holdings.reject { |holding| holding.known_cost_basis || holding.changed? }
     return if pending.empty?
 
-    unit_cost, internal_movement = avg_cost_row_sql(holding_currency: "cur.currency", account_currency: "accounts.currency")
-    lot_joins = avg_cost_lot_joins_sql(holding_currency: "cur.currency", account_currency: "accounts.currency")
-    rows = Holding.from("holdings cur")
-      .joins(<<~SQL.squish)
-        JOIN accounts ON accounts.id = cur.account_id
-        JOIN entries ON entries.account_id = cur.account_id
-          AND entries.entryable_type = 'Trade'
-          AND entries.date <= cur.date
-        JOIN trades ON trades.id = entries.entryable_id AND trades.security_id = cur.security_id
-        LEFT JOIN exchange_rates ON (
-          exchange_rates.date = entries.date AND
-          exchange_rates.from_currency = trades.currency AND
-          exchange_rates.to_currency = cur.currency
-        )
-      SQL
-      .joins(lot_joins)
-      .where("cur.id IN (?)", pending.map(&:id))
-      .reorder(Arel.sql("cur.id, #{AVG_COST_REPLAY_ORDER}"))
-      .pluck(Arel.sql("cur.id"), Arel.sql("entries.date"), Arel.sql("trades.qty"), Arel.sql(unit_cost), Arel.sql(internal_movement),
-             Arel.sql("accounts.cost_basis_method = 'fifo'"), Arel.sql(<<~SQL.squish))
-               EXISTS (
-                 SELECT 1 FROM holding_lots clamped_lots
-                 WHERE clamped_lots.account_id = cur.account_id
-                   AND clamped_lots.security_id = cur.security_id
-                   AND clamped_lots.clamped
-               )
-             SQL
+    rows = avg_cost_trades(pending) { |trades| trades.where("entries.date <= cur.date") }
       .group_by(&:first)
 
     # A holding with no trades has nothing to replay, so its splits are not read.
@@ -255,10 +328,47 @@ class Holding < ApplicationRecord
     end
   end
 
+  # The trades behind each holding given, in one query, in the order they are
+  # replayed: [ holding id, date, qty, unit cost, internal movement?, fifo
+  # account?, clamped position?, *columns ]. A block narrows them.
+  def self.avg_cost_trades(holdings, *columns)
+    unit_cost, internal_movement = avg_cost_row_sql(holding_currency: "cur.currency", account_currency: "accounts.currency")
+    trades = Holding.from("holdings cur")
+      .joins(<<~SQL.squish)
+        JOIN accounts ON accounts.id = cur.account_id
+        JOIN entries ON entries.account_id = cur.account_id
+          AND entries.entryable_type = 'Trade'
+        JOIN trades ON trades.id = entries.entryable_id AND trades.security_id = cur.security_id
+        LEFT JOIN exchange_rates ON (
+          exchange_rates.date = entries.date AND
+          exchange_rates.from_currency = trades.currency AND
+          exchange_rates.to_currency = cur.currency
+        )
+      SQL
+      .joins(avg_cost_lot_joins_sql(holding_currency: "cur.currency"))
+      .where("cur.id IN (?)", holdings.map(&:id))
+    trades = yield(trades) if block_given?
+
+    trades.reorder(Arel.sql("cur.id, #{AVG_COST_REPLAY_ORDER}"))
+      .pluck(Arel.sql("cur.id"), Arel.sql("entries.date"), Arel.sql("trades.qty"), Arel.sql(unit_cost), Arel.sql(internal_movement),
+             Arel.sql("accounts.cost_basis_method = 'fifo'"), Arel.sql(<<~SQL.squish), *columns)
+               EXISTS (
+                 SELECT 1 FROM holding_lots clamped_lots
+                 WHERE clamped_lots.account_id = cur.account_id
+                   AND clamped_lots.security_id = cur.security_id
+                   AND clamped_lots.clamped
+               )
+             SQL
+  end
+  private_class_method :avg_cost_trades
+
   # The order the calculators replay trades in (Holding::PortfolioCache#trades):
   # by date, then as entered, and a buy before a sale entered with it, as an
   # import stamps a day's trades with one created_at; then by id.
   AVG_COST_REPLAY_ORDER = "entries.date ASC, entries.created_at ASC, (trades.qty < 0) ASC, entries.id ASC".freeze
+
+  # HoldingLot#manual_cost_currency of the lot joined as `lots`.
+  LOT_COST_CURRENCY_SQL = "COALESCE(lots.manual_total_cost_currency, lots.currency)".freeze
 
   # The per-trade columns the replay reads, as SQL over `trades`, `entries` and
   # an `exchange_rates` row joined for the trade's day into the holding's
@@ -291,10 +401,11 @@ class Holding < ApplicationRecord
     SQL
     rate = "CASE WHEN #{holding_currency} = #{account_currency} THEN COALESCE(#{own_rate}, exchange_rates.rate) ELSE exchange_rates.rate END"
     factor = "CASE WHEN trades.currency <> #{holding_currency} THEN CASE WHEN #{rate} > 0 THEN #{rate} END ELSE 1 END"
-    lot_factor = "CASE WHEN #{holding_currency} = #{account_currency} THEN 1 WHEN lot_rates.rate > 0 THEN lot_rates.rate END"
+    lot_factor = "CASE WHEN lots.manual_total_cost = 0 OR #{holding_currency} = #{LOT_COST_CURRENCY_SQL} THEN 1 WHEN lot_rates.rate > 0 THEN lot_rates.rate END"
+    lot_unit_cost = "lots.manual_total_cost / trades.qty * #{lot_factor}"
     unit_cost = <<~SQL.squish
       CASE
-        WHEN lots.id IS NOT NULL THEN lots.manual_total_cost / trades.qty * #{lot_factor}
+        WHEN lots.id IS NOT NULL THEN CASE WHEN #{lot_unit_cost} < #{HoldingLot::MAX_UNIT_COST.to_i} THEN #{lot_unit_cost} END
         WHEN trades.qty > 0 THEN (trades.price + COALESCE(trades.fee, 0) / trades.qty) * #{factor}
       END
     SQL
@@ -305,23 +416,26 @@ class Holding < ApplicationRecord
 
   # The joins .avg_cost_row_sql reads a costed lot through: `lots`, the lot an
   # acquisition opened when the user has set what it cost, and `lot_rates`,
-  # the rate on the acquisition's day from the account's currency, which the
-  # cost is in, into the holding's. A cost basis is what was paid then, so a
-  # lot in a holding of another currency converts at that day's rate, and is
-  # unknown without one. The cost is spread over the units the acquisition
+  # the rate on the acquisition's day from the currency the cost was saved in
+  # into the holding's. A cost basis is what was paid then, so a
+  # lot in a holding of another currency converts at that day's rate, or the
+  # latest in the few days before it, as the calculators do
+  # (ExchangeRate.find_or_fetch_rate), and is unknown without one. The cost is spread over the units the acquisition
   # brought in, so a later split rescales it in the replay (Holding::LotBook
-  # #split) like any other lot's. Both arguments are SQL expressions.
-  def self.avg_cost_lot_joins_sql(holding_currency:, account_currency:)
+  # #split) like any other lot's. The argument is a SQL expression.
+  def self.avg_cost_lot_joins_sql(holding_currency:)
     <<~SQL.squish
       LEFT JOIN holding_lots lots ON lots.account_id = entries.account_id
         AND lots.source_entry_id = entries.id
         AND lots.manual_total_cost IS NOT NULL
         AND trades.qty > 0
-      LEFT JOIN exchange_rates lot_rates ON (
-        lot_rates.date = entries.date AND
-        lot_rates.from_currency = #{account_currency} AND
-        lot_rates.to_currency = #{holding_currency}
-      )
+      LEFT JOIN LATERAL (
+        SELECT fx.rate FROM exchange_rates fx
+        WHERE lots.id IS NOT NULL AND fx.rate > 0
+          AND fx.from_currency = #{LOT_COST_CURRENCY_SQL} AND fx.to_currency = #{holding_currency}
+          AND fx.date BETWEEN entries.date - #{ExchangeRate::NEAREST_RATE_LOOKBACK_DAYS} AND entries.date
+        ORDER BY fx.date DESC LIMIT 1
+      ) lot_rates ON TRUE
     SQL
   end
 
@@ -877,7 +991,7 @@ class Holding < ApplicationRecord
     #
     # `through` is the last day replayed, the holding's own date by default.
     # `before`, an entry on that day, stops the replay just short of it
-    # (avg_cost_before).
+    # (avg_cost_before), and `anchors` are the figures it starts over from.
     #
     # The replay starts from the position the trades do not explain, as
     # Holding::ReverseCalculator#precompute_cost_basis seeds it from the
@@ -894,10 +1008,8 @@ class Holding < ApplicationRecord
     # (.fifo_avg_costs), which are the position as it stands, so they say
     # nothing about the cost just before an earlier sale, and the trades'
     # pooled average is the average method's figure, not fifo's.
-    def calculate_avg_cost(through: date, before: nil)
+    def calculate_avg_cost(through: date, before: nil, anchors: [])
       return nil if before && account.cost_basis_fifo?
-
-      anchors = before ? cost_anchors(before.date) : []
       return nil if anchors.empty? && HoldingLot.where(account_id: account_id, security_id: security_id, clamped: true).exists?
       return self.class.fifo_avg_costs([ self ])[id] if account.cost_basis_fifo?
 
@@ -906,39 +1018,6 @@ class Holding < ApplicationRecord
       sale_qty = -before.entryable.qty if before && before.entryable.try(:qty).to_d.negative?
       self.class.replay_avg_cost(avg_cost_trade_rows(through: through, before: before), splits.to_a,
                                  qty: qty, date: date, through: through, currency: currency, sale_qty: sale_qty, anchors: anchors)
-    end
-
-    # The cost a provider reported on the day the position was sold and left on
-    # the row when it zeroed it. The row no longer tells how many units that
-    # covered, so it prices none when units came in that day, and none that an
-    # earlier figure speaks for.
-    def zeroed_provider_cost(entry)
-      return unless qty.zero? && account_provider_id && cost_basis_source == "provider"
-      return if cost_anchors(entry.date).any?
-      return if account.trades.with_entry.where(security_id: security_id, entries: { date: date..entry.date }).where("trades.qty > 0").exists?
-
-      stored_avg_cost
-    end
-
-    # What a provider last reported for the units held before `cutoff`, and what
-    # the user last locked, as .replay_avg_cost starts over from them. A row a
-    # lock was only carried onto states neither, nor does a provider's row that
-    # still shows a figure the user released. On a day with rows in two
-    # currencies the account's wins, as in the calculators. A figure in another
-    # currency converts at the last rate stored up to its day, else the next
-    # one after it, and is unknown when none is stored.
-    def cost_anchors(cutoff)
-      stated = account.holdings.where(security_id: security_id, date: ...cutoff, cost_basis_carried: false)
-        .where("qty > 0").order(date: :desc)
-        .order(Arel.sql(self.class.sanitize_sql_array([ "holdings.currency = ? DESC", account.currency ]))).order(:id)
-      reported = stated.where.not(account_provider_id: nil).where("cost_basis > 0")
-        .where("cost_basis_locked OR cost_basis_source IS DISTINCT FROM 'manual'").first
-      locked = stated.where(cost_basis_locked: true).first
-
-      [ reported, locked ].compact.uniq.sort_by { |row| [ row.date, row.cost_basis_locked? ? 1 : 0 ] }.map do |row|
-        rate = row.currency == currency ? 1 : ExchangeRate.find_stored_rate(from: row.currency, to: currency, date: row.date)&.rate
-        CostAnchor.new(date: row.date, qty: row.qty, unit_cost: (row.cost_basis * rate if row.cost_basis && rate), locked: row.cost_basis_locked?)
-      end
     end
 
     # This security's trades up to this holding's date and up to the replay's
@@ -952,7 +1031,7 @@ class Holding < ApplicationRecord
     def avg_cost_trade_rows(through:, before:)
       quoted = { holding_currency: self.class.connection.quote(currency), account_currency: self.class.connection.quote(account.currency) }
       unit_cost, internal_movement = self.class.avg_cost_row_sql(**quoted)
-      lot_joins = self.class.avg_cost_lot_joins_sql(**quoted)
+      lot_joins = self.class.avg_cost_lot_joins_sql(holding_currency: quoted[:holding_currency])
 
       cutoff = ActiveRecord::Base.sanitize_sql_array(
         if before

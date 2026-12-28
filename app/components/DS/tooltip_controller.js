@@ -117,7 +117,10 @@ export default class extends Controller {
           mainAxis: this.offsetValue,
           crossAxis: this.crossAxisValue,
         }),
-        flip(),
+        // A side tooltip with no room on either side goes above or below. Only
+        // the axis it opens along counts, or one above an icon near the edge
+        // would move beside it: shift slides that one along instead.
+        flip({ crossAxis: false, fallbackAxisSideDirection: "start" }),
         shift({ padding: 5 }),
       ],
     }).then(({ x, y }) => {

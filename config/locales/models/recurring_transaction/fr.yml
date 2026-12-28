@@ -3,12 +3,15 @@ fr:
   activerecord:
     attributes:
       recurring_transaction:
+        bank_reference: "Référence bancaire"
         frequency_interval: Intervalle de répétition
         payment_url: Lien de paiement
     errors:
       models:
         recurring_transaction:
           attributes:
+            bank_reference:
+              needs_account_and_expense: "ne fonctionne que sur une facture de dépense liée à un compte, car elle est recherchée dans les paiements de ce compte"
             account:
               required_for_transfer: doit être renseigné sur un virement récurrent
               wrong_family: doit appartenir à cette famille

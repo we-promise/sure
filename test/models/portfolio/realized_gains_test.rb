@@ -238,7 +238,7 @@ class Portfolio::RealizedGainsTest < ActiveSupport::TestCase
 
   # A snapshot with no stored basis prices its sale from the buys before it:
   # six securities, each bought at 100 and one share sold at 150, is 50 a
-  # sale, so 300. The per-sale replay is not batched (we-promise/sure#5872).
+  # sale, so 300.
   test "disposals with no stored cost basis are priced from the buys behind them" do
     6.times do |i|
       security = create_security
@@ -253,10 +253,59 @@ class Portfolio::RealizedGainsTest < ActiveSupport::TestCase
     assert_equal BigDecimal(300), gains.net
   end
 
+  test "the query count does not grow with disposals that have no stored cost basis" do
+    seed = lambda do |count|
+      @seeded ||= 0
+      count.times do
+        security = create_security
+        buy_trade account: @account, date: @march - 30, qty: 5, price: 100, security: security
+        holding_snapshot account: @account, date: @march, cost_basis: nil, security: security
+        sell_trade account: @account, date: @march + (@seeded += 1), qty: 1, price: 150, security: security
+      end
+    end
+
+    seed.call(2)
+    few = capture_sql_queries { measure_fully(realized) }.size
+
+    seed.call(4)
+    gains = realized
+    many = capture_sql_queries { measure_fully(gains) }.size
+
+    assert_equal BigDecimal(300), gains.net, "every disposal must be priced from its buys, or this proves nothing"
+    assert_equal few, many, "2 disposals and 6 with no stored basis must cost the same number of queries"
+  end
+
+  # A sale that closes its position starts over from the user's locked figure:
+  # five units locked at 120, not the 100 they were bought at, sold at 150.
+  test "the query count does not grow with closing sales priced from a locked figure" do
+    seed = lambda do |count|
+      @seeded ||= 0
+      count.times do
+        security = create_security
+        sold_on = @march + (@seeded += 1)
+        buy_trade account: @account, date: @march - 30, qty: 5, price: 100, security: security
+        holding_snapshot account: @account, date: @march, cost_basis: 120, security: security
+        @account.holdings.find_by!(security: security, date: @march).update!(qty: 5, cost_basis_locked: true, cost_basis_source: "manual")
+        holding_snapshot account: @account, date: sold_on, cost_basis: nil, security: security
+        @account.holdings.find_by!(security: security, date: sold_on).update!(qty: 0, amount: 0)
+        sell_trade account: @account, date: sold_on, qty: 5, price: 150, security: security
+      end
+    end
+
+    seed.call(2)
+    few = capture_sql_queries { measure_fully(realized) }.size
+
+    seed.call(4)
+    gains = realized
+    many = capture_sql_queries { measure_fully(gains) }.size
+
+    assert_equal BigDecimal(900), gains.net, "1,500 means the locked figure was dropped"
+    assert_equal few, many, "2 closing sales and 6 must cost the same number of queries"
+  end
+
   # A disposal whose snapshot stores its cost basis prices the sale from it
-  # and does not replay the buys behind it. One without a stored basis does
-  # replay them, a few queries per sale (Holding#avg_cost_before). The stored
-  # 110 differs from the buys' 100, so the gain shows which figure was used.
+  # and does not replay the buys behind it. The stored 110 differs from the
+  # buys' 100, so the gain shows which figure was used.
   test "the query count does not grow with disposals whose stored cost basis has buys behind it" do
     seed = lambda do |count|
       @seeded ||= 0
