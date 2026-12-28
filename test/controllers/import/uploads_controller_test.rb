@@ -41,6 +41,27 @@ class Import::UploadsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "CSV uploaded successfully.", flash[:notice]
   end
 
+  test "re-uploading a csv discards rows built from the previous file" do
+    @import.update!(raw_file_str: "date,amount,name\n2024-05-15,-42.5,Grocery\n", date_format: "%Y-%m-%d")
+    @import.rows.create!(source_row_number: 1, date: "2024-05-15", amount: "-42.5", name: "Grocery", currency: "USD")
+
+    assert @import.configured?
+
+    patch import_upload_url(@import), params: {
+      import: {
+        raw_file_str: "date,amount,name\n2024-06-01,-7.00,Bakery\n",
+        col_sep: ","
+      }
+    }
+
+    assert_redirected_to import_configuration_url(@import, template_hint: true)
+    assert_includes @import.reload.raw_file_str, "Bakery"
+    assert_empty @import.rows
+    assert_equal 0, @import.rows_count
+    assert_not @import.configured?
+    assert_not @import.publishable?
+  end
+
   test "uploads a csv file containing null bytes" do
     csv = file_fixture("imports/valid.csv").read.sub(",", ",\u0000")
     file = Tempfile.new([ "null_bytes", ".csv" ])
