@@ -65,7 +65,7 @@ en:
         wins_order_html: "%{rule} wins: it runs first."
         wins_stop_html: "%{rule} wins: it runs first and stops the rules below it."
         no_winner: None of these rules is active, so none runs on sync.
-        stopped_html: "No rule wins. Processing stops earlier at %{rules}."
+        blocked_html: "No rule wins in this group. Earlier rules take precedence (%{rules})."
       shadowed:
         title: Shadowed
         stopped_html: "%{rule} changes nothing: %{by} stops processing on all %{count} of its matches."
