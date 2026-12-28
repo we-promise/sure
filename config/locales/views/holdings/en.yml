@@ -27,9 +27,9 @@ en:
         provider_label: New provider
         listing_label: Listing on %{provider}
         listing_placeholder: Search by name, ticker or ISIN
-        explain_history: The security's price history is replaced with %{provider}'s, and your accounts are recalculated. Prices you entered by hand, and those from before %{provider}'s history starts, are kept.
+        explain_history: The security's price history is replaced with %{provider}'s, and your accounts are recalculated. Prices you entered by hand, and those from before %{provider}'s history starts, are kept. Prices entered by hand before Sure began marking them can't be told apart, so they are replaced too.
         explain_listing: If the listing has a different ticker or exchange, your holdings, trades and lots move to it in every account you can edit. A connected account with trades but no holding yet keeps the old listing. If accounts already use the new listing, its own prices are used instead of the ones you entered by hand.
-        explain_rollback: If %{provider} returns no prices, nothing changes.
+        explain_rollback: If %{provider} returns no prices, or only old ones, nothing changes.
         submit: Switch to %{provider}
       update:
         success: "%{name} now gets its prices from %{provider}."
@@ -42,6 +42,7 @@ en:
           shared: Accounts you can't edit also hold this listing, so its price provider can't be changed here.
           splits_differ: The share splits recorded for the two listings don't match, so your share count would change. Nothing was changed.
           no_prices: "%{provider} returned no prices for this listing. Nothing was changed."
+          stale_prices: "%{provider}'s last price for this listing is much older than the ones you have. Nothing was changed."
           failed: The price provider couldn't be changed. Nothing was changed.
     sync_prices:
       success: Market data synced successfully.

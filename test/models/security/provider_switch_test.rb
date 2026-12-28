@@ -122,6 +122,45 @@ class Security::ProviderSwitchTest < ActiveSupport::TestCase
     assert_equal [ 999 ], @security.prices.pluck(:price).map(&:to_i)
   end
 
+  test "a provider that stopped quoting does not replace recent prices" do
+    @security.prices.create!(date: 60.days.ago.to_date, price: 700, currency: "USD")
+    @account.entries.create!(name: "Old buy", date: 90.days.ago.to_date, amount: 100, currency: "USD",
+      entryable: Trade.new(security: @security, qty: 1, price: 100, currency: "USD", investment_activity_label: "Buy"))
+    Security.stubs(:provider_for).with("eodhd").returns(FakeProvider.new((80.days.ago.to_date..40.days.ago.to_date).index_with { 200 }))
+
+    assert_no_difference -> { @security.prices.count } do
+      switch = switch_to("AAPL", "XNAS")
+      assert_not switch.save
+      assert_equal :stale_prices, switch.error
+    end
+
+    assert_equal "yahoo_finance", @security.reload.price_provider
+    assert_equal 999, @security.prices.find_by!(date: 3.days.ago.to_date).price.to_i
+  end
+
+  test "an exchange the new provider does not tell apart is the same listing" do
+    eodhd = Provider::Eodhd.new("test_api_key")
+    eodhd.stubs(:fetch_security_prices).with { |**args| @eodhd_exchange = args[:exchange_operating_mic] }.returns(
+      Provider::Response.new(success?: true, error: nil,
+        data: [ OpenStruct.new(symbol: "AAPL", date: Date.current, price: 200, currency: "USD") ])
+    )
+    Security.stubs(:provider_for).with("eodhd").returns(eodhd)
+
+    switch = switch_to("AAPL", "XNYS")
+    assert switch.in_place?
+    assert switch.save, switch.error.inspect
+
+    assert_equal [ "XNAS", "eodhd" ], @security.reload.slice(:exchange_operating_mic, :price_provider).values
+    assert_equal "XNAS", @eodhd_exchange
+    assert_not switch_to("AAPL", "XLON").in_place?
+  end
+
+  test "a legacy exchange code is the same listing as its current one" do
+    @security.update_columns(exchange_operating_mic: "WAR")
+
+    assert switch_to("AAPL", "XWAR").in_place?
+  end
+
   test "a listing under another ticker takes this family's holdings and trades" do
     other = families(:empty).accounts.create!(name: "Other Brokerage", balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)
     other.holdings.create!(security: @security, date: Date.current, qty: 1, price: 999, amount: 999, currency: "USD")

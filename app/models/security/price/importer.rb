@@ -171,6 +171,11 @@ class Security::Price::Importer
       .min_by(&:date)&.date || fill_start_date
   end
 
+  # The date of the provider's most recent positive quote, nil when it gave none.
+  def last_quote_on
+    provider_prices.values.select { |p| p.price.present? && p.price.to_f > 0 }.map(&:date).max unless already_complete?
+  end
+
   private
     attr_reader :security, :security_provider, :start_date, :end_date, :clear_cache, :missing_only, :full_range
 

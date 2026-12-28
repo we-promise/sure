@@ -158,6 +158,10 @@ class Provider::Eodhd < Provider
   #           Securities
   # ================================
 
+  def exchange_code(exchange_operating_mic)
+    MIC_TO_EODHD_EXCHANGE[exchange_operating_mic]
+  end
+
   def search_securities(symbol, country_code: nil, exchange_operating_mic: nil)
     with_provider_response do
       response = client.get("#{base_url}/api/search/#{CGI.escape(symbol)}") do |req|

@@ -32,7 +32,8 @@
 # for the accounts that stay on it.
 #
 # The new provider's prices are fetched before anything else is kept: when it
-# returns none, the switch rolls back and nothing changes. Closes the user
+# returns none, or stopped quoting well before the prices it would replace, the
+# switch rolls back and nothing changes. Closes the user
 # entered by hand are kept on every switch, and the provider fills the dates
 # around them.
 class Security::ProviderSwitch
@@ -42,11 +43,14 @@ class Security::ProviderSwitch
   # meanwhile; the attempt rolls back and starts over.
   AccountsChanged = Class.new(StandardError)
 
-  REASONS = %i[cash holding_changed provider_unavailable unchanged shared splits_differ no_prices].freeze
+  REASONS = %i[cash holding_changed provider_unavailable unchanged shared splits_differ no_prices stale_prices].freeze
   # When no account has a price window for the security yet.
   DEFAULT_HISTORY = 30.days
   # How many attempts the switch makes before giving up on AccountsChanged.
   MAX_LOCK_ATTEMPTS = 3
+  # How far the new provider's last quote may lag the one it replaces: funds
+  # are quoted days late, and markets close over holidays.
+  MAX_QUOTE_LAG = 14.days
 
   attr_reader :source, :target, :provider, :error
 
@@ -109,7 +113,7 @@ class Security::ProviderSwitch
 
     true
   rescue Error
-    log_no_prices if @error == :no_prices
+    log_no_prices if @error.in?(%i[no_prices stale_prices])
     false
   rescue StandardError => e
     log_failure(e)
@@ -120,7 +124,19 @@ class Security::ProviderSwitch
     attr_reader :user, :holding
 
     def same_listing?(ticker, exchange_operating_mic)
-      ticker.to_s.casecmp?(source.ticker) && exchange_operating_mic.to_s.casecmp?(source.exchange_operating_mic.to_s)
+      ticker.to_s.casecmp?(source.ticker) && same_exchange?(exchange_operating_mic)
+    end
+
+    # Two codes name one exchange when one is a legacy alias of the other, or
+    # when the new provider has a single code for both: EODHD lists every US
+    # share under "US" and its search calls them all XNYS.
+    def same_exchange?(exchange_operating_mic)
+      codes = [ exchange_operating_mic, source.exchange_operating_mic ].map { |mic| Security.canonical_exchange_operating_mic(mic) }
+      return true if codes.uniq.one?
+      return false if codes.any?(&:nil?)
+
+      provider_codes = codes.map { |mic| Security.provider_for(provider).try(:exchange_code, mic) }
+      provider_codes.first.present? && provider_codes.uniq.one?
     end
 
     def precondition_error
@@ -256,6 +272,8 @@ class Security::ProviderSwitch
       already_on_provider = already_on_provider?(security)
       # Computed before the positions move, from both rows' windows.
       start_date = price_window_start
+      # The last real quote the positions are valued at now.
+      last_quote_on = real_quotes([ source.id, security.id ].compact).maximum(:date)
 
       # A listing new to Sure is the same instrument, so it starts with the
       # name it had, which a details sync may refine later.
@@ -303,9 +321,16 @@ class Security::ProviderSwitch
         history_start_on = importer.history_start_on
         fail_with(:no_prices) unless history_start_on
       end
+      new_last_quote_on = [ importer.last_quote_on, real_quotes(security.id).maximum(:date) ].compact.max
+      fail_with(:stale_prices) if last_quote_on && new_last_quote_on && new_last_quote_on < last_quote_on - MAX_QUOTE_LAG
 
       history_start_on = [ quotes_start_on, history_start_on ].compact.min
       restore_earlier_prices(security, replaced_prices, history_start_on) if history_start_on
+    end
+
+    # Prices a provider quoted for their own date.
+    def real_quotes(security_ids)
+      Security::Price.where(security_id: security_ids, manual: false, carried_forward: false).where("price > 0")
     end
 
     # Stores the source's hand-entered closes on a target no account uses, in
@@ -387,7 +412,8 @@ class Security::ProviderSwitch
     # Both are logged after the rollback, which would otherwise take the
     # entry with it.
     def log_no_prices
-      capture_debug_log(level: "warn", message: "Price provider switch found no prices", error: @provider_error)
+      message = @error == :stale_prices ? "Price provider switch found only old prices" : "Price provider switch found no prices"
+      capture_debug_log(level: "warn", message: message, error: @provider_error)
     end
 
     def log_failure(exception)
