@@ -137,8 +137,6 @@ class SophtronItemsController < ApplicationController
     redirect_to connection_status_sophtron_item_path(item, connection_context_params)
   rescue Provider::Sophtron::Error => e
     Rails.logger.error("Sophtron connect institution error: #{e.message}")
-    # An empty connection left behind would become the one the institution search uses.
-    item.destroy! if item != @sophtron_item
     redirect_to select_accounts_sophtron_items_path(connection_context_params), alert: t(".api_error", message: e.message)
   end
 
@@ -975,7 +973,10 @@ class SophtronItemsController < ApplicationController
     def item_for_institution_connection(item)
       return item unless connect_new_institution_flow? && should_create_sophtron_item_for_new_institution?(item)
 
-      Current.family.sophtron_items.create!(
+      # Saved only once Sophtron accepts the login, so a failed one leaves no empty connection
+      # for the institution search to pick up. The customer is shared, so make sure it exists first.
+      item.ensure_customer!
+      Current.family.sophtron_items.build(
         name: item.name.presence || t("sophtron_items.defaults.name"),
         user_id: item.user_id,
         access_key: item.access_key,

@@ -710,6 +710,32 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to select_accounts_sophtron_items_path(connect_new_institution: "true")
   end
 
+  test "a failed connection attempt and another tab's login each leave only the other's connection" do
+    @item.update!(user_institution_id: "ui-1", status: :good)
+    counts_during_calls = []
+    provider = Object.new
+    provider.define_singleton_method(:create_user_institution) do |institution_id:, **|
+      # While a login waits on Sophtron, nothing is saved that another tab could reuse.
+      counts_during_calls << SophtronItem.count
+      raise Provider::Sophtron::Error.new("down", :api_error) if institution_id == "inst-fail"
+      { JobID: "job-2", UserInstitutionID: "ui-2" }
+    end
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+    params = { bank_username: "u", bank_password: "p", connect_new_institution: true }
+
+    [ %w[inst-ok inst-fail], %w[inst-fail inst-ok] ].each do |order|
+      SophtronItem.where.not(id: @item.id).destroy_all
+      counts_during_calls.clear
+
+      counts_before = order.map do |institution_id|
+        SophtronItem.count.tap { post connect_institution_sophtron_item_url(@item), params: params.merge(institution_id: institution_id) }
+      end
+
+      assert_equal counts_before, counts_during_calls
+      assert_equal [ "ui-2" ], SophtronItem.where.not(id: @item.id).pluck(:user_institution_id)
+    end
+  end
+
   test "a failed connection attempt keeps the connection it was started from" do
     provider = mock
     provider.expects(:create_user_institution).raises(Provider::Sophtron::Error.new("down", :api_error))
