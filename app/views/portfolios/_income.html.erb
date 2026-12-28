@@ -1,0 +1,98 @@
+<%# locals: (statement:, period:, as_of:, income:, trailing:, bars:, securities:, rate_missing:, card_total:) %>
+
+<%# Dividends and interest by the month they were paid and by the security that
+    paid them. `income` is Portfolio::Performance#income for the period and
+    `trailing` the same for the twelve months to `as_of`. `securities` is a
+    Portfolio::IncomeBySecurity over `income`, so its table adds up to the
+    figure above the chart. %>
+<% currency = statement.family.currency %>
+<div id="portfolio-income" class="space-y-4">
+  <%# Above both branches: with a rate missing, "nothing was paid" may be untrue. %>
+  <% if rate_missing %>
+    <div class="px-4">
+      <%= render DS::Alert.new(title: t("portfolios.income.rate_missing_title"), variant: :warning) do %>
+        <p class="text-xs text-secondary"><%= t("portfolios.income.rate_missing_body", currency: currency) %></p>
+      <% end %>
+    </div>
+  <% end %>
+
+  <% if securities.payments? %>
+    <div class="px-4 flex flex-wrap items-end gap-x-8 gap-y-3">
+      <div class="space-y-1">
+        <p class="text-3xl font-medium tabular-nums privacy-sensitive text-primary"><%= format_money(Money.new(income[:total], currency)) %></p>
+        <p class="text-xs text-secondary"><%= t("portfolios.income.period_total") %></p>
+        <% if securities.payers.positive? %>
+          <p class="text-xs text-secondary"><%= t("portfolios.income.payers", count: securities.payers) %></p>
+        <% end %>
+      </div>
+
+      <%# With nothing reinvested all of it was cash, and the split would print
+          the total twice. With one that spent more than the income found for it,
+          the cash figure may include the rest. %>
+      <% split = securities.reinvested.positive? && !income[:reinvestment_shortfall] ? { cash_received: securities.cash_received, reinvested: securities.reinvested } : {} %>
+      <% split.merge(trailing_total: trailing[:total]).each do |key, amount| %>
+        <div class="space-y-1" data-portfolio-income-figure="<%= key %>">
+          <p class="text-xl font-medium tabular-nums privacy-sensitive text-primary"><%= format_money(Money.new(amount, currency)) %></p>
+          <p class="text-xs text-secondary"><%= t("portfolios.income.#{key}") %></p>
+        </div>
+      <% end %>
+    </div>
+
+    <%# No bars when a payment and its reversal fell on the same day. %>
+    <% if bars.any? %>
+      <%= render "portfolios/month_bars", bars: bars, currency: currency,
+            above_label: t("portfolios.income.chart_label"), below_label: t("portfolios.income.reversals") %>
+    <% end %>
+
+    <%= render DS::Table.new(
+          rows: securities.table_rows,
+          inset: true,
+          id: "portfolio-income-securities",
+          label: t("portfolios.income.securities.label"),
+          row_class: ->(row) { row.kind == :total ? "font-medium" : "hover:bg-container-hover" },
+          row_opts: ->(row) { { data: { portfolio_income_row: row.security&.ticker || row.kind } } }
+        ) do |table| %>
+      <% table.with_column(t("portfolios.income.securities.columns.security"), row_header: true) do |row| %>
+        <% hint = row.kind == :unattributed ? t("portfolios.income.securities.unattributed_hint") : row.security&.name %>
+        <p><%= row.security&.ticker || t("portfolios.income.securities.#{row.kind}") %></p>
+        <% if hint.present? && hint != row.security&.ticker %>
+          <p class="text-xs text-secondary font-normal wrap-anywhere"><%= hint %></p>
+        <% end %>
+      <% end %>
+
+      <% table.with_column(t("portfolios.income.securities.columns.income"), numeric: true, class: "privacy-sensitive") { |row| format_money(Money.new(row.amount, currency)) } %>
+    <% end %>
+  <% else %>
+    <%# The twelve-month figure still shows: a short period with no payout says
+        nothing about the year. %>
+    <div class="px-4 space-y-1 text-sm text-secondary">
+      <p><%= t("portfolios.income.no_income") %></p>
+      <% unless trailing[:total].zero? %>
+        <p class="tabular-nums"><%= t("portfolios.income.trailing_total") %>: <span class="privacy-sensitive"><%= format_money(Money.new(trailing[:total], currency)) %></span></p>
+      <% end %>
+    </div>
+  <% end %>
+
+  <%# The overview's Income card reads InvestmentStatement#totals, which counts
+      different entries on purpose; the daily returns count every entry that
+      moved a balance. Said here only when the two print different amounts. %>
+  <% if card_total && format_money(card_total) != format_money(Money.new(income[:total], currency)) %>
+    <p id="portfolio-income-card-note" class="px-4 text-xs text-secondary">
+      <%= t("portfolios.income.card_note_html", amount: tag.span(format_money(card_total), class: "privacy-sensitive")) %>
+    </p>
+  <% end %>
+
+  <%# Beside income and never netted into it. A net rebate is negative and is
+      shown. No ratio when there was no value to divide by. %>
+  <% unless income[:fees].zero? %>
+    <div id="portfolio-income-fees" class="px-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <p class="text-sm text-secondary"><%= t("portfolios.income.fees") %></p>
+      <p class="text-sm font-medium tabular-nums privacy-sensitive text-primary"><%= format_money(Money.new(income[:fees], currency)) %></p>
+      <% if income[:fee_ratio] %>
+        <p class="text-xs text-secondary tabular-nums privacy-sensitive" title="<%= t("portfolios.income.fee_ratio_hint") %>">
+          <%= t("portfolios.income.fee_ratio", ratio: number_to_percentage(income[:fee_ratio] * 100, precision: 2)) %>
+        </p>
+      <% end %>
+    </div>
+  <% end %>
+</div>

@@ -66,4 +66,36 @@ module PortfoliosHelper
     parts << t("portfolios.kpi_row.unrealized_unconvertible", count: unconvertible_count) if unconvertible_count.positive?
     parts.join(" · ").presence
   end
+
+  # The drivers that measure how the investments performed, coloured by
+  # direction. The rest stay neutral: a withdrawal is not a loss, an account
+  # added is not a gain, and the unexplained gap is neither. Nor is a
+  # revaluation when an account's flows are not on record, since it then holds
+  # the money paid into or taken out of that account too.
+  PERFORMANCE_DRIVERS = %i[income fees market revaluations fx_effect].freeze
+
+  def portfolio_driver_amount_class(key, amount, flows_known:)
+    return "text-primary" if amount.zero? || PERFORMANCE_DRIVERS.exclude?(key)
+    return "text-primary" if key == :revaluations && !flows_known
+
+    amount.positive? ? "text-success" : "text-destructive"
+  end
+
+  # The account comparison's line colours, in order: the whole portfolio, then
+  # up to five accounts. The first takes the text colour of the element it is
+  # used in, so it follows the theme.
+  COMPARISON_COLORS = [
+    "currentColor",
+    "var(--color-blue-500)",
+    "var(--color-green-600)",
+    "var(--color-yellow-600)",
+    "var(--color-pink-500)",
+    "var(--color-gray-400)"
+  ].freeze
+
+  # The lines as the time-series chart's `series` value. The legend reads the
+  # same list, so the two cannot disagree on a colour.
+  def comparison_series(lines)
+    lines.zip(COMPARISON_COLORS).map { |line, color| line.merge(color: color) }
+  end
 end

@@ -4,6 +4,32 @@ en:
     account_filter:
       all: All accounts
       aria_label: "Accounts shown: %{account}"
+    comparison:
+      explainer: Your largest accounts against the whole portfolio. Each line starts at 100 on the first day it held anything, with the effect of money you paid in or took out removed, so it shows how well an account did, not how big it is.
+      explainer_value_return: Your largest accounts against the whole portfolio. Each line starts at 100 on the first day it held anything, so it shows how much an account changed, not how big it is. Some accounts have no record of the money paid into or taken out of them, so that money moves their lines.
+      whole_portfolio: Whole portfolio
+    drivers:
+      columns:
+        amount: Amount
+        component: Component
+      composition: Accounts added or removed
+      external_net: Contributions and withdrawals
+      fees: Fees
+      flows_unknown: Some accounts have no record of the money paid into or taken out of them, so that money is counted under Revaluations.
+      fx_effect: Currency movement
+      income: Dividends and interest
+      incomplete_title: Some of these amounts may be incomplete
+      market: Market movement
+      rate_missing: An exchange rate was missing for part of this period, so amounts in that currency may be left out or counted without being converted.
+      revaluations: Revaluations
+      unexplained: Unexplained
+      unreconciled_body: The components above do not add up to the change in value. The gap is measured rather than assumed, so it points at data this page cannot account for.
+      unreconciled_title: These figures do not reconcile
+      unvalued_journal_days:
+        one: One day is affected by units transferred with no price or exchange rate to value them. Their value is counted as market movement.
+        other: "%{count} days are affected by units transferred with no price or exchange rate to value them. Their value is counted as market movement."
+      value_close: Closing value
+      value_open: Opening value
     empty_state:
       add_account: Add an investment account
       description: Brokerage, retirement and crypto accounts you include in your finances and reports are listed here with their balance.
@@ -29,6 +55,32 @@ en:
       position_missing_cost_basis_hint: This position has no known cost basis, so it has no average cost and is left out of the row's return.
       positions_caption: Positions in %{ticker} by account
       toggle_positions: Show positions in %{ticker}
+    income:
+      card_note_html: The Income card in the overview shows %{amount}. It leaves out entries you excluded and accounts you closed, counts the cash accounts behind your brokers, and can use a different day's exchange rate.
+      cash_received: Received as cash
+      chart_label: Dividends and interest
+      fee_ratio: "%{ratio} of average value"
+      fee_ratio_hint: Fees charged in the period as a share of the average value over it. Not annualised.
+      fees: Fees in this period
+      no_income: No dividends or interest were paid in this period.
+      payers:
+        one: From %{count} security
+        other: From %{count} securities
+      period_total: Dividends and interest in this period
+      rate_missing_body: An exchange rate to %{currency} was missing on some days, so income and fees in that currency are left out of the figures below. They may be too low.
+      rate_missing_title: Some income may be missing
+      reinvested: Reinvested
+      reversals: Reversals
+      securities:
+        cash: Cash
+        columns:
+          income: Income
+          security: Security
+        label: Income by security
+        total: Total
+        unattributed: Not tied to a security
+        unattributed_hint: Income recorded without a security.
+      trailing_total: Last 12 months
     index_chart:
       explainer: Rebased to 100 at the start of the period, with the effect of money you paid in or took out removed. A level of 121 means a 21% return.
       explainer_value_return: Rebased to 100 at the start of the period. Some accounts have no record of the money paid into or taken out of them, so that money is not removed and moves this line. A level of 121 means the value rose 21%.
@@ -55,6 +107,8 @@ en:
         other: excludes %{count} positions with no exchange rate
       unrealized_pnl: Unrealised P&L
       value: Value
+    month_bars:
+      quarter: "Q%{quarter} %{year}"
     performance:
       annualized_hint: Extrapolated to a full year, over calendar days; not shown for periods under a year.
       annualized_mwr: Annualised money-weighted
@@ -76,12 +130,31 @@ en:
       value_return_hint: The change in value, net of fees. Some accounts have no record of the money paid into or taken out of them, so that money is not removed and counts as return.
       volatility: Volatility
       volatility_hint: Annualised standard deviation of daily returns, over calendar days rather than trading days.
+    realized_gains:
+      excluded:
+        gain_unknown:
+          one: 1 sale has no known cost basis, or no exchange rate between its own currencies, and is left out.
+          other: "%{count} sales have no known cost basis, or no exchange rate between their own currencies, and are left out."
+        missing_exchange_rate:
+          one: 1 sale has no exchange rate for its trade date and is left out.
+          other: "%{count} sales have no exchange rate for their trade date and are left out."
+      excluded_title: Some sales are not counted
+      gains: Gains
+      losses: Losses
+      no_sales: Nothing was sold in this period.
+      summary:
+        one: From 1 sale in this period
+        other: From %{count} sales in this period
     sections:
       accounts: Accounts
+      comparison: Account comparison
+      drivers: What moved the value
       holdings: Holdings
+      income: Income
       index_chart: Return index
       kpis: Overview
       performance: Performance
+      realized_gains: Realised P&L
       value_chart: Portfolio value
     show:
       section_aria: "%{title} section. Press Enter or Space to grab for reordering, then use arrow keys to move."

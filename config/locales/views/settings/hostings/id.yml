@@ -227,13 +227,13 @@ id:
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance menyediakan akses gratis ke harga saham, nilai tukar, dan data keuangan tanpa memerlukan kunci API.
-        status_healthy: Yahoo Finance aktif dan berfungsi.
+        status_healthy: Grafik publik AAPL tersedia. Periksa harga yang memerlukan autentikasi secara terpisah.
         status_rate_limited: Yahoo Finance membatasi laju permintaan untuk sementara.
         rate_limited_title: Batas laju Yahoo Finance tercapai.
         rate_limited_message: Tidak perlu tindakan apa pun. Sure akan menghindari pemeriksaan kesehatan tambahan selama 30 menit. Operasi harga dan nilai tukar tetap berjalan secara mandiri.
-        status_unavailable: Yahoo Finance saat ini tidak tersedia.
-        unavailable_title: Tidak dapat memverifikasi Yahoo Finance.
-        unavailable_message: Yahoo Finance tidak dapat dijangkau atau mengembalikan respons tak terduga. Periksa koneksi internet Anda dan coba lagi nanti.
+        status_unavailable: Pemeriksaan grafik publik AAPL gagal.
+        unavailable_title: Permintaan lain mungkin masih berhasil.
+        unavailable_message: Periksa secara terpisah kuotasi, harga, atau nilai tukar yang terdampak.
         status_unknown: Status Yahoo Finance sedang diperiksa.
       rentcast_settings:
         title: RentCast

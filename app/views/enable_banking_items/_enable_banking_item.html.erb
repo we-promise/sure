@@ -110,16 +110,11 @@
           <% stats = latest_sync&.sync_stats || {} %>
           <% latest_sync_error = latest_sync&.error %>
         <% end %>
-        <% if latest_sync_error.present? && stats.is_a?(Hash) %>
-          <% stats = stats.merge(
-            "total_errors" => 1,
-            "errors" => [{ "message" => latest_sync_error }]
-          ) %>
-        <% end %>
         <%= render ProviderSyncSummary.new(
           stats: stats,
           provider_item: enable_banking_item, show_account_details: whole_connection_visible,
-          show_account_counts: whole_connection_visible
+          show_account_counts: whole_connection_visible,
+          connection_errors: Array(latest_sync_error.presence)
         ) %>
 
         <% if Current.user&.admin? && enable_banking_item.unlinked_accounts_count > 0 %>

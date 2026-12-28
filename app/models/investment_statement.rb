@@ -65,6 +65,19 @@ class InvestmentStatement
     investment_accounts.to_a.count { |a| !convertible?(a.currency) }
   end
 
+  # The currencies with no rate into the family currency in which the
+  # allocation drops value: those of the investment accounts with a positive
+  # balance or a positive current holding, and those of the positive
+  # holdings themselves. An empty or negative account with no holdings, or a
+  # closed position, drops nothing, so its currency is not named.
+  def unconvertible_currencies
+    positive_holdings = current_holdings.select { |h| h.amount.positive? }
+    holding_account_ids = positive_holdings.map(&:account_id).to_set
+    accounts = investment_accounts.select { |a| (a.balance || 0).positive? || holding_account_ids.include?(a.id) }
+    currencies = accounts.map(&:currency) + positive_holdings.map(&:currency)
+    currencies.compact.uniq.reject { |currency| convertible?(currency) }.sort
+  end
+
   # Total cash in investment accounts
   def cash_balance
     investment_accounts.sum { |a| convert_to_family_currency(a.cash_balance, a.currency) }
@@ -178,8 +191,8 @@ class InvestmentStatement
   end
 
   # Allocation of the portfolio grouped by a classification column of the
-  # security, by :account, :currency or :kind (cash, crypto, standard), or by
-  # :security (the #allocation roll-up).
+  # security, by :account, :currency or :kind (cash, crypto, standard), by the
+  # family's own :tag, or by :security (the #allocation roll-up).
   # Every grouping measures the same portfolio: the holdings plus each
   # account's cash -- its balance less its holdings, positive only
   # (`positive_account_cash`) -- placed where the grouping says cash belongs.
@@ -188,6 +201,9 @@ class InvestmentStatement
   # first. Amounts convert to the family currency at the latest rate. A
   # position in a currency with no rate is left out, and so is the cash of an
   # account that holds one (`positive_account_cash`).
+  #
+  # ALLOCATION_GROUPINGS is the list a picker offers. "tag" is not in it: it
+  # joins once it has a label.
   ALLOCATION_GROUPINGS = %w[security asset_class asset_sub_class sector region account currency kind].freeze
 
   # The bucket a holding falls into when the column it is grouped by is empty.
@@ -202,7 +218,7 @@ class InvestmentStatement
   CASH_SUB_CLASS = "cash".freeze
 
   # One level down from a classification segment: asset class -> sub-class ->
-  # positions. Security, sector, region, account, currency and kind do not
+  # positions. Security, sector, region, account, currency, kind and tag do not
   # nest, so they return [].
   #
   # `parent` is the asset class the sub-class was reached through. A sub-class
@@ -228,6 +244,7 @@ class InvestmentStatement
     when "asset_sub_class" then allocation_by_classification(:asset_sub_class, cash_bucket: CASH_SUB_CLASS)
     when "sector" then allocation_by_classification(:sector)
     when "region" then allocation_by_classification(:region)
+    when "tag" then allocation_by_tag
     else allocation_by_security
     end
   end
@@ -641,6 +658,39 @@ class InvestmentStatement
     )
   end
 
+  # The accounts worth comparing with the whole portfolio over the period: the
+  # largest `limit` by their value on its last day, in the family currency.
+  #
+  # From the historical scope, as #performance is, less any account whose
+  # history stops before that day. Such an account counts in the portfolio's
+  # return, but its line would end before the one it is compared with.
+  #
+  # Less, too, any account a line cannot be drawn for: fewer than two days of
+  # balances in the period, which support no return, or nothing held on any.
+  #
+  # An account whose currency has no stored rate cannot be ranked and comes
+  # after every one that can: zero is a value, not knowing is not. Name and then
+  # id settle a tie, so the same accounts come back every time.
+  #
+  # A fixed number of queries, whatever the number of accounts, and none that
+  # asks a provider for a rate: this runs in a page view.
+  def comparison_accounts(period:, limit: 5)
+    closing_date = [ period.end_date, Date.current ].min
+    cutoffs = historical_scope.active_until_dates
+    open = historical_scope.accounts.reject { |account| cutoffs[account.id]&.before?(closing_date) }
+    drawable = balances_in_own_currency(open).where(date: period.date_range).group(:account_id)
+      .having("COUNT(*) >= 2 AND BOOL_OR(balances.start_balance > 0 OR balances.end_balance > 0)").pluck(:account_id)
+    candidates = open.select { |account| drawable.include?(account.id) }
+    return candidates.first(limit) if candidates.size < 2
+
+    values = closing_values(candidates, closing_date)
+
+    candidates.sort_by { |account|
+      value = values[account.id]
+      [ value ? 0 : 1, -(value || 0), account.name, account.id ]
+    }.first(limit)
+  end
+
   # Investment accounts
   def investment_accounts
     @investment_accounts ||= account_scope ? all_investment_accounts.where(id: account_scope) : all_investment_accounts
@@ -744,8 +794,9 @@ class InvestmentStatement
         # with no provider history (manual, or valuations only), so a series
         # cached under a trim that cut it is not served again. "empty-before"
         # marks the empty series for a period before any history, which was
-        # cached as zeros.
-        "start-#{series_history_start}-own-history-empty-before",
+        # cached as zeros. "user-activity" marks the trim that keeps the
+        # entries a user imported or entered before the provider's history.
+        "start-#{series_history_start}-own-history-empty-before-user-activity",
         ("accounts-#{Digest::MD5.hexdigest(account_scope.join(","))}" if account_scope),
         user&.id,
         ExchangeRate::CONVERSION_CACHE_VERSION,
@@ -798,6 +849,22 @@ class InvestmentStatement
                     .reject { |c| c == family.currency }
         ExchangeRate.rates_for(foreign, to: family.currency, date: Date.current)
       end
+    end
+
+    # Each account's last balance on or before the date, in the family currency
+    # at a stored rate: { account_id => amount }, nil without one.
+    def closing_values(accounts, date)
+      connection = Balance.connection
+      rate = ExchangeRate.rate_sql(from: "balances.currency", to: connection.quote(family.currency), on: "DATE #{connection.quote(date)}")
+
+      balances_in_own_currency(accounts).where(date: ..date).order(:account_id, date: :desc)
+        .pluck(Arel.sql("DISTINCT ON (balances.account_id) balances.account_id"), Arel.sql("balances.end_balance * (#{rate})"))
+        .to_h
+    end
+
+    # Rows left in another currency by a currency change do not count.
+    def balances_in_own_currency(accounts)
+      Balance.joins(:account).where(account_id: accounts.map(&:id)).where("balances.currency = accounts.currency")
     end
 
     # Unwrap Money first because this codebase's Money (lib/money.rb) ignores
@@ -953,6 +1020,49 @@ class InvestmentStatement
       grouped[cash_bucket || UNCLASSIFIED] += account_cash_total if account_cash_total.positive?
 
       build_segments(grouped.map { |bucket, value| [ bucket, bucket, value ] })
+    end
+
+    # Value by the family's own tags. A security can carry several, so a holding
+    # is split equally between its tags: counting it once per tag would make the
+    # segments sum to more than the portfolio. The last tag by name takes the
+    # remainder, so the parts sum to the holding exactly.
+    #
+    # An untagged holding and account cash, which has no tag, are UNCLASSIFIED.
+    def allocation_by_tag
+      grouped = Hash.new(0)
+      names = { UNCLASSIFIED => UNCLASSIFIED }
+      tags = tags_by_security
+
+      allocatable_holdings.each do |holding|
+        value = convert_to_family_currency(holding.amount, holding.currency)
+        *others, last = tags[holding.security_id]
+
+        if last.nil?
+          grouped[UNCLASSIFIED] += value
+          next
+        end
+
+        share = value / (others.size + 1)
+        others.each { |tag| grouped[tag.id] += share }
+        grouped[last.id] += value - share * others.size
+        [ *others, last ].each { |tag| names[tag.id] = tag.name }
+      end
+
+      grouped[UNCLASSIFIED] += account_cash_total if account_cash_total.positive?
+
+      build_segments(grouped.map { |key, value| [ key, names[key], value ] })
+    end
+
+    # The family's tags on each held security, by name. Read from `family.tags`
+    # because the security row is shared, so its taggings include other
+    # families' tags. One query for the portfolio.
+    def tags_by_security
+      family.tags
+        .joins(:taggings)
+        .where(taggings: { taggable_type: "Security", taggable_id: allocatable_holdings.map(&:security_id).uniq })
+        .alphabetically
+        .select("tags.*", "taggings.taggable_id AS security_id")
+        .group_by(&:security_id)
     end
 
     # Sub-classes inside one asset class. Cash is carried here too: it belongs

@@ -105,4 +105,23 @@ class PortfoliosHelperTest < ActionView::TestCase
       assert_equal "excludes 1 position with no cost basis · excludes 2 positions with no exchange rate", kpi_unrealized_hint(1, 2)
     end
   end
+
+  test "a revaluation is neutral when an account's flows are not on record" do
+    assert_equal "text-primary", portfolio_driver_amount_class(:revaluations, BigDecimal(-1), flows_known: false)
+    assert_equal "text-primary", portfolio_driver_amount_class(:revaluations, BigDecimal(1), flows_known: false)
+    assert_equal "text-destructive", portfolio_driver_amount_class(:market, BigDecimal(-1), flows_known: false)
+  end
+
+  test "driver amounts colour performance by direction and leave flows neutral" do
+    %i[income fees market revaluations fx_effect].each do |key|
+      assert_equal "text-success", portfolio_driver_amount_class(key, BigDecimal(1), flows_known: true), key
+      assert_equal "text-destructive", portfolio_driver_amount_class(key, BigDecimal(-1), flows_known: true), key
+      assert_equal "text-primary", portfolio_driver_amount_class(key, BigDecimal(0), flows_known: true), key
+    end
+
+    %i[external_net composition unexplained].each do |key|
+      assert_equal "text-primary", portfolio_driver_amount_class(key, BigDecimal(1), flows_known: true), key
+      assert_equal "text-primary", portfolio_driver_amount_class(key, BigDecimal(-1), flows_known: true), key
+    end
+  end
 end
