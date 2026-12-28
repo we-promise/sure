@@ -57,6 +57,18 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
     assert_match "Fixed income is just under 33.33% of your investments. The range is 33.33% to 50%.", results["asset_class_range"].first
   end
 
+  test "a share outside a range that shows as one number is just over or just under it" do
+    settings.update!("asset_class_range" => { "equity_min" => 50, "equity_max" => 50 })
+    account = hold "Broker A", equity: 49_999, cash: 50_001
+    get portfolio_path
+    assert_match "Equity is just under 50% of your investments. The range is 50% to 50%.", results["asset_class_range"].first
+
+    account.destroy!
+    hold "Broker B", equity: 50_001, cash: 49_999
+    get portfolio_path
+    assert_match "Equity is just over 50% of your investments. The range is 50% to 50%.", results["asset_class_range"].first
+  end
+
   test "a share exactly on its limit passes and is not just over it" do
     %w[A B].each { |name| hold "Broker #{name}", equity: 50_000 }
 
@@ -106,6 +118,17 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
     get portfolio_path
 
     assert_equal [ "Emergency fund Your goal Rainy day is below its target.", "Fail" ], results["emergency_fund"]
+  end
+
+  test "an emergency fund that is short with an exchange rate missing says so" do
+    hold "Broker A", equity: 1_000
+    goal = reserve(balance: 5_000, target: 6_000)
+    account = @user.family.accounts.create!(name: "Euros", balance: 500, currency: "EUR", accountable: Depository.new, owner: @user)
+    goal.goal_accounts.create!(account: account)
+
+    get portfolio_path
+
+    assert_equal [ "Emergency fund Your goal Rainy day holds money in a currency with no exchange rate, so it cannot be compared with its target.", "Not enough data" ], results["emergency_fund"]
   end
 
   test "the user's own limits and choices are read" do
@@ -227,8 +250,9 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
   test "every rule has a name, its sentences and its limits' labels in English and German" do
     %i[en de].each do |locale|
       Portfolio::XRay::RULES.each do |rule|
-        sentences = rule < Portfolio::XRay::AllocationRule ? %w[measured_html] : %w[pass fail no_data]
         rule::DEFAULTS.each_key { |name| assert I18n.exists?("portfolios.edit_x_ray_settings.limits.#{rule.key}.#{name}", locale, fallback: false), "#{locale} #{rule.key}.#{name}" }
+        sentences = rule < Portfolio::XRay::AllocationRule ? %w[measured_html] : %w[pass fail no_data no_rate]
+        sentences += %w[other_currency_html] if rule == Portfolio::XRay::Rules::CurrencyConcentration
         [ "name", *sentences ].each { |key| assert I18n.exists?("portfolios.x_ray.rules.#{rule.key}.#{key}", locale, fallback: false), "#{locale} #{rule.key}.#{key}" }
       end
     end

@@ -120,10 +120,8 @@ module PortfoliosHelper
     other_currency = result.key == "currency_concentration" && result.detail != statement.family.currency
     share = x_ray_percentage(result.figure)
     # The rules compare amounts, so a share can fail a limit it rounds to.
-    if result.verdict == :fail && limits.include?(result.figure)
-      over = limits.many? ? result.figure == limits.last : other_currency || result.key == "account_concentration"
-      share = t("portfolios.x_ray.just_#{over ? "over" : "under"}", share: share)
-    end
+    share = t("portfolios.x_ray.just_under", share: share) if result.breached == :min && result.figure == limits.first
+    share = t("portfolios.x_ray.just_over", share: share) if result.breached == :max && result.figure == limits.last
 
     t("portfolios.x_ray.rules.#{result.key}.#{other_currency ? "other_currency" : "measured"}_html",
       subject: result.key == "account_concentration" ? result.detail : asset_class_name(result.detail),
@@ -179,7 +177,7 @@ module PortfoliosHelper
     # The order Portfolio::XRay::AllocationRule gives up in: a rate, then a
     # holding, then its class.
     def x_ray_missing_data(result, statement)
-      return t("portfolios.x_ray.rules.#{result.key}.no_data") if result.key == "emergency_fund"
+      return t("portfolios.x_ray.rules.emergency_fund.#{result.detail ? "no_rate" : "no_data"}", goal: result.detail) if result.key == "emergency_fund"
 
       currencies = statement.unconvertible_currencies
       if currencies.any?

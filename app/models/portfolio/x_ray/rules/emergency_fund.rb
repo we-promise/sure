@@ -4,7 +4,8 @@
 # Goal#status counts a balance with no exchange rate as zero, and the Goals page
 # says so beside the figure. A verdict has no such warning, so a reserve that is
 # short while a rate is missing is :no_data. One funded without that balance
-# passes: the rate could only add to it.
+# passes: the rate could only add to it. The :no_data for a missing rate names
+# the goal in `detail`, and the one for no goal has none.
 #
 # The goal is the one chosen in the settings. A choice that cannot be read (a
 # deleted goal, one of another family, a one-off, an archived reserve) counts
@@ -26,7 +27,7 @@ class Portfolio::XRay::Rules::EmergencyFund < Portfolio::XRay::Rule
 
     return result(:pass, detail: goal.name) if goal.status == :funded
     # Filled by the conversions Goal#status made.
-    return no_data if goal.missing_exchange_rate_currencies.any?
+    return result(:no_data, detail: goal.name) if goal.missing_exchange_rate_currencies.any?
 
     result(:fail, detail: goal.name)
   end

@@ -297,7 +297,8 @@ de:
         emergency_fund:
           fail: Dein Ziel %{goal} liegt unter dem Zielbetrag.
           name: Notgroschen
-          no_data: Kein Ziel konnte als dein Notgroschen gelesen werden, oder für einen Betrag darin fehlt ein Wechselkurs. Du kannst das Ziel unter „Prüfungen ändern“ wählen.
+          no_data: Kein Ziel konnte als dein Notgroschen gelesen werden. Du kannst das Ziel unter „Prüfungen ändern“ wählen.
+          no_rate: Dein Ziel %{goal} enthält Geld in einer Währung ohne Wechselkurs und kann deshalb nicht mit dem Zielbetrag verglichen werden.
           pass: Dein Ziel %{goal} ist vollständig gedeckt.
         liquidity:
           measured_html: Bargeld macht %{share} deiner Anlagen aus. Das Minimum ist %{limit}.
