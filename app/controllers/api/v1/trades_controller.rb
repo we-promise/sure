@@ -100,7 +100,7 @@ class Api::V1::TradesController < Api::V1::BaseController
       @entry.lock!("FOR NO KEY UPDATE")
       @entry.entryable = @trade
       updatable = build_entry_params_for_update
-      return if performed? # build_entry_params_for_update may have rendered validation errors
+      raise ActiveRecord::Rollback if performed?
 
       if @entry.update(updatable.except(:nature))
         # Read before the follow-up writes below reset saved_changes. A request

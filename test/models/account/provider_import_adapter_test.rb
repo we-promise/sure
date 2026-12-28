@@ -815,6 +815,23 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal corrected_date, refreshed.date
   end
 
+  test "trade amount and currency locks leave the other field eligible for refresh" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    attributes = { security: securities(:aapl), quantity: 1, price: 100, amount: 100,
+                   currency: "USD", date: Date.current, source: "plaid" }
+
+    { amount: 125, currency: "GBP" }.each do |field, correction|
+      entry = adapter.import_trade(**attributes, external_id: field.to_s)
+      entry.update!(field => correction)
+      entry.lock_attr!(field)
+
+      adapter.import_trade(**attributes.merge(amount: 150, currency: "EUR"), external_id: field.to_s)
+
+      assert_equal(field == :amount ? 125 : 150, entry.reload.amount)
+      assert_equal(field == :currency ? "GBP" : "EUR", entry.currency)
+    end
+  end
+
   test "preserves legacy manual activity labels while refreshing unlocked cash after unrelated edits" do
     adapter = Account::ProviderImportAdapter.new(accounts(:investment))
     attributes = { security: securities(:aapl), quantity: -1, price: 100, amount: 0,
@@ -839,12 +856,15 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
                    amount: -100, currency: "USD", date: Date.current, source: "trading212" }
     entry = adapter.import_trade(**attributes, activity_label: "Sell")
     entry.mark_user_modified!
+    entry.update!(currency: "GBP")
+    entry.lock_attr!(:currency)
     entry.trade.update!(exchange_rate: 1.2)
     entry.trade.lock_saved_attributes!
 
     adapter.import_trade(**attributes.merge(amount: 0), activity_label: "Transfer")
 
     assert_equal 0, entry.reload.amount
+    assert_equal "GBP", entry.currency
     assert_equal "Transfer", entry.trade.investment_activity_label
     assert_equal true, entry.trade.extra.dig("trading212", "fop")
     assert_equal 1.2, entry.trade.exchange_rate

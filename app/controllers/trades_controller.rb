@@ -115,9 +115,11 @@ class TradesController < ApplicationController
         @entry.entryable = trade
         next false unless @entry.update(update_entry_params)
 
-        @entry.lock_saved_attributes!
-        @entry.mark_user_modified!
-        @entry.sync_account_later
+        if @entry.saved_changes.any? || @entry.entryable.saved_changes.any?
+          @entry.lock_saved_attributes!
+          @entry.mark_user_modified!
+          @entry.sync_account_later
+        end
         true
       end
     rescue Money::ConversionError, Money::Currency::UnknownCurrencyError, Date::Error => error

@@ -778,7 +778,7 @@ class Account::ProviderImportAdapter
       if source == "trading212" && activity_label == Trade::TRANSFER_LABEL && entry.persisted?
         label_conflict = label != Trade::TRANSFER_LABEL ||
           (trade.locked?(:investment_activity_label) && trade.investment_activity_label != Trade::TRANSFER_LABEL)
-        amount_conflict = (entry.locked?(:amount) || entry.locked?(:currency)) && !entry.amount.zero?
+        amount_conflict = entry.locked?(:amount) && !entry.amount.zero?
         quantity_conflict = trade.locked?(:qty) && trade.qty * quantity <= 0
         raise ArgumentError, "Locked fields conflict with a cashless transfer" if label_conflict || amount_conflict || quantity_conflict
       end
@@ -800,7 +800,6 @@ class Account::ProviderImportAdapter
       }
 
       if entry.persisted?
-        entry_attributes.except!(:amount, :currency) if entry.locked?(:amount) || entry.locked?(:currency)
         entry_attributes.reject! { |attribute, _| entry.locked?(attribute) }
         trade_attributes.delete(:security) if trade.locked?(:security_id)
         trade_attributes.delete(:exchange_rate) if trade.locked?(:extra)
