@@ -70,7 +70,7 @@ class Ai::LegacyEnvConfig
   # The OpenAI endpoint's URL, set or not its token: OPENAI_URI_BASE, then the saved setting.
   def self.openai_uri_base = ENV["OPENAI_URI_BASE"].presence || Setting.openai_uri_base.presence
 
-  # OPENAI_EXTRA_HEADERS without the session-valued ones ({session_id}), which need a session to fill in.
+  # OPENAI_EXTRA_HEADERS without the session-valued ones ({session_id}), which only chat fills in.
   def self.static_openai_headers = Provider::Openai.extra_headers.reject { |_, value| value.include?("{session_id}") }
 
   # The OpenAI endpoint's JSON mode: LLM_JSON_MODE, then the saved setting, then auto.

@@ -66,13 +66,6 @@ class Ai::Transport::HttpTest < ActiveSupport::TestCase
     assert_equal({ "X-Team" => "home" }, Http.headers(endpoint))
   end
 
-  test "headers fill a {session_id} value with the session given" do
-    endpoint = ai_endpoint(extra_headers: { "X-Team" => "home", "X-Session" => "sure-{session_id}" })
-
-    assert_equal({ "X-Team" => "home", "X-Session" => "sure-job-1" }, Http.headers(endpoint, session_id: "job-1"))
-    assert_equal({ "X-Team" => "home" }, Http.headers(endpoint, session_id: ""))
-  end
-
   test "the ruby-openai client gets the endpoint's settings and the resolved proxy" do
     endpoint = ai_endpoint(base_url: "https://llm.example.test/v1", extra_headers: { "X-Team" => "home" }, timeout_seconds: 7)
 

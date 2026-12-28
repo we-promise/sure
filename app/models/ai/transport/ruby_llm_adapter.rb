@@ -68,7 +68,17 @@ module Ai::Transport::RubyLlmAdapter
     def ruby_llm_chat(model, timeout: endpoint.timeout_seconds)
       ruby_llm_context(timeout:)
         .chat(model: model.name, provider: ruby_llm_provider, protocol: ruby_llm_protocol, assume_model_exists: true)
-        .with_headers(Ai::Transport::Http.headers(endpoint, session_id: Ai::CallContext.session_id))
+        .with_headers(Ai::Transport::Http.headers(endpoint).merge(background_session_headers))
+    end
+
+    # The endpoint's {session_id} headers, filled for a request that isn't a chat's: its job's
+    # correlation id, else the call's own id. None without an id.
+    def background_session_headers
+      session_id = Ai::CallContext.session_id
+      return {} if session_id.blank?
+
+      endpoint.extra_headers.select { |_, value| value.to_s.include?("{session_id}") }
+              .transform_values { |value| value.to_s.gsub("{session_id}") { session_id } }
     end
 
     # One completion for a generation, without running tools (`Chat#generate`). The schema

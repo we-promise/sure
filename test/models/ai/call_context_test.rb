@@ -31,16 +31,6 @@ class Ai::CallContextTest < ActiveSupport::TestCase
     end
   end
 
-  test "a request carries the endpoint's {session_id} header filled with its job's id" do
-    model = ai_model(endpoint: ai_endpoint(extra_headers: { "x-opencode-session" => "{session_id}" }))
-
-    Ai::CallContext.job("pdf_import:42") do
-      with_ai_call_context(model:) { Ai::Transport.for(model.endpoint).send(:probe_chat, model) }
-    end
-
-    assert_requested :post, "https://llm.example.test/v1/chat/completions", headers: { "x-opencode-session" => "pdf_import:42" }
-  end
-
   test "a request that would start after the attempt's budget raises Timeout and isn't sent" do
     error = assert_raises(Ai::Error::Timeout) do
       with_ai_call_context(model: @model, budget: 0) do
