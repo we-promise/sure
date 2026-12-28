@@ -14,9 +14,9 @@
 # interest, and any premium, fee or escrow posted beside it. The two figures
 # leave out different ones:
 #
-# - Spending counts the payment itself, which pays them all, so they all go
-#   (#entry_ids). A principal-only transfer pays none of them
-#   (Loan#principal_only_transfers), so with no other payment they stay.
+# - Spending counts the payment itself, so they go up to what the month's
+#   payments come to (#covered_shares). A principal-only transfer pays none of
+#   them (Loan#principal_only_transfers).
 # - Living costs count no payment; the loan's planner stream stands in for it.
 #   That is the scheduled principal and interest, so only the month's interest
 #   goes (#repaid_entry_ids).
@@ -52,10 +52,12 @@ class RetirementPlan::PaidLoanInterest
   # The most days one daily posting covers: a long holiday weekend and its own.
   LONGEST_GAP = 5
 
-  # `amount` is in the loan's currency, nil with no rate into it. `owed` is what
-  # the loan owed as the month opened. `transfer_fee` is a fee recorded with a
+  # `amount` and `paid`, what the month's payments could pay of its charges, are
+  # in the loan's currency, and nil with no rate into it. `transfer_fee` is a fee recorded with a
   # transfer into the loan, which is known not to be interest.
-  Charge = Data.define(:entry_id, :loan_id, :date, :amount, :owed, :paid_in_full, :transfer_fee)
+  Charge = Data.define(:entry_id, :loan_id, :date, :amount, :paid, :transfer_fee) do
+    def month = date.beginning_of_month
+  end
   private_constant :Charge
 
   def initialize(family, account_ids:, date_range:, as_of:)
@@ -65,8 +67,23 @@ class RetirementPlan::PaidLoanInterest
     @as_of = as_of
   end
 
-  def entry_ids
-    charges.select(&:paid_in_full).map(&:entry_id)
+  # How much of each charge the month's payments cover, by entry id, 1 for the
+  # whole. What the lender credits back pays for charges too. Where a rate into
+  # the loan's currency is missing, there is no telling how much, and the
+  # payment is taken to cover it.
+  def covered_shares
+    @covered_shares ||= charges.group_by { |charge| [ charge.loan_id, charge.month ] }.values.each_with_object({}) do |month_charges, shares|
+      paid = month_charges.first.paid || Float::INFINITY
+      next unless paid.positive?
+
+      credits, owed = month_charges.partition { |charge| charge.amount&.negative? }
+      left = paid - credits.sum(&:amount)
+      owed.each do |charge|
+        covered = [ charge.amount || 0, left ].min
+        shares[charge.entry_id] = covered == charge.amount.to_d ? 1 : covered / charge.amount
+        left -= covered
+      end
+    end
   end
 
   # Whether the planner has a repayment for the loan is the check
@@ -90,25 +107,42 @@ class RetirementPlan::PaidLoanInterest
     # The charges that make up each month's interest. The payment pays for the
     # period that opened at the due date before it, at the rate it opened on, as
     # Loan::Simulator charges it. A lender can also charge by the calendar month,
-    # so where the two differ, the nearer match counts.
+    # so where the two differ, the nearer match counts. Of two that are both NEAR,
+    # the one of fewer charges does: the other can have a premium in it.
     def interest_among(loan, loan_charges)
       rates = Loan::RateResolver.for(loan)
 
-      loan_charges.group_by { |charge| charge.date.beginning_of_month }.flat_map do |month, month_charges|
+      loan_charges.group_by(&:month).flat_map do |month, month_charges|
         candidates = month_charges.select { |charge| charge.amount&.positive? && !charge.transfer_fee }
-        [ payment_period(loan, month), [ month, month.next_month ] ]
-          .map { |opening, closing| month_charges.first.owed * accrual_factor(loan, rates, opening, closing) }.uniq
+        periods(loan, month)
+          .map { |opening, closing, owed_on| owed.fetch([ loan.account.id, owed_on ]) * accrual_factor(loan, rates, opening, closing) }.uniq
           .map { |expected| [ adding_up_to(expected, candidates), expected ] }.reject { |set, _| set.empty? }
-          .min_by { |set, expected| (set.sum(&:amount) / expected - 1).abs }&.first || []
+          .min_by do |set, expected|
+            error = (set.sum(&:amount) / expected - 1).abs
+            error <= NEAR ? [ 0, set.size, error ] : [ 1, error ]
+          end&.first || []
       end
     end
 
-    # The period paid for in `month`: from the due date before, or the start of
-    # the loan, to the next one.
-    def payment_period(loan, month)
+    # The period paid for in `month`, from the due date before, or the start of
+    # the loan, to the next one, and the calendar month. Each comes with the day
+    # at whose end the loan owed what the period opened on: the payment made on
+    # the due date is already off it.
+    def periods(loan, month)
       start = loan.origination_date
       due = [ (month.year - start.year) * 12 + month.month - start.month, 1 ].max
-      [ start >> due - 1, start >> due ]
+      [ [ start >> due - 1, start >> due, start >> due - 1 ], [ month, month.next_month, month - 1 ] ]
+    end
+
+    # What each loan owed at the end of each day #periods asks for, by loan and
+    # day: the last balance by then, or the first one after it.
+    def owed
+      @owed ||= begin
+        days = charges.map { |charge| [ charge.loan_id, charge.month ] }.uniq
+          .flat_map { |loan_id, month| periods(amortising_loans.fetch(loan_id), month).map { |*, day| { loan_id: loan_id, day: day } } }
+        sql = ActiveRecord::Base.sanitize_sql_array([ owed_sql, { days: days.uniq.to_json } ])
+        ActiveRecord::Base.connection.select_all(sql).cast_values.to_h { |loan_id, day, amount| [ [ loan_id, day ], amount ] }
+      end
     end
 
     def accrual_factor(loan, rates, opening, closing)
@@ -136,22 +170,32 @@ class RetirementPlan::PaidLoanInterest
 
     # The charges that are a day's interest, or several days' posted together
     # after a weekend or a holiday. Most of them are one day's, so the middle one
-    # is. Where the single days alone come nearer to the whole month, the longer
-    # ones are premiums, not interest. Beside a lender that does post several days
-    # together, a premium that is a whole number of days' interest is taken for
-    # them, and interest whose daily amount changes in the month is left with the
-    # others.
+    # is. Where they make up the whole month without one of the longer ones, and
+    # the days before and after it have postings of their own, it is a premium, not
+    # interest. Otherwise, where the single days alone come
+    # nearer to the month, all the longer ones are. Interest whose daily amount
+    # changes in the month is left with the others.
     def daily(charges)
       day = charges.map(&:amount).sort[charges.size / 2]
       month = day * charges.first.date.end_of_month.day
 
       days_posted = charges.group_by { |charge| (charge.amount / day).round }.slice(*1..LONGEST_GAP)
         .to_h { |days, posted| [ days, posted.select { |charge| (charge.amount - day * days).abs <= day * days * NEAR } ] }
-      [ days_posted.fetch(1), days_posted.values.flatten ].min_by { |set| (set.sum(&:amount) - month).abs }
+      off = ->(set) { (set.sum(&:amount) - month).abs }
+      all = days_posted.values.flatten
+      premiums = days_posted.except(1).flat_map do |days, longer|
+        longer.select do |charge|
+          gaps = (all - [ charge ]).map { |other| (other.date - charge.date).to_i }
+          gaps.any? { |gap| gap.between?(1 - days, 0) } && gaps.any? { |gap| gap.between?(0, days - 1) }
+        end
+      end
+      without_one = premiums.map { |charge| all - [ charge ] }.min_by(&off)
+      return without_one if without_one && off.call(without_one) < day / 2
+
+      [ days_posted.fetch(1), all ].min_by(&off)
     end
 
-    # Every charge in a month with a payment that counts, `paid_in_full` when
-    # one of those payments covers more than principal.
+    # Every charge in a month with a payment that counts, oldest first.
     def charges
       return [] if amortising_loans.empty?
 
@@ -178,12 +222,14 @@ class RetirementPlan::PaidLoanInterest
       <<~SQL
         WITH paid_months AS (
           SELECT COALESCE(inflows.account_id, ae.account_id) AS loan_id, date_trunc('month', ae.date) AS month,
-                 BOOL_OR(inflows.id IS NULL AND NOT EXISTS (SELECT 1 FROM transfers WHERE inflow_transaction_id = t.id AND status = 'confirmed')) AS repaid_on_loan
+                 #{paid_sql("inflows.id IS NULL AND NOT EXISTS (SELECT 1 FROM transfers WHERE inflow_transaction_id = t.id AND status = 'confirmed')")} AS on_loan,
+                 #{paid_sql("inflows.id IS NOT NULL")} AS by_transfer
           FROM transactions t
           #{entries_join_sql("t")}
           #{accounts_join_sql}
           LEFT JOIN transfers tr ON tr.outflow_transaction_id = t.id AND tr.status = 'confirmed'
           LEFT JOIN entries inflows ON inflows.entryable_id = tr.inflow_transaction_id AND inflows.entryable_type = 'Transaction'
+          LEFT JOIN accounts loan_accounts ON loan_accounts.id = COALESCE(inflows.account_id, ae.account_id)
           WHERE t.kind = 'loan_payment'
             AND (inflows.id IS NOT NULL OR ae.amount < 0)
             AND a.family_id = :family_id
@@ -199,15 +245,7 @@ class RetirementPlan::PaidLoanInterest
         )
         SELECT ie.id, ie.account_id, ie.date,
                ie.amount * #{ExchangeRate.rate_sql(from: "ie.currency", to: "la.currency", on: "ie.date")},
-               COALESCE(
-                 (SELECT b.end_balance FROM balances b
-                   WHERE b.account_id = la.id AND b.currency = la.currency AND b.end_balance > 0 AND b.date < p.month
-                   ORDER BY b.date DESC LIMIT 1),
-                 (SELECT b.end_balance FROM balances b
-                   WHERE b.account_id = la.id AND b.currency = la.currency AND b.end_balance > 0 AND b.date >= p.month
-                   ORDER BY b.date LIMIT 1),
-                 la.balance, 0),
-               p.repaid_on_loan OR NOT l.principal_only_transfers,
+               p.on_loan + CASE WHEN l.principal_only_transfers THEN 0 ELSE p.by_transfer END,
                it.transfer_id IS NOT NULL
         FROM entries ie
         JOIN transactions it ON it.id = ie.entryable_id AND ie.entryable_type = 'Transaction'
@@ -220,6 +258,31 @@ class RetirementPlan::PaidLoanInterest
           AND it.kind NOT IN (#{(Transaction::TRANSFER_KINDS | Transaction::BUDGET_EXCLUDED_KINDS).map { |k| "'#{k}'" }.join(", ")})
           AND l.subtype IS DISTINCT FROM 'line_of_credit'
           AND l.subtype IS DISTINCT FROM 'home_equity'
+        ORDER BY ie.date, ie.id
+      SQL
+    end
+
+    # What the payments that meet `condition` came to on the loan, in its
+    # currency, or NULL when one of them has no rate into it.
+    def paid_sql(condition)
+      currency, date = "COALESCE(inflows.currency, ae.currency)", "COALESCE(inflows.date, ae.date)"
+      amount = "-COALESCE(inflows.amount, ae.amount) * #{ExchangeRate.rate_sql(from: currency, to: "loan_accounts.currency", on: date)}"
+      "CASE WHEN BOOL_OR((#{condition}) AND (#{amount}) IS NULL) THEN NULL ELSE COALESCE(SUM(#{amount}) FILTER (WHERE #{condition}), 0) END"
+    end
+
+    def owed_sql
+      <<~SQL
+        SELECT la.id, days.day,
+               COALESCE(
+                 (SELECT b.end_balance FROM balances b
+                   WHERE b.account_id = la.id AND b.currency = la.currency AND b.end_balance > 0 AND b.date <= days.day
+                   ORDER BY b.date DESC LIMIT 1),
+                 (SELECT b.end_balance FROM balances b
+                   WHERE b.account_id = la.id AND b.currency = la.currency AND b.end_balance > 0 AND b.date > days.day
+                   ORDER BY b.date LIMIT 1),
+                 la.balance, 0)
+        FROM jsonb_to_recordset(CAST(:days AS jsonb)) AS days(loan_id uuid, day date)
+        JOIN accounts la ON la.id = days.loan_id
       SQL
     end
 end

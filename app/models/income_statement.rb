@@ -233,17 +233,17 @@ class IncomeStatement
   # default to off, so existing callers are unchanged.
   # The retirement plan passes `investment_contribution`: money moved into an
   # investment account is saving, not spending. It also passes
-  # `excluding_entry_ids`, entries left out of the monthly totals one by one:
-  # the interest on a loan its counted payments already cover.
-  def median_expense(interval: "month", category: nil, excluding_kinds: [], period: nil, excluding_entry_ids: [])
+  # `excluding_entries`, the share to leave out of single entries by id, 1 for
+  # the whole: the interest on a loan its counted payments already cover.
+  def median_expense(interval: "month", category: nil, excluding_kinds: [], period: nil, excluding_entries: {})
     if category.present?
-      if excluding_kinds.any? || period || excluding_entry_ids.any?
-        raise ArgumentError, "excluding_kinds, period and excluding_entry_ids are not supported with a category"
+      if excluding_kinds.any? || period || excluding_entries.any?
+        raise ArgumentError, "excluding_kinds, period and excluding_entries are not supported with a category"
       end
 
       category_stats(interval: interval).find { |stat| stat.classification == "expense" && stat.category_id == category.id }&.median || 0
     else
-      family_stats(interval: interval, excluding_kinds: excluding_kinds, period: period, excluding_entry_ids: excluding_entry_ids)
+      family_stats(interval: interval, excluding_kinds: excluding_kinds, period: period, excluding_entries: excluding_entries)
         .find { |stat| stat.classification == "expense" }&.median || 0
     end
   end
@@ -413,10 +413,10 @@ class IncomeStatement
       end
     end
 
-    def family_stats(interval: "month", excluding_kinds: [], period: nil, excluding_entry_ids: [])
+    def family_stats(interval: "month", excluding_kinds: [], period: nil, excluding_entries: {})
       excluding_kinds = excluding_kinds.map(&:to_s).sort
       date_range = period && [ period.start_date, period.end_date ]
-      entries_hash = Digest::MD5.hexdigest(excluding_entry_ids.sort.join(",")) if excluding_entry_ids.any?
+      entries_hash = Digest::MD5.hexdigest(excluding_entries.sort.join(",")) if excluding_entries.any?
       @family_stats ||= {}
       @family_stats[[ interval, excluding_kinds, date_range, entries_hash ]] ||= Rails.cache.fetch([
         "income_statement", "family_stats", ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, interval, included_account_ids_hash, *cache_freshness_key,
@@ -424,7 +424,7 @@ class IncomeStatement
         *([ "between", *date_range ] if date_range),
         *([ "without", entries_hash ] if entries_hash)
       ]) do
-        FamilyStats.new(family, interval:, account_ids: included_account_ids, excluding_kinds:, date_range: period&.date_range, excluding_entry_ids:).call
+        FamilyStats.new(family, interval:, account_ids: included_account_ids, excluding_kinds:, date_range: period&.date_range, excluding_entries:).call
       end
     end
 

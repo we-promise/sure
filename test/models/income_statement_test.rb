@@ -610,13 +610,14 @@ class IncomeStatementTest < ActiveSupport::TestCase
     left_out = create_transaction(account: @checking_account, amount: 2000)
     income_statement = IncomeStatement.new(@family)
 
-    excluded = income_statement.median_expense(interval: "month", excluding_entry_ids: [ left_out.id ])
+    excluded = income_statement.median_expense(interval: "month", excluding_entries: { left_out.id => 1 })
+    partly_excluded = income_statement.median_expense(interval: "month", excluding_entries: { left_out.id => BigDecimal("0.25") })
     default = income_statement.median_expense(interval: "month")
     cached_default = IncomeStatement.new(@family).median_expense(interval: "month")
 
-    assert_equal [ 1000.0, 3000.0, 3000.0 ], [ excluded, default, cached_default ]
+    assert_equal [ 1000.0, 2500.0, 3000.0, 3000.0 ], [ excluded, partly_excluded, default, cached_default ]
     assert_raises(ArgumentError) do
-      income_statement.median_expense(category: @groceries_category, excluding_entry_ids: [ left_out.id ])
+      income_statement.median_expense(category: @groceries_category, excluding_entries: { left_out.id => 1 })
     end
   end
 

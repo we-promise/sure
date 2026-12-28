@@ -121,7 +121,7 @@ class RetirementPlan < ApplicationRecord
 
   def annual_expenses(as_of)
     income_statement.median_expense(interval: "month", excluding_kinds: SAVING_KINDS, period: living_costs_period(as_of),
-                                    excluding_entry_ids: paid_loan_interest(as_of).entry_ids).to_d * 12
+                                    excluding_entries: paid_loan_interest(as_of).covered_shares).to_d * 12
   end
 
   # --- The year-by-year planner ---------------------------------------------
@@ -477,7 +477,7 @@ class RetirementPlan < ApplicationRecord
     def annual_living_costs(as_of)
       income_statement.median_expense(
         interval: "month", excluding_kinds: LIVING_COSTS_EXCLUDED_KINDS, period: living_costs_period(as_of),
-        excluding_entry_ids: paid_loan_interest(as_of).repaid_entry_ids
+        excluding_entries: paid_loan_interest(as_of).repaid_entry_ids.index_with(1)
       ).to_d * 12
     end
 
