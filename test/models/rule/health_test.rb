@@ -24,6 +24,16 @@ class Rule::HealthTest < ActiveSupport::TestCase
     assert_equal [ [ first, second ] ], health.duplicates
   end
 
+  test "amounts with different decimal scales have the same signature" do
+    first = create_rule(amount_condition(">", "10"), category: @groceries)
+    second = create_rule(amount_condition(">", "10.0"), category: @groceries)
+    third = create_rule(amount_condition(">", "10.00"), category: @dining)
+
+    report = health
+    assert_equal [ [ first, second ] ], report.duplicates
+    assert_equal [ first, second, third ], report.conflicts.sole.rules
+  end
+
   test "an AND group reads like the same conditions listed flat" do
     flat = create_rule(name_condition("like", "woolworths"), amount_condition, category: @groceries)
     grouped = create_rule(
@@ -115,6 +125,17 @@ class Rule::HealthTest < ActiveSupport::TestCase
     assert_equal lower, health.conflicts.sole.winner
   end
 
+  test "equivalent note values are duplicates without a conflict" do
+    first = create_rule(name_condition("like", "metro"), notes: "Receipt")
+    second = create_rule(name_condition("like", "metro"), notes: " Receipt ")
+    third = create_rule(name_condition("like", "uber"), append_notes: "Receipt\nTax")
+    fourth = create_rule(name_condition("like", "uber"), append_notes: " Receipt \n\nReceipt\n Tax ")
+
+    report = health
+    assert_equal [ [ first, second ], [ third, fourth ] ], report.duplicates
+    assert_empty report.conflicts
+  end
+
   test "two rules appending different lines to the same notes both take effect" do
     create_rule(name_condition("like", "metro"), append_notes: "Check receipt")
     create_rule(name_condition("like", "metro"), append_notes: "Reimbursable")
@@ -167,6 +188,36 @@ class Rule::HealthTest < ActiveSupport::TestCase
       assert_equal :stopped, entry.reason
       assert_equal [ stop ], entry.by
     end
+  end
+
+  test "a rename after a stop can give the conflicting rules new matches" do
+    create_rule(name_condition("like", "taxi"), tags: [ @tag ], stop_processing: true)
+    create_rule(name_condition("like", "uber"), name: "Taxi")
+    create_rule(name_condition("like", "taxi"), category: @groceries)
+    create_rule(name_condition("like", "taxi"), category: @dining)
+
+    conflict = health.conflicts.sole
+    assert_empty conflict.blocked_by
+    assert_nil conflict.winner
+    assert conflict.uncertain
+
+    Rule::Runner.new(@family, rules: @family.rules, execution_type: "manual").run
+    assert_equal @groceries, @uber.reload.category
+  end
+
+  test "a rename after a shadowed setter can give the next setter new matches" do
+    create_rule(name_condition("like", "woolworths"), category: @groceries)
+    create_rule(name_condition("like", "metro"), category: @groceries)
+    create_rule(name_condition("like", "uber"), name: "Metro")
+    create_rule(name_condition("like", "metro"), category: @dining)
+
+    conflict = health.conflicts.sole
+    assert_empty conflict.blocked_by
+    assert_nil conflict.winner
+    assert conflict.uncertain
+
+    Rule::Runner.new(@family, rules: @family.rules, execution_type: "manual").run
+    assert_equal @dining, @uber.reload.category
   end
 
   test "a rule still stops the rules below when its own field has already been claimed" do

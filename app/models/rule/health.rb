@@ -21,7 +21,7 @@ class Rule::Health
     "transaction_tag" => :tags
   }.freeze
 
-  Conflict = Data.define(:rules, :attribute, :winner, :blocked_by)
+  Conflict = Data.define(:rules, :attribute, :winner, :blocked_by, :uncertain)
   Shadowed = Data.define(:rule, :reason, :by, :attributes, :match_count)
   Overlap = Data.define(:rule, :other, :attributes, :shared_count, :match_count, :same_text)
   # wins: the rule runs before the one being saved and blocks an action
@@ -65,9 +65,15 @@ class Rule::Health
         next if entries.uniq { |claim, _, value| [ claim, value ] }.size < 2
 
         conflicting = entries.map(&:second).uniq
-        first = conflicting.find(&:active?)
+        active = conflicting.select(&:active?)
+        # Even a stop with identical conditions can miss transactions that
+        # start matching between the stop and a later setter.
+        dry_run
+        uncertain = active.any? { |rule| @uncertain.include?(rule.id) }
+        first = active.first unless uncertain
         blocked_by = first ? blockers_above(first, group) : []
-        Conflict.new(rules: conflicting, attribute: attribute, winner: (first if blocked_by.empty?), blocked_by: blocked_by)
+        Conflict.new(rules: conflicting, attribute: attribute, winner: (first if blocked_by.empty?),
+          blocked_by: blocked_by, uncertain: uncertain)
       end
     end
   end
@@ -442,7 +448,7 @@ class Rule::Health
       @field_values[rule] ||= rule.actions.each_with_object({}) do |action, values|
         next if action.marked_for_destruction? || !reserves_claims?(action)
 
-        claimed_attributes(action).to_a.each { |attribute| values[attribute] = action.value.to_s }
+        claimed_attributes(action).to_a.each { |attribute| values[attribute] = action_value(action) }
       end
     end
 
@@ -491,6 +497,8 @@ class Rule::Health
       return value if condition.regex?
 
       case condition.condition_type
+      when "transaction_amount"
+        value.to_d.to_s("F")
       when "transaction_additional_detail"
         # The key before the first "=" is looked up exactly.
         key, separator, target = value.partition(Rule::ConditionFilter::TransactionAdditionalDetail::KEY_VALUE_SEPARATOR)
@@ -510,7 +518,16 @@ class Rule::Health
     def action_signature(rule)
       # Rule#apply runs actions in sequence. Excluding an entry before
       # classification, for example, changes which entries are classified.
-      rule.actions.reject(&:marked_for_destruction?).map { |action| [ action.action_type.to_s, action.value.to_s ] }
+      rule.actions.reject(&:marked_for_destruction?).map { |action| [ action.action_type.to_s, action_value(action) ] }
+    end
+
+    def action_value(action)
+      value = action.value.to_s
+      case action.action_type
+      when "set_transaction_notes" then value.strip
+      when "append_transaction_notes" then value.lines.map(&:strip).reject(&:blank?).uniq
+      else value
+      end
     end
 
     def leaf_conditions(rule)
