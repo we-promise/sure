@@ -724,11 +724,10 @@ class Account::ProviderImportAdapter
   # @param source [String] Provider name
   # @param activity_label [String, nil] Investment activity label (e.g., "Buy", "Sell", "Reinvestment")
   # @param exchange_rate [BigDecimal, Numeric, nil] Optional provider-supplied FX rate into the account currency
-  # @param clear_exchange_rate [Boolean] Clear a previously imported FX rate when no rate applies
   # @param fee [BigDecimal, Numeric, nil] Optional provider-reported transaction fee, already included in `amount`
-  # @param cashless_transfer [Boolean, nil] Provider-confirmed in-kind transfer classification
+  # @param cashless_transfer [Boolean, nil] Provider classification, nil when the provider omits it
   # @return [Entry] The created entry with trade
-  def import_trade(security:, quantity:, price:, amount:, currency:, date:, name: nil, external_id: nil, source:, activity_label: nil, exchange_rate: nil, clear_exchange_rate: false, fee: nil, cashless_transfer: nil)
+  def import_trade(security:, quantity:, price:, amount:, currency:, date:, name: nil, external_id: nil, source:, activity_label: nil, exchange_rate: nil, fee: nil, cashless_transfer: nil)
     raise ArgumentError, "security is required" if security.nil?
     raise ArgumentError, "source is required" if source.blank?
     raise ArgumentError, "Cashless transfers must have zero cash" if cashless_transfer && !amount.to_d.zero?
@@ -757,18 +756,21 @@ class Account::ProviderImportAdapter
         )
       end
 
-      # Validate entryable type matches to prevent external_id collisions
-      if entry.persisted? && !entry.entryable.is_a?(Trade)
+      trade = entry.entryable
+      if entry.persisted? && !trade.is_a?(Trade)
         raise ArgumentError, "Entry with external_id '#{external_id}' already exists with different entryable type: #{entry.entryable_type}"
       end
 
-      trade = if entry.persisted? && cashless_transfer
+      missing_trading212_type = source == "trading212" && cashless_transfer.nil?
+      if entry.persisted? && (cashless_transfer || missing_trading212_type)
         # Match the lock order of nested edits so neither row can change while we check field locks.
-        locked_trade = Trade.lock("FOR NO KEY UPDATE").find(entry.entryable_id)
+        trade.lock!("FOR NO KEY UPDATE")
         entry.lock!("FOR NO KEY UPDATE")
-        entry.entryable = locked_trade
-      else
-        entry.entryable
+        entry.entryable = trade
+
+        if missing_trading212_type && trade.provider_cashless_transfer?
+          raise ArgumentError, "Missing fill type for a confirmed cashless transfer"
+        end
       end
 
       label = activity_label || (quantity > 0 ? "Buy" : "Sell")
@@ -793,7 +795,7 @@ class Account::ProviderImportAdapter
         currency: currency,
         investment_activity_label: label
       }
-      trade_attributes[:exchange_rate] = exchange_rate if !exchange_rate.nil? || clear_exchange_rate
+      trade_attributes[:exchange_rate] = exchange_rate if !exchange_rate.nil? || cashless_transfer
       trade_attributes[:fee] = fee unless fee.nil?
 
       entry_attributes = {

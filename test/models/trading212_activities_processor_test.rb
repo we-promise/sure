@@ -190,7 +190,12 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
     order["fill"]["type"] = "FOP"
     @trading212_account.update!(raw_orders_payload: [ order ])
     assert_no_difference -> { @account.entries.count } do
-      2.times { Trading212Account::ActivitiesProcessor.new(@trading212_account).process }
+      2.times do
+        assert_equal 1, Trading212Account::ActivitiesProcessor.new(@trading212_account).process[:trades]
+      end
+      order["fill"].delete("type")
+      @trading212_account.update!(raw_orders_payload: [ order ])
+      assert_equal 0, Trading212Account::ActivitiesProcessor.new(@trading212_account).process[:trades]
     end
 
     entry.reload

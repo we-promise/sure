@@ -67,7 +67,8 @@ class Trading212Account::ActivitiesProcessor
       security = resolve_security_direct(isin, ticker, name)
       return false unless security
 
-      transfer        = fill[:type].to_s.upcase == "FOP"
+      fill_type       = fill[:type].to_s.upcase.presence
+      transfer        = fill_type && fill_type == "FOP"
       is_buy          = transfer ? quantity.positive? : order[:side].to_s.upcase == "BUY"
       activity_label  = transfer ? Trade::TRANSFER_LABEL : (is_buy ? "Buy" : "Sell")
       signed_quantity = is_buy ? filled_quantity : -filled_quantity
@@ -93,12 +94,10 @@ class Trading212Account::ActivitiesProcessor
         amount:         amount,
         currency:       instrument_ccy,
         date:           date,
-        name:           build_order_name(security.ticker, signed_quantity, transfer: transfer),
         source:         "trading212",
         activity_label: activity_label,
         cashless_transfer: transfer,
-        exchange_rate:  exchange_rate,
-        clear_exchange_rate: transfer
+        exchange_rate:  exchange_rate
       )
 
       true
@@ -110,7 +109,7 @@ class Trading212Account::ActivitiesProcessor
         source: "trading212",
         family: @trading212_account.trading212_item.family,
         provider_key: "trading212",
-        metadata: { order_id: raw.dig(:order, :id), trading212_account_id: @trading212_account.id }
+        metadata: { order_id: raw.dig(:order, :id), fill_id: raw.dig(:fill, :id), trading212_account_id: @trading212_account.id }
       )
       false
     end
@@ -236,12 +235,6 @@ class Trading212Account::ActivitiesProcessor
       when FEE_TYPE
         [ "Fee", amount.abs ]
       end
-    end
-
-    def build_order_name(ticker, signed_quantity, transfer:)
-      type = signed_quantity.negative? ? "sell" : "buy"
-      type = signed_quantity.negative? ? "transfer_out" : "transfer_in" if transfer
-      Trade.build_name(type, signed_quantity, ticker)
     end
 
     def build_dividend_name(security)

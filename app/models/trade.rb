@@ -46,18 +46,14 @@ class Trade < ApplicationRecord
   validates :investment_activity_label, inclusion: { in: ACTIVITY_LABELS }, allow_nil: true
 
   def provider_cashless_transfer?
-    reported = extra&.fetch("cashless_transfer", nil)
-    return reported == true unless reported.nil?
-
-    entry&.source == "trading212" && extra&.dig("trading212", "fop") == true
+    provider_cashless_classification == true
   end
 
   def cashless_transfer?
-    reported = extra&.fetch("cashless_transfer", nil)
-    reported = extra&.dig("trading212", "fop") if reported.nil? && entry&.source == "trading212"
+    reported = provider_cashless_classification
     return reported == true unless reported.nil?
 
-    entry&.source == "trading212" && investment_activity_label == TRANSFER_LABEL && entry.amount.zero?
+    investment_activity_label == TRANSFER_LABEL && entry&.source == "trading212" && entry.amount.zero?
   end
 
   def self.provider_cashless_transfer_sql(entry:, trade:)
@@ -383,6 +379,14 @@ class Trade < ApplicationRecord
   end
 
   private
+
+    def provider_cashless_classification
+      reported = extra&.fetch("cashless_transfer", nil)
+      return reported unless reported.nil?
+
+      legacy_flag = extra&.dig("trading212", "fop")
+      legacy_flag if !legacy_flag.nil? && entry&.source == "trading212"
+    end
 
     # Acquisitions whose lot is now empty and was emptied before this sale:
     # no sale dated on or after it took anything from the lot.
