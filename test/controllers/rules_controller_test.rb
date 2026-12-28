@@ -443,6 +443,101 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_select "span", text: /Netflix/, minimum: 6
   end
 
+  test "health page loads the report in a lazy frame" do
+    get health_rules_url
+
+    assert_response :success
+    assert_select "turbo-frame#rule_health_report[src='#{health_rules_path}'][loading='lazy']"
+  end
+
+  test "health report lists the family's duplicate rules and never another family's" do
+    first, second = 2.times.map { create_health_rule(@user.family, "woolworths") }
+    other_family_rule = create_health_rule(families(:empty), "woolworths")
+
+    get health_rules_url, headers: { "Turbo-Frame" => "rule_health_report" }
+
+    assert_response :success
+    assert_select "turbo-frame#rule_health_report [data-rule-health-entry='duplicates']" do
+      assert_select "a.text-link[href='#{edit_rule_path(first)}'][data-turbo-frame='modal']"
+      assert_select "a.text-link[href='#{edit_rule_path(second)}'][data-turbo-frame='modal']"
+    end
+    assert_no_match other_family_rule.id, response.body
+  end
+
+  test "health report renders conflicts and shadowed rules" do
+    family = @user.family
+    account = family.accounts.create!(name: "Health", balance: 1000, currency: "USD", accountable: Depository.new)
+    create_transaction(date: Date.current, account: account, name: "Health check shop zq")
+    first = create_health_rule(family, "health check shop zq", action: category_action(categories(:food_and_drink)))
+    second = create_health_rule(family, "health check shop zq", action: category_action(categories(:income)))
+
+    get health_rules_url, headers: { "Turbo-Frame" => "rule_health_report" }
+
+    assert_response :success
+    assert_select "[data-rule-health-entry='conflicts'] a[href='#{edit_rule_path(first)}']"
+    assert_select "[data-rule-health-entry='shadowed'] a[href='#{edit_rule_path(second)}']"
+  end
+
+  test "the health report avoids naming a winner when a rename can change which rules match" do
+    family = @user.family
+    account = family.accounts.create!(name: "Health", balance: 1000, currency: "USD", accountable: Depository.new)
+    create_transaction(date: Date.current, account: account, name: "Original shop zq")
+    create_health_rule(family, "renamed shop zq").update!(stop_processing: true)
+    create_health_rule(family, "original shop zq", action: Rule::Action.new(action_type: "set_transaction_name", value: "Renamed shop zq"))
+    create_health_rule(family, "renamed shop zq", action: category_action(categories(:food_and_drink)))
+    create_health_rule(family, "renamed shop zq", action: category_action(categories(:income)))
+
+    get health_rules_url, headers: { "Turbo-Frame" => "rule_health_report" }
+
+    assert_select "[data-rule-health-entry='conflicts']", text: /the winner can vary/
+  end
+
+  test "a guest can read the health report but gets no edit links" do
+    first, second = 2.times.map { create_health_rule(@user.family, "woolworths") }
+    sign_in family_guest
+
+    get health_rules_url
+    assert_response :success
+
+    get health_rules_url, headers: { "Turbo-Frame" => "rule_health_report" }
+
+    assert_response :success
+    assert_select "[data-rule-health-entry='duplicates']", text: /#{Regexp.escape(first.name)}.*#{Regexp.escape(second.name)}/m
+    assert_select "a[href='#{edit_rule_path(first)}']", count: 0
+  end
+
+  test "the health report checks matches only on accounts shared with a guest" do
+    family = @user.family
+    account = family.accounts.create!(owner: @user, name: "Shop", balance: 1000, currency: "USD", accountable: Depository.new)
+    create_transaction(date: Date.current, account: account, name: "Health shop zq")
+    rule = create_health_rule(family, "health shop zq")
+    sign_in family_guest
+
+    get health_rules_url, headers: { "Turbo-Frame" => "rule_health_report" }
+    assert_select "[data-rule-health-entry='match_nothing']", text: /#{Regexp.escape(rule.name)}/
+
+    account.account_shares.create!(user: family_guest, permission: :read_only)
+    get health_rules_url, headers: { "Turbo-Frame" => "rule_health_report" }
+    assert_select "[data-rule-health-entry='match_nothing']", text: /#{Regexp.escape(rule.name)}/, count: 0
+    assert_select "[data-rule-health-entry='failed']", text: /#{Regexp.escape(rule.name)}/, count: 0
+  end
+
+  test "the health report names a broader rule that stops both conflicting rules" do
+    family = @user.family
+    account = family.accounts.create!(name: "Health", balance: 1000, currency: "USD", accountable: Depository.new)
+    create_transaction(date: Date.current, account: account, name: "Health check shop zq")
+    stop = create_health_rule(family, "health check")
+    stop.update!(stop_processing: true)
+    create_health_rule(family, "health check shop zq", action: category_action(categories(:food_and_drink)))
+    create_health_rule(family, "health check shop zq", action: category_action(categories(:income)))
+
+    get health_rules_url, headers: { "Turbo-Frame" => "rule_health_report" }
+
+    assert_select "[data-rule-health-entry='conflicts']", text: /No rule wins/ do
+      assert_select "a[href='#{edit_rule_path(stop)}']"
+    end
+  end
+
   test "reorder saves the new order" do
     family = @user.family
     second = family.rules.create!(resource_type: "transaction",
@@ -1289,5 +1384,15 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
         .select { |rule_id, _| rule_id == rule.id }
         .flat_map(&:second)
         .sort
+    end
+
+    def create_health_rule(family, text, action: Rule::Action.new(action_type: "exclude_transaction"))
+      family.rules.create!(resource_type: "transaction", active: true, name: "Rule #{SecureRandom.hex(3)}",
+        conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: text) ],
+        actions: [ action ])
+    end
+
+    def category_action(category)
+      Rule::Action.new(action_type: "set_transaction_category", value: category.id)
     end
 end
