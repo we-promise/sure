@@ -492,6 +492,22 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{edit_rule_path(first)}']", count: 0
   end
 
+  test "the health report names a broader rule that stops both conflicting rules" do
+    family = @user.family
+    account = family.accounts.create!(name: "Health", balance: 1000, currency: "USD", accountable: Depository.new)
+    create_transaction(date: Date.current, account: account, name: "Health check shop zq")
+    stop = create_health_rule(family, "health check")
+    stop.update!(stop_processing: true)
+    create_health_rule(family, "health check shop zq", action: category_action(categories(:food_and_drink)))
+    create_health_rule(family, "health check shop zq", action: category_action(categories(:income)))
+
+    get health_rules_url, headers: { "Turbo-Frame" => "rule_health_report" }
+
+    assert_select "[data-rule-health-entry='conflicts']", text: /No rule wins/ do
+      assert_select "a[href='#{edit_rule_path(stop)}']"
+    end
+  end
+
   test "reorder saves the new order" do
     family = @user.family
     second = family.rules.create!(resource_type: "transaction",
