@@ -285,6 +285,43 @@ class Security::MergerTest < ActiveSupport::TestCase
     assert_predicate kept.reload, :rejected?
   end
 
+  test "moves a family's benchmark onto the target" do
+    benchmark = families(:dylan_family).benchmarks.create!(security: @placeholder, primary: true)
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal [ @listed.id, true ], benchmark.reload.attributes.values_at("security_id", "primary")
+  end
+
+  test "a family benchmarking both keeps the target's row, primary if either was" do
+    family = families(:dylan_family)
+    other = families(:empty)
+    family.benchmarks.create!(security: @placeholder, primary: true)
+    kept = family.benchmarks.create!(security: @listed)
+    other.benchmarks.create!(security: @placeholder)
+    other_kept = other.benchmarks.create!(security: @listed, primary: true)
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal [ kept.id ], family.benchmarks.ids
+    assert kept.reload.primary?
+    assert_equal [ other_kept.id ], other.benchmarks.ids
+    assert other_kept.reload.primary?
+  end
+
+  test "a family benchmarking both with neither primary keeps its primary elsewhere" do
+    family = families(:dylan_family)
+    family.benchmarks.create!(security: @placeholder)
+    kept = family.benchmarks.create!(security: @listed)
+    primary = family.benchmarks.create!(security: securities(:aapl), primary: true)
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_equal [ kept.id, primary.id ].sort, family.benchmarks.ids.sort
+    assert_not kept.reload.primary?
+    assert primary.reload.primary?
+  end
+
   test "copies a locked manual classification onto an unlocked target" do
     lock_classification(@placeholder, asset_class: "equity", asset_sub_class: "etf", sector: "Technology", industry: "Software", region: "europe")
     before = classification_of(@listed)
