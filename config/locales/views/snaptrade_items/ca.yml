@@ -103,6 +103,7 @@ ca:
     link_existing_account:
       failed: 'No s''ha pogut enllaçar el compte: %{message}'
       not_found: No s'ha trobat el compte.
+      provider_account_already_linked: "Aquest compte de SnapTrade ja està enllaçat a un altre compte"
       success: S'ha enllaçat correctament al compte SnapTrade.
     preload_accounts:
       not_configured: SnapTrade no està configurat.
@@ -187,6 +188,7 @@ ca:
         de Sure.
       setup_needed: Els comptes necessiten configuració
       status: Darrera sincronització fa %{timestamp} - %{summary}
+      status_without_summary: Darrera sincronització fa %{timestamp}
       status_never: Mai sincronitzat
       syncing: Sincronitzant...
     oauth_authorize:

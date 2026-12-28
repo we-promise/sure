@@ -68,14 +68,6 @@ module Admin
         return
       end
 
-      if password_change_requested?
-        errors = validate_password_criteria(user_params[:password])
-        if errors.any?
-          redirect_to admin_users_path, alert: errors.join(" ")
-          return
-        end
-      end
-
       if membership_change_requested?
         target_family = nil
 
@@ -204,6 +196,10 @@ module Admin
 
           if @user.saved_change_to_password_digest?
             SecurityAuditLog.log_password_changed!(user: @user, request: request, actor: Current.true_user)
+            # A password set by an admin is usually account recovery, so every
+            # session the user had goes (CWE-613). The acting admin keeps
+            # theirs when changing their own password here.
+            @user.sessions.where.not(id: Current.session.id).destroy_all
           end
 
           true
@@ -231,15 +227,6 @@ module Admin
       # could not be used to sign in must not be set by an admin either.
       def password_change_allowed_for?(user)
         user.has_local_password? && AuthConfig.local_login_allowed_for?(user)
-      end
-
-      def validate_password_criteria(password)
-        errors = []
-        errors << t(".password_too_short") if password.length < 8
-        errors << t(".password_missing_case") unless password.match?(/[A-Z]/) && password.match?(/[a-z]/)
-        errors << t(".password_missing_number") unless password.match?(/\d/)
-        errors << t(".password_missing_special") unless password.match?(/[!@#$%^&*(),.?":{}|<>]/)
-        errors
       end
 
       def membership_change_requested?
