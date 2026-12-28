@@ -409,7 +409,8 @@ class Provider::Snaptrade
     get_json("/api/v1/accounts/#{account_id}/balances")
   end
 
-  # Returns Array<Hash> of positions
+  # Returns Array<Hash> of positions. Yields when it leaves out positions Sure
+  # can't import, so the caller knows they are not all of the account's.
   def get_positions(account_id:)
     response = get_json("/api/v1/accounts/#{account_id}/positions/all")
     results = response["results"] if response.is_a?(Hash)
@@ -424,7 +425,9 @@ class Provider::Snaptrade
       )
     end
 
-    results.reject { |position| unsupported_instrument?(position) }
+    positions = results.reject { |position| unsupported_instrument?(position) }
+    yield if block_given? && positions.size < results.size
+    positions
   end
 
   # Returns raw JSON: paginated form is {"data" => [...]}, may also be a plain Array.

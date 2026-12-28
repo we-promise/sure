@@ -173,6 +173,21 @@ class Provider::SnaptradePersonalKeyTest < ActiveSupport::TestCase
     assert_nil @provider.rate_limit_error
   end
 
+  test "cash does not replace an omitted total when positions were left out" do
+    stub_all_accounts_import(authorizations_status: 200, kind: "investment")
+    api = "https://api\\.snaptrade\\.com/api/v1"
+    stub_request(:get, %r{\A#{api}/accounts/#{IMPORTED_ACCOUNT_ID}/positions/all\?})
+      .to_return(status: 200, body: { results: [ { instrument: { kind: "future", symbol: "ESZ6" }, units: 1, price: 40 } ] }.to_json)
+    stub_request(:get, %r{\A#{api}/accounts/#{IMPORTED_ACCOUNT_ID}/activities\?}).to_return(status: 200, body: { data: [] }.to_json)
+    stub_request(:get, %r{\A#{api}/activities\?}).to_return(status: 200, body: "[]")
+    account = @item.snaptrade_accounts.create!(snaptrade_account_id: IMPORTED_ACCOUNT_ID, name: "Futures", currency: "USD", current_balance: 165)
+    account.ensure_account_provider!(accounts(:investment))
+
+    SnaptradeItem::Importer.new(@item, snaptrade_provider: @provider).import
+
+    assert_equal 165, account.reload.current_balance
+  end
+
   test "a rate-limited required request still fails the import after a rate-limited name lookup" do
     stub_all_accounts_import(authorizations_status: 429, balances_status: 429)
 
@@ -194,12 +209,12 @@ class Provider::SnaptradePersonalKeyTest < ActiveSupport::TestCase
 
   private
 
-    def stub_all_accounts_import(authorizations_status:, balances_status: 200)
+    def stub_all_accounts_import(authorizations_status:, balances_status: 200, kind: "deposit")
       api = "https://api\\.snaptrade\\.com/api/v1"
-      listing = { results: [ { kind: "deposit", id: IMPORTED_ACCOUNT_ID, connection_id: "conn-1", display_name: "Savings" } ] }
-      stub_request(:get, %r{\A#{api}/accounts\?}).to_return(status: 410, body: "{}")
-      stub_request(:get, %r{\A#{api}/accounts/all\?}).to_return(status: 200, body: listing.to_json)
-      stub_request(:get, %r{\A#{api}/authorizations\?}).to_return(status: authorizations_status, body: "[]")
+      listing = { results: [ { kind: kind, id: IMPORTED_ACCOUNT_ID, connection_id: "conn-1", display_name: "Savings" } ] }
+      stub_request(:get, %r{\A#{api}/accounts(\?|\z)}).to_return(status: 410, body: "{}")
+      stub_request(:get, %r{\A#{api}/accounts/all(\?|\z)}).to_return(status: 200, body: listing.to_json)
+      stub_request(:get, %r{\A#{api}/authorizations(\?|\z)}).to_return(status: authorizations_status, body: "[]")
       stub_request(:get, %r{\A#{api}/accounts/#{IMPORTED_ACCOUNT_ID}/balances\?})
         .to_return(status: balances_status, body: [ { currency: { code: "USD" }, cash: 125 } ].to_json)
     end
