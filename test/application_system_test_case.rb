@@ -126,14 +126,15 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
       return if @@warm_browser.equal?(page.driver.browser)
 
       visit new_session_path
-      wait_until(timeout: 30) do
-        page.evaluate_script(<<~JS)
+      page.document.synchronize(30) do
+        loaded = page.evaluate_script(<<~JS)
           (() => {
             const { imports } = JSON.parse(document.querySelector("script[type='importmap']").textContent);
             const controllers = Object.keys(imports).filter((name) => name.startsWith("controllers/") && name.endsWith("_controller"));
             return window.Stimulus?.router.modulesByIdentifier.size >= controllers.length;
           })()
         JS
+        raise Capybara::ExpectationNotMet, "the Stimulus controllers did not load within 30 seconds" unless loaded
       end
       @@warm_browser = page.driver.browser
     end
