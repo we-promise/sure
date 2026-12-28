@@ -791,6 +791,9 @@ Rails.application.routes.draw do
     resources :equity_grants, except: :show do
       member { post :forfeit }
     end
+    resources :equity_grant_imports, only: %i[new create] do
+      collection { get :template }
+    end
     resources :equity_vests, only: %i[new create destroy]
   end
 

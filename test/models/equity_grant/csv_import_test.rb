@@ -1,6 +1,8 @@
 require "test_helper"
 
 class EquityGrant::CsvImportTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   setup do
     @account = accounts(:investment)
     @account.investment.update!(subtype: "stock_plan")
@@ -11,59 +13,153 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
 
     result = import(csv, default_ticker: "ACME")
 
-    assert_equal 3, result.created
-    rs1 = @account.equity_grants.find_by!(grant_identifier: "RS1")
-    assert_equal "ACME", rs1.ticker
+    assert_equal [ 3, 0, [] ], [ result.imported, result.skipped, result.errors ]
+    rs1 = grant("RS1")
+    assert_equal [ "ACME", "rsu" ], [ rs1.ticker, rs1.grant_type ]
     assert_equal [ 60, 55 ], rs1.vests.map(&:units)
     assert_equal BigDecimal("9876.54"), rs1.vests.last.net_proceeds
-    assert_equal Date.new(2025, 2, 10), @account.equity_grants.find_by!(grant_identifier: "RR2").grant_date
+    assert_equal Date.new(2025, 2, 10), grant("RR2").grant_date
   end
 
-  test "reads decimal commas and parenthesised amounts" do
-    import("grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,60,\"1.234,56\"\n")
+  test "imports a long schedule of future vests, and looks its stock up once" do
+    rows = Array.new(54) { |index| "RS1,ACME,1080,#{Date.current + 1 + index.months},20" }
 
-    assert_equal BigDecimal("1234.56"), @account.equity_grants.first.vests.first.net_proceeds
+    assert_enqueued_jobs(1, only: EquityGrantSecurityJob) do
+      assert_equal 54, import("grant_id,ticker,total_units,vest_date,units\n#{rows.join("\n")}\n").imported
+    end
+    assert_equal [ 54, 1080 ], [ grant("RS1").vests.count, grant("RS1").unvested_units ]
   end
 
-  test "a lone comma is a decimal comma unless three digits follow" do
-    import("grant_id,ticker,vest_date,units,units_withheld\nRS1,ACME,2026-03-15,\"1,234\",\"12,5\"\n")
+  test "reads a file saved by Excel as UTF-8, with its mark and accents" do
+    result = import("\uFEFFGrant ID,Ticker,Vest Date,Units\nPrämie,ACME,2026-03-15,60\n".b)
 
-    vest = @account.equity_grants.first.vests.first
-    assert_equal [ BigDecimal("1234"), BigDecimal("12.5") ], [ vest.units, vest.units_withheld ]
+    assert_equal 1, result.imported
+    assert grant("Prämie")
   end
 
-  test "a row with neither a grant ID nor a grant date is reported" do
-    result = import("ticker,vest_date,units\nACME,2026-03-15,60\nACME,2026-06-15,40\n")
-
-    assert_equal 0, result.created
-    assert_equal 2, result.errors.size
-    assert_equal 0, @account.equity_grants.count
+  test "refuses a file it can't read at all, and says what to do" do
+    [ "grant_id,vest_date,units\nPr\xE4mie,2026-03-15,60\n".b, "a;b\n1;2\n", "", "vest_date,units\n\"2026-03-15,60\n",
+      "vest_date,units\n" + "2026-03-15,1\n" * (EquityGrant::CsvImport::MAX_ROWS + 1) ].each do |content|
+      assert_raises(EquityGrant::CsvImport::Error) { import(content) }
+    end
+    assert_empty @account.equity_grants.reload
   end
 
-  test "reports a date it can't read instead of dropping the row silently" do
-    result = import("grant_id,ticker,vest_date,units\nRS1,ACME,13/45/2026,60\n")
+  test "reads the ways a spreadsheet writes a number" do
+    { "1234" => "1234", "1,234" => "1234", "1,234,567" => "1234567", "1.234.567" => "1234567", "1,234.56" => "1234.56", "1.234,56" => "1234.56",
+      "12,5" => "12.5", "1.234" => "1.234", ".5" => "0.5", "$1 234.50" => "1234.5", "(300.00)" => "-300", "-300" => "-300" }.each do |text, number|
+      import("grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,60,\"#{text}\"\n")
 
-    assert_equal 0, result.created
-    assert_match "13/45/2026", result.errors.first
+      assert_equal BigDecimal(number), grant("RS1").vests.sole.net_proceeds, text
+    end
   end
 
-  test "importing the same vests twice does not duplicate them" do
-    csv = "grant_id,ticker,vest_date,units\nRS1,ACME,2026-03-15,60\n"
+  test "reports what it can't read in any column, and saves nothing from that row" do
+    { units: "1E+3", net_proceeds: "12abc", units_withheld: "1,23,4", total_units: "n/a", strike_price: "1.2.3", grant_type: "warrant",
+      vest_date: "13/45/2026", grant_date: "someday" }.each do |column, value|
+      row = { grant_id: "RS1", ticker: "ACME", vest_date: "2026-03-15", units: "60" }.merge(column => value)
+      result = import("#{row.keys.join(",")}\n#{row.values.map { |cell| "\"#{cell}\"" }.join(",")}\n")
 
-    2.times { import(csv) }
-
-    assert_equal 1, EquityVest.joins(:equity_grant).where(equity_grants: { account_id: @account.id }).count
+      assert_equal [ 0, 0, 1 ], [ result.imported, result.skipped, result.errors.size ], column
+      assert_match(/Row 2: .*#{Regexp.escape(value)}/, result.errors.sole)
+      assert_empty @account.equity_grants.reload, column
+    end
   end
 
-  test "vests without a ticker are reported" do
-    result = import("grant_id,vest_date,units\nRS1,2026-03-15,60\n")
+  test "a two-digit year isn't read as the first century" do
+    @account.family.update!(date_format: "%m/%d/%Y")
 
-    assert_equal 0, result.created
-    assert_equal 1, result.errors.size
+    assert_match "03/15/26", import("grant_id,ticker,vest_date,units\nRS1,ACME,03/15/26,60\n").errors.sole
+  end
+
+  test "a second row for a grant's vest date is reported, and leaves the first as it was" do
+    result = import("grant_id,ticker,total_units,vest_date,units\nRS1,ACME,100,2026-03-15,60\nRS1,ACME,900,2026-03-15,40\n")
+
+    assert_equal [ 1, 0 ], [ result.imported, result.skipped ]
+    assert_match "Row 3: An earlier row has this grant's vest on March 15, 2026.", result.errors.sole
+    assert_equal [ 100, [ 60 ] ], [ grant("RS1").total_units, grant("RS1").vests.map(&:units) ]
+  end
+
+  test "without IDs, RSUs and options granted on the same day are two grants" do
+    csv = "ticker,grant_type,grant_date,vest_date,units\nACME,rsu,2025-03-01,2026-03-15,60\nACME,option,2025-03-01,2026-03-15,25\n"
+
+    2.times { assert_equal [ 2, [] ], import(csv).then { |result| [ result.imported, result.errors ] } }
+    assert_equal({ "rsu" => [ 60 ], "option" => [ 25 ] }, @account.equity_grants.to_h { |grant| [ grant.grant_type, grant.vests.map(&:units) ] })
+  end
+
+  test "in a file that gives types, a row without one is RSUs" do
+    import("ticker,grant_type,grant_date,vest_date,units\nACME,option,2025-03-01,2026-03-15,25\nACME,,2025-03-01,2026-03-15,60\nACME,,2025-03-01,2026-06-15,55\n")
+
+    assert_equal({ "rsu" => [ 60, 55 ], "option" => [ 25 ] }, @account.equity_grants.to_h { |grant| [ grant.grant_type, grant.vests.map(&:units) ] })
+  end
+
+  test "adding the type to a file later doesn't add the grant twice" do
+    import("ticker,grant_date,vest_date,units\nACME,2025-03-01,2026-03-15,25\n")
+    typed = "ticker,grant_type,grant_date,vest_date,units\nACME,option,2025-03-01,2026-03-15,25\n"
+
+    assert_match "already has a grant of the other type", import(typed).errors.sole
+
+    grant = @account.equity_grants.sole
+    grant.update!(grant_type: "option")
+    assert_equal 1, import(typed).imported
+    assert_equal 1, import("ticker,grant_date,vest_date,units\nACME,2025-03-01,2026-03-15,30\n").imported
+    assert_equal [ "option", [ 30 ] ], [ @account.equity_grants.sole.grant_type, grant.vests.reload.map(&:units) ]
+  end
+
+  test "a row that fails leaves no grant behind, and the others import" do
+    result = import("grant_id,ticker,vest_date,units,units_withheld\nBAD,ACME,2026-03-15,60,61\nRS1,ACME,2026-03-15,60,25\n")
+
+    assert_equal [ 1, 1 ], [ result.imported, result.errors.size ]
+    assert_equal [ "RS1" ], @account.equity_grants.pluck(:grant_identifier)
+  end
+
+  test "a row with no vest is skipped, and one that names no grant or ticker is reported" do
+    result = import("grant_id,ticker,grant_date,vest_date,units\nTotal,,,,60\nRS1,ACME,,2026-03-15,0\n,ACME,,2026-03-15,60\nRS1,,,2026-03-15,60\n")
+
+    assert_equal [ 0, 2 ], [ result.imported, result.skipped ]
+    assert_equal [ "Row 4: A grant ID or a grant date is needed to tell grants apart.",
+                   "Row 5: A ticker is required (in the file or the ticker field)." ], result.errors
+  end
+
+  test "importing the same file again changes nothing" do
+    csv = "grant_id,ticker,grant_date,vest_date,units\nRS1,ACME,2025-03-01,2026-03-15,60\n,ACME,2025-04-01,2026-04-15,40\n"
+    import(csv)
+
+    assert_no_difference [ "EquityGrant.count", "EquityVest.count" ] do
+      assert_equal 2, import(csv).imported
+    end
+  end
+
+  test "importing again after an edit keeps what the file leaves empty and restores what it gives" do
+    csv = "grant_id,vest_date,units,strike_price,units_withheld\nRS1,2026-03-15,60,,\n"
+    import(csv, default_ticker: "ACME")
+    grant("RS1").update!(ticker: "WXYZ", strike_price: 5, notes: "Mine", forfeited_on: Date.new(2027, 1, 1), grant_type: "option")
+    grant("RS1").vests.sole.update!(units: 50, units_withheld: 20)
+
+    import(csv, default_ticker: "ACME")
+
+    assert_equal [ "WXYZ", 5, "Mine", Date.new(2027, 1, 1), "option" ], grant("RS1").then { |g| [ g.ticker, g.strike_price, g.notes, g.forfeited_on, g.grant_type ] }
+    assert_equal [ 60, 20 ], grant("RS1").vests.sole.then { |vest| [ vest.units, vest.units_withheld ] }
+  end
+
+  test "a corrected file replaces the values it gives" do
+    header = "grant_id,ticker,grant_type,grant_date,total_units,strike_price,vest_date,units,net_proceeds\n"
+    import(header + "RS1,ACME,rsu,2025-03-01,100,,2026-03-15,60,100\n")
+
+    import(header + "RS1,ACMX,Options,2025-03-02,240,12.5,2026-03-15,55,90\n")
+
+    corrected = grant("RS1")
+    assert_equal [ "ACMX", "option", Date.new(2025, 3, 2), 240, 12.5 ],
+                 [ corrected.ticker, corrected.grant_type, corrected.grant_date, corrected.total_units, corrected.strike_price ]
+    assert_equal [ 55, 90 ], corrected.vests.sole.then { |vest| [ vest.units, vest.net_proceeds ] }
   end
 
   private
     def import(csv, default_ticker: nil)
       EquityGrant::CsvImport.new(account: @account, content: csv, default_ticker: default_ticker).import!
+    end
+
+    def grant(identifier)
+      EquityGrant.find_by(account: @account, grant_identifier: identifier)
     end
 end

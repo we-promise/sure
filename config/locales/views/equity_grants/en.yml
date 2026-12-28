@@ -13,12 +13,18 @@ en:
     forfeit:
       forfeited: Remaining units marked as forfeited
     csv_import:
-      grant_key_missing: A grant ID or a grant date is needed to tell grants apart.
+      columns_missing: The CSV needs at least a vest_date and a units column, with commas between columns.
       date_unreadable: "Couldn't read the date \"%{value}\". Use YYYY-MM-DD."
+      grant_key_missing: A grant ID or a grant date is needed to tell grants apart.
+      grant_type_differs: This grant date already has a grant of the other type. Edit its type if it's the same grant, or give this one a grant ID.
+      grant_type_unreadable: "Couldn't read the grant type \"%{value}\". Use rsu or option."
       malformed: "The CSV couldn't be read: %{message}"
+      not_utf8: "The file has characters that couldn't be read. Save it as \"CSV UTF-8\" and try again."
+      number_unreadable: "Couldn't read the number \"%{value}\"."
       row_error: "Row %{row}: %{message}"
       ticker_missing: A ticker is required (in the file or the ticker field).
       too_many_rows: "The CSV has more than %{max} rows."
+      vest_repeated: "An earlier row has this grant's vest on %{date}. Add the two rows together."
     tab:
       loading: Loading grants...
     index:
@@ -26,6 +32,7 @@ en:
       add_vests: Add vests
       empty_description: Track stock grants (RSUs or options) and their vesting schedules to see what vests next and what it's worth.
       empty_title: No grants yet
+      import_csv: Import CSV
       past_title: Past vests
       upcoming_title: Upcoming vests
     figures:
@@ -94,6 +101,26 @@ en:
       ticker: Ticker
       ticker_placeholder: ACME
       type: Type
+  equity_grant_imports:
+    create:
+      file_missing: Choose a CSV file under 2 MB.
+      imported:
+        one: 1 vest imported.
+        other: "%{count} vests imported."
+      more_problems:
+        one: 1 more row had a problem.
+        other: "%{count} more rows had problems."
+      skipped:
+        one: 1 row without a vest was skipped.
+        other: "%{count} rows without a vest were skipped."
+    new:
+      file: CSV file
+      hint: "One row per vest. Columns: grant_id, ticker, grant_date, total_units, vest_date, units. Optional: grant_type (rsu or option), strike_price, units_withheld, net_proceeds. Dates as YYYY-MM-DD. Importing a corrected file updates the same vests, and an empty cell leaves what is there."
+      submit: Import CSV
+      template: Download a template
+      ticker: Ticker for rows without one
+      ticker_placeholder: ACME
+      title: Import grants and vests
   equity_vests:
     create:
       after_forfeiture: This grant was forfeited on %{date}, and vests after that date don't count. Change or clear the date on the grant first.
