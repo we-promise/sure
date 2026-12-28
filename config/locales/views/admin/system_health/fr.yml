@@ -2,6 +2,8 @@
 fr:
   admin:
     system_health:
+      run_ai_checks:
+        queued: "Vérifications IA mises en file d'attente. Un worker les exécute et les résultats apparaissent ci-dessous une fois terminé, généralement en moins d'une minute."
       hosted_usage:
         loading: "Chargement de l’usage hébergé…"
         title: "Usage hébergé"
@@ -105,6 +107,10 @@ fr:
         body: "Ceci est une notification push de test pour votre compte Sure."
       show:
         ai:
+          run_checks_help: "Lancez les vérifications pour contrôler la disponibilité des services. Un worker les exécute, de la même manière qu'il exécute les tâches d'IA."
+          loading_results: "Chargement des derniers résultats de vérification…"
+          last_checked_in_worker: "Un worker a exécuté les vérifications pour la dernière fois il y a %{time_ago}."
+          checked_ago: "vérifié il y a %{time_ago}"
           worker_unhealthy_warning: "Les vérifications de l'IA peuvent ne pas s'exécuter actuellement — le worker en arrière-plan semble arrêté ou surchargé. Vérifiez que votre worker Sidekiq est bien démarré."
           adapters:
             openai: Magasin de vecteurs hébergé OpenAI
@@ -163,6 +169,8 @@ fr:
               message: Sure n'a pas pu vérifier le magasin de vecteurs sélectionné ni l'ensemble des services d'embeddings requis. L'échec a été consigné dans Paramètres → Journaux de débogage et dans Rails.logger.
               title: La vérification en direct de la recherche documentaire a échoué
           failure_codes:
+            render_failed: "pdftoppm (poppler-utils) n'a pas pu générer la page de test dans ce conteneur. Vérifiez la limite de mémoire du worker et les journaux."
+            images_refused: "Le modèle n'accepte pas les images. Les PDF avec une couche de texte s'importent toujours."
             dimensions_mismatch: Les dimensions du vecteur d'embedding ne correspondent pas aux dimensions configurées
             extension_not_enabled: L'extension vector de PostgreSQL n'est pas activée
             invalid_response: Le service a renvoyé une réponse inattendue
@@ -185,6 +193,7 @@ fr:
             unavailable: Indisponible tant qu'aucun fournisseur de LLM n'est configuré
             unsupported: Non pris en charge par le fournisseur ou le modèle effectif
           labels:
+            probe_cache_ttl: "Résultats conservés pendant"
             adapter: Adaptateur
             adapter_available: Adaptateur disponible
             anthropic_credentials: Identifiants Anthropic
@@ -261,11 +270,14 @@ fr:
             description: La vérification en direct interroge l'API du magasin de vecteurs hébergé, ou teste la table pgvector et crée un court embedding sans le stocker.
             title: Magasin de vecteurs et recherche documentaire
           worker:
+            ran_by_title: "Worker ayant exécuté les vérifications"
+            ran_by_description: "Les vérifications ci-dessus s'exécutent dans un processus worker Sidekiq, là où s'exécutent aussi les tâches d'IA : réponses de l'assistant, traitement des PDF, embeddings, catégorisation automatique et détection des commerçants. Chaque exécution enregistre le processus qui l'a menée et s'il a résolu la même configuration que ce processus web."
             run_coverage_notice: "Chaque vérification ne contrôle qu'un seul processus worker, celui qui la dépile. Avec plusieurs réplicas de worker, un résultat positif ne garantit pas que tous les workers sont sains ; relancez les vérifications pour en tester un autre."
             configuration_statuses:
               match: Identique au web
               mismatch: Différente du web
             empty:
+              run_description: "Cliquez sur « Relancer les vérifications » pour les mettre en file d'attente. Le résultat s'affiche ici dès qu'un processus worker les a exécutées."
               title: Aucun worker ne s'est encore manifesté
             labels:
               checked_at: Vérifié le

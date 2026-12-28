@@ -17,7 +17,7 @@ class Portfolio::SectionRegistry
   # The built-in section keys, in declaration order. The preferences
   # endpoint accepts only these, so a saved order or collapsed set cannot
   # carry arbitrary strings into the user's preferences.
-  KEYS = %w[kpis performance index_chart value_chart holdings accounts].freeze
+  KEYS = %w[kpis performance drivers index_chart value_chart holdings accounts].freeze
 
   # Everything an account card's logo reads, preloaded onto the cards.
   CARD_PRELOADS = [ { logo_attachment: :blob }, :accountable, :plaid_account, :simplefin_account, { account_providers: :provider } ].freeze
@@ -92,6 +92,18 @@ class Portfolio::SectionRegistry
           partial: "portfolios/performance",
           locals: shared_locals.merge(performance: performance, returns: returns),
           visible: true,
+          collapsible: true
+        },
+        # Hidden when nothing moved the value in the period: a table of zeros
+        # that adds up to zero tells the reader nothing.
+        {
+          key: "drivers",
+          title: "portfolios.sections.drivers",
+          partial: "portfolios/drivers",
+          locals: shared_locals.merge(drivers: drivers, contributions: driver_contributions,
+                                      reconciles: driver_reconciles?, rate_missing: performance.rate_missing?,
+                                      flows_known: performance.flows_known?),
+          visible: driver_contributions.any?,
           collapsible: true
         },
         # Hidden when the period cannot produce two points to join. Unlike the
@@ -185,6 +197,31 @@ class Portfolio::SectionRegistry
         volatility: performance.volatility,
         max_drawdown: performance.max_drawdown
       }
+    end
+
+    # Portfolio::Drivers#to_h, the form Portfolio::Performance caches.
+    def drivers
+      @drivers ||= performance.drivers
+    end
+
+    # Portfolio::Drivers#reconciles? for the cached hash, at the same tolerance.
+    def driver_reconciles?
+      drivers[:unexplained].abs <= Portfolio::Drivers.tolerance_for(statement.family.currency)
+    end
+
+    # What moved the value, as [key, signed amount], in the order the amounts
+    # add up from the opening value to the closing one. Portfolio::Drivers
+    # reports fees as a positive amount that reduces the change, so they are
+    # negated here. A driver that would print as zero has no row, and the
+    # unexplained gap has one only when it is more than a rounding residue.
+    def driver_contributions
+      @driver_contributions ||= begin
+        signed = drivers.slice(:external_net, :composition, :income, :fees, :market, :revaluations, :fx_effect, :unexplained)
+        signed[:fees] = -signed[:fees]
+        signed.delete(:unexplained) if driver_reconciles?
+        precision = Money::Currency.new(statement.family.currency).default_precision
+        signed.reject { |_key, amount| amount.round(precision).zero? }.to_a
+      end
     end
 
     # The flow-adjusted index as a Series the time-series chart can draw.

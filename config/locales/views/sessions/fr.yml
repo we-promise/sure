@@ -38,6 +38,7 @@ fr:
       submit: Se connecter
       title: Connectez-vous à votre compte
     openid_connect:
+      legacy_issuer_relink_required: "Cette ancienne connexion OIDC doit être de nouveau vérifiée. Saisissez votre mot de passe Sure pour la rétablir ; si vous n'avez pas de mot de passe local, contactez un administrateur."
       account_linked: Compte lié avec succès à %{provider}
       failed: Impossible de s'authentifier via OpenID Connect.
     post_logout:
