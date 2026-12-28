@@ -233,7 +233,7 @@ class PagesController < ApplicationController
           statement = income_statement_for(account_ids)
           category_filter = category_filter_for("outflows_donut_categories", used_ids: statement.expense_category_ids(period: @period))
           net_totals = statement.net_category_totals(period: @period, category_ids: category_filter.category_ids)
-          outflows_data = build_outflows_donut_data(net_totals, category_filter)
+          outflows_data = build_outflows_donut_data(net_totals, category_filter, statement.included_account_ids)
           {
             key: "outflows_donut",
             title: "pages.dashboard.outflows_donut.title",
@@ -607,7 +607,7 @@ class PagesController < ApplicationController
       end
     end
 
-    def build_outflows_donut_data(net_totals, category_filter)
+    def build_outflows_donut_data(net_totals, category_filter, counted_account_ids)
       currency_symbol = Money::Currency.new(net_totals.currency).symbol
       total = net_totals.total_net_expense
 
@@ -618,7 +618,7 @@ class PagesController < ApplicationController
           {
             id: ct.category.id,
             name: ct.category.name,
-            filter_value: outflows_drilldown_value(ct.category, category_filter),
+            filter_value: outflows_drilldown_value(ct.category, category_filter, counted_account_ids),
             amount: ct.total.to_f.round(2),
             currency: ct.currency,
             percentage: ct.weight.round(1),
@@ -634,11 +634,11 @@ class PagesController < ApplicationController
     # What a category's link asks the transactions list for. Naming a parent
     # there includes all its subcategories, so a parent whose group is partly
     # hidden names the subcategories left instead, the ones in use.
-    def outflows_drilldown_value(category, category_filter)
+    def outflows_drilldown_value(category, category_filter, counted_account_ids)
       category_ids = category_filter.category_ids
       return category.filter_value if category_ids.nil? || category.synthetic? || category_ids.include?(category.id)
 
-      category_filter.subcategory_names_in_use(category, period: @period)
+      category_filter.subcategory_names_in_use(category, period: @period, account_ids: counted_account_ids)
     end
 
     # Two rings on one scale, read like a budget gauge with income as the
