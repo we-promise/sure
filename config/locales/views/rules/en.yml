@@ -42,7 +42,7 @@ en:
         none: No group
     health:
       page_title: Rule health
-      description: Rules that repeat or contradict each other, and active rules that change nothing today. Rules run from top to bottom; each is shown with its place in that order.
+      description: Rules run from top to bottom. This report checks for duplicates, conflicts and rules that have no effect. It counts matches only in accounts you can see.
       loading: Checking your rules…
       no_findings: No duplicate, conflicting or shadowed rules found.
       rule_label: "#%{position} %{name}"
@@ -64,7 +64,7 @@ en:
         wins_order_html: "%{rule} wins: it runs first."
         wins_stop_html: "%{rule} wins: it runs first and stops the rules below it."
         no_winner: None of these rules is active, so none runs on sync.
-        uncertain: Earlier actions may change which transactions these rules match, so the winner can vary.
+        uncertain: The matching transactions are uncertain, so the winner can vary.
         blocked_html: "No rule wins in this group. Earlier rules take precedence (%{rules})."
       shadowed:
         title: Shadowed
