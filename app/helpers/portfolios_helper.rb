@@ -80,4 +80,43 @@ module PortfoliosHelper
 
     amount.positive? ? "text-success" : "text-destructive"
   end
+
+  TARGET_STATUS_TONES = { in_band: :success, overweight: :warning, underweight: :info }.freeze
+
+  # A class's name, translated from the key it is stored under.
+  def asset_class_name(asset_class)
+    t("portfolios.allocation.asset_classes.#{asset_class}", default: asset_class)
+  end
+
+  # How far a Portfolio::Drift row is from its target, as signed [points,
+  # money]. A gap has a direction, so one above the target carries a plus.
+  def target_gap_figures(row)
+    points = t("portfolios.targets.points", points: number_with_precision(row.gap_points, precision: 2))
+
+    [ [ points, row.gap_points ], [ format_money(row.gap_amount), row.gap_amount.amount ] ]
+      .map { |figure, gap| gap.positive? ? "+#{figure}" : figure }
+  end
+
+  # A stored weight or band as a number input's value: 60, not 60.0.
+  def target_input_value(number)
+    number && number == number.to_i ? number.to_i : number
+  end
+
+  # The account comparison's line colours, in order: the whole portfolio, then
+  # up to five accounts. The first takes the text colour of the element it is
+  # used in, so it follows the theme.
+  COMPARISON_COLORS = [
+    "currentColor",
+    "var(--color-blue-500)",
+    "var(--color-green-600)",
+    "var(--color-yellow-600)",
+    "var(--color-pink-500)",
+    "var(--color-gray-400)"
+  ].freeze
+
+  # The lines as the time-series chart's `series` value. The legend reads the
+  # same list, so the two cannot disagree on a colour.
+  def comparison_series(lines)
+    lines.zip(COMPARISON_COLORS).map { |line, color| line.merge(color: color) }
+  end
 end
