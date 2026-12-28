@@ -89,8 +89,9 @@
     <% end %>
 
     <% if @sophtron_items.any? %>
+      <% configured_sophtron_item = Current.family.configured_sophtron_item %>
       <% @sophtron_items.sort_by(&:created_at).each do |item| %>
-        <%= render item, visible_accounts: visible_card_accounts(item) %>
+        <%= render item, visible_accounts: visible_card_accounts(item), configured_sophtron_item: configured_sophtron_item %>
       <% end %>
     <% end %>
 

@@ -102,6 +102,16 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select "##{dom_id(@item)} a[href='#{select_accounts_sophtron_items_path(connect_new_institution: true, return_to: accounts_path)}']"
   end
 
+  test "the accounts page looks up the configured connection once for all cards" do
+    newer = @user.family.sophtron_items.create!(name: "Newer", user_id: "developer-user", access_key: Base64.strict_encode64("secret-key"), created_at: 1.minute.from_now)
+    Family.any_instance.expects(:configured_sophtron_item).once.returns(newer)
+
+    get accounts_url
+
+    assert_select "##{dom_id(@item)} a[href='#{select_accounts_sophtron_items_path(connect_new_institution: true, return_to: accounts_path)}']"
+    assert_select "##{dom_id(newer)} a[href='#{select_accounts_sophtron_items_path(return_to: accounts_path)}']"
+  end
+
   test "a card with a login still in progress resumes it instead of starting another" do
     @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good)
 
