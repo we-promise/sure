@@ -2815,12 +2815,13 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
   test "the review strip hides a linked entry from an account the member cannot reach" do
     bill = create_bill(name: "Shared water", amount: 60)
     occurrence = bill.recurring_occurrences.open_status.order(:due_on).first
+    paid_on = Date.current - 123.days
     hidden_entry = accounts(:investment).entries.create!(
-      date: Date.current, amount: 61, currency: "USD", name: "Brokerage secret fee",
+      date: paid_on, amount: 61, currency: "USD", name: "Brokerage secret fee",
       entryable: Transaction.new
     )
     occurrence.allocations.create!(
-      entry: hidden_entry, allocated_amount: 60, paid_on: Date.current,
+      entry: hidden_entry, allocated_amount: 61, paid_on: paid_on,
       currency: "USD", source: "auto_matched", state: "suggested",
       match_confidence: 0.7, match_signals: { name: 0.35, reference: "SECRET-REF-991" }
     )
@@ -2833,8 +2834,49 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_no_match "Brokerage secret fee", response.body
     assert_no_match "$61.00", response.body, "the hidden entry's actual amount must not show through"
+    assert_no_match I18n.l(paid_on, format: :short_with_year), response.body,
+      "the suggestion's payment date comes from the hidden entry"
     assert_no_match "SECRET-REF-991", response.body
     assert_match I18n.t("bills.index.suggestion_unknown_entry"), response.body
+  end
+
+  test "bill history does not fall back to an older account when the latest payment is hidden" do
+    bill = create_bill(name: "Shared water", amount: 60)
+    older_due = 4.months.ago.to_date
+    newer_due = 2.months.ago.to_date
+    older = bill.recurring_occurrences.create!(
+      family: @family, original_due_on: older_due, due_on: older_due, currency: "USD"
+    )
+    newer = bill.recurring_occurrences.create!(
+      family: @family, original_due_on: newer_due, due_on: newer_due, currency: "USD"
+    )
+    visible_entry = accounts(:depository).entries.create!(
+      date: older_due, amount: 60, currency: "USD", name: "Visible water payment",
+      entryable: Transaction.new
+    )
+    hidden_entry = accounts(:investment).entries.create!(
+      date: newer_due, amount: 60, currency: "USD", name: "Brokerage secret fee",
+      entryable: Transaction.new
+    )
+    older.allocations.create!(
+      entry: visible_entry, allocated_amount: 60, paid_on: older_due,
+      currency: "USD", source: "user_confirmed", state: "confirmed"
+    )
+    older.close!("paid", source: "user")
+    newer.allocations.create!(
+      entry: hidden_entry, allocated_amount: 60, paid_on: newer_due,
+      currency: "USD", source: "user_confirmed", state: "confirmed"
+    )
+    newer.close!("paid", source: "user")
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+    get_bill_history(bill)
+
+    assert_response :success
+    assert_no_match I18n.t("bills.detail.last_account"), response.body
+    assert_no_match accounts(:investment).name, response.body
   end
 
   test "bill history hides a linked entry and last account the member cannot reach" do

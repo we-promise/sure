@@ -695,6 +695,20 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 3.months.ago.to_date, @recurring_transaction.reload.started_on
   end
 
+  test "an invalid annual month on an existing started bill is refused with a validation response" do
+    @recurring_transaction.update_column(:started_on, 3.months.ago.to_date)
+
+    patch recurring_transaction_url(@recurring_transaction), params: {
+      recurring_transaction: {
+        frequency_preset: "annual",
+        frequency_day_of_month: @recurring_transaction.expected_day_of_month,
+        frequency_month_of_year: "13"
+      }
+    }
+
+    assert_response :unprocessable_entity
+  end
+
   test "create keeps the category chosen on the add form" do
     post recurring_transactions_url, params: {
       recurring_transaction: {

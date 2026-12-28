@@ -652,6 +652,8 @@ class RecurringTransaction < ApplicationRecord
 
     anchor = anchor_date || last_occurrence_date
     rules = recurrence_rules.reject(&:marked_for_destruction?)
+    return false unless rules.all?(&:valid?)
+
     needs_anchor = ends_after_count? ||
                    rules.any? { |rule| rule.interval.to_i > 1 || (rule.frequency == "weekly" && rule.weekday.blank?) }
     return false if needs_anchor && anchor.blank?

@@ -131,10 +131,12 @@
                due_on: suggestion.recurring_occurrence.effective_due_on,
                paid_on: visible_entry ? suggestion.paid_on : nil
              ) %>
-          <p class="text-xs text-secondary privacy-sensitive">
-            <%= format_money(suggestion.allocated_amount_money) %>
-            &middot; <%= l(suggestion.paid_on, format: :short_with_year) %><%= " · #{reasons.join(" · ")}" if reasons.any? %>
-          </p>
+          <% if visible_entry %>
+            <p class="text-xs text-secondary privacy-sensitive">
+              <%= format_money(suggestion.allocated_amount_money) %>
+              &middot; <%= l(suggestion.paid_on, format: :short_with_year) %><%= " · #{reasons.join(" · ")}" if reasons.any? %>
+            </p>
+          <% end %>
         <% end %>
       <% end %>
     <% end %>

@@ -173,15 +173,24 @@ class RecurringTransaction
       # touching a payment or a closed row.
       def update_historical_amounts(pairs)
         by_original = pairs.index_by(&:original_due_on)
+        occurrence_ids = series.recurring_occurrences
+                                .where(historical: true, expected_amount: nil)
+                                .open_status
+                                .where(original_due_on: by_original.keys)
+                                .where.not(id: RecurringAllocation.select(:recurring_occurrence_id))
+                                .pluck(:id)
 
-        series.recurring_occurrences
-              .where(historical: true, expected_amount: nil)
-              .open_status
-              .where(original_due_on: by_original.keys)
-              .where.not(id: RecurringAllocation.select(:recurring_occurrence_id))
-              .find_each do |occurrence|
-          pair = by_original[occurrence.original_due_on]
-          occurrence.update_column(:expected_amount, series.amount_on(pair.due_on).abs)
+        occurrence_ids.each do |occurrence_id|
+          RecurringOccurrence.transaction do
+            occurrence = RecurringOccurrence.lock.find_by(id: occurrence_id)
+            next unless occurrence && occurrence.recurring_transaction_id == series.id
+            next unless occurrence.historical? && occurrence.scheduled?
+            next unless occurrence.expected_amount.nil?
+            next if RecurringAllocation.exists?(recurring_occurrence_id: occurrence.id)
+
+            pair = by_original[occurrence.original_due_on]
+            occurrence.update_column(:expected_amount, series.amount_on(pair.due_on).abs)
+          end
         end
       end
 
