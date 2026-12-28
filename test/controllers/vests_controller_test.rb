@@ -294,6 +294,17 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a new vest with no date and no price is refused with a message, and the close lookup without a date finds none" do
+    get close_vests_url(account_id: @account.id, manual_ticker: "AAPL")
+    assert_response :success
+    assert_nil response.parsed_body["price"]
+
+    assert_no_difference "Entry.count" do
+      post vests_url(account_id: @account.id), params: { vest: { manual_ticker: "AAPL", date: "", vested_qty: 100, price: "" } }
+    end
+    assert_response :unprocessable_entity
+  end
+
   test "the close lookup only reads the user's own accounts" do
     day = Date.current
     foreign = families(:empty).accounts.create!(name: "Foreign", currency: "USD", balance: 0, accountable: Investment.new, owner: users(:empty))
