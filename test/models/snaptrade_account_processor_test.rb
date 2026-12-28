@@ -821,6 +821,21 @@ class SnaptradeAccountProcessorTest < ActiveSupport::TestCase
     assert_not @account.holdings.exists?(security: position.security, qty: 0)
   end
 
+  test "an earlier total that equals today's cash does not close a position when the listing omits its valuation" do
+    position = @account.holdings.create!(security: securities(:aapl), date: 1.day.ago.to_date, qty: 1, price: 75, amount: 75,
+      currency: "USD", account_provider: @snaptrade_account.account_provider)
+    @snaptrade_account.update!(current_balance: 100, cash_balance: 25)
+    @snaptrade_account.upsert_from_snaptrade!({
+      "id" => @snaptrade_account.snaptrade_account_id, "name" => "Brokerage", "account_category" => "INVESTMENT", "balance" => {}
+    })
+    @snaptrade_account.upsert_balances!([ { "currency" => { "code" => "USD" }, "cash" => 100 } ])
+    @snaptrade_account.upsert_holdings_snapshot!([])
+
+    SnaptradeAccount::Processor.new(@snaptrade_account).process
+
+    assert_not @account.holdings.exists?(security: position.security, qty: 0)
+  end
+
   test "upsert_balances! persists all entries and keeps the primary currency in cash_balance" do
     @snaptrade_account.update!(currency: "USD")
 

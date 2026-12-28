@@ -186,6 +186,11 @@ class SnaptradeAccount < ApplicationRecord
     update!(cash_balance: cash_value, raw_balances_payload: data)
   end
 
+  # The last listing had no valuation, so current_balance may be from an earlier one.
+  def total_omitted?
+    raw_payload.present? && raw_payload.dig("balance", "total", "amount").nil?
+  end
+
   # Without holdings, cash stands in for a valuation the listing omitted. Call it
   # once this sync has stored both balances and holdings: with holdings or cash
   # in another currency, this cash is not the whole total, and the previous one
@@ -261,12 +266,11 @@ class SnaptradeAccount < ApplicationRecord
     end
 
     def cash_is_total?
-      listing = raw_payload.to_h.with_indifferent_access
       cash_entry = primary_cash_entry(normalized_balance_entries)
 
-      listing.dig(:balance, :total, :amount).nil? &&
+      total_omitted? &&
         cash_entry.present? && !cash_entry[:cash].nil? &&
-        cash_can_be_total?(listing[:account_category]) &&
+        cash_can_be_total?(raw_payload["account_category"]) &&
         primary_cash_currency == currency &&
         raw_holdings_payload.blank? && !open_positions? &&
         non_primary_cash_entries.none? { |entry| parse_decimal(entry[:amount])&.nonzero? }
