@@ -3,6 +3,7 @@
 class VestsController < ApplicationController
   before_action :set_vest, only: %i[show update destroy]
   before_action :set_income, only: %i[show update]
+  before_action :assign_compact_row_context, only: %i[show update]
 
   helper_method :can_annotate_vest?, :can_edit_vest?
 

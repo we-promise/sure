@@ -1,6 +1,8 @@
 require "test_helper"
 
 class VestsControllerTest < ActionDispatch::IntegrationTest
+  include ActionView::RecordIdentifier
+
   setup do
     sign_in @user = users(:family_admin)
     @account = accounts(:investment)
@@ -175,6 +177,27 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     assert_difference -> { @account.entries.count }, -3 do
       delete vest_url(vest)
     end
+  end
+
+  test "notes saved on the vest screen redraw the income's row as the list it was opened from shows it" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+    vest = create_vest
+    income = Trade::VestForm.parts_of(vest).first
+
+    get transaction_url(income, view_ctx: "account", is_filtered: "0")
+    follow_redirect!
+    context = css_select("form[action='#{transaction_path(income)}'] input[type=hidden]").to_h { |field| [ field["name"], field["value"] ] }.slice("view_ctx", "is_filtered")
+    assert_equal({ "view_ctx" => "account", "is_filtered" => "0" }, context)
+
+    patch transaction_url(income), params: { entry: { notes: "Paystub" }, **context }, as: :turbo_stream
+    assert_select "turbo-stream[target='#{dom_id(income)}']" do |row|
+      assert_match(/w-30 shrink-0 justify-end/, row.to_s, "the row should keep its running balance")
+    end
+
+    # A refused save shows the screen again, still opened from the account's page.
+    patch vest_url(vest), params: { vest: vest_params.merge(vested_qty: 0) }, headers: { "Referer" => account_url(@account) }
+    assert_response :unprocessable_entity
+    assert_select "form[action='#{transaction_path(income)}'] input[name=view_ctx][value=account]"
   end
 
   test "the vest screen keeps the paystub's notes and attachments on the vest's income" do
