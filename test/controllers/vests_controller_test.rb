@@ -152,6 +152,34 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     assert_equal part_ids, vest.vest_parts.pluck(:id).sort, "the same entries, updated in place"
   end
 
+  test "a save from a vest screen opened before another save is refused and changes nothing" do
+    vest = create_vest(tax_amount: 220)
+    tax_id = Trade::VestForm.parts_of(vest).second.first.id
+    federal = vest_params(tax_amount: 220, tax_id: tax_id)[:tax_lines]
+    opened = vest_version(vest)
+
+    patch vest_url(vest), params: { vest: vest_params.merge(version: opened, tax_lines: federal.merge("1" => { name: "State", amount: 80 })) }
+    assert_equal [ -1000, 80, 220 ], vest.vest_parts.reload.map(&:amount).sort
+
+    # The first page again, with only the income's category changed.
+    patch vest_url(vest), params: { vest: vest_params.merge(version: opened, tax_lines: federal, income_category_id: @federal.id) }
+    assert_equal [ -1000, 80, 220 ], vest.vest_parts.reload.map(&:amount).sort
+    assert_response :unprocessable_entity
+    assert_select "*", text: I18n.t("vests.form.changed_since_opened")
+    assert_nil Trade::VestForm.parts_of(vest).first.transaction.category_id
+  end
+
+  test "notes added on the vest screen don't stop it from being saved" do
+    vest = create_vest
+    opened = vest_version(vest)
+
+    patch transaction_url(Trade::VestForm.parts_of(vest).first), params: { entry: { notes: "Paystub 2026-11" } }
+    patch vest_url(vest), params: { vest: vest_params(tax_amount: 250).merge(version: opened) }
+
+    assert_redirected_to account_url(@account)
+    assert_equal [ -1000, 250 ], vest.vest_parts.reload.map(&:amount).sort
+  end
+
   test "saving the vest screen with every tax line removed saves the withheld shares' value as the one tax" do
     vest = create_vest(units_withheld: 30, tax_amount: 250)
 
@@ -260,6 +288,12 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
         manual_ticker: "AAPL", date: Date.current, vested_qty: 100, units_withheld: units_withheld, price: 10,
         tax_lines: { "0" => { id: tax_id, name: "Federal", category_id: @federal.id, amount: tax_amount } }
       }
+    end
+
+    # The version the vest's screen sends back with a save.
+    def vest_version(vest)
+      get vest_url(vest)
+      css_select("input[type=hidden][name='vest[version]']").first&.[]("value")
     end
 
     def create_vest(**overrides)

@@ -50,6 +50,7 @@ en:
       security_required: A ticker is required for a vest
       tax_amount_required: Each tax line needs an amount, in numbers
       tax_amount_negative: A tax amount cannot be negative
+      changed_since_opened: This vest was changed after you opened it, so nothing was saved. Close it and open it again to see the changes, then make yours.
       tax_line_repeated: Each tax line can be saved only once
       withheld_exceeds_vested: Shares withheld can't be more than the shares vested
       vested_too_small: Too few shares vested to record
