@@ -633,12 +633,12 @@ class PagesController < ApplicationController
 
     # What a category's link asks the transactions list for. Naming a parent
     # there includes all its subcategories, so a parent whose group is partly
-    # hidden names the subcategories left instead.
+    # hidden names the subcategories left instead, the ones in use.
     def outflows_drilldown_value(category, category_filter)
       category_ids = category_filter.category_ids
       return category.filter_value if category_ids.nil? || category.synthetic? || category_ids.include?(category.id)
 
-      category_filter.options.filter_map { |option| option.category.name if option.checked && option.category.parent_id == category.id }
+      category_filter.subcategory_names_in_use(category, period: @period)
     end
 
     # Two rings on one scale, read like a budget gauge with income as the
