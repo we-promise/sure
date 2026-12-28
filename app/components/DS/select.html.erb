@@ -47,6 +47,7 @@
       <div class="flex items-center bg-container rounded-lg mb-1 focus-ring-within transition-shadow">
         <%= render DS::SearchInput.new(
           variant: :embedded,
+          class: "flex-1 min-w-0",
           placeholder: t("helpers.select.search_placeholder"),
           aria: { controls: listbox_id },
           data: {
