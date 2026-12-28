@@ -35,4 +35,19 @@ class AccountLogoBackfillJobTest < ActiveJob::TestCase
     # Starts over after the last batch.
     assert_enqueued_with(job: AccountLogoFetchJob, args: [ first ])
   end
+
+  test "continues from where it stopped when the cache's default expiry is shorter than the gap between runs" do
+    Account.update_all(institution_domain: nil)
+    first, second = [ accounts(:depository), accounts(:credit_card) ].sort_by(&:id)
+    [ first, second ].each { |account| account.update_columns(institution_domain: "tbank.ru") }
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new(expires_in: 1.day))
+
+    AccountLogoBackfillJob.perform_now(batch_size: 1)
+    clear_enqueued_jobs
+
+    travel 25.hours do
+      AccountLogoBackfillJob.perform_now(batch_size: 1)
+      assert_enqueued_with(job: AccountLogoFetchJob, args: [ second ])
+    end
+  end
 end

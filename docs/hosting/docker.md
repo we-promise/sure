@@ -514,6 +514,20 @@ When the worker wakes, each job then runs once for its most recent missed time, 
 
 The value only reaches the worker if your compose file passes it: the current `compose.example.yml` and `compose.example.ai.yml` forward it in the `x-rails-env` block. If your `compose.yml` was copied from an older example, add `SIDEKIQ_CRON_GRACE_PERIOD_SECONDS: ${SIDEKIQ_CRON_GRACE_PERIOD_SECONDS:-}` under `x-rails-env`. After changing it, run `docker compose up -d worker` (`docker compose -f compose.ai.yml up -d worker` for the AI compose file) to recreate the worker; `docker compose restart` keeps the old value.
 
+## How long cached results are kept
+
+Sure caches calculated results, such as report totals and net worth charts, in Redis. An entry with no expiry of its own is removed after 2 days, so results that are no longer used don't fill Redis up. Anything still in use is calculated again the next time it is needed. To keep entries longer, set a whole number of days above 0 in your `.env` file:
+
+```txt
+CACHE_DEFAULT_EXPIRY_DAYS=7   # default 2
+```
+
+Any other value is ignored, with a warning in the log. A higher number means fewer recalculations but more memory used by Redis.
+
+The value only reaches the app if your compose file passes it: the current `compose.example.yml` and `compose.example.ai.yml` forward it in the `x-rails-env` block. If your `compose.yml` was copied from an older example, add `CACHE_DEFAULT_EXPIRY_DAYS: ${CACHE_DEFAULT_EXPIRY_DAYS:-}` under `x-rails-env`. After changing it, run `docker compose up -d web worker` to recreate both services.
+
+The setting applies to entries written from then on. Entries stored without an expiry by an earlier version stay in Redis.
+
 ## How to update your app
 
 The mechanism that updates your self-hosted Sure app is the GHCR (Github Container Registry) Docker image that you see in the `compose.yml` file:
