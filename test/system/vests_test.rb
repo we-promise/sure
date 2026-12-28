@@ -9,6 +9,13 @@ class VestsTest < ApplicationSystemTestCase
     # The offline ticker field, as on the trade form's tests.
     Security.stubs(:provider).returns(nil)
     Security.stubs(:providers).returns([])
+
+    # Read once, so a run that crosses midnight looks up the days it stored.
+    @close_day = 3.days.ago.to_date
+    @day_before = @close_day - 1
+    security = Security.create!(ticker: "VCLOSE", name: "Vest close")
+    Security::Price.create!(security: security, date: @close_day, price: BigDecimal("12.34"), currency: "USD")
+    Security::Price.create!(security: security, date: @day_before, price: BigDecimal("11.5"), currency: "USD")
   end
 
   # Picking Vest swaps the trade form for the vest form in the same modal, and
@@ -144,7 +151,332 @@ class VestsTest < ApplicationSystemTestCase
     assert_field I18n.t("vests.form.tax_name"), with: second_category.name
   end
 
+  test "a filled-in close follows the date once the field has been reformatted" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+
+    find_field("vest[price]").click
+    find_field("vest[price]").send_keys(:tab)
+    fill_in I18n.t("vests.form.date"), with: @day_before
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: "11.5"
+  end
+
+  test "the vest form shows the vest-day close before the vest is saved, and keeps a typed price" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.vested_qty"), with: 10
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: "12.34"
+    assert_text I18n.t("vests.form.price_found")
+    # The looked-up close counts in the totals, though nothing was typed after it.
+    assert_summary gross_pay: "$123.40"
+
+    fill_in "vest[price]", with: "12.75"
+    fill_in I18n.t("vests.form.date"), with: @close_day + 1
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: "12.75"
+  end
+
+  test "a price typed while the vest-day close is still being looked up is kept" do
+    visit new_vest_path(account_id: @account.id)
+    hold_close_lookups
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    wait_for_held_lookup
+
+    fill_in "vest[price]", with: "12.75"
+    answer_held_lookup
+
+    assert_field "vest[price]", with: "12.75"
+    assert_no_text I18n.t("vests.form.price_found")
+  end
+
+  test "clearing the date while the close is being looked up leaves the price empty" do
+    visit new_vest_path(account_id: @account.id)
+    hold_close_lookups
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    wait_for_held_lookup
+
+    fill_in I18n.t("vests.form.date"), with: ""
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    answer_held_lookup
+
+    assert_field "vest[price]", with: ""
+    assert_no_text I18n.t("vests.form.price_found")
+  end
+
+  test "a looked-up close still follows the date after the form comes back with an error" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+    fill_in I18n.t("vests.form.vested_qty"), with: 10
+    fill_in I18n.t("vests.form.units_withheld"), with: 11
+    click_button I18n.t("vests.form.create")
+    assert_text I18n.t("vests.form.withheld_exceeds_vested")
+    assert_text I18n.t("vests.form.price_found")
+
+    fill_in I18n.t("vests.form.date"), with: @day_before
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: "11.5"
+  end
+
+  test "a pasted price is kept when the date changes" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+
+    paste_into "input[name='vest[price]']", "$15.20"
+    pasted = find_field("vest[price]").value
+    assert_not_equal "12.34", pasted
+    fill_in I18n.t("vests.form.date"), with: @day_before
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: pasted
+    assert_no_text I18n.t("vests.form.price_found")
+  end
+
+  test "a vest saved while the close for a new date is being looked up gets that date's close" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.vested_qty"), with: 10
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+
+    hold_close_lookups
+    fill_in I18n.t("vests.form.date"), with: @day_before
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    wait_for_held_lookup
+    assert_field "vest[price]", with: ""
+
+    click_button I18n.t("vests.form.create")
+
+    assert_text I18n.t("vests.create.success")
+    vest = @account.entries.where(entryable_type: "Trade").order(:created_at).last
+    assert_equal BigDecimal("11.5"), vest.trade.price
+  end
+
+  test "a price typed and then cleared lets the looked-up close follow the date again" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in "vest[price]", with: "13"
+    fill_in "vest[price]", with: ""
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+
+    fill_in I18n.t("vests.form.date"), with: @day_before
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: "11.5"
+  end
+
+  test "a lookup for the old date doesn't fill a price typed, then cleared, after the date changed" do
+    visit new_vest_path(account_id: @account.id)
+    hold_close_lookups
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    wait_for_held_lookup
+
+    fill_in "vest[price]", with: "13"
+    fill_in I18n.t("vests.form.date"), with: @day_before
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    fill_in "vest[price]", with: ""
+    answer_held_lookup
+
+    assert_field "vest[price]", with: ""
+  end
+
+  test "a keystroke the money field refuses leaves the looked-up close following the date" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+
+    # A second decimal point is refused, so the field keeps the close.
+    find_field("vest[price]").send_keys(:end, ".")
+    assert_field "vest[price]", with: "12.34"
+    fill_in I18n.t("vests.form.date"), with: @day_before
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: "11.5"
+  end
+
+  test "a keystroke the money field converts makes the price the user's" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+
+    # The money field enters an "x" as the "*" it means, itself.
+    find_field("vest[price]").send_keys(:end, "x", :tab)
+    typed = find_field("vest[price]").value
+    assert_equal "12.34*", typed
+    fill_in I18n.t("vests.form.date"), with: @day_before
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: typed
+    assert_no_text I18n.t("vests.form.price_found")
+  end
+
+  test "a price pasted while the close is being looked up is kept when the close comes first" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+
+    hold_close_lookups
+    fill_in I18n.t("vests.form.date"), with: @day_before
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    wait_for_held_lookup
+
+    # The close answers after the paste but before the paste is marked as typed.
+    hold_timers
+    paste_into "input[name='vest[price]']", "$15.20"
+    pasted = find_field("vest[price]").value
+    assert_not_equal "", pasted
+    answer_held_lookup(wait: "setTimeoutNow")
+    release_timers
+
+    assert_field "vest[price]", with: pasted
+    assert_no_text I18n.t("vests.form.price_found")
+
+    release_close_lookups
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: pasted
+  end
+
+  test "a vest sent and refused while its close was being looked up looks the close up again" do
+    visit new_vest_path(account_id: @account.id)
+    hold_close_lookups
+
+    fill_in I18n.t("vests.form.vested_qty"), with: 10
+    fill_in I18n.t("vests.form.units_withheld"), with: 11
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    wait_for_held_lookup
+    release_close_lookups
+
+    click_button I18n.t("vests.form.create")
+    assert_text I18n.t("vests.form.withheld_exceeds_vested")
+
+    assert_field "vest[price]", with: "12.34"
+    assert_text I18n.t("vests.form.price_found")
+  end
+
+  test "picking another currency for the vest looks up the close in that currency" do
+    euro = Security.create!(ticker: "VEURO", name: "Vest euro")
+    Security::Price.create!(security: euro, date: @close_day, price: BigDecimal("10.2"), currency: "EUR")
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VEURO"
+    fill_in I18n.t("vests.form.date"), with: @close_day
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_text I18n.t("vests.form.price_missing")
+
+    find("select[name='vest[currency]']").find("option[value='EUR']").select_option
+
+    assert_field "vest[price]", with: "10.2"
+  end
+
   private
+    # Holds the close lookup's answer until answer_held_lookup.
+    def hold_close_lookups
+      page.execute_script(<<~JS)
+        const fetchNow = window.fetch;
+        window.fetchNow = fetchNow;
+        window.fetch = (url, options) => {
+          if (!String(url).includes("/vests/close")) return fetchNow(url, options);
+          return new Promise((resolve) => {
+            window.answerClose = () => {
+              window.closeAnswer = fetchNow(url, options);
+              resolve(window.closeAnswer);
+            };
+          });
+        };
+      JS
+    end
+
+    # Lookups from here on are answered; one already held stays held.
+    def release_close_lookups
+      page.execute_script("window.fetch = window.fetchNow")
+    end
+
+    def wait_for_held_lookup
+      Timeout.timeout(Capybara.default_max_wait_time) do
+        sleep 0.1 until page.evaluate_script("typeof window.answerClose === 'function'")
+      end
+    end
+
+    def answer_held_lookup(wait: "setTimeout")
+      page.execute_script("window.answerClose()")
+      page.evaluate_async_script(<<~JS)
+        const done = arguments[0];
+        window.closeAnswer.then((response) => response.clone().json()).then(() => window.#{wait}(done, 100));
+      JS
+    end
+
+    # Holds the page's timers, so what was put off runs only on release_timers.
+    def hold_timers
+      page.execute_script(<<~JS)
+        window.heldTimers = [];
+        window.setTimeoutNow = window.setTimeout;
+        window.setTimeout = (callback) => window.heldTimers.push(callback);
+      JS
+    end
+
+    def release_timers
+      page.execute_script(<<~JS)
+        window.setTimeout = window.setTimeoutNow;
+        window.heldTimers.forEach((callback) => callback());
+      JS
+    end
+
+    # As a paste from a statement: the money field cancels it and enters the amount itself.
+    def paste_into(selector, text)
+      page.execute_script(<<~JS, find(selector), text)
+        const [input, text] = arguments
+        const data = new DataTransfer()
+        data.setData("text/plain", text)
+        input.focus()
+        input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+      JS
+    end
+
     def tax_rows
       all("[data-vest-form-target='row']")
     end

@@ -27,6 +27,9 @@ en:
       units_withheld: Shares withheld for taxes
       units_withheld_placeholder: "0"
       price: Price per share at vest
+      price_placeholder: Vest-day close if left empty
+      price_found: The vest-day close. Change it if your statement shows another price.
+      price_missing: Sure has no close for that day. Enter the price from your statement.
       income_category: Income category
       no_category: No category
       exclude: Exclude from cash flow
@@ -54,6 +57,7 @@ en:
       withheld_exceeds_vested: Shares withheld can't be more than the shares vested
       vested_too_small: Too few shares vested to record
       price_too_small: The price per share is too small to record
+      price_unknown: Enter the price per share at vest. Sure has no close for that day in the vest's currency
       too_large: A number is too large to record
       sold_too_small: The shares sold or their price is too small to record
       sold_exceeds_received: Shares sold for taxes cannot be more than the shares received
