@@ -291,7 +291,11 @@ class RecurringOccurrence < ApplicationRecord
                                         .order(due_on: :desc)
                                         .first
         if previous
-          total = previous.allocations.confirmed.sum(:allocated_amount)
+          account_ids = family.accounts.accessible_by_all_active_members.select(:id)
+          total = previous.allocations.confirmed
+                          .left_joins(:entry)
+                          .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids)
+                          .sum(:allocated_amount)
           total.positive? ? total : nil
         end
       end

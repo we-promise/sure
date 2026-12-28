@@ -540,6 +540,14 @@ class RecurringTransaction
         [ entry_total - already, 0 ].max
       end
 
+      # Don't learn name/amount hints from entries on accounts not visible to all
+      # active family members; those hints are stored on the series and would leak.
+      def entry_account_shareable_for_learning?(series, entry)
+        return false if entry.nil?
+
+        occurrence.family.accounts.accessible_by_all_active_members.where(id: entry.account_id).exists?
+      end
+
       # Two transparent things a manual attach can teach the matcher, both
       # stored in the series' user-visible matcher_hints:
       #
@@ -554,6 +562,8 @@ class RecurringTransaction
       def learn_from_manual_attach!(allocation)
         series = occurrence.recurring_transaction
         entry = allocation.entry
+        return unless entry_account_shareable_for_learning?(series, entry)
+
         hints = series.matcher_hints.deep_dup
 
         if series.merchant_id.blank? && series.name.present?
