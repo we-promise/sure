@@ -78,7 +78,19 @@ class UserTest < ActiveSupport::TestCase
     User.find(user.id).update!(onboarded_at: 1.minute.ago, family_attributes: { country: "NZ", name: "Smith" })
 
     assert_no_changes -> { [ User.find(user.id).attributes, Family.find(family.id).attributes ] } do
-      user.skip_onboarding!(country: "AU", family_name: "Old name")
+      assert_not user.skip_onboarding!(country: "AU", family_name: "Old name")
+    end
+  end
+
+  test "skipping onboarding changes nothing once the user was moved to another family" do
+    old, new = Array.new(2) { Family.create!(country: "US", currency: "USD", locale: "en") }
+    user = old.users.create!(email: "moved@example.com", password: user_password_test)
+    assert_equal old, user.family
+
+    User.find(user.id).update!(family: new)
+
+    assert_no_changes -> { [ User.find(user.id).attributes, old.reload.attributes, new.reload.attributes ] } do
+      assert_not user.skip_onboarding!(country: "AU")
     end
   end
 

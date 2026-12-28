@@ -26,16 +26,16 @@ class OnboardingsController < ApplicationController
   end
 
   def skip
-    return redirect_to root_path if @user.onboarded?
-
     family = skip_params[:family_attributes] || {}
-    @user.skip_onboarding!(
+    skipped = @user.skip_onboarding!(
       country: family[:country],
       family_name: family[:name],
       moniker: family[:moniker],
       first_name: skip_params[:first_name],
       last_name: skip_params[:last_name]
     )
+    return redirect_to root_path unless skipped
+
     redirect_to after_setup_path, notice: t(".success", currency: @user.family.primary_currency_code)
   end
 

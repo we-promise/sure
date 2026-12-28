@@ -478,6 +478,16 @@ end
     assert_equal "de", user.family.reload.locale
   end
 
+  test "skipping setup says nothing when it was finished in another tab meanwhile" do
+    new_family_creator
+    User.any_instance.expects(:skip_onboarding!).returns(false)
+
+    patch skip_onboarding_url, params: { user: { family_attributes: { country: "AU" } } }
+
+    assert_redirected_to root_url
+    assert_nil flash[:notice]
+  end
+
   test "someone already set up changes nothing by skipping" do
     @user.update!(set_onboarding_preferences_at: 1.day.ago)
 

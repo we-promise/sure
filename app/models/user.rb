@@ -765,17 +765,18 @@ class User < ApplicationRecord
   # Finishes setup from its first step: keeps what was filled in there, apart from a photo,
   # and chooses the currency and language as the second would. Both stay once that step was
   # saved or there are accounts, as the main currency can't be changed after setup. A
-  # family with someone else in it is left alone.
+  # family with someone else in it is left alone. False when there was nothing to skip.
   def skip_onboarding!(country: nil, family_name: nil, moniker: nil, first_name: nil, last_name: nil)
     now = Time.current
 
     transaction do
-      # Another tab can have saved the preferences, or finished setup, since this user was
-      # loaded. Saving them writes the family first, so it is locked first, and no more
-      # strongly than a write would: adding an account locks its owner, then needs the family.
-      family.lock!("FOR NO KEY UPDATE")
+      # Since this user was loaded, another tab can have saved the preferences or finished
+      # setup, and an admin can have moved them. Saving the preferences writes the family
+      # first, so it is locked first, and no more strongly than a write would: adding an
+      # account locks its owner, then needs the family.
+      locked_family = family.lock!("FOR NO KEY UPDATE")
       lock!
-      next if onboarded?
+      next false if onboarded? || family != locked_family
 
       if family.users.where.not(id: id).none?
         family.country = country if LanguagesHelper::COUNTRY_MAPPING.key?(country.to_s.to_sym)
