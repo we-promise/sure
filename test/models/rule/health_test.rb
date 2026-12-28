@@ -783,6 +783,20 @@ class Rule::HealthTest < ActiveSupport::TestCase
     assert_nil similar.wins
   end
 
+  test "a merchant on an unsaved rule is compared only when available to the family" do
+    existing = create_rule(name_condition("like", "Test shop"), category: @groceries)
+    rule = @family.rules.build(resource_type: "transaction")
+    condition = rule.conditions.build(condition_type: "transaction_merchant", operator: "=")
+    rule.actions.build(action_type: "set_transaction_category", value: @dining.id)
+
+    Current.stubs(:user).returns(users(:empty))
+    condition.value = families(:dylan_family).merchants.create!(name: "Test shop").id
+    assert_empty health.similar_to(rule)
+
+    condition.value = @family.merchants.create!(name: "Test shop").id
+    assert_equal [ existing ], health.similar_to(rule).map(&:rule)
+  end
+
   test "a condition marked for destruction on an edited rule is left out" do
     existing = create_rule(name_condition("like", "woolworths"), category: @groceries)
     edited = create_rule(name_condition("like", "woolworths"), name_condition("like", "hardware"), category: @groceries)

@@ -452,7 +452,7 @@ class Rule::Health
 
     # A rule being saved can name a merchant none of the family's rules do.
     def merchant_name(id)
-      merchant_names.fetch(id) { merchant_names[id] = (Merchant.where(id: id).pick(:name) if UuidFormat.valid?(id)) }
+      merchant_names.fetch(id) { merchant_names[id] = (visible_merchants.where(id: id).pick(:name) if UuidFormat.valid?(id)) }
     end
 
     # The runner distinguishes appended lines from replacements, but both
