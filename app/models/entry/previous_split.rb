@@ -4,8 +4,8 @@
 # the same parts, names and categories, with each amount scaled to the new total (a 25/75 split
 # stays 25/75 when the bill changes).
 #
-# "The same bill" is a split charge in the same direction and currency with the same merchant or
-# the same name.
+# "The same bill" is a split charge in the same direction and currency with the same merchant. The
+# name decides only when one of the two has no merchant.
 class Entry::PreviousSplit
   # `scope` limits the lookup to entries the user may see.
   def self.for(entry, scope:)
@@ -18,7 +18,9 @@ class Entry::PreviousSplit
 
     same_bill = candidates.where("LOWER(entries.name) = LOWER(?)", entry.name)
     if (merchant_id = entry.entryable.merchant_id)
-      same_bill = same_bill.or(candidates.where(entryable_id: Transaction.where(merchant_id: merchant_id).select(:id)))
+      # Generic names ("Card payment") are shared by unrelated merchants.
+      same_bill = same_bill.where(entryable_id: Transaction.where(merchant_id: nil).select(:id))
+        .or(candidates.where(entryable_id: Transaction.where(merchant_id: merchant_id).select(:id)))
     end
 
     source = same_bill.order(date: :desc, created_at: :desc, id: :desc).first

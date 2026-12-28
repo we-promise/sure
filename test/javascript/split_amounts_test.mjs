@@ -16,6 +16,10 @@ describe("percentageUnits", () => {
     assert.deepEqual(percentageUnits(38743, [25, 75]), [9686, 29057])
     assert.deepEqual(percentageUnits(100, [33.33, 33.33, 33.34]), [33, 33, 34])
   })
+
+  it("rounds halves as the server does", () => {
+    assert.deepEqual(percentageUnits(250, [64.6, 35.4]), [162, 88])
+  })
 })
 
 describe("toUnits and fromUnits", () => {

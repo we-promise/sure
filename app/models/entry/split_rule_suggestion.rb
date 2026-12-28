@@ -7,8 +7,8 @@ class Entry::SplitRuleSuggestion
     @entry = entry
   end
 
-  # Nil when the split can't be a percentage rule: too few or too many parts, or a part that
-  # goes the other way (a refund) or rounds to 0%.
+  # Nil when the split can't be a percentage rule: too few or too many parts, a part that goes
+  # the other way (a refund) or rounds to 0%, or one with a merchant that rules can't offer.
   def action_value
     parts = entry.child_entries.in_split_order.includes(entryable: :tags).to_a
     limits = Rule::ActionExecutor::SplitTransaction
@@ -18,11 +18,20 @@ class Entry::SplitRuleSuggestion
     shares << 100 - shares.sum
     return unless shares.all?(&:positive?) && parts.all? { |part| part.amount * entry.amount > 0 }
 
+    return unless parts.all? { |part| rule_can_keep_merchant?(part) }
+
     { splits: parts.zip(shares).map { |part, share| row(part, share) } }.to_json
   end
 
   private
     attr_reader :entry
+
+    # A part's own merchant can be a provider's, but the rule form only lists the family's and
+    # would silently drop any other.
+    def rule_can_keep_merchant?(part)
+      id = part.entryable.merchant_id
+      id.nil? || id == entry.entryable.merchant_id || entry.account.family.merchants.exists?(id)
+    end
 
     def row(part, share)
       {

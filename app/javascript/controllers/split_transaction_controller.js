@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import evaluateAmountExpression from "utils/evaluate_amount_expression"
-import { fromUnits, percentageUnits, toUnits } from "utils/split_amounts"
+import { fromUnits, percentageUnits, shareOfUnits, toUnits } from "utils/split_amounts"
 
 // Split rows are real, individually-named form fields rendered server-side (via the
 // "splits/row" partial) and cloned from a <template> for new rows — mirrors
@@ -14,7 +14,7 @@ import { fromUnits, percentageUnits, toUnits } from "utils/split_amounts"
 //
 // Amounts are money fields, so each may hold an unevaluated expression ("400/4").
 export default class extends Controller {
-  static targets = ["rowsContainer", "row", "rowTemplate", "amountInput", "typeSelect", "shareInput", "shareAmount", "percentHint", "remaining", "remainingContainer", "error", "submitButton", "nameInput", "removeButton"]
+  static targets = ["rowsContainer", "row", "rowTemplate", "amountInput", "typeSelect", "shareInput", "shareAmount", "percentHint", "remaining", "remainingContainer", "error", "submitButton", "nameInput", "removeButton", "fillButton"]
   static values = { total: Number, precision: Number, delimiter: String, othersName: String }
 
   connect() {
@@ -91,6 +91,11 @@ export default class extends Controller {
   updateRemaining() {
     for (const button of this.removeButtonTargets) button.classList.toggle("invisible", this.rowCount <= 2)
 
+    // Percentages divide whatever the amounts leave, so an amount row has no remainder to take.
+    this.fillButtonTargets.forEach((button, index) => {
+      button.classList.toggle("invisible", this.#hasPercentages && !this.#isPercentage(index))
+    })
+
     const remaining = this.#remainingUnits()
     const balanced = remaining === 0 && this.#percentagesValid()
     this.percentHintTarget.classList.toggle("hidden", !this.#hasPercentages)
@@ -133,7 +138,7 @@ export default class extends Controller {
     if (!this.#hasPercentages) return left
 
     const percent = this.#percentTotal()
-    return Math.abs(percent - 100) <= 0.01 ? 0 : left - Math.round((left * percent) / 100)
+    return Math.abs(percent - 100) <= 0.01 ? 0 : left - shareOfUnits(left, percent)
   }
 
   get #hasPercentages() {

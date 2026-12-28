@@ -43,7 +43,7 @@
                 as_button: true,
                 title: t("splits.new.fill_remaining"),
                 aria: { label: t("splits.new.fill_remaining") },
-                data: { action: "click->split-transaction#fillRemaining" } %>
+                data: { split_transaction_target: "fillButton", action: "click->split-transaction#fillRemaining" } %>
 
       <%# Hidden by the controller while only two parts are left. %>
       <%= icon "x",

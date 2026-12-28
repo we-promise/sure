@@ -1938,4 +1938,15 @@ class UserTest < ActiveSupport::TestCase
     assert @user.update_reports_preferences("reports_biggest_expenses_limit" => "1000")
     assert_equal 5, @user.reload.preferences["reports_biggest_expenses_limit"]
   end
+
+  test "a dismissed rule prompt stays snoozed for 24 hours across a daylight saving change" do
+    Time.use_zone("America/New_York") do
+      @user.rule_prompts_disabled = false
+      @user.rule_prompt_dismissed_at = Time.zone.local(2026, 3, 7, 11, 30)
+
+      travel_to Time.zone.local(2026, 3, 8, 12, 0) do
+        assert @user.rule_prompts_snoozed?
+      end
+    end
+  end
 end

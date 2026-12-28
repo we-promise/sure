@@ -170,6 +170,18 @@ class SplitsTest < ApplicationSystemTestCase
     assert_equal [ 96.86, 290.57 ], bill.child_entries.in_split_order.map { |child| child.amount.to_f }
   end
 
+  test "amount rows offer no fill button once a row is a percentage" do
+    bill = create_transaction(amount: 100, name: "Water", account: accounts(:depository))
+    visit new_transaction_split_path(bill)
+
+    within "dialog" do
+      fill = "button[aria-label='#{I18n.t("splits.new.fill_remaining")}']"
+      assert_selector fill, count: 2
+      all("[data-split-transaction-target='typeSelect']").last.select "%"
+      assert_selector fill, count: 1
+    end
+  end
+
   private
     def amounts
       all("[data-split-transaction-target='amountInput']").map(&:value)

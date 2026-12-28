@@ -37,6 +37,13 @@ class Entry::PreviousSplitTest < ActiveSupport::TestCase
     assert_equal @source.date, Entry::PreviousSplit.for(entry, scope: @scope).date
   end
 
+  test "a shared name doesn't match across merchants" do
+    @source.entryable.update!(merchant: merchants(:netflix))
+    entry = create_transaction(amount: 200, name: "PG&E", account: @account, merchant: merchants(:amazon))
+
+    assert_nil Entry::PreviousSplit.for(entry, scope: @scope)
+  end
+
   test "ignores other bills, the other direction and entries outside the scope" do
     assert_nil Entry::PreviousSplit.for(charge(200, name: "Water"), scope: @scope)
     assert_nil Entry::PreviousSplit.for(charge(-200), scope: @scope)
