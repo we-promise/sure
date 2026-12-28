@@ -7,13 +7,19 @@ class RecurringTransaction
   # Callers run the Matcher first, so a transaction the user already entered
   # is linked and the occurrence is left alone. An occurrence with any
   # allocation, a suggestion included, is never posted to: the candidate is
-  # the payment until the user says otherwise.
+  # the payment until the user says otherwise. A suggestion whose transaction
+  # was deleted no longer names a candidate and does not count.
   #
   # The posted transaction is an ordinary one. Editing or deleting it is how
   # the user corrects a month that differed: an edited amount or date carries
   # over to the payment (see Allocator#sync_auto_posted!), and deleting it
-  # leaves the occurrence paid, so it is not posted again.
+  # leaves the occurrence paid. An occurrence is posted once: unlinking the
+  # payment reopens the bill but leaves the transaction in the account, so
+  # posting again would double it.
   class AutoPoster
+    # How far before the due date a payment is looked for on a long cycle.
+    MAX_EARLY_DAYS = 31
+
     attr_reader :family
 
     def initialize(family)
@@ -51,7 +57,8 @@ class RecurringTransaction
                            .where(recurring_transactions: { family_id: family.id })
                            .where("#{RecurringOccurrence::EFFECTIVE_DUE_ON_SQL} <= ?", as_of)
                            .where("recurring_occurrences.due_on >= recurring_transactions.auto_post_from")
-                           .where.not(id: RecurringAllocation.select(:recurring_occurrence_id))
+                           .where(auto_posted: false)
+                           .where.not(id: RecurringAllocation.naming_payment.select(:recurring_occurrence_id))
                            .where.not(recurring_transaction_id: unfinished_restore_series_ids)
                            .order(:due_on)
       end
@@ -74,7 +81,9 @@ class RecurringTransaction
           # A deposit close to the expected pay is neither linked nor suggested,
           # so it is asked for here; the payday waits for the user to link it.
           next if series.typed_income? && Matcher.new(family).plausible_payment?(occurrence)
+          next if entered_early?(series, occurrence)
 
+          occurrence.allocations.where.not(id: RecurringAllocation.naming_payment).destroy_all
           entry = series.account.entries.create!(
             date: occurrence.effective_due_on,
             name: series.display_name,
@@ -83,6 +92,7 @@ class RecurringTransaction
             entryable: Transaction.new(category_id: series.category_id, merchant_id: series.merchant_id)
           )
           Allocator.new(occurrence).allocate!(entry: entry, source: "auto_posted")
+          occurrence.update!(auto_posted: true)
         end
         return false unless entry
 
@@ -96,7 +106,8 @@ class RecurringTransaction
       def postable?(occurrence, series, as_of)
         series.auto_postable? &&
           occurrence.scheduled? &&
-          occurrence.allocations.none? &&
+          !occurrence.auto_posted? &&
+          occurrence.allocations.naming_payment.none? &&
           occurrence.effective_due_on <= as_of &&
           series.auto_post_from.present? && occurrence.due_on >= series.auto_post_from &&
           !unfinished_restore_series_ids.where(target_id: series.id).exists?
@@ -105,11 +116,33 @@ class RecurringTransaction
       def entered_since?(series, occurrence, matched_at)
         return false unless matched_at
 
+        unlinked_same_amount(series, occurrence)
+          .where("entries.created_at >= :since OR entries.updated_at >= :since", since: matched_at)
+          .exists?
+      end
+
+      # The Matcher looks only a few days before the due date, so a bill paid
+      # earlier in its cycle is neither linked nor suggested. A transaction for
+      # the same amount closer to this due date than to the one before is left
+      # for the user to link, whatever it is called. One the user rejected for
+      # this bill does not count.
+      def entered_early?(series, occurrence)
+        cycle_days = (365.25 / series.schedule.occurrences_per_year).floor
+        lookback = [ (cycle_days - 1) / 2, MAX_EARLY_DAYS ].min
+        due_on = occurrence.effective_due_on
+
+        unlinked_same_amount(series, occurrence)
+          .not_excluded_or_split_parent
+          .where(entryable_type: "Transaction", date: (due_on - lookback)..due_on)
+          .where.not(entryable_id: Transaction.where(kind: Transaction::TRANSFER_KINDS).select(:id))
+          .where.not(id: series.recurring_match_rejections.select(:entry_id))
+          .exists?
+      end
+
+      def unlinked_same_amount(series, occurrence)
         series.account.entries
               .where(amount: signed_amount(series, occurrence), currency: occurrence.currency)
-              .where("entries.created_at >= :since OR entries.updated_at >= :since", since: matched_at)
               .where.not(id: RecurringAllocation.where.not(entry_id: nil).select(:entry_id))
-              .exists?
       end
 
       # A session restore arrives in chunks, and an allocation that blocks a

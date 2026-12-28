@@ -734,8 +734,9 @@ class Family::DataExporter
         autopay: recurring_transaction.autopay,
         # A restore lands every account without its provider link, so a
         # series that cannot post here (its account is linked) is exported
-        # off rather than starting to post in the restored family.
-        auto_post: recurring_transaction.auto_post? && recurring_transaction.account&.manual? == true,
+        # off rather than starting to post in the restored family. The same
+        # goes for the family's recurring switch, which is not exported.
+        auto_post: recurring_transaction.auto_post? && recurring_transaction.account&.manual? == true && !@family.recurring_transactions_disabled?,
         auto_post_from: recurring_transaction.auto_post_from,
         notes: recurring_transaction.notes,
         expected_amount_min: recurring_transaction.expected_amount_min,
@@ -797,6 +798,7 @@ class Family::DataExporter
         snoozed_until: occurrence.snoozed_until,
         closed_at: occurrence.closed_at,
         closed_source: occurrence.closed_source,
+        auto_posted: occurrence.auto_posted,
         notes: occurrence.notes
       }
     end

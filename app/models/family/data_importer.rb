@@ -923,6 +923,7 @@ class Family::DataImporter
           # A check constraint limits closed_source; an unknown export value
           # degrades to nil rather than aborting the import.
           closed_source: data["closed_source"].to_s.presence_in(%w[auto user]),
+          auto_posted: truthy?(data["auto_posted"]) || false,
           notes: data["notes"]
         )
         # A check constraint ties status and closed_at together, so a closed row

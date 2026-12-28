@@ -26,6 +26,10 @@ class RecurringAllocation < ApplicationRecord
   scope :confirmed, -> { where(state: :confirmed) }
   scope :suggested, -> { where(state: :suggested) }
 
+  # All but the suggestions whose transaction was deleted: the FK nullifies
+  # their entry, which leaves nothing to confirm.
+  scope :naming_payment, -> { confirmed.or(where.not(entry_id: nil)) }
+
   before_validation :default_paid_on
 
   # Confirmed payments of the family's bills. Transfers to liabilities are

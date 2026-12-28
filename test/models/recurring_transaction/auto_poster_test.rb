@@ -266,9 +266,85 @@ class RecurringTransaction::AutoPosterTest < ActiveSupport::TestCase
 
   test "posts when nothing like the payment was entered after matching began" do
     travel_to(@today) { declare_series }
-    travel_to(@today - 1.day) { create_transaction(account: @account, date: @today - 1.day, amount: 1200, name: "Rent paid early") }
+    travel_to(@today - 1.day) { create_transaction(account: @account, date: @today - 1.day, amount: 1150, name: "Groceries") }
 
     travel_to(@today) { assert_equal 1, poster.post_due!(matched_at: Time.current) }
+  end
+
+  test "resuming a paused series does not post what fell due during the pause" do
+    series = travel_to(@today - 1.day) { declare_series }
+    travel_to(@today - 1.day) { series.mark_inactive! }
+
+    travel_to Date.new(2026, 10, 10) do
+      enabled_at = series.reload.auto_post_enabled_at
+      series.mark_active!
+
+      assert series.recurring_occurrences.open_status.exists?(due_on: Date.new(2026, 9, 25))
+      assert_equal 0, poster.post_due!
+      assert_equal enabled_at, series.reload.auto_post_enabled_at
+    end
+
+    travel_to(Date.new(2026, 10, 25)) { assert_equal 1, poster.post_due! }
+  end
+
+  test "does not post again after the posted transaction is unlinked" do
+    series = travel_to(@today) { declare_series }
+
+    travel_to @today do
+      poster.post_due!
+      occurrence = series.recurring_occurrences.find_by!(due_on: @today)
+      RecurringTransaction::Allocator.new(occurrence).unallocate!(occurrence.allocations.sole, reject: true)
+      assert occurrence.reload.scheduled?
+
+      assert_no_difference -> { @account.entries.count } do
+        assert_equal 0, poster.post_due!
+      end
+    end
+  end
+
+  test "leaves a bill whose payment was entered before the matching window until it is rejected" do
+    series = travel_to(@today - 10.days) { declare_series(first_due: @today) }
+    early = create_transaction(account: @account, date: @today - 4.days, amount: 1200, name: "Paid the landlord")
+
+    travel_to @today do
+      RecurringTransaction::Matcher.new(@family).run!
+      assert_equal 0, poster.post_due!
+
+      RecurringMatchRejection.create!(recurring_transaction: series, entry: early)
+      assert_equal 1, poster.post_due!
+    end
+  end
+
+  test "a payment nearer the previous due date does not hold a bill up" do
+    travel_to(@today - 20.days) { declare_series(first_due: @today) }
+    create_transaction(account: @account, date: @today - 20.days, amount: 1200, name: "Rent")
+
+    travel_to(@today) { assert_equal 1, poster.post_due! }
+  end
+
+  test "posts when the only suggestion's transaction was deleted" do
+    series = travel_to(@today) { declare_series }
+    suggested = create_transaction(account: @account, date: @today, amount: 1200, name: "Landlord")
+
+    travel_to @today do
+      occurrence = series.recurring_occurrences.find_by!(due_on: @today)
+      occurrence.allocations.create!(entry: suggested, allocated_amount: 1200, currency: "USD", state: "suggested", source: "auto_matched")
+      suggested.destroy!
+
+      assert_equal 1, poster.post_due!
+      assert occurrence.allocations.reload.sole.from_auto_posted?
+    end
+  end
+
+  test "a renamed bill's own postings are not detected as another bill" do
+    first_due = Date.new(2026, 5, 25)
+    series = travel_to(first_due) { declare_series(first_due: first_due) }
+    travel_to(first_due) { series.update!(name: "Flat") }
+
+    4.times { |month| travel_to(first_due + month.months) { RecurringTransaction::Pipeline.new(@family).run! } }
+
+    assert_equal 4, @account.entries.where(name: "Flat", amount: 1200).count
+    assert_equal [ series ], @family.recurring_transactions.where(name: [ "Rent", "Flat" ]).to_a
   end
 
   test "leaves a series restored by a session that has not completed, a failed one included" do

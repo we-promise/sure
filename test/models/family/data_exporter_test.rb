@@ -968,6 +968,25 @@ class Family::DataExporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "exports auto-posting off while the family's recurring switch is off" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Cash rent", amount: 900, currency: "USD", expected_day_of_month: 1,
+      last_occurrence_date: Date.current, next_expected_date: Date.current, status: "active",
+      occurrence_count: 0, manual: true, auto_post: true
+    )
+    series.recurring_occurrences.first.update!(auto_posted: true)
+    @family.update!(recurring_transactions_disabled: true)
+
+    Zip::File.open_buffer(@exporter.generate_export) do |zip|
+      lines = zip.read("all.ndjson").split("\n").map { |line| JSON.parse(line) }
+      row = lines.find { |line| line["type"] == "RecurringTransaction" && line.dig("data", "id") == series.id }
+      posted = lines.select { |line| line["type"] == "RecurringOccurrence" && line.dig("data", "auto_posted") }
+
+      assert_equal false, row["data"]["auto_post"]
+      assert_equal [ series.id ], posted.map { |line| line.dig("data", "recurring_transaction_id") }
+    end
+  end
+
   test "exports recurring transactions in NDJSON" do
     merchant = @family.merchants.create!(name: "Internet Provider")
     recurring_transaction = @family.recurring_transactions.create!(

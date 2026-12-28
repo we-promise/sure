@@ -2265,6 +2265,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
   end
 
   create_table "recurring_occurrences", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.boolean "auto_posted", default: false, null: false
     t.datetime "closed_at"
     t.string "closed_source"
     t.datetime "created_at", null: false

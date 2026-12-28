@@ -70,6 +70,7 @@ class RecurringTransaction < ApplicationRecord
   validate :transfer_day_not_taken, on: :update, if: :transfer_day_changing?
   before_save :sync_transfer_dedup_scope, if: :transfer_day_changing?
   before_save :stamp_auto_post_from, if: -> { will_save_change_to_auto_post? || (auto_post? && auto_post_from.nil?) }
+  before_update :restart_auto_post_from, if: -> { auto_post? && will_save_change_to_status?(to: "active") && !restoring_from_export }
 
   # Columns whose change reshapes the occurrence stream. Amount is absent on
   # purpose: open occurrences inherit it at read time.
@@ -499,6 +500,12 @@ class RecurringTransaction < ApplicationRecord
 
     self.auto_post_from = auto_post? ? family.local_date : nil
     self.auto_post_enabled_at = auto_post? && !restoring_from_export ? Time.current : nil
+  end
+
+  # What fell due while the series was paused is not booked when it resumes.
+  # auto_post_enabled_at stays: resuming is not switching posting on.
+  def restart_auto_post_from
+    self.auto_post_from = family.local_date
   end
 
   # A destination account is the definition of a transfer, so the type derives

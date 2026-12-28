@@ -4452,6 +4452,15 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal Date.new(2026, 6, 9), allocation.entry.date
   end
 
+  test "a restored occurrence keeps that it was posted automatically" do
+    records = bills_ndjson_records
+    records.each { |record| record[:data][:auto_posted] = true if record[:type] == "RecurringOccurrence" }
+    Family::DataImporter.new(@family, build_ndjson(records)).import!
+
+    occurrences = @family.recurring_transactions.sole.recurring_occurrences
+    assert occurrences.find_by!(original_due_on: Date.new(2026, 6, 9)).auto_posted?
+  end
+
   test "replaying a bills export changes nothing the second time" do
     records = bills_ndjson_records
     session = @family.import_sessions.create!
