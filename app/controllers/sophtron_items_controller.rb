@@ -157,7 +157,8 @@ class SophtronItemsController < ApplicationController
       return
     end
 
-    job = sophtron_response_data!(@sophtron_item.sophtron_provider.get_job_information(@sophtron_item.current_job_id))
+    job_id = @sophtron_item.current_job_id
+    job = sophtron_response_data!(@sophtron_item.sophtron_provider.get_job_information(job_id))
     @sophtron_item.upsert_job_snapshot!(job)
 
     if Provider::Sophtron.job_success?(job)
@@ -204,10 +205,8 @@ class SophtronItemsController < ApplicationController
     end
   rescue Provider::Sophtron::Error => e
     Rails.logger.error("Sophtron job polling error: #{e.message}")
-    # Sophtron no longer knows this job, so let a new login replace it.
-    if e.error_type.in?(%i[not_found bad_request]) && !manual_sync_flow?
-      @sophtron_item.update!(status: :requires_update, last_connection_error: e.message)
-    end
+    # Sophtron no longer knows this job.
+    give_up_on_job!(job_id, e.message) if e.error_type.in?(%i[not_found bad_request])
     render_api_error(t(".api_error", message: e.message), accounts_path)
   end
 
@@ -1109,6 +1108,17 @@ class SophtronItemsController < ApplicationController
     def requested_poll_attempt
       poll_attempt = params[:poll_attempt].to_i
       poll_attempt.positive? ? poll_attempt : 1
+    end
+
+    # Lets a new login replace this job, unless it has already finished or been replaced.
+    def give_up_on_job!(job_id, message)
+      return if manual_sync_flow?
+
+      @sophtron_item.with_lock do
+        @sophtron_item.update!(status: :requires_update, last_connection_error: message) if @sophtron_item.current_job_id == job_id
+      end
+    rescue ActiveRecord::RecordNotFound
+      # The connection was deleted meanwhile.
     end
 
     def render_connection_timeout

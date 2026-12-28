@@ -174,6 +174,34 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     refute @item.reload.connection_in_progress?
   end
 
+  test "accounts that can't be loaded after a login leave the connection good" do
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good)
+    provider = mock
+    provider.stubs(:get_job_information).returns({ JobID: "job-1", SuccessFlag: true, LastStatus: "Completed" })
+    provider.stubs(:get_accounts).raises(Provider::Sophtron::Error.new("Sophtron resource not found", :not_found))
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    get connection_status_sophtron_item_url(@item)
+
+    assert @item.reload.connected_to_institution?
+  end
+
+  test "a late answer about a replaced job leaves the new login in progress" do
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good)
+    provider = mock
+    provider.stubs(:get_job_information).with do |job_id|
+      SophtronItem.find(@item.id).update!(current_job_id: "job-2")
+      job_id == "job-1"
+    end.raises(Provider::Sophtron::Error.new("Sophtron resource not found", :not_found))
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    get connection_status_sophtron_item_url(@item)
+
+    @item.reload
+    assert_equal "job-2", @item.current_job_id
+    assert @item.connection_in_progress?
+  end
+
   test "connect_institution starts a new login after the last one timed out" do
     @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :requires_update)
     provider = mock
