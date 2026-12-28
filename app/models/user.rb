@@ -770,6 +770,13 @@ class User < ApplicationRecord
     now = Time.current
 
     transaction do
+      # Another tab can have saved the preferences, or finished setup, since this user was
+      # loaded. Saving them writes the family first, so it is locked first, and no more
+      # strongly than a write would: adding an account locks its owner, then needs the family.
+      family.lock!("FOR NO KEY UPDATE")
+      lock!
+      next if onboarded?
+
       if family.users.where.not(id: id).none?
         family.country = country if LanguagesHelper::COUNTRY_MAPPING.key?(country.to_s.to_sym)
         family.name = family_name if family_name.present?

@@ -58,6 +58,40 @@ class UserTest < ActiveSupport::TestCase
     assert_equal chosen_at, user.set_onboarding_preferences_at
   end
 
+  test "skipping onboarding keeps a currency saved in another tab after this user was loaded" do
+    family = Family.create!(country: "US", currency: "USD", locale: "en")
+    user = family.users.create!(email: "two-tabs@example.com", password: user_password_test)
+    assert_nil user.set_onboarding_preferences_at
+    assert_equal "USD", user.family.currency
+
+    User.find(user.id).update!(set_onboarding_preferences_at: Time.current, family_attributes: { currency: "NZD", locale: "fr" })
+    user.skip_onboarding!(country: "AU")
+
+    assert_equal %w[AU NZD fr], family.reload.values_at(:country, :currency, :locale)
+  end
+
+  test "skipping onboarding changes nothing once setup was finished in another tab" do
+    family = Family.create!(country: "US", currency: "USD", locale: "en")
+    user = family.users.create!(email: "two-tabs@example.com", password: user_password_test)
+    assert_not user.onboarded?
+
+    User.find(user.id).update!(onboarded_at: 1.minute.ago, family_attributes: { country: "NZ", name: "Smith" })
+
+    assert_no_changes -> { [ User.find(user.id).attributes, Family.find(family.id).attributes ] } do
+      user.skip_onboarding!(country: "AU", family_name: "Old name")
+    end
+  end
+
+  test "skipping onboarding locks the family first, without holding up an account being added" do
+    family = Family.create!(country: "US", currency: "USD", locale: "en")
+    user = family.users.create!(email: "locks@example.com", password: user_password_test)
+
+    locks = capture_sql_queries { user.skip_onboarding!(country: "AU") }.grep(/FOR (NO KEY )?UPDATE/)
+
+    assert_match(/FROM "families".*FOR NO KEY UPDATE/, locks.first)
+    assert_match(/FROM "users".*FOR UPDATE/, locks.second)
+  end
+
   test "skipping onboarding leaves a family with someone else in it alone" do
     %i[member admin].each do |role|
       user = User.create!(family: @user.family, email: "joined-#{role}@example.com", password: "Password1!", role: role)

@@ -465,6 +465,19 @@ end
     assert user.reload.onboarded?
   end
 
+  test "skipping setup saves the language the page was opened in" do
+    user = new_family_creator
+    user.update!(locale: "en")
+
+    with_forgery_protection do
+      get onboarding_url(locale: "de")
+      button = css_select("button[formaction^='#{skip_onboarding_path}']").first
+      patch button["formaction"], params: { button["name"] => button["value"], user: { family_attributes: { country: "AU" } } }
+    end
+
+    assert_equal "de", user.family.reload.locale
+  end
+
   test "someone already set up changes nothing by skipping" do
     @user.update!(set_onboarding_preferences_at: 1.day.ago)
 

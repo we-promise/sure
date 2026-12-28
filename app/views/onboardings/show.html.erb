@@ -83,7 +83,7 @@
           type: :submit,
           full_width: true,
           class: "mt-2",
-          formaction: skip_onboarding_path,
+          formaction: skip_onboarding_path(locale: locale_from_param),
           formnovalidate: true,
           name: "authenticity_token",
           value: form_authenticity_token(form_options: { action: skip_onboarding_path, method: "patch" })
