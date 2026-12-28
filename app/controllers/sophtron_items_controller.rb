@@ -983,7 +983,9 @@ class SophtronItemsController < ApplicationController
         name: item.name.presence || t("sophtron_items.defaults.name"),
         user_id: item.user_id,
         access_key: item.access_key,
-        base_url: item.base_url,
+        # An address saved before the allow-list would fail validation after the bank login;
+        # the old connection already falls back to the default one for it.
+        base_url: (item.base_url if Provider::Sophtron.allowed_base_url?(item.base_url)),
         customer_id: item.customer_id,
         customer_name: item.customer_name,
         raw_customer_payload: item.raw_customer_payload,

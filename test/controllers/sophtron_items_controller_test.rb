@@ -757,6 +757,22 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a new connection from one with an address no longer allowed is saved after the bank login" do
+    # Saved before the allow-list existed; the app falls back to the default address for it.
+    @item.update_columns(user_institution_id: "ui-1", base_url: "https://sophtron.example.com/api")
+    provider = mock
+    provider.expects(:create_user_institution).returns({ JobID: "job-2", UserInstitutionID: "ui-2" })
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    assert_difference "SophtronItem.count", 1 do
+      post connect_institution_sophtron_item_url(@item), params: { institution_id: "inst-2", bank_username: "u", bank_password: "p", connect_new_institution: true }
+    end
+
+    new_item = SophtronItem.find_by!(user_institution_id: "ui-2")
+    assert_redirected_to connection_status_sophtron_item_path(new_item, connect_new_institution: "true")
+    assert_nil new_item.base_url
+  end
+
   test "a failed connection attempt keeps the connection it was started from" do
     provider = mock
     provider.expects(:create_user_institution).raises(Provider::Sophtron::Error.new("down", :api_error))
