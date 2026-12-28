@@ -3,6 +3,7 @@ en:
   rules:
     no_action: No Action
     no_condition: No condition
+    unsupported_action: Unsupported action
     notification_baseline_timed_out: This rule is still off. Checking which transactions it already matches took too long, and without that check it would email all of them. Simplify its conditions, then turn it on again.
     category_rule_cta:
       close: Close
@@ -81,6 +82,16 @@ en:
         title: Match nothing today
       failed:
         title: Couldn't be checked
+    similar_rules:
+      title:
+        one: A similar rule already exists
+        other: Similar rules already exist
+      shared:
+        one: Both rules match 1 transaction in accounts you can see.
+        other: Both rules match %{count} transactions in accounts you can see.
+      wins: It runs before this one, so on the transactions both match, it wins.
+      cancel: Cancel
+      save_anyway: Save anyway
     group:
       rules_count:
         one: 1 rule
@@ -118,6 +129,7 @@ en:
       rule_name_placeholder: Enter a name for this rule
       add_condition: Add condition
       add_condition_group: Add condition group
+      unavailable_selection: Selection no longer available
       add_action: Add action
       all_past_and_future: All past and future %{resource}
       starting_from: Starting from
