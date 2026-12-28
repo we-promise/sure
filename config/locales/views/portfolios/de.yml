@@ -105,6 +105,12 @@ de:
       payers:
         one: Von %{count} Wertpapier
         other: Von %{count} Wertpapieren
+      payments:
+        columns:
+          amount: Betrag
+          date: Gezahlt am
+        label: Zahlungen von %{security}
+        reinvested: "%{amount} von %{total} wurden wieder angelegt."
       period_total: Dividenden und Zinsen in diesem Zeitraum
       rate_missing_body: An einigen Tagen fehlte ein Wechselkurs nach %{currency}. Erträge und Gebühren in dieser Währung sind in den folgenden Werten nicht enthalten. Sie können zu niedrig ausfallen.
       rate_missing_title: Einige Erträge fehlen möglicherweise
@@ -117,6 +123,7 @@ de:
           security: Wertpapier
           yield_on_cost: Rendite auf Kosten
         label: Erträge nach Wertpapier
+        toggle_payments: Zahlungen von %{security} ein- oder ausblenden
         total: Summe
         unattributed: Keinem Wertpapier zugeordnet
         unattributed_hint: Erträge, die ohne Wertpapier erfasst wurden.

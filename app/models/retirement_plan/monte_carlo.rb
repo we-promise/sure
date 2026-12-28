@@ -50,9 +50,13 @@ class RetirementPlan::MonteCarlo
     @inputs.fetch(:expected_annual_return).to_d
   end
 
-  def initialize(simulation_inputs:, retirement_year:, annual_income:, savings_rate:, volatility:, seed:, paths:)
+  # `retirement_on` splits the run's own retirement year at that date, as in
+  # the Simulation. A run asked about another year, as the confident-year
+  # search is, retires on 1 January of it.
+  def initialize(simulation_inputs:, retirement_year:, annual_income:, savings_rate:, volatility:, seed:, paths:, retirement_on: nil)
     @inputs = simulation_inputs
     @retirement_year = retirement_year
+    @retirement_on = retirement_on
     @annual_income = annual_income.to_d
     @savings_rate = savings_rate.to_d
     @volatility = volatility
@@ -61,7 +65,7 @@ class RetirementPlan::MonteCarlo
     @paths = paths
   end
 
-  def success_rate(retirement_year: @retirement_year)
+  def success_rate(retirement_year: nil)
     run(simulation(retirement_year: retirement_year))[:success_rate]
   end
 
@@ -125,8 +129,9 @@ class RetirementPlan::MonteCarlo
       @base_simulation ||= simulation
     end
 
-    def simulation(retirement_year: @retirement_year, **overrides)
-      RetirementPlan::Simulation.new(**@inputs.merge(overrides), retirement_year: retirement_year)
+    def simulation(retirement_year: nil, **overrides)
+      dated = retirement_year.nil? ? { retirement_year: @retirement_year, retirement_on: @retirement_on } : { retirement_year: retirement_year }
+      RetirementPlan::Simulation.new(**@inputs.merge(overrides), **dated)
     end
 
     def first_year
