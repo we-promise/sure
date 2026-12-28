@@ -149,6 +149,31 @@ class Demo::GeneratorTest < ActiveSupport::TestCase
   # linked several active goals to the same account as a 100%-whole-account
   # claim each, which violates GoalAccount#whole_account_link_must_be_exclusive
   # the moment the second one tries to save.
+  # A budget that expects no income has no income row to show.
+  test "the demo budget expects the income the family has been earning" do
+    family = families(:empty)
+    account = family.accounts.create!(name: "Checking", balance: 0, currency: "USD", accountable: Depository.new, owner: users(:empty))
+    pay, food = %w[Salary Food].map { |name| family.categories.create!(name: name, color: "#4da568") }
+    (1..3).each do |months|
+      date = Date.current.beginning_of_month << months
+      { pay => -8_510, food => 600 }.each do |category, amount|
+        account.entries.create!(name: category.name, date: date, amount: amount, currency: "USD", entryable: Transaction.new(category: category))
+      end
+      account.entries.create!(name: "From savings", date: date, amount: -900, currency: "USD", entryable: Transaction.new(kind: "funds_movement"))
+    end
+
+    Demo::Generator.new.send(:generate_budget_auto_fill!, family)
+
+    budget = family.budgets.sole
+    assert_equal 8_500, budget.expected_income
+    assert_equal 600, budget.budgeted_spending
+    assert budget.expects_income?
+
+    family.update!(currency: "EUR")
+    Demo::Generator.new.send(:generate_budget_auto_fill!, family)
+    assert_nil budget.reload.expected_income
+  end
+
   test "generate_goals! seeds the full matrix without raising" do
     @family.update!(currency: "USD")
     @family.accounts.create!(accountable: Depository.new, name: "Primary Checking",
