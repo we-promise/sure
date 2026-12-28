@@ -194,7 +194,15 @@ class TransactionsController < ApplicationController
   def update
     rule_input = @entry.rule_input_snapshot
 
-    if @entry.update(permitted_entry_params)
+    # group! takes the same lock, so the membership check in permitted_entry_params
+    # and the write can't straddle a grouping.
+    updated = Entry.transaction do
+      Entry.lock_for_bulk_update!(@entry.id)
+      @entry.reload
+      @entry.update(permitted_entry_params)
+    end
+
+    if updated
       sync_needed = @entry.saved_changes_affect_balances?
       transaction = @entry.transaction
       transaction.record_category_usage!

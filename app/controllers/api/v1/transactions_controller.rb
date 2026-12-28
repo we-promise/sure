@@ -150,11 +150,6 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       return
     end
 
-    # A grouped repayment's amount sets how much of its expenses is reimbursed.
-    if @entry.reimbursement_member? && (split_financial_fields_changed? || params.dig(:transaction, :currency).present?)
-      return render_validation_error("The amount, date, type and currency of a transaction grouped in a reimbursement cannot be changed. Ungroup the reimbursement first.")
-    end
-
     return render_validation_error(INVALID_NATURE_MESSAGE) if invalid_nature?
     # The web UI hides amount and nature on a transfer: one leg alone cannot
     # change them without breaking Transfer#transfer_has_opposite_amounts.
@@ -170,7 +165,15 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     updated = false
 
     Entry.transaction do
-      if @entry.update(entry_params_for_update)
+      # group! takes the same lock, so the membership check and the write can't
+      # straddle a grouping.
+      Entry.lock_for_bulk_update!(@entry.id)
+      @entry.reload
+
+      # A grouped repayment's amount sets how much of its expenses is reimbursed.
+      if @entry.reimbursement_member? && (split_financial_fields_changed? || params.dig(:transaction, :currency).present?)
+        render_validation_error("The amount, date, type and currency of a transaction grouped in a reimbursement cannot be changed. Ungroup the reimbursement first.")
+      elsif @entry.update(entry_params_for_update)
         sync_needed = @entry.saved_changes_affect_balances?
 
         # Handle tags separately - only when explicitly provided in the request
