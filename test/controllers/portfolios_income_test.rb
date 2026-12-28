@@ -173,6 +173,15 @@ class PortfoliosIncomeTest < ActionDispatch::IntegrationTest
     assert_select sentence, count: 0
   end
 
+  test "an opened row gives the last twelve months beside the twelve before" do
+    { Date.new(2026, 9, 5) => 30, Date.new(2026, 3, 5) => 12, Date.new(2025, 8, 5) => 20, Date.new(2024, 9, 1) => 90 }.each { |date, amount| pay amount, on: date }
+
+    get portfolio_path(period: "last_30_days")
+
+    assert_select "#portfolio-income-securities-detail-0 p.privacy-sensitive",
+                  text: I18n.t("portfolios.income.payments.two_years", current: "$42.00", previous: "$20.00"), count: 1
+  end
+
   test "the cash row lists every account's interest newest first" do
     second = create_portfolio_account(family: @user.family, name: "Second broker")
     second.update!(owner: @user)
