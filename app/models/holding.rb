@@ -108,7 +108,8 @@ class Holding < ApplicationRecord
   # same lot rules, so the batch cannot answer differently from a sale on its
   # own. One query reads the trades and another the splits, however many sales
   # there are. A sale whose own entry is not among the trades read, as an
-  # unsaved one's is not, has no key.
+  # unsaved one's is not, or has moved to another day since it was loaded, has
+  # no key.
   def self.avg_costs_before(pairs)
     return {} if pairs.empty?
 
@@ -121,7 +122,7 @@ class Holding < ApplicationRecord
     pairs.each_with_object({}) do |(holding, entry), costs|
       trades = rows.fetch(readers.fetch(position.call(holding)).id, [])
       # They are in the replay's order, so the sale's place is its cutoff.
-      cutoff = trades.index { |row| row.last == entry.id }
+      cutoff = trades.index { |row| row.last == entry.id && row.second == entry.date }
       next if cutoff.nil?
 
       _, *, fifo, clamped, _ = trades.first

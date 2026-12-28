@@ -229,6 +229,7 @@ class Trade < ApplicationRecord
   # to measure against, not that one should be looked up.
   def preloaded_holdings=(value)
     @preloaded_holdings = value
+    remove_instance_variable(:@preloaded_cost_before_sale) if defined?(@preloaded_cost_before_sale)
     remove_instance_variable(:@realized_gain_loss) if defined?(@realized_gain_loss)
   end
 

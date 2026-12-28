@@ -859,6 +859,35 @@ class HoldingTest < ActiveSupport::TestCase
     assert_empty Holding.avg_costs_before([])
   end
 
+  # The report still shows the date it loaded, so the cost has to be that day's.
+  test "the batch has no answer for a sale moved to another day since it was loaded" do
+    security = create_security("MOVD", prices: [ { date: 19.days.ago.to_date, price: 100 } ])
+    create_trade(security, account: @account, qty: 10, price: 100, date: 20.days.ago.to_date)
+    snapshot = create_holding(security, 19.days.ago.to_date, 10)
+    sale = create_trade(security, account: @account, qty: -5, price: 150, date: 10.days.ago.to_date)
+    create_trade(security, account: @account, qty: 10, price: 200, date: 5.days.ago.to_date)
+    Entry.where(id: sale.id).update_all(date: 1.day.ago.to_date)
+
+    assert_empty Holding.avg_costs_before([ [ snapshot, sale ] ])
+    trade = sale.entryable
+    Trade.preload_realized_gains([ trade ])
+    assert_equal BigDecimal("250"), trade.realized_gain_loss.value.amount
+  end
+
+  test "a sale given other holdings is priced again" do
+    security = create_security("SWAP", prices: [ { date: 19.days.ago.to_date, price: 100 } ])
+    create_trade(security, account: @account, qty: 10, price: 100, date: 20.days.ago.to_date)
+    snapshot = create_holding(security, 19.days.ago.to_date, 10)
+    trade = create_trade(security, account: @account, qty: -5, price: 150, date: 10.days.ago.to_date).entryable
+    Trade.preload_realized_gains([ trade ])
+    assert_equal Money.new(500, "USD"), trade.realized_gain_loss.previous
+
+    [ 20, 10 ].each { |days| ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: days.days.ago.to_date, rate: 0.9) }
+    snapshot.update_columns(currency: "EUR")
+    trade.preloaded_holdings = [ Holding.find(snapshot.id) ]
+    assert_equal Money.new(450, "EUR"), trade.realized_gain_loss.previous
+  end
+
   # The open lots are the position as it stands, so under fifo they say
   # nothing about the cost just before an earlier sale, and the trades'
   # pooled average (15 here) is the average method's figure.
