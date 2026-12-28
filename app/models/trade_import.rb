@@ -14,6 +14,7 @@ class TradeImport < Import
   def import!
     transaction do
       mappings.each(&:create_mappable!)
+      ensure_securities_mapped!
       mappings.securities.each(&:bring_selection_online!)
 
       # Preloaded once: a per-row find_by + lazy mappable load would be two
@@ -114,6 +115,18 @@ class TradeImport < Import
   end
 
   private
+    # Publishing uses only what the mapping step left. If a security mapping
+    # was cleared or broken after the import was queued, the import fails
+    # rather than treating the CSV label as a ticker.
+    def ensure_securities_mapped!
+      unmapped = mappings.securities.reject(&:valid?)
+      return if unmapped.empty?
+
+      message = I18n.t("imports.errors.unmapped_securities", keys: unmapped.map(&:display_key).to_sentence)
+      errors.add(:base, message)
+      raise Import::MappingError, message
+    end
+
     # Amount and activity come only from their mapped columns: a running
     # balance or a security "type" column would otherwise be read as a value.
     def csv_fallback_headers(field, *headers)

@@ -594,6 +594,12 @@ class Import < ApplicationRecord
     false
   end
 
+  # Publishing has claimed or finished the import, so the wizard can no longer
+  # change what the job will publish.
+  def publish_claimed?
+    importing? || reverting? || complete?
+  end
+
   def family_config?
     FAMILY_CONFIG_TYPES.include?(type)
   end

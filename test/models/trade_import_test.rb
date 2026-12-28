@@ -317,6 +317,34 @@ class TradeImportTest < ActiveSupport::TestCase
     assert_not tsla.reload.offline?
   end
 
+  test "a security mapping cleared after queueing fails the import instead of guessing a ticker" do
+    tsla = Security.create!(ticker: "TSLA", exchange_operating_mic: "XNAS", name: "Tesla")
+    @import.update!(
+      account: accounts(:depository),
+      raw_file_str: "date,ticker,qty,price,currency,name\n01/01/2024,TESLA INC,2,700.00,USD,Tesla Buy\n",
+      date_col_label: "date",
+      ticker_col_label: "ticker",
+      qty_col_label: "qty",
+      price_col_label: "price",
+      date_format: "%m/%d/%Y",
+      signage_convention: "inflows_positive"
+    )
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+    mapping = @import.mappings.securities.find_by!(key: "TESLA INC")
+    assert mapping.select!("TSLA|XNAS|")
+    assert_equal tsla, mapping.reload.mappable
+    @import.reload.update!(status: :importing)
+
+    mapping.clear_selection!
+
+    assert_no_difference [ "Security.count", "Trade.count" ] do
+      @import.reload.publish
+    end
+    assert_equal "failed", @import.reload.status
+    assert_equal "These securities aren't mapped: TESLA INC. Map them and publish again.", @import.error
+  end
+
   test "editing a row doesn't restore an auto-match the user failed to replace" do
     @import.update!(
       account: accounts(:depository),

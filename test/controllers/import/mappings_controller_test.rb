@@ -27,6 +27,19 @@ class Import::MappingsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to import_confirm_path(@import)
   end
 
+  test "refuses changes once publishing has claimed the import" do
+    mapping = import_mappings(:one)
+    @import.update!(status: :importing)
+
+    patch import_mapping_path(@import, mapping), params: {
+      import_mapping: { mappable_id: categories(:income).id, key: "Food" }
+    }
+
+    assert_redirected_to import_path(@import)
+    assert_equal "This import is being published or is already done, so it can't be changed.", flash[:alert]
+    assert_not_equal categories(:income), mapping.reload.mappable
+  end
+
   # mappable_type and type used to reach `constantize` straight from request
   # params, so any constant in the app could be resolved and have class methods
   # called on it. The mapping row decides both now, whatever the request says.

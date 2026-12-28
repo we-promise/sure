@@ -329,6 +329,7 @@ en:
         ndjson_invalid: Must be valid NDJSON with at least one record
   imports:
     configuration_locked: "This import's data is already in Sure, so its files and choices can't change. Try again to finish it, or delete it to start over."
+    publish_locked: "This import is being published or is already done, so it can't be changed."
     mapping_labels:
       account_type: "Account Type"
       account: "Account"
@@ -627,6 +628,7 @@ en:
       interrupted: "The background worker was interrupted before this finished. Imported data was rolled back — you can safely try again."
       presumed_lost: "Marked as failed after the background job was presumed lost. The imported data was rolled back — you can safely try again."
       blank_dates: "Enter a date for every row before publishing."
+      unmapped_securities: "These securities aren't mapped: %{keys}. Map them and publish again."
     document_types:
       bank_statement: Bank Statement
       credit_card_statement: Credit Card Statement
