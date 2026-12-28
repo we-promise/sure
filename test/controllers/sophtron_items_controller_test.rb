@@ -102,6 +102,65 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select "##{dom_id(@item)} a[href='#{select_accounts_sophtron_items_path(connect_new_institution: true, return_to: accounts_path)}']"
   end
 
+  test "a card with a login still in progress resumes it instead of starting another" do
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good)
+
+    get accounts_url
+
+    assert_select "##{dom_id(@item)}" do
+      assert_select "a[href='#{connection_status_sophtron_item_path(@item, return_to: accounts_path)}'][data-turbo-frame=modal]", text: "Continue Connecting"
+      assert_select "a[href^='#{select_accounts_sophtron_items_path}']", count: 0
+    end
+  end
+
+  test "connect_institution keeps the job of a login still in progress" do
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good)
+    provider = mock
+    provider.expects(:create_user_institution).never
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    post connect_institution_sophtron_item_url(@item), params: {
+      institution_id: "inst-2",
+      institution_name: "Other Bank",
+      bank_username: "bank-user",
+      bank_password: "bank-pass"
+    }
+
+    assert_redirected_to connection_status_sophtron_item_path(@item)
+    @item.reload
+    assert_equal "job-1", @item.current_job_id
+    assert_equal "ui-1", @item.user_institution_id
+  end
+
+  test "a login whose job Sophtron no longer knows can be started again" do
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good)
+    provider = mock
+    provider.stubs(:get_job_information).raises(Provider::Sophtron::Error.new("Sophtron resource not found", :not_found))
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    get connection_status_sophtron_item_url(@item)
+
+    refute @item.reload.connection_in_progress?
+  end
+
+  test "connect_institution starts a new login after the last one timed out" do
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :requires_update)
+    provider = mock
+    provider.expects(:create_user_institution).returns({ JobID: "job-2", UserInstitutionID: "ui-2" })
+    SophtronItem.any_instance.stubs(:ensure_customer!).returns("cust-1")
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    post connect_institution_sophtron_item_url(@item), params: {
+      institution_id: "inst-1",
+      institution_name: "Example Bank",
+      bank_username: "bank-user",
+      bank_password: "bank-pass"
+    }
+
+    assert_redirected_to connection_status_sophtron_item_path(@item)
+    assert_equal "job-2", @item.reload.current_job_id
+  end
+
   test "member cannot access Sophtron account selection" do
     sign_in users(:family_member)
 

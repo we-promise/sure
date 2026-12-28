@@ -159,6 +159,14 @@
                 href: setup_accounts_sophtron_item_path(sophtron_item),
                 frame: :modal
               ) %>
+            <% elsif sophtron_item.connection_in_progress? %>
+              <%= render DS::Link.new(
+                text: t(".continue_connection"),
+                icon: "refresh-cw",
+                variant: "primary",
+                href: connection_status_sophtron_item_path(sophtron_item, return_to: accounts_path),
+                frame: :modal
+              ) %>
             <% else %>
               <%# The institution search works on the family's newest connection.
                   From an older card, ask it for a new one instead. %>

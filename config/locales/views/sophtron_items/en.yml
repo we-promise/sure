@@ -98,6 +98,7 @@ en:
     sophtron_item:
       accounts_need_setup: Accounts need setup
       automatic_sync: Use automatic sync
+      continue_connection: Continue Connecting
       delete: Delete connection
       deletion_in_progress: deletion in progress...
       error: Error

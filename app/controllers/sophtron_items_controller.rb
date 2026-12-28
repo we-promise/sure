@@ -99,6 +99,12 @@ class SophtronItemsController < ApplicationController
     end
 
     item = item_for_institution_connection(@sophtron_item)
+    # A second login would replace the job of the one still in progress.
+    if item.connection_in_progress?
+      redirect_to connection_status_sophtron_item_path(item, connection_context_params)
+      return
+    end
+
     item.ensure_customer!
     response = sophtron_response_data!(
       item.sophtron_provider.create_user_institution(
@@ -200,6 +206,10 @@ class SophtronItemsController < ApplicationController
     end
   rescue Provider::Sophtron::Error => e
     Rails.logger.error("Sophtron job polling error: #{e.message}")
+    # Sophtron no longer knows this job, so let a new login replace it.
+    if e.error_type.in?(%i[not_found bad_request]) && !manual_sync_flow?
+      @sophtron_item.update!(status: :requires_update, last_connection_error: e.message)
+    end
     render_api_error(t(".api_error", message: e.message), accounts_path)
   end
 

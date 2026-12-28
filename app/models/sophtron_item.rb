@@ -220,6 +220,11 @@ class SophtronItem < ApplicationRecord
     user_institution_id.present? && current_job_id.blank? && good? && !failed_connection_job?
   end
 
+  # A login or verification Sophtron is still working on, such as a pending MFA step.
+  def connection_in_progress?
+    current_job_id.present? && good? && !failed_connection_job?
+  end
+
   def failed_connection_job?
     payload = raw_job_payload || {}
     payload = payload.with_indifferent_access if payload.respond_to?(:with_indifferent_access)
