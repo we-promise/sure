@@ -4,39 +4,41 @@
 <% next_year = summary.next_year_total %>
 <% next_vest = summary.upcoming.first %>
 
-<div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-  <%= render DS::Card.new do %>
-    <%= render DS::Stat.new(
-          label: t(".unvested"),
-          value: unvested.money ? format_money(unvested.money) : t(".unknown_value"),
-          hint: [
-            t(".units", count: summary.unvested_units, formatted: format_quantity(summary.unvested_units, exact: true)),
-            (t(".unvalued_grants", count: unvested.unvalued_count) unless unvested.complete?)
-          ].compact.join(" · "),
-          value_class: "privacy-sensitive", hint_class: "privacy-sensitive"
-        ) %>
-  <% end %>
-  <%= render DS::Card.new do %>
-    <%= render DS::Stat.new(
-          label: t(".next_12_months"),
-          value: next_year.money ? format_money(next_year.money) : t(".unknown_value"),
-          hint: [
-            t(".vests", count: summary.next_year.size),
-            (t(".unvalued_vests", count: next_year.unvalued_count) unless next_year.complete?)
-          ].compact.join(" · "),
-          value_class: "privacy-sensitive"
-        ) %>
-  <% end %>
-  <%= render DS::Card.new do %>
-    <%= render DS::Stat.new(
-          label: t(".next_vest"),
-          value: next_vest ? l(next_vest.vest_date, format: :long) : t(".none"),
-          hint: next_vest && [
-            t(".units", count: next_vest.units, formatted: format_quantity(next_vest.units, exact: true)),
-            next_vest.estimated_value && format_money(next_vest.estimated_value)
-          ].compact.join(" · "),
-          hint_class: "privacy-sensitive"
-        ) %>
-  <% end %>
+<div class="@container">
+  <div class="grid grid-cols-1 @3xl:grid-cols-3 gap-4 wrap-anywhere">
+    <%= render DS::Card.new do %>
+      <%= render DS::Stat.new(
+            label: t(".unvested"),
+            value: unvested.money ? format_money(unvested.money) : t(".unknown_value"),
+            hint: [
+              t(".units", count: summary.unvested_units, formatted: format_quantity(summary.unvested_units, exact: true)),
+              (t(".unvalued_grants", count: unvested.unvalued_count) unless unvested.complete?)
+            ].compact.join(" · "),
+            value_class: "privacy-sensitive", hint_class: "privacy-sensitive"
+          ) %>
+    <% end %>
+    <%= render DS::Card.new do %>
+      <%= render DS::Stat.new(
+            label: t(".next_12_months"),
+            value: next_year.money ? format_money(next_year.money) : t(".unknown_value"),
+            hint: [
+              t(".vests", count: summary.next_year.size),
+              (t(".unvalued_vests", count: next_year.unvalued_count) unless next_year.complete?)
+            ].compact.join(" · "),
+            value_class: "privacy-sensitive"
+          ) %>
+    <% end %>
+    <%= render DS::Card.new do %>
+      <%= render DS::Stat.new(
+            label: t(".next_vest"),
+            value: next_vest ? l(next_vest.vest_date, format: :long) : t(".none"),
+            hint: next_vest && [
+              t(".units", count: next_vest.units, formatted: format_quantity(next_vest.units, exact: true)),
+              next_vest.estimated_value && format_money(next_vest.estimated_value)
+            ].compact.join(" · "),
+            hint_class: "privacy-sensitive"
+          ) %>
+    <% end %>
+  </div>
 </div>
 <p class="text-xs text-secondary px-1"><%= t(".value_note") %></p>
