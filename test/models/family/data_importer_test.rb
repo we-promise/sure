@@ -370,6 +370,20 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal BigDecimal("99999999.99"), fitting.annual_fee
   end
 
+  test "imports a credit card without an annual fee date the card would refuse" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "card-bad-fee-date", name: "Bad Fee Date Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", annual_fee: "45", annual_fee_month: 13, annual_fee_day: "9.5" } } },
+      { type: "Account", data: { id: "card-good-fee-date", name: "Good Fee Date Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", annual_fee: "45", annual_fee_month: 12, annual_fee_day: 31 } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    bad = @family.accounts.find_by!(name: "Bad Fee Date Card").accountable
+    assert_equal [ BigDecimal("45"), nil, nil ], [ bad.annual_fee, bad.annual_fee_month, bad.annual_fee_day ]
+    good = @family.accounts.find_by!(name: "Good Fee Date Card").accountable
+    assert_equal [ 12, 31 ], [ good.annual_fee_month, good.annual_fee_day ]
+  end
+
   test "imports a credit card without a numeric detail its validation reads past the column bound" do
     # The decimal cast keeps 99999999.99 here; the validation reads the string
     # through Float and rounds it to 100000000.

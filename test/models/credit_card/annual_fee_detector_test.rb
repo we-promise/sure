@@ -91,6 +91,34 @@ class CreditCard::AnnualFeeDetectorTest < ActiveSupport::TestCase
     assert_not CreditCard::AnnualFeeDetector.new(@card, as_of: Date.new(2026, 11, 17)).detect.refunded
   end
 
+  test "a card perk named after another fee doesn't waive the annual fee" do
+    charge("Annual Fee", 95, Date.new(2026, 7, 3))
+    charge("Airline Fee Credit", -100, Date.new(2026, 7, 20))
+    charge("GLOBAL ENTRY FEE CREDIT", -120, Date.new(2026, 8, 1))
+
+    assert_not CreditCard::AnnualFeeDetector.new(@card, as_of: Date.new(2026, 11, 17)).detect.refunded
+  end
+
+  test "one refund waives only the fee it matches" do
+    charge("Annual Fee", 95, Date.new(2026, 8, 1))
+    charge("Annual Fee", 150, Date.new(2026, 9, 1))
+    charge("Annual Fee Refund", -150, Date.new(2026, 9, 5))
+
+    result = CreditCard::AnnualFeeDetector.new(@card, as_of: Date.new(2026, 11, 17)).apply!
+
+    assert_not result.refunded
+    assert_equal [ 95, 8, 1 ], [ @card.reload.annual_fee, @card.annual_fee_month, @card.annual_fee_day ]
+  end
+
+  test "two equal fees each need their own refund" do
+    2.times { charge("Renewal Membership Fee", 175, Date.new(2026, 9, 10)) }
+    charge("Adjust Membership Fee", -175, Date.new(2026, 9, 30))
+    assert_not CreditCard::AnnualFeeDetector.new(@card, as_of: Date.new(2026, 11, 17)).detect.refunded
+
+    charge("Adjust Membership Fee", -175, Date.new(2026, 9, 30))
+    assert CreditCard::AnnualFeeDetector.new(@card, as_of: Date.new(2026, 11, 17)).detect.refunded
+  end
+
   test "pending charges are ignored" do
     charge("Annual Fee", 95, Date.new(2026, 11, 10), extra: { "plaid" => { "pending" => true } })
 

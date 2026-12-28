@@ -53,7 +53,7 @@ class Family::DataImporter
   CREDIT_CARD_DETAIL_ATTRIBUTES = %w[apr intro_apr_expires_on after_intro_apr annual_fee annual_fee_month annual_fee_day minimum_payment minimum_payment_percent minimum_payment_floor available_credit credit_limit due_day due_days_after_close statement_close_day expiration_date day_count_convention].freeze
   # The card details its numericality validations check.
   CREDIT_CARD_NUMERIC_ATTRIBUTES = %w[credit_limit available_credit apr annual_fee minimum_payment minimum_payment_percent minimum_payment_floor after_intro_apr].freeze
-  # The card's whole-day details and the range each is validated to.
+  # The card's day and month details and the range each is validated to.
   CREDIT_CARD_DAY_RANGES = { "due_day" => 1..31, "statement_close_day" => 1..31, "due_days_after_close" => 1..60, "annual_fee_month" => 1..12, "annual_fee_day" => 1..31 }.freeze
 
   def self.accountable_class_for(type)

@@ -7,8 +7,10 @@
 # on the card is always in that currency.
 class CreditCard::AnnualFeeDetector
   FEE_PATTERN = /\b(annual|renewal)\s+(membership\s+)?fee\b|\bmembership\s+fee\b/i
-  # Credits for these fees never offset an annual fee ("Late Fee Refund").
-  OTHER_FEE_PATTERN = /\b(late|interest|foreign|transaction|balance\s+transfer|cash\s+advance|returned|over-?limit|atm)\b/i
+  # A credit that doesn't repeat the fee's wording counts only when its name
+  # is made of these words ("Fee Refund"), not "Late Fee Refund" or a card
+  # perk such as "Airline Fee Credit".
+  GENERIC_CREDIT_WORDS = %w[fee fees refund refunded credit reversal reversed adjustment adjusted waiver waived].freeze
   LOOKBACK = 400.days
   REFUND_WINDOW = 90
 
@@ -25,7 +27,8 @@ class CreditCard::AnnualFeeDetector
     charges = fee_charges
     return nil if charges.empty?
 
-    waived, kept = charges.partition { |charge| refunded?(charge) }
+    waived = waived_charges(charges)
+    kept = charges - waived
     charge = (kept.presence || waived).max_by { |e| [ e.amount, e.date ] }
     Result.new(amount: charge.amount, date: charge.date, refunded: kept.empty?)
   end
@@ -60,16 +63,24 @@ class CreditCard::AnnualFeeDetector
       fee_named_entries.select { |e| e.amount.positive? && e.name.to_s.match?(FEE_PATTERN) }
     end
 
-    # A refund need not repeat the fee's wording ("Fee Refund", "Annual fee
-    # credit"), so any fee-named credit soon after the charge counts, unless
-    # it names a different kind of fee.
     def fee_credits
-      fee_named_entries.select { |e| e.amount.negative? && !e.name.to_s.match?(OTHER_FEE_PATTERN) }
+      fee_named_entries.select do |e|
+        e.amount.negative? && (e.name.match?(FEE_PATTERN) || (e.name.downcase.scan(/[a-z]+/) - GENERIC_CREDIT_WORDS).empty?)
+      end
     end
 
-    def refunded?(charge)
-      fee_credits.any? do |e|
-        e.date.between?(charge.date, charge.date + REFUND_WINDOW) && e.amount.abs >= charge.amount * 0.5
+    # Each credit waives one charge, the closest in amount and then the most
+    # recent, so refunding one of two fees leaves the other in place.
+    def waived_charges(charges)
+      fee_credits.sort_by(&:amount).each_with_object([]) do |credit, waived|
+        match = (charges - waived)
+          .select { |charge| refunds?(credit, charge) }
+          .min_by { |charge| [ (charge.amount + credit.amount).abs, credit.date - charge.date ] }
+        waived << match if match
       end
+    end
+
+    def refunds?(credit, charge)
+      credit.date.between?(charge.date, charge.date + REFUND_WINDOW) && credit.amount.abs >= charge.amount * 0.5
     end
 end
