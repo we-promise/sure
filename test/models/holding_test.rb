@@ -669,6 +669,30 @@ class HoldingTest < ActiveSupport::TestCase
     assert_equal own, batched, "the batch disagrees with #avg_cost"
   end
 
+  # A lot's cost holds through a later split, as in the calculators: 800 for
+  # 10 units is 80 a unit, 40 once a 2-for-1 split doubles them. Ignoring the
+  # cost would price them at the buy's 100, 50 after the split, and the
+  # costed transfer in would leave the position unknown.
+  test "a costed lot keeps its cost through a later split" do
+    day = 5.days.ago.to_date
+    security = create_security("LOTS", prices: [ { date: Date.current, price: 60 } ])
+    buy = create_trade(security, account: @account, qty: 10, price: 100, date: day)
+    HoldingLot.create!(account: @account, security: security, source_entry: buy, qty: 20,
+                       currency: "USD", acquired_on: day, manual_total_cost: 800)
+    moved_in = create_trade(security, account: @account, qty: 10, price: 100, date: day)
+    moved_in.entryable.update!(investment_activity_label: "Sweep In")
+    HoldingLot.create!(account: @account, security: security, source_entry: moved_in, qty: 20,
+                       currency: "USD", acquired_on: day, manual_total_cost: 800)
+    security.splits.create!(ex_date: 2.days.ago.to_date, numerator: 2, denominator: 1, source: "manual")
+    holding = create_holding(security, Date.current, 40)
+
+    batch = [ Holding.find(holding.id) ]
+    Holding.preload_avg_costs(batch)
+
+    assert_equal Money.new(BigDecimal("40")), holding.avg_cost
+    assert_equal Money.new(BigDecimal("40")), batch.first.avg_cost
+  end
+
   # A lot's cost is in the account's currency; a holding in another currency
   # carries its cost in its own, converted at the rate on the day the lot was
   # acquired, not today's: a basis is what was paid then. 400 USD for 5 units
@@ -760,6 +784,110 @@ class HoldingTest < ActiveSupport::TestCase
     assert_equal BigDecimal("20"), batch.first.avg_cost&.amount, "the batch's figure"
   end
 
+  # The expected column pins #avg_cost_before itself, so a rule dropped from
+  # both paths still fails.
+  test "the batch prices each sale as its own replay does" do
+    day = ->(ago) { ago.days.ago.to_date }
+    trade = ->(security, qty, price, ago, **options) { create_trade(security, account: @account, qty: qty, price: price, date: day.(ago), **options) }
+    security = ->(ticker) { create_security(ticker, prices: (0..9).map { |ago| { date: day.(ago), price: 100 } }) }
+    cases = {}
+
+    # The buy after the snapshot counts, and the one after the sale does not.
+    between = security.("BTWN")
+    trade.(between, 10, 100, 9)
+    snapshot = create_holding(between, day.(8), 10)
+    trade.(between, 10, 200, 7)
+    first = trade.(between, -5, 300, 6)
+    trade.(between, 5, 400, 5)
+    cases[:between] = [ snapshot, first, BigDecimal("150") ]
+    # A second sale of the same position stops at its own place: 15 at 150 and 5 at 400.
+    cases[:second_sale] = [ snapshot, trade.(between, -5, 300, 4), BigDecimal("212.5") ]
+
+    # A buy entered earlier on the sale's day counts, and one entered later does not.
+    same_day = security.("SAME")
+    trade.(same_day, 10, 100, 9)
+    trade.(same_day, 10, 300, 3)
+    sale = trade.(same_day, -5, 300, 3)
+    trade.(same_day, 10, 900, 3).update_column(:created_at, sale.created_at + 1.minute)
+    cases[:same_day] = [ create_holding(same_day, day.(3), 25), sale, BigDecimal("200") ]
+
+    # A split applies at the open of its ex-date, the sale's own day included,
+    # though the snapshot is from before it.
+    split = security.("SPLT")
+    trade.(split, 10, 100, 9)
+    split.splits.create!(ex_date: day.(3), numerator: 2, denominator: 1, source: "manual")
+    cases[:split] = [ create_holding(split, day.(8), 10), trade.(split, -5, 60, 3), BigDecimal("50") ]
+
+    # Ten held at 100 and ten covered by the later buy at 200.
+    beyond = security.("BYND")
+    trade.(beyond, 10, 100, 9)
+    sale = trade.(beyond, -20, 150, 6)
+    trade.(beyond, 10, 200, 3)
+    cases[:beyond] = [ create_holding(beyond, day.(8), 10), sale, BigDecimal("150") ]
+
+    moved_in = security.("MOVE")
+    trade.(moved_in, 10, 100, 9).entryable.update!(investment_activity_label: "Sweep In")
+    cases[:moved_in] = [ create_holding(moved_in, day.(6), 5), trade.(moved_in, -5, 150, 6), nil ]
+
+    clamped = security.("CLMP")
+    trade.(clamped, 10, 100, 9)
+    HoldingLot.create!(account: @account, security: clamped, origin_security: clamped, qty: 0, currency: "USD", clamped: true)
+    cases[:clamped] = [ create_holding(clamped, day.(6), 5), trade.(clamped, -5, 150, 6), nil ]
+
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: day.(9), rate: 0.9)
+    foreign = security.("FRGN")
+    trade.(foreign, 10, 100, 9)
+    euros = @account.holdings.create!(security: foreign, date: day.(6), qty: 5, price: 100, amount: 500, currency: "EUR", cost_basis: nil)
+    cases[:foreign] = [ euros, trade.(foreign, -5, 150, 6), BigDecimal("90") ]
+    # The same position in the account's currency is read on its own.
+    cases[:same_in_dollars] = [ create_holding(foreign, day.(5), 5), trade.(foreign, -2, 150, 5), BigDecimal("100") ]
+
+    batched = Holding.avg_costs_before(cases.values.map { |holding, entry, _| [ holding, entry ] })
+
+    own = cases.transform_values { |holding, entry, _| holding.avg_cost_before(entry) }
+    assert_equal cases.transform_values(&:last), own.transform_values { |cost| cost&.amount }, "#avg_cost_before moved"
+    assert_equal own, cases.transform_values { |_, entry, _| batched.fetch(entry.id) }, "the batch disagrees with #avg_cost_before"
+    assert_equal "EUR", batched[cases[:foreign].second.id].currency.iso_code
+  end
+
+  test "the batch has no answer for a sale that is not among the trades" do
+    create_trade(@amzn.security, account: @account, qty: 10, price: 100, date: 3.days.ago.to_date)
+    unsaved = @account.entries.new(date: Date.current, name: "Sale", amount: -100, currency: "USD",
+                                   entryable: Trade.new(security: @amzn.security, qty: -1, price: 100, currency: "USD"))
+
+    assert_empty Holding.avg_costs_before([ [ @amzn, unsaved ] ])
+    assert_empty Holding.avg_costs_before([])
+  end
+
+  # The report still shows the date it loaded, so the cost has to be that day's.
+  test "the batch has no answer for a sale moved to another day since it was loaded" do
+    security = create_security("MOVD", prices: [ { date: 19.days.ago.to_date, price: 100 } ])
+    create_trade(security, account: @account, qty: 10, price: 100, date: 20.days.ago.to_date)
+    snapshot = create_holding(security, 19.days.ago.to_date, 10)
+    sale = create_trade(security, account: @account, qty: -5, price: 150, date: 10.days.ago.to_date)
+    create_trade(security, account: @account, qty: 10, price: 200, date: 5.days.ago.to_date)
+    Entry.where(id: sale.id).update_all(date: 1.day.ago.to_date)
+
+    assert_empty Holding.avg_costs_before([ [ snapshot, sale ] ])
+    trade = sale.entryable
+    Trade.preload_realized_gains([ trade ])
+    assert_equal BigDecimal("250"), trade.realized_gain_loss.value.amount
+  end
+
+  test "a sale given other holdings is priced again" do
+    security = create_security("SWAP", prices: [ { date: 19.days.ago.to_date, price: 100 } ])
+    create_trade(security, account: @account, qty: 10, price: 100, date: 20.days.ago.to_date)
+    snapshot = create_holding(security, 19.days.ago.to_date, 10)
+    trade = create_trade(security, account: @account, qty: -5, price: 150, date: 10.days.ago.to_date).entryable
+    Trade.preload_realized_gains([ trade ])
+    assert_equal Money.new(500, "USD"), trade.realized_gain_loss.previous
+
+    [ 20, 10 ].each { |days| ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: days.days.ago.to_date, rate: 0.9) }
+    snapshot.update_columns(currency: "EUR")
+    trade.preloaded_holdings = [ Holding.find(snapshot.id) ]
+    assert_equal Money.new(450, "EUR"), trade.realized_gain_loss.previous
+  end
+
   # The open lots are the position as it stands, so under fifo they say
   # nothing about the cost just before an earlier sale, and the trades'
   # pooled average (15 here) is the average method's figure.
@@ -775,6 +903,71 @@ class HoldingTest < ActiveSupport::TestCase
 
     assert_equal BigDecimal("20"), holding.avg_cost&.amount, "the open lots answer for the position as it stands"
     assert_nil holding.avg_cost_before(sale)
+    assert_equal({ sale.id => nil }, Holding.avg_costs_before([ [ holding, sale ] ]))
+  end
+
+  # A provider can report a fifo holding in another currency than its lots.
+  # A lot's cost is what was paid then, so each converts at the stored rate
+  # for the day it was acquired (0.9 here), as the average method converts a
+  # costed lot; today's (0.5) would give 10.
+  test "a fifo holding in another currency than its lots converts each at its acquisition-date rate" do
+    holding = fifo_franc_holding([ [ "USD", 10, 20 ] ])
+
+    assert_equal [ nil, nil ], fifo_costs(holding), "no USD to CHF rate"
+
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 3.days.ago.to_date, rate: 0.9)
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: Date.current, rate: 0.5)
+
+    assert_equal [ [ 18, "CHF" ] ] * 2, fifo_costs(holding)
+  end
+
+  # As the average method's costed-lot join, the rate is the one stored for
+  # the acquisition day itself, not the nearest.
+  test "a fifo lot with no rate stored for its acquisition day is unknown, whatever the neighbouring days hold" do
+    holding = fifo_franc_holding([ [ "USD", 10, 20 ] ])
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 4.days.ago.to_date, rate: 0.9)
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 2.days.ago.to_date, rate: 0.8)
+
+    assert_equal [ nil, nil ], fifo_costs(holding)
+  end
+
+  test "fifo lots in two currencies each convert at their own rate, and are unknown while one has none" do
+    holding = fifo_franc_holding([ [ "USD", 10, 20 ], [ "EUR", 10, 30 ] ])
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 3.days.ago.to_date, rate: 0.9)
+
+    assert_equal [ nil, nil ], fifo_costs(holding), "no EUR to CHF rate"
+
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "CHF", date: 3.days.ago.to_date, rate: 1.2)
+
+    # (10 x 20 x 0.9 + 10 x 30 x 1.2) / 20
+    assert_equal [ [ 27, "CHF" ] ] * 2, fifo_costs(holding)
+  end
+
+  test "a fifo batch reads its lots' rates in one query, however many days they were acquired on" do
+    queries_for = ->(days) do
+      holding = fifo_franc_holding(days.map { |days_ago| [ "USD", 10, 20, days_ago ] }, ticker: "FIFD#{days.size}")
+      days.each { |days_ago| ExchangeRate.find_or_create_by!(from_currency: "USD", to_currency: "CHF", date: days_ago.days.ago.to_date) { |rate| rate.rate = 0.9 } }
+      batch = [ Holding.find(holding.id) ]
+      queries = capture_sql_queries { Holding.preload_avg_costs(batch) }.grep(/FROM "exchange_rates"/)
+      assert_equal [ 18, "CHF" ], amount_and_currency(batch.first.avg_cost)
+      queries.size
+    end
+
+    assert_equal queries_for.([ 3 ]), queries_for.([ 3, 4, 5 ])
+
+    own_currency = [ Holding.find(fifo_franc_holding([ [ "CHF", 10, 20 ] ], ticker: "FIFDC").id) ]
+    assert_empty capture_sql_queries { Holding.preload_avg_costs(own_currency) }.grep(/FROM "exchange_rates"/), "lots in the holding's currency need no rate"
+  end
+
+  test "a fifo batch looks each rate up once per currency pair and acquisition date" do
+    holdings = Array.new(3) { |i| fifo_franc_holding([ [ "USD", 10, 20 ] ], ticker: "FIFC#{i}") }
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 3.days.ago.to_date, rate: 0.9)
+
+    batch = Holding.where(id: holdings.map(&:id)).to_a
+    rate_queries = capture_sql_queries { Holding.preload_avg_costs(batch) }.grep(/FROM "exchange_rates"/)
+
+    assert_equal 1, rate_queries.size, rate_queries.join("\n")
+    assert_equal [ [ 18, "CHF" ] ] * 3, batch.map { |holding| amount_and_currency(holding.avg_cost) }
   end
 
   test "the batch leaves a stored cost basis alone and does not query for it" do
@@ -1037,6 +1230,36 @@ class HoldingTest < ActiveSupport::TestCase
     assert_equal BigDecimal("100"), @amzn.cost_basis
   end
 
+  # The materializer carries a lock within its (security, currency) position,
+  # so unlocking releases only that position's locks and carried rows.
+  # Releasing a lock also drops the quantity and figure it was set for, so a
+  # released row carries nothing a later read could mistake for a lock.
+  test "unlock_cost_basis! clears the quantity and figure the lock was set for" do
+    @amzn.set_manual_cost_basis!(BigDecimal("150"))
+    assert_not_nil @amzn.reload.cost_basis_locked_unit_cost, "precondition"
+
+    @amzn.unlock_cost_basis!
+
+    @amzn.reload
+    assert_nil @amzn.cost_basis_locked_qty
+    assert_nil @amzn.cost_basis_locked_unit_cost
+  end
+
+  test "unlock_cost_basis! leaves the same security's locks in another currency" do
+    eur_lock = @account.holdings.create!(security: @amzn.security, date: 3.days.ago.to_date, qty: 1, price: 100, amount: 100, currency: "EUR")
+    eur_lock.set_manual_cost_basis!(BigDecimal("90"))
+    eur_carried = @account.holdings.create!(
+      security: @amzn.security, date: 2.days.ago.to_date, qty: 1, price: 100, amount: 100, currency: "EUR",
+      cost_basis: 90, cost_basis_source: "manual", cost_basis_locked: true, cost_basis_carried: true
+    )
+    @amzn.set_manual_cost_basis!(BigDecimal("120"))
+
+    @amzn.unlock_cost_basis!
+
+    assert eur_lock.reload.cost_basis_locked?, "the EUR position's own lock was released"
+    assert_equal [ 90, true ], [ eur_carried.reload.cost_basis&.to_d, eur_carried.cost_basis_locked? ], "the EUR position's carried row was cleared"
+  end
+
   test "unlocked manual allows only calculated to replace" do
     @amzn.set_manual_cost_basis!(BigDecimal("100"))
     @amzn.unlock_cost_basis!
@@ -1168,6 +1391,107 @@ class HoldingTest < ActiveSupport::TestCase
     assert_equal 0, @account.holdings.where(security: amzn_security).count
   end
 
+  # Provider holdings carry an external_id under a partial unique index on
+  # (account_id, external_id), so the merge must free it on the source row
+  # before writing it onto the target.
+  test "remap_security! merges a provider holding with an external_id into a calculated row on the same date" do
+    new_security = create_security("GOOGEXT", prices: [ { date: Date.current, price: 100.0 } ])
+    target = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 5, price: 100, amount: 500, currency: @amzn.currency)
+    assert_nil target.external_id
+    @amzn.update_columns(external_id: "simplefin-holding-amzn")
+
+    @amzn.remap_security!(new_security)
+
+    assert_equal "simplefin-holding-amzn", target.reload.external_id
+    assert_equal 1, @account.holdings.where(external_id: "simplefin-holding-amzn").count
+  end
+
+  # Another request can delete or move a holding while a remap or reset runs.
+  # The rows being moved are locked as they load and the merge target is
+  # locked before the merge, so that request waits; the writes are still
+  # checked, since update_columns returns false rather than raising.
+  test "remap_security! locks both rows of a merge" do
+    new_security = create_security("GOOGLOCK", prices: [ { date: Date.current, price: 100.0 } ])
+    @account.holdings.create!(date: @amzn.date, security: new_security, qty: 5, price: 100, amount: 500, currency: @amzn.currency)
+
+    # One collision date (today's AMZN row), so one lock on each side.
+    assert_queries_match(/FROM "holdings".*FOR UPDATE/, count: 2) do
+      @amzn.remap_security!(new_security)
+    end
+  end
+
+  # The rows to move are locked as they are loaded, under the old security's
+  # predicate, so a row another remap or reset moved first is not returned
+  # (Postgres re-checks the WHERE after waiting for the lock) and a row this
+  # remap loaded cannot be moved under it. Locking by id after loading would
+  # merge or overwrite a row that already belongs to another security.
+  LOCKED_LOAD = /FROM "holdings" WHERE .*"holdings"\."security_id" = .*ORDER BY "holdings"\."id" ASC LIMIT .*FOR UPDATE/
+
+  test "remap_security! locks the rows it moves under the old security's predicate" do
+    new_security = create_security("GOOGPRED", prices: [ { date: Date.current, price: 100.0 } ])
+
+    assert_queries_match(LOCKED_LOAD, count: 1) do
+      @amzn.remap_security!(new_security)
+    end
+    assert_equal new_security, @amzn.reload.security
+  end
+
+  test "reset_security_to_provider! locks the rows it moves back under the remapped predicate" do
+    old_security = @amzn.security
+    new_security = create_security("GOOGRPRED", prices: [ { date: Date.current, price: 100.0 } ])
+    @amzn.remap_security!(new_security)
+
+    assert_queries_match(LOCKED_LOAD, count: 1) do
+      @amzn.reset_security_to_provider!
+    end
+    assert_equal old_security, @amzn.reload.security
+  end
+
+  # A remap and a reset of the same security lock the same holding and trade
+  # rows. Taken in opposite orders, each can hold what the other waits for and
+  # Postgres aborts one, so both take the holdings first.
+  test "remap and reset both lock holdings before moving trades" do
+    new_security = create_security("GOOGORDER", prices: [ { date: Date.current, price: 100.0 } ])
+    create_trade(@amzn.security, account: @account, qty: 5, price: 100.00, date: Date.current)
+
+    remap_sql = sql_statements { @amzn.remap_security!(new_security) }
+    reset_sql = sql_statements { @amzn.reset_security_to_provider! }
+
+    { "remap" => remap_sql, "reset" => reset_sql }.each do |name, statements|
+      holdings_lock = statements.index { |sql| sql.match?(LOCKED_LOAD) }
+      trades_move = statements.index { |sql| sql.start_with?('UPDATE "trades"') }
+
+      assert holdings_lock, "#{name} should lock the holdings it moves"
+      assert trades_move, "#{name} should move the trades"
+      assert holdings_lock < trades_move, "#{name} moved trades before locking holdings"
+    end
+  end
+
+  test "remap_security! raises and rolls back when a moved holding is gone at write time" do
+    old_security = @amzn.security
+    new_security = create_security("GOOGGONE", prices: [ { date: Date.current, price: 100.0 } ])
+    create_trade(old_security, account: @account, qty: 5, price: 100.00, date: Date.current)
+    assert_equal 2, @account.holdings.where(security: old_security).count
+
+    assert_first_holding_write_rolled_back { @amzn.remap_security!(new_security) }
+
+    assert_equal 1, @account.trades.where(security: old_security).count
+    assert_equal 0, @account.trades.where(security: new_security).count
+  end
+
+  test "reset_security_to_provider! raises and rolls back when a holding is gone at write time" do
+    old_security = @amzn.security
+    new_security = create_security("GOOGRST", prices: [ { date: Date.current, price: 100.0 } ])
+    create_trade(old_security, account: @account, qty: 5, price: 100.00, date: Date.current)
+    @amzn.remap_security!(new_security)
+    assert_equal 2, @account.holdings.where(security: new_security).count
+
+    assert_first_holding_write_rolled_back { @amzn.reset_security_to_provider! }
+
+    assert_equal 1, @account.trades.where(security: new_security).count
+    assert_equal 0, @account.trades.where(security: old_security).count
+  end
+
   # cost_basis is per share and the merged row carries both sides' units, so
   # the merge takes the quantity-weighted mean: (5 x 100 + 10 x 40) / 15 = 60.
   # Neither side's figure, and not their plain mean (70).
@@ -1186,36 +1510,6 @@ class HoldingTest < ActiveSupport::TestCase
     existing.reload
     assert_equal 15, existing.qty
     assert_equal 60, existing.cost_basis
-  end
-
-  # When either side has no basis the merge keeps the row merged into as it
-  # was: a known figure is applied to every merged unit, and an unknown one
-  # stays unknown even though the moved side had a figure.
-  test "remap_security! merge with an unknown side keeps the existing basis" do
-    moved_unknown_target = create_security("GOOGU", prices: [ { date: Date.current, price: 100.00 } ])
-    known_existing = @account.holdings.create!(
-      date: @amzn.date, security: moved_unknown_target, qty: 5, price: 100, amount: 500,
-      currency: "USD", cost_basis: 100
-    )
-    @amzn.update_columns(qty: 10, amount: 2160, cost_basis: nil)
-
-    existing_unknown_target = create_security("MSFTU", prices: [ { date: Date.current, price: 100.00 } ])
-    unknown_existing = @account.holdings.create!(
-      date: @nvda.date, security: existing_unknown_target, qty: 5, price: 100, amount: 500,
-      currency: "USD", cost_basis: nil
-    )
-    @nvda.update_columns(qty: 10, amount: 1240, cost_basis: 40)
-
-    @amzn.remap_security!(moved_unknown_target)
-    @nvda.remap_security!(existing_unknown_target)
-
-    known_existing.reload
-    assert_equal 15, known_existing.qty
-    assert_equal 100, known_existing.cost_basis, "the existing figure now covers the moved units too"
-
-    unknown_existing.reload
-    assert_equal 15, unknown_existing.qty
-    assert_nil unknown_existing.cost_basis, "the moved side's 40 is dropped"
   end
 
   test "reset_security_to_provider! restores original security" do
@@ -1255,10 +1549,492 @@ class HoldingTest < ActiveSupport::TestCase
     assert_nil @amzn.provider_security_id
   end
 
+  # Holdings are derived rows the materializer writes with upsert_all, which
+  # skips validations, so a full in-kind transfer out can leave a row with a
+  # negative qty and amount. Remapping or resetting such a row must not be
+  # vetoed by the >= 0 validations meant for user edits.
+
+  test "remap_security! moves a negative-amount holding onto another security (no collision)" do
+    record_a = create_security("AAAX", prices: [ { date: 1.day.ago.to_date, price: 50.00 } ])
+    record_b = create_security("BBX", prices: [ { date: Date.current, price: 144.90 } ])
+
+    # record_a holds a row on a different date, so the move does not collide.
+    create_trade(record_a, account: @account, qty: 22, price: 50.00, date: 1.day.ago.to_date)
+    @account.holdings.create!(security: record_a, date: 1.day.ago.to_date, qty: 22, price: 50.00, amount: 1100.0, currency: "USD")
+
+    neg = @account.holdings.create!(security: record_b, date: Date.current, qty: 22, price: 144.905, amount: 3187.91, currency: "USD")
+    neg.update_columns(qty: -22, amount: BigDecimal("-3187.80"))
+
+    neg.reload.remap_security!(record_a)
+
+    assert_equal 0, @account.holdings.where(security: record_b).count
+    row = @account.holdings.find_by(security: record_a, date: Date.current)
+    refute_nil row
+    assert_equal BigDecimal("-22"), row.qty
+    assert_equal BigDecimal("-3187.80"), row.amount
+    assert row.security_locked?
+    assert_equal record_b.id, row.provider_security_id
+  end
+
+  test "remap_security! merges a holding into a negative target without raising (collision)" do
+    new_security = create_security("GOOGNEG", prices: [ { date: Date.current, price: 100.0 } ])
+
+    target = @account.holdings.create!(date: Date.current, security: new_security, qty: 0, price: 100.0, amount: 0.0, currency: "USD")
+    target.update_columns(qty: -22, amount: -4000.0)
+
+    amzn_security = @amzn.security
+    initial_count = @account.holdings.count
+
+    @amzn.remap_security!(new_security)
+
+    assert_equal initial_count - 1, @account.holdings.count
+    assert_equal 0, @account.holdings.where(security: amzn_security).count
+    target.reload
+    # -22 + the moved row's 15, and -4000 + its 3240: both still negative.
+    assert_equal BigDecimal("-7"), target.qty
+    assert_equal BigDecimal("-760"), target.amount
+    # The calculators write amount = qty x price with a positive price, so a
+    # negative row's price is still amount / qty.
+    assert_in_delta BigDecimal("108.5714"), target.price, BigDecimal("0.0001")
+    assert target.security_locked?
+  end
+
+  test "remap_security! gives a merged row that nets to zero a zero price" do
+    new_security = create_security("GOOGZERO", prices: [ { date: Date.current, price: 100.0 } ])
+    target = @account.holdings.create!(date: Date.current, security: new_security, qty: 0, price: 100.0, amount: 0.0, currency: "USD")
+    target.update_columns(qty: -@amzn.qty, amount: -@amzn.amount)
+
+    @amzn.remap_security!(new_security)
+
+    target.reload
+    assert_equal [ BigDecimal("0"), BigDecimal("0"), BigDecimal("0") ], [ target.qty, target.amount, target.price ]
+  end
+
+  # Two rows priced differently can sum to a qty and an amount of opposite
+  # signs, where amount / qty would be a negative price. The materializer
+  # prices the row at the target security's own price for that date, so the
+  # merge keeps the target's price.
+  test "remap_security! keeps the target's price when a merge nets to opposite signs" do
+    new_security = create_security("GOOGOPP", prices: [ { date: Date.current, price: 136.3636 } ])
+    target = @account.holdings.create!(date: Date.current, security: new_security, qty: 0, price: 136.3636, amount: 0.0, currency: "USD")
+    target.update_columns(qty: -22, amount: -3000.0)
+
+    @amzn.remap_security!(new_security)
+
+    target.reload
+    # -22 + the moved row's 15, and -3000 + its 3240.
+    assert_equal BigDecimal("-7"), target.qty
+    assert_equal BigDecimal("240"), target.amount
+    assert_equal BigDecimal("136.3636"), target.price
+  end
+
+  test "remap_security! keeps the target's price when a merge nets to a positive qty and negative amount" do
+    new_security = create_security("GOOGOPQ", prices: [ { date: Date.current, price: 4.5 } ])
+    target = @account.holdings.create!(date: Date.current, security: new_security, qty: 22, price: 4.5, amount: 99.0, currency: "USD")
+    @amzn.update_columns(qty: -15, amount: -3240.0)
+
+    @amzn.remap_security!(new_security)
+
+    target.reload
+    assert_equal BigDecimal("7"), target.qty
+    assert_equal BigDecimal("-3141"), target.amount
+    assert_equal BigDecimal("4.5"), target.price
+  end
+
+  # A negative row is units gone, not units bought, so it carries no cost into
+  # the merge: averaging it in would give (5 x 100 - 2 x 3000) / 3 = -1833.33.
+  # The units still held keep their per-share basis, as a sale leaves it.
+  test "remap_security! keeps the held side's cost basis when merging a negative holding into a positive one" do
+    new_security = create_security("GOOGCBN", prices: [ { date: Date.current, price: 100.0 } ])
+    target = @account.holdings.create!(date: Date.current, security: new_security, qty: 5, price: 100.0, amount: 500.0, cost_basis: 100.0, currency: "USD")
+    @amzn.update_columns(qty: -2, amount: -432.0, cost_basis: 3000.0)
+
+    @amzn.remap_security!(new_security)
+
+    target.reload
+    assert_equal BigDecimal("3"), target.qty
+    assert_equal BigDecimal("100"), target.cost_basis
+  end
+
+  test "remap_security! takes the moved row's cost basis when merging a positive holding into a negative one" do
+    new_security = create_security("GOOGCBP", prices: [ { date: Date.current, price: 216.0 } ])
+    target = @account.holdings.create!(date: Date.current, security: new_security, qty: 0, price: 216.0, amount: 0.0, currency: "USD")
+    target.update_columns(qty: -2, amount: -432.0, cost_basis: 3000.0)
+    @amzn.update_columns(cost_basis: 216.0)
+
+    @amzn.remap_security!(new_security)
+
+    target.reload
+    # -2 + the moved row's 15.
+    assert_equal BigDecimal("13"), target.qty
+    assert_equal BigDecimal("216"), target.cost_basis
+  end
+
+  test "remap_security! keeps the target's cost basis when a merge leaves no units held" do
+    new_security = create_security("GOOGCBZ", prices: [ { date: Date.current, price: 216.0 } ])
+    target = @account.holdings.create!(date: Date.current, security: new_security, qty: 0, price: 216.0, amount: 0.0, currency: "USD")
+    target.update_columns(qty: -22, amount: -4752.0, cost_basis: 3000.0)
+    @amzn.update_columns(cost_basis: 216.0)
+
+    @amzn.remap_security!(new_security)
+
+    target.reload
+    # -22 + the moved row's 15.
+    assert_equal BigDecimal("-7"), target.qty
+    assert_equal BigDecimal("3000"), target.cost_basis
+  end
+
+  # cost_basis is per share. A locked 5 @ $80 merged with an unlocked 15 @ $40
+  # is 20 units: keeping $80 would misstate the 15 merged-in units, so the
+  # weighted $50 is the right figure. The user's lock stays on the merged row.
+  test "remap_security! merge onto a locked row blends the basis and keeps the lock" do
+    new_security = create_security("GOOGLK1", prices: [ { date: Date.current, price: 100.00 } ])
+    existing = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 5, price: 100, amount: 500, currency: "USD")
+    existing.set_manual_cost_basis!(80)
+    @amzn.update_columns(cost_basis: 40, cost_basis_source: "calculated") # 15 units
+
+    @amzn.remap_security!(new_security)
+    existing.reload
+
+    assert_equal 20, existing.qty, "precondition: the rows did not merge"
+    assert_equal 50, existing.cost_basis.to_d, "merged basis is not the weighted blend (80 x 5 + 40 x 15) / 20"
+    assert existing.cost_basis_locked?, "the merge dropped the existing row's lock"
+    assert_equal "manual", existing.cost_basis_source
+  end
+
+  # The moved row carries the user's lock and is destroyed by the merge, so
+  # the lock has to travel to the surviving row with the blend.
+  test "remap_security! merge from a locked moved row blends the basis and keeps the lock" do
+    new_security = create_security("GOOGLK2", prices: [ { date: Date.current, price: 100.00 } ])
+    existing = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 15, price: 100, amount: 1500, currency: "USD",
+                                         cost_basis: 40, cost_basis_source: "calculated")
+    @amzn.update_columns(qty: 5, amount: 5 * @amzn.price)
+    @amzn.set_manual_cost_basis!(80)
+
+    @amzn.remap_security!(new_security)
+    existing.reload
+
+    assert_equal 20, existing.qty, "precondition: the rows did not merge"
+    assert_equal 50, existing.cost_basis.to_d, "merged basis is not the weighted blend (80 x 5 + 40 x 15) / 20"
+    assert existing.cost_basis_locked?, "the moved row's lock was lost in the merge"
+    assert_equal "manual", existing.cost_basis_source
+    assert_equal [ 5, 80, @amzn.cost_basis_locked_at ], [ existing.cost_basis_locked_qty, existing.cost_basis_locked_unit_cost, existing.cost_basis_locked_at ],
+                 "the survivor does not state the moved lock's units and figure"
+  end
+
+  # The remap controller re-materializes straight after the merge, and an
+  # unlocked merged row would take the trade-derived figure instead.
+  test "the blended basis from a locked moved row survives the re-materialization after a remap" do
+    account = families(:empty).accounts.create!(name: "Remap", balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)
+    moved_security = create_security("MOVD", prices: [ { date: 1.day.ago.to_date, price: 100 }, { date: Date.current, price: 100 } ])
+    target_security = create_security("TRGT", prices: [ { date: 1.day.ago.to_date, price: 100 }, { date: Date.current, price: 100 } ])
+    create_trade(moved_security, account: account, qty: 5, price: 200, date: 1.day.ago.to_date)
+    create_trade(target_security, account: account, qty: 15, price: 40, date: 1.day.ago.to_date)
+    Holding::Materializer.new(account, strategy: :forward).materialize_holdings
+
+    moved = account.holdings.find_by!(security: moved_security, date: Date.current)
+    moved.set_manual_cost_basis!(80)
+    moved.remap_security!(target_security)
+
+    merged = account.holdings.find_by!(security: target_security, date: Date.current)
+    assert_equal 50, merged.cost_basis.to_d, "precondition: the merge did not write the blend"
+
+    # As HoldingsController#remap_security does.
+    Balance::Materializer.new(Account.find(account.id), strategy: :forward, security_ids: [ target_security.id ]).materialize_balances
+    merged.reload
+
+    assert_equal 20, merged.qty
+    assert_equal 50, merged.cost_basis.to_d, "re-materialization replaced the blend with the trade-derived (200 x 5 + 40 x 15) / 20"
+    assert merged.cost_basis_locked?
+  end
+
+  # Both figures are the user's, each for its own units, so the blend is the
+  # user's figure for all 20.
+  test "remap_security! merge of two locked rows blends both figures and stays locked" do
+    new_security = create_security("GOOGLK3", prices: [ { date: Date.current, price: 100.00 } ])
+    existing = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 5, price: 100, amount: 500, currency: "USD")
+    existing.set_manual_cost_basis!(80)
+    @amzn.set_manual_cost_basis!(40) # 15 units
+
+    travel 1.minute
+    @amzn.remap_security!(new_security)
+    existing.reload
+
+    assert_equal 50, existing.cost_basis.to_d
+    assert existing.cost_basis_locked?
+    assert_equal "manual", existing.cost_basis_source
+    assert_equal [ 20, 50 ], [ existing.cost_basis_locked_qty, existing.cost_basis_locked_unit_cost ], "5 @ 80 and 15 @ 40 as one lock"
+    assert_operator existing.cost_basis_locked_at, :>, @amzn.cost_basis_locked_at, "the new lock is not timed at the merge"
+  end
+
+  # A carried row holds a copy of an earlier lock, not one the user set here.
+  test "remap_security! merge of a carried row into an unlocked target stays unlocked with the target's source" do
+    new_security = create_security("GOOGLK9", prices: [ { date: Date.current, price: 100.00 } ])
+    existing = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 15, price: 100, amount: 1500, currency: "USD",
+                                         cost_basis: 40, cost_basis_source: "calculated")
+    @amzn.update_columns(qty: 5, amount: 5 * @amzn.price, cost_basis: 80, cost_basis_source: "manual", cost_basis_locked: true,
+                         cost_basis_carried: true, cost_basis_locked_qty: 5, cost_basis_locked_unit_cost: 80, cost_basis_locked_at: 1.day.ago)
+
+    @amzn.remap_security!(new_security)
+    existing.reload
+
+    assert_equal 50, existing.cost_basis.to_d
+    assert_equal [ false, false, "calculated" ], [ existing.cost_basis_locked?, existing.cost_basis_carried?, existing.cost_basis_source ],
+                 "a carried copy became the user's own lock"
+    assert_equal [ nil, nil, nil ], [ existing.cost_basis_locked_qty, existing.cost_basis_locked_unit_cost, existing.cost_basis_locked_at ]
+  end
+
+  test "remap_security! merge into a carried target drops the carried lock" do
+    new_security = create_security("GOOGLK11", prices: [ { date: Date.current, price: 100.00 } ])
+    existing = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 5, price: 100, amount: 500, currency: "USD",
+                                         cost_basis: 80, cost_basis_source: "manual", cost_basis_locked: true, cost_basis_carried: true,
+                                         cost_basis_locked_qty: 5, cost_basis_locked_unit_cost: 80, cost_basis_locked_at: 1.day.ago)
+    @amzn.update_columns(cost_basis: 40, cost_basis_source: "calculated") # 15 units
+
+    @amzn.remap_security!(new_security)
+    existing.reload
+
+    assert_equal 50, existing.cost_basis.to_d
+    assert_equal [ false, false ], [ existing.cost_basis_locked?, existing.cost_basis_carried? ]
+    assert_equal [ nil, nil, nil ], [ existing.cost_basis_locked_qty, existing.cost_basis_locked_unit_cost, existing.cost_basis_locked_at ],
+                 "the survivor kept the carried lock's units and figure"
+  end
+
+  test "remap_security! merge of a carried row with a locked target keeps only the target's lock" do
+    new_security = create_security("GOOGLK10", prices: [ { date: Date.current, price: 100.00 } ])
+    existing = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 5, price: 100, amount: 500, currency: "USD")
+    existing.set_manual_cost_basis!(80)
+    @amzn.update_columns(cost_basis: 40, cost_basis_source: "manual", cost_basis_locked: true, cost_basis_carried: true, # 15 units
+                         cost_basis_locked_qty: 15, cost_basis_locked_unit_cost: 40, cost_basis_locked_at: 1.minute.from_now)
+
+    @amzn.remap_security!(new_security)
+    existing.reload
+
+    assert_equal 50, existing.cost_basis.to_d
+    assert_equal [ true, false, "manual" ], [ existing.cost_basis_locked?, existing.cost_basis_carried?, existing.cost_basis_source ]
+    assert_equal [ 5, 80 ], [ existing.cost_basis_locked_qty, existing.cost_basis_locked_unit_cost ], "the carried copy was read as a lock"
+    assert existing.cost_basis_locked_at < 1.second.from_now, "the lock time came from the carried copy"
+  end
+
+  test "remap_security! merge with neither side locked stays unlocked" do
+    new_security = create_security("GOOGLK4", prices: [ { date: Date.current, price: 100.00 } ])
+    existing = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 5, price: 100, amount: 500, currency: "USD",
+                                         cost_basis: 100, cost_basis_source: "calculated")
+    @amzn.update_columns(qty: 10, amount: 10 * @amzn.price, cost_basis: 40, cost_basis_source: "calculated")
+
+    @amzn.remap_security!(new_security)
+    existing.reload
+
+    assert_equal 60, existing.cost_basis.to_d, "(100 x 5 + 40 x 10) / 15"
+    assert_not existing.cost_basis_locked?
+    assert_equal "calculated", existing.cost_basis_source
+  end
+
+  # Never state a cost for units nobody costed: the user's $80 covers its own
+  # 5 units, not the 10 merged in.
+  test "remap_security! merge with an unknown moved side leaves the basis unknown and unlocked" do
+    new_security = create_security("GOOGLK5", prices: [ { date: Date.current, price: 100.00 } ])
+    existing = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 5, price: 100, amount: 500, currency: "USD")
+    existing.set_manual_cost_basis!(80)
+    @amzn.update_columns(qty: 10, amount: 10 * @amzn.price, cost_basis: nil, cost_basis_source: nil)
+
+    @amzn.remap_security!(new_security)
+    existing.reload
+
+    assert_equal 15, existing.qty, "precondition: the rows did not merge"
+    assert_nil existing.cost_basis
+    assert_not existing.cost_basis_locked?
+    assert_nil existing.cost_basis_source
+  end
+
+  test "remap_security! merge of an unknown existing row with a locked moved row leaves the basis unknown and unlocked" do
+    new_security = create_security("GOOGLK6", prices: [ { date: Date.current, price: 100.00 } ])
+    existing = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 5, price: 100, amount: 500, currency: "USD")
+    @amzn.update_columns(qty: 10, amount: 10 * @amzn.price)
+    @amzn.set_manual_cost_basis!(40)
+
+    @amzn.remap_security!(new_security)
+    existing.reload
+
+    assert_nil existing.cost_basis
+    assert_not existing.cost_basis_locked?
+  end
+
+  # A negative row is units gone, so its unknown basis leaves the held side's
+  # figure standing, and that figure keeps its lock.
+  test "remap_security! merge of a locked row into a negative one keeps its figure and its lock" do
+    new_security = create_security("GOOGLK7", prices: [ { date: Date.current, price: 216.0 } ])
+    target = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 0, price: 216.0, amount: 0.0, currency: "USD")
+    target.update_columns(qty: -2, amount: -432.0)
+    @amzn.set_manual_cost_basis!(80) # 15 units
+
+    @amzn.remap_security!(new_security)
+    target.reload
+
+    assert_equal BigDecimal("13"), target.qty
+    assert_equal BigDecimal("80"), target.cost_basis
+    assert target.cost_basis_locked?, "the moved row's lock was lost in the merge"
+    assert_equal "manual", target.cost_basis_source
+  end
+
+  # Providers send 0 when they do not know a cost, so an unlocked 0 is no
+  # figure (Holding#known_cost_basis), and the merged basis is unknown.
+  test "remap_security! merge with an unlocked zero basis on one side leaves the basis unknown" do
+    new_security = create_security("GOOGLK9", prices: [ { date: Date.current, price: 100.00 } ])
+    existing = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 5, price: 100, amount: 500, currency: "USD",
+                                         cost_basis: 100, cost_basis_source: "calculated")
+    @amzn.update_columns(qty: 10, amount: 10 * @amzn.price, cost_basis: 0, cost_basis_source: "provider")
+
+    @amzn.remap_security!(new_security)
+    existing.reload
+
+    assert_nil existing.cost_basis, "the unknown 10 units were costed at 0"
+    assert_not existing.cost_basis_locked?
+  end
+
+  # A lock covers the units of the row it is on. On a target holding none,
+  # it covers units gone, so the merged row takes the moved row's figure,
+  # unlocked, with its source.
+  test "remap_security! merge into a locked negative row takes the moved row's figure, unlocked" do
+    new_security = create_security("GOOGLKA", prices: [ { date: Date.current, price: 216.0 } ])
+    target = @account.holdings.create!(date: @amzn.date, security: new_security, qty: 0, price: 216.0, amount: 0.0, currency: "USD")
+    target.update_columns(qty: -2, amount: -432.0, cost_basis: 3000.0, cost_basis_source: "manual", cost_basis_locked: true)
+    @amzn.update_columns(cost_basis: 216.0, cost_basis_source: "calculated") # 15 units
+
+    @amzn.remap_security!(new_security)
+    target.reload
+
+    assert_equal BigDecimal("216"), target.cost_basis
+    assert_not target.cost_basis_locked?
+    assert_equal "calculated", target.cost_basis_source
+  end
+
+  test "a remap without a collision keeps the moved row's lock" do
+    new_security = create_security("GOOGLK8", prices: [ { date: Date.current, price: 100.00 } ])
+    @amzn.set_manual_cost_basis!(80)
+
+    @amzn.remap_security!(new_security)
+    @amzn.reload
+
+    assert_equal new_security, @amzn.security
+    assert_equal 80, @amzn.cost_basis.to_d
+    assert @amzn.cost_basis_locked?
+  end
+
+  test "reset_security_to_provider! moves a negative-qty holding back without raising" do
+    old_security = @amzn.security
+    new_security = create_security("GOOGRST", prices: [ { date: Date.current, price: 100.0 } ])
+
+    @amzn.remap_security!(new_security)
+    assert_equal new_security.id, @amzn.security_id
+
+    @amzn.update_columns(qty: -22, amount: BigDecimal("-3187.80"))
+
+    @amzn.reset_security_to_provider!
+
+    @amzn.reload
+    assert_equal old_security.id, @amzn.security_id
+    assert_not @amzn.security_locked?
+    assert_nil @amzn.provider_security_id
+  end
+
+  # save!/update! set updated_at, and Holding::CurrentForInvestmentAccounts and
+  # Security::Price::ImportWindows read it, so the remap and reset writes keep
+  # setting it.
+  test "remap_security! bumps updated_at on a moved holding" do
+    new_security = create_security("GOOGTS", prices: [ { date: Date.current, price: 100.0 } ])
+    @account.holdings.update_all(updated_at: 2.days.ago)
+    before = @account.holdings.maximum(:updated_at)
+
+    @amzn.remap_security!(new_security)
+
+    moved = @account.holdings.where(security: new_security)
+    assert_equal 2, moved.count
+    moved.each { |h| assert_operator h.updated_at, :>, before }
+  end
+
+  test "remap_security! bumps updated_at on the row it merges into" do
+    new_security = create_security("GOOGTM", prices: [ { date: Date.current, price: 100.0 } ])
+    target = @account.holdings.create!(security: new_security, date: @amzn.date, qty: 1, price: 100.0, amount: 100.0, currency: @amzn.currency)
+    @account.holdings.update_all(updated_at: 2.days.ago)
+    before = target.reload.updated_at
+
+    @amzn.remap_security!(new_security)
+
+    assert_operator target.reload.updated_at, :>, before
+  end
+
+  test "reset_security_to_provider! bumps updated_at on the holdings it moves back" do
+    old_security = @amzn.security
+    new_security = create_security("GOOGTR", prices: [ { date: Date.current, price: 100.0 } ])
+    @amzn.remap_security!(new_security)
+    @account.holdings.update_all(updated_at: 2.days.ago)
+    before = @account.holdings.maximum(:updated_at)
+
+    @amzn.reset_security_to_provider!
+
+    reset = @account.holdings.where(security: old_security)
+    assert_equal 2, reset.count
+    reset.each { |h| assert_operator h.updated_at, :>, before }
+  end
+
   private
+    def sql_statements(&block)
+      statements = []
+      callback = ->(*, payload) { statements << payload[:sql] unless payload[:name] == "SCHEMA" }
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record", &block)
+      statements
+    end
+
+    # A fifo position reported in CHF, today, of one lot per [currency, qty,
+    # unit cost, days ago acquired (three by default)].
+    def fifo_franc_holding(lots, ticker: "FIFOX")
+      @account.update!(cost_basis_method: "fifo")
+      security = create_security(ticker, prices: [ { date: Date.current, price: 30 } ])
+      lots.each do |currency, qty, unit_cost, days_ago|
+        day = (days_ago || 3).days.ago.to_date
+        buy = create_trade(security, account: @account, qty: qty, price: unit_cost, date: day)
+        HoldingLot.create!(account: @account, security: security, source_entry: buy, qty: qty, unit_cost: unit_cost, currency: currency, acquired_on: day)
+      end
+      qty = lots.sum { |lot| lot[1] }
+      @account.holdings.create!(security: security, date: Date.current, qty: qty, price: 30, amount: qty * 30, currency: "CHF")
+    end
+
+    # The holding's fifo figure on its own and from a batch.
+    def fifo_costs(holding)
+      batched = Holding.find(holding.id)
+      Holding.preload_avg_costs([ batched ])
+      [ Holding.find(holding.id).avg_cost, batched.avg_cost ].map { |cost| amount_and_currency(cost) }
+    end
+
+    def amount_and_currency(money)
+      money && [ money.amount, money.currency.iso_code ]
+    end
 
     def assert_cost(expected, actual, message)
       expected.nil? ? assert_nil(actual, message) : assert_equal(expected, actual, message)
+    end
+
+    # Lets the first holding write land and makes the next one miss, as when
+    # that row is deleted mid-write, so the raise has a real write to undo.
+    def assert_first_holding_write_rolled_back(&block)
+      original = Holding.method(:_update_record)
+      moved_id = before = nil
+      miss_second = ->(values, constraints) do
+        return 0 if moved_id
+        moved_id = constraints.values.first
+        before = holding_columns(moved_id)
+        original.call(values, constraints)
+      end
+
+      assert_raises(ActiveRecord::RecordNotSaved) { Holding.stub(:_update_record, miss_second, &block) }
+
+      assert moved_id, "expected one holding write to land before the miss"
+      assert_equal before, holding_columns(moved_id), "the holding written before the miss was not rolled back"
+    end
+
+    def holding_columns(id)
+      Holding.where(id: id).pick(:security_id, :security_locked, :provider_security_id)
     end
 
     def load_holdings

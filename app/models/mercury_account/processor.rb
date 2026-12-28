@@ -37,18 +37,7 @@ class MercuryAccount::Processor
 
       # Update account balance from latest Mercury data
       account = mercury_account.current_account
-      balance = mercury_account.current_balance || 0
-
-      # Mercury balance convention:
-      # - currentBalance is the actual balance of the account
-      # - For checking/savings (Depository): positive = money in account
-      # - For credit lines: positive = money owed, negative = credit available
-      #
-      # No sign conversion needed for Depository accounts
-      # Credit accounts are not typically offered by Mercury, but handle just in case
-      if account.accountable_type == "CreditCard" || account.accountable_type == "Loan"
-        balance = -balance
-      end
+      balance = mercury_account.balance_for(account.accountable_type)
 
       # Mercury is US-only, always USD
       currency = "USD"

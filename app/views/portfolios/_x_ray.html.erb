@@ -1,0 +1,33 @@
+<%# locals: (statement:, period:, as_of:, results:, whole_statement:, filtered:) %>
+
+<%# The X-ray checks over the whole portfolio. `results` are
+    Portfolio::XRay::Rule::Result, read from `whole_statement`, so with
+    `filtered` the section says it covers more than the rest of the page. %>
+<div id="portfolio-x-ray" class="space-y-4">
+  <div class="px-4 space-y-1 text-sm text-secondary">
+    <p><%= t("portfolios.x_ray.explainer") %></p>
+    <% if filtered %>
+      <p><%= t("portfolios.targets.whole_portfolio") %></p>
+    <% end %>
+  </div>
+
+  <% if results.any? %>
+    <%= render DS::Table.new(
+          rows: results,
+          inset: true,
+          id: "portfolio-x-ray-results",
+          label: t("portfolios.sections.x_ray"),
+          row_opts: ->(result) { { data: { portfolio_x_ray_rule: result.key } } }
+        ) do |table| %>
+      <% table.with_column(t("portfolios.x_ray.columns.check"), row_header: true) do |result| %>
+        <p><%= t("portfolios.x_ray.rules.#{result.key}.name") %></p>
+        <p class="text-xs text-secondary font-normal wrap-anywhere"><%= x_ray_explanation(result, whole_statement) %></p>
+      <% end %>
+      <% table.with_column(t("portfolios.x_ray.columns.result"), align: :right) do |result| %>
+        <%= render DS::Pill.new(label: t("portfolios.x_ray.verdicts.#{result.verdict}"), tone: PortfoliosHelper::X_RAY_VERDICT_TONES.fetch(result.verdict), marker: false) %>
+      <% end %>
+    <% end %>
+  <% else %>
+    <p class="px-4 text-sm text-secondary"><%= t("portfolios.x_ray.all_off") %></p>
+  <% end %>
+</div>

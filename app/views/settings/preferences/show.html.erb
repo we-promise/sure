@@ -121,6 +121,20 @@
     <% end %>
   </div>
 <% end %>
+<% if Current.user.admin? && preview_features_enabled? %>
+  <%= settings_section title: t(".investments_title"), subtitle: t(".investments_subtitle") do %>
+    <div>
+      <%= styled_form_with model: @user, class: "space-y-4", data: { controller: "auto-submit-form" } do |form| %>
+        <%= form.hidden_field :redirect_to, value: "preferences" %>
+        <%= form.fields_for :family do |family_form| %>
+          <%= family_form.number_field :risk_free_rate_percent, min: -10, max: 100, step: 0.01,
+              label: t(".risk_free_rate_percent"), help_text: t(".risk_free_rate_percent_hint"),
+              data: { auto_submit_form_target: "auto" } %>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>
 <% if @user.family.personal_budgets? && preview_features_enabled? %>
   <%= settings_section title: t(".budget_sharing_title"), subtitle: t(".budget_sharing_subtitle") do %>
     <% if @family_members.any? %>

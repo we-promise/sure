@@ -211,6 +211,8 @@ uk:
         tooltip_projected: 'Прогноз: %{amount}'
         tooltip_saved: 'Накопичено: %{amount}'
         tooltip_target_relation: '%{percent}% від цілі %{target}'
+        target_label: "Ціль · %{amount}"
+        shortfall_label: "Бракує %{amount}"
       catch_up:
         title: Відкладайте на %{amount}/міс. більше, щоб наздогнати
         body: Поточний темп %{avg}/міс. · щоб досягти цілі, потрібно %{required}/міс.
