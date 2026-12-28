@@ -25,8 +25,8 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
     end
   end
 
-  # The six return figures come from ONE Portfolio::Performance for the request.
-  # Six independently-derived figures could each re-read the period, which is
+  # The return figures come from ONE Portfolio::Performance for the request.
+  # Several independently-derived figures could each re-read the period, which is
   # the class of defect the "one as_of, passed down" rule on this class exists
   # to prevent.
   test "the performance section reads every figure from one computation" do
@@ -39,7 +39,7 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
 
     assert_equal "portfolios/performance", section[:partial]
     assert_same perf, section[:locals][:performance]
-    assert_equal %i[twr annualized_twr mwr annualized_mwr volatility max_drawdown].sort,
+    assert_equal %i[twr annualized_twr mwr annualized_mwr volatility max_drawdown sharpe sortino].sort,
                  section[:locals][:returns].keys.sort
   end
 

@@ -620,13 +620,17 @@ class InvestmentStatement
   # The default period is the family's month, which starts on its custom
   # month-start day when it has one (`Period.current_month_for`), as the
   # period picker's default does.
+  #
+  # The family's risk-free rate is stored in percent; the engine reads a
+  # fraction, and nil (none set) as no Sharpe or Sortino.
   def performance(period: Period.current_month_for(family))
     Portfolio::Performance.new(
       family: family,
       account_ids: historical_scope.account_ids,
       period: period,
       user: user,
-      active_until_dates: historical_scope.active_until_dates
+      active_until_dates: historical_scope.active_until_dates,
+      risk_free_rate: family.risk_free_rate_percent && family.risk_free_rate_percent / 100
     )
   end
 
