@@ -17,6 +17,7 @@
 <%= styled_form_with model: form_model, scope: :vest, url: url, method: form_model.persisted? ? :patch : :post, data: form_data do |form| %>
   <%# A user who can see the vest but not change it gets the fields read-only and no Save. %>
   <fieldset class="space-y-4" <%= "disabled" unless editable %>>
+    <%= form.hidden_field :version if form_model.persisted? %>
     <% if form_model.errors.any? %>
       <%= render "shared/form_errors", model: form_model %>
     <% end %>
