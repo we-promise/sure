@@ -1,5 +1,6 @@
-<%# locals: (category:) %>
+<%# locals: (category:, with_parent: false) %>
 <% category ||= Category.uncategorized %>
+<% label = with_parent ? category.display_name_with_parent : category.display_name %>
 
 <%# Canonical category badge: DS::Pill in badge mode carrying the category's
     user-chosen hex (custom_color is the sanctioned escape hatch for hues that
@@ -8,7 +9,7 @@
     cell) instead of overflowing them. %>
 <div class="min-w-0">
   <%= render DS::Pill.new(
-        label: category.display_name,
+        label: label,
         custom_color: category.color,
         icon: category.lucide_icon.presence,
         icon_size: "sm",
@@ -16,5 +17,5 @@
         size: :md,
         truncate: true,
         label_testid: "category-name",
-        title: category.display_name) %>
+        title: label) %>
 </div>
