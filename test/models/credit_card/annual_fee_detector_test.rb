@@ -128,11 +128,13 @@ class CreditCard::AnnualFeeDetectorTest < ActiveSupport::TestCase
     assert detect.refunded
   end
 
-  test "a split refund waives one fee" do
-    2.times { charge("Annual Fee", 95, Date.new(2026, 8, 1)) }
-    refund = charge("Annual Fee Refund", -95, Date.new(2026, 8, 20))
-    refund.split!([ { name: "Annual Fee Refund", amount: -48 }, { name: "Annual Fee Refund", amount: -47 } ])
+  test "a split refund waives one fee, not one for each part" do
+    charge("Annual Fee", 90, Date.new(2026, 8, 1))
+    refund = charge("Annual Fee Refund", -90, Date.new(2026, 8, 20))
+    refund.split!([ { name: "Annual Fee Refund", amount: -45 }, { name: "Annual Fee Refund", amount: -45 } ])
+    assert detect.refunded
 
+    charge("Annual Fee", 90, Date.new(2026, 8, 1))
     assert_not detect.refunded
   end
 
