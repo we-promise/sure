@@ -311,8 +311,9 @@ class InvestmentStatement
 
     issues = []
 
+    negative_positions = Account.negative_positions(investment_accounts)
     investment_accounts.each do |account|
-      account.negative_positions.each do |position|
+      negative_positions.fetch(account.id, []).each do |position|
         issues << DataQualityIssue.new(kind: :negative_position, holding: nil, security: position.security, detail: position, account: account)
       end
     end

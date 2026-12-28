@@ -948,20 +948,29 @@ class Account < ApplicationRecord
   # truth, so a negative quantity there (reported, or carried back by the
   # reverse calculator) is a short position, not missing data.
   def negative_positions
-    return [] if linked? || balance_type != :investment
+    self.class.negative_positions([ self ]).fetch(id, [])
+  end
 
-    rows = holdings
+  # #negative_positions of every account given that has any, by account id, in
+  # one read of their holdings.
+  def self.negative_positions(accounts)
+    calculated = accounts.reject { |account| account.linked? || account.balance_type != :investment }
+    return {} if calculated.empty?
+
+    rows = Holding
+      .where(account_id: calculated.map(&:id), account_provider_id: nil)
       .joins(:security)
       .merge(Security.standard)
-      .where(account_provider_id: nil)
       .where("holdings.qty < 0")
-      .group(:security_id)
-      .pluck(:security_id, Arel.sql("MIN(holdings.date)"), Arel.sql("MIN(holdings.qty)"))
-    return [] if rows.empty?
+      .group(:account_id, :security_id)
+      .pluck(:account_id, :security_id, Arel.sql("MIN(holdings.date)"), Arel.sql("MIN(holdings.qty)"))
+    return {} if rows.empty?
 
-    securities = Security.where(id: rows.map(&:first)).index_by(&:id)
-    rows.map { |security_id, first_date, lowest_qty| NegativePosition.new(securities[security_id], first_date, lowest_qty) }
-        .sort_by { |position| [ position.first_date, position.security.ticker, position.security.id ] }
+    securities = Security.where(id: rows.map(&:second).uniq).index_by(&:id)
+    rows.group_by(&:first).transform_values do |account_rows|
+      account_rows.map { |_, security_id, first_date, lowest_qty| NegativePosition.new(securities[security_id], first_date, lowest_qty) }
+                  .sort_by { |position| [ position.first_date, position.security.ticker, position.security.id ] }
+    end
   end
 
   # The balance type determines which "component" of balance is being tracked.
