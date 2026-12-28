@@ -409,6 +409,7 @@ Rails.application.routes.draw do
       get :tools
       patch :tools, action: :update_tools
       get :goals, to: redirect("/onboarding/tools")
+      patch :skip
       get :trial
     end
   end

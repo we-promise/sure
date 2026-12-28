@@ -16,6 +16,72 @@ class UserTest < ActiveSupport::TestCase
     clear_performed_jobs
   end
 
+  test "skipping onboarding saves the country, its currency and the page's language, and nothing about AI" do
+    user = User.create!(family: Family.create!, email: "new@example.com", password: "Password1!", role: :admin)
+
+    assert_no_changes -> { user.reload.slice(:ai_enabled, :preferences, :first_name) } do
+      I18n.with_locale(:de) { user.skip_onboarding!(country: "AU") }
+    end
+
+    assert_equal [ "AU", "AUD", "de" ], user.family.reload.values_at(:country, :currency, :locale)
+    assert user.onboarded? && user.set_onboarding_preferences_at && user.set_onboarding_goals_at
+  end
+
+  test "skipping onboarding with an unknown country keeps the stored one and uses its currency" do
+    [ nil, "", "XX", "au" ].each_with_index do |country, i|
+      user = User.create!(family: Family.create!(country: "CA"), email: "new-#{i}@example.com", password: "Password1!", role: :admin)
+      user.skip_onboarding!(country: country)
+
+      assert_equal %w[CA CAD], user.family.reload.values_at(:country, :currency)
+    end
+  end
+
+  test "skipping onboarding does not blank a saved name or accept an unknown kind of family" do
+    family = Family.create!(name: "Example", moniker: "Group")
+    user = User.create!(family: family, email: "new@example.com", password: "Password1!", role: :admin, first_name: "Ana", last_name: "Silva")
+
+    user.skip_onboarding!(country: "AU", family_name: " ", moniker: "Made up", first_name: "", last_name: nil)
+
+    assert_equal %w[Example Group], family.reload.values_at(:name, :moniker)
+    assert_equal %w[Ana Silva], user.reload.values_at(:first_name, :last_name)
+  end
+
+  test "skipping onboarding keeps a currency already chosen on the preferences step" do
+    family = Family.create!(country: "US", currency: "NZD", locale: "fr")
+    chosen_at = 1.hour.ago.floor
+    user = User.create!(family: family, email: "new@example.com", password: "Password1!", role: :admin, set_onboarding_preferences_at: chosen_at)
+
+    user.skip_onboarding!(country: "AU")
+
+    assert_equal %w[AU NZD fr], family.reload.values_at(:country, :currency, :locale)
+    assert user.reload.onboarded?
+    assert_equal chosen_at, user.set_onboarding_preferences_at
+  end
+
+  test "skipping onboarding leaves a family with someone else in it alone" do
+    %i[member admin].each do |role|
+      user = User.create!(family: @user.family, email: "joined-#{role}@example.com", password: "Password1!", role: role)
+
+      assert_no_changes -> { @user.family.reload.attributes.except("updated_at") } do
+        user.skip_onboarding!(country: "AU", family_name: "Mine", moniker: "Group", first_name: "Ana")
+      end
+      assert_equal "Ana", user.reload.first_name
+      assert user.reload.onboarded?
+    end
+  end
+
+  # A sign-up in the mobile app never sees the setup screens.
+  test "skipping onboarding keeps the currency of a family that already has accounts" do
+    family = Family.create!
+    user = User.create!(family: family, email: "new@example.com", password: "Password1!", role: :admin)
+    family.accounts.create!(name: "Checking", balance: 100, currency: "USD", accountable: Depository.new, owner: user)
+
+    user.skip_onboarding!(country: "AU")
+
+    assert_equal %w[AU USD en], family.reload.values_at(:country, :currency, :locale)
+    assert user.reload.onboarded?
+  end
+
   test "onboarding answers keep only known tools and make nothing yet exclusive" do
     user = users(:family_admin)
 

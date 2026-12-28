@@ -762,6 +762,36 @@ class User < ApplicationRecord
     end
   end
 
+  # Finishes setup from its first step: keeps what was filled in there, apart from a photo,
+  # and chooses the currency and language as the second would. Both stay once that step was
+  # saved or there are accounts, as the main currency can't be changed after setup. A
+  # family with someone else in it is left alone.
+  def skip_onboarding!(country: nil, family_name: nil, moniker: nil, first_name: nil, last_name: nil)
+    now = Time.current
+
+    transaction do
+      if family.users.where.not(id: id).none?
+        family.country = country if LanguagesHelper::COUNTRY_MAPPING.key?(country.to_s.to_sym)
+        family.name = family_name if family_name.present?
+        family.moniker = moniker if Family::MONIKERS.include?(moniker)
+
+        if set_onboarding_preferences_at.nil? && family.accounts.none?
+          family.assign_attributes(currency: family.default_currency_for_country, locale: I18n.locale.to_s)
+        end
+
+        family.save!
+      end
+
+      update!(
+        first_name: first_name.presence || self.first_name,
+        last_name: last_name.presence || self.last_name,
+        set_onboarding_preferences_at: set_onboarding_preferences_at || now,
+        set_onboarding_goals_at: set_onboarding_goals_at || now,
+        onboarded_at: now
+      )
+    end
+  end
+
   # Whether the activity feed of a linked account always lists the balance
   # updates its syncs leave behind (see Account#hides_balance_updates_by_default?).
   # Off until turned on in Settings > Preferences. The activity Filter menu can

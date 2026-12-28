@@ -20,15 +20,37 @@ class OnboardingsController < ApplicationController
       ai_mode: tools_params[:onboarding_ai_mode],
       rendered_ai_mode: tools_params[:rendered_ai_mode]
     )
-    redirect_to self_hosted? ? root_path : trial_onboarding_path
+    redirect_to after_setup_path
   rescue ActiveRecord::RecordInvalid
     redirect_to tools_onboarding_path, alert: @user.errors.full_messages.to_sentence
+  end
+
+  def skip
+    return redirect_to root_path if @user.onboarded?
+
+    family = skip_params[:family_attributes] || {}
+    @user.skip_onboarding!(
+      country: family[:country],
+      family_name: family[:name],
+      moniker: family[:moniker],
+      first_name: skip_params[:first_name],
+      last_name: skip_params[:last_name]
+    )
+    redirect_to after_setup_path, notice: t(".success", currency: @user.family.primary_currency_code)
   end
 
   def trial
   end
 
   private
+    def after_setup_path
+      self_hosted? ? root_path : trial_onboarding_path
+    end
+
+    def skip_params
+      params.permit(user: [ :first_name, :last_name, { family_attributes: %i[country name moniker] } ])[:user] || {}
+    end
+
     def tools_params
       params.fetch(:user, {}).permit(:onboarding_other_tool, :onboarding_ai_mode, :rendered_ai_mode, onboarding_tools: [])
     end
