@@ -316,7 +316,7 @@ class Budget < ApplicationRecord
   # Expected income is optional. A stored zero is no target either: the
   # assistant used to write one for a budget without.
   def expects_income?
-    expected_income.to_d.positive?
+    !expected_income.to_d.zero?
   end
 
   # The household budget (user_id nil) is visible/editable by every family

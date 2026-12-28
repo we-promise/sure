@@ -59,6 +59,13 @@ class BudgetsControllerTest < ActionDispatch::IntegrationTest
       assert_select "h3", text: income_heading, count: 0
       assert_select "h3", text: I18n.t("budgets.budgeted_summary.budgeted"), count: 1
     end
+
+    # The form takes a negative amount, so one stays where it can be seen.
+    budgets(:one).update!(expected_income: -100)
+    get budget_url(Budget.date_to_param(Date.current))
+
+    assert_select "h3", text: income_heading, count: 1
+    assert_match "-$100.00", response.body
   end
 
   test "the budget form asks for spending and leaves expected income optional" do

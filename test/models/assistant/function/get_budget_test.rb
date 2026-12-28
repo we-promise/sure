@@ -150,6 +150,9 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
       assert_equal [ nil, nil ], income.call.values_at(:expected_income, :remaining_expected_income)
       assert income.call[:actual_income].present?
     end
+
+    budget.update!(expected_income: -100)
+    assert_equal "-$100.00", income.call[:expected_income]
   end
 
   test "raises on invalid month format" do
