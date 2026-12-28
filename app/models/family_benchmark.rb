@@ -7,6 +7,8 @@ class FamilyBenchmark < ApplicationRecord
 
   validates :security_id, uniqueness: { scope: :family_id }
 
+  after_create_commit -> { ImportFollowedSecurityPricesJob.perform_later(security_id) }
+
   # Clears the family's current primary and sets this one in one transaction,
   # so the family never has two primaries, and keeps its old one if this save
   # fails. The family row lock serialises concurrent calls: without it, a second
