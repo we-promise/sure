@@ -1934,6 +1934,42 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_not tax.transaction.pending?
   end
 
+  test "a pending copy of an upcoming vest's tax hands its link to a booked copy with another id" do
+    account = accounts(:investment)
+    vest_date = 2.days.ago.to_date
+    vest = travel_to(10.days.ago) { create_vest(account, date: vest_date) }
+    tax = vest.vest_parts.find { |part| part.amount.positive? }
+    adapter = Account::ProviderImportAdapter.new(account)
+    booking = { amount: 300, currency: "USD", name: "TAX WITHHELD", source: "simplefin" }
+
+    assert_no_difference "account.entries.count" do
+      # Synced twice, as each sync sends the pending copy again.
+      2.times { adapter.import_transaction(external_id: "tax_pending", date: 1.day.ago.to_date, extra: { "simplefin" => { "pending" => true } }, **booking) }
+      # The cleanups that exclude or delete old pending entries leave the tax alone.
+      assert_not tax.reload.transaction.pending?
+
+      adapter.import_transaction(external_id: "tax_posted", date: Date.current, extra: { "simplefin" => { "pending" => false } }, **booking)
+    end
+
+    assert_equal [ "tax_posted", vest.date, 300 ], [ tax.reload.external_id, tax.date, tax.amount ]
+  end
+
+  test "a vest's tax booked under its pending copy's id doesn't take the next charge of that amount" do
+    account = accounts(:investment)
+    vest_date = 2.days.ago.to_date
+    vest = travel_to(10.days.ago) { create_vest(account, date: vest_date) }
+    tax = vest.vest_parts.find { |part| part.amount.positive? }
+    adapter = Account::ProviderImportAdapter.new(account)
+    booking = { amount: 300, currency: "USD", date: Date.current, name: "TAX WITHHELD", source: "simplefin" }
+
+    [ true, false ].each { |pending| adapter.import_transaction(external_id: "tax", extra: { "simplefin" => { "pending" => pending } }, **booking) }
+
+    assert_difference "account.entries.count", 1 do
+      adapter.import_transaction(external_id: "other_charge", **booking)
+    end
+    assert_equal "tax", tax.reload.external_id
+  end
+
   test "a provider's copy of a restored vest's tax changes nothing on it" do
     account = accounts(:investment)
     vest = create_vest(account, date: Date.current)
