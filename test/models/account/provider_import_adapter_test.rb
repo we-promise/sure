@@ -815,7 +815,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal corrected_date, refreshed.date
   end
 
-  test "preserves legacy manual activity labels after unrelated edits" do
+  test "preserves legacy manual activity labels while refreshing unlocked cash after unrelated edits" do
     adapter = Account::ProviderImportAdapter.new(accounts(:investment))
     attributes = { security: securities(:aapl), quantity: -1, price: 100, amount: 0,
                    currency: "USD", date: Date.current, source: "plaid" }
@@ -829,7 +829,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
       adapter.import_trade(**attributes.merge(amount: -100), external_id: field, activity_label: "Sell")
       assert_equal "Transfer", entry.trade.reload.investment_activity_label
-      assert_equal 0, entry.reload.amount
+      assert_equal(-100, entry.reload.amount)
     end
   end
 
@@ -839,27 +839,32 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
                    amount: -100, currency: "USD", date: Date.current, source: "trading212" }
     entry = adapter.import_trade(**attributes, activity_label: "Sell")
     entry.mark_user_modified!
+    entry.trade.update!(exchange_rate: 1.2)
+    entry.trade.lock_saved_attributes!
 
     adapter.import_trade(**attributes.merge(amount: 0), activity_label: "Transfer")
 
     assert_equal 0, entry.reload.amount
     assert_equal "Transfer", entry.trade.investment_activity_label
+    assert_equal true, entry.trade.extra.dig("trading212", "fop")
+    assert_equal 1.2, entry.trade.exchange_rate
   end
 
-  test "does not partially apply a Trading 212 transfer when cash or label is locked" do
+  test "does not partially apply a Trading 212 transfer when cash, label or direction conflicts with a lock" do
     adapter = Account::ProviderImportAdapter.new(accounts(:investment))
     attributes = { security: securities(:aapl), quantity: -1, price: 100, amount: -100,
                    currency: "USD", date: Date.current, source: "trading212", activity_label: "Sell" }
 
-    %w[amount investment_activity_label].each do |field|
+    %w[amount investment_activity_label qty].each do |field|
       entry = adapter.import_trade(**attributes, external_id: field)
       (field == "amount" ? entry : entry.trade).lock_attr!(field)
 
       assert_raises(ArgumentError) do
-        adapter.import_trade(**attributes.merge(external_id: field, amount: 0, activity_label: "Transfer"))
+        adapter.import_trade(**attributes.merge(external_id: field, amount: 0, activity_label: "Transfer", quantity: field == "qty" ? 1 : -1))
       end
       assert_equal(-100, entry.reload.amount)
       assert_equal "Sell", entry.trade.investment_activity_label
+      assert_equal(-1, entry.trade.qty)
     end
   end
 

@@ -770,7 +770,6 @@ class Account::ProviderImportAdapter
 
       label = activity_label || (quantity > 0 ? "Buy" : "Sell")
       existing_label = trade.investment_activity_label
-      manual_activity = entry.user_modified? && existing_label.present? && Trade::SIDE_LABELS.exclude?(existing_label)
       fop_side_correction = source == "trading212" && label == Trade::TRANSFER_LABEL && Trade::SIDE_LABELS.include?(existing_label)
       if entry.user_modified? && !fop_side_correction
         label = trade.investment_activity_label.presence || label
@@ -780,7 +779,8 @@ class Account::ProviderImportAdapter
         label_conflict = label != Trade::TRANSFER_LABEL ||
           (trade.locked?(:investment_activity_label) && trade.investment_activity_label != Trade::TRANSFER_LABEL)
         amount_conflict = (entry.locked?(:amount) || entry.locked?(:currency)) && !entry.amount.zero?
-        raise ArgumentError, "Locked fields conflict with a cashless transfer" if label_conflict || amount_conflict
+        quantity_conflict = trade.locked?(:qty) && trade.qty * quantity <= 0
+        raise ArgumentError, "Locked fields conflict with a cashless transfer" if label_conflict || amount_conflict || quantity_conflict
       end
       trade_attributes = {
         security: security,
@@ -801,9 +801,6 @@ class Account::ProviderImportAdapter
 
       if entry.persisted?
         entry_attributes.except!(:amount, :currency) if entry.locked?(:amount) || entry.locked?(:currency)
-        if manual_activity && existing_label == Trade::TRANSFER_LABEL && label == Trade::TRANSFER_LABEL && activity_label != Trade::TRANSFER_LABEL
-          entry_attributes.except!(:amount, :currency)
-        end
         entry_attributes.reject! { |attribute, _| entry.locked?(attribute) }
         trade_attributes.delete(:security) if trade.locked?(:security_id)
         trade_attributes.delete(:exchange_rate) if trade.locked?(:extra)
@@ -811,6 +808,11 @@ class Account::ProviderImportAdapter
       end
 
       trade.assign_attributes(trade_attributes)
+      # The FX writer also updates extra. Refresh provider-owned classification
+      # afterwards while retaining locked FX and other user-edited metadata.
+      if source == "trading212"
+        trade.extra = (trade.extra || {}).deep_merge("trading212" => { "fop" => activity_label == Trade::TRANSFER_LABEL })
+      end
       entry.assign_attributes(entry_attributes)
 
       entry.save!

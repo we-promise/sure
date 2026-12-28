@@ -43,6 +43,17 @@ class Trade < ApplicationRecord
   validates :price, :currency, presence: true
   validates :investment_activity_label, inclusion: { in: ACTIVITY_LABELS }, allow_nil: true
 
+  def trading212_fop?
+    return false unless entry&.source == "trading212"
+
+    reported_fop = extra&.dig("trading212", "fop")
+    return reported_fop == true unless reported_fop.nil?
+
+    # Older imports have no provider classification. Preserve their cashless state
+    # until the next import records whether the fill was FOP.
+    investment_activity_label == TRANSFER_LABEL && entry.amount.zero?
+  end
+
   def exchange_rate
     extra&.dig("exchange_rate")
   end

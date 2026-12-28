@@ -612,14 +612,14 @@ RSpec.describe 'API V1 Trades', type: :request do
             type: :object,
             properties: {
               date: { type: :string, format: :date },
-              qty: { type: :number, description: 'Positive quantity. Sending qty, price, type or nature recomputes the entry amount as signed qty * price + fee, where qty is negative on a sell; what the request leaves out is taken from the trade. Trading 212 transfers keep a zero amount while their label remains Transfer.' },
+              qty: { type: :number, description: 'Positive quantity. Sending qty, price, type or nature recomputes the entry amount as signed qty * price + fee, where qty is negative on a sell; what the request leaves out is taken from the trade. Trading 212 FOP fills remain cashless when edited.' },
               price: { type: :number, description: 'Positive price per unit' },
               type: { type: :string, enum: %w[buy sell sweep_in sweep_out reinvestment], description: 'Side of the trade; takes precedence over nature' },
               nature: { type: :string, enum: %w[inflow outflow], description: 'inflow is a sell, outflow a buy' },
               name: { type: :string },
               notes: { type: :string },
               currency: { type: :string },
-              investment_activity_label: { type: :string, description: 'Changing a Trading 212 trade to or from Transfer recalculates its cash amount. Transfers have zero cash amount.' }
+              investment_activity_label: { type: :string, description: 'Changing the label preserves the stored cash amount and name. Trading 212 FOP fills remain cashless when edited.' }
             }
           }
         }

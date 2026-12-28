@@ -321,6 +321,10 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 110, entry.trade.price
     assert_equal "Transfer", entry.trade.investment_activity_label
 
+    patch api_v1_trade_url(entry.trade), params: { trade: { amount: -220 } }, headers: api_headers(read_write_api_key)
+    assert_response :success
+    assert_equal 0, entry.reload.amount
+
     adapter = Account::ProviderImportAdapter.new(@investment_account)
     2.times do
       adapter.import_trade(external_id: "fop_price_edit", security: securities(:aapl), quantity: -2, price: 100,
@@ -330,22 +334,39 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 110, entry.trade.price
   end
 
-  test "relabeling a Trading 212 transfer recalculates its cash amount" do
+  test "label-only edits preserve a Trading 212 FOP fill's cash and name with a zero valuation" do
     entry = @investment_account.entries.create!(
       name: "Transfer shares", date: Date.current, amount: 0, currency: "USD", source: "trading212",
-      entryable: Trade.new(security: securities(:aapl), qty: -2, price: 100, currency: "USD",
-                           investment_activity_label: "Transfer")
+      entryable: Trade.new(security: securities(:aapl), qty: -2, price: 0, currency: "USD",
+                           investment_activity_label: "Transfer", extra: { "trading212" => { "fop" => true } })
     )
 
     patch api_v1_trade_url(entry.trade), params: { trade: { investment_activity_label: "Sell" } }, headers: api_headers(read_write_api_key)
     assert_response :success
-    assert_equal(-200, entry.reload.amount)
+    assert_equal 0, entry.reload.amount
     assert_equal "Sell", entry.trade.investment_activity_label
+    assert_equal "Transfer shares", entry.name
 
-    patch api_v1_trade_url(entry.trade), params: { trade: { investment_activity_label: "Transfer" } }, headers: api_headers(read_write_api_key)
+    patch api_v1_trade_url(entry.trade), params: { trade: { investment_activity_label: "Transfer", name: "Moved to another broker" } }, headers: api_headers(read_write_api_key)
     assert_response :success
     assert_equal 0, entry.reload.amount
     assert_equal "Transfer", entry.trade.investment_activity_label
+    assert_equal "Moved to another broker", entry.name
+  end
+
+  test "labeling a cash-settled Trading 212 trade as Transfer preserves its cash leg" do
+    entry = Account::ProviderImportAdapter.new(@investment_account).import_trade(
+      external_id: "cash_settled", source: "trading212", security: securities(:aapl),
+      quantity: -2, price: 100, amount: -200, currency: "USD", date: Date.current, activity_label: "Sell"
+    )
+
+    patch api_v1_trade_url(entry.trade), params: { trade: { investment_activity_label: "Transfer" } }, headers: api_headers(read_write_api_key)
+    assert_response :success
+    assert_equal(-200, entry.reload.amount)
+
+    patch api_v1_trade_url(entry.trade), params: { trade: { price: 110 } }, headers: api_headers(read_write_api_key)
+    assert_response :success
+    assert_equal(-220, entry.reload.amount)
   end
 
   # The update and its follow-up writes are one change: if marking fails, the
