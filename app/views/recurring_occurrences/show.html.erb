@@ -2,10 +2,14 @@
 <% expected = @occurrence.resolved_expected_amount_money %>
 <% confirmed_allocations = @occurrence.allocations.select(&:allocation_confirmed?) %>
 <% hidden_allocations = confirmed_allocations.any? { |allocation| allocation.entry_id.nil? ? !allocation.from_user_created? : !Current.accessible_entry?(allocation.entry) } %>
-<% visible_paid = confirmed_allocations.sum { |allocation| (allocation.entry_id.nil? ? allocation.from_user_created? : Current.accessible_entry?(allocation.entry)) ? allocation.allocated_amount : 0 } %>
+<% visible_paid = if hidden_allocations
+  0
+else
+  confirmed_allocations.sum { |allocation| (allocation.entry_id.nil? ? allocation.from_user_created? : Current.accessible_entry?(allocation.entry)) ? allocation.allocated_amount : 0 }
+end %>
 <% paid = Money.new(visible_paid, @occurrence.currency) %>
 <% remaining = Money.new([ expected.amount - visible_paid, 0 ].max, @occurrence.currency) %>
-<% percent = expected.amount.positive? ? [ (visible_paid / expected.amount * 100).round, 100 ].min : 0 %>
+<% percent = (!hidden_allocations && expected.amount.positive?) ? [ (visible_paid / expected.amount * 100).round, 100 ].min : 0 %>
 
 <%# Where a bill gets resolved.
 
@@ -52,12 +56,14 @@
               <%= t(".remaining", amount: format_money(remaining)) %>
             <% end %>
           </p>
-          <p class="text-sm text-secondary privacy-sensitive">
-            <%= t(".paid_of", paid: format_money(paid), expected: format_money(expected)) %>
-            <% if @occurrence.overpaid? && !hidden_allocations %>
-              &middot; <%= t(".overpaid") %>
-            <% end %>
-          </p>
+          <% unless hidden_allocations %>
+            <p class="text-sm text-secondary privacy-sensitive">
+              <%= t(".paid_of", paid: format_money(paid), expected: format_money(expected)) %>
+              <% if @occurrence.overpaid? %>
+                &middot; <%= t(".overpaid") %>
+              <% end %>
+            </p>
+          <% end %>
         </div>
         <div class="ml-auto shrink-0">
           <%= render DS::ProgressRing.new(
@@ -77,7 +83,7 @@
               <div class="flex items-center justify-between gap-3 px-3 py-2">
                 <div class="min-w-0">
                   <% allocation_entry = Current.accessible_entry?(allocation.entry) ? allocation.entry : nil %>
-                  <% allocation_visible = allocation.entry_id.nil? ? allocation.from_user_created? : allocation_entry.present? %>
+                  <% allocation_visible = !hidden_allocations && (allocation.entry_id.nil? ? allocation.from_user_created? : allocation_entry.present?) %>
                   <p class="text-sm text-primary truncate">
                     <%= allocation_entry&.name.presence || t(".manual_payment") %>
                   </p>
