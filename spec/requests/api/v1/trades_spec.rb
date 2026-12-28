@@ -753,6 +753,19 @@ RSpec.describe 'API V1 Trades', type: :request do
 
         run_test!
       end
+
+      response '422', "a vest's sale for taxes, which is cleared on the vest's screen" do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:id) do
+          form = Trade::VestForm.new(account: account, date: Date.current, manual_ticker: 'VTI',
+                                     vested_qty: 100, units_withheld: 0, price: 10, sold_qty: 10)
+          raise form.errors.full_messages.to_sentence unless form.save
+          Trade::VestForm.parts_of(form.entry).third.trade.id
+        end
+
+        run_test!
+      end
     end
   end
 end

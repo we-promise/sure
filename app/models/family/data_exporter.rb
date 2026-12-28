@@ -530,7 +530,7 @@ class Family::DataExporter
         .order(Arel.sql("entries.date ASC, entries.created_at ASC, CASE WHEN trades.qty < 0 THEN 1 ELSE 0 END ASC, entries.id ASC"))
         .pluck(:id)
       trade_ids.each_slice(trade_export_batch_size) do |ids|
-        batch = Trade.includes(:security, :lot_source_entry, entry: :account).where(id: ids).index_by(&:id)
+        batch = Trade.includes(:security, :lot_source_entry, entry: [ :account, :vest_entry ]).where(id: ids).index_by(&:id)
         ids.each do |id|
           trade = batch[id]
           lines << {
@@ -562,6 +562,8 @@ class Family::DataExporter
               vest_taxes_generated: (trade.taxes_generated? if trade.vest?),
               # A vest's income and taxes, exported ahead of it as Transactions.
               vest_part_transaction_ids: vest_parts[trade.entry.id],
+              # A sale of shares for a vest's taxes names the vest it belongs to.
+              vest_trade_id: trade.entry.vest_entry&.entryable_id,
               created_at: trade.created_at,
               updated_at: trade.updated_at
             }

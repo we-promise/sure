@@ -2327,7 +2327,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
   end
 
   test "a vest round trip keeps its income and taxes linked, its withheld shares, and every label" do
-    ndjson = vest_export
+    ndjson = vest_export(sold_qty: 10, sold_fee: 2)
 
     [ ndjson, ndjson.split("\n") ].each do |file|
       family = Family.create!(name: "Vest Target", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
@@ -2338,13 +2338,21 @@ class Family::DataImporterTest < ActiveSupport::TestCase
         Family::DataImporter.new(family, file).import!
       end
 
-      vest = family.entries.find_by!(entryable_type: "Trade")
-      assert_equal Trade::VEST_LABEL, vest.trade.investment_activity_label
+      vest = family.entries.where(entryable_type: "Trade").find { |entry| entry.trade.vest? }
+      assert vest, "the vest keeps its label"
       assert_equal 30, vest.trade.units_withheld
-      income, taxes = Trade::VestForm.parts_of(vest)
+      income, taxes, sale = Trade::VestForm.parts_of(vest)
       assert_equal(-1000, income.amount)
-      assert_equal [ 300 ], taxes.map(&:amount)
+      assert_equal [ 398 ], taxes.map(&:amount)
+      assert_equal(-10, sale.trade.qty)
       assert Trade::VestForm.for(vest).tax_lines.none?(&:amount), "the tax stays the one the vest form works out"
+      assert_equal 2, sale.trade.fee
+      assert_equal 2, Trade::VestForm.for(vest).sold_fee, "the vest screen reopens with the sale's fee"
+
+      assert Trade::VestForm.for(vest).save, "saving the restored vest as it is"
+      _, taxes, sale = Trade::VestForm.parts_of(vest.reload)
+      assert_equal [ 398 ], taxes.map(&:amount)
+      assert_equal(-98, sale.amount)
     end
   end
 
@@ -2356,7 +2364,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       Family::DataImporter.new(family, ndjson).import!
 
       vest = family.entries.find_by!(entryable_type: "Trade")
-      assert_equal [ true, true ], Trade::VestForm.parts_of(vest).flatten.map(&:excluded)
+      assert_equal [ true, true ], Trade::VestForm.parts_of(vest).flatten.compact.map(&:excluded)
       assert Trade::VestForm.for(vest).excluded
     end
   end
@@ -2450,12 +2458,194 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal tax.vest_entry_id, @family.entries.find_by!(entryable_type: "Trade").id
   end
 
+  test "a replayed vest keeps its sale for taxes, which the vest's own list doesn't name" do
+    export = vest_export(sold_qty: 10)
+    session = @family.import_sessions.create!(expected_chunks: 2)
+    Family::DataImporter.new(@family, export, import_session: session).import!
+    without_sale = export.split("\n").reject { |line| JSON.parse(line).dig("data", "vest_trade_id") }.join("\n")
+
+    Family::DataImporter.new(@family, without_sale, import_session: session).import!
+
+    vest = @family.entries.where(entryable_type: "Trade").find { |entry| entry.trade.vest? }
+    assert_equal(-10, Trade::VestForm.parts_of(vest).third&.trade&.qty)
+  end
+
+  test "a replayed sale for taxes the file doesn't link still has to fit the vest it stays linked to" do
+    export = vest_export(sold_qty: 10)
+    session = @family.import_sessions.create!(expected_chunks: 3)
+    Family::DataImporter.new(@family, export, import_session: session).import!
+    replay = ->(qty) { edit_trades(export) { |data| data.merge!("qty" => qty, "vest_trade_id" => nil) if data["vest_trade_id"] } }
+
+    Family::DataImporter.new(@family, replay.("-10"), import_session: session).import!
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, replay.("-71"), import_session: session).import!
+    end
+
+    vest = @family.entries.where(entryable_type: "Trade").find { |entry| entry.trade.vest? }
+    assert_equal(-10, Trade::VestForm.parts_of(vest).third.trade.qty, "the sale stays linked, at the size that fits")
+  end
+
+  test "a replay that lists the sale before its vest still can't shrink the vest below it" do
+    export = vest_export(sold_qty: 10)
+    session = @family.import_sessions.create!(expected_chunks: 3)
+    Family::DataImporter.new(@family, export, import_session: session).import!
+    sale_first = ->(vest_qty) do
+      records = edit_trades(export) { |data| data["qty"] = vest_qty if data["investment_activity_label"] == Trade::VEST_LABEL }
+                .split("\n").map { |line| JSON.parse(line) }
+      sale = records.find { |record| record.dig("data", "vest_trade_id") }
+      ([ sale ] + (records - [ sale ])).map(&:to_json).join("\n")
+    end
+
+    Family::DataImporter.new(@family, sale_first.("50"), import_session: session).import!
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, sale_first.("5"), import_session: session).import!
+    end
+
+    vest = @family.entries.where(entryable_type: "Trade").find { |entry| entry.trade.vest? }
+    assert_equal [ 50, -10 ], [ vest.trade.qty, Trade::VestForm.parts_of(vest).third.trade.qty ]
+  end
+
+  test "only a sale of shares can be a vest's sale for taxes" do
+    export = vest_export(sold_qty: 10)
+    buy = edit_trades(export) { |data| data.merge!("qty" => "10", "amount" => "100") if data["vest_trade_id"] }
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, buy, import_session: session).import!
+    end
+  end
+
+  test "a vest's sale for taxes can't sell more shares than the vest received" do
+    export = edit_trades(vest_export(sold_qty: 10)) { |data| data["qty"] = "-71" if data["vest_trade_id"] }
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, export, import_session: session).import!
+    end
+  end
+
+  test "a replayed vest can't shrink below or change security from a sale for taxes the file leaves out" do
+    {
+      shrunk: ->(data) { data["qty"] = "5" },
+      other_security: ->(data) { data.merge!("ticker" => "OTHER#{SecureRandom.hex(3).upcase}", "security_id" => SecureRandom.uuid) }
+    }.each do |change, edit|
+      export = vest_export(sold_qty: 10)
+      session = @family.import_sessions.create!(expected_chunks: 2)
+      Family::DataImporter.new(@family, export, import_session: session).import!
+      vest = @family.entries.order(:created_at).where(entryable_type: "Trade").select { |entry| entry.trade.vest? }.last
+      replay = edit_trades(export) { |data| edit.(data) if data["investment_activity_label"] == Trade::VEST_LABEL }
+      without_sale = replay.split("\n").reject { |line| JSON.parse(line).dig("data", "vest_trade_id") }.join("\n")
+
+      assert_raises(Family::DataImporter::InvalidRecordError, change.to_s) do
+        Family::DataImporter.new(@family, without_sale, import_session: session).import!
+      end
+      vest.reload
+      assert_equal [ 70, vest.vest_parts.find(&:trade?).trade.security_id ], [ vest.trade.qty, vest.trade.security_id ], change.to_s
+    end
+  end
+
+  test "a vest's sale for taxes is from the vest's own lot" do
+    source = Family.create!(name: "Vest Lot Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    account = source.accounts.create!(name: "Vest Lot", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD", cost_basis_method: "fifo")
+    form = Trade::VestForm.new(account: account, date: 2.days.ago.to_date, manual_ticker: "VLT#{SecureRandom.hex(3).upcase}", vested_qty: 100, price: 10, sold_qty: 10)
+    assert form.save, form.errors.full_messages.to_sentence
+    older = create_trade(form.entry.trade.security, account: account, qty: 5, price: 8, date: 3.days.ago.to_date)
+    ndjson = nil
+    Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
+    export = edit_trades(ndjson) { |data| data["lot_source_trade_id"] = older.trade.id if data["vest_trade_id"] }
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, export, import_session: session).import!
+    end
+  end
+
+  test "a vest's sale for taxes the file leaves unnamed sells from the vest's lot where the account sells by fifo" do
+    export = edit_trades(vest_export(sold_qty: 10, cost_basis_method: "fifo")) { |data| data["lot_source_trade_id"] = nil if data["vest_trade_id"] }
+    Family::DataImporter.new(@family, export, import_session: @family.import_sessions.create!(expected_chunks: 1)).import!
+
+    vest = @family.entries.where(entryable_type: "Trade").find { |entry| entry.trade.vest? }
+    assert_equal vest.id, Trade::VestForm.parts_of(vest).third.trade.lot_source_entry_id
+  end
+
+  test "a vest's sale for taxes is a sale, not a transfer out or a vest, in the vest's currency, that replays after it" do
+    {
+      transfer_out: ->(data) { data["investment_activity_label"] = "Transfer" },
+      labelled_vest: ->(data) { data["investment_activity_label"] = Trade::VEST_LABEL },
+      other_currency: ->(data) { data["currency"] = "EUR" },
+      before_vest: ->(data) { data["date"] = 3.days.ago.to_date.iso8601 }
+    }.each do |change, edit|
+      export = edit_trades(vest_export(sold_qty: 10)) { |data| edit.(data) if data["vest_trade_id"] }
+
+      assert_raises(Family::DataImporter::InvalidRecordError, change.to_s) do
+        Family::DataImporter.new(@family, export, import_session: @family.import_sessions.create!(expected_chunks: 1)).import!
+      end
+    end
+  end
+
+  # Its cash and its shares' price each in the vest's currency: a replayed
+  # sale is checked against the vest as it stands.
+  test "a session re-import refuses a sale for taxes whose vest's shares are priced in another currency" do
+    session = @family.import_sessions.create!(expected_chunks: 2)
+    export = vest_export(sold_qty: 10)
+    Family::DataImporter.new(@family, export, import_session: session).import!
+    vest = @family.entries.where(entryable_type: "Trade").find { |entry| entry.trade.vest? }
+    vest.trade.update_columns(currency: "EUR")
+
+    sale_only = export.split("\n").map { |line| JSON.parse(line) }
+                      .reject { |record| record["type"] == "Trade" && record.dig("data", "vest_part_transaction_ids").present? }
+                      .map(&:to_json).join("\n")
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, sale_only, import_session: session).import!
+    end
+  end
+
+  test "a vest's sale for taxes is of the vest's own shares" do
+    export = edit_trades(vest_export(sold_qty: 10)) do |data|
+      data.merge!("ticker" => "OTHER#{SecureRandom.hex(3).upcase}", "security_id" => SecureRandom.uuid) if data["vest_trade_id"]
+    end
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, export, import_session: session).import!
+    end
+  end
+
+  test "a vest has one sale for taxes, though a replay of it still links" do
+    export = vest_export(sold_qty: 10)
+    session = @family.import_sessions.create!(expected_chunks: 2)
+    Family::DataImporter.new(@family, export, import_session: session).import!
+    vest = @family.entries.where(entryable_type: "Trade").find { |entry| entry.trade.vest? }
+    sale_id = Trade::VestForm.parts_of(vest).third.id
+    Family::DataImporter.new(@family, export, import_session: session).import!
+    assert_equal [ sale_id ], vest.reload.vest_parts.where(entryable_type: "Trade").ids, "the replay keeps the same sale linked"
+
+    records = export.split("\n").map { |line| JSON.parse(line) }
+    sale = records.find { |record| record.dig("data", "vest_trade_id") }
+    second = sale.deep_dup.tap { |record| record["data"].merge!("id" => SecureRandom.uuid, "entry_id" => SecureRandom.uuid) }
+    other_session = @family.import_sessions.create!(expected_chunks: 1)
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, (records + [ second ]).map(&:to_json).join("\n"), import_session: other_session).import!
+    end
+  end
+
+  test "a vest that names itself as its own sale is refused" do
+    export = edit_trades(vest_export) { |data| data["vest_trade_id"] = data["id"] }
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, export, import_session: session).import!
+    end
+  end
+
   test "a replayed vest doesn't link a transaction that has become a transfer leg" do
     export = vest_export
     session = @family.import_sessions.create!(expected_chunks: 2)
     Family::DataImporter.new(@family, export, import_session: session).import!
     vest = @family.entries.find_by!(entryable_type: "Trade")
-    tax = Trade::VestForm.parts_of(vest).last.first
+    tax = Trade::VestForm.parts_of(vest).second.first
     tax.update_columns(vest_entry_id: nil)
     checking = @family.accounts.create!(name: "Checking", balance: 0, currency: "USD", accountable: Depository.new)
     inflow = checking.entries.create!(name: "Refund", date: tax.date, amount: -tax.amount, currency: "USD", entryable: Transaction.new)
@@ -5357,9 +5547,10 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       ndjson
     end
 
-    def vest_export(**attrs)
+    def vest_export(cost_basis_method: "average", **attrs)
       source = Family.create!(name: "Vest Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
-      account = source.accounts.create!(name: "Vest Round Trip", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
+      account = source.accounts.create!(name: "Vest Round Trip", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD",
+                                        cost_basis_method: cost_basis_method)
       form = Trade::VestForm.new(account: account, date: 2.days.ago.to_date, manual_ticker: "VRT#{SecureRandom.hex(3).upcase}",
                                  vested_qty: 100, units_withheld: 30, price: 10, **attrs)
       assert form.save, form.errors.full_messages.to_sentence
