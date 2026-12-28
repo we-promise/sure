@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -912,6 +912,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
     t.check_constraint "month_start_day >= 1 AND month_start_day <= 28", name: "month_start_day_range"
   end
 
+  create_table "family_benchmarks", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "security_id", null: false
+    t.boolean "primary", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "security_id"], name: "index_family_benchmarks_on_family_id_and_security_id", unique: true
+    t.index ["family_id"], name: "index_family_benchmarks_on_family_id_where_primary", unique: true, where: "\"primary\""
+    t.index ["security_id"], name: "index_family_benchmarks_on_security_id"
+  end
+
   create_table "family_documents", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "account_id"
     t.string "content_type"
@@ -1228,6 +1239,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
     t.datetime "created_at", null: false
     t.string "currency", null: false
     t.decimal "manual_total_cost", precision: 19, scale: 4
+    t.string "manual_total_cost_currency"
     t.uuid "origin_security_id"
     t.decimal "qty", precision: 34, scale: 18, null: false
     t.uuid "security_id", null: false
@@ -3417,6 +3429,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_130000) do
   add_foreign_key "eval_results", "eval_samples"
   add_foreign_key "eval_runs", "eval_datasets"
   add_foreign_key "eval_samples", "eval_datasets"
+  add_foreign_key "family_benchmarks", "families"
+  add_foreign_key "family_benchmarks", "securities"
   add_foreign_key "family_documents", "accounts", on_delete: :nullify
   add_foreign_key "family_documents", "families"
   add_foreign_key "family_documents", "users", column: "uploader_id", on_delete: :nullify
