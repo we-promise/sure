@@ -35,11 +35,12 @@ export default class extends Controller {
   }
 
   filter() {
+    // Trimmed, so the space in a pasted "Rent " doesn't hide "Rent".
     // Only a genuinely empty query means "show everything". A non-empty
     // query that normalizes away to "" (e.g. a lone combining mark) must
     // still match nothing — "".includes("") is true, so without this split
     // it would show every row instead of filtering.
-    const rawFilterValue = this.inputTarget.value;
+    const rawFilterValue = this.inputTarget.value.trim();
     const filterValue = normalizeSearch(rawFilterValue);
     const items = this.listTarget.querySelectorAll(".filterable-item");
     let noMatchFound = true;
