@@ -750,7 +750,9 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_not edited.reload.apply_immediately?
   end
 
-  test "the shared count is the transactions both rules match" do
+  test "the shared count includes only matches in accounts the viewer can see" do
+    other = @user.family.accounts.create!(owner: users(:family_member), name: "Other", balance: 1000, currency: "USD", accountable: Depository.new)
+    create_transaction(account: other, name: "Woolworths Metro")
     create_transaction(name: "Woolworths")
     create_transaction(name: "Woolworths Metro")
     create_transaction(name: "Woolworths Metro Express")

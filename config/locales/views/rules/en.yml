@@ -87,8 +87,8 @@ en:
         one: A similar rule already exists
         other: Similar rules already exist
       shared:
-        one: Both rules match 1 transaction.
-        other: Both rules match %{count} transactions.
+        one: Both rules match 1 transaction in accounts you can see.
+        other: Both rules match %{count} transactions in accounts you can see.
       wins: It runs before this one, so on the transactions both match, it wins.
       cancel: Cancel
       save_anyway: Save anyway
