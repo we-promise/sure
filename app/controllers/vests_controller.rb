@@ -88,7 +88,7 @@ class VestsController < ApplicationController
 
     def vest_params
       params.require(:vest).permit(
-        :date, :ticker, :manual_ticker, :vested_qty, :units_withheld, :price, :currency, :income_category_id, :generated_tax_id, :excluded,
+        :date, :ticker, :manual_ticker, :vested_qty, :units_withheld, :price, :currency, :income_category_id, :generated_tax_id, :excluded, :version,
         tax_lines: [ :id, :name, :category_id, :amount ]
       )
     end
