@@ -12,6 +12,13 @@ class KrakenAccount::SecurityResolverTest < ActiveSupport::TestCase
     assert_equal "BTC", canonical("XBT")
     assert_equal "ETH", canonical("XETH")
     assert_equal "EUR", canonical("ZEUR")
+    assert_equal "XNO", canonical("NANO")
+  end
+
+  # Kraken's NANO and an on-chain XNO holding are the same coin, and only the
+  # XNO ticker has a Binance price.
+  test "resolves Kraken's NANO to the XNO security" do
+    assert_equal "CRYPTO:XNO", KrakenAccount::SecurityResolver.resolve("NANO").ticker
   end
 
   # A staked or bonded balance is the same asset in a different wallet. Left
