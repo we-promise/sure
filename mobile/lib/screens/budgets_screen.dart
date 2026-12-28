@@ -134,26 +134,22 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
   }
 
   Widget _buildScaffold(BuildContext context, BudgetsProvider provider) {
-    final l = AppLocalizations.of(context);
     final hideAmounts = context.watch<PrivacyProvider>().hidden;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l.budgetsTitle)),
-      body: RefreshIndicator(
-        onRefresh: () => _load(forceRefresh: true),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
-            SureSpacing.xl,
-            SureSpacing.md,
-            SureSpacing.xl,
-            SureSpacing.huge,
-          ),
-          children: [
-            _buildMonthHeader(context, provider),
-            ..._buildBody(context, provider, hideAmounts),
-          ],
+    return RefreshIndicator(
+      onRefresh: () => _load(forceRefresh: true),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          SureSpacing.xl,
+          SureSpacing.md,
+          SureSpacing.xl,
+          SureSpacing.huge,
         ),
+        children: [
+          _buildMonthHeader(context, provider),
+          ..._buildBody(context, provider, hideAmounts),
+        ],
       ),
     );
   }

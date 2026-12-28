@@ -22,6 +22,7 @@ class AppDrawerDestination {
     required this.label,
     this.index,
     this.onTap,
+    this.actions,
   }) : assert(
           index != null || onTap != null,
           'A drawer destination needs either an index or an onTap.',
@@ -32,6 +33,10 @@ class AppDrawerDestination {
   final String label;
   final int? index;
   final VoidCallback? onTap;
+
+  /// App-bar actions the shell renders while this destination is active. The
+  /// drawer itself ignores them; they belong to the single persistent app bar.
+  final List<Widget>? actions;
 }
 
 /// Permanent mobile navigation drawer for the app shell.

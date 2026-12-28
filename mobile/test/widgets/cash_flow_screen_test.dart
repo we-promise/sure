@@ -11,7 +11,6 @@ import 'package:sure_mobile/models/cash_flow.dart';
 import 'package:sure_mobile/providers/privacy_provider.dart';
 import 'package:sure_mobile/screens/cash_flow_category_transactions_screen.dart';
 import 'package:sure_mobile/screens/cash_flow_screen.dart';
-import 'package:sure_mobile/screens/more_screen.dart';
 import 'package:sure_mobile/services/cash_flow_service.dart';
 import 'package:sure_mobile/services/preferences_service.dart';
 import 'package:sure_mobile/services/transactions_service.dart';
@@ -78,27 +77,31 @@ void main() {
         theme: SureTheme.light,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: CashFlowScreen(
-          service: cashFlowService,
-          transactionsService: TransactionsService(
-            client: MockClient((request) async {
-              requests.add(request.url);
-              return http.Response(
-                '{"transactions":[{"id":"t1","account":{"id":"a1"},'
-                '"name":"Corner Market","date":"2026-10-03",'
-                '"amount":"\$42.10","currency":"USD",'
-                '"classification":"expense",'
-                '"category":{"id":"cat_groceries","name":"Groceries"}}],'
-                '"pagination":{"page":1,"per_page":50,"total_count":1,'
-                '"total_pages":1}}',
-                200,
-              );
-            }),
+        // The screen no longer owns a Scaffold; the app shell provides it, so
+        // the harness supplies one to give descendants a Material ancestor.
+        home: Scaffold(
+          body: CashFlowScreen(
+            service: cashFlowService,
+            transactionsService: TransactionsService(
+              client: MockClient((request) async {
+                requests.add(request.url);
+                return http.Response(
+                  '{"transactions":[{"id":"t1","account":{"id":"a1"},'
+                  '"name":"Corner Market","date":"2026-10-03",'
+                  '"amount":"\$42.10","currency":"USD",'
+                  '"classification":"expense",'
+                  '"category":{"id":"cat_groceries","name":"Groceries"}}],'
+                  '"pagination":{"page":1,"per_page":50,"total_count":1,'
+                  '"total_pages":1}}',
+                  200,
+                );
+              }),
+            ),
+            categoriesService: FakeCategoriesService(),
+            accessTokenLoader: accessTokenLoader ?? (_) async => 'token',
+            clock: clock ?? () => DateTime(2026, 10, 19),
+            onUnauthorized: onUnauthorized,
           ),
-          categoriesService: FakeCategoriesService(),
-          accessTokenLoader: accessTokenLoader ?? (_) async => 'token',
-          clock: clock ?? () => DateTime(2026, 10, 19),
-          onUnauthorized: onUnauthorized,
         ),
       ),
     );
@@ -312,28 +315,6 @@ void main() {
     expect(find.text("Couldn't load cash flow"), findsOneWidget);
     expect(find.text('Try Again'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
-  });
-
-  testWidgets('More screen links to Cash Flow', (tester) async {
-    usePhoneSurface(tester);
-    await tester.pumpWidget(ChangeNotifierProvider<PrivacyProvider>.value(
-      value: PrivacyProvider(initialHidden: false),
-      child: MaterialApp(
-        theme: SureTheme.light,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: const MoreScreen(),
-      ),
-    ));
-    expect(find.text('Cash Flow'), findsOneWidget);
-    expect(
-        find.text('Income, spending and savings by category'), findsOneWidget);
-
-    await tester.tap(find.text('Cash Flow'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(CashFlowScreen), findsOneWidget);
-    expect(find.byType(MoreScreen), findsNothing);
   });
 
   testWidgets('This month and Last month follow the family month start day',

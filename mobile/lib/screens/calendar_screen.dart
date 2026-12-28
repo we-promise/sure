@@ -332,190 +332,185 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final accountsProvider = context.watch<AccountsProvider>();
     final hideAmounts = context.watch<PrivacyProvider>().hidden;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l.calendarTitle),
-      ),
-      body: Column(
-        children: [
-          // Account type selector
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: colorScheme.surface,
-              border: Border(
-                bottom: BorderSide(
-                  color: colorScheme.outlineVariant,
-                  width: 1,
-                ),
+    return Column(
+      children: [
+        // Account type selector
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: colorScheme.surface,
+            border: Border(
+              bottom: BorderSide(
+                color: colorScheme.outlineVariant,
+                width: 1,
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l.calendarAccountTypeSection,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                SegmentedButton<String>(
-                  segments: [
-                    ButtonSegment<String>(
-                      value: 'asset',
-                      label: Text(l.calendarSegmentAssets),
-                      icon: const Icon(Icons.account_balance_wallet),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l.calendarAccountTypeSection,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
                     ),
-                    ButtonSegment<String>(
-                      value: 'liability',
-                      label: Text(l.calendarSegmentLiabilities),
-                      icon: const Icon(Icons.credit_card),
-                    ),
-                  ],
-                  selected: {_accountType},
-                  onSelectionChanged: (Set<String> newSelection) {
-                    setState(() {
-                      _accountType = newSelection.first;
-                      // Switch to first account of new type
-                      final filteredAccounts =
-                          _getFilteredAccounts(accountsProvider.accounts);
-                      _selectedAccount = filteredAccounts.isNotEmpty
-                          ? filteredAccounts.first
-                          : null;
-                      _dailyChanges = {};
-                      _transactions = [];
-                      _selectedDate =
-                          null; // Clear selection when changing account type
-                    });
-                    if (_selectedAccount != null) {
-                      _loadTransactionsForAccount();
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-
-          // Account selector
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: colorScheme.surface,
-              border: Border(
-                bottom: BorderSide(
-                  color: colorScheme.outlineVariant,
-                  width: 1,
-                ),
               ),
-            ),
-            child: DropdownButtonFormField<Account>(
-              value: _selectedAccount,
-              decoration: InputDecoration(
-                labelText: l.calendarSelectAccount,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-              ),
-              items: _getFilteredAccounts(accountsProvider.accounts)
-                  .map((account) {
-                return DropdownMenuItem(
-                  value: account,
-                  child: Text('${account.name} (${account.currency})'),
-                );
-              }).toList(),
-              onChanged: (Account? newAccount) {
-                setState(() {
-                  _selectedAccount = newAccount;
-                  _dailyChanges = {};
-                  _transactions = [];
-                  _selectedDate = null; // Clear selection when changing account
-                });
-                _loadTransactionsForAccount();
-              },
-            ),
-          ),
-
-          // Month selector
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              border: Border(
-                bottom: BorderSide(
-                  color: colorScheme.outlineVariant,
-                  width: 1,
-                ),
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.chevron_left),
-                  onPressed: _previousMonth,
-                ),
-                Text(
-                  DateFormat.yMMM(
-                    Localizations.localeOf(context).toString(),
-                  ).format(_currentMonth),
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.chevron_right),
-                  onPressed: _nextMonth,
-                ),
-              ],
-            ),
-          ),
-
-          // Monthly total
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              border: Border(
-                bottom: BorderSide(
-                  color: colorScheme.outlineVariant,
-                  width: 1,
-                ),
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  l.calendarMonthlyChange,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Text(
-                  MoneyMasker.mask(
-                    _formatCurrency(_getTotalForMonth()),
-                    hidden: hideAmounts,
+              const SizedBox(height: 8),
+              SegmentedButton<String>(
+                segments: [
+                  ButtonSegment<String>(
+                    value: 'asset',
+                    label: Text(l.calendarSegmentAssets),
+                    icon: const Icon(Icons.account_balance_wallet),
                   ),
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: _getTotalForMonth() >= 0
-                            ? Colors.green
-                            : Colors.red,
-                        fontWeight: FontWeight.bold,
-                      ),
-                ),
-              ],
+                  ButtonSegment<String>(
+                    value: 'liability',
+                    label: Text(l.calendarSegmentLiabilities),
+                    icon: const Icon(Icons.credit_card),
+                  ),
+                ],
+                selected: {_accountType},
+                onSelectionChanged: (Set<String> newSelection) {
+                  setState(() {
+                    _accountType = newSelection.first;
+                    // Switch to first account of new type
+                    final filteredAccounts =
+                        _getFilteredAccounts(accountsProvider.accounts);
+                    _selectedAccount = filteredAccounts.isNotEmpty
+                        ? filteredAccounts.first
+                        : null;
+                    _dailyChanges = {};
+                    _transactions = [];
+                    _selectedDate =
+                        null; // Clear selection when changing account type
+                  });
+                  if (_selectedAccount != null) {
+                    _loadTransactionsForAccount();
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+
+        // Account selector
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: colorScheme.surface,
+            border: Border(
+              bottom: BorderSide(
+                color: colorScheme.outlineVariant,
+                width: 1,
+              ),
             ),
           ),
-
-          // Calendar
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _buildCalendar(colorScheme, hideAmounts),
+          child: DropdownButtonFormField<Account>(
+            value: _selectedAccount,
+            decoration: InputDecoration(
+              labelText: l.calendarSelectAccount,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
+              ),
+            ),
+            items: _getFilteredAccounts(accountsProvider.accounts)
+                .map((account) {
+              return DropdownMenuItem(
+                value: account,
+                child: Text('${account.name} (${account.currency})'),
+              );
+            }).toList(),
+            onChanged: (Account? newAccount) {
+              setState(() {
+                _selectedAccount = newAccount;
+                _dailyChanges = {};
+                _transactions = [];
+                _selectedDate = null; // Clear selection when changing account
+              });
+              _loadTransactionsForAccount();
+            },
           ),
-        ],
-      ),
+        ),
+
+        // Month selector
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainerHighest,
+            border: Border(
+              bottom: BorderSide(
+                color: colorScheme.outlineVariant,
+                width: 1,
+              ),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.chevron_left),
+                onPressed: _previousMonth,
+              ),
+              Text(
+                DateFormat.yMMM(
+                  Localizations.localeOf(context).toString(),
+                ).format(_currentMonth),
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              IconButton(
+                icon: const Icon(Icons.chevron_right),
+                onPressed: _nextMonth,
+              ),
+            ],
+          ),
+        ),
+
+        // Monthly total
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainerHighest,
+            border: Border(
+              bottom: BorderSide(
+                color: colorScheme.outlineVariant,
+                width: 1,
+              ),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                l.calendarMonthlyChange,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              Text(
+                MoneyMasker.mask(
+                  _formatCurrency(_getTotalForMonth()),
+                  hidden: hideAmounts,
+                ),
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: _getTotalForMonth() >= 0
+                          ? Colors.green
+                          : Colors.red,
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+            ],
+          ),
+        ),
+
+        // Calendar
+        Expanded(
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : _buildCalendar(colorScheme, hideAmounts),
+        ),
+      ],
     );
   }
 

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/privacy_provider.dart';
 import '../widgets/app_drawer.dart';
+import '../widgets/lazy_indexed_stack.dart';
 import 'budgets_screen.dart';
 import 'calendar_screen.dart';
 import 'cash_flow_screen.dart';
@@ -13,6 +14,16 @@ import 'intro_screen.dart';
 import 'recent_transactions_screen.dart';
 import 'settings_screen.dart';
 import '../l10n/app_localizations.dart';
+
+/// Pairs a drawer destination with the screen it displays. Every primary
+/// destination lives in the shell's [LazyIndexedStack], so its [index] is the
+/// slot that holds [screen].
+class _PrimaryDestination {
+  const _PrimaryDestination({required this.destination, required this.screen});
+
+  final AppDrawerDestination destination;
+  final Widget screen;
+}
 
 class MainNavigationScreen extends StatefulWidget {
   const MainNavigationScreen({super.key});
@@ -26,7 +37,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   final _dashboardKey = GlobalKey<DashboardScreenState>();
 
   // Indices of previously visited destinations, most-recent last. The shell is
-  // a single route hosting an IndexedStack, so switching destinations leaves no
+  // a single route hosting a stack, so switching destinations leaves no
   // Navigator history; this stack lets system back return to the destination
   // you came from instead of exiting the app. Entries are de-duplicated so back
   // walks distinct destinations in most-recently-visited order rather than
@@ -34,106 +45,121 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   final List<int> _history = [];
 
   // The assistant screen sits at index 1 in both the intro and dashboard
-  // layouts (see [_buildScreens]), so AI-gating keys off this constant.
+  // layouts (see [_buildPrimaryDestinations]), so AI-gating keys off this.
   static const int _chatIndex = 1;
 
-  List<Widget> _buildScreens(bool introLayout, VoidCallback? onStartChat) {
-    final screens = <Widget>[];
+  // Owned here rather than in RecentTransactionsScreen so the filter can live
+  // in the shell's single app bar as that destination's action.
+  int _recentTransactionsLimit = 20;
 
-    if (!introLayout) {
-      screens.add(DashboardScreen(key: _dashboardKey));
-    }
-
-    if (introLayout) {
-      screens.add(IntroScreen(onStartChat: onStartChat));
-    }
-
-    screens.add(const ChatListScreen());
-
-    screens.add(const SettingsScreen());
-
-    return screens;
-  }
-
-  void _pushScreen(Widget screen) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => screen),
-    );
-  }
-
-  /// Drawer destinations, kept in the same order and with the same conditional
-  /// structure as [_buildScreens] so each destination's [index] lines up with
-  /// its screen in the `IndexedStack`.
-  List<AppDrawerDestination> _buildDestinations(
+  /// The shell's destinations, each paired with its screen. Order defines the
+  /// `LazyIndexedStack` slot indices, so screens and destinations stay aligned
+  /// by construction instead of via two parallel lists.
+  List<_PrimaryDestination> _buildPrimaryDestinations(
     bool introLayout,
     AppLocalizations l,
+    VoidCallback? onStartChat,
   ) {
-    final destinations = <AppDrawerDestination>[];
+    final primaries = <_PrimaryDestination>[];
     var index = 0;
 
-    if (!introLayout) {
-      destinations.add(AppDrawerDestination(
-        icon: Icons.home_outlined,
-        selectedIcon: Icons.home,
-        label: l.navHome,
-        index: index++,
-      ));
-    }
-
     if (introLayout) {
-      destinations.add(AppDrawerDestination(
-        icon: Icons.auto_awesome_outlined,
-        selectedIcon: Icons.auto_awesome,
-        label: l.navIntro,
+      primaries.add(_PrimaryDestination(
+        destination: AppDrawerDestination(
+          icon: Icons.auto_awesome_outlined,
+          selectedIcon: Icons.auto_awesome,
+          label: l.navIntro,
+          index: index++,
+        ),
+        screen: IntroScreen(onStartChat: onStartChat),
+      ));
+    } else {
+      primaries.add(_PrimaryDestination(
+        destination: AppDrawerDestination(
+          icon: Icons.home_outlined,
+          selectedIcon: Icons.home,
+          label: l.navHome,
+          index: index++,
+          // The privacy toggle only masks values on the home dashboard.
+          actions: [_buildPrivacyToggle()],
+        ),
+        screen: DashboardScreen(key: _dashboardKey),
+      ));
+    }
+
+    // Assistant stays at index 1 in both layouts; [_chatIndex] relies on it.
+    primaries.add(_PrimaryDestination(
+      destination: AppDrawerDestination(
+        icon: Icons.chat_bubble_outline,
+        selectedIcon: Icons.chat_bubble,
+        label: l.navAssistant,
         index: index++,
-      ));
-    }
-
-    destinations.add(AppDrawerDestination(
-      icon: Icons.chat_bubble_outline,
-      selectedIcon: Icons.chat_bubble,
-      label: l.navAssistant,
-      index: index++,
+      ),
+      screen: const ChatListScreen(),
     ));
 
-    // Secondary features previously nested under a "More" screen. They push
-    // routes rather than occupy an IndexedStack slot, so they stay lazy and
-    // never show a selected state in the drawer.
+    // Secondary features previously nested under a "More" screen and then
+    // pushed as standalone routes. They are now primary destinations so the
+    // drawer stays in reach everywhere; [LazyIndexedStack] keeps them from
+    // being built until first opened.
     if (!introLayout) {
-      destinations.add(AppDrawerDestination(
-        icon: Icons.pie_chart_outline,
-        selectedIcon: Icons.pie_chart_outline,
-        label: l.moreBudgets,
-        onTap: () => _pushScreen(const BudgetsScreen()),
+      primaries.add(_PrimaryDestination(
+        destination: AppDrawerDestination(
+          icon: Icons.pie_chart_outline,
+          selectedIcon: Icons.pie_chart,
+          label: l.moreBudgets,
+          index: index++,
+        ),
+        screen: const BudgetsScreen(),
       ));
-      destinations.add(AppDrawerDestination(
-        icon: Icons.calendar_month,
-        selectedIcon: Icons.calendar_month,
-        label: l.moreCalendar,
-        onTap: () => _pushScreen(const CalendarScreen()),
+      primaries.add(_PrimaryDestination(
+        destination: AppDrawerDestination(
+          icon: Icons.calendar_month_outlined,
+          selectedIcon: Icons.calendar_month,
+          label: l.moreCalendar,
+          index: index++,
+        ),
+        screen: const CalendarScreen(),
       ));
-      destinations.add(AppDrawerDestination(
-        icon: Icons.insights,
-        selectedIcon: Icons.insights,
-        label: l.moreCashFlow,
-        onTap: () => _pushScreen(const CashFlowScreen()),
+      primaries.add(_PrimaryDestination(
+        destination: AppDrawerDestination(
+          icon: Icons.insights_outlined,
+          selectedIcon: Icons.insights,
+          label: l.moreCashFlow,
+          index: index++,
+        ),
+        screen: const CashFlowScreen(),
       ));
-      destinations.add(AppDrawerDestination(
-        icon: Icons.receipt_long,
-        selectedIcon: Icons.receipt_long,
-        label: l.moreRecentTransactions,
-        onTap: () => _pushScreen(const RecentTransactionsScreen()),
+      primaries.add(_PrimaryDestination(
+        destination: AppDrawerDestination(
+          icon: Icons.receipt_long_outlined,
+          selectedIcon: Icons.receipt_long,
+          label: l.moreRecentTransactions,
+          index: index++,
+          actions: [
+            RecentTransactionsScreen.limitFilterAction(
+              context: context,
+              limit: _recentTransactionsLimit,
+              onChanged: (value) =>
+                  setState(() => _recentTransactionsLimit = value),
+            ),
+          ],
+        ),
+        screen: RecentTransactionsScreen(limit: _recentTransactionsLimit),
       ));
     }
 
-    destinations.add(AppDrawerDestination(
-      icon: Icons.settings_outlined,
-      selectedIcon: Icons.settings,
-      label: l.navSettings,
-      index: index++,
+    primaries.add(_PrimaryDestination(
+      destination: AppDrawerDestination(
+        icon: Icons.settings_outlined,
+        selectedIcon: Icons.settings,
+        label: l.navSettings,
+        index: index++,
+      ),
+      screen: const SettingsScreen(),
     ));
 
-    return destinations;
+    return primaries;
   }
 
   Future<void> _handleDestinationSelected(
@@ -181,7 +207,31 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     }
   }
 
-  PreferredSizeWidget _buildTopBar(String title, {required bool showPrivacyToggle}) {
+  Widget _buildPrivacyToggle() {
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: Center(
+        child: Tooltip(
+          message: 'Toggle privacy',
+          child: InkWell(
+            onTap: () => context.read<PrivacyProvider>().toggle(),
+            child: SizedBox(
+              width: 36,
+              height: 36,
+              child: Icon(
+                context.watch<PrivacyProvider>().hidden
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                semanticLabel: 'Toggle privacy',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  PreferredSizeWidget _buildTopBar(String title, {List<Widget>? actions}) {
     return AppBar(
       toolbarHeight: 60,
       elevation: 0,
@@ -197,32 +247,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         },
       ),
       title: Text(title),
-      actions: [
-        // The privacy toggle only masks values on the home dashboard, so keep
-        // it off the other destinations where it would do nothing.
-        if (showPrivacyToggle)
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: Tooltip(
-                message: 'Toggle privacy',
-                child: InkWell(
-                  onTap: () => context.read<PrivacyProvider>().toggle(),
-                  child: SizedBox(
-                    width: 36,
-                    height: 36,
-                    child: Icon(
-                      context.watch<PrivacyProvider>().hidden
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
-                      semanticLabel: 'Toggle privacy',
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
+      actions: actions,
     );
   }
 
@@ -278,17 +303,31 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     return destinations.isEmpty ? '' : destinations.first.label;
   }
 
+  List<Widget>? _actionsForIndex(
+    List<AppDrawerDestination> destinations,
+    int index,
+  ) {
+    for (final destination in destinations) {
+      if (destination.index == index) {
+        return destination.actions;
+      }
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return Consumer<AuthProvider>(
       builder: (context, authProvider, _) {
         final introLayout = authProvider.isIntroLayout;
-        final screens = _buildScreens(
+        final primaries = _buildPrimaryDestinations(
           introLayout,
+          l,
           () => _handleDestinationSelected(_chatIndex, authProvider, introLayout),
         );
-        final destinations = _buildDestinations(introLayout, l);
+        final destinations = [for (final p in primaries) p.destination];
+        final screens = [for (final p in primaries) p.screen];
 
         if (_currentIndex >= screens.length) {
           _currentIndex = 0;
@@ -309,8 +348,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           child: Scaffold(
             appBar: _buildTopBar(
               _titleForIndex(destinations, _currentIndex),
-              // Home is the dashboard at index 0 of the non-intro layout.
-              showPrivacyToggle: !introLayout && _currentIndex == 0,
+              actions: _actionsForIndex(destinations, _currentIndex),
             ),
             drawer: AppDrawer(
               destinations: destinations,
@@ -319,7 +357,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               onSelect: (index) =>
                   _handleDestinationSelected(index, authProvider, introLayout),
             ),
-            body: IndexedStack(
+            body: LazyIndexedStack(
               index: _currentIndex,
               children: screens,
             ),

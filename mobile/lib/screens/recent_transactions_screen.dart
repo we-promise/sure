@@ -12,7 +12,46 @@ import '../l10n/app_localizations.dart';
 import 'transaction_edit_screen.dart';
 
 class RecentTransactionsScreen extends StatefulWidget {
-  const RecentTransactionsScreen({super.key});
+  const RecentTransactionsScreen({super.key, required this.limit});
+
+  /// How many of the most recent transactions to show. Owned by the shell so
+  /// the limit filter can live in its single app bar; see [limitFilterAction].
+  final int limit;
+
+  static const List<int> limitOptions = [10, 20, 50, 100];
+
+  /// Builds the app-bar filter the shell renders while this screen is active.
+  /// Kept here so the limit's option list and localized labels stay colocated
+  /// with the screen that consumes the chosen value.
+  static Widget limitFilterAction({
+    required BuildContext context,
+    required int limit,
+    required ValueChanged<int> onChanged,
+  }) {
+    final l = AppLocalizations.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    return PopupMenuButton<int>(
+      initialValue: limit,
+      icon: const Icon(Icons.filter_list),
+      tooltip: l.recentTransactionsDisplayLimit,
+      onSelected: onChanged,
+      itemBuilder: (context) => limitOptions.map((option) {
+        return PopupMenuItem<int>(
+          value: option,
+          child: Row(
+            children: [
+              if (option == limit)
+                Icon(Icons.check, color: colorScheme.primary, size: 20)
+              else
+                const SizedBox(width: 20),
+              const SizedBox(width: 8),
+              Text(l.recentTransactionsShowN(option)),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
 
   @override
   State<RecentTransactionsScreen> createState() =>
@@ -20,9 +59,6 @@ class RecentTransactionsScreen extends StatefulWidget {
 }
 
 class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
-  int _transactionLimit = 20;
-  final List<int> _limitOptions = [10, 20, 50, 100];
-
   @override
   void initState() {
     super.initState();
@@ -93,7 +129,7 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
         return 0;
       }
     });
-    return sorted.take(_transactionLimit).toList();
+    return sorted.take(widget.limit).toList();
   }
 
   @override
@@ -109,66 +145,34 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
       transactionsProvider.offlineTransactions,
     );
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l.recentTransactionsTitle),
-        actions: [
-          PopupMenuButton<int>(
-            initialValue: _transactionLimit,
-            icon: const Icon(Icons.filter_list),
-            tooltip: l.recentTransactionsDisplayLimit,
-            onSelected: (int value) {
-              setState(() {
-                _transactionLimit = value;
-              });
-            },
-            itemBuilder: (context) => _limitOptions.map((limit) {
-              return PopupMenuItem<int>(
-                value: limit,
-                child: Row(
-                  children: [
-                    if (limit == _transactionLimit)
-                      Icon(Icons.check, color: colorScheme.primary, size: 20)
-                    else
-                      const SizedBox(width: 20),
-                    const SizedBox(width: 8),
-                    Text(l.recentTransactionsShowN(limit)),
-                  ],
+    return RefreshIndicator(
+      onRefresh: _refreshTransactions,
+      child: transactionsProvider.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : recentTransactions.isEmpty
+              ? _buildEmptyState(colorScheme)
+              : ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: recentTransactions.length,
+                  itemBuilder: (context, index) {
+                    final transaction = recentTransactions[index];
+                    final account = _getAccount(transaction.accountId);
+                    return TransactionListTile(
+                      transaction: transaction,
+                      flipSign: account?.isAsset == true ||
+                          account?.isLiability == true,
+                      hideAmounts: hideAmounts,
+                      categoryLabel: categories.displayNameFor(
+                        transaction.categoryId,
+                        transaction.categoryName,
+                      ),
+                      accountName:
+                          account?.name ?? l.recentTransactionsUnknownAccount,
+                      isSplitParent: transaction.splitParent == true,
+                      onEdit: () => _editTransaction(transaction),
+                    );
+                  },
                 ),
-              );
-            }).toList(),
-          ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: _refreshTransactions,
-        child: transactionsProvider.isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : recentTransactions.isEmpty
-                ? _buildEmptyState(colorScheme)
-                : ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: recentTransactions.length,
-                    itemBuilder: (context, index) {
-                      final transaction = recentTransactions[index];
-                      final account = _getAccount(transaction.accountId);
-                      return TransactionListTile(
-                        transaction: transaction,
-                        flipSign: account?.isAsset == true ||
-                            account?.isLiability == true,
-                        hideAmounts: hideAmounts,
-                        categoryLabel: categories.displayNameFor(
-                          transaction.categoryId,
-                          transaction.categoryName,
-                        ),
-                        accountName:
-                            account?.name ?? l.recentTransactionsUnknownAccount,
-                        isSplitParent: transaction.splitParent == true,
-                        onEdit: () => _editTransaction(transaction),
-                      );
-                    },
-                  ),
-      ),
     );
   }
 

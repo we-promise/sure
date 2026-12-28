@@ -244,61 +244,58 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
     final l = AppLocalizations.of(context);
     final report = _visibleReport(_period);
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l.cashFlowTitle)),
-      body: RefreshIndicator(
-        onRefresh: () => _load(force: true),
-        child: ListView(
-          // Keep pull-to-refresh available even when content is short.
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
-            SureSpacing.xl,
-            SureSpacing.md,
-            SureSpacing.xl,
-            SureSpacing.huge,
-          ),
-          children: [
-            _PeriodSelector(selected: _period, onSelected: _selectPeriod),
+    return RefreshIndicator(
+      onRefresh: () => _load(force: true),
+      child: ListView(
+        // Keep pull-to-refresh available even when content is short.
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          SureSpacing.xl,
+          SureSpacing.md,
+          SureSpacing.xl,
+          SureSpacing.huge,
+        ),
+        children: [
+          _PeriodSelector(selected: _period, onSelected: _selectPeriod),
+          const SizedBox(height: SureSpacing.xl),
+          if (report == null)
+            _buildPlaceholder(context)
+          else ...[
+            _SummaryCard(
+              report: report,
+              stale: _stale.contains(_period),
+            ),
             const SizedBox(height: SureSpacing.xl),
-            if (report == null)
-              _buildPlaceholder(context)
+            if (report.isEmpty)
+              _MessageState(
+                icon: SureIcons.receipt,
+                title: l.cashFlowEmpty,
+                subtitle: l.cashFlowEmptySubtitle,
+              )
             else ...[
-              _SummaryCard(
-                report: report,
-                stale: _stale.contains(_period),
+              SureSegmentedControl<CashFlowSide>(
+                selected: _side,
+                onChanged: (side) => setState(() => _side = side),
+                segments: [
+                  SureSegment(
+                    value: CashFlowSide.expense,
+                    label: l.cashFlowExpenses,
+                  ),
+                  SureSegment(
+                    value: CashFlowSide.income,
+                    label: l.cashFlowIncome,
+                  ),
+                ],
               ),
               const SizedBox(height: SureSpacing.xl),
-              if (report.isEmpty)
-                _MessageState(
-                  icon: SureIcons.receipt,
-                  title: l.cashFlowEmpty,
-                  subtitle: l.cashFlowEmptySubtitle,
-                )
-              else ...[
-                SureSegmentedControl<CashFlowSide>(
-                  selected: _side,
-                  onChanged: (side) => setState(() => _side = side),
-                  segments: [
-                    SureSegment(
-                      value: CashFlowSide.expense,
-                      label: l.cashFlowExpenses,
-                    ),
-                    SureSegment(
-                      value: CashFlowSide.income,
-                      label: l.cashFlowIncome,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: SureSpacing.xl),
-                _CategoryBreakdown(
-                  report: report,
-                  side: _side,
-                  onCategoryTap: (category) => _openCategory(report, category),
-                ),
-              ],
+              _CategoryBreakdown(
+                report: report,
+                side: _side,
+                onCategoryTap: (category) => _openCategory(report, category),
+              ),
             ],
           ],
-        ),
+        ],
       ),
     );
   }
