@@ -234,12 +234,13 @@ class Import::SecurityMapping < Import::Mapping
       return if symbol.blank?
 
       # The provider's exchange for the selection, else the one the user
-      # confirmed, else the CSV row's, so a ticker can't resolve to another
-      # listing of the same symbol.
+      # confirmed. The CSV row's exchange applies only to a typed ticker: a
+      # picked result that names no exchange may trade anywhere, so it waits
+      # for the user to confirm one rather than matching a listing elsewhere.
       confirmed_mic = Security.canonical_exchange_operating_mic(confirmed_mic.presence)
       mic = Security.canonical_exchange_operating_mic(parsed[:exchange_operating_mic].presence) ||
         confirmed_mic ||
-        Security.canonical_exchange_operating_mic(exchange_operating_mic.presence)
+        (Security.canonical_exchange_operating_mic(exchange_operating_mic.presence) unless picked_result?)
 
       if mic
         local = Security.find_by_ticker_and_exchange(ticker: symbol, exchange_operating_mic: mic)
@@ -266,6 +267,12 @@ class Import::SecurityMapping < Import::Mapping
       return unresolved(:ambiguous_exchange, symbol) if listings.many?
 
       Security::Resolver.new(symbol, exchange_operating_mic: nil).resolve
+    end
+
+    # A combobox result carries its exchange and provider; a typed ticker is
+    # the bare symbol.
+    def picked_result?
+      value.to_s.include?("|")
     end
 
     def local_listings(symbol)

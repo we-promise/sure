@@ -379,6 +379,25 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
     assert_not_equal london, security
   end
 
+  test "a provider result without an exchange waits for confirmation even when the CSV exchange has a listing" do
+    london = Security.create!(ticker: "ABC", exchange_operating_mic: "XLON", name: "ABC plc")
+    Security.stubs(:providers).returns([ :provider ])
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "ABC", name: "ABC Inc", country_code: "US", price_provider: "alpha_vantage")
+    ])
+    mapping = build_mapping(key: "ABC|XLON")
+
+    assert_no_difference "Security.count" do
+      assert_not mapping.select!("ABC||alpha_vantage")
+    end
+    assert_nil mapping.reload.mappable
+    assert mapping.awaiting_exchange?
+    assert_equal "XLON", mapping.exchange_choices.first.last
+
+    assert mapping.select!("ABC||alpha_vantage", exchange_operating_mic: "XLON")
+    assert_equal london, mapping.reload.mappable
+  end
+
   test "the CSV exchange can be confirmed for a provider result without one" do
     Security.stubs(:providers).returns([ :provider ])
     Security.stubs(:search_provider).returns([
