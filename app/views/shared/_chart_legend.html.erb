@@ -1,0 +1,12 @@
+<%# locals: (items:, wrapper_class: "mb-3") %>
+<div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-secondary <%= wrapper_class %>">
+  <% items.each do |item| %>
+    <span class="inline-flex items-center gap-1.5 max-w-full">
+      <span class="h-2 w-2 shrink-0 rounded-full" style="background-color: <%= item[:color] %>"></span>
+      <span class="truncate" title="<%= item[:name] %>"><%= item[:name] %></span>
+      <% if item[:value] %>
+        <span class="shrink-0 text-primary privacy-sensitive"><%= item[:value] %></span>
+      <% end %>
+    </span>
+  <% end %>
+</div>
