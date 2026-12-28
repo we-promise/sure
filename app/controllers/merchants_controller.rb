@@ -56,7 +56,7 @@ class MerchantsController < ApplicationController
     def search_params
       q = params.fetch(:q, {}).permit(
         :search, :start_date, :end_date, :amount, :amount_operator,
-        accounts: [], categories: [], tags: [], types: [], status: []
+        accounts: [], account_ids: [], categories: [], tags: [], types: [], status: []
       ).to_h.compact_blank
       q.delete("amount_operator") unless q["amount"].present?
       q

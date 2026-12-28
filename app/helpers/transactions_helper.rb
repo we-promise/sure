@@ -273,6 +273,15 @@ module TransactionsHelper
     @transaction_filter_account_names.fetch(account_id, account_id)
   end
 
+  # The accounts the filter menu starts with checked. The menu submits ids, but
+  # a link can also name accounts, and the search narrows by both.
+  def transaction_filter_checked_accounts(accounts, q)
+    names, ids = q[:accounts].presence, q[:account_ids].presence
+    return [] unless names || ids
+
+    accounts.select { |account| (names.nil? || names.include?(account.name)) && (ids.nil? || ids.include?(account.id)) }
+  end
+
   # @param name [String] the category name the filter submitted
   # @return [String] its display name with its parent, or the name as is when no category has it
   def transaction_filter_category_name(name)

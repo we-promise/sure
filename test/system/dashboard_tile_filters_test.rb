@@ -84,6 +84,45 @@ class DashboardTileFiltersTest < ApplicationSystemTestCase
     assert_equal [ checking.id, savings.id ].sort, DashboardFilter.new(user.reload, "spending_trend_accounts").hidden_ids.sort
   end
 
+  test "the account filter in Transactions shows and changes the accounts an Outflows link carries" do
+    user = users(:family_admin)
+    checking, card, food = accounts(:depository), accounts(:credit_card), categories(:food_and_drink)
+    create_transaction(account: checking, name: "Checking lunch", amount: 100, category: food)
+    create_transaction(account: card, name: "Card lunch", amount: 100, category: food)
+    create_transaction(account: card, name: "Card taxi", amount: 100)
+    create_transaction(account: card, name: "Older card lunch", amount: 100, category: food, date: 2.years.ago.to_date)
+    DashboardFilter.new(user, "outflows_donut_accounts").update!(offered_ids: user.family.accounts.ids, checked_ids: [ checking.id ])
+    sign_in user
+
+    visit root_path
+    find("#outflows-donut-section a[data-category-id='#{food.id}']").click
+    assert_text "Checking lunch"
+    assert_no_text "Card lunch"
+    carried = Rack::Utils.parse_nested_query(URI.parse(current_url).query)["q"]
+
+    find("#transaction-filters-button").click
+    within "#transaction-filters-menu" do
+      assert_selector "summary", text: "1 of 2"
+      find("summary", text: "Cash").click
+      uncheck checking.name
+      find("input[aria-label='Credit Cards']").check
+      click_button "Apply"
+    end
+
+    assert_text "Card lunch"
+    [ "Checking lunch", "Card taxi", "Older card lunch" ].each { |name| assert_no_text name }
+    applied = Rack::Utils.parse_nested_query(URI.parse(current_url).query)["q"]
+    assert_equal carried.slice("start_date", "end_date").merge("account_ids" => [ card.id ]), applied.slice("start_date", "end_date", "accounts", "account_ids")
+    # The menu names a checked category's subcategories too, which lists the same transactions.
+    assert_equal carried["categories"] + food.subcategories.pluck(:name), applied["categories"]
+
+    find("#transaction-filters-button").click
+    within "#transaction-filters-menu" do
+      assert_selector "summary", text: /Cash\s+0 of 2/
+      assert_selector "summary", text: /Credit Cards\s+1 of 1/
+    end
+  end
+
   # Named one by one, this many subcategories are more than the web server takes in an address.
   test "a category with hundreds of subcategories, one hidden, opens from its link and its chart slice" do
     user = users(:family_admin)
