@@ -1,10 +1,11 @@
 # Finds a card's annual fee in its own transactions. A fee charge refunded
 # for most of its amount soon after was waived (e.g. a downgrade). The
-# largest charge in the last ~13 months that wasn't waived gives the amount
-# and the date it renews, the most recent one on a tie. If every charge was
+# largest charge of the latest year that wasn't waived gives the amount and
+# the date it renews, the most recent one on a tie. If every charge was
 # waived, the largest waived one still gives the renewal date.
 # Only posted entries in the card's own currency count, so the amount stored
-# on the card is always in that currency.
+# on the card is always in that currency. An excluded entry doesn't count, and
+# a split one counts once, as the charge the bank made.
 class CreditCard::AnnualFeeDetector
   FEE_PATTERN = /\b(annual|renewal)\s+(membership\s+)?fee\b|\bmembership\s+fee\b/i
   # A credit that doesn't repeat the fee's wording counts only when its name
@@ -12,6 +13,9 @@ class CreditCard::AnnualFeeDetector
   # perk such as "Airline Fee Credit".
   GENERIC_CREDIT_WORDS = %w[fee fees refund refunded credit reversal reversed adjustment adjusted waiver waived].freeze
   LOOKBACK = 400.days
+  # The lookback can hold two renewals of the same fee, and a renewal can post
+  # a few days short of a year after the last one.
+  RENEWAL_CYCLE = 360
   REFUND_WINDOW = 90
 
   Result = Data.define(:amount, :date, :refunded)
@@ -29,7 +33,7 @@ class CreditCard::AnnualFeeDetector
 
     waived = waived_charges(charges)
     kept = charges - waived
-    charge = (kept.presence || waived).max_by { |e| [ e.amount, e.date ] }
+    charge = latest_year(kept.presence || waived).max_by { |e| [ e.amount, e.date ] }
     Result.new(amount: charge.amount, date: charge.date, refunded: kept.empty?)
   end
 
@@ -40,20 +44,31 @@ class CreditCard::AnnualFeeDetector
 
     # The lock reloads the card, so a value saved since it was loaded is
     # kept. Each field, and each part of the date, is filled in only when
-    # it's still missing.
+    # it's still missing and the user didn't clear it.
     card.with_lock do
-      card.annual_fee = result.amount if card.annual_fee.blank? && !result.refunded
-      card.annual_fee_month = result.date.month if card.annual_fee_month.blank?
-      card.annual_fee_day = result.date.day if card.annual_fee_day.blank?
+      fill(:annual_fee, result.amount) unless result.refunded
+      fill(:annual_fee_month, result.date.month)
+      fill(:annual_fee_day, result.date.day)
       card.save! if card.changed?
     end
     result
   end
 
   private
+    def fill(attribute, value)
+      card[attribute] = value if card[attribute].blank? && card.enrichable?(attribute)
+    end
+
+    def latest_year(charges)
+      latest = charges.map(&:date).max
+      charges.select { |charge| charge.date > latest - RENEWAL_CYCLE }
+    end
+
     def fee_named_entries
       @fee_named_entries ||= card.account.entries
         .excluding_pending
+        .not_excluded_or_split_parent
+        .where(parent_entry_id: nil)
         .where(entryable_type: "Transaction", currency: card.account.currency, date: (as_of - LOOKBACK)..as_of)
         .where("entries.name ILIKE ?", "%fee%")
         .to_a

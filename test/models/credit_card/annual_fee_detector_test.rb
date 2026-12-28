@@ -119,6 +119,45 @@ class CreditCard::AnnualFeeDetectorTest < ActiveSupport::TestCase
     assert CreditCard::AnnualFeeDetector.new(@card, as_of: Date.new(2026, 11, 17)).detect.refunded
   end
 
+  test "a split fee counts once, so one refund waives it" do
+    fee = charge("Annual Fee", 95, Date.new(2026, 8, 1))
+    fee.split!([ { name: "Annual Fee", amount: 60 }, { name: "Annual Fee", amount: 35 } ])
+    assert_equal 95, detect.amount
+
+    charge("Annual Fee Refund", -95, Date.new(2026, 8, 20))
+    assert detect.refunded
+  end
+
+  test "a split refund waives one fee" do
+    2.times { charge("Annual Fee", 95, Date.new(2026, 8, 1)) }
+    refund = charge("Annual Fee Refund", -95, Date.new(2026, 8, 20))
+    refund.split!([ { name: "Annual Fee Refund", amount: -48 }, { name: "Annual Fee Refund", amount: -47 } ])
+
+    assert_not detect.refunded
+  end
+
+  test "an excluded duplicate of a waived fee is ignored" do
+    charge("Annual Fee", 95, Date.new(2026, 8, 1))
+    charge("Annual Fee", 95, Date.new(2026, 8, 1)).update!(excluded: true)
+    charge("Annual Fee Refund", -95, Date.new(2026, 8, 20))
+
+    assert detect.refunded
+  end
+
+  test "a renewal at a lower fee replaces last year's higher one" do
+    charge("Annual Fee", 550, Date.new(2025, 11, 17))
+    charge("Annual Fee", 95, Date.new(2026, 11, 15))
+
+    assert_equal [ 95, Date.new(2026, 11, 15) ], [ detect.amount, detect.date ]
+  end
+
+  test "a smaller fee later in the same year doesn't replace the main one" do
+    charge("Renewal Membership Fee", 450, Date.new(2025, 11, 20))
+    charge("Renewal Membership Fee", 175, Date.new(2026, 10, 20))
+
+    assert_equal 450, detect.amount
+  end
+
   test "pending charges are ignored" do
     charge("Annual Fee", 95, Date.new(2026, 11, 10), extra: { "plaid" => { "pending" => true } })
 
@@ -136,6 +175,10 @@ class CreditCard::AnnualFeeDetectorTest < ActiveSupport::TestCase
   end
 
   private
+    def detect
+      CreditCard::AnnualFeeDetector.new(@card, as_of: Date.new(2026, 11, 17)).detect
+    end
+
     def charge(name, amount, date, extra: {})
       @account.entries.create!(name: name, amount: amount, currency: "USD", date: date, entryable: Transaction.new(extra: extra))
     end

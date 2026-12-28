@@ -27,6 +27,17 @@ class AnnualFeesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 120, @account.credit_card.reload.annual_fee
   end
 
+  test "a fee and date the user cleared are not filled in again" do
+    @account.credit_card.update!(annual_fee: 49, annual_fee_month: 4, annual_fee_day: 12)
+    @account.entries.create!(name: "Gym Membership Fee", amount: 49, currency: "USD", date: 2.months.ago.to_date, entryable: Transaction.new)
+    patch credit_card_path(@account), params: { account: { accountable_attributes: { id: @account.accountable_id, annual_fee: "", annual_fee_month: "", annual_fee_day: "" } } }
+
+    post detect_annual_fees_url
+
+    card = @account.credit_card.reload
+    assert_equal [ nil, nil, nil ], [ card.annual_fee, card.annual_fee_month, card.annual_fee_day ]
+  end
+
   test "the card overview shows the next fee" do
     @account.credit_card.update!(annual_fee: 120, annual_fee_month: 4, annual_fee_day: 12)
 
