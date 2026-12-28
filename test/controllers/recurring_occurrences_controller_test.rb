@@ -701,6 +701,7 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
     assert_match I18n.t("recurring_occurrences.show.settled"), response.body
     assert_no_match I18n.t("recurring_occurrences.show.paid_of", paid: "$0.00", expected: "$15.99"), response.body
     assert_no_match "$15.99", response.body, "hidden-payment remainders must not leak expected totals"
+    assert_select "input[name=amount][value='15.99']", count: 0
   end
 
   test "a pending suggestion on an account the viewer cannot reach hides its amount and date" do
@@ -727,7 +728,7 @@ class RecurringOccurrencesControllerTest < ActionDispatch::IntegrationTest
     assert_no_match I18n.l(paid_on, format: :short_with_year), response.body
     assert_no_match "SECRET-REF-991", response.body
     assert_match I18n.t("recurring_occurrences.show.manual_payment"), response.body
-    assert_equal due_on, @occurrence.due_on
+    assert_equal due_on, @occurrence.reload.due_on
   end
 
   test "unlinking a payment reopens an auto-closed occurrence" do

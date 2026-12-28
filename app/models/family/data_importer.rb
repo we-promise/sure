@@ -148,7 +148,9 @@ class Family::DataImporter
       import_recurring_allocations(records["RecurringAllocation"] || [])
       import_recurring_price_changes(records["RecurringPriceChange"] || [])
       import_recurring_match_rejections(records["RecurringMatchRejection"] || [])
-      generate_upcoming_for_imported_recurring_series!
+      # Session imports span multiple chunks; defer generation until publish
+      # has imported every chunk so rules/occurrences are all present.
+      generate_upcoming_for_imported_recurring_series! unless @import_session.present?
       import_transfers(records["Transfer"] || [])
       import_rejected_transfers(records["RejectedTransfer"] || [])
       import_trades(records["Trade"] || [])
