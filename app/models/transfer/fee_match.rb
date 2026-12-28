@@ -131,7 +131,12 @@ class Transfer::FeeMatch
         fresh.apply_review!(data)
       end
     end
-  rescue ActiveRecord::RecordNotFound, ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique, ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked
+  rescue ActiveRecord::RecordInvalid => e
+    raise unless e.record.is_a?(Transfer)
+    raise unless %i[inflow_transaction_id outflow_transaction_id].any? { |attr| e.record.errors.of_kind?(attr, :taken) }
+
+    raise Invalid
+  rescue ActiveRecord::RecordNotFound, ActiveRecord::RecordNotUnique, ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked
     raise Invalid
   end
 

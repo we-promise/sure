@@ -1181,6 +1181,8 @@ class Account < ApplicationRecord
       user = family.users.find_by(id: user_id, active: true)
       matches = transfers.where.not(matched_fee_transaction_id: nil)
       ids = matches.pluck(:inflow_transaction_id, :outflow_transaction_id, :matched_fee_transaction_id).flatten
+      # Unlinking also deletes transfer-owned fees, even on transfers without a matched fee.
+      ids.concat(Transaction.where(transfer_id: transfers.select(:id)).pluck(:id))
       account_ids = Entry.where(entryable_type: "Transaction", entryable_id: ids).distinct.pluck(:account_id)
       account_ids |= [ id ]
       unless user && family.accounts.writable_by(user).where(id: account_ids).count == account_ids.size

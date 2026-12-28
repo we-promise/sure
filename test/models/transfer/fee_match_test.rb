@@ -244,16 +244,95 @@ class Transfer::FeeMatchTest < ActiveSupport::TestCase
     assert_empty suggestions(@debit)
   end
 
-  test "a failed confirmation rolls back the split and fee link" do
+  test "account deletion checks transfer-owned fees before scheduling" do
+    transfer = transfer_with_fee(@destination)
+    share_destination_read_only
+    Current.set(session: @user.sessions.build) do
+      assert_raises(Entry::MatchedFeeError) { @source.destroy_later }
+    end
+    assert_not @source.reload.pending_deletion?
+    assert_equal 1, transfer.fee_transactions.count
+  end
+
+  test "queued account deletion rechecks access to transfer-owned fees" do
+    transfer = transfer_with_fee(@destination)
+    @source.mark_for_deletion!
+    share_destination_read_only
+    fee = transfer.fee_transactions.sole.entry
+
+    DestroyJob.perform_now(@source, requested_by_id: @user.id)
+
+    assert Account.exists?(@source.id)
+    assert Transfer.exists?(transfer.id)
+    assert Entry.exists?(fee.id)
+  end
+
+  test "deleting a leg cannot destroy a transfer-owned fee on a read-only account" do
+    transfer = transfer_with_fee(@destination)
+    share_destination_read_only
+    leg = transfer.outflow_transaction.entry
+    assert_raises(Entry::MatchedFeeError) { leg.destroy_unless_split_part_transferred!(user: @user) }
+    assert Entry.exists?(leg.id)
+    assert_equal 1, transfer.fee_transactions.count
+  end
+
+  test "one-sided deletion is still allowed when only the writable side has a transfer-owned fee" do
+    transfer = transfer_with_fee(@source)
+    share_destination_read_only
+    transfer.outflow_transaction.entry.destroy_unless_split_part_transferred!(user: @user)
+    assert_not Transfer.exists?(transfer.id)
+    assert Entry.exists?(transfer.inflow_transaction.entry.id)
+  end
+
+  test "account deletion keeps a read-only counterpart when the only fee is on the deleted account" do
+    transfer = transfer_with_fee(@source)
+    share_destination_read_only
+    counterpart = transfer.inflow_transaction.entry
+    @source.mark_for_deletion!
+    DestroyJob.perform_now(@source, requested_by_id: @user.id)
+
+    assert_not Account.exists?(@source.id)
+    assert_not Transfer.exists?(transfer.id)
+    assert Entry.exists?(counterpart.id)
+  end
+
+  test "a competing transfer on either leg requires another review" do
     match = suggestions(@debit).sole
-    Transfer.any_instance.stubs(:confirm!).raises(ActiveRecord::RecordInvalid)
+    review = match.review_for(@debit)
+    %i[inflow_transaction_id outflow_transaction_id].each do |attribute|
+      duplicate = Transfer.new
+      duplicate.errors.add(attribute, :taken)
+      Transfer.stubs(:create!).raises(ActiveRecord::RecordInvalid.new(duplicate))
+      assert_no_difference [ "Entry.count", "Transfer.count" ] do
+        assert_raises(Transfer::FeeMatch::Invalid) { match.confirm!(review:) }
+      end
+    end
+  end
+
+  test "an unrelated validation failure rolls back the split and surfaces the original error" do
+    match = suggestions(@debit).sole
+    invalid = Transfer.new
+    invalid.errors.add(:base, :invalid)
+    Transfer.any_instance.stubs(:confirm!).raises(ActiveRecord::RecordInvalid.new(invalid))
     assert_no_difference [ "Entry.count", "Transfer.count" ] do
-      assert_raises(Transfer::FeeMatch::Invalid) { match.confirm!(review: match.review_for(@debit)) }
+      error = assert_raises(ActiveRecord::RecordInvalid) { match.confirm!(review: match.review_for(@debit)) }
+      assert_same invalid, error.record
     end
     assert_not @debit.reload.excluded?
   end
 
   private
+    def transfer_with_fee(account)
+      transfer = create_transfer(from_account: @source, to_account: @destination, amount: 100, currency: "EUR")
+      transfer.fee_transactions << create_transaction(account:, amount: 2, currency: "EUR").transaction
+      transfer
+    end
+
+    def share_destination_read_only
+      @destination.update!(owner: users(:family_member))
+      @destination.account_shares.create!(user: @user, permission: "read_only")
+    end
+
     def suggestions(entry)
       Transfer::FeeMatch.suggestions(entry, user: @user)
     end
