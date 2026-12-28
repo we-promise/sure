@@ -267,6 +267,18 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert later_line.reload.left_out?
   end
 
+  test "each switch explains itself in a tooltip that touch and keyboard can open" do
+    get budget_budget_categories_path(@budget)
+
+    assert_response :success
+    assert_select "##{dom_id(@parent_budget_category, :form)}" do
+      %w[left_out rollover].each do |switch|
+        assert_select "button[aria-describedby] + [role=tooltip]", text: I18n.t("budget_categories.budget_category_form.#{switch}_title")
+      end
+      assert_select "form:has(input[role=switch]) [title]", count: 0
+    end
+  end
+
   test "each switch and the amount of a line save in a form of their own" do
     get budget_budget_categories_path(@budget)
 
