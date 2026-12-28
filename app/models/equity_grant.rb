@@ -1,5 +1,6 @@
 # A stock award (RSUs or options) with its vesting schedule, on an Investment
-# account of the "stock_plan" subtype.
+# account. New ones are entered on the "stock_plan" subtype, and a grant stays
+# valid if its account's subtype is changed later.
 #
 # Grants are tracked alongside the account, not as holdings: vests don't create
 # lots, so they don't change the account's balance or net worth.
@@ -25,7 +26,7 @@ class EquityGrant < ApplicationRecord
   validates :notes, length: { maximum: 500 }
   validates :total_units, numericality: { greater_than: 0, less_than: AMOUNT_LIMIT }, allow_nil: true
   validates :strike_price, numericality: { greater_than_or_equal_to: 0, less_than: AMOUNT_LIMIT }, allow_nil: true
-  validate :account_is_a_stock_plan
+  validate :account_is_an_investment
 
   # The ticker's security is looked up when the ticker changes, in the
   # background, so rendering a grant never calls a price provider. Queued on
@@ -141,14 +142,32 @@ class EquityGrant < ApplicationRecord
     # The resolver falls back to the closest ticker it finds, which would value
     # the grant as another company's shares.
     def exact_security_for(ticker)
-      match = Security::Resolver.new(ticker).resolve
+      match = Security::Resolver.new(ticker, exchange_operating_mic: home_exchange_for(ticker)).resolve
       raise SecurityLookupFailed, ticker if match&.offline_reason == "resolution_pending"
 
       match if match&.ticker&.upcase == ticker
     end
 
-    def account_is_a_stock_plan
-      errors.add(:account, :not_a_stock_plan) unless account&.investment&.stock_plan?
+    # Two companies can share a ticker in different countries, so a listing in
+    # the family's own is preferred. Without one the resolver looks everywhere:
+    # an employer's stock is often listed abroad. A listing already stored needs
+    # no provider, so an outage doesn't hold it up.
+    def home_exchange_for(ticker)
+      country = account.family.country
+      return if country.blank?
+
+      stored = Security.online.where(ticker: ticker, country_code: country.upcase).find { |listing| listing.exchange_operating_mic.present? && !listing.country_hint? }
+      return stored.exchange_operating_mic if stored
+
+      failed = false
+      listings = Security.search_provider(ticker, country_code: country, technical_failure: ->(_provider) { failed = true })
+      raise SecurityLookupFailed, ticker if failed && listings.empty?
+
+      listings.find { |listing| listing.ticker&.upcase == ticker && listing.country_code&.upcase == country.upcase }&.exchange_operating_mic
+    end
+
+    def account_is_an_investment
+      errors.add(:account, :not_an_investment) unless account&.investment?
     end
 
     def resolve_security_later

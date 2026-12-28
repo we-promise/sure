@@ -21,11 +21,14 @@ class EquityGrantTest < ActiveSupport::TestCase
     assert_nil another.grant_identifier
   end
 
-  test "grants live only on stock plan accounts" do
+  test "grants live only on investment accounts, and stay valid when the subtype changes" do
     grant = accounts(:depository).equity_grants.build(ticker: "ACME")
 
     assert_not grant.valid?
-    assert grant.errors.of_kind?(:account, :not_a_stock_plan)
+    assert grant.errors.of_kind?(:account, :not_an_investment)
+
+    @account.investment.update!(subtype: "brokerage")
+    assert EquityGrant.find(@grant.id).update(total_units: 300)
   end
 
   test "rejects identifiers and tickers longer than their columns" do
@@ -133,6 +136,19 @@ class EquityGrantTest < ActiveSupport::TestCase
     assert_equal securities(:aapl), apple.reload.security
   end
 
+  test "prefers a listing in the family's country, and looks everywhere without one" do
+    abroad = Security.new(ticker: "ACME", country_code: "CA", exchange_operating_mic: "XTSE")
+    home = Security.new(ticker: "ACME", country_code: "US", exchange_operating_mic: "XNAS")
+    @account.family.update!(country: "US")
+
+    { [ abroad, home ] => "XNAS", [ abroad ] => nil }.each do |listings, exchange|
+      Security.stubs(:search_provider).returns(listings)
+      Security::Resolver.expects(:new).with("ACME", exchange_operating_mic: exchange).returns(stub(resolve: nil))
+
+      @grant.resolve_security!
+    end
+  end
+
   test "drops a lookup's answer when the ticker changed meanwhile" do
     grant = @account.equity_grants.create!(ticker: "AAPL")
     EquityGrant.find(grant.id).update!(ticker: "MSFT")
@@ -148,6 +164,23 @@ class EquityGrantTest < ActiveSupport::TestCase
 
     assert_enqueued_with(job: EquityGrantSecurityJob, args: [ @grant ]) { EquityGrantSecurityJob.perform_now(@grant) }
     assert_nil @grant.reload.security_id
+  end
+
+  test "a listing already stored in the family's country is found without a provider" do
+    @account.family.update!(country: "US")
+    Security.expects(:search_provider).never
+    apple = @account.equity_grants.create!(ticker: "AAPL")
+
+    apple.resolve_security!
+
+    assert_equal securities(:aapl), apple.reload.security
+  end
+
+  test "a search for the family's own listing that failed is tried again later" do
+    Security.stubs(:search_provider).with { |_ticker, technical_failure:, **| technical_failure.call(nil) || true }.returns([])
+    Security::Resolver.expects(:new).never
+
+    assert_enqueued_with(job: EquityGrantSecurityJob, args: [ @grant ]) { EquityGrantSecurityJob.perform_now(@grant) }
   end
 
   test "a grant that ends on a later date still has the vests before it" do
@@ -180,6 +213,14 @@ class EquityGrantTest < ActiveSupport::TestCase
     assert vest.errors.of_kind?(:units_withheld, :exceeds_units)
   end
 
+  test "a vest takes its account's currency, and refuses one that doesn't exist" do
+    vest = @grant.vests.first
+
+    assert_equal @account.currency, vest.currency
+    [ "XYZ", "DOLLARS" ].each { |code| assert_not vest.update(currency: code), code }
+    assert vest.errors.of_kind?(:currency, :inclusion)
+  end
+
   test "refuses numbers its columns can't hold" do
     assert_not @account.equity_grants.build(ticker: "ACME", total_units: "1e18").valid?
     assert_not @account.equity_grants.build(ticker: "ACME", strike_price: "1e15").valid?
@@ -196,6 +237,7 @@ class EquityGrantTest < ActiveSupport::TestCase
 
   private
     def resolves_to(security)
+      Security.stubs(:search_provider).returns([])
       Security::Resolver.any_instance.stubs(:resolve).returns(security)
     end
 end
