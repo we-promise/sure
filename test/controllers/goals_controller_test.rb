@@ -590,7 +590,8 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
                           name: "EUR reserve", currency: "EUR", balance: 100)
     @goal.goal_accounts.build(account: eur)
     @goal.save!
-    ExchangeRate.stubs(:provider).returns(nil)
+    # A bare mock fails the page if it asks for a rate.
+    ExchangeRate.stubs(provider: mock("rate provider"), fallback_provider?: false)
 
     warning = I18n.t("goals.currency_warning.body", count: 1, from: "EUR", to: @goal.currency)
 

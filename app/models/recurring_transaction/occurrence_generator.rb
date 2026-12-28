@@ -154,9 +154,18 @@ class RecurringTransaction
           row
         end
 
-        result = RecurringOccurrence.insert_all(rows, unique_by: "idx_recurring_occurrences_identity")
-        update_historical_amounts(pairs) if historical
+        result = RecurringOccurrence.transaction(requires_new: true) do
+          inserted = RecurringOccurrence.insert_all(rows, unique_by: "idx_recurring_occurrences_identity")
+          update_historical_amounts(pairs) if historical
+          inserted
+        end
         result.rows.size
+      rescue ActiveRecord::InvalidForeignKey
+        # Series can be destroyed outside the family lock (UI, API, cascades)
+        # between being loaded and this insert; nothing is left to generate.
+        raise if RecurringTransaction.exists?(series.id)
+
+        0
       end
 
       # Rows that already existed when a history was first generated can carry

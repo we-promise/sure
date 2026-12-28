@@ -5,6 +5,37 @@ class Settings::PreferencesControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:family_admin)
   end
 
+  test "the risk-free rate is offered to an admin with preview features, at the family's value" do
+    user = users(:family_admin)
+    user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => true))
+    user.family.update!(risk_free_rate_percent: BigDecimal("4.35"))
+
+    get settings_preferences_url
+
+    assert_response :success
+    assert_select "input[type='number'][name='user[family_attributes][risk_free_rate_percent]'][min='-10'][max='100'][step='0.01'][value='4.35']"
+    input = css_select("input[name='user[family_attributes][risk_free_rate_percent]']").sole
+    assert_select "p##{input["aria-describedby"]}", text: I18n.t("settings.preferences.show.risk_free_rate_percent_hint")
+  end
+
+  test "the risk-free rate is not offered without preview features" do
+    get settings_preferences_url
+
+    assert_response :success
+    assert_select "input[name='user[family_attributes][risk_free_rate_percent]']", count: 0
+  end
+
+  test "the risk-free rate is not offered to a non-admin" do
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+
+    get settings_preferences_url
+
+    assert_response :success
+    assert_select "input[name='user[family_attributes][risk_free_rate_percent]']", count: 0
+  end
+
   test "get" do
     get settings_preferences_url
 
