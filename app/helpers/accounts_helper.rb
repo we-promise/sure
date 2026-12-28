@@ -84,10 +84,12 @@ module AccountsHelper
     end
   end
 
+  # Account groups with the accounts this user hasn't hidden. Archived accounts
+  # stay in, so the group can count them in its "archived accounts" link.
   def sidebar_account_groups(groups)
     hidden_ids = Current.user&.sidebar_hidden_account_ids.to_a.to_set
     groups.filter_map do |group|
-      visible_accounts = group.accounts.reject { |account| hidden_ids.include?(account.id.to_s) }
+      visible_accounts = group.accounts.reject { |account| hidden_ids.include?(account.id.to_s) && !account.archived? }
       [ group, visible_accounts ] if visible_accounts.any?
     end
   end
@@ -113,7 +115,7 @@ module AccountsHelper
       .pluck(:from_currency, Arel.sql("MAX(date) FILTER (WHERE date <= #{today})"), Arel.sql("MIN(date) FILTER (WHERE date > #{today})"))
 
     [
-      family.build_cache_key("account_sidebar_tabs_v14", invalidate_on_data_updates: true),
+      family.build_cache_key("account_sidebar_tabs_v15", invalidate_on_data_updates: true),
       Current.user&.id,
       Current.account_share_version,
       providers_version,

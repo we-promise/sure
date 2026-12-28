@@ -1901,6 +1901,21 @@ class UserTest < ActiveSupport::TestCase
     assert_equal [ accounts(:depository).id ], @user.reload.manual_account_order["depository"]
   end
 
+  test "update_manual_account_order keeps the place of saved accounts the sidebar left out" do
+    first, archived, second, third = %w[First Archived Second Third].map do |name|
+      families(:dylan_family).accounts.create!(name: name, currency: "USD", balance: 0, accountable: Depository.new, owner: @user).id
+    end
+    @user.update_manual_account_order("depository", [ first, archived, second, third ])
+    Account.find(archived).update!(archived: true)
+
+    @user.update_manual_account_order("depository", [ third, first, second ])
+    assert_equal [ third, first, archived, second ], @user.reload.manual_account_order["depository"]
+
+    @user.update_manual_account_order("depository", [ archived, first, second, third ])
+    @user.update_manual_account_order("depository", [ second, first, third ])
+    assert_equal [ archived, second, first, third ], @user.reload.manual_account_order["depository"]
+  end
+
   test "update_manual_account_order drops accounts from another group" do
     @user.update_manual_account_order("depository", [ accounts(:credit_card).id, accounts(:depository).id ])
 
@@ -1917,34 +1932,37 @@ class UserTest < ActiveSupport::TestCase
     assert_equal({}, @user.reload.manual_account_order)
   end
 
-  test "update_manual_account_order keeps hidden accounts in their saved slots" do
+  test "update_manual_account_order keeps hidden accounts after the same neighbour" do
     depository = accounts(:depository)
     connected = accounts(:connected)
     hidden = families(:dylan_family).accounts.create!(name: "Hidden", currency: "USD", balance: 0, accountable: Depository.new, owner: @user)
     @user.update_manual_account_order("depository", [ depository.id, hidden.id, connected.id ])
-    @user.update_sidebar_hidden_account_ids([ hidden.id ])
+    @user.change_sidebar_hidden_accounts(hide: [ hidden.id ])
 
     # The sidebar sends only its visible rows after a drag.
     assert @user.update_manual_account_order("depository", [ connected.id, depository.id ])
 
-    assert_equal [ connected.id, hidden.id, depository.id ], @user.reload.manual_account_order["depository"]
+    assert_equal [ connected.id, depository.id, hidden.id ], @user.reload.manual_account_order["depository"]
   end
 
-  test "update_sidebar_hidden_account_ids keeps every accessible account, beyond one group's order limit" do
+  test "change_sidebar_hidden_accounts hides only accessible accounts, beyond one group's order limit" do
     ids = Array.new(User::MANUAL_ACCOUNT_ORDER_LIMIT) { SecureRandom.uuid } + [ accounts(:depository).id ]
 
-    assert @user.update_sidebar_hidden_account_ids(ids)
+    assert @user.change_sidebar_hidden_accounts(hide: ids)
 
     assert_equal [ accounts(:depository).id ], @user.reload.sidebar_hidden_account_ids
   end
 
-  test "update_sidebar_hidden_account_ids rejects an oversized list" do
-    @user.update_sidebar_hidden_account_ids([ accounts(:depository).id ])
-    ids = Array.new(User::SIDEBAR_HIDDEN_ACCOUNTS_LIMIT + 1) { SecureRandom.uuid }
+  test "change_sidebar_hidden_accounts changes nothing when too many accounts would be hidden" do
+    original_limit = User::SIDEBAR_HIDDEN_ACCOUNTS_LIMIT
+    silence_warnings { User.const_set(:SIDEBAR_HIDDEN_ACCOUNTS_LIMIT, 1) }
+    assert @user.change_sidebar_hidden_accounts(hide: [ accounts(:depository).id ])
 
-    assert_not @user.update_sidebar_hidden_account_ids(ids)
+    assert_not @user.change_sidebar_hidden_accounts(hide: [ accounts(:credit_card).id ])
 
     assert_equal [ accounts(:depository).id ], @user.reload.sidebar_hidden_account_ids
+  ensure
+    silence_warnings { User.const_set(:SIDEBAR_HIDDEN_ACCOUNTS_LIMIT, original_limit) }
   end
 
   test "reports biggest expenses limit defaults to 10 and only returns an offered choice" do
@@ -1970,7 +1988,7 @@ class UserTest < ActiveSupport::TestCase
   end
 
   test "changing hidden sidebar accounts only touches the accounts named" do
-    @user.update_sidebar_hidden_account_ids([ accounts(:depository).id ])
+    @user.change_sidebar_hidden_accounts(hide: [ accounts(:depository).id ])
 
     @user.change_sidebar_hidden_accounts(hide: [ accounts(:credit_card).id ], show: [])
 

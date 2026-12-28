@@ -1,5 +1,7 @@
 <%# locals: (account_group:, accounts:, mobile: false, all_tab: false, open: nil, sortable: false, **args) %>
 
+<%# Archived accounts still count in the group total but are not listed. %>
+<% shown_accounts, archived_accounts = accounts.partition { |account| !account.archived? } %>
 <% copy = account_group.dom_id(tab: all_tab ? :all : nil, mobile: mobile) %>
 <div id="<%= copy %>"
      data-group-key="<%= account_group.key %>"
@@ -60,7 +62,7 @@
             action: "dragover->sortable-list#dragOver drop->sortable-list#drop account-sort-mode:stop@window->sortable-list#releaseKeyboardGrab turbo:before-visit@window->sortable-list#saveBeforeVisit"
           } : {} do %>
       <% manual_positions = Current.user ? Current.user.manual_account_order[account_group.key].to_a.each_with_index.to_h : {} %>
-      <% accounts.each do |account| %>
+      <% shown_accounts.each do |account| %>
         <%# Rows become draggable only in sort mode (account-sort-mode). %>
         <%= tag.div class: "flex items-center gap-1 rounded-lg",
               data: sortable ? {
@@ -125,6 +127,13 @@
         <% end %>
         <% end %>
       <% end %>
+    <% end %>
+
+    <% if archived_accounts.any? %>
+      <%= link_to t("accounts.sidebar.archived_accounts", count: archived_accounts.size),
+            accounts_path,
+            class: "block px-3 py-1 text-xs text-secondary hover:underline",
+            data: { turbo_frame: "_top" } %>
     <% end %>
 
     <div class="my-2">

@@ -770,6 +770,7 @@ Rails.application.routes.draw do
       get :activity_filters
       patch :toggle_active
       patch :toggle_exclude_from_reports
+      patch :toggle_archived
       patch :toggle_sidebar_hidden
       patch :reconcile_all
       patch :set_default

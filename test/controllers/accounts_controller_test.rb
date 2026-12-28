@@ -3562,6 +3562,62 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to account_url(accounts(:credit_card))
   end
 
+  test "toggle_archived toggles the flag without excluding the account from reports" do
+    patch toggle_archived_account_url(@account)
+    assert_redirected_to accounts_path
+    assert @account.reload.archived?
+    assert_not @account.exclude_from_reports?
+
+    patch toggle_archived_account_url(@account)
+    assert_redirected_to accounts_path
+    assert_not @account.reload.archived?
+  end
+
+  test "toggle_archived requires write permission" do
+    sign_in users(:family_member)
+
+    patch toggle_archived_account_url(accounts(:credit_card))
+    assert_redirected_to account_url(accounts(:credit_card))
+    assert_not accounts(:credit_card).reload.archived?
+  end
+
+  test "sidebar leaves out archived accounts but the accounts page still lists them" do
+    @account.update!(archived: true)
+
+    get root_url
+
+    assert_response :success
+    assert_select "#account-sidebar-tabs a[href=?]", account_path(accounts(:credit_card))
+    assert_select "#account-sidebar-tabs a[href=?]", account_path(@account), count: 0
+    assert_select "#account-sidebar-tabs a[href=?]", accounts_path, text: I18n.t("accounts.sidebar.archived_accounts", count: 1)
+
+    get accounts_url
+
+    assert_response :success
+    assert_select "a[href=?]", account_path(@account), text: @account.name
+  end
+
+  test "an archived default account does not say it is the default" do
+    @user.update!(default_account: @account)
+    label = I18n.t("accounts.account.default_label")
+
+    get accounts_url
+    assert_select "##{dom_id(@account)} p", text: label
+
+    @account.update!(archived: true)
+    get accounts_url
+    assert_select "##{dom_id(@account)} p", text: label, count: 0
+  end
+
+  test "an archived account's page says it is archived" do
+    get account_url(@account)
+    assert_select "header [role=tooltip]", text: I18n.t("accounts.account.archived_indicator"), count: 0
+
+    @account.update!(archived: true)
+    get account_url(@account)
+    assert_select "header [role=tooltip]", text: I18n.t("accounts.account.archived_indicator")
+  end
+
   test "logo_options shows the icons found and Brandfetch inside the logo frame without saving" do
     Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
     @account.update!(institution_domain: "krungsri.com")
@@ -3871,7 +3927,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
   test "saving the sidebar visibility dialog keeps hidden accounts it doesn't list" do
     disabled = accounts(:credit_card)
-    @user.update_sidebar_hidden_account_ids([ disabled.id ])
+    @user.change_sidebar_hidden_accounts(hide: [ disabled.id ])
     disabled.disable!
 
     patch update_sidebar_visibility_accounts_url, params: {
@@ -3911,6 +3967,35 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     patch toggle_sidebar_hidden_account_url(@account)
     assert_redirected_to accounts_path
     assert_not_includes @user.reload.sidebar_hidden_account_ids, @account.id
+  end
+
+  test "archiving takes over from hiding an account in the user's sidebar" do
+    archived = accounts(:connected)
+    @user.change_sidebar_hidden_accounts(hide: [ @account.id, archived.id ])
+    archived.update!(archived: true)
+
+    get accounts_url
+
+    assert_select "#account-sidebar-tabs a[href=?]", account_path(archived), count: 0
+    assert_select "#account-sidebar-tabs a[href=?]", accounts_path, text: I18n.t("accounts.sidebar.archived_accounts", count: 1)
+    assert_select "#account-sidebar-tabs", text: /#{Regexp.escape(I18n.t("accounts.sidebar.settings.hide_accounts_count", count: 1))}/
+    assert_select "form[action=?]", toggle_sidebar_hidden_account_path(@account)
+    assert_select "form[action=?]", toggle_sidebar_hidden_account_path(archived), count: 0
+    assert_select "form[action=?]", toggle_archived_account_path(archived), text: /#{I18n.t("accounts.account.unarchive_description")}/
+
+    get sidebar_visibility_accounts_url
+
+    assert_select "input[name='shown_account_ids[]'][value=?]", @account.id
+    assert_select "input[name='shown_account_ids[]'][value=?]", archived.id, count: 0
+  end
+
+  test "a disabled account can still be archived from the accounts page" do
+    @account.disable!
+
+    get accounts_url
+
+    assert_select "form[action=?]", toggle_archived_account_path(@account)
+    assert_select "form[action=?]", toggle_sidebar_hidden_account_path(@account), count: 0
   end
 
   test "accounts page explains the account options and confirms disabling" do

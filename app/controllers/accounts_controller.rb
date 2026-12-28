@@ -6,7 +6,7 @@ class AccountsController < ApplicationController
   # layout: skip layout-only setup and never start an auto-sync from them.
   skip_before_action :sync_family, :set_default_chat, :restore_active_tabs, :detect_os, only: :sparkline
   before_action :set_account, only: %i[show activity_filters sparkline sync set_default remove_default clear_filter toggle_sidebar_hidden]
-  before_action :set_manageable_account, only: %i[logo_options toggle_active toggle_exclude_from_reports reconcile_all destroy unlink confirm_unlink select_provider]
+  before_action :set_manageable_account, only: %i[logo_options toggle_active toggle_exclude_from_reports toggle_archived reconcile_all destroy unlink confirm_unlink select_provider]
   before_action :ensure_linked_account, only: %i[confirm_unlink unlink]
   include Periodable
 
@@ -301,8 +301,7 @@ class AccountsController < ApplicationController
 
   # Dialog listing every account with a "show in sidebar" checkbox.
   def sidebar_visibility
-    @sidebar_accounts = Current.user.accessible_accounts
-      .visible
+    @sidebar_accounts = Current.user.sidebar_accounts
       .includes(:accountable)
       .order(:name)
       .group_by(&:accountable_type)
@@ -314,7 +313,7 @@ class AccountsController < ApplicationController
     return head :unprocessable_entity unless initial_visibility.is_a?(ActionController::Parameters)
 
     shown_ids = Array(params[:shown_account_ids]).to_set
-    eligible_ids = Current.user.accessible_accounts.visible.where(id: initial_visibility.keys).pluck(:id).map(&:to_s)
+    eligible_ids = Current.user.sidebar_accounts.where(id: initial_visibility.keys).pluck(:id).map(&:to_s)
     # Apply only changes made in this dialog, even if another tab changed a
     # different account or a sync added an account since the dialog opened.
     hide_ids = eligible_ids.select { |id| initial_visibility[id] == "shown" && !shown_ids.include?(id) }
@@ -346,6 +345,14 @@ class AccountsController < ApplicationController
   def toggle_exclude_from_reports
     @account.update!(exclude_from_reports: !@account.exclude_from_reports?)
     redirect_to accounts_path
+  end
+
+  # Toggles the archived flag for the whole family. An archived account keeps
+  # syncing and counting in reports; it is only left out of the sidebar and
+  # the account pickers.
+  def toggle_archived
+    @account.update!(archived: !@account.archived?)
+    redirect_back_or_to accounts_path
   end
 
   # Sets one reconciliation status for every transaction on a manually entered

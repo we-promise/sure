@@ -797,20 +797,33 @@ class User < ApplicationRecord
   end
 
   # Stores the order of one account group. Ids the user cannot access are
-  # dropped so the stored preference never references foreign accounts.
+  # dropped so the stored preference never references foreign accounts. The
+  # sidebar sends only the accounts it shows, so saved accounts it left out,
+  # such as archived or hidden ones, keep their place after the same neighbour.
   def update_manual_account_order(group_key, account_ids)
     group_key = group_key.to_s
     return false unless Accountable::TYPES.map(&:underscore).include?(group_key)
     return false unless account_ids.is_a?(Array)
 
     requested_ids = account_ids.map(&:to_s).uniq.first(MANUAL_ACCOUNT_ORDER_LIMIT)
-    accessible_ids = accessible_accounts.where(id: requested_ids, accountable_type: group_key.camelize).pluck(:id).to_set
+    accessible_ids = accessible_accounts.where(accountable_type: group_key.camelize).pluck(:id).to_set
     ordered_ids = requested_ids.select { |id| accessible_ids.include?(id) }
 
     with_locked_preferences do |prefs|
-      ordered_ids = keep_sidebar_hidden_positions(manual_account_order[group_key].to_a.map(&:to_s), ordered_ids)
+      saved_ids = Array(manual_account_order[group_key]).select { |id| accessible_ids.include?(id) }
+      saved_ids.each_with_index do |id, index|
+        next if ordered_ids.include?(id)
+
+        ordered_ids.insert(index.zero? ? 0 : ordered_ids.index(saved_ids[index - 1]) + 1, id)
+      end
       prefs["manual_account_order"] = manual_account_order.merge(group_key => ordered_ids.first(MANUAL_ACCOUNT_ORDER_LIMIT))
     end
+  end
+
+  # Accounts the user can choose to show or hide in the account sidebar.
+  # Disabled and archived accounts are never listed there.
+  def sidebar_accounts
+    accessible_accounts.visible.selectable
   end
 
   # Accounts the user has hidden from the account sidebar. They still count
@@ -823,18 +836,6 @@ class User < ApplicationRecord
   # Covers every account group, so it isn't capped like one group's order;
   # requests beyond this are rejected rather than cut short.
   SIDEBAR_HIDDEN_ACCOUNTS_LIMIT = 10_000
-
-  def update_sidebar_hidden_account_ids(account_ids)
-    requested_ids = Array(account_ids).map(&:to_s).reject(&:blank?).uniq
-    return false if requested_ids.size > SIDEBAR_HIDDEN_ACCOUNTS_LIMIT
-
-    accessible_ids = accessible_accounts.where(id: requested_ids).pluck(:id).map(&:to_s).to_set
-    hidden_ids = requested_ids.select { |id| accessible_ids.include?(id) }
-
-    with_locked_preferences do |prefs|
-      prefs["sidebar_hidden_account_ids"] = hidden_ids
-    end
-  end
 
   # Hides and shows accounts in one locked read-modify-write, so two requests
   # changing different accounts can't drop each other's change. Accounts in
@@ -862,25 +863,6 @@ class User < ApplicationRecord
       current = Array(prefs["sidebar_hidden_account_ids"]).map(&:to_s)
       prefs["sidebar_hidden_account_ids"] = current.include?(account_id) ? current - [ account_id ] : current + [ account_id ]
     end
-  end
-
-  # The sidebar only drags its visible rows, so a saved order arrives without
-  # the hidden ones. Hidden accounts keep their saved slots and the visible ids
-  # fill the remaining slots in their new order.
-  def keep_sidebar_hidden_positions(saved_ids, visible_ids)
-    hidden = sidebar_hidden_account_ids.to_set
-    kept = saved_ids.select { |id| hidden.include?(id) && !visible_ids.include?(id) }
-    return visible_ids if kept.empty?
-
-    remaining = visible_ids.dup
-    merged = saved_ids.filter_map do |id|
-      if kept.include?(id)
-        id
-      else
-        remaining.shift
-      end
-    end
-    merged + remaining
   end
 
   # Locked read-modify-write of the preferences JSONB: yields a copy of the
