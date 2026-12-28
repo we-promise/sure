@@ -134,6 +134,19 @@ class Portfolio::RebalancePlan::TradesTest < ActiveSupport::TestCase
     assert_equal bonds, trades.rows.last.security
   end
 
+  # Each sale is a cent short of its position, as rounding can leave one, but
+  # the plan keeps two cents of the class.
+  test "a class to keep is not sold to the last share, however little stays" do
+    funds = Array.new(2) { hold("equity", qty: 1, price: 1) }
+    keep = { targets: { equity: 1, fixed_income: 99 } }
+
+    parts = trades("sell_to_rebalance", whole_shares: false, **keep)
+
+    assert_equal funds.to_h { |fund| [ fund.ticker, "0.99".to_d ] }, parts.rows.to_h { |row| [ row.security.ticker, row.quantity ] }
+    assert_equal "0.02".to_d, 2 - total(parts, :sell)
+    assert_empty trades("sell_to_rebalance", **keep).rows
+  end
+
   test "part of a share stays when whole shares are sold, and crypto is always sold in parts" do
     fund = hold("equity", qty: "10.5", price: 100)
     coin = hold("alternative_investment", qty: "0.5", price: 60_000, mic: Provider::BinancePublic::BINANCE_MIC)

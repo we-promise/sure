@@ -100,16 +100,18 @@ class Portfolio::RebalancePlan::Trades
         return []
       end
 
+      # A plan sells whole units, so a class it leaves is sold for its value
+      # rounded down. Split, that can put a position short of its own value,
+      # which would keep back a whole share.
+      leaving = side == :sell && amount >= round_down(held.sum(&:value), precision)
+
       split(amount, held.to_h { |position| [ position, position.value ] })
-        .filter_map { |position, share| trade(bucket, position, side, share) }
+        .filter_map { |position, share| trade(bucket, position, side, share, all: leaving) }
     end
 
-    def trade(bucket, position, side, share)
+    def trade(bucket, position, side, share, all:)
       security = position.security
       price = position.value.to_r / position.qty.to_r
-      # Rounding to whole units can leave a position that is to go entirely a
-      # unit or two short of its value, which would keep back a whole share.
-      all = side == :sell && position.value - share < 2.to_d / 10**precision
       quantity = all ? position.qty.to_r : share.to_r / price
       quantity = round_down(quantity, whole_shares && !security.crypto_listing? ? 0 : FRACTION_DIGITS)
       # Rounded against the user. The share is a whole number of units, so a
