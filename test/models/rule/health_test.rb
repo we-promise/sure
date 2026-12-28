@@ -301,6 +301,19 @@ class Rule::HealthTest < ActiveSupport::TestCase
     assert_empty health.shadowed
   end
 
+  %w[auto_categorize bayes_categorize].each do |type|
+    test "an earlier category claim can block some matches of #{type}" do
+      above = create_rule(name_condition("like", "metro"), category: @groceries)
+      below = @family.rules.create!(resource_type: "transaction", active: true,
+        conditions: [ name_condition("like", "woolworths") ], actions: [ Rule::Action.new(action_type: type) ])
+
+      overlap = health.overlaps.sole
+      assert_equal [ below, above ], [ overlap.rule, overlap.other ]
+      assert_equal [ 1, 2 ], [ overlap.shared_count, overlap.match_count ]
+      assert_equal [ :category_id ], overlap.attributes
+    end
+  end
+
   test "rules that set different fields on shared transactions do not overlap" do
     create_rule(name_condition("like", "woolworths"), category: @groceries)
     create_rule(
@@ -470,6 +483,17 @@ class Rule::HealthTest < ActiveSupport::TestCase
     compatible = create_rule(name_condition("=", "METRO Market"), category: @groceries)
 
     assert_equal [ [ compatible, grouped ] ], health.overlaps.map { |overlap| [ overlap.rule, overlap.other ] }
+  end
+
+  test "at least one alternative in a name group must satisfy the required prefix and suffix" do
+    above = create_rule(name_condition("starts_with", "Metro"), name_condition("ends_with", "Market"), category: @groceries)
+    alternatives = [ name_condition("=", "Metro Station"), name_condition("=", "Star Market") ]
+    below = create_rule(Rule::Condition.new(condition_type: "compound", operator: "or", sub_conditions: alternatives), category: @dining)
+
+    assert_empty health.overlaps
+
+    alternatives.first.update!(value: "Metro Market")
+    assert_equal [ [ below, above ] ], health.overlaps.map { |overlap| [ overlap.rule, overlap.other ] }
   end
 
   test "prefixes that cannot both hold are not an overlap" do
