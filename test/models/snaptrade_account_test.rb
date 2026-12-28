@@ -125,61 +125,61 @@ class SnaptradeAccountTest < ActiveSupport::TestCase
     assert_equal "USD", listed.reload.currency, "a currency the listing reported is kept"
   end
 
-  test "take_deposit_total_from_cash! uses cash when the listing omits its valuation" do
+  test "take_total_from_cash! uses cash when the listing omits its valuation" do
     account = deposit_with_total(100)
     account.upsert_balances!([ { "currency" => { "code" => "USD" }, "cash" => 125 } ])
-    account.take_deposit_total_from_cash!
+    account.take_total_from_cash!
     assert_equal 125, account.reload.current_balance
 
     account.upsert_balances!([ { "currency" => { "code" => "USD" }, "cash" => 0 } ])
-    account.take_deposit_total_from_cash!
+    account.take_total_from_cash!
     assert_equal 0, account.reload.current_balance, "an empty deposit is a reading, not a missing one"
   end
 
-  test "take_deposit_total_from_cash! keeps the previous deposit total without a cash reading" do
+  test "take_total_from_cash! keeps the previous deposit total without a cash reading" do
     account = deposit_with_total(100)
 
     account.upsert_balances!([])
-    account.take_deposit_total_from_cash!
+    account.take_total_from_cash!
     assert_equal 100, account.reload.current_balance
 
     account.upsert_balances!([ { "currency" => { "code" => "USD" }, "cash" => nil } ])
-    account.take_deposit_total_from_cash!
+    account.take_total_from_cash!
     assert_equal 100, account.reload.current_balance
   end
 
-  test "take_deposit_total_from_cash! keeps the previous deposit total when cash is not all of it" do
+  test "take_total_from_cash! keeps the previous deposit total when cash is not all of it" do
     with_other_cash = deposit_with_total(100)
     with_other_cash.upsert_balances!([
       { "currency" => { "code" => "USD" }, "cash" => 60 },
       { "currency" => { "code" => "CAD" }, "cash" => 50 }
     ])
-    with_other_cash.take_deposit_total_from_cash!
+    with_other_cash.take_total_from_cash!
     assert_equal 100, with_other_cash.reload.current_balance
 
     only_other_cash = deposit_with_total(100)
     only_other_cash.upsert_balances!([ { "currency" => { "code" => "CAD" }, "cash" => 50 } ])
-    only_other_cash.take_deposit_total_from_cash!
+    only_other_cash.take_total_from_cash!
     assert_equal 100, only_other_cash.reload.current_balance, "CAD cash is not a USD total"
 
     with_holdings = deposit_with_total(100)
     with_holdings.update!(raw_holdings_payload: [ { "units" => 1, "price" => 40 } ])
     with_holdings.upsert_balances!([ { "currency" => { "code" => "USD" }, "cash" => 60 } ])
-    with_holdings.take_deposit_total_from_cash!
+    with_holdings.take_total_from_cash!
     assert_equal 100, with_holdings.reload.current_balance
   end
 
-  test "take_deposit_total_from_cash! leaves the total alone for a reported valuation or another account category" do
+  test "take_total_from_cash! leaves the total alone for a reported valuation or another account category" do
     reported = deposit_with_total(100)
     reported.upsert_from_snaptrade!(deposit_listing("id" => reported.snaptrade_account_id, "balance" => { "total" => { "amount" => 110, "currency" => "USD" } }))
     reported.upsert_balances!([ { "currency" => { "code" => "USD" }, "cash" => 125 } ])
-    reported.take_deposit_total_from_cash!
+    reported.take_total_from_cash!
     assert_equal 110, reported.reload.current_balance
 
     mortgage = deposit_with_total(-250_000)
     mortgage.upsert_from_snaptrade!(deposit_listing("id" => mortgage.snaptrade_account_id, "account_category" => "MORTGAGE"))
     mortgage.upsert_balances!([ { "currency" => { "code" => "USD" }, "cash" => 0 } ])
-    mortgage.take_deposit_total_from_cash!
+    mortgage.take_total_from_cash!
     assert_equal(-250_000, mortgage.reload.current_balance)
   end
 

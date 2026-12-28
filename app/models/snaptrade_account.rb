@@ -186,12 +186,12 @@ class SnaptradeAccount < ApplicationRecord
     update!(cash_balance: cash_value, raw_balances_payload: data)
   end
 
-  # SnapTrade defines a deposit's net value as its cash balance, so cash stands
-  # in for a valuation the listing omitted. Call it once this sync has stored
-  # both balances and holdings: with holdings or cash in another currency, this
-  # cash is not the whole total, and the previous one stays.
-  def take_deposit_total_from_cash!
-    update!(current_balance: cash_balance) if cash_is_deposit_total?
+  # Without holdings, cash stands in for a valuation the listing omitted. Call it
+  # once this sync has stored both balances and holdings: with holdings or cash
+  # in another currency, this cash is not the whole total, and the previous one
+  # stays.
+  def take_total_from_cash!
+    update!(current_balance: cash_balance) if cash_is_total?
   end
 
   # Cash entries from the last balances snapshot that are NOT the one stored in
@@ -260,16 +260,28 @@ class SnaptradeAccount < ApplicationRecord
       institution_metadata.to_h["currency_assumed"] == true
     end
 
-    def cash_is_deposit_total?
+    def cash_is_total?
       listing = raw_payload.to_h.with_indifferent_access
       cash_entry = primary_cash_entry(normalized_balance_entries)
 
-      listing[:account_category] == "DEPOSIT" &&
-        listing.dig(:balance, :total, :amount).nil? &&
+      listing.dig(:balance, :total, :amount).nil? &&
         cash_entry.present? && !cash_entry[:cash].nil? &&
+        cash_can_be_total?(listing[:account_category]) &&
         primary_cash_currency == currency &&
         raw_holdings_payload.blank? && !open_positions? &&
         non_primary_cash_entries.none? { |entry| parse_decimal(entry[:amount])&.nonzero? }
+    end
+
+    # SnapTrade defines a deposit's net value as its cash balance, but a mortgage's
+    # as the principal owed and an annuity's as its contract value. Any other
+    # account must be linked, as only then are its holdings fetched, and its zero
+    # cash may mean SnapTrade can't read the account.
+    def cash_can_be_total?(category)
+      case category
+      when "DEPOSIT" then true
+      when "MORTGAGE", "ANNUITY" then false
+      else account_provider.present? && !cash_balance.zero?
+      end
     end
 
     # An empty list from an account with open positions may be a bad response.

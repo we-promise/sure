@@ -133,13 +133,13 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
   end
 
   test "a linked cash-only deposit takes its omitted total from this sync's cash" do
-    import_linked_deposit(cash: 125, positions: [])
+    import_linked_account(cash: 125, positions: [])
 
     assert_equal 125, @snaptrade_account.reload.current_balance
   end
 
   test "a linked deposit keeps its total when this sync finds holdings" do
-    import_linked_deposit(cash: 25, positions: [ { "units" => 1, "price" => 75, "currency" => "CAD" } ])
+    import_linked_account(cash: 25, positions: [ { "units" => 1, "price" => 75, "currency" => "CAD" } ])
 
     assert_equal 100, @snaptrade_account.reload.current_balance
   end
@@ -147,7 +147,7 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
   test "a linked deposit takes its total from cash again once its last position has closed" do
     record_position(securities(:aapl), 2.days.ago.to_date => 5, 1.day.ago.to_date => 0)
 
-    import_linked_deposit(cash: 125, positions: [])
+    import_linked_account(cash: 125, positions: [])
 
     assert_equal 125, @snaptrade_account.reload.current_balance
   end
@@ -156,7 +156,7 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
     record_position(securities(:aapl), 2.days.ago.to_date => 5, 1.day.ago.to_date => 0)
     record_position(securities(:msft), 2.days.ago.to_date => 5, 1.day.ago.to_date => 5)
 
-    import_linked_deposit(cash: 125, positions: [])
+    import_linked_account(cash: 125, positions: [])
 
     assert_equal 100, @snaptrade_account.reload.current_balance
   end
@@ -164,10 +164,10 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
   test "a linked deposit keeps its total when balances or holdings could not be fetched" do
     failure = Provider::Snaptrade::ApiError.new("unavailable")
 
-    import_linked_deposit(cash: 125, positions: failure)
+    import_linked_account(cash: 125, positions: failure)
     assert_equal 100, @snaptrade_account.reload.current_balance
 
-    import_linked_deposit(cash: failure, positions: [])
+    import_linked_account(cash: failure, positions: [])
     assert_equal 100, @snaptrade_account.reload.current_balance
   end
 
@@ -180,6 +180,49 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
 
     deposit = snaptrade_items(:configured_item).snaptrade_accounts.find_by!(snaptrade_account_id: VALID_ACCOUNT_ID)
     assert_equal 125, deposit.current_balance
+  end
+
+  test "a linked account without holdings takes its omitted total from this sync's cash" do
+    { "INVESTMENT" => 125, nil => 125, "LOC" => -300 }.each do |category, cash|
+      import_linked_account(cash: cash, positions: [], category: category)
+
+      assert_equal cash, @snaptrade_account.reload.current_balance, "category #{category.inspect}"
+    end
+  end
+
+  test "a linked investment takes its total from cash once its last position has closed" do
+    record_position(securities(:aapl), 2.days.ago.to_date => 5, 1.day.ago.to_date => 0)
+
+    import_linked_account(cash: 125, positions: [], category: "INVESTMENT")
+
+    assert_equal 125, @snaptrade_account.reload.current_balance
+  end
+
+  test "zero cash does not replace the omitted total of an account that is not a deposit" do
+    [ "INVESTMENT", nil, "LOC" ].each do |category|
+      import_linked_account(cash: 0, positions: [], category: category)
+
+      assert_equal 100, @snaptrade_account.reload.current_balance, "category #{category.inspect}"
+    end
+  end
+
+  test "cash does not replace the omitted total of a mortgage or an annuity" do
+    %w[MORTGAGE ANNUITY].each do |category|
+      import_linked_account(cash: 125, positions: [], category: category)
+
+      assert_equal 100, @snaptrade_account.reload.current_balance, "category #{category}"
+    end
+  end
+
+  test "an unlinked investment is not offered for setup with its cash as the omitted total" do
+    listing = { "id" => VALID_ACCOUNT_ID, "name" => "Brokerage", "account_category" => "INVESTMENT", "balance" => {} }
+    @provider.stubs(:list_accounts).returns([ listing ])
+    @provider.stubs(:get_balances).returns([ { "currency" => { "code" => "USD" }, "cash" => 125 } ])
+
+    @importer.send(:import_accounts)
+
+    brokerage = snaptrade_items(:configured_item).snaptrade_accounts.find_by!(snaptrade_account_id: VALID_ACCOUNT_ID)
+    assert_nil brokerage.current_balance, "its holdings have not been fetched"
   end
 
   test "an unlinked account missing from a complete account list is pruned" do
@@ -315,14 +358,14 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
       end
     end
 
-    # Imports a linked USD deposit with a stored total of 100, from a listing
+    # Imports a linked USD account with a stored total of 100, from a listing
     # without a valuation. An error in place of a value makes that fetch fail.
-    def import_linked_deposit(cash:, positions:)
+    def import_linked_account(cash:, positions:, category: "DEPOSIT")
       item = snaptrade_items(:configured_item)
       @snaptrade_account.update!(snaptrade_account_id: VALID_ACCOUNT_ID, current_balance: 100, cash_balance: 90, raw_balances_payload: [ { "currency" => { "code" => "USD" }, "cash" => 90 } ])
       @snaptrade_account.ensure_account_provider!(accounts(:depository))
       provider = mock("snaptrade_provider")
-      provider.stubs(:list_accounts).returns([ { "id" => VALID_ACCOUNT_ID, "name" => "Savings", "account_category" => "DEPOSIT", "balance" => {} } ])
+      provider.stubs(:list_accounts).returns([ { "id" => VALID_ACCOUNT_ID, "name" => "Savings", "account_category" => category, "balance" => {} } ])
       provider.stubs(get_account_activities: [], get_activities: [], rate_limit_error: nil)
       cash.is_a?(Exception) ? provider.stubs(:get_balances).raises(cash) : provider.stubs(:get_balances).returns([ { "currency" => { "code" => "USD" }, "cash" => cash } ])
       positions.is_a?(Exception) ? provider.stubs(:get_positions).raises(positions) : provider.stubs(:get_positions).returns(positions)

@@ -784,7 +784,20 @@ class SnaptradeAccountProcessorTest < ActiveSupport::TestCase
       "id" => @snaptrade_account.snaptrade_account_id, "name" => "Savings", "account_category" => "DEPOSIT", "balance" => {}
     })
     @snaptrade_account.upsert_balances!([ { "currency" => { "code" => "USD" }, "cash" => 125 } ])
-    @snaptrade_account.take_deposit_total_from_cash!
+    @snaptrade_account.take_total_from_cash!
+
+    SnaptradeAccount::Processor.new(@snaptrade_account).process
+
+    assert_equal 125, @account.reload.balance
+  end
+
+  test "an all-cash investment whose listing omits its valuation gets today's cash as its balance" do
+    @snaptrade_account.update!(current_balance: 100, cash_balance: 100)
+    @snaptrade_account.upsert_from_snaptrade!({
+      "id" => @snaptrade_account.snaptrade_account_id, "name" => "Brokerage", "account_category" => "INVESTMENT", "balance" => {}
+    })
+    @snaptrade_account.upsert_balances!([ { "currency" => { "code" => "USD" }, "cash" => 125 } ])
+    @snaptrade_account.take_total_from_cash!
 
     SnaptradeAccount::Processor.new(@snaptrade_account).process
 
@@ -800,7 +813,7 @@ class SnaptradeAccountProcessorTest < ActiveSupport::TestCase
     })
     @snaptrade_account.upsert_balances!([ { "currency" => { "code" => "USD" }, "cash" => 25 } ])
     @snaptrade_account.upsert_holdings_snapshot!([])
-    @snaptrade_account.take_deposit_total_from_cash!
+    @snaptrade_account.take_total_from_cash!
 
     SnaptradeAccount::Processor.new(@snaptrade_account).process
 
