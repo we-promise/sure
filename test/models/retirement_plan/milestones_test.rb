@@ -9,20 +9,22 @@ class RetirementPlan::MilestonesTest < ActiveSupport::TestCase
   # 2046. Every figure below is hand-computed.
   # `path_retirement_year` retires the simulation's path in a different year
   # from the plan's, as a FIRE path drawn to its solved year does.
-  def milestones(inflation_rate: 0, fi_number: 300_000, retirement_year: 2046, path_retirement_year: nil, retirement_fraction: 0, **overrides)
+  # `retirement_on` retires it partway through a year, as a traditional plan does.
+  def milestones(inflation_rate: 0, fi_number: 300_000, retirement_on: nil, retirement_year: retirement_on&.year || 2046, path_retirement_year: nil,
+                 retirement_fraction: retirement_on ? BigDecimal(retirement_on.yday - 1) / retirement_on.end_of_year.yday : 0, **overrides)
     inputs = {
       as_of: AS_OF, current_assets: 100_000, annual_contribution: 10_000,
       expected_annual_return: BigDecimal("0.05"), inflation_rate: BigDecimal(inflation_rate.to_s),
       streams: [], birth_year: 1980, end_age: 90
     }.merge(overrides)
-    simulation = RetirementPlan::Simulation.new(**inputs, retirement_year: path_retirement_year || retirement_year || 2046)
+    simulation = RetirementPlan::Simulation.new(**inputs, retirement_year: path_retirement_year || retirement_year || 2046, retirement_on: retirement_on)
 
     RetirementPlan::Milestones.new(
       rows: simulation.rows, current_assets: inputs[:current_assets], fi_number: fi_number,
       expected_annual_return: inputs[:expected_annual_return], inflation_rate: inputs[:inflation_rate],
       retirement_year: retirement_year, path_retirement_year: simulation.retirement_year,
       first_year: inputs[:as_of].year, first_year_fraction: simulation.first_year_fraction, birth_year: inputs[:birth_year],
-      retirement_fraction: retirement_fraction
+      retirement_fraction: retirement_fraction, value_at_retirement: simulation.value_at_retirement
     )
   end
 
@@ -56,22 +58,36 @@ class RetirementPlan::MilestonesTest < ActiveSupport::TestCase
     assert_equal 2027, find(milestones.all, "coast").year
   end
 
-  # Retiring on 31 December 2030, that year saves until then. 2029 ends at
-  # 164,651.88 and 2030 at 182,884.47, on both sides of 180,000, whose Coast
-  # target for 2029 is 171,451.55 (180,000 / 1.05^(364/365)). Nothing reaches
-  # Coast FI later than the whole number, so 2030 counts for it too.
-  test "a year that saves up to a mid-year retirement counts for Coast FI, at the whole FI number" do
-    dated = { fi_number: 180_000, retirement_year: 2031, path_retirement_year: 2031 }
-    assert_equal 2030, find(milestones(**dated).all, "coast").year, "the fixture: a whole saving year counts"
+  # 164,651.88 at the end of 2029 grows to 168,684.14 over the 181 days to
+  # 1 July 2030, when 4,958.90 of the year's 10,000 is saved: 173,643.04.
+  # No earlier year is on course for that.
+  test "a plan that reaches the whole FI number by a mid-year retirement reaches Coast FI that year" do
+    coast = ->(fi_number) { find(milestones(fi_number: fi_number, retirement_on: Date.new(2030, 7, 1)).all, "coast") }
 
-    late = { retirement_year: 2030, first_year: 2026, first_year_fraction: 1, birth_year: 1980, expected_annual_return: BigDecimal("0.05"), inflation_rate: 0,
-             current_assets: 100_000, rows: milestones(**dated).instance_variable_get(:@rows) }
-    list = ->(fi_number, fraction) { RetirementPlan::Milestones.new(**late, fi_number: fi_number, retirement_fraction: fraction).all }
-    december = BigDecimal(364) / 365
+    assert_equal 2030, coast.(173_643).year
+    assert_equal [ false, nil ], coast.(173_644).then { |milestone| [ milestone.reached_already, milestone.year ] }
+  end
 
-    assert_equal [ 2030, 2030 ], %w[fi_100 coast].map { |key| find(list.(180_000, december), key).year }
-    assert_nil find(list.(182_885, december), "coast").year, "the end of 2030 is short of the whole number"
-    assert_nil find(list.(180_000, 0), "coast").year, "retiring on 1 January, 2030 saves nothing"
+  # FIRE mode can draw a path that retires before the plan's date.
+  test "a path that has already retired does not reach Coast FI on the plan's date" do
+    list = ->(path) do
+      RetirementPlan::Milestones.new(rows: milestones.instance_variable_get(:@rows), current_assets: 100_000, fi_number: 173_643, expected_annual_return: BigDecimal("0.05"), inflation_rate: 0,
+                                     retirement_year: 2030, path_retirement_year: path, first_year: 2026, first_year_fraction: 1, birth_year: 1980,
+                                     retirement_fraction: BigDecimal(181) / 365, value_at_retirement: 173_643).all
+    end
+
+    assert_equal 2030, find(list.(2030), "coast").year
+    assert_nil find(list.(2029), "coast").year
+  end
+
+  # 990,000 is worth 990,517 on 3 January. The year ends above 1,000,000,
+  # on growth after retiring.
+  test "growth after retirement does not reach Coast FI" do
+    list = milestones(current_assets: 990_000, annual_contribution: 0, fi_number: 1_000_000, expected_annual_return: BigDecimal("0.10"), retirement_on: Date.new(2026, 1, 3),
+                      streams: [ RetirementPlan::Simulation::Stream.new(kind: "expense", annual_amount: 40_000, seeded: true) ]).all
+
+    assert_equal 2026, find(list, "fi_100").year, "the year ends past the number"
+    assert_equal [ false, nil ], find(list, "coast").then { |coast| [ coast.reached_already, coast.year ] }
   end
 
   test "milestones and Coast FI are measured in today's money, at the real return" do
@@ -217,17 +233,17 @@ class RetirementPlan::MilestonesTest < ActiveSupport::TestCase
 
   test "this year counts for Coast FI only while the plan still saves in it" do
     # The year ends above 1,000,000 each time; today's assets fall short of it.
-    coast_year = ->(as_of, retirement_on, assets) do
-      coast = find(milestones(as_of: as_of, retirement_year: 2026, current_assets: assets, fi_number: 1_000_000, expected_annual_return: BigDecimal("0.10"),
-                              retirement_fraction: BigDecimal(retirement_on.yday - 1) / 365).all, "coast")
+    coast_year = ->(as_of, retirement_on, assets, contribution = 0) do
+      coast = find(milestones(as_of: as_of, retirement_on: retirement_on, current_assets: assets, annual_contribution: contribution, fi_number: 1_000_000,
+                              expected_annual_return: BigDecimal("0.10")).all, "coast")
       assert_not coast.reached_already
       coast.year
     end
 
     assert_nil coast_year.(Date.new(2026, 9, 1), Date.new(2026, 7, 1), 990_000), "retired in July, read in September"
-    # On some days the two parts of the year add up to a hair over one.
-    (Date.new(2026, 1, 2)..Date.new(2026, 11, 1)).each { |day| assert_nil coast_year.(day, day, 990_000), "retiring on the day it is read, #{day}" }
-    assert_equal 2026, coast_year.(Date.new(2026, 3, 1), Date.new(2026, 11, 1), 930_000), "retiring in November, read in March"
+    assert_nil coast_year.(Date.new(2026, 9, 1), Date.new(2026, 9, 1), 990_000), "retiring on the day it is read"
+    assert_nil coast_year.(Date.new(2026, 3, 1), Date.new(2026, 11, 1), 930_000), "991,441 on the day"
+    assert_equal 2026, coast_year.(Date.new(2026, 3, 1), Date.new(2026, 11, 1), 930_000, 20_000), "with 13,424 saved by then"
   end
 
   test "milestones need a birth year to give an age" do

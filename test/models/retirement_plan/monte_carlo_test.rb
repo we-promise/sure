@@ -189,6 +189,13 @@ class RetirementPlan::MonteCarloTest < ActiveSupport::TestCase
     end
   end
 
+  test "at zero volatility a manual expense the plan can just pay lasts through a split year" do
+    mc = monte_carlo(volatility: 0, retirement_year: 2026, retirement_on: Date.new(2026, 1, 3), current_assets: 40_000, annual_contribution: 0,
+                     expected_annual_return: 0, inflation_rate: 0, streams: [ Stream.new(kind: "expense", annual_amount: 40_000, start_year: 2026, end_year: 2026) ])
+
+    assert_equal 1.0, mc.success_rate
+  end
+
   # At 0% with nothing saved yet, 31,500 a year saved and 30,000 a year spent
   # to 2050: retiring from 1 January 2038 runs out, from 1 July 2038 it lasts
   # (half a year more saved, half a year less spent), and from 2039 it lasts.

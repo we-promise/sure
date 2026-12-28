@@ -159,7 +159,8 @@ class RetirementPlan < ApplicationRecord
       expected_annual_return: expected_annual_return, inflation_rate: inflation_rate,
       retirement_year: retirement_date&.year, path_retirement_year: simulation.retirement_year,
       first_year: as_of.year, first_year_fraction: simulation.first_year_fraction, birth_year: birth_year,
-      retirement_fraction: retirement_day ? BigDecimal(retirement_day.yday - 1) / retirement_day.end_of_year.yday : 0
+      retirement_fraction: retirement_day ? BigDecimal(retirement_day.yday - 1) / retirement_day.end_of_year.yday : 0,
+      value_at_retirement: simulation.value_at_retirement
     ).all
   end
 

@@ -30,7 +30,7 @@ class RetirementPlan::Milestones
   # `coast` as "not applicable", never as reached.
   Milestone = Data.define(:key, :year, :age, :reached_already)
 
-  def initialize(rows:, current_assets:, fi_number:, expected_annual_return:, inflation_rate:, retirement_year:, first_year:, first_year_fraction:, birth_year:, path_retirement_year: nil, retirement_fraction: 0)
+  def initialize(rows:, current_assets:, fi_number:, expected_annual_return:, inflation_rate:, retirement_year:, first_year:, first_year_fraction:, birth_year:, path_retirement_year: nil, retirement_fraction: 0, value_at_retirement: nil)
     @rows = rows
     @current_assets = current_assets.to_d
     @fi_number = fi_number&.to_d
@@ -44,6 +44,7 @@ class RetirementPlan::Milestones
     # whole years after it, as the Simulation's first row does.
     @first_year_fraction = first_year_fraction.to_d
     @retirement_fraction = retirement_fraction.to_d
+    @value_at_retirement = value_at_retirement
     # Required: every milestone reached in a year carries the age it is
     # reached at. RetirementPlan#milestones only calls this for a plannable
     # plan, which has one.
@@ -73,31 +74,19 @@ class RetirementPlan::Milestones
       return nil if @retirement_year.nil? || @retirement_year < @first_year
       return milestone("coast", nil, reached_already: true) if @current_assets >= today_coast_target
 
-      row = @rows.detect { |r| saves_in?(r.year) && r.end_value_real >= coast_target(r.year) }
-      milestone("coast", row&.year, reached_already: false)
+      row = @rows.detect { |r| r.year < @saving_until && r.end_value_real >= coast_target(r.year) }
+      milestone("coast", row&.year || (@retirement_year if coasts_by_retirement?), reached_already: false)
     end
 
-    # The retirement year saves too when the plan retires partway through it.
-    def saves_in?(year)
-      year < @saving_until || (year == @retirement_year && year == @saving_until && retirement_year_saving_fraction.positive?)
+    # Retiring partway through a year, the money has until that day to reach
+    # the whole number. The year's row ends later, on growth after retiring.
+    def coasts_by_retirement?
+      @retirement_year == @saving_until && @value_at_retirement.present? && @value_at_retirement >= @fi_number
     end
 
-    # The part of the retirement year that still saves: when that is this year,
-    # only the days from the reference date to the retirement date, and not
-    # above zero once it has passed. Rounded, as the parts of a year can add up
-    # to a hair over one.
-    def retirement_year_saving_fraction
-      return @retirement_fraction if @retirement_year > @first_year
-
-      (@retirement_fraction + @first_year_fraction - 1).round(10)
-    end
-
-    # The value at the end of `year` that grows to the FI number by
-    # retirement: the whole number once the plan has retired.
+    # The value at the end of `year` that grows to the FI number by retirement.
     def coast_target(year)
-      return @fi_number if year == @retirement_year
-
-      @fi_number / (@real_growth**[ @retirement_year - year - 1, 0 ].max * retirement_year_real_growth)
+      @fi_number / (@real_growth**(@retirement_year - year - 1) * retirement_year_real_growth)
     end
 
     # Today's assets have the rest of this year to grow as well as the whole
@@ -105,7 +94,7 @@ class RetirementPlan::Milestones
     # Retiring this year, they have only the days from the reference date to
     # the retirement date, none once it has passed.
     def today_coast_target
-      return @fi_number / real_growth_over(retirement_year_saving_fraction) if @retirement_year == @first_year
+      return @fi_number / real_growth_over(@retirement_fraction + @first_year_fraction - 1) if @retirement_year == @first_year
 
       growth = @real_growth**[ @retirement_year - @first_year - 1, 0 ].max
       growth *= first_year_real_growth * retirement_year_real_growth if @retirement_year > @first_year
