@@ -73,8 +73,9 @@ class SearchableSelectTest < ApplicationSystemTestCase
         "taxes" => "Taxes",
         "travel" => "Travel",
         "k" => "Bank income",
-        "restaurants" => "Restaurants",
-        "restaurant" => "Fast restaurants" }.each do |query, picked|
+        "restaurants" => "Food & Drink > Restaurants",
+        "food & drink > restaurants" => "Food & Drink > Restaurants",
+        "restaurant" => "Food & Drink > Fast restaurants" }.each do |query, picked|
         search = open_list
         search.set(query)
         assert_selector HIGHLIGHTED, count: 1, exact_text: picked
@@ -83,6 +84,33 @@ class SearchableSelectTest < ApplicationSystemTestCase
         assert_selector "button[aria-expanded='false']", exact_text: picked
       end
     end
+  end
+
+  test "a subcategory row names its parent only while a search hides the parent's row" do
+    within category_picker do
+      search = open_list
+      row = find("[role='option'][data-value='#{categories(:subcategory).id}']")
+      assert_equal "Restaurants", row.text
+
+      search.set("rest")
+      assert_no_selector "[role='option']", exact_text: "Food & Drink"
+      assert_equal "Food & Drink > Restaurants", row.text
+
+      search.set("food")
+      assert_selector "[role='option']", exact_text: "Food & Drink"
+      assert_equal "Restaurants", row.text
+
+      row.click
+      assert_equal "Food & Drink > Restaurants", trigger.text
+    end
+  end
+
+  test "a subcategory row names its parent when the parent isn't in the list" do
+    visit new_category_deletion_url(categories(:food_and_drink))
+
+    find("#replacement_category_id_trigger").click
+
+    assert_equal "Food & Drink > Restaurants", find("[role='option'][data-value='#{categories(:subcategory).id}']").text
   end
 
   test "Enter finds a name typed without its accents, unless another name is spelled that way" do
