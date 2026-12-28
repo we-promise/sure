@@ -1662,6 +1662,52 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_equal replacement.id, allocation.reload.entry_id
   end
 
+  test "backfill does not auto-match historical cycles for paused series" do
+    series = create_series(name: "Paused bill", amount: 80, day_offset: -1)
+    occurrence = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 2.months.ago.to_date, due_on: 2.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: true, expected_amount: 80
+    )
+    create_entry(amount: 80, date: occurrence.due_on, name: "Paused bill")
+    series.update!(status: "paused")
+
+    @matcher.run_backfill!
+
+    assert_empty occurrence.allocations.reload
+    assert_equal "scheduled", occurrence.reload.status
+  end
+
+  test "backfill releases hidden auto-matched historical link for accountless bill" do
+    series = create_series(name: "Shared water", amount: 60, day_offset: -1, account: nil)
+    occurrence = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 2.months.ago.to_date, due_on: 2.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: true, expected_amount: 60
+    )
+    hidden = accounts(:investment).entries.create!(
+      date: occurrence.due_on, amount: 60, currency: "USD", name: "Brokerage secret fee",
+      entryable: Transaction.new
+    )
+    # Simulate an older worker auto-match before visibility gating existed.
+    occurrence.allocations.create!(
+      entry: hidden,
+      allocated_amount: 60,
+      source_amount: 60,
+      source_currency: "USD",
+      currency: "USD",
+      paid_on: hidden.date,
+      state: "confirmed",
+      source: "auto_matched",
+      match_confidence: 1.0,
+      match_signals: {}
+    )
+    occurrence.close!("paid", source: "auto")
+
+    @matcher.run_backfill!
+
+    assert_nil RecurringAllocation.find_by(recurring_occurrence_id: occurrence.id, entry_id: hidden.id)
+    assert_equal "scheduled", occurrence.reload.status
+  end
+
   private
     def create_series(amount:, day_offset:, name: nil, merchant: nil, dedup_scope: "", preset: "monthly", bill_type: "bill", destination: nil, hints: {}, account: @account)
       due = Date.current + day_offset

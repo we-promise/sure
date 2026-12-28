@@ -359,4 +359,43 @@ class RecurringTransaction::OccurrenceGeneratorTest < ActiveSupport::TestCase
 
     assert_raises(ActiveRecord::InvalidForeignKey) { Generator.new(@series).generate! }
   end
+
+  test "historical backfill prices an existing nil-amount row by its stored due_on" do
+    travel_to Date.new(2026, 8, 10) do
+      due = Date.new(2026, 7, 5)
+      shifted_due = Date.new(2026, 7, 7)
+      occurrence = @series.recurring_occurrences.create!(
+        family: @family,
+        original_due_on: due,
+        due_on: shifted_due,
+        currency: "USD",
+        status: "scheduled",
+        historical: true,
+        expected_amount: nil
+      )
+
+      @series.define_singleton_method(:amount_on) do |date|
+        date == shifted_due ? BigDecimal("123.45") : BigDecimal("999.99")
+      end
+
+      Generator.new(@series).backfill!(from: Date.new(2026, 7, 1), through: Date.new(2026, 7, 31), historical: true, history_cycles: 12)
+
+      assert_equal BigDecimal("123.45"), occurrence.reload.expected_amount
+    end
+  end
+
+  test "historical backfill with an ancient started_on returns only the limited cycles" do
+    travel_to Date.new(2026, 8, 10) do
+      count = Generator.new(@series).backfill!(
+        from: Date.new(2000, 1, 1),
+        through: Date.new(2026, 8, 4),
+        historical: true,
+        history_cycles: 2
+      )
+
+      assert_equal 2, count
+      dues = @series.recurring_occurrences.where(historical: true).order(:due_on).pluck(:due_on)
+      assert_equal [ Date.new(2026, 6, 5), Date.new(2026, 7, 5) ], dues
+    end
+  end
 end

@@ -102,6 +102,7 @@ class RecurringTransaction < ApplicationRecord
   after_commit :reconstruct_history_on_activation, on: :update, if: :activated_from_suggestion?
   after_commit :reconstruct_history_on_resume, on: :update, if: :resumed_declared_bill?
   after_commit :regenerate_future_occurrences, on: :update, if: :schedule_shape_changed?
+  before_save :serialize_started_on_reconciliation, if: :will_save_change_to_started_on?
   before_save :preserve_detected_name, if: -> { name_changed? && name_was.present? && matcher_hints.to_h["detected_name"].blank? }
   after_commit :pin_amount_on_dates_already_due, on: :update, if: :saved_change_to_amount?
   after_update :record_price_change, if: :saved_change_to_amount?
@@ -362,10 +363,7 @@ class RecurringTransaction < ApplicationRecord
   # confirmed payment is safe to remove because it represented no money.
   def trim_unallocated_history_before_started_on!
     cutoff = started_on
-    scope = recurring_occurrences
-            .where(historical: true)
-            .open_status
-            .where.not(id: RecurringAllocation.confirmed.select(:recurring_occurrence_id))
+    scope = recurring_occurrences.where(historical: true).open_status
     scope = scope.where("due_on < ?", cutoff) if cutoff.present?
 
     scope.pluck(:id).each do |occurrence_id|
@@ -376,6 +374,19 @@ class RecurringTransaction < ApplicationRecord
         next unless occurrence.historical?
         next unless occurrence.status == "scheduled"
         next if cutoff.present? && !(occurrence.due_on < cutoff)
+
+        # An automatic backfill match is not a user-recorded payment: once the
+        # cycle falls outside the saved cutoff, the stale link must not keep
+        # the excluded cycle alive. User-created or user-confirmed payments
+        # still stay put.
+        if cutoff.present?
+          occurrence.allocations.confirmed.where(source: "auto_matched").find_each do |allocation|
+            RecurringTransaction::Allocator.new(occurrence).unallocate!(allocation)
+          end
+          occurrence.reload
+          next unless occurrence.status == "scheduled"
+        end
+
         next if RecurringAllocation.confirmed.exists?(recurring_occurrence_id: occurrence.id)
 
         occurrence.delete
@@ -477,9 +488,28 @@ class RecurringTransaction < ApplicationRecord
       return
     end
 
-    reconstruct_history!
+    BackfillRecurringHistoryJob.perform_later(id, Date.current) unless reconstruct_history!
   rescue StandardError => e
     Rails.error.report(e, handled: true, context: { recurring_transaction_id: id })
+    begin
+      BackfillRecurringHistoryJob.perform_later(id, Date.current)
+    rescue StandardError => enqueue_error
+      Rails.error.report(enqueue_error, handled: true, context: { recurring_transaction_id: id })
+    end
+  end
+
+  # A cutoff edit must not commit while a pipeline is reconciling an older
+  # cutoff: the transaction-scoped lock shares the pipeline's advisory key, so
+  # in-flight work finishes first and the successor job sees the new date.
+  def serialize_started_on_reconciliation
+    return if family_id.blank?
+
+    connection = ActiveRecord::Base.lease_connection
+    connection.execute(
+      ActiveRecord::Base.sanitize_sql_array(
+        [ "SELECT pg_advisory_xact_lock(?)", Pipeline.advisory_lock_key(family_id) ]
+      )
+    )
   end
 
   # A confirmed detection is not a declaration: its past was observed, so it

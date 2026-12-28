@@ -270,6 +270,55 @@ class RecurringTransaction::HistoryBackfillerTest < ActiveSupport::TestCase
     end
   end
 
+  test "family-wide backfill materializes the current cycle before history" do
+    travel_to Date.new(2026, 8, 10) do
+      series = create_series(name: "CITY WATER", amount: 80, day_offset: -1)
+      series.recurring_occurrences.find_by!(historical: false, due_on: Date.new(2026, 8, 9)).destroy!
+
+      Backfiller.new(@family, months: 3).run!
+
+      current = series.recurring_occurrences.find_by(due_on: Date.new(2026, 8, 9))
+      assert_not_nil current, "the current cycle must be recreated before history generation"
+      assert_not current.historical?, "the recreated current cycle must not be stored as historical"
+      assert_equal 1, series.recurring_occurrences.where(historical: false, original_due_on: Date.new(2026, 8, 9)).count
+    end
+  end
+
+  test "family-wide backfill trims auto-matched history before started_on" do
+    travel_to Date.new(2026, 8, 10) do
+      series = create_series(name: "CITY WATER", amount: 80, day_offset: -1)
+      excluded = series.recurring_occurrences.create!(
+        family: @family,
+        original_due_on: Date.new(2026, 6, 9),
+        due_on: Date.new(2026, 6, 9),
+        currency: "USD",
+        status: "scheduled",
+        historical: true,
+        expected_amount: 80
+      )
+      entry = create_entry(amount: 80, date: Date.new(2026, 6, 9), name: "CITY WATER")
+      # Simulate a stale auto-match from before the cutoff was saved.
+      excluded.allocations.create!(
+        entry: entry,
+        allocated_amount: 80,
+        source_amount: 80,
+        source_currency: "USD",
+        currency: "USD",
+        paid_on: entry.date,
+        state: "confirmed",
+        source: "auto_matched",
+        match_confidence: 1.0,
+        match_signals: {}
+      )
+      series.update_column(:started_on, Date.new(2026, 7, 1))
+
+      Backfiller.new(@family, months: 4).run!
+
+      assert_nil RecurringAllocation.find_by(recurring_occurrence_id: excluded.id)
+      assert_not RecurringOccurrence.exists?(excluded.id), "excluded auto-matched history must not survive family-wide reconciliation"
+    end
+  end
+
   private
 
     def snapshot(series)

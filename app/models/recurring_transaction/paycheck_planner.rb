@@ -311,11 +311,18 @@ class RecurringTransaction
       # query each. Same grouped-sum-into-the-cache pattern the bills tools and
       # BudgetCategory#bills_reservation already use.
       def preload_confirmed_sums(occurrences)
-        sums = RecurringAllocation.confirmed
+        sums = visible_confirmed_allocations
                                   .where(recurring_occurrence_id: occurrences.map(&:id))
                                   .group(:recurring_occurrence_id)
                                   .sum(:allocated_amount)
         occurrences.each { |occurrence| occurrence.cached_confirmed_allocated = sums.fetch(occurrence.id, 0) }
+      end
+
+      def visible_confirmed_allocations
+        account_ids = Account.accessible_by(user).where(family_id: family.id).pluck(:id)
+        RecurringAllocation.confirmed
+                           .left_joins(:entry)
+                           .where("recurring_allocations.entry_id IS NULL OR entries.account_id IN (?)", account_ids)
       end
 
       def to_family_currency(money)

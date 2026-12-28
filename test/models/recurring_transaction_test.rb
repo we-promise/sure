@@ -600,6 +600,42 @@ class RecurringTransactionTest < ActiveSupport::TestCase
       "unallocated open history is still trimmed"
   end
 
+  test "moving started_on forward releases stale auto-matched historical links" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Trimmed water", amount: 80, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "active", manual: true, started_on: 4.months.ago.to_date
+    )
+    occurrence = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 3.months.ago.to_date, due_on: 3.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: true, expected_amount: 80
+    )
+    entry = @account.entries.create!(
+      date: occurrence.due_on, amount: 80, currency: "USD", name: "Trimmed water",
+      entryable: Transaction.new
+    )
+    occurrence.allocations.create!(
+      entry: entry,
+      allocated_amount: 80,
+      source_amount: 80,
+      source_currency: "USD",
+      currency: "USD",
+      paid_on: entry.date,
+      state: "confirmed",
+      source: "auto_matched",
+      match_confidence: 1.0,
+      match_signals: {}
+    )
+
+    perform_enqueued_jobs only: BackfillRecurringHistoryJob do
+      series.update!(started_on: 2.months.ago.to_date)
+    end
+
+    assert_nil RecurringAllocation.find_by(recurring_occurrence_id: occurrence.id)
+    assert_not RecurringOccurrence.exists?(occurrence.id)
+  end
+
   test "resuming an inactive bill with a start date queues its history reconstruction" do
     series = @family.recurring_transactions.create!(
       account: @account, name: "Resumed inactive", amount: 80, currency: "USD",

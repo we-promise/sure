@@ -164,30 +164,35 @@
     <%= render DS::Disclosure.new(title: t("bills.detail.history")) do %>
       <div class="bg-container-inset rounded-lg divide-y divide-subdued">
         <% history.each do |occurrence| %>
-          <% payments = occurrence.allocations.select(&:allocation_confirmed?) %>
+          <% confirmed_payments = occurrence.allocations.select(&:allocation_confirmed?) %>
+          <% visible_payments = confirmed_payments.select { |payment| payment.entry.nil? || Current.accessible_entry?(payment.entry) } %>
+          <% hidden_payment = confirmed_payments.any? { |payment| payment.entry.present? && !Current.accessible_entry?(payment.entry) } %>
+          <% visible_paid = Money.new(visible_payments.sum(&:allocated_amount), occurrence.currency) %>
           <%= link_to recurring_occurrence_path(occurrence),
                 data: { turbo_frame: :drawer, turbo_prefetch: false },
                 class: "flex items-center justify-between gap-3 px-3 py-2 hover:bg-surface-hover focus-ring -outline-offset-2" do %>
             <div class="min-w-0">
               <p class="text-sm text-primary"><%= l(occurrence.due_on, format: :long) %></p>
               <p class="text-xs text-secondary truncate">
-                <% if occurrence.historical? && occurrence.scheduled? && payments.empty? %>
+                <% if occurrence.historical? && occurrence.scheduled? && visible_payments.empty? %>
                   <%= t("bills.detail.no_payment") %>
                 <% else %>
                   <%= t("recurring_occurrences.history_status.#{occurrence.status}") %>
-                  <% if payments.size > 1 %>
-                    &middot; <%= t("bills.detail.payment_count", count: payments.size) %>
-                  <% elsif (payment = payments.first) %>
+                  <% if visible_payments.size > 1 %>
+                    &middot; <%= t("bills.detail.payment_count", count: visible_payments.size) %>
+                  <% elsif (payment = visible_payments.first) %>
                     <% payment_entry = Current.accessible_entry?(payment.entry) ? payment.entry : nil %>
                     &middot; <%= payment_entry&.name.presence || t("bills.detail.manual_payment") %>
+                  <% elsif hidden_payment %>
+                    &middot; <%= t("bills.detail.manual_payment") %>
                   <% end %>
                 <% end %>
               </p>
             </div>
-            <% unpaid_historical = occurrence.historical? && occurrence.scheduled? && payments.empty? %>
+            <% unpaid_historical = occurrence.historical? && occurrence.scheduled? && visible_payments.empty? %>
             <span class="flex items-center gap-1.5 shrink-0">
               <span class="text-sm privacy-sensitive <%= unpaid_historical ? "text-secondary" : "text-primary" %>">
-                <%= format_money(unpaid_historical ? occurrence.resolved_expected_amount_money : occurrence.confirmed_allocated_money) %>
+                <%= format_money(unpaid_historical ? occurrence.resolved_expected_amount_money : visible_paid) %>
               </span>
               <%= icon("chevron-right", size: "sm", class: "text-subdued") %>
             </span>

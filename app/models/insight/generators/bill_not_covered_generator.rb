@@ -174,7 +174,8 @@ class Insight::Generators::BillNotCoveredGenerator < Insight::Generator
               )
               .where("#{RecurringOccurrence::EFFECTIVE_DUE_ON_SQL} BETWEEN ? AND ?", Date.current, Date.current + HORIZON_DAYS)
               .includes(recurring_transaction: :merchant)
-              .to_a
+              .to_a,
+        account_ids: shared_account_ids
       )
     end
 end

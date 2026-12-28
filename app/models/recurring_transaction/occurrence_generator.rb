@@ -71,9 +71,11 @@ class RecurringTransaction
           # Keep a cycle that falls before a future anchor: the next due can be
           # set ahead while the obligation has existed for months. A current
           # row that generation already materialized is excluded so it does
-          # not consume one of the 12 history slots.
-          current = series.recurring_occurrences.find_by(due_on: current_cycle_start)
-          boundary = current.present? && !current.historical? ? current_cycle_start - 1 : current_cycle_start
+          # not consume one of the 12 history slots. Match by the cycle's raw
+          # identity too: a weekend-policy edit can leave the retained current
+          # row on a different stored due date.
+          current = current_occurrence_for(series.schedule, current_cycle_start)
+          boundary = current.present? ? current_cycle_start - 1 : current_cycle_start
           through = [ through, boundary ].min
         end
       end
@@ -127,9 +129,13 @@ class RecurringTransaction
         return 0 if from > through
 
         schedule = series.schedule
-        pairs = schedule.occurrence_pairs_between(from, through)
-        stood_in = stood_in_for(schedule, from, through)
-        pairs = pairs.reject { |pair| stood_in.include?(pair.original_due_on) }
+        excluded = historical ? series.recurring_occurrences.where(historical: false).pluck(:original_due_on).to_set : Set.new
+        pairs =
+          if historical && limit.present?
+            bounded_historical_pairs(schedule, from, through, limit, excluded)
+          else
+            candidate_pairs(schedule, from, through).reject { |pair| excluded.include?(pair.original_due_on) }
+          end
         pairs = pairs.last(limit) if limit.present?
         return 0 if pairs.empty?
 
@@ -172,11 +178,10 @@ class RecurringTransaction
       # a nil expected_amount. Pin them to the price of their own cycle without
       # touching a payment or a closed row.
       def update_historical_amounts(pairs)
-        by_original = pairs.index_by(&:original_due_on)
         occurrence_ids = series.recurring_occurrences
                                 .where(historical: true, expected_amount: nil)
                                 .open_status
-                                .where(original_due_on: by_original.keys)
+                                .where(original_due_on: pairs.map(&:original_due_on))
                                 .where.not(id: RecurringAllocation.select(:recurring_occurrence_id))
                                 .pluck(:id)
 
@@ -188,8 +193,7 @@ class RecurringTransaction
             next unless occurrence.expected_amount.nil?
             next if RecurringAllocation.exists?(recurring_occurrence_id: occurrence.id)
 
-            pair = by_original[occurrence.original_due_on]
-            occurrence.update_column(:expected_amount, series.amount_on(pair.due_on).abs)
+            occurrence.update_column(:expected_amount, series.amount_on(occurrence.due_on).abs)
           end
         end
       end
@@ -225,6 +229,42 @@ class RecurringTransaction
 
             occurrence.delete
           end
+        end
+      end
+
+      def current_occurrence_for(schedule, current_cycle_start)
+        pair = schedule.occurrence_pairs_between(
+          current_cycle_start - Schedule::WEEKEND_MARGIN,
+          current_cycle_start + Schedule::WEEKEND_MARGIN
+        ).find { |candidate| candidate.due_on == current_cycle_start }
+        original_due_on = pair&.original_due_on || current_cycle_start
+
+        series.recurring_occurrences.where(historical: false).find_by(original_due_on: original_due_on) ||
+          series.recurring_occurrences.where(historical: false).find_by(due_on: current_cycle_start)
+      end
+
+      def candidate_pairs(schedule, from, through)
+        pairs = schedule.occurrence_pairs_between(from, through)
+        stood_in = stood_in_for(schedule, from, through)
+        pairs.reject { |pair| stood_in.include?(pair.original_due_on) }
+      end
+
+      # A historical backfill only keeps the newest `limit` cycles, so an
+      # ancient started_on must not enumerate every occurrence since then.
+      # Grow a window backwards from `through` until it yields enough
+      # candidates, preserving the schedule's real cadence and irregular rules.
+      def bounded_historical_pairs(schedule, from, through, limit, excluded)
+        cycles = [ limit.to_i, 1 ].max
+        step = [ (365.25 / schedule.occurrences_per_year).ceil * cycles + 31, 31 ].max
+        start = [ through - step, from ].max
+
+        loop do
+          pairs = candidate_pairs(schedule, start, through)
+                  .reject { |pair| excluded.include?(pair.original_due_on) }
+          return pairs if start <= from || pairs.size >= limit
+
+          step *= 2
+          start = [ through - step, from ].max
         end
       end
 

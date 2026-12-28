@@ -78,6 +78,7 @@ class RecurringTransaction
     # Historical rows are deliberately left alone; they are backdated cycles
     # and only the backfill pass or a manual link touches them.
     def run!
+      reconcile_historical_visibility!
       reconcile_reference_allocations!
       written = apply(collect_candidates, suggest: true)
       close_reference_settled!
@@ -89,6 +90,7 @@ class RecurringTransaction
     # Historical rows are eligible here so a backdated bill can pick up the
     # payments it already had.
     def run_backfill!
+      reconcile_historical_visibility!
       reconcile_reference_allocations!(include_historical: true)
       written = apply(
         collect_candidates(include_closed_window: true, include_historical: true),
@@ -174,6 +176,25 @@ class RecurringTransaction
     end
 
     private
+      # A worker from before the universal account gate could auto-match a
+      # private entry to an accountless bill's historical cycle. Release those
+      # automatic links when this matcher next runs; user-made links stay.
+      def reconcile_historical_visibility!
+        RecurringAllocation.confirmed
+                           .where(source: "auto_matched")
+                           .where.not(entry_id: nil)
+                           .joins(recurring_occurrence: :recurring_transaction)
+                           .where(recurring_occurrences: { family_id: family.id, historical: true },
+                                  recurring_transactions: { account_id: nil })
+                           .includes(:entry, recurring_occurrence: :recurring_transaction)
+                           .find_each do |allocation|
+          entry = allocation.entry
+          next if entry.nil? || universally_accessible_account?(entry.account_id)
+
+          Allocator.new(allocation.recurring_occurrence).unallocate!(allocation)
+        end
+      end
+
       # A confirmed allocation the matcher wrote itself is never reconsidered as
       # a candidate, so allocations that predate a bill's reference are
       # reconciled against it here, in one pass over what the matcher wrote:
@@ -348,6 +369,8 @@ class RecurringTransaction
                                        .select(:recurring_occurrence_id)
         scope = if include_historical
           family.recurring_occurrences.open_status
+                .joins(:recurring_transaction)
+                .where("recurring_occurrences.historical = FALSE OR recurring_transactions.status = ?", "active")
         else
           family.recurring_occurrences.current_open
         end
@@ -453,6 +476,9 @@ class RecurringTransaction
         false
       rescue Allocator::RejectedPairError
         # Rejected (Unlink or "Not this one") while this run was underway.
+        false
+      rescue Allocator::UnsettleableOccurrenceError
+        # Paused or excluded by a cutoff edit while this run was underway.
         false
       rescue ActiveRecord::RecordNotUnique
         # Already allocated (a previous run wrote it); nothing to do.

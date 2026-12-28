@@ -28,7 +28,16 @@ class RecurringTransaction
 
     # Returns the number of pruned occurrences.
     def run!
+      # Identify Patterns and the rake task are the recovery paths for a
+      # start-date edit that could not be reconciled immediately, so a
+      # family-wide run must still honor the saved cutoff.
+      trim_excluded_history! if !@explicit_from && !keep_history
+
       series_scope.find_each do |series|
+        # Materialize the current cycle before generating history so a missing
+        # current row can never claim its identity as historical.
+        OccurrenceGenerator.new(series).generate! if series.active?
+
         if per_series_started_on?(series)
           OccurrenceGenerator.new(series).backfill!(
             from: series.started_on,
@@ -59,6 +68,12 @@ class RecurringTransaction
 
       def series_scope
         @series_scope || family.recurring_transactions.active
+      end
+
+      def trim_excluded_history!
+        (@series_scope || family.recurring_transactions).find_each do |series|
+          series.trim_unallocated_history_before_started_on!
+        end
       end
 
       # A family-wide backfill (Identify Patterns, the rake task) must respect

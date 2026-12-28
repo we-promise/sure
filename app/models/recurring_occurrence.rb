@@ -43,7 +43,7 @@ class RecurringOccurrence < ApplicationRecord
   # allocation sums and their series' spending shares loaded in grouped
   # queries so remaining_spending_money on each row issues none. `series`
   # narrows the bills read, e.g. to those the whole family may see.
-  def self.open_bills_due(family, dates, series: RecurringTransaction.all)
+  def self.open_bills_due(family, dates, series: RecurringTransaction.all, account_ids: nil)
     occurrences = current_open
                     .joins(:recurring_transaction)
                     .merge(RecurringTransaction.bills)
@@ -53,11 +53,15 @@ class RecurringOccurrence < ApplicationRecord
                     .includes(:recurring_transaction)
                     .to_a
 
-    sums = RecurringAllocation.confirmed
-                              .where(recurring_occurrence_id: occurrences.map(&:id))
-                              .group(:recurring_occurrence_id)
-                              .sum(:allocated_amount)
-    shares = spending_shares(family, occurrences.map(&:recurring_transaction_id).uniq)
+    scope = RecurringAllocation.confirmed
+    if account_ids
+      scope = scope.left_joins(:entry)
+                   .where("recurring_allocations.entry_id IS NULL OR entries.account_id IN (?)", account_ids.to_a)
+    end
+    sums = scope.where(recurring_occurrence_id: occurrences.map(&:id))
+                .group(:recurring_occurrence_id)
+                .sum(:allocated_amount)
+    shares = spending_shares(family, occurrences.map(&:recurring_transaction_id).uniq, account_ids: account_ids)
     occurrences.each do |occurrence|
       occurrence.cached_confirmed_allocated = sums.fetch(occurrence.id, 0)
       occurrence.spending_share = shares.fetch(occurrence.recurring_transaction_id, 1)
@@ -73,8 +77,13 @@ class RecurringOccurrence < ApplicationRecord
   # account counts only when the family counts investing as spending, as in
   # IncomeStatement::Totals) and not excluded. Series never split are absent:
   # all spending.
-  def self.spending_shares(family, series_ids)
-    latest_splits = RecurringAllocation.confirmed
+  def self.spending_shares(family, series_ids, account_ids: nil)
+    scope = RecurringAllocation.confirmed
+    if account_ids
+      scope = scope.left_joins(:entry)
+                   .where("recurring_allocations.entry_id IS NULL OR entries.account_id IN (?)", account_ids.to_a)
+    end
+    latest_splits = scope
       .joins(:recurring_occurrence, :entry)
       .where(recurring_occurrences: { recurring_transaction_id: series_ids })
       .where(entry_id: Entry.where.not(parent_entry_id: nil).select(:parent_entry_id))
@@ -131,11 +140,15 @@ class RecurringOccurrence < ApplicationRecord
   # here, so row rendering issues no per-occurrence SUM.
   attr_writer :cached_confirmed_allocated
 
-  def self.preload_confirmed_allocated(occurrences)
-    sums = RecurringAllocation.confirmed
-                              .where(recurring_occurrence_id: occurrences.map(&:id))
-                              .group(:recurring_occurrence_id)
-                              .sum(:allocated_amount)
+  def self.preload_confirmed_allocated(occurrences, account_ids: nil)
+    scope = RecurringAllocation.confirmed
+    if account_ids
+      scope = scope.left_joins(:entry)
+                   .where("recurring_allocations.entry_id IS NULL OR entries.account_id IN (?)", account_ids.to_a)
+    end
+    sums = scope.where(recurring_occurrence_id: occurrences.map(&:id))
+                .group(:recurring_occurrence_id)
+                .sum(:allocated_amount)
     occurrences.each { |occurrence| occurrence.cached_confirmed_allocated = sums.fetch(occurrence.id, 0) }
   end
 

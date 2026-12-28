@@ -113,6 +113,7 @@ module Assistant::Function::BillsSupport
       # Read once, derive locally: resolved_expected_amount is unmemoized and
       # can cost two queries per call under the `last` amount strategy.
       expected = occurrence.resolved_expected_amount
+      preload_allocation_sums([ occurrence ]) unless occurrence.instance_variable_defined?(:@cached_confirmed_allocated)
       paid = occurrence.confirmed_allocated
 
       # Nobody is paying a bill that isn't active, so its leftover reports the
@@ -157,12 +158,20 @@ module Assistant::Function::BillsSupport
       rows = occurrences.compact
       return if rows.empty?
 
-      sums = RecurringAllocation.confirmed
+      sums = visible_confirmed_allocations
                                 .where(recurring_occurrence_id: rows.map(&:id))
                                 .group(:recurring_occurrence_id)
                                 .sum(:allocated_amount)
 
       rows.each { |occurrence| occurrence.cached_confirmed_allocated = sums[occurrence.id] || 0 }
+    end
+
+    # Payment-derived amounts and dates on entries the caller cannot read are
+    # withheld from tools, even when the bill itself is visible family-wide.
+    def visible_confirmed_allocations
+      RecurringAllocation.confirmed
+                         .left_joins(:entry)
+                         .where("recurring_allocations.entry_id IS NULL OR entries.account_id IN (?)", accessible_account_ids.to_a)
     end
 
     # current_occurrence resolved from the preloaded association instead of

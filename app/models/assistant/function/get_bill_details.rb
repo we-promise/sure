@@ -92,7 +92,7 @@ class Assistant::Function::GetBillDetails < Assistant::Function
     # expected_amount is an estimate; averaging estimates beside sums of real
     # payments would let the page disagree with itself.
     def analytics(series)
-      paid_amounts = RecurringAllocation.confirmed
+      paid_amounts = visible_confirmed_allocations
                                         .joins(:recurring_occurrence)
                                         .where(recurring_occurrences: {
                                                  recurring_transaction_id: series.id,
@@ -104,7 +104,7 @@ class Assistant::Function::GetBillDetails < Assistant::Function
 
       return nil if paid_amounts.empty?
 
-      ytd = RecurringAllocation.confirmed
+      ytd = visible_confirmed_allocations
                                .joins(:recurring_occurrence)
                                .where(recurring_occurrences: { recurring_transaction_id: series.id })
                                .where("recurring_allocations.paid_on >= ?", Date.current.beginning_of_year)
@@ -142,9 +142,10 @@ class Assistant::Function::GetBillDetails < Assistant::Function
       serialize_occurrence(occurrence).merge(
         status: occurrence.status,
         payments: occurrence.allocations.map do |allocation|
+          visible = allocation.entry.nil? || accessible_entry?(allocation.entry)
           {
-            amount: allocation.allocated_amount_money.format,
-            paid_on: allocation.paid_on&.iso8601,
+            amount: (allocation.allocated_amount_money.format if visible),
+            paid_on: (allocation.paid_on&.iso8601 if visible),
             source: allocation.source,
             state: allocation.state,
             transaction_name: accessible_entry?(allocation.entry) ? allocation.entry.name : nil

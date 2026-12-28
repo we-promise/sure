@@ -29,6 +29,9 @@ class RecurringTransaction
     # The person rejected the entry for this series after the matcher read its
     # rejections.
     class RejectedPairError < StandardError; end
+    # A historical cycle stopped being eligible while the matcher held its
+    # candidates: the series was paused or its saved start date moved past it.
+    class UnsettleableOccurrenceError < StandardError; end
 
     # Postgres keeps single-key and two-key advisory locks in separate spaces,
     # so this cannot collide with the single-key family locks the jobs take.
@@ -168,6 +171,8 @@ class RecurringTransaction
     # high tier. Suggestions never move close state.
     def allocate_matched!(entry:, state:, confidence:, signals:)
       occurrence.with_lock do
+        raise UnsettleableOccurrenceError unless historical_occurrence_settleable?
+
         with_entry_lock(entry) do
           # The matcher reads rejections before it takes these locks; an Unlink
           # or "Not this one" committed since then takes the same entry lock,
@@ -295,6 +300,20 @@ class RecurringTransaction
     end
 
     private
+      # Re-read the lifecycle and saved cutoff under the occurrence lock so a
+      # pause or start-date edit that commits while the matcher is in flight
+      # cannot settle a generated historical cycle.
+      def historical_occurrence_settleable?
+        return true unless occurrence.historical?
+
+        series = RecurringTransaction.lock.select(:id, :status, :started_on)
+                                     .find_by(id: occurrence.recurring_transaction_id)
+        return false unless series&.active?
+        return false if series.started_on.present? && occurrence.due_on < series.started_on
+
+        true
+      end
+
       # Serializes every write touching this entry, whichever occurrence it
       # targets. Always taken inside the occurrence row lock, so the ordering is
       # occurrence then entry and no pair can deadlock.

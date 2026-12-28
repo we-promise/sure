@@ -61,7 +61,7 @@ class Assistant::Function::GetBillDetailsTest < ActiveSupport::TestCase
     )
     occurrence = series.recurring_occurrences.order(:due_on).first
     occurrence.allocations.create!(
-      entry: entry, allocated_amount: 80, currency: "USD", source: "user_confirmed"
+      entry: entry, allocated_amount: 80, currency: "USD", source: "user_confirmed", paid_on: Date.current
     )
     occurrence.close!("paid", source: "user")
     @user = users(:family_member)
@@ -69,6 +69,8 @@ class Assistant::Function::GetBillDetailsTest < ActiveSupport::TestCase
     payment = call_tool(series.id)[:history].sole[:payments].sole
 
     assert_nil payment[:transaction_name]
+    assert_nil payment[:amount], "hidden payment amount must not leak"
+    assert_nil payment[:paid_on], "hidden payment date must not leak"
     assert_equal "user_confirmed", payment[:source], "the payment itself still belongs to the bill"
   end
 

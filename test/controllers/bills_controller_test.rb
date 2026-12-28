@@ -2906,6 +2906,60 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     assert_match I18n.t("bills.detail.manual_payment"), response.body
   end
 
+  test "hidden-only paid history does not expose paid amount or date to a member" do
+    bill = create_bill(name: "Shared water", amount: 60)
+    due = 2.months.ago.to_date
+    occurrence = bill.recurring_occurrences.create!(
+      family: @family, original_due_on: due, due_on: due, currency: "USD"
+    )
+    hidden_entry = accounts(:investment).entries.create!(
+      date: due, amount: 61, currency: "USD", name: "Brokerage secret fee",
+      entryable: Transaction.new
+    )
+    occurrence.allocations.create!(
+      entry: hidden_entry, allocated_amount: 61, paid_on: due,
+      currency: "USD", source: "user_confirmed", state: "confirmed"
+    )
+    occurrence.close!("paid", source: "user")
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+    get_bill_history(bill)
+
+    assert_response :success
+    assert_no_match "Brokerage secret fee", response.body
+    assert_no_match "$61.00", response.body
+    assert_no_match I18n.l(due, format: :short_with_year), response.body
+    assert_match I18n.t("bills.detail.manual_payment"), response.body
+  end
+
+  test "latest paid occurrence hidden to a member does not expose manage payments route" do
+    bill = create_bill(name: "Shared water", amount: 60)
+    due = 2.months.ago.to_date
+    occurrence = bill.recurring_occurrences.create!(
+      family: @family, original_due_on: due, due_on: due, currency: "USD"
+    )
+    hidden_entry = accounts(:investment).entries.create!(
+      date: due, amount: 60, currency: "USD", name: "Brokerage secret fee",
+      entryable: Transaction.new
+    )
+    occurrence.allocations.create!(
+      entry: hidden_entry, allocated_amount: 60, paid_on: due,
+      currency: "USD", source: "user_confirmed", state: "confirmed"
+    )
+    occurrence.close!("paid", source: "user")
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+    get_bill_drawer(bill)
+
+    assert_response :success
+    assert_no_match I18n.t("bills.manage_payments"), response.body
+    assert_no_match recurring_occurrence_path(occurrence), response.body
+  end
+
   test "the suggested strip only shows series on accounts the member can reach" do
     create_suggested(name: "Hidden brokerage sub", account: accounts(:investment))
     create_suggested(name: "Visible sub", account: accounts(:depository))
