@@ -187,6 +187,17 @@ class SearchableSelectTest < ApplicationSystemTestCase
     end
   end
 
+  test "the search box is as wide as the list, so the browser's clear button sits at its right edge" do
+    visit settings_preferences_url
+
+    within "[data-controller~='select']:has(#country_trigger)" do
+      search = open_list
+      list = find("[role='listbox']")
+
+      assert_in_delta list.native.rect.width, search.native.rect.width, 2
+    end
+  end
+
   private
     HIGHLIGHTED = "[role='option'].bg-container-inset-hover"
 
