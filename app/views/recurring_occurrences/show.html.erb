@@ -270,7 +270,7 @@
                   <%= form.money_field :amount,
                         label: t(".manual_amount_label"),
                         input_class: "privacy-sensitive privacy-sensitive-interactive",
-                        value: (remaining.amount if remaining.amount.positive?),
+                        value: (remaining.amount if remaining.amount.positive? && !hidden_allocations),
                         currency_value_override: @occurrence.currency,
                         disable_currency: true,
                         step: step,
