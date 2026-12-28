@@ -37,6 +37,27 @@ class EnrichableTest < ActiveSupport::TestCase
     refute @enrichable.locked?(:name)
   end
 
+  test "locking from a stale copy keeps locks added and removed since it was loaded" do
+    @enrichable.lock_attr!(:balance)
+    stale = Account.find(@enrichable.id)
+    @enrichable.unlock_attr!(:balance)
+    @enrichable.lock_attr!(:currency)
+
+    stale.lock_attr!(:name)
+
+    assert_equal %w[currency name], @enrichable.reload.locked_attributes.keys.sort
+  end
+
+  test "unlocking from a stale copy removes a lock added since it was loaded" do
+    stale = Account.find(@enrichable.id)
+    @enrichable.lock_attr!(:name)
+    @enrichable.lock_attr!(:balance)
+
+    stale.unlock_attr!(:name)
+
+    assert_equal %w[balance], @enrichable.reload.locked_attributes.keys
+  end
+
   test "can lock saved attributes" do
     @enrichable.name = "User Override"
     @enrichable.balance = 1_234
