@@ -148,6 +148,16 @@ class MarketDataImporter
         pair_dates[key] = [ pair_dates[key], chosen_date ].compact.min
       end
 
+      # 3. LOT COST PAIRS – a cost the user saved for a lot keeps its currency when
+      # the account changes its own, and converts at the day the lot was acquired.
+      HoldingLot.where.not(manual_total_cost: nil).joins(:account, :source_entry)
+                .where("holding_lots.manual_total_cost_currency <> accounts.currency")
+                .group("holding_lots.manual_total_cost_currency", "accounts.currency")
+                .minimum("entries.date")
+                .each do |key, date|
+        pair_dates[key] = [ pair_dates[key], date ].compact.min
+      end
+
       # Convert to array of hashes for ease of use
       pair_dates.map do |(source, target), date|
         { source: source, target: target, start_date: date }
