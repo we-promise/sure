@@ -18,7 +18,7 @@
 class Portfolio::Performance
   # Bumped whenever the meaning of a cached figure changes, so warm caches stop
   # serving the old interpretation under the same name.
-  CACHE_VERSION = "v19".freeze
+  CACHE_VERSION = "v20".freeze
 
   # The balance rows are calendar daily, so the series includes weekends and
   # holidays as structural zeros. Annualising that by the trading-day convention
@@ -50,7 +50,7 @@ class Portfolio::Performance
   # return is shown to.
   CHAIN_PRECISION = 20
 
-  attr_reader :family, :period, :user, :active_until_dates
+  attr_reader :family, :user, :active_until_dates
 
   def initialize(family:, account_ids:, period:, user: nil, active_until_dates: {})
     @family = family
@@ -58,6 +58,26 @@ class Portfolio::Performance
     @period = period
     @user = user
     @active_until_dates = active_until_dates || {}
+  end
+
+  # The period the figures are measured over. A picked period (1Y, 2025, a
+  # custom range) is measured as asked, empty days included, so the figures
+  # describe the period on the label. All is different: it means "since the
+  # beginning", but Period's All starts a month before the FAMILY's earliest
+  # activity, in any account, so one account viewed under All would be
+  # measured from another account's start. For All the period starts on the
+  # first day an account in the scope held something instead, and every
+  # figure (returns, volatility, fee ratio) reads "since these accounts
+  # began". It never starts earlier than Period's All, nor later than its end.
+  def period
+    @measured_period ||= begin
+      first_held = @period.key == "all_time" ? first_held_date : nil
+      if first_held && first_held > @period.start_date && first_held <= @period.end_date
+        Period.custom(start_date: first_held, end_date: @period.end_date)
+      else
+        @period
+      end
+    end
   end
 
   # The requested ids that belong to the family, and only those. Neither
@@ -272,6 +292,14 @@ class Portfolio::Performance
     def compute
       rows = daily_returns.rows
       returns = daily_returns.returns
+      held_from = held_from_date(rows)
+      held_returns = held_from ? returns.select { |date, _r| date >= held_from } : []
+      held_days = held_from ? (rows.last.date - held_from).to_i + 1 : 0
+      # Days that contribute no return, without the empty lead-in: a day that
+      # held nothing is not one that could not be measured. A journal that
+      # could not be valued is a valuation failure wherever it falls, so it
+      # is always disclosed.
+      suppressed_dates = rows.select { |row| row.suppressed && (row.unvalued_journal || (held_from && row.date >= held_from)) }.map(&:date)
       rate_missing = daily_returns.rate_missing?
 
       drivers = Portfolio::Drivers.new(daily_returns)
@@ -290,20 +318,26 @@ class Portfolio::Performance
 
       {
         twr: chained,
-        annualized_twr: annualize(chained),
+        annualized_twr: annualize(chained, days: held_days),
         # Period basis. The annualised form is :annualized_mwr, nil under a year.
         mwr: money_weighted_rate,
-        annualized_mwr: annualize(money_weighted_rate),
+        # Over the whole period, as :mwr is: the money-weighted rate is per
+        # period span by design (capital arriving mid period is extrapolated
+        # over the idle part), so annualising it over the period's own length
+        # gives back the annual rate of the same flows.
+        annualized_mwr: annualize(money_weighted_rate, days: period.days),
         # From the same solve as :mwr, and false whenever :mwr is nil.
         mwr_ambiguous: money_weighted_result.present? && money_weighted_result.fetch(:ambiguous),
-        volatility: withhold_time_weighted ? nil : annualized_volatility(returns),
+        volatility: withhold_time_weighted ? nil : annualized_volatility(held_returns),
         max_drawdown: withhold_time_weighted ? nil : drawdown(returns),
         index_series: withhold_time_weighted ? [] : rebased_index(returns),
-        drivers: drivers.to_h,
+        # The drivers' amounts are the whole series'; their suppression count is
+        # the one :suppressed_dates reports, so the two cannot disagree.
+        drivers: drivers.to_h.merge(suppressed_days: suppressed_dates.size),
         # The rule #money_weighted_supported? applies to each account.
         flows_known: return_scopes.values.all? { |scope| scope.balance_days.zero? || scope.supports_money_weighted_return? },
         rate_missing: rate_missing,
-        suppressed_dates: rows.select(&:suppressed).map(&:date),
+        suppressed_dates: suppressed_dates,
         day_count: rows.size
       }
     end
@@ -341,14 +375,113 @@ class Portfolio::Performance
       returns.reduce(BigDecimal(1)) { |acc, (_date, r)| compound(acc, r) } - 1
     end
 
+    # A balance row with anything in it: an opening, a closing, or any flow.
+    # A day that opened with capital and closed at zero (a write-off, fees
+    # that consumed a deposit) is held: its loss belongs in the figures.
+    EXPOSURE_COLUMNS = %w[
+      start_cash_balance start_non_cash_balance balance cash_balance
+      cash_inflows cash_outflows non_cash_inflows non_cash_outflows
+      net_market_flows cash_adjustments non_cash_adjustments
+    ].freeze
+
+    # The first day of the requested period on which ANY account in the scope
+    # held or did something, or nil when none did:
+    #
+    # - the period's first day, when an account carries a balance into it
+    #   (its last row before the period is not zero);
+    # - otherwise the first row in the period with an opening, a closing or
+    #   any flow (EXPOSURE_COLUMNS), so a day that opened with capital and
+    #   closed at zero still counts;
+    # - or the first trade or transaction in the period, whichever is earlier,
+    #   so a day whose only activity left no stored value (a security journal
+    #   that could not be priced) stays in the series and is still disclosed.
+    #
+    # Read per account, so balances that offset each other (one account at
+    # +1,000, another at -1,000) still count, and an account that held money
+    # long before the period and was emptied does not stretch it. Rows and
+    # entries are read in the account's currency and up to its cut-off, as
+    # Portfolio::DailyReturns reads them; an account cut off before the period
+    # opens is in no day of the series, so it is left out. A fixed number of
+    # queries, whatever the account count.
+    def first_held_date
+      return @first_held_date if defined?(@first_held_date)
+
+      opens = @period.start_date
+      cutoffs = active_until_dates.compact.to_h { |id, date| [ id.to_s, date.to_date ] }
+      in_scope = accounts.reject { |account| (cutoff = cutoffs[account.id.to_s]) && cutoff < opens }
+      return @first_held_date = nil if in_scope.empty?
+
+      ids = in_scope.map(&:id)
+      within_cutoff = cutoff_condition(cutoffs, "balances")
+      balances = Balance.joins(:account).where(account_id: ids).where("balances.currency = accounts.currency")
+      balances = balances.where(within_cutoff) if within_cutoff
+
+      latest_before = Balance.joins(:account).where(account_id: ids)
+        .where("balances.currency = accounts.currency").where("balances.date < ?", opens)
+        .group(:account_id).select("balances.account_id, MAX(balances.date) AS date")
+      carried_in = balances
+        .where("(balances.account_id, balances.date) IN (#{latest_before.to_sql})")
+        .where("COALESCE(balances.balance, 0) <> 0 OR COALESCE(balances.cash_balance, 0) <> 0")
+        .select("1")
+
+      first_row = balances.where("balances.date >= ?", opens)
+        .where(EXPOSURE_COLUMNS.map { |column| "COALESCE(balances.#{column}, 0) <> 0" }.join(" OR "))
+        .select("MIN(balances.date)")
+
+      entries = Entry.where(account_id: ids, entryable_type: %w[Trade Transaction]).where("entries.date >= ?", opens)
+      entries_cutoff = cutoff_condition(cutoffs, "entries")
+      entries = entries.where(entries_cutoff) if entries_cutoff
+
+      # One query: LEAST skips the NULL of a part that found nothing.
+      first = Balance.connection.select_value(
+        "SELECT LEAST((SELECT CAST(#{Balance.connection.quote(opens)} AS date) WHERE EXISTS (#{carried_in.to_sql})), " \
+        "(#{first_row.to_sql}), (#{entries.select("MIN(entries.date)").to_sql}))"
+      )
+      @first_held_date = first&.to_date
+    end
+
+    # Rows of `table` an account's cut-off leaves in, or nil when no account
+    # in the scope has one.
+    def cutoff_condition(cutoffs, table)
+      return nil if cutoffs.empty?
+
+      uncut = Balance.sanitize_sql_array([ "#{table}.account_id NOT IN (?)", cutoffs.keys ])
+      cut = cutoffs.map { |id, date| Balance.sanitize_sql_array([ "(#{table}.account_id = ? AND #{table}.date <= ?)", id, date ]) }
+      ([ uncut ] + cut).join(" OR ")
+    end
+
+    # The first day of the period the scope holds anything. A period that
+    # starts before every account in it existed (All starts a month before the
+    # family's earliest activity, in any account) opens with days that hold
+    # nothing: no capital, so no return and no risk. Left in, they count as
+    # time the money was invested, understating the annualised time-weighted
+    # return and the volatility. A day inside the span that cannot be measured
+    # is still counted: only the empty lead-in is dropped. The money-weighted
+    # figures keep the whole period (see :annualized_mwr).
+    #
+    # From the accounts' own rows (#first_held_date), so a day that nets to
+    # zero across accounts is not mistaken for an empty one; the series' own
+    # first day with value is the fallback when no row qualifies.
+    def held_from_date(rows)
+      return nil if rows.empty?
+
+      from_rows = rows.find { |row| row.denominator.positive? || !row.value_close.zero? }&.date
+      held = [ first_held_date, from_rows ].compact.min
+      held && [ held, rows.first.date ].max
+    end
+
+    # Annualised over `days`: the span the scope held something (see
+    # #held_from_date) for the time-weighted return, the period for the
+    # money-weighted one.
+    #
     # Float for the fractional root, as Portfolio::Xirr is for its solve:
     # BigDecimal has no non-integer power. The figure is shown to 0.01%, far
     # inside a Float's precision.
-    def annualize(chained)
+    def annualize(chained, days:)
       return nil if chained.nil?
-      return nil if period.days < MIN_DAYS_FOR_ANNUALISATION
+      return nil if days < MIN_DAYS_FOR_ANNUALISATION
 
-      years = period.days / DAYS_PER_YEAR
+      years = days / DAYS_PER_YEAR
       growth = (1 + chained).to_f
       # A total loss (growth 0) annualises to -1. Losing more than everything
       # has no real root, so it has no annualised figure.
