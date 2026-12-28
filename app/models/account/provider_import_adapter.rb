@@ -191,6 +191,16 @@ class Account::ProviderImportAdapter
         end
       end
 
+      # A vest's income or tax changes only with its vest, so the provider's copy
+      # of one is linked to it and changes nothing else, however it was matched.
+      if entry.vest_entry_id?
+        entry.restore_attributes([ "date" ])
+        entry.save!
+        entry.transaction.save! if entry.transaction.changed?
+        record_skip(entry, determine_skip_reason(entry) || "protected")
+        return entry
+      end
+
       # Pending→booked for same-external-id providers (non-protected path).
       # For ASPSPs like Revolut Italy that reuse the same transaction_id for pending and
       # booked, the auto-claim path above is skipped (entry.persisted? from the start).
