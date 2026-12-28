@@ -17,23 +17,28 @@ class Portfolio::SectionRegistry
   # The built-in section keys, in declaration order. The preferences
   # endpoint accepts only these, so a saved order or collapsed set cannot
   # carry arbitrary strings into the user's preferences.
-  KEYS = %w[kpis performance drivers index_chart comparison value_chart realized_gains income holdings accounts].freeze
+  KEYS = %w[kpis performance drivers index_chart comparison value_chart realized_gains income holdings accounts targets].freeze
 
   # Everything an account card's logo reads, preloaded onto the cards.
   CARD_PRELOADS = [ { logo_attachment: :blob }, :accountable, :plaid_account, :simplefin_account, { account_providers: :provider } ].freeze
 
-  attr_reader :statement, :period, :as_of, :user, :sort, :dir, :extra_sections
+  attr_reader :statement, :whole_statement, :period, :as_of, :user, :sort, :dir, :extra_sections
 
   # `sort` and `dir` are the holdings table's query-string state, passed
   # through as given: the statement whitelists them
   # (InvestmentStatement::HOLDINGS_SORT_KEYS, HOLDINGS_SORT_DIRECTIONS) and
   # falls back to its defaults for anything else.
   #
+  # `whole_statement` is the unfiltered one when `statement` covers only the
+  # account the page is filtered to. The targets are for the whole portfolio,
+  # so their section reads it.
+  #
   # `extra_sections` are appended after the built-ins, in the order given. It
   # is the seam that keeps this list open: a section can be added (or a test
   # can add one) without editing the built-in list.
-  def initialize(statement:, period:, as_of:, user:, sort: nil, dir: nil, extra_sections: [])
+  def initialize(statement:, period:, as_of:, user:, sort: nil, dir: nil, whole_statement: statement, extra_sections: [])
     @statement = statement
+    @whole_statement = whole_statement
     @period = period
     @as_of = as_of
     @user = user
@@ -173,6 +178,15 @@ class Portfolio::SectionRegistry
           partial: "portfolios/accounts",
           locals: shared_locals.merge(accounts: accounts_for_cards),
           visible: accounts_for_cards.any?,
+          collapsible: true
+        },
+        # Always visible: with no targets set it is where they are set.
+        {
+          key: "targets",
+          title: "portfolios.sections.targets",
+          partial: "portfolios/targets",
+          locals: shared_locals.merge(drift: drift, filtered: !statement.equal?(whole_statement)),
+          visible: true,
           collapsible: true
         }
       ]
@@ -502,6 +516,10 @@ class Portfolio::SectionRegistry
         ActiveRecord::Associations::Preloader.new(records: accounts, associations: CARD_PRELOADS).call
         accounts
       end
+    end
+
+    def drift
+      @drift ||= Portfolio::Drift.new(whole_statement, user ? Portfolio::AllocationTargets.for(user) : Portfolio::AllocationTargets.new)
     end
 
     def shared_locals
