@@ -116,7 +116,7 @@ class Import::ConfirmsControllerTest < ActionDispatch::IntegrationTest
     get import_confirm_path(import, step: import.mapping_steps.index(Import::SecurityMapping) + 1)
 
     assert_response :success
-    assert_select "[data-hw-combobox-prefilled-display-value^='MSFT - Microsoft']"
+    assert_select "[data-hw-combobox-prefilled-display-value='MSFT (NASDAQ) - Microsoft']"
     assert_select "[data-hw-combobox-prefilled-display-value='MSFT|XNAS|']", count: 0
     assert_no_match(/Matched: Microsoft/, response.body)
   end
