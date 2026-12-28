@@ -1,12 +1,12 @@
 # Folds one security row into another that stands for the same instrument and
 # deletes it, moving everything that references it: holdings, trades, lots,
-# prices, splits, tags, classification proposals, constituents and family
-# benchmarks, and a classification a person asserted. Rows the target already
-# has for the same key win, except holdings, where the most recently written
-# row for an (account, date, currency) is kept, and splits, where a manual row
-# outranks a provider's (Security::Split.move!). Accounts that referenced the
-# merged row are synced afterwards so their holdings and balances are rebuilt
-# on one row.
+# prices, splits, tags, classification proposals, constituents, family
+# benchmarks and watchlist items, and a classification a person asserted. Rows
+# the target already has for the same key win, except holdings, where the
+# most recently written row for an (account, date, currency) is kept, and
+# splits, where a manual row outranks a provider's (Security::Split.move!).
+# Accounts that referenced the merged row are synced afterwards so their
+# holdings and balances are rebuilt on one row.
 class Security::Merger
   # Who asserted a classification, by how far it outranks the rest: a person by
   # hand, then a person approving a proposal. Unlisted sources rank zero.
@@ -88,6 +88,7 @@ class Security::Merger
         Security::Split.move!(from: from, to: into)
         move_classification_proposals!
         move_benchmarks!
+        move_unless_target_has(WatchlistItem, :family_id)
         move_taggings!
         kept = classification_from(source, target).merge(move_constituents!(source, target, now))
         source.reload.destroy!
