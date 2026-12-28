@@ -26,7 +26,7 @@
                            },
                            category.filter_value,
                            nil %>
-        <%= form.label :categories, category.display_name, value: category.filter_value, class: "text-sm text-primary cursor-pointer flex items-center gap-1" do %>
+        <%= form.label :categories, category.display_name, value: category.filter_value, class: "min-w-0 text-sm text-primary cursor-pointer flex items-center gap-1" do %>
           <%= render "categories/filter_label", category: category %>
         <% end %>
       </div>
