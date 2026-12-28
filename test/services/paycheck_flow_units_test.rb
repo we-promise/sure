@@ -201,7 +201,7 @@ class PaycheckFlowUnitsTest < ActiveSupport::TestCase
       currency: "USD", balance: 0, accountable: Depository.new, status: "active",
       parent_account: parent
     )
-    parent.update!(auto_transfer_target_ids: [accessible_child.id, private_child.id])
+    parent.update!(auto_transfer_target_ids: [ accessible_child.id, private_child.id ])
 
     shadow = PaycheckFlow::PlanConstraints.graph_shadow(@family, user: users(:family_admin))
     targets = shadow[:auto_transfer_targets][parent.id]
