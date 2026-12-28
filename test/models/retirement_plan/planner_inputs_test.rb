@@ -252,6 +252,27 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     end
   end
 
+  # A lookup that fails can succeed a moment later. The simulation and the FI
+  # number share the first answer, whichever asks first: 30,000 at 1.2 is
+  # 36,000 for both, or the line is left out of both.
+  test "the FI number and the simulation convert the living-costs line once between them" do
+    seed_living_costs_of(1_000)
+    travel_to(AS_OF) { @plan.streams.find_by!(source: "seeded_living_costs").update!(annual_amount: 30_000, currency: "EUR") }
+    fi_costs = ->(plan) { plan.projection(as_of: AS_OF).annual_living_costs }
+    simulated = ->(plan) { plan.converted_streams(as_of: AS_OF).map(&:annual_amount) }
+    found = ExchangeRate.new(rate: BigDecimal("1.2"))
+
+    { [ nil, found ] => [ 12_000, [] ], [ found, nil ] => [ 36_000, [ 36_000 ] ] }.each do |answers, (costs, streams)|
+      [ [ fi_costs, simulated ], [ simulated, fi_costs ] ].each do |order|
+        ExchangeRate.stubs(:find_or_fetch_rate).returns(*answers)
+        plan = RetirementPlan.find(@plan.id)
+        read = order.to_h { |figure| [ figure, figure.call(plan) ] }
+
+        assert_equal [ costs, streams ], read.values_at(fi_costs, simulated)
+      end
+    end
+  end
+
   # Untouched, or only renamed, the line is the seed's figure: the FI number
   # keeps reading spending, which here has moved on from the seed's 12,000.
   test "a seeded living-costs line whose amount the user has not set leaves the FI number on spending" do

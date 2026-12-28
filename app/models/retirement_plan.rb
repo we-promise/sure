@@ -280,6 +280,14 @@ class RetirementPlan < ApplicationRecord
     [ retirement_date.year, as_of.year ].max if retirement_date
   end
 
+  # The year the Living costs line has to be in force for the FI number to read
+  # it: the first of retirement by the saved date, or with none the reference
+  # year in FIRE mode, not the year the solver finds. Nil for a traditional plan
+  # with no date.
+  def living_costs_year(as_of:)
+    planned_retirement_year(as_of: as_of) || (as_of.year if mode == "fire")
+  end
+
   # Whether the plan has years to plan: its owner born by the reference year
   # and the end age not yet past.
   def years_to_plan?(as_of:)
@@ -366,15 +374,26 @@ class RetirementPlan < ApplicationRecord
     def streams_as_of(as_of)
       @streams_as_of ||= {}
       @streams_as_of[as_of] ||= begin
-        left_out = []
-        converted = streams.filter_map do |stream|
+        left_out = streams.reject { |stream| converted_stream(stream, as_of) }.map do |stream|
+          RetirementPlan::Simulation::Stream.new(kind: stream.kind, annual_amount: stream.annual_amount,
+                                                 start_year: stream.start_year, end_year: stream.end_year)
+        end
+        converted = streams.filter_map { |stream| converted_stream(stream, as_of) }
+        SimulationStreams.new(streams: converted, left_out: left_out)
+      end
+    end
+
+    # Nil with no rate. Kept either way: a lookup that failed can succeed a
+    # moment later, and the FI number and the simulation have to agree on
+    # whether a line counts.
+    def converted_stream(stream, as_of)
+      @converted_streams ||= {}
+      @converted_streams.fetch([ stream, as_of ]) do |key|
+        @converted_streams[key] = begin
           stream.to_simulation_stream(currency: user.family.currency, date: as_of)
         rescue Money::ConversionError
-          left_out << RetirementPlan::Simulation::Stream.new(kind: stream.kind, annual_amount: stream.annual_amount,
-                                                             start_year: stream.start_year, end_year: stream.end_year)
           nil
         end
-        SimulationStreams.new(streams: converted, left_out: left_out)
       end
     end
 
@@ -442,23 +461,17 @@ class RetirementPlan < ApplicationRecord
     # The Living costs line's amount once the user has set it, valued as the
     # simulation values it: in the family's currency and, when indexed,
     # carried by the plan's inflation to the reference date. It counts only
-    # while in force in the first year of retirement: the saved retirement
-    # date's year (the reference year once that date is past, as
-    # #planned_retirement_year has it), or with none the reference year in
-    # FIRE mode. Nil
-    # otherwise, for a traditional plan with no date, or with no rate to
+    # while in force in #living_costs_year. Nil otherwise, or with no rate to
     # convert it, so the FI number reads the last 12 months' spending instead.
     def living_costs_line(as_of)
-      first_year = planned_retirement_year(as_of: as_of) || (as_of.year if mode == "fire")
+      first_year = living_costs_year(as_of: as_of)
       line = streams.detect { |stream| stream.source == "seeded_living_costs" && stream.kind == "expense" && stream.amount_set_by_user }
       return nil if first_year.nil? || line.nil?
 
-      valued = line.to_simulation_stream(currency: user.family.currency, date: as_of)
-      return nil unless valued.active_in?(first_year, first_year)
+      valued = converted_stream(line, as_of)
+      return nil unless valued&.active_in?(first_year, first_year)
 
       RetirementPlan::Simulation.value_streams_on([ valued ], as_of: as_of, inflation_rate: inflation_rate).first.annual_amount
-    rescue Money::ConversionError
-      nil
     end
 
     def annual_living_costs(as_of)

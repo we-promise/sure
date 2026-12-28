@@ -185,18 +185,31 @@ class RetirementPlans::StreamsControllerTest < ActionDispatch::IntegrationTest
 
   # The streams drive the year-by-year path. The FI number reads the last 12
   # months' spending until the user sets the Living costs line's amount, and
-  # from then on that line while it covers the first year of retirement, so
-  # editing the Living costs line moves the FI number and other lines do not.
-  # The planner says so wherever streams are listed.
-  test "the planner explains that editing the Living costs line moves the FI number" do
-    explainer = I18n.t("retirement_plans.show.streams_explainer")
+  # from then on that line while it covers the year the plan checks, so editing
+  # the Living costs line moves the FI number and other lines do not. The
+  # planner says so, and which year that is, wherever streams are listed.
+  test "the planner explains which year the Living costs line has to cover" do
+    travel_to Date.new(2026, 3, 15)
+    explainer = ->(key, **options) do
+      [ I18n.t("retirement_plans.show.streams_explainer"), I18n.t("retirement_plans.show.living_costs_year.#{key}", **options) ].join(" ")
+    end
 
     get retirement_plan_url
-    assert_select "p", text: explainer, count: 0
+    assert_select "[data-streams-explainer]", count: 0
 
-    RetirementPlan.create!(user: @user).streams.create!(kind: "expense", name: "Rent", annual_amount: 12_000, source: "manual")
-    get retirement_plan_url
-    assert_select "p", text: explainer
+    plan = RetirementPlan.create!(user: @user, birth_year: 1980)
+    plan.streams.create!(kind: "expense", name: "Rent", annual_amount: 12_000, source: "manual")
+    {
+      { mode: "fire", retirement_date: nil } => explainer.call("fire_without_date", year: 2026),
+      { mode: "fire", retirement_date: Date.new(2040, 6, 1) } => explainer.call("with_date", year: 2040),
+      { mode: "traditional", retirement_date: Date.new(2040, 6, 1) } => explainer.call("with_date", year: 2040),
+      { mode: "traditional", retirement_date: Date.new(2024, 6, 1) } => explainer.call("date_passed", year: 2026),
+      { mode: "traditional", retirement_date: nil } => explainer.call("without_date")
+    }.each do |settings, text|
+      plan.update!(settings)
+      get retirement_plan_url
+      assert_select "[data-streams-explainer]", text: text
+    end
   end
 
   test "a user's own stream can be changed and deleted" do

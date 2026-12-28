@@ -41,7 +41,7 @@
     </div>
 
     <% if @streams.any? %>
-      <p class="text-sm text-secondary mb-3"><%= t(".streams_explainer") %></p>
+      <p class="text-sm text-secondary mb-3" data-streams-explainer><%= t(".streams_explainer") %> <%= living_costs_year_explainer(@retirement_plan, as_of: @as_of) %></p>
       <%= render DS::Table.new(rows: @streams, id: "retirement-plan-streams", inset: true, label: t(".streams"),
                                row_opts: ->(stream) { { data: { stream_id: stream.id } } }) do |table| %>
         <% table.with_column(t(".columns.name"), row_header: true) { |stream| stream.name } %>
