@@ -665,6 +665,19 @@ class Rule::HealthTest < ActiveSupport::TestCase
     assert_equal [ nothing ], health.match_nothing
   end
 
+  test "a failed match query leaves the conflict winner unknown" do
+    first = create_rule(name_condition("like", "metro"), category: @groceries)
+    create_rule(name_condition("like", "metro"), category: @dining)
+    report = health
+    report.rules.first.stubs(:matching_scope).raises(ActiveRecord::StatementInvalid)
+
+    conflict = report.conflicts.sole
+    assert_equal [ first ], report.failed
+    assert_nil conflict.winner
+    assert_empty conflict.blocked_by
+    assert conflict.uncertain
+  end
+
   test "a rule whose pattern times out is reported as failed and the rest of the report still returns" do
     timing_out = create_rule(name_condition("matches_regex", "^Wool"), category: @groceries)
     nothing = create_rule(name_condition("like", "no such shop"), category: @groceries)
@@ -767,6 +780,7 @@ class Rule::HealthTest < ActiveSupport::TestCase
 
     assert_equal existing, similar.rule
     assert_nil similar.shared_count
+    assert_nil similar.wins
   end
 
   test "a condition marked for destruction on an edited rule is left out" do

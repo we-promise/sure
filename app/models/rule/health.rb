@@ -26,8 +26,7 @@ class Rule::Health
   Overlap = Data.define(:rule, :other, :attributes, :shared_count, :match_count, :same_text)
   # wins: the rule runs before the one being saved and blocks an action
   # or stops the rules below. wins and shared_count are nil when either rule
-  # is switched off, since it doesn't run on sync; shared_count is nil when a
-  # match query failed.
+  # is switched off or a match query failed.
   Similar = Data.define(:rule, :position, :wins, :shared_count)
 
   attr_reader :rules
@@ -69,7 +68,7 @@ class Rule::Health
         # Even a stop with identical conditions can miss transactions that
         # start matching between the stop and a later setter.
         dry_run
-        uncertain = active.any? { |rule| @uncertain.include?(rule.id) }
+        uncertain = active.any? { |rule| @uncertain.include?(rule.id) || matches_of(rule).nil? }
         first = active.first unless uncertain
         blocked_by = first ? blockers_above(first, group) : []
         Conflict.new(rules: conflicting, attribute: attribute, winner: (first if blocked_by.empty?),
@@ -137,7 +136,8 @@ class Rule::Health
       end
       shared = candidate_matches && matches_of(other)&.intersection(candidate_matches)&.size
       competes = other.stop_processing? || competing_fields(rule, other).any?
-      Similar.new(rule: other, position: position(other), wins: competes && runs_before?(other, rule), shared_count: shared)
+      wins = competes && runs_before?(other, rule) unless shared.nil?
+      Similar.new(rule: other, position: position(other), wins: wins, shared_count: shared)
     end
   end
 
@@ -145,7 +145,9 @@ class Rule::Health
     attr_reader :family
 
     def blockers_above(rule, group)
-      stop = group.take_while { |other| other != rule }.find { |other| other.active? && other.stop_processing? }
+      stop = group.take_while { |other| other != rule }.find do |other|
+        other.active? && other.stop_processing? && matches_of(other)
+      end
       return [ stop ] if stop
 
       # A broader rule may stop or claim every current match.
