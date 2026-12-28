@@ -60,6 +60,30 @@ class GiftCardsControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: SyncJob)
   end
 
+  # Spending on the received date counts, unlike on an opening balance date.
+  test "the new form does not show the opening balance date hint" do
+    get new_gift_card_url
+
+    assert_select "input[name='account[opening_balance_date]']:not([aria-describedby])"
+    assert_select "p", text: I18n.t("accounts.form.opening_balance_date_hint"), count: 0
+  end
+
+  test "create stores a logo uploaded in the new form" do
+    post gift_cards_path, params: {
+      account: {
+        name: "Card with a logo",
+        balance: 25,
+        currency: "USD",
+        accountable_type: "GiftCard",
+        accountable_attributes: { card_format: "physical" },
+        logo: fixture_file_upload("square-placeholder.png", "image/png")
+      }
+    }
+
+    account = Account.find_by!(name: "Card with a logo")
+    assert_equal file_fixture("square-placeholder.png").binread, account.logo.download
+  end
+
   test "spending on the day a card was received lowers its balance" do
     post gift_cards_path, params: {
       account: {

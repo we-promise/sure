@@ -21,10 +21,13 @@
     <% end %>
 
     <% if account.new_record? && !account.linked? %>
+      <%# Transactions leave a non-cash balance alone, or change it by less than
+          the hint says (a loan's principal), so the hint is not shown there. %>
       <%= form.date_field :opening_balance_date,
           label: opening_balance_date_label || t(".opening_balance_date_label"),
           value: @opening_balance_date.presence || opening_balance_date,
-          required: true %>
+          required: true,
+          help_text: (t(".opening_balance_date_hint") unless opening_balance_date_label || account.balance_type == :non_cash) %>
     <% end %>
 
     <%= yield form %>

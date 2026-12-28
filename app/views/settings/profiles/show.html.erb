@@ -41,7 +41,7 @@
                 "data-auto-submit-form-target": "auto" %>
         <% end %>
       <% end %>
-      <div class="bg-container-inset rounded-xl p-1">
+      <div class="@container bg-container-inset rounded-xl p-1">
         <div class="px-4 py-2">
           <p class="uppercase text-xs text-secondary font-medium"><%= Current.family.name %> &middot; <%= Current.family.users.size %></p>
         </div>
@@ -66,39 +66,41 @@
           </div>
         <% end %>
         <% if @pending_invitations.any? %>
+          <% invitation_link = self_hosted? && Current.user.admin? %>
           <% @pending_invitations.each do |invitation| %>
-            <div class="flex gap-2 items-center justify-between bg-container p-4 shadow-border-xs rounded-lg">
-              <div class="flex gap-2 items-center">
+            <%# The link line stacks under the email until the row is wide enough for both. %>
+            <div id="<%= dom_id(invitation) %>" class="<%= invitation_link ? "flex flex-col @2xl:flex-row @2xl:items-center" : "flex items-center" %> gap-2 justify-between mt-2 bg-container p-4 shadow-border-xs rounded-lg">
+              <div class="flex gap-2 items-center min-w-0">
                 <div class="w-9 h-9 shrink-0">
                   <div class="text-inverse w-full h-full bg-surface-inset rounded-full flex items-center justify-center text-lg uppercase"><%= invitation.email[0] %></div>
                 </div>
-                <div class="flex items-center gap-2">
-                  <p class="text-primary font-medium text-sm"><%= invitation.email %></p>
+                <div class="flex items-center gap-2 min-w-0">
+                  <p class="text-primary font-medium text-sm truncate"><%= invitation.email %></p>
                   <%= render DS::Pill.new(label: t(".pending"), tone: :gray, marker: false, size: :sm) %>
                 </div>
               </div>
-              <div class="flex items-center gap-4">
-                <% if self_hosted? && Current.user.admin? %>
-                  <div class="flex items-center gap-2" data-controller="clipboard">
-                    <p class="text-secondary text-sm"><%= t(".invitation_link") %></p>
-                    <span data-clipboard-target="source" class="hidden"><%= accept_invitation_url(invitation.token) %></span>
-                    <input type="text"
-                               readonly
-                               autocomplete="off"
-                               value="<%= accept_invitation_url(invitation.token) %>"
-                               class="text-sm bg-surface-inset px-2 py-1 rounded border border-secondary w-72">
-                    <button data-action="clipboard#copy" class="text-secondary hover:text-primary">
-                      <span data-clipboard-target="iconDefault">
-                        <%= icon "copy" %>
-                      </span>
-                      <span class="hidden" data-clipboard-target="iconSuccess">
-                        <%= icon "check" %>
-                      </span>
-                    </button>
-                  </div>
-                <% end %>
+              <% if Current.user.admin? %>
+                <div class="flex items-center justify-end gap-4">
+                  <% if invitation_link %>
+                    <div class="flex items-center gap-2 min-w-0 flex-1" data-controller="clipboard">
+                      <p class="text-secondary text-sm shrink-0"><%= t(".invitation_link") %></p>
+                      <span data-clipboard-target="source" class="hidden"><%= accept_invitation_url(invitation.token) %></span>
+                      <input type="text"
+                                 readonly
+                                 autocomplete="off"
+                                 value="<%= accept_invitation_url(invitation.token) %>"
+                                 class="text-sm bg-surface-inset px-2 py-1 rounded border border-secondary min-w-0 flex-1 @2xl:flex-none @2xl:w-72">
+                      <button data-action="clipboard#copy" class="text-secondary hover:text-primary shrink-0">
+                        <span data-clipboard-target="iconDefault">
+                          <%= icon "copy" %>
+                        </span>
+                        <span class="hidden" data-clipboard-target="iconSuccess">
+                          <%= icon "check" %>
+                        </span>
+                      </button>
+                    </div>
+                  <% end %>
 
-                <% if Current.user.admin? %>
                   <%= render DS::Button.new(
                     variant: "icon",
                     icon: "x",
@@ -106,8 +108,8 @@
                     method: :delete,
                     confirm: CustomConfirm.for_resource_deletion(invitation.email, high_severity: true)
                   ) %>
-                <% end %>
-              </div>
+                </div>
+              <% end %>
             </div>
           <% end %>
         <% end %>
