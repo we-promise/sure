@@ -272,6 +272,7 @@ class ImportSession < ApplicationRecord
     # A property and its cost tag can arrive in different chunks, so the links
     # are restored again once every tag is in.
     chunks.each { |import| import.link_property_cost_tags!(import_session: self) }
+    finalize_recurring_occurrences!
 
     update!(status: :complete, summary: aggregate_chunk_summaries, error_details: {})
     enqueue_family_sync
@@ -293,6 +294,18 @@ class ImportSession < ApplicationRecord
   end
 
   private
+    # Rules can land in a later chunk than their series; build the occurrence
+    # stream only once every chunk is in so no implicit fallback schedule leaks
+    # into the restored history.
+    def finalize_recurring_occurrences!
+      series_ids = ImportSourceMapping.where(
+        import_session_id: id, source_type: "RecurringTransaction"
+      ).select(:target_id)
+      Family::DataImporter.finalize_recurring_occurrences!(
+        family.recurring_transactions.where(id: series_ids)
+      )
+    end
+
     def prepare_for_publish!
       sync_chunk_row_counts!
 

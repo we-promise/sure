@@ -2,8 +2,20 @@ require "zip"
 require "csv"
 
 class Family::DataExporter
-  EXPORT_VERSION = 2
+  EXPORT_VERSION = 3
+  NDJSON_VERSION_MARKER_TYPE = "RecurringTransaction"
   TRANSACTIONS_CSV_HEADERS = [ "date", "account_name", "amount", "name", "category", "tags", "notes", "currency" ].freeze
+
+  def self.version_marker(version = EXPORT_VERSION)
+    { type: NDJSON_VERSION_MARKER_TYPE, data: { export_version: version } }
+  end
+
+  def self.version_marker?(record)
+    record.is_a?(Hash) &&
+      record["type"] == NDJSON_VERSION_MARKER_TYPE &&
+      record["data"].is_a?(Hash) &&
+      record["data"].key?("export_version")
+  end
 
   def initialize(family)
     @family = family
@@ -285,7 +297,11 @@ class Family::DataExporter
     end
 
     def ndjson_lines
-      lines = []
+      # The marker is deliberately shaped as a RecurringTransaction without an
+      # id: older workers reject it (preflight missing fields, or strict
+      # reference failure in a session) instead of silently dropping the new
+      # started_on/historical fields and completing a lossy restore.
+      lines = [ self.class.version_marker.to_json ]
 
       # Export accounts with full accountable data
       @family.accounts.includes(:accountable).find_each do |account|
@@ -749,6 +765,7 @@ class Family::DataExporter
         renews_on: recurring_transaction.renews_on,
         trial_ends_on: recurring_transaction.trial_ends_on,
         cancelled_on: recurring_transaction.cancelled_on,
+        started_on: recurring_transaction.started_on,
         anchor_date: recurring_transaction.anchor_date,
         declared_on: recurring_transaction.declared_on,
         end_mode: recurring_transaction.end_mode,
@@ -790,6 +807,7 @@ class Family::DataExporter
         snoozed_until: occurrence.snoozed_until,
         closed_at: occurrence.closed_at,
         closed_source: occurrence.closed_source,
+        historical: occurrence.historical,
         notes: occurrence.notes
       }
     end
