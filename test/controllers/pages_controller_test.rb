@@ -309,6 +309,17 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_operator addresses.map(&:length).max, :<, 500
     assert_select "button", text: I18n.t("pages.dashboard.spending_trend.categories_hidden", count: 150), count: 2
     assert_select "button", text: I18n.t("pages.dashboard.money_flow.accounts_hidden", count: 20), count: 5
+
+    parent = @family.categories.create!(name: "Bulk parent")
+    children = Category.insert_all!(300.times.map { |i| { family_id: @family.id, parent_id: parent.id, name: "Subcategory #{i}", color: "#123456", lucide_icon: "shapes", created_at: now, updated_at: now } }).pluck("id")
+    create_transaction(account: accounts(:depository), name: "Bulk spending", amount: 100, category: Category.find(children.first))
+    hide("outflows_donut_categories", children.last)
+
+    get root_path
+
+    # A partly hidden category's link and chart slice name only the subcategories in use.
+    assert_equal [ "Subcategory 0" ], outflows_segments.find { |segment| segment["id"] == parent.id }["filter_value"]
+    assert_equal [ "Subcategory 0" ], dashboard_link_params("#outflows-donut-section a[data-category-id='#{parent.id}']")["q"]["categories"]
   end
 
   test "customize mode focuses the widget that was just added back, or its re-add button once hidden" do

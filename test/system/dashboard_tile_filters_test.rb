@@ -83,4 +83,28 @@ class DashboardTileFiltersTest < ApplicationSystemTestCase
 
     assert_equal [ checking.id, savings.id ].sort, DashboardFilter.new(user.reload, "spending_trend_accounts").hidden_ids.sort
   end
+
+  # Named one by one, this many subcategories are more than the web server takes in an address.
+  test "a category with hundreds of subcategories, one hidden, opens from its link and its chart slice" do
+    user = users(:family_admin)
+    parent = user.family.categories.create!(name: "Bulk parent")
+    now = Time.current
+    ids = Category.insert_all!(1.upto(300).map { |i| { family_id: user.family_id, parent_id: parent.id, name: "Subcategory #{i}", color: "#123456", lucide_icon: "shapes", created_at: now, updated_at: now } }).pluck("id")
+    create_transaction(account: accounts(:depository), name: "Shown spending", amount: 100, category: Category.find(ids.first))
+    create_transaction(account: accounts(:depository), name: "Hidden spending", amount: 100, category: Category.find(ids.last))
+    DashboardFilter.new(user, "outflows_donut_categories").update!(offered_ids: ids, checked_ids: ids[0...-1])
+    sign_in user
+
+    visit root_path
+    find("#outflows-donut-section a[data-category-id='#{parent.id}']").click
+    assert_text "Shown spending"
+    assert_no_text "Hidden spending"
+
+    visit root_path
+    # The middle of a ring's shape is its hole, so click the shape itself.
+    find("#outflows-donut-section path.visible-path[data-segment-id='#{parent.id}']", visible: :all)
+      .execute_script("this.dispatchEvent(new MouseEvent('click', { bubbles: true }))")
+    assert_text "Shown spending"
+    assert_no_text "Hidden spending"
+  end
 end
