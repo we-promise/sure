@@ -11,6 +11,11 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ")
 
+// Same accents, whichever way Unicode spells them.
+const asTyped = name => name.normalize("NFC").toLowerCase()
+// The name after a country's flag or a time zone's offset, as in "(+07:00) ".
+const withoutPrefix = name => name.replace(/^(\p{RI}{2}|\([+-]\d\d:\d\d\)) /u, "")
+
 export default class extends Controller {
   static targets = ["button", "menu", "input", "content", "option"]
   static values = {
@@ -318,19 +323,20 @@ export default class extends Controller {
   highlightTopMatch(event) {
     const query = event.target.value.trim()
     const visible = this.visibleOptions()
-    const named = normalize => visible.find(option =>
-      this.namesOf(option).some(name => normalize(name) === normalize(query)))
-    // As typed first, so "Café" still finds itself next to a "Cafe".
-    const exact = named(name => name.toLowerCase()) || named(normalizeSearch)
+    const named = (normalize, part = name => name) => visible.find(option =>
+      this.namesOf(option).some(name => normalize(part(name)) === normalize(query)))
+    // As typed first, so "Café" still finds itself next to a "Cafe", and whole
+    // names first, so "Travel" does next to a "🇫🇷 Travel".
+    const exact = named(asTyped) || named(normalizeSearch) ||
+      named(asTyped, withoutPrefix) || named(normalizeSearch, withoutPrefix)
     this.setTopMatch(query ? exact || visible[0] : null)
   }
 
-  // A child option goes by its full label and by its own name, and any option by
-  // what follows a flag or a time zone's offset.
+  // A child option goes by its full label and by its own name.
   namesOf(option) {
     return [option.dataset.filterName, option.querySelector("[data-own-name]")?.textContent]
       .filter(Boolean)
-      .flatMap(name => [name.trim(), name.replace(/^\P{L}+/u, "").trim()])
+      .map(name => name.trim())
   }
 
   setTopMatch(option) {

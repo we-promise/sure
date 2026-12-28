@@ -64,12 +64,15 @@ class SearchableSelectTest < ApplicationSystemTestCase
 
   test "Enter picks an exact name over an earlier row that only contains it" do
     family = users(:family_admin).family
-    family.categories.create!(name: "Bank income")
-    family.categories.create!(name: "Fast restaurants", parent: categories(:food_and_drink))
+    [ "Bank income", "2026 Taxes", "Taxes", "🇫🇷 Travel", "Travel" ].each { |name| family.categories.create!(name: name) }
+    [ "Fast restaurants", "401k" ].each { |name| family.categories.create!(name: name, parent: categories(:food_and_drink)) }
     visit edit_transaction_split_path(@entry)
 
     within category_picker do
       { "income" => "Income",
+        "taxes" => "Taxes",
+        "travel" => "Travel",
+        "k" => "Bank income",
         "restaurants" => "Restaurants",
         "restaurant" => "Fast restaurants" }.each do |query, picked|
         search = open_list
@@ -88,7 +91,7 @@ class SearchableSelectTest < ApplicationSystemTestCase
     visit edit_transaction_split_path(@entry)
 
     within category_picker do
-      { "prestecs" => "Préstecs", "cafe" => "Cafe", "café" => "Café" }.each do |query, picked|
+      { "prestecs" => "Préstecs", "cafe" => "Cafe", "café" => "Café", "cafe\u0301" => "Café" }.each do |query, picked|
         search = open_list
         search.set(query)
         assert_selector HIGHLIGHTED, count: 1, exact_text: picked
