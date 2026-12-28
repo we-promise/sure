@@ -169,6 +169,18 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     assert_nil Trade::VestForm.parts_of(vest).first.transaction.category_id
   end
 
+  test "a save from a vest screen opened before a sale for taxes was added is refused and keeps the sale" do
+    vest = create_vest(units_withheld: 0)
+    params = vest_params(units_withheld: 0, tax_id: Trade::VestForm.parts_of(vest).second.first.id)
+    opened = vest_version(vest)
+
+    patch vest_url(vest), params: { vest: params.merge(version: opened, sold_qty: 30, sold_price: 10) }
+    patch vest_url(vest), params: { vest: params.merge(version: opened, income_category_id: @federal.id) }
+
+    assert_response :unprocessable_entity
+    assert_equal(-30, Trade::VestForm.parts_of(vest.reload).third.trade.qty)
+  end
+
   test "notes added on the vest screen don't stop it from being saved" do
     vest = create_vest
     opened = vest_version(vest)
