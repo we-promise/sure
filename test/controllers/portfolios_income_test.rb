@@ -41,7 +41,7 @@ class PortfoliosIncomeTest < ActionDispatch::IntegrationTest
     assert_equal({ "TSTINC" => "$30.00", "unattributed" => "$7.50", "total" => "$37.50" }, rows)
     assert_select "[data-portfolio-income-row=TSTINC] th", text: /Test Income Fund/
     assert_select "[data-portfolio-income-row=unattributed] th", text: /#{I18n.t("portfolios.income.securities.unattributed_hint")}/
-    assert_select "#portfolio-income-securities td:not(.privacy-sensitive)", count: 0
+    assert_select "[data-portfolio-income-row] td:not(.privacy-sensitive)", count: 0
   end
 
   test "the table has no unattributed row when every payment names a security" do
@@ -139,7 +139,50 @@ class PortfoliosIncomeTest < ActionDispatch::IntegrationTest
 
     yields = css_select("[data-portfolio-income-row]").to_h { |row| [ row["data-portfolio-income-row"], row.css("td").last.text.squish ] }
     assert_equal({ "TSTINC" => "7.50%", "SOLDX" => "—", "unattributed" => "", "total" => "" }, yields)
+    assert_select "[data-portfolio-income-row=TSTINC] th p.privacy-sensitive", text: "Yield on cost: 7.50%", message: "a phone drops the column"
+    assert_select "[data-portfolio-income-row] th p.privacy-sensitive", count: 1
     assert_select "[data-portfolio-income-row=SOLDX] span[title=?]", I18n.t("portfolios.income.securities.yield_unavailable")
+  end
+
+  test "each row opens on its payments, newest first" do
+    older = pay 10, on: Date.new(2026, 9, 2)
+    newer = pay 12, on: Date.new(2026, 9, 5)
+    unnamed = income_transaction account: @account, date: Date.new(2026, 9, 6), amount: 7.5
+
+    get portfolio_path(period: "last_30_days")
+
+    assert_equal({ newer.id => "$12.00", older.id => "$10.00" }, payments("TSTINC"))
+    assert_equal [ newer.id, older.id ], payments("TSTINC").keys
+    assert_equal({ unnamed.id => "$7.50" }, payments("unattributed"))
+    assert_select "[data-portfolio-income-row=total] button", count: 0
+    assert_select "[data-portfolio-income-payment] td:last-child:not(.privacy-sensitive)", count: 0
+  end
+
+  test "a row says how much of it was reinvested" do
+    pay 30, on: Date.new(2026, 9, 5)
+    reinvest 18, security: @payer
+
+    get portfolio_path(period: "last_30_days")
+
+    sentence = "#portfolio-income-securities-detail-0 p.privacy-sensitive"
+    assert_select sentence, text: I18n.t("portfolios.income.payments.reinvested", amount: "$18.00", total: "$30.00")
+
+    # More was spent than the income found for it, so no amount is stated.
+    reinvest 13, security: @payer
+    get portfolio_path(period: "last_30_days")
+    assert_select sentence, count: 0
+  end
+
+  test "the cash row lists every account's interest newest first" do
+    second = create_portfolio_account(family: @user.family, name: "Second broker")
+    second.update!(owner: @user)
+    entries = [ [ @account, 2, 9 ], [ second, 5, 1 ], [ @account, 8, 9 ] ].map do |account, day, amount|
+      income_trade account: account, date: Date.new(2026, 9, day), amount: amount, label: "Interest", security: Security.cash_for(account)
+    end
+
+    get portfolio_path(period: "last_30_days")
+
+    assert_equal entries.reverse.map(&:id), payments("cash").keys
   end
 
   test "a month of net reversals is drawn on the second bar and named" do
@@ -277,6 +320,12 @@ class PortfoliosIncomeTest < ActionDispatch::IntegrationTest
 
     def rows
       css_select("[data-portfolio-income-row]").to_h { |row| [ row["data-portfolio-income-row"], row.at_css("td").text.squish ] }
+    end
+
+    # The payments in a row's detail, { entry id => amount }.
+    def payments(key)
+      detail = css_select("[data-portfolio-income-row=#{key}] button").sole["aria-controls"]
+      css_select("tr##{detail}[hidden] [data-portfolio-income-payment]").to_h { |row| [ row["data-portfolio-income-payment"], row.css("td").last.text.squish ] }
     end
 
     def fees
