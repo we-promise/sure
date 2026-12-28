@@ -27,7 +27,7 @@
                 <%= f.money_field :total_cost_basis,
                       label: t("holdings.lots.total_cost_label"),
                       hide_currency: true,
-                      currency_value_override: lot.currency,
+                      currency_value_override: lot.manual_cost_currency,
                       value: lot.manual_total_cost,
                       precision: lot.manual_total_cost_precision,
                       required: true,
@@ -35,6 +35,10 @@
                       input_class: "privacy-sensitive privacy-sensitive-interactive",
                       step: "any",
                       min: 0 %>
+                <%= f.hidden_field :currency, value: lot.manual_cost_currency %>
+                <% if lot.manual_cost_currency != lot.currency %>
+                  <p class="text-xs text-secondary"><%= t("holdings.lots.saved_currency_hint", currency: lot.manual_cost_currency) %></p>
+                <% end %>
                 <p class="text-xs text-secondary"><%= t("holdings.lots.total_cost_hint") %></p>
                 <%= f.submit t("holdings.lots.save") %>
               <% end %>
