@@ -222,7 +222,10 @@ class SophtronItem < ApplicationRecord
 
   # A login or verification Sophtron is still working on, such as a pending MFA step.
   def connection_in_progress?
-    current_job_id.present? && good? && !failed_connection_job?
+    return false unless current_job_id.present? && good?
+
+    # Sophtron can report a failure while it still waits for a verification code.
+    Provider::Sophtron.job_requires_input?(raw_job_payload || {}) || !failed_connection_job?
   end
 
   def failed_connection_job?

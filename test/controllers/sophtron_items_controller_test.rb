@@ -174,6 +174,45 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     refute @item.reload.connection_in_progress?
   end
 
+  test "a verification code still wanted after a timeout keeps the login resumable" do
+    job = { JobID: "job-1", SuccessFlag: false, TokenSentFlag: true, LastStep: "TokenInput", LastStatus: "Timeout" }
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good, job_status: "Timeout", raw_job_payload: job)
+
+    assert @item.connection_in_progress?
+
+    @item.update!(raw_job_payload: job.merge(TokenSentFlag: false, LastStep: "LogInPanel"))
+    refute @item.connection_in_progress?
+  end
+
+  test "a dead login that keeps asking for a code can be replaced after an answer" do
+    job = { JobID: "job-1", SuccessFlag: false, TokenSentFlag: true, LastStep: "TokenInput", LastStatus: "Timeout" }
+    provider = mock
+    provider.stubs(:get_job_information).returns(job)
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    [ -> { provider.stubs(:update_job_token_input).raises(Provider::Sophtron::Error.new("Bad request", :bad_request)) }, -> { provider.stubs(:update_job_token_input).returns({}) } ].each do |answer|
+      @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good, job_status: "Timeout", raw_job_payload: job)
+      answer.call
+      post submit_mfa_sophtron_item_url(@item), params: { mfa_type: "token_input", token_input: "123456" }
+      follow_redirect!
+
+      assert_includes response.body, "Verification code"
+      refute @item.reload.connection_in_progress?
+    end
+  end
+
+  test "choosing how to get a code doesn't count as answering it" do
+    asked = { JobID: "job-1", SuccessFlag: false, TokenMethod: "[\"SMS\"]", LastStatus: "Timeout" }
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good, raw_job_payload: asked)
+    provider = mock
+    provider.stubs(:get_job_information).returns(asked.except(:TokenMethod).merge(TokenSentFlag: true))
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    get connection_status_sophtron_item_url(@item, post_mfa: true)
+
+    assert @item.reload.connection_in_progress?
+  end
+
   test "accounts that can't be loaded after a login leave the connection good" do
     @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good)
     provider = mock

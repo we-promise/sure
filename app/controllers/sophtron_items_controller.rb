@@ -159,6 +159,7 @@ class SophtronItemsController < ApplicationController
 
     job_id = @sophtron_item.current_job_id
     job = sophtron_response_data!(@sophtron_item.sophtron_provider.get_job_information(job_id))
+    previous_challenge = @sophtron_item.build_mfa_challenge(@sophtron_item.raw_job_payload || {})
     @sophtron_item.upsert_job_snapshot!(job)
 
     if Provider::Sophtron.job_success?(job)
@@ -176,6 +177,10 @@ class SophtronItemsController < ApplicationController
       render_account_selection(@sophtron_item, force_refresh: true)
     elsif Provider::Sophtron.job_requires_input?(job)
       @challenge = @sophtron_item.build_mfa_challenge(job)
+      # Same question again after an answer, and failed: the form stays, but the card may start over.
+      if params[:post_mfa].present? && Provider::Sophtron.job_failed?(job) && @challenge == previous_challenge
+        give_up_on_job!(job_id, sophtron_connection_failure_message(job))
+      end
       prepare_connection_status_context
       render :mfa, layout: false
     elsif Provider::Sophtron.job_completed?(job)
@@ -239,6 +244,7 @@ class SophtronItemsController < ApplicationController
     redirect_to connection_status_sophtron_item_path(@sophtron_item, connection_context_params.merge(post_mfa: true))
   rescue Provider::Sophtron::Error => e
     Rails.logger.error("Sophtron MFA submission error: #{e.message}")
+    give_up_on_job!(job_id, e.message) if e.error_type.in?(%i[not_found bad_request]) && @sophtron_item.failed_connection_job?
     redirect_to connection_status_sophtron_item_path(@sophtron_item, connection_context_params), alert: t(".api_error", message: e.message)
   end
 
