@@ -160,7 +160,17 @@ class SophtronItemsController < ApplicationController
     job_id = @sophtron_item.current_job_id
     job = sophtron_response_data!(@sophtron_item.sophtron_provider.get_job_information(job_id))
     previous_challenge = @sophtron_item.build_mfa_challenge(@sophtron_item.raw_job_payload || {})
-    @sophtron_item.upsert_job_snapshot!(job)
+    @sophtron_item.with_lock do
+      # Another poll finished this job while Sophtron answered, and shows what comes next.
+      return head(:no_content) if @sophtron_item.current_job_id.blank?
+
+      # Another login replaced it, so follow that one.
+      if @sophtron_item.current_job_id != job_id
+        redirect_to connection_status_sophtron_item_path(@sophtron_item, connection_context_params)
+        return
+      end
+      @sophtron_item.upsert_job_snapshot!(job)
+    end
 
     if Provider::Sophtron.job_success?(job)
       if manual_sync_flow?
@@ -178,7 +188,7 @@ class SophtronItemsController < ApplicationController
     elsif Provider::Sophtron.job_requires_input?(job)
       @challenge = @sophtron_item.build_mfa_challenge(job)
       # Same question again after an answer, and failed: the form stays, but the card may start over.
-      if params[:post_mfa].present? && Provider::Sophtron.job_failed?(job) && @challenge == previous_challenge
+      if ActiveModel::Type::Boolean.new.cast(params[:post_mfa]) && Provider::Sophtron.job_failed?(job) && @challenge == previous_challenge
         give_up_on_job!(job_id, sophtron_connection_failure_message(job))
       end
       prepare_connection_status_context
