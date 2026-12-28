@@ -19,6 +19,16 @@ class Portfolio::RebalancePlan::TradesTest < ActiveSupport::TestCase
     assert_empty trades.skipped
   end
 
+  # 100 over 3 shares has no exact decimal.
+  test "a row's price is the one its shares were worked out from" do
+    hold("equity", qty: 3, price: "33.3334")
+    row = trades("cash_flow", cash: "1000", targets: { equity: 100 }).rows.sole
+
+    assert_equal BigDecimal("33.33"), row.price.amount.round(2)
+    assert_operator row.quantity * row.price.amount, :<=, 1_000
+    assert_operator (row.quantity + 1) * row.price.amount, :>, 1_000
+  end
+
   test "whole shares are rounded down and what is left is residual cash" do
     fund = hold("equity", qty: 10, price: 50)
 

@@ -15,6 +15,9 @@ class Portfolio::RebalancePlan::Trades
   # Places a part of a share is given to.
   FRACTION_DIGITS = 8
 
+  # Significant digits a price is shown from: it is an exact fraction until then.
+  PRICE_DIGITS = 20
+
   Row = Data.define(:security, :side, :quantity, :price, :amount)
   # An amount that did not become a trade. reason is :too_small (under one share
   # or under the minimum) or :nothing_held (a class to buy with no security in
@@ -114,7 +117,7 @@ class Portfolio::RebalancePlan::Trades
       amount = side == :sell ? round_down(quantity.to_r * price, precision) : -round_down(-quantity.to_r * price, precision)
       return skip(bucket, security, side, share, :too_small) if amount.zero? || amount < minimum
 
-      Row.new(security: security, side: side, quantity: quantity, price: Money.new(position.value / position.qty, currency), amount: Money.new(amount, currency))
+      Row.new(security: security, side: side, quantity: quantity, price: Money.new(price.to_d(PRICE_DIGITS), currency), amount: Money.new(amount, currency))
     end
 
     def skip(bucket, security, side, amount, reason)
