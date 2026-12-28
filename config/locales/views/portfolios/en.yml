@@ -55,6 +55,32 @@ en:
       position_missing_cost_basis_hint: This position has no known cost basis, so it has no average cost and is left out of the row's return.
       positions_caption: Positions in %{ticker} by account
       toggle_positions: Show positions in %{ticker}
+    income:
+      card_note_html: The Income card in the overview shows %{amount}. It leaves out entries you excluded and accounts you closed, counts the cash accounts behind your brokers, and can use a different day's exchange rate.
+      cash_received: Received as cash
+      chart_label: Dividends and interest
+      fee_ratio: "%{ratio} of average value"
+      fee_ratio_hint: Fees charged in the period as a share of the average value over it. Not annualised.
+      fees: Fees in this period
+      no_income: No dividends or interest were paid in this period.
+      payers:
+        one: From %{count} security
+        other: From %{count} securities
+      period_total: Dividends and interest in this period
+      rate_missing_body: An exchange rate to %{currency} was missing on some days, so income and fees in that currency are left out of the figures below. They may be too low.
+      rate_missing_title: Some income may be missing
+      reinvested: Reinvested
+      reversals: Reversals
+      securities:
+        cash: Cash
+        columns:
+          income: Income
+          security: Security
+        label: Income by security
+        total: Total
+        unattributed: Not tied to a security
+        unattributed_hint: Income recorded without a security.
+      trailing_total: Last 12 months
     index_chart:
       explainer: Rebased to 100 at the start of the period, with the effect of money you paid in or took out removed. A level of 121 means a 21% return.
       explainer_value_return: Rebased to 100 at the start of the period. Some accounts have no record of the money paid into or taken out of them, so that money is not removed and moves this line. A level of 121 means the value rose 21%.
@@ -124,6 +150,7 @@ en:
       comparison: Account comparison
       drivers: What moved the value
       holdings: Holdings
+      income: Income
       index_chart: Return index
       kpis: Overview
       performance: Performance

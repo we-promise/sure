@@ -5,7 +5,9 @@
 # `events` and `reinvested_by_security`), so it survives a cached
 # Portfolio::Performance#income.
 class Portfolio::IncomeBySecurity
-  Row = Data.define(:security, :amount, :events, :reinvested)
+  # `kind` is :security, :cash, :unattributed or :total; only the first names a
+  # security.
+  Row = Data.define(:kind, :security, :amount, :events, :reinvested)
   # One income entry, "Dividend" or "Interest" by its label. A reversal is a
   # negative amount.
   Event = Data.define(:entry_id, :account_id, :date, :label, :amount)
@@ -39,11 +41,23 @@ class Portfolio::IncomeBySecurity
   def rows
     @rows ||= securities.filter_map { |security|
       Row.new(
-        security: security, amount: amounts.fetch(security.id.to_s),
+        kind: :security, security: security, amount: amounts.fetch(security.id.to_s),
         events: events_by_security.fetch(security.id.to_s, []),
         reinvested: reinvested_amounts.fetch(security.id.to_s, BigDecimal(0))
       )
     }.sort_by { |row| [ -row.amount, row.security.ticker.to_s, row.security.id.to_s ] }
+  end
+
+  # The securities, then the accounts' own cash as one row, whose tickers
+  # (Security.cash_for) mean nothing to a reader, then the income tied to no
+  # security, each when there is any, then the total they add up to.
+  def table_rows
+    cash, paying = rows.partition { |row| row.security.cash? }
+    cash_row = Row.new(kind: :cash, security: nil, amount: cash.sum(BigDecimal(0), &:amount), events: cash.flat_map(&:events), reinvested: BigDecimal(0))
+    unattributed_row = Row.new(kind: :unattributed, security: nil, amount: unattributed, events: unattributed_events, reinvested: BigDecimal(0))
+    total_row = Row.new(kind: :total, security: nil, amount: total, events: [], reinvested: reinvested)
+
+    [ *paying, (cash_row if cash.any?), (unattributed_row if unattributed_events.any? || !unattributed.zero?), total_row ].compact
   end
 
   # Takes a Security or its id; zero when nothing is attributed to it. A
@@ -60,6 +74,11 @@ class Portfolio::IncomeBySecurity
   # Income with no security recorded, or one this install does not have.
   def unattributed
     @unattributed ||= total - attributed
+  end
+
+  # Whether anything was paid, counting payments a reversal cancelled out.
+  def payments?
+    events_by_security.any?
   end
 
   def any?

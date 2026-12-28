@@ -17,7 +17,7 @@ class Portfolio::SectionRegistry
   # The built-in section keys, in declaration order. The preferences
   # endpoint accepts only these, so a saved order or collapsed set cannot
   # carry arbitrary strings into the user's preferences.
-  KEYS = %w[kpis performance drivers index_chart comparison value_chart realized_gains holdings accounts].freeze
+  KEYS = %w[kpis performance drivers index_chart comparison value_chart realized_gains income holdings accounts].freeze
 
   # Everything an account card's logo reads, preloaded onto the cards.
   CARD_PRELOADS = [ { logo_attachment: :blob }, :accountable, :plaid_account, :simplefin_account, { account_providers: :provider } ].freeze
@@ -143,6 +143,17 @@ class Portfolio::SectionRegistry
           title: "portfolios.sections.realized_gains",
           partial: "portfolios/realized_gains",
           locals: shared_locals.merge(realized: realized_gains, bars: realized_gains_bars),
+          visible: true,
+          collapsible: true
+        },
+        # Always visible, for the reason realised gains are.
+        {
+          key: "income",
+          title: "portfolios.sections.income",
+          partial: "portfolios/income",
+          locals: shared_locals.merge(income: performance.income, trailing: trailing_performance.income, bars: income_bars,
+                                      securities: income_by_security, rate_missing: income_rate_missing?,
+                                      card_total: kpis[:income]),
           visible: true,
           collapsible: true
         },
@@ -351,6 +362,31 @@ class Portfolio::SectionRegistry
 
     def realized_gains_bars
       month_bars(realized_gains.buckets.map { |bucket| [ bucket.month, bucket.gains, bucket.losses ] })
+    end
+
+    # The twelve months ending at `as_of`, whatever period is picked: a yearly
+    # figure that moved with the picker would be a different figure in every
+    # view. It opens the day after the same date a year earlier.
+    def trailing_performance
+      @trailing_performance ||= statement.performance(period: Period.custom(start_date: as_of.prev_year + 1.day, end_date: as_of))
+    end
+
+    def income_by_security
+      @income_by_security ||= Portfolio::IncomeBySecurity.from_income(performance.income)
+    end
+
+    # A month whose reversals exceed its payments goes on the second bar, so
+    # the first less the second is the period's total.
+    def income_bars
+      month_bars(performance.income[:buckets].map { |bucket|
+        [ bucket[:month].to_date, [ bucket[:amount], 0 ].max, [ -bucket[:amount], 0 ].max ]
+      })
+    end
+
+    # Money in a currency with no rate drops out of the totals, so the section
+    # says when either window it prints may be short.
+    def income_rate_missing?
+      performance.rate_missing? || trailing_performance.rate_missing?
     end
 
     # [month, above, below] rows as the bar chart's payload, whose two series

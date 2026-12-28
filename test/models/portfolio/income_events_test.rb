@@ -533,6 +533,18 @@ class Portfolio::IncomeEventsTest < ActiveSupport::TestCase
     assert_empty income_for.to_h[:reinvested_by_security], "two entries naming nothing are not a pair"
   end
 
+  test "the table's rows end with the unattributed income and the total they add up to" do
+    income_trade account: @account, date: @mar, amount: 30, security: @aapl
+    unnamed = income_transaction account: @account, date: @mar + 1, amount: 7
+    lay_flat_balances cash_by_date: { @mar => 30, @mar + 1 => 7 }
+
+    rows = income_by_security.table_rows
+
+    assert_equal %i[security unattributed total], rows.map(&:kind)
+    assert_equal [ unnamed.id ], rows.second.events.map(&:entry_id)
+    assert_equal rows.last.amount, rows[0..-2].sum(BigDecimal(0), &:amount)
+  end
+
   private
     def period
       Period.custom(start_date: @mar - 1, end_date: @last_day)
