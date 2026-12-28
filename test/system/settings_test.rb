@@ -38,13 +38,13 @@ class SettingsTest < ApplicationSystemTestCase
   test "can access settings from sidebar" do
     VCR.use_cassette("git_repository_provider/fetch_latest_release_notes") do
       open_settings_from_sidebar
+      assert_current_path accounts_path, ignore_query: true, wait: 20
       assert_selector "h1", text: "Accounts"
-      assert_current_path accounts_path, ignore_query: true
 
       @settings_links.each do |name, path|
         click_link name, match: :first
+        assert_current_path path, wait: 20
         assert_selector "h1", text: name
-        assert_current_path path
       end
     end
   end

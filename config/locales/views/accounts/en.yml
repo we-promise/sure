@@ -90,6 +90,7 @@ en:
       provider_balance_adjustment_amount_label: Adjustment amount
       provider_balance_adjustment_reason_label: Reason
       provider_balance_adjustment_reason_placeholder: e.g. Disputed charge omitted by institution
+      opening_balance_date_hint: "Enter the balance at the end of this day. Only transactions after it change the balance: choose today for your current balance, or a day before the first transaction you will add."
       opening_balance_date_label: Opening balance date
       name_label: Account name
       name_placeholder: Example account name
