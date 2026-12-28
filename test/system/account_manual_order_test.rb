@@ -266,6 +266,91 @@ class AccountManualOrderTest < ApplicationSystemTestCase
     assert_equal open_groups_before, open_group_count
   end
 
+  test "only groups the user opens or closes are remembered" do
+    visit account_path(accounts(:depository))
+
+    within_testid("account-sidebar-tabs") do
+      assert_selector "details[open]"
+      start_sort_mode
+      click_button I18n.t("accounts.sidebar.sort_mode.done")
+      assert_no_selector "[data-sortable-list-target='item'] button", visible: true
+    end
+    # Toggle events fire after the script that caused them.
+    sleep 0.3
+    assert_empty remembered_groups
+
+    within_testid("account-sidebar-tabs") do
+      find("details[open] > summary", match: :first).click
+    end
+    assert_eventually { remembered_groups.values == [ false ] }
+
+    visit account_path(accounts(:depository))
+    within_testid("account-sidebar-tabs") { assert_no_selector "details[open]" }
+  end
+
+  test "an order picked with no connection goes back to the saved one" do
+    @user.update!(default_account_order: "name_asc")
+    visit account_path(accounts(:depository))
+    fail_requests_to "/accounts/sidebar_order"
+
+    within_testid("account-sidebar-tabs") do
+      pick_order "name_desc"
+      assert_eventually { visible_depository_ids == name_order }
+    end
+    assert_text I18n.t("layouts.shared.notification_tray.order_save_failed")
+    assert_equal "name_asc", @user.reload.default_account_order
+  end
+
+  test "a newer order is still saved when an earlier one stalls" do
+    @user.update!(default_account_order: "name_asc")
+    visit account_path(accounts(:depository))
+    page.execute_script(<<~JS)
+      window.realFetch = window.fetch;
+      window.orderSaves = 0;
+      window.fetch = (url, options = {}) => {
+        if (!String(url).includes("/accounts/sidebar_order") || window.orderSaves++ > 0) return window.realFetch(url, options);
+        return new Promise((resolve, reject) => {
+          options.signal?.addEventListener("abort", () => reject(options.signal.reason));
+        });
+      };
+      document.querySelectorAll("[data-controller~='account-sort-mode']").forEach((sidebar) => {
+        sidebar.setAttribute("data-account-sort-mode-save-timeout-value", "1500");
+      });
+    JS
+
+    within_testid("account-sidebar-tabs") do
+      pick_order "balance_desc"
+      pick_order "name_desc"
+      assert_eventually(timeout: 15) { @user.reload.default_account_order == "name_desc" }
+      assert_equal name_order.reverse, visible_depository_ids
+    end
+  end
+
+  test "a move that can't be saved goes back to the order picked before it" do
+    checking = accounts(:depository)
+    plaid = accounts(:connected)
+    @user.update_manual_account_order("depository", [ plaid.id, checking.id ])
+    @user.update!(default_account_order: "name_asc")
+    visit account_path(checking)
+    fail_requests_to "/accounts/reorder"
+
+    within_testid("account-sidebar-tabs") do
+      assert_equal [ checking.id, plaid.id ], visible_depository_ids.first(2)
+      pick_order "manual"
+      assert_equal [ plaid.id, checking.id ], visible_depository_ids.first(2)
+
+      handle = find("[data-sortable-list-target='item'][data-sortable-list-id='#{checking.id}'] button")
+      handle.send_keys(:enter)
+      handle.send_keys(:up)
+      handle.send_keys(:enter)
+    end
+
+    assert_text I18n.t("layouts.shared.notification_tray.order_save_failed")
+    within_testid("account-sidebar-tabs") do
+      assert_equal [ plaid.id, checking.id ], visible_depository_ids.first(2)
+    end
+  end
+
   test "a drag outside sort mode does not move a row" do
     checking = accounts(:depository)
     plaid = accounts(:connected)
@@ -306,6 +391,29 @@ class AccountManualOrderTest < ApplicationSystemTestCase
         sleep 0.1
       end
       pass
+    end
+
+    def remembered_groups
+      JSON.parse(evaluate_script("localStorage.getItem('accountSidebarGroupState')") || "{}")
+    end
+
+    def name_order
+      @user.accessible_accounts.visible.where(accountable_type: "Depository")
+        .sort_by { |account| [ NameSortKey.for(account.name), account.id ] }.map(&:id)
+    end
+
+    def pick_order(order)
+      find("button[aria-label='#{I18n.t("accounts.sidebar.settings.title")}']", visible: true).click
+      click_button I18n.t("accounts.sidebar.settings.orders.#{order}")
+    end
+
+    def fail_requests_to(path)
+      page.execute_script(<<~JS, path)
+        const path = arguments[0];
+        const realFetch = window.fetch;
+        window.fetch = (url, options) =>
+          String(url).includes(path) ? Promise.reject(new TypeError("Failed to fetch")) : realFetch(url, options);
+      JS
     end
 
     # Sort mode starts from the sidebar settings menu.

@@ -68,7 +68,7 @@
               data: sortable ? {
                 sortable_list_target: "item",
                 sortable_list_id: account.id,
-                sort_name: account.name.to_s.downcase,
+                sort_name: NameSortKey.for(account.name),
                 sort_balance: account.converted_balance.to_f,
                 manual_position: manual_positions[account.id.to_s],
                 action: "dragstart->sortable-list#dragStart dragend->sortable-list#dragEnd"

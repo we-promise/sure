@@ -7,7 +7,11 @@ import { Controller } from "@hotwired/stimulus";
 // image ships a precompiled CSS bundle, like the expand-all toggle.
 export default class extends Controller {
   static targets = ["toggle", "bar", "handle", "orderOption", "reorderItem"];
-  static values = { order: String, url: String };
+  static values = {
+    order: String,
+    url: String,
+    saveTimeout: { type: Number, default: 10_000 },
+  };
 
   // Also resets markup restored from Turbo's page cache in sort mode.
   connect() {
@@ -42,13 +46,19 @@ export default class extends Controller {
     if (!order) return;
 
     const switchingToManual = order === "manual" && this.orderValue !== "manual";
+    // With no save under way, what is shown is what the server has.
+    if (!this.saving) this.savedOrder = this.orderValue;
+    this.changeOrder(order);
+    this.saveOrder(order);
+    if (switchingToManual) this.start();
+  }
+
+  changeOrder(order) {
     if (this.sorting && order !== "manual") this.stop();
     this.applyOrder(order);
     window.dispatchEvent(
       new CustomEvent("account-sort-mode:order", { detail: { order, source: this } }),
     );
-    this.saveOrder(order);
-    if (switchingToManual) this.start();
   }
 
   // Keeps the other sidebar instance (desktop vs mobile) in step.
@@ -74,6 +84,8 @@ export default class extends Controller {
     this.element
       .querySelectorAll("[data-controller~='sortable-list']")
       .forEach((list) => this.sortList(list, order));
+    // A move that can't be saved goes back to this order, not an earlier one.
+    this.sortableLists().forEach((list) => list.refreshSavedOrder());
   }
 
   orderValueChanged() {
@@ -89,7 +101,7 @@ export default class extends Controller {
     });
   }
 
-  // Same rules as BalanceSheet#sorted on the server: lowercased name, then
+  // Same rules as AccountOrder#sort on the server: the name's sort key, then
   // balance converted to the family currency, each with the account id as the
   // tie-break (the descending orders reverse the whole key), and for the
   // custom order the saved positions first, then the rest by name.
@@ -144,16 +156,14 @@ export default class extends Controller {
     while (this.pendingOrder) {
       const order = this.pendingOrder;
       this.pendingOrder = null;
-      const saved = await this.sendOrder(order);
-      if (!saved) {
-        this.pendingOrder = null;
-        // Show the order that is actually saved.
-        window.Turbo?.visit(window.location.href, { action: "replace" });
-      }
+      await this.sendOrder(order);
     }
     this.saving = false;
   }
 
+  // Failures are handled as in sortable_list_controller: a refused or
+  // timed-out save shows what the server has, and with no connection, where
+  // reloading would fail too, the last saved order comes back.
   async sendOrder(order) {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
     const headers = { "Content-Type": "application/json", Accept: "application/json" };
@@ -164,13 +174,36 @@ export default class extends Controller {
         method: "PATCH",
         headers,
         body: JSON.stringify({ order }),
+        signal: AbortSignal.timeout?.(this.saveTimeoutValue),
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return true;
+
+      if (response.ok) {
+        this.savedOrder = order;
+        return;
+      }
+
+      console.error("[Account sort mode] Failed to save order:", response.status);
+      this.pendingOrder = null;
+      window.Turbo?.visit(window.location.href, { action: "replace" });
     } catch (error) {
-      console.error("[Account sort mode] Failed to save order:", error);
-      return false;
+      console.error("[Account sort mode] Network error saving order:", error);
+      // A newer order still gets sent.
+      if (this.pendingOrder) return;
+
+      if (error?.name === "TimeoutError") {
+        window.Turbo?.visit(window.location.href, { action: "replace" });
+        return;
+      }
+
+      this.changeOrder(this.savedOrder);
+      this.sortableLists()[0]?.showSaveFailed();
     }
+  }
+
+  sortableLists() {
+    return Array.from(this.element.querySelectorAll("[data-controller~='sortable-list']"))
+      .map((list) => this.application.getControllerForElementAndIdentifier(list, "sortable-list"))
+      .filter(Boolean);
   }
 
   // After dragging, the rows' DOM order is the custom order; record it so a

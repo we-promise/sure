@@ -3925,6 +3925,14 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "sidebar rows carry the key the server sorts names by" do
+    @account.update!(name: "Épargne")
+
+    get account_url(@account)
+
+    assert_select "[data-sortable-list-id=?][data-sort-name=?]", @account.id, "epargne"
+  end
+
   test "saving the sidebar visibility dialog keeps hidden accounts it doesn't list" do
     disabled = accounts(:credit_card)
     @user.change_sidebar_hidden_accounts(hide: [ disabled.id ])
@@ -3974,11 +3982,14 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     @user.change_sidebar_hidden_accounts(hide: [ @account.id, archived.id ])
     archived.update!(archived: true)
 
-    get accounts_url
+    get root_url
 
     assert_select "#account-sidebar-tabs a[href=?]", account_path(archived), count: 0
     assert_select "#account-sidebar-tabs a[href=?]", accounts_path, text: I18n.t("accounts.sidebar.archived_accounts", count: 1)
     assert_select "#account-sidebar-tabs", text: /#{Regexp.escape(I18n.t("accounts.sidebar.settings.hide_accounts_count", count: 1))}/
+
+    get accounts_url
+
     assert_select "form[action=?]", toggle_sidebar_hidden_account_path(@account)
     assert_select "form[action=?]", toggle_sidebar_hidden_account_path(archived), count: 0
     assert_select "form[action=?]", toggle_archived_account_path(archived), text: /#{I18n.t("accounts.account.unarchive_description")}/
