@@ -17,7 +17,7 @@ class Portfolio::SectionRegistry
   # The built-in section keys, in declaration order. The preferences
   # endpoint accepts only these, so a saved order or collapsed set cannot
   # carry arbitrary strings into the user's preferences.
-  KEYS = %w[kpis performance drivers index_chart value_chart holdings accounts].freeze
+  KEYS = %w[kpis performance drivers index_chart comparison value_chart realized_gains holdings accounts].freeze
 
   # Everything an account card's logo reads, preloaded onto the cards.
   CARD_PRELOADS = [ { logo_attachment: :blob }, :accountable, :plaid_account, :simplefin_account, { account_providers: :provider } ].freeze
@@ -118,11 +118,31 @@ class Portfolio::SectionRegistry
           visible: index_chart_series.present?,
           collapsible: true
         },
+        # Hidden with fewer than two accounts to compare: one account and the
+        # portfolio it makes up are the same line twice.
+        {
+          key: "comparison",
+          title: "portfolios.sections.comparison",
+          partial: "portfolios/comparison",
+          locals: shared_locals.merge(lines: comparison_lines, flows_known: performance.flows_known?),
+          visible: comparison_lines.drop(1).size >= 2,
+          collapsible: true
+        },
         {
           key: "value_chart",
           title: "portfolios.sections.value_chart",
           partial: "portfolios/value_chart",
           locals: shared_locals.merge(series: statement.value_series(period: period, require_valued_balance: true)),
+          visible: true,
+          collapsible: true
+        },
+        # Always visible: a portfolio that sold nothing is told so, where a
+        # missing section reads as "this page does not do realised gains".
+        {
+          key: "realized_gains",
+          title: "portfolios.sections.realized_gains",
+          partial: "portfolios/realized_gains",
+          locals: shared_locals.merge(realized: realized_gains, bars: realized_gains_bars),
           visible: true,
           collapsible: true
         },
@@ -199,6 +219,72 @@ class Portfolio::SectionRegistry
       }
     end
 
+    # Portfolio::Performance#index_series as the chart draws it.
+    #
+    # Rounded to two places HERE, because nothing downstream will do it.
+    # A chained level is a BigDecimal division result --
+    # 112.30000000000000000000000000000311 for an ordinary two-day series
+    # -- and Series#display_amount passes a non-Money value through
+    # untouched, Trend#as_json emits it raw, and the chart's
+    # _extractFormattedValue returns it verbatim. The hover would read
+    # every one of those digits. The percentage half is already fine:
+    # Trend#percent_formatted rounds it.
+    #
+    # The levels start after the first day's return, so the base they start
+    # from is drawn the day before, where the first day's move starts from.
+    def chart_points(levels, base: 100)
+      [ { date: levels.first.first - 1, value: base.to_d.round(2) },
+        *levels.map { |date, level| { date: date, value: level.round(2) } } ]
+    end
+
+    # The whole portfolio's index, then each of its largest accounts' own, as
+    # { name:, values: }. An account is measured as a scope of its own: money
+    # moved in from another account is a contribution to it, not its return.
+    #
+    # The portfolio's line is always the first, or there are none: its index can
+    # be withheld, or an overdrawn account leave the whole with nothing held.
+    #
+    # Each account costs a Portfolio::Performance, so they are not computed when
+    # the portfolio's own line is missing or there are not two to compare.
+    def comparison_lines
+      @comparison_lines ||= begin
+        accounts = statement.comparison_accounts(period: period)
+        whole = held_points(performance)
+
+        if accounts.size < 2 || whole.empty?
+          []
+        else
+          lines = accounts.map { |account| { name: account.name, values: held_points(account_performance(account)) } }
+          [ { name: I18n.t("portfolios.comparison.whole_portfolio"), values: whole }, *lines.select { |line| line[:values].any? } ]
+        end
+      end
+    end
+
+    # An index over the days something was held, up to `as_of`. A day nothing
+    # was held leaves the level where it was, which drawn would read as a
+    # return of 0%, so the line starts at the first held day and breaks, at a
+    # nil value, where the holding did.
+    def held_points(measured)
+      idle = measured.idle_dates.to_set
+      level = BigDecimal(100)
+
+      measured.index_series.reject { |date, _level| date > as_of }
+        .chunk_while { |(before, _), (after, _)| idle.include?(before) == idle.include?(after) }
+        .reject { |run| idle.include?(run.first.first) }
+        .flat_map { |run|
+          points = chart_points(run, base: level)
+          level = run.last.last
+          [ *points, { date: run.last.first + 1, value: nil } ]
+        }[0...-1].to_a
+    end
+
+    # Over the days the portfolio's own line covers. No cut-off date is passed:
+    # an account whose history stops before the period does is not one of the
+    # comparison's accounts.
+    def account_performance(account)
+      Portfolio::Performance.new(family: statement.family, account_ids: [ account.id ], period: performance.period, user: statement.user)
+    end
+
     # Portfolio::Drivers#to_h, the form Portfolio::Performance caches.
     def drivers
       @drivers ||= performance.drivers
@@ -248,21 +334,7 @@ class Portfolio::SectionRegistry
       levels = performance.index_series
       @index_chart_series =
         if levels.size >= 2
-          # Rounded to two places HERE, because nothing downstream will do it.
-          # A chained level is a BigDecimal division result --
-          # 112.30000000000000000000000000000311 for an ordinary two-day series
-          # -- and Series#display_amount passes a non-Money value through
-          # untouched, Trend#as_json emits it raw, and the chart's
-          # _extractFormattedValue returns it verbatim. The hover would read
-          # every one of those digits. The percentage half is already fine:
-          # Trend#percent_formatted rounds it.
-          #
-          # The levels start after the first day's return, so the base of 100
-          # is drawn the day before, where the first day's move starts from.
-          base = { date: levels.first.first - 1, value: BigDecimal(100) }
-          series = Series.from_raw_values(
-            [ base, *levels.map { |date, level| { date: date, value: level.round(2) } } ]
-          )
+          series = Series.from_raw_values(chart_points(levels))
           # from_raw_values measures the first point against zero, which the
           # tooltip would show as a gain of the whole base. Nothing precedes the
           # base, so it reads as no change. Not a nil trend: the chart's tooltip
@@ -271,6 +343,51 @@ class Portfolio::SectionRegistry
           first.trend = Trend.new(current: first.value, previous: first.value)
           series
         end
+    end
+
+    def realized_gains
+      @realized_gains ||= statement.realized_gains(period: period)
+    end
+
+    def realized_gains_bars
+      month_bars(realized_gains.buckets.map { |bucket| [ bucket.month, bucket.gains, bucket.losses ] })
+    end
+
+    # [month, above, below] rows as the bar chart's payload, whose two series
+    # are called income and expense and are both drawn upwards.
+    #
+    # The chart's labels stop fitting past a year or so of bars, so beyond
+    # MAX_BARS months they are summed by quarter, and beyond as many quarters
+    # by year. Thirteen, because 365 days touch thirteen months.
+    MAX_BARS = 13
+
+    def month_bars(months)
+      grouping = %i[month quarter year].find { |unit| unit == :year || months.map { |month, *| month.public_send(:"beginning_of_#{unit}") }.uniq.size <= MAX_BARS }
+      several_years = months.map { |month, *| month.year }.uniq.many?
+      precision = Money::Currency.new(statement.family.currency).default_precision
+
+      months.group_by { |month, *| month.public_send(:"beginning_of_#{grouping}") }.map do |start, rows|
+        {
+          date: start,
+          label: bar_label(start, grouping),
+          short_label: bar_label(start, grouping, short: true, with_year: several_years),
+          income: rows.sum { |_month, above, _below| above }.to_f.round(precision),
+          expense: rows.sum { |_month, _above, below| below }.to_f.round(precision)
+        }
+      end
+    end
+
+    # `short` is the tick used when the full one does not fit. A month carries
+    # its year there only when the bars span more than one, so two Marches can
+    # be told apart.
+    def bar_label(start, grouping, short: false, with_year: true)
+      case grouping
+      when :year then start.year.to_s
+      when :quarter
+        I18n.t("portfolios.month_bars.quarter", quarter: (start.month / 3.0).ceil, year: short ? start.strftime("%y") : start.year)
+      else
+        I18n.l(start, format: short ? (with_year ? "%b %y" : "%b") : :short_month_year)
+      end
     end
 
     def holdings_rows

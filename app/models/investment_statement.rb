@@ -658,6 +658,39 @@ class InvestmentStatement
     )
   end
 
+  # The accounts worth comparing with the whole portfolio over the period: the
+  # largest `limit` by their value on its last day, in the family currency.
+  #
+  # From the historical scope, as #performance is, less any account whose
+  # history stops before that day. Such an account counts in the portfolio's
+  # return, but its line would end before the one it is compared with.
+  #
+  # Less, too, any account a line cannot be drawn for: fewer than two days of
+  # balances in the period, which support no return, or nothing held on any.
+  #
+  # An account whose currency has no stored rate cannot be ranked and comes
+  # after every one that can: zero is a value, not knowing is not. Name and then
+  # id settle a tie, so the same accounts come back every time.
+  #
+  # A fixed number of queries, whatever the number of accounts, and none that
+  # asks a provider for a rate: this runs in a page view.
+  def comparison_accounts(period:, limit: 5)
+    closing_date = [ period.end_date, Date.current ].min
+    cutoffs = historical_scope.active_until_dates
+    open = historical_scope.accounts.reject { |account| cutoffs[account.id]&.before?(closing_date) }
+    drawable = balances_in_own_currency(open).where(date: period.date_range).group(:account_id)
+      .having("COUNT(*) >= 2 AND BOOL_OR(balances.start_balance > 0 OR balances.end_balance > 0)").pluck(:account_id)
+    candidates = open.select { |account| drawable.include?(account.id) }
+    return candidates.first(limit) if candidates.size < 2
+
+    values = closing_values(candidates, closing_date)
+
+    candidates.sort_by { |account|
+      value = values[account.id]
+      [ value ? 0 : 1, -(value || 0), account.name, account.id ]
+    }.first(limit)
+  end
+
   # Investment accounts
   def investment_accounts
     @investment_accounts ||= account_scope ? all_investment_accounts.where(id: account_scope) : all_investment_accounts
@@ -816,6 +849,22 @@ class InvestmentStatement
                     .reject { |c| c == family.currency }
         ExchangeRate.rates_for(foreign, to: family.currency, date: Date.current)
       end
+    end
+
+    # Each account's last balance on or before the date, in the family currency
+    # at a stored rate: { account_id => amount }, nil without one.
+    def closing_values(accounts, date)
+      connection = Balance.connection
+      rate = ExchangeRate.rate_sql(from: "balances.currency", to: connection.quote(family.currency), on: "DATE #{connection.quote(date)}")
+
+      balances_in_own_currency(accounts).where(date: ..date).order(:account_id, date: :desc)
+        .pluck(Arel.sql("DISTINCT ON (balances.account_id) balances.account_id"), Arel.sql("balances.end_balance * (#{rate})"))
+        .to_h
+    end
+
+    # Rows left in another currency by a currency change do not count.
+    def balances_in_own_currency(accounts)
+      Balance.joins(:account).where(account_id: accounts.map(&:id)).where("balances.currency = accounts.currency")
     end
 
     # Unwrap Money first because this codebase's Money (lib/money.rb) ignores
