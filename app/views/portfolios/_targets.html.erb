@@ -64,5 +64,11 @@
         <%= t("portfolios.targets.unclassified_html", figures: tag.span("#{format_money(unclassified.amount)} (#{number_to_percentage(unclassified.share, precision: 1)})", class: "privacy-sensitive")) %>
       </p>
     <% end %>
+
+    <%= turbo_frame_tag "portfolio-rebalance-plan", refresh: :morph do %>
+      <div class="px-4">
+        <%= render DS::Link.new(text: t("portfolios.targets.plan"), variant: :secondary, href: rebalance_plan_portfolio_path) %>
+      </div>
+    <% end %>
   <% end %>
 </div>
