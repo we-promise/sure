@@ -97,8 +97,9 @@ class Account < ApplicationRecord
   # and exports. Excludes accounts where the user has opted to suppress them.
   scope :included_in_reports, -> { where(exclude_from_reports: false) }
   # Accounts offered in pickers and listed in the sidebar. An archived account
-  # is still synced and still counts in reports and net worth; it is only kept
-  # out of the places where a user picks or browses accounts. Archiving is
+  # still counts in reports and net worth; it is only kept out of the places
+  # where a user picks or browses accounts, and out of family syncs while
+  # nothing in it changes (see `settled`). Archiving is
   # separate from `visible`, which decides what counts in calculations.
   scope :selectable, -> { where(archived: false) }
   # Selectable accounts plus the given ones, so a form for a record that
@@ -109,6 +110,39 @@ class Account < ApplicationRecord
     next selectable if ids.empty?
 
     where(arel_table[:archived].eq(false).or(arel_table[:id].in(ids)))
+  }
+  # Archived accounts a family sync can leave out, because it would calculate
+  # the same balances again: the latest sync completed and nothing changed
+  # since. A deleted entry leaves no trace of its own, so it touches the
+  # account (Entry#touch_archived_account). Accounts with holdings or trades
+  # never qualify, since their value follows market prices. After
+  # SETTLED_RESYNC_AFTER an account is synced anyway, which picks up exchange
+  # rates imported later for old dates.
+  SETTLED_RESYNC_AFTER = 30.days
+  scope :settled, -> {
+    where(archived: true)
+      .where(<<~SQL.squish, resync_before: SETTLED_RESYNC_AFTER.ago)
+        EXISTS (
+          SELECT 1
+          FROM (
+            SELECT syncs.status, syncs.syncing_at, syncs.completed_at
+            FROM syncs
+            WHERE syncs.syncable_type = 'Account' AND syncs.syncable_id = accounts.id
+            ORDER BY syncs.created_at DESC, syncs.id DESC
+            LIMIT 1
+          ) latest_sync
+          WHERE latest_sync.status = 'completed'
+            AND latest_sync.completed_at > :resync_before
+            AND latest_sync.completed_at >= accounts.updated_at
+            AND NOT EXISTS (
+              SELECT 1 FROM entries
+              WHERE entries.account_id = accounts.id
+                AND (entries.updated_at >= latest_sync.syncing_at OR entries.entryable_type = 'Trade')
+            )
+        )
+        AND EXISTS (SELECT 1 FROM balances WHERE balances.account_id = accounts.id)
+        AND NOT EXISTS (SELECT 1 FROM holdings WHERE holdings.account_id = accounts.id)
+      SQL
   }
   scope :assets, -> { where(classification: "asset") }
   scope :liabilities, -> { where(classification: "liability") }

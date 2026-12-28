@@ -2,6 +2,8 @@ require "test_helper"
 
 class Family::SyncerTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
+  include EntriesTestHelper
+
   setup do
     @family = families(:dylan_family)
   end
@@ -32,6 +34,88 @@ class Family::SyncerTest < ActiveSupport::TestCase
     syncer.perform_sync(family_sync)
 
     assert_equal "completed", family_sync.reload.status
+  end
+
+  test "leaves out an archived account while nothing in it changes" do
+    account = settled_account
+    assert_not_includes synced_accounts, account
+
+    account.update!(archived: false)
+    assert_includes synced_accounts, account
+  end
+
+  test "a sync the family sync leaves out would not have changed the balances" do
+    account = settled_account
+    rows = -> { account.balances.order(:date).map { |balance| balance.attributes.except("id", "created_at", "updated_at") } }
+    before = rows.call
+
+    travel 20.days
+    assert_not_includes synced_accounts, account
+    sync(account)
+
+    assert_equal before, rows.call
+  end
+
+  test "syncs an archived account again after its entries change" do
+    account = settled_account
+    entry = account.entries.first
+
+    travel 1.minute
+    entry.update!(amount: 5)
+    assert_includes synced_accounts, account
+    sync(account)
+    assert_not_includes synced_accounts, account
+
+    travel 1.minute
+    create_transaction(account: account, date: 3.days.ago)
+    assert_includes synced_accounts, account
+    sync(account)
+    assert_not_includes synced_accounts, account
+
+    travel 1.minute
+    account.entries.last.destroy!
+    assert_includes synced_accounts, account
+  end
+
+  test "syncs an archived account after an import into it is reverted" do
+    account = settled_account
+    import = @family.imports.create!(type: "TransactionImport", status: :complete)
+    create_transaction(account: account, date: 3.days.ago, import: import)
+    sync(account)
+    assert_not_includes synced_accounts, account
+
+    travel 1.minute
+    import.revert
+    assert_includes synced_accounts, account
+  end
+
+  test "syncs an archived account whose balances were cleared or whose latest sync failed" do
+    account = settled_account
+    account.syncs.create!(status: "failed", created_at: 1.second.from_now)
+    assert_includes synced_accounts, account
+
+    account = settled_account
+    account.balances.delete_all
+    assert_includes synced_accounts, account
+  end
+
+  test "syncs an archived account with holdings or trades, whose value follows prices" do
+    account = settled_account
+    account.holdings.create!(security: securities(:aapl), date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD")
+    assert_includes synced_accounts, account
+
+    account = settled_account
+    create_trade(securities(:aapl), account: account, qty: 1, date: 3.days.ago, price: 100)
+    account.entries.update_all(updated_at: 1.day.ago)
+    assert_includes synced_accounts, account
+  end
+
+  test "syncs a settled archived account again once its last sync is old" do
+    account = settled_account
+    assert_not_includes synced_accounts, account
+
+    travel Account::SETTLED_RESYNC_AFTER + 1.minute
+    assert_includes synced_accounts, account
   end
 
   test "syncs ibkr items through reflective provider discovery" do
@@ -79,6 +163,25 @@ class Family::SyncerTest < ActiveSupport::TestCase
   end
 
   private
+    # An archived foreign-currency account, synced for real since its last change.
+    def settled_account
+      account = @family.accounts.create!(name: "Closed wallet", balance: 0, currency: "EUR", archived: true, accountable: Depository.new)
+      create_transaction(account: account, date: 5.days.ago, currency: "EUR")
+      sync(account)
+      account
+    end
+
+    def sync(account)
+      travel 1.minute # travel stops the clock, so changes so far would share the sync's start time
+      Account::MarketDataImporter.any_instance.stubs(:import_all)
+      account.syncs.create!.perform
+      assert account.syncs.ordered.first.completed?
+    end
+
+    def synced_accounts
+      Family::Syncer.new(@family).send(:child_syncables).grep(Account)
+    end
+
     def syncable_item_associations
       Family.reflect_on_all_associations(:has_many).select do |association|
         association.name.to_s.end_with?("_items") &&

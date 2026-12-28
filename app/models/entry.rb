@@ -104,6 +104,7 @@ class Entry < ApplicationRecord
   # page loaded before the sync excluded it.
   before_save :clear_auto_excluded_pending_mark, if: -> { @excluded_assigned }
   after_save -> { @excluded_assigned = false }
+  after_destroy :touch_archived_account
 
   # Split rows in the order they were entered. Without an ORDER BY PostgreSQL
   # returns them in physical order, which shifts as rows are rewritten.
@@ -1166,6 +1167,12 @@ class Entry < ApplicationRecord
       return if date == parent_entry.date
 
       errors.add(:date, "must match the parent transaction date for split children")
+    end
+
+    # Family syncs leave out an archived account while nothing in it changes
+    # (Account.settled), and only the account itself can record a deletion.
+    def touch_archived_account
+      Account.where(id: account_id, archived: true).touch_all
     end
 
     def prevent_individual_child_deletion
