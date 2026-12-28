@@ -77,9 +77,10 @@ class TransactionImportTest < ActiveSupport::TestCase
     template.update!(status: "complete", signage_convention: "inflows_negative")
     @import.update!(raw_file_str: "date,amount,name\n2024-05-15,-42.5,Grocery\n", signage_convention: "inflows_positive", date_format: "%Y-%m-%d")
     @import.rows.destroy_all # fixture row already uses source_row_number 1
+    @import.update_column(:rows_count, 0) # fixture rows_count is 0 despite its row; destroy_all drove it negative
     @import.rows.create!(source_row_number: 1, date: "2024-05-15", amount: "-42.5", name: "Grocery", currency: "USD")
 
-    assert @import.configured?
+    assert @import.reload.configured?
 
     @import.apply_template!(template)
 
@@ -95,6 +96,7 @@ class TransactionImportTest < ActiveSupport::TestCase
     template.update!(status: "complete", signage_convention: "inflows_negative")
     @import.update!(status: "complete", raw_file_str: "date,amount,name\n2024-05-15,-42.5,Grocery\n", signage_convention: "inflows_positive", date_format: "%Y-%m-%d")
     @import.rows.destroy_all # fixture row already uses source_row_number 1
+    @import.update_column(:rows_count, 0) # fixture rows_count is 0 despite its row; destroy_all drove it negative
     @import.rows.create!(source_row_number: 1, date: "2024-05-15", amount: "-42.5", name: "Grocery", currency: "USD")
 
     @import.apply_template!(template)
