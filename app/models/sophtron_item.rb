@@ -266,14 +266,18 @@ class SophtronItem < ApplicationRecord
     accounts
   end
 
+  # The IDs of the accounts the last fetch saved. One sent without a name or balance is not in it.
+  attr_reader :saved_account_ids
+
   def persist_remote_sophtron_accounts(accounts)
-    Array(accounts).each do |account_data|
+    @saved_account_ids = Array(accounts).filter_map do |account_data|
       account_data = account_data.with_indifferent_access
       next if account_data[:account_name].blank?
 
-      upsert_sophtron_account(account_data)
+      upsert_sophtron_account(account_data).account_id
     rescue ActiveRecord::RecordInvalid => e
       Rails.logger.warn("Skipping Sophtron account #{self.class.external_account_id(account_data)}: #{e.message}")
+      nil
     end
   end
 

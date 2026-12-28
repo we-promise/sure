@@ -68,12 +68,8 @@ class SophtronItemsController < ApplicationController
       return
     end
 
-    @available_accounts = item.reject_already_linked(item.fetch_remote_accounts)
-
-    if account_setup_flow? && @available_accounts.any?
-      redirect_to_account_setup(item)
-      return
-    end
+    @available_accounts = item.reject_already_linked(item.fetch_remote_accounts(force: account_setup_flow?))
+    return if redirected_to_account_setup?(item)
 
     @accountable_type = params[:accountable_type].presence || "Depository"
     @return_to = safe_return_to_path
@@ -99,22 +95,18 @@ class SophtronItemsController < ApplicationController
     end
 
     item = item_for_institution_connection(@sophtron_item)
-    # A second login would replace the job of the one still in progress.
-    if item.connection_in_progress?
-      if item.institution_id.blank? || item.institution_id == params[:institution_id]
-        redirect_to connection_status_sophtron_item_path(item, connection_context_params)
-      else
-        # This form was for another bank, so its account and type must not reach the waiting login.
-        response.status = :unprocessable_entity
-        render_api_error(t(".other_login_in_progress", institution: item.institution_name.presence || item.name),
-                         connection_status_sophtron_item_path(item, { return_to: safe_return_to_path }.compact),
-                         heading: t("sophtron_items.api_error.institution_unable_to_connect"), issue_keys: %w[verification_code],
-                         action_label: t("sophtron_items.sophtron_item.continue_connection"), action_frame: :modal)
-      end
-      return
-    end
+    return render_login_in_progress(item) if item.connection_in_progress?
 
     item.ensure_customer!
+    # One login at a time per connection: a second tab would replace the job of the first.
+    if item.persisted?
+      login_claim = "sophtron_login_#{item.id}"
+      claimed = Rails.cache.write(login_claim, params.values_at(:institution_id, :institution_name), expires_in: 5.minutes, unless_exist: true)
+      # No holder either: the cache is down, which must not block logins.
+      holder = Rails.cache.read(login_claim) unless claimed
+      return render_login_in_progress(item, *holder) if holder || item.reload.connection_in_progress?
+    end
+
     response = sophtron_response_data!(
       item.sophtron_provider.create_user_institution(
         institution_id: params[:institution_id],
@@ -137,6 +129,7 @@ class SophtronItemsController < ApplicationController
       institution_name: params[:institution_name],
       user_institution_id: user_institution_id,
       current_job_id: job_id,
+      current_job_sophtron_account_id: nil,
       raw_job_payload: response,
       job_status: nil,
       last_connection_error: nil,
@@ -147,6 +140,8 @@ class SophtronItemsController < ApplicationController
   rescue Provider::Sophtron::Error => e
     Rails.logger.error("Sophtron connect institution error: #{e.message}")
     redirect_to select_accounts_sophtron_items_path(connection_context_params), alert: t(".api_error", message: e.message)
+  ensure
+    Rails.cache.delete(login_claim) if claimed
   end
 
   def connection_status
@@ -160,26 +155,22 @@ class SophtronItemsController < ApplicationController
       return
     end
 
+    job_id = @sophtron_item.current_job_id
+    # Stop here, or this dialog would finish the new login with its own account and type.
+    # A manual sync does move on to the next account's job in the same dialog.
+    other_login = asks_about_other_job?(job_id) && @sophtron_item.current_job_sophtron_account_id.blank?
+    return render_institution_connection_error(t(".failed")) if other_login
+
     @poll_attempt = requested_poll_attempt
     if @poll_attempt > connection_status_max_polls
-      render_connection_timeout
+      render_connection_timeout(job_id)
       return
     end
 
-    job_id = @sophtron_item.current_job_id
     job = sophtron_response_data!(@sophtron_item.sophtron_provider.get_job_information(job_id))
     previous_challenge = @sophtron_item.build_mfa_challenge(@sophtron_item.raw_job_payload || {})
-    @sophtron_item.with_lock do
-      # Another poll finished this job while Sophtron answered, and shows what comes next.
-      return head(:no_content) if @sophtron_item.current_job_id.blank?
-
-      # Another login replaced it, so follow that one.
-      if @sophtron_item.current_job_id != job_id
-        redirect_to connection_status_sophtron_item_path(@sophtron_item, connection_context_params)
-        return
-      end
-      @sophtron_item.upsert_job_snapshot!(job)
-    end
+    # When another poll finished this job meanwhile, or another login replaced it, that dialog goes on.
+    return head(:no_content) unless while_current_job(job_id) { @sophtron_item.upsert_job_snapshot!(job) }
 
     if Provider::Sophtron.job_success?(job)
       if manual_sync_flow?
@@ -187,7 +178,7 @@ class SophtronItemsController < ApplicationController
         return
       end
 
-      @sophtron_item.update!(
+      return head(:no_content) unless update_current_job!(job_id,
         current_job_id: nil,
         last_connection_error: nil,
         pending_account_setup: true,
@@ -209,13 +200,13 @@ class SophtronItemsController < ApplicationController
       end
 
       if post_mfa_polling?
-        return if render_account_selection_if_accounts_available(@sophtron_item)
+        return if render_account_selection_if_accounts_available(@sophtron_item, job_id)
       end
 
       render_pending_connection_status
     elsif Provider::Sophtron.job_failed?(job)
       failure_message = sophtron_connection_failure_message(job)
-      @sophtron_item.update!(
+      return head(:no_content) unless update_current_job!(job_id,
         current_job_id: nil,
         current_job_sophtron_account_id: nil,
         user_institution_id: (manual_sync_flow? ? @sophtron_item.user_institution_id : nil),
@@ -237,6 +228,7 @@ class SophtronItemsController < ApplicationController
   def submit_mfa
     provider = @sophtron_item.sophtron_provider
     job_id = @sophtron_item.current_job_id
+    return redirect_to(connection_status_sophtron_item_path(@sophtron_item, connection_context_params)) if asks_about_other_job?(job_id)
 
     case params[:mfa_type]
     when "security_answer"
@@ -585,6 +577,8 @@ class SophtronItemsController < ApplicationController
     skipped_count = 0
 
     begin
+      account_ids = still_fresh_account_ids
+
       ActiveRecord::Base.transaction do
         account_types.each do |sophtron_account_id, selected_type|
           if selected_type == "skip" || selected_type.blank?
@@ -598,7 +592,7 @@ class SophtronItemsController < ApplicationController
           end
 
           sophtron_account = @sophtron_item.sophtron_accounts.find_by(id: sophtron_account_id)
-          sophtron_account = nil if fresh_account_ids&.exclude?(sophtron_account&.account_id)
+          sophtron_account = nil if account_ids&.exclude?(sophtron_account&.account_id)
           unless sophtron_account
             Rails.logger.warn("Sophtron account #{sophtron_account_id} not found for item #{@sophtron_item.id}")
             next
@@ -688,6 +682,8 @@ class SophtronItemsController < ApplicationController
         redirect_to active_manual_sync_path, alert: t(".already_running")
         return
       end
+      # A sync would replace the job of the waiting login.
+      return redirect_to(connection_status_sophtron_item_path(@sophtron_item, return_to: accounts_path)) if @sophtron_item.connection_in_progress?
 
       unless linked_manual_sync_sophtron_accounts.exists?
         redirect_back_or_to accounts_path, alert: t(".no_linked_accounts")
@@ -997,6 +993,20 @@ class SophtronItemsController < ApplicationController
       end
     end
 
+    # The same bank leads back to its waiting login. A form for another bank must not pass its
+    # account and type on to that login.
+    def render_login_in_progress(item, institution_id = item.institution_id, institution_name = item.institution_name)
+      same_bank = institution_id.blank? || institution_id == params[:institution_id]
+      status_path = connection_status_sophtron_item_path(item, same_bank ? connection_context_params : { return_to: safe_return_to_path }.compact)
+      return redirect_to(status_path) if same_bank && item.connection_in_progress?
+
+      response.status = :unprocessable_entity
+      render_api_error(t("sophtron_items.connect_institution.other_login_in_progress", institution: institution_name.presence || item.name),
+                       status_path,
+                       heading: t("sophtron_items.api_error.institution_unable_to_connect"), issue_keys: %w[verification_code],
+                       action_label: t("sophtron_items.sophtron_item.continue_connection"), action_frame: :modal)
+    end
+
     def item_for_institution_connection(item)
       return item unless connect_new_institution_flow? && should_create_sophtron_item_for_new_institution?(item)
 
@@ -1044,9 +1054,14 @@ class SophtronItemsController < ApplicationController
       params[:accountable_type].blank? && params[:account_id].blank?
     end
 
-    # Name the accounts the bank just returned, so setup skips older ones it no longer has.
-    def redirect_to_account_setup(item)
-      redirect_to setup_accounts_sophtron_item_path(item, account_ids: @available_accounts.map { |account| SophtronItem.external_account_id(account).to_s })
+    # Names the accounts just saved, so setup skips stored ones the bank no longer returns or sent
+    # without a name or balance. When none could be saved, the account list shows them instead.
+    def redirected_to_account_setup?(item)
+      return false unless account_setup_flow?
+
+      account_ids = @available_accounts.map { |account| SophtronItem.external_account_id(account).to_s } & item.saved_account_ids
+      redirect_to setup_accounts_sophtron_item_path(item, account_ids: account_ids) if account_ids.any?
+      account_ids.any?
     end
 
     # Nil when setup was opened from the card, which lists every account not linked yet.
@@ -1054,13 +1069,21 @@ class SophtronItemsController < ApplicationController
       params[:account_ids].map(&:to_s) if params[:account_ids].is_a?(Array)
     end
 
+    # The form may have been open for a while, so ask the bank again. If it sends nothing, the
+    # accounts saved right after the login still stand.
+    def still_fresh_account_ids
+      return unless fresh_account_ids
+
+      accounts = @sophtron_item.fetch_remote_accounts(force: true)
+      accounts.empty? ? fresh_account_ids : fresh_account_ids & @sophtron_item.saved_account_ids
+    rescue Provider::Sophtron::Error => e
+      Rails.logger.warn("Sophtron accounts not refreshed before setup: #{e.message}")
+      fresh_account_ids
+    end
+
     def render_account_selection(item, force_refresh: false)
       @available_accounts = item.reject_already_linked(item.fetch_remote_accounts(force: force_refresh))
-
-      if account_setup_flow? && @available_accounts.any?
-        redirect_to_account_setup(item)
-        return
-      end
+      return if redirected_to_account_setup?(item)
 
       @accountable_type = params[:accountable_type] || "Depository"
       @return_to = safe_return_to_path
@@ -1073,23 +1096,21 @@ class SophtronItemsController < ApplicationController
       end
     end
 
-    def render_account_selection_if_accounts_available(item)
+    def render_account_selection_if_accounts_available(item, job_id)
       accounts = item.fetch_remote_accounts(force: true)
       return false if accounts.empty?
 
-      item.update!(
+      replaced = !update_current_job!(job_id,
         current_job_id: nil,
         last_connection_error: nil,
         pending_account_setup: true,
         status: :good
       )
+      head :no_content if replaced
+      return true if replaced
 
       @available_accounts = item.reject_already_linked(accounts)
-
-      if account_setup_flow? && @available_accounts.any?
-        redirect_to_account_setup(item)
-        return true
-      end
+      return true if redirected_to_account_setup?(item)
 
       @accountable_type = params[:accountable_type] || "Depository"
       @return_to = safe_return_to_path
@@ -1109,7 +1130,7 @@ class SophtronItemsController < ApplicationController
 
     def render_pending_connection_status
       if @poll_attempt >= connection_status_max_polls
-        render_connection_timeout
+        render_connection_timeout(@sophtron_item.current_job_id)
         return
       end
 
@@ -1139,17 +1160,28 @@ class SophtronItemsController < ApplicationController
     def give_up_on_job!(job_id, message)
       return if manual_sync_flow?
 
-      @sophtron_item.with_lock do
-        @sophtron_item.update!(status: :requires_update, last_connection_error: message) if @sophtron_item.current_job_id == job_id
-      end
-    rescue ActiveRecord::RecordNotFound
-      # The connection was deleted meanwhile.
+      update_current_job!(job_id, status: :requires_update, last_connection_error: message)
     end
 
-    def render_connection_timeout
+    def asks_about_other_job?(job_id)
+      params[:job_id].present? && params[:job_id] != job_id
+    end
+
+    def update_current_job!(job_id, **attributes)
+      while_current_job(job_id) { @sophtron_item.update!(attributes) }
+    end
+
+    # Locked, so what a job led to can't undo a login that replaced the job meanwhile.
+    def while_current_job(job_id)
+      @sophtron_item.with_lock { @sophtron_item.current_job_id == job_id && yield }
+    rescue ActiveRecord::RecordNotFound
+      false # The connection was deleted meanwhile.
+    end
+
+    def render_connection_timeout(job_id)
       @poll_attempt = connection_status_max_polls if @poll_attempt.to_i > connection_status_max_polls
       @poll_attempt = 1 if @poll_attempt.to_i < 1
-      @sophtron_item.update!(
+      return head(:no_content) unless update_current_job!(job_id,
         last_connection_error: t(".timeout"),
         status: :requires_update
       )
@@ -1204,7 +1236,7 @@ class SophtronItemsController < ApplicationController
     def render_institution_connection_error(message)
       render_api_error(
         message,
-        select_accounts_sophtron_items_path(connection_context_params.except(:post_mfa, "post_mfa")),
+        select_accounts_sophtron_items_path(connection_context_params.except("post_mfa", "job_id")),
         heading: t("sophtron_items.api_error.institution_unable_to_connect"),
         issue_keys: %w[bad_credentials verification_code institution_timeout unsupported_mfa],
         action_label: t("sophtron_items.api_error.try_again"),
@@ -1289,7 +1321,7 @@ class SophtronItemsController < ApplicationController
     end
 
     def connection_context_params
-      params.permit(:accountable_type, :account_id, :return_to, :post_mfa, :connect_new_institution, :manual_sync, :sync_id, :sophtron_account_id, :institution_key, :user_institution_id).to_h.compact
+      params.permit(:accountable_type, :account_id, :return_to, :post_mfa, :connect_new_institution, :manual_sync, :sync_id, :sophtron_account_id, :institution_key, :user_institution_id, :job_id).to_h.compact
     end
 
     def connect_new_institution_flow?
