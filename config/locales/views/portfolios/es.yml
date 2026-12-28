@@ -67,9 +67,18 @@ es:
       mwr_ambiguous_hint: El dinero aportado y retirado cambia de sentido más de una vez, así que más de una tasa puede ajustarse a estos flujos. Esta es una de ellas.
       mwr_hint: Ponderada por dinero, sobre el periodo. Refleja cuándo se invirtió el dinero, así que el que llegó a mitad del periodo se expresa sobre el periodo completo; por eso puede diferir de la cifra por periodo de tenencia que da tu bróker.
       rate_missing: Faltaba un tipo de cambio en parte de este periodo, así que las cifras afectadas se omiten en lugar de convertirse a la par.
+      risk_adjusted_flows_unknown: No se muestra mientras una cuenta no tenga registro del dinero aportado o retirado. Sus rentabilidades incluyen ese dinero, así que no miden la rentabilidad respecto al riesgo.
+      risk_free_rate_link: Establecer un tipo libre de riesgo
+      risk_free_rate_prompt: Los ratios de Sharpe y Sortino comparan tu rentabilidad con lo que podrías haber ganado sin riesgo. Establece un tipo libre de riesgo para verlos.
+      risk_free_rate_prompt_member: Los ratios de Sharpe y Sortino comparan tu rentabilidad con lo que podrías haber ganado sin riesgo. Aparecen cuando un administrador establece un tipo libre de riesgo.
+      sharpe: Ratio de Sharpe
+      sharpe_hint: Rentabilidad por encima del tipo libre de riesgo por unidad de volatilidad. Los días sin posiciones se excluyen. Anualizado a partir de 365 días con posiciones; por debajo, sobre los días con posiciones.
+      sortino: Ratio de Sortino
+      sortino_hint: Como Sharpe, pero medido solo frente a las caídas por debajo del tipo libre de riesgo. Los días sin posiciones se excluyen. Anualizado a partir de 365 días con posiciones; por debajo, sobre los días con posiciones.
       suppressed_days:
         one: Un día se contó como rentabilidad cero porque no se pudo medir.
         other: "%{count} días se contaron como rentabilidad cero porque no se pudieron medir."
+      suppressed_days_ratios: Los ratios de Sharpe y Sortino excluyen, de estos días, aquellos sin posiciones.
       twr: Rentabilidad ponderada por tiempo
       twr_hint: Lo que hicieron las inversiones, sin el efecto de tus aportaciones. Diaria, neta de comisiones, contando cada aportación desde el inicio de su día.
       value_return: Rentabilidad del valor
