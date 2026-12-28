@@ -17,4 +17,17 @@ class AnnualFeesTest < ApplicationSystemTestCase
     assert_selector "[data-testid='annual-fees-table']", text: "Example euro card"
     page.save_screenshot(Rails.root.join("tmp/screenshots/annual-fees.png"))
   end
+
+  test "the button fills in a fee found in transactions" do
+    account = accounts(:credit_card)
+    account.credit_card.update!(annual_fee: nil, annual_fee_month: nil, annual_fee_day: nil)
+    account.entries.create!(name: "Annual Membership Fee", amount: 120, currency: "USD", date: 2.months.ago.to_date, entryable: Transaction.new)
+    sign_in users(:family_admin)
+
+    visit annual_fees_path
+    click_on "Find fees in transactions"
+
+    assert_text "Filled in 1 card from its transactions."
+    assert_selector "[data-testid='annual-fees-table']", text: "$120.00"
+  end
 end

@@ -17,6 +17,13 @@ class AnnualFeesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-testid='annual-fees-table']", text: /#{@account.name}/
   end
 
+  test "the page has its heading and a button to find fees" do
+    get annual_fees_url
+
+    assert_select "h1", text: "Annual fees"
+    assert_select "a[href=?][data-turbo-method=post]", detect_annual_fees_path, text: "Find fees in transactions"
+  end
+
   test "finds fees in card transactions" do
     @account.credit_card.update!(annual_fee: nil, annual_fee_month: nil, annual_fee_day: nil)
     @account.entries.create!(name: "Annual Membership Fee", amount: 120, currency: "USD", date: 2.months.ago.to_date, entryable: Transaction.new)

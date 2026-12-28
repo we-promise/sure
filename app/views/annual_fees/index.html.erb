@@ -1,13 +1,13 @@
-<%= content_for :page_title, t(".title") %>
-<%= content_for :page_actions do %>
-  <%= render DS::Link.new(text: t(".detect"), icon: "search", variant: "outline", href: detect_annual_fees_path, method: :post) %>
-<% end %>
-
 <% yearly = @summary.yearly %>
 <% upcoming = @summary.upcoming %>
 <% next_fee = @summary.next_fee %>
 
 <div class="space-y-4">
+  <header class="flex flex-wrap justify-between items-center gap-2 text-primary font-medium">
+    <h1 class="text-xl"><%= t(".title") %></h1>
+    <%= render DS::Link.new(text: t(".detect"), icon: "search", variant: "outline", href: detect_annual_fees_path, method: :post) %>
+  </header>
+
   <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
     <%= render "annual_fees/total_card", title: t(".per_year"), total: yearly, testid: "annual-fees-yearly" %>
     <%= render "annual_fees/total_card", title: t(".next_60_days"), total: upcoming, testid: "annual-fees-upcoming" %>
