@@ -513,6 +513,8 @@ Rails.application.routes.draw do
   # Family-wide investment hub, built on the Reports section framework.
   resource :portfolio, only: :show do
     patch :update_preferences
+    get :edit_allocation_targets
+    patch :update_allocation_targets
   end
 
   resources :budgets, only: %i[index show edit update], param: :month_year do

@@ -1,4 +1,6 @@
 class PortfoliosController < ApplicationController
+  include StreamExtensions
+
   # Registered before Periodable's set_period, so a request the gate turns
   # away never saves its `period` param as the user's default.
   before_action :require_preview_features!
@@ -22,6 +24,7 @@ class PortfoliosController < ApplicationController
     @dir = params[:dir]
     registry = Portfolio::SectionRegistry.new(
       statement: @statement,
+      whole_statement: statement,
       period: @period,
       as_of: @as_of,
       user: Current.user,
@@ -47,6 +50,29 @@ class PortfoliosController < ApplicationController
       head :ok
     else
       head :unprocessable_entity
+    end
+  end
+
+  def edit_allocation_targets
+    @targets = Portfolio::AllocationTargets.for(Current.user)
+  end
+
+  # Saved in the user's own preferences, like the section order, so any user
+  # who can open the page may set theirs.
+  def update_allocation_targets
+    submitted = params.expect(allocation_targets: [ :band, weights: {} ])
+    # An empty field is a class without a target. Everything else, a class
+    # that does not exist included, goes to the model to refuse.
+    @targets = Portfolio::AllocationTargets.new(weights: submitted[:weights].to_h.compact_blank, band: submitted[:band])
+
+    if @targets.save_for(Current.user)
+      # Back to the page under the modal, with its account filter and dates. On
+      # the form's own page there is none, and the form is the referer.
+      page = url_from(request.referer) if turbo_frame_request?
+      page = nil if page && URI(page).path == edit_allocation_targets_portfolio_path
+      frame_redirect_to page || portfolio_path, notice: t(".success")
+    else
+      render :edit_allocation_targets, status: :unprocessable_entity
     end
   end
 

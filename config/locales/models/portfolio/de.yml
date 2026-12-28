@@ -1,0 +1,15 @@
+---
+de:
+  activemodel:
+    attributes:
+      portfolio/allocation_targets:
+        band: Toleranzband
+        weights: Gewichtung
+    errors:
+      models:
+        portfolio/allocation_targets:
+          attributes:
+            weights:
+              out_of_range: für %{class_name} muss eine Zahl von 0 bis 100 sein
+              total: muss zusammen 100 ergeben, nicht %{total}
+              unknown_class: nennt eine unbekannte Anlageklasse, %{class_name}
