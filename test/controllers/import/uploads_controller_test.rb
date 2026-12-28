@@ -43,6 +43,7 @@ class Import::UploadsControllerTest < ActionDispatch::IntegrationTest
 
   test "re-uploading a csv discards rows built from the previous file" do
     @import.update!(raw_file_str: "date,amount,name\n2024-05-15,-42.5,Grocery\n", date_format: "%Y-%m-%d")
+    @import.rows.destroy_all # fixture row already uses source_row_number 1
     @import.rows.create!(source_row_number: 1, date: "2024-05-15", amount: "-42.5", name: "Grocery", currency: "USD")
 
     assert @import.configured?

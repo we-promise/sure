@@ -76,6 +76,7 @@ class TransactionImportTest < ActiveSupport::TestCase
     template = imports(:transaction).dup
     template.update!(status: "complete", signage_convention: "inflows_negative")
     @import.update!(raw_file_str: "date,amount,name\n2024-05-15,-42.5,Grocery\n", signage_convention: "inflows_positive", date_format: "%Y-%m-%d")
+    @import.rows.destroy_all # fixture row already uses source_row_number 1
     @import.rows.create!(source_row_number: 1, date: "2024-05-15", amount: "-42.5", name: "Grocery", currency: "USD")
 
     assert @import.configured?
@@ -87,6 +88,18 @@ class TransactionImportTest < ActiveSupport::TestCase
     assert_equal 0, @import.rows_count
     assert_not @import.configured?
     assert_not @import.publishable?
+  end
+
+  test "applying a template keeps rows of a finished import" do
+    template = imports(:transaction).dup
+    template.update!(status: "complete", signage_convention: "inflows_negative")
+    @import.update!(status: "complete", raw_file_str: "date,amount,name\n2024-05-15,-42.5,Grocery\n", signage_convention: "inflows_positive", date_format: "%Y-%m-%d")
+    @import.rows.destroy_all # fixture row already uses source_row_number 1
+    @import.rows.create!(source_row_number: 1, date: "2024-05-15", amount: "-42.5", name: "Grocery", currency: "USD")
+
+    @import.apply_template!(template)
+
+    assert_equal 1, @import.reload.rows.count
   end
 
   test "applying a template to a Sure export discards rows built from the previous settings" do
