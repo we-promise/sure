@@ -1,0 +1,19 @@
+<%# locals: (row:, state_reinvested:, currency:) %>
+
+<%# One income row's payments, newest first, which add up to its amount.
+    `row` is a Portfolio::IncomeBySecurity::Row. %>
+<div class="space-y-2">
+  <% if state_reinvested && row.reinvested.positive? %>
+    <p class="text-xs text-secondary privacy-sensitive"><%= t("portfolios.income.payments.reinvested", amount: format_money(Money.new(row.reinvested, currency)), total: format_money(Money.new(row.amount, currency))) %></p>
+  <% end %>
+  <%= render DS::Table.new(
+        rows: row.events.reverse,
+        inset: true,
+        sticky_header: true,
+        label: t("portfolios.income.payments.label", security: row.security&.ticker || t("portfolios.income.securities.#{row.kind}")),
+        row_opts: ->(event) { { data: { portfolio_income_payment: event.entry_id } } }
+      ) do |table| %>
+    <% table.with_column(t("portfolios.income.payments.columns.date")) { |event| l(event.date, format: :long) } %>
+    <% table.with_column(t("portfolios.income.payments.columns.amount"), numeric: true, class: "privacy-sensitive") { |event| format_money(Money.new(event.amount, currency)) } %>
+  <% end %>
+</div>

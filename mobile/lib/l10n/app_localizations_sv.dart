@@ -945,6 +945,15 @@ class AppLocalizationsSv extends AppLocalizations {
   String get transactionsListEditTooltip => 'Redigera transaktion';
 
   @override
+  String get transactionsCategoryUncategorized => 'Okategoriserad';
+
+  @override
+  String get transactionsCategoryTransfer => 'Överföring';
+
+  @override
+  String get transactionsCategoryPayment => 'Betalning';
+
+  @override
   String get connectivitySignInToSync => 'Logga in för att synka transaktioner';
 
   @override
