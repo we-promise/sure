@@ -12,6 +12,22 @@ fr:
     edit:
       edit: Éditer %{account}
     form:
+      minimum_payment_rule_description: "Si le minimum de votre carte correspond à une part de chaque relevé, saisissez le pourcentage et le montant minimal possible. Le minimum est alors calculé à partir du solde de chaque relevé, tronqué au centime, et remplace le minimum fixe ci-dessus. Un plancher seul n'a aucun effet : il ne s'applique qu'avec un pourcentage. Pour une carte liée via Plaid, le minimum communiqué par votre banque est prioritaire. Les montants dépassant le plafond ou impayés sur les relevés précédents ne sont pas inclus."
+      minimum_payment_percent_placeholder: "2"
+      minimum_payment_percent: "Paiement minimum en %"
+      minimum_payment_floor_placeholder: "20"
+      minimum_payment_floor: "Plancher du paiement minimum"
+      intro_apr_expires_on: "Fin du taux d'introduction"
+      intro_apr_description: "Pour un taux promotionnel, saisissez comme taux d'introduction le TAEG ci-dessus, sa date de fin et le taux applicable ensuite. Les intérêts sont calculés au taux d'introduction jusqu'à cette date, puis au taux suivant. Effacez la date de fin pour que ce taux devienne votre TAEG."
+      intro_apr: "Taux d'introduction"
+      due_days_after_close_hint: "Pour une carte dont l'échéance tombe un nombre fixe de jours après la clôture de chaque relevé. S'il est renseigné, il remplace le jour d'échéance du paiement. Les relevés importés donnent la date de clôture réelle chaque mois."
+      due_days_after_close: "Jours entre la clôture et l'échéance"
+      day_count_convention_hint: "La façon dont l'émetteur de votre carte convertit le TAEG en taux journalier."
+      day_count_convention_actual_365: "Exact/365"
+      day_count_convention_actual_360: "Exact/360"
+      day_count_convention: "Base de calcul des intérêts"
+      after_intro_apr_placeholder: "24.9"
+      after_intro_apr: "Taux après la période d'introduction"
       annual_fee: Frais annuels
       annual_fee_placeholder: '99'
       apr: TAEG
@@ -44,6 +60,17 @@ fr:
       title: Saisir les détails de la carte de crédit
     tabs:
       overview:
+        statement_gap_on_records: "Présent dans vos écritures, absent du relevé"
+        statement_gap: "Absent des écritures de votre compte"
+        next_statement_forecast: "Prochain relevé d'environ %{amount} si rien d'autre n'est payé ni débité, dû le %{date}"
+        minimum_label: "Minimum"
+        intro_apr_until:
+          other: "Jusqu'au %{date} (%{count} jours), puis %{rate}"
+          one: "Jusqu'au %{date} (%{count} jour), puis %{rate}"
+        grace_line: "Payez %{amount} avant le %{date} et les achats effectués depuis ne produisent pas d'intérêts"
+        earlier_bill_unknown: "Un montant inconnu d'un relevé précédent est dû d'ici là"
+        earlier_bill_remaining: "%{amount} d'un relevé précédent sont dus d'ici là"
+        bank_minimum_label: "Minimum de la banque"
         above_minimum: Ce relevé s'élevait à %{balance}, au-dessus du minimum de %{minimum}. Ne payer que le minimum laisse le solde sur la carte à ce TAEG.
         unpaid_after_due_date: "%{remaining} de ce relevé reste impayé et porte intérêt à ce TAEG."
         earlier_unpaid_after_due_date: "%{remaining} du relevé antérieur, échu le %{date}, reste impayé et porte intérêt à ce TAEG."

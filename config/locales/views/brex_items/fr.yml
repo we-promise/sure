@@ -287,6 +287,7 @@ fr:
       no_accounts: Aucun compte trouvé
       partial_setup: "%{synced} synchronisé, %{pending} doit être configuré"
     syncer:
+      import_failed_with_error: "L'import Brex a échoué : %{error}"
       account_processing_failed:
         one: "%{count} Le compte Brex a échoué lors du traitement."
         other: "%{count} Les comptes Brex ont échoué lors du traitement."
