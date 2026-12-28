@@ -12,6 +12,13 @@ en:
       deleted: Grant deleted
     forfeit:
       forfeited: Remaining units marked as forfeited
+    csv_import:
+      grant_key_missing: A grant ID or a grant date is needed to tell grants apart.
+      date_unreadable: "Couldn't read the date \"%{value}\". Use YYYY-MM-DD."
+      malformed: "The CSV couldn't be read: %{message}"
+      row_error: "Row %{row}: %{message}"
+      ticker_missing: A ticker is required (in the file or the ticker field).
+      too_many_rows: "The CSV has more than %{max} rows."
     tab:
       loading: Loading grants...
     index:
