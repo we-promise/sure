@@ -521,7 +521,8 @@ class Portfolio::SectionRegistry
       history = statement.performance(period: Period.custom(start_date: Portfolio::IncomeCalendar.history_start(as_of), end_date: as_of)).daily_returns
       amounts = history.income_by_security
       paid = Portfolio::IncomeBySecurity.new(amounts: amounts, total: amounts.values.sum, events: Portfolio::Income.new(history).events, reinvested: {})
-      unnamed = paid.unattributed_events.select { |event| event.label == "Dividend" && event.amount.positive? }
+      unnamed = paid.unattributed_events.select { |event| event.label == "Dividend" }
+                    .group_by(&:account_id).values.flat_map { |events| Portfolio::IncomeCalendar.credits_kept(events) }
       holders = holdings_rows.to_h { |row| [ row.security.id, row.positions.map(&:account_id) ] }
       rows = paid.rows.reject do |row|
         # A stock dividend carries no cash, and tax or a reversal is no payment.

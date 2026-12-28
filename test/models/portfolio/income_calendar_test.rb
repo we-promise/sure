@@ -241,6 +241,39 @@ class Portfolio::IncomeCalendarTest < ActiveSupport::TestCase
     end
   end
 
+  # Payments of several securities can follow each other for weeks.
+  test "a reversal takes back no credit from more than a few days away" do
+    kept = ->(*entries) { Portfolio::IncomeCalendar.credits_kept(entries.map { |day, amount| event(Date.new(2026, 8, day), amount) }).map { |credit| [ credit.date.day, credit.amount.to_i ] } }
+    others = [ [ 5, 70 ], [ 9, 60 ], [ 13, 30 ] ]
+
+    assert_equal [ [ 1, 50 ], *others ], kept.call([ 1, 50 ], *others, [ 17, -50 ])
+    assert_equal [ [ 1, 50 ], *others ], kept.call([ 1, 50 ], *others, [ 16, 50 ], [ 17, -50 ])
+    assert_equal [ [ 6, 70 ] ], kept.call([ 1, 50 ], [ 6, 70 ], [ 6, -50 ])
+    assert_equal [ [ 1, 50 ], [ 6, 70 ] ], kept.call([ 1, 50 ], [ 6, 70 ], [ 7, -50 ])
+  end
+
+  # Every way to pair them, tried one by one, is the measure.
+  test "reversals take back as many credits as can be, then the nearest, then the earliest" do
+    random = Random.new(6966)
+    pairings = ->(reversals, credits) do
+      next [ [] ] if reversals.empty?
+
+      reversal, *rest = reversals
+      near = credits.select { |credit| credit.date <= reversal.date && (credit.amount + reversal.amount).abs <= credit.amount * Portfolio::IncomeCalendar::REVERSAL_MARGIN }
+      pairings.call(rest, credits) + near.flat_map { |credit| pairings.call(rest, credits - [ credit ]).map { |pairs| [ [ credit, reversal ], *pairs ] } }
+    end
+
+    500.times do
+      credits = Array.new(random.rand(2..5)) { event(Date.new(2026, 8, random.rand(1..5)), random.rand(94..106)) }.uniq
+      reversals = Array.new(random.rand(2..4)) { event(Date.new(2026, 8, random.rand(1..5)), -random.rand(94..106)) }.uniq
+      rank = ->(pairs) { [ -pairs.size, pairs.sum { |credit, reversal| (credit.amount + reversal.amount).abs }, pairs.sum { |credit, _| credit.date.jd } ] }
+
+      taken = Portfolio::IncomeCalendar.send(:taken_back, credits + reversals) { |credit, reversal| credit.date <= reversal.date }
+
+      assert_equal pairings.call(reversals, credits).map(&rank).min, rank.call(taken.each_slice(2).to_a), (credits + reversals).map { |event| [ event.date.day, event.amount.to_i ] }.inspect
+    end
+  end
+
   test "a payment is dated by the credit that was not taken back" do
     regular = paid(Date.new(2026, 5, 10), Date.new(2026, 6, 10), Date.new(2026, 7, 10))
     august = ->(*credits) { upcoming(regular + credits.map { |day, amount| event(Date.new(2026, 8, day), amount) }, as_of: Date.new(2026, 8, 20)).sole }
@@ -252,6 +285,8 @@ class Portfolio::IncomeCalendarTest < ActiveSupport::TestCase
     assert_equal [ Date.new(2026, 9, 10), BigDecimal(100) ], [ nearer.date, nearer.amount ], "a payment made after the reversal is not the one it took back"
     closest = august.call([ 5, 100 ], [ 5, "102.5" ], [ 8, 98 ], [ 8, -100 ], [ 9, -101 ])
     assert_equal [ Date.new(2026, 9, 8), BigDecimal(98) ], [ closest.date, closest.amount ], "both reversals take the nearest amounts between them"
+    crossing = august.call([ 1, 100 ], [ 2, -101 ], [ 3, 102 ], [ 4, -98 ], [ 5, 101 ])
+    assert_equal [ Date.new(2026, 9, 5), BigDecimal(101) ], [ crossing.date, crossing.amount ], "the larger reversal can take back the smaller credit"
     [ [ 102, 100 ], [ 100, 102 ] ].each do |earlier, later|
       tied = august.call([ 5, earlier ], [ 8, later ], [ 9, -101 ])
       assert_equal [ Date.new(2026, 9, 8), BigDecimal(later) ], [ tied.date, tied.amount ], "of two equally near credits, the earlier is taken back"

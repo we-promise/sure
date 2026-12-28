@@ -440,7 +440,38 @@ class Portfolio::SectionRegistryIncomeTest < ActiveSupport::TestCase
     income_transaction account: @account, date: @as_of - 3, amount: -5
     assert_equal [ 50 ], income_locals[:expected].map(&:amount)
 
-    income_transaction account: @account, date: @as_of - 3, amount: 5
+    income_transaction account: @account, date: @as_of - 2, amount: 5
+    assert_empty income_locals[:expected], "a debit does not take back what was paid after it"
+  end
+
+  # The debit can be the tax on another security's dividend.
+  test "a larger debit beside a dividend that names no security does not cancel it" do
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 80) << (3 * quarter), amount: 50, security: aapl }
+    hold aapl
+    income_transaction account: @account, date: @as_of - 14, amount: 5
+    income_transaction account: @account, date: @as_of - 13, amount: "-7.5"
+
+    assert_empty income_locals[:expected]
+  end
+
+  test "a dividend that names no security and was taken back hides no expected payment" do
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 80) << (3 * quarter), amount: 50, security: aapl }
+    hold aapl
+    income_transaction account: @account, date: @as_of - 14, amount: 5
+    income_transaction account: @account, date: @as_of - 13, amount: -5
+    assert_equal [ 50 ], income_locals[:expected].map(&:amount)
+
+    income_transaction account: @account, date: @as_of - 12, amount: 5
+    assert_empty income_locals[:expected]
+  end
+
+  test "money taken back in one account does not cancel a dividend in another" do
+    other = create_portfolio_account(family: @family)
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 80) << (3 * quarter), amount: 50, security: aapl }
+    hold aapl
+    income_transaction account: @account, date: @as_of - 14, amount: 5
+    income_transaction account: other, date: @as_of - 13, amount: -5
+
     assert_empty income_locals[:expected]
   end
 

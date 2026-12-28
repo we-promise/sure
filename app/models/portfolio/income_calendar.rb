@@ -66,17 +66,28 @@ class Portfolio::IncomeCalendar
   # The payments into one account, oldest first, that its events add up to. A
   # group that nets to nothing or less, a payment and its reversal, is not one.
   def self.payments_from(events)
-    events.sort_by(&:date)
-      .chunk_while { |earlier, later| (later.date - earlier.date).to_i <= SAME_PAYMENT_DAYS }
-      .filter_map do |group|
-        kept = without_reversed(group)
-        credits = kept.select { |event| event.amount.positive? }
-        net = kept.sum(BigDecimal(0), &:amount)
-        # What is left when a payment was taken back after tax, or in one sum
-        # for several parts, is no payment either.
-        Payment.new(credits: credits, amount: net) if net > credits.sum(BigDecimal(0), &:amount) * REVERSAL_MARGIN
-      end
+    close_together(events).filter_map do |group|
+      kept = without_reversed(group)
+      credits = kept.select { |event| event.amount.positive? }
+      net = kept.sum(BigDecimal(0), &:amount)
+      # What is left when a payment was taken back after tax, or in one sum
+      # for several parts, is no payment either.
+      Payment.new(credits: credits, amount: net) if net > credits.sum(BigDecimal(0), &:amount) * REVERSAL_MARGIN
+    end
   end
+
+  # The credits into one account that no reversal took back afterwards. For
+  # events that name no security: they can be of several, so a debit that does
+  # not match a credit says nothing about it.
+  def self.credits_kept(events)
+    close_together(events).flat_map { |group| group - taken_back(group) { |credit, reversal| credit.date <= reversal.date } }
+      .select { |event| event.amount.positive? }
+  end
+
+  def self.close_together(events)
+    events.sort_by(&:date).chunk_while { |earlier, later| (later.date - earlier.date).to_i <= SAME_PAYMENT_DAYS }
+  end
+  private_class_method :close_together
 
   # The events without each reversal and the credit it took back: one from that
   # day or before, or, where a provider dates the reversal first, a later one.
@@ -86,30 +97,50 @@ class Portfolio::IncomeCalendar
   end
   private_class_method :without_reversed
 
-  # The reversals and credits that go together among those the block allows:
-  # as many as can be, then the nearest amounts, then the earlier credit. Both
-  # sides are in order of size, so each step adds one reversal to the best
-  # matches of the smaller ones.
+  # The reversals and credits that go together among those the block allows: as
+  # many as can be, then the nearest amounts, then the earliest credits. One
+  # reversal is added at a time, by the cheapest route to a free credit. A route
+  # can have a reversal give up its credit and take another.
   def self.taken_back(events)
-    credits = events.select { |event| event.amount.positive? }.sort_by { |event| [ event.amount, event.date ] }
-    reversals = events.select { |event| event.amount.negative? }.sort_by { |event| [ -event.amount, event.date ] }
+    credits = events.select { |event| event.amount.positive? }
+    reversals = events.select { |event| event.amount.negative? }
+    costs = reversals.index_with do |reversal|
+      credits.filter_map do |credit|
+        # A group can go on for weeks, one entry close to the next.
+        next if (reversal.date - credit.date).abs > SAME_PAYMENT_DAYS
 
-    # best[i] is [ matches, -total difference, -total of the credits' days, matched events ]
-    # among the first i credits.
-    best = Array.new(credits.size + 1, [ 0, 0, 0, [] ])
-    reversals.each do |reversal|
-      best = credits.each_with_index.with_object([ best.first ]) do |(credit, i), found|
-        options = [ found[i], best[i + 1] ]
         difference = (credit.amount + reversal.amount).abs
-        if difference <= credit.amount * REVERSAL_MARGIN && yield(credit, reversal)
-          matches, closeness, earliness, matched = best[i]
-          options << [ matches + 1, closeness - difference, earliness - credit.date.jd, matched + [ credit, reversal ] ]
-        end
-        found << options.max_by { |option| option.first(3) }
-      end
+        [ credit, [ difference, credit.date.jd ] ] if difference <= credit.amount * REVERSAL_MARGIN && yield(credit, reversal)
+      end.to_h
     end
 
-    best.last.last
+    taken = {} # credit => the reversal that took it back
+    loop do
+      # Each as [ cost so far, pairs that lead to it ].
+      routes = (reversals - taken.values).index_with { [ [ 0, 0 ], [] ] }
+      reached = {}
+      waiting = routes.keys
+      while (reversal = waiting.shift)
+        so_far, pairs = routes[reversal]
+        costs[reversal].each do |credit, cost|
+          total = so_far.zip(cost).map(&:sum)
+          next if reached.key?(credit) && (reached[credit].first <=> total) <= 0
+
+          reached[credit] = [ total, pairs + [ [ credit, reversal ] ] ]
+          next unless (holder = taken[credit])
+
+          routes[holder] = [ total.zip(costs[holder][credit]).map { |sum, given_up| sum - given_up }, reached[credit].last ]
+          waiting << holder
+        end
+      end
+
+      free = reached.except(*taken.keys).values
+      break if free.empty?
+
+      free.min_by(&:first).last.each { |credit, reversal| taken[credit] = reversal }
+    end
+
+    taken.to_a.flatten
   end
   private_class_method :taken_back
 
