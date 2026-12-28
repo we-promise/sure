@@ -14,13 +14,14 @@ class Rule::Health
   # The field each condition type reads that a rule's action can change.
   CONDITION_FIELDS = {
     "transaction_name" => :name,
+    "transaction_notes" => :notes,
     "transaction_merchant" => :merchant_id,
     "transaction_category" => :category_id,
     "transaction_type" => :transfer,
     "transaction_tag" => :tags
   }.freeze
 
-  Conflict = Data.define(:rules, :attribute, :winner)
+  Conflict = Data.define(:rules, :attribute, :winner, :stopped_by)
   Shadowed = Data.define(:rule, :reason, :by, :attributes, :match_count)
   Overlap = Data.define(:rule, :other, :attributes, :shared_count, :match_count, :same_text)
   # wins: the rule runs before the one being saved and sets a field it sets
@@ -51,18 +52,22 @@ class Rule::Health
   end
 
   # Rules with the same conditions that set the same field to different
-  # values. The winner is the first active one: it runs first, and either
-  # claims the field or stops the rules below. nil when none is active.
+  # values. An earlier stop can prevent even the first active setter from running.
   def conflicts
     @conflicts ||= rules.group_by { |rule| condition_key(rule) }.values.flat_map do |group|
       next [] if group.size < 2
 
-      setters = group.flat_map { |rule| field_values(rule).map { |attribute, value| [ attribute, rule, value ] } }
-      setters.group_by(&:first).filter_map do |attribute, entries|
-        next if entries.map(&:last).uniq.size < 2
+      setters = group.flat_map { |rule| field_values(rule).map { |claim, value| [ claim, rule, value ] } }
+      setters.group_by { |claim, _, _| field_for(claim) }.filter_map do |attribute, entries|
+        # Several appends can coexist. A replacement competes with any append,
+        # even when the text is identical.
+        next unless entries.any? { |claim, _, _| claim == attribute }
+        next if entries.uniq { |claim, _, value| [ claim, value ] }.size < 2
 
         conflicting = entries.map(&:second).uniq
-        Conflict.new(rules: conflicting, attribute: attribute, winner: conflicting.find(&:active?))
+        first = conflicting.find(&:active?)
+        stopped_by = first ? stops_above(first, group) : []
+        Conflict.new(rules: conflicting, attribute: attribute, winner: (first if stopped_by.empty?), stopped_by: stopped_by)
       end
     end
   end
@@ -84,12 +89,11 @@ class Rule::Health
   def overlaps
     @overlaps ||= begin
       skipped = shadowed.map { |entry| entry.rule.id }.to_set
-      active = rules.select(&:active?).reject { |rule| failed.include?(rule) }
+      skipped.merge(failed.map(&:id))
+      active = rules.select { |rule| rule.active? && !skipped.include?(rule.id) }
 
       active.each_with_index.flat_map do |rule, index|
-        next [] if skipped.include?(rule.id)
-
-        active.first(index).reject { |other| skipped.include?(other.id) }.filter_map { |other| overlap(rule, other) }
+        active.first(index).filter_map { |other| overlap(rule, other) }
       end
     end
   end
@@ -134,6 +138,14 @@ class Rule::Health
 
   private
     attr_reader :family
+
+    def stops_above(rule, group)
+      stop = group.take_while { |other| other != rule }.find { |other| other.active? && other.stop_processing? }
+      return [ stop ] if stop
+
+      # A broader rule can also stop every current match.
+      shadowed.find { |entry| entry.rule == rule && entry.reason == :stopped }&.by || []
+    end
 
     def matches_of(rule)
       @matches ||= {}
@@ -227,17 +239,16 @@ class Rule::Health
       end
     end
 
-    # As in Rule#apply: each action skips the transactions a rule above
-    # claimed for any field the action sets. An action that cannot be resolved
-    # fails the real run, which is not the same as changing nothing.
+    # A stop still affects later rules when every action is blocked.
     def no_effect?(rule, unstopped, claims)
-      rule.actions.all? do |action|
-        attributes = claimed_attributes(action)
-        next false if attributes.nil?
+      return false if rule.stop_processing? && unstopped.any?
 
-        claimed = attributes.map { |attribute| claims.claimed_ids.fetch(attribute, Set.new) }.reduce(Set.new, :|)
+      rule.actions.all? do |action|
+        claimed = action.blocking_attributes.map { |attribute| claims.claimed_ids.fetch(attribute, Set.new) }.reduce(Set.new, :|)
         (unstopped - claimed).empty?
       end
+    rescue Rule::Registry::UnsupportedActionError
+      false
     end
 
     # Every rule reads :new_transactions: whatever its conditions, it can
@@ -254,7 +265,7 @@ class Rule::Health
         case action.action_type
         when "set_transaction_tags" then [ :tags ]
         when "set_as_transfer_or_payment", "split_transaction" then claimed_attributes(action).to_a + [ :new_transactions ]
-        else claimed_attributes(action).to_a
+        else claimed_attributes(action).to_a.map { |attribute| field_for(attribute) }
         end
       end
     end
@@ -264,8 +275,9 @@ class Rule::Health
         Shadowed.new(rule: rule, reason: :stopped, by: matched.filter_map { |id| stopped_by[id] }.uniq.sort_by { |r| position(r) },
           attributes: [], match_count: matched.size)
       else
-        attributes = rule.actions.flat_map { |action| claimed_attributes(action).to_a }.uniq
-        by = attributes.flat_map { |attribute| unstopped.filter_map { |id| claimed_by[attribute][id] } }.uniq
+        blockers = rule.actions.flat_map(&:blocking_attributes).uniq
+        by = blockers.flat_map { |attribute| unstopped.filter_map { |id| claimed_by[attribute][id] } }.uniq
+        attributes = blockers.map { |attribute| field_for(attribute) }.uniq
         Shadowed.new(rule: rule, reason: :claimed, by: by.sort_by { |r| position(r) }, attributes: attributes,
           match_count: unstopped.size)
       end
@@ -274,7 +286,7 @@ class Rule::Health
     def overlap(rule, other)
       return if listed_together?(rule, other)
 
-      attributes = field_values(rule).keys & field_values(other).keys
+      attributes = competing_fields(rule, other)
       return if attributes.empty?
 
       shared = matches_of(rule) & matches_of(other)
@@ -283,6 +295,16 @@ class Rule::Health
 
       Overlap.new(rule: rule, other: other, attributes: attributes, shared_count: shared.size,
         match_count: matches_of(rule).size, same_text: same_text)
+    end
+
+    # An earlier claim competes only if it would block a later action.
+    # Appending two different lines to the notes, for example, is additive.
+    def competing_fields(rule, other)
+      @blockers ||= {}.compare_by_identity
+      blockers = @blockers[rule] ||= rule.actions.flat_map do |action|
+        reserves_claims?(action) ? action.blocking_attributes : []
+      end
+      (field_values(other).keys & blockers).map { |attribute| field_for(attribute) }.uniq
     end
 
     def listed_together?(rule, other)
@@ -320,20 +342,23 @@ class Rule::Health
       end
     end
 
-    # Two different exact names, or two prefixes (or suffixes) neither of
-    # which extends the other.
+    # An exact name must satisfy every required text condition. Without an
+    # exact name, only two prefixes or two suffixes can rule each other out.
     def contradicting_names?(rule, other)
-      names = ->(r) { required_conditions(r).select { |condition| condition.condition_type == "transaction_name" } }
-      names.(rule).product(names.(other)).any? do |condition, other_condition|
-        next false unless condition.operator == other_condition.operator
+      (required_names(rule) + required_names(other)).combination(2).any? do |name, other_name|
+        operator, other_operator = name.last, other_name.last
+        same_edge = operator == other_operator && %w[starts_with ends_with].include?(operator)
+        next false unless operator == "=" || other_operator == "=" || same_edge
 
-        text, other_text = [ condition, other_condition ].map { |c| c.value.to_s.gsub(/\s+/, " ").strip }
-        case condition.operator
-        when "=" then text != other_text
-        when "starts_with" then !text.downcase.start_with?(other_text.downcase) && !other_text.downcase.start_with?(text.downcase)
-        when "ends_with" then !text.downcase.end_with?(other_text.downcase) && !other_text.downcase.end_with?(text.downcase)
-        else false
-        end
+        !same_or_contained?(name, other_name)
+      end
+    end
+
+    def required_names(rule)
+      required_conditions(rule).filter_map do |condition|
+        next unless condition.condition_type == "transaction_name" && TEXT_OPERATORS.include?(condition.operator)
+
+        [ condition.value.to_s.gsub(/\s+/, " ").strip, condition.operator ]
       end
     end
 
@@ -400,7 +425,13 @@ class Rule::Health
       merchant_names.fetch(id) { merchant_names[id] = (Merchant.where(id: id).pick(:name) if UuidFormat.valid?(id)) }
     end
 
-    # The fields a rule claims, with the value it sets each to.
+    # The runner distinguishes appended lines from replacements, but both
+    # affect the same field for display and for conditions reading the notes.
+    def field_for(attribute)
+      attribute == :appended_notes ? :notes : attribute
+    end
+
+    # The claims a rule reserves, with the value it sets for each.
     def field_values(rule)
       @field_values ||= {}.compare_by_identity
       @field_values[rule] ||= rule.actions.each_with_object({}) do |action, values|

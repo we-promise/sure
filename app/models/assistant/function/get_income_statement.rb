@@ -41,6 +41,11 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
   end
 
   def call(params = {})
+    # One tool object serves a whole chat turn, and a statement keeps its totals:
+    # a rate stored since the last call has to reach them, not only the check
+    # for missing rates.
+    @income_statement = nil
+
     period = Period.custom(start_date: Date.parse(params["start_date"]), end_date: Date.parse(params["end_date"]))
 
     account_ids = params["account_ids"].presence
@@ -75,7 +80,7 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
 
     result[:previous_period] = previous_period_comparison(period, account_ids) if params["compare_previous_period"]
 
-    result
+    result.merge(missing_rates_for(period, account_ids))
   rescue Date::Error
     { error: "invalid_date", message: "Dates must be valid and in YYYY-MM-DD format." }
   end
@@ -120,6 +125,10 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
       @income_statement ||= family.income_statement(user: user)
     end
 
+    def missing_rates_for(period, account_ids, **options)
+      missing_exchange_rates(income_statement.reportable_currencies(period: period, account_ids: account_ids, **options))
+    end
+
     def full_result(period)
       income_data = income_statement.income_totals(period: period)
       expense_data = income_statement.expense_totals(period: period)
@@ -138,7 +147,7 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
           total: format_money(expense_data.total),
           by_category: to_ai_category_totals(expense_data.category_totals)
         },
-        insights: get_insights(income_data, expense_data)
+        insights: get_insights(period, income_data, expense_data)
       }
       # Families that do not count investing as spending: say where that money went.
       unless family.investment_contributions_as_spending?
@@ -213,7 +222,7 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
         net: format_money(previous_totals.income_money.amount - previous_totals.expense_money.amount),
         income_change: change_stats(previous_totals.income_money.amount, current_totals.income_money.amount),
         expenses_change: change_stats(previous_totals.expense_money.amount, current_totals.expense_money.amount)
-      }
+      }.merge(missing_rates_for(previous, account_ids, include_invested: false))
     end
 
     def change_stats(previous_amount, current_amount)
@@ -266,19 +275,36 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
       end
     end
 
-    def get_insights(income_data, expense_data)
+    def get_insights(period, income_data, expense_data)
       net_income = income_data.total - expense_data.total
       savings_rate = calculate_savings_rate(income_data.total, expense_data.total)
-      median_monthly_income = income_statement.median_income
-      median_monthly_expenses = income_statement.median_expense
-      avg_monthly_expenses = income_statement.avg_expense
+      monthly = monthly_stats(period)
 
       {
         net_income: format_money(net_income),
         savings_rate: number_to_percentage(savings_rate),
-        median_monthly_income: format_money(median_monthly_income),
-        median_monthly_expenses: format_money(median_monthly_expenses),
-        avg_monthly_expenses: format_money(avg_monthly_expenses)
+        median_monthly_income: format_money(monthly[:income][:median]),
+        median_monthly_expenses: format_money(monthly[:expense][:median]),
+        avg_monthly_expenses: format_money(monthly[:expense][:avg])
       }
+    end
+
+    # The requested period's months, counted the way the family-wide stats
+    # count them: a month is left out when none of its income (or expenses)
+    # converts to the family currency, and a month that totals 0 is kept.
+    def monthly_stats(period)
+      months = income_statement.monthly_income_expense_totals(period: period).values
+
+      %i[income expense].index_with do |classification|
+        totals = months.select { |month| month[:"#{classification}_converted"] }.map { |month| month[classification] }.sort
+        { median: median(totals), avg: totals.empty? ? 0 : totals.sum / totals.size }
+      end
+    end
+
+    def median(sorted_values)
+      return 0 if sorted_values.empty?
+
+      middle = sorted_values.size / 2
+      sorted_values.size.odd? ? sorted_values[middle] : (sorted_values[middle - 1] + sorted_values[middle]) / 2
     end
 end

@@ -50,6 +50,7 @@ en:
       inactive: (inactive)
       attributes:
         category_id: category
+        notes: notes
         merchant_id: merchant
         name: name
         excluded: excluded
@@ -64,6 +65,7 @@ en:
         wins_order_html: "%{rule} wins: it runs first."
         wins_stop_html: "%{rule} wins: it runs first and stops the rules below it."
         no_winner: None of these rules is active, so none runs on sync.
+        stopped_html: "No rule wins. Processing stops earlier at %{rules}."
       shadowed:
         title: Shadowed
         stopped_html: "%{rule} changes nothing: %{by} stops processing on all %{count} of its matches."
@@ -172,6 +174,11 @@ en:
       cost_warning: You may incur costs, please check with the model provider for the most up-to-date prices.
       view_usage_history: View usage history
       confirm_changes: Confirm changes
+    ai_unavailable:
+      title: "AI will not run for: %{features}"
+    action_executors:
+      append_transaction_notes: Add line to transaction notes
+      set_transaction_notes: Set transaction notes
     actions:
       to_label: to
       value_placeholder: Enter a value

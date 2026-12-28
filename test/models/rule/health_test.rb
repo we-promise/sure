@@ -105,6 +105,71 @@ class Rule::HealthTest < ActiveSupport::TestCase
     assert_equal lower, health.conflicts.sole.winner
   end
 
+  test "two rules appending different lines to the same notes both take effect" do
+    create_rule(name_condition("like", "metro"), append_notes: "Check receipt")
+    create_rule(name_condition("like", "metro"), append_notes: "Reimbursable")
+
+    report = health
+    assert_empty report.conflicts
+    assert_empty report.shadowed
+
+    Rule::Runner.new(@family, rules: @family.rules, execution_type: "manual").run
+    assert_equal "Check receipt\nReimbursable", @metro.reload.entry.notes
+  end
+
+  { notes: :append_notes, append_notes: :notes }.each do |first, second|
+    test "#{first} wins over a later #{second} action" do
+      higher = create_rule(name_condition("like", "metro"), first => "Check receipt")
+      lower = create_rule(name_condition("like", "metro"), second => "Reimbursable")
+
+      report = health
+      conflict = report.conflicts.sole
+      assert_equal [ higher, lower ], conflict.rules
+      assert_equal :notes, conflict.attribute
+      assert_equal higher, conflict.winner
+      entry = report.shadowed.sole
+      assert_equal lower, entry.rule
+      assert_equal [ higher ], entry.by
+      assert_equal [ :notes ], entry.attributes
+    end
+
+    test "a condition reading notes can match after #{first} runs" do
+      create_rule(name_condition("like", "metro"), first => "Check receipt")
+      condition = Rule::Condition.new(condition_type: "transaction_notes", operator: "like", value: "receipt")
+      by_notes = create_rule(condition, category: @groceries)
+
+      assert_not_includes health.match_nothing, by_notes
+
+      Rule::Runner.new(@family, rules: @family.rules, execution_type: "manual").run
+      assert_equal @groceries, @metro.reload.category
+    end
+  end
+
+  test "neither conflicting rule wins when a higher rule stops both" do
+    stop = create_rule(name_condition("like", "metro"), tags: [ @tag ], stop_processing: true)
+    first = create_rule(name_condition("like", "metro"), category: @groceries)
+    second = create_rule(name_condition("like", "metro"), category: @dining)
+
+    report = health
+    assert_nil report.conflicts.sole.winner
+    assert_equal [ first, second ], report.shadowed.map(&:rule)
+    report.shadowed.each do |entry|
+      assert_equal :stopped, entry.reason
+      assert_equal [ stop ], entry.by
+    end
+  end
+
+  test "a rule still stops the rules below when its own field has already been claimed" do
+    create_rule(name_condition("like", "woolworths"), category: @groceries)
+    stop = create_rule(name_condition("like", "metro"), category: @dining, stop_processing: true)
+    below = create_rule(name_condition("like", "metro"), tags: [ @tag ])
+
+    entry = health.shadowed.sole
+    assert_equal below, entry.rule
+    assert_equal :stopped, entry.reason
+    assert_equal [ stop ], entry.by
+  end
+
   test "a rule below a stop rule that matches the same transactions is shadowed" do
     stop = create_rule(name_condition("like", "woolworths"), tags: [ @tag ], stop_processing: true)
     below = create_rule(name_condition("like", "metro"), category: @dining)
@@ -173,6 +238,15 @@ class Rule::HealthTest < ActiveSupport::TestCase
     )
 
     assert_empty health.overlaps
+  end
+
+  test "appending notes overlaps with replacing them but not another append" do
+    first = create_rule(name_condition("like", "metro"), append_notes: "Check receipt")
+    second = create_rule(name_condition("like", "woolworths metro"), append_notes: "Reimbursable")
+    replacement = create_rule(name_condition("like", "woolworths"), notes: "Groceries")
+
+    assert_equal [ [ replacement, first, [ :notes ] ], [ replacement, second, [ :notes ] ] ],
+      health.overlaps.map { |entry| [ entry.rule, entry.other, entry.attributes ] }
   end
 
   test "rules whose text is the same or contained overlap even without shared transactions" do
@@ -313,6 +387,18 @@ class Rule::HealthTest < ActiveSupport::TestCase
     below = create_rule(name_condition("starts_with", "uber zz"), name_condition("ends_with", "eats"), category: @dining)
 
     assert_equal [ [ below, above, true ] ], health.overlaps.map { |overlap| [ overlap.rule, overlap.other, overlap.same_text ] }
+  end
+
+  test "an exact name must satisfy every required name condition even when one matches" do
+    create_rule(name_condition("=", "Star Market"), category: @groceries)
+    grouped = create_rule(
+      Rule::Condition.new(condition_type: "compound", operator: "and", sub_conditions: [ name_condition("starts_with", "Metro"), name_condition("like", "Market") ]),
+      category: @dining
+    )
+    create_rule(name_condition("=", "Metro Station"), category: @groceries)
+    compatible = create_rule(name_condition("=", "METRO Market"), category: @groceries)
+
+    assert_equal [ [ compatible, grouped ] ], health.overlaps.map { |overlap| [ overlap.rule, overlap.other ] }
   end
 
   test "prefixes that cannot both hold are not an overlap" do
@@ -595,9 +681,12 @@ class Rule::HealthTest < ActiveSupport::TestCase
       Rule::Health.new(@family)
     end
 
-    def create_rule(*conditions, category: nil, tags: nil, name: nil, transfer_to: nil, split_into: nil, active: true, stop_processing: false, effective_date: nil)
+    def create_rule(*conditions, category: nil, tags: nil, name: nil, notes: nil, append_notes: nil,
+      transfer_to: nil, split_into: nil, active: true, stop_processing: false, effective_date: nil)
       actions = []
       actions << Rule::Action.new(action_type: "set_transaction_name", value: name) if name
+      actions << Rule::Action.new(action_type: "set_transaction_notes", value: notes) if notes
+      actions << Rule::Action.new(action_type: "append_transaction_notes", value: append_notes) if append_notes
       actions << Rule::Action.new(action_type: "set_transaction_category", value: category.id) if category
       actions << Rule::Action.new(action_type: "set_transaction_tags", value: tags.map(&:id)) if tags
       actions << Rule::Action.new(action_type: "set_as_transfer_or_payment", value: transfer_to.id) if transfer_to

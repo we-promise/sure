@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-class RedbarkAccount < ApplicationRecord
+class RedbarkAccount < ProviderAccount
   include CurrencyNormalizable, Encryptable
   include RedbarkAccount::DataHelpers
 
@@ -13,9 +13,6 @@ class RedbarkAccount < ApplicationRecord
 
   belongs_to :redbark_item
 
-  # Association through account_providers
-  has_one :account_provider, as: :provider, dependent: :destroy
-  has_one :account, through: :account_provider, source: :account
   has_one :linked_account, through: :account_provider, source: :account
 
   validates :name, :currency, :redbark_account_id, presence: true
@@ -65,9 +62,26 @@ class RedbarkAccount < ApplicationRecord
   # Callbacks
   after_destroy :enqueue_connection_cleanup
 
-  # Helper to get account using account_providers system
-  def current_account
-    account
+  def self.external_id_column
+    :redbark_account_id
+  end
+
+  # The name an account is linked under: its institution and its own name.
+  # Blank when the account has no name of its own, so it is not linked.
+  def self.name_for(account_data)
+    data = account_data.with_indifferent_access
+    return data[:name] if data[:name].blank? || data[:institutionName].blank?
+
+    "#{data[:institutionName]} - #{data[:name]}"
+  end
+
+  # Only a fallback: linking uses the currency the snapshot upsert settled on.
+  def self.currency_for(account_data)
+    account_data.with_indifferent_access[:currency].presence || "AUD"
+  end
+
+  def self.default_accountable_attributes(_accountable_type)
+    {}
   end
 
   # Normalise a Redbark liability (CreditCard / Loan) `current_balance` into the
@@ -165,16 +179,10 @@ class RedbarkAccount < ApplicationRecord
     data = sdk_object_to_hash(account_data).with_indifferent_access
     connection = connection_data.present? ? sdk_object_to_hash(connection_data).with_indifferent_access : {}
 
-    display_name = if data[:institutionName].present?
-      "#{data[:institutionName]} - #{data[:name]}"
-    else
-      data[:name]
-    end
-
     update!(
       redbark_account_id: data[:id]&.to_s,
       connection_id: data[:connectionId]&.to_s,
-      name: display_name,
+      name: self.class.name_for(data),
       currency: extract_currency(data, fallback: parse_currency(currency) || "AUD"),
       account_status: connection[:status],
       account_type: data[:type],

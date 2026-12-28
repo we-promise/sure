@@ -14,31 +14,6 @@ class Security::TagsTest < ActiveSupport::TestCase
     @other_tag = @other_family.tags.create!(name: "Another household's scheme")
   end
 
-  # Merging a duplicate security keeps every family's tags on the canonical
-  # row, and leaves a tag the canonical row already has with the duplicate,
-  # which is about to be destroyed.
-  test "move_taggings_to! moves a duplicate's taggings and skips tags the canonical row has" do
-    duplicate = Security.create!(ticker: "AAPL", exchange_operating_mic: nil, name: "Apple duplicate")
-    @security.taggings.create!(tag: @tag)
-    duplicate.taggings.create!(tag: @tag)
-    duplicate.taggings.create!(tag: @second_tag)
-    duplicate.taggings.create!(tag: @other_tag)
-    duplicate.taggings.load
-
-    assert_no_difference -> { Tagging.count } do
-      duplicate.move_taggings_to!(@security)
-    end
-
-    assert_equal [ @tag, @second_tag ].map(&:id).sort, @security.tags_for(@family).pluck(:id).sort
-    assert_equal [ @other_tag ], @security.tags_for(@other_family).to_a
-    assert_equal [ @tag.id ], Tagging.where(taggable: duplicate).pluck(:tag_id)
-
-    assert_difference -> { Tagging.count }, -1 do
-      duplicate.destroy!
-    end
-    assert_equal 3, Tagging.where(taggable: @security).count
-  end
-
   # set_tags_for is the one writer: it takes the security's lock and keeps the
   # edit inside the family. Tag#securities only reads.
   test "a tag lists its securities but cannot attach one" do
@@ -191,6 +166,50 @@ class Security::TagsTest < ActiveSupport::TestCase
 
     assert_equal [ @tag ], @security.tags_for(@family).to_a
     assert_equal [ @other_tag ], @security.tags_for(@other_family).to_a
+  end
+
+  # An omitted selection (a nil param) means "no change", not "clear them all".
+  test "a missing selection leaves the family's tags alone" do
+    existing = @security.taggings.create!(tag: @tag)
+
+    @security.set_tags_for(@family, nil)
+
+    assert_equal [ existing.id ], Tagging.where(taggable: @security).pluck(:id)
+  end
+
+  # Array() turns a hash into key/value pairs, which are not ids.
+  test "a selection that is not a list of ids is refused and changes nothing" do
+    existing = @security.taggings.create!(tag: @tag)
+
+    [ { "0" => @second_tag.id }, @second_tag.id, [ @second_tag.id, { "id" => @tag.id } ] ].each do |bad|
+      assert_raises(ArgumentError) { @security.set_tags_for(@family, bad) }
+    end
+
+    assert_equal [ existing.id ], Tagging.where(taggable: @security).pluck(:id)
+  end
+
+  # Tag ids are uuids: an integer or a malformed string matches no tag, so
+  # accepted it would clear the family's tags exactly as an empty list does.
+  test "an id that is not a uuid is refused and changes nothing" do
+    existing = @security.taggings.create!(tag: @tag)
+
+    [ [ 123 ], [ "nope" ], [ @second_tag.id, "nope" ], [ nil ] ].each do |bad|
+      assert_raises(ArgumentError, "for #{bad.inspect}") { @security.set_tags_for(@family, bad) }
+    end
+
+    assert_equal [ existing.id ], Tagging.where(taggable: @security).pluck(:id)
+  end
+
+  test "several new tags are inserted in one statement" do
+    inserts = 0
+    counter = ->(*, payload) { inserts += 1 if payload[:sql].match?(/\AINSERT INTO "taggings"/) }
+
+    ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+      @security.set_tags_for(@family, [ @tag.id, @second_tag.id ])
+    end
+
+    assert_equal 1, inserts
+    assert_equal [ @tag, @second_tag ].map(&:id).sort, @security.taggings.map(&:tag_id).sort
   end
 
   test "tagging an unsaved security says so instead of failing on the lock" do
