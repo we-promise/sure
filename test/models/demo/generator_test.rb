@@ -156,7 +156,7 @@ class Demo::GeneratorTest < ActiveSupport::TestCase
     pay, food = %w[Salary Food].map { |name| family.categories.create!(name: name, color: "#4da568") }
     (1..3).each do |months|
       date = Date.current.beginning_of_month << months
-      { pay => -8_510, food => 600 }.each do |category, amount|
+      { pay => -8_515, food => 600 }.each do |category, amount|
         account.entries.create!(name: category.name, date: date, amount: amount, currency: "USD", entryable: Transaction.new(category: category))
       end
       account.entries.create!(name: "From savings", date: date, amount: -900, currency: "USD", entryable: Transaction.new(kind: "funds_movement"))
@@ -165,7 +165,7 @@ class Demo::GeneratorTest < ActiveSupport::TestCase
     Demo::Generator.new.send(:generate_budget_auto_fill!, family)
 
     budget = family.budgets.sole
-    assert_equal 8_500, budget.expected_income
+    assert_equal 8_525, budget.expected_income
     assert_equal 600, budget.budgeted_spending
     assert budget.expects_income?
 
