@@ -102,6 +102,29 @@ module PortfoliosHelper
     number && number == number.to_i ? number.to_i : number
   end
 
+  # The strategies the plan panel offers, its default first. sell_to_rebalance
+  # gives the same amounts as hybrid (Portfolio::RebalancePlan::STRATEGIES).
+  REBALANCE_STRATEGIES = %w[hybrid cash_flow].freeze
+
+  # What a Portfolio::RebalancePlan row asks for. A buy of the liquidity class
+  # is cash that is not spent.
+  def rebalance_action(row)
+    kept = row.side == :buy && row.bucket == Portfolio::RebalancePlan::LIQUIDITY
+    t("portfolios.rebalance_plan.actions.#{kept ? :keep : row.side}")
+  end
+
+  # The plan as plain text, one line per row, to copy.
+  def rebalance_plan_text(plan)
+    plan.rows.map { |row| "#{asset_class_name(row.bucket)}: #{rebalance_action(row)} #{format_money(row.amount)}" }.join("\n")
+  end
+
+  # Why a valid plan has no rows. With nothing classified held there is no mix
+  # to be at its targets, only cash to split by them.
+  def rebalance_nothing_to_do(plan)
+    key = plan.strategy == "cash_flow" || plan.drift.rows.empty? ? :no_cash : :on_target
+    t("portfolios.rebalance_plan.#{key}")
+  end
+
   # The account comparison's line colours, in order: the whole portfolio, then
   # up to five accounts. The first takes the text colour of the element it is
   # used in, so it follows the theme.
