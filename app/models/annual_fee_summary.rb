@@ -2,12 +2,14 @@
 # Annual fees page shows. Each date is worked out once, and each fee is
 # converted to the family currency on its own, so one card without an
 # exchange rate leaves the others in the totals and is counted separately.
+# A card left out of the user's reports has a row, but isn't in the totals or
+# the next fee.
 class AnnualFeeSummary
   UPCOMING_DAYS = 60
 
   # converted_fee is the fee in the family currency, or nil when it couldn't
-  # be converted. It's worked out once so every total agrees.
-  Row = Data.define(:card, :next_date, :days_until, :converted_fee) do
+  # be converted or isn't counted. It's worked out once so every total agrees.
+  Row = Data.define(:card, :next_date, :days_until, :reported, :converted_fee) do
     def fee? = card.annual_fee.to_d.positive?
     def upcoming? = fee? && days_until.present? && days_until <= UPCOMING_DAYS
   end
@@ -18,22 +20,23 @@ class AnnualFeeSummary
 
   attr_reader :as_of, :currency, :rows
 
-  def initialize(cards, currency:, as_of: Date.current)
+  def initialize(cards, currency:, reported_account_ids:, as_of: Date.current)
     @as_of = as_of
     @currency = currency
     @rows = cards.map do |card|
       date = card.next_annual_fee_date(as_of: as_of)
-      Row.new(card: card, next_date: date, days_until: date && (date - as_of).to_i, converted_fee: convert(card))
+      reported = reported_account_ids.include?(card.account.id)
+      Row.new(card: card, next_date: date, days_until: date && (date - as_of).to_i, reported: reported, converted_fee: (convert(card) if reported))
     end
     # Cards with a renewal date first, soonest first; the rest by name.
     @rows.sort_by! { |row| [ row.next_date ? 0 : 1, row.next_date || Date.new(9999, 12, 31), row.card.account.name ] }
   end
 
-  def with_fee = rows.select(&:fee?)
+  def with_fee = rows.select { |row| row.fee? && row.reported }
 
   def yearly = total(with_fee)
 
-  def upcoming = total(rows.select(&:upcoming?))
+  def upcoming = total(with_fee.select(&:upcoming?))
 
   def next_fee = with_fee.find(&:next_date)
 

@@ -84,6 +84,28 @@ class AnnualFeesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a card excluded from all reports is listed but not in the totals" do
+    @account.credit_card.update!(annual_fee: 120, annual_fee_month: 4, annual_fee_day: 12)
+    @account.update!(exclude_from_reports: true)
+
+    get annual_fees_url
+
+    assert_card_listed_but_not_counted
+  end
+
+  test "a shared card the user left out of their reports is listed but not in the totals" do
+    @account.credit_card.update!(annual_fee: 120, annual_fee_month: 4, annual_fee_day: 12)
+    share = @account.account_shares.find_by!(user: users(:family_member))
+    sign_in users(:family_member)
+
+    get annual_fees_url
+    assert_select "[data-testid='annual-fees-yearly'] .privacy-sensitive", text: "$120.00"
+
+    share.update!(include_in_finances: false)
+    get annual_fees_url
+    assert_card_listed_but_not_counted
+  end
+
   test "read-only shares get no edit link" do
     sign_in users(:family_member)
     @account.credit_card.update!(annual_fee: 95, annual_fee_month: 3, annual_fee_day: 1)
@@ -93,4 +115,11 @@ class AnnualFeesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-testid='annual-fees-table']", text: /#{@account.name}/
     assert_select "a[href=?]", edit_credit_card_path(@account), count: 0
   end
+
+  private
+    def assert_card_listed_but_not_counted
+      assert_select "[data-testid='annual-fees-table']", text: /#{@account.name}.*#{I18n.t("annual_fees.index.not_in_totals")}/m
+      assert_select "[data-testid='annual-fees-yearly'] .privacy-sensitive", text: "$0.00"
+      assert_select "[data-testid='annual-fees-upcoming'] .privacy-sensitive", text: "$0.00"
+    end
 end

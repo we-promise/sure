@@ -24,6 +24,7 @@ en:
       next_charge: Next charge
       next_fee: Next fee
       no_date: No date set
+      not_in_totals: Excluded from reports, not in the totals
       per_year: Annual fees per year
       title: Annual fees
       unknown: Not set

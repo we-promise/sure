@@ -25,6 +25,9 @@
     <%= render DS::Table.new(rows: @summary.rows, label: t(".title"), data: { testid: "annual-fees-table" }) do |table| %>
       <% table.with_column(t(".card")) do |row| %>
         <%= link_to row.card.account.name, account_path(row.card.account, tab: "overview"), class: "text-primary hover:underline" %>
+        <% unless row.reported %>
+          <span class="block text-xs text-secondary"><%= t(".not_in_totals") %></span>
+        <% end %>
       <% end %>
       <% table.with_column(t(".fee"), numeric: true, class: "privacy-sensitive") do |row| %>
         <% if row.card.annual_fee.present? %>
