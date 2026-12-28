@@ -271,6 +271,46 @@ class PortfoliosTest < ApplicationSystemTestCase
     end
   end
 
+  test "switching strategy keeps the cash typed, and Enter keeps the strategy" do
+    Portfolio::AllocationTargets.new(weights: { equity: 60, fixed_income: 40 }).save_for(@user)
+    visit portfolio_path
+    click_link I18n.t("portfolios.targets.plan")
+
+    within "#portfolio-rebalance-plan" do
+      assert_selector "button[value=hybrid][aria-pressed=true]"
+      fill_in "cash", with: "1000"
+      click_button I18n.t("portfolios.rebalance_plan.strategies.cash_flow")
+
+      assert_selector "button[value=cash_flow][aria-pressed=true]"
+      assert_field "cash", with: "1000.00"
+      assert_no_text I18n.t("portfolios.rebalance_plan.actions.sell")
+
+      fill_in "cash", with: "2500"
+      find_field("cash").send_keys(:enter)
+
+      assert_selector "button[value=cash_flow][aria-pressed=true]"
+      assert_field "cash", with: "2500.00"
+    end
+    assert_current_path portfolio_path
+  end
+
+  # A finished sync refreshes the page with a morph.
+  test "a page refresh keeps the open plan and the cash it was made with" do
+    Portfolio::AllocationTargets.new(weights: { equity: 60, fixed_income: 40 }).save_for(@user)
+    visit portfolio_path
+    click_link I18n.t("portfolios.targets.plan")
+    fill_in "cash", with: "1000"
+    click_button I18n.t("portfolios.rebalance_plan.strategies.cash_flow")
+    assert_selector "button[value=cash_flow][aria-pressed=true]"
+
+    page.execute_script(%(document.addEventListener("turbo:morph", () => document.documentElement.dataset.morphed = "1", { once: true }); Turbo.visit(location.href, { action: "replace" })))
+
+    assert_selector "html[data-morphed]"
+    assert_selector "turbo-frame#portfolio-rebalance-plan[complete]:not([busy])"
+    assert_selector "button[value=cash_flow][aria-pressed=true]"
+    assert_field "cash", with: "1000.00"
+  end
+
   test "a preset replaces the weights in the targets form, and saving it shows them on the filtered page" do
     Portfolio::AllocationTargets.new(weights: { equity: 50, commodity: 50 }).save_for(@user)
     filtered = portfolio_path(account_id: accounts(:investment).id)
