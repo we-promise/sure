@@ -272,7 +272,8 @@ de:
         emergency_fund:
           fail: Dein Ziel %{goal} liegt unter dem Zielbetrag.
           name: Notgroschen
-          no_data: Kein Ziel konnte als dein Notgroschen gelesen werden. Es muss das einzige aktive Rücklagenziel sein, das in Monatsausgaben gemessen wird, und für jeden Betrag darin muss es einen Wechselkurs geben.
+          no_data: Kein Ziel konnte als dein Notgroschen gelesen werden. Es muss das einzige aktive Rücklagenziel sein, das in Monatsausgaben gemessen wird.
+          no_rate: Dein Ziel %{goal} enthält Geld in einer Währung ohne Wechselkurs und kann deshalb nicht mit dem Zielbetrag verglichen werden.
           pass: Dein Ziel %{goal} ist vollständig gedeckt.
         liquidity:
           measured_html: Bargeld macht %{share} deiner Anlagen aus. Das Minimum ist %{limit}.

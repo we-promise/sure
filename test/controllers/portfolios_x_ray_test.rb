@@ -30,7 +30,6 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
     ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.current, rate: 1)
     hold "Broker A", currency: "EUR", equity: 80_004
     hold "Broker B", cash: 4_998, fixed_income: 14_998
-    settings = Portfolio::XRay::Settings.new(@user)
     settings.update!("account_concentration" => { "max_share" => 80 }, "currency_concentration" => { "max_other_share" => 80 })
 
     get portfolio_path
@@ -43,6 +42,31 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
     settings.update!("asset_class_range" => { "equity_min" => 10, "equity_max" => 90, "fixed_income_min" => 15 })
     get portfolio_path
     assert_match "Fixed income is just under 15%", results["asset_class_range"].first
+  end
+
+  # The sentence shows two decimals of a limit, whatever was typed.
+  test "a share is just over or just under a limit that shows as the same number" do
+    hold "Broker A", equity: 33_334
+    hold "Broker B", equity: 33_333
+    hold "Broker C", fixed_income: 33_333
+    settings.update!("account_concentration" => { "max_share" => 33.333 }, "asset_class_range" => { "equity_min" => 0, "equity_max" => 100, "fixed_income_min" => 33.3334 })
+
+    get portfolio_path
+
+    assert_match "holds just over 33.33% of your investments. The limit is 33.33%.", results["account_concentration"].first
+    assert_match "Fixed income is just under 33.33% of your investments. The range is 33.33% to 50%.", results["asset_class_range"].first
+  end
+
+  test "a share outside a range that shows as one number is just over or just under it" do
+    settings.update!("asset_class_range" => { "equity_min" => 50, "equity_max" => 50 })
+    account = hold "Broker A", equity: 49_999, cash: 50_001
+    get portfolio_path
+    assert_match "Equity is just under 50% of your investments. The range is 50% to 50%.", results["asset_class_range"].first
+
+    account.destroy!
+    hold "Broker B", equity: 50_001, cash: 49_999
+    get portfolio_path
+    assert_match "Equity is just over 50% of your investments. The range is 50% to 50%.", results["asset_class_range"].first
   end
 
   test "a share exactly on its limit passes and is not just over it" do
@@ -96,10 +120,20 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
     assert_equal [ "Emergency fund Your goal Rainy day is below its target.", "Fail" ], results["emergency_fund"]
   end
 
+  test "an emergency fund that is short with an exchange rate missing says so" do
+    hold "Broker A", equity: 1_000
+    goal = reserve(balance: 5_000, target: 6_000)
+    account = @user.family.accounts.create!(name: "Euros", balance: 500, currency: "EUR", accountable: Depository.new, owner: @user)
+    goal.goal_accounts.create!(account: account)
+
+    get portfolio_path
+
+    assert_equal [ "Emergency fund Your goal Rainy day holds money in a currency with no exchange rate, so it cannot be compared with its target.", "Not enough data" ], results["emergency_fund"]
+  end
+
   test "the user's own limits and choices are read" do
     hold "Broker A", equity: 70_000
     hold "Broker B", equity: 30_000
-    settings = Portfolio::XRay::Settings.new(@user)
     settings.update!("account_concentration" => { "max_share" => 72.5 }, "liquidity" => { "enabled" => false })
 
     get portfolio_path
@@ -135,13 +169,18 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
   test "every rule has a name and its sentences in English and German" do
     %i[en de].each do |locale|
       Portfolio::XRay::RULES.each do |rule|
-        sentences = rule < Portfolio::XRay::AllocationRule ? %w[measured_html] : %w[pass fail no_data]
+        sentences = rule < Portfolio::XRay::AllocationRule ? %w[measured_html] : %w[pass fail no_data no_rate]
+        sentences += %w[other_currency_html] if rule == Portfolio::XRay::Rules::CurrencyConcentration
         [ "name", *sentences ].each { |key| assert I18n.exists?("portfolios.x_ray.rules.#{rule.key}.#{key}", locale, fallback: false), "#{locale} #{rule.key}.#{key}" }
       end
     end
   end
 
   private
+    def settings
+      Portfolio::XRay::Settings.new(@user)
+    end
+
     # { rule => [ name and sentence, verdict ] }
     def results
       css_select("#portfolio-x-ray-results tr[data-portfolio-x-ray-rule]").to_h do |row|

@@ -275,7 +275,8 @@ en:
         emergency_fund:
           fail: Your goal %{goal} is below its target.
           name: Emergency fund
-          no_data: No goal could be read as your emergency fund. It has to be the only active reserve goal measured in months of expenses, with an exchange rate for every balance in it.
+          no_data: No goal could be read as your emergency fund. It has to be the only active reserve goal measured in months of expenses.
+          no_rate: Your goal %{goal} holds money in a currency with no exchange rate, so it cannot be compared with its target.
           pass: Your goal %{goal} is fully funded.
         liquidity:
           measured_html: Cash is %{share} of your investments. The minimum is %{limit}.
