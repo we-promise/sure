@@ -122,6 +122,13 @@ de:
       payers:
         one: Von %{count} Wertpapier
         other: Von %{count} Wertpapieren
+      payments:
+        columns:
+          amount: Betrag
+          date: Gezahlt am
+        label: Zahlungen von %{security}
+        reinvested: "%{amount} von %{total} wurden wieder angelegt."
+        two_years: "Erfasst: %{current} in den letzten 12 Monaten, %{previous} in den 12 Monaten davor."
       period_total: Dividenden und Zinsen in diesem Zeitraum
       rate_missing_body: An einigen Tagen fehlte ein Wechselkurs nach %{currency}. Erträge und Gebühren in dieser Währung sind in den folgenden Werten nicht enthalten. Sie können zu niedrig ausfallen.
       rate_missing_title: Einige Erträge fehlen möglicherweise
@@ -134,6 +141,7 @@ de:
           security: Wertpapier
           yield_on_cost: Rendite auf Kosten
         label: Erträge nach Wertpapier
+        toggle_payments: Zahlungen von %{security} ein- oder ausblenden
         total: Summe
         unattributed: Keinem Wertpapier zugeordnet
         unattributed_hint: Erträge, die ohne Wertpapier erfasst wurden.
@@ -246,6 +254,7 @@ de:
       realized_gains: Realisiertes Ergebnis
       targets: Zielaufteilung
       value_chart: Portfoliowert
+      x_ray: X-Ray
     show:
       section_aria: "Abschnitt %{title}. Drücke Enter oder Leertaste, um ihn zum Umsortieren zu greifen, dann bewege ihn mit den Pfeiltasten."
       sections_aria: Portfolio-Abschnitte
@@ -278,3 +287,39 @@ de:
     value_chart:
       as_of: Stand %{date}
       no_data: Nicht genug Daten für ein Diagramm in diesem Zeitraum.
+    x_ray:
+      all_off: Alle Prüfungen sind ausgeschaltet.
+      columns:
+        check: Prüfung
+        result: Ergebnis
+      explainer: Einfache Prüfungen, wie dein gesamtes Portfolio verteilt ist. Sie vergleichen es mit üblichen Grenzwerten und sind keine Beratung.
+      just_over: knapp über %{share}
+      just_under: knapp unter %{share}
+      missing:
+        asset_classes: Einige deiner Bestände haben keine Anlageklasse, daher könnte dieser Anteil falsch sein.
+        holdings: Du hältst noch keine Anlagen.
+        rates: Es gibt keinen Wechselkurs von %{currencies} nach %{currency}, daher würde ein Teil deines Geldes fehlen.
+      rules:
+        account_concentration:
+          measured_html: Dein größtes Konto, %{subject}, hält %{share} deiner Anlagen. Die Grenze liegt bei %{limit}.
+          name: Größtes Konto
+        asset_class_range:
+          measured_html: "%{subject}: %{share} deiner Anlagen. Der Bereich ist %{limit} bis %{maximum}."
+          name: Mischung der Anlageklassen
+        currency_concentration:
+          measured_html: "%{subject}, deine Hauptwährung, macht %{share} deiner Anlagen aus. Das Minimum ist %{limit}."
+          name: Währungen
+          other_currency_html: "%{subject} macht %{share} deiner Anlagen aus. Die Grenze für eine einzelne Fremdwährung liegt bei %{limit}."
+        emergency_fund:
+          fail: Dein Ziel %{goal} liegt unter dem Zielbetrag.
+          name: Notgroschen
+          no_data: Kein Ziel konnte als dein Notgroschen gelesen werden. Es muss das einzige aktive Rücklagenziel sein, das in Monatsausgaben gemessen wird.
+          no_rate: Dein Ziel %{goal} enthält Geld in einer Währung ohne Wechselkurs und kann deshalb nicht mit dem Zielbetrag verglichen werden.
+          pass: Dein Ziel %{goal} ist vollständig gedeckt.
+        liquidity:
+          measured_html: Bargeld macht %{share} deiner Anlagen aus. Das Minimum ist %{limit}.
+          name: Bargeld
+      verdicts:
+        fail: Nicht bestanden
+        no_data: Zu wenig Daten
+        pass: Bestanden

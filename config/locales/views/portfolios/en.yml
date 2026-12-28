@@ -125,6 +125,13 @@ en:
       payers:
         one: From %{count} security
         other: From %{count} securities
+      payments:
+        columns:
+          amount: Amount
+          date: Paid on
+        label: Payments from %{security}
+        reinvested: "%{amount} of the %{total} was reinvested."
+        two_years: "Recorded: %{current} in the last 12 months, %{previous} in the 12 months before."
       period_total: Dividends and interest in this period
       rate_missing_body: An exchange rate to %{currency} was missing on some days, so income and fees in that currency are left out of the figures below. They may be too low.
       rate_missing_title: Some income may be missing
@@ -137,6 +144,7 @@ en:
           security: Security
           yield_on_cost: Yield on cost
         label: Income by security
+        toggle_payments: Show or hide payments from %{security}
         total: Total
         unattributed: Not tied to a security
         unattributed_hint: Income recorded without a security.
@@ -249,6 +257,7 @@ en:
       realized_gains: Realised P&L
       targets: Allocation targets
       value_chart: Portfolio value
+      x_ray: X-ray
     show:
       section_aria: "%{title} section. Press Enter or Space to grab for reordering, then use arrow keys to move."
       sections_aria: Portfolio sections
@@ -281,3 +290,39 @@ en:
     value_chart:
       as_of: As of %{date}
       no_data: Not enough data to chart this period.
+    x_ray:
+      all_off: Every check is turned off.
+      columns:
+        check: Check
+        result: Result
+      explainer: Simple checks on how your whole portfolio is spread. They compare it with common limits and are not advice.
+      just_over: just over %{share}
+      just_under: just under %{share}
+      missing:
+        asset_classes: Some of your holdings have no asset class, so this share could be wrong.
+        holdings: You hold no investments yet.
+        rates: There is no exchange rate from %{currencies} to %{currency}, so some of your money would be left out.
+      rules:
+        account_concentration:
+          measured_html: Your largest account, %{subject}, holds %{share} of your investments. The limit is %{limit}.
+          name: Largest account
+        asset_class_range:
+          measured_html: "%{subject} is %{share} of your investments. The range is %{limit} to %{maximum}."
+          name: Mix of asset classes
+        currency_concentration:
+          measured_html: "%{subject}, your main currency, is %{share} of your investments. The minimum is %{limit}."
+          name: Currencies
+          other_currency_html: "%{subject} is %{share} of your investments. The limit for one foreign currency is %{limit}."
+        emergency_fund:
+          fail: Your goal %{goal} is below its target.
+          name: Emergency fund
+          no_data: No goal could be read as your emergency fund. It has to be the only active reserve goal measured in months of expenses.
+          no_rate: Your goal %{goal} holds money in a currency with no exchange rate, so it cannot be compared with its target.
+          pass: Your goal %{goal} is fully funded.
+        liquidity:
+          measured_html: Cash is %{share} of your investments. The minimum is %{limit}.
+          name: Cash
+      verdicts:
+        fail: Fail
+        no_data: Not enough data
+        pass: Pass
