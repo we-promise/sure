@@ -6,6 +6,7 @@ import 'package:sure_mobile/models/offline_transaction.dart';
 import 'package:sure_mobile/providers/transactions_provider.dart';
 import 'package:sure_mobile/services/connectivity_service.dart';
 import 'package:sure_mobile/services/offline_storage_service.dart';
+import 'package:sure_mobile/services/session_guard.dart';
 import 'package:sure_mobile/services/sync_service.dart';
 
 /// Local cache of server ids per account.
@@ -16,11 +17,15 @@ class _FakeStorage implements OfflineStorageService {
   };
 
   bool failReads = false;
+  int reads = 0;
+  final readGates = <int, Completer<void>>{};
+  final readStarted = <int, Completer<void>>{};
 
   @override
   Future<List<OfflineTransaction>> getTransactions({String? accountId}) async {
     if (failReads) throw StateError('disk error');
-    return [
+    final read = ++reads;
+    final transactions = [
       for (final entry in idsByAccount.entries)
         if (accountId == null || entry.key == accountId)
           for (final id in entry.value)
@@ -36,6 +41,10 @@ class _FakeStorage implements OfflineStorageService {
               syncStatus: SyncStatus.synced,
             ),
     ];
+    readStarted[read]?.complete();
+    final gate = readGates[read];
+    if (gate != null) await gate.future;
+    return transactions;
   }
 
   @override
@@ -96,6 +105,7 @@ void main() {
   late TransactionsProvider provider;
   late _Online connectivity;
   late _FakeStorage storage;
+  late SessionGuard guard;
 
   Set<String> shownIds() =>
       provider.offlineTransactions.map((t) => t.id!).toSet();
@@ -103,9 +113,11 @@ void main() {
   setUp(() {
     storage = _FakeStorage();
     sync = _FakeSync(storage);
+    guard = SessionGuard();
     provider = TransactionsProvider(
       offlineStorage: storage,
       syncService: sync,
+      sessionGuard: guard,
     )..setConnectivityService(connectivity = _Online());
   });
 
@@ -161,6 +173,34 @@ void main() {
     await pullToRefresh;
 
     expect(shownIds(), {'rent', 'coffee', 'refund'});
+  });
+
+  test('an expired fetch neither publishes nor reloads the new session',
+      () async {
+    final postSyncRead = Completer<void>();
+    final postSyncReadStarted = Completer<void>();
+    storage.readGates[2] = postSyncRead;
+    storage.readStarted[2] = postSyncReadStarted;
+    final oldFetch = provider.fetchTransactions(
+      accessToken: 'old',
+      accountId: 'card',
+      forceSync: true,
+    );
+    await postSyncReadStarted.future;
+
+    guard.invalidate();
+    storage.idsByAccount
+      ..clear()
+      ..['checking'] = {'new-session-row'};
+    await provider.fetchTransactions(accessToken: 'new');
+    expect(shownIds(), {'new-session-row'});
+    final reads = storage.reads;
+
+    postSyncRead.complete();
+    await oldFetch;
+
+    expect(shownIds(), {'new-session-row'});
+    expect(storage.reads, reads);
   });
 
   test('a successful split refresh clears an earlier error', () async {
