@@ -128,6 +128,7 @@ en:
       rule_name_placeholder: Enter a name for this rule
       add_condition: Add condition
       add_condition_group: Add condition group
+      unavailable_selection: Selection no longer available
       add_action: Add action
       all_past_and_future: All past and future %{resource}
       starting_from: Starting from

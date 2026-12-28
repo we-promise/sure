@@ -25,6 +25,15 @@ module RulesHelper
     end
   end
 
+  # A selection may disappear between opening the form and confirming a
+  # warning. Keep its value so the browser doesn't submit the first option.
+  def rule_condition_options(condition)
+    options = condition.options
+    return options if condition.value.blank? || options.any? { |_label, id| id.to_s == condition.value }
+
+    options + [ [ t("rules.form.unavailable_selection"), condition.value ] ]
+  end
+
   # "#3 Groceries", with its run position, linking to the rule's form for
   # those who can edit it.
   def rule_health_reference(rule, position)

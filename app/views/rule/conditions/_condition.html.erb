@@ -27,7 +27,7 @@
 
     <div data-rule--conditions-target="filterValue" class="col-span-2 w-full">
       <% if condition.filter.type == "select" %>
-        <%= form.select :value, condition.options, {} %>
+        <%= form.select :value, rule_condition_options(condition), {} %>
       <% else %>
         <% if condition.filter.type == "number" %>
           <%= form.number_field :value, placeholder: "10", step: 0.01 %>

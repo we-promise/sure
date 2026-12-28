@@ -737,6 +737,20 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-similar-rule='#{existing.id}'] [data-similar-rule-shared]", text: /2 transactions/
   end
 
+  test "the similar-rule warning preserves the selected category even if it was deleted" do
+    conditions = { "0" => { condition_type: "transaction_category", operator: "=", value: groceries.id } }
+    params = similar_rule_params(nil, category: dining, conditions: conditions)
+    existing = @user.family.rules.create!(params[:rule])
+    groceries.destroy!
+
+    post rules_url, params: params
+
+    assert_response :unprocessable_entity
+    assert_select "[data-similar-rule='#{existing.id}']"
+    assert_select "select[name='rule[conditions_attributes][0][value]'] option[selected][value=?]", groceries.id,
+      text: I18n.t("rules.form.unavailable_selection")
+  end
+
   test "the similar-rule warning keeps a new group's conditions in the form" do
     create_similar_rule("Woolworths", "woolworths", category: groceries)
 
