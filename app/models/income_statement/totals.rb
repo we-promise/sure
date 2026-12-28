@@ -4,8 +4,9 @@ class IncomeStatement::Totals
 
   include IncomeStatement::ScopedTransactionsQuery
 
-  def initialize(family, transactions_scope:, date_range:, include_trades: true, included_account_ids: nil, group_by_month: false)
+  def initialize(family, transactions_scope:, date_range:, include_trades: true, included_account_ids: nil, group_by_month: false, currency: nil)
     @family = family
+    @currency = currency || family.currency
     @transactions_scope = transactions_scope
     @date_range = date_range
     @include_trades = include_trades
@@ -23,7 +24,7 @@ class IncomeStatement::Totals
 
     ActiveRecord::Base.connection.select_all(query_sql).map do |row|
       # The query's total is NULL when no entry in the group had an exchange
-      # rate to the family currency, as opposed to a recorded 0.
+      # rate to the report currency, as opposed to a recorded 0.
       total = row["total"]
 
       TotalsRow.new(
@@ -64,7 +65,7 @@ class IncomeStatement::Totals
     end
 
     # any_converted is false when no entry in the group had an exchange rate to
-    # the family currency, so its total of 0 is not a recorded 0.
+    # the report currency, so its total of 0 is not a recorded 0.
     TotalsRow = Data.define(:parent_category_id, :category_id, :classification, :total, :transactions_count, :any_converted, :is_uncategorized_investment, :month) do
       def initialize(month: nil, **rest) = super
     end

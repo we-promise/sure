@@ -62,7 +62,7 @@ class Portfolio::Drift
         target: target,
         actual: actual.round(2),
         gap_points: gap.round(2),
-        gap_amount: Money.new(amount - total * target / 100, statement.family.currency),
+        gap_amount: Money.new(amount - total * target / 100, statement.currency),
         status: status_for(gap)
       )
     end
