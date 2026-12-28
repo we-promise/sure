@@ -37,12 +37,14 @@ class LunchflowItemsSetupTest < ActionDispatch::IntegrationTest
     assert_equal "Kept locally", account.reload.name
   end
 
-  test "an unexpected fetch error shows the translated message, not the raw one" do
+  test "an unexpected fetch error shows the translated message, not the raw one, and hides stored accounts" do
     LunchflowItem.any_instance.stubs(:lunchflow_provider).raises(StandardError, "raw internal detail")
 
     get setup_accounts_lunchflow_item_url(@item)
 
     assert_includes response.body, I18n.t("lunchflow_items.setup_accounts.api_error", message: I18n.t("lunchflow_items.errors.unexpected_error"))
+    assert_select "input[name='account_types[#{@investment_account.id}]']", count: 0
+    assert_select "form[action=?] button[type=submit][disabled]", complete_account_setup_lunchflow_item_path(@item)
     assert_not_includes response.body, "raw internal detail"
   end
 
