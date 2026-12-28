@@ -18,6 +18,10 @@ class FamilyMerchant::ContextIcon
     @merchant = merchant
   end
 
+  def removable?
+    self.class.stored?(@merchant[:logo_url]) && !@merchant.logo.attached?
+  end
+
   def domain
     return if @merchant[:logo_url].present? || @merchant.logo.attached?
 

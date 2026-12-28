@@ -21,7 +21,7 @@ class MerchantContextIconsController < ApplicationController
 
   def destroy
     removed = @merchant.with_lock do
-      next unless @merchant.family_id == Current.family.id && FamilyMerchant::ContextIcon.stored?(@merchant[:logo_url])
+      next unless @merchant.family_id == Current.family.id && @icon.removable?
 
       @merchant.update!(logo_url: nil)
     end

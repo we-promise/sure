@@ -993,6 +993,7 @@ DEPENDENCIES
   plaid
   posthog-rails (~> 3.26.0)
   propshaft
+  public_suffix (~> 7.1)
   puma (>= 7.2.1)
   pundit
   rack-attack (~> 6.6)

@@ -91,6 +91,7 @@ gem "redcarpet"
 gem "stripe"
 gem "plaid"
 gem "httparty"
+gem "public_suffix", "~> 7.1", require: false
 gem "rotp", "~> 6.3"
 gem "rqrcode", "~> 3.0"
 gem "webauthn", "~> 3.4"

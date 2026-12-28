@@ -693,12 +693,9 @@ class Family::DataImporter
         created = merchant.blank?
         merchant ||= @family.merchants.build
 
-        merchant.assign_attributes(
-          name: data["name"],
-          color: data["color"],
-          logo_url: data["logo_url"]
-        )
-        # Older or hand-built files omit website_url; don't clear an existing one.
+        merchant.assign_attributes(name: data["name"], color: data["color"])
+        # Older or hand-built files can omit either field. Only apply explicit values.
+        merchant.logo_url = data["logo_url"] if data.key?("logo_url")
         merchant.website_url = data["website_url"] if data.key?("website_url")
         # A restore supplies the website and icon together. Rails otherwise
         # treats an identical icon URL as a website-only edit and clears it.

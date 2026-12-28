@@ -70,8 +70,11 @@ class FamilyMerchant < Merchant
     end
 
     def generate_logo_url_from_website
-      # A restored website and icon take precedence over a generated link.
-      return if website_url.present? && will_save_change_to_logo_url? && ContextIcon.stored?(self[:logo_url])
+      # Respect explicit removal even if Brandfetch was enabled after the lookup.
+      if will_save_change_to_logo_url?
+        return if self[:logo_url].nil? && ContextIcon.stored?(logo_url_in_database)
+        return if website_url.present? && ContextIcon.stored?(self[:logo_url])
+      end
 
       if website_url.present? && Setting.brand_fetch_client_id.present?
         self.logo_url = Setting.brand_fetch_icon_url(extract_domain(website_url))

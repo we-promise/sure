@@ -44,6 +44,37 @@ class MerchantContextIconsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "removing a Context icon after enabling Brandfetch restores initials" do
+    @merchant.update!(logo_url: ICON)
+    Setting.stubs(:brand_fetch_client_id).returns("configured")
+    ContextMerchantIconClient.any_instance.expects(:fetch).never
+
+    with_self_hosting do
+      delete @path
+      assert_redirected_to family_merchants_path
+      assert_nil @merchant.reload.logo_url
+    end
+  end
+
+  test "an uploaded logo hides removal and protects the underlying icon from a stale request" do
+    @merchant.update!(logo_url: ICON)
+    configured do
+      get family_merchants_path, params: { family_search: @merchant.name }
+      assert_select "form[action=?]", @path, count: 1
+
+      @merchant.logo.attach(io: file_fixture("profile_image.png").open, filename: "logo.png", content_type: "image/png")
+      get family_merchants_path, params: { family_search: @merchant.name }
+      assert_response :success
+      assert_select "form[action=?]", @path, count: 0
+      assert_select "a[href=?]", new_family_merchant_context_icon_path(@merchant), count: 0
+
+      delete @path
+      assert_response :unprocessable_entity
+      assert_equal ICON, @merchant.reload[:logo_url]
+      assert @merchant.logo.attached?
+    end
+  end
+
   test "a manager cannot look up another household's merchant or a global merchant" do
     other = families(:empty).merchants.create!(name: "Other", website_url: "linear.app")
     shared = ProviderMerchant.create!(name: "Shared", source: "plaid", website_url: "linear.app")

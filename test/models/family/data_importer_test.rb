@@ -1245,6 +1245,20 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal Setting.brand_fetch_icon_url("example.org"), @family.merchants.find_by!(name: ordinary[:name]).logo_url
   end
 
+  test "a missing logo field preserves the icon while an explicit null clears it" do
+    Setting.stubs(:brand_fetch_client_id).returns(nil)
+    ContextMerchantIconClient.any_instance.expects(:fetch).never
+    icon = "https://media.brand.dev/00000000-0000-4000-8000-000000000000.png"
+    merchant = @family.merchants.create!(name: "Studio", website_url: "linear.app", logo_url: icon)
+    data = { id: "merchant-5", name: merchant.name }
+    Family::DataImporter.new(@family, build_ndjson([ { type: "Merchant", data: data } ])).import!
+    assert_equal icon, merchant.reload.logo_url
+
+    data[:logo_url] = nil
+    Family::DataImporter.new(@family, build_ndjson([ { type: "Merchant", data: data } ])).import!
+    assert_nil merchant.reload.logo_url
+  end
+
   test "imports merchants" do
     ndjson = build_ndjson([
       {
