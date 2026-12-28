@@ -1172,7 +1172,7 @@ class Entry < ApplicationRecord
       # removals have no acting user and still respect the fee guard above.
       return unless @deletion_user && transfer_ids.any?
 
-      Transfer.where(id: transfer_ids).where.not(matched_fee_transaction_id: nil).each do |transfer|
+      Transfer.where(id: transfer_ids).each do |transfer|
         account = transfer.unlink_permission_account(@deletion_user)
         unless AccountPolicy.new(@deletion_user, account).update?
           raise MatchedFeeError.new(I18n.t("accounts.not_authorized"), self)
