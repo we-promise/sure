@@ -37,7 +37,12 @@ class Portfolio::IncomeCalendar
   # the two can be converted at different days' rates. Tax takes far less.
   REVERSAL_MARGIN = BigDecimal("0.05")
 
-  Payment = Data.define(:date, :amount)
+  # `credits` are the events it was paid in, oldest first: more than one when it
+  # came in parts.
+  Payment = Data.define(:credits, :amount) do
+    def date = credits.first.date
+    def last_date = credits.last.date
+  end
 
   Run = Data.define(:cadence, :payments, :drift) do
     def last = payments.first
@@ -58,6 +63,55 @@ class Portfolio::IncomeCalendar
     (yearly.min_payments - 1).times.reduce(last) { |date, _| (date << yearly.months) - yearly.tolerance_days }
   end
 
+  # The payments into one account, oldest first, that its events add up to. A
+  # group that nets to nothing or less, a payment and its reversal, is not one.
+  def self.payments_from(events)
+    events.sort_by(&:date)
+      .chunk_while { |earlier, later| (later.date - earlier.date).to_i <= SAME_PAYMENT_DAYS }
+      .filter_map do |group|
+        kept = without_reversed(group)
+        credits = kept.select { |event| event.amount.positive? }
+        net = kept.sum(BigDecimal(0), &:amount)
+        # What is left when a payment was taken back after tax, or in one sum
+        # for several parts, is no payment either.
+        Payment.new(credits: credits, amount: net) if net > credits.sum(BigDecimal(0), &:amount) * REVERSAL_MARGIN
+      end
+  end
+
+  # The events without each reversal and the credit it took back: one from that
+  # day or before, or, where a provider dates the reversal first, a later one.
+  def self.without_reversed(events)
+    left = events - taken_back(events) { |credit, reversal| credit.date <= reversal.date }
+    left - taken_back(left) { true }
+  end
+  private_class_method :without_reversed
+
+  # The reversals and credits that go together among those the block allows:
+  # as many as can be, then the nearest amounts, then the earlier credit. Both
+  # sides are in order of size, so each step adds one reversal to the best
+  # matches of the smaller ones.
+  def self.taken_back(events)
+    credits = events.select { |event| event.amount.positive? }.sort_by { |event| [ event.amount, event.date ] }
+    reversals = events.select { |event| event.amount.negative? }.sort_by { |event| [ -event.amount, event.date ] }
+
+    # best[i] is [ matches, -total difference, matched events ] among the first i credits.
+    best = Array.new(credits.size + 1, [ 0, 0, [] ])
+    reversals.each do |reversal|
+      best = credits.each_with_index.with_object([ best.first ]) do |(credit, i), found|
+        options = [ found[i], best[i + 1] ]
+        difference = (credit.amount + reversal.amount).abs
+        if difference <= credit.amount * REVERSAL_MARGIN && yield(credit, reversal)
+          matches, closeness, matched = best[i]
+          options << [ matches + 1, closeness - difference, matched + [ credit, reversal ] ]
+        end
+        found << options.max_by { |matches, closeness, _| [ matches, closeness ] }
+      end
+    end
+
+    best.last.last
+  end
+  private_class_method :taken_back
+
   # `rows` are Portfolio::IncomeBySecurity rows over the history, and
   # `positions` the [account id, security id] pairs held at `as_of`.
   def initialize(rows:, positions:, as_of:)
@@ -75,7 +129,7 @@ class Portfolio::IncomeCalendar
   private
     def upcoming_for(row)
       held = row.events.group_by(&:account_id).select { |account_id, _| @positions.include?([ account_id.to_s, row.security.id.to_s ]) }
-      without_run, with_run = held.values.map { |events| payments_from(events) }.map { |payments| [ payments, run_of(payments) ] }.partition { |_, run| run.nil? }
+      without_run, with_run = held.values.map { |events| self.class.payments_from(events) }.map { |payments| [ payments, run_of(payments) ] }.partition { |_, run| run.nil? }
       runs = with_run.map(&:last)
       soonest = runs.min_by { |run| [ run.next_date, -run.payments.size ] }
       return nil if soonest.nil?
@@ -88,31 +142,6 @@ class Portfolio::IncomeCalendar
         security: row.security, date: soonest.next_date, amount: due.sum(BigDecimal(0), &:amount),
         cadence: soonest.cadence.key, payments: soonest.payments.size
       )
-    end
-
-    # A group that nets to nothing or less, a payment and its reversal, is not
-    # a payment.
-    def payments_from(events)
-      events.sort_by(&:date)
-        .chunk_while { |earlier, later| (later.date - earlier.date).to_i <= SAME_PAYMENT_DAYS }
-        .filter_map do |group|
-          amounts = without_reversed(group.map(&:amount))
-          net = amounts.sum(BigDecimal(0))
-          # What is left when a payment was taken back after tax, or in one sum
-          # for several parts, is no payment either.
-          Payment.new(date: group.first.date, amount: net) if net > amounts.select(&:positive?).sum(BigDecimal(0)) * REVERSAL_MARGIN
-        end
-    end
-
-    # The amounts without each reversal and the payment it took back.
-    def without_reversed(amounts)
-      amounts.select(&:negative?).each_with_object(amounts.dup) do |reversal, left|
-        taken_back = left.select(&:positive?).min_by { |amount| (amount + reversal).abs }
-        next unless taken_back && (taken_back + reversal).abs <= taken_back * REVERSAL_MARGIN
-
-        left.delete_at(left.index(taken_back))
-        left.delete_at(left.index(reversal))
-      end
     end
 
     # Drift settles a special paid within tolerance of the real payment.

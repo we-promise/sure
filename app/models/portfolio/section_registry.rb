@@ -521,14 +521,13 @@ class Portfolio::SectionRegistry
       history = statement.performance(period: Period.custom(start_date: Portfolio::IncomeCalendar.history_start(as_of), end_date: as_of)).daily_returns
       amounts = history.income_by_security
       paid = Portfolio::IncomeBySecurity.new(amounts: amounts, total: amounts.values.sum, events: Portfolio::Income.new(history).events, reinvested: {})
-      unnamed = paid.unattributed_events.select { |event| event.label == "Dividend" }
+      unnamed = paid.unattributed_events.select { |event| event.label == "Dividend" && event.amount.positive? }
       holders = holdings_rows.to_h { |row| [ row.security.id, row.positions.map(&:account_id) ] }
       rows = paid.rows.reject do |row|
         # A stock dividend carries no cash, and tax or a reversal is no payment.
-        payments = row.events.select { |event| event.amount.positive? }
-        next true if row.security.cash? || payments.empty?
+        last_paid = row.events.group_by(&:account_id).transform_values { |events| Portfolio::IncomeCalendar.payments_from(events).last&.last_date }.compact
+        next true if row.security.cash? || last_paid.empty?
 
-        last_paid = payments.group_by(&:account_id).transform_values { |events| events.map(&:date).max }
         unnamed.any? do |event|
           holders[row.security.id]&.include?(event.account_id) && event.date > last_paid.fetch(event.account_id, last_paid.values.max)
         end

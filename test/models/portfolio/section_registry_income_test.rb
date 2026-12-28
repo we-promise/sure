@@ -432,6 +432,33 @@ class Portfolio::SectionRegistryIncomeTest < ActiveSupport::TestCase
     assert_empty income_locals[:expected]
   end
 
+  # Tax on another security's dividend, or a payment taken back, is money out.
+  test "a debit that names no security hides no expected payment" do
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 40) << (3 * quarter), amount: 50, security: aapl }
+    hold aapl
+
+    income_transaction account: @account, date: @as_of - 3, amount: -5
+    assert_equal [ 50 ], income_locals[:expected].map(&:amount)
+
+    income_transaction account: @account, date: @as_of - 3, amount: 5
+    assert_empty income_locals[:expected]
+  end
+
+  # The payment that was taken back is not the last one, so the dividend that
+  # names none is newer. Of two parts paid days apart, the later one is the last.
+  test "a dividend that names no security is compared with the last payment that was kept" do
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 95) << (3 * quarter), amount: 50, security: aapl }
+    income_trade account: @account, date: @as_of - 92, amount: 10, security: aapl
+    hold aapl
+    income_transaction account: @account, date: @as_of - 93, amount: 50
+    income_trade account: @account, date: @as_of - 3, amount: 50, security: aapl
+    income_trade account: @account, date: @as_of - 2, amount: -50, security: aapl
+    assert_equal [ 60 ], income_locals[:expected].map(&:amount)
+
+    income_transaction account: @account, date: @as_of - 4, amount: 50
+    assert_empty income_locals[:expected]
+  end
+
   # Tax withheld can name the security when its dividend does not.
   test "money taken back after a dividend that names no security does not stand for a payment" do
     4.times { |quarter| income_trade account: @account, date: (@as_of - 95) << (3 * quarter), amount: 50, security: aapl }

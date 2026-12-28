@@ -230,6 +230,33 @@ class Portfolio::IncomeCalendarTest < ActiveSupport::TestCase
     assert_empty last.call(60, 40, -98), "two parts taken back at once"
   end
 
+  # -100 takes back 105 and -96 takes back 100. Matched one at a time, -100
+  # could take the 100 and leave -96 with nothing near it.
+  test "reversals are matched together, in whatever order they are read" do
+    regular = quarterly(4, last: Date.new(2026, 7, 15)).first(3)
+    group = [ 100, 105, 20, -100, -96 ].map { |amount| event(Date.new(2026, 7, 15), amount) }
+
+    group.permutation.each do |events|
+      assert_equal BigDecimal(20), upcoming(regular + events).sole.amount, events.map { |event| event.amount.to_i }.inspect
+    end
+  end
+
+  test "a payment is dated by the credit that was not taken back" do
+    regular = paid(Date.new(2026, 5, 10), Date.new(2026, 6, 10), Date.new(2026, 7, 10))
+    august = ->(*credits) { upcoming(regular + credits.map { |day, amount| event(Date.new(2026, 8, day), amount) }, as_of: Date.new(2026, 8, 20)).sole }
+
+    corrected = august.call([ 5, 500 ], [ 6, -500 ], [ 10, 100 ])
+    assert_equal [ Date.new(2026, 9, 10), BigDecimal(100) ], [ corrected.date, corrected.amount ]
+    assert_equal Date.new(2026, 9, 10), august.call([ 5, 100 ], [ 6, -100 ], [ 10, 100 ]).date, "of two equal credits, the earlier is taken back"
+    nearer = august.call([ 5, 102 ], [ 6, -100 ], [ 10, 100 ])
+    assert_equal [ Date.new(2026, 9, 10), BigDecimal(100) ], [ nearer.date, nearer.amount ], "a payment made after the reversal is not the one it took back"
+    closest = august.call([ 5, 100 ], [ 5, "102.5" ], [ 8, 98 ], [ 8, -100 ], [ 9, -101 ])
+    assert_equal [ Date.new(2026, 9, 8), BigDecimal(98) ], [ closest.date, closest.amount ], "both reversals take the nearest amounts between them"
+    assert_equal Date.new(2026, 9, 10), august.call([ 5, -500 ], [ 6, 500 ], [ 10, 100 ]).date, "a reversal dated before its payment"
+    assert_equal Date.new(2026, 9, 10), august.call([ 8, -1 ], [ 10, 100 ]).date, "tax posted first"
+    assert_equal Date.new(2026, 9, 8), august.call([ 8, 60 ], [ 10, 40 ]).date, "paid in two parts"
+  end
+
   test "a security no longer held has no entry" do
     assert_empty upcoming(quarterly(12, last: Date.new(2026, 7, 15)), positions: [ [ "first", @msft.id ] ])
   end
