@@ -51,6 +51,13 @@
         cannot reach and explains a subtraction they have no way to inspect. %>
     <% if preview_features_enabled? %>
       <%= render "budgets/available_cash", budget: @budget %>
+    <% else %>
+      <p id="budget-goals-hint" class="px-4 text-sm text-secondary">
+        <%= t("budgets.show.goals_hint_html",
+              link: link_to(t("budgets.show.goals_hint_link"),
+                            settings_preferences_path(anchor: "user_preview_features_enabled"),
+                            class: "text-link underline")) %>
+      </p>
     <% end %>
 
     <%# Bottom Section: Categories full width %>

@@ -2,6 +2,7 @@
 fr:
   coinstats_items:
     coinstats_item:
+      partial_sync_warning: "Dernière synchronisation terminée avec des erreurs : certains soldes ou positions DeFi n'ont pas été actualisés (voir le résumé de synchronisation)"
       delete: Supprimer
       deletion_in_progress: Les données du portefeuille crypto sont en cours de suppression…
       no_wallets_message: Aucun portefeuille crypto n'est actuellement connecté à
@@ -40,6 +41,7 @@ fr:
       missing_params: 'Paramètres requis manquants : adresse et blockchain.'
       success: "%{count} portefeuille(s) crypto lié(s) avec succès."
     new:
+      api_key_placeholder_update: "Saisissez une nouvelle clé API pour la mettre à jour"
       address_label: Adresse
       address_placeholder: Requis
       api_key_label: Clé API

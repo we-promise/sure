@@ -70,7 +70,16 @@ Rails.application.configure do
   config.log_level = ENV.fetch("RAILS_LOG_LEVEL", "info")
 
   if ENV["REDIS_URL"].present?
-    config.cache_store = :redis_cache_store, { url: ENV["REDIS_URL"] }
+    # Required explicitly, as lib/allowed_hosts is below: the autoloader is not
+    # set up yet.
+    require_relative "../../lib/cache_store_options"
+    config.cache_store = :redis_cache_store, CacheStoreOptions.build
+
+    if (rejected_expiry = CacheStoreOptions.rejected_expiry)
+      config.after_initialize do
+        Rails.logger.warn("Ignoring CACHE_DEFAULT_EXPIRY_DAYS=#{rejected_expiry.inspect}: it must be a whole number above 0. Using #{CacheStoreOptions::DEFAULT_EXPIRY_DAYS}.")
+      end
+    end
   end
 
   config.action_mailer.perform_caching = false
