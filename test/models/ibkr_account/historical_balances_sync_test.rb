@@ -280,31 +280,13 @@ class IbkrAccount::HistoricalBalancesSyncTest < ActiveSupport::TestCase
     assert_equal BigDecimal("2700.00"), day2.end_non_cash_balance
   end
 
-  test "uses the edited cash currency's rate for an account-currency instrument" do
-    date = Date.new(2026, 5, 8)
-    seed_balance(date: Date.new(2026, 5, 7), balance: 3201, cash_balance: 500)
-    seed_balance(date: date, balance: 3351, cash_balance: 500)
-    security = Security.create!(ticker: "CASHFX", name: "Cash currency edit")
-    entry = @account.entries.create!(
-      name: "Buy CASHFX", date: date, amount: 100, currency: "EUR", source: "ibkr",
-      entryable: Trade.new(security: security, qty: 1, price: 100, currency: "CHF", exchange_rate: 1)
-    )
-    ExchangeRate.create!(from_currency: "EUR", to_currency: "CHF", date: date, rate: 1.2)
-
-    assert_equal 120, Balance::SyncCache.new(@account).entries.find { |row| row.id == entry.id }.amount
-    IbkrAccount::HistoricalBalancesSync.new(@ibkr_account).sync!
-
-    assert_equal 30, @account.balances.find_by!(date: date, currency: "CHF").net_market_flows
-  end
-
-  test "keeps the equity override for a zero-cash trade without a cash conversion rate" do
+  test "keeps the equity override for a zero-cash foreign transfer without an FX rate" do
     date = Date.new(2026, 5, 8)
     seed_balance(date: Date.new(2026, 5, 7), balance: 3201, cash_balance: 500)
     seed_balance(date: date, balance: 3100, cash_balance: 500)
-    security = Security.create!(ticker: "CASHLESS", name: "Cashless transfer")
     @account.entries.create!(
-      name: "Transfer CASHLESS", date: date, amount: 0, currency: "GBP", source: "ibkr",
-      entryable: Trade.new(security: security, qty: 1, price: 100, currency: "EUR", exchange_rate: 1.1)
+      name: "Transfer AAPL", date: date, amount: 0, currency: "EUR", source: "trading212",
+      entryable: Trade.new(security: securities(:aapl), qty: 1, price: 100, currency: "EUR", investment_activity_label: "Transfer")
     )
     ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
 

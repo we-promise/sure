@@ -178,7 +178,7 @@ class IbkrAccount::HistoricalBalancesSync
             .each_with_object(Hash.new(0)) do |entry, flows|
               next if entry.amount.zero?
 
-              custom_rate = entry.cash_exchange_rate
+              custom_rate = entry.entryable.exchange_rate
               base_amount = Money.new(entry.amount, entry.currency)
                 .exchange_to(account_currency, custom_rate: custom_rate, date: entry.date)
                 .amount

@@ -139,7 +139,7 @@ class Account::RunningBalanceCalculator
     def converted_amount(entry, account)
       return entry.amount if entry.currency == account.currency
 
-      custom_rate = entry.cash_exchange_rate
+      custom_rate = entry.entryable.exchange_rate if entry.entryable.respond_to?(:exchange_rate)
       entry.amount_money.exchange_to(account.currency, date: entry.date, custom_rate: custom_rate).amount
     rescue Money::ConversionError
       entry.amount

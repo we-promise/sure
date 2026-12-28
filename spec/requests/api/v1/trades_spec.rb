@@ -612,7 +612,7 @@ RSpec.describe 'API V1 Trades', type: :request do
             type: :object,
             properties: {
               date: { type: :string, format: :date },
-              qty: { type: :number, description: 'Positive quantity. Sending qty, price, type or nature recomputes signed qty * price + fee in the trade currency and converts it to the entry currency with the applicable exchange rate. A missing conversion rate returns 422. What the request leaves out is taken from the trade. Trading 212 FOP fills remain cashless when edited. Legacy Trading 212 cashless transfers without provider classification retain zero cash unless amount is also supplied.' },
+              qty: { type: :number, description: 'Positive quantity. Sending qty, price, type or nature recomputes the entry amount as signed qty * price + fee. Signed qty is negative for a sell. What the request leaves out is taken from the trade. Trading 212 FOP fills remain cashless when edited. Legacy Trading 212 cashless transfers without provider classification retain zero cash unless amount is also supplied.' },
               price: { type: :number, description: 'Positive price per unit' },
               type: { type: :string, enum: %w[buy sell sweep_in sweep_out reinvestment], description: 'Side of the trade; takes precedence over nature' },
               nature: { type: :string, enum: %w[inflow outflow], description: 'inflow is a sell, outflow a buy' },

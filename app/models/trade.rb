@@ -60,14 +60,6 @@ class Trade < ApplicationRecord
     investment_activity_label == TRANSFER_LABEL && entry.amount.zero?
   end
 
-  def cash_amount_from_valuation(qty:, price:, currency:, date:, fee: self.fee)
-    amount = qty * price + fee
-    return amount if amount.zero? || self.currency.to_s.casecmp?(currency.to_s)
-
-    custom_rate = exchange_rate if currency.to_s.casecmp?(entry.account.currency.to_s)
-    Money.new(amount, self.currency).exchange_to(currency, date: date.to_s.to_date, custom_rate: custom_rate).amount
-  end
-
   def exchange_rate
     extra&.dig("exchange_rate")
   end
@@ -76,9 +68,7 @@ class Trade < ApplicationRecord
   # it (to_d), or nil when the app would not use it. The app applies it on two
   # paths: the cost basis (Holding::TradeCalculatorHelpers) converts price and
   # fee from trade.currency, and the cash balance (Balance::SyncCache) converts
-  # entry.amount_money from entry.currency when that rate applies to cash.
-  # Entry#cash_exchange_rate uses a dated cash rate for a different
-  # cash currency. The two currencies are the same
+  # entry.amount_money from entry.currency. The two currencies are the same
   # unless the web form or PATCH /api/v1/trades/:id changed entry.currency,
   # which leaves trade.currency as it was. So the rate is returned when either
   # currency differs from the account's, and is nil when none is stored, it is

@@ -332,6 +332,14 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     patch api_v1_trade_url(entry.trade), params: { trade: { amount: -220 } }, headers: api_headers(read_write_api_key)
     assert_response :success
     assert_equal 0, entry.reload.amount
+
+    patch api_v1_trade_url(entry.trade), params: { trade: { nature: "outflow" } }, headers: api_headers(read_write_api_key)
+    assert_response :success
+    adapter.import_trade(external_id: "fop_price_edit", security: securities(:aapl), quantity: -2, price: 100,
+                         amount: 0, currency: "USD", date: Date.current, source: "trading212", activity_label: "Transfer")
+    assert_equal 2, entry.trade.reload.qty
+    assert_equal "Transfer", entry.trade.investment_activity_label
+    assert_equal 0, entry.reload.amount
   end
 
   test "label-only edits preserve a Trading 212 FOP fill's cash and name with a zero valuation" do
@@ -380,50 +388,6 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     patch api_v1_trade_url(entry.trade), params: { trade: { price: 120, amount: -240 } }, headers: api_headers(read_write_api_key)
     assert_response :success
     assert_equal(-240, entry.reload.amount)
-  end
-
-  test "valuation edits convert cash into its selected and stored denomination" do
-    date = 1.day.ago.to_date
-    entry = @investment_account.entries.create!(
-      name: "Sell AAPL", date: 2.days.ago.to_date, amount: -200, currency: "EUR", source: "trading212",
-      entryable: Trade.new(security: securities(:aapl), qty: -2, price: 100, currency: "EUR", fee: 0,
-                          investment_activity_label: "Sell", exchange_rate: 1.1)
-    )
-    ExchangeRate.find_or_initialize_by(from_currency: "EUR", to_currency: "GBP", date: date).update!(rate: 0.8)
-
-    patch api_v1_trade_url(entry.trade), params: { trade: { price: 120, currency: "GBP", date: date, amount: -240 } }, headers: api_headers(read_write_api_key)
-    assert_response :success
-    assert_equal(-192, entry.reload.amount)
-    assert_equal "GBP", entry.currency
-    assert_equal "EUR", entry.trade.currency
-
-    patch api_v1_trade_url(entry.trade), params: { trade: { price: 130 } }, headers: api_headers(read_write_api_key)
-    assert_response :success
-    assert_equal(-208, entry.reload.amount)
-
-    patch api_v1_trade_url(entry.trade), params: { trade: { currency: @investment_account.currency, price: 130 } }, headers: api_headers(read_write_api_key)
-    assert_response :success
-    assert_equal(-286, entry.reload.amount)
-  end
-
-  test "a missing cash conversion rejects a valuation edit without changing or locking the trade" do
-    entry = @investment_account.entries.create!(
-      name: "Buy AAPL", date: Date.current, amount: 100, currency: "EUR",
-      entryable: Trade.new(security: securities(:aapl), qty: 1, price: 100, currency: "EUR", fee: 0)
-    )
-    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
-
-    [ { currency: "GBP", price: 120 }, { currency: "GBP", price: 120, date: "invalid" },
-      { currency: "INVALID", price: 120 } ].each do |attributes|
-      patch api_v1_trade_url(entry.trade), params: { trade: attributes }, headers: api_headers(read_write_api_key)
-      assert_response :unprocessable_entity
-    end
-    assert_equal 100, entry.reload.amount
-    assert_equal "EUR", entry.currency
-    assert_equal 100, entry.trade.price
-    assert_empty entry.locked_attributes
-    assert_empty entry.trade.locked_attributes
-    assert_not entry.user_modified?
   end
 
   # The update and its follow-up writes are one change: if marking fails, the
@@ -1536,8 +1500,8 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
   # rate (Holding::TradeCalculatorHelpers), and the web form and
   # PATCH /api/v1/trades/:id change entry.currency without touching
   # trade.currency, so the rate stays tied to the trade's currency there. The
-  # cash balance (Balance::SyncCache) converts another cash denomination with
-  # its own applicable rate.
+  # cash balance (Balance::SyncCache) converts the amount from the entry's
+  # currency with the same rate.
   test "exchange rate stays tied to the trade's currency when the entry's currency changes" do
     security = Security.create!(ticker: "TAXC", name: "Currency Mismatch Security", country_code: "US")
     entry = @investment_account.entries.create!(

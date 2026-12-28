@@ -730,6 +730,7 @@ class Account::ProviderImportAdapter
   def import_trade(security:, quantity:, price:, amount:, currency:, date:, name: nil, external_id: nil, source:, activity_label: nil, exchange_rate: nil, clear_exchange_rate: false, fee: nil)
     raise ArgumentError, "security is required" if security.nil?
     raise ArgumentError, "source is required" if source.blank?
+    fop_transfer = source == "trading212" && activity_label == Trade::TRANSFER_LABEL
 
     Account.transaction do
       # Generate name if not provided
@@ -759,7 +760,7 @@ class Account::ProviderImportAdapter
         raise ArgumentError, "Entry with external_id '#{external_id}' already exists with different entryable type: #{entry.entryable_type}"
       end
 
-      trade = if entry.persisted?
+      trade = if entry.persisted? && fop_transfer
         # Match the lock order of nested edits so neither row can change while we check field locks.
         locked_trade = Trade.lock("FOR NO KEY UPDATE").find(entry.entryable_id)
         entry.lock!("FOR NO KEY UPDATE")
@@ -770,17 +771,13 @@ class Account::ProviderImportAdapter
 
       label = activity_label || (quantity > 0 ? "Buy" : "Sell")
       existing_label = trade.investment_activity_label
-      fop_side_correction = source == "trading212" && label == Trade::TRANSFER_LABEL && Trade::SIDE_LABELS.include?(existing_label)
+      fop_side_correction = fop_transfer && Trade::SIDE_LABELS.include?(existing_label)
       if entry.user_modified? && !fop_side_correction
         label = trade.investment_activity_label.presence || label
       end
 
-      if source == "trading212" && activity_label == Trade::TRANSFER_LABEL && entry.persisted?
-        label_conflict = label != Trade::TRANSFER_LABEL ||
-          (trade.locked?(:investment_activity_label) && trade.investment_activity_label != Trade::TRANSFER_LABEL)
-        amount_conflict = entry.locked?(:amount) && !entry.amount.zero?
-        quantity_conflict = trade.locked?(:qty) && trade.qty * quantity <= 0
-        raise ArgumentError, "Locked fields conflict with a cashless transfer" if label_conflict || amount_conflict || quantity_conflict
+      if fop_transfer && entry.persisted? && entry.locked?(:amount) && !entry.amount.zero?
+        raise ArgumentError, "Locked amount conflicts with a cashless transfer"
       end
       trade_attributes = {
         security: security,
@@ -799,7 +796,7 @@ class Account::ProviderImportAdapter
         name: trade_name
       }
 
-      if entry.persisted?
+      if entry.persisted? && fop_transfer
         entry_attributes.reject! { |attribute, _| entry.locked?(attribute) }
         trade_attributes.delete(:security) if trade.locked?(:security_id)
         trade_attributes.delete(:exchange_rate) if trade.locked?(:extra)

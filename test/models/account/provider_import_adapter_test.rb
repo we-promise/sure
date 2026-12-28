@@ -782,8 +782,6 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     untouched = import.call("plaid_label_sync")
     [ edited, untouched ].each { |entry| entry.trade.update!(investment_activity_label: "Buy") }
     edited.mark_user_modified!
-    edited.update!(notes: "Updated notes")
-    edited.lock_saved_attributes!
 
     import.call("plaid_label_user")
     import.call("plaid_label_sync")
@@ -791,7 +789,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal [ "Buy", "Reinvestment" ], [ edited, untouched ].map { |entry| entry.trade.reload.investment_activity_label }
   end
 
-  test "re-importing a trade preserves locked fields and refreshes unlocked fields" do
+  test "re-importing a Trading 212 FOP preserves locked fields and refreshes unlocked fields" do
     adapter = Account::ProviderImportAdapter.new(accounts(:investment))
     original = {
       external_id: "locked_trade", source: "trading212", security: securities(:aapl),
@@ -805,7 +803,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     entry.mark_user_modified!
 
     corrected_date = original.fetch(:date).next_day
-    refreshed = adapter.import_trade(**original.merge(price: 28, amount: -280, date: corrected_date))
+    refreshed = adapter.import_trade(**original.merge(price: 28, amount: 0, date: corrected_date), activity_label: "Transfer")
 
     assert_equal entry.id, refreshed.id
     assert_equal custom_name, refreshed.name
@@ -813,41 +811,6 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal "Transfer", refreshed.trade.investment_activity_label
     assert_equal 28, refreshed.trade.price
     assert_equal corrected_date, refreshed.date
-  end
-
-  test "trade amount and currency locks leave the other field eligible for refresh" do
-    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
-    attributes = { security: securities(:aapl), quantity: 1, price: 100, amount: 100,
-                   currency: "USD", date: Date.current, source: "plaid" }
-
-    { amount: 125, currency: "GBP" }.each do |field, correction|
-      entry = adapter.import_trade(**attributes, external_id: field.to_s)
-      entry.update!(field => correction)
-      entry.lock_attr!(field)
-
-      adapter.import_trade(**attributes.merge(amount: 150, currency: "EUR"), external_id: field.to_s)
-
-      assert_equal(field == :amount ? 125 : 150, entry.reload.amount)
-      assert_equal(field == :currency ? "GBP" : "EUR", entry.currency)
-    end
-  end
-
-  test "preserves legacy manual activity labels while refreshing unlocked cash after unrelated edits" do
-    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
-    attributes = { security: securities(:aapl), quantity: -1, price: 100, amount: 0,
-                   currency: "USD", date: Date.current, source: "plaid" }
-
-    %w[notes price].each do |field|
-      entry = adapter.import_trade(**attributes, external_id: field, activity_label: "Transfer")
-      entry.mark_user_modified!
-      record = field == "notes" ? entry : entry.trade
-      record.update!(field => field == "notes" ? "Moved" : 110)
-      record.lock_saved_attributes!
-
-      adapter.import_trade(**attributes.merge(amount: -100), external_id: field, activity_label: "Sell")
-      assert_equal "Transfer", entry.trade.reload.investment_activity_label
-      assert_equal(-100, entry.reload.amount)
-    end
   end
 
   test "repairs a legacy Trading 212 sale when its FOP label is not locked" do
@@ -870,45 +833,46 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal 1.2, entry.trade.exchange_rate
   end
 
-  test "does not partially apply a Trading 212 transfer when cash, label or direction conflicts with a lock" do
+  test "does not partially apply a Trading 212 transfer when its nonzero cash amount is locked" do
     adapter = Account::ProviderImportAdapter.new(accounts(:investment))
     attributes = { security: securities(:aapl), quantity: -1, price: 100, amount: -100,
                    currency: "USD", date: Date.current, source: "trading212", activity_label: "Sell" }
 
-    %w[amount investment_activity_label qty].each do |field|
-      entry = adapter.import_trade(**attributes, external_id: field)
-      (field == "amount" ? entry : entry.trade).lock_attr!(field)
+    entry = adapter.import_trade(**attributes, external_id: "locked_cash")
+    entry.lock_attr!(:amount)
 
-      assert_raises(ArgumentError) do
-        adapter.import_trade(**attributes.merge(external_id: field, amount: 0, activity_label: "Transfer", quantity: field == "qty" ? 1 : -1))
-      end
-      assert_equal(-100, entry.reload.amount)
-      assert_equal "Sell", entry.trade.investment_activity_label
-      assert_equal(-1, entry.trade.qty)
+    assert_raises(ArgumentError) do
+      adapter.import_trade(**attributes.merge(external_id: "locked_cash", amount: 0, activity_label: "Transfer"))
     end
+    assert_equal(-100, entry.reload.amount)
+    assert_equal "Sell", entry.trade.investment_activity_label
+    assert_equal(-1, entry.trade.qty)
   end
 
-  test "keeps the trade's basis rate while using the cash currency's own rate" do
-    account = families(:empty).accounts.create!(name: "FX account", currency: "USD", balance: 1000, accountable: Investment.new)
-    security = Security.create!(ticker: "FXBASIS", name: "FX basis")
-    security.prices.create!(date: Date.current, price: 100, currency: "USD")
-    adapter = Account::ProviderImportAdapter.new(account)
-    attributes = { external_id: "locked_cash_currency", security: security, quantity: 1, price: 100,
-                   amount: 100, currency: "EUR", date: Date.current, source: "plaid", exchange_rate: 1.1 }
-    entry = adapter.import_trade(**attributes)
-    entry.reload.trade.reload
-    entry.update!(currency: "GBP")
-    entry.lock_saved_attributes!
+  test "Trading 212 FOP replay preserves explicit label and direction corrections" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    attributes = { security: securities(:aapl), quantity: -1, price: 100, amount: 0,
+                   currency: "USD", date: Date.current, source: "trading212", activity_label: "Transfer" }
 
-    adapter.import_trade(**attributes)
-    ExchangeRate.create!(from_currency: "GBP", to_currency: "USD", date: Date.current, rate: 1.3)
+    { investment_activity_label: "Sell", qty: 1 }.each do |field, correction|
+      entry = adapter.import_trade(**attributes, external_id: field.to_s)
+      entry.trade.update!(field => correction)
+      entry.trade.lock_attr!(field)
 
-    assert_equal "GBP", entry.reload.currency
-    assert_equal 1.1, entry.trade.exchange_rate
-    holding = Holding::ForwardCalculator.new(account).calculate.find { |row| row.security_id == security.id && row.date == Date.current }
-    assert_equal 110, holding.cost_basis
-    converted = Balance::SyncCache.new(account).entries.find { |row| row.id == entry.id }
-    assert_equal 130, converted.amount
+      adapter.import_trade(**attributes.merge(price: 110), external_id: field.to_s)
+
+      assert_equal correction, entry.trade.reload.public_send(field)
+      assert_equal 0, entry.reload.amount
+      assert_equal 110, entry.trade.price
+    end
+
+    legacy_entry = adapter.import_trade(**attributes, external_id: "legacy_manual_label")
+    legacy_entry.trade.update!(investment_activity_label: "Sweep Out")
+    legacy_entry.mark_user_modified!
+    adapter.import_trade(**attributes.merge(price: 110), external_id: "legacy_manual_label")
+    assert_equal "Sweep Out", legacy_entry.trade.reload.investment_activity_label
+    assert_equal 0, legacy_entry.reload.amount
+    assert_equal 110, legacy_entry.trade.price
   end
 
   # So user-entered fees aren't erased by syncing from providers that don't report fees

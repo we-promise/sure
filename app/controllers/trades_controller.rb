@@ -122,9 +122,6 @@ class TradesController < ApplicationController
         end
         true
       end
-    rescue Money::ConversionError, Money::Currency::UnknownCurrencyError, Date::Error => error
-      @entry.errors.add(:base, error.message)
-      false
     end
 
     def set_entry_for_unlock
@@ -181,11 +178,7 @@ class TradesController < ApplicationController
         update_params[:amount] = if @entry.trade.trading212_cashless? && (@entry.trade.trading212_fop? || !update_params.key?(:amount))
           0
         else
-          @entry.trade.cash_amount_from_valuation(
-            qty: qty, price: price.to_d, fee: fee_val,
-            currency: update_params[:currency].presence || @entry.currency,
-            date: update_params.fetch(:date, @entry.date)
-          )
+          qty * price.to_d + fee_val
         end
 
         # Sync investment_activity_label with Buy/Sell type if not explicitly set to something else

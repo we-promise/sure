@@ -1071,7 +1071,7 @@ class Account < ApplicationRecord
     def convert_scheduled_entry_amount(entry)
       return nil if entry.entryable_type == "Trade" && entry.entryable.qty.nonzero?
 
-      custom_rate = entry.cash_exchange_rate
+      custom_rate = entry.entryable.exchange_rate if entry.entryable.respond_to?(:exchange_rate)
       converted = begin
         entry.amount_money.exchange_to(currency, date: entry.date, custom_rate: custom_rate).amount
       rescue Money::ConversionError

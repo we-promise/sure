@@ -219,17 +219,10 @@ class Api::V1::TradesController < Api::V1::BaseController
       entry_params[:amount] = if @trade.trading212_cashless? && (@trade.trading212_fop? || !flat.key?(:amount))
         0
       else
-        @trade.cash_amount_from_valuation(
-          qty: signed_qty, price: price,
-          currency: flat[:currency].presence || @entry.currency,
-          date: flat.fetch(:date, @entry.date)
-        )
+        signed_qty * price + @trade.fee
       end
 
       entry_params
-    rescue Money::ConversionError, Money::Currency::UnknownCurrencyError, Date::Error => error
-      render_validation_error(error.message, [ error.message ])
-      nil
     end
 
     # True for sell: "sell", "sweep_out", or "inflow". False for buy: "buy", "outflow", or blank. Keeps create (buy/sell) and update (type or nature) consistent.
