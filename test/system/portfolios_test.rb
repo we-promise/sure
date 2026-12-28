@@ -1,6 +1,8 @@
 require "application_system_test_case"
 
 class PortfoliosTest < ApplicationSystemTestCase
+  include PortfolioReturnsTestHelper
+
   setup do
     @user = users(:family_admin)
     @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
@@ -136,6 +138,21 @@ class PortfoliosTest < ApplicationSystemTestCase
     end
   end
 
+  test "a realised gain's tooltip shows its cents" do
+    holding_snapshot account: accounts(:investment), date: Date.current, qty: 10, price: 100.49, cost_basis: 100, security: security_under_test
+    sell_trade account: accounts(:investment), date: Date.current, qty: 1, price: 100.49, security: security_under_test
+    visit portfolio_path
+
+    page.execute_script("document.querySelector('#portfolio-realized-gains').scrollIntoView({ block: 'center' })")
+    page.execute_script(<<~JS)
+      const bar = Array.from(document.querySelectorAll("#portfolio-realized-gains svg rect, #portfolio-realized-gains svg path")).find((el) => el.getBoundingClientRect().height > 20);
+      const box = bar.getBoundingClientRect();
+      for (const type of ["mouseover", "mouseenter", "mousemove"]) bar.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: box.x + 2, clientY: box.y + 2 }));
+    JS
+
+    assert_text "#{I18n.t("portfolios.realized_gains.gains")}: $0.49"
+  end
+
   test "the index chart draws its levels as a line" do
     Portfolio::Performance.any_instance.stubs(:index_series).returns([
       [ 2.days.ago.to_date, BigDecimal("100") ],
@@ -147,4 +164,93 @@ class PortfoliosTest < ApplicationSystemTestCase
 
     assert_selector "#portfolioIndexChart svg path[d]"
   end
+
+  # Three lines on shared scales: a level drawn against its own line's scale
+  # would put every line's last point at the same height.
+  test "the account comparison draws a line for each account on one scale" do
+    { "First" => [ 1_000, 200 ], "Second" => [ 2_000, -400 ] }.each do |name, (opening, gain)|
+      account = @user.family.accounts.create!(name: name, balance: opening + gain, currency: "USD", accountable: Investment.new, owner: @user)
+      lay_balance account: account, date: 3.days.ago.to_date, opening: opening, closing: opening
+      lay_balance account: account, date: 1.day.ago.to_date, opening: opening, closing: opening + gain, market_flow: gain
+    end
+    visit portfolio_path
+
+    paths = all("#portfolioComparisonChart svg path[data-chart-series]", count: 3)
+    heights = paths.to_h { |path| [ path["stroke"], page.evaluate_script("arguments[0].getPointAtLength(arguments[0].getTotalLength()).y", path) ] }
+
+    # Up the page is a smaller y: First at 120, the portfolio at 93, Second at 80.
+    assert_equal [ "var(--color-green-600)", "currentColor", "var(--color-blue-500)" ], heights.sort_by(&:last).map(&:first)
+    assert_equal 2, all("#portfolioComparisonChart .tick").size
+    assert_no_selector "#portfolioComparisonChart linearGradient", visible: :all
+  end
+
+  # Two runs are two subpaths, so nothing is drawn across the days between.
+  test "a comparison line breaks where nothing was held" do
+    whole, gap = %w[Whole Gap].map do |name|
+      @user.family.accounts.create!(name: name, balance: 1_000, currency: "USD", accountable: Investment.new, owner: @user).tap do |account|
+        lay_balance account: account, date: 20.days.ago.to_date, opening: 1_000, closing: 1_000
+      end
+    end
+    lay_balance account: whole, date: 1.day.ago.to_date, opening: 1_000, closing: 1_200, market_flow: 200
+    deposit account: gap, date: 9.days.ago.to_date, amount: -1_000
+    lay_balance account: gap, date: 9.days.ago.to_date, opening: 1_000, closing: 0, cash_flow: -1_000
+    deposit account: gap, date: 5.days.ago.to_date, amount: 1_000
+    lay_balance account: gap, date: 5.days.ago.to_date, opening: 0, closing: 1_100, cash_flow: 1_000, market_flow: 100
+    visit portfolio_path
+
+    paths = all("#portfolioComparisonChart svg path[data-chart-series]", count: 3).to_h { |path| [ path["stroke"], path["d"] ] }
+    assert_equal({ "currentColor" => 1, "var(--color-blue-500)" => 1, "var(--color-green-600)" => 2 }, paths.transform_values { |d| d.scan("M").size })
+    assert paths.values.none? { |d| d.include?("NaN") }
+  end
+
+  # Working out the date axis again for every point reads each date as many
+  # times as there are points, which freezes the page on a long period.
+  test "drawing the account comparison reads each date a fixed number of times" do
+    compare_two_accounts_over 30.days
+    visit portfolio_path
+    assert_selector "#portfolioComparisonChart svg path[data-chart-series]", count: 3
+
+    reads, points = page.evaluate_script(<<~JS)
+      (() => {
+        const chart = document.getElementById("portfolioComparisonChart");
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(chart, "time-series-chart");
+        const points = controller._normalDataPoints;
+        let reads = 0;
+        for (const point of points) {
+          const date = point.date;
+          Object.defineProperty(point, "date", { get: () => { reads += 1; return date; } });
+        }
+        controller._draw();
+        return [reads, points.length];
+      })()
+    JS
+
+    assert_operator points, :>=, 60
+    assert_operator reads, :>=, points
+    assert_operator reads, :<=, points * 5
+  end
+
+  test "the account comparison follows its container's width" do
+    compare_two_accounts_over 30.days
+    visit portfolio_path
+    line_end = "(() => { const path = document.querySelector('#portfolioComparisonChart svg path[data-chart-series]'); return path && Math.round(path.getPointAtLength(path.getTotalLength()).x); })()"
+    assert_selector "#portfolioComparisonChart svg path[data-chart-series]", count: 3
+    assert_operator page.evaluate_script(line_end), :>, 300
+
+    page.execute_script("document.getElementById('portfolioComparisonChart').style.width = '300px'")
+
+    page.document.synchronize(10) do
+      drawn_to = page.evaluate_script(line_end)
+      raise Capybara::ExpectationNotMet, "the line ends at #{drawn_to}px of 300" unless drawn_to == 300
+    end
+  end
+
+  private
+    def compare_two_accounts_over(period)
+      %w[First Second].each do |name|
+        account = @user.family.accounts.create!(name: name, balance: 1_100, currency: "USD", accountable: Investment.new, owner: @user)
+        lay_balance account: account, date: period.ago.to_date, opening: 1_000, closing: 1_000
+        lay_balance account: account, date: 1.day.ago.to_date, opening: 1_000, closing: 1_100, market_flow: 100
+      end
+    end
 end

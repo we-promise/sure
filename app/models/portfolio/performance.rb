@@ -18,7 +18,7 @@
 class Portfolio::Performance
   # Bumped whenever the meaning of a cached figure changes, so warm caches stop
   # serving the old interpretation under the same name.
-  CACHE_VERSION = "v19".freeze
+  CACHE_VERSION = "v23".freeze
 
   # The balance rows are calendar daily, so the series includes weekends and
   # holidays as structural zeros. Annualising that by the trading-day convention
@@ -122,6 +122,12 @@ class Portfolio::Performance
   # benchmark without the shapes disagreeing purely because money went in.
   def index_series
     metrics[:index_series]
+  end
+
+  # The days #index_series is flat because nothing was held, not because
+  # nothing moved (Portfolio::DailyReturns::Row#held?).
+  def idle_dates
+    metrics[:idle_dates]
   end
 
   def drivers
@@ -304,6 +310,7 @@ class Portfolio::Performance
         flows_known: return_scopes.values.all? { |scope| scope.balance_days.zero? || scope.supports_money_weighted_return? },
         rate_missing: rate_missing,
         suppressed_dates: rows.select(&:suppressed).map(&:date),
+        idle_dates: rows.reject(&:held?).map(&:date),
         day_count: rows.size
       }
     end
@@ -322,9 +329,12 @@ class Portfolio::Performance
       )
     end
 
+    # With a rate missing the fee ratio is withheld, as above, and the reinvested
+    # split is not called complete: a reinvestment with no rate is not among the
+    # entries, and the dividend that paid for it would read as cash.
     def income_metrics(series)
       income = Portfolio::Income.new(series).to_h
-      series.rate_missing? ? income.merge(fee_ratio: nil) : income
+      series.rate_missing? ? income.merge(fee_ratio: nil, reinvestment_shortfall: true) : income
     end
 
     # One day's growth applied to a level, rounded to CHAIN_PRECISION
