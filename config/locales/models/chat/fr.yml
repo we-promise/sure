@@ -2,6 +2,7 @@
 fr:
   chat:
     errors:
+      timed_out: "L'assistant a mis trop de temps à répondre. Veuillez réessayer."
       default: Échec de la génération d'une réponse. Veuillez réessayer.
       misconfigured: Le fournisseur AI n’est pas configuré correctement. Veuillez contacter votre administrateur.
       no_response: L'assistant n'a pas répondu. Le worker en arrière-plan est peut-être arrêté ou l'IA n'est pas complètement configurée. Veuillez réessayer.

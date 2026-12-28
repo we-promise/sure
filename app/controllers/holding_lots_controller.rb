@@ -17,8 +17,12 @@ class HoldingLotsController < ApplicationController
     total = BigDecimal(lot_params[:total_cost_basis].to_s, exception: false)
 
     # The provider-cost refusal is checked again under the lock, against the
-    # holding as it is now.
-    updated = total && restating { !@holding.provider_cost_position? && @lot.update(manual_total_cost: total) }
+    # holding as it is now. So is the currency the form showed: a sync can
+    # change the account's while the form is open.
+    updated = total && restating do
+      !@holding.provider_cost_position? && lot_params.fetch(:currency, @lot.manual_cost_currency) == @lot.manual_cost_currency &&
+        @lot.update(manual_total_cost: total)
+    end
 
     if updated
       flash[:notice] = t(".success")
@@ -58,7 +62,7 @@ class HoldingLotsController < ApplicationController
     end
 
     def lot_params
-      params.require(:holding_lot).permit(:total_cost_basis)
+      params.require(:holding_lot).permit(:total_cost_basis, :currency)
     end
 
     # Changes the lot and restates the position in one transaction under the
