@@ -76,10 +76,12 @@ en:
         columns:
           income: Income
           security: Security
+          yield_on_cost: Yield on cost
         label: Income by security
         total: Total
         unattributed: Not tied to a security
         unattributed_hint: Income recorded without a security.
+        yield_unavailable: Shown for a security you still hold, when the cost of every position in it is known, no exchange rate is missing, and every dividend paid into its accounts in the last 12 months names a security.
       trailing_total: Last 12 months
     index_chart:
       explainer: Rebased to 100 at the start of the period, with the effect of money you paid in or took out removed. A level of 121 means a 21% return.

@@ -1,10 +1,11 @@
-<%# locals: (statement:, period:, as_of:, income:, trailing:, bars:, securities:, rate_missing:, card_total:) %>
+<%# locals: (statement:, period:, as_of:, income:, trailing:, bars:, securities:, yields:, rate_missing:, card_total:) %>
 
 <%# Dividends and interest by the month they were paid and by the security that
     paid them. `income` is Portfolio::Performance#income for the period and
     `trailing` the same for the twelve months to `as_of`. `securities` is a
     Portfolio::IncomeBySecurity over `income`, so its table adds up to the
-    figure above the chart. %>
+    figure above the chart. `yields` is { security id => fraction }, without
+    the securities that have none. %>
 <% currency = statement.family.currency %>
 <div id="portfolio-income" class="space-y-4">
   <%# Above both branches: with a rate missing, "nothing was paid" may be untrue. %>
@@ -61,6 +62,14 @@
       <% end %>
 
       <% table.with_column(t("portfolios.income.securities.columns.income"), numeric: true, class: "privacy-sensitive") { |row| format_money(Money.new(row.amount, currency)) } %>
+
+      <% table.with_column(t("portfolios.income.securities.columns.yield_on_cost"), numeric: true, class: "privacy-sensitive") do |row| %>
+        <% if (yield_on_cost = yields[row.security&.id]) %>
+          <%= number_to_percentage(yield_on_cost * 100, precision: 2) %>
+        <% elsif row.security %>
+          <%= tag.span "—", class: "text-secondary", title: t("portfolios.income.securities.yield_unavailable") %>
+        <% end %>
+      <% end %>
     <% end %>
   <% else %>
     <%# The twelve-month figure still shows: a short period with no payout says

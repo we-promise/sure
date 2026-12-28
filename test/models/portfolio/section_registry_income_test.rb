@@ -12,6 +12,7 @@ class Portfolio::SectionRegistryIncomeTest < ActiveSupport::TestCase
     @as_of = Date.new(2026, 9, 15)
     @period = Period.custom(start_date: @as_of - 30, end_date: @as_of)
     @window_start = @as_of.prev_year + 1.day
+    travel_to @as_of
   end
 
   # The period picker must not move the yearly figure, and the yearly figure
@@ -175,7 +176,130 @@ class Portfolio::SectionRegistryIncomeTest < ActiveSupport::TestCase
     assert_equal true, income_locals[:rate_missing]
   end
 
+  # 15 and 5 paid in the year, only the 5 in the period, on a cost of 10 x 40.
+  # From the row's own amount it would be 1.25%.
+  test "the yield is the year's income over the cost, not the period's" do
+    pay_from aapl, 15, days_ago: 200
+    pay_from aapl, 5, days_ago: 10
+    lay_history
+    hold aapl
+
+    assert_equal BigDecimal(5), income_locals[:securities].rows.sole.amount
+    assert_in_delta 0.05, income_locals[:yields].fetch(aapl.id).to_f, 0.0000001
+  end
+
+  test "the yield covers every account the security is held in" do
+    pay_from aapl, 30, days_ago: 10
+    lay_history
+    hold aapl
+    hold aapl, account: create_portfolio_account(family: @family), qty: 20, cost_basis: 10
+
+    assert_in_delta 0.05, income_locals[:yields].fetch(aapl.id).to_f, 0.0000001, "30 / (400 + 200)"
+  end
+
+  # The income covers the whole position, so a cost that covers part of it
+  # would overstate the yield.
+  test "there is no yield while the cost of any position in the security is unknown" do
+    pay_from aapl, 5, days_ago: 10
+    lay_history
+    hold aapl
+    assert income_locals[:yields].key?(aapl.id), "the control: every cost is known"
+
+    hold aapl, account: create_portfolio_account(family: @family), cost_basis: nil
+
+    assert_empty income_locals[:yields]
+  end
+
+  test "there is no yield for a security no longer held, or held at no cost" do
+    pay_from aapl, 5, days_ago: 10
+    pay_from securities(:msft), 5, days_ago: 9
+    lay_history
+    @account.holdings.create!(security: aapl, date: @as_of, qty: 10, price: 50, amount: 500, currency: "USD", cost_basis: 0, cost_basis_locked: true)
+
+    assert_equal 2, income_locals[:securities].rows.size
+    assert_empty income_locals[:yields]
+  end
+
+  # A cost in a currency with no rate withholds that security's yield and no
+  # other's; with the rate stored, 5 over 400 and 400 at 2.0.
+  test "a position in a currency with no rate withholds only its own security's yield" do
+    msft = securities(:msft)
+    pay_from aapl, 5, days_ago: 10
+    pay_from msft, 6, days_ago: 9
+    lay_history
+    hold msft
+    hold aapl
+    hold aapl, account: create_portfolio_account(family: @family, currency: "EUR")
+
+    assert_equal [ msft.id ], income_locals[:yields].keys
+
+    set_rate from: "EUR", to: "USD", date: @as_of, rate: 2
+    assert_in_delta 5.0 / 1200, income_locals[:yields].fetch(aapl.id).to_f, 0.0000001
+  end
+
+  # 5 paid here over a cost of 400; the 50 came from units in a broker that is
+  # closed, and those are not in the cost.
+  test "the yield leaves out income from an account that no longer holds the security" do
+    pay_from aapl, 5, days_ago: 10
+    lay_history
+    hold aapl
+    closed = create_portfolio_account(family: @family, name: "Closed broker")
+    income_trade account: closed, date: @as_of - 100, amount: 50, security: aapl
+    closed.update!(status: "disabled", disabled_at: @as_of - 50)
+
+    assert_equal BigDecimal(55), income_locals[:trailing][:total], "the premise: its income is in the year"
+    assert_in_delta 0.0125, income_locals[:yields].fetch(aapl.id).to_f, 0.0000001
+  end
+
+  test "there is no yield, rather than 0%, when only accounts that no longer hold the security were paid" do
+    lay_history
+    hold aapl
+    income_trade account: create_portfolio_account(family: @family), date: @as_of - 10, amount: 5, security: aapl
+
+    assert_equal [ aapl ], income_locals[:securities].rows.map(&:security)
+    assert_empty income_locals[:yields]
+  end
+
+  # SnapTrade records no security on a cash dividend, so it could be any
+  # holding's in that account. Interest is no holding's.
+  test "there is no yield while an account holding the security has a dividend that names none" do
+    pay_from aapl, 5, days_ago: 10
+    lay_history
+    hold aapl
+    other = create_portfolio_account(family: @family)
+    income_transaction account: other, date: @as_of - 100, amount: 9
+    income_transaction account: @account, date: @as_of - 100, amount: 9, label: "Interest"
+    assert_in_delta 0.0125, income_locals[:yields].fetch(aapl.id).to_f, 0.0000001, "neither concerns this holding"
+
+    income_transaction account: @account, date: @as_of - 100, amount: 9
+
+    assert_empty income_locals[:yields]
+  end
+
+  # Income that dropped out of the year would understate the yield, whichever
+  # security it came from.
+  test "there is no yield while a rate is missing in the year" do
+    pay_from aapl, 5, days_ago: 10
+    lay_history
+    hold aapl
+    income_trade account: create_portfolio_account(family: @family, currency: "EUR"), date: @as_of - 200, amount: 3, security: aapl
+
+    assert_empty income_locals[:yields]
+  end
+
   private
+    def aapl
+      securities(:aapl)
+    end
+
+    def pay_from(security, amount, days_ago:)
+      income_trade account: @account, date: @as_of - days_ago, amount: amount, security: security
+    end
+
+    def hold(security, account: @account, qty: 10, cost_basis: 40)
+      holding_snapshot account: account, date: @as_of, qty: qty, price: 50, cost_basis: cost_basis, security: security
+    end
+
     def pay(date, amount)
       entry = income_trade account: @account, date: date, amount: amount
       (@payouts ||= {})[date] = BigDecimal(amount.to_s)
