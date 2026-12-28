@@ -173,6 +173,27 @@ de:
       summary:
         one: Aus 1 Verkauf in diesem Zeitraum
         other: Aus %{count} Verkäufen in diesem Zeitraum
+    rebalance_plan:
+      actions:
+        buy: Kaufen
+        deploy: Guthaben einsetzen
+        keep: Als Guthaben behalten
+        sell: Verkaufen
+      cash: Neues Geld zum Anlegen
+      columns:
+        action: Aktion
+        amount: Betrag
+      copied: Kopiert
+      copy: Als Text kopieren
+      explainer: Beträge je Anlageklasse, die dein gesamtes Portfolio seinen Zielen näher bringen. Nicht klassifizierte Bestände bleiben unberührt, Steuern und Gebühren sind nicht eingerechnet.
+      no_cash: Es ist kein Geld zum Anlegen da. Gib einen Betrag ein, um zu sehen, wohin er fließen sollte.
+      on_target: Dein Portfolio ist bereits auf seinen Zielen, es gibt also nichts zu kaufen oder zu verkaufen.
+      strategies:
+        cash_flow: Nur kaufen
+        hybrid: Kaufen und verkaufen
+      strategy: Weg zu den Zielen
+      title: Umschichtungsplan
+      update: Plan aktualisieren
     sections:
       accounts: Konten
       comparison: Kontenvergleich
@@ -201,6 +222,7 @@ de:
       missing_rates_body: Es fehlt ein Wechselkurs von %{currencies} nach %{currency}. Ohne ihn blieben einige Bestände außen vor, daher wird nichts mit deinen Zielen verglichen.
       missing_rates_title: Deine Bestände lassen sich noch nicht vergleichen
       nothing_classified: Für deine Bestände ist noch keine Anlageklasse bekannt, daher gibt es nichts mit deinen Zielen zu vergleichen.
+      plan: Umschichtung planen
       points: "%{points} Pp."
       prompt: Lege fest, wie sich dein Portfolio auf die Anlageklassen verteilen soll, und sieh hier, wie weit es davon abweicht.
       set: Ziele festlegen

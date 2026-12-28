@@ -76,6 +76,18 @@ class PortfoliosController < ApplicationController
     end
   end
 
+  # What to buy and sell to reach the user's targets. Like the targets, it
+  # covers the whole portfolio, whatever account the page is filtered to.
+  def rebalance_plan
+    @plan = Portfolio::RebalancePlan.new(
+      Portfolio::Drift.new(Current.family.investment_statement(user: Current.user), Portfolio::AllocationTargets.for(Current.user)),
+      strategy: params[:strategy].presence_in(PortfoliosHelper::REBALANCE_STRATEGIES) || PortfoliosHelper::REBALANCE_STRATEGIES.first,
+      cash: params[:cash].presence || 0
+    )
+
+    render status: @plan.valid? ? :ok : :unprocessable_entity
+  end
+
   private
     # Allow-list: only the two portfolio keys, and within them only the
     # registry's own section keys, so nothing is stored that the registry
