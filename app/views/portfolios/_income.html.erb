@@ -4,8 +4,8 @@
     paid them. `income` is Portfolio::Performance#income for the period and
     `trailing` the same for the twelve months to `as_of`. `securities` is a
     Portfolio::IncomeBySecurity over `income`, so its table adds up to the
-    figure above the chart. `yields` is { security id => fraction }, without
-    the securities that have none. %>
+    figure above the chart and each of its rows opens on its payments. `yields`
+    is { security id => fraction }, without the securities that have none. %>
 <% currency = statement.family.currency %>
 <div id="portfolio-income" class="space-y-4">
   <%# Above both branches: with a rate missing, "nothing was paid" may be untrue. %>
@@ -49,21 +49,42 @@
           rows: securities.table_rows,
           inset: true,
           id: "portfolio-income-securities",
+          class: "@container",
           label: t("portfolios.income.securities.label"),
           row_class: ->(row) { row.kind == :total ? "font-medium" : "hover:bg-container-hover" },
-          row_opts: ->(row) { { data: { portfolio_income_row: row.security&.ticker || row.kind } } }
+          row_opts: ->(row) { { data: { portfolio_income_row: row.security&.ticker || row.kind } } },
+          row_detail: ->(row) { render("portfolios/income_payments", row: row, state_reinvested: !income[:reinvestment_shortfall], currency: currency) if row.events.any? }
         ) do |table| %>
-      <% table.with_column(t("portfolios.income.securities.columns.security"), row_header: true) do |row| %>
+      <% table.with_column(t("portfolios.income.securities.columns.security"), row_header: true) do |row, index| %>
+        <% name = row.security&.ticker || t("portfolios.income.securities.#{row.kind}") %>
         <% hint = row.kind == :unattributed ? t("portfolios.income.securities.unattributed_hint") : row.security&.name %>
-        <p><%= row.security&.ticker || t("portfolios.income.securities.#{row.kind}") %></p>
-        <% if hint.present? && hint != row.security&.ticker %>
-          <p class="text-xs text-secondary font-normal wrap-anywhere"><%= hint %></p>
-        <% end %>
+        <div class="flex items-center gap-3 min-w-0">
+          <% if row.events.any? %>
+            <%= render DS::Button.new(
+                  variant: :icon,
+                  size: :sm,
+                  icon: "chevron-right",
+                  class: "shrink-0 transition-transform",
+                  data: { controller: "row-expander", action: "row-expander#toggle" },
+                  aria: { expanded: false, controls: table.row_detail_id(index), label: t("portfolios.income.securities.toggle_payments", security: name) }
+                ) %>
+          <% end %>
+          <div class="min-w-0 text-left">
+            <p><%= name %></p>
+            <% if hint.present? && hint != name %>
+              <p class="text-xs text-secondary font-normal wrap-anywhere"><%= hint %></p>
+            <% end %>
+            <%# The table drops its yield column when it is this narrow. %>
+            <% if (yield_on_cost = yields[row.security&.id]) %>
+              <p class="@sm:hidden text-xs text-secondary font-normal privacy-sensitive"><%= t("portfolios.income.securities.columns.yield_on_cost") %>: <%= number_to_percentage(yield_on_cost * 100, precision: 2) %></p>
+            <% end %>
+          </div>
+        </div>
       <% end %>
 
       <% table.with_column(t("portfolios.income.securities.columns.income"), numeric: true, class: "privacy-sensitive") { |row| format_money(Money.new(row.amount, currency)) } %>
 
-      <% table.with_column(t("portfolios.income.securities.columns.yield_on_cost"), numeric: true, class: "privacy-sensitive") do |row| %>
+      <% table.with_column(t("portfolios.income.securities.columns.yield_on_cost"), numeric: true, hide_below: :sm, class: "privacy-sensitive") do |row| %>
         <% if (yield_on_cost = yields[row.security&.id]) %>
           <%= number_to_percentage(yield_on_cost * 100, precision: 2) %>
         <% elsif row.security %>
