@@ -32,8 +32,16 @@ class SnaptradeItem::Importer
     Rails.logger.info "SnaptradeItem::Importer - Found #{linked_accounts.count} linked accounts to process"
 
     linked_accounts.each do |snaptrade_account|
+      # Not processed later either (SnaptradeItem#process_accounts), so what
+      # SnapTrade no longer has of it is not an error worth showing.
+      account = snaptrade_account.current_account
+      next if account&.disabled? || account&.pending_deletion?
+
       import_account_data(snaptrade_account)
     end
+    # Again, now the accounts are read: one that could not be is recorded and
+    # passed over, so nothing else tells the sync.
+    persist_stats!
 
     snaptrade_item.upsert_snaptrade_snapshot!(stats)
     # A Personal key hit its rate limit: fail this sync, the next one resumes.
