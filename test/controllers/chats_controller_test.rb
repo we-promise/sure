@@ -47,6 +47,22 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_select "textarea[name='chat[content]'][autofocus]", text: /#{Regexp.escape(insight.title)}/
   end
 
+  test "new chat grocery suggestion includes the previous calendar month's dates across a year boundary" do
+    @user.update!(ai_enabled: true, locale: "en")
+
+    travel_to Time.zone.local(2027, 1, 15, 12, 0) do
+      sign_in @user
+      get new_chat_url
+
+      assert_response :success
+      assert_select "button[data-action='chat#prefillSampleQuestion']" do |buttons|
+        grocery = buttons.find { |button| button.text.include?(I18n.t("chats.ai_greeting.groceries_last_month", locale: :en)) }
+        assert grocery
+        assert_includes grocery["data-chat-question-param"], "2026-12-01 through 2026-12-31"
+      end
+    end
+  end
+
   test "Dig in with AI asks a user with AI off to turn it on before anything is sent" do
     @user.update!(ai_enabled: false)
 

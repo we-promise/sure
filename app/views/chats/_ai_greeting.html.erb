@@ -12,7 +12,8 @@
       <div class="space-y-3">
         <p><%= t(".questions_intro") %></p>
 
-        <% questions = [
+        <% last_month = Period.last_month
+           questions = [
           {
             icon: "chart-area",
             text: t(".evaluate_portfolio")
@@ -24,16 +25,34 @@
           {
             icon: "alert-triangle",
             text: t(".unusual_patterns")
+          },
+          {
+            icon: "server",
+            text: t(".self_host_with_docker"),
+            details: t(".docker_setup_details")
+          },
+          {
+            icon: "shopping-cart",
+            text: t(".groceries_last_month"),
+            details: t(".grocery_period_details", start_date: last_month.start_date.iso8601, end_date: last_month.end_date.iso8601)
+          },
+          {
+            icon: "list-filter",
+            text: t(".uber_transport_rule"),
+            details: t(".uber_rule_preview_details")
           }
         ] %>
 
         <div class="space-y-2.5">
           <% questions.each do |question| %>
-            <button data-action="chat#submitSampleQuestion"
-                    data-chat-question-param="<%= question[:text] %>"
-                    class="w-fit flex items-center gap-2 border border-tertiary rounded-full py-1.5 px-2.5 hover:bg-surface-inset">
-              <%= icon(question[:icon]) %> <%= question[:text] %>
-            </button>
+            <%= render DS::Button.new(
+              text: question[:text],
+              icon: question[:icon],
+              variant: :outline,
+              class: "flex min-h-11 max-w-full gap-2 rounded-full text-left [&>span]:whitespace-normal",
+              data: { action: question[:details] ? "chat#prefillSampleQuestion" : "chat#submitSampleQuestion",
+                      chat_question_param: [question[:text], question[:details]].compact.join("\n\n") }
+            ) %>
           <% end %>
         </div>
       </div>
