@@ -176,6 +176,7 @@ class ProviderItem::AccountFlow
             linked_account = Account.create_and_sync(attributes.merge(family: family, accountable_type: selected_type), skip_initial_sync: true, anchor_opening_balance: anchor_new_accounts?)
 
             AccountProvider.create!(account: linked_account, provider: provider_account)
+            account_created(linked_account)
             extras = account_extras[provider_account_id.to_s]
             provider_account.update!(extras) if extras.present?
             linked_account
