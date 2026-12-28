@@ -43,6 +43,10 @@ module DS
       @scoped_ids ? form.field_id(method, :trigger) : "#{method}_trigger"
     end
 
+    def listbox_id
+      form.field_id(method, :listbox)
+    end
+
     def selected_item
       items.find { |item| !item[:value].nil? && item[:value] == selected_value }
     end
