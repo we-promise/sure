@@ -1114,17 +1114,16 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert response_data.key?("message")
   end
 
-  test "deleting a vest's trade deletes its income and taxes with it" do
-    form = Trade::VestForm.new(account: @investment_account, date: Date.current, manual_ticker: "AAPL", vested_qty: 100, units_withheld: 30, price: 10)
-    assert form.save, form.errors.full_messages.to_sentence
-    income, taxes = Trade::VestForm.parts_of(form.entry)
-    part_ids = [ income.id, *taxes.map(&:id) ]
+  test "deleting a vest's trade deletes its income, taxes, and sale for taxes with it" do
+    vest = create_api_vest(sold_qty: 10)
+    income, taxes, sale = Trade::VestForm.parts_of(vest)
+    part_ids = [ income.id, *taxes.map(&:id), sale.id ]
 
-    get api_v1_trade_url(form.entry.trade), headers: api_headers(read_write_api_key)
-    assert_equal form.entry.id, JSON.parse(response.body)["entry_id"]
+    get api_v1_trade_url(vest.trade), headers: api_headers(read_write_api_key)
+    assert_equal vest.id, JSON.parse(response.body)["entry_id"]
 
     assert_difference "Entry.count", -(1 + part_ids.size) do
-      delete api_v1_trade_url(form.entry.trade), headers: api_headers(read_write_api_key)
+      delete api_v1_trade_url(vest.trade), headers: api_headers(read_write_api_key)
     end
 
     assert_response :success
