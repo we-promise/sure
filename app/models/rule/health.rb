@@ -21,7 +21,7 @@ class Rule::Health
     "transaction_tag" => :tags
   }.freeze
 
-  Conflict = Data.define(:rules, :attribute, :winner, :stopped_by)
+  Conflict = Data.define(:rules, :attribute, :winner, :blocked_by)
   Shadowed = Data.define(:rule, :reason, :by, :attributes, :match_count)
   Overlap = Data.define(:rule, :other, :attributes, :shared_count, :match_count, :same_text)
 
@@ -47,7 +47,7 @@ class Rule::Health
   end
 
   # Rules with the same conditions that set the same field to different
-  # values. An earlier stop can prevent even the first active setter from running.
+  # values. An earlier rule may already cover all of their matches.
   def conflicts
     @conflicts ||= rules.group_by { |rule| condition_key(rule) }.values.flat_map do |group|
       next [] if group.size < 2
@@ -61,8 +61,8 @@ class Rule::Health
 
         conflicting = entries.map(&:second).uniq
         first = conflicting.find(&:active?)
-        stopped_by = first ? stops_above(first, group) : []
-        Conflict.new(rules: conflicting, attribute: attribute, winner: (first if stopped_by.empty?), stopped_by: stopped_by)
+        blocked_by = first ? blockers_above(first, group) : []
+        Conflict.new(rules: conflicting, attribute: attribute, winner: (first if blocked_by.empty?), blocked_by: blocked_by)
       end
     end
   end
@@ -110,12 +110,12 @@ class Rule::Health
   private
     attr_reader :family
 
-    def stops_above(rule, group)
+    def blockers_above(rule, group)
       stop = group.take_while { |other| other != rule }.find { |other| other.active? && other.stop_processing? }
       return [ stop ] if stop
 
-      # A broader rule can also stop every current match.
-      shadowed.find { |entry| entry.rule == rule && entry.reason == :stopped }&.by || []
+      # A broader rule may stop or claim every current match.
+      shadowed.find { |entry| entry.rule == rule }&.by || []
     end
 
     def matches
@@ -148,9 +148,13 @@ class Rule::Health
         # The real run re-reads matches after the rules above apply, so a rule
         # reading a field one of them changes may match other transactions.
         @uncertain << rule.id if read_fields(rule).intersect?(changed_above)
-        changed_above.merge(changed_fields(rule)) if matched.any? || @uncertain.include?(rule.id)
-
         unstopped = matched - claims.stopped_ids
+        # A stopped split creates no children. A stop whose matches may
+        # change, though, can still let the split through.
+        if unstopped.any? || @uncertain.include?(rule.id) || matched.any? { |id| @uncertain.include?(stopped_by[id]&.id) }
+          changed_above.merge(changed_fields(rule))
+        end
+
         if matched.any? && !@uncertain.include?(rule.id) && no_effect?(rule, unstopped, claims)
           entry = shadow(rule, matched, unstopped, claims, claimed_by, stopped_by)
           involved = entry.by + matched.filter_map { |id| stopped_by[id] }
@@ -421,7 +425,9 @@ class Rule::Health
     end
 
     def action_signature(rule)
-      rule.actions.reject(&:marked_for_destruction?).map { |action| [ action.action_type.to_s, action.value.to_s ] }.sort
+      # Rule#apply runs actions in sequence. Excluding an entry before
+      # classification, for example, changes which entries are classified.
+      rule.actions.reject(&:marked_for_destruction?).map { |action| [ action.action_type.to_s, action.value.to_s ] }
     end
 
     def leaf_conditions(rule)
