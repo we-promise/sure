@@ -18,6 +18,13 @@ class ProviderAccount < ApplicationRecord
     current_balance || 0
   end
 
+  # The attributes a new account linked to this provider account starts with.
+  # `attributes` are the ones the kit built for it (name, balance, currency and
+  # accountable_attributes); a provider whose accounts start otherwise overrides this.
+  def new_account_attributes(_accountable_type, attributes)
+    attributes
+  end
+
   def current_account
     account
   end

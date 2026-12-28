@@ -48,16 +48,18 @@
         <%= render DS::SearchInput.new(
           variant: :embedded,
           placeholder: t("helpers.select.search_placeholder"),
+          aria: { controls: listbox_id },
           data: {
             list_filter_target: "input",
-            action: "input->list-filter#filter input->select#syncTabindex"
+            action: "input->list-filter#filter input->select#syncTabindex input->select#highlightTopMatch focus->select#highlightTopMatch"
           }
         ) %>
       </div>
     <% end %>
     <div data-list-filter-target="list" data-select-target="content" class="flex flex-col gap-0.5 max-h-64 overflow-auto"
+          <%= tag.attributes(id: listbox_id) if searchable %>
           role="listbox" tabindex="-1">
-      <% items.each do |item| %>
+      <% items.each_with_index do |item, index| %>
         <% is_selected = item[:value] == selected_value %>
         <% is_child = child?(item) %>
 
@@ -65,6 +67,7 @@
             programmatically so listbox items never appear in the Tab
             sequence and skip past the trigger to the next form field. %>
         <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover <%= "bg-container-inset" if is_selected %>"
+              <%= tag.attributes(id: "#{listbox_id}_#{index}") if searchable %>
               role="option"
               tabindex="-1"
               aria-selected="<%= is_selected %>"
@@ -73,7 +76,7 @@
               data-value="<%= item[:value] %>"
               data-filter-name="<%= item[:label] %>">
 
-          <span class="check-icon <%= "hidden" unless is_selected %>">
+          <span class="check-icon w-5 shrink-0 <%= "invisible" unless is_selected %>">
             <%= helpers.icon("check") %>
           </span>
 

@@ -4,10 +4,16 @@
 # A verdict is :pass, :fail or :no_data. A rule whose input is absent or
 # partial answers :no_data, never :pass.
 class Portfolio::XRay::Rule
+  # The settings a rule takes that name a record rather than a percentage. They
+  # reach the rule in `thresholds`, unresolved: it looks them up in the
+  # statement's family.
+  ID_SETTINGS = [].freeze
+
   # `figure` is the measured share in percent, `threshold` the limit it was
   # held to (a [min, max] pair for a range rule such as AssetClassRange), and
   # `detail` the segment the verdict is about (an account name, a currency,
-  # an asset class).
+  # an asset class, a goal). A rule that measures no share, such as
+  # EmergencyFund, leaves `figure` and `threshold` nil.
   Result = Data.define(:key, :verdict, :figure, :threshold, :detail)
 
   def self.key

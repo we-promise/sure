@@ -14,6 +14,13 @@ class ProviderItem::Syncer
     end
   end
 
+  # An import result that prevents the sync from continuing.
+  class ImportFailedError < StandardError; end
+
+  # An account that failed processing, for a provider whose balances need
+  # complete transactions.
+  class ProcessingFailedError < StandardError; end
+
   attr_reader :provider_item
 
   def initialize(provider_item)
@@ -30,6 +37,7 @@ class ProviderItem::Syncer
     update_status(sync, :importing_accounts)
     import_result = provider_item.public_send(:"import_latest_#{provider_key}_data", **import_arguments(sync, synced_at: synced_at))
     sync_errors.concat(import_result_errors(import_result))
+    raise ImportFailedError, (sync_errors.first || sync_error(:import_error, :import_failed))[:message] if import_failed?(import_result)
 
     # Phase 2: Collect setup statistics
     update_status(sync, :checking_account_configuration)
@@ -59,7 +67,9 @@ class ProviderItem::Syncer
       mark_import_started(sync)
       Rails.logger.info "#{self.class.name} - Processing #{linked_count} linked accounts"
       process_results = provider_item.process_accounts(**process_arguments(synced_at: synced_at))
-      sync_errors.concat(result_failure_errors(process_results, category: :account_processing_error, message_key: :account_processing_failed))
+      processing_errors = result_failure_errors(process_results, category: :account_processing_error, message_key: :account_processing_failed)
+      sync_errors.concat(processing_errors)
+      raise ProcessingFailedError, processing_errors.first[:message] if requires_complete_transactions? && processing_errors.any?
       Rails.logger.info "#{self.class.name} - Finished processing accounts"
       collect_processing_warnings(sync, linked_accounts)
 
@@ -83,6 +93,21 @@ class ProviderItem::Syncer
 
     # Mark sync health
     collect_health_stats(sync, errors: sync_errors.presence)
+  rescue ImportFailedError => e
+    DebugLogEntry.capture(
+      category: "provider_sync_error",
+      level: "error",
+      message: "Import failed",
+      source: self.class.name,
+      provider_key: provider_key,
+      family: provider_item.family,
+      metadata: { "#{provider_key}_item_id": provider_item.id, error_message: import_result[:error].presence || e.message }
+    )
+    collect_health_stats(sync, errors: sync_errors)
+    raise SafeSyncError.new(e.message), cause: nil
+  rescue ProcessingFailedError => e
+    collect_health_stats(sync, errors: sync_errors)
+    raise SafeSyncError.new(e.message), cause: nil
   rescue => e
     safe_message = user_safe_error_message(e)
     Rails.logger.error "#{self.class.name} - sync failed for #{provider_item.class.name} #{provider_item.id}: #{e.class} - #{e.message}"
@@ -166,6 +191,21 @@ class ProviderItem::Syncer
         errors << (result[:error].present? ? sync_error(:import_error, :import_failed_with_error, error: result[:error]) : sync_error(:import_error, :import_failed))
       end
       errors
+    end
+
+    def import_failed?(result)
+      return false unless result.is_a?(Hash) && result[:success] == false
+      return true if requires_complete_transactions? && result[:transactions_failed].to_i.positive?
+
+      # No individual failures means the import failed as a whole.
+      %i[accounts_failed transactions_failed balances_failed].all? { |key| result[key].to_i.zero? }
+    end
+
+    # Some providers cannot safely process balances or advance the sync date
+    # when a transaction fetch or an account's processing fails, even for a
+    # single account.
+    def requires_complete_transactions?
+      false
     end
 
     def result_failure_errors(results, category:, message_key:)
