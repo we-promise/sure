@@ -147,6 +147,20 @@ class Portfolio::RebalancePlan::TradesTest < ActiveSupport::TestCase
     assert_empty trades("sell_to_rebalance", **keep).rows
   end
 
+  # 10.00 is sold of 10.01. The cent the split leaves over goes to the second
+  # position, which is worth half of one.
+  test "a sale never passes what is held" do
+    dear = hold("equity", qty: 1, price: "10.005")
+    dust = hold("equity", qty: 1, price: "0.005")
+
+    sold = trades("sell_to_rebalance", targets: { equity: "0.1", fixed_income: "99.9" }, whole_shares: false, minimum: 0)
+    amounts = sold.rows.to_h { |row| [ row.security, row.quantity ] }
+
+    assert_operator amounts.fetch(dear), :<, 1
+    assert_operator amounts.fetch(dust, 0), :<=, 1
+    assert_equal 1, sold.skipped.count { |skip| skip.security == dust }
+  end
+
   test "part of a share stays when whole shares are sold, and crypto is always sold in parts" do
     fund = hold("equity", qty: "10.5", price: 100)
     coin = hold("alternative_investment", qty: "0.5", price: 60_000, mic: Provider::BinancePublic::BINANCE_MIC)

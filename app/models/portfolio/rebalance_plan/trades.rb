@@ -113,6 +113,8 @@ class Portfolio::RebalancePlan::Trades
       security = position.security
       price = position.value.to_r / position.qty.to_r
       quantity = all ? position.qty.to_r : share.to_r / price
+      # A unit left over by the split can be more than a small position is worth.
+      quantity = [ quantity, position.qty.to_r ].min if side == :sell
       quantity = round_down(quantity, whole_shares && !security.crypto_listing? ? 0 : FRACTION_DIGITS)
       # Rounded against the user. The share is a whole number of units, so a
       # buy rounded up still fits in it.
