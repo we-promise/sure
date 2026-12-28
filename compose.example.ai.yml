@@ -96,6 +96,8 @@ x-rails-env: &rails_env
   DB_HOST: db
   DB_PORT: 5432
   REDIS_URL: redis://redis:6379/1
+  # Days cached results are kept in Redis (default 2); see docs/hosting/docker.md
+  CACHE_DEFAULT_EXPIRY_DAYS: ${CACHE_DEFAULT_EXPIRY_DAYS:-}
   # Seconds a missed scheduled job may run late (default 600); see docs/hosting/docker.md
   SIDEKIQ_CRON_GRACE_PERIOD_SECONDS: ${SIDEKIQ_CRON_GRACE_PERIOD_SECONDS:-}
   # Optional privacy policy and terms URLs for the footer links; see docs/hosting/docker.md

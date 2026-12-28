@@ -55,13 +55,9 @@
         <%= form.collection_select :income_category_id, categories, :id, :display_name,
               { label: t("vests.form.income_category"), include_blank: t("vests.form.no_category"), variant: :badge, searchable: true } %>
       </div>
-      <div class="flex items-center justify-between gap-4 py-1">
-        <div class="text-sm space-y-1">
-          <h4 class="text-primary"><%= t("vests.form.exclude") %></h4>
-          <p class="text-secondary"><%= t("vests.form.exclude_description") %></p>
-        </div>
-        <%= form.toggle :excluded %>
-      </div>
+      <%= render DS::SettingRow.new(label: t("vests.form.exclude"), hint: t("vests.form.exclude_description"), class: "py-1") do |row| %>
+        <%= form.toggle :excluded, "aria-labelledby": row.label_id, "aria-describedby": row.hint_id %>
+      <% end %>
     </div>
 
     <div class="space-y-2">

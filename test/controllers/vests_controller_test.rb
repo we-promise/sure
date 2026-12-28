@@ -280,6 +280,28 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "a vest's tax isn't offered as a transfer, and matching it anyway is refused with the reason" do
+    tax = create_vest.vest_parts.find { |part| part.amount.positive? }
+
+    get category_dropdown_url(transaction_id: tax.entryable_id)
+    assert_response :success
+    assert_select "a[href=?]", new_transaction_transfer_match_path(tax), count: 0
+
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      post transaction_transfer_match_url(tax), params: { transfer_match: { method: "new", target_account_id: accounts(:depository).id } }
+    end
+    assert_redirected_to transactions_url
+    assert_equal I18n.t("activerecord.errors.models.transfer.vest_part"), flash[:alert]
+  end
+
+  test "the exclude switch is named and described for screen readers" do
+    get new_vest_url(account_id: @account.id)
+
+    switch = css_select("input[role=switch][name='vest[excluded]']").first
+    assert_select "##{switch["aria-labelledby"]}", text: I18n.t("vests.form.exclude")
+    assert_select "##{switch["aria-describedby"]}", text: I18n.t("vests.form.exclude_description")
+  end
+
   private
     def vest_params(units_withheld: 30, tax_amount: 300, tax_id: nil)
       {
