@@ -64,6 +64,16 @@ class Rule::HealthTest < ActiveSupport::TestCase
     assert_empty health.duplicates
   end
 
+  test "rules that exclude before and after classification are not duplicates" do
+    types = %w[exclude_transaction bayes_categorize]
+    [ types, types.reverse ].each do |order|
+      @family.rules.create!(resource_type: "transaction", conditions: [ name_condition("like", "metro") ],
+        actions: order.map { |type| Rule::Action.new(action_type: type) })
+    end
+
+    assert_empty health.duplicates
+  end
+
   test "an additional detail condition keeps its key's case and folds only a contains value" do
     upper = create_rule(detail_condition("like", "MCC=ABC"), category: @groceries)
     lower = create_rule(detail_condition("like", "MCC=abc"), category: @dining)
@@ -168,6 +178,16 @@ class Rule::HealthTest < ActiveSupport::TestCase
     assert_equal below, entry.rule
     assert_equal :stopped, entry.reason
     assert_equal [ stop ], entry.by
+  end
+
+  test "a broader category claim leaves neither conflicting rule as the winner" do
+    higher = create_rule(name_condition("like", "woolworths"), category: @groceries)
+    create_rule(name_condition("like", "metro"), category: @dining)
+    create_rule(name_condition("like", "metro"), category: @groceries)
+
+    conflict = health.conflicts.sole
+    assert_nil conflict.winner
+    assert_equal [ higher ], conflict.blocked_by
   end
 
   test "a rule below a stop rule that matches the same transactions is shadowed" do
@@ -321,6 +341,19 @@ class Rule::HealthTest < ActiveSupport::TestCase
     on_labour = create_rule(name_condition("like", "labour"), category: @dining)
 
     assert_includes health.match_nothing, on_labour
+  end
+
+  test "a stopped split leaves later verdicts intact unless the stop itself is uncertain" do
+    create_transaction(account: @account, name: "Hardware delivery", amount: 78)
+    rename = create_rule(name_condition("like", "hardware"), name: "Supplier", active: false)
+    create_rule(name_condition("like", "hardware"), tags: [ @tag ], stop_processing: true)
+    create_rule(amount_condition("=", "78"), split_into: [ "Materials", "Labour" ])
+    on_half = create_rule(amount_condition("=", "39"), category: @dining)
+
+    assert_includes health.match_nothing, on_half
+
+    rename.update!(active: true)
+    assert_not_includes health.match_nothing, on_half
   end
 
   test "an inactive rule that matches nothing is not listed" do
