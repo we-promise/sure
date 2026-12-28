@@ -287,9 +287,122 @@ class Portfolio::SectionRegistryIncomeTest < ActiveSupport::TestCase
     assert_empty income_locals[:yields]
   end
 
+  # Both years are fixed by `as_of`: the period holds only the first payment.
+  test "a security's last twelve months are set beside the twelve before, whatever the period is" do
+    [ [ 10, 6 ], [ 200, 5 ], [ 364, 3 ], [ 365, 4 ], [ 700, 2 ], [ 730, 90 ] ].each { |days, amount| pay_from aapl, amount, days_ago: days }
+
+    assert_equal({ aapl.id => { current: 14, previous: 6 } }, income_locals[:years])
+  end
+
+  test "a security that paid nothing the year before, or less than was reversed, is not compared" do
+    record_since 800
+    pay_from aapl, 6, days_ago: 10
+    assert_empty income_locals[:years]
+
+    pay_from aapl, -6, days_ago: 400
+    assert_empty income_locals[:years]
+  end
+
+  test "the earlier year is not worked out when no account has records that old" do
+    pay_from aapl, 6, days_ago: 10
+    windows = -> { [].tap { |starts| InvestmentStatement.any_instance.stubs(:performance).with { |period:| starts << period.start_date }.returns(@performance); income_locals } }
+    @performance = InvestmentStatement.new(@family, user: nil).performance(period: @period)
+
+    assert_not_includes windows.call, @as_of.prev_year(2) + 1
+    record_since 800
+    assert_includes windows.call, @as_of.prev_year(2) + 1
+  end
+
+  # Paid monthly throughout, an account linked 14 months ago has two of the
+  # earlier year's twelve payments.
+  test "a security is compared only when the records of every account it paid into reach the earlier year's first day" do
+    first_day = (@as_of - (@as_of.prev_year(2) + 1)).to_i
+    [ 10, 400 ].each { |days| pay_from aapl, 6, days_ago: days }
+    assert_empty income_locals[:years]
+
+    entry = record_since first_day - 1
+    assert_empty income_locals[:years]
+    entry.update!(date: entry.date - 1)
+    assert_equal [ aapl.id ], income_locals[:years].keys
+
+    second = create_portfolio_account(family: @family)
+    income_trade account: second, date: @as_of - 20, amount: 3, security: aapl
+    assert_empty income_locals[:years]
+    record_since first_day, account: second
+    assert_equal [ aapl.id ], income_locals[:years].keys
+  end
+
+  # Its own dividends may be older than the first record its provider sent.
+  test "a security is not compared while an account holding it has no records that old" do
+    record_since 800
+    [ 10, 400 ].each { |days| pay_from aapl, 6, days_ago: days }
+    second = create_portfolio_account(family: @family)
+    hold aapl, account: second
+    assert_empty income_locals[:years]
+
+    record_since 800, account: second
+    assert_equal [ aapl.id ], income_locals[:years].keys
+  end
+
+  # What it paid after the account was closed is not read.
+  test "a security is not compared once an account it paid into is closed" do
+    record_since 800
+    [ 10, 400 ].each { |days| pay_from aapl, 6, days_ago: days }
+    closed = create_portfolio_account(family: @family)
+    record_since 800, account: closed
+    income_trade account: closed, date: @as_of - 400, amount: 3, security: aapl
+    lay_balance account: closed, date: @as_of - 100, opening: 1_000, closing: 1_000
+    assert_equal({ current: 6, previous: 9 }, income_locals[:years][aapl.id])
+
+    closed.disable!
+    assert_empty income_locals[:years]
+  end
+
+  # Linking an account dates an opening balance two years back, whatever the
+  # provider sent.
+  test "an opening balance is not a record of the earlier year" do
+    [ 10, 400 ].each { |days| pay_from aapl, 6, days_ago: days }
+    @account.entries.create!(name: "Opening balance", date: @as_of - 800, amount: 1_000, currency: "USD", entryable: Valuation.new(kind: "opening_anchor"))
+
+    assert_empty income_locals[:years]
+  end
+
+  test "no security is compared while a rate is missing in either year" do
+    record_since 800
+    [ 10, 400 ].each { |days| pay_from aapl, 6, days_ago: days }
+    euros = create_portfolio_account(family: @family, currency: "EUR")
+
+    [ 200, 500 ].each do |days|
+      entry = income_trade account: euros, date: @as_of - days, amount: 3, security: aapl
+      assert_empty income_locals[:years], "#{days} days ago"
+      entry.destroy!
+    end
+    assert_equal [ aapl.id ], income_locals[:years].keys
+  end
+
+  # It may be this security's, also in an account that never names one.
+  test "no security is compared while a dividend in either year names none" do
+    record_since 800
+    [ 10, 400 ].each { |days| pay_from aapl, 6, days_ago: days }
+    other = create_portfolio_account(family: @family)
+
+    [ 200, 500 ].each do |days|
+      entry = income_transaction account: other, date: @as_of - days, amount: 3
+      assert_empty income_locals[:years], "#{days} days ago"
+      entry.destroy!
+    end
+    income_transaction account: other, date: @as_of - 200, amount: 3, label: "Interest"
+    assert_equal [ aapl.id ], income_locals[:years].keys
+  end
+
   private
     def aapl
       securities(:aapl)
+    end
+
+    # An entry that is no income, so the account's records reach that far back.
+    def record_since(days_ago, account: @account)
+      account.entries.create!(name: "Deposit", date: @as_of - days_ago, amount: -5, currency: account.currency, entryable: Transaction.new)
     end
 
     def pay_from(security, amount, days_ago:)

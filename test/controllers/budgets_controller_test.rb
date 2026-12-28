@@ -44,12 +44,46 @@ class BudgetsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, ERB::Util.html_escape(I18n.t("budgets.available_cash.currency_warning", currencies: "EUR", currency: "USD"))
   end
 
-  test "show renders when the budget has spending but no expected income" do
-    budgets(:one).update!(budgeted_spending: 4000, expected_income: nil)
+  test "show leaves expected income out when the budget has none" do
+    income_heading = I18n.t("budgets.budgeted_summary.expected_income")
 
     get budget_url(Budget.date_to_param(Date.current))
+    assert_select "h3", text: income_heading, count: 1
 
-    assert_response :success
+    # Zero is what the assistant used to store for "none".
+    [ nil, 0 ].each do |income|
+      budgets(:one).update!(budgeted_spending: 4000, expected_income: income)
+      get budget_url(Budget.date_to_param(Date.current))
+
+      assert_response :success
+      assert_select "h3", text: income_heading, count: 0
+      assert_select "h3", text: I18n.t("budgets.budgeted_summary.budgeted"), count: 1
+    end
+
+    # The form takes a negative amount, so one stays where it can be seen.
+    budgets(:one).update!(expected_income: -100)
+    get budget_url(Budget.date_to_param(Date.current))
+
+    assert_select "h3", text: income_heading, count: 1
+    assert_match "-$100.00", response.body
+  end
+
+  test "the budget form asks for spending and leaves expected income optional" do
+    get edit_budget_url(Budget.date_to_param(Date.current))
+
+    assert_select "input[name='budget[budgeted_spending]'][required]"
+    assert_select "input[name='budget[expected_income]']:not([required])"
+  end
+
+  test "a budget can be set up with planned spending alone" do
+    budgets(:one).update!(budgeted_spending: nil, expected_income: 7000)
+    param = Budget.date_to_param(Date.current)
+
+    patch budget_url(param), params: { budget: { budgeted_spending: "1500", expected_income: "" } }
+
+    assert_redirected_to budget_budget_categories_path(budgets(:one).reload)
+    assert budgets(:one).initialized?
+    assert_nil budgets(:one).expected_income
   end
 
   test "show reconciles parent overage without marking shared children over budget" do
@@ -209,6 +243,24 @@ class BudgetsControllerTest < ActionDispatch::IntegrationTest
     assert_match I18n.t("budgets.available_cash.free"), response.body
   end
 
+  test "the budget points to savings goals until preview features are on" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => false))
+    get budget_url(Budget.date_to_param(Date.current))
+
+    assert_select "p", text: "You can also set savings goals. They are a preview feature: turn on preview features in your preferences to use them."
+    link = css_select("#budget-goals-hint a").sole["href"]
+
+    get link
+    assert_response :success
+    assert_select "input[type=checkbox]##{URI(link).fragment}[name=?]", "user[preview_features_enabled]"
+
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => true))
+    get budget_url(Budget.date_to_param(Date.current))
+
+    assert_select "#budget-goals-hint", count: 0
+    assert_match I18n.t("budgets.available_cash.heading"), response.body
+  end
+
   test "the free figure is the cash panel's one hero figure" do
     @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
     start_date = Date.current.beginning_of_month
@@ -289,6 +341,18 @@ class BudgetsControllerSharingTest < ActionDispatch::IntegrationTest
     patch budget_url(Budget.date_to_param(@date), params: { owner: @owner.id }),
           params: { budget: { budgeted_spending: 1000, expected_income: 2000 } }
     assert_response :not_found
+  end
+
+  test "a read_only viewer is pointed to savings goals too" do
+    Budget.find_or_bootstrap(@family, start_date: @date, user: @owner)
+    BudgetShare.create!(owner: @owner, viewer: @viewer, permission: "read_only")
+    assert_not @viewer.preview_features_enabled?
+    sign_in @viewer
+
+    get budget_url(Budget.date_to_param(@date), params: { owner: @owner.id })
+
+    assert_response :success
+    assert_select "#budget-goals-hint a", count: 1
   end
 
   test "a read_write BudgetShare lets the viewer edit the owner's budget" do

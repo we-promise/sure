@@ -97,7 +97,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "h1", text: I18n.t("portfolios.show.title")
     assert_select "turbo-frame#portfolio_sections"
-    assert_equal %w[kpis performance value_chart realized_gains income holdings accounts targets], css_select("[data-section-key]").map { |node| node["data-section-key"] }
+    assert_equal %w[kpis performance value_chart realized_gains income holdings accounts targets x_ray], css_select("[data-section-key]").map { |node| node["data-section-key"] }
   end
 
   test "the period picker reflects the requested period" do
@@ -722,7 +722,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     # account holds a balance on two days of the period, so there is no
     # time-weighted return to draw, rather than a flat line of 100s chained
     # from calendar rows of zeros.
-    assert_equal %w[value_chart kpis performance realized_gains income holdings accounts targets], css_select("[data-section-key]").map { |node| node["data-section-key"] }
+    assert_equal %w[value_chart kpis performance realized_gains income holdings accounts targets x_ray], css_select("[data-section-key]").map { |node| node["data-section-key"] }
     assert_select "[data-section-key=kpis][data-reports-section-collapsed-value=?]", "true"
     assert_select "[data-section-key=value_chart][data-reports-section-collapsed-value=?]", "false"
   end
@@ -789,7 +789,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "holdings" => true }, @user.preferences["portfolio_collapsed_sections"])
 
     get portfolio_path
-    assert_equal %w[accounts holdings kpis performance value_chart realized_gains income targets], css_select("[data-section-key]").map { |node| node["data-section-key"] }
+    assert_equal %w[accounts holdings kpis performance value_chart realized_gains income targets x_ray], css_select("[data-section-key]").map { |node| node["data-section-key"] }
     assert_select "[data-section-key=holdings][data-reports-section-collapsed-value=?]", "true"
   end
 

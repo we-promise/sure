@@ -17,7 +17,7 @@ class Portfolio::SectionRegistry
   # The built-in section keys, in declaration order. The preferences
   # endpoint accepts only these, so a saved order or collapsed set cannot
   # carry arbitrary strings into the user's preferences.
-  KEYS = %w[kpis performance drivers index_chart comparison value_chart realized_gains income holdings accounts data_quality targets].freeze
+  KEYS = %w[kpis performance drivers index_chart comparison value_chart realized_gains income holdings accounts data_quality targets x_ray].freeze
 
   # Everything an account card's logo reads, preloaded onto the cards.
   CARD_PRELOADS = [ { logo_attachment: :blob }, :accountable, :plaid_account, :simplefin_account, { account_providers: :provider } ].freeze
@@ -30,8 +30,8 @@ class Portfolio::SectionRegistry
   # falls back to its defaults for anything else.
   #
   # `whole_statement` is the unfiltered one when `statement` covers only the
-  # account the page is filtered to. The targets are for the whole portfolio,
-  # so their section reads it.
+  # account the page is filtered to. The targets and the X-ray checks are for the
+  # whole portfolio, so their sections read it.
   #
   # `extra_sections` are appended after the built-ins, in the order given. It
   # is the seam that keeps this list open: a section can be added (or a test
@@ -159,7 +159,7 @@ class Portfolio::SectionRegistry
           title: "portfolios.sections.income",
           partial: "portfolios/income",
           locals: shared_locals.merge(income: performance.income, trailing: trailing_performance.income, bars: income_bars,
-                                      securities: income_by_security, yields: income_yields,
+                                      securities: income_by_security, yields: income_yields, years: income_years,
                                       rate_missing: income_rate_missing?, card_total: kpis[:income]),
           visible: true,
           collapsible: true
@@ -195,7 +195,15 @@ class Portfolio::SectionRegistry
           key: "targets",
           title: "portfolios.sections.targets",
           partial: "portfolios/targets",
-          locals: shared_locals.merge(drift: drift, filtered: !statement.equal?(whole_statement)),
+          locals: shared_locals.merge(drift: drift, filtered: filtered?),
+          visible: true,
+          collapsible: true
+        },
+        {
+          key: "x_ray",
+          title: "portfolios.sections.x_ray",
+          partial: "portfolios/x_ray",
+          locals: shared_locals.merge(results: x_ray_results, whole_statement: whole_statement, filtered: filtered?),
           visible: true,
           collapsible: true
         }
@@ -397,7 +405,11 @@ class Portfolio::SectionRegistry
     # figure that moved with the picker would be a different figure in every
     # view. It opens the day after the same date a year earlier.
     def trailing_performance
-      @trailing_performance ||= statement.performance(period: Period.custom(start_date: as_of.prev_year + 1.day, end_date: as_of))
+      @trailing_performance ||= statement.performance(period: year_to(as_of))
+    end
+
+    def year_to(date)
+      Period.custom(start_date: date.prev_year + 1.day, end_date: date)
     end
 
     def income_by_security
@@ -424,19 +436,67 @@ class Portfolio::SectionRegistry
       @income_yields ||= if trailing_performance.rate_missing?
         {}
       else
-        trailing = Portfolio::IncomeBySecurity.from_income(trailing_performance.income)
         held = holdings_rows.index_by { |row| row.security.id }
-        unnamed = trailing.unattributed_events.select { |event| event.label == "Dividend" }.map(&:account_id)
+        unnamed = accounts_with_unnamed_dividends(trailing_by_security)
 
         income_by_security.rows.each_with_object({}) do |row, yields|
           cost = known_cost(held[row.security.id])
           next unless cost&.positive?
 
           account_ids = held[row.security.id].positions.map(&:account_id)
-          income = trailing.amount_from(row.security, account_ids)
+          income = trailing_by_security.amount_from(row.security, account_ids)
           yields[row.security.id] = income / cost unless income.zero? || account_ids.intersect?(unnamed)
         end
       end
+    end
+
+    # What each listed security paid in the last twelve months and in the twelve
+    # before, { security id => { current:, previous: } }. Amounts and no
+    # percentage: buying more of a security raises them as a higher dividend does.
+    #
+    # Absent when some of either year's income may not be in it: a rate is
+    # missing, a dividend names no security, or an account that was paid it or
+    # holds it now is closed or has no records as old as the earlier year's
+    # first day. Absent too when it paid nothing net that year. Older records can
+    # still have gaps in them, so the sentence says the amounts are recorded.
+    def income_years
+      return {} if income_by_security.rows.empty? || trailing_performance.rate_missing?
+
+      # Asked first: working out the earlier year costs far more than this.
+      earlier_period = year_to(as_of.prev_year)
+      recorded = accounts_recorded_since(earlier_period.start_date)
+      return {} if recorded.empty?
+
+      earlier_performance = statement.performance(period: earlier_period)
+      return {} if earlier_performance.rate_missing?
+
+      years = [ trailing_by_security, Portfolio::IncomeBySecurity.from_income(earlier_performance.income) ]
+      return {} if years.any? { |year| accounts_with_unnamed_dividends(year).any? }
+
+      accounts = years.flat_map(&:rows).group_by { |row| row.security.id }.transform_values { |rows| rows.flat_map(&:events).map(&:account_id) }
+      holdings_rows.each { |row| accounts[row.security.id]&.concat(row.positions.map(&:account_id)) }
+
+      income_by_security.rows.each_with_object({}) do |row, compared|
+        current, previous = years.map { |year| year.amount_for(row.security) }
+        next unless previous.positive? && accounts.fetch(row.security.id).to_set.subset?(recorded)
+
+        compared[row.security.id] = { current: current, previous: previous }
+      end
+    end
+
+    # Of the accounts still open, those with a record from that day or before.
+    # Valuations are not counted: linking an account dates its opening balance
+    # two years back, however little history the provider sent.
+    def accounts_recorded_since(date)
+      Entry.where(account_id: statement.historical_scope.account_ids).where.not(entryable_type: "Valuation").where(date: ..date).distinct.pluck(:account_id).to_set - statement.historical_scope.active_until_dates.keys
+    end
+
+    def trailing_by_security
+      @trailing_by_security ||= Portfolio::IncomeBySecurity.from_income(trailing_performance.income)
+    end
+
+    def accounts_with_unnamed_dividends(income)
+      income.unattributed_events.select { |event| event.label == "Dividend" }.map(&:account_id)
     end
 
     # A held security's cost over every unit of it, in the family currency, or
@@ -545,6 +605,15 @@ class Portfolio::SectionRegistry
 
     def drift
       @drift ||= Portfolio::Drift.new(whole_statement, user ? Portfolio::AllocationTargets.for(user) : Portfolio::AllocationTargets.new)
+    end
+
+    # The thresholds are the user's, so without one there is nothing to check.
+    def x_ray_results
+      @x_ray_results ||= user ? Portfolio::XRay.new(whole_statement, user: user).results : []
+    end
+
+    def filtered?
+      !statement.equal?(whole_statement)
     end
 
     def shared_locals
