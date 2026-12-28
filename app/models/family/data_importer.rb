@@ -31,9 +31,12 @@ class Family::DataImporter
     end
   end
 
-  SUPPORTED_TYPES = %w[Account Balance Category Tag Merchant ProviderMerchant RecurringTransaction RecurrenceRule RecurringOccurrence RecurringAllocation RecurringPriceChange RecurringMatchRejection Transaction Transfer RejectedTransfer Trade Holding Valuation Budget BudgetCategory Rule].freeze
+  SUPPORTED_TYPES = %w[Account Balance Category Tag Merchant ProviderMerchant RecurringTransaction RecurrenceRule RecurringOccurrence RecurringAllocation RecurringPriceChange RecurringMatchRejection Transaction Transfer RejectedTransfer Trade Holding EquityGrant Valuation Budget BudgetCategory Rule].freeze
   PROPERTY_DETAIL_ATTRIBUTES = %w[year_built area_value area_unit].freeze
   PROPERTY_ADDRESS_ATTRIBUTES = %w[line1 line2 locality region county postal_code country].freeze
+  EQUITY_GRANT_ATTRIBUTES = %w[grant_identifier ticker grant_type grant_date total_units strike_price forfeited_on notes].freeze
+  SECURITY_ATTRIBUTES = %w[name exchange_operating_mic exchange_mic exchange_acronym country_code country_source kind website_url].freeze
+  EQUITY_VEST_ATTRIBUTES = %w[vest_date units units_withheld net_proceeds currency].freeze
   VEHICLE_DETAIL_ATTRIBUTES = %w[make model year mileage_value mileage_unit].freeze
   ACCOUNTABLE_TYPE_CLASSES = {
     "Depository" => Depository, "Investment" => Investment, "Crypto" => Crypto,
@@ -70,6 +73,7 @@ class Family::DataImporter
     transactions: "Transaction",
     budgets: "Budget",
     securities: "Security",
+    equity_grants: "EquityGrant",
     rules: "Rule"
   }.freeze
   SUMMARY_KEYS = {
@@ -90,6 +94,7 @@ class Family::DataImporter
     "RejectedTransfer" => "rejected_transfers",
     "Trade" => "trades",
     "Holding" => "holdings",
+    "EquityGrant" => "equity_grants",
     "Valuation" => "valuations",
     "Budget" => "budgets",
     "BudgetCategory" => "budget_categories",
@@ -114,6 +119,7 @@ class Family::DataImporter
       transactions: {},
       budgets: {},
       securities: {},
+      equity_grants: {},
       rules: {}
     }
     account_targets.each { |source_id, account| @id_mappings[:accounts][source_id] = account.id }
@@ -152,6 +158,7 @@ class Family::DataImporter
       import_rejected_transfers(records["RejectedTransfer"] || [])
       import_trades(records["Trade"] || [])
       import_holdings(records["Holding"] || [])
+      import_equity_grants(records["EquityGrant"] || [])
       import_valuations(records["Valuation"] || [])
       import_budgets(records["Budget"] || [])
       import_budget_categories(records["BudgetCategory"] || [])
@@ -1606,6 +1613,55 @@ class Family::DataImporter
 
         created = upsert_imported_holding!(account, security, holding_date, holding_currency, holding_attributes)
         increment_summary("Holding", created ? :created : :updated)
+      end
+    end
+
+    # A grant and its vests are restored together: one the app can't hold is
+    # dropped whole and counted, and the rest still import.
+    def import_equity_grants(records)
+      records.each do |record|
+        data = record["data"]
+        old_id = data["id"]
+
+        require_source_id!("EquityGrant", old_id)
+
+        new_account_id = mapped_id(:accounts, data["account_id"], record_type: "EquityGrant")
+        next unless new_account_id
+
+        account = @family.accounts.find(new_account_id)
+        grant = mapped_record(:equity_grants, old_id, account.equity_grants, record_type: "EquityGrant") || EquityGrant.new(account: account)
+        created = grant.new_record?
+
+        if (field = %w[grant_date forfeited_on].find { |date| data[date].present? && parse_import_date(data[date]).nil? })
+          invalid_record!("EquityGrant", field, data[field])
+          next
+        end
+
+        # The listing the grant was priced from. A grant exported before one
+        # was found has none, and looks its ticker up again.
+        security = data["security"].presence && find_or_create_security(
+          data["security"]["ticker"], nil, old_security_id: data["security"]["id"],
+          **data["security"].slice(*SECURITY_ATTRIBUTES).symbolize_keys
+        )
+
+        begin
+          EquityGrant.transaction(requires_new: true) do
+            grant.assign_attributes(data.slice(*EQUITY_GRANT_ATTRIBUTES))
+            grant.security = security if security
+            grant.save!
+            Array(data["vests"]).each do |vest_data|
+              vest = grant.vests.find_or_initialize_by(vest_date: parse_import_date(vest_data["vest_date"]))
+              vest.update!(vest_data.slice(*EQUITY_VEST_ATTRIBUTES))
+            end
+          end
+        rescue ActiveRecord::RecordInvalid => e
+          field = e.record.errors.attribute_names.first
+          invalid_record!("EquityGrant", field.to_s, e.record.try(field))
+          next
+        end
+
+        map_source!(:equity_grants, old_id, grant)
+        increment_summary("EquityGrant", created ? :created : :updated)
       end
     end
 
