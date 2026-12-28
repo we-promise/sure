@@ -307,6 +307,29 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "updating a Trading 212 transfer's price keeps its cash amount zero" do
+    entry = @investment_account.entries.create!(
+      name: "Transfer shares", date: Date.current, amount: 0, currency: "USD", source: "trading212", external_id: "fop_price_edit",
+      entryable: Trade.new(security: securities(:aapl), qty: -2, price: 100, currency: "USD",
+                           investment_activity_label: "Transfer")
+    )
+
+    patch api_v1_trade_url(entry.trade), params: { trade: { price: 110 } }, headers: api_headers(read_write_api_key)
+
+    assert_response :success
+    assert_equal 0, entry.reload.amount
+    assert_equal 110, entry.trade.price
+    assert_equal "Transfer", entry.trade.investment_activity_label
+
+    adapter = Account::ProviderImportAdapter.new(@investment_account)
+    2.times do
+      adapter.import_trade(external_id: "fop_price_edit", security: securities(:aapl), quantity: -2, price: 100,
+                           amount: 0, currency: "USD", date: Date.current, source: "trading212", activity_label: "Transfer")
+    end
+    assert_equal 0, entry.reload.amount
+    assert_equal 110, entry.trade.price
+  end
+
   # The update and its follow-up writes are one change: if marking fails, the
   # edit rolls back too, so a retry finds the change still to make and marks,
   # locks and syncs it then.

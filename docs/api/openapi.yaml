@@ -11096,7 +11096,8 @@ paths:
                       description: Positive quantity. Sending qty, price, type or
                         nature recomputes the entry amount as signed qty * price +
                         fee, where qty is negative on a sell; what the request leaves
-                        out is taken from the trade.
+                        out is taken from the trade. Trading 212 transfers keep a
+                        zero amount while their label remains Transfer.
                     price:
                       type: number
                       description: Positive price per unit

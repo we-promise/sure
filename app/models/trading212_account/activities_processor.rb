@@ -96,7 +96,8 @@ class Trading212Account::ActivitiesProcessor
         name:           build_order_name(security.ticker, signed_quantity, transfer: transfer),
         source:         "trading212",
         activity_label: activity_label,
-        exchange_rate:  exchange_rate
+        exchange_rate:  exchange_rate,
+        clear_exchange_rate: transfer
       )
 
       true

@@ -185,6 +185,7 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
     entry.update!(notes: "Moved to another broker")
     entry.lock_saved_attributes!
     entry.mark_user_modified!
+    entry.trade.update_column(:extra, { "exchange_rate" => 1.2 })
 
     order["fill"]["type"] = "FOP"
     @trading212_account.update!(raw_orders_payload: [ order ])
@@ -195,9 +196,17 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
     entry.reload
     assert_equal 0, entry.amount
     assert_equal "Transfer", entry.trade.investment_activity_label
-    assert_nil entry.trade.realized_gain_loss
+    assert_nil entry.trade.exchange_rate
 
     security = entry.trade.security
+    @account.holdings.create!(account_provider: @trading212_account.account_provider, security: security,
+                              date: before_transfer, qty: 15, price: 25, amount: 375, currency: "GBP", cost_basis: 10)
+    sale = @account.entries.create!(name: "Sale", date: transfer_date, amount: -250, currency: "GBP",
+                                    entryable: Trade.new(security: security, qty: -10, price: 25, currency: "GBP",
+                                                         investment_activity_label: "Sell"))
+    assert_not_nil sale.trade.realized_gain_loss
+    assert_nil entry.trade.realized_gain_loss
+    sale.destroy!
     @account.holdings.create!(account_provider: @trading212_account.account_provider, security: security,
                               date: Date.current, qty: 5, price: 25, amount: 125, currency: "GBP")
     @account.entries.create!(name: "Current balance", date: Date.current, amount: 225, currency: "GBP",
@@ -233,6 +242,7 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
 
     entry = @account.trades.sole.entry
     assert_equal 0, entry.amount
+    assert_nil entry.trade.exchange_rate
     assert_equal "Transfer", entry.trade.investment_activity_label
     assert_equal 10, entry.trade.qty
   end

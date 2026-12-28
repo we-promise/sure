@@ -724,9 +724,10 @@ class Account::ProviderImportAdapter
   # @param source [String] Provider name
   # @param activity_label [String, nil] Investment activity label (e.g., "Buy", "Sell", "Reinvestment")
   # @param exchange_rate [BigDecimal, Numeric, nil] Optional provider-supplied FX rate into the account currency
+  # @param clear_exchange_rate [Boolean] Clear a previously imported FX rate when no rate applies
   # @param fee [BigDecimal, Numeric, nil] Optional provider-reported transaction fee, already included in `amount`
   # @return [Entry] The created entry with trade
-  def import_trade(security:, quantity:, price:, amount:, currency:, date:, name: nil, external_id: nil, source:, activity_label: nil, exchange_rate: nil, fee: nil)
+  def import_trade(security:, quantity:, price:, amount:, currency:, date:, name: nil, external_id: nil, source:, activity_label: nil, exchange_rate: nil, clear_exchange_rate: false, fee: nil)
     raise ArgumentError, "security is required" if security.nil?
     raise ArgumentError, "source is required" if source.blank?
 
@@ -768,9 +769,18 @@ class Account::ProviderImportAdapter
       end
 
       label = activity_label || (quantity > 0 ? "Buy" : "Sell")
-      # Some older edits only marked the entry as modified.
-      if entry.user_modified? && entry.locked_attributes.empty? && trade.locked_attributes.empty?
+      existing_label = trade.investment_activity_label
+      manual_activity = entry.user_modified? && existing_label.present? && Trade::SIDE_LABELS.exclude?(existing_label)
+      fop_side_correction = source == "trading212" && label == Trade::TRANSFER_LABEL && Trade::SIDE_LABELS.include?(existing_label)
+      if entry.user_modified? && !fop_side_correction
         label = trade.investment_activity_label.presence || label
+      end
+
+      if source == "trading212" && activity_label == Trade::TRANSFER_LABEL && entry.persisted?
+        label_conflict = label != Trade::TRANSFER_LABEL ||
+          (trade.locked?(:investment_activity_label) && trade.investment_activity_label != Trade::TRANSFER_LABEL)
+        amount_conflict = (entry.locked?(:amount) || entry.locked?(:currency)) && !entry.amount.zero?
+        raise ArgumentError, "Locked fields conflict with a cashless transfer" if label_conflict || amount_conflict
       end
       trade_attributes = {
         security: security,
@@ -779,7 +789,7 @@ class Account::ProviderImportAdapter
         currency: currency,
         investment_activity_label: label
       }
-      trade_attributes[:exchange_rate] = exchange_rate unless exchange_rate.nil?
+      trade_attributes[:exchange_rate] = exchange_rate if !exchange_rate.nil? || clear_exchange_rate
       trade_attributes[:fee] = fee unless fee.nil?
 
       entry_attributes = {
@@ -791,9 +801,15 @@ class Account::ProviderImportAdapter
 
       if entry.persisted?
         entry_attributes.except!(:amount, :currency) if entry.locked?(:amount) || entry.locked?(:currency)
+        if manual_activity && existing_label == Trade::TRANSFER_LABEL && label == Trade::TRANSFER_LABEL && activity_label != Trade::TRANSFER_LABEL
+          entry_attributes.except!(:amount, :currency)
+        end
         entry_attributes.reject! { |attribute, _| entry.locked?(attribute) }
         trade_attributes.delete(:security) if trade.locked?(:security_id)
         trade_attributes.delete(:exchange_rate) if trade.locked?(:extra)
+        if (entry.locked?(:amount) || entry.locked?(:currency)) && entry.currency != currency && !trade.locked?(:extra)
+          trade_attributes[:exchange_rate] = nil
+        end
         trade_attributes.reject! { |attribute, _| trade.locked?(attribute) }
       end
 
