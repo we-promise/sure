@@ -12,11 +12,6 @@ It is plain text with one placeholder, `{{base_url}}`, so the same wording serve
 | Onboarding Tools/AI step ("Bring your own AI agent" textarea) | Read the file and substitute `base_url`; see below. |
 | End-to-end tests | Render the file for the test instance and assert on the result, for example that `{{base_url}}` is gone and `/mcp` answers. |
 
-Sure's built-in Assistant also offers the Codex plugin's three example questions in an empty chat. Selecting one fills
-the composer with an editable prompt. The Docker prompt asks for steps from the official hosting guide, the grocery
-prompt includes the previous calendar month's dates, and the Uber prompt asks for a rule preview before any changes.
-The English wording lives in `config/locales/views/chats/en.yml`.
-
 ## Rendering it in Rails
 
 `docs/` ships in the Docker image (the guides page already reads `docs/onboarding/guide.md`), so the textarea only has to
