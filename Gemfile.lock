@@ -988,7 +988,7 @@ DEPENDENCIES
   opentelemetry-sdk (~> 1.13)
   ostruct
   pagy
-  pdf-reader (~> 2.18)
+  pdf-reader (~> 2.17)
   pg (~> 1.5)
   plaid
   posthog-rails (~> 3.26.0)
