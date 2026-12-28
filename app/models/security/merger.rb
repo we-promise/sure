@@ -1,12 +1,12 @@
 # Folds one security row into another that stands for the same instrument and
 # deletes it, moving everything that references it: holdings, trades, lots,
-# prices, splits, tags, classification proposals and constituents, import
-# mappings, and a classification a person asserted. Rows the target already
-# has for the same key win, except holdings, where the most recently written
-# row for an (account, date, currency) is kept, and splits, where a manual row
-# outranks a provider's (Security::Split.move!). Accounts that referenced the
-# merged row are synced afterwards so their holdings and balances are rebuilt
-# on one row.
+# prices, splits, tags, classification proposals, constituents, family
+# benchmarks, watchlist items and import mappings, and a classification a
+# person asserted. Rows the target already has for the same key win, except
+# holdings, where the most recently written row for an (account, date,
+# currency) is kept, and splits, where a manual row outranks a provider's
+# (Security::Split.move!). Accounts that referenced the merged row are synced
+# afterwards so their holdings and balances are rebuilt on one row.
 class Security::Merger
   # Who asserted a classification, by how far it outranks the rest: a person by
   # hand, then a person approving a proposal. Unlisted sources rank zero.
@@ -87,6 +87,8 @@ class Security::Merger
         move_unless_target_has(Security::Price, :date, :currency)
         Security::Split.move!(from: from, to: into)
         move_classification_proposals!
+        move_benchmarks!
+        move_unless_target_has(WatchlistItem, :family_id)
         move_taggings!
         move_import_mappings!(now)
         kept = classification_from(source, target).merge(move_constituents!(source, target, now))
@@ -216,6 +218,17 @@ class Security::Merger
     def move_import_mappings!(now)
       Import::Mapping.where(mappable_type: "Security", mappable_id: from.id)
         .update_all(mappable_id: into.id, updated_at: now)
+    end
+
+    # A family that benchmarks both keeps the target's row, made primary when
+    # the source's row was. The source's row goes first, so the family never
+    # holds two primaries.
+    def move_benchmarks!
+      promoted = FamilyBenchmark.where(security_id: from.id, primary: true)
+        .where(family_id: FamilyBenchmark.where(security_id: into.id).select(:family_id))
+        .pluck(:family_id)
+      move_unless_target_has(FamilyBenchmark, :family_id)
+      FamilyBenchmark.where(security_id: into.id, family_id: promoted).update_all(primary: true, updated_at: Time.current)
     end
 
     def move_taggings!

@@ -117,8 +117,16 @@ class RecurringTransaction
           }
         end
 
-        result = RecurringOccurrence.insert_all(rows, unique_by: "idx_recurring_occurrences_identity")
+        result = RecurringOccurrence.transaction(requires_new: true) do
+          RecurringOccurrence.insert_all(rows, unique_by: "idx_recurring_occurrences_identity")
+        end
         result.rows.size
+      rescue ActiveRecord::InvalidForeignKey
+        # Series can be destroyed outside the family lock (UI, API, cascades)
+        # between being loaded and this insert; nothing is left to generate.
+        raise if RecurringTransaction.exists?(series.id)
+
+        0
       end
 
       # Rows a schedule edit kept from the previous rule are paid or past-due
