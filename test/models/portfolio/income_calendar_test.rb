@@ -252,6 +252,10 @@ class Portfolio::IncomeCalendarTest < ActiveSupport::TestCase
     assert_equal [ Date.new(2026, 9, 10), BigDecimal(100) ], [ nearer.date, nearer.amount ], "a payment made after the reversal is not the one it took back"
     closest = august.call([ 5, 100 ], [ 5, "102.5" ], [ 8, 98 ], [ 8, -100 ], [ 9, -101 ])
     assert_equal [ Date.new(2026, 9, 8), BigDecimal(98) ], [ closest.date, closest.amount ], "both reversals take the nearest amounts between them"
+    [ [ 102, 100 ], [ 100, 102 ] ].each do |earlier, later|
+      tied = august.call([ 5, earlier ], [ 8, later ], [ 9, -101 ])
+      assert_equal [ Date.new(2026, 9, 8), BigDecimal(later) ], [ tied.date, tied.amount ], "of two equally near credits, the earlier is taken back"
+    end
     assert_equal Date.new(2026, 9, 10), august.call([ 5, -500 ], [ 6, 500 ], [ 10, 100 ]).date, "a reversal dated before its payment"
     assert_equal Date.new(2026, 9, 10), august.call([ 8, -1 ], [ 10, 100 ]).date, "tax posted first"
     assert_equal Date.new(2026, 9, 8), august.call([ 8, 60 ], [ 10, 40 ]).date, "paid in two parts"

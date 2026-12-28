@@ -94,17 +94,18 @@ class Portfolio::IncomeCalendar
     credits = events.select { |event| event.amount.positive? }.sort_by { |event| [ event.amount, event.date ] }
     reversals = events.select { |event| event.amount.negative? }.sort_by { |event| [ -event.amount, event.date ] }
 
-    # best[i] is [ matches, -total difference, matched events ] among the first i credits.
-    best = Array.new(credits.size + 1, [ 0, 0, [] ])
+    # best[i] is [ matches, -total difference, -total of the credits' days, matched events ]
+    # among the first i credits.
+    best = Array.new(credits.size + 1, [ 0, 0, 0, [] ])
     reversals.each do |reversal|
       best = credits.each_with_index.with_object([ best.first ]) do |(credit, i), found|
         options = [ found[i], best[i + 1] ]
         difference = (credit.amount + reversal.amount).abs
         if difference <= credit.amount * REVERSAL_MARGIN && yield(credit, reversal)
-          matches, closeness, matched = best[i]
-          options << [ matches + 1, closeness - difference, matched + [ credit, reversal ] ]
+          matches, closeness, earliness, matched = best[i]
+          options << [ matches + 1, closeness - difference, earliness - credit.date.jd, matched + [ credit, reversal ] ]
         end
-        found << options.max_by { |matches, closeness, _| [ matches, closeness ] }
+        found << options.max_by { |option| option.first(3) }
       end
     end
 
