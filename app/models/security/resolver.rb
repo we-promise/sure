@@ -173,6 +173,14 @@ class Security::Resolver
         filtered_candidates = filtered_candidates.select { |s| country_matches?(s.country_code) }
       end
 
+      # Without an exchange MIC we cannot disambiguate listings, so only accept
+      # exact ticker matches. Otherwise internal plan codes (e.g. SimpleFIN 401(k)
+      # "O24L") can be paired with unrelated symbols that merely start with the
+      # same prefix (e.g. "O24LH.NX" on ENX).
+      if exchange_operating_mic.blank?
+        filtered_candidates = filtered_candidates.select { |s| s.ticker&.upcase.to_s == symbol.upcase.to_s }
+      end
+
       # 1. Prefer exact ticker matches (MSTR before MSTRX when searching for "MSTR")
       # 2. Prefer exact exchange_operating_mic matches (if one was provided)
       # 3. Rank by country relevance (lower index in the list is more relevant)

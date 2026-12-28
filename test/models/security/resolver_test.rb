@@ -673,12 +673,37 @@ class Security::ResolverTest < ActiveSupport::TestCase
     placeholder = Security.create!(ticker: "PNDV", offline: true, offline_reason: "resolution_pending")
     stub_listed_search("PNDV", match_ticker: "PNDVX")
 
-    resolved = Security::Resolver.new("PNDV").resolve
+    assert_no_difference "Security.count" do
+      resolved = Security::Resolver.new("PNDV").resolve
 
-    assert_equal "PNDVX", resolved.ticker
+      assert_equal placeholder, resolved
+      assert resolved.offline?, "Exchange-blind lookups must not accept a different provider ticker"
+    end
+
     placeholder.reload
     assert_nil placeholder.exchange_operating_mic
-    assert_equal "resolution_pending", placeholder.offline_reason
+    assert_nil placeholder.offline_reason, "A successful search without an exact ticker confirms no match"
+  end
+
+  # Regression for we-promise/sure#6893: SimpleFIN 401(k) plan codes such as O24L
+  # must not resolve to a longer ticker on a foreign exchange (e.g. O24LH.NX / ENX).
+  test "does not close-match a different ticker when no exchange is provided" do
+    foreign_listing = Security.new(
+      ticker: "O24LH.NX",
+      exchange_operating_mic: "ENX",
+      country_code: "NL",
+      name: "Unrelated Euronext listing"
+    )
+
+    Security.expects(:search_provider).with("O24L", technical_failure: anything).returns([ foreign_listing ])
+
+    assert_difference "Security.count", 1 do
+      resolved = Security::Resolver.new("O24L").resolve
+
+      assert_equal "O24L", resolved.ticker
+      assert resolved.offline?
+      assert_nil resolved.exchange_operating_mic
+    end
   end
 
   private
