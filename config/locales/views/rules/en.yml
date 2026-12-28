@@ -43,7 +43,7 @@ en:
         none: No group
     health:
       page_title: Rule health
-      description: Rules that repeat or contradict each other, and active rules that change nothing today. Rules run from top to bottom; each is shown with its place in that order.
+      description: Rules run from top to bottom. This report checks for duplicates, conflicts and rules that have no effect. It counts matches only in accounts you can see.
       loading: Checking your rules…
       no_findings: No duplicate, conflicting or shadowed rules found.
       rule_label: "#%{position} %{name}"
