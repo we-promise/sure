@@ -58,6 +58,8 @@ class Portfolio::SectionRegistryDriversTest < ActiveSupport::TestCase
   test "the drivers come from the page's one computation" do
     performance = Portfolio::Performance.new(family: @family, account_ids: [], period: @period)
     @statement.expects(:performance).with(period: @period).returns(performance).once
+    # The income section also reads the twelve months to as_of.
+    @statement.stubs(:performance).with { |period:| period != @period }.returns(performance)
 
     assert_same performance.drivers, registry_section[:locals][:drivers]
   end

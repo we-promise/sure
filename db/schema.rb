@@ -902,6 +902,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_130000) do
     t.string "name"
     t.boolean "personal_budgets", default: false, null: false
     t.boolean "recurring_transactions_disabled", default: false, null: false
+    t.decimal "risk_free_rate_percent", precision: 5, scale: 2
     t.string "stripe_customer_id"
     t.string "timezone"
     t.datetime "updated_at", null: false
@@ -3305,6 +3306,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_130000) do
     t.integer "year"
   end
 
+  create_table "watchlist_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "security_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "security_id"], name: "index_watchlist_items_on_family_id_and_security_id", unique: true
+    t.index ["security_id"], name: "index_watchlist_items_on_security_id"
+  end
+
   create_table "web_push_subscriptions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.text "auth", null: false
     t.datetime "created_at", null: false
@@ -3605,6 +3615,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_130000) do
   add_foreign_key "users", "accounts", column: "default_account_id", on_delete: :nullify
   add_foreign_key "users", "chats", column: "last_viewed_chat_id"
   add_foreign_key "users", "families"
+  add_foreign_key "watchlist_items", "families"
+  add_foreign_key "watchlist_items", "securities"
   add_foreign_key "web_push_subscriptions", "sessions", on_delete: :cascade
   add_foreign_key "web_push_subscriptions", "users"
   add_foreign_key "webauthn_credentials", "users"
