@@ -241,7 +241,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     # Reading needs access to the account. Deleting, or changing anything
     # outside the annotate fields, needs the write tier (AccountPolicy#update?);
     # a member in the annotate tier may only change the AccountShare annotate
-    # fields (notes, category, merchant, tags), the same split the web UI
+    # fields (notes, location, category, merchant, tags), the same split the web UI
     # applies in TransactionsController#permitted_entry_params. A refused request is a 403,
     # not a silently trimmed update, so the client learns nothing was applied.
     def ensure_write_permission
@@ -314,8 +314,15 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     def transaction_params
       params.require(:transaction).permit(
         :date, :amount, :name, :description, :notes, :currency,
-        :category_id, :merchant_id, :nature, :user_modified, tag_ids: []
+        :category_id, :merchant_id, :nature, :user_modified,
+        :location_lat, :location_lng, :location_name, tag_ids: []
       )
+    end
+
+    # Only the location keys the request sends; a blank one clears that field,
+    # an absent one leaves it as stored.
+    def location_params
+      transaction_params.slice(:location_lat, :location_lng, :location_name).to_h.transform_values(&:presence).symbolize_keys
     end
 
     # An API client can opt a transaction it creates or updates into the
@@ -351,7 +358,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
         entry_params[:source] = idempotency_source
       end
 
-      entry_params.compact
+      entry_params.compact.merge(location_params)
     end
 
     def entry_params_for_update
@@ -375,7 +382,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
         entry_params[:amount] = calculate_signed_amount(@entry.amount)
       end
 
-      entry_params.compact
+      entry_params.compact.merge(location_params)
     end
 
     # Check if tag_ids was explicitly provided in the request.

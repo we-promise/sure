@@ -180,6 +180,11 @@ en:
       total_liabilities: Liabilities
       no_assets: No assets
       no_liabilities: No liabilities
+    places:
+      title: Places
+      located_count:
+        one: "%{count} transaction in this period has a location."
+        other: "%{count} transactions in this period have a location."
     spending_vs_normal:
       title: Spending vs normal
       summary_html: "%{total} spent in this period. Normal for a period this long is %{normal}, based on %{baseline_start} to %{baseline_end}."

@@ -2035,6 +2035,18 @@ components:
         notes:
           type: string
           nullable: true
+        location_lat:
+          type: number
+          nullable: true
+          description: Latitude where the transaction happened
+        location_lng:
+          type: number
+          nullable: true
+          description: Longitude where the transaction happened
+        location_name:
+          type: string
+          nullable: true
+          description: Place name for the location
         external_id:
           type: string
           nullable: true
@@ -11522,6 +11534,20 @@ paths:
                     notes:
                       type: string
                       description: Additional notes
+                    location_lat:
+                      type: number
+                      nullable: true
+                      description: Latitude (-90..90); sent together with location_lng.
+                        Blank clears it.
+                    location_lng:
+                      type: number
+                      nullable: true
+                      description: Longitude (-180..180); sent together with location_lat.
+                        Blank clears it.
+                    location_name:
+                      type: string
+                      nullable: true
+                      description: Place name for the location
                     currency:
                       type: string
                       description: Currency code (defaults to family currency)
@@ -11661,6 +11687,20 @@ paths:
                       description: Alternative to name field
                     notes:
                       type: string
+                    location_lat:
+                      type: number
+                      nullable: true
+                      description: Latitude (-90..90); sent together with location_lng.
+                        Blank clears it.
+                    location_lng:
+                      type: number
+                      nullable: true
+                      description: Longitude (-180..180); sent together with location_lat.
+                        Blank clears it.
+                    location_name:
+                      type: string
+                      nullable: true
+                      description: Place name for the location
                     currency:
                       type: string
                       description: Currency code
