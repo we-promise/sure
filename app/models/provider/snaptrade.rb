@@ -36,6 +36,8 @@ class Provider::Snaptrade
       @oauth_error = oauth_error
     end
   end
+  # SnapTrade answered a request with 401 or 403.
+  class RequestRefusedError < AuthenticationError; end
   class ConfigurationError < Error; end
   class ApiError < Error
     attr_reader :status_code, :response_body
@@ -560,15 +562,17 @@ class Provider::Snaptrade
       end
     end
 
-    # The names are only for display, so a failed lookup is logged and the
-    # accounts already fetched are still imported; their stored names stay.
+    # The names are only for display, so a failed or refused lookup is logged and
+    # the accounts already fetched are still imported; their stored names stay.
+    # A refusal doesn't mark the item: the same credentials just listed them.
     def institution_names_by_connection
+      @optional_request = true
       Array(list_connections).each_with_object({}) do |connection, names|
         next unless connection.is_a?(Hash) && connection["brokerage"].is_a?(Hash)
 
         names[connection["id"].to_s] = connection["brokerage"]["name"]
       end
-    rescue ApiError => e
+    rescue ApiError, RequestRefusedError => e
       # The importer fails a sync that recorded a rate limit, so forget this
       # one: nothing required was missed. Requests that name no account share
       # the nil bucket, and an earlier limit there would have stopped GET
@@ -584,6 +588,8 @@ class Provider::Snaptrade
         metadata: { snaptrade_item_id: snaptrade_item.try(:id) }
       )
       {}
+    ensure
+      @optional_request = false
     end
 
     def unsupported_instrument?(position)
@@ -770,8 +776,8 @@ class Provider::Snaptrade
         Rails.logger.error("SnapTrade API error (#{operation}): #{response.status}")
         case response.status
         when 401, 403
-          mark_requires_update!
-          raise AuthenticationError, "Authentication failed (#{operation}): HTTP #{response.status}"
+          mark_requires_update! unless @optional_request
+          raise RequestRefusedError, "Authentication failed (#{operation}): HTTP #{response.status}"
         when 429
           raise RateLimitError.new("Rate limit exceeded. Please try again later.",
                                    status_code: response.status, response_body: response.body)

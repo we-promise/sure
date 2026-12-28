@@ -173,6 +173,28 @@ class Provider::SnaptradePersonalKeyTest < ActiveSupport::TestCase
     assert_nil @provider.rate_limit_error
   end
 
+  test "a refused institution name lookup neither fails the import nor marks the item for update" do
+    [ 401, 403 ].each do |status|
+      stub_all_accounts_import(authorizations_status: status)
+
+      SnaptradeItem::Importer.new(@item, snaptrade_provider: @provider).import
+
+      assert_equal 125, @item.snaptrade_accounts.find_by!(snaptrade_account_id: IMPORTED_ACCOUNT_ID).cash_balance
+      assert_not @item.reload.requires_update?, "HTTP #{status}"
+    end
+  end
+
+  test "a name lookup that cannot refresh the token still fails the import and marks the item" do
+    @item.apply_oauth_tokens!("access_token" => "at", "refresh_token" => "rt", "expires_in" => 3600)
+    stub_all_accounts_import(authorizations_status: 401)
+    Provider::Snaptrade.stubs(:refresh_tokens).raises(Provider::Snaptrade::AuthenticationError.new("Access revoked"))
+
+    assert_raises(Provider::Snaptrade::AuthenticationError) do
+      SnaptradeItem::Importer.new(@item, snaptrade_provider: Provider::Snaptrade.new(@item)).import
+    end
+    assert @item.reload.requires_update?
+  end
+
   test "cash does not replace an omitted total when positions were left out" do
     stub_all_accounts_import(authorizations_status: 200, kind: "investment")
     api = "https://api\\.snaptrade\\.com/api/v1"
