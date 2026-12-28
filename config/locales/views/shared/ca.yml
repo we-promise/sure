@@ -5,6 +5,11 @@ ca:
       redis_configured: Redis ja està configurat correctament! Ara pots configurar
         la teva aplicació Sure.
   shared:
+    ai_turn_on:
+      button: Activa la IA
+      description: "%{feature} fa servir la IA, que està desactivada per a tu."
+    ai_suggestion_failure:
+      generation_failed: No s'ha pogut completar l'anàlisi. Les teves entrades no han canviat.
     dot_separator: "·"
     cancel: Cancel·la
     confirm_modal:

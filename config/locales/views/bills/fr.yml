@@ -291,7 +291,13 @@ fr:
     show:
       edit: Modifier la facture
     smart_configurations:
+      create:
+        title: Suggestions IA pour %{name}
+        waiting: Lecture de l'historique de paiement de cette facture pour vérifier sa configuration.
+        worker_unhealthy: Le worker en arrière-plan qui exécute le travail IA est peut-être en panne ou engorgé.
+        failed: L'analyse n'a pas pu démarrer. La configuration de cette facture n'a pas été modifiée.
       show:
+        stop: Arrêter
         apply: Appliquer la sélection
         autopay_off: Désactivé
         autopay_on: Activé
@@ -303,6 +309,8 @@ fr:
         field_name: Nom
         field_schedule: Échéancier
         intro: Vérifiez les changements à appliquer. Ceux qui ne sont pas cochés restent exactement en l'état.
+        stopped: Arrêtée. Le modèle peut encore terminer cette requête ; rien ici ne changera.
+        back: Retour à la facture
         no_changes: Cette facture correspond déjà à son historique de paiements. Rien à changer.
         title: Suggestions de l'IA pour %{name}
         trigger: Laisser l'IA configurer

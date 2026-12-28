@@ -11,6 +11,7 @@ fr:
       title: Modifier le marchand
     enhance:
       already_running: Une amélioration est déjà en cours. Veuillez attendre qu'elle se termine.
+      enqueue_failed: L'amélioration n'a pas pu être lancée. Veuillez réessayer dans un instant.
       success: L'amélioration des marchands du fournisseur a démarré. Les marchands seront améliorés et les doublons fusionnés sous peu.
     family_merchant:
       delete: Supprimer

@@ -12,6 +12,16 @@ vi:
     day_of_month: Ngày %{day} hàng tháng
     identify_patterns: Xác định mẫu
     cleanup_stale: Dọn dẹp mẫu cũ
+    smart_fills:
+      stop: Dừng
+      create:
+        waiting: Đang đọc lịch sử của khoản thanh toán này để gợi ý chi tiết hóa đơn.
+        worker_unhealthy: Tiến trình nền chạy công việc AI có thể đã ngừng hoặc đang bị tồn đọng.
+      result:
+        failed: Hiện không thể phân tích lịch sử của khoản thanh toán này. Các giá trị của giao dịch vẫn còn đó.
+        stopped: Đã dừng. Mô hình có thể vẫn hoàn tất yêu cầu này; không có gì ở đây sẽ thay đổi.
+        no_changes: Phân tích đã xong nhưng không đề xuất thay đổi nào cho khoản thanh toán này.
+        access_revoked: Giao dịch này không còn khả dụng, nên không thể hiển thị gợi ý của nó.
     settings:
       enable_label: Bật giao dịch định kỳ
       enable_description: Tự động phát hiện mẫu giao dịch định kỳ và hiển thị các giao dịch dự kiến sắp tới.

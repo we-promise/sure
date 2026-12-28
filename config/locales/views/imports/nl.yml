@@ -295,6 +295,8 @@ nl:
       invalid_account: "Account niet gevonden."
     publish:
       started: "Uw import is op de achtergrond gestart."
+      enqueue_failed: De import kon niet in de wachtrij worden gezet. Er is niets gepubliceerd. Probeer het opnieuw.
+      already_claimed: Deze import wordt al verwerkt. Controleer hem zo dadelijk opnieuw.
       max_rows_exceeded: "Uw import overschrijdt het maximale aantal rijen van %{max}."
       guest_new_categories_or_tags: "Gasten kunnen geen categorieën of tags aanmaken. Koppel ze aan bestaande of laat ze leeg."
     revert:
@@ -394,6 +396,7 @@ nl:
         status:
           in_progress: "Bezig"
           uploading: "Rijen verwerken"
+          cancelled: Gestopt
           reverting: "Terugdraaien"
           revert_failed: "Terugdraaien mislukt"
           complete: "Voltooid"
@@ -425,6 +428,8 @@ nl:
       import_file: "Document importeren"
       import_file_description: "AI-analyse voor PDF's en uploaden van doorzoekbare bestanden"
       requires_account: "Importeer eerst accounts om deze optie te ontgrendelen."
+      failed_documents_title: Sommige documenten konden niet worden geïndexeerd
+      failed_documents_description: Ze zijn niet doorzoekbaar. Upload ze opnieuw om het nog eens te proberen.
       resume: "%{type} hervatten"
       sources: "Bronnen"
       title: "Nieuwe CSV import"
@@ -440,7 +445,7 @@ nl:
       duplicate_pdf_unavailable: "Deze PDF is al opgeslagen als een afschrift waartoe u geen toegang hebt."
       document_too_large: "Documentbestand is te groot. Maximale grootte is %{max_size}MB."
       invalid_document_file_type: "Ongeldig documentbestandstype voor de actieve vectoropslag."
-      document_uploaded: "Document succesvol geüpload."
+      document_uploaded: Geüpload. Het is doorzoekbaar zodra het is geïndexeerd.
       document_upload_failed: "We konden het document niet uploaden naar de vectoropslag. Probeer het opnieuw."
       invalid_ndjson_file_type: "Ongeldig bestandstype of -formaat. Upload een geldig .ndjson- of .json-exportbestand."
       document_provider_not_configured: "Er is geen vectoropslag geconfigureerd voor het uploaden van documenten."
@@ -481,6 +486,7 @@ nl:
       custom_column_requires_inflow: "Bij imports met een aangepaste kolom moet een kolom voor inkomende bedragen worden geselecteerd"
       interrupted: "De achtergrondverwerking werd onderbroken voordat deze klaar was. Geïmporteerde gegevens zijn teruggedraaid — u kunt het veilig opnieuw proberen."
       presumed_lost: "Gemarkeerd als mislukt omdat de achtergrondtaak vermoedelijk verloren is gegaan. De geïmporteerde gegevens zijn teruggedraaid — u kunt het veilig opnieuw proberen."
+      blank_dates: Vul voor elke rij een datum in voordat u publiceert.
     document_types:
       bank_statement: "Bankafschrift"
       credit_card_statement: "Creditcardafschrift"
@@ -493,6 +499,8 @@ nl:
       processing_title: "Uw PDF wordt verwerkt"
       processing_description: "We analyseren uw document met AI. Dit kan even duren. U ontvangt een e-mail wanneer de analyse is voltooid."
       check_status: "Status controleren"
+      stop: Stoppen
+      stopped_title: Verwerking gestopt
       back_to_dashboard: "Terug naar dashboard"
       failed_title: "Verwerking mislukt"
       failed_description: "We konden uw PDF-document niet verwerken. Probeer het opnieuw of neem contact op met support."
@@ -509,6 +517,57 @@ nl:
       unknown_state_description: "Deze import heeft een onverwachte status. Ga terug naar imports."
       processing_failed_with_message: "%{message}"
       processing_failed_generic: "Verwerking mislukt: %{error}"
+      account_errors:
+        no_credit: Het account van de AI-provider heeft geen tegoed meer.
+        unauthorized: De AI-provider heeft de API-sleutel geweigerd.
+        rate_limited: De AI-provider beperkt het aantal verzoeken voor zijn account.
+        model_missing: De AI-provider heeft het ingestelde model niet.
+      errors:
+        unavailable:
+          default: Geen model dat op deze installatie is ingesteld, kan deze pdf lezen.
+          not_configured: PDF-import heeft een AI-provider nodig. Vraag uw beheerder er een in te stellen.
+          capability_missing: Het AI-model dat op deze installatie is ingesteld, kan geen documenten lezen.
+          no_text_layer: Deze pdf is een scan zonder tekst, dus hij kan niet als tekst worden gelezen. Lees hem als Automatisch, Afbeeldingen of OCR als hier een model is ingesteld dat gescande pagina's kan lezen.
+          needs_documents: Het hier ingestelde AI-model kan een pdf-bestand niet zelf lezen. Lees hem als tekst of als afbeeldingen.
+          needs_vision: Het hier ingestelde AI-model kan geen paginabeelden lezen. Lees hem als tekst.
+          needs_ocr_route: Er is op deze installatie geen OCR-model ingesteld.
+          too_large: Deze pdf is groter dan wat de AI-provider als één bestand accepteert. Splits hem in kleinere bestanden, of lees hem als tekst of afbeeldingen.
+          page_too_large: Een pagina in deze pdf is te groot om als afbeelding te lezen. Sla de pdf op met een kleiner paginaformaat en upload hem opnieuw.
+          missing_binary: "Deze server kan pdf-pagina's niet omzetten in afbeeldingen: pdftoppm (poppler-utils) is niet geïnstalleerd. Vraag uw beheerder het te installeren."
+          render_failed: Deze server kon de pagina's van de pdf niet omzetten in afbeeldingen. Probeer het opnieuw, of vraag uw beheerder de logs te controleren.
+          unreadable: Dit bestand kon niet als pdf worden geopend.
+          invalid_output: Het hier ingestelde AI-model heeft geantwoord, maar niet in een vorm die Sure als afschrift kon lezen. Probeer een andere manier om het te lezen, of een model dat JSON-instructies volgt.
+      read_as:
+        label: Pdf's lezen als
+        options:
+          auto: Automatisch
+          pdf: PDF
+          images: Afbeeldingen
+          ocr: OCR
+          text: Tekst
+        unavailable: "%{option} (%{reason})"
+        reasons:
+          needs_documents: heeft een model nodig dat pdf's leest
+          needs_vision: heeft een model met beeldherkenning nodig
+          needs_ocr_route: heeft een OCR-model nodig
+      reread:
+        label: Opnieuw lezen als
+        submit: Opnieuw lezen
+        success: Het afschrift wordt opnieuw gelezen.
+        enqueue_failed: Het opnieuw lezen kon niet in de wachtrij worden gezet, dus de huidige lezing is bewaard. Probeer het opnieuw.
+        not_allowed: Deze import kan niet opnieuw worden gelezen zodra de transacties zijn gepubliceerd.
+      review_flag:
+        title: Controleer deze transacties voordat u publiceert
+        description: Het afschrift is gelezen als %{way}. De extractie is bij deze controles mislukt, dus sommige rijen kunnen fout of ontbrekend zijn.
+        checks:
+          balances: De begin- en eindsaldi van het afschrift zijn niet gevonden, dus de transacties konden hier niet mee worden gecontroleerd.
+          reconciles: Het beginsaldo plus alle transacties is niet gelijk aan het eindsaldo.
+          amounts_in_source: Sommige bedragen staan niet in de tekst van het afschrift.
+          dates_anchored: Veel datums komen niet overeen met de datums die naast hun bedragen staan.
+          complete: Sommige pagina's konden niet worden gelezen, dus er kunnen transacties ontbreken.
+        confirm_title: Transacties die hun controles niet hebben doorstaan publiceren?
+        confirm_body: Sommige rijen kunnen fout of ontbrekend zijn. Controleer ze eerst, of lees het afschrift op een andere manier opnieuw.
+        confirm_button: Toch publiceren
       ready_for_review_title: "Klaar voor controle"
       ready_for_review_description:
         one: "%{count} transactie van uw afschrift staat nog niet in dit account. Controleer en publiceer deze om deze toe te voegen."

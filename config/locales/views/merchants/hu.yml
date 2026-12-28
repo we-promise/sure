@@ -68,6 +68,7 @@ hu:
     enhance:
       success: A szolgáltatói kereskedők fejlesztése elindult. A kereskedők hamarosan frissülnek, és az ismétlődők egyesítésre kerülnek.
       already_running: A fejlesztés már folyamatban van. Kérjük, várj, amíg befejeződik.
+      enqueue_failed: A bővítést nem lehetett elindítani. Próbáld újra egy kis idő múlva.
     update:
       success: Kereskedő sikeresen frissítve
       converted_success: Kereskedő sikeresen konvertálva és frissítve

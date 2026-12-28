@@ -17,10 +17,18 @@ tr:
       monthly_subscriptions: Aboneliklere aylık ne kadar ödüyorum?
       safe_to_spend: Bu dönemde gönül rahatlığıyla ne kadar harcayabilirim?
     smart_configurations:
+      create:
+        title: "%{name} için yapay zeka önerileri"
+        waiting: Bu faturanın yapılandırmasını kontrol etmek için ödeme geçmişi okunuyor.
+        worker_unhealthy: Yapay zeka işini yürüten arka plan işçisi çalışmıyor ya da birikmiş olabilir.
+        failed: Analiz başlatılamadı. Bu faturanın yapılandırması değiştirilmedi.
       show:
+        stop: Durdur
         trigger: AI yapılandırsın
         title: '%{name} için AI önerileri'
         intro: Uygulanacak değişiklikleri işaretleyin. İşaretlenmeyenler olduğu gibi bırakılır.
+        stopped: Durduruldu. Model bu isteği yine de tamamlayabilir; buradaki hiçbir şey değişmeyecek.
+        back: Faturaya dön
         no_changes: Bu fatura zaten ödeme geçmişiyle uyumlu. Değiştirilecek bir şey yok.
         failed: Bu fatura şu anda analiz edilemedi. Yapılandırması değiştirilmedi.
         field_name: Ad

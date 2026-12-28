@@ -4,6 +4,11 @@ nl:
     self_hostable:
       redis_configured: "Redis is nu correct geconfigureerd! U kunt nu uw Sure-applicatie instellen."
   shared:
+    ai_turn_on:
+      button: AI aanzetten
+      description: "%{feature} gebruikt AI, dat voor u is uitgeschakeld."
+    ai_suggestion_failure:
+      generation_failed: De analyse kon niet worden afgerond. Uw gegevens blijven ongewijzigd.
     preview: "Preview"
     dot_separator: "·"
     sync_toast:

@@ -69,6 +69,7 @@ it:
     enhance:
       success: Miglioramento commercianti del provider avviato. I commercianti verranno migliorati e i duplicati uniti a breve.
       already_running: Il miglioramento è già in corso. Attendi che finisca.
+      enqueue_failed: Impossibile avviare il miglioramento. Riprova tra un momento.
     update:
       success: Commerciante aggiornato con successo
       converted_success: Commerciante convertito e aggiornato con successo

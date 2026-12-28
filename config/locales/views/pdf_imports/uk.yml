@@ -1,0 +1,7 @@
+---
+uk:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: Зупинено. Модель може все ж завершити цей запит.
+        not_processing: Цей імпорт більше не обробляється.

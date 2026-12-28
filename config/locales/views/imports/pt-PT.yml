@@ -304,6 +304,8 @@ pt-PT:
       invalid_account: "Conta não encontrada."
     publish:
       started: "A sua importação começou em segundo plano."
+      enqueue_failed: Não foi possível pôr a importação em fila. Nada foi publicado. Tente de novo.
+      already_claimed: Esta importação já está a ser processada. Verifique-a de novo dentro de momentos.
       max_rows_exceeded: "A sua importação excede o número máximo de linhas de %{max}."
     revert:
       started: "A importação está a ser revertida em segundo plano."
@@ -400,6 +402,7 @@ pt-PT:
         status:
           in_progress: Em curso
           uploading: A processar linhas
+          cancelled: Parado
           reverting: A reverter
           revert_failed: A reversão falhou
           complete: Concluída
@@ -431,6 +434,8 @@ pt-PT:
       import_file: Importar documento
       import_file_description: Análise com IA para PDFs e carregamento de ficheiros pesquisáveis
       requires_account: Importe as contas primeiro para desbloquear esta opção.
+      failed_documents_title: Alguns documentos não puderam ser indexados
+      failed_documents_description: Não são pesquisáveis. Carregue-os de novo para tentar outra vez.
       resume: Retomar %{type}
       sources: Origens
       title: Nova Importação
@@ -445,7 +450,7 @@ pt-PT:
       duplicate_pdf_unavailable: Este PDF já está guardado como um extrato ao qual não tem acesso.
       document_too_large: O ficheiro de documento é demasiado grande. O tamanho máximo é %{max_size}MB.
       invalid_document_file_type: Tipo de ficheiro de documento inválido para o vector store ativo.
-      document_uploaded: Documento carregado com sucesso.
+      document_uploaded: Carregado; ficará pesquisável assim que for indexado.
       document_upload_failed: Não conseguimos carregar o documento para o vector store. Tente novamente.
       invalid_ndjson_file_type: Tipo de ficheiro ou formato inválido. Carregue um ficheiro de exportação .ndjson ou .json válido.
       document_provider_not_configured: Não está configurado nenhum vector store para carregamentos de documentos.
@@ -465,6 +470,7 @@ pt-PT:
       custom_column_requires_inflow: "As importações de colunas personalizadas exigem que seja selecionada uma coluna de entrada"
       interrupted: "O worker em segundo plano foi interrompido antes de terminar. Os dados importados foram revertidos — pode tentar novamente com segurança."
       presumed_lost: "Marcado como falhado depois de se presumir que o trabalho em segundo plano se perdeu. Os dados importados foram revertidos — pode tentar novamente com segurança."
+      blank_dates: Introduza uma data em cada linha antes de publicar.
     document_types:
       bank_statement: Extrato Bancário
       credit_card_statement: Extrato de Cartão de Crédito
@@ -477,6 +483,8 @@ pt-PT:
       processing_title: A processar o seu PDF
       processing_description: Estamos a analisar o seu documento com IA. Isto pode demorar um momento. Receberá um e-mail quando a análise estiver concluída.
       check_status: Verificar estado
+      stop: Parar
+      stopped_title: Processamento parado
       back_to_dashboard: Voltar ao painel
       failed_title: O processamento falhou
       failed_description: Não conseguimos processar o seu documento PDF. Tente novamente ou contacte o suporte.
@@ -493,6 +501,57 @@ pt-PT:
       unknown_state_description: Esta importação está num estado inesperado. Volte às importações.
       processing_failed_with_message: "%{message}"
       processing_failed_generic: "O processamento falhou: %{error}"
+      account_errors:
+        no_credit: A conta do fornecedor de IA não tem crédito restante.
+        unauthorized: O fornecedor de IA recusou a sua chave de API.
+        rate_limited: O fornecedor de IA está a limitar a frequência de pedidos da conta.
+        model_missing: O fornecedor de IA não tem o modelo configurado.
+      errors:
+        unavailable:
+          default: Nenhum modelo configurado nesta instância consegue ler este PDF.
+          not_configured: A importação de PDF precisa de um fornecedor de IA. Peça ao seu administrador que configure um.
+          capability_missing: O modelo de IA configurado nesta instância não consegue ler documentos.
+          no_text_layer: Este PDF é uma digitalização sem texto, por isso não pode ser lido como texto. Leia-o como Automático, Imagens ou OCR se um modelo configurado aqui conseguir ler páginas digitalizadas.
+          needs_documents: O modelo de IA configurado aqui não consegue ler o ficheiro PDF por si. Leia-o como texto ou imagens.
+          needs_vision: O modelo de IA configurado aqui não consegue ler imagens de páginas. Leia-o como texto.
+          needs_ocr_route: Nenhum modelo de OCR está configurado nesta instância.
+          too_large: Este PDF excede o que o fornecedor de IA aceita como um único ficheiro. Divida-o em ficheiros mais pequenos ou leia-o como texto ou imagens.
+          page_too_large: Uma página deste PDF é demasiado grande para ser lida como imagem. Guarde o PDF com um tamanho de página menor e carregue-o novamente.
+          missing_binary: "Este servidor não consegue converter páginas de PDF em imagens: o pdftoppm (poppler-utils) não está instalado. Peça ao seu administrador que o instale."
+          render_failed: Este servidor não conseguiu converter as páginas do PDF em imagens. Tente de novo ou peça ao seu administrador que verifique os registos.
+          unreadable: Este ficheiro não pôde ser aberto como PDF.
+          invalid_output: O modelo de IA configurado aqui respondeu, mas não num formato que o Sure consiga ler como extrato. Experimente outra forma de o ler, ou um modelo que siga instruções JSON.
+      read_as:
+        label: Ler PDFs como
+        options:
+          auto: Automático
+          pdf: PDF
+          images: Imagens
+          ocr: OCR
+          text: Texto
+        unavailable: "%{option} (%{reason})"
+        reasons:
+          needs_documents: precisa de um modelo que leia PDFs
+          needs_vision: precisa de um modelo de visão
+          needs_ocr_route: precisa de um modelo de OCR
+      reread:
+        label: Ler de novo como
+        submit: Ler de novo
+        success: A ler o extrato de novo.
+        enqueue_failed: Não foi possível pôr a nova leitura em fila, por isso a leitura atual foi mantida. Tente de novo.
+        not_allowed: Esta importação não pode ser lida de novo depois de as suas transações serem publicadas.
+      review_flag:
+        title: Verifique estas transações antes de publicar
+        description: O extrato foi lido como %{way}, e a extração falhou estas verificações, por isso algumas linhas podem estar erradas ou em falta.
+        checks:
+          balances: Não foram encontrados os saldos inicial e final do extrato, por isso as transações não puderam ser verificadas com eles.
+          reconciles: O saldo inicial mais todas as transações não dá o saldo final.
+          amounts_in_source: Alguns montantes não aparecem no texto do extrato.
+          dates_anchored: Muitas datas não coincidem com as datas impressas junto aos respetivos montantes.
+          complete: Algumas páginas não puderam ser lidas, por isso podem faltar transações.
+        confirm_title: Publicar transações que falharam as verificações?
+        confirm_body: Algumas linhas podem estar erradas ou em falta. Reveja-as primeiro, ou leia o extrato de novo de outra forma.
+        confirm_button: Publicar mesmo assim
       ready_for_review_title: Pronto para Revisão
       ready_for_review_description:
         one: "%{count} transação do seu extrato ainda não está nesta conta. Reveja-a e publique-a para a adicionar."

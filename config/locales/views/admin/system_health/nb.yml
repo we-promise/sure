@@ -70,6 +70,7 @@ nb:
           retries: Nye forsøk
           failed: Mislyktes
           processed_total: Behandlet totalt
+          undelivered_ai_runs: AI-kjøringer som venter på ny levering
           queue: Kø
           size: Størrelse
           latency: Ventetid

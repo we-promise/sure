@@ -1,0 +1,6 @@
+---
+ro:
+  pdf_import_mailer:
+    next_steps:
+      review_flag_note: Unele tranzacții extrase nu au trecut verificările, deci unele rânduri pot fi greșite sau lipsă. Verifică-le înainte de publicare.
+      unchecked_note: Soldurile de deschidere și de închidere ale extrasului nu au fost găsite, deci tranzacțiile extrase nu au putut fi verificate complet. Verifică-le înainte de publicare.

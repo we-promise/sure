@@ -44,6 +44,9 @@ ro:
         instructions_5: Fără virgule, fără simboluri monetare și fără paranteze în numere.
         title: Importă-ți datele
   imports:
+    publish:
+      enqueue_failed: Importul nu a putut fi pus în coadă. Nimic nu a fost publicat, te rugăm să încerci din nou.
+      already_claimed: Acest import este deja procesat. Verifică-l din nou peste puțin timp.
     index:
       title: Importuri
       new: Import nou
@@ -58,6 +61,7 @@ ro:
         status:
           in_progress: În curs
           uploading: Se procesează rândurile
+          cancelled: Oprit
           reverting: Se anulează
           revert_failed: Anulare eșuată
           complete: Finalizat
@@ -74,9 +78,13 @@ ro:
       import_mint: Importă din Mint
       import_portfolio: Importă investiții
       import_transactions: Importă tranzacții
+      failed_documents_title: Unele documente nu au putut fi indexate
+      failed_documents_description: Nu pot fi căutate. Încarcă-le din nou ca să reîncerci.
       resume: Reia %{type}
       sources: Surse
       title: Import CSV nou
+    create:
+      document_uploaded: Încărcat; va putea fi căutat după indexare.
     ready:
       description: Iată un rezumat al elementelor noi care vor fi adăugate contului tău odată ce vei publica acest import.
       title: Confirmă datele importate
@@ -85,3 +93,59 @@ ro:
       empty_summary: Nu s-au găsit înregistrări importabile în acest fișier. Fișierul poate fi gol sau liniile nu respectă formatul de export așteptat (fiecare linie trebuie să fie un obiect JSON cu cheile „type” și „data”, folosind tipuri acceptate de acest import).
       publish_import: Publică importul
       back_to_imports: Înapoi la importuri
+    errors:
+      blank_dates: Introdu o dată pentru fiecare rând înainte de publicare.
+    pdf_import:
+      stop: Oprește
+      stopped_title: Procesare oprită
+      account_errors:
+        no_credit: Contul furnizorului IA nu mai are credit.
+        unauthorized: Furnizorul IA și-a respins cheia API.
+        rate_limited: Furnizorul IA îi limitează rata de cereri a contului.
+        model_missing: Furnizorul IA nu are modelul configurat.
+      errors:
+        unavailable:
+          default: Niciun model configurat pe această instanță nu poate citi acest PDF.
+          not_configured: Importul PDF are nevoie de un furnizor IA. Cere administratorului să configureze unul.
+          capability_missing: Modelul IA configurat pe această instanță nu poate citi documente.
+          no_text_layer: Acesta este un PDF scanat, fără text, deci nu poate fi citit ca text. Citește-l ca Auto, Imagini sau OCR dacă un model configurat aici poate citi pagini scanate.
+          needs_documents: Modelul IA configurat aici nu poate citi el însuși un fișier PDF. Citește-l ca text sau ca imagini.
+          needs_vision: Modelul IA configurat aici nu poate citi imagini de pagini. Citește-l ca text.
+          needs_ocr_route: Niciun model OCR nu este configurat pe această instanță.
+          too_large: Acest PDF depășește ce acceptă furnizorul IA ca un singur fișier. Împarte-l în fișiere mai mici sau citește-l ca text sau ca imagini.
+          page_too_large: O pagină din acest PDF este prea mare ca să fie citită ca imagine. Salvează PDF-ul cu o dimensiune de pagină mai mică și încarcă-l din nou.
+          missing_binary: "Acest server nu poate transforma paginile PDF în imagini: pdftoppm (poppler-utils) nu este instalat. Cere administratorului să-l instaleze."
+          render_failed: Acest server nu a putut transforma paginile PDF-ului în imagini. Încearcă din nou sau cere administratorului să verifice jurnalele.
+          unreadable: Acest fișier nu a putut fi deschis ca PDF.
+          invalid_output: Modelul IA configurat aici a răspuns, dar nu într-o formă pe care Sure o poate citi ca extras de cont. Încearcă o altă metodă de citire sau un model care respectă instrucțiunile JSON.
+      read_as:
+        label: Citește PDF-urile ca
+        options:
+          auto: Auto
+          pdf: PDF
+          images: Imagini
+          ocr: OCR
+          text: Text
+        unavailable: "%{option} (%{reason})"
+        reasons:
+          needs_documents: are nevoie de un model care citește PDF-uri
+          needs_vision: are nevoie de un model de viziune
+          needs_ocr_route: are nevoie de un model OCR
+      reread:
+        label: Citește din nou ca
+        submit: Citește din nou
+        success: Citim din nou extrasul.
+        enqueue_failed: Recitirea nu a putut fi pusă în coadă, așa că lectura curentă a fost păstrată. Te rugăm să încerci din nou.
+        not_allowed: Acest import nu poate fi citit din nou după ce tranzacțiile lui au fost publicate.
+      review_flag:
+        title: Verifică aceste tranzacții înainte de publicare
+        description: Extrasul a fost citit ca %{way}, iar extragerea nu a trecut aceste verificări, deci unele rânduri pot fi greșite sau lipsă.
+        checks:
+          balances: Soldurile de deschidere și de închidere ale extrasului nu au fost găsite, deci tranzacțiile nu au putut fi verificate față de ele.
+          reconciles: Soldul de deschidere plus toate tranzacțiile nu dau soldul de închidere.
+          amounts_in_source: Unele sume nu apar în textul extrasului.
+          dates_anchored: Multe date nu corespund cu datele tipărite lângă sumele lor.
+          complete: Unele pagini nu au putut fi citite, așa că tranzacții pot lipsi.
+        confirm_title: Publici tranzacțiile care nu au trecut verificările?
+        confirm_body: Unele rânduri pot fi greșite sau lipsă. Verifică-le mai întâi sau citește extrasul din nou altfel.
+        confirm_button: Publică oricum

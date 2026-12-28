@@ -1,0 +1,7 @@
+---
+it:
+  admin:
+    system_health:
+      show:
+        labels:
+          undelivered_ai_runs: Esecuzioni IA in attesa di un nuovo invio

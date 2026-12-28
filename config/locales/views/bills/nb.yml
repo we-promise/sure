@@ -17,10 +17,18 @@ nb:
       monthly_subscriptions: Hva betaler jeg for abonnementer hver måned?
       safe_to_spend: Hvor mye kan jeg trygt bruke denne perioden?
     smart_configurations:
+      create:
+        title: AI-forslag for %{name}
+        waiting: Leser betalingshistorikken for denne regningen for å sjekke oppsettet.
+        worker_unhealthy: Bakgrunnsprosessen som kjører AI-oppgaver, kan være nede eller ha en kø.
+        failed: Kunne ikke starte analysen. Oppsettet for denne regningen er uendret.
       show:
+        stop: Stopp
         trigger: La AI konfigurere
         title: AI-forslag for %{name}
         intro: Kryss av for endringene du vil bruke. De som ikke er avkrysset, forblir nøyaktig som de er.
+        stopped: Stoppet. Modellen kan fortsatt fullføre denne forespørselen; ingenting her endres.
+        back: Tilbake til regningen
         no_changes: Denne regningen samsvarer allerede med betalingshistorikken. Ingenting å endre.
         failed: Kunne ikke analysere denne regningen akkurat nå. Konfigurasjonen er uendret.
         field_name: Navn

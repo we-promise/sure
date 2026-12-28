@@ -12,6 +12,16 @@ it:
     day_of_month: Giorno %{day} del mese
     identify_patterns: Identifica schemi
     cleanup_stale: Elimina obsolete
+    smart_fills:
+      stop: Interrompi
+      create:
+        waiting: Lettura dello storico di questo addebito per suggerire i dettagli dell'addebito ricorrente.
+        worker_unhealthy: Il worker in background che esegue il lavoro IA potrebbe essere fermo o in ritardo.
+      result:
+        failed: Impossibile analizzare lo storico di questo addebito in questo momento. I valori della transazione sono ancora qui.
+        stopped: Interrotto. Il modello potrebbe comunque completare questa richiesta; qui non cambierà nulla.
+        no_changes: L'analisi è terminata senza proporre modifiche a questo addebito.
+        access_revoked: Questa transazione non è più disponibile, quindi il suo suggerimento non può essere mostrato.
     settings:
       enable_label: Abilita transazioni ricorrenti
       enable_description: Rileva automaticamente gli schemi di transazioni ricorrenti e mostra le transazioni proiettate in arrivo.

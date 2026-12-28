@@ -1,0 +1,7 @@
+---
+vi:
+  admin:
+    system_health:
+      show:
+        labels:
+          undelivered_ai_runs: Các lượt chạy AI đang chờ gửi lại

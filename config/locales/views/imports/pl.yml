@@ -370,6 +370,7 @@ pl:
         dane wycofano, możesz bezpiecznie spróbować ponownie.
       presumed_lost: Oznaczono jako nieudany, ponieważ zadanie w tle uznano za utracone.
         Zaimportowane dane wycofano, możesz bezpiecznie spróbować ponownie.
+      blank_dates: Przed publikacją wpisz datę w każdym wierszu.
     failure:
       description: Sprawdź format pliku, ewentualne błędy oraz czy wszystkie wymagane
         pola są wypełnione, a potem spróbuj ponownie.
@@ -409,6 +410,8 @@ pl:
       import_transactions: Importuj transakcje
       import_ynab: Importuj z YNAB
       requires_account: Najpierw zaimportuj konta, aby odblokować tę opcję.
+      failed_documents_title: Niektórych dokumentów nie udało się zindeksować
+      failed_documents_description: Nie można ich przeszukiwać. Prześlij je ponownie, aby spróbować jeszcze raz.
       resume: Wznów %{type}
       sources: Źródła
       tab_financial_tools: Narzędzia i pliki finansowe
@@ -425,6 +428,8 @@ pl:
       back_to_dashboard: Wróć do pulpitu
       back_to_imports: Wróć do importów
       check_status: Sprawdź status
+      stop: Zatrzymaj
+      stopped_title: Przetwarzanie zatrzymane
       complete_description: Przeanalizowaliśmy Twój plik PDF. Oto, co znaleźliśmy.
       complete_fully_reconciled:
         few: Każda transakcja z tego wyciągu była już na Twoim koncie. Wszystkie %{count}
@@ -450,6 +455,57 @@ pl:
       processing_description: Analizujemy Twój dokument przy użyciu AI. Może to chwilę
         potrwać. Po zakończeniu analizy otrzymasz wiadomość e-mail.
       processing_failed_generic: 'Przetwarzanie nie powiodło się: %{error}'
+      account_errors:
+        no_credit: Konto dostawcy AI nie ma już środków.
+        unauthorized: Dostawca AI odrzucił jego klucz API.
+        rate_limited: Dostawca AI ogranicza liczbę żądań na jego koncie.
+        model_missing: Dostawca AI nie ma skonfigurowanego modelu.
+      errors:
+        unavailable:
+          default: Żaden model skonfigurowany na tej instancji nie może odczytać tego PDF-a.
+          not_configured: Import PDF wymaga dostawcy AI. Poproś administratora o jego skonfigurowanie.
+          capability_missing: Model AI skonfigurowany na tej instancji nie potrafi czytać dokumentów.
+          no_text_layer: Ten PDF to skan bez tekstu, więc nie można go odczytać jako tekst. Odczytaj go jako Auto, Obrazy lub OCR, jeśli skonfigurowany tutaj model potrafi czytać zeskanowane strony.
+          needs_documents: Model AI skonfigurowany tutaj nie potrafi sam czytać plików PDF. Odczytaj go jako tekst lub obrazy.
+          needs_vision: Model AI skonfigurowany tutaj nie potrafi czytać obrazów stron. Odczytaj go jako tekst.
+          needs_ocr_route: Na tej instancji nie skonfigurowano modelu OCR.
+          too_large: Ten PDF przekracza to, co dostawca AI przyjmuje jako jeden plik. Podziel go na mniejsze pliki albo odczytaj jako tekst lub obrazy.
+          page_too_large: Jedna ze stron tego PDF-a jest za duża, aby odczytać ją jako obraz. Zapisz PDF z mniejszym rozmiarem strony i prześlij go ponownie.
+          missing_binary: "Ten serwer nie potrafi zamienić stron PDF na obrazy: nie zainstalowano pdftoppm (poppler-utils). Poproś administratora o instalację."
+          render_failed: Ten serwer nie zdołał zamienić stron PDF na obrazy. Spróbuj ponownie albo poproś administratora o sprawdzenie logów.
+          unreadable: Tego pliku nie udało się otworzyć jako PDF.
+          invalid_output: Model AI skonfigurowany tutaj odpowiedział, ale nie w formie, którą Sure mogło odczytać jako wyciąg. Spróbuj innego sposobu odczytu albo modelu, który stosuje się do instrukcji JSON.
+      read_as:
+        label: Odczytuj PDF-y jako
+        options:
+          auto: Auto
+          pdf: PDF
+          images: Obrazy
+          ocr: OCR
+          text: Tekst
+        unavailable: "%{option} (%{reason})"
+        reasons:
+          needs_documents: wymaga modelu, który czyta PDF-y
+          needs_vision: wymaga modelu wizyjnego
+          needs_ocr_route: wymaga modelu OCR
+      reread:
+        label: Odczytaj ponownie jako
+        submit: Odczytaj ponownie
+        success: Ponownie odczytuję wyciąg.
+        enqueue_failed: Ponownego odczytu nie udało się dodać do kolejki, więc zachowano obecny wynik. Spróbuj ponownie.
+        not_allowed: Tego importu nie można odczytać ponownie, gdy jego transakcje zostały już opublikowane.
+      review_flag:
+        title: Sprawdź te transakcje przed publikacją
+        description: Wyciąg odczytano jako %{way}, a wyodrębnianie nie przeszło tych kontroli, więc niektóre wiersze mogą być błędne lub może ich brakować.
+        checks:
+          balances: Nie znaleziono salda początkowego i końcowego wyciągu, więc transakcji nie dało się z nimi porównać.
+          reconciles: Saldo początkowe plus wszystkie transakcje nie daje salda końcowego.
+          amounts_in_source: Niektórych kwot nie ma w tekście wyciągu.
+          dates_anchored: Wiele dat nie zgadza się z datami wydrukowanymi obok ich kwot.
+          complete: Niektórych stron nie udało się odczytać, więc może brakować transakcji.
+        confirm_title: Opublikować transakcje, które nie przeszły kontroli?
+        confirm_body: Niektóre wiersze mogą być błędne lub może ich brakować. Najpierw je sprawdź albo odczytaj wyciąg w inny sposób.
+        confirm_button: Publikuj mimo to
       processing_failed_with_message: "%{message}"
       processing_title: Przetwarzanie PDF
       publish_transactions:
@@ -490,6 +546,8 @@ pl:
     publish:
       max_rows_exceeded: 'Twój import przekracza maksymalną liczbę wierszy: %{max}.'
       started: Import rozpoczął się w tle.
+      enqueue_failed: Import nie został dodany do kolejki. Nic nie zostało opublikowane. Spróbuj ponownie.
+      already_claimed: Ten import jest już przetwarzany. Sprawdź go ponownie za chwilę.
     ready:
       back_to_imports: Wróć do importów
       description: Oto podsumowanie nowych elementów, które zostaną dodane do konta
@@ -577,6 +635,7 @@ pl:
           revert_failed: Nie udało się cofnąć
           reverting: Cofanie
           uploading: Przetwarzanie wierszy
+          cancelled: Zatrzymano
         type_labels:
           account_import: Konto
           actual_import: Actual

@@ -1,0 +1,29 @@
+---
+it:
+  ai:
+    availability:
+      capability_missing:
+        member: "%{feature} non disponibile: nessuno dei modelli IA configurati supporta questa funzione."
+      not_configured:
+        member: "%{feature} non disponibile: su questa istanza l'IA non è configurata per questa funzione."
+      user_disabled:
+        member: "%{feature} richiede l'attivazione dell'IA. Puoi abilitarla dall'assistente IA."
+    consent_rows:
+      bill_setup: Addebiti ricorrenti
+      categorize: Categorie
+      chat: Chat
+      detect_merchants: Esercenti
+      embed: Documenti
+      extract_pdf: Importazione PDF
+    sends:
+      bill_configuration: Le impostazioni attuali dell'addebito ricorrente
+      category_names: Nomi delle tue categorie
+      chat_messages: Messaggi delle tue chat
+      looked_up_financial_data: Dati finanziari consultati dall'assistente per rispondere
+      merchant_names: Nomi degli esercenti
+      search_query: Testo della tua ricerca
+      stored_document_text: Testo degli estratti conto conservati nel tuo archivio
+      transaction_amounts: Importi delle transazioni
+      transaction_dates: Date delle transazioni
+      transaction_names: Nomi delle transazioni
+      uploaded_document: Documento che carichi

@@ -78,8 +78,16 @@ nl:
       covered_income_confirm: "Inkomsten toevoegen"
       covered_income_create_anyway: "Toch aparte inkomsten toevoegen"
     smart_fills:
+      stop: Stoppen
       create:
         failed: "De afschrijvingsgeschiedenis kan nu niet worden geanalyseerd. Het formulier heeft de eigen waarden van de transactie behouden."
+        waiting: De geschiedenis van deze betaling wordt gelezen om de details van de vaste last voor te stellen.
+        worker_unhealthy: De achtergrondworker die AI-werk uitvoert, is misschien uitgevallen of loopt achter.
+      result:
+        failed: De geschiedenis van deze betaling kon nu niet worden geanalyseerd. De eigen waarden van de transactie staan er nog.
+        stopped: Gestopt. Het model kan dit verzoek nog afronden; hier verandert niets.
+        no_changes: De analyse is klaar zonder voorstel van wijzigingen voor deze betaling.
+        access_revoked: Deze transactie is niet meer beschikbaar, dus de suggestie kan niet worden getoond.
     pick_entry:
       title: "Zoek een transactie om mee te beginnen"
       income_title: "Zoek een bijschrijving om mee te beginnen"

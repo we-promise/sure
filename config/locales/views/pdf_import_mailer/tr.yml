@@ -17,4 +17,6 @@ tr:
       summary_label: Yapay Zeka Özeti
       transactions_note: Bu belge işlemler içeriyor gibi görünüyor. Şimdi bunları
         çıkarabilir ve inceleyebilirsiniz.
+      review_flag_note: Çıkarılan işlemlerden bazıları kontrollerden geçemedi; bu yüzden bazı satırlar yanlış ya da eksik olabilir. Yayımlamadan önce gözden geçirin.
+      unchecked_note: Ekstrenin açılış ve kapanış bakiyeleri bulunamadı; bu yüzden çıkarılan işlemler tam olarak kontrol edilemedi. Yayımlamadan önce gözden geçirin.
       view_import_button: İçe Aktarma Ayrıntılarını Görüntüle

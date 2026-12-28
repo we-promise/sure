@@ -32,5 +32,7 @@ ro:
       edit: Editează comerciantul
     new:
       title: Comerciant nou
+    enhance:
+      enqueue_failed: Îmbunătățirea nu a putut porni. Te rugăm să încerci din nou peste puțin timp.
     update:
       success: Comerciant actualizat cu succes

@@ -1,0 +1,29 @@
+---
+hu:
+  ai:
+    availability:
+      capability_missing:
+        member: "%{feature} nem érhető el: a beállított AI-modellek közül egyik sem tudja."
+      not_configured:
+        member: "A(z) %{feature} nem érhető el: az AI nincs hozzá beállítva ezen a példányon."
+      user_disabled:
+        member: A(z) %{feature} AI-bekapcsolást igényel. Az AI-asszisztensből kapcsolhatod be.
+    consent_rows:
+      bill_setup: Ismétlődő fizetések
+      categorize: Kategóriák
+      chat: Csevegés
+      detect_merchants: Kereskedők
+      embed: Dokumentumok
+      extract_pdf: PDF-importálás
+    sends:
+      bill_configuration: Az ismétlődő fizetés jelenlegi beállításai
+      category_names: A kategóriáid nevei
+      chat_messages: A csevegőüzeneteid
+      looked_up_financial_data: Az a pénzügyi adat, amelyet az asszisztens a válaszhoz kikeres
+      merchant_names: Kereskedőnevek
+      search_query: A keresési szöveged
+      stored_document_text: A széfedben tárolt kimutatások szövege
+      transaction_amounts: Tranzakcióösszegek
+      transaction_dates: Tranzakciós dátumok
+      transaction_names: Tranzakciónevek
+      uploaded_document: A feltöltött dokumentum

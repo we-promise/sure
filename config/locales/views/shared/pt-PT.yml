@@ -4,6 +4,11 @@ pt-PT:
     self_hostable:
       redis_configured: "O Redis está agora configurado corretamente! Pode agora configurar a sua aplicação Sure."
   shared:
+    ai_turn_on:
+      button: Ativar IA
+      description: "%{feature} usa IA, que está desativada para si."
+    ai_suggestion_failure:
+      generation_failed: Não foi possível concluir a análise. As suas entradas não foram alteradas.
     preview: Preview
     dot_separator: "·"
     sync_toast:

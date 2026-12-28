@@ -242,6 +242,7 @@ pt-BR:
           retries: Novas tentativas
           failed: Com falha
           processed_total: Total processado
+          undelivered_ai_runs: Execuções de IA aguardando reenvio
           queue: Fila
           size: Tamanho
           latency: Latência

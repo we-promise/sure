@@ -79,6 +79,7 @@ es:
     enhance:
       success: Se ha iniciado la mejora de comercios del proveedor. Los comercios se mejorarán y los duplicados se fusionarán en breve.
       already_running: Ya hay una mejora en curso. Espera a que termine.
+      enqueue_failed: No se pudo iniciar la mejora. Vuelve a intentarlo en un momento.
     update:
       success: Comercio actualizado con éxito
       converted_success: Comercio convertido y actualizado con éxito

@@ -404,6 +404,7 @@ de:
       custom_column_requires_inflow: "Bei benutzerdefinierten Spalten muss eine Einnahmen-Spalte ausgewählt werden."
       interrupted: Der Hintergrundprozess wurde unterbrochen, bevor das hier fertig war. Die importierten Daten wurden zurückgenommen, du kannst es gefahrlos erneut versuchen.
       presumed_lost: Als fehlgeschlagen markiert, nachdem der Hintergrundjob als verloren galt. Die importierten Daten wurden zurückgenommen, du kannst es gefahrlos erneut versuchen.
+      blank_dates: Gib vor dem Veröffentlichen für jede Zeile ein Datum ein.
     document_types:
       bank_statement: Kontoauszug
       credit_card_statement: Kreditkartenabrechnung
@@ -433,9 +434,59 @@ de:
       unknown_state_description: Dieser Import ist in einem unerwarteten Zustand. Kehr zu den Importen zurück.
       processing_failed_with_message: "%{message}"
       processing_failed_generic: "Verarbeitung fehlgeschlagen: %{error}"
+      account_errors:
+        no_credit: Das Konto beim KI-Anbieter hat kein Guthaben mehr.
+        unauthorized: Der KI-Anbieter hat seinen API-Schlüssel abgelehnt.
+        rate_limited: Der KI-Anbieter drosselt gerade die Anfragen für sein Konto.
+        model_missing: Der KI-Anbieter hat das eingerichtete Modell nicht.
       errors:
+        unavailable:
+          default: Kein auf dieser Instanz eingerichtetes Modell kann dieses PDF lesen.
+          not_configured: Für den PDF-Import wird ein KI-Anbieter gebraucht. Frag deinen Administrator, einen einzurichten.
+          capability_missing: Das auf dieser Instanz eingerichtete KI-Modell kann keine Dokumente lesen.
+          no_text_layer: Dieses PDF ist ein Scan ohne Text und lässt sich daher nicht als Text lesen. Lies es mit „Automatisch“, „Bilder“ oder „OCR“, wenn ein hier eingerichtetes Modell gescannte Seiten lesen kann.
+          needs_documents: Das hier eingerichtete KI-Modell kann eine PDF-Datei nicht selbst lesen. Lies sie stattdessen als Text oder als Bilder.
+          needs_vision: Das hier eingerichtete KI-Modell kann keine Seitenbilder lesen. Lies das PDF stattdessen als Text.
+          needs_ocr_route: Auf dieser Instanz ist kein OCR-Modell eingerichtet.
+          too_large: Dieses PDF ist größer, als der KI-Anbieter als eine Datei annimmt. Teile es in kleinere Dateien auf oder lies es stattdessen als Text oder Bilder.
+          page_too_large: Eine Seite in diesem PDF ist zu groß, um sie als Bild zu lesen. Speichere das PDF mit einer kleineren Seitengröße und lade es erneut hoch.
+          missing_binary: "Dieser Server kann PDF-Seiten nicht in Bilder umwandeln: pdftoppm (poppler-utils) ist nicht installiert. Lass deinen Administrator es installieren."
+          render_failed: Dieser Server konnte die Seiten des PDFs nicht in Bilder umwandeln. Versuch es noch einmal oder lass deinen Administrator die Protokolle prüfen.
+          unreadable: Diese Datei ließ sich nicht als PDF öffnen.
+          invalid_output: Das hier eingerichtete KI-Modell hat geantwortet, aber nicht in einer Form, die Sure als Kontoauszug lesen kann. Probier eine andere Art, es zu lesen, oder ein Modell, das JSON-Anweisungen folgt.
         provider_not_configured: KI-Anbieter nicht eingerichtet
         provider_no_pdf_support: Der KI-Anbieter unterstützt keine PDF-Verarbeitung
+      read_as:
+        label: PDFs lesen als
+        options:
+          auto: Automatisch
+          pdf: PDF
+          images: Bilder
+          ocr: OCR
+          text: Text
+        unavailable: "%{option} (%{reason})"
+        reasons:
+          needs_documents: braucht ein Modell, das PDFs liest
+          needs_vision: braucht ein Modell für Bilder
+          needs_ocr_route: braucht ein OCR-Modell
+      reread:
+        label: Erneut lesen als
+        submit: Erneut lesen
+        success: Der Kontoauszug wird erneut gelesen.
+        enqueue_failed: Das erneute Lesen konnte nicht eingereiht werden, daher bleibt das aktuelle Ergebnis erhalten. Versuch es noch einmal.
+        not_allowed: Dieser Import kann nicht mehr erneut gelesen werden, sobald seine Transaktionen veröffentlicht sind.
+      review_flag:
+        title: Prüfe diese Transaktionen vor dem Veröffentlichen
+        description: Der Kontoauszug wurde als %{way} gelesen, und die Auslese hat diese Prüfungen nicht bestanden, daher können manche Zeilen falsch sein oder fehlen.
+        checks:
+          balances: Anfangs- und Endsaldo des Kontoauszugs wurden nicht gefunden, daher ließen sich die Transaktionen nicht damit prüfen.
+          reconciles: Der Anfangssaldo plus alle Transaktionen ergibt nicht den Endsaldo.
+          amounts_in_source: Manche Beträge stehen nicht im Text des Kontoauszugs.
+          dates_anchored: Viele Datumsangaben stimmen nicht mit den Datumsangaben neben den Beträgen überein.
+          complete: Einige Seiten ließen sich nicht lesen, daher fehlen vielleicht Transaktionen.
+        confirm_title: Transaktionen veröffentlichen, die ihre Prüfungen nicht bestanden haben?
+        confirm_body: Manche Zeilen sind vielleicht falsch oder fehlen. Prüfe sie zuerst oder lies den Kontoauszug auf andere Weise noch einmal.
+        confirm_button: Trotzdem veröffentlichen
       create_account: Konto anlegen
       no_accounts: Keine Konten vorhanden. Leg zuerst ein Konto an.
       publish_transactions:
@@ -592,6 +643,8 @@ de:
       guest_new_categories_or_tags: Gäste können keine Kategorien oder Tags anlegen. Ordne sie bestehenden zu oder lass sie leer.
       max_rows_exceeded: Dein Import überschreitet die Höchstzahl von %{max} Zeilen.
       started: Dein Import läuft jetzt im Hintergrund.
+      enqueue_failed: Der Import konnte nicht eingereiht werden. Es wurde nichts veröffentlicht — versuch es bitte noch einmal.
+      already_claimed: Dieser Import wird bereits verarbeitet. Schau gleich noch einmal nach.
     revert:
       started: Der Import wird im Hintergrund zurückgenommen.
     revert_failure:

@@ -20,4 +20,6 @@ fr:
       summary_label: Résumé IA
       transactions_note: Ce document semble contenir des transactions. Vous pouvez
         les extraire et les consulter maintenant.
+      review_flag_note: "Certaines transactions extraites n'ont pas passé leurs contrôles : certaines lignes peuvent donc être fausses ou manquantes. Vérifiez-les avant de publier."
+      unchecked_note: Les soldes d'ouverture et de clôture du relevé n'ont pas été trouvés, les transactions extraites n'ont donc pas pu être entièrement vérifiées. Vérifiez-les avant de publier.
       view_import_button: Voir les détails de l'import

@@ -1,0 +1,7 @@
+---
+nl:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: Gestopt. Het model kan dit verzoek nog afronden.
+        not_processing: Deze import wordt niet meer verwerkt.

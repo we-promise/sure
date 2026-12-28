@@ -290,6 +290,7 @@ fr:
           latency: Latence
           max_queue_latency: Ancienneté de la plus vieille tâche
           processed_total: Total traité
+          undelivered_ai_runs: Exécutions IA en attente de nouvel envoi
           processes: Processus workers
           queue: File d'attente
           retries: Nouvelles tentatives

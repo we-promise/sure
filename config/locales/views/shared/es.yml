@@ -4,6 +4,11 @@ es:
     self_hostable:
       redis_configured: ¡Redis ya está configurado correctamente! Ahora puedes configurar tu aplicación Sure.
   shared:
+    ai_turn_on:
+      button: Activar IA
+      description: "%{feature} usa IA, que está desactivada para ti."
+    ai_suggestion_failure:
+      generation_failed: No se pudo completar el análisis. Tus entradas no han cambiado.
     preview: Vista previa
     exchange_rate_notes:
       missing:

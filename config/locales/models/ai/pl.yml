@@ -1,0 +1,29 @@
+---
+pl:
+  ai:
+    availability:
+      capability_missing:
+        member: "Niedostępne: %{feature}. Żaden ze skonfigurowanych modeli AI tego nie potrafi."
+      not_configured:
+        member: "Niedostępne: %{feature}. AI nie jest dla tego skonfigurowane na tej instancji."
+      user_disabled:
+        member: "%{feature} wymaga włączonego AI. Możesz je włączyć w asystencie AI."
+    consent_rows:
+      bill_setup: Rachunki
+      categorize: Kategorie
+      chat: Czat
+      detect_merchants: Kontrahenci
+      embed: Dokumenty
+      extract_pdf: Import PDF
+    sends:
+      bill_configuration: Aktualne ustawienia rachunku
+      category_names: Nazwy Twoich kategorii
+      chat_messages: Twoje wiadomości w czacie
+      looked_up_financial_data: Dane finansowe, które asystent wyszukuje, aby odpowiedzieć
+      merchant_names: Nazwy kontrahentów
+      search_query: Tekst Twojego wyszukiwania
+      stored_document_text: Tekst wyciągów zapisanych w sejfie
+      transaction_amounts: Kwoty transakcji
+      transaction_dates: Daty transakcji
+      transaction_names: Nazwy transakcji
+      uploaded_document: Dokument, który przesyłasz

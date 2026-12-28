@@ -77,6 +77,7 @@ pt-PT:
     enhance:
       success: Melhoria do comerciante do serviço iniciada. Os comerciantes serão melhorados e os duplicados fundidos em breve.
       already_running: A melhoria já está em curso. Aguarde até que termine.
+      enqueue_failed: Não foi possível iniciar a melhoria. Tente de novo dentro de momentos.
     update:
       success: Comerciante atualizado com sucesso
       converted_success: Comerciante convertido e atualizado com sucesso

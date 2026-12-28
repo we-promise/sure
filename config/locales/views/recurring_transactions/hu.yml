@@ -12,6 +12,16 @@ hu:
     day_of_month: A hónap %{day}. napja
     identify_patterns: Minták azonosítása
     cleanup_stale: Elavultak törlése
+    smart_fills:
+      stop: Leállítás
+      create:
+        waiting: Ennek a terhelésnek az előzményeit olvassuk, hogy javasoljuk a fizetés adatait.
+        worker_unhealthy: Lehet, hogy az AI-munkákat futtató háttérfolyamat leállt, vagy torlódás van.
+      result:
+        failed: Most nem lehetett elemezni ennek a terhelésnek az előzményeit. A tranzakció saját értékei itt maradnak.
+        stopped: Leállítva. A modell még befejezheti ezt a kérést; itt semmi nem változik.
+        no_changes: Az elemzés úgy fejeződött be, hogy nem javasolt változtatást ehhez a terheléshez.
+        access_revoked: Ez a tranzakció már nem érhető el, ezért a javaslata nem jeleníthető meg.
     settings:
       enable_label: Ismétlődő tranzakciók engedélyezése
       enable_description: Automatikusan felismeri az ismétlődő tranzakciós mintákat, és megjeleníti a közelgő várható tranzakciókat.

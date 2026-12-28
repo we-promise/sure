@@ -7,6 +7,8 @@ nl:
       document_type_label: "Documenttype"
       summary_label: "AI-samenvatting"
       transactions_note: "Dit document lijkt transacties te bevatten. U kunt ze nu extraheren en controleren."
+      review_flag_note: Sommige geëxtraheerde transacties hebben hun controles niet doorstaan, dus sommige rijen kunnen fout of ontbrekend zijn. Controleer ze voordat u publiceert.
+      unchecked_note: De begin- en eindsaldi van het afschrift zijn niet gevonden, dus de geëxtraheerde transacties konden niet volledig worden gecontroleerd. Controleer ze voordat u publiceert.
       document_stored_note: "Dit document is ter referentie opgeslagen. Het kan worden gebruikt als context in toekomstige AI-gesprekken."
       next_steps_label: "Wat nu?"
       next_steps_intro: "U hebt verschillende mogelijkheden:"

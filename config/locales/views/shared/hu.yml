@@ -4,6 +4,11 @@ hu:
     self_hostable:
       redis_configured: "A Redis most megfelelően van konfigurálva! Mostantól beállíthatod a Sure alkalmazásodat."
   shared:
+    ai_turn_on:
+      button: AI bekapcsolása
+      description: A(z) %{feature} AI-t használ, ami számodra ki van kapcsolva.
+    ai_suggestion_failure:
+      generation_failed: Az elemzést nem lehetett befejezni. A bejegyzéseid nem változtak.
     dot_separator: "·"
     confirm_modal:
       accept: Megerősítés

@@ -17,10 +17,18 @@ ca:
       monthly_subscriptions: Quant pago cada mes en subscripcions?
       safe_to_spend: Quant puc gastar amb tranquil·litat aquest període?
     smart_configurations:
+      create:
+        title: Suggeriments d'IA per a %{name}
+        waiting: Llegint l'historial de pagaments d'aquesta factura per revisar-ne la configuració.
+        worker_unhealthy: El procés en segon pla que executa les tasques d'IA pot estar aturat o saturat.
+        failed: No s'ha pogut iniciar l'anàlisi. La configuració d'aquesta factura no s'ha tocat.
       show:
+        stop: Atura
         trigger: Deixa que la IA ho configuri
         title: Suggeriments de la IA per a %{name}
         intro: Marca els canvis que vols aplicar. Els que no marquis es quedaran exactament com estan.
+        stopped: Aturat. El model pot encara acabar aquesta petició; aquí no canviarà res.
+        back: Torna a la factura
         no_changes: Aquesta factura ja coincideix amb el seu historial de pagaments. No cal canviar res.
         failed: Ara mateix no s'ha pogut analitzar aquesta factura. La seva configuració no s'ha modificat.
         field_name: Nom

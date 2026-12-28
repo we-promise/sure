@@ -4,6 +4,11 @@ fr:
     self_hostable:
       redis_configured: Redis est maintenant correctement configuré ! Vous pouvez maintenant configurer votre application Sure.
   shared:
+    ai_turn_on:
+      button: Activer l'IA
+      description: "%{feature} utilise l'IA, qui est désactivée pour vous."
+    ai_suggestion_failure:
+      generation_failed: L'analyse n'a pas pu être terminée. Vos saisies n'ont pas été modifiées.
     dot_separator: "·"
     cancel: Annuler
     confirm_modal:

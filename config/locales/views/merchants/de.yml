@@ -79,6 +79,7 @@ de:
       converted_success: Händler umgewandelt und erfolgreich aktualisiert
     enhance:
       already_running: Die Ergänzung läuft bereits. Warte, bis sie fertig ist.
+      enqueue_failed: Die Verbesserung konnte nicht gestartet werden. Versuch es gleich noch einmal.
       success: Die Ergänzung der Anbieter-Händler läuft. Händler werden gleich ergänzt und Duplikate zusammengeführt.
     family_merchant:
       delete: Löschen

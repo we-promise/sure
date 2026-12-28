@@ -1,0 +1,29 @@
+---
+ca:
+  ai:
+    availability:
+      capability_missing:
+        member: "%{feature} no està disponible: cap dels models d'IA configurats ho pot fer."
+      not_configured:
+        member: "%{feature} no està disponible: la IA no està configurada per a això en aquesta instància."
+      user_disabled:
+        member: "%{feature} necessita tenir la IA activada. La pots activar des de l'assistent d'IA."
+    consent_rows:
+      bill_setup: Factures
+      categorize: Categories
+      chat: Xat
+      detect_merchants: Comerços
+      embed: Documents
+      extract_pdf: Importació de PDF
+    sends:
+      bill_configuration: La configuració actual de la factura
+      category_names: Els noms de les teves categories
+      chat_messages: Els teus missatges del xat
+      looked_up_financial_data: Les dades financeres que l'assistent consulta per respondre
+      merchant_names: Els noms dels comerços
+      search_query: El text de la teva cerca
+      stored_document_text: El text dels extractes guardats a la teva caixa forta
+      transaction_amounts: Els imports de les transaccions
+      transaction_dates: Les dates de les transaccions
+      transaction_names: Els noms de les transaccions
+      uploaded_document: El document que puges

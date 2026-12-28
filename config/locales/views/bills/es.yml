@@ -17,10 +17,18 @@ es:
       monthly_subscriptions: "¿Cuánto pago al mes en suscripciones?"
       safe_to_spend: "¿Cuánto puedo gastar sin problema en este periodo?"
     smart_configurations:
+      create:
+        title: Sugerencias de IA para %{name}
+        waiting: Leyendo el historial de pagos de este recibo para revisar su configuración.
+        worker_unhealthy: Es posible que el worker en segundo plano que ejecuta el trabajo de IA esté caído o saturado.
+        failed: No se pudo iniciar el análisis. La configuración de este recibo no ha cambiado.
       show:
+        stop: Detener
         trigger: Configurar con IA
         title: Sugerencias de IA para %{name}
         intro: Marca los cambios que quieras aplicar. Los que no marques se quedan tal cual.
+        stopped: Detenido. Es posible que el modelo termine esta solicitud; aquí no cambiará nada.
+        back: Volver al recibo
         no_changes: Este recibo ya coincide con su historial de pagos. No hay nada que cambiar.
         failed: No se ha podido analizar este recibo ahora. Su configuración no ha cambiado.
         field_name: Nombre

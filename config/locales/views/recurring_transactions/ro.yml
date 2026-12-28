@@ -9,6 +9,16 @@ ro:
     day_of_month: Ziua %{day} a lunii
     identify_patterns: Identifică tipare
     cleanup_stale: Curăță cele învechite
+    smart_fills:
+      stop: Oprește
+      create:
+        waiting: Se citește istoricul acestei plăți pentru a sugera detaliile plății recurente.
+        worker_unhealthy: Procesul de fundal care rulează lucrările IA poate fi oprit sau blocat.
+      result:
+        failed: Istoricul acestei plăți nu a putut fi analizat acum. Valorile proprii ale tranzacției sunt încă aici.
+        stopped: Oprit. Modelul poate să termine totuși această cerere; nimic de aici nu se va schimba.
+        no_changes: Analiza s-a terminat fără să propună modificări pentru această plată.
+        access_revoked: Această tranzacție nu mai este disponibilă, deci sugestia ei nu poate fi afișată.
     info:
       title: Detecție automată a tiparelor
       manual_description: Poți identifica manual tipare sau curăța tranzacțiile recurente învechite folosind butoanele de mai sus.

@@ -79,6 +79,7 @@ pt-BR:
     enhance:
       success: O aprimoramento dos estabelecimentos de provedores foi iniciado. Os estabelecimentos serão aprimorados e os duplicados serão mesclados em instantes.
       already_running: O aprimoramento já está em andamento. Aguarde a conclusão.
+      enqueue_failed: A melhoria não pôde ser iniciada. Tente novamente em instantes.
     update:
       success: Estabelecimento atualizado com sucesso
       converted_success: Estabelecimento convertido e atualizado com sucesso

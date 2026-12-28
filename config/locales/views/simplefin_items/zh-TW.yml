@@ -18,9 +18,9 @@ zh-TW:
     destroy:
       success: SimpleFIN 連線已排定移除。
     update:
-      success: SimpleFIN 連線已更新。
+      success: SimpleFIN 連線已成功更新！您的帳戶正在重新連線。
       errors:
-        blank_token: 缺少 SimpleFIN Access Token。請提供一組 Token，或改用「連結現有帳戶」繼續。
+        blank_token: 請輸入 SimpleFIN 設定 token。
         invalid_token: Token 無效。請確認您從 SimpleFIN Bridge 複製的是完整的 Token。
         token_compromised: 此 Token 可能已外洩、過期或已被使用。請建立一個新 Token。
         update_failed: 更新 SimpleFIN 連線失敗：%{message}

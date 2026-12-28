@@ -7,6 +7,8 @@ it:
       document_type_label: Tipo documento
       summary_label: Riepilogo IA
       transactions_note: Questo documento sembra contenere delle transazioni. Puoi estrarle e rivederle ora.
+      review_flag_note: Alcune delle transazioni estratte non hanno superato i controlli, quindi alcune righe potrebbero essere errate o mancanti. Controllale prima di pubblicare.
+      unchecked_note: I saldi iniziale e finale dell'estratto conto non sono stati trovati, quindi non è stato possibile controllare completamente le transazioni estratte. Controllale prima di pubblicare.
       document_stored_note: Questo documento è stato salvato come riferimento. Può essere usato per fornire contesto nelle future conversazioni IA.
       next_steps_label: E adesso?
       next_steps_intro: "Hai diverse opzioni:"

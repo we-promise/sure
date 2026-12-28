@@ -512,7 +512,7 @@ id:
       duplicate_pdf_unavailable: PDF ini sudah tersimpan sebagai laporan yang tidak dapat Anda akses.
       document_too_large: File dokumen terlalu besar. Ukuran maksimum adalah %{max_size}MB.
       invalid_document_file_type: Jenis file dokumen tidak valid untuk vector store yang aktif.
-      document_uploaded: Dokumen berhasil diunggah.
+      document_uploaded: Berhasil diunggah; akan dapat dicari setelah diindeks.
       document_upload_failed: Kami tidak dapat mengunggah dokumen ke vector store. Silakan coba lagi.
       invalid_ndjson_file_type: Jenis atau format file tidak valid. Harap unggah file ekspor .ndjson atau .json yang valid.
       document_provider_not_configured: Tidak ada vector store yang dikonfigurasi untuk unggahan dokumen.

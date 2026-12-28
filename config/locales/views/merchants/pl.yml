@@ -11,6 +11,7 @@ pl:
       title: Edytuj kontrahenta
     enhance:
       already_running: Ulepszanie już trwa. Poczekaj na zakończenie.
+      enqueue_failed: Ulepszania nie udało się rozpocząć. Spróbuj ponownie za chwilę.
       success: Rozpoczęto ulepszanie kontrahentów dostawcy. Kontrahenci zostaną ulepszeni,
         a duplikaty wkrótce scalone.
     family_merchant:

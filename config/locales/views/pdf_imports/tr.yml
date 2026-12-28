@@ -1,0 +1,7 @@
+---
+tr:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: Durduruldu. Model bu isteği yine de tamamlayabilir.
+        not_processing: Bu içe aktarma artık işlenmiyor.

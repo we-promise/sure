@@ -200,8 +200,16 @@ fr:
       enable_label: Activer les transactions récurrentes
     settings_updated: Paramètres des transactions récurrentes mis à jour
     smart_fills:
+      stop: Arrêter
       create:
         failed: Impossible d'analyser l'historique des prélèvements pour le moment. Le formulaire a conservé les valeurs de la transaction elle-même.
+        waiting: Lecture de l'historique de ce paiement récurrent pour suggérer les détails de la facture.
+        worker_unhealthy: Le worker en arrière-plan qui exécute le travail IA est peut-être en panne ou engorgé.
+      result:
+        failed: Impossible d'analyser l'historique de ce paiement pour le moment. Les valeurs propres à la transaction restent en place.
+        stopped: Arrêtée. Le modèle peut encore terminer cette requête ; rien ici ne changera.
+        no_changes: L'analyse s'est terminée sans proposer de modification pour ce paiement.
+        access_revoked: Cette transaction n'est plus disponible, donc sa suggestion ne peut pas être affichée.
     status:
       active: Actif
       ended: Terminée

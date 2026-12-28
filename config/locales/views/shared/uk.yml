@@ -3,6 +3,11 @@ uk:
     self_hostable:
       redis_configured: "Redis тепер налаштовано правильно! Тепер ви можете налаштувати свою програму Sure."
   shared:
+    ai_turn_on:
+      button: Увімкнути ШІ
+      description: "%{feature} використовує ШІ, який для вас вимкнено."
+    ai_suggestion_failure:
+      generation_failed: Аналіз не вдалося завершити. Ваші записи не змінено.
     preview: Попередній перегляд
     dot_separator: "·"
     sync_toast:

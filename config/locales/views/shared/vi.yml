@@ -4,6 +4,11 @@ vi:
     self_hostable:
       redis_configured: "Redis đã được cấu hình đúng! Bây giờ bạn có thể thiết lập ứng dụng Sure của mình."
   shared:
+    ai_turn_on:
+      button: Bật AI
+      description: "%{feature} dùng AI, mà AI đang tắt với bạn."
+    ai_suggestion_failure:
+      generation_failed: Không thể hoàn tất phân tích. Các mục của bạn không thay đổi.
     dot_separator: "·"
     confirm_modal:
       accept: Xác nhận

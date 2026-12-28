@@ -1,0 +1,17 @@
+---
+ro:
+  bills:
+    smart_configurations:
+      create:
+        title: Sugestii IA pentru %{name}
+        waiting: Se citește istoricul de plăți al acestei plăți recurente pentru a verifica configurarea.
+        worker_unhealthy: Procesul de fundal care rulează lucrările IA poate fi oprit sau blocat.
+        failed: Analiza nu a putut porni. Configurarea acestei plăți recurente nu a fost modificată.
+      show:
+        stop: Oprește
+        stopped: Oprit. Modelul poate să termine totuși această cerere; nimic de aici nu se va schimba.
+        back: Înapoi la plata recurentă
+    all:
+      current_bills: Plăți recurente curente
+    index:
+      notices_heading: Modificări

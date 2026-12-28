@@ -78,8 +78,16 @@ es:
       covered_income_confirm: Añadir ingreso
       covered_income_create_anyway: Añadir un ingreso aparte de todos modos
     smart_fills:
+      stop: Detener
       create:
         failed: No se ha podido analizar el historial de cargos ahora. El formulario mantiene los valores de la propia transacción.
+        waiting: Leyendo el historial de este cargo para sugerir los datos del recibo.
+        worker_unhealthy: Es posible que el worker en segundo plano que ejecuta el trabajo de IA esté caído o saturado.
+      result:
+        failed: No se pudo analizar el historial de este cargo ahora mismo. Los valores propios de la transacción siguen aquí.
+        stopped: Detenido. Es posible que el modelo termine esta solicitud; aquí no cambiará nada.
+        no_changes: El análisis terminó sin proponer cambios para este cargo.
+        access_revoked: Esta transacción ya no está disponible, así que no se puede mostrar su sugerencia.
     pick_entry:
       title: Busca una transacción de la que partir
       income_title: Busca un ingreso del que partir

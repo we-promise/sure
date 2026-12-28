@@ -109,8 +109,16 @@ tr:
       smart_fill: Yapay zeka ile akıllı doldur
       smart_fill_applied: Yapay zeka bu değerleri harcama geçmişine göre önerdi. Kaydetmeden önce gözden geçirin.
     smart_fills:
+      stop: Durdur
       create:
         failed: Harcama geçmişi şu anda analiz edilemedi. Form, işlemin kendi değerlerini korudu.
+        waiting: Faturanın ayrıntılarını önermek için bu ücretin geçmişi okunuyor.
+        worker_unhealthy: Yapay zeka işini yürüten arka plan işçisi çalışmıyor ya da birikmiş olabilir.
+      result:
+        failed: Bu ücretin geçmişi şu anda analiz edilemedi. İşlemin kendi değerleri hâlâ burada.
+        stopped: Durduruldu. Model bu isteği yine de tamamlayabilir; buradaki hiçbir şey değişmeyecek.
+        no_changes: Analiz, bu ücrette herhangi bir değişiklik önermeden tamamlandı.
+        access_revoked: Bu işlem artık kullanılamıyor, bu yüzden önerisi gösterilemiyor.
     pick_entry:
       title: Başlangıç için bir işlem bulun
       income_title: Başlangıç için bir para girişi bulun

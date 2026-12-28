@@ -211,6 +211,8 @@ hu:
       invalid_account: "Számla nem található."
     publish:
       started: "Az importálás a háttérben elindult."
+      enqueue_failed: Az importálást nem lehetett sorba állítani. Semmi nem lett közzétéve — próbáld újra.
+      already_claimed: Ezt az importálást már feldolgozzák. Nézd meg újra egy kis idő múlva.
       max_rows_exceeded: "Az importálás meghaladja a maximális %{max} soros korlátot."
     revert:
       started: "Az importálás visszavonása a háttérben folyamatban van."
@@ -288,6 +290,7 @@ hu:
         status:
           in_progress: Folyamatban
           uploading: Sorok feldolgozása
+          cancelled: Leállítva
           reverting: Visszavonás folyamatban
           revert_failed: Visszavonás sikertelen
           complete: Kész
@@ -315,6 +318,8 @@ hu:
       import_file: Dokumentum importálása
       import_file_description: Mesterséges intelligenciával segített PDF-elemzés és kereshető fájlfeltöltés
       requires_account: Először importálj számlákat a lehetőség feloldásához.
+      failed_documents_title: Néhány dokumentumot nem lehetett indexelni
+      failed_documents_description: Nem kereshetők. Töltsd fel őket újra a próbálkozáshoz.
       resume: "%{type} folytatása"
       sources: Források
       title: Új importálás
@@ -328,7 +333,7 @@ hu:
       invalid_pdf: A feltöltött fájl nem érvényes PDF.
       document_too_large: A dokumentumfájl túl nagy. A maximális méret %{max_size} MB.
       invalid_document_file_type: Érvénytelen dokumentumfájl-típus az aktív vektortárhoz.
-      document_uploaded: A dokumentum sikeresen feltöltve.
+      document_uploaded: Feltöltve; az indexelés után kereshető lesz.
       document_upload_failed: Nem sikerült feltölteni a dokumentumot a vektortárba. Kérjük, próbáld újra.
       invalid_ndjson_file_type: Érvénytelen fájltípus vagy formátum. Kérjük, tölts fel érvényes .ndjson vagy .json exportfájlt.
       document_provider_not_configured: Nincs vektortár konfigurálva dokumentumfeltöltéshez.
@@ -345,6 +350,7 @@ hu:
       back_to_imports: Vissza az importálásokhoz
     errors:
       custom_column_requires_inflow: "Az egyéni oszlopos importáláshoz be kell jelölni egy beérkező összeg oszlopot"
+      blank_dates: Közzététel előtt adj meg dátumot minden sorhoz.
     document_types:
       bank_statement: Bankszámlakivonat
       credit_card_statement: Hitelkártyakivonat
@@ -357,6 +363,8 @@ hu:
       processing_title: PDF feldolgozása folyamatban
       processing_description: Mesterséges intelligenciával elemezzük a dokumentumodat. Ez eltarthat egy ideig. Az elemzés elkészültéről e-mailben értesítünk.
       check_status: Állapot ellenőrzése
+      stop: Leállítás
+      stopped_title: A feldolgozás leállítva
       back_to_dashboard: Vissza az irányítópultra
       failed_title: Feldolgozás sikertelen
       failed_description: Nem sikerült feldolgozni a PDF dokumentumodat. Kérjük, próbáld újra, vagy vedd fel a kapcsolatot az ügyfélszolgálattal.
@@ -372,6 +380,57 @@ hu:
       unknown_state_description: Ez az importálás váratlan állapotban van. Kérjük, térj vissza az importálásokhoz.
       processing_failed_with_message: "%{message}"
       processing_failed_generic: "Feldolgozási hiba: %{error}"
+      account_errors:
+        no_credit: Az AI-szolgáltató fiókjának nem maradt kerete.
+        unauthorized: Az AI-szolgáltató elutasította az API-kulcsodat.
+        rate_limited: Az AI-szolgáltató korlátozza a fiókját.
+        model_missing: Az AI-szolgáltatónál nincs meg a beállított modell.
+      errors:
+        unavailable:
+          default: Ezen a példányon beállított modell sem tudja beolvasni ezt a PDF-et.
+          not_configured: A PDF-importáláshoz AI-szolgáltató kell. Kérd meg az adminisztrátort, hogy állítson be egyet.
+          capability_missing: Az ezen a példányon beállított AI-modell nem tud dokumentumokat olvasni.
+          no_text_layer: Ez a PDF szkennelt és szöveg nélküli, ezért szövegként nem olvasható. Olvasd Automatikus, Képek vagy OCR módban, ha az itt beállított modell tud szkennelt oldalakat olvasni.
+          needs_documents: Az itt beállított AI-modell maga nem tud PDF-fájlt olvasni. Olvasd szövegként vagy képekként.
+          needs_vision: Az itt beállított AI-modell nem tud oldalképeket olvasni. Olvasd szövegként.
+          needs_ocr_route: Ezen a példányon nincs OCR-modell beállítva.
+          too_large: Ez a PDF nagyobb annál, amit az AI-szolgáltató egy fájlként elfogad. Bontsd kisebb fájlokra, vagy olvasd szövegként vagy képekként.
+          page_too_large: A PDF egyik oldala túl nagy ahhoz, hogy képként be lehessen olvasni. Mentsd a PDF-et kisebb oldalmérettel, és töltsd fel újra.
+          missing_binary: "Ez a szerver nem tud PDF-oldalakat képekké alakítani: a pdftoppm (poppler-utils) nincs telepítve. Kérd meg az adminisztrátort, hogy telepítse."
+          render_failed: Ez a szerver nem tudta a PDF oldalait képekké alakítani. Próbáld újra, vagy kérd meg az adminisztrátort, hogy nézze meg a naplókat.
+          unreadable: Ezt a fájlt nem lehetett PDF-ként megnyitni.
+          invalid_output: Az itt beállított AI-modell válaszolt, de nem olyan formában, amelyet a Sure kimutatásként tudna olvasni. Próbálj másik olvasási módot, vagy olyan modellt, amely követi a JSON-utasításokat.
+      read_as:
+        label: PDF-ek olvasása mint
+        options:
+          auto: Automatikus
+          pdf: PDF
+          images: Képek
+          ocr: OCR
+          text: Szöveg
+        unavailable: "%{option} (%{reason})"
+        reasons:
+          needs_documents: olyan modell kell, amely PDF-eket olvas
+          needs_vision: képfelismerő modell kell
+          needs_ocr_route: OCR-modell kell
+      reread:
+        label: Újraolvasás mint
+        submit: Újraolvasás
+        success: A kimutatás újraolvasása folyamatban.
+        enqueue_failed: Az újraolvasást nem lehetett sorba állítani, ezért a jelenlegi olvasat megmaradt. Próbáld újra.
+        not_allowed: Ez az importálás nem olvasható újra, miután a tranzakciókat közzétették.
+      review_flag:
+        title: Ellenőrizd ezeket a tranzakciókat közzététel előtt
+        description: A kimutatást %{way} módon olvastuk be, és ezen az ellenőrzéseken a kinyerés elbukott, ezért néhány sor hibás lehet vagy hiányozhat.
+        checks:
+          balances: A kimutatás nyitó- és záróegyenlegét nem találtuk meg, ezért a tranzakciókat nem lehetett ezekhez ellenőrizni.
+          reconciles: A nyitóegyenleg plusz minden tranzakció nem adja ki a záróegyenleget.
+          amounts_in_source: Néhány összeg nem szerepel a kimutatás szövegében.
+          dates_anchored: Sok dátum nem egyezik az összegek mellett nyomtatott dátumokkal.
+          complete: Néhány oldalt nem lehetett beolvasni, ezért tranzakciók hiányozhatnak.
+        confirm_title: Közzéteszed azokat a tranzakciókat, amelyek nem mentek át az ellenőrzésen?
+        confirm_body: Néhány sor hibás lehet vagy hiányozhat. Nézd át őket előbb, vagy olvasd be újra a kimutatást másként.
+        confirm_button: Közzététel mindenképp
       ready_for_review_title: Felülvizsgálatra kész
       ready_for_review_description: "%{count} tranzakciót vontunk ki a kimutatásodból. Ellenőrizd és tedd közzé, hogy hozzáadódjon a számládhoz."
       transactions_extracted: Kinyert tranzakciók
