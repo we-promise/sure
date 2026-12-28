@@ -113,6 +113,19 @@ class SearchableSelectTest < ApplicationSystemTestCase
     end
   end
 
+  test "the Enter that ends a Chinese or Japanese composition in Safari doesn't pick a row" do
+    within category_picker do
+      search = open_list
+      search.set("rest")
+      assert_selector HIGHLIGHTED, count: 1, text: "Restaurants"
+
+      # Safari sends that Enter after the composition ends, marked only by this key code.
+      search.execute_script("this.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }))")
+      assert_selector "button[aria-expanded='true']"
+      assert_selector HIGHLIGHTED, count: 1, text: "Restaurants"
+    end
+  end
+
   test "typing on the closed field keeps the highlighted match in view, not the selected row" do
     family = users(:family_admin).family
     40.times { |n| family.categories.create!(name: format("Rest %02d", n)) }

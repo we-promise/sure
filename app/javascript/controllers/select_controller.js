@@ -275,7 +275,8 @@ export default class extends Controller {
     const visibleOptions = this.visibleOptions()
 
     if (fromSearch) {
-      if (event.key === "Enter" && !event.isComposing) {
+      // Safari marks the Enter that ends an IME composition only by key code 229.
+      if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
         // Never falls through to submit the surrounding form.
         event.preventDefault()
         this.topMatch?.click()
