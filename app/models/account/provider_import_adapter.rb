@@ -917,7 +917,8 @@ class Account::ProviderImportAdapter
   # @param currency [String] Currency code
   # @param source [String] Provider name (e.g., "simplefin")
   # @param date_window [Integer] Days to search around the posted date (default: 8)
-  # @param user_excluded [Boolean] Look among the pendings the user excluded instead of the live ones
+  # @param user_excluded [Boolean] Look among the pendings the user excluded instead of the live
+  #   ones, skipping those that already have a suggestion: they cannot take another
   # @return [Entry, nil] The pending entry, or nil when none or several match
   def find_pending_transaction(date:, amount:, currency:, source:, date_window: 8, user_excluded: false)
     date = Date.parse(date.to_s) unless date.is_a?(Date)
@@ -939,7 +940,11 @@ class Account::ProviderImportAdapter
       .where(date: (date - date_window.days)..date) # Pending must be ON or BEFORE posted date
       .where(Transaction.pending_sql("transactions"))
       .where(excluded: user_excluded)
-    candidates = user_excluded ? candidates.includes(:entryable).select(&:user_excluded?) : candidates.limit(2).to_a
+    candidates = if user_excluded
+      candidates.includes(:entryable).select { |entry| entry.user_excluded? && entry.transaction.extra["potential_posted_match"].blank? }
+    else
+      candidates.limit(2).to_a
+    end
 
     # Amount, currency and date alone cannot tell two same-amount pendings apart,
     # so only claim when the match is unambiguous (#2013). Otherwise the posted

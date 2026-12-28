@@ -30,7 +30,7 @@
               <div class="flex items-center gap-2 mt-3">
                 <%= render DS::Button.new(
                   text: t("transactions.show.merge_duplicate"),
-                  href: merge_duplicate_transaction_path(@entry.transaction),
+                  href: merge_duplicate_transaction_path(@entry.transaction, posted_entry_id: potential_match.id),
                   variant: :primary,
                   size: :sm,
                   data: { turbo_method: :post, turbo_frame: "_top" }

@@ -74,28 +74,37 @@ class PendingDuplicateMergesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Please select a posted transaction to merge with", flash[:alert]
   end
 
-  test "create stores potential_posted_match metadata before merging" do
+  test "create does not merge a pending that an import settled after the request loaded it" do
     pending_transaction = create_pending_transaction(amount: -50, account: @account)
     posted_transaction = create_transaction(amount: -50, account: @account)
+    settle_after_load(pending_transaction)
 
-    # Stub merge to prevent deletion so we can check metadata
-    Transaction.any_instance.stubs(:merge_with_duplicate!).returns(true)
+    assert_no_difference "Entry.count" do
+      post transaction_pending_duplicate_merges_path(pending_transaction), params: {
+        pending_duplicate_merges: { posted_entry_id: posted_transaction.id }
+      }
+    end
+
+    assert_equal I18n.t("pending_duplicate_merges.create.merge_failed"), flash[:alert]
+    settled = Entry.find(pending_transaction.id).transaction
+    assert_not settled.pending?
+    assert_not settled.has_potential_duplicate?
+  end
+
+  test "create leaves the stored suggestion alone when the merge fails" do
+    pending_transaction = create_pending_transaction(amount: -50, account: @account)
+    suggested = create_transaction(amount: -50, account: @account)
+    selected = create_transaction(amount: -50, account: @account)
+    pending_transaction.transaction.update!(
+      extra: pending_transaction.transaction.extra.merge("potential_posted_match" => { "entry_id" => suggested.id })
+    )
+    Transaction.any_instance.stubs(:merge_with_duplicate!).returns(false)
 
     post transaction_pending_duplicate_merges_path(pending_transaction), params: {
-      pending_duplicate_merges: {
-        posted_entry_id: posted_transaction.id
-      }
+      pending_duplicate_merges: { posted_entry_id: selected.id }
     }
 
-    pending_transaction.reload
-    metadata = pending_transaction.entryable.extra["potential_posted_match"]
-
-    assert_not_nil metadata
-    assert_equal posted_transaction.id, metadata["entry_id"]
-    assert_equal "manual_match", metadata["reason"]
-    assert_equal posted_transaction.amount.to_s, metadata["posted_amount"]
-    assert_equal "high", metadata["confidence"]
-    assert_equal Date.current.to_s, metadata["detected_at"]
+    assert_equal suggested, Entry.find(pending_transaction.id).transaction.potential_duplicate_entry
   end
 
   test "pending_duplicate_candidates excludes pending transactions" do
@@ -221,6 +230,15 @@ class PendingDuplicateMergesControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+    # An import books the pending under its own id right after the controller has loaded
+    # and checked it.
+    def settle_after_load(pending_entry)
+      PendingDuplicateMergesController.any_instance.stubs(:require_account_permission!).with do |*|
+        Transaction.where(id: pending_entry.entryable_id).update_all(extra: {})
+        true
+      end.returns(true)
+    end
 
     def create_pending_transaction(attributes = {})
       # Create a transaction with pending metadata

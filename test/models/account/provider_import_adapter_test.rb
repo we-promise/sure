@@ -2462,6 +2462,19 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert excluded.reload.transaction.pending?
   end
 
+  test "an excluded pending that already has a suggestion does not keep a live one from getting its own" do
+    excluded = import_user_excluded_pending("simplefin_hold")
+    first = import_42("simplefin_first", name: "Grocery Store")
+    assert_equal first, excluded.reload.transaction.potential_duplicate_entry
+
+    diner = { merchant: merchants(:netflix) }
+    live = import_42("simplefin_live", name: "Diner", pending: true, amount: 25.00, **diner)
+    booked = import_42("simplefin_booked", name: "Diner", **diner)
+
+    assert_equal booked, live.reload.transaction.potential_duplicate_entry
+    assert_equal first, excluded.reload.transaction.potential_duplicate_entry
+  end
+
   # Every provider in Transaction::PENDING_PROVIDERS must be reconcilable, not just the
   # ones the lookup happened to spell out.
   test "find_pending_transaction covers every pending-capable provider" do
@@ -3166,10 +3179,10 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       entry
     end
 
-    def import_42(external_id, name:, pending: false, adapter: @adapter, **options)
+    def import_42(external_id, name:, pending: false, adapter: @adapter, amount: 42.00, **options)
       adapter.import_transaction(
         external_id: external_id,
-        amount: 42.00,
+        amount: amount,
         currency: "USD",
         date: pending ? Date.today - 2.days : Date.today,
         name: name,

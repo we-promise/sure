@@ -142,8 +142,9 @@ class MonobankAccount::Transactions::Processor
       { pruned: pruned, protected: protected_count }
     end
 
-    # Drop only the pending flag, leaving the rest of the Monobank metadata and every
-    # user edit in place, so the entry stops being treated as an unsettled hold.
+    # Drop only the pending flag and the duplicate suggestion, which only a pending can
+    # use, leaving the rest of the Monobank metadata and every user edit in place, so the
+    # entry stops being treated as an unsettled hold.
     def clear_pending_flag(entry)
       transaction = entry.entryable
       return unless transaction.is_a?(Transaction)
@@ -154,6 +155,7 @@ class MonobankAccount::Transactions::Processor
 
       monobank_extra.delete("pending")
       extra.delete("monobank") if monobank_extra.empty?
+      extra.delete("potential_posted_match")
       transaction.update!(extra: extra)
     end
 

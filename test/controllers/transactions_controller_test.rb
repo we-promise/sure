@@ -511,6 +511,31 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: SyncJob)
   end
 
+  test "merge_duplicate merges into the booking the drawer shows" do
+    pending, booking = create_suggested_pair
+
+    get transaction_url(pending), headers: { "Turbo-Frame" => "drawer" }
+    assert_select "a[href=?], form[action=?]", *([ merge_duplicate_transaction_path(pending.transaction, posted_entry_id: booking.id) ] * 2)
+
+    post merge_duplicate_transaction_url(pending.transaction, posted_entry_id: booking.id)
+
+    assert_equal I18n.t("transactions.merge_duplicate.success"), flash[:notice]
+    assert_not Entry.exists?(pending.id)
+    assert Entry.exists?(booking.id)
+  end
+
+  test "merge_duplicate does not merge into a booking other than the one the user was shown" do
+    pending, _booking = create_suggested_pair
+    shown_before = create_transaction(account: accounts(:depository), amount: 42)
+
+    [ shown_before.id, nil ].each do |shown_id|
+      assert_no_difference "Entry.count" do
+        post merge_duplicate_transaction_url(pending.transaction, posted_entry_id: shown_id)
+      end
+      assert_equal I18n.t("transactions.merge_duplicate.failure"), flash[:alert]
+    end
+  end
+
   test "resubmitting the same idempotency key does not create a duplicate transaction" do
     idempotency_key = SecureRandom.uuid
     params = {
@@ -3740,5 +3765,15 @@ end
       end
 
       queries
+    end
+
+    def create_suggested_pair
+      booking = create_transaction(account: accounts(:depository), amount: 42)
+      pending = create_transaction(account: accounts(:depository), amount: 42)
+      pending.transaction.update!(extra: {
+        "simplefin" => { "pending" => true },
+        "potential_posted_match" => { "entry_id" => booking.id, "posted_amount" => "42.0" }
+      })
+      [ pending, booking ]
     end
 end

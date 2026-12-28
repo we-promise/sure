@@ -33,22 +33,8 @@ class PendingDuplicateMergesController < ApplicationController
       return
     end
 
-    # Store the merge suggestion and immediately execute it
-    @transaction.update!(
-      extra: (@transaction.extra || {}).merge(
-        "potential_posted_match" => {
-          "entry_id" => posted_entry.id,
-          "reason" => "manual_match",
-          "posted_amount" => posted_entry.amount.to_s,
-          "confidence" => "high",  # Manual matches are high confidence
-          "detected_at" => Date.current.to_s
-        }
-      )
-    )
-
-    # Immediately merge
     # Annotate-only members may merge, but excluding the booking takes full write access.
-    if @transaction.merge_with_duplicate!(carry_exclusion: AccountPolicy.new(Current.user, @transaction.entry.account).permits?(:write))
+    if @transaction.merge_with_duplicate!(posted_entry, carry_exclusion: AccountPolicy.new(Current.user, @transaction.entry.account).permits?(:write))
       redirect_back_or_to transactions_path, notice: t(".merge_success")
     else
       redirect_back_or_to transactions_path, alert: t(".merge_failed")
