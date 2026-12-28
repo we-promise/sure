@@ -12,9 +12,9 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
   test "registers the built-in sections with their partials and locals" do
     sections = registry.sections
 
-    assert_equal %w[kpis performance drivers index_chart value_chart holdings accounts], Portfolio::SectionRegistry::KEYS
+    assert_equal %w[kpis performance drivers index_chart comparison value_chart realized_gains income holdings accounts targets], Portfolio::SectionRegistry::KEYS
     assert_equal Portfolio::SectionRegistry::KEYS, sections.map { |s| s[:key] }
-    assert_equal %w[portfolios/kpi_row portfolios/performance portfolios/drivers portfolios/index_chart portfolios/value_chart portfolios/holdings portfolios/accounts], sections.map { |s| s[:partial] }
+    assert_equal %w[portfolios/kpi_row portfolios/performance portfolios/drivers portfolios/index_chart portfolios/comparison portfolios/value_chart portfolios/realized_gains portfolios/income portfolios/holdings portfolios/accounts portfolios/targets], sections.map { |s| s[:partial] }
     assert sections.all? { |s| s[:collapsible] }
 
     # Every partial gets its locals passed in: none of them reaches for
@@ -25,19 +25,21 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
     end
   end
 
-  # The six return figures come from ONE Portfolio::Performance for the request.
-  # Six independently-derived figures could each re-read the period, which is
+  # The return figures come from ONE Portfolio::Performance for the request.
+  # Several independently-derived figures could each re-read the period, which is
   # the class of defect the "one as_of, passed down" rule on this class exists
   # to prevent.
   test "the performance section reads every figure from one computation" do
     perf = Portfolio::Performance.new(family: @family, account_ids: [], period: @period)
     @statement.expects(:performance).with(period: @period).returns(perf).once
+    # The income section also reads the twelve months to as_of.
+    @statement.stubs(:performance).with { |period:| period != @period }.returns(perf)
 
     section = registry.sections.find { |s| s[:key] == "performance" }
 
     assert_equal "portfolios/performance", section[:partial]
     assert_same perf, section[:locals][:performance]
-    assert_equal %i[twr annualized_twr mwr annualized_mwr volatility max_drawdown].sort,
+    assert_equal %i[twr annualized_twr mwr annualized_mwr volatility max_drawdown sharpe sortino].sort,
                  section[:locals][:returns].keys.sort
   end
 
@@ -147,14 +149,14 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
     assert_not empty.find { |s| s[:key] == "accounts" }[:visible]
   end
 
-  # The KPI row, the performance cards and the value chart speak for
-  # themselves when empty: each says there is not enough data rather than
+  # The KPI row, the performance cards, the value chart, realised gains
+  # and income speak for themselves when empty: each says there is not enough data rather than
   # disappearing. (The controller shows the whole-page empty state anyway.)
-  test "the KPI row, the performance cards and the value chart stay visible for a family with no data" do
+  test "the KPI row, the performance cards, the value chart, realised gains and income stay visible for a family with no data" do
     empty_statement = InvestmentStatement.new(families(:empty), user: nil)
     empty = Portfolio::SectionRegistry.new(statement: empty_statement, period: @period, as_of: @as_of, user: @user).sections
 
-    assert_equal %w[kpis performance value_chart], empty.select { |s| s[:visible] }.map { |s| s[:key] }
+    assert_equal %w[kpis performance value_chart realized_gains income targets], empty.select { |s| s[:visible] }.map { |s| s[:key] }
   end
 
   # Every period-dependent figure reads the registry's period. A custom range
@@ -379,7 +381,7 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
   test "orders sections by the user's saved order, appending anything it omits" do
     @user.update_section_preferences("portfolio", order: %w[stub])
 
-    assert_equal %w[stub kpis performance drivers index_chart value_chart holdings accounts], registry(extra_sections: [ stub_section ]).sections.map { |s| s[:key] }
+    assert_equal %w[stub kpis performance drivers index_chart comparison value_chart realized_gains income holdings accounts targets], registry(extra_sections: [ stub_section ]).sections.map { |s| s[:key] }
   end
 
   test "a saved order that repeats a key renders that section once" do
@@ -387,19 +389,19 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
 
     keys = registry(extra_sections: [ stub_section ]).sections.map { |s| s[:key] }
 
-    assert_equal %w[stub accounts kpis performance drivers index_chart value_chart holdings], keys
+    assert_equal %w[stub accounts kpis performance drivers index_chart comparison value_chart realized_gains income holdings targets], keys
   end
 
   test "ignores keys in the saved order that no longer exist" do
     @user.update_section_preferences("portfolio", order: %w[gone accounts])
 
-    assert_equal %w[accounts kpis performance drivers index_chart value_chart holdings], registry.sections.map { |s| s[:key] }
+    assert_equal %w[accounts kpis performance drivers index_chart comparison value_chart realized_gains income holdings targets], registry.sections.map { |s| s[:key] }
   end
 
   test "appends extra sections after the built-ins" do
     sections = registry(extra_sections: [ stub_section ]).sections
 
-    assert_equal %w[kpis performance drivers index_chart value_chart holdings accounts stub], sections.map { |s| s[:key] }
+    assert_equal %w[kpis performance drivers index_chart comparison value_chart realized_gains income holdings accounts targets stub], sections.map { |s| s[:key] }
   end
 
   # A family whose investment accounts hold nothing has no rows to list, so
