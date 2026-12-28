@@ -144,6 +144,20 @@ class MarketDataImporterTest < ActiveSupport::TestCase
     MarketDataImporter.new(mode: :snapshot).import_exchange_rates
   end
 
+  test "syncs the rates a saved lot cost converts through" do
+    family = Family.create!(name: "Costed", currency: "GBP")
+    account = family.accounts.create!(name: "Broker", currency: "GBP", balance: 100, accountable: Investment.new)
+    security = Security.create!(ticker: "LOTCOST", exchange_operating_mic: "XLON")
+    entry = account.entries.create!(name: "Buy", date: 40.days.ago.to_date, amount: 100, currency: "GBP",
+                                    entryable: Trade.new(security: security, qty: 10, price: 10, currency: "GBP"))
+    HoldingLot.create!(account: account, security: security, source_entry: entry, qty: 10, currency: "GBP",
+                       acquired_on: entry.date, manual_total_cost: 500, manual_total_cost_currency: "USD")
+
+    pair = MarketDataImporter.new.required_exchange_rate_pairs.find { |candidate| candidate.values_at(:source, :target) == %w[USD GBP] }
+
+    assert_equal 40.days.ago.to_date, pair&.fetch(:start_date)
+  end
+
   test "syncs security prices" do
     security = Security.create!(ticker: "AAPL", exchange_operating_mic: "XNAS")
     family = Family.create!(name: "Smith", currency: "USD")
