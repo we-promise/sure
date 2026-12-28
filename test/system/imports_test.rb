@@ -113,9 +113,10 @@ class ImportsTest < ApplicationSystemTestCase
     click_on "Try again"
     assert_no_selector "body[data-before-retry]"
 
-    # The last one goes straight to Next, which waits for the save.
+    # The last one goes straight to the header's Confirm step, which waits for
+    # the save.
     find(:xpath, "//form[.//span[normalize-space()='TSLA']]").fill_in "import_mapping[value]", with: "TSLA"
-    click_on "Next"
+    within("header") { click_link "Confirm" }
 
     click_on "Publish import"
 

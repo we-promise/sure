@@ -1,8 +1,9 @@
 import { Controller } from "@hotwired/stimulus";
 
-// Holds a link click inside this element until the auto-submitting forms in
-// it have saved, so following a link straight after a change can't overtake
-// the save. A form is unsaved while auto-submit-form has a submission
+// Holds a link click anywhere on the page (the step's Next, or the header's
+// step links, back and close) until the auto-submitting forms in this element
+// have saved, so following a link straight after a change can't overtake the
+// save. A form is unsaved while auto-submit-form has a submission
 // scheduled (data-auto-submit-pending) or Turbo has one in flight. A save
 // that fails or doesn't finish in time keeps the user here, with the error
 // target shown and retry() to submit the unsaved forms again.
@@ -13,13 +14,13 @@ export default class extends Controller {
   connect() {
     this.inFlight = new Set();
     this.failed = new Set();
-    this.element.addEventListener("click", this.#hold);
+    document.addEventListener("click", this.#hold);
     this.element.addEventListener("turbo:submit-start", this.#started);
     this.element.addEventListener("turbo:submit-end", this.#finished);
   }
 
   disconnect() {
-    this.element.removeEventListener("click", this.#hold);
+    document.removeEventListener("click", this.#hold);
     this.element.removeEventListener("turbo:submit-start", this.#started);
     this.element.removeEventListener("turbo:submit-end", this.#finished);
     clearTimeout(this.giveUp);
@@ -69,8 +70,10 @@ export default class extends Controller {
       event.button === 0 &&
       !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) &&
       (!link.target || link.target === "_self") &&
+      !link.hasAttribute("download") &&
       !link.dataset.turboMethod &&
-      !link.dataset.turboFrame
+      !link.dataset.turboFrame &&
+      !link.closest("[data-turbo='false']")
     );
   }
 
