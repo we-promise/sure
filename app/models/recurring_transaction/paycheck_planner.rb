@@ -320,9 +320,15 @@ class RecurringTransaction
 
       def visible_confirmed_allocations
         account_ids = Account.accessible_by(user).where(family_id: family.id).pluck(:id)
+        hidden_occurrence_ids = RecurringAllocation.confirmed
+          .left_joins(:entry)
+          .where("(recurring_allocations.entry_id IS NOT NULL AND entries.account_id NOT IN (?)) OR (recurring_allocations.entry_id IS NULL AND recurring_allocations.source != ?)", account_ids, "user_created")
+          .select(:recurring_occurrence_id)
+
         RecurringAllocation.confirmed
                            .left_joins(:entry)
                            .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids)
+                           .where.not(recurring_occurrence_id: hidden_occurrence_ids)
       end
 
       def to_family_currency(money)

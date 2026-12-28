@@ -189,11 +189,14 @@
                 <% end %>
               </p>
             </div>
-            <% unpaid_historical = occurrence.historical? && occurrence.scheduled? && visible_payments.empty? %>
+            <% unpaid_historical = occurrence.historical? && occurrence.scheduled? && confirmed_payments.empty? %>
+            <% amount_hidden = hidden_payment %>
             <span class="flex items-center gap-1.5 shrink-0">
-              <span class="text-sm privacy-sensitive <%= unpaid_historical ? "text-secondary" : "text-primary" %>">
-                <%= format_money(unpaid_historical ? occurrence.resolved_expected_amount_money : visible_paid) %>
-              </span>
+              <% unless amount_hidden %>
+                <span class="text-sm privacy-sensitive <%= unpaid_historical ? "text-secondary" : "text-primary" %>">
+                  <%= format_money(unpaid_historical ? occurrence.resolved_expected_amount_money : visible_paid) %>
+                </span>
+              <% end %>
               <%= icon("chevron-right", size: "sm", class: "text-subdued") %>
             </span>
           <% end %>

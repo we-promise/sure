@@ -316,12 +316,19 @@ class BillsController < ApplicationController
 
     # A linked entry the viewer cannot read must not leak its payment amount or
     # date through totals and analytics. Manual payments have no entry and
-    # stay visible.
+    # stay visible. If an occurrence has any hidden payment, exclude it fully
+    # to avoid leaking hidden amounts through visible remainders.
     def visible_confirmed_allocations
       account_ids = Current.accessible_account_ids.to_a
+      hidden_occurrence_ids = RecurringAllocation.confirmed
+        .left_joins(:entry)
+        .where("(recurring_allocations.entry_id IS NOT NULL AND entries.account_id NOT IN (?)) OR (recurring_allocations.entry_id IS NULL AND recurring_allocations.source != ?)", account_ids, "user_created")
+        .select(:recurring_occurrence_id)
+
       RecurringAllocation.confirmed
                          .left_joins(:entry)
                          .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids)
+                         .where.not(recurring_occurrence_id: hidden_occurrence_ids)
     end
 
     # The management table: every series of every type and status, filterable

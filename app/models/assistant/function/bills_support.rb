@@ -126,15 +126,18 @@ module Assistant::Function::BillsSupport
       end
 
       remaining = occurrence.paid? ? 0 : [ expected - paid, 0 ].max
+      has_hidden = occurrence.allocations.confirmed.any? do |a|
+        a.entry_id.nil? ? !a.from_user_created? : !accessible_account_ids.include?(a.entry&.account_id)
+      end
 
       {
         due_on: occurrence.due_on.iso8601,
         effective_due_on: occurrence.effective_due_on.iso8601,
         state: state,
         expected: Money.new(expected, occurrence.currency).format,
-        paid: Money.new(paid, occurrence.currency).format,
-        remaining: Money.new(remaining, occurrence.currency).format,
-        partially_paid: occurrence.scheduled? && paid.positive? && paid < expected
+        paid: (Money.new(paid, occurrence.currency).format unless has_hidden),
+        remaining: (Money.new(remaining, occurrence.currency).format unless has_hidden),
+        partially_paid: (occurrence.scheduled? && paid.positive? && paid < expected unless has_hidden)
       }
     end
 
@@ -170,10 +173,19 @@ module Assistant::Function::BillsSupport
 
     # Payment-derived amounts and dates on entries the caller cannot read are
     # withheld from tools, even when the bill itself is visible family-wide.
+    # If an occurrence has any hidden payment, exclude the whole occurrence from
+    # totals to avoid leaking hidden amounts through visible remainders.
     def visible_confirmed_allocations
+      account_ids = accessible_account_ids.to_a
+      hidden_occurrence_ids = RecurringAllocation.confirmed
+        .left_joins(:entry)
+        .where("(recurring_allocations.entry_id IS NOT NULL AND entries.account_id NOT IN (?)) OR (recurring_allocations.entry_id IS NULL AND recurring_allocations.source != ?)", account_ids, "user_created")
+        .select(:recurring_occurrence_id)
+
       RecurringAllocation.confirmed
                          .left_joins(:entry)
-                         .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", accessible_account_ids.to_a)
+                         .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids)
+                         .where.not(recurring_occurrence_id: hidden_occurrence_ids)
     end
 
     # current_occurrence resolved from the preloaded association instead of

@@ -55,8 +55,14 @@ class RecurringOccurrence < ApplicationRecord
 
     scope = RecurringAllocation.confirmed
     if account_ids
+      ids = account_ids.to_a
+      hidden_occurrence_ids = RecurringAllocation.confirmed
+        .left_joins(:entry)
+        .where("(recurring_allocations.entry_id IS NOT NULL AND entries.account_id NOT IN (?)) OR (recurring_allocations.entry_id IS NULL AND recurring_allocations.source != ?)", ids, "user_created")
+        .select(:recurring_occurrence_id)
       scope = scope.left_joins(:entry)
-                   .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids.to_a)
+                   .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", ids)
+                   .where.not(recurring_occurrence_id: hidden_occurrence_ids)
     end
     sums = scope.where(recurring_occurrence_id: occurrences.map(&:id))
                 .group(:recurring_occurrence_id)
@@ -143,8 +149,14 @@ class RecurringOccurrence < ApplicationRecord
   def self.preload_confirmed_allocated(occurrences, account_ids: nil)
     scope = RecurringAllocation.confirmed
     if account_ids
+      ids = account_ids.to_a
+      hidden_occurrence_ids = RecurringAllocation.confirmed
+        .left_joins(:entry)
+        .where("(recurring_allocations.entry_id IS NOT NULL AND entries.account_id NOT IN (?)) OR (recurring_allocations.entry_id IS NULL AND recurring_allocations.source != ?)", ids, "user_created")
+        .select(:recurring_occurrence_id)
       scope = scope.left_joins(:entry)
-                   .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", account_ids.to_a)
+                   .where("(recurring_allocations.entry_id IS NULL AND recurring_allocations.source = ?) OR entries.account_id IN (?)", "user_created", ids)
+                   .where.not(recurring_occurrence_id: hidden_occurrence_ids)
     end
     sums = scope.where(recurring_occurrence_id: occurrences.map(&:id))
                 .group(:recurring_occurrence_id)
