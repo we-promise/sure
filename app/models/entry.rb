@@ -29,13 +29,12 @@ class Entry < ApplicationRecord
   monetize :amount
 
   # A foreign trade's rate converts its price currency. An independently edited
-  # cash currency needs its own dated rate. A rate on an account-currency trade
-  # can only serve the cash conversion.
+  # cash currency needs its own dated rate.
   def cash_exchange_rate
     return unless entryable.respond_to?(:exchange_rate)
     if entryable.is_a?(Trade)
       trade_currency = entryable.currency.to_s.upcase
-      return unless trade_currency == currency.to_s.upcase || trade_currency == account.currency.to_s.upcase
+      return unless trade_currency == currency.to_s.upcase
     end
 
     entryable.exchange_rate

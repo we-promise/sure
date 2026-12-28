@@ -143,6 +143,13 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     patch trade_url(@entry), params: { entry: { amount: -280 } }
     assert_redirected_to account_url(@entry.account)
     assert_equal 0, @entry.reload.amount
+
+    @entry.trade.update!(extra: {})
+    patch trade_url(@entry), params: {
+      entry: { amount: -280, nature: "inflow", entryable_attributes: { id: @entry.entryable_id, qty: 10, price: 28 } }
+    }
+    assert_redirected_to account_url(@entry.account)
+    assert_equal(-280, @entry.reload.amount)
   end
 
   test "creates deposit entry" do

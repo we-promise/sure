@@ -173,7 +173,11 @@ class TradesController < ApplicationController
         qty = is_sell ? -qty.to_d.abs : qty.to_d.abs
         fee_val = fee.present? ? fee.to_d : (@entry.trade&.fee || 0)
         update_params[:entryable_attributes][:qty] = qty
-        update_params[:amount] = @entry.trade.trading212_cashless? ? 0 : qty * price.to_d + fee_val
+        update_params[:amount] = if @entry.trade.trading212_cashless? && (@entry.trade.trading212_fop? || !update_params.key?(:amount))
+          0
+        else
+          qty * price.to_d + fee_val
+        end
 
         # Sync investment_activity_label with Buy/Sell type if not explicitly set to something else
         # Check both the submitted param and the existing record's label

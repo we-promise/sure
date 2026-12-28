@@ -11097,7 +11097,8 @@ paths:
                         nature recomputes the entry amount as signed qty * price +
                         fee, where qty is negative on a sell; what the request leaves
                         out is taken from the trade. Trading 212 FOP fills remain
-                        cashless when edited.
+                        cashless when edited. Legacy cashless transfers without provider
+                        classification retain zero cash unless amount is also supplied.
                     price:
                       type: number
                       description: Positive price per unit

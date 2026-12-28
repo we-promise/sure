@@ -375,6 +375,11 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     patch api_v1_trade_url(entry.trade), params: { trade: { amount: -220 } }, headers: api_headers(read_write_api_key)
     assert_response :success
     assert_equal(-220, entry.reload.amount)
+
+    entry.update!(amount: 0)
+    patch api_v1_trade_url(entry.trade), params: { trade: { price: 120, amount: -240 } }, headers: api_headers(read_write_api_key)
+    assert_response :success
+    assert_equal(-240, entry.reload.amount)
   end
 
   # The update and its follow-up writes are one change: if marking fails, the
