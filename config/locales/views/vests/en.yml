@@ -27,8 +27,8 @@ en:
       units_withheld: Shares withheld for taxes
       units_withheld_placeholder: "0"
       price: Price per share at vest
-      price_placeholder: Vest-day close if left empty
-      price_found: The vest-day close. Change it if your statement shows another price.
+      price_placeholder: Sure's price for that day if left empty
+      price_found: Sure's price for that day. Use your statement's price if it's different.
       price_missing: Sure has no close for that day. Enter the price from your statement.
       income_category: Income category
       no_category: No category
