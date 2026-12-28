@@ -313,7 +313,10 @@ class Rule::Health
       blockers = @blockers[rule] ||= rule.actions.flat_map do |action|
         next [] if action.marked_for_destruction?
 
-        reserves_claims?(action) ? action.blocking_attributes : []
+        # Classifiers respect earlier category claims without reserving one.
+        action.executor.actionable?(action.value) ? action.blocking_attributes : []
+      rescue Rule::Registry::UnsupportedActionError
+        []
       end
       (field_values(other).keys & blockers).map { |attribute| field_for(attribute) }.uniq
     end
@@ -353,39 +356,53 @@ class Rule::Health
       end
     end
 
-    # An exact name must satisfy every required text condition. Without an
-    # exact name, only two prefixes or two suffixes can rule each other out.
+    # An OR group needs at least one alternative compatible with every other
+    # group. A non-name alternative can satisfy it without constraining the name.
     def contradicting_names?(rule, other)
-      (required_names(rule) + required_names(other)).combination(2).any? do |name, other_name|
-        operator, other_operator = name.last, other_name.last
-        same_edge = operator == other_operator && %w[starts_with ends_with].include?(operator)
-        next false unless operator == "=" || other_operator == "=" || same_edge
-
-        !same_or_contained?(name, other_name)
+      groups = name_groups(rule) + name_groups(other)
+      groups.any? do |alternatives|
+        alternatives.none? do |name|
+          groups.all? { |group| group.any? { |candidate| compatible_names?(name, candidate) } }
+        end
       end
     end
 
-    def required_names(rule)
-      required_conditions(rule).filter_map do |condition|
-        next unless condition.condition_type == "transaction_name" && TEXT_OPERATORS.include?(condition.operator)
+    # Without an exact name, only two prefixes or two suffixes can rule each
+    # other out. Two unrelated contains conditions can both match.
+    def compatible_names?(name, other)
+      operator, other_operator = name.last, other.last
+      same_edge = operator == other_operator && %w[starts_with ends_with].include?(operator)
+      return true unless operator == "=" || other_operator == "=" || same_edge
 
-        [ condition.value.to_s.gsub(/\s+/, " ").strip, condition.operator ]
+      same_or_contained?(name, other)
+    end
+
+    def name_groups(rule)
+      required_groups(rule).filter_map do |group|
+        next unless group.all? { |condition| condition.condition_type == "transaction_name" && TEXT_OPERATORS.include?(condition.operator) }
+
+        group.map { |condition| [ condition.value.to_s.gsub(/\s+/, " ").strip, condition.operator ] }
       end
     end
 
-    # Conditions every match meets: those at the top level and in AND groups,
-    # leaving out any the form marked for destruction.
-    def required_conditions(rule)
-      rule.conditions.reject(&:marked_for_destruction?).flat_map do |condition|
-        next [ condition ] unless condition.compound?
+    # Each match satisfies at least one condition in each group.
+    def required_groups(rule)
+      @required_groups ||= {}.compare_by_identity
+      @required_groups[rule] ||= rule.conditions.reject(&:marked_for_destruction?).flat_map do |condition|
+        next [ [ condition ] ] unless condition.compound?
 
-        condition.operator == "and" ? condition.sub_conditions.reject(&:marked_for_destruction?) : []
+        children = condition.sub_conditions.reject(&:marked_for_destruction?)
+        next [] if children.empty?
+
+        condition.operator == "and" ? children.map { |child| [ child ] } : [ children ]
       end
     end
 
     def merchant_ids(rule)
-      required_conditions(rule).select { |condition| condition.condition_type == "transaction_merchant" && condition.operator == "=" }
-        .map { |condition| condition.value.to_s }.to_set
+      required_groups(rule).filter_map do |group|
+        condition = group.first
+        condition.value.to_s if group.one? && condition.condition_type == "transaction_merchant" && condition.operator == "="
+      end.to_set
     end
 
     # Whether an exact value passes a contains, starts with or ends with
