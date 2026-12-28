@@ -1,12 +1,12 @@
-<div class="pb-6 lg:pb-12">
+<%# Saving a transaction from the drawer reloads this frame. %>
+<%= turbo_frame_tag "budget", target: "_top", class: "block pb-6 lg:pb-12" do %>
   <%= render "budgets/budget_header",
             budget: @budget,
             previous_budget: @previous_budget,
             next_budget: @next_budget,
             latest_budget: @latest_budget %>
 
-  <%# Saving a transaction from the drawer reloads this frame. %>
-  <%= turbo_frame_tag "budget", target: "_top", class: "block space-y-4" do %>
+  <div class="space-y-4">
     <%# Top Section: Donut and Summary side by side %>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <%# Budget Donut %>
@@ -89,5 +89,5 @@
 
       <%= render "budgets/budget_categories", budget: @budget %>
     <% end %>
-  <% end %>
-</div>
+  </div>
+<% end %>

@@ -56,9 +56,35 @@ class BudgetTransactionDrawerTest < ApplicationSystemTestCase
     end
   end
 
+  test "a save after the budget is no longer shared shows whose budget replaces it" do
+    owner = users(:family_member)
+    @budget.family.update!(personal_budgets: true)
+    @entry.account.update!(owner: owner)
+    @entry.account.share_with!(users(:family_admin), permission: "full_control")
+    @budget = Budget.find_or_bootstrap(@budget.family, start_date: @budget.start_date, user: owner, household: false)
+    @budget_category = @budget.budget_categories.find_by!(category: @entry.transaction.category)
+    @budget_category.update!(budgeted_spending: 100)
+    share = BudgetShare.create!(owner: owner, viewer: users(:family_admin), permission: "read_only")
+    open_transaction_from_budget(owner: owner.id)
+    assert_equal owner.id, selected_budget_owner
+
+    share.destroy!
+    within "dialog[open] [data-controller='category-select']" do
+      find("button", match: :first).click
+      find("button[data-category-id='#{@other_category.id}']").click
+    end
+
+    wait_until { selected_budget_owner != owner.id }
+    assert_equal users(:family_admin).id, selected_budget_owner
+  end
+
   private
-    def open_transaction_from_budget
-      visit budget_url(@budget)
+    def selected_budget_owner
+      page.evaluate_script("new URL(document.querySelector('.segmented-control__segment--active[href*=owner]').href).searchParams.get('owner')")
+    end
+
+    def open_transaction_from_budget(**params)
+      visit budget_url(@budget, **params)
       within("##{dom_id(@budget_category)}") do
         assert_text "$43.21"
         find("a[data-turbo-frame='drawer']").click
