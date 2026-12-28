@@ -141,8 +141,9 @@ class Account::ProviderImportAdapter
           entry = scheduled
           entry.assign_attributes(external_id: external_id, source: source, date: date)
         elsif duplicate
-          # Check if duplicate is protected - if so, link but don't modify
-          if duplicate.protected_from_sync?
+          # Check if duplicate is protected - if so, link but don't modify.
+          # A vest's income or tax is linked below, by link_vest_part!.
+          if duplicate.protected_from_sync? && !duplicate.vest_entry_id?
             duplicate.update!(external_id: external_id, source: source)
             record_skip(duplicate, determine_skip_reason(duplicate) || "protected")
             return duplicate

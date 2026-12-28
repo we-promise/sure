@@ -1954,6 +1954,23 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal [ "tax_posted", vest.date, 300 ], [ tax.reload.external_id, tax.date, tax.amount ]
   end
 
+  test "a vest entered on its day hands its tax's link from the pending copy to a booked one with another id" do
+    account = accounts(:investment)
+    vest = create_vest(account, date: Date.current)
+    tax = vest.vest_parts.find { |part| part.amount.positive? }
+    adapter = Account::ProviderImportAdapter.new(account)
+    booking = { amount: 300, currency: "USD", name: "TAX WITHHELD", source: "simplefin" }
+
+    assert_no_difference "account.entries.count" do
+      adapter.import_transaction(external_id: "tax_pending", date: Date.current, extra: { "simplefin" => { "pending" => true } }, **booking)
+      assert_equal "tax_pending", tax.reload.external_id
+
+      adapter.import_transaction(external_id: "tax_posted", date: Date.current + 1, extra: { "simplefin" => { "pending" => false } }, **booking)
+    end
+
+    assert_equal [ "tax_posted", vest.date, 300 ], [ tax.reload.external_id, tax.date, tax.amount ]
+  end
+
   test "a booked copy finds a vest's tax by the date of its pending copy, however far the vest's own date is" do
     account = accounts(:investment)
     adapter = Account::ProviderImportAdapter.new(account)
