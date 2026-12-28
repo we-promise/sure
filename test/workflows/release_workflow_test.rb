@@ -12,7 +12,10 @@ class ReleaseWorkflowTest < ActiveSupport::TestCase
     with_repo do |dir|
       success, output = resolve(dir, "2026.10.30-alpha")
       assert success
-      %w[release=true compatibility_version=0.7.7-alpha.3 type=raw,value=2026.10.30-alpha type=raw,value=0.7.7-alpha.3].each { |line| assert_includes output, line }
+      assert_includes output, "release=true"
+      assert_includes output, "type=raw,value=2026.10.30-alpha"
+      assert_not_includes output, "compatibility"
+      assert_not_includes output, "type=raw,value=0."
       success, output = resolve(dir, "2026.10.28", ref: "refs/tags/v0.7.7-alpha.3")
       assert success
       assert_includes output, "publish=false"
@@ -30,7 +33,7 @@ class ReleaseWorkflowTest < ActiveSupport::TestCase
         assert_includes output, "type=raw,value=#{version}"
         tags = output.split("image_tags<<RELEASE_TAGS\n", 2).last.split("RELEASE_TAGS", 2).first.lines.map(&:strip)
         if version.include?("-rc.")
-          assert_equal [ "type=raw,value=#{version}", "type=raw,value=0.7.7-alpha.3" ], tags
+          assert_equal [ "type=raw,value=#{version}" ], tags
         else
           channel, other_channel = version.end_with?("-alpha") ? %w[latest stable] : %w[stable latest]
           assert_includes tags, "type=raw,value=#{channel}"
@@ -40,16 +43,13 @@ class ReleaseWorkflowTest < ActiveSupport::TestCase
     end
   end
 
-  test "RC uses alpha compatibility and deployment gates without floating channel promotion" do
+  test "RC uses alpha deployment gates without floating channel promotion" do
     with_repo do |dir|
       success, output = resolve(dir, "2026.11.30-rc.1")
       assert success, output
       assert_includes output, "alpha=true\n"
       assert_includes output, "stable=false\n"
-      assert_includes output, "compatibility_version=0.7.7-alpha.3\n"
-      success, output = resolve(dir, "2026.11.30-rc.1", extra_env: { "COMPATIBILITY_CHANNEL" => "stable", "COMPATIBILITY_VERSION" => "0.7.7" })
-      assert success, output
-      assert_includes output, "compatibility_version=\n"
+      assert_not_includes output, "compatibility"
     end
     jobs = workflow.fetch("jobs")
     assert_equal "needs.prepare.outputs.release == 'true' && needs.prepare.outputs.alpha == 'true'", jobs.fetch("deploy_demo").fetch("if")
@@ -62,34 +62,6 @@ class ReleaseWorkflowTest < ActiveSupport::TestCase
     metadata = workflow.fetch("jobs").fetch("build").fetch("steps").find { |step| step["id"] == "meta" }.fetch("with")
     assert_equal "latest=false", metadata.fetch("flavor")
     assert_equal "${{ needs.prepare.outputs.image_tags }}", metadata.fetch("tags")
-  end
-
-  test "compatibility channel follows release dates without matching other channels" do
-    with_repo do |dir|
-      %w[alpha stable].each do |phase|
-        suffix = phase == "stable" ? "" : "-#{phase}"
-        version = "2026.11.2#{suffix}"
-        legacy = phase == "stable" ? "0.7.7" : "0.7.7-alpha.4"
-        success, output = resolve(dir, version, extra_env: { "COMPATIBILITY_CHANNEL" => phase, "COMPATIBILITY_VERSION" => legacy })
-        assert success
-        assert_includes output, "compatibility_version=#{legacy}"
-      end
-      %w[2026.10.31-alpha 2026.11.2-alpha 2026.12.31-alpha].each do |version|
-        success, output = resolve(dir, version, extra_env: { "BUILD_DATE" => "2027.1.2" })
-        assert success
-        assert_includes output, "version=#{version}"
-        assert_includes output, "compatibility_version=0.7.7-alpha.3"
-      end
-      %w[2026.10.30 2026.10.31].each do |version|
-        success, output = resolve(dir, version)
-        assert success
-        assert_not_includes output, "type=raw,value=0.7.7"
-      end
-      success, output = resolve(dir, "2026.10.30-alpha", ref: "refs/heads/main",
-        extra_env: { "BUILD_DATE" => "2026.10.30", "GITHUB_RUN_NUMBER" => "2" })
-      assert success
-      assert_not_includes output, "compatibility_version=0.7.7"
-    end
   end
 
   test "invalid dates and unsupported canonical suffixes are rejected" do
@@ -110,7 +82,7 @@ class ReleaseWorkflowTest < ActiveSupport::TestCase
         assert_includes output, "version=#{expected_version}\n"
         assert_not_includes output, "type=raw,value=latest"
         assert_not_includes output, "type=raw,value=stable"
-        assert_not_includes output, "compatibility_version=0.7.7"
+        assert_not_includes output, "compatibility"
         if event == "schedule"
           assert_includes output, "type=schedule,pattern=nightly"
           assert_includes output, "type=raw,value=2026.10.28-nightly"
@@ -119,9 +91,9 @@ class ReleaseWorkflowTest < ActiveSupport::TestCase
           assert_includes output, "type=raw,value=sha-#{git!(dir, 'rev-parse', 'HEAD').strip}"
         end
       end
-      success, output = resolve(dir, "2027.1.1", extra_env: { "COMPATIBILITY_CHANNEL" => "stable" })
+      success, output = resolve(dir, "2027.1.1")
       assert success
-      assert_not_includes output, "type=raw,value=0.7.7"
+      assert_not_includes output, "type=raw,value=0."
       assert_includes output, "type=raw,value=2027.1.1"
       assert_includes output, "type=raw,value=stable"
       assert_not_includes output, "type=raw,value=latest"
@@ -141,7 +113,7 @@ class ReleaseWorkflowTest < ActiveSupport::TestCase
           assert success, output
           assert_includes output, "version=#{version}\n"
           assert_includes output, "release=false"
-          assert_includes output, "compatibility_version=\n"
+          assert_not_includes output, "compatibility"
           assert_includes output, "type=raw,value=sha-#{selected_sha}"
           assert_not_includes output, "type=raw,value=sha-#{workflow_sha}"
           assert_not_includes output, "type=raw,value=#{version}"
@@ -172,7 +144,7 @@ class ReleaseWorkflowTest < ActiveSupport::TestCase
       version = output.lines.find { |line| line.start_with?("version=") }.strip.delete_prefix("version=")
       assert_equal "2026.11.3-nightly", version
       assert_includes output, "type=raw,value=#{version}\n"
-      assert_includes output, "compatibility_version=\n"
+      assert_not_includes output, "compatibility"
       assert run_step(dir, "build", "version_file", "VERSION" => version).first
       assert_equal "#{version}\n", File.read(File.join(dir, ".sure-version"))
 
@@ -188,21 +160,28 @@ class ReleaseWorkflowTest < ActiveSupport::TestCase
     end
   end
 
-  test "non-force alias step accepts retries and annotated tags but not other commits" do
+  test "only stable releases move the source branch after publishing" do
+    steps = workflow.fetch("jobs").fetch("merge").fetch("steps")
+    update = steps.find { |step| step["id"] == "stable_source" }
+    assert_equal "needs.prepare.outputs.release == 'true' && needs.prepare.outputs.stable == 'true'", update.fetch("if")
+    assert_operator steps.index(update), :>, steps.index { |step| step["name"] == "Merge and push Docker image" }
+  end
+
+  test "stable branch supports creation, retries and non-fast-forward updates but rejects stale leases" do
     with_repo do |dir|
       remote = File.join(dir, "remote.git")
       git!(dir, "init", "--bare", remote)
       git!(dir, "remote", "add", "origin", remote)
-      2.times { assert run_step(dir, "merge", "compatibility", "COMPATIBILITY_VERSION" => "0.7.7-alpha.3").first }
-      git!(dir, "tag", "-a", "v0.7.7", "-m", "annotated")
-      git!(dir, "push", "origin", "v0.7.7")
-      assert run_step(dir, "merge", "compatibility", "COMPATIBILITY_VERSION" => "0.7.7").first
-      original = git!(remote, "rev-parse", "v0.7.7-alpha.3")
-      git!(dir, "commit", "--allow-empty", "-m", "different")
-      success, output = run_step(dir, "merge", "compatibility", "COMPATIBILITY_VERSION" => "0.7.7-alpha.3")
-      assert_not success
-      assert_includes output, "refusing to move"
-      assert_equal original, git!(remote, "rev-parse", "v0.7.7-alpha.3")
+      original = git!(dir, "rev-parse", "HEAD").strip
+      git!(dir, "commit", "--allow-empty", "-m", "release")
+      release = git!(dir, "rev-parse", "HEAD").strip
+      assert run_step(dir, "merge", "stable_source", "COMMIT" => release, "PREVIOUS" => "").first
+      assert_equal release, git!(remote, "rev-parse", "refs/heads/stable").strip
+      assert run_step(dir, "merge", "stable_source", "COMMIT" => release, "PREVIOUS" => release).first
+      assert_not run_step(dir, "merge", "stable_source", "COMMIT" => original, "PREVIOUS" => "").first
+      assert_equal release, git!(remote, "rev-parse", "refs/heads/stable").strip
+      assert run_step(dir, "merge", "stable_source", "COMMIT" => original, "PREVIOUS" => release).first
+      assert_equal original, git!(remote, "rev-parse", "refs/heads/stable").strip
     end
   end
 
@@ -232,7 +211,7 @@ class ReleaseWorkflowTest < ActiveSupport::TestCase
         success, output = resolve(dir, date, ref: "refs/heads/main", extra_env: { "BUILD_DATE" => date })
         assert success
         assert_includes output, "version=#{date}-alpha"
-        assert_not_includes output, "compatibility_version=0.7.7"
+        assert_not_includes output, "compatibility"
         2.times do
           success, output = resolve(dir, date, event: "schedule", ref: "refs/heads/main", extra_env: { "BUILD_DATE" => date })
           assert success
@@ -283,8 +262,7 @@ class ReleaseWorkflowTest < ActiveSupport::TestCase
     def resolve(dir, version, event: "push", ref: "refs/tags/v#{version}", extra_env: {})
       path = File.join(dir, "output")
       File.write(path, "")
-      env = { "COMPATIBILITY_CHANNEL" => "alpha", "COMPATIBILITY_VERSION" => "0.7.7-alpha.3",
-        "BUILD_DATE" => "2026.10.28", "GITHUB_RUN_NUMBER" => "42",
+      env = { "BUILD_DATE" => "2026.10.28", "GITHUB_RUN_NUMBER" => "42",
         "GITHUB_EVENT_NAME" => event,
         "SELECTED_REF" => ref, "GITHUB_REF" => ref, "GITHUB_OUTPUT" => path }.merge(extra_env)
       success, error = run_step(dir, "prepare", "release", env)

@@ -1,9 +1,5 @@
-# CalVer transition: October–December 2026
+# Calendar versions and release channels
 
-The transition starts with the **`v0.7.7-alpha.3`** release, not the 0.7.6 train.
-Its primary version is **`vYYYY.M.D-alpha`**, using the actual UTC release date;
-`v0.7.7-alpha.3` is only a temporary compatibility alias. No release date is
-checked into the workflow or chart metadata.
 Release tags supply the canonical date to every build.
 Git tags include `v`; Docker tags and chart versions do not.
 
@@ -33,28 +29,20 @@ commits or channel-state files are needed.
 
 ## Releasing
 
-1. Land this change on `main` before cutting the 0.7.7 alpha.3 candidate.
-   Leave 0.7.6, 0.7.7-alpha.1 and 0.7.7-alpha.2 unchanged. Carry it to the 0.7.7 release branch
-   when that branch is cut; do not backport the transition to 0.7.6.
-2. Generate the canonical tag from the UTC build day, once, when starting the release:
+1. Generate the canonical tag from the UTC build day, once, when starting the release:
    `tag="v$(date -u +%Y.%-m.%-d)-alpha"` (omit `-alpha` for stable).
    Push that tag at the intended release commit; retries reuse it, even after midnight.
-   In `publish.yml`, `COMPATIBILITY_CHANNEL: alpha` selects alpha releases and
-   `COMPATIBILITY_VERSION: 0.7.7-alpha.3` supplies the legacy alias. No date edit is
-   needed. Before a subsequent release, advance the legacy alias; for stable set
-   the channel to `stable` and alias to `0.7.7`. Clear the alias to opt out.
-3. Push only the canonical tag. The workflow creates/verifies the legacy Git
-   tag without force, publishes both Docker names against one manifest, and
-   packages both Helm versions pointing to the canonical image.
-4. Verify both Docker names resolve to the same digest and check the canonical
-   GitHub Release and its assets. There is no duplicate legacy GitHub Release.
+2. Verify the versioned image, Helm package, GitHub Release and assets.
+   For stable releases, compare the image revision with the Git branch:
+   `git ls-remote origin refs/heads/stable`.
 
-The alias applies only to tagged 2026 releases in the selected channel. Untagged
-builds and the other channel never receive it. Advance the legacy alias before
-each new release: leaving an already-used alias fails safely rather than moving it. Manually
-pushing the alias does not trigger another build or deployment. An existing alias
-on another commit blocks publication; retries never move it. Platform-image
-digests may have been built before that check, but named images and charts have not.
+The `stable` branch tracks the source of the Docker `:stable` image. Use
+`https://raw.githubusercontent.com/we-promise/sure/stable/compose.example.yml`
+for the matching Compose file. Pin a versioned Git tag and image for reproducible deployments.
+Do not base work on this branch: release histories may diverge and the publisher
+needs permission to make non-fast-forward updates. If the branch changes during
+publication, the lease fails after the image push. Verify the live image revision
+and branch before retrying; do not rerun an older release over a newer one.
 
 ## Version names
 
@@ -68,10 +56,7 @@ nor `stable` moves. Both use the alpha Render deployment path and are marked as
 GitHub prereleases. Stable releases update `stable` and use the stable deployment
 path. The GitHub prerelease checkbox does not override the tag-based workflow classification.
 
-During the compatibility window, RC releases also use `COMPATIBILITY_CHANNEL:
-alpha`. Advance `COMPATIBILITY_VERSION` to an unused legacy alias before each new
-release (or clear it); an existing alias pointing to another commit blocks
-publication. RC identity remains intact in the image, Helm appVersion and Android
+RC identity remains intact in the image, Helm appVersion and Android
 version name; iOS uses the numeric date, as it does for alpha.
 
 Publish at most one alpha and one stable per UTC day; numbered RCs allow multiple
@@ -80,9 +65,5 @@ increments N without moving an existing tag. Beta, numbered alpha and hotfix
 suffixes remain unsupported. Cut release branches as usual; daily fixes do not
 create new ones.
 
-## January
-
-Stop issuing legacy aliases and clear the two compatibility settings. The
-workflow only emits them for 2026 dates. Keep historical tags, images and chart
-packages for pinned installations and rollback. The temporary alias steps can
-then be removed from the workflow—there is no library or registry to migrate.
+The December 2026 release train was the last to issue legacy SemVer aliases.
+Historical tags, images and chart packages remain available for pinned installations.
