@@ -225,6 +225,16 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # A JSON request can send a limit as something other than text.
+  test "a refused limit that is true, a number or null is shown again without an error" do
+    { true => "true", 101 => "101", 100.5 => "100.5", nil => "" }.each do |value, shown|
+      patch update_x_ray_settings_portfolio_path, params: { x_ray: { liquidity: { min_share: value } } }, as: :json, headers: { "Accept" => "text/html" }
+
+      assert_response :unprocessable_entity, value.inspect
+      assert_equal shown, form_limits["liquidity[min_share]"].to_s
+    end
+  end
+
   test "a minimum equal to its maximum, and both ends of the scale, are stored" do
     patch update_x_ray_settings_portfolio_path, params: { x_ray: { asset_class_range: { equity_min: "80", equity_max: "80", fixed_income_min: "0", fixed_income_max: "100" } } }
 
