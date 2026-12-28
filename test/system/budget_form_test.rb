@@ -37,4 +37,18 @@ class BudgetFormTest < ApplicationSystemTestCase
     # What was typed before is back, and so is its error.
     assert_field "budget_budgeted_spending", with: "100-", valid: false
   end
+
+  # Money fields refuse decimals in a currency that has none.
+  test "autosuggest fills whole amounts in a currency without decimals" do
+    Budget.any_instance.stubs(:estimated_income).returns(BigDecimal("250000.4"))
+    Budget.any_instance.stubs(:estimated_spending).returns(0)
+    budgets(:one).update!(currency: "JPY")
+    sign_in users(:family_admin)
+    visit edit_budget_path(Budget.date_to_param(Date.current))
+
+    find("label[for=auto_fill]").click
+
+    assert_field "budget_expected_income", with: "250000", valid: true
+    assert_field "budget_budgeted_spending", with: "0", valid: true
+  end
 end
