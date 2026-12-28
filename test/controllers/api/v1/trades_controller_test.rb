@@ -320,6 +320,7 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, entry.reload.amount
     assert_equal 110, entry.trade.price
     assert_equal "Transfer", entry.trade.investment_activity_label
+    assert_equal "Transfer shares", entry.name
 
     adapter = Account::ProviderImportAdapter.new(@investment_account)
     2.times do
@@ -342,7 +343,7 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, entry.reload.amount
   end
 
-  test "label-only edits preserve a Trading 212 FOP fill's cash and name with a zero valuation" do
+  test "label-only FOP edits preserve the name and repair stale cash" do
     entry = @investment_account.entries.create!(
       name: "Transfer shares", date: Date.current, amount: 0, currency: "USD", source: "trading212",
       entryable: Trade.new(security: securities(:aapl), qty: -2, price: 0, currency: "USD",
@@ -355,6 +356,8 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Sell", entry.trade.investment_activity_label
     assert_equal "Transfer shares", entry.name
 
+    entry.update!(amount: -200)
+    entry.trade.update!(price: 100)
     patch api_v1_trade_url(entry.trade), params: { trade: { investment_activity_label: "Transfer", name: "Moved to another broker" } }, headers: api_headers(read_write_api_key)
     assert_response :success
     assert_equal 0, entry.reload.amount

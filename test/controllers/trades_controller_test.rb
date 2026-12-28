@@ -138,9 +138,20 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "editing a Trading 212 FOP fill through the drawer preserves zero cash" do
-    @entry.update!(source: "trading212", amount: 0)
+    @entry.update!(source: "trading212", amount: 0, name: "Transfer shares")
     @entry.trade.update!(qty: -10, price: 25, investment_activity_label: "Transfer",
                          extra: { "trading212" => { "fop" => true } })
+
+    assert_no_enqueued_jobs only: SyncJob do
+      patch trade_url(@entry), params: {
+        entry: { nature: "inflow", entryable_attributes: { id: @entry.entryable_id, qty: 10, price: 25, fee: "" } }
+      }
+    end
+    assert_redirected_to account_url(@entry.account)
+    assert_equal "Transfer shares", @entry.reload.name
+    assert_not @entry.user_modified?
+    assert_empty @entry.locked_attributes
+    assert_empty @entry.trade.locked_attributes
 
     patch trade_url(@entry), params: {
       entry: { nature: "inflow", entryable_attributes: { id: @entry.entryable_id, qty: 10, price: 28, fee: "" } }
@@ -150,6 +161,12 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal(-10, @entry.trade.qty)
     assert_equal 28, @entry.trade.price
     assert_equal "Transfer", @entry.trade.investment_activity_label
+    assert_equal "Transfer shares", @entry.name
+
+    @entry.update!(amount: -280)
+    patch trade_url(@entry), params: { entry: { notes: "Corrected transfer" } }
+    assert_redirected_to account_url(@entry.account)
+    assert_equal 0, @entry.reload.amount
 
     patch trade_url(@entry), params: { entry: { amount: -280 } }
     assert_redirected_to account_url(@entry.account)
