@@ -11,12 +11,15 @@ class Security::Price::Importer
 
   attr_reader :provider_error
 
-  def initialize(security:, security_provider:, start_date:, end_date:, clear_cache: false)
+  # `splits` are the ones the stored prices are to agree with, the security's
+  # recorded splits unless one is about to be recorded.
+  def initialize(security:, security_provider:, start_date:, end_date:, clear_cache: false, splits: nil)
     @security          = security
     @security_provider = security_provider
     @start_date        = start_date
     @end_date          = normalize_end_date(end_date)
     @clear_cache       = clear_cache
+    @splits            = splits
   end
 
   # Constructs a daily series of prices for a single security over the date range.
@@ -174,7 +177,7 @@ class Security::Price::Importer
   end
 
   private
-    attr_reader :security, :security_provider, :start_date, :end_date, :clear_cache
+    attr_reader :security, :security_provider, :start_date, :end_date, :clear_cache, :splits
 
     def provider_key
       security_provider.class.name.demodulize.underscore
@@ -225,7 +228,7 @@ class Security::Price::Importer
 
         if response.success?
           Security.clear_plan_restriction(security.id, provider: security_provider.class.name.demodulize)
-          response.data.index_by(&:date)
+          security.as_traded_prices(response.data, provider: security_provider, splits: splits).index_by(&:date)
         else
           error_message = response.error.message
           Rails.logger.warn("#{security_provider.class.name} could not fetch prices for #{security.ticker} between #{provider_fetch_start_date} and #{end_date}. Provider error: #{error_message}")

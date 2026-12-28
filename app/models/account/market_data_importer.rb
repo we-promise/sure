@@ -77,6 +77,7 @@ class Account::MarketDataImporter
       next unless security
 
       security.import_provider_prices(start_date: window.start_date, end_date: window.end_date)
+      security.import_provider_splits(start_date: window.start_date, end_date: window.end_date)
       # Classification and a fund's holdings ride the same `fetch_security_info`
       # call, so asking for both never costs two requests. It is not free: a
       # security that already has metadata and a classification skipped the

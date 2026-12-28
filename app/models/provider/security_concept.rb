@@ -47,6 +47,8 @@ module Provider::SecurityConcept
     end
   end
   Price = Data.define(:symbol, :date, :price, :currency, :exchange_operating_mic)
+  # `numerator` new shares for every `denominator` old ones, as in Security::Split.
+  Split = Data.define(:symbol, :ex_date, :numerator, :denominator, :exchange_operating_mic)
 
   # `SecurityInfo#constituents` when the provider sent a holdings block it
   # cannot read. Distinct from nil, which means the fund lists nothing: an
@@ -68,6 +70,61 @@ module Provider::SecurityConcept
 
   def fetch_security_prices(symbol:, exchange_operating_mic:, start_date:, end_date:)
     raise NotImplementedError, "Subclasses must implement #fetch_security_prices"
+  end
+
+  # Whether the provider can report stock splits. Providers that can override
+  # this and #fetch_security_splits.
+  def supports_splits?
+    false
+  end
+
+  # Returns Split values with an ex-date in start_date..end_date.
+  def fetch_security_splits(symbol:, exchange_operating_mic:, start_date:, end_date:)
+    raise NotImplementedError, "Subclasses that support splits must implement #fetch_security_splits"
+  end
+
+  # Whether #fetch_security_prices restates closes before a split in today's
+  # shares: after a 10-for-1 split, a day that closed at 500 reads 50. Stored
+  # prices are what a share cost on the day (Security#as_traded_prices), so a
+  # provider that does this declares it.
+  def split_adjusted_prices?
+    false
+  end
+
+  # Split terms up to this size are kept exactly as reported.
+  MAX_EXACT_SPLIT_TERM = 10_000
+
+  # How far, as a share of the ratio, a split may move to reach simpler terms.
+  SPLIT_RATIO_TOLERANCE = Rational(1, 1_000_000)
+
+  # A provider's split terms as whole numbers of new shares per old ones,
+  # reduced: 3.0 and 1.0 become 3 and 1, and a 1.5-for-1 split becomes 3 and 2.
+  # A ratio sent as a long decimal becomes the simplest one it can stand for:
+  # 1.0526315789473684 is 20 for 19. Nil for terms that are missing, not
+  # positive, too large to store, or change nothing.
+  def split_terms(new_shares, old_shares)
+    ratio = Rational(new_shares.to_s) / Rational(old_shares.to_s)
+    return nil unless ratio.positive?
+
+    ratio = ratio.rationalize(ratio * SPLIT_RATIO_TOLERANCE) if [ ratio.numerator, ratio.denominator ].max > MAX_EXACT_SPLIT_TERM
+    terms = [ ratio.numerator, ratio.denominator ]
+    terms unless ratio == 1 || terms.max > ::Security::Split::MAX_TERM
+  rescue ArgumentError, TypeError, ZeroDivisionError
+    nil
+  end
+
+  # Records a split row the provider sent but this app could not read. The
+  # range stays marked checked (Security::Provided::SPLIT_CHECK_INTERVAL), so
+  # without an entry a dropped split looks like an answer with no splits.
+  def capture_discarded_split_row(reason, provider_key:, **metadata)
+    DebugLogEntry.capture(
+      category: "security_split",
+      level: "warn",
+      message: "#{self.class.name.demodulize} split row discarded: #{reason}",
+      source: self.class.name,
+      provider_key: provider_key,
+      metadata: metadata.compact
+    )
   end
 
   # Whether this provider can answer for a security's sector/industry.
