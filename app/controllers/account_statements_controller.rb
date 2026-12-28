@@ -14,7 +14,7 @@ class AccountStatementsController < ApplicationController
     @unmatched_pagy, @unmatched_statements = pagy(account_statements.inbox.ordered, limit: safe_per_page, page_param: :unmatched_page)
     @linked_pagy, @linked_statements = pagy(linked_statement_scope, limit: safe_per_page, page_param: :linked_page)
     @total_storage_bytes = visible_storage_scope.sum(:byte_size)
-    @accounts = Current.user.accessible_accounts.visible.alphabetically
+    @accounts = linkable_accounts
     @breadcrumbs = [
       [ t("breadcrumbs.home"), root_path ],
       [ t("account_statements.index.title"), account_statements_path ]
@@ -23,7 +23,7 @@ class AccountStatementsController < ApplicationController
   end
 
   def show
-    @accounts = Current.user.accessible_accounts.visible.alphabetically
+    @accounts = linkable_accounts
     @can_manage_statement = @statement.manageable_by?(Current.user)
     @reconciliation_checks = @statement.reconciliation_checks
     @breadcrumbs = [
@@ -79,7 +79,7 @@ class AccountStatementsController < ApplicationController
     if @statement.save
       redirect_to account_statement_path(@statement), notice: t("account_statements.update.success")
     else
-      @accounts = Current.user.accessible_accounts.visible.alphabetically
+      @accounts = linkable_accounts
       @can_manage_statement = @statement.manageable_by?(Current.user)
       @reconciliation_checks = @statement.reconciliation_checks
       flash.now[:alert] = @statement.errors.full_messages.to_sentence
@@ -167,6 +167,12 @@ class AccountStatementsController < ApplicationController
         :closing_balance,
         :currency
       )
+    end
+
+    # What the account pickers offer: the accounts that
+    # require_account_permission! lets the user upload or link to.
+    def linkable_accounts
+      Current.family.accounts.writable_by(Current.user).visible.alphabetically
     end
 
     def target_account

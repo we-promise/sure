@@ -436,6 +436,28 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
     assert statement.unmatched?
   end
 
+  test "account pickers leave out accounts the user cannot write to" do
+    statement = AccountStatement.create_from_upload!(
+      family: @account.family,
+      account: nil,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n")
+    )
+    writable = accounts(:depository)
+    read_only = accounts(:credit_card)
+    sign_in users(:family_member)
+
+    [ account_statements_url, account_statement_url(statement) ].each do |url|
+      get url
+
+      assert_select "[role=option][data-value='#{writable.id}']", 1
+      assert_select "[role=option][data-value='#{read_only.id}']", 0
+    end
+
+    AccountShare.find_by!(account: read_only, user: users(:family_member)).update!(permission: "read_write")
+    get account_statement_url(statement)
+    assert_select "[role=option][data-value='#{read_only.id}']", 0
+  end
+
   test "link does not fall back to the suggestion when no account is chosen" do
     statement = AccountStatement.create_from_upload!(
       family: @account.family,
