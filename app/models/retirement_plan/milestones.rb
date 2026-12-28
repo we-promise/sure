@@ -63,7 +63,7 @@ class RetirementPlan::Milestones
     def fi_milestone(key, amount)
       return milestone(key, nil, reached_already: true) if @current_assets >= amount
 
-      row = @rows.detect { |r| r.end_value_real >= amount }
+      row = @rows.detect { |r| r.end_value_real >= amount || (r.year == @retirement_year && held_at_retirement?(amount)) }
       milestone(key, row&.year, reached_already: false)
     end
 
@@ -75,13 +75,15 @@ class RetirementPlan::Milestones
       return milestone("coast", nil, reached_already: true) if @current_assets >= today_coast_target
 
       row = @rows.detect { |r| r.year < @saving_until && r.end_value_real >= coast_target(r.year) }
-      milestone("coast", row&.year || (@retirement_year if coasts_by_retirement?), reached_already: false)
+      milestone("coast", row&.year || (@retirement_year if held_at_retirement?(@fi_number)), reached_already: false)
     end
 
-    # Retiring partway through a year, the money has until that day to reach
-    # the whole number. The year's row ends later, on growth after retiring.
-    def coasts_by_retirement?
-      @retirement_year == @saving_until && @value_at_retirement.present? && @value_at_retirement >= @fi_number
+    # Whether a plan retiring partway through a year has `amount` on that day.
+    # The year's row ends later, after growth and spending in retirement: Coast
+    # FI has to be reached without that growth, and that spending does not undo
+    # a number already reached.
+    def held_at_retirement?(amount)
+      @retirement_year == @saving_until && @value_at_retirement.present? && @value_at_retirement >= amount
     end
 
     # The value at the end of `year` that grows to the FI number by retirement.

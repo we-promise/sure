@@ -176,6 +176,7 @@ class RetirementPlan::Simulation
   # The portfolio on the retirement date, in today's money, before it pays
   # anything in retirement: nil when no day of the retirement year saves.
   # A year's one-offs have no date, and come out first as they do in its row.
+  # Rounded, as a share of a year has no exact decimal.
   def value_at_retirement
     return if retirement_on.nil? || (share = retirement_shares.first).zero?
 
@@ -183,7 +184,7 @@ class RetirementPlan::Simulation
     net = saving_net(retirement_year, n, share)
     spent = [ -net, 0 ].max + total(retirement_year, "one_off", 1)
     value = [ rows.fetch(n).start_value - spent, 0 ].max * (1 + @return_rate).power(share, 20) + [ net, 0 ].max
-    value / ((n.zero? ? 1 : inflation_factor(years_elapsed(n - 1))) * (1 + @inflation_rate).power(share, 20))
+    (value / ((n.zero? ? 1 : inflation_factor(years_elapsed(n - 1))) * (1 + @inflation_rate).power(share, 20))).round(10)
   end
 
   private

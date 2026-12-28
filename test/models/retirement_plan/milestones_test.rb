@@ -68,6 +68,26 @@ class RetirementPlan::MilestonesTest < ActiveSupport::TestCase
     assert_equal [ false, nil ], coast.(173_644).then { |milestone| [ milestone.reached_already, milestone.year ] }
   end
 
+  # 100,000 and 181 days of 36,500 a year is 118,100 to the cent.
+  test "a plan that has exactly the whole FI number on its date reaches it" do
+    list = milestones(annual_contribution: 36_500, expected_annual_return: 0, fi_number: 118_100, retirement_on: Date.new(2026, 7, 1)).all
+
+    assert_equal 2026, find(list, "coast").year
+  end
+
+  # 173,643.04 on 1 July 2030, then half a year of living costs: the year ends
+  # below the number it held that day.
+  test "a number held on the retirement date is reached that year, though spending then takes it below" do
+    costs = [ RetirementPlan::Simulation::Stream.new(kind: "expense", annual_amount: 40_000, seeded: true) ]
+    years = ->(fi_number) do
+      list = milestones(fi_number: fi_number, retirement_on: Date.new(2030, 7, 1), streams: costs).all
+      %w[fi_75 fi_100 coast].map { |key| find(list, key).year }
+    end
+
+    assert_equal [ 2027, 2030, 2030 ], years.(173_643)
+    assert_equal [ 2027, nil, nil ], years.(173_644)
+  end
+
   # FIRE mode can draw a path that retires before the plan's date.
   test "a path that has already retired does not reach Coast FI on the plan's date" do
     list = ->(path) do
