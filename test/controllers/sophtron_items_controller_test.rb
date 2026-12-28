@@ -664,11 +664,11 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
       # The search and connect forms send the missing type as an empty field.
       get connection_status_sophtron_item_url(@item, accountable_type: "", return_to: accounts_path)
 
-      assert_redirected_to setup_accounts_sophtron_item_path(@item)
+      assert_redirected_to setup_accounts_sophtron_item_path(@item, account_ids: [ "acct-1" ])
       assert_nil @item.reload.current_job_id
 
       get select_accounts_sophtron_items_url(return_to: accounts_path)
-      assert_redirected_to setup_accounts_sophtron_item_path(@item)
+      assert_redirected_to setup_accounts_sophtron_item_path(@item, account_ids: [ "acct-1" ])
     end
 
     follow_redirect!
@@ -689,6 +689,27 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "select[name^='account_types']", count: 1
     assert_includes response.body, "New Visa"
+  end
+
+  test "account setup after a login offers only the accounts the bank still returns" do
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1")
+    closed = @item.sophtron_accounts.create!(account_id: "acct-old", name: "Old Checking", currency: "USD", balance: 1)
+    provider = mock
+    provider.expects(:get_job_information).with("job-1").returns({ SuccessFlag: true })
+    provider.stubs(:get_accounts).with("ui-1").returns({ accounts: [ { id: "acct-2", account_id: "acct-2", account_name: "New Visa", balance: "42.00", currency: "USD" }.with_indifferent_access ], total: 1 })
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    get connection_status_sophtron_item_url(@item)
+    follow_redirect!
+
+    assert_select "select[name^='account_types']", count: 1
+    assert_not_includes response.body, "Old Checking"
+
+    form_ids = css_select("input[name='account_ids[]']").map { |input| input["value"] }
+    assert_equal [ "acct-2" ], form_ids
+    assert_no_difference "AccountProvider.count" do
+      post complete_account_setup_sophtron_item_url(@item), params: { account_types: { closed.id => "Depository" }, account_ids: form_ids }
+    end
   end
 
   test "the search form keeps an account type unset when none was given" do

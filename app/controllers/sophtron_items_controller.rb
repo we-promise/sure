@@ -70,8 +70,8 @@ class SophtronItemsController < ApplicationController
 
     @available_accounts = item.reject_already_linked(item.fetch_remote_accounts)
 
-    if account_setup_flow?
-      redirect_to setup_accounts_sophtron_item_path(item)
+    if account_setup_flow? && @available_accounts.any?
+      redirect_to_account_setup(item)
       return
     end
 
@@ -504,6 +504,8 @@ class SophtronItemsController < ApplicationController
     @sophtron_accounts = @sophtron_item.sophtron_accounts
       .left_joins(:account_provider)
       .where(account_providers: { id: nil })
+    @account_ids = fresh_account_ids
+    @sophtron_accounts = @sophtron_accounts.where(account_id: @account_ids) if @account_ids
 
     supported_types = Provider::SophtronAdapter.supported_account_types
     account_type_keys = {
@@ -572,6 +574,7 @@ class SophtronItemsController < ApplicationController
           end
 
           sophtron_account = @sophtron_item.sophtron_accounts.find_by(id: sophtron_account_id)
+          sophtron_account = nil if fresh_account_ids&.exclude?(sophtron_account&.account_id)
           unless sophtron_account
             Rails.logger.warn("Sophtron account #{sophtron_account_id} not found for item #{@sophtron_item.id}")
             next
@@ -1015,11 +1018,21 @@ class SophtronItemsController < ApplicationController
       params[:accountable_type].blank? && params[:account_id].blank?
     end
 
+    # Name the accounts the bank just returned, so setup skips older ones it no longer has.
+    def redirect_to_account_setup(item)
+      redirect_to setup_accounts_sophtron_item_path(item, account_ids: @available_accounts.map { |account| SophtronItem.external_account_id(account).to_s })
+    end
+
+    # Nil when setup was opened from the card, which lists every account not linked yet.
+    def fresh_account_ids
+      params[:account_ids].map(&:to_s) if params[:account_ids].is_a?(Array)
+    end
+
     def render_account_selection(item, force_refresh: false)
       @available_accounts = item.reject_already_linked(item.fetch_remote_accounts(force: force_refresh))
 
-      if account_setup_flow?
-        redirect_to setup_accounts_sophtron_item_path(item)
+      if account_setup_flow? && @available_accounts.any?
+        redirect_to_account_setup(item)
         return
       end
 
@@ -1045,12 +1058,13 @@ class SophtronItemsController < ApplicationController
         status: :good
       )
 
-      if account_setup_flow?
-        redirect_to setup_accounts_sophtron_item_path(item)
+      @available_accounts = item.reject_already_linked(accounts)
+
+      if account_setup_flow? && @available_accounts.any?
+        redirect_to_account_setup(item)
         return true
       end
 
-      @available_accounts = item.reject_already_linked(accounts)
       @accountable_type = params[:accountable_type] || "Depository"
       @return_to = safe_return_to_path
 
