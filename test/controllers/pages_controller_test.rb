@@ -24,6 +24,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ new_account_path, new_import_path, settings_providers_path, settings_profile_path(anchor: "sample-data"), settings_guides_path ],
                  css_select("#no-accounts a").pluck("href")
     assert_select "#no-accounts a[data-turbo-frame=modal]", count: 2
+    assert_select "#no-accounts a.focus-ring", text: I18n.t("pages.dashboard.no_accounts.guide"), count: 1
 
     get settings_profile_path
     assert_select "#sample-data a[href=?], #sample-data form[action=?]", *[ reset_with_sample_data_user_path(users(:empty)) ] * 2

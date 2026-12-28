@@ -44,6 +44,11 @@
       <% end %>
     </div>
 
-    <%= link_to t("pages.dashboard.no_accounts.guide"), settings_guides_path, class: "text-sm text-link underline" %>
+    <%= render DS::Link.new(
+      text: t("pages.dashboard.no_accounts.guide"),
+      variant: :default,
+      href: settings_guides_path,
+      class: "text-sm"
+    ) %>
   </div>
 </div>
