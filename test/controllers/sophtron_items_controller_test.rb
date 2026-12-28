@@ -780,6 +780,15 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "account setup creates debt accounts with the sign a sync gives them" do
+    { "CreditCard" => 42.25, "Loan" => 42.25, "Depository" => -42.25 }.each do |type, balance|
+      remote = @item.sophtron_accounts.create!(account_id: type, name: type, currency: "USD", balance: -42.25)
+      post complete_account_setup_sophtron_item_url(@item), params: { account_types: { remote.id => type } }
+
+      assert_equal balance, remote.reload.current_account.balance
+    end
+  end
+
   test "the search form keeps an account type unset when none was given" do
     get select_accounts_sophtron_items_url(return_to: accounts_path)
 

@@ -607,7 +607,7 @@ class SophtronItemsController < ApplicationController
             {
               family: Current.family,
               name: sophtron_account.name,
-              balance: sophtron_account.balance || 0,
+              balance: SophtronAccount::Processor.new(sophtron_account).opening_balance(selected_type),
               currency: sophtron_account.currency || "USD",
               accountable_type: selected_type,
               accountable_attributes: selected_subtype.present? ? { subtype: selected_subtype } : {}

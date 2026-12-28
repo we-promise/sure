@@ -68,6 +68,11 @@ class SophtronAccount::Processor
     anchor_account!(account, balance, currency, Date.current, reuse_explained_anchor: true)
   end
 
+  # The balance for a new account of this type, signed the way a sync stores it.
+  def opening_balance(accountable_type)
+    signed_balance(Account.new(accountable_type: accountable_type), sophtron_account.observed_balance)
+  end
+
   private
 
     # Computes the linked Maybe Account's balance from Sophtron data.
