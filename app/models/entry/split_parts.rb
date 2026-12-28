@@ -81,6 +81,7 @@ class Entry::SplitParts
       {
         name: parse_name(part[:name]),
         amount: parse_amount(part[:amount], position),
+        notes: parse_notes(part[:notes], position),
         excluded: parse_excluded(part, position),
         # Nothing is dropped here (unknown ids were rejected above); scope only
         # normalizes. Without a merchant_id the child keeps the parent's merchant.
@@ -105,6 +106,13 @@ class Entry::SplitParts
       return entry.name unless value.is_a?(String)
 
       value.strip.presence || entry.name
+    end
+
+    def parse_notes(value, position)
+      return nil if value.nil?
+      raise Invalid.new(:invalid_notes, "notes must be a string", position:) unless value.is_a?(String)
+
+      value.presence
     end
 
     def parse_amount(value, position)

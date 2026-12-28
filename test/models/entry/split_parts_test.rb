@@ -124,6 +124,25 @@ class Entry::SplitPartsTest < ActiveSupport::TestCase
     assert_equal :invalid_splits, assert_raises(Entry::SplitParts::Invalid) { parse([ "100" ]) }.code
   end
 
+  test "accepts optional string notes and normalizes blank notes to nil" do
+    parts = parse([
+      { amount: "60", notes: "2 x Kids Socks - $12.99\nhttps://example.com/order/1" },
+      { amount: "20", notes: "   " },
+      { amount: "20", notes: nil }
+    ])
+
+    assert_equal [ "2 x Kids Socks - $12.99\nhttps://example.com/order/1", nil, nil ], parts.map { |p| p[:notes] }
+  end
+
+  test "rejects non-string notes" do
+    [ 123, true, [ "note" ], { text: "note" } ].each do |notes|
+      invalid = assert_raises(Entry::SplitParts::Invalid, notes.inspect) { parse([ { amount: "100", notes: notes } ]) }
+
+      assert_equal :invalid_notes, invalid.code, notes.inspect
+      assert_equal 1, invalid.position
+    end
+  end
+
   private
     def parse(raw)
       Entry::SplitParts.parse(raw, entry: @entry, references: @references)

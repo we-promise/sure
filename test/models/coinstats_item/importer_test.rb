@@ -682,6 +682,69 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
     assert_equal [ "0xeth123", "Ddoge456" ], preserved_entries.map { |entry| entry.metadata["wallet_address"] }.sort
   end
 
+  test "failed bulk balance response is captured in the debug log and preserves wallet balances" do
+    full_address = "0x1234567890abcdef1234567890abcdef12345678"
+    account = @family.accounts.create!(accountable: Crypto.create!, name: "Ethereum Wallet", balance: 2000, currency: "USD")
+    coinstats_account = @coinstats_item.coinstats_accounts.create!(
+      name: "Ethereum Wallet", currency: "USD", current_balance: 2000, account_id: "ethereum",
+      raw_payload: { address: full_address, blockchain: "ethereum", coinId: "ethereum", amount: 1.0, price: 2000, balance: 2000 }
+    )
+    AccountProvider.create!(account: account, provider: coinstats_account)
+
+    CoinstatsItem::DefiAccountManager.any_instance.stubs(:sync_wallet!).returns(true)
+    @mock_provider.expects(:get_wallet_balances)
+      .with("ethereum:#{full_address}")
+      .returns(error_response("406 Not Acceptable"))
+    @mock_provider.expects(:get_wallet_transactions)
+      .with("ethereum:#{full_address}")
+      .returns(success_response([]))
+    @mock_provider.expects(:extract_wallet_balance).never
+
+    result = nil
+    message = "CoinStats bulk balance fetch failed; existing wallet snapshots preserved"
+    assert_difference -> { DebugLogEntry.where(message: message).count }, 1 do
+      result = CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+    end
+
+    refute result[:success]
+    assert result[:wallet_fetch_failed]
+    assert_equal 2000.0, coinstats_account.reload.current_balance.to_f
+
+    entry = DebugLogEntry.find_by!(message: message)
+    assert_equal "provider_sync_error", entry.category
+    assert_equal "warn", entry.level
+    assert_equal "coinstats", entry.provider_key
+    assert_equal @family.id, entry.family_id
+    assert_equal [ "ethereum:0x1234...5678" ], entry.metadata["wallets"]
+    assert_equal "Provider::Error", entry.metadata["error_class"]
+    assert_equal "406 Not Acceptable", entry.metadata["error_message"]
+    assert_not_includes entry.metadata.to_json, full_address
+  end
+
+  test "bulk transaction fetch exception is captured in the debug log" do
+    account = @family.accounts.create!(accountable: Crypto.create!, name: "Ethereum Wallet", balance: 0, currency: "USD")
+    coinstats_account = @coinstats_item.coinstats_accounts.create!(
+      name: "Ethereum Wallet", currency: "USD", account_id: "ethereum",
+      raw_payload: { address: "0x123abc", blockchain: "ethereum" }
+    )
+    AccountProvider.create!(account: account, provider: coinstats_account)
+
+    CoinstatsItem::DefiAccountManager.any_instance.stubs(:sync_wallet!).returns(true)
+    @mock_provider.stubs(:get_wallet_balances).returns(success_response([]))
+    @mock_provider.expects(:get_wallet_transactions).raises(Provider::Coinstats::Error.new("CoinStats timeout"))
+
+    result = nil
+    message = "CoinStats bulk transaction fetch failed; existing wallet snapshots preserved"
+    assert_difference -> { DebugLogEntry.where(message: message).count }, 1 do
+      result = CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+    end
+
+    assert result[:wallet_fetch_failed]
+    entry = DebugLogEntry.find_by!(message: message)
+    assert_equal "Provider::Coinstats::Error", entry.metadata["error_class"]
+    assert_equal "CoinStats timeout", entry.metadata["error_message"]
+  end
+
   test "uses bulk endpoint for multiple unique wallets and falls back on error" do
     # Create accounts with two different wallet addresses
     crypto1 = Crypto.create!
@@ -1010,6 +1073,7 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
   end
 
   test "propagates DeFi sync failure into accounts_failed count" do
+    full_address = "0x1234567890abcdef1234567890abcdef12345678"
     crypto = Crypto.create!
     account = @family.accounts.create!(
       accountable: crypto,
@@ -1021,12 +1085,12 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
       name: "Ethereum",
       currency: "USD",
       account_id: "ethereum",
-      raw_payload: { address: "0x123abc", blockchain: "ethereum" }
+      raw_payload: { address: full_address, blockchain: "ethereum" }
     )
     AccountProvider.create!(account: account, provider: coinstats_account)
 
     @mock_provider.expects(:get_wallet_defi)
-      .with(address: "0x123abc", connection_id: "ethereum")
+      .with(address: full_address, connection_id: "ethereum")
       .raises(Provider::Coinstats::Error.new("DeFi endpoint unavailable"))
 
     @mock_provider.stubs(:get_wallet_balances).returns(success_response([]))
@@ -1034,19 +1098,33 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
     @mock_provider.stubs(:get_wallet_transactions).returns(success_response([]))
     @mock_provider.stubs(:extract_wallet_transactions).returns([])
 
-    result = CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+    result = nil
+    message = "CoinStats DeFi positions could not be fully refreshed; some positions may be out of date"
+    assert_difference -> { DebugLogEntry.where(message: message).count }, 1 do
+      result = CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+    end
 
     # Wallet account still updated, but DeFi failure is counted
     assert_equal 1, result[:accounts_failed]
     refute result[:success]
+    assert_equal [ "ethereum:0x1234...5678" ], result[:defi_failed_wallets]
+
+    entry = DebugLogEntry.find_by!(message: message)
+    assert_equal "warn", entry.level
+    assert_equal "coinstats", entry.provider_key
+    assert_equal @family.id, entry.family_id
+    assert_equal "ethereum:0x1234...5678", entry.metadata["wallet"]
+    assert_not_includes result[:defi_failed_wallets].join, full_address
+    assert_not_includes entry.metadata.to_json, full_address
   end
 
   test "unexpected DeFi crash is reported as a failure, not a success" do
+    full_address = "0x1234567890abcdef1234567890abcdef12345678"
     crypto = Crypto.create!
     account = @family.accounts.create!(accountable: crypto, name: "Ethereum Wallet", balance: 0, currency: "USD")
     coinstats_account = @coinstats_item.coinstats_accounts.create!(
       name: "Ethereum", currency: "USD", account_id: "ethereum",
-      raw_payload: { address: "0x123abc", blockchain: "ethereum" }
+      raw_payload: { address: full_address, blockchain: "ethereum" }
     )
     AccountProvider.create!(account: account, provider: coinstats_account)
 
@@ -1070,7 +1148,9 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
     assert_equal "coinstats", entry.provider_key
     assert_equal @family.id, entry.family_id
     assert_equal "wallet_sync", entry.metadata["stage"]
-    assert_equal [ "ethereum:0x123abc" ], entry.metadata["wallets"]
+    assert_equal [ "ethereum:0x1234...5678" ], entry.metadata["wallets"]
+    assert_equal [ "ethereum:0x1234...5678" ], result[:defi_failed_wallets]
+    assert_not_includes entry.metadata.to_json, full_address
     assert_equal "RuntimeError", entry.metadata["error_class"]
   end
 
@@ -1106,9 +1186,77 @@ class CoinstatsItem::ImporterTest < ActiveSupport::TestCase
     refute result[:success]
     assert_equal 1, result[:accounts_failed]
     assert_equal 1, result[:accounts_updated], "only the wallet account should be reported as updated"
+    assert result[:defi_refresh_failed]
+    assert_empty result[:defi_failed_wallets]
 
     entry = DebugLogEntry.find_by!(message: "CoinStats DeFi sync failed unexpectedly")
     assert_equal "wallet_discovery", entry.metadata["stage"]
     assert_nil entry.metadata["wallets"]
+  end
+
+  test "invalid DeFi response keeps existing DeFi positions" do
+    crypto = Crypto.create!
+    account = @family.accounts.create!(accountable: crypto, name: "Ethereum Wallet", balance: 0, currency: "USD")
+    wallet = @coinstats_item.coinstats_accounts.create!(
+      name: "Ethereum", currency: "USD", account_id: "ethereum",
+      raw_payload: { address: "0x123abc", blockchain: "ethereum" }
+    )
+    AccountProvider.create!(account: account, provider: wallet)
+
+    defi_local = @family.accounts.create!(accountable: Crypto.create!, name: "ETH (Lido Staking)", balance: 70_272, currency: "USD")
+    defi_account = @coinstats_item.coinstats_accounts.create!(
+      name: "ETH (Lido Staking)", currency: "USD", account_id: "defi:ethereum:lido:staking:ethereum:deposit",
+      wallet_address: "0x123abc", current_balance: 70_272,
+      raw_payload: { source: "defi", address: "0x123abc", blockchain: "ethereum", amount: 32, balance: 70_272 }
+    )
+    AccountProvider.create!(account: defi_local, provider: defi_account)
+
+    @mock_provider.stubs(:get_wallet_defi).returns(success_response({ message: "temporarily unavailable for test_api_key_123", requestId: "req-test", authorization: "Bearer abcdef123456" }))
+    @mock_provider.stubs(:get_wallet_balances).returns(success_response([]))
+    @mock_provider.stubs(:extract_wallet_balance).returns([])
+    @mock_provider.stubs(:get_wallet_transactions).returns(success_response([]))
+    @mock_provider.stubs(:extract_wallet_transactions).returns([])
+
+    result = nil
+    assert_difference -> { DebugLogEntry.where(message: "CoinStats DeFi response has no protocols array; existing positions preserved").count }, 1 do
+      result = CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
+    end
+
+    assert_equal 70_272.0, defi_account.reload.current_balance.to_f
+    refute result[:success]
+    entry = DebugLogEntry.find_by!(message: "CoinStats DeFi response has no protocols array; existing positions preserved")
+    assert_equal "coinstats", entry.provider_key
+    assert_equal @family, entry.family
+    assert_equal %w[message requestId authorization], entry.metadata["response_keys"]
+    assert_includes entry.metadata["response_excerpt"], "temporarily unavailable"
+    assert_includes entry.metadata["response_excerpt"], "req-test"
+    refute_includes entry.metadata["response_excerpt"], "test_api_key_123"
+    refute_includes entry.metadata["response_excerpt"], "abcdef123456"
+  end
+
+  test "skips wallets whose accounts are all disabled" do
+    active_local = @family.accounts.create!(accountable: Crypto.create!, name: "Active", balance: 0, currency: "USD")
+    active = @coinstats_item.coinstats_accounts.create!(
+      name: "Ethereum", currency: "USD", account_id: "ethereum",
+      raw_payload: { address: "0xactive", blockchain: "ethereum" }
+    )
+    AccountProvider.create!(account: active_local, provider: active)
+
+    disabled_local = @family.accounts.create!(accountable: Crypto.create!, name: "Disabled", balance: 0, currency: "USD")
+    disabled = @coinstats_item.coinstats_accounts.create!(
+      name: "Chainlink", currency: "USD", account_id: "chainlink",
+      raw_payload: { address: "0xdisabled", blockchain: "ethereum" }
+    )
+    AccountProvider.create!(account: disabled_local, provider: disabled)
+    disabled_local.disable!
+
+    @mock_provider.expects(:get_wallet_defi).with(address: "0xactive", connection_id: "ethereum").returns(success_response({ protocols: [] }))
+    @mock_provider.expects(:get_wallet_defi).with(address: "0xdisabled", connection_id: "ethereum").never
+    @mock_provider.expects(:get_wallet_balances).with("ethereum:0xactive").returns(success_response([]))
+    @mock_provider.expects(:get_wallet_transactions).with("ethereum:0xactive").returns(success_response([]))
+    @mock_provider.stubs(:extract_wallet_balance).returns([])
+    @mock_provider.stubs(:extract_wallet_transactions).returns([])
+
+    CoinstatsItem::Importer.new(@coinstats_item, coinstats_provider: @mock_provider).import
   end
 end

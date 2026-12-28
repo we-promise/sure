@@ -1,0 +1,7 @@
+---
+en:
+  provider_items:
+    destroy:
+      unlink_failed:
+        one: Could not unlink %{count} account. Please try again.
+        other: Could not unlink %{count} accounts. Please try again.

@@ -80,6 +80,424 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
                     "the trading-day convention does not fit a calendar-daily series"
   end
 
+  # Twenty daily returns from closes 1,000 -> 1,010 -> 1,005 -> ... -> 1,085,
+  # against a 4% annual risk-free rate, worked by hand (rf_d = 1.04^(1/365) - 1,
+  # about 0.000107 a day):
+  #
+  #   Sharpe  = mean(r - rf_d) / sample sd(r - rf_d) * sqrt(20)         = 1.5890
+  #   Sortino = mean(r - rf_d) / sqrt(sum(min(0, r - rf_d)^2) / 19) * sqrt(20)
+  #                                                                     = 4.0549
+  #
+  # Under a year the figures are stated over the period (sqrt of the 20
+  # observations), not annualised. The series is short on purpose: the two
+  # conventions a long one cannot tell apart differ here at 2 dp --
+  # population sd gives a Sharpe of 1.6303, and a downside deviation over the
+  # downside days alone gives a Sortino of 2.9418.
+  test "sharpe and sortino over a short period follow the pinned conventions" do
+    lay_risk_series
+
+    result = performance(end_date: risk_series_end, risk_free_rate: BigDecimal("0.04"))
+
+    assert_equal 20, result.daily_returns.returns.size, "precondition: twenty observations"
+    assert_in_delta 1.5890, result.sharpe.to_f, 0.0001
+    refute_in_delta 1.6303, result.sharpe.to_f, 0.005, "population sd, / n"
+    refute_in_delta 1.6313, result.sharpe.to_f, 0.005, "the risk-free rate left out"
+    assert_in_delta 4.0549, result.sortino.to_f, 0.0001
+    refute_in_delta 2.9418, result.sortino.to_f, 0.005, "downside deviation over the downside days only"
+    refute_in_delta 4.1603, result.sortino.to_f, 0.005, "downside deviation over n, not n - 1"
+  end
+
+  # The same returns padded with flat days, each still holding the 1,085, so
+  # each still a zero return. 364 days is under a year, so the
+  # ratio is stated over the period, sqrt(364); 400 days is annualised with
+  # sqrt(365), not sqrt(400). Each side's figure is the other side's scaling's
+  # wrong answer.
+  test "sharpe and sortino annualise from a year and are stated over the period below it" do
+    travel_to @day_one + 500
+    lay_risk_series
+
+    under = performance(end_date: @day_one + 363, risk_free_rate: BigDecimal("0.04"))
+    assert_equal 364, under.daily_returns.returns.size
+    assert_in_delta 0.83016, under.sharpe.to_f, 0.0003
+    refute_in_delta 0.83130, under.sharpe.to_f, 0.0003, "annualised under a year"
+    assert_in_delta 2.24251, under.sortino.to_f, 0.0003
+
+    over = performance(end_date: @day_one + 399, risk_free_rate: BigDecimal("0.04"))
+    assert_in_delta 0.72292, over.sharpe.to_f, 0.0003
+    refute_in_delta 0.75679, over.sharpe.to_f, 0.0003, "scaled by the observation count past a year"
+    assert_in_delta 1.95235, over.sortino.to_f, 0.0003
+  end
+
+  # Days before anything was held have no capital for the risk-free rate to be
+  # charged on, so they are left out of both ratios and the period chosen
+  # does not change them. Twenty held days up 1.0%, ahead of a 4% annual rate:
+  # counted as zero returns, the 345 idle days would turn 0.4378 into -1.6281.
+  test "sharpe and sortino are the same over the held days and over a year holding them" do
+    lay_risk_series(closes: SMALL_GAIN_CLOSES)
+
+    held = performance(end_date: risk_series_end, risk_free_rate: BigDecimal("0.04"))
+    year = performance(start_date: risk_series_end - 364, end_date: risk_series_end, risk_free_rate: BigDecimal("0.04"))
+
+    assert_equal 365, year.daily_returns.returns.size
+    [ held, year ].each do |result|
+      assert_in_delta 0.4378, result.sharpe.to_f, 0.0001
+      assert_in_delta 0.7512, result.sortino.to_f, 0.0001
+    end
+
+    assert_equal held.twr, year.twr
+    assert_equal held.max_drawdown, year.max_drawdown
+  end
+
+  # Everything is withdrawn after ten of the twenty days and paid back in
+  # five days later. The days between hold nothing, so the ratios are those of
+  # the unbroken series.
+  test "an idle gap inside the period is left out of sharpe and sortino" do
+    trade_tracked!(@account)
+    before, after = RISK_SERIES_CLOSES.each_cons(2).to_a.each_slice(10).to_a
+    lay_closes before, from: @day_one, start_non_cash: 1_000
+    withdrawal_day = @day_one + 10
+    lay_balance account: @account, date: withdrawal_day, opening: 1_050, closing: 0, cash_flow: -1_050
+    deposit account: @account, date: withdrawal_day, amount: -1_050
+    return_day = withdrawal_day + 5
+    lay_balance account: @account, date: return_day, opening: 0, closing: 1_042, cash_flow: 1_050, market_flow: -8
+    deposit account: @account, date: return_day, amount: 1_050
+    lay_closes after.drop(1), from: return_day + 1
+
+    result = performance(end_date: return_day + 9, risk_free_rate: BigDecimal("0.04"))
+
+    assert_equal 25, result.daily_returns.returns.size
+    assert_equal (withdrawal_day...return_day).to_a, result.suppressed_dates
+    assert_in_delta 1.5890, result.sharpe.to_f, 0.0001
+    assert_in_delta 4.0549, result.sortino.to_f, 0.0001
+  end
+
+  # Annualising is decided by the days held, not by the period: both periods
+  # here are over a year, with a hundred idle days before the first holding.
+  # 364 held days scale by sqrt(364); 365 by sqrt(365).
+  test "sharpe and sortino annualise from 365 held days, however long the period" do
+    travel_to @day_one + 500
+    lay_risk_series
+
+    under = performance(start_date: @day_one - 100, end_date: @day_one + 363, risk_free_rate: BigDecimal("0.04"))
+    assert_equal 464, under.daily_returns.returns.size
+    assert_in_delta 0.83016, under.sharpe.to_f, 0.0003
+    refute_in_delta 0.83130, under.sharpe.to_f, 0.0003, "annualised on the period's length"
+    assert_in_delta 2.24251, under.sortino.to_f, 0.0003
+
+    from = performance(start_date: @day_one - 100, end_date: @day_one + 364, risk_free_rate: BigDecimal("0.04"))
+    assert_in_delta 0.82812, from.sharpe.to_f, 0.0003
+    assert_in_delta 2.23698, from.sortino.to_f, 0.0003
+  end
+
+  # A second brokerage synced today has one balance day: its flows are not
+  # yet known (flows_known? is false), but nothing in it is a value change
+  # posing as return -- DailyReturns prices its arrival as a composition
+  # flow. Only a valuation-tracked account withholds the ratios, and
+  # time_weighted_supported? likewise declines to blank the portfolio for an
+  # account like this.
+  test "an account synced today does not withhold sharpe and sortino" do
+    lay_risk_series
+    today = create_portfolio_account(family: @family)
+    lay_balance account: today, date: risk_series_end, opening: 500, closing: 550, market_flow: 50, start_non_cash: 500
+
+    result = performance(account_ids: [ @account.id, today.id ], end_date: risk_series_end, risk_free_rate: BigDecimal("0.04"))
+
+    assert_not result.flows_known?, "precondition: one balance day leaves its flows unknown"
+    assert_not result.valuation_tracked_in_scope?
+    assert_not_nil result.sharpe
+    assert_not_nil result.sortino
+  end
+
+  # A period can end after today. The days still to come hold the last value at
+  # no return, and as held days they would dilute both ratios.
+  test "days after today are left out of sharpe and sortino, and the figures move on with the date" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    lay_risk_series
+    travel_to risk_series_end.noon do
+      ahead = performance(end_date: risk_series_end + 40, risk_free_rate: BigDecimal("0.04"))
+      assert_equal 60, ahead.daily_returns.returns.size
+      assert_in_delta 1.5890, ahead.sharpe.to_f, 0.0001
+      assert_in_delta 4.0549, ahead.sortino.to_f, 0.0001
+    end
+
+    travel_to (risk_series_end + 5).noon do
+      later = performance(end_date: risk_series_end + 40, risk_free_rate: BigDecimal("0.04"))
+      ended = performance(end_date: risk_series_end + 5, risk_free_rate: BigDecimal("0.04"))
+      refute_in_delta 1.5890, later.sharpe.to_f, 0.001
+      assert_equal ended.sharpe, later.sharpe, "five more held days, not the entry cached on the twentieth"
+    end
+  end
+
+  # Rows of zeros have no trade to explain them, so ReturnScope calls the
+  # account valued by hand. It has no deposits that could read as return.
+  test "an account that stayed empty does not withhold sharpe and sortino" do
+    lay_risk_series
+    empty = create_portfolio_account(family: @family)
+    [ @day_one, @day_two ].each { |date| lay_balance account: empty, date: date, opening: 0, closing: 0 }
+
+    result = performance(account_ids: [ @account.id, empty.id ], end_date: risk_series_end, risk_free_rate: BigDecimal("0.04"))
+    assert result.send(:return_scopes).fetch(empty.id).valuation_tracked?, "the premise"
+    assert_not result.valuation_tracked_in_scope?
+    assert_in_delta 1.5890, result.sharpe.to_f, 0.0001
+
+    # A single day of value inside the period is enough to count, unless it is
+    # past the account's cut-off.
+    lay_balance account: empty, date: @day_two + 3, opening: 0, closing: 10, revaluation: 10
+    with_value = ->(cutoffs) { performance(account_ids: [ @account.id, empty.id ], end_date: risk_series_end, risk_free_rate: BigDecimal("0.04"), active_until_dates: cutoffs) }
+    assert with_value.call({}).valuation_tracked_in_scope?
+    assert_not with_value.call({ empty.id => @day_two + 1 }).valuation_tracked_in_scope?
+  end
+
+  # One balance day in the period is too few for a scope of its own, but the
+  # day's move is on a value already held: 1,000 to 1,500 is either a gain or a
+  # deposit nobody recorded. On its first day ever, 1,500 is an arrival.
+  test "a long-held account valued once in the period withholds sharpe and sortino, a new one does not" do
+    lay_risk_series
+    old = create_portfolio_account(family: @family)
+    lay_balance account: old, date: @day_two, opening: 1_000, closing: 1_500, revaluation: 500
+    measured = -> { performance(account_ids: [ @account.id, old.id ], end_date: risk_series_end, risk_free_rate: BigDecimal("0.04")) }
+    assert_not measured.call.valuation_tracked_in_scope?, "its first day ever"
+    assert_not_nil measured.call.sharpe
+
+    lay_balance account: old, date: @day_one - 60, opening: 1_000, closing: 1_000
+    assert measured.call.send(:return_scopes).fetch(old.id).insufficient?, "the premise"
+    assert measured.call.valuation_tracked_in_scope?
+    assert_nil measured.call.sharpe
+    assert_nil measured.call.sortino
+
+    trade_tracked!(old)
+    assert_not measured.call.valuation_tracked_in_scope?, "its flows are on record"
+  end
+
+  # Rows from before the account's currency changed are not in the series.
+  test "balances left in an old currency do not withhold sharpe and sortino" do
+    lay_risk_series
+    empty = create_portfolio_account(family: @family)
+    [ @day_one, @day_two ].each { |date| lay_balance account: empty, date: date, opening: 0, closing: 0 }
+    empty.balances.create!(date: @day_two, currency: "EUR", balance: 900, start_non_cash_balance: 900)
+
+    result = performance(account_ids: [ @account.id, empty.id ], end_date: risk_series_end, risk_free_rate: BigDecimal("0.04"))
+
+    assert_not result.valuation_tracked_in_scope?
+    assert_in_delta 1.5890, result.sharpe.to_f, 0.0001
+  end
+
+  # A valuation-tracked account's deposits move its value and chain as
+  # return, so the daily returns are a change in value, not a return on
+  # risk. Volatility of that series is still reported; a return-per-risk
+  # ratio over it is not.
+  test "sharpe and sortino are withheld when any account's flows are unknown" do
+    lay_risk_series
+    known = performance(end_date: risk_series_end, risk_free_rate: BigDecimal("0.04"))
+    assert known.flows_known?
+    assert_not_nil known.sharpe
+    assert_not_nil known.sortino
+
+    valued = build_valuation_tracked_account
+    unknown = performance(account_ids: [ @account.id, valued.id ], end_date: risk_series_end, risk_free_rate: BigDecimal("0.04"))
+
+    assert_not unknown.flows_known?
+    assert unknown.valuation_tracked_in_scope?
+    assert_not_nil unknown.volatility, "the series itself is still reported"
+    assert_nil unknown.sharpe
+    assert_nil unknown.sortino
+  end
+
+  # Suppressed because its return could not be measured, not because nothing
+  # was held: 1,085 was invested on the day an unpriced journal landed, so it
+  # stays a zero return, and with a positive rate a day below it. 21
+  # observations; left out, the ratios would be 1.5890 and 4.0549.
+  test "a held day suppressed for an unpriced journal counts as a zero return in sharpe and sortino" do
+    lay_risk_series
+    journal_day = risk_series_end + 1
+    lay_balance account: @account, date: journal_day, opening: 1_085, closing: 1_585, market_flow: 500
+    security_journal account: @account, date: journal_day, qty: 5
+
+    result = performance(end_date: journal_day, risk_free_rate: BigDecimal("0.04"))
+
+    assert result.daily_returns.rows.last.unvalued_journal, "precondition: suppressed for its journal"
+    assert_equal [ journal_day ], result.suppressed_dates
+    assert_in_delta 1.5836, result.sharpe.to_f, 0.0001
+    refute_in_delta 1.5890, result.sharpe.to_f, 0.003, "the day left out"
+    assert_in_delta 4.0546, result.sortino.to_f, 0.0001
+  end
+
+  # The other suppressed day: day one held nothing, then 1,000 arrived and
+  # the twenty returns above follow. Counted as a zero return it would give
+  # 1.5836 and 4.0546.
+  test "a suppressed day with nothing held is left out of sharpe and sortino" do
+    lay_balance account: @account, date: @day_one, opening: 0, closing: 0
+    lay_risk_series(from: @day_one + 1, cash_flow_on_first: 1_000)
+    deposit account: @account, date: @day_one + 1, amount: 1_000
+
+    result = performance(end_date: risk_series_end + 1, risk_free_rate: BigDecimal("0.04"))
+
+    assert result.daily_returns.rows.first.suppressed, "precondition: day one is suppressed"
+    assert_equal 21, result.daily_returns.returns.size
+    assert_in_delta 1.5890, result.sharpe.to_f, 0.0001
+    refute_in_delta 1.5836, result.sharpe.to_f, 0.003, "the day counted as a zero return"
+    assert_in_delta 4.0549, result.sortino.to_f, 0.0001
+  end
+
+  # An overdrawn account has no capital of its own at work either, so there is
+  # nothing to charge the rate on: a negative denominator is left out as zero is.
+  test "days that open overdrawn are left out of sharpe and sortino" do
+    lay_risk_series
+    overdrawn_day = risk_series_end + 1
+    lay_balance account: @account, date: overdrawn_day, opening: 1_085, closing: -115, cash_flow: -1_200
+    deposit account: @account, date: overdrawn_day, amount: -1_200
+
+    result = performance(end_date: overdrawn_day + 1, risk_free_rate: BigDecimal("0.04"))
+
+    assert_equal [ -115, -115 ], result.daily_returns.rows.last(2).map { |row| row.denominator.to_i }
+    assert_in_delta 1.5890, result.sharpe.to_f, 0.0001
+    assert_in_delta 4.0549, result.sortino.to_f, 0.0001
+  end
+
+  test "sharpe and sortino are nil without a risk free rate" do
+    lay_risk_series
+
+    result = performance(end_date: risk_series_end)
+
+    assert_not_nil result.volatility, "precondition: the series supports the other figures"
+    assert_nil result.sharpe
+    assert_nil result.sortino
+  end
+
+  # A zero rate is a rate, not an unset one.
+  test "a zero risk free rate is used, not treated as unset" do
+    lay_risk_series
+
+    result = performance(end_date: risk_series_end, risk_free_rate: BigDecimal("0"))
+
+    assert_in_delta 1.6313, result.sharpe.to_f, 0.0001
+  end
+
+  # The dollar account alone has both ratios, so only the missing rate can
+  # withhold them.
+  test "sharpe and sortino are withheld when an exchange rate is missing" do
+    lay_risk_series
+    eur = create_portfolio_account(family: @family, currency: "EUR")
+    trade_tracked!(eur)
+    lay_balance account: eur, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: eur, date: @day_two, opening: 1_000, closing: 1_100, market_flow: 100
+
+    result = performance(account_ids: [ @account.id, eur.id ], end_date: risk_series_end, risk_free_rate: BigDecimal("0.04"))
+
+    assert result.rate_missing?
+    assert_not result.valuation_tracked_in_scope?
+    assert_nil result.sharpe
+    assert_nil result.sortino
+  end
+
+  # One observation has no sample deviation, as volatility has none. A
+  # falling day, so a single shortfall cannot slip through as a figure.
+  test "sharpe and sortino are nil below the volatility minimum" do
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 900, market_flow: -100, start_non_cash: 1_000
+
+    result = performance(end_date: @day_one, risk_free_rate: BigDecimal("0.04"))
+
+    assert_equal 1, result.daily_returns.returns.size
+    assert_nil result.volatility
+    assert_nil result.sharpe
+    assert_nil result.sortino
+  end
+
+  # The minimum counts held days, not the series' days: none, then one, then the
+  # two they need.
+  test "sharpe and sortino need two held days" do
+    trade_tracked!(@account)
+    day_three = @day_two + 1
+    lay_balance account: @account, date: @day_one, opening: 0, closing: 0
+    lay_balance account: @account, date: @day_two, opening: 0, closing: 900, cash_flow: 1_000, market_flow: -100
+    deposit account: @account, date: @day_two, amount: 1_000
+    lay_balance account: @account, date: day_three, opening: 900, closing: 990, market_flow: 90
+
+    empty = create_portfolio_account(family: @family)
+    trade_tracked!(empty)
+    [ @day_one, @day_two ].each { |date| lay_balance account: empty, date: date, opening: 0, closing: 0 }
+
+    none = performance(account_ids: [ empty.id ], risk_free_rate: BigDecimal("0.04"))
+    assert_equal 2, none.daily_returns.returns.size
+    assert_nil none.sharpe
+    assert_nil none.sortino
+
+    one = performance(risk_free_rate: BigDecimal("0.04"))
+    assert_equal 2, one.daily_returns.returns.size
+    assert_nil one.sharpe
+    assert_nil one.sortino
+
+    two = performance(end_date: day_three, risk_free_rate: BigDecimal("0.04"))
+    assert_not_nil two.sharpe
+    assert_not_nil two.sortino
+  end
+
+  # Nil, never 0 or Infinity, when there is no variation to measure. Every
+  # return equal gives no Sharpe, and no Sortino either: a flat portfolio
+  # under a positive rate would otherwise print a large negative Sortino
+  # beside a missing Sharpe. Sortino is also nil when no return falls short
+  # of the rate.
+  test "zero deviation gives nil sharpe and sortino" do
+    day_three = @day_two + 1
+    trade_tracked!(@account)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000, start_non_cash: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: day_three, opening: 1_000, closing: 1_000
+
+    flat = performance(end_date: day_three, risk_free_rate: BigDecimal("0.04"))
+    assert_not_nil flat.volatility
+    assert flat.flows_known?, "precondition: nil for its deviation, not for unknown flows"
+    assert_nil flat.sharpe
+    assert_nil flat.sortino, "every day short of the rate by the same amount is no variation"
+
+    flat_at_zero = performance(end_date: day_three, risk_free_rate: BigDecimal("0"))
+    assert_nil flat_at_zero.sharpe
+    assert_nil flat_at_zero.sortino
+
+    # Three days of +10% each: equal, but not zero, so a variance computed
+    # from them leaves a rounding residue (about 3e-34) and a ratio near 1e16.
+    steady = create_portfolio_account(family: @family)
+    trade_tracked!(steady)
+    lay_balance account: steady, date: @day_one, opening: 1_000, closing: 1_100, market_flow: 100, start_non_cash: 1_000
+    lay_balance account: steady, date: @day_two, opening: 1_100, closing: 1_210, market_flow: 110
+    lay_balance account: steady, date: day_three, opening: 1_210, closing: 1_331, market_flow: 121
+    steady_result = performance(account_ids: [ steady.id ], end_date: day_three, risk_free_rate: BigDecimal("0.04"))
+    assert steady_result.flows_known?
+    assert_nil steady_result.sharpe
+    assert_nil steady_result.sortino
+
+    other = create_portfolio_account(family: @family)
+    trade_tracked!(other)
+    lay_balance account: other, date: @day_one, opening: 1_000, closing: 1_000, start_non_cash: 1_000
+    lay_balance account: other, date: @day_two, opening: 1_000, closing: 1_100, market_flow: 100
+    rising = performance(account_ids: [ other.id ], risk_free_rate: BigDecimal("0"))
+    assert_not_nil rising.sharpe, "precondition: the returns differ"
+    assert_nil rising.sortino, "no return falls below a zero rate"
+  end
+
+  # The rate is a constructor argument and changes both figures, so it is in
+  # the key: a warm entry must not answer for a different rate.
+  test "a changed risk free rate is not served from the warm entry" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    lay_risk_series
+
+    first = performance(end_date: risk_series_end, risk_free_rate: BigDecimal("0.04"))
+    assert_in_delta 1.5890, first.sharpe.to_f, 0.0001
+
+    second = performance(end_date: risk_series_end, risk_free_rate: BigDecimal("0.02"))
+    assert_in_delta 1.6100, second.sharpe.to_f, 0.0001, "the 2% figure, not the cached 4% one"
+    assert_in_delta 4.1452, second.sortino.to_f, 0.0001
+    refute_equal first.cache_key, second.cache_key
+  end
+
+  test "an unset risk free rate leaves the cache key as it was" do
+    build_textbook_case
+
+    assert_equal performance.cache_key, performance(risk_free_rate: nil).cache_key
+    assert_no_match(/_rf/, performance.cache_key, "no rate adds no segment")
+    refute_equal performance.cache_key, performance(risk_free_rate: BigDecimal("0")).cache_key
+  end
+
   # Same portfolio, two questions. TWR asks how the holdings did;
   # MWR asks how the investor did, and rewards or punishes the timing of their
   # own contributions. Averaging or substituting one for the other is the error
@@ -256,6 +674,18 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     assert_in_delta 10 / 995.0, result.income[:fee_ratio].to_f, 0.000001
   end
 
+  # The entry with no rate may be a reinvestment, which would then leave the
+  # dividend that paid for it counted as cash.
+  test "the reinvested split is not called complete when an exchange rate is missing" do
+    eur = eur_account_with_fee
+
+    assert_equal true, performance(account_ids: [ eur.id ]).income[:reinvestment_shortfall]
+
+    set_rate from: "EUR", to: "USD", date: @day_one, rate: 1.0
+    set_rate from: "EUR", to: "USD", date: @day_two, rate: 1.0
+    assert_equal false, performance(account_ids: [ eur.id ]).income[:reinvestment_shortfall]
+  end
+
   # A rate stored after an instance read its returns: the rows it read are not
   # cached under the key a later instance reads, which computes the income
   # from rows that have the rate. The instance's own income is read at its
@@ -314,7 +744,7 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
 
     income_trade account: @account, date: @day_two, amount: 10
     income = result.income
-    by_security = Portfolio::IncomeBySecurity.new(amounts: income[:by_security], total: income[:total])
+    by_security = Portfolio::IncomeBySecurity.from_income(income)
 
     assert_equal BigDecimal(10), by_security.amount_for(security_under_test)
     assert_equal BigDecimal(0), by_security.unattributed, "the total and the attribution read the same entries"
@@ -982,6 +1412,7 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     refute_equal "v15", Portfolio::Performance::CACHE_VERSION, "v15 entries counted a one-day account's flows as known"
     refute_equal "v16", Portfolio::Performance::CACHE_VERSION, "v16 entries counted an account's first priced positions as a gain"
     refute_equal "v17", Portfolio::Performance::CACHE_VERSION, "v17 entries counted a first row's sale with no holdings row as a gain"
+    refute_equal "v23", Portfolio::Performance::CACHE_VERSION, "v23 entries were cached without sharpe and sortino"
   end
 
   test "the cached metrics carry whether the flows are known" do
@@ -1223,11 +1654,55 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
       deposit account: @account, date: @day_two, amount: 1_000
     end
 
-    def performance(account_ids: [ @account.id ], start_date: @day_one, end_date: @day_two)
+    def performance(account_ids: [ @account.id ], start_date: @day_one, end_date: @day_two, risk_free_rate: nil, active_until_dates: {})
       Portfolio::Performance.new(
         family: @family,
         account_ids: account_ids,
-        period: Period.custom(start_date: start_date, end_date: end_date)
+        period: Period.custom(start_date: start_date, end_date: end_date),
+        risk_free_rate: risk_free_rate,
+        active_until_dates: active_until_dates
       )
+    end
+
+    RISK_SERIES_CLOSES = [ 1_000, 1_010, 1_005, 1_020, 1_015, 1_030, 1_025, 1_018, 1_040, 1_035, 1_050,
+                           1_042, 1_060, 1_055, 1_048, 1_070, 1_065, 1_080, 1_072, 1_090, 1_085 ].freeze
+
+    # Twenty days up 1.0% in all.
+    SMALL_GAIN_CLOSES = [ 1_000, 1_004, 1_001, 1_006, 1_003, 1_007, 1_005, 1_002, 1_008, 1_004, 1_009,
+                          1_006, 1_003, 1_008, 1_005, 1_010, 1_007, 1_004, 1_011, 1_008, 1_010 ].freeze
+
+    # Twenty daily returns, one balance row a day from `from`. With
+    # `cash_flow_on_first`, the first day opens empty and the opening value
+    # arrives as a deposit at the start of it.
+    def lay_risk_series(from: @day_one, cash_flow_on_first: nil, closes: RISK_SERIES_CLOSES)
+      trade_tracked!(@account)
+      days = closes.each_cons(2).to_a
+      if cash_flow_on_first
+        open, close = days.shift
+        lay_balance account: @account, date: from, opening: 0, closing: close,
+                    cash_flow: cash_flow_on_first, market_flow: close - open
+        from += 1
+      end
+      lay_closes days, from: from, start_non_cash: cash_flow_on_first ? 0 : closes.first
+    end
+
+    # One balance row a day from `from`, for [ open, close ] pairs.
+    def lay_closes(days, from:, start_non_cash: 0)
+      days.each_with_index do |(open, close), i|
+        lay_balance account: @account, date: from + i, opening: open, closing: close,
+                    market_flow: close - open, start_non_cash: i.zero? ? start_non_cash : 0
+      end
+    end
+
+    def risk_series_end
+      @day_one + 19
+    end
+
+    # A trade long before every period these tests read, so the account's
+    # flows are known (ReturnScope#trade_tracked?) without a flow inside the
+    # series. Without one an account is valuation tracked, and Sharpe and
+    # Sortino are withheld for it.
+    def trade_tracked!(account)
+      buy_trade account: account, date: @day_one - 400, qty: 1, price: 1
     end
 end
