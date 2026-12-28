@@ -37,6 +37,16 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#{SUBTYPE_SELECT} option[selected][value=pea]", count: 1
   end
 
+  test "the form says when some countries' types are hidden" do
+    @user.family.update!(investment_subtype_regions: %w[se])
+    get new_investment_url
+    assert_select "[data-testid=subtype-regions-hint]", text: I18n.t("investments.form.subtype_regions_hint")
+
+    @user.family.update!(investment_subtype_regions: Investment::REGIONS)
+    get new_investment_url
+    assert_select "[data-testid=subtype-regions-hint]", count: 0
+  end
+
   test "a failed edit still offers the saved type beside the submitted one" do
     @user.family.update!(investment_subtype_regions: %w[se])
     @account.accountable.update!(subtype: "pea")

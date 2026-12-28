@@ -172,15 +172,15 @@ class Investment < ApplicationRecord
     end
 
     # Regions shown when a family has not picked its own: its home region, or
-    # every region when its country has no dedicated account types. A currency
+    # every region when its country or currency has no dedicated account types. A currency
     # from elsewhere adds its regions, since the country defaults to US and may
     # never have been set. One the home region uses adds nothing, so a French
     # family is not offered Germany's types for sharing the euro.
     def default_regions_for(country:, currency:)
       region = region_for_country(country)
-      return REGIONS unless region
+      currency_regions = CURRENCY_REGIONS[currency]
+      return REGIONS unless region && currency_regions
 
-      currency_regions = CURRENCY_REGIONS.fetch(currency, [])
       currency_regions.include?(region) ? [ region ] : [ region, *currency_regions ]
     end
   end

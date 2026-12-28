@@ -6,6 +6,7 @@ en:
     form:
       none: None
       subtype_prompt: Select investment type
+      subtype_regions_hint: Types from some countries are hidden. An admin can turn them on in Settings → Preferences.
     new:
       title: Enter account balance
     show:

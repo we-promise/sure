@@ -245,7 +245,10 @@ class InvestmentTest < ActiveSupport::TestCase
     assert_equal [ "us", "ch" ], Investment.default_regions_for(country: "US", currency: "CHF")
     assert_equal [ "us", "fr", "de" ], Investment.default_regions_for(country: "US", currency: "EUR")
     assert_equal [ "fr" ], Investment.default_regions_for(country: "FR", currency: "EUR")
-    assert_equal [ "us" ], Investment.default_regions_for(country: "US", currency: "JPY")
+  end
+
+  test "default regions include every region for a currency no region uses" do
+    assert_equal Investment::REGIONS, Investment.default_regions_for(country: "US", currency: "JPY")
   end
 
   test "every region is reached by one currency" do
