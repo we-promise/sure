@@ -81,21 +81,35 @@ module Holding::TradeCalculatorHelpers
 
     # The cost per unit the user set for the lot an acquisition opened: the
     # parcel's total over the units the trade brought in, so later splits and
-    # sales scale it like any other lot cost. nil where the lot has none.
+    # sales scale it like any other lot cost. nil where the lot has none, and
+    # where its figure has no rate into the account's currency or no longer
+    # fits the unit cost column in it (#manual_lot_cost? tells these apart from
+    # a lot with none).
     def manual_unit_cost(trade_entry)
-      trade = trade_entry.entryable
-      return unless trade.qty&.positive?
+      return unless manual_lot_cost?(trade_entry)
 
-      total = manual_lot_costs[trade_entry.id]
-      total / trade.qty if total
+      total, currency = manual_lot_costs[trade_entry.id]
+      # Converted here, not for every lot up front: a lookup can ask the provider.
+      # Nothing is nothing in any currency.
+      total = manual_cost_in_account_currency(total, currency, trade_entry.date) if total.nonzero? && currency != account.currency
+      unit_cost = total / trade_entry.entryable.qty if total
+      unit_cost if unit_cost && unit_cost < HoldingLot::MAX_UNIT_COST
     end
 
-    # Keyed by the acquiring entry, which is unique in the account. Not scoped
-    # to the run's securities: a trade can move to another security before
-    # its lot does, and its lot's figure still applies to it.
+    # Whether the user set what the lot cost. Their figure then stands in for
+    # the trade's price even when it cannot be converted: the cost is unknown,
+    # not the price they replaced.
+    def manual_lot_cost?(trade_entry)
+      trade_entry.entryable.qty&.positive? && manual_lot_costs.key?(trade_entry.id)
+    end
+
+    # The users' totals, each with its currency. Keyed by the acquiring entry,
+    # which is unique in the account. Not scoped to the run's securities: a
+    # trade can move to another security before its lot does, and its lot's
+    # figure still applies to it.
     def manual_lot_costs
       @manual_lot_costs ||= HoldingLot.derived.where(account_id: account.id).where.not(manual_total_cost: nil)
-        .pluck(:source_entry_id, :manual_total_cost).to_h
+        .to_h { |lot| [ lot.source_entry_id, [ lot.manual_total_cost, lot.manual_cost_currency ] ] }
     end
 
     # Converts a trade's price into the account's currency at the rate of the

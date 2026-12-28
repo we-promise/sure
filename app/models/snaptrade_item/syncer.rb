@@ -46,7 +46,11 @@ class SnaptradeItem::Syncer
 
     # Mark sync health
     snaptrade_item.update!(status: :good) if snaptrade_item.requires_update?
-    collect_health_stats(sync, errors: nil)
+    # The importer passes over an account it cannot read and records why. It
+    # lists the last few errors but counts them all.
+    import_stats = sync.sync_stats.to_h
+    collect_health_stats(sync, errors: import_stats["errors"])
+    merge_sync_stats(sync, "total_errors" => import_stats["total_errors"]) if import_stats["total_errors"]
   rescue Provider::Snaptrade::AuthenticationError => e
     snaptrade_item.update!(status: :requires_update)
     collect_health_stats(sync, errors: [ { message: e.message, category: "auth_error" } ])

@@ -2388,8 +2388,8 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     booked = import_42("simplefin_booked", name: "Hotel", pending_transaction_id: "simplefin_hold")
 
     assert_equal pending.id, booked.id
-    assert booked.reload.excluded?
-    assert_not booked.transaction.pending?
+    assert Entry.find(booked.id).user_excluded?
+    assert_not booked.reload.transaction.pending?
   end
 
   test "settling a user-excluded pending keeps an exchange rate edited during the import" do

@@ -19,26 +19,16 @@ class Rule::ActionExecutor::ExcludeTransaction < Rule::ActionExecutor
     end
 
     count_modified_resources(scope) do |txn|
-      next false if txn.entry.excluded?
+      next false if txn.entry&.excluded? # no entry: deleted, so with_lock raises
 
-      # A lock on an included entry is left from an un-exclude; drop it so this rule
-      # exclusion is not taken for the user's own (Entry#user_excluded?). Both rows are
-      # locked and reloaded, transaction first like a merge, so a merge never sees the
-      # state in between and locks saved since the load survive.
+      # Both rows are locked and reloaded, transaction first like a merge, so an
+      # exclusion or lock the user saved since the load survives.
+      # enrich_attribute returns true if the entry was actually modified, false otherwise
       txn.with_lock do
-        entry = txn.entry.lock!
-        exclude(entry, ignore_attribute_locks).tap do |modified|
-          entry.unlock_attr!(:excluded) if modified && entry.locked?(:excluded)
-        end
+        txn.entry.lock!.enrich_attribute(:excluded, true, source: "rule", ignore_locks: ignore_attribute_locks)
       end
     rescue ActiveRecord::RecordNotFound
       false # deleted since the load, by a merge for instance
     end
   end
-
-  private
-    # Returns true if the entry was actually modified, false otherwise
-    def exclude(entry, ignore_locks)
-      entry.enrich_attribute(:excluded, true, source: "rule", ignore_locks: ignore_locks)
-    end
 end
