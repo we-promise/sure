@@ -1,0 +1,13 @@
+zh-TW:
+  activerecord:
+    attributes:
+      account/accountable:
+        purchase_date: 購買日期
+      vehicle:
+        purchase_date: 購買日期
+    errors:
+      models:
+        vehicle:
+          attributes:
+            purchase_date:
+              must_precede_entries: 必須早於帳戶最早的一筆紀錄

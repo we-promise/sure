@@ -1,4 +1,6 @@
 class PortfoliosController < ApplicationController
+  include StreamExtensions
+
   # Registered before Periodable's set_period, so a request the gate turns
   # away never saves its `period` param as the user's default.
   before_action :require_preview_features!
@@ -10,13 +12,19 @@ class PortfoliosController < ApplicationController
     # date reads the same one and the partials stay pure (no Date.current /
     # Current.family lookups of their own).
     @as_of = Date.current
-    @statement = Current.family.investment_statement(user: Current.user)
-    # Query-string state for the holdings sort, reduced to the statement's
-    # whitelists so the sort links never carry anything else back into the URL.
-    @sort = params[:sort].presence_in(InvestmentStatement::HOLDINGS_SORT_KEYS)
-    @dir = params[:dir].presence_in(InvestmentStatement::HOLDINGS_SORT_DIRECTIONS)
+    statement = Current.family.investment_statement(user: Current.user)
+    # The account filter only picks among the accounts the unfiltered page
+    # already shows, so an id the user may not count is ignored.
+    @filter_accounts = statement.investment_accounts.to_a.sort_by(&:name)
+    @account = @filter_accounts.find { |account| account.id == params[:account_id] } if params[:account_id].present?
+    @statement = @account ? Current.family.investment_statement(user: Current.user, account_ids: [ @account.id ]) : statement
+    # The holdings sort from the query string; the statement whitelists it
+    # (InvestmentStatement.holdings_sort).
+    @sort = params[:sort]
+    @dir = params[:dir]
     registry = Portfolio::SectionRegistry.new(
       statement: @statement,
+      whole_statement: statement,
       period: @period,
       as_of: @as_of,
       user: Current.user,
@@ -43,6 +51,41 @@ class PortfoliosController < ApplicationController
     else
       head :unprocessable_entity
     end
+  end
+
+  def edit_allocation_targets
+    @targets = Portfolio::AllocationTargets.for(Current.user)
+  end
+
+  # Saved in the user's own preferences, like the section order, so any user
+  # who can open the page may set theirs.
+  def update_allocation_targets
+    submitted = params.expect(allocation_targets: [ :band, weights: {} ])
+    # An empty field is a class without a target. Everything else, a class
+    # that does not exist included, goes to the model to refuse.
+    @targets = Portfolio::AllocationTargets.new(weights: submitted[:weights].to_h.compact_blank, band: submitted[:band])
+
+    if @targets.save_for(Current.user)
+      # Back to the page under the modal, with its account filter and dates. On
+      # the form's own page there is none, and the form is the referer.
+      page = url_from(request.referer) if turbo_frame_request?
+      page = nil if page && URI(page).path == edit_allocation_targets_portfolio_path
+      frame_redirect_to page || portfolio_path, notice: t(".success")
+    else
+      render :edit_allocation_targets, status: :unprocessable_entity
+    end
+  end
+
+  # What to buy and sell to reach the user's targets. Like the targets, it
+  # covers the whole portfolio, whatever account the page is filtered to.
+  def rebalance_plan
+    @plan = Portfolio::RebalancePlan.new(
+      Portfolio::Drift.new(Current.family.investment_statement(user: Current.user), Portfolio::AllocationTargets.for(Current.user)),
+      strategy: params[:strategy].presence_in(PortfoliosHelper::REBALANCE_STRATEGIES) || PortfoliosHelper::REBALANCE_STRATEGIES.first,
+      cash: params[:cash].presence || 0
+    )
+
+    render status: @plan.valid? ? :ok : :unprocessable_entity
   end
 
   private

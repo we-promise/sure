@@ -102,5 +102,11 @@ module Sure
     # Ahead of Rack::MethodOverride, the first middleware that reads a body.
     require_relative "../app/middleware/financekit_body_limit"
     config.middleware.insert_before Rack::MethodOverride, FinancekitBodyLimit
+
+    # Far-future caching for digest-stamped assets only. Outside
+    # ActionDispatch::Static, which is absent when public_file_server is
+    # disabled, and ahead of Rack::Sendfile, which every stack has.
+    require_relative "../app/middleware/asset_cache_control"
+    config.middleware.insert_before Rack::Sendfile, AssetCacheControl
   end
 end

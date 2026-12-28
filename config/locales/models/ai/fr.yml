@@ -2,6 +2,8 @@
 fr:
   ai:
     availability:
+      no_family_consent:
+        member: "%{feature} nécessite qu'un administrateur de la famille active l'IA. Il peut le faire depuis l'assistant IA."
       capability_missing:
         admin: "%{feature} est indisponible : aucun des modèles d'IA configurés n'en est capable. Vérifiez les modèles dans Paramètres → Auto-hébergement."
         member: "%{feature} est indisponible : aucun des modèles d'IA configurés n'en est capable."
@@ -24,10 +26,11 @@ fr:
       depends_on_vector_store: Vos documents téléversés, sous forme de fichiers complets vers un magasin vectoriel ou de fragments de texte vers un modèle d'embedding
       looked_up_financial_data: Les données financières que l'assistant consulte pour répondre
       merchant_names: Noms des marchands
-      provider_category_hints: Les catégories suggérées par votre banque
       search_query: Votre texte de recherche
       stored_document_text: Le texte des relevés stockés dans votre coffre-fort
       transaction_amounts: Montants des transactions
       transaction_dates: Dates des transactions
       transaction_names: Noms des transactions
+      transaction_notes: Remarques des transactions
+      transaction_types: Si chaque transaction est un revenu ou une dépense
       uploaded_document: Le document que vous téléversez
