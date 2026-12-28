@@ -13,21 +13,21 @@ class TradeImport < Import
 
   def import!
     transaction do
-      mappings.each(&:create_mappable!)
-      ensure_securities_mapped!
-      mappings.securities.each(&:bring_selection_online!)
+      # Every mapping is loaded once, with what it maps to, and reused below:
+      # per-mapping or per-row lookups would grow with the import (which can
+      # carry thousands of rows) inside this transaction.
+      all_mappings = mappings.includes(:mappable).to_a
+      all_mappings.each(&:create_mappable!)
 
-      # Preloaded once: a per-row find_by + lazy mappable load would be two
-      # queries per trade row inside this transaction (imports can carry
-      # thousands of rows).
-      security_mappings = Import::SecurityMapping.index_for(self)
+      security_mappings = all_mappings.grep(Import::SecurityMapping)
+      ensure_securities_mapped!(security_mappings)
+      security_mappings.each(&:bring_selection_online!)
+
+      securities_by_key = security_mappings.index_by(&:key)
+      accounts_by_key = all_mappings.grep(Import::AccountMapping).index_by(&:key)
 
       trades = rows.map do |row|
-        mapped_account = if account
-          account
-        else
-          mappings.accounts.mappable_for(row.account)
-        end
+        mapped_account = account || accounts_by_key[row.account]&.mappable
 
         # Prefer the security from this row's (ticker, MIC) mapping; fall back
         # to direct resolution so auto-matched/edge rows (and the API flow,
@@ -36,7 +36,7 @@ class TradeImport < Import
           ticker: row.ticker,
           exchange_operating_mic: row.exchange_operating_mic
         )
-        security = security_mappings[mapping_key]&.mappable ||
+        security = securities_by_key[mapping_key]&.mappable ||
           find_or_create_security(
             ticker: row.ticker,
             exchange_operating_mic: row.exchange_operating_mic
@@ -118,8 +118,8 @@ class TradeImport < Import
     # Publishing uses only what the mapping step left. If a security mapping
     # was cleared or broken after the import was queued, the import fails
     # rather than treating the CSV label as a ticker.
-    def ensure_securities_mapped!
-      unmapped = mappings.securities.reject(&:valid?)
+    def ensure_securities_mapped!(security_mappings)
+      unmapped = security_mappings.reject(&:publishable?)
       return if unmapped.empty?
 
       message = I18n.t("imports.errors.unmapped_securities", keys: unmapped.map(&:display_key).to_sentence)

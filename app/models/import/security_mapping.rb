@@ -52,12 +52,6 @@ class Import::SecurityMapping < Import::Mapping
         end
     end
 
-    # Composite-key index of this import's security mappings with their
-    # mappables preloaded, so a per-row lookup in import! needs no extra query.
-    def index_for(import)
-      import.mappings.securities.includes(:mappable).index_by(&:key)
-    end
-
     private
       # listings: the online local securities sharing the row's ticker.
       def match_security(listings, exchange_operating_mic:)
@@ -199,6 +193,12 @@ class Import::SecurityMapping < Import::Mapping
     security.update!(attributes)
   end
 
+  # Mapped to a security that publishing can use. The same checks as the
+  # validations, without the key's uniqueness query.
+  def publishable?
+    mappable.present? && priceable?
+  end
+
   # The ticker the user entered, while it has not resolved to a security.
   def entered_ticker
     Security.parse_combobox_id(value)[:ticker] if mappable.blank?
@@ -288,11 +288,13 @@ class Import::SecurityMapping < Import::Mapping
     # An offline selection must have an enabled provider to price it once
     # published, or the trades would land on a security that never updates.
     def selection_can_be_priced
-      return unless value.present? && mappable&.offline? && Security.providers.any?
+      errors.add(:base, :unpriced, ticker: mappable.ticker) unless priceable?
+    end
 
-      return if mappable.price_data_provider.present? || confirming_provider_key
+    def priceable?
+      return true unless value.present? && mappable&.offline? && Security.providers.any?
 
-      errors.add(:base, :unpriced, ticker: mappable.ticker)
+      mappable.price_data_provider.present? || confirming_provider_key.present?
     end
 
     # The provider that confirmed the selection, while it is still enabled.

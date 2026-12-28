@@ -132,31 +132,6 @@ class Import::SecurityMappingTest < ActiveSupport::TestCase
     assert_nil result["AAPL"], "ambiguous ticker with no MIC must not auto-pick a listing"
   end
 
-  test "index_for returns mappings keyed by composite key with mappables preloaded" do
-    aapl = securities(:aapl)
-    build_mapping(key: "AAPL|XNAS", mappable: aapl)
-
-    index = Import::SecurityMapping.index_for(@import)
-
-    assert_equal aapl, index["AAPL|XNAS"].mappable
-    assert index["AAPL|XNAS"].association(:mappable).loaded?, "mappable should be preloaded"
-  end
-
-  test "index_for lets many rows resolve their security with no extra queries" do
-    aapl = securities(:aapl)
-    msft = securities(:msft)
-    build_mapping(key: "AAPL|XNAS", mappable: aapl)
-    build_mapping(key: "MSFT|XNAS", mappable: msft)
-
-    index = Import::SecurityMapping.index_for(@import)
-
-    # One eager load above; resolving each key (and its mappable) is in memory.
-    assert_queries_count(0) do
-      assert_equal aapl, index["AAPL|XNAS"].mappable
-      assert_equal msft, index["MSFT|XNAS"].mappable
-    end
-  end
-
   test "values_count counts rows matching the composite key" do
     create_row(ticker: "AAPL", exchange_operating_mic: "XNAS")
     create_row(ticker: "AAPL", exchange_operating_mic: "XNAS")

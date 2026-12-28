@@ -345,6 +345,10 @@ class TradeImportTest < ActiveSupport::TestCase
     assert_equal "These securities aren't mapped: TESLA INC. Map them and publish again.", @import.error
   end
 
+  test "publishing takes the same number of queries however many securities are mapped" do
+    assert_equal publish_query_count(securities: 2), publish_query_count(securities: 5)
+  end
+
   test "editing a row doesn't restore an auto-match the user failed to replace" do
     @import.update!(
       account: accounts(:depository),
@@ -659,5 +663,43 @@ class TradeImportTest < ActiveSupport::TestCase
 
     def imported_trades
       Trade.joins(:entry).where(entries: { import_id: @import.id }).to_a
+    end
+
+  private
+    # Publishes an import with one row per security, each under a descriptive
+    # label the user mapped, across two accounts, and counts its queries.
+    def publish_query_count(securities:)
+      import = @import.family.imports.create!(type: "TradeImport")
+      lines = Array.new(securities) do |i|
+        Security.find_or_create_by!(ticker: "QC#{i}", exchange_operating_mic: "XNAS") { |security| security.name = "Company #{i}" }
+        "2024-01-01,COMPANY #{i} INC,1,10.00,USD,#{i.even? ? "Brokerage" : "Second"}"
+      end
+      import.update!(
+        raw_file_str: "date,ticker,qty,price,currency,account\n#{lines.join("\n")}\n",
+        date_col_label: "date",
+        ticker_col_label: "ticker",
+        qty_col_label: "qty",
+        price_col_label: "price",
+        account_col_label: "account",
+        date_format: "%Y-%m-%d",
+        signage_convention: "inflows_positive"
+      )
+      import.generate_rows_from_csv
+      import.sync_mappings
+      import.mappings.accounts.each { |mapping| mapping.update!(mappable: accounts(:investment)) }
+      securities.times { |i| assert import.mappings.securities.find_by!(key: "COMPANY #{i} INC").select!("QC#{i}|XNAS|") }
+
+      # The family sync it queues dedupes against earlier ones, which isn't
+      # this import's work.
+      Family.any_instance.stubs(:sync_later)
+      count = 0
+      counter = ->(*, payload) { count += 1 unless payload[:name].in?([ "SCHEMA", "TRANSACTION" ]) || payload[:cached] }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+        assert_difference -> { Trade.count } => securities do
+          import.reload.publish
+        end
+      end
+      assert_equal "complete", import.reload.status
+      count
     end
 end
