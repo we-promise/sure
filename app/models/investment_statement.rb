@@ -1545,8 +1545,8 @@ class InvestmentStatement
     # several), or, for a sale of a security with no holdings row that day
     # (its sales emptied the position), its share of the units that day's
     # trades in the security sold on net, at the sale's own price, converted
-    # from the entry's currency as Portfolio::DailyReturns and
-    # Balance::SyncCache convert the entry: at the rate the entry stores when
+    # from its valuation currency, as Portfolio::DailyReturns does, at the
+    # rate the trade stores when
     # it stores one (`stored_rate`; an account with one that is not positive
     # is left out, see #period_return_unconvertible_trade_account_ids), else
     # at the table's. A buy with no holdings row is not valued itself, only
@@ -1562,8 +1562,8 @@ class InvestmentStatement
                CASE WHEN h.price IS NOT NULL THEN t.qty * h.price
                     WHEN t.qty < 0 THEN t.qty * t.price * LEAST(unheld_day.net_qty, 0) / unheld_day.sold_qty
                END AS local_value,
-               CASE WHEN h.price IS NOT NULL THEN h.currency ELSE COALESCE(e.currency, a.currency) END AS price_currency,
-               CASE WHEN h.price IS NULL AND COALESCE(e.currency, a.currency) <> a.currency
+               CASE WHEN h.price IS NOT NULL THEN h.currency ELSE trade_price_currency.currency END AS price_currency,
+               CASE WHEN h.price IS NULL AND trade_price_currency.currency <> a.currency
                     THEN #{OPENING_TRADE_RATE_MARKER} END AS stored_rate,
                #{Portfolio::DailyReturns.unpriced_journal_out_sql(entry: "e", trade: "t", holding: "h", unheld_day: "unheld_day")} AS unpriced_journal
         FROM balances b
@@ -1571,12 +1571,15 @@ class InvestmentStatement
         JOIN entries e ON e.account_id = b.account_id AND e.date = b.date AND e.entryable_type = 'Trade'
         JOIN trades t ON t.id = e.entryable_id
         LEFT JOIN LATERAL (
+          SELECT #{Portfolio::DailyReturns.trade_price_currency_sql(entry: 'e', trade: 't', account: 'a')} AS currency
+        ) trade_price_currency ON TRUE
+        LEFT JOIN LATERAL (
           SELECT h.price, h.currency
           FROM holdings h
           WHERE h.account_id = e.account_id
             AND h.security_id = t.security_id
             AND h.date = e.date
-          ORDER BY (h.currency = COALESCE(e.currency, a.currency)) DESC, h.currency
+          ORDER BY (h.currency = trade_price_currency.currency) DESC, h.currency
           LIMIT 1
         ) h ON TRUE
         LEFT JOIN LATERAL (

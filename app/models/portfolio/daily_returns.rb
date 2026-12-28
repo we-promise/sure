@@ -303,6 +303,17 @@ class Portfolio::DailyReturns
     SQL
   end
 
+  # FOP valuations retain their instrument currency when the cash denomination is edited.
+  def self.trade_price_currency_sql(entry:, trade:, account:)
+    <<~SQL.squish
+      COALESCE(
+        CASE WHEN #{entry}.source = 'trading212'
+                   AND #{trade}.extra->'trading212'->'fop' = 'true'::jsonb
+             THEN #{trade}.currency END,
+        #{entry}.currency, #{account}.currency)
+    SQL
+  end
+
   # A security journal: a Transfer-labelled trade with no cash amount.
   #
   # Deliberately NOT every Trade classified external -- the flow classifier
@@ -677,7 +688,7 @@ class Portfolio::DailyReturns
             -- security with no holdings row that day (its sales emptied a
             -- position the provider no longer reports) was held at the open
             -- only for the units its trades sold on net, valued at the price
-            -- they sold at, as each entry converts: every sale contributes
+            -- they sold at, converted from the trade price's currency: every sale contributes
             -- its share of that net (unheld_day). A buy with no holdings row
             -- is not valued itself, only offsets that day's sales of the same
             -- security. A rate missing for a priced trade leaves its units
@@ -686,7 +697,7 @@ class Portfolio::DailyReturns
                               THEN CASE WHEN journal_holdings.price IS NOT NULL
                                         THEN trades.qty * journal_holdings.price * journal_fx.rate
                                         WHEN trades.qty < 0
-                                        THEN trades.qty * trades.price * entry_fx.rate * fx.rate
+                                        THEN trades.qty * trades.price * trade_price_fx.rate * fx.rate
                                              * LEAST(unheld_day.net_qty, 0) / unheld_day.sold_qty
                                    END
                          END), 0) AS traded_value,
@@ -694,7 +705,7 @@ class Portfolio::DailyReturns
                              AND ((journal_holdings.price > 0 AND journal_fx.rate IS NULL)
                                   OR (journal_holdings.price IS NULL AND trades.qty < 0 AND trades.price > 0
                                       AND unheld_day.net_qty < 0
-                                      AND (entry_fx.rate IS NULL OR fx.rate IS NULL)))), false) AS traded_rate_missing,
+                                      AND (trade_price_fx.rate IS NULL OR fx.rate IS NULL)))), false) AS traded_rate_missing,
             -- A journal out counts in the units the day moved but adds no
             -- value to them when nothing prices it that day: no holdings row
             -- and no price on the trade (its units then count in the net
@@ -794,6 +805,19 @@ class Portfolio::DailyReturns
           LEFT JOIN account_windows flow_windows ON flow_windows.account_id = entries.account_id
           #{fragment(:flow_class_joins)}
           #{entry_fx_joins}
+          LEFT JOIN LATERAL (
+            SELECT #{self.class.trade_price_currency_sql(entry: 'entries', trade: 'trades', account: 'entry_accounts')} AS currency
+          ) trade_price_currency ON TRUE
+          -- A manually corrected cash currency can differ from the trade's valuation currency.
+          LEFT JOIN LATERAL (
+            SELECT CASE
+              WHEN trade_price_currency.currency = COALESCE(entries.currency, entry_accounts.currency) THEN entry_fx.rate
+              WHEN trade_price_currency.currency = entry_accounts.currency THEN 1::numeric
+              WHEN #{fragment(:entry_custom_rate)} IS NOT NULL
+                THEN CASE WHEN #{fragment(:entry_custom_rate)} > 0 THEN #{fragment(:entry_custom_rate)} END
+              ELSE #{entry_rate_lookup('trade_price_currency.currency', 'entries.date', to: 'entry_accounts.currency')}
+            END AS rate
+          ) trade_price_fx ON TRUE
           -- The position this entry moved, on the day it moved, for valuing a
           -- journal. Absent for every non-trade entry and for a trade whose
           -- security the account holds no row for that date.
@@ -805,7 +829,7 @@ class Portfolio::DailyReturns
           -- currency. A join without the currency would match every one of
           -- them and value the journal once per row.
           --
-          -- The row matching the entry's own currency is preferred, since that
+          -- The row matching the valuation's currency is preferred, since that
           -- is the unit `trades.qty` is priced in; the ordering falls back to
           -- the alphabetically first currency so the choice is deterministic
           -- rather than whatever the planner returns.
@@ -816,7 +840,7 @@ class Portfolio::DailyReturns
               AND h.account_id = entries.account_id
               AND h.security_id = trades.security_id
               AND h.date = entries.date
-            ORDER BY (h.currency = COALESCE(entries.currency, entry_accounts.currency)) DESC, h.currency
+            ORDER BY (h.currency = trade_price_currency.currency) DESC, h.currency
             LIMIT 1
           ) journal_holdings ON TRUE
           -- For a sale of a security with no holdings row that day, the units
@@ -860,7 +884,7 @@ class Portfolio::DailyReturns
               AND h.account_id = entries.account_id
               AND h.security_id = trades.security_id
               AND h.date < entries.date
-            ORDER BY h.date DESC, (h.currency = COALESCE(entries.currency, entry_accounts.currency)) DESC, h.currency
+            ORDER BY h.date DESC, (h.currency = trade_price_currency.currency) DESC, h.currency
             LIMIT 1
           ) journal_prior ON TRUE
           LEFT JOIN LATERAL (

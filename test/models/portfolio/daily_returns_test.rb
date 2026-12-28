@@ -754,6 +754,37 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
     assert_in_delta 0.0, returns.returns.to_h.fetch(@day_two).to_f, 0.000001
   end
 
+  test "an opening FOP valuation uses the trade currency after replay preserves the cash currency" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 0
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @day_two, rate: 1.2)
+    ExchangeRate.create!(from_currency: "GBP", to_currency: "USD", date: @day_two, rate: 1.5)
+    adapter = Account::ProviderImportAdapter.new(arriving)
+    attributes = { external_id: "opening_fop", source: "trading212", security: security_under_test,
+                   quantity: -10, price: 100, amount: 0, currency: "EUR", date: @day_two, activity_label: "Transfer" }
+    entry = adapter.import_trade(**attributes)
+    entry.update!(currency: "GBP")
+    entry.lock_attr!(:currency)
+    adapter.import_trade(**attributes)
+
+    arrival_day = daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last
+
+    assert_equal "GBP", entry.reload.currency
+    assert_equal BigDecimal("1200"), arrival_day.composition_flow
+    assert_not arrival_day.rate_missing
+
+    entry.trade.update!(exchange_rate: 1.25)
+    assert_equal BigDecimal("1250"), daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.composition_flow
+
+    entry.trade.update!(exchange_rate: nil)
+    ExchangeRate.find_by!(from_currency: "EUR", to_currency: "USD", date: @day_two).destroy!
+    assert daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.rate_missing
+    statement = InvestmentStatement.new(@family, user: nil)
+    assert_equal 1, statement.period_return_unconvertible_count(period: Period.custom(start_date: @day_one, end_date: @day_two))
+  end
+
   # A bought unit priced in a currency with no rate into the account's: what
   # the row held at its open is unknown, so the day's figures are short too.
   test "a traded unit with no rate on an arrival's first row marks the day's rate missing" do
