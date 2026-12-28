@@ -86,7 +86,7 @@ class BrexItem::SyncerTest < ActiveSupport::TestCase
     ], sync.sync_stats["errors"].map { |error| error["message"] }
   end
 
-  test "records account scheduling failure in health stats" do
+  test "an account whose balance sync could not be scheduled fails the sync" do
     account = @brex_item.family.accounts.create!(
       name: "Linked Brex Checking",
       balance: 0,
@@ -107,8 +107,9 @@ class BrexItem::SyncerTest < ActiveSupport::TestCase
       { account_id: account.id, success: false, error: "scheduling failure" }
     ])
 
-    @syncer.perform_sync(sync)
+    error = assert_raises(ProviderItem::Syncer::SafeSyncError) { @syncer.perform_sync(sync) }
 
+    assert_equal I18n.t("brex_items.syncer.account_sync_failed", count: 1), error.message
     assert_equal 1, sync.sync_stats["total_errors"]
     assert_equal [
       I18n.t("brex_items.syncer.account_sync_failed", count: 1)
