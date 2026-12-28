@@ -1459,6 +1459,14 @@ class GoalTest < ActiveSupport::TestCase
     goal
   end
 
+  # The same goal, saving toward a far date at an assumed yearly return.
+  def growing_milestone_goal(rate, pace: 50)
+    goal = milestone_goal(pace: pace)
+    goal.stubs(:expected_annual_return).returns(rate.to_d)
+    goal.stubs(:target_date).returns(Date.new(2076, 3, 15))
+    goal
+  end
+
   test "a milestone already saved past is reached, with no date" do
     m = milestone_goal.milestones(as_of: Date.new(2026, 3, 15)).first
 
@@ -1562,6 +1570,63 @@ class GoalTest < ActiveSupport::TestCase
     # target date, where the line reaches 400 + 100 * 28 / 30.44 = 492.
     assert_nil goal.milestones(as_of: Date.new(2026, 1, 31))[1][:date]
     assert_operator goal.projection_end_amount(as_of: Date.new(2026, 1, 31)), :<, 500
+  end
+
+  # 400 saved, 50 a month at 6% a year: 50% takes ln(10,500 / 10,400) / ln 1.005
+  # = 1.92 months of 30 days (57.6, so 58 days) and 75% takes 6.64 (200 days).
+  # On a straight line they are 61 and 214.
+  test "with an assumed return a milestone is dated by the curve" do
+    list = growing_milestone_goal(0.06).milestones(as_of: Date.new(2026, 3, 15))
+
+    assert_equal [ "2026-05-12", "2026-10-01" ], list.drop(1).map { |m| m[:date] }
+    assert_equal "50% · May 2026", list[1][:label]
+  end
+
+  test "a curved milestone falls on the first day the projection reaches it" do
+    as_of = Date.new(2026, 3, 15)
+
+    [ [ 0.06, 50 ], [ -0.06, 50 ], [ 0.5, 13 ], [ 0.12, 0 ], [ 0.12, -2 ] ].each do |rate, pace|
+      goal = growing_milestone_goal(rate, pace: pace)
+      goal.milestones(as_of: as_of).drop(1).each do |milestone|
+        assert milestone[:date], "#{rate} a year, #{pace} a month, #{milestone[:percent]}%"
+        date = Date.parse(milestone[:date])
+        reached = [ date, date - 1 ].map do |day|
+          goal.stubs(:target_date).returns(day)
+          goal.projection_end_amount(as_of: as_of).round(6) >= milestone[:amount]
+        end
+
+        assert_equal [ true, false ], reached, "#{rate} a year, #{pace} a month, #{milestone[:percent]}%"
+      end
+    end
+  end
+
+  # Losing 24% a year, 5 a month holds the balance at 250 and 9 at 450. A gain of
+  # 12% adds 4 a month to 400, so taking 4 or 10 a month out never lets it grow.
+  test "a milestone the curve never reaches has no date" do
+    [ [ -0.24, 5 ], [ -0.24, 9 ], [ 0.12, -10 ], [ 0.12, -4 ] ].each do |rate, pace|
+      list = growing_milestone_goal(rate, pace: pace).milestones(as_of: Date.new(2026, 3, 15))
+
+      assert_equal [ nil, nil ], list.drop(1).map { |m| m[:date] }, "#{rate} a year, #{pace} a month"
+    end
+  end
+
+  test "a curved milestone on the target date keeps its date and one a day later has none" do
+    goal = growing_milestone_goal(0.06)
+
+    goal.stubs(:target_date).returns(Date.new(2026, 10, 1))
+    assert_equal "2026-10-01", goal.milestones(as_of: Date.new(2026, 3, 15))[2][:date]
+
+    goal.stubs(:target_date).returns(Date.new(2026, 9, 30))
+    assert_nil goal.milestones(as_of: Date.new(2026, 3, 15))[2][:date]
+  end
+
+  # What was spent counts as progress but no longer earns anything.
+  test "money already spent brings a curved milestone nearer without growing" do
+    goal = growing_milestone_goal(0.06)
+    goal.stubs(:consumed_amount).returns(BigDecimal("50"))
+
+    # 50 more: ln(10,450 / 10,400) / ln 1.005 = 0.96 months, 28.8 days.
+    assert_equal "2026-04-13", goal.milestones(as_of: Date.new(2026, 3, 15))[1][:date]
   end
 
   # 304.40 a month over 30.44-day months is 10 a day: 600 in 60 days.

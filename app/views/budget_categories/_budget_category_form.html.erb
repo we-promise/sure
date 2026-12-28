@@ -2,16 +2,17 @@
 
 <% currency = Money::Currency.new(budget_category.budget.currency) %>
 
-<div id="<%= dom_id(budget_category, :form) %>" class="w-full flex gap-3">
+<div id="<%= dom_id(budget_category, :form) %>" class="w-full min-w-0 flex flex-wrap sm:flex-nowrap gap-x-3 gap-y-2">
   <div class="w-1 h-3 rounded-xl mt-1" style="background-color: <%= budget_category.category.color %>"></div>
 
-  <div class="text-sm mr-3">
+  <div class="text-sm min-w-0 flex-1 wrap-break-word sm:flex-initial sm:mr-3">
     <p class="text-primary font-medium mb-0.5"><%= budget_category.category.display_name %></p>
 
     <p class="text-secondary privacy-sensitive"><%= t("budget_categories.budget_category_form.monthly_average", amount: budget_category.median_monthly_expense_money.format(precision: 0)) %></p>
   </div>
 
-  <div class="ml-auto flex items-center gap-1.5">
+  <%# On a phone the controls take a line of their own under the name. %>
+  <div class="w-full sm:w-auto sm:ml-auto flex items-center justify-end gap-1.5">
     <%# Outside the allocation form on purpose: a button inside it would
         submit the amount field on click. Hidden for an envelope with nothing
         to give — an inheriting subcategory, or one left at zero. %>

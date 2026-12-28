@@ -1,6 +1,7 @@
 require "test_helper"
 
 class BudgetsControllerTest < ActionDispatch::IntegrationTest
+  include ActiveJob::TestHelper
   include EntriesTestHelper
 
   setup do
@@ -21,12 +22,68 @@ class BudgetsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
-  test "show renders when the budget has spending but no expected income" do
-    budgets(:one).update!(budgeted_spending: 4000, expected_income: nil)
+  # A provider can make its caller wait up to a minute for its rate limit.
+  test "show never asks the provider for an exchange rate" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
+    account = @user.family.accounts.create!(name: "Euro cash", accountable: Depository.new, owner: @user, currency: "EUR", balance: 100)
+    category = @user.family.categories.create!(name: "Storage", color: "#e99537", lucide_icon: "box")
+    bill = @user.family.recurring_transactions.create!(
+      name: "Berlin storage", account: account, amount: 100, currency: "EUR", bill_type: "bill", category: category,
+      expected_day_of_month: Date.current.day, anchor_date: Date.current, last_occurrence_date: Date.current,
+      next_expected_date: Date.current, status: "active", manual: true
+    )
+    bill.recurring_occurrences.destroy_all
+    bill.recurring_occurrences.create!(family: @user.family, original_due_on: Date.current, due_on: Date.current, currency: "EUR", expected_amount: 100)
+    ExchangeRate.stubs(provider: mock("rate provider"), fallback_provider?: false)
 
-    get budget_url(Budget.date_to_param(Date.current))
+    assert_enqueued_with(job: FetchExchangeRateJob, args: [ { from: "EUR", to: "USD", date: Date.current } ]) do
+      get budget_url(Budget.date_to_param(Date.current))
+    end
 
     assert_response :success
+    assert_includes response.body, ERB::Util.html_escape(I18n.t("budgets.available_cash.currency_warning", currencies: "EUR", currency: "USD"))
+  end
+
+  test "show leaves expected income out when the budget has none" do
+    income_heading = I18n.t("budgets.budgeted_summary.expected_income")
+
+    get budget_url(Budget.date_to_param(Date.current))
+    assert_select "h3", text: income_heading, count: 1
+
+    # Zero is what the assistant used to store for "none".
+    [ nil, 0 ].each do |income|
+      budgets(:one).update!(budgeted_spending: 4000, expected_income: income)
+      get budget_url(Budget.date_to_param(Date.current))
+
+      assert_response :success
+      assert_select "h3", text: income_heading, count: 0
+      assert_select "h3", text: I18n.t("budgets.budgeted_summary.budgeted"), count: 1
+    end
+
+    # The form takes a negative amount, so one stays where it can be seen.
+    budgets(:one).update!(expected_income: -100)
+    get budget_url(Budget.date_to_param(Date.current))
+
+    assert_select "h3", text: income_heading, count: 1
+    assert_match "-$100.00", response.body
+  end
+
+  test "the budget form asks for spending and leaves expected income optional" do
+    get edit_budget_url(Budget.date_to_param(Date.current))
+
+    assert_select "input[name='budget[budgeted_spending]'][required]"
+    assert_select "input[name='budget[expected_income]']:not([required])"
+  end
+
+  test "a budget can be set up with planned spending alone" do
+    budgets(:one).update!(budgeted_spending: nil, expected_income: 7000)
+    param = Budget.date_to_param(Date.current)
+
+    patch budget_url(param), params: { budget: { budgeted_spending: "1500", expected_income: "" } }
+
+    assert_redirected_to budget_budget_categories_path(budgets(:one).reload)
+    assert budgets(:one).initialized?
+    assert_nil budgets(:one).expected_income
   end
 
   test "show reconciles parent overage without marking shared children over budget" do

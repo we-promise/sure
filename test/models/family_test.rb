@@ -8,6 +8,18 @@ class FamilyTest < ActiveSupport::TestCase
     @syncable = families(:dylan_family)
   end
 
+  # Unset by default: Sharpe and Sortino stay hidden until a family sets one.
+  # Negative rates are real (several central banks set them), so the floor is
+  # below zero.
+  test "risk_free_rate_percent is unset by default and accepts -10..100" do
+    family = families(:dylan_family)
+
+    assert_nil family.risk_free_rate_percent
+    assert family.valid?, "unset is valid"
+    [ -10, 0, BigDecimal("4.35"), 100 ].each { |rate| assert family.tap { |f| f.risk_free_rate_percent = rate }.valid?, "#{rate} should be valid" }
+    [ BigDecimal("-10.01"), BigDecimal("100.01") ].each { |rate| assert_not family.tap { |f| f.risk_free_rate_percent = rate }.valid?, "#{rate} should be invalid" }
+  end
+
   # The foreign key refuses to delete a statement an import carries, so a
   # family's imports must go before its statements.
   test "destroys a family whose import carries a statement" do

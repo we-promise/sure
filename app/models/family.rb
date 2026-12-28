@@ -55,6 +55,8 @@ class Family < ApplicationRecord
   has_many :rule_groups, dependent: :destroy
   has_many :trades, through: :accounts
   has_many :holdings, through: :accounts
+  has_many :benchmarks, class_name: "FamilyBenchmark", dependent: :destroy
+  has_many :watchlist_items, dependent: :destroy
 
   has_many :tags, dependent: :destroy
   has_many :security_classification_proposals, class_name: "Security::ClassificationProposal", dependent: :delete_all
@@ -159,6 +161,9 @@ class Family < ApplicationRecord
   validates :locale, inclusion: { in: I18n.available_locales.map(&:to_s) }
   validates :date_format, inclusion: { in: DATE_FORMATS.map(&:last) }
   validates :month_start_day, inclusion: { in: 1..28 }
+  # Annual, in percent. nil means none is set, and Sharpe and Sortino are not
+  # shown until one is.
+  validates :risk_free_rate_percent, numericality: { in: -10..100 }, allow_nil: true
   validates :moniker, inclusion: { in: MONIKERS }
   validates :default_account_sharing, inclusion: { in: SHARING_DEFAULTS }
   validates :personal_budgets, inclusion: { in: [ true, false ] }
