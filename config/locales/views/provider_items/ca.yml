@@ -1,0 +1,7 @@
+---
+ca:
+  provider_items:
+    destroy:
+      unlink_failed:
+        one: No s'ha pogut desenllaçar %{count} compte. Torna-ho a provar.
+        other: No s'han pogut desenllaçar %{count} comptes. Torna-ho a provar.

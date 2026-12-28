@@ -52,6 +52,34 @@ class ActiveStorageAuthorizationTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_session_url
   end
 
+  test "a disk service url lets the browser keep an account logo for as long as the url is valid" do
+    sign_in @user_a
+    account = @user_a.family.accounts.first
+    account.logo.attach(io: file_fixture("square-placeholder.png").open, filename: "logo.png", content_type: "image/png")
+
+    get rails_blob_path(account.logo)
+    get response.location
+
+    assert_response :success
+    cache_control = response.headers["Cache-Control"]
+    assert_includes cache_control, "max-age=#{ActiveStorage.service_urls_expire_in.to_i}"
+    assert_includes cache_control, "private"
+    assert_includes cache_control, "immutable"
+  end
+
+  # A cached response would be served without the authorization checks.
+  test "a disk service url for a protected file still has the browser ask every time" do
+    sign_in @user_a
+
+    get rails_blob_path(@statement_a.original_file)
+    get response.location
+
+    assert_response :success
+    cache_control = response.headers["Cache-Control"]
+    assert_not_includes cache_control, "immutable"
+    assert_includes cache_control, "must-revalidate"
+  end
+
   test "disk service urls enforce statement blob authorization" do
     sign_in @user_a
 
@@ -444,29 +472,49 @@ class ActiveStorageAuthorizationTest < ActionDispatch::IntegrationTest
   end
 
   test "every attachment is either access-checked or intentionally public" do
-    # Logos and avatars are not sensitive. Archived exports have no owning family;
-    # ArchivedExportsController releases them by download token.
-    public_attachments = %w[User#profile_image ArchivedExport#export_file Account#logo Merchant#logo]
-
-    Rails.application.eager_load!
-    unchecked = ActiveRecord::Base.descendants.reject(&:abstract_class?).flat_map do |model|
-      # Only the app's own models; framework records (Active Storage, Action Text, ...) are not served here.
-      next [] unless Object.const_source_location(model.name)&.first.to_s.start_with?(Rails.root.join("app").to_s)
-
-      model.reflect_on_all_attachments.filter_map do |reflection|
-        record_type = model.base_class.name
-        next if record_type.in?(ActiveStorageAttachmentAuthorization::PROTECTED_RECORD_TYPES)
-        next if reflection.name == :logo && record_type.end_with?("Item")
-
-        attachment = "#{record_type}##{reflection.name}"
-        attachment unless attachment.in?(public_attachments)
-      end
-    end
-
-    assert_empty unchecked.uniq, "Add new attachment owners to PROTECTED_RECORD_TYPES or mark them public here"
+    assert_empty unchecked_attachment_owners, "Add new attachment owners to PROTECTED_RECORD_TYPES or mark them public here"
   end
 
+  # Tests and migrations build throwaway models with Class.new; they stay in
+  # ActiveRecord::Base.descendants until garbage collected.
+  test "attachment owner check skips anonymous models" do
+    anonymous = Class.new(ApplicationRecord) do
+      self.table_name = "accounts"
+      has_one_attached :file
+    end
+    assert_includes ActiveRecord::Base.descendants, anonymous
+
+    owners = assert_nothing_raised { unchecked_attachment_owners }
+    # An unnamed owner would show up without a record type, as "#file".
+    assert_empty owners.grep(/\A#/)
+  end
+
+  # Logos and avatars are not sensitive. Archived exports have no owning family;
+  # ArchivedExportsController releases them by download token.
+  PUBLIC_ATTACHMENTS = %w[User#profile_image ArchivedExport#export_file Account#logo Merchant#logo].freeze
+
   private
+
+    def unchecked_attachment_owners
+      Rails.application.eager_load!
+      app_dir = Rails.root.join("app").to_s
+
+      ActiveRecord::Base.descendants.reject(&:abstract_class?).flat_map do |model|
+        # Anonymous models have no name to look up and are never stored as an attachment's record_type.
+        next [] unless model.name&.safe_constantize == model
+        # Only the app's own models; framework records (Active Storage, Action Text, ...) are not served here.
+        next [] unless Object.const_source_location(model.name)&.first.to_s.start_with?(app_dir)
+
+        model.reflect_on_all_attachments.filter_map do |reflection|
+          record_type = model.base_class.name
+          next if record_type.in?(ActiveStorageAttachmentAuthorization::PROTECTED_RECORD_TYPES)
+          next if reflection.name == :logo && record_type.end_with?("Item")
+
+          attachment = "#{record_type}##{reflection.name}"
+          attachment unless attachment.in?(PUBLIC_ATTACHMENTS)
+        end
+      end.uniq
+    end
 
     def attach_family_export(family)
       export = family.family_exports.create!(status: :completed)

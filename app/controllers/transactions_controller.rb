@@ -6,7 +6,7 @@ class TransactionsController < ApplicationController
   before_action :set_entry_for_tags, only: :update_tags
   before_action :store_params!, only: :index
 
-  helper_method :new_transaction_idempotency_key
+  helper_method :new_transaction_idempotency_key, :offer_create_rule?
 
   def show
     super
@@ -22,11 +22,17 @@ class TransactionsController < ApplicationController
 
   def index
     @q = search_params
+    # q[budget_id] keeps the rows that budget's drill-down counts, within the
+    # accounts the user can see, as budget_id does in the API.
+    @budget_filter = Budget.find_viewable(@q[:budget_id], user: Current.user) if @q[:budget_id]
+    @q.delete(:budget_id) unless @budget_filter
     @accessible_account_ids = Current.user.accessible_accounts.pluck(:id)
-    @search = Transaction::Search.new(Current.family, filters: @q, accessible_account_ids: @accessible_account_ids)
+    @search = Transaction::Search.new(Current.family, filters: @q.except(:budget_id), accessible_account_ids: @accessible_account_ids, budget: @budget_filter)
 
+    # transactions_scope already joins entries; Transaction.reverse_chronological
+    # would join them a second time and slow the page count.
     base_scope = @search.transactions_scope
-                       .reverse_chronological
+                       .merge(Entry.reverse_chronological)
                        .includes(
                          { entry: :account },
                          :category, { merchant: { logo_attachment: :blob } }, :tags,
@@ -50,9 +56,22 @@ class TransactionsController < ApplicationController
                          }
                        )
 
-    @pagy, @transactions = pagy(base_scope, limit: safe_per_page(stored_params["per_page"]))
+    effective_per_page = if Current.user.preview_features_enabled? && Current.user.transactions_per_page.present?
+      Current.user.transactions_per_page
+    else
+      stored_params["per_page"]
+    end
+
+    @pagy, @transactions = pagy(base_scope, limit: safe_per_page(effective_per_page))
     Transaction::ActivitySecurityPreloader.new(@transactions).preload
 
+    @compact_view = Current.user.preview_features_enabled? && Current.user.transactions_compact?
+    @group_by_date = Current.user.transactions_group_by_date?
+
+    # Note: the global transactions page never shows a per-row balance column
+    # (compact partials only render it when view_ctx == "account"), so unlike
+    # AccountsController#show we intentionally don't compute running balances
+    # here — it would be an extra Balance query whose result is never displayed.
     @transfer_hint_transaction_ids = Current.family.transaction_ids_with_transfer_candidates(@transactions, user: Current.user)
 
     # Preload split parent data
@@ -209,6 +228,33 @@ class TransactionsController < ApplicationController
           # The row draws the "Transfer?" hint, and its cache key records
           # whether it applies, so the hint is worked out as the list does.
           @transfer_hint_transaction_ids = Current.family.transaction_ids_with_transfer_candidates([ @entry.transaction ], user: Current.user)
+
+          # Compact-aware row replace: keep flat/grouped compact avatar-free (only CATEGORY pill recolors)
+          is_compact = Current.user.preview_features_enabled? && Current.user.transactions_compact?
+          is_flat_compact = is_compact && !Current.user.transactions_group_by_date?
+          @accessible_account_ids ||= Current.user.accessible_accounts.pluck(:id) if is_compact
+          assign_compact_row_context
+          view_ctx, is_filtered = @view_ctx, @is_filtered
+          running_balance = nil
+          hide_balance = true
+          if is_flat_compact
+            running_balance = Account::RunningBalanceCalculator.new([ @entry ]).running_balances[@entry.id]
+            hide_balance = view_ctx != "account" || is_filtered ? true : false
+          end
+          entry_row_stream = if is_compact
+            turbo_stream.replace(
+              dom_id(@entry),
+              partial: "transactions/compact_transaction",
+              locals: { entry: @entry, view_ctx: view_ctx || "global", is_filtered: is_filtered, in_split_group: in_split_group, running_balance: running_balance, hide_balance: hide_balance, flat: is_flat_compact }
+            )
+          else
+            turbo_stream.replace(
+              dom_id(@entry),
+              partial: "entries/entry",
+              locals: { entry: @entry, in_split_group: in_split_group }
+            )
+          end
+
           render turbo_stream: [
             turbo_stream.replace(
               dom_id(@entry, :header),
@@ -230,16 +276,23 @@ class TransactionsController < ApplicationController
               partial: "transactions/mark_recurring",
               locals: { entry: @entry }
             ) if can_edit_entry? && !@entry.split_child?),
+            (turbo_stream.replace(
+              dom_id(@entry, :create_rule),
+              partial: "transactions/create_rule",
+              locals: { entry: @entry }
+            ) if offer_create_rule?),
             turbo_stream.replace(
-              dom_id(@entry),
-              partial: "entries/entry",
-              locals: { entry: @entry, in_split_group: in_split_group }
+              dom_id(@entry, :category_provenance),
+              partial: "transactions/category_provenance",
+              locals: { entry: @entry }
             ),
+            entry_row_stream,
             *flash_notification_stream_items
           ].compact
         end
       end
     else
+      assign_compact_row_context
       assign_mark_recurring_state
       render :show, status: :unprocessable_entity
     end
@@ -624,6 +677,11 @@ class TransactionsController < ApplicationController
       @mark_recurring_button_class = blocked ? "disabled:opacity-50" : nil
     end
 
+    # Guests cannot open the rule form, so they get no link to it.
+    def offer_create_rule?
+      can_edit_entry? && !@entry.split_child? && !Current.user.guest?
+    end
+
     def accessible_transactions
       Current.family.transactions
         .joins(entry: :account)
@@ -826,6 +884,14 @@ class TransactionsController < ApplicationController
         {} # read_only — no edits allowed
       end
 
+      # A split part's amount, currency and kind belong to the split; the editor
+      # disables them, and a change would make the parts stop adding up to the
+      # parent or turn a transfer leg back into a plain transaction.
+      if @entry.split_child?
+        permitted = permitted.except(:amount, :currency)
+        permitted[:entryable_attributes] = permitted[:entryable_attributes].except(:kind) if permitted[:entryable_attributes]
+      end
+
       # A matched transfer's category lives on its outflow leg; a category
       # sent for the inflow leg would look saved but never reach a budget.
       if permitted[:entryable_attributes]&.key?(:category_id) && @entry.transaction.category_set_on_transfer_outflow?
@@ -841,7 +907,7 @@ class TransactionsController < ApplicationController
       cleaned_params = params.fetch(:q, {})
               .permit(
                 :start_date, :end_date, :search, :amount,
-                :amount_operator, :active_accounts_only,
+                :amount_operator, :active_accounts_only, :budget_id,
                 accounts: [], account_ids: [],
                 categories: [], merchants: [], types: [], tags: [], status: [], ai_status: [],
                 attachment_status: [], reconcile_status: []
@@ -870,10 +936,24 @@ class TransactionsController < ApplicationController
 
         params_to_restore[:q] = stored_params["q"].presence || {}
         params_to_restore[:page] = stored_params["page"].presence || 1
-        params_to_restore[:per_page] = stored_params["per_page"].presence || 50
+        preview_per_page = Current.user.transactions_per_page if Current.user.preview_features_enabled? && Current.user.transactions_per_page.present?
+        params_to_restore[:per_page] = preview_per_page.presence || stored_params["per_page"].presence || 50
 
         redirect_to transactions_path(params_to_restore)
       else
+        # Persist per_page to user preferences when preview is enabled and a valid per_page is present
+        if Current.user.preview_features_enabled? && params[:per_page].present?
+          safe = safe_per_page(params[:per_page])
+          # safe_per_page returns nearest allowed; only persist if it matches the requested value
+          if safe.to_s == params[:per_page].to_s && Current.user.transactions_per_page != safe
+            begin
+              Current.user.update_transaction_preferences("transactions_per_page" => safe)
+            rescue ActiveRecord::ActiveRecordError => e
+              Rails.logger.warn("Failed to persist transactions_per_page preference for user=#{Current.user.id}: #{e.class}: #{e.message}")
+            end
+          end
+        end
+
         Current.session.update!(
           prev_transaction_page_params: {
             q: search_params,

@@ -84,6 +84,13 @@ en:
         classifications:
           asset: "Assets"
           liability: "Liabilities"
+        net_cash: "Net cash"
+        net_cash_hint: "Cash in the accounts you choose, minus their debts"
+        net_cash_accounts:
+          one: "1 account"
+          other: "%{count} accounts"
+        search_accounts: "Search accounts"
+        apply: "Apply"
       insights_feed:
         title: "Insights"
       cashflow_preview:
@@ -119,6 +126,8 @@ en:
         retry: "Try again"
         title: "Cashflow"
         zoom_out: "Back to full cashflow"
+        show_all_labels: "Label every category"
+        compact_labels: "Compact view"
         no_data_title: "No cash flow data for this time period"
         no_data_description: "Add transactions to display cash flow data or expand the time period"
         add_transaction: "Add transaction"
@@ -158,6 +167,7 @@ en:
         weight: "Weight"
         value: "Value"
         return: "Return"
+        top_holdings_label: "Top holdings"
         period_activity: "%{period} Activity"
         contributions: "Contributions"
         withdrawals: "Withdrawals"

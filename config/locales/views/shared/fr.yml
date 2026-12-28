@@ -4,6 +4,14 @@ fr:
     self_hostable:
       redis_configured: Redis est maintenant correctement configuré ! Vous pouvez maintenant configurer votre application Sure.
   shared:
+    pagination:
+      per_page: "Lignes par page"
+    holding_value:
+      unvalued_positions:
+        other: "%{count} positions sans taux de change"
+        one: "%{count} position sans taux de change"
+      unavailable: "—"
+      no_exchange_rate: "aucun taux de change"
     dot_separator: "·"
     cancel: Annuler
     confirm_modal:
@@ -36,6 +44,10 @@ fr:
       label: Montant
       operator_add: Additionner
       operator_divide: Diviser
+      operator_equals: Calculer
+      calculator_show: Afficher la calculatrice
+      calculator_hide: Masquer la calculatrice
+      expression_placeholder: "p. ex. %{example}"
       operator_multiply: Multiplier
       operator_subtract: Soustraire
     preview: Aperçu
