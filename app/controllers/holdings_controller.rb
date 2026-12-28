@@ -137,7 +137,8 @@ class HoldingsController < ApplicationController
     prices_updated, @provider_error = security.import_provider_prices(
       start_date: 31.days.ago.to_date,
       end_date: Date.current,
-      clear_cache: true
+      clear_cache: true,
+      keep_manual: true
     )
     security.import_provider_details
 

@@ -412,7 +412,8 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     Security.any_instance.expects(:import_provider_prices).with(
       start_date: 31.days.ago.to_date,
       end_date: Date.current,
-      clear_cache: true
+      clear_cache: true,
+      keep_manual: true
     ).returns([ 31, nil ])
     Security.any_instance.stubs(:import_provider_details)
     materializer = mock("materializer")

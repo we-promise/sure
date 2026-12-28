@@ -15,7 +15,8 @@ class Security::Price::Importer
   # they are, also the provisional and carried-forward ones a sync recomputes.
   # With full_range, the provider is asked for every date from start_date,
   # also those with a stored price, which is kept as without it.
-  def initialize(security:, security_provider:, start_date:, end_date:, clear_cache: false, missing_only: false, full_range: false)
+  # With keep_manual, a cache clear leaves the hand-entered closes.
+  def initialize(security:, security_provider:, start_date:, end_date:, clear_cache: false, missing_only: false, full_range: false, keep_manual: false)
     @security          = security
     @security_provider = security_provider
     @start_date        = start_date
@@ -23,6 +24,7 @@ class Security::Price::Importer
     @clear_cache       = clear_cache
     @missing_only      = missing_only
     @full_range        = full_range
+    @keep_manual       = keep_manual
   end
 
   # Constructs a daily series of prices for a single security over the date range.
@@ -97,7 +99,8 @@ class Security::Price::Importer
       # Choose price and currency from the same source to avoid mismatches
       # A cache clear replaces only the stored prices the provider covers;
       # stored history before its first price is kept.
-      replace_db_price = clear_cache && earliest_provider_price.present? && date >= earliest_provider_price.date
+      replace_db_price = clear_cache && earliest_provider_price.present? && date >= earliest_provider_price.date &&
+        !(keep_manual && db_price&.manual)
 
       keeps_db_price = false
       chosen_price, chosen_currency = if replace_db_price || is_provisional || db_price&.carried_forward
@@ -177,7 +180,7 @@ class Security::Price::Importer
   end
 
   private
-    attr_reader :security, :security_provider, :start_date, :end_date, :clear_cache, :missing_only, :full_range
+    attr_reader :security, :security_provider, :start_date, :end_date, :clear_cache, :missing_only, :full_range, :keep_manual
 
     def earliest_provider_price
       @earliest_provider_price ||= provider_prices.values

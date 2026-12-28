@@ -85,15 +85,21 @@ class Security::Price::ImporterTest < ActiveSupport::TestCase
     @provider.stubs(:fetch_security_prices).returns(provider_success_response(
       (3.days.ago.to_date..Date.current).map { |date| OpenStruct.new(security: @security, date: date, price: 160, currency: "USD") }
     ))
-    import = ->(clear_cache) do
+    import = ->(clear_cache, keep_manual: false) do
       Security::Price::Importer.new(
-        security: @security, security_provider: @provider, start_date: 3.days.ago.to_date, end_date: Date.current, clear_cache: clear_cache
+        security: @security, security_provider: @provider, start_date: 3.days.ago.to_date, end_date: Date.current,
+        clear_cache: clear_cache, keep_manual: keep_manual
       ).import_provider_prices
     end
 
     import.call(false)
     assert_equal [ 150, true ], [ close.reload.price.to_i, close.manual ]
     assert_equal 1, @security.prices.where(manual: true).count
+
+    @security.prices.find_by!(date: Date.current).update!(price: 170)
+    import.call(true, keep_manual: true)
+    assert_equal [ 150, true ], [ close.reload.price.to_i, close.manual ]
+    assert_equal 160, @security.prices.find_by!(date: Date.current).price.to_i
 
     import.call(true)
     assert_equal [ 160, false ], [ close.reload.price.to_i, close.manual ]

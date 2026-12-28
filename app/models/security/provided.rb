@@ -569,7 +569,7 @@ module Security::Provided
     nil
   end
 
-  def import_provider_prices(start_date:, end_date:, clear_cache: false)
+  def import_provider_prices(start_date:, end_date:, clear_cache: false, keep_manual: false)
     unless price_data_provider.present?
       Rails.logger.warn("No provider configured for Security.import_provider_prices")
       return 0
@@ -580,7 +580,8 @@ module Security::Provided
       security_provider: price_data_provider,
       start_date: start_date,
       end_date: end_date,
-      clear_cache: clear_cache
+      clear_cache: clear_cache,
+      keep_manual: keep_manual
     )
     [ importer.import_provider_prices, importer.provider_error ]
   end
