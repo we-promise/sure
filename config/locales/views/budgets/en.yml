@@ -62,6 +62,8 @@ en:
         aria_label: Filter budget categories
         on_track: On Track
         over_budget: Over Budget
+      goals_hint_html: "You can also set savings goals. They are a preview feature: turn on preview features in %{link} to use them."
+      goals_hint_link: your preferences
       tabs:
         actual: Actual
         budgeted: Budgeted
