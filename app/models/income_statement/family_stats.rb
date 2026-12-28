@@ -1,9 +1,9 @@
 class IncomeStatement::FamilyStats
   include IncomeStatement::ScopedTransactionsQuery
 
-  def initialize(family, interval: "month", account_ids: nil, excluding_kinds: [], date_range: nil, excluding_entry_ids: [])
+  def initialize(family, interval: "month", account_ids: nil, excluding_kinds: [], date_range: nil, excluding_entries: {})
     @family = family
-    @excluding_entry_ids = excluding_entry_ids
+    @excluding_entry_ids, @excluding_shares = excluding_entries.partition { |_, share| share == 1 }.then { |whole, part| [ whole.map(&:first), part.to_h ] }
     @interval = interval
     @account_ids = account_ids
     @excluding_kinds = excluding_kinds
@@ -36,6 +36,7 @@ class IncomeStatement::FamilyStats
       params = { interval: @interval }
       params[:excluding_kinds] = @excluding_kinds if @excluding_kinds.any?
       params[:excluding_entry_ids] = @excluding_entry_ids if @excluding_entry_ids.any?
+      params[:excluding_shares] = @excluding_shares.to_json if @excluding_shares.any?
       params.merge!(range_start: @date_range.begin, range_end: @date_range.end) if @date_range
       base_sql_params(params)
     end
@@ -53,13 +54,17 @@ class IncomeStatement::FamilyStats
       "AND ae.id NOT IN (:excluding_entry_ids)" if @excluding_entry_ids.any?
     end
 
+    def counted_share_sql
+      "* (1 - COALESCE((CAST(:excluding_shares AS jsonb) ->> ae.id::text)::numeric, 0))" if @excluding_shares.any?
+    end
+
     def query_sql
       <<~SQL
         WITH period_totals AS (
           SELECT
             date_trunc(:interval, ae.date) as period,
             #{classification_sql("t")} as classification,
-            SUM(#{converted_amount_sql("t")}) as total
+            SUM((#{converted_amount_sql("t")}) #{counted_share_sql}) as total
           FROM transactions t
           #{entries_join_sql("t")}
           #{accounts_join_sql}

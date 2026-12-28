@@ -478,6 +478,81 @@ class RetirementPlanTest < ActiveSupport::TestCase
     assert_equal BigDecimal("46800"), RetirementPlan.for(@member).projection(as_of: AS_OF).annual_expenses
   end
 
+  # What a repayment does not cover is still spending: 2,000 + 900 of principal,
+  # the repayment, and the rest of the 600 of interest and the fee of 50.
+  test "a repayment covers no more of a loan's charges than it paid" do
+    { 20 => 630, 599 => 51, 600 => 50, 625 => 25, 650 => 0, 1_000 => 0 }.each do |repaid, uncovered|
+      mine = own_account(owner: @member, amount: 1_000)
+      loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+      loan.loan.update!(principal_only_transfers: true)
+      create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+      create_transfer(from_account: mine, to_account: loan, amount: 900, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment")
+      create_transaction(account: loan, date: AS_OF - 1.month, amount: -repaid, kind: "loan_payment")
+      [ 600, 50 ].each { |charge| create_transaction(account: loan, date: AS_OF - 1.month, amount: charge) }
+
+      projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+      assert_equal (2_900 + repaid + uncovered) * 12, projection.annual_expenses, "#{repaid} repaid"
+      assert_equal BigDecimal("24600"), projection.annual_living_costs, "#{repaid} repaid: the fee alone"
+      [ mine, loan ].each(&:destroy!)
+    end
+  end
+
+  # Two matched payments of 200 and 300 against 600 of interest and one of 400
+  # against another loan's 300: 2,000 + 900 + the 100 left on the first.
+  test "each loan's payments cover its own charges" do
+    mine = own_account(owner: @member, amount: 1_000)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    { [ 200, 300 ] => 600, [ 400 ] => 300 }.each do |payments, interest|
+      loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+      payments.each { |amount| create_transfer(from_account: mine, to_account: loan, amount: amount, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment") }
+      create_transaction(account: loan, date: AS_OF - 1.month, amount: interest)
+    end
+
+    assert_equal BigDecimal("36000"), RetirementPlan.for(@member).projection(as_of: AS_OF).annual_expenses
+  end
+
+  # January's 650 covers its 600 of interest and none of February's:
+  # 2,000 + 650, and 2,000 + 20 + 580.
+  test "a repayment covers the charges of its own month" do
+    mine = own_account(owner: @member, amount: 1_000)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+    { 2 => 650, 1 => 20 }.each do |months, repaid|
+      create_transaction(account: mine, date: AS_OF - months.months, amount: 2_000)
+      create_transaction(account: loan, date: AS_OF - months.months, amount: -repaid, kind: "loan_payment")
+      create_transaction(account: loan, date: AS_OF - months.months, amount: 600)
+    end
+
+    assert_equal BigDecimal("31500"), RetirementPlan.for(@member).projection(as_of: AS_OF).annual_expenses
+  end
+
+  # 800 pays the 1,000 charged less the 300 given back.
+  test "a repayment covers a loan's charges net of what the lender credits back" do
+    mine = own_account(owner: @member, amount: 1_000)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: -800, kind: "loan_payment")
+    [ 1_000, -300 ].each { |amount| create_transaction(account: loan, date: AS_OF - 1.month, amount: amount) }
+
+    assert_equal BigDecimal("33600"), RetirementPlan.for(@member).projection(as_of: AS_OF).annual_expenses
+  end
+
+  # The payment counts through its rate into dollars, so the interest would be
+  # counted beside it.
+  test "a repayment that cannot be compared with the loan's charges covers them" do
+    { "GBP" => "EUR", "EUR" => "GBP" }.each do |repaid_in, charged_in|
+      mine = own_account(owner: @member, amount: 1_000)
+      loan = own_account(owner: @member, amount: 200_000, currency: "EUR", accountable: amortising_loan)
+      %w[EUR GBP].each { |currency| ExchangeRate.find_or_create_by!(from_currency: currency, to_currency: "USD", date: AS_OF - 1.month) { |rate| rate.rate = 1 } }
+      create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+      create_transaction(account: loan, date: AS_OF - 1.month, amount: -1_000, currency: repaid_in, kind: "loan_payment")
+      create_transaction(account: loan, date: AS_OF - 1.month, amount: 600, currency: charged_in)
+
+      assert_equal BigDecimal("36000"), RetirementPlan.for(@member).projection(as_of: AS_OF).annual_expenses, "repaid in #{repaid_in}"
+      [ mine, loan ].each(&:destroy!)
+    end
+  end
+
   # The planner budgets the scheduled principal and interest, so a premium
   # charged to the loan is a living cost of its own, whether or not the month's
   # interest is posted beside it. The loan is charged 600 of interest a month,
@@ -526,17 +601,51 @@ class RetirementPlanTest < ActiveSupport::TestCase
     end
   end
 
-  # Each premium is near three days' interest, but every day of the month has its
-  # own posting already. Where weekends are posted together it cannot be told
-  # from one.
-  test "a premium worth several days' interest stays when every day has its own" do
+  # Each premium is near three days' interest, but the other postings already
+  # make up the month, day by day or with weekends together.
+  test "a premium worth several days' interest stays when the month adds up without it" do
     [ 60, 65 ].each do |premium|
-      { [ 20 ] * 28 => premium, [ 20 ] * 30 => premium, [ 20 ] * 16 + [ 60 ] * 4 => 0 }.each do |interest, kept|
+      { [ 20 ] * 28 => premium, [ 20 ] * 30 => premium, [ 20 ] * 16 + [ 60 ] * 4 => premium,
+        [ BigDecimal("19.97") ] * 16 + [ BigDecimal("59.92") ] * 4 => premium, [ 20 ] * 15 + [ 60 ] * 4 => 0 }.each do |interest, kept|
         mine, loan = loan_charged(interest + [ premium ])
 
         assert_equal (2_000 + kept) * 12, RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs, "#{premium} beside #{interest.tally}"
         [ mine, loan ].each(&:destroy!)
       end
+    end
+  end
+
+  # September 2025 opens on a Monday, whose posting has two days of August in it,
+  # and Thursday the 4th is a holiday: 32 days, and 30 without Friday's two. In
+  # October the lender posts ahead: Friday the 31st has two days of November, and
+  # Wednesday the 22nd the holiday after it.
+  test "several days' interest beside days with no posting is not taken for a premium" do
+    { [ 9, 4 ] => ->(date) { date.monday? ? 60 : (date.day == 5 ? 40 : 20) },
+      [ 10, 23 ] => ->(date) { date.friday? ? 60 : (date.day == 22 ? 40 : 20) } }.each do |(month, holiday), interest|
+      mine = own_account(owner: @member, amount: 1_000)
+      loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+      days = Date.new(2025, month, 1).all_month
+      create_transaction(account: mine, date: days.first, amount: 2_000)
+      create_transfer(from_account: mine, to_account: loan, amount: 1_500, date: days.first).outflow_transaction.update!(kind: "loan_payment")
+      days.select(&:on_weekday?).reject { |date| date.day == holiday }.each { |date| create_transaction(account: loan, date: date, amount: interest.call(date)) }
+
+      assert_equal BigDecimal("24000"), RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs, "month #{month}"
+      [ mine, loan ].each(&:destroy!)
+    end
+  end
+
+  # An extra repayment on the 14th takes the day's interest from 20 to 19.50.
+  test "a premium beside weekends posted together stays when the daily interest changes" do
+    { 11 => 60, nil => 0 }.each do |premium_on, kept|
+      mine, loan = loan_charged([])
+      (Date.new(2026, 2, 1)..Date.new(2026, 2, 28)).select(&:on_weekday?).each do |date|
+        day = date.day > 14 ? BigDecimal("19.5") : 20
+        create_transaction(account: loan, date: date, amount: date.monday? ? day * 3 : day)
+      end
+      create_transaction(account: loan, date: Date.new(2026, 2, premium_on), amount: 60) if premium_on
+
+      assert_equal (2_000 + kept) * 12, RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs
+      [ mine, loan ].each(&:destroy!)
     end
   end
 
@@ -597,6 +706,22 @@ class RetirementPlanTest < ActiveSupport::TestCase
     Balance.create!(account: loan, date: AS_OF - 2.months, balance: 200_000, start_non_cash_balance: 200_000, currency: "USD")
 
     assert_equal BigDecimal("26400"), RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs
+  end
+
+  # Half was repaid on 25 January. The period from 15 January to 15 February
+  # opened on 200,000, so its interest is 600; February opened on 100,000, so by
+  # the month it is 300. A payment on the 15th is not in what the period opened on.
+  test "a month's interest is judged on what was owed as its own period opened" do
+    { [ 600 ] => 0, [ 300 ] => 0, [ 300, 300 ] => 300, [ 305, 290 ] => 290, [ 600, 200 ] => 200, [ 300, 100 ] => 100, [ 721 ] => 721 }.each do |charges, kept|
+      loan = own_account(owner: @member, amount: 100_000,
+                         accountable: Loan.new(rate_type: "fixed", interest_rate: 3.6, term_months: 300, initial_balance: 200_000, start_date: Date.new(2025, 6, 15)))
+      { 14 => 400_000, 15 => 200_000, 25 => 100_000 }.each { |day, owed| Balance.create!(account: loan, date: Date.new(2026, 1, day), balance: owed, start_non_cash_balance: owed, currency: "USD") }
+      mine = pay_loan_with_interest(loan, interest: charges.first)
+      charges.drop(1).each { |amount| create_transaction(account: loan, date: AS_OF - 1.month, amount: amount) }
+
+      assert_equal (2_000 + kept) * 12, RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs, "charges of #{charges}"
+      [ mine, loan ].each(&:destroy!)
+    end
   end
 
   # Splitting an entry leaves it excluded beside its parts.
@@ -871,10 +996,11 @@ class RetirementPlanTest < ActiveSupport::TestCase
     create_transaction(account: loan, date: AS_OF - 1.month, amount: 600)
     create_transaction(account: line, date: AS_OF - 1.month, amount: 40)
 
+    # 2,000 + 300 + 300, the 300 of interest the repayment left, and the line's 40.
     projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
 
     assert_equal BigDecimal("24480"), projection.annual_living_costs
-    assert_equal BigDecimal("31680"), projection.annual_expenses
+    assert_equal BigDecimal("35280"), projection.annual_expenses
   end
 
   # AS_OF is 15 March 2026, so the window is 1 March 2025 to 28 February 2026.
