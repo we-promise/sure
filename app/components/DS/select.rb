@@ -44,7 +44,7 @@ module DS
     end
 
     def listbox_id
-      @scoped_ids ? form.field_id(method, :listbox) : "#{method}_listbox"
+      form.field_id(method, :listbox)
     end
 
     def selected_item

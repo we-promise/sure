@@ -192,7 +192,7 @@ export default class extends Controller {
   }
 
   scrollToSelected() {
-    const selected = this.menuTarget.querySelector(".bg-container-inset")
+    const selected = this.topMatch || this.menuTarget.querySelector(".bg-container-inset")
     if (!selected) return
 
     const container = this.hasContentTarget ? this.contentTarget : this.menuTarget
@@ -324,11 +324,12 @@ export default class extends Controller {
     this.setTopMatch(query ? exact || visible[0] : null)
   }
 
-  // A child option goes by its full label and by its own name.
+  // A child option goes by its full label and by its own name, and any option by
+  // what follows a flag or a time zone's offset.
   namesOf(option) {
     return [option.dataset.filterName, option.querySelector("[data-own-name]")?.textContent]
       .filter(Boolean)
-      .map(name => name.trim())
+      .flatMap(name => [name.trim(), name.replace(/^\P{L}+/u, "").trim()])
   }
 
   setTopMatch(option) {
