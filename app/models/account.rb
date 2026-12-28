@@ -7,6 +7,7 @@ class Account < ApplicationRecord
   before_destroy :cleanup_transfers
 
   after_destroy_commit :move_account_statements_to_inbox
+  after_update :restart_auto_posting, if: :may_take_postings_again?
 
   # Property checks its cost tag once it belongs to a saved account; a new
   # one cannot reach the family yet, so the new account checks it.
@@ -1066,6 +1067,18 @@ class Account < ApplicationRecord
   end
 
   private
+    # Enabled again, or cut from its last legacy provider link. An account linked
+    # through AccountProvider restarts when that row is destroyed.
+    def may_take_postings_again?
+      reenabled = saved_change_to_status? && VISIBLE_STATUSES.exclude?(status_before_last_save) && VISIBLE_STATUSES.include?(status)
+      unlinked = [ saved_change_to_plaid_account_id, saved_change_to_simplefin_account_id ].compact.any? { |_was, now| now.nil? }
+      reenabled || unlinked
+    end
+
+    def restart_auto_posting
+      recurring_transactions.restart_auto_posting(family.local_date)
+    end
+
     # [date, signed amount in account currency] for each scheduled entry that
     # contributes to the projection.
     def scheduled_entry_flows

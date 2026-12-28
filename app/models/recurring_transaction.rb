@@ -637,6 +637,13 @@ class RecurringTransaction < ApplicationRecord
   # provider takes no postings.
   scope :auto_posting, -> { active.where(auto_post: true, account_id: Account.visible_manual.select(:id)) }
 
+  # Moves the start of auto-posting forward to a day the series can be posted
+  # again, so the dates that passed meanwhile are not booked. A direct write:
+  # it must not fail an account's or family's own update over a series.
+  def self.restart_auto_posting(date)
+    where(auto_post: true).where("auto_post_from < ?", date).update_all(auto_post_from: date, updated_at: Time.current)
+  end
+
   # The bills that want an action from you. Autopay bills still belong on the
   # list, but they are not tasks.
   scope :needs_action, -> { where(autopay: false) }

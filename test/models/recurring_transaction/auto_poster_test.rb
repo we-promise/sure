@@ -287,6 +287,37 @@ class RecurringTransaction::AutoPosterTest < ActiveSupport::TestCase
     travel_to(Date.new(2026, 10, 25)) { assert_equal 1, poster.post_due! }
   end
 
+  test "what fell due while the account or the family's switch was off is not posted afterwards" do
+    link = nil
+    switches = {
+      "disabled account" => [ -> { @account.disable! }, -> { @account.enable! } ],
+      "linked account" => [
+        -> { link = AccountProvider.create!(account: @account, provider: plaid_accounts(:one)) },
+        -> { link.destroy! }
+      ],
+      "recurring switched off" => [
+        -> { @family.update!(recurring_transactions_disabled: true) },
+        -> { @family.update!(recurring_transactions_disabled: false) }
+      ]
+    }
+
+    switches.each do |name, (off, on)|
+      series = travel_to(@today - 1.day) { declare_series(name: name) }
+      travel_to(@today - 1.day) { off.call }
+
+      travel_to @today + 5.days do
+        on.call
+        @account.reload
+        assert_equal @today + 5.days, series.reload.auto_post_from, name
+        assert_equal 0, poster.post_due!, name
+      end
+
+      travel_to(Date.new(2026, 9, 25)) { assert_equal 1, poster.post_due!, name }
+      series.destroy!
+      @account.entries.where(name: name).destroy_all
+    end
+  end
+
   test "does not post again after the posted transaction is unlinked" do
     series = travel_to(@today) { declare_series }
 
