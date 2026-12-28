@@ -39,8 +39,8 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
   # Select the release channel and legacy alias through December; no date pin.
-  COMPATIBILITY_CHANNEL: 'alpha'
-  COMPATIBILITY_VERSION: '0.7.8-alpha.6'
+  COMPATIBILITY_CHANNEL: 'rc'
+  COMPATIBILITY_VERSION: '0.7.8-rc.1'
 
 permissions:
   contents: write
