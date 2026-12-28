@@ -110,6 +110,9 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
     return if value.blank?
 
     amount = value.respond_to?(:amount) ? value.amount : value
+    # A form shown again with its errors can hold an amount that isn't a
+    # number; show it as typed.
+    return amount if amount.is_a?(String) && !Float(amount, exception: false)
     return if blank_zero && amount.to_d.zero?
 
     places = precision.presence || currency.default_precision
