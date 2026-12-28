@@ -1114,11 +1114,12 @@ class Goal < ApplicationRecord
   # The quarter, half and three-quarter marks on the way to the target,
   # counted from `progress_amount`, so money already spent toward the goal
   # counts as it does in the progress ring. One already passed is `reached`;
-  # one ahead is dated by when the pace covers the rest: months of 30.44 days,
-  # the arithmetic projection_end_amount uses, rounded up to the day. For a
-  # goal that has spent some of it, that is earlier than the chart's balance
-  # line crosses the mark. A mark is undated when the pace is not measurable
-  # or not positive; when the goal is not saving
+  # one ahead is dated by when the projection covers the rest, by the
+  # arithmetic projection_end_amount uses (a straight line, or a curve when a
+  # return is assumed), rounded up to the day. For a goal that has spent some
+  # of it, that is earlier than the chart's balance line crosses the mark. A
+  # mark is undated when the pace is not measurable; when the projection never
+  # reaches it; when the goal is not saving
   # toward a finish line (paused, archived, completed, or a reserve); when it
   # falls after the target date; and, for a goal with no target date, when it
   # is more than MILESTONE_HORIZON_MONTHS away. The reference date is handed
@@ -1128,15 +1129,12 @@ class Goal < ApplicationRecord
     return [] unless target.positive?
 
     saved = progress_amount
-    monthly = pace.to_d
-    datable = !(paused? || archived? || completed? || maintained?) && pace_measurable? && monthly.positive?
+    datable = !(paused? || archived? || completed? || maintained?) && pace_measurable?
 
     MILESTONE_PERCENTS.map do |percent|
       amount = target * percent / 100
       reached = saved >= amount
-      months = (amount - saved) / monthly if !reached && datable
-      date = as_of + ((amount - saved) * 30.44.to_d / monthly).ceil if months
-      date = nil if date && (target_date ? date > target_date : months > MILESTONE_HORIZON_MONTHS)
+      date = projected_date(amount - saved, as_of: as_of) if !reached && datable
 
       {
         percent: percent, amount: amount.to_f, reached: reached, date: date&.to_s,
@@ -1439,6 +1437,42 @@ class Goal < ApplicationRecord
       current_balance.to_d * factor + monthly * (factor - 1) / monthly_return
     end
 
+    # The first day the projection covers `amount` more than today's balance, or
+    # nil when it never does, or not by the target date (or, without one, within
+    # MILESTONE_HORIZON_MONTHS).
+    def projected_date(amount, as_of:)
+      last = target_date ? (target_date - as_of).to_i : (MILESTONE_HORIZON_MONTHS * 30.44.to_d).ceil
+      days = return_assumed? ? days_to_grow_by(amount, last) : straight_line_days(amount)
+      as_of + days if days && days <= last
+    end
+
+    def straight_line_days(amount)
+      (amount * 30.44.to_d / pace.to_d).ceil if pace.to_d.positive?
+    end
+
+    def days_to_grow_by(amount, last)
+      months = months_to_grow_by(amount)
+      return if months.nil? || months * DAYS_PER_MONTH > last + 1
+
+      # As in months_to_target: the balance on the nearest day decides.
+      nearest = (months * DAYS_PER_MONTH).round
+      short = current_balance.to_d + amount - grown_balance(nearest / DAYS_PER_MONTH, pace.to_d)
+      short.round(6).positive? ? nearest + 1 : nearest
+    end
+
+    # Solves grown_balance(n, pace) = balance + amount for n: a float, or nil
+    # when the balance never grows by that much.
+    def months_to_grow_by(amount)
+      level = current_balance.to_d + pace.to_d / monthly_return
+      return nil if level.zero?
+
+      factor = (level + amount) / level
+      return nil unless factor.positive?
+
+      months = Math.log(factor.to_f) / Math.log(1 + monthly_return.to_f)
+      months if months.positive? && months.finite?
+    end
+
     # Whole months until grown_balance at the current pace covers what is
     # left, or nil when it never does.
     def months_to_target
@@ -1448,15 +1482,8 @@ class Goal < ApplicationRecord
         return nil
       end
 
-      # Solves grown_balance(n, monthly) = balance + remaining for (1 + r)^n.
-      level = current_balance.to_d + monthly / monthly_return
-      return nil if level.zero?
-
-      factor = (level + remaining_amount.to_d) / level
-      return nil unless factor.positive?
-
-      months = Math.log(factor.to_f) / Math.log(1 + monthly_return.to_f)
-      return unless months.positive? && months.finite?
+      months = months_to_grow_by(remaining_amount.to_d)
+      return if months.nil?
 
       # Float logarithms land a hair either side of a whole number of months,
       # so the balance after the nearest one decides whether it is enough.

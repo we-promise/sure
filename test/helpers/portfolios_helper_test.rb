@@ -1,6 +1,7 @@
 require "test_helper"
 
 class PortfoliosHelperTest < ActionView::TestCase
+  include ApplicationHelper
   include PortfoliosHelper
 
   test "a holdings header flips its own direction and opens another column on its natural one" do
@@ -123,5 +124,28 @@ class PortfoliosHelperTest < ActionView::TestCase
       assert_equal "text-primary", portfolio_driver_amount_class(key, BigDecimal(1), flows_known: true), key
       assert_equal "text-primary", portfolio_driver_amount_class(key, BigDecimal(-1), flows_known: true), key
     end
+  end
+
+  test "a gap above the target has a plus, one below a minus, and none has no sign" do
+    { "10" => %w[+10.00 +$250.00], "-10" => %w[-10.00 -$250.00], "0" => %w[0.00 $0.00] }.each do |points, (shown, money)|
+      row = Portfolio::Drift::Row.new(bucket: "equity", target: 60, actual: 60 + points.to_i, gap_points: points.to_d,
+                                      gap_amount: Money.new(points.to_d * 25, "USD"), status: :in_band)
+
+      assert_equal [ I18n.t("portfolios.targets.points", points: shown), money ], target_gap_figures(row)
+    end
+  end
+
+  # A gap under half a hundredth of a point is stored as a negative zero.
+  test "a gap that rounds to no points still shows which way the money is" do
+    row = Portfolio::Drift::Row.new(bucket: "equity", target: 60, actual: 60, gap_points: "-0.001".to_d.round(2),
+                                    gap_amount: Money.new(-10, "USD"), status: :in_band)
+
+    assert_equal [ I18n.t("portfolios.targets.points", points: "0.00"), "-$10.00" ], target_gap_figures(row)
+  end
+
+  test "a weight goes into its input without trailing decimals, and an unreadable one leaves it empty" do
+    assert_equal "60", target_input_value("60.0".to_d).to_s
+    assert_equal "60.5", target_input_value("60.5".to_d).to_s
+    assert_nil target_input_value(nil)
   end
 end
