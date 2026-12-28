@@ -7,3 +7,7 @@ en:
           attributes:
             account:
               not_a_stock_plan: must be a stock plan investment account
+        equity_vest:
+          attributes:
+            units_withheld:
+              exceeds_units: can't be more than the units that vest

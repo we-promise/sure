@@ -19,7 +19,7 @@ class CreateEquityGrants < ActiveRecord::Migration[8.1]
     add_index :equity_grants, [ :account_id, :grant_identifier ], unique: true, where: "grant_identifier IS NOT NULL"
 
     create_table :equity_vests, id: :uuid do |t|
-      t.references :equity_grant, type: :uuid, null: false, foreign_key: { on_delete: :cascade }
+      t.references :equity_grant, type: :uuid, null: false, index: false, foreign_key: { on_delete: :cascade }
       t.date :vest_date, null: false
       t.decimal :units, precision: 24, scale: 6, null: false
       t.decimal :units_withheld, precision: 24, scale: 6

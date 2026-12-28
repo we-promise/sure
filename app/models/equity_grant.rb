@@ -4,9 +4,12 @@
 # Grants are tracked alongside the account, not as holdings: vests don't create
 # lots, so they don't change the account's balance or net worth.
 class EquityGrant < ApplicationRecord
-  include Monetizable
+  # The provider couldn't be asked, so whether the ticker exists isn't known yet.
+  SecurityLookupFailed = Class.new(StandardError)
 
   GRANT_TYPES = %w[rsu option].freeze
+  # What the unit and price columns hold (15 whole digits for a strike price).
+  AMOUNT_LIMIT = 10**15
 
   belongs_to :account
   belongs_to :security, optional: true
@@ -15,26 +18,45 @@ class EquityGrant < ApplicationRecord
   enum :grant_type, GRANT_TYPES.index_by(&:itself), validate: true
 
   before_validation :normalize
+  before_validation :forget_old_security, if: :ticker_changed?
 
   validates :ticker, presence: true, length: { maximum: 20 }
   validates :grant_identifier, length: { maximum: 100 }, uniqueness: { scope: :account_id }, allow_nil: true
   validates :notes, length: { maximum: 500 }
-  validates :total_units, numericality: { greater_than: 0 }, allow_nil: true
-  validates :strike_price, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
+  validates :total_units, numericality: { greater_than: 0, less_than: AMOUNT_LIMIT }, allow_nil: true
+  validates :strike_price, numericality: { greater_than_or_equal_to: 0, less_than: AMOUNT_LIMIT }, allow_nil: true
   validate :account_is_a_stock_plan
 
   # The ticker's security is looked up when the ticker changes, in the
-  # background, so rendering a grant never calls a price provider.
-  after_commit :resolve_security_later, if: -> { saved_change_to_ticker? || (security_id.nil? && previously_new_record?) }
+  # background, so rendering a grant never calls a price provider. Queued on
+  # the save that changed it, as an import can save the grant again before it
+  # commits; the job itself waits for the commit (ApplicationJob).
+  after_save :resolve_security_later, if: :saved_change_to_ticker?
 
   scope :ordered, -> { order(Arel.sql("grant_date IS NULL, grant_date"), :created_at) }
 
+  # Reads the latest stored price of all the grants' securities at once, for a
+  # list, instead of one query per grant.
+  def self.load_latest_prices(grants)
+    prices = Security::Price.where(security_id: grants.filter_map(&:security_id).uniq)
+                            .select("DISTINCT ON (security_id) security_prices.*")
+                            .order(:security_id, date: :desc)
+                            .index_by(&:security_id)
+    grants.each { |grant| grant.latest_price = prices[grant.security_id] }
+  end
+
   def label
-    [ grant_identifier.presence, grant_date && I18n.l(grant_date, format: :long) ].compact.join(" · ").presence || ticker
+    [ ticker, grant_identifier, grant_date && I18n.l(grant_date, format: :long) ].compact.join(" · ")
   end
 
   def forfeited?(as_of: Date.current)
     forfeited_on.present? && forfeited_on <= as_of
+  end
+
+  # Ends the grant, e.g. after leaving the company: vests after the date stop
+  # counting. A grant already forfeited keeps its date.
+  def forfeit!(on: Date.current)
+    with_lock { update!(forfeited_on: on) if forfeited_on.nil? }
   end
 
   # Vests count as vested once their date has passed, unless they fall after
@@ -44,27 +66,34 @@ class EquityGrant < ApplicationRecord
   end
 
   def unvested_units(as_of: Date.current)
-    return 0 if forfeited?(as_of: as_of)
-
-    scheduled = vests.reject { |v| v.vest_date <= as_of }.sum(&:units)
-    return scheduled if total_units.blank?
+    scheduled = vests.reject { |v| v.vest_date <= as_of || v.forfeited? }.sum(&:units)
+    return scheduled if total_units.blank? || forfeited_on.present?
 
     # Units granted but not yet scheduled are still outstanding.
     [ total_units - vested_units(as_of: as_of), scheduled ].max
   end
 
+  # Whether the schedule adds up to more than was granted. Either number could
+  # be the wrong one, so both are kept and the grant says so.
+  def overscheduled?
+    total_units.present? && vests.sum(&:units) > total_units
+  end
+
+  def latest_price=(price)
+    @latest_price = price && Money.new(price.price, price.currency)
+  end
+
   # The latest stored price of the grant's security. Nil until the security has
   # been resolved and priced.
   def latest_price
-    return @latest_price if defined?(@latest_price)
-
-    price = security&.prices&.order(date: :desc)&.first
-    @latest_price = price && Money.new(price.price, price.currency)
+    self.latest_price = security&.prices&.order(date: :desc)&.first unless defined?(@latest_price)
+    @latest_price
   end
 
   # What one unit is worth today: the share price for RSUs, the amount above
   # the strike for options (never negative). Nil for an option without a
-  # strike, since its value can't be known.
+  # strike, since its value can't be known. A strike is in the currency the
+  # share trades in.
   def unit_value
     return nil if latest_price.nil?
     return latest_price if rsu?
@@ -78,11 +107,22 @@ class EquityGrant < ApplicationRecord
     unit_value && unit_value * unvested_units(as_of: as_of)
   end
 
+  # Finds the ticker's security, unless the grant already names one, and has
+  # its prices imported. The nightly import keeps them current from then on
+  # (Security::Price::FollowedWindows).
   def resolve_security!
-    resolved = Security::Resolver.new(ticker).resolve
-    update_columns(security_id: resolved&.id, updated_at: Time.current)
-    resolved&.find_or_fetch_price
-    resolved
+    looked_up = ticker
+    found = security || exact_security_for(looked_up)
+    return unless found
+
+    # The lookup can be slow. A ticker edited meanwhile has its own lookup, so
+    # this one's answer is dropped.
+    kept = self.class.where(id: id, ticker: looked_up, security_id: [ nil, found.id ])
+                     .update_all(security_id: found.id, updated_at: Time.current)
+    return if kept.zero?
+
+    ImportFollowedSecurityPricesJob.perform_later(found.id)
+    found
   end
 
   private
@@ -90,6 +130,21 @@ class EquityGrant < ApplicationRecord
       self.ticker = ticker.to_s.strip.upcase.presence
       self.grant_identifier = grant_identifier.to_s.strip.presence
       self.notes = notes.to_s.strip.presence
+    end
+
+    # The old ticker's security would price the new one until the lookup ran.
+    # One assigned together with the ticker is the new ticker's own.
+    def forget_old_security
+      self.security = nil unless security_id_changed?
+    end
+
+    # The resolver falls back to the closest ticker it finds, which would value
+    # the grant as another company's shares.
+    def exact_security_for(ticker)
+      match = Security::Resolver.new(ticker).resolve
+      raise SecurityLookupFailed, ticker if match&.offline_reason == "resolution_pending"
+
+      match if match&.ticker&.upcase == ticker
     end
 
     def account_is_a_stock_plan

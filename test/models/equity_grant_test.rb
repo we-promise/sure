@@ -52,10 +52,23 @@ class EquityGrantTest < ActiveSupport::TestCase
   test "values unvested RSUs at the latest stored price of the resolved security" do
     security = Security.create!(ticker: "ACME", name: "Acme Corp")
     security.prices.create!(date: Date.current, price: 200, currency: "USD")
+    security.prices.create!(date: 1.month.ago, price: 150, currency: "USD")
     @grant.update_columns(security_id: security.id)
 
     grant = EquityGrant.find(@grant.id)
-    assert_equal Money.new(200, "USD") * grant.unvested_units, grant.unvested_value
+    assert_equal Money.new(200 * 120, "USD"), grant.unvested_value(as_of: Date.new(2026, 9, 1))
+  end
+
+  test "a list reads each security's latest price in one query" do
+    security = Security.create!(ticker: "ACME", name: "Acme Corp")
+    security.prices.create!(date: 1.day.ago, price: 200, currency: "USD")
+    security.prices.create!(date: 1.month.ago, price: 150, currency: "USD")
+    @grant.update_columns(security_id: security.id)
+    unpriced = @account.equity_grants.create!(ticker: "OTHR")
+    grants = [ EquityGrant.find(@grant.id), EquityGrant.find(unpriced.id) ]
+
+    assert_queries_count(1) { EquityGrant.load_latest_prices(grants) }
+    assert_no_queries { assert_equal [ Money.new(200, "USD"), nil ], grants.map(&:latest_price) }
   end
 
   test "options are valued above their strike, and not at all without one" do
@@ -79,6 +92,98 @@ class EquityGrantTest < ActiveSupport::TestCase
 
   test "looks up its security in the background when the ticker changes" do
     assert_enqueued_with(job: EquityGrantSecurityJob) { @grant.update!(ticker: "ACMX") }
+    assert_no_enqueued_jobs(only: EquityGrantSecurityJob) { @grant.update!(total_units: 300) }
+  end
+
+  test "a grant saved again before its transaction commits is still looked up" do
+    assert_enqueued_jobs(1, only: EquityGrantSecurityJob) do
+      EquityGrant.transaction do
+        grant = @account.equity_grants.create!(ticker: "WXYZ")
+        EquityGrant.find(grant.id).update!(total_units: 10)
+      end
+    end
+  end
+
+  test "a new ticker drops the old one's security, and the same ticker keeps it" do
+    @grant.update_columns(security_id: securities(:aapl).id)
+
+    @grant.reload.update!(ticker: " acme ")
+    assert_equal securities(:aapl), @grant.security
+
+    @grant.update!(ticker: "MSFT")
+    assert_nil @grant.reload.security_id
+  end
+
+  test "a security given with the ticker is kept and priced, not looked up" do
+    Security::Resolver.expects(:new).never
+    grant = @account.equity_grants.create!(ticker: "AAPL", security: securities(:aapl))
+
+    assert_enqueued_with(job: ImportFollowedSecurityPricesJob, args: [ securities(:aapl).id ]) { grant.resolve_security! }
+    assert_equal securities(:aapl), grant.reload.security
+  end
+
+  test "takes the security whose ticker matches exactly, and no other" do
+    resolves_to securities(:aapl)
+
+    assert_no_enqueued_jobs(only: ImportFollowedSecurityPricesJob) { @grant.resolve_security! }
+    assert_nil @grant.reload.security_id
+
+    apple = @account.equity_grants.create!(ticker: "aapl")
+    apple.resolve_security!
+    assert_equal securities(:aapl), apple.reload.security
+  end
+
+  test "drops a lookup's answer when the ticker changed meanwhile" do
+    grant = @account.equity_grants.create!(ticker: "AAPL")
+    EquityGrant.find(grant.id).update!(ticker: "MSFT")
+    resolves_to securities(:aapl)
+
+    grant.resolve_security!
+
+    assert_nil grant.reload.security_id
+  end
+
+  test "a lookup the provider couldn't answer is tried again later" do
+    resolves_to Security.new(ticker: "ACME", offline: true, offline_reason: "resolution_pending")
+
+    assert_enqueued_with(job: EquityGrantSecurityJob, args: [ @grant ]) { EquityGrantSecurityJob.perform_now(@grant) }
+    assert_nil @grant.reload.security_id
+  end
+
+  test "a grant that ends on a later date still has the vests before it" do
+    @grant.update!(total_units: 500, forfeited_on: Date.new(2026, 10, 1))
+
+    assert_equal 60, @grant.unvested_units(as_of: Date.new(2026, 5, 1))
+    assert_equal 0, @grant.unvested_units(as_of: Date.new(2026, 10, 2))
+  end
+
+  test "forfeiting a grant again keeps the first date" do
+    @grant.forfeit!(on: Date.new(2026, 4, 1))
+    @grant.forfeit!(on: Date.new(2026, 4, 3))
+
+    assert_equal Date.new(2026, 4, 1), @grant.reload.forfeited_on
+  end
+
+  test "says when the schedule adds up to more than was granted" do
+    assert_not @grant.overscheduled?
+
+    @grant.vests.create!(vest_date: Date.new(2027, 6, 15), units: 61)
+
+    assert @grant.reload.overscheduled?
+  end
+
+  test "a vest can withhold all of its units but not more" do
+    vest = @grant.vests.first
+
+    assert vest.update(units_withheld: 60)
+    assert_not vest.update(units_withheld: 61)
+    assert vest.errors.of_kind?(:units_withheld, :exceeds_units)
+  end
+
+  test "refuses numbers its columns can't hold" do
+    assert_not @account.equity_grants.build(ticker: "ACME", total_units: "1e18").valid?
+    assert_not @account.equity_grants.build(ticker: "ACME", strike_price: "1e15").valid?
+    assert_not @grant.vests.build(vest_date: Date.new(2028, 1, 1), units: "1e18").valid?
   end
 
   test "grant identifiers are unique per account" do
@@ -88,4 +193,9 @@ class EquityGrantTest < ActiveSupport::TestCase
   test "a vest date is unique within a grant" do
     assert_not @grant.vests.build(vest_date: Date.new(2026, 3, 15), units: 1).valid?
   end
+
+  private
+    def resolves_to(security)
+      Security::Resolver.any_instance.stubs(:resolve).returns(security)
+    end
 end

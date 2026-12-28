@@ -1,7 +1,9 @@
-# Finds the security for a grant's ticker and fetches its latest price, so the
-# grants tab can value the grant without calling a provider while rendering.
+# Finds the security for a grant's ticker, so the grant can be valued without
+# calling a provider while a page renders.
 class EquityGrantSecurityJob < ApplicationJob
-  queue_as :low_priority
+  # A provider that is down or over its limit is asked again. After that the
+  # grant stays unvalued until its ticker is saved again.
+  retry_on(EquityGrant::SecurityLookupFailed, wait: 1.hour, attempts: 5) { }
 
   def perform(grant)
     grant.resolve_security!

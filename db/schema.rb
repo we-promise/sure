@@ -802,7 +802,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_230000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["equity_grant_id", "vest_date"], name: "index_equity_vests_on_equity_grant_id_and_vest_date", unique: true
-    t.index ["equity_grant_id"], name: "index_equity_vests_on_equity_grant_id"
   end
 
   create_table "eval_datasets", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
