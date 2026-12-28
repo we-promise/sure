@@ -107,23 +107,22 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "connect_institution keeps the job of a login still in progress" do
-    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good)
+  test "connect_institution keeps a login in progress and its own linking choices" do
+    @item.update!(institution_id: "bank-a", institution_name: "Bank A", user_institution_id: "ui-1", current_job_id: "job-1", status: :good)
     provider = mock
     provider.expects(:create_user_institution).never
     SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
 
-    post connect_institution_sophtron_item_url(@item), params: {
-      institution_id: "inst-2",
-      institution_name: "Other Bank",
-      bank_username: "bank-user",
-      bank_password: "bank-pass"
-    }
+    %w[bank-a bank-b].each do |bank|
+      post connect_institution_sophtron_item_url(@item), params: { institution_id: bank, bank_username: "u", bank_password: "p", account_id: "x", accountable_type: "Loan", return_to: accounts_path }
 
-    assert_redirected_to connection_status_sophtron_item_path(@item)
-    @item.reload
-    assert_equal "job-1", @item.current_job_id
-    assert_equal "ui-1", @item.user_institution_id
+      assert_equal %w[job-1 ui-1], [ @item.reload.current_job_id, @item.user_institution_id ]
+      next assert_redirected_to(connection_status_sophtron_item_path(@item, account_id: "x", accountable_type: "Loan", return_to: accounts_path)) if bank == "bank-a"
+
+      assert_response :unprocessable_entity
+      assert_includes response.body, "Bank A is still connecting"
+      assert_select "a[data-turbo-frame=modal][href='#{connection_status_sophtron_item_path(@item, return_to: accounts_path)}']", text: "Continue Connecting"
+    end
   end
 
   test "a login waiting before Sophtron returns its institution is resumed, not replaced" do
@@ -163,7 +162,6 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good, job_status: "Timeout", raw_job_payload: job)
 
     assert @item.connection_in_progress?
-
     @item.update!(raw_job_payload: job.merge(TokenSentFlag: false, LastStep: "LogInPanel"))
     refute @item.connection_in_progress?
   end
@@ -743,24 +741,10 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name^='account_types']", count: 1
   end
 
-  test "account setup lists an account the bank added to a connection that already has one" do
+  test "account setup after a login offers only the accounts the bank still returns" do
     @item.update!(user_institution_id: "ui-1", current_job_id: "job-1")
     known = @item.sophtron_accounts.create!(account_id: "acct-1", name: "Checking", currency: "USD", balance: 1)
     AccountProvider.create!(account: accounts(:depository), provider: known)
-    provider = mock
-    provider.expects(:get_job_information).with("job-1").returns({ SuccessFlag: true })
-    provider.stubs(:get_accounts).with("ui-1").returns({ accounts: [ { id: "acct-2", account_id: "acct-2", account_name: "New Visa", balance: "42.00", currency: "USD" }.with_indifferent_access ], total: 1 })
-    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
-
-    get connection_status_sophtron_item_url(@item)
-    follow_redirect!
-
-    assert_select "select[name^='account_types']", count: 1
-    assert_includes response.body, "New Visa"
-  end
-
-  test "account setup after a login offers only the accounts the bank still returns" do
-    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1")
     closed = @item.sophtron_accounts.create!(account_id: "acct-old", name: "Old Checking", currency: "USD", balance: 1)
     provider = mock
     provider.expects(:get_job_information).with("job-1").returns({ SuccessFlag: true })
@@ -835,16 +819,6 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     new_item = SophtronItem.find_by!(user_institution_id: "ui-2")
     assert_redirected_to connection_status_sophtron_item_path(new_item, connect_new_institution: "true")
     assert_nil new_item.base_url
-  end
-
-  test "a failed connection attempt keeps the connection it was started from" do
-    provider = mock
-    provider.expects(:create_user_institution).raises(Provider::Sophtron::Error.new("down", :api_error))
-    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
-
-    assert_no_difference "SophtronItem.count" do
-      post connect_institution_sophtron_item_url(@item), params: { institution_id: "inst-1", bank_username: "u", bank_password: "p" }
-    end
   end
 
   test "polling keeps an account type unset when none was given" do

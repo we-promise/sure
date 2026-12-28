@@ -75,6 +75,7 @@ en:
     connect_institution:
       api_error: "Sophtron connection failed: %{message}"
       missing_parameters: Select an institution and enter your bank login credentials.
+      other_login_in_progress: "%{institution} is still connecting, so this bank was not started. Finish that login first, then connect this bank."
     connection_status:
       api_error: "API connection error: %{message}"
       attempt: "Attempt %{attempt} of %{max}"

@@ -101,7 +101,16 @@ class SophtronItemsController < ApplicationController
     item = item_for_institution_connection(@sophtron_item)
     # A second login would replace the job of the one still in progress.
     if item.connection_in_progress?
-      redirect_to connection_status_sophtron_item_path(item, connection_context_params)
+      if item.institution_id.blank? || item.institution_id == params[:institution_id]
+        redirect_to connection_status_sophtron_item_path(item, connection_context_params)
+      else
+        # This form was for another bank, so its account and type must not reach the waiting login.
+        response.status = :unprocessable_entity
+        render_api_error(t(".other_login_in_progress", institution: item.institution_name.presence || item.name),
+                         connection_status_sophtron_item_path(item, { return_to: safe_return_to_path }.compact),
+                         heading: t("sophtron_items.api_error.institution_unable_to_connect"), issue_keys: %w[verification_code],
+                         action_label: t("sophtron_items.sophtron_item.continue_connection"), action_frame: :modal)
+      end
       return
     end
 
