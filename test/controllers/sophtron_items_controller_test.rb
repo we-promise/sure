@@ -142,6 +142,27 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "ui-1", @item.user_institution_id
   end
 
+  test "a login waiting before Sophtron returns its institution is resumed, not replaced" do
+    @item.update!(user_institution_id: nil, current_job_id: "job-1", status: :good)
+    provider = mock
+    provider.expects(:create_user_institution).never
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    get accounts_url
+
+    assert_select "##{dom_id(@item)}" do
+      assert_select "a[href='#{connection_status_sophtron_item_path(@item, return_to: accounts_path)}']", text: "Continue Connecting"
+      assert_select "a[href^='#{select_accounts_sophtron_items_path}']", count: 0
+    end
+
+    assert_no_difference "SophtronItem.count" do
+      post connect_institution_sophtron_item_url(@item), params: { institution_id: "inst-1", bank_username: "u", bank_password: "p" }
+    end
+
+    assert_redirected_to connection_status_sophtron_item_path(@item)
+    assert_equal "job-1", @item.reload.current_job_id
+  end
+
   test "a login whose job Sophtron no longer knows can be started again" do
     @item.update!(user_institution_id: "ui-1", current_job_id: "job-1", status: :good)
     provider = mock
