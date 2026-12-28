@@ -1,11 +1,12 @@
-<%# locals: (statement:, period:, as_of:, income:, trailing:, bars:, securities:, yields:, rate_missing:, card_total:) %>
+<%# locals: (statement:, period:, as_of:, income:, trailing:, bars:, securities:, yields:, years:, rate_missing:, card_total:) %>
 
 <%# Dividends and interest by the month they were paid and by the security that
     paid them. `income` is Portfolio::Performance#income for the period and
     `trailing` the same for the twelve months to `as_of`. `securities` is a
     Portfolio::IncomeBySecurity over `income`, so its table adds up to the
     figure above the chart and each of its rows opens on its payments. `yields`
-    is { security id => fraction }, without the securities that have none. %>
+    is { security id => fraction } and `years` { security id => { current:,
+    previous: } }, each without the securities that have none. %>
 <% currency = statement.family.currency %>
 <div id="portfolio-income" class="space-y-4">
   <%# Above both branches: with a rate missing, "nothing was paid" may be untrue. %>
@@ -53,7 +54,7 @@
           label: t("portfolios.income.securities.label"),
           row_class: ->(row) { row.kind == :total ? "font-medium" : "hover:bg-container-hover" },
           row_opts: ->(row) { { data: { portfolio_income_row: row.security&.ticker || row.kind } } },
-          row_detail: ->(row) { render("portfolios/income_payments", row: row, state_reinvested: !income[:reinvestment_shortfall], currency: currency) if row.events.any? }
+          row_detail: ->(row) { render("portfolios/income_payments", row: row, years: years[row.security&.id], state_reinvested: !income[:reinvestment_shortfall], currency: currency) if row.events.any? }
         ) do |table| %>
       <% table.with_column(t("portfolios.income.securities.columns.security"), row_header: true) do |row, index| %>
         <% name = row.security&.ticker || t("portfolios.income.securities.#{row.kind}") %>
