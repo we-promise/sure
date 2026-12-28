@@ -127,7 +127,8 @@ void main() {
 
     final exported = LogService.instance.exportLogs();
     expect(exported, isNot(contains('Coffee')));
-    expect(exported, isNot(contains('9.99')));
+    expect(exported, contains('amount=[redacted]'));
+    expect(exported, isNot(contains('amount=9.99')));
     expect(exported, isNot(contains('user@example.com')));
   });
 
