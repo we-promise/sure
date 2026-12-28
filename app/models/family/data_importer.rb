@@ -1372,7 +1372,17 @@ class Family::DataImporter
     def import_trades(records)
       imported = {}
 
-      records.each do |record|
+      # Replay breaks timestamp ties by entry id. Sort fresh UUIDs in file
+      # order and prefix session chunks with their sequence to preserve ties
+      # across chunks without changing the exported timestamps.
+      entry_ids = Array.new(records.size) { SecureRandom.uuid }
+      if @import_session && @import&.sequence
+        prefix = format("%08x", @import.sequence)
+        entry_ids.each { |id| id[0, 8] = prefix }
+      end
+      entry_ids.sort!
+
+      records.each_with_index do |record, index|
         data = record["data"]
         old_id = data["id"]
 
@@ -1412,7 +1422,7 @@ class Family::DataImporter
         import_trade_fee(trade, data)
         import_exchange_rate(trade, data, "Trade")
 
-        entry ||= Entry.new(entryable: trade)
+        entry ||= Entry.new(id: entry_ids[index], entryable: trade)
         entry.assign_attributes(
           account: account,
           date: Date.parse(data["date"].to_s),
@@ -1427,6 +1437,7 @@ class Family::DataImporter
           entry.source = session_entry_source
         end
 
+        import_trade_created_at(entry, trade, data)
         entry.save!
         imported[old_id] = entry
         import_lot_total_cost(entry, data["lot_total_cost"])
@@ -1435,6 +1446,23 @@ class Family::DataImporter
       end
 
       import_lot_sources(records, imported)
+    end
+
+    def import_trade_created_at(entry, trade, data)
+      created_at = import_trade_time(data, "created_at")
+      entry_created_at = import_trade_time(data, "entry_created_at") || created_at
+
+      trade.created_at = created_at if created_at
+      entry.created_at = entry_created_at if entry_created_at
+    end
+
+    def import_trade_time(data, field)
+      raw = data[field]
+      return if missing_import_value?(raw)
+
+      Time.zone.iso8601(raw.to_s)
+    rescue ArgumentError
+      invalid_record!("Trade", field, raw)
     end
 
     # The fee and exchange rate feed the cost basis and cash balance along with
@@ -1511,9 +1539,8 @@ class Family::DataImporter
     # an average account keeps but ignores it (Trade#lot_choices); it must
     # still be a sale, not a transfer out, naming an acquisition of its
     # security, in its account, that replays before it: an earlier date, or
-    # the same date and entered no later. Entries are stamped in file order,
-    # so a same-day lot listed after its sale is refused. A file without one
-    # clears an earlier import's choice.
+    # the same date and entered no later. A file without a named lot clears
+    # an earlier import's choice.
     def import_lot_sources(records, imported)
       unnamed = []
 

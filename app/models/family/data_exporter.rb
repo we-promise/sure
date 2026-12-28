@@ -514,10 +514,7 @@ class Family::DataExporter
       # a trade carries only what the user set on its lot: the lot's total
       # cost, and, on a sale, the trade whose lot it names to sell from. Trades
       # go in the order Holding::PortfolioCache#trades replays them: by date,
-      # then as entered, buys before sales entered together. An import stamps
-      # entries in file order, so the file's order is the imported replay
-      # order, and a named lot, which replays before its sale, is always
-      # ahead of it, even when an import arrives in chunks.
+      # then by entry time, buys before sales on ties, then by entry id.
       lot_total_costs = HoldingLot.derived.joins(:account).where(accounts: { family_id: @family.id })
         .where.not(manual_total_cost: nil).pluck(:source_entry_id, :manual_total_cost).to_h
       # The trade records load in bounded batches, each in the replay order
@@ -553,7 +550,9 @@ class Family::DataExporter
               amount_currency: trade.entry.currency,
               lot_total_cost: lot_total_costs[trade.entry.id],
               lot_source_trade_id: trade.lot_source_entry&.entryable_id,
-              created_at: trade.created_at,
+              created_at: trade.created_at.iso8601(6),
+              # Replay and cost basis locks use the entry's own timestamp.
+              entry_created_at: trade.entry.created_at.iso8601(6),
               updated_at: trade.updated_at
             }
           }.to_json
