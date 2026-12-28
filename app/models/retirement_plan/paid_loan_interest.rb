@@ -45,12 +45,16 @@ class RetirementPlan::PaidLoanInterest
   NEAR = BigDecimal("0.1")
 
   # The most charges in a month to try in every combination. A lender that posts
-  # more of them posts interest daily, so they are taken together.
+  # more of them posts interest daily (#daily_interest).
   MAX_CHARGES = 12
 
+  # The most days one daily posting covers: a long holiday weekend and its own.
+  LONGEST_GAP = 5
+
   # `amount` is in the loan's currency, nil with no rate into it. `owed` is what
-  # the loan owed as the month opened.
-  Charge = Data.define(:entry_id, :loan_id, :date, :amount, :owed, :paid_in_full)
+  # the loan owed as the month opened. `transfer_fee` is a fee recorded with a
+  # transfer into the loan, which is known not to be interest.
+  Charge = Data.define(:entry_id, :loan_id, :date, :amount, :owed, :paid_in_full, :transfer_fee)
   private_constant :Charge
 
   def initialize(family, account_ids:, date_range:, as_of:)
@@ -73,7 +77,7 @@ class RetirementPlan::PaidLoanInterest
       covered = if projection.settled?
         loan_charges
       elsif projection.applicable?
-        interest_among(loan_charges, Loan::RateResolver.for(loan))
+        interest_among(loan, loan_charges)
       else
         []
       end
@@ -82,22 +86,55 @@ class RetirementPlan::PaidLoanInterest
   end
 
   private
-    # The charges that make up each month's interest. Nothing on a loan's rows
-    # says which they are, and a lender can post it in several, so they are the
-    # ones whose total comes nearest to the interest on what was owed. With no
-    # total in range, the month has no interest to leave out.
-    def interest_among(loan_charges, rates)
+    # The charges that make up each month's interest. The payment pays for the
+    # period that opened at the due date before it, so that is the rate to look
+    # for, as Loan::Simulator does. A lender can also charge by the calendar
+    # month, so when a rate changes between the two, the nearer match counts.
+    def interest_among(loan, loan_charges)
+      rates = Loan::RateResolver.for(loan)
+
       loan_charges.group_by { |charge| charge.date.beginning_of_month }.flat_map do |month, month_charges|
-        expected = month_charges.first.owed * rates.accrual_rate_for(month) / 1200
-        range = (expected * INTEREST_RANGE.begin)..(expected * INTEREST_RANGE.end)
-        off = ->(set) { (set.sum(&:amount) - expected).abs }
+        candidates = month_charges.select { |charge| charge.amount&.positive? && !charge.transfer_fee }
+        [ period_opening(loan, month), month ].map { |date| month_charges.first.owed * rates.accrual_rate_for(date) / 1200 }.uniq
+          .map { |expected| [ adding_up_to(expected, candidates), expected ] }.reject { |set, _| set.empty? }
+          .min_by { |set, expected| (set.sum(&:amount) / expected - 1).abs }&.first || []
+      end
+    end
 
-        candidates = month_charges.select { |charge| charge.amount&.positive? && charge.amount <= range.end }
-        single = candidates.map { |charge| [ charge ] }.min_by(&off)
-        next single if single && off.call(single) <= expected * NEAR
+    # The day the period paid for in `month` opened: the due date before, or the
+    # start of the loan.
+    def period_opening(loan, month)
+      start = loan.origination_date
+      due = (month.year - start.year) * 12 + month.month - start.month
+      start >> [ due - 1, 0 ].max
+    end
 
-        sets = candidates.size > MAX_CHARGES ? [ candidates ] : (1..candidates.size).flat_map { |size| candidates.combination(size).to_a }
-        sets.select { |set| range.cover?(set.sum(&:amount)) }.min_by(&off) || []
+    # Nothing on a loan's rows says which are interest, and a lender can post it
+    # in several, so they are the ones whose total comes nearest to the interest
+    # `expected`. With no total in range, there is none to leave out.
+    def adding_up_to(expected, charges)
+      range = (expected * INTEREST_RANGE.begin)..(expected * INTEREST_RANGE.end)
+      off = ->(set) { (set.sum(&:amount) - expected).abs }
+
+      candidates = charges.select { |charge| charge.amount <= range.end }
+      single = candidates.map { |charge| [ charge ] }.min_by(&off)
+      return single if single && off.call(single) <= expected * NEAR
+      return [ daily(candidates), candidates ].find { |set| range.cover?(set.sum(&:amount)) } || [] if candidates.size > MAX_CHARGES
+
+      (1..candidates.size).flat_map { |size| candidates.combination(size).to_a }
+        .select { |set| range.cover?(set.sum(&:amount)) }.min_by(&off) || []
+    end
+
+    # The charges that are a day's interest, or several days' posted together
+    # after a weekend or a holiday. Most of them are one day's, so the middle one
+    # is. A premium that is a whole number of days' interest is taken for them,
+    # and interest whose daily amount changes in the month is left with the others.
+    def daily(charges)
+      day = charges.map(&:amount).sort[charges.size / 2]
+
+      charges.select do |charge|
+        days = (charge.amount / day).round
+        days.between?(1, LONGEST_GAP) && (charge.amount - day * days).abs <= day * days * NEAR
       end
     end
 
@@ -114,7 +151,8 @@ class RetirementPlan::PaidLoanInterest
     end
 
     # By account id. Each loan reads its own account, so that is loaded too,
-    # with the first valuation of those whose principal or start date it gives.
+    # with the first valuation, or the first entry's date, of those whose
+    # principal or start date it gives.
     def amortising_loans
       @amortising_loans ||= begin
         loans = Account.where(id: @account_ids, accountable_type: "Loan").includes(accountable: :account).map(&:accountable)
@@ -157,7 +195,8 @@ class RetirementPlan::PaidLoanInterest
                    WHERE b.account_id = la.id AND b.currency = la.currency AND b.end_balance > 0 AND b.date >= p.month
                    ORDER BY b.date LIMIT 1),
                  la.balance, 0),
-               p.repaid_on_loan OR NOT l.principal_only_transfers
+               p.repaid_on_loan OR NOT l.principal_only_transfers,
+               it.transfer_id IS NOT NULL
         FROM entries ie
         JOIN transactions it ON it.id = ie.entryable_id AND ie.entryable_type = 'Transaction'
         JOIN accounts la ON la.id = ie.account_id AND la.accountable_type = 'Loan'

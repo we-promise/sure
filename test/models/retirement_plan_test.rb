@@ -491,6 +491,57 @@ class RetirementPlanTest < ActiveSupport::TestCase
     end
   end
 
+  # The loan is charged about 20 of interest a day. In February 2026 that is 28
+  # postings, or 20 on weekdays, where a Monday's covers three days in one
+  # posting or in three. One lender was shut for five days.
+  test "a premium beside interest posted daily stays in living costs" do
+    february = Date.new(2026, 2, 1)..Date.new(2026, 2, 28)
+    weekdays = february.select(&:on_weekday?)
+    postings = {
+      "every day" => february.map { |date| [ date, 20 ] },
+      "Mondays in one" => weekdays.map { |date| [ date, date.monday? ? 60 : 20 ] },
+      "Mondays in three" => weekdays.flat_map { |date| [ [ date, 19 ] ] * (date.monday? ? 3 : 1) },
+      "a long holiday" => february.reject { |date| date.day.in?(5..8) }.map { |date| [ date, date.day == 9 ? 100 : 20 ] }
+    }
+
+    postings.each do |label, interest|
+      { [] => 0, [ [ 11, 45 ] ] => 45, [ [ 7, 15 ] ] => 15, [ [ 11, 200 ] ] => 200, [ [ 2, 45 ], [ 7, 200 ] ] => 245 }.each do |others, kept|
+        mine, loan = loan_charged([])
+        (interest + others.map { |day, amount| [ Date.new(2026, 2, day), amount ] })
+          .each { |date, amount| create_transaction(account: loan, date: date, amount: amount) }
+
+        assert_equal (2_000 + kept) * 12, RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs, "#{label} and #{others}"
+        [ mine, loan ].each(&:destroy!)
+      end
+    end
+  end
+
+  # 600 is a month's interest to the cent.
+  test "a transfer's fee on the loan is not taken for the month's interest" do
+    mine, loan = loan_charged([])
+    fee = create_transaction(account: loan, date: AS_OF - 1.month, amount: 600).transaction
+    Transfer.find_by!(outflow_transaction: mine.transactions.loan_payment.sole).fee_transactions << fee
+
+    assert_equal BigDecimal("31200"), RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs
+  end
+
+  # Due on the 15th, so the payment of 15 February pays the interest from 15
+  # January: 600 at 3.6%, or 266.67 at 1.6%. A lender that charges by the
+  # calendar month has February's at the rate it opened on.
+  test "a month's interest is judged at the rate its payment period or the month opened on" do
+    { [ "2026-02-01", 600 ] => 0, [ "2026-02-01", 267 ] => 0, [ "2026-02-01", 267, 400 ] => 400, [ "2026-01-16", 600 ] => 0,
+      [ "2026-01-15", 600 ] => 600, [ "2026-02-02", 267 ] => 267 }.each do |(reset_on, interest, premium), kept|
+      loan = own_account(owner: @member, amount: 200_000,
+                         accountable: Loan.new(rate_type: "variable", interest_rate: 3.6, term_months: 300, initial_balance: 200_000,
+                                               start_date: Date.new(2025, 6, 15), variable_rate_schedule: { reset_on => "1.6" }))
+      mine = pay_loan_with_interest(loan, interest: interest)
+      create_transaction(account: loan, date: AS_OF - 1.month, amount: premium) if premium
+
+      assert_equal (2_000 + kept) * 12, RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs, "#{[ interest, premium ].compact} with a reset on #{reset_on}"
+      [ mine, loan ].each(&:destroy!)
+    end
+  end
+
   # 150,000 of the 200,000 was repaid after the month: its interest was on the
   # whole amount.
   test "a month's interest is judged on what was owed then" do
@@ -733,8 +784,9 @@ class RetirementPlanTest < ActiveSupport::TestCase
     assert_equal BigDecimal("24000"), living_costs.call
   end
 
-  # Half the loans have no start date or principal of their own, which are then
-  # read from the account's first valuation.
+  # Some of the loans have no start date or principal of their own, which are then
+  # read from the account's first valuation. Others have no valuation either, and
+  # start on the day before the account's first entry.
   test "more loans add no queries" do
     loans = -> do
       2.times { pay_loan_with_interest(ended_loan(balance: 5_000)) }
@@ -743,6 +795,7 @@ class RetirementPlanTest < ActiveSupport::TestCase
         create_valuation(account: loan, date: AS_OF - 2.years, amount: 200_000)
         pay_loan_with_interest(loan)
       end
+      2.times { pay_loan_with_interest(own_account(owner: @member, amount: 200_000, accountable: amortising_loan)) }
     end
     queries = -> do
       count = 0
