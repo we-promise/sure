@@ -21,6 +21,29 @@ class KrakenAccount::SecurityResolverTest < ActiveSupport::TestCase
     assert_equal "CRYPTO:XNO", KrakenAccount::SecurityResolver.resolve("NANO").ticker
   end
 
+  # Before NANO was canonicalised, Kraken trades landed on CRYPTO:NANO. That
+  # record is renamed, so its trades stay with the asset instead of being split
+  # from the ones that now resolve to CRYPTO:XNO.
+  test "renames a legacy CRYPTO:NANO security to CRYPTO:XNO" do
+    legacy = Security.create!(ticker: "CRYPTO:NANO", name: "NANO",
+                              exchange_operating_mic: KrakenAccount::SecurityResolver::EXCHANGE_MIC)
+
+    resolved = KrakenAccount::SecurityResolver.resolve("NANO")
+
+    assert_equal legacy.id, resolved.id
+    assert_equal "CRYPTO:XNO", resolved.reload.ticker
+    assert_nil Security.find_by(ticker: "CRYPTO:NANO")
+  end
+
+  test "keeps an existing CRYPTO:XNO and leaves a legacy CRYPTO:NANO alone" do
+    mic = KrakenAccount::SecurityResolver::EXCHANGE_MIC
+    xno = Security.create!(ticker: "CRYPTO:XNO", name: "XNO", exchange_operating_mic: mic)
+    legacy = Security.create!(ticker: "CRYPTO:NANO", name: "NANO", exchange_operating_mic: mic)
+
+    assert_equal xno.id, KrakenAccount::SecurityResolver.resolve("NANO").id
+    assert_equal "CRYPTO:NANO", legacy.reload.ticker
+  end
+
   # A staked or bonded balance is the same asset in a different wallet. Left
   # in, "DOT28.S" resolves to a security of its own and the position is split.
   test "strips a staking or bonding suffix" do

@@ -44,6 +44,23 @@ class KrakenItem::ImporterTest < ActiveSupport::TestCase
     assert_equal "0.25", btc["hold_trade"]
   end
 
+  # NANO is canonicalised to XNO for the security and the Binance price, but
+  # Kraken itself still quotes the coin as NANOUSD.
+  test "prices a NANO balance from Kraken's NANOUSD pair" do
+    @provider.stubs(:get_asset_info).returns(asset_metadata.merge("NANO" => { "altname" => "NANO" }))
+    @provider.stubs(:get_extended_balance).returns(
+      "NANO" => { "balance" => "10.0", "credit" => "0", "credit_used" => "0", "hold_trade" => "0" }
+    )
+    @provider.stubs(:get_ticker).with("NANOUSD").returns("NANOUSD" => { "c" => [ "0.80" ] })
+
+    KrakenItem::Importer.new(@item, kraken_provider: @provider).import
+
+    nano = @item.kraken_accounts.first.raw_payload["assets"].find { |asset| asset["symbol"] == "XNO" }
+    assert_equal "0.8", nano["price_usd"]
+    assert_equal "8.0", nano["amount_usd"]
+    assert_equal "exact", nano["price_status"]
+  end
+
   test "skips Earn allocations already in BalanceEx and keeps hybrid Earn" do
     @provider.stubs(:get_asset_info).returns(asset_metadata.merge("ETH.B" => { "altname" => "ETH.B" }))
     @provider.stubs(:get_extended_balance).returns(
