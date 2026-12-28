@@ -432,6 +432,25 @@ class Portfolio::SectionRegistryIncomeTest < ActiveSupport::TestCase
     assert_empty income_locals[:expected]
   end
 
+  # Tax withheld can name the security when its dividend does not.
+  test "money taken back after a dividend that names no security does not stand for a payment" do
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 95) << (3 * quarter), amount: 50, security: aapl }
+    hold aapl
+    income_trade account: @account, date: @as_of - 2, amount: -5, security: aapl
+    assert_equal [ 50 ], income_locals[:expected].map(&:amount)
+
+    income_transaction account: @account, date: @as_of - 4, amount: 50
+    assert_empty income_locals[:expected]
+  end
+
+  test "a security with nothing but tax on record has no expected payment" do
+    income_trade account: @account, date: @as_of - 2, amount: -5, security: aapl
+    income_transaction account: @account, date: @as_of - 4, amount: 50
+    hold aapl
+
+    assert_empty income_locals[:expected]
+  end
+
   # The other account's payment, named and later, is not this one.
   test "a dividend that names no security is compared with the last payment into its own account" do
     other = create_portfolio_account(family: @family)

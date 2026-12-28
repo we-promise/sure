@@ -524,10 +524,11 @@ class Portfolio::SectionRegistry
       unnamed = paid.unattributed_events.select { |event| event.label == "Dividend" }
       holders = holdings_rows.to_h { |row| [ row.security.id, row.positions.map(&:account_id) ] }
       rows = paid.rows.reject do |row|
-        # A stock dividend carries no cash, so a security can have no events.
-        next true if row.security.cash? || row.events.empty?
+        # A stock dividend carries no cash, and tax or a reversal is no payment.
+        payments = row.events.select { |event| event.amount.positive? }
+        next true if row.security.cash? || payments.empty?
 
-        last_paid = row.events.group_by(&:account_id).transform_values { |events| events.map(&:date).max }
+        last_paid = payments.group_by(&:account_id).transform_values { |events| events.map(&:date).max }
         unnamed.any? do |event|
           holders[row.security.id]&.include?(event.account_id) && event.date > last_paid.fetch(event.account_id, last_paid.values.max)
         end

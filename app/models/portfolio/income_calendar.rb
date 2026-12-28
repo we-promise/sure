@@ -53,7 +53,9 @@ class Portfolio::IncomeCalendar
   # last overdue by the whole tolerance and every step early by as much.
   def self.history_start(as_of)
     yearly = CADENCES.max_by(&:months)
-    (as_of << yearly.months * yearly.min_payments) - yearly.tolerance_days * yearly.min_payments
+    last = (as_of - yearly.tolerance_days) << yearly.months
+    # One step at a time, since a leap day between two of them moves the date.
+    (yearly.min_payments - 1).times.reduce(last) { |date, _| (date << yearly.months) - yearly.tolerance_days }
   end
 
   # `rows` are Portfolio::IncomeBySecurity rows over the history, and

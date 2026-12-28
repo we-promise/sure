@@ -199,6 +199,14 @@ class Portfolio::IncomeCalendarTest < ActiveSupport::TestCase
     assert_empty upcoming(paid(oldest - 1, *dates.last(2)))
   end
 
+  test "a leap day among those steps does not cut the oldest payment off" do
+    as_of = Date.new(2027, 3, 1)
+    dates = [ Date.new(2023, 12, 28), Date.new(2025, 1, 18), Date.new(2026, 2, 8) ]
+
+    assert_equal [ Date.new(2027, 2, 8) ], upcoming(paid(*dates), as_of: as_of).map(&:date)
+    assert_equal dates.first, Portfolio::IncomeCalendar.history_start(as_of)
+  end
+
   test "tax withheld nets off its payment, and a reversed payment does not count" do
     taxed = quarterly(4, last: Date.new(2026, 7, 15)) + [ event(Date.new(2026, 7, 15), -1) ]
     assert_equal BigDecimal(3), upcoming(taxed).sole.amount
