@@ -11124,6 +11124,8 @@ paths:
                       type: string
                     investment_activity_label:
                       type: string
+                      description: Changing a Trading 212 trade to or from Transfer
+                        recalculates its cash amount. Transfers have zero cash amount.
         required: true
     delete:
       summary: Delete trade

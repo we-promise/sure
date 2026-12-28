@@ -619,7 +619,7 @@ RSpec.describe 'API V1 Trades', type: :request do
               name: { type: :string },
               notes: { type: :string },
               currency: { type: :string },
-              investment_activity_label: { type: :string }
+              investment_activity_label: { type: :string, description: 'Changing a Trading 212 trade to or from Transfer recalculates its cash amount. Transfers have zero cash amount.' }
             }
           }
         }

@@ -863,19 +863,27 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     end
   end
 
-  test "clears provider exchange rate when a locked cash currency differs" do
-    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
-    attributes = { external_id: "locked_cash_currency", security: securities(:aapl), quantity: 1, price: 100,
+  test "keeps the trade's basis rate while using the cash currency's own rate" do
+    account = families(:empty).accounts.create!(name: "FX account", currency: "USD", balance: 1000, accountable: Investment.new)
+    security = Security.create!(ticker: "FXBASIS", name: "FX basis")
+    security.prices.create!(date: Date.current, price: 100, currency: "USD")
+    adapter = Account::ProviderImportAdapter.new(account)
+    attributes = { external_id: "locked_cash_currency", security: security, quantity: 1, price: 100,
                    amount: 100, currency: "EUR", date: Date.current, source: "plaid", exchange_rate: 1.1 }
     entry = adapter.import_trade(**attributes)
     entry.reload.trade.reload
     entry.update!(currency: "GBP")
     entry.lock_saved_attributes!
 
-    adapter.import_trade(**attributes.merge(exchange_rate: 1.2))
+    adapter.import_trade(**attributes)
+    ExchangeRate.create!(from_currency: "GBP", to_currency: "USD", date: Date.current, rate: 1.3)
 
     assert_equal "GBP", entry.reload.currency
-    assert_nil entry.trade.exchange_rate
+    assert_equal 1.1, entry.trade.exchange_rate
+    holding = Holding::ForwardCalculator.new(account).calculate.find { |row| row.security_id == security.id && row.date == Date.current }
+    assert_equal 110, holding.cost_basis
+    converted = Balance::SyncCache.new(account).entries.find { |row| row.id == entry.id }
+    assert_equal 130, converted.amount
   end
 
   # So user-entered fees aren't erased by syncing from providers that don't report fees

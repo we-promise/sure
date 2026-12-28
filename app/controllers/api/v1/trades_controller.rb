@@ -196,7 +196,9 @@ class Api::V1::TradesController < Api::V1::BaseController
       }.compact
 
       type_or_nature = flat[:type].presence || flat[:nature].presence
-      return entry_params unless flat.key?(:qty) || flat.key?(:price) || type_or_nature
+      transfer_label_change = @entry.source == "trading212" && flat[:investment_activity_label].present? &&
+        [ @trade.investment_activity_label, flat[:investment_activity_label] ].include?(Trade::TRANSFER_LABEL)
+      return entry_params unless flat.key?(:qty) || flat.key?(:price) || type_or_nature || transfer_label_change
 
       # Any of qty, price, type or nature rewrites the trade as create builds
       # it, taking what the request leaves out from the stored trade. A qty or
@@ -211,8 +213,7 @@ class Api::V1::TradesController < Api::V1::BaseController
       entry_params[:name] = Trade.build_name(is_sell ? "sell" : "buy", qty, ticker) if ticker.present?
       type_label = Trade::CreateForm::SECURITY_TRADE_LABELS[flat[:type].to_s.downcase]
       entry_params[:entryable_attributes][:investment_activity_label] = flat[:investment_activity_label].presence || type_label || @trade.label_for_side(sell: is_sell)
-      entry_params[:amount] = if @entry.source == "trading212" && @trade.investment_activity_label == Trade::TRANSFER_LABEL &&
-          entry_params[:entryable_attributes][:investment_activity_label] == Trade::TRANSFER_LABEL
+      entry_params[:amount] = if @entry.source == "trading212" && entry_params[:entryable_attributes][:investment_activity_label] == Trade::TRANSFER_LABEL
         0
       else
         signed_qty * price + @trade.fee

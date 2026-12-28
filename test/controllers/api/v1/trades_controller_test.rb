@@ -330,6 +330,24 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 110, entry.trade.price
   end
 
+  test "relabeling a Trading 212 transfer recalculates its cash amount" do
+    entry = @investment_account.entries.create!(
+      name: "Transfer shares", date: Date.current, amount: 0, currency: "USD", source: "trading212",
+      entryable: Trade.new(security: securities(:aapl), qty: -2, price: 100, currency: "USD",
+                           investment_activity_label: "Transfer")
+    )
+
+    patch api_v1_trade_url(entry.trade), params: { trade: { investment_activity_label: "Sell" } }, headers: api_headers(read_write_api_key)
+    assert_response :success
+    assert_equal(-200, entry.reload.amount)
+    assert_equal "Sell", entry.trade.investment_activity_label
+
+    patch api_v1_trade_url(entry.trade), params: { trade: { investment_activity_label: "Transfer" } }, headers: api_headers(read_write_api_key)
+    assert_response :success
+    assert_equal 0, entry.reload.amount
+    assert_equal "Transfer", entry.trade.investment_activity_label
+  end
+
   # The update and its follow-up writes are one change: if marking fails, the
   # edit rolls back too, so a retry finds the change still to make and marks,
   # locks and syncs it then.

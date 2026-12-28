@@ -130,7 +130,7 @@ class Balance::SyncCache
         missing_rate_pairs = []
 
         converted = entries_scope.to_a.filter_map do |e|
-          custom_rate = e.entryable.exchange_rate if e.entryable.respond_to?(:exchange_rate)
+          custom_rate = e.cash_exchange_rate
 
           # Use Money#exchange_to with custom rate if available, standard lookup otherwise.
           # Mutate the entry in place rather than dup'ing — these instances are scoped to

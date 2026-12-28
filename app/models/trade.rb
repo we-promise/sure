@@ -51,7 +51,9 @@ class Trade < ApplicationRecord
   # it (to_d), or nil when the app would not use it. The app applies it on two
   # paths: the cost basis (Holding::TradeCalculatorHelpers) converts price and
   # fee from trade.currency, and the cash balance (Balance::SyncCache) converts
-  # entry.amount_money from entry.currency. The two currencies are the same
+  # entry.amount_money from entry.currency when that rate applies to cash.
+  # Entry#cash_exchange_rate uses a dated cash rate for a different foreign
+  # cash currency. The two currencies are the same
   # unless the web form or PATCH /api/v1/trades/:id changed entry.currency,
   # which leaves trade.currency as it was. So the rate is returned when either
   # currency differs from the account's, and is nil when none is stored, it is

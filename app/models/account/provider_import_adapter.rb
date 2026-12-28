@@ -807,9 +807,6 @@ class Account::ProviderImportAdapter
         entry_attributes.reject! { |attribute, _| entry.locked?(attribute) }
         trade_attributes.delete(:security) if trade.locked?(:security_id)
         trade_attributes.delete(:exchange_rate) if trade.locked?(:extra)
-        if (entry.locked?(:amount) || entry.locked?(:currency)) && entry.currency != currency && !trade.locked?(:extra)
-          trade_attributes[:exchange_rate] = nil
-        end
         trade_attributes.reject! { |attribute, _| trade.locked?(attribute) }
       end
 
