@@ -19,6 +19,64 @@ class Holding::ReverseCalculatorTest < ActiveSupport::TestCase
     assert_equal [], calculated
   end
 
+  # SimpleFIN creates offline CUSTOM:* and CRYPTO:* securities with a
+  # current-day provider price only. Without carrying that price back, the
+  # reverse walk leaves every earlier day unpriced and the balance chart shows
+  # $0 until sync day (GH #6892).
+  test "a CUSTOM provider snapshot price is carried backward before first sync" do
+    @account.entries.create!(
+      name: "Opening", date: 30.days.ago.to_date, amount: 0, currency: "USD",
+      entryable: Valuation.new(kind: "opening_anchor")
+    )
+
+    security = Security.create!(ticker: "CUSTOM:BROKERED_CD_X1Y2Z", name: "Brokered CD", offline: true)
+    simplefin_item = @account.family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.com/access")
+    simplefin_account = simplefin_item.simplefin_accounts.create!(
+      name: "Brokerage", currency: "USD", account_type: "investment", current_balance: 100
+    )
+    account_provider = AccountProvider.create!(account: @account, provider: simplefin_account)
+    @account.holdings.create!(
+      security: security, date: Date.current, qty: 2, price: 50, amount: 100,
+      currency: "USD", account_provider: account_provider
+    )
+
+    snapshot = OpenStruct.new(to_h: { security.id => 2 })
+    historical_date = 10.days.ago.to_date
+    calculated = Holding::ReverseCalculator.new(@account, portfolio_snapshot: snapshot).calculate
+    held = calculated.find { |h| h.security_id == security.id && h.date == historical_date }
+
+    assert_not_nil held, "expected a holding on #{historical_date}"
+    assert_equal 100, held.amount
+    assert_equal 50, held.price
+  end
+
+  test "an offline CRYPTO provider snapshot price is carried backward before first sync" do
+    @account.update!(accountable: Crypto.new)
+    @account.entries.create!(
+      name: "Opening", date: 30.days.ago.to_date, amount: 0, currency: "USD",
+      entryable: Valuation.new(kind: "opening_anchor")
+    )
+
+    security = Security.create!(ticker: "CRYPTO:BTC", name: "Bitcoin", offline: true)
+    simplefin_item = @account.family.simplefin_items.create!(name: "SimpleFIN Crypto", access_url: "https://example.com/access")
+    simplefin_account = simplefin_item.simplefin_accounts.create!(
+      name: "Crypto", currency: "USD", account_type: "investment", current_balance: 40_000
+    )
+    account_provider = AccountProvider.create!(account: @account, provider: simplefin_account)
+    @account.holdings.create!(
+      security: security, date: Date.current, qty: 1, price: 40_000, amount: 40_000,
+      currency: "USD", account_provider: account_provider
+    )
+
+    snapshot = OpenStruct.new(to_h: { security.id => 1 })
+    historical_date = 10.days.ago.to_date
+    calculated = Holding::ReverseCalculator.new(@account, portfolio_snapshot: snapshot).calculate
+    held = calculated.find { |h| h.security_id == security.id && h.date == historical_date }
+
+    assert_not_nil held, "expected a holding on #{historical_date}"
+    assert_equal 40_000, held.amount
+  end
+
   test "holding generation respects user timezone and last generated date is current user date" do
     # Simulate user in EST timezone
     Time.use_zone("America/New_York") do

@@ -342,6 +342,7 @@ class Holding::PortfolioCache
         price_unpriced_trade_days(security_id, trades, earlier: earlier[security_id])
       end
       @security_cache.each_key { |security_id| reprice_holding_source(security_id) }
+      @security_cache.each_key { |security_id| carry_provider_snapshot_prices(security_id) }
     end
 
     # A lookup for holding prices alone (the reverse calculator reads today's
@@ -349,6 +350,34 @@ class Holding::PortfolioCache
     # finds the day's price as worked out on this sync; on a day after a trade
     # at no price, the latest one before it, which that trade's day carries
     # forward; otherwise, where the day has none, the row's own, as before.
+    # CUSTOM:* and offline CRYPTO:* positions arrive from a provider with a
+    # current-day snapshot price only. Fill the gap before that price with the
+    # earliest known figure so reverse-calculated history does not drop to $0.
+    def carry_provider_snapshot_prices(security_id)
+      cached = @security_cache[security_id]
+      security = cached[:security]
+      return unless provider_snapshot_priced_security?(security)
+
+      prices_by_date = cached[:prices_by_date]
+      known = prices_by_date.sort_by(&:first)
+      return if known.empty?
+
+      (account.start_date..Date.current).each do |date|
+        next if prices_by_date.key?(date)
+
+        filled = nearest_known_price(security, known, date, barrier_dates: cached[:barrier_dates])
+        next unless filled
+
+        prices_by_date[date] = filled
+        cached[:prices_by_date_and_source][[ date, filled.source ]] ||= filled
+      end
+    end
+
+    def provider_snapshot_priced_security?(security)
+      ticker = security.ticker.to_s
+      ticker.start_with?("CUSTOM:") || (security.offline? && ticker.start_with?("CRYPTO:"))
+    end
+
     def reprice_holding_source(security_id)
       cached = @security_cache[security_id]
       known_dates = nil
