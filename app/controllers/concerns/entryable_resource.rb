@@ -22,7 +22,7 @@ module EntryableResource
   # A vest's shares, income and taxes are edited together on its own screen.
   def show
     vest = @entry.vest
-    redirect_to vest_path(vest) if vest
+    redirect_to vest_path(vest, params.permit(:view_ctx, :is_filtered)) if vest
   end
 
   def new
