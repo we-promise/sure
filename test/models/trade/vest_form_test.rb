@@ -754,6 +754,20 @@ class Trade::VestFormTest < ActiveSupport::TestCase
                          at: date.in_time_zone("America/Los_Angeles") + 5.minutes)
   end
 
+  # A running sync may have read the vest before the save changed it.
+  test "a save during a sync has the account synced again once that sync is done" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
+    assert form.save, form.errors.full_messages.to_sentence
+    running = @account.sync_later
+    running.start!
+
+    reopened = Trade::VestForm.for(form.entry.reload)
+    reopened.price = 12
+    assert reopened.save, reopened.errors.full_messages.to_sentence
+
+    assert running.reload.full_resync_requested
+  end
+
   test "saving an existing vest locks it and its parts first, in a bulk edit's order, so overlapping saves queue up" do
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
     form.save

@@ -254,8 +254,7 @@ class Trade::VestForm
     end
     return false unless recorded
 
-    account.sync_later
-    EntryScheduledSyncJob.schedule_for(@entry)
+    @entry.sync_account_later
     true
   rescue ActiveRecord::RecordInvalid => e
     errors.add(:base, e.record.errors.full_messages.to_sentence)
