@@ -174,10 +174,40 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
 
     @entry.trade.update!(extra: {})
     patch trade_url(@entry), params: {
-      entry: { amount: -280, nature: "inflow", entryable_attributes: { id: @entry.entryable_id, qty: 10, price: 28 } }
+      entry: { amount: 0, nature: "inflow", entryable_attributes: { id: @entry.entryable_id, qty: 10, price: 29 } }
     }
     assert_redirected_to account_url(@entry.account)
-    assert_equal(-280, @entry.reload.amount)
+    assert_equal 0, @entry.reload.amount
+
+    patch trade_url(@entry), params: {
+      entry: { amount: -285, nature: "inflow", entryable_attributes: { id: @entry.entryable_id, qty: 10, price: 29 } }
+    }
+    assert_redirected_to account_url(@entry.account)
+    assert_equal(-285, @entry.reload.amount)
+  end
+
+  test "a drawer price edit before FOP classification leaves derived cash unlocked" do
+    @entry.update!(source: "trading212", external_id: "drawer_legacy_fop", amount: -200, name: "Imported execution")
+    @entry.trade.update!(qty: -2, price: 100, fee: 0, investment_activity_label: "Sell")
+
+    patch trade_url(@entry), params: {
+      entry: { nature: "inflow", entryable_attributes: { id: @entry.entryable_id, qty: 2, price: 110 } }
+    }
+
+    assert_redirected_to account_url(@entry.account)
+    assert_equal(-220, @entry.reload.amount)
+    assert_not @entry.locked?(:amount)
+    assert_not @entry.locked?(:name)
+
+    Account::ProviderImportAdapter.new(@entry.account).import_trade(
+      external_id: @entry.external_id, source: "trading212", security: @entry.trade.security,
+      quantity: -2, price: 100, amount: 0, currency: @entry.currency,
+      date: @entry.date, activity_label: "Transfer", cashless_transfer: true
+    )
+
+    assert_equal 0, @entry.reload.amount
+    assert_equal "Transfer", @entry.trade.investment_activity_label
+    assert_equal 110, @entry.trade.price
   end
 
   test "creates deposit entry" do

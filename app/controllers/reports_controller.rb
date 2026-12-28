@@ -1072,6 +1072,7 @@ class ReportsController < ApplicationController
         .where(entries: { account_id: Current.user.finance_accounts.select(:id) })
         .merge(Account.included_in_reports)
         .where("trades.qty < 0")
+        .where.not(Trade.provider_cashless_transfer_condition(entry: Entry.arel_table, trade: Trade.arel_table))
         # A transfer out has the same negative quantity as a sale and would be
         # counted and listed as one. Nothing was sold, so it belongs in neither.
         .where(

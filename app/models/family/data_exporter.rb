@@ -547,6 +547,7 @@ class Family::DataExporter
               currency: trade.currency,
               fee: trade.fee,
               investment_activity_label: trade.investment_activity_label,
+              cashless_transfer: trade.provider_cashless_transfer?,
               exchange_rate: trade.numeric_exchange_rate,
               # The cost basis applies exchange_rate from currency (the
               # trade's), the cash balance from amount_currency (the entry's),

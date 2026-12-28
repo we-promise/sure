@@ -733,15 +733,6 @@ class Account::ProviderImportAdapter
     raise ArgumentError, "Cashless transfers must have zero cash" if cashless_transfer && !amount.to_d.zero?
 
     Account.transaction do
-      # Generate name if not provided
-      trade_name = if name.present?
-        name
-      else
-        trade_type = quantity.negative? ? "sell" : "buy"
-        trade_type = quantity.negative? ? "transfer_out" : "transfer_in" if cashless_transfer
-        Trade.build_name(trade_type, quantity, security.ticker)
-      end
-
       # Use find_or_initialize_by with external_id if provided, otherwise create new
       entry = if external_id.present?
         # Find or initialize by both external_id AND source
@@ -781,7 +772,7 @@ class Account::ProviderImportAdapter
       end
 
       if cashless_transfer && entry.persisted? && entry.locked?(:amount) && !entry.amount.zero?
-        raise ArgumentError, "Locked amount conflicts with a cashless transfer"
+        raise ArgumentError, "Locked amount conflicts with a cashless transfer. Set the amount to zero or unlock it before syncing."
       end
 
       if cashless_transfer && entry.persisted? && currency != trade.currency && trade.locked?(:price) != trade.locked?(:currency)
@@ -801,8 +792,7 @@ class Account::ProviderImportAdapter
       entry_attributes = {
         date: date,
         amount: amount,
-        currency: currency,
-        name: trade_name
+        currency: currency
       }
 
       if entry.persisted? && cashless_transfer
@@ -813,6 +803,15 @@ class Account::ProviderImportAdapter
       end
 
       trade.assign_attributes(trade_attributes)
+      unless cashless_transfer && entry.persisted? && entry.locked?(:name)
+        named_quantity = cashless_transfer ? trade.qty : quantity
+        trade_type = if cashless_transfer
+          named_quantity.negative? ? "transfer_out" : "transfer_in"
+        else
+          named_quantity.negative? ? "sell" : "buy"
+        end
+        entry_attributes[:name] = name.presence || Trade.build_name(trade_type, named_quantity, trade.security.ticker)
+      end
       # The FX writer also updates extra. Apply provider classification afterwards.
       trade.extra = (trade.extra || {}).merge("cashless_transfer" => cashless_transfer) unless cashless_transfer.nil?
       entry.assign_attributes(entry_attributes)

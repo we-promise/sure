@@ -90,8 +90,6 @@ class Api::V1::TradesController < Api::V1::BaseController
   end
 
   def update
-    return unless valid_trade_update_semantics?
-
     # The edit and its follow-up writes commit together, as in
     # TransactionsController#update: if one fails, a retry still finds the
     # change to make.
@@ -99,6 +97,8 @@ class Api::V1::TradesController < Api::V1::BaseController
       @trade.lock!("FOR NO KEY UPDATE")
       @entry.lock!("FOR NO KEY UPDATE")
       @entry.entryable = @trade
+      raise ActiveRecord::Rollback unless valid_trade_update_semantics?
+
       updatable = build_entry_params_for_update
       raise ActiveRecord::Rollback if performed?
 
@@ -107,7 +107,8 @@ class Api::V1::TradesController < Api::V1::BaseController
         # that changes nothing must not mark the entry user-modified, which would
         # stop provider imports from updating it.
         if @entry.saved_changes.any? || @entry.entryable.saved_changes.any?
-          @entry.lock_saved_attributes!
+          exclusions = @trade.valuation_lock_exclusions(submitted_amount: trade_update_params[:amount], submitted_name: trade_update_params[:name])
+          @entry.lock_saved_attributes!(except: exclusions)
           @entry.mark_user_modified!
           @entry.sync_account_later
         end
@@ -212,15 +213,19 @@ class Api::V1::TradesController < Api::V1::BaseController
       is_sell = type_or_nature ? trade_sell_from_type_or_nature?(type_or_nature) : @trade.qty.negative?
       signed_qty = is_sell ? -qty : qty
       entry_params[:entryable_attributes].merge!(qty: signed_qty, price: price)
+      cashless_transfer = @trade.cashless_transfer?
       ticker = @trade.security&.ticker
-      entry_params[:name] = Trade.build_name(is_sell ? "sell" : "buy", qty, ticker) if ticker.present? && !@trade.cashless_transfer?
-      type_label = Trade::CreateForm::SECURITY_TRADE_LABELS[flat[:type].to_s.downcase]
-      entry_params[:entryable_attributes][:investment_activity_label] = flat[:investment_activity_label].presence || type_label || @trade.label_for_side(sell: is_sell)
-      entry_params[:amount] = if @trade.cashless_transfer? && (@trade.provider_cashless_transfer? || !flat.key?(:amount))
-        0
-      else
-        signed_qty * price + @trade.fee
+      explicit_name = @trade.awaiting_trading212_classification? && (@entry.locked?(:name) || flat[:name].present?)
+      if ticker.present? && !cashless_transfer && !explicit_name
+        entry_params[:name] = Trade.build_name(is_sell ? "sell" : "buy", qty, ticker)
       end
+      default_label = if cashless_transfer
+        @trade.investment_activity_label
+      else
+        Trade::CreateForm::SECURITY_TRADE_LABELS[flat[:type].to_s.downcase] || @trade.label_for_side(sell: is_sell)
+      end
+      entry_params[:entryable_attributes][:investment_activity_label] = flat[:investment_activity_label].presence || default_label
+      entry_params[:amount] = @trade.amount_after_valuation(qty: signed_qty, price: price, fee: @trade.fee, submitted_amount: flat[:amount])
 
       entry_params
     end
@@ -428,7 +433,8 @@ class Api::V1::TradesController < Api::V1::BaseController
         return false
       end
 
-      if label.present? && label != expected_label
+      existing_cashless_label = label == @trade.investment_activity_label && @trade.cashless_transfer?
+      if label.present? && label != expected_label && !existing_cashless_label
         render_validation_error(
           I18n.t("trades.api_errors.invalid_activity_label"),
           [ I18n.t("trades.api_errors.activity_label_must_match_type", label: expected_label, type: type) ]

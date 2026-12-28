@@ -374,7 +374,7 @@ class Holding::PortfolioCache
     end
 
     def unpriced_trade?(trade)
-      !trade.price&.positive? && UNPRICED_SHARE_LABELS.include?(trade.investment_activity_label)
+      !trade.price&.positive? && (UNPRICED_SHARE_LABELS.include?(trade.investment_activity_label) || trade.provider_cashless_transfer?)
     end
 
     # A day whose only price would have been an unpriced trade's takes the

@@ -809,6 +809,9 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
     assert_equal :external_inflow, Portfolio::FlowClassifier.new(scope_account_ids: [ @account.id ]).classify(entry.reload)
     assert_equal BigDecimal("1200"), daily_returns.net_security_transfers
     assert_equal [ BigDecimal("1200"), BigDecimal("0") ], daily_returns.rows.map(&:external_flow)
+    statement = InvestmentStatement.new(@family, account_ids: [ @account.id ])
+    period = Period.custom(start_date: @day_one, end_date: @day_two)
+    assert_equal 1_200, statement.net_contributions(period: period).amount
   end
 
   # A bought unit priced in a currency with no rate into the account's: what

@@ -116,7 +116,8 @@ class TradesController < ApplicationController
         next false unless @entry.update(update_entry_params)
 
         if @entry.saved_changes.any? || @entry.entryable.saved_changes.any?
-          @entry.lock_saved_attributes!
+          exclusions = trade.valuation_lock_exclusions(submitted_amount: entry_params[:amount], submitted_name: entry_params[:name])
+          @entry.lock_saved_attributes!(except: exclusions)
           @entry.mark_user_modified!
           @entry.sync_account_later
         end
@@ -175,11 +176,9 @@ class TradesController < ApplicationController
         qty = is_sell ? -qty.to_d.abs : qty.to_d.abs
         fee_val = fee.present? ? fee.to_d : (@entry.trade&.fee || 0)
         update_params[:entryable_attributes][:qty] = qty
-        update_params[:amount] = if @entry.trade.cashless_transfer? && (@entry.trade.provider_cashless_transfer? || !update_params.key?(:amount))
-          0
-        else
-          qty * price.to_d + fee_val
-        end
+        cashless_transfer = @entry.trade.cashless_transfer?
+        update_params[:amount] = @entry.trade.amount_after_valuation(qty: qty, price: price.to_d,
+                                                                   fee: fee_val, submitted_amount: update_params[:amount])
 
         # Sync investment_activity_label with Buy/Sell type if not explicitly set to something else
         # Check both the submitted param and the existing record's label
@@ -191,7 +190,8 @@ class TradesController < ApplicationController
 
         # Update entry name to reflect Buy/Sell change
         ticker = @entry.trade&.security&.ticker
-        if ticker.present? && !@entry.trade.cashless_transfer?
+        explicit_name = @entry.trade.awaiting_trading212_classification? && (@entry.locked?(:name) || update_params[:name].present?)
+        if ticker.present? && !cashless_transfer && !explicit_name
           update_params[:name] = Trade.build_name(is_sell ? "sell" : "buy", qty.abs, ticker)
         end
       end

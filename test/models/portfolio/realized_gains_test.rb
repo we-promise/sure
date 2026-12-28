@@ -48,6 +48,9 @@ class Portfolio::RealizedGainsTest < ActiveSupport::TestCase
   test "a transfer out is not a realised sale" do
     holding_snapshot account: @account, date: @march, cost_basis: 100
     sell_trade account: @account, date: @march, qty: 2, price: 150, label: "Transfer"
+    entry = sell_trade account: @account, date: @march, qty: 2, price: 150, label: "Sell"
+    entry.update!(amount: 0)
+    entry.trade.update!(extra: { "cashless_transfer" => true })
 
     assert_empty realized.buckets
     assert_equal 0, realized.trade_count

@@ -38,6 +38,12 @@ class Holding::ForwardCalculatorTest < ActiveSupport::TestCase
     end
     assert_equal "Buy", entry.trade.reload.investment_activity_label
     assert_nil entry.trade.unrealized_gain_loss
+
+    snapshot = @account.holdings.create!(security: @voo, date: Date.current.yesterday,
+                                        qty: 10, price: 470, amount: 4_700, currency: "USD")
+    assert_nil snapshot.avg_cost
+    sale = create_trade(@voo, account: @account, qty: -2, price: 500, date: Date.current)
+    assert_nil snapshot.avg_cost_before(sale)
   end
 
   test "holding generation respects user timezone and last generated date is current user date" do

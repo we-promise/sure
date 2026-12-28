@@ -11099,8 +11099,8 @@ paths:
                         out is taken from the trade. Provider-confirmed cashless transfers
                         remain cashless when edited and retain their name unless a
                         replacement is supplied. Legacy Trading 212 cashless transfers
-                        without provider classification retain zero cash unless amount
-                        is also supplied.
+                        without provider classification retain zero cash unless a
+                        nonblank amount is supplied.
                     price:
                       type: number
                       description: Positive price per unit
@@ -11112,7 +11112,9 @@ paths:
                       - sweep_in
                       - sweep_out
                       - reinvestment
-                      description: Side of the trade; takes precedence over nature
+                      description: Side of the trade. Takes precedence over nature.
+                        For cashless transfers an explicit investment_activity_label
+                        is required to change the label.
                     nature:
                       type: string
                       enum:
@@ -11128,8 +11130,10 @@ paths:
                     amount:
                       type: number
                       description: Cash amount in the entry currency. Quantity, price,
-                        type or nature edits recompute this amount. Provider-confirmed
-                        cashless transfers remain cashless when edited.
+                        type or nature edits ordinarily recompute this amount. Provider-confirmed
+                        cashless transfers remain cashless. For a Trading 212 fill
+                        awaiting classification, an explicit amount is kept, and recalculated
+                        cash remains unlocked.
                     investment_activity_label:
                       type: string
                       description: A label-only edit preserves the stored cash amount

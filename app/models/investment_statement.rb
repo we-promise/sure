@@ -39,8 +39,9 @@ class InvestmentStatement
   def net_contributions(period: Period.current_month)
     t = totals(period: period)
     cash = t.contributions - t.withdrawals
-    journals = Trade.joins(:entry).where(investment_activity_label: Portfolio::FlowClassifier::TRANSFER_LABEL)
-      .where(entries: { account_id: totals_account_ids, amount: 0, date: ..period.end_date })
+    journals = Trade.joins(:entry)
+      .where(Portfolio::DailyReturns.journal_sql(entry: "entries", trade: "trades"))
+      .where(entries: { account_id: totals_account_ids, date: ..period.end_date })
     return cash unless journals.exists?
 
     # An earlier journal can first acquire a price in this period. The daily

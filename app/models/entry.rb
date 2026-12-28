@@ -513,7 +513,7 @@ class Entry < ApplicationRecord
   end
 
   # Called after a user's own edit, never by a sync or a rule.
-  def lock_saved_attributes!
+  def lock_saved_attributes!(except: [])
     excluded_by_user = saved_change_to_excluded? && excluded? # super saves again, which resets saved changes
     super
     entryable.lock_saved_attributes!

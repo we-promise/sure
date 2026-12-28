@@ -56,6 +56,30 @@ class Trade < ApplicationRecord
     investment_activity_label == TRANSFER_LABEL && entry&.source == "trading212" && entry.amount.zero?
   end
 
+  def awaiting_trading212_classification?
+    entry&.source == "trading212" && provider_cashless_classification.nil?
+  end
+
+  # Until the fill is classified, a valuation edit can recalculate fields that
+  # the provider will need to repair. Only lock them if the user supplied them.
+  def valuation_lock_exclusions(submitted_amount:, submitted_name:)
+    return [] unless awaiting_trading212_classification?
+
+    { "amount" => submitted_amount, "name" => submitted_name }.select { |_, value| value.blank? }.keys
+  end
+
+  def amount_after_valuation(qty:, price:, fee:, submitted_amount:)
+    return 0 if provider_cashless_transfer?
+
+    if awaiting_trading212_classification?
+      return submitted_amount if submitted_amount.present?
+      return entry.amount if entry.locked?(:amount)
+      return 0 if cashless_transfer?
+    end
+
+    qty * price + fee
+  end
+
   def self.provider_cashless_transfer_sql(entry:, trade:)
     provider_cashless_transfer_condition(entry: Arel::Table.new(entry), trade: Arel::Table.new(trade)).to_sql
   end
@@ -73,7 +97,7 @@ class Trade < ApplicationRecord
   end
 
   def exchange_rate
-    extra&.dig("exchange_rate")
+    extra["exchange_rate"] if extra.is_a?(Hash)
   end
 
   # The stored exchange rate as a number, read the way Money#exchange_to reads
@@ -381,10 +405,15 @@ class Trade < ApplicationRecord
   private
 
     def provider_cashless_classification
-      reported = extra&.fetch("cashless_transfer", nil)
+      return unless extra.is_a?(Hash)
+
+      reported = extra["cashless_transfer"]
       return reported unless reported.nil?
 
-      legacy_flag = extra&.dig("trading212", "fop")
+      legacy = extra["trading212"]
+      return unless legacy.is_a?(Hash)
+
+      legacy_flag = legacy["fop"]
       legacy_flag if !legacy_flag.nil? && entry&.source == "trading212"
     end
 
@@ -428,7 +457,7 @@ class Trade < ApplicationRecord
     end
 
     def exchange_rate_must_be_valid
-      if extra&.dig("exchange_rate_invalid")
+      if extra.is_a?(Hash) && extra["exchange_rate_invalid"]
         errors.add(:exchange_rate, "must be a number")
       elsif exchange_rate.present?
         numeric_rate = Float(exchange_rate) rescue nil
