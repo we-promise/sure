@@ -333,6 +333,32 @@ class PortfoliosTest < ApplicationSystemTestCase
     assert_equal({ "equity" => 80, "fixed_income" => 20 }, @user.reload.portfolio_allocation_targets["weights"])
   end
 
+  # An amount pushed past the table's edge is still in the DOM, so the
+  # assertion is on where it is drawn.
+  test "an income row opens on its payments on a phone, with the amounts in view" do
+    payer = Security.create!(ticker: "TSTINC", name: "Test Income Fund")
+    account = @user.family.accounts.create!(name: "Broker", balance: 1_000, currency: "USD", accountable: Investment.new, owner: @user)
+    account.balances.create!(date: Date.current, currency: "USD", balance: 1_000)
+    account.entries.create!(
+      name: "Dividend", date: Date.current, amount: -12, currency: "USD",
+      entryable: Trade.new(security: payer, qty: 0, price: 0, currency: "USD", investment_activity_label: "Dividend")
+    )
+    page.current_window.resize_to(390, 844)
+    visit portfolio_path
+
+    toggle = find("[data-portfolio-income-row='TSTINC'] button[aria-controls]")
+    assert_no_selector "[data-portfolio-income-payment]"
+    toggle.click
+
+    assert_selector "##{toggle["aria-controls"]} [data-portfolio-income-payment]", text: "$12.00"
+    assert_equal "true", toggle["aria-expanded"]
+    region = find("#portfolio-income-securities > [role='region']")
+    assert page.evaluate_script("arguments[0].scrollWidth <= arguments[0].clientWidth", region), "the payments run past the table's edge"
+
+    toggle.click
+    assert_no_selector "[data-portfolio-income-payment]"
+  end
+
   private
     def compare_two_accounts_over(period)
       %w[First Second].each do |name|
