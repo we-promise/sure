@@ -626,6 +626,28 @@ class Rule::HealthTest < ActiveSupport::TestCase
     assert_equal [ 2, nil ], similar.map(&:shared_count)
   end
 
+  test "the warning distinguishes additive notes from a replacement in either order" do
+    earlier = create_rule(name_condition("like", "metro"), append_notes: "Check receipt")
+    edited = create_rule(name_condition("like", "metro"), append_notes: "Reimbursable")
+
+    assert_not health.similar_to(edited).sole.wins
+
+    edited.actions.first.update!(action_type: "set_transaction_notes")
+    assert health.similar_to(edited.reload).sole.wins
+
+    earlier.actions.first.update!(action_type: "set_transaction_notes")
+    edited.actions.first.update!(action_type: "append_transaction_notes")
+    assert health.similar_to(edited.reload).sole.wins
+  end
+
+  test "a removed action no longer competes for a field" do
+    create_rule(name_condition("like", "woolworths"), category: @groceries)
+    edited = create_rule(name_condition("like", "woolworths metro"), category: @dining, tags: [ @tag ])
+    edited.reload.actions.find { |action| action.action_type == "set_transaction_category" }.mark_for_destruction
+
+    assert_empty health.similar_to(edited)
+  end
+
   test "a rule whose matches cannot be read gets no shared count rather than zero" do
     existing = create_rule(name_condition("like", "woolworths"), category: @groceries)
     rule = @family.rules.build(resource_type: "transaction")

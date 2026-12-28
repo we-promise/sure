@@ -24,7 +24,7 @@ class Rule::Health
   Conflict = Data.define(:rules, :attribute, :winner, :stopped_by)
   Shadowed = Data.define(:rule, :reason, :by, :attributes, :match_count)
   Overlap = Data.define(:rule, :other, :attributes, :shared_count, :match_count, :same_text)
-  # wins: the rule runs before the one being saved and sets a field it sets
+  # wins: the rule runs before the one being saved and blocks an action
   # or stops the rules below. wins and shared_count are nil when either rule
   # is switched off, since it doesn't run on sync; shared_count is nil when a
   # match query failed.
@@ -114,9 +114,8 @@ class Rule::Health
 
   # The family's other rules that repeat `rule`, share its conditions, or
   # name the same or contained text and set a field it sets. `rule` may be
-  # unsaved, or carry unsaved changes from a form. Only those rules' matches
-  # are queried, so the cost follows the few similar rules, not the family's
-  # rule count.
+  # unsaved, or carry unsaved changes from a form. Only similar rules need
+  # to query their matches.
   def similar_to(rule)
     candidate_matches = nil
     candidate_read = false
@@ -131,7 +130,7 @@ class Rule::Health
         candidate_read = true
       end
       shared = candidate_matches && matches_of(other)&.intersection(candidate_matches)&.size
-      competes = other.stop_processing? || (field_values(rule).keys & field_values(other).keys).any?
+      competes = other.stop_processing? || competing_fields(rule, other).any?
       Similar.new(rule: other, position: position(other), wins: competes && runs_before?(other, rule), shared_count: shared)
     end
   end
@@ -181,7 +180,7 @@ class Rule::Health
     def similar?(rule, other)
       return true if condition_key(rule) == condition_key(other)
 
-      (field_values(rule).keys & field_values(other).keys).any? && same_text?(rule, other)
+      same_text?(rule, other) && competing_fields(rule, other).any?
     end
 
     # The rule as the form leaves it, without the conditions marked for
@@ -302,6 +301,8 @@ class Rule::Health
     def competing_fields(rule, other)
       @blockers ||= {}.compare_by_identity
       blockers = @blockers[rule] ||= rule.actions.flat_map do |action|
+        next [] if action.marked_for_destruction?
+
         reserves_claims?(action) ? action.blocking_attributes : []
       end
       (field_values(other).keys & blockers).map { |attribute| field_for(attribute) }.uniq

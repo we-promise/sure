@@ -829,6 +829,21 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-similar-rule='#{existing.id}'] [data-similar-rule-shared]", text: /1 transaction/
   end
 
+  test "an exact name incompatible with a required prefix saves without a similar rule warning" do
+    @user.family.rules.create!(resource_type: "transaction", active: true,
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "=", value: "Star Market") ],
+      actions: [ category_action(groceries) ])
+    conditions = {
+      "0" => { condition_type: "transaction_name", operator: "starts_with", value: "Metro" },
+      "1" => { condition_type: "transaction_name", operator: "like", value: "Market" }
+    }
+
+    assert_difference "Rule.count", 1 do
+      post rules_url, params: similar_rule_params(nil, category: dining, conditions: conditions)
+    end
+    assert_response :redirect
+  end
+
   test "a narrower rule that shares no transactions and sets another field is not similar" do
     create_similar_rule("Woolworths", "woolworths", category: groceries)
 
