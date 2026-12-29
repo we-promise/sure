@@ -10,7 +10,7 @@
         <% end %>
       <% end %>
 
-      <div class="rounded-lg border border-primary divide-y divide-alpha-black-100 theme-dark:divide-alpha-white-100">
+      <div class="rounded-lg border border-primary divide-y divide-subdued">
         <% areas.each do |area, area_levels| %>
           <%= render DS::SettingRow.new(
             label: t("settings.api_keys.shared.areas.#{area}"),
