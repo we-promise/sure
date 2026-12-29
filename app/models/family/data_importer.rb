@@ -46,6 +46,7 @@ class Family::DataImporter
   LOAN_DETAIL_ATTRIBUTES = %w[
     interest_rate rate_type term_months start_date down_payment initial_balance
     insurance_rate insurance_rate_type day_count_convention principal_only_transfers
+    contracted_payment balloon_payment
   ].freeze
   TRADE_FEE_LIMIT = BigDecimal("1e15") # trades.fee is decimal(19, 4)
   # Holding's cost basis ignores a stored rate this large or larger.
