@@ -194,6 +194,7 @@ class SortableListTest < ApplicationSystemTestCase
     JS
 
     find("section[data-section-key='#{keys.first}']").send_keys(:enter)
+    assert page.evaluate_script("window.prefetchBlocked()"), "prefetching ran while a row was held"
     page.send_keys(:arrow_down)
     page.send_keys(:enter)
     assert page.evaluate_script("typeof window.finishSave === 'function'"), "the move started a save"
