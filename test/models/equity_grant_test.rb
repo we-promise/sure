@@ -117,6 +117,14 @@ class EquityGrantTest < ActiveSupport::TestCase
     assert_nil @grant.reload.security_id
   end
 
+  test "a new ticker drops a security found after the grant was loaded" do
+    EquityGrant.find(@grant.id).update_columns(security_id: securities(:aapl).id)
+
+    @grant.update!(ticker: "MSFT")
+
+    assert_nil @grant.reload.security_id
+  end
+
   test "a security given with the ticker is kept and priced, not looked up" do
     Security::Resolver.expects(:new).never
     grant = @account.equity_grants.create!(ticker: "AAPL", security: securities(:aapl))
@@ -143,7 +151,7 @@ class EquityGrantTest < ActiveSupport::TestCase
 
     { [ abroad, home ] => "XNAS", [ abroad ] => nil }.each do |listings, exchange|
       Security.stubs(:search_provider).returns(listings)
-      Security::Resolver.expects(:new).with("ACME", exchange_operating_mic: exchange).returns(stub(resolve: nil))
+      Security::Resolver.expects(:new).with("ACME", exchange_operating_mic: exchange).returns(stub(resolve: nil, provider_search_technical_failure?: false))
 
       @grant.resolve_security!
     end
@@ -166,6 +174,15 @@ class EquityGrantTest < ActiveSupport::TestCase
     assert_nil @grant.reload.security_id
   end
 
+  test "a search that half failed and found only another ticker is tried again later" do
+    Security.stubs(:search_provider).with { |_ticker, technical_failure:, **| technical_failure.call(nil) || true }
+            .returns([ Security.new(ticker: "AAPL", exchange_operating_mic: "XNAS", country_code: "US") ])
+    @account.family.update!(country: nil)
+
+    assert_raises(EquityGrant::SecurityLookupFailed) { @grant.resolve_security! }
+    assert_nil @grant.reload.security_id
+  end
+
   test "a listing already stored in the family's country is found without a provider" do
     @account.family.update!(country: "US")
     Security.expects(:search_provider).never
@@ -177,10 +194,25 @@ class EquityGrantTest < ActiveSupport::TestCase
   end
 
   test "a search for the family's own listing that failed is tried again later" do
-    Security.stubs(:search_provider).with { |_ticker, technical_failure:, **| technical_failure.call(nil) || true }.returns([])
+    @account.family.update!(country: "US")
     Security::Resolver.expects(:new).never
 
-    assert_enqueued_with(job: EquityGrantSecurityJob, args: [ @grant ]) { EquityGrantSecurityJob.perform_now(@grant) }
+    [ [], [ Security.new(ticker: "ACME", country_code: "CA", exchange_operating_mic: "XTSE") ] ].each do |listings|
+      Security.stubs(:search_provider).with { |_ticker, technical_failure:, **| technical_failure.call(nil) || true }.returns(listings)
+
+      assert_enqueued_with(job: EquityGrantSecurityJob, args: [ @grant ]) { EquityGrantSecurityJob.perform_now(@grant) }
+    end
+  end
+
+  test "a lookup that keeps failing is logged for support" do
+    EquityGrant.any_instance.stubs(:resolve_security!).raises(EquityGrant::SecurityLookupFailed)
+    job = EquityGrantSecurityJob.new(@grant)
+    job.exception_executions = { [ EquityGrant::SecurityLookupFailed ].to_s => 4 }
+
+    assert_difference "DebugLogEntry.count", 1 do
+      assert_no_enqueued_jobs(only: EquityGrantSecurityJob) { job.perform_now }
+    end
+    assert_equal [ @account, @account.family, "ACME" ], DebugLogEntry.recent.first.then { |entry| [ entry.account, entry.family, entry.metadata["ticker"] ] }
   end
 
   test "a grant that ends on a later date still has the vests before it" do

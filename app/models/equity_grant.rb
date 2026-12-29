@@ -134,18 +134,25 @@ class EquityGrant < ApplicationRecord
     end
 
     # The old ticker's security would price the new one until the lookup ran.
-    # One assigned together with the ticker is the new ticker's own.
+    # One assigned together with the ticker is the new ticker's own. Marked as
+    # changed, so it's also cleared when a lookup stored it after this grant
+    # was loaded.
     def forget_old_security
-      self.security = nil unless security_id_changed?
+      return if security_id_changed?
+
+      self.security = nil
+      security_id_will_change!
     end
 
     # The resolver falls back to the closest ticker it finds, which would value
     # the grant as another company's shares.
     def exact_security_for(ticker)
-      match = Security::Resolver.new(ticker, exchange_operating_mic: home_exchange_for(ticker)).resolve
+      resolver = Security::Resolver.new(ticker, exchange_operating_mic: home_exchange_for(ticker))
+      match = resolver.resolve
       raise SecurityLookupFailed, ticker if match&.offline_reason == "resolution_pending"
+      return match if match&.ticker&.upcase == ticker
 
-      match if match&.ticker&.upcase == ticker
+      raise SecurityLookupFailed, ticker if resolver.provider_search_technical_failure?
     end
 
     # Two companies can share a ticker in different countries, so a listing in
@@ -161,9 +168,11 @@ class EquityGrant < ApplicationRecord
 
       failed = false
       listings = Security.search_provider(ticker, country_code: country, technical_failure: ->(_provider) { failed = true })
-      raise SecurityLookupFailed, ticker if failed && listings.empty?
+      home = listings.find { |listing| listing.ticker&.upcase == ticker && listing.country_code&.upcase == country.upcase }
+      # The provider that failed may be the one that has it.
+      raise SecurityLookupFailed, ticker if failed && home.nil?
 
-      listings.find { |listing| listing.ticker&.upcase == ticker && listing.country_code&.upcase == country.upcase }&.exchange_operating_mic
+      home&.exchange_operating_mic
     end
 
     def account_is_an_investment
