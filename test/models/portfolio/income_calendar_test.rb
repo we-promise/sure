@@ -326,6 +326,18 @@ class Portfolio::IncomeCalendarTest < ActiveSupport::TestCase
     end
   end
 
+  # The parts come again after the reversal, so four sets of two come to it. It
+  # took back the two before it. A reversal can also be dated before its parts.
+  test "a reversal takes back the parts before it, not the same ones paid again" do
+    { [ [ 9, 60 ], [ 10, 40 ], [ 11, -100 ], [ 13, 60 ], [ 14, 40 ] ] => [ 13, 100 ],
+      [ [ 9, -100 ], [ 10, 60 ], [ 11, 40 ], [ 15, 200 ] ] => [ 15, 200 ] }.each do |entries, (day, amount)|
+      july = [ [ 5, 500 ], *entries ].map { |on, paid| event(Date.new(2026, 7, on), paid) }
+      entry = upcoming([ 9, 6, 3 ].map { |back| event(Date.new(2026, 7, 15) << back, 200) } + july, as_of: Date.new(2026, 8, 1)).sole
+
+      assert_equal [ Date.new(2026, 10, day), BigDecimal(amount) ], [ entry.date, entry.amount ], entries.inspect
+    end
+  end
+
   test "a security no longer held has no entry" do
     assert_empty upcoming(quarterly(12, last: Date.new(2026, 7, 15)), positions: [ [ "first", @msft.id ] ])
   end

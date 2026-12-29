@@ -105,7 +105,9 @@ class Portfolio::IncomeCalendar
   private_class_method :without_reversed
 
   # The events without each reversal that took back a payment's parts in one sum,
-  # and those parts, where only one set of credits comes to it.
+  # and those parts, where only one set of credits comes to it. As with a single
+  # credit, those from that day or before go first, since the same parts can be
+  # paid again after it.
   def self.without_reversed_parts(events)
     events.select { |event| event.amount.negative? }.reduce(events) do |left, reversal|
       near = left.select { |event| event.amount.positive? && (event.date - reversal.date).abs <= SAME_PAYMENT_DAYS }
@@ -115,6 +117,8 @@ class Portfolio::IncomeCalendar
         total = parts.sum(&:amount)
         (total + reversal.amount).abs <= total * REVERSAL_MARGIN
       end
+      before = sets.select { |parts| parts.all? { |credit| credit.date <= reversal.date } }
+      sets = before if before.any?
       sets.one? ? left - sets.first - [ reversal ] : left
     end
   end
