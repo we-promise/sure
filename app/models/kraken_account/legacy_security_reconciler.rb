@@ -47,6 +47,8 @@ class KrakenAccount::LegacySecurityReconciler
       legacy_code = legacy.ticker.delete_prefix(KrakenAccount::SecurityResolver::TICKER_PREFIX)
       canonical_code = canonical.ticker.delete_prefix(KrakenAccount::SecurityResolver::TICKER_PREFIX)
 
+      # updated_at is kept: discard_overtaken_snapshots compares it with the
+      # day's trades, and a moved snapshot is no newer than it was.
       snapshot_holdings.where(security_id: legacy.id).find_each do |holding|
         # A snapshot of the same day under the canonical security is the newer
         # reading of the same position: the legacy one goes.
@@ -58,8 +60,7 @@ class KrakenAccount::LegacySecurityReconciler
         holding.update_columns(
           security_id: canonical.id,
           provider_security_id: (holding.provider_security_id == legacy.id ? canonical.id : holding.provider_security_id),
-          external_id: holding.external_id.sub(/\Akraken_#{Regexp.escape(legacy_code)}_/, "kraken_#{canonical_code}_"),
-          updated_at: Time.current
+          external_id: holding.external_id.sub(/\Akraken_#{Regexp.escape(legacy_code)}_/, "kraken_#{canonical_code}_")
         )
       end
 

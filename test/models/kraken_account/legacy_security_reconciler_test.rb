@@ -77,6 +77,25 @@ class KrakenAccount::LegacySecurityReconcilerTest < ActiveSupport::TestCase
     assert_equal "kraken_XNO_spot_#{day}", old.external_id
   end
 
+  # Moving the snapshot must not make it look newer than a trade made later
+  # that day, or the processor never drops it.
+  test "a moved past snapshot is still dropped when a later trade overtook it" do
+    yesterday = Date.current - 1
+    traded_at = yesterday.in_time_zone + 15.hours
+    old = snapshot(@nano, yesterday, "kraken_NANO_spot_#{yesterday}")
+    old.update_columns(updated_at: yesterday.in_time_zone + 2.hours)
+    @account.entries.create!(
+      date: yesterday, name: "Buy NANO", amount: 8, currency: "USD", external_id: "kraken_trade_late", source: "kraken",
+      entryable: Trade.new(security: @nano, qty: 10, price: 0.8, currency: "USD")
+    )
+    @kraken_account.update!(raw_transactions_payload: { "trades" => { "late" => { "time" => traded_at.to_f } } })
+
+    reconcile
+    KrakenAccount::HoldingsProcessor.new(@kraken_account.reload).discard_overtaken_snapshots
+
+    assert_not Holding.exists?(old.id)
+  end
+
   test "leaves a locked snapshot alone" do
     day = Date.current - 3
     locked = snapshot(@nano, day, "kraken_NANO_spot_#{day}")
