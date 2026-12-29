@@ -71,6 +71,21 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_equal true, page.evaluate_script("arguments[0].validity.valid", price)
   end
 
+  test "changing only the fee preserves the exact stored trade price" do
+    entry = entries(:trade)
+    trade = entry.trade
+    price = BigDecimal("2000000.001")
+    trade.update!(price: price)
+
+    visit trade_path(entry)
+    fill_in "Transaction fee", with: "2.50"
+    find_field("Transaction fee").send_keys(:tab)
+
+    wait_until { trade.reload.fee == 2.5.to_d }
+    assert_equal 2.5.to_d, trade.reload.fee
+    assert_equal price, trade.price
+  end
+
   test "dropped text reads as pasted, and text that is no amount is refused with a hint" do
     visit new_transaction_path
     amount = find(AMOUNT)
