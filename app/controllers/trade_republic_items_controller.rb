@@ -327,17 +327,17 @@ class TradeRepublicItemsController < ApplicationController
   # connection that reuses this connection's session, so no second login.
   def connect_joint_account
     unless @trade_republic_item.ready_for_sync? && !@trade_republic_item.joint_account?
-      return redirect_to settings_providers_path(anchor: "trade-republic"), alert: t(".failed"), status: :see_other
+      return redirect_back_or_to settings_providers_path(anchor: "trade-republic"), alert: t(".failed"), status: :see_other
     end
 
     items = @trade_republic_item.connect_joint_accounts!
-    return redirect_to settings_providers_path(anchor: "trade-republic"), alert: t(".none_found"), status: :see_other if items.empty?
+    return redirect_back_or_to settings_providers_path(anchor: "trade-republic"), alert: t(".none_found"), status: :see_other if items.empty?
 
-    redirect_to settings_providers_path(anchor: "trade-republic"), notice: t(".success", count: items.size), status: :see_other
+    redirect_back_or_to settings_providers_path(anchor: "trade-republic"), notice: t(".success", count: items.size), status: :see_other
   rescue Provider::TradeRepublicClient::AuthenticationRequired
-    redirect_to settings_providers_path(anchor: "trade-republic"), alert: t(".login_required"), status: :see_other
+    redirect_back_or_to settings_providers_path(anchor: "trade-republic"), alert: t(".login_required"), status: :see_other
   rescue Provider::TradeRepublicClient::Error
-    redirect_to settings_providers_path(anchor: "trade-republic"), alert: t(".failed"), status: :see_other
+    redirect_back_or_to settings_providers_path(anchor: "trade-republic"), alert: t(".failed"), status: :see_other
   end
 
   def sync

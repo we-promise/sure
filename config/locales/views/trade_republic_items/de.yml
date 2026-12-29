@@ -15,6 +15,7 @@ de:
       interest_products: "Zinsprodukte"
       crypto_wallet: "Krypto-Wallet"
     trade_republic_item:
+      connect_joint_account: Gemeinschaftskonto verbinden
       syncing: "Wird synchronisiert"
       requires_update: "Erneute Authentifizierung erforderlich"
       session_expires_in: "Anmeldung läuft in %{time} ab (%{at})."

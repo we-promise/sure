@@ -15,6 +15,7 @@ en:
     defaults:
       name: Trade Republic
     trade_republic_item:
+      connect_joint_account: Connect joint account
       deletion_in_progress: Deletion in progress
       syncing: Syncing
       requires_update: Re-authentication required

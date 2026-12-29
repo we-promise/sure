@@ -74,6 +74,15 @@
                   frame: :modal
                 ) %>
               <% end %>
+              <% if trade_republic_item.joint_account_connectable? %>
+                <% menu.with_item(
+                  variant: "button",
+                  text: t(".connect_joint_account"),
+                  icon: "users",
+                  href: connect_joint_account_trade_republic_item_path(trade_republic_item),
+                  method: :post
+                ) %>
+              <% end %>
               <% menu.with_item(
                 variant: "button",
                 text: t(".delete"),

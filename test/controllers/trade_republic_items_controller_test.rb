@@ -899,6 +899,20 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
     assert joint_cash.reload.current_account.present?
   end
 
+  test "the accounts page offers to connect a joint account until one is connected" do
+    parent = trade_republic_items(:configured_item)
+    link = "form[action='#{connect_joint_account_trade_republic_item_path(parent)}']"
+
+    get accounts_url
+    assert_select link
+
+    parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                 subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+
+    get accounts_url
+    assert_select link, count: 0
+  end
+
   private
 
     def login_poller_headers

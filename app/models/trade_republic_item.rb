@@ -51,6 +51,10 @@ class TradeRepublicItem < ApplicationRecord
     subject_id.present?
   end
 
+  def joint_account_connectable?
+    !joint_account? && ready_for_sync? && subject_items.active.none?
+  end
+
   # A joint account is another customer of the same login, so it cannot show
   # up among this connection's accounts. It gets a connection of its own that
   # reuses this session.

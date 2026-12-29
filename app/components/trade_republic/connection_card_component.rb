@@ -39,7 +39,7 @@ class TradeRepublic::ConnectionCardComponent < ApplicationComponent
   end
 
   def show_joint_account_button?
-    !item.joint_account? && item.pending_login_state.blank? && item.ready_for_sync?
+    item.joint_account_connectable?
   end
 
   private
