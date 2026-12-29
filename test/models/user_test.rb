@@ -46,6 +46,16 @@ class UserTest < ActiveSupport::TestCase
     assert_equal %w[Ana Silva], user.reload.values_at(:first_name, :last_name)
   end
 
+  test "skipping onboarding lets only an admin choose the kind of family" do
+    { member: "Family", admin: "Group" }.each do |role, moniker|
+      user = User.create!(family: Family.create!(country: "US"), email: "#{role}@example.com", password: "Password1!", role: role)
+
+      user.skip_onboarding!(country: "AU", family_name: "Chess Club", moniker: "Group")
+
+      assert_equal [ "AU", "Chess Club", moniker ], user.family.reload.values_at(:country, :name, :moniker)
+    end
+  end
+
   test "skipping onboarding keeps a currency already chosen on the preferences step" do
     family = Family.create!(country: "US", currency: "NZD", locale: "fr")
     chosen_at = 1.hour.ago.floor

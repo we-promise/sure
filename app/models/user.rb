@@ -781,7 +781,9 @@ class User < ApplicationRecord
       if family.users.where.not(id: id).none?
         family.country = country if LanguagesHelper::COUNTRY_MAPPING.key?(country.to_s.to_sym)
         family.name = family_name if family_name.present?
-        family.moniker = moniker if Family::MONIKERS.include?(moniker)
+        # Only an admin may set it (see UsersController#user_params), and someone moved
+        # here alone need not be one.
+        family.moniker = moniker if admin? && Family::MONIKERS.include?(moniker)
 
         if set_onboarding_preferences_at.nil? && family.accounts.none?
           family.assign_attributes(currency: family.default_currency_for_country, locale: I18n.locale.to_s)

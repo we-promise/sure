@@ -432,7 +432,10 @@ end
   end
 
   test "skipping setup with no country or a malformed one still finishes" do
-    [ {}, { user: "x" }, { user: { family_attributes: "x" } }, { user: { family_attributes: { country: [ "AU" ] } } } ].each do |params|
+    [
+      {}, { user: "x" }, { user: [ { first_name: "Ana" } ] }, { user: { family_attributes: "x" } },
+      { user: { family_attributes: [ { country: "AU" } ] } }, { user: { family_attributes: { country: [ "AU" ] } } }
+    ].each do |params|
       user = new_family_creator
       patch skip_onboarding_url, params: params
 

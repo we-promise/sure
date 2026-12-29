@@ -26,13 +26,13 @@ class OnboardingsController < ApplicationController
   end
 
   def skip
-    family = skip_params[:family_attributes] || {}
+    user = nested_params(params, :user)
+    family = nested_params(user, :family_attributes).permit(:country, :name, :moniker)
     skipped = @user.skip_onboarding!(
       country: family[:country],
       family_name: family[:name],
       moniker: family[:moniker],
-      first_name: skip_params[:first_name],
-      last_name: skip_params[:last_name]
+      **user.permit(:first_name, :last_name).to_h.symbolize_keys
     )
     return redirect_to root_path unless skipped
 
@@ -47,8 +47,10 @@ class OnboardingsController < ApplicationController
       self_hosted? ? root_path : trial_onboarding_path
     end
 
-    def skip_params
-      params.permit(user: [ :first_name, :last_name, { family_attributes: %i[country name moniker] } ])[:user] || {}
+    # Text or a list where the form sends fields counts as nothing filled in, so a
+    # malformed request still finishes setup.
+    def nested_params(parent, key)
+      parent[key].is_a?(ActionController::Parameters) ? parent[key] : ActionController::Parameters.new
     end
 
     def tools_params
