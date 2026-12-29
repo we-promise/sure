@@ -479,6 +479,9 @@ class Api::V1::BaseControllerTest < ActionDispatch::IntegrationTest
       display_key: "other_rate_test_#{SecureRandom.hex(8)}"
     )
 
+    # All requests must use the same hourly rate-limit bucket.
+    freeze_time
+
     begin
       # Put the first API key halfway through its budget and verify it
       # still works
