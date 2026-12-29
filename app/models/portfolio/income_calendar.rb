@@ -13,8 +13,9 @@
 #
 # A security then has one entry: the soonest date any account expects, and the
 # last payments of the accounts that expect one within the tolerance of it. An
-# account with too few payments for a cadence counts too, when its last one came
-# within the tolerance of the soonest account's.
+# account with too few payments for a cadence, or whose next one is too late to be
+# expected, counts too, when its last one came within the tolerance of the
+# soonest account's: the two were one dividend.
 class Portfolio::IncomeCalendar
   # Yearly and half-yearly dates follow the results announcement, which moves
   # by weeks. A yearly run needs three payments and not four because the fourth
@@ -73,7 +74,7 @@ class Portfolio::IncomeCalendar
   # payments. A debit they joined to a payment stays with it.
   def self.payments_from(events)
     close_together(events).flat_map { |group|
-      close_together(without_reversed_parts(without_reversed(group))).slice_when { |_, later| later.any? { |event| event.amount.positive? } }.map(&:flatten)
+      close_together(without_reversed(group)).slice_when { |_, later| later.any? { |event| event.amount.positive? } }.map(&:flatten)
     }.filter_map do |kept|
       credits = kept.select { |event| event.amount.positive? }
       net = kept.sum(BigDecimal(0), &:amount)
@@ -96,33 +97,41 @@ class Portfolio::IncomeCalendar
   end
   private_class_method :close_together
 
-  # The events without each reversal and the credit it took back: one from that
-  # day or before, or, where a provider dates the reversal first, a later one.
+  # The events without each reversal and what it took back: a credit, or a
+  # payment's parts in one sum. Those from that day or before go first, since the
+  # same amount can be paid again after it. Then, where a provider dates the
+  # reversal first, later ones.
   def self.without_reversed(events)
-    left = events - taken_back(events) { |credit, reversal| credit.date <= reversal.date }
-    left - taken_back(left) { true }
+    before = ->(credit, reversal) { credit.date <= reversal.date }
+    left = without_reversed_parts(events - taken_back(events, &before), &before)
+    left -= taken_back(left) { |_, reversal| parts_of(reversal, left, &before).empty? }
+    without_reversed_parts(left) { true }
   end
   private_class_method :without_reversed
 
-  # The events without each reversal that took back a payment's parts in one sum,
-  # and those parts, where only one set of credits comes to it. As with a single
-  # credit, those from that day or before go first, since the same parts can be
-  # paid again after it.
-  def self.without_reversed_parts(events)
+  # Without the parts, and their reversal, where only one set comes to it.
+  def self.without_reversed_parts(events, &allowed)
     events.select { |event| event.amount.negative? }.reduce(events) do |left, reversal|
-      near = left.select { |event| event.amount.positive? && (event.date - reversal.date).abs <= SAME_PAYMENT_DAYS }
-      next left if near.size > MAX_PARTS
-
-      sets = (2..near.size).flat_map { |size| near.combination(size).to_a }.select do |parts|
-        total = parts.sum(&:amount)
-        (total + reversal.amount).abs <= total * REVERSAL_MARGIN
-      end
-      before = sets.select { |parts| parts.all? { |credit| credit.date <= reversal.date } }
-      sets = before if before.any?
+      sets = parts_of(reversal, left, &allowed)
       sets.one? ? left - sets.first - [ reversal ] : left
     end
   end
   private_class_method :without_reversed_parts
+
+  # Each set of credits near a reversal, among those the block allows, that
+  # comes to it.
+  def self.parts_of(reversal, events)
+    near = events.select do |event|
+      event.amount.positive? && (event.date - reversal.date).abs <= SAME_PAYMENT_DAYS && yield(event, reversal)
+    end
+    return [] if near.size > MAX_PARTS
+
+    (2..near.size).flat_map { |size| near.combination(size).to_a }.select do |parts|
+      total = parts.sum(&:amount)
+      (total + reversal.amount).abs <= total * REVERSAL_MARGIN
+    end
+  end
+  private_class_method :parts_of
 
   # The reversals and credits that go together among those the block allows: as
   # many as can be, then the nearest amounts, then the earliest credits. One

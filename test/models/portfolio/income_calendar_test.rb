@@ -313,12 +313,12 @@ class Portfolio::IncomeCalendarTest < ActiveSupport::TestCase
   end
 
   # A second 40 makes it a guess which entries the -100 took back, six days are
-  # too far from the first part, and more than ten credits, the
-  # 200 with them, are not searched. There they all stay.
+  # too far from the first part, and more than ten credits
+  # are not searched. There they all stay.
   test "parts taken back in one sum do not join two payments, unless it is a guess which they were" do
     { [ [ 9, 60 ], [ 10, 40 ], [ 11, -100 ] ] => 200, [ [ 8, 60 ], [ 9, 30 ], [ 10, 10 ], [ 11, -100 ] ] => 200,
       [ [ 9, 60 ], [ 9, 40 ], [ 11, 40 ], [ 12, -100 ] ] => 740, [ [ 7, 60 ], [ 9, 40 ], [ 13, -100 ] ] => 700,
-      [ *[ [ 9, 10 ] ] * 9, [ 12, -90 ] ] => 200, [ *[ [ 9, 10 ] ] * 10, [ 12, -100 ] ] => 700 }.each do |entries, amount|
+      [ *[ [ 9, 10 ] ] * 10, [ 12, -100 ] ] => 200, [ *[ [ 9, 10 ] ] * 11, [ 12, -110 ] ] => 700 }.each do |entries, amount|
       july = [ [ 5, 500 ], *entries, [ 15, 200 ] ].map { |day, paid| event(Date.new(2026, 7, day), paid) }
       entry = upcoming([ 9, 6, 3 ].map { |back| event(Date.new(2026, 7, 15) << back, 200) } + july, as_of: Date.new(2026, 8, 1)).sole
 
@@ -335,6 +335,29 @@ class Portfolio::IncomeCalendarTest < ActiveSupport::TestCase
       entry = upcoming([ 9, 6, 3 ].map { |back| event(Date.new(2026, 7, 15) << back, 200) } + july, as_of: Date.new(2026, 8, 1)).sole
 
       assert_equal [ Date.new(2026, 10, day), BigDecimal(amount) ], [ entry.date, entry.amount ], entries.inspect
+    end
+  end
+
+  # The regular 100 on the 15th is as much as the parts together. With a second
+  # 40 it is a guess which parts went, and still not the 100 that came later.
+  test "a reversal takes back the parts before it, not a later payment of the same amount" do
+    { [ [ 9, 60 ], [ 10, 40 ], [ 11, -100 ] ] => [ 15, 100 ], [ [ 9, 60 ], [ 9, 40 ], [ 11, 40 ], [ 12, -100 ], [ 17, 30 ] ] => [ 5, 670 ] }.each do |entries, (day, amount)|
+      july = [ [ 5, 500 ], *entries, [ 15, 100 ] ].map { |on, paid| event(Date.new(2026, 7, on), paid) }
+      entry = upcoming([ 9, 6, 3 ].map { |back| event(Date.new(2026, 7, 15) << back, 100) } + july, as_of: Date.new(2026, 8, 1)).sole
+
+      assert_equal [ Date.new(2026, 10, day), BigDecimal(amount) ], [ entry.date, entry.amount ], entries.inspect
+    end
+  end
+
+  # One dividend, credited on the 6th and the 20th of June. On 22 September the
+  # first account's next one is over its two weeks late and the second's is not.
+  # What was last paid is still both.
+  test "an account whose own payment is overdue stays in the amount paid together" do
+    events = quarterly(4, last: Date.new(2026, 6, 6)) + quarterly(4, last: Date.new(2026, 6, 20), account: "second")
+    { Date.new(2026, 9, 20) => 6, Date.new(2026, 9, 22) => 20 }.each do |as_of, day|
+      entry = upcoming(events, as_of: as_of).sole
+
+      assert_equal [ Date.new(2026, 9, day), BigDecimal(8) ], [ entry.date, entry.amount ], as_of.to_s
     end
   end
 
