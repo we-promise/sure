@@ -264,6 +264,19 @@ module ApplicationHelper
     [ currency.default_precision, min_precision.to_i ].max
   end
 
+  # The on-screen keyboard a money field asks for. The decimal keypad has the
+  # digits and the language's decimal separator but, on iOS, no minus key. A
+  # field with the calculator has its operator row for that; a field without
+  # it (an expected return, an inflation rate) that takes a value below zero
+  # asks for the full keyboard, whose number layer has the minus as well as
+  # both "," and ".", so a comma decimal can still be typed anywhere.
+  def money_field_inputmode(calculator:, min:)
+    return "decimal" if calculator
+
+    negative = BigDecimal(min.to_s).negative? rescue false
+    negative ? "text" : "decimal"
+  end
+
   # A saved amount as the field's text with the given decimals and a dot,
   # which a submit without JavaScript reads right (the field shows its own
   # separator once it connects), rounded as a decimal (half away from zero,

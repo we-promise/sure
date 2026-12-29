@@ -128,7 +128,7 @@
         <%= form.hidden_field :redirect_to, value: "preferences" %>
         <%= form.fields_for :family do |family_form| %>
           <% hint_id = family_form.field_id(:risk_free_rate_percent, :help_text) %>
-          <%= family_form.decimal_field :risk_free_rate_percent, min: -10, max: 100, step: 0.01,
+          <%= family_form.decimal_field :risk_free_rate_percent, calculator: false, min: -10, max: 100, step: 0.01,
               label: t(".risk_free_rate_percent"), aria: { describedby: hint_id }, auto_submit: true %>
           <p id="<%= hint_id %>" class="text-xs text-secondary px-1"><%= t(".risk_free_rate_percent_hint") %></p>
         <% end %>

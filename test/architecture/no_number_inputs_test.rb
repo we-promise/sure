@@ -135,6 +135,16 @@ class NoNumberInputsTest < ActiveSupport::TestCase
     assert_empty hand_built.uniq, "use form.money_field or form.decimal_field instead of inputmode: \"decimal\""
   end
 
+  # The keypad or the full keyboard follows from the calculator and min in
+  # one helper (money_field_inputmode), so no field picks its own.
+  test "the money field takes its keyboard from money_field_inputmode" do
+    source = File.read(Rails.root.join(MONEY_FIELD))
+
+    assert_includes source, "inputmode: money_field_inputmode(calculator: calculator, min: amount_min)"
+    assert_not decimal_inputmode?(source.lines.reject { |line| comment?(line) }.join),
+      "#{MONEY_FIELD} sets inputmode only through money_field_inputmode"
+  end
+
   private
     def view_files
       Dir[Rails.root.join("app/{views,components}/**/*.{erb,rb}")].map do |file|

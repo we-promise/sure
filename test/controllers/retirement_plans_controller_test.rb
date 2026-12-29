@@ -43,6 +43,19 @@ class RetirementPlansControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='retirement_plan[expected_annual_return_percent]'][value='5.00']"
   end
 
+  # Expected return and inflation can be negative; without the calculator's
+  # operator row only the full keyboard has a minus on iOS. The others keep
+  # the decimal keypad.
+  test "rates that can be negative open the full keyboard, the others the keypad" do
+    get edit_retirement_plan_url
+
+    { "expected_annual_return_percent" => "text", "inflation_rate_percent" => "text",
+      "safe_withdrawal_rate_percent" => "decimal", "savings_rate_percent" => "decimal",
+      "return_volatility_percent" => "decimal" }.each do |field, inputmode|
+      assert_select "input[name='retirement_plan[#{field}]'][inputmode='#{inputmode}']", 1, field
+    end
+  end
+
   # The rate is a share of tracked income, so the form names that income.
   # Spending of 47,999 against 48,000 leaves a derived rate above 0, so there
   # is no warning.

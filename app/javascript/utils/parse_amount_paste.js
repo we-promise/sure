@@ -96,12 +96,17 @@ export default function parseAmountPaste(text, options = {}) {
 }
 
 export function readAmountPaste(text, options = {}) {
-  const trimmed = typeof text === "string" ? text.trim() : ""
+  // A typographic minus (U+2212, as spreadsheets and PDFs write negatives)
+  // or an en dash is the same sign as "-".
+  const trimmed = typeof text === "string" ? text.replace(/[\u2212\u2013]/g, "-").trim() : ""
   if (trimmed === "") return null
 
   const { separator, precision } = options
   if (hasBinaryOperator(trimmed)) return null
-  if (!readsAsGrouping(trimmed, options)) {
+  // A field without the calculator (typedGroups: false) reads no typed
+  // brackets, so there a pasted pair is always the statement's minus.
+  const typedBrackets = options.typedGroups !== false || !/[()]/.test(trimmed)
+  if (typedBrackets && !readsAsGrouping(trimmed, options)) {
     const typed = readTypedAmount(trimmed, options.read ?? { precision })
     if (typed) return { ...typed, decimal: trimmed.includes(",") ? "," : "." }
   }
@@ -118,14 +123,17 @@ export function readAmountPaste(text, options = {}) {
   rest = stripCurrency(rest)
 
   const parenthesised = rest.match(/^\((.+)\)$/)
-  if (parenthesised) {
-    negative = true
-    rest = stripCurrency(parenthesised[1].trim())
-  }
+  if (parenthesised) rest = stripCurrency(parenthesised[1].trim())
 
   const match = rest.match(GROUPED_NUMBER)
   if (!match) return null
-  if (match[1] === "-") negative = true
+  // One minus only: here parentheses are the accounting minus, so "-$(12)",
+  // "-(1,200.00)" or "--12" is not an amount a statement writes, and a plus
+  // with a minus ("+-12") is refused too. Text typing reads ("-(-12)") never
+  // gets here: it was read as typed above.
+  const minuses = [outerSign?.[1] === "-", Boolean(parenthesised), match[1] === "-"].filter(Boolean).length
+  if (minuses > 1 || (match[1] && outerSign)) return null
+  if (match[1] === "-" || parenthesised) negative = true
 
   // A whole-number field (precision 0) reads a dot or comma as grouping, the
   // same rule as typing there: "150.000.000" is 150000000, and any other shape
@@ -172,6 +180,15 @@ function readsAsGrouping(text, { separator, precision } = {}) {
     const char = number.match(/[.,]/)[0]
     return separator ? char !== separator : char === ","
   })
+}
+
+// Whether typing would read the text as a single amount: a paste the reader
+// above refuses (a grouped number with two minuses, "-(1,200)") must then be
+// refused outright, not left to the browser, where typing would read it with
+// another meaning (-1.2).
+export function typingReads(text, options = {}) {
+  const trimmed = typeof text === "string" ? text.replace(/[\u2212\u2013]/g, "-").trim() : ""
+  return trimmed !== "" && !hasBinaryOperator(trimmed) && readTypedAmount(trimmed, options.read ?? {}) !== null
 }
 
 // A binary operator: one that follows an operand, as the evaluator reads

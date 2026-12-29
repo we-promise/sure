@@ -56,6 +56,16 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#transactions-search input[name='q[search]']", count: 1
   end
 
+  # The filter compares amounts without their sign, so it takes no minus and
+  # keeps the decimal keypad on a phone.
+  test "the amount filter starts at zero and opens the decimal keypad" do
+    get filters_transactions_url
+
+    assert_response :success
+    assert_select "input[name='q[amount]'][inputmode='decimal']", count: 1
+    assert_select "[data-money-field-min-value='0']:has(input[name='q[amount]'])", count: 1
+  end
+
   test "index renders no hidden filter inputs when no filter is active" do
     get transactions_url
 
