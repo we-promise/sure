@@ -114,9 +114,94 @@ class OpenfeedAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     process(row("p", "status" => "PENDING"))
     assert entry("p")
 
-    process
+    assert_no_difference(-> { debug_logs.count }) { process }
 
     assert_empty openfeed_entries
+  end
+
+  test "a released hold the user edited or excluded is kept and is no longer pending" do
+    category = @family.categories.create!(name: "Coffee runs")
+    process(*%w[edited excluded untouched].map { |id| row(id, "status" => "PENDING", "transactionType" => "PAYMENT") })
+    entry("edited").transaction.update!(category: category)
+    entry("edited").update!(notes: "with Sam", user_modified: true)
+    entry("excluded").update!(excluded: true)
+
+    assert_difference -> { debug_logs.count }, 1 do
+      assert_equal 1, process[:pruned_pending]
+    end
+
+    assert_nil entry("untouched")
+    assert_equal [ category, "with Sam" ], [ entry("edited").transaction.category, entry("edited").notes ]
+    assert entry("excluded").excluded?
+    %w[edited excluded].each { |id| assert_equal({ "transaction_type" => "PAYMENT" }, entry(id).transaction.extra["openfeed"]) }
+    log = debug_logs.last
+    assert_equal [ "info", 2, @openfeed_account.account_provider ], [ log.level, log.metadata["kept"], log.account_provider ]
+
+    assert_no_difference(-> { debug_logs.count }) { process }
+  end
+
+  test "a released hold with a file or an edit made through the assistant is kept" do
+    process(*%w[file note untouched].map { |id| row(id, "status" => "PENDING") })
+    entry("file").transaction.attachments.attach(io: StringIO.new("receipt"), filename: "receipt.pdf", content_type: "application/pdf")
+    edit = Assistant::Function::UpdateTransaction.new(users(:family_admin)).call("id" => entry("note").entryable_id, "notes" => "with Sam")
+    assert edit[:success]
+    assert_not entry("note").protected_from_sync?
+
+    assert_equal 1, process[:pruned_pending]
+
+    assert_equal %w[openfeed_file openfeed_note], openfeed_entries.map(&:external_id).sort
+    assert_equal [ false, false ], openfeed_entries.map { |kept| kept.transaction.pending? }
+    assert entry("file").transaction.attachments.attached?
+    assert_equal "with Sam", entry("note").notes
+  end
+
+  test "a released hold that only Sure has categorized is removed" do
+    process(row("p", "status" => "PENDING"))
+    entry("p").transaction.update!(category: @family.categories.create!(name: "Coffee runs"))
+    entry("p").transaction.lock_attr!(:category_id)
+
+    assert_equal 1, process[:pruned_pending]
+
+    assert_empty openfeed_entries
+  end
+
+  test "a kept hold is pending again if the bank lists it again, and posts as the same transaction" do
+    process(row("p", "status" => "PENDING"))
+    kept = entry("p")
+    kept.mark_user_modified!
+    process
+    assert_not entry("p").transaction.pending?
+
+    process(row("p", "status" => "PENDING"))
+    assert entry("p").transaction.pending?
+
+    process(row("p"))
+    assert_equal [ kept ], openfeed_entries
+    assert_not entry("p").transaction.pending?
+  end
+
+  test "an edited hold with a suggested posted version stays pending and can be merged" do
+    hold, posted = suggest_posted_version
+
+    assert hold.transaction.pending?
+    assert_no_difference(-> { debug_logs.count }) { process }
+    assert entry("p").transaction.pending?
+
+    assert entry("p").transaction.merge_with_duplicate!
+    assert_equal [ posted ], openfeed_entries
+    assert_equal "with Sam", posted.reload.notes
+  end
+
+  test "an edited hold stops being pending once its suggestion is dismissed or the posted version is gone" do
+    [ ->(hold, _) { hold.transaction.dismiss_duplicate_suggestion! }, ->(_, posted) { posted.destroy! } ].each do |settle|
+      hold, posted = suggest_posted_version
+      settle.call(hold, posted)
+
+      assert_difference(-> { debug_logs.count }, 1) { process }
+
+      assert_not hold.reload.transaction.pending?
+      openfeed_entries.each(&:destroy!)
+    end
   end
 
   test "a released hold leaves a transaction the user entered by hand" do
@@ -427,6 +512,15 @@ class OpenfeedAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
 
     def undated_row(id, attributes = {})
       { "transactionId" => id, "status" => "POSTED", "amount" => "-10.00" }.merge(attributes)
+    end
+
+    # Returns an edited hold and the posted transaction suggested for it, which came under a new id with a tip
+    def suggest_posted_version
+      process(row("p", "status" => "PENDING", "merchantName" => "Cafe"))
+      entry("p").update!(notes: "with Sam", user_modified: true)
+      process(row("q", "amount" => "-12.00", "merchantName" => "Cafe"))
+
+      [ entry("p"), entry("q") ].tap { |hold, posted| assert_equal posted, hold.transaction.potential_duplicate_entry }
     end
 
     # Entered ahead of its date when created before it

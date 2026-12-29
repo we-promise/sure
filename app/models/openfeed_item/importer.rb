@@ -108,7 +108,7 @@ class OpenfeedItem::Importer
         pending, stored = (openfeed_account.raw_transactions_payload || []).partition { |row| pending_row?(row) }
         unless incremental?(openfeed_account)
           # Cleared first: if the fetch fails, processing the old rows would make the next import
-          # incremental. nil, because an empty list would delete every pending entry.
+          # incremental. nil, because an empty list would settle every pending entry.
           openfeed_account.upsert_openfeed_transactions_snapshot!(nil)
           stored = []
         end

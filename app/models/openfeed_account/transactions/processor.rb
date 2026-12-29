@@ -91,18 +91,30 @@ class OpenfeedAccount::Transactions::Processor
     def clear_posted_pending_flags(rows)
       posted_ids = rows.filter_map { |row| external_id(row) unless pending_row?(row) }
 
-      pending_entries.where(external_id: posted_ids).includes(:entryable).find_each do |entry|
-        extra = entry.transaction.extra
-        entry.transaction.update!(extra: extra.merge("openfeed" => extra["openfeed"].except("pending")))
-      end
+      pending_entries.where(external_id: posted_ids).includes(:entryable).find_each { |entry| clear_pending_flag(entry) }
     end
 
     def prune_stale_pending_entries(rows)
-      stale = pending_entries.where.not(external_id: rows.map { |row| external_id(row) })
+      stale = pending_entries.where.not(external_id: rows.map { |row| external_id(row) }).includes(entryable: :attachments_attachments)
+      kept, released = stale.partition { |entry| holds_user_work?(entry) }
 
-      count = stale.count
-      stale.find_each(&:destroy!) if count.positive?
-      count
+      # An entry with an open duplicate suggestion stays pending, because only a pending entry can be merged.
+      settled = kept.reject { |entry| entry.transaction.potential_duplicate_entry }
+      settled.each { |entry| clear_pending_flag(entry) }
+      capture_kept_entries(settled.size) if settled.any?
+
+      released.each(&:destroy!).size
+    end
+
+    # What deleting the entry would lose. Its transaction's own locks don't count, because
+    # automatic categorization sets those too.
+    def holds_user_work?(entry)
+      entry.protected_from_sync? || entry.locked_attributes.present? || entry.transaction.attachments.attached?
+    end
+
+    def clear_pending_flag(entry)
+      extra = entry.transaction.extra
+      entry.transaction.update!(extra: extra.merge("openfeed" => extra["openfeed"].except("pending")))
     end
 
     def pending_entries
@@ -155,7 +167,7 @@ class OpenfeedAccount::Transactions::Processor
 
     # Every sync reprocesses the stored rows, so imported ones older than the overlap are dropped.
     # The newest posted row always stays, because the importer counts back from it.
-    # Pending rows stay too, because an entry is deleted once its pending row is not stored.
+    # Pending rows stay too, because an entry stops being pending once its row is not stored.
     def trim_stored_transactions(rows)
       dates = rows.map { |row| transaction_date(row, time_zone: "UTC") unless pending_row?(row) }
       newest = dates.compact.max
@@ -164,6 +176,16 @@ class OpenfeedAccount::Transactions::Processor
       cutoff = newest - OpenfeedItem::Importer::INCREMENTAL_OVERLAP_DAYS.days
       kept = rows.zip(dates).filter_map { |row, date| row if date.nil? || date >= cutoff }
       openfeed_account.upsert_openfeed_transactions_snapshot!(kept) if kept.size < rows.size
+    end
+
+    def capture_kept_entries(count)
+      openfeed_account.openfeed_item.capture_debug_log(
+        "Kept openfeed transactions the user changed that are no longer listed as pending",
+        level: "info",
+        source: self.class.name,
+        openfeed_account: openfeed_account,
+        kept: count
+      )
     end
 
     def capture_incomplete(result)
