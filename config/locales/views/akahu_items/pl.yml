@@ -13,7 +13,6 @@ pl:
       account_processing_failed: Nie można zsynchronizować konta Akahu
       account_sync_schedule_failed: Nie można zaplanować synchronizacji konta Akahu
       pending_transactions_failed: Nie można pobrać oczekujących transakcji Akahu
-      sync_failed: Nie można zsynchronizować połączenia Akahu
       transactions_failed: Nie można pobrać transakcji Akahu
     institution_summary:
       count:
@@ -32,6 +31,9 @@ pl:
       no_accounts: Nie znaleziono kont
       partial: "%{linked} zsynchronizowanych, %{unlinked} wymaga konfiguracji"
   akahu_items:
+    default_connection_name: Połączenie Akahu
+    syncer:
+      failed: Nie można zsynchronizować połączenia Akahu
     akahu_item:
       delete: Usuń
       deletion_in_progress: Trwa usuwanie
@@ -58,20 +60,19 @@ pl:
       success: Połączenie Akahu zapisane.
     destroy:
       success: Zaplanowano usunięcie połączenia Akahu.
-      unlink_failed: Nie można rozłączyć połączenia Akahu
     link_accounts:
       link_failed: Nie połączono żadnych kont.
       no_accounts_selected: Wybierz co najmniej jedno konto.
-      no_credentials_configured: Skonfiguruj Akahu w ustawieniach dostawcy.
+      no_api_token: Skonfiguruj Akahu w ustawieniach dostawcy.
       success:
         few: Połączono %{count} konta Akahu.
         many: Połączono %{count} kont Akahu.
         one: Połączono 1 konto Akahu.
         other: Połączono %{count} kont Akahu.
-      unsupported_account_type: Akahu nie obsługuje tego typu konta.
+      invalid_account_type: Akahu nie obsługuje tego typu konta.
     link_existing_account:
       account_already_linked: To konto jest już połączone z dostawcą.
-      akahu_account_already_linked: To konto Akahu jest już połączone.
+      provider_account_already_linked: To konto Akahu jest już połączone.
       success: Połączono konto Akahu z %{account_name}.
     provider_panel:
       add_connection: Dodaj połączenie Akahu
@@ -79,7 +80,6 @@ pl:
       app_token_placeholder: Wklej swój token aplikacji Akahu
       connection_name_label: Nazwa połączenia
       connection_name_placeholder: Główne Akahu
-      default_connection_name: Połączenie Akahu
       disconnect: Rozłącz
       disconnect_confirm: Czy na pewno chcesz rozłączyć %{name}?
       keep_app_token_placeholder: Pozostaw puste, aby zachować istniejący token aplikacji
@@ -102,7 +102,7 @@ pl:
       cancel: Anuluj
       description: Wybierz niepołączone konto Akahu do połączenia z tym kontem.
       link_account: Połącz konto
-      no_accounts_found: Nie znaleziono niepołączonych kont Akahu.
+      all_accounts_already_linked: Nie znaleziono niepołączonych kont Akahu.
       no_credentials_configured: Skonfiguruj Akahu w ustawieniach dostawcy.
       title: Połącz konto Akahu z %{account_name}
     setup_accounts:
@@ -117,11 +117,10 @@ pl:
       api_error: Nie można pobrać kont Akahu.
       cancel: Anuluj
       choose_account_type: Wybierz typ konta
-      choose_account_type_description: Pomiń konta, których nie chcesz śledzić.
       create_accounts: Utwórz konta
       fetch_failed: Nie można pobrać kont
       no_accounts_to_setup: Brak kont do skonfigurowania
-      no_credentials: Najpierw skonfiguruj dane uwierzytelniające Akahu.
+      no_api_token: Najpierw skonfiguruj dane uwierzytelniające Akahu.
       subtitle: Wybierz, jak każde konto Akahu ma być wyświetlane w Sure.
       title: Konfiguruj konta Akahu
     update:

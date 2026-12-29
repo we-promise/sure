@@ -98,9 +98,9 @@ class ExchangeRate::BalanceRefresh
     # What a balance converted from `from` into an account kept in `to`: an
     # entry already applied (a day of headroom past today, since a sync reads
     # today in the family's zone), a holding whose security is priced in
-    # `from`, or a trade priced in `from` with shares in it, which
+    # `from`, a trade priced in `from` with shares in it, which
     # Holding::PortfolioCache prices the security from even at amount 0 (a
-    # transfer or split) -- at a date whose lookback holds a new rate and no
+    # transfer or split), or a lot whose cost the user saved in `from` -- at a date whose lookback holds a new rate and no
     # other usable one stored before it, so the conversion found none before.
     # A rate another write stored later is not one the balance had. A
     # valuation counts even at amount 0: it sets the balance, and a sync drops
@@ -122,6 +122,11 @@ class ExchangeRate::BalanceRefresh
           SELECT entries.account_id, entries.date FROM entries
           JOIN trades ON entries.entryable_type = 'Trade' AND trades.id = entries.entryable_id
           WHERE trades.currency = :from AND trades.qty <> 0
+            AND entries.date BETWEEN :first_date AND LEAST(:last_date, CAST(:today AS date))
+          UNION ALL
+          SELECT entries.account_id, entries.date FROM entries
+          JOIN holding_lots ON holding_lots.source_entry_id = entries.id
+          WHERE holding_lots.manual_total_cost_currency = :from AND holding_lots.manual_total_cost > 0
             AND entries.date BETWEEN :first_date AND LEAST(:last_date, CAST(:today AS date))
         ) converted
         JOIN accounts ON accounts.id = converted.account_id AND accounts.currency = :to

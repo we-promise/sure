@@ -1,4 +1,4 @@
-<%# locals: (accountable:) %>
+<%# locals: (accountable:, hint: nil) %>
 
 <%= link_to new_polymorphic_path(accountable, step: "method_select", return_to: params[:return_to]),
             class: "group flex items-center gap-4 w-full text-center focus:outline-hidden hover:bg-surface-hover focus:bg-surface-hover text-primary border border-transparent block px-2 rounded-lg p-2" do %>
@@ -7,7 +7,14 @@
     hex_color: accountable.color,
   ) %>
 
-  <%= accountable.singular_display_name %>
+  <% if hint %>
+    <span class="text-left">
+      <span class="block"><%= accountable.singular_display_name %></span>
+      <span class="block text-xs text-secondary"><%= hint %></span>
+    </span>
+  <% else %>
+    <%= accountable.singular_display_name %>
+  <% end %>
 
   <%= icon("chevron-right", size: "sm", class: "ml-auto shrink-0 text-subdued transition-colors group-hover:text-secondary") %>
 <% end %>

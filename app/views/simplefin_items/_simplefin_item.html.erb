@@ -2,9 +2,11 @@
 
 <%= tag.div id: dom_id(simplefin_item) do %>
   <% accounts = simplefin_item.accounts %>
-  <%# The names below come from every account on the connection, so a viewer
-      shared only some of them sees counts, not names (#3630). %>
+  <%# The status line's pending and reconciled counts, and the account names
+      under them, come from every account on the connection, so the status
+      line shows them only to a viewer who sees every account. %>
   <% all_accounts_visible = ProviderItem::CardComponent.whole_connection_visible?(simplefin_item, visible_accounts) %>
+  <% sync_error = ProviderItem::CardComponent.visible_sync_error(simplefin_item, visible_accounts) %>
   <%# Compute unlinked count early so it's available for both menu and bottom section %>
   <% unlinked_count = if defined?(@simplefin_unlinked_count_map) && @simplefin_unlinked_count_map
        @simplefin_unlinked_count_map[simplefin_item.id] || 0
@@ -92,20 +94,20 @@
                 <%= icon "alert-circle", size: "sm", color: "warning" %>
                 <%= tag.span stale_status[:message], class: "text-sm" %>
               </div>
-            <% elsif (pending_status = simplefin_item.stale_pending_status)[:count] > 0 %>
+            <% elsif all_accounts_visible && (pending_status = simplefin_item.stale_pending_status)[:count] > 0 %>
               <div class="text-secondary">
                 <div class="flex items-center gap-1">
                   <%= icon "clock", size: "sm", color: "secondary" %>
                   <%= tag.span pending_status[:message], class: "text-sm" %>
                   <span class="text-xs text-subdued"><%= t(".stale_pending_note") %></span>
                 </div>
-                <% if all_accounts_visible && pending_status[:accounts]&.any? %>
+                <% if pending_status[:accounts]&.any? %>
                   <div class="text-xs text-subdued ml-5">
                     <%= t(".stale_pending_accounts", accounts: pending_status[:accounts].join(", ")) %>
                   </div>
                 <% end %>
               </div>
-            <% elsif (reconciled_status = simplefin_item.last_sync_reconciled_status)[:count] > 0 %>
+            <% elsif all_accounts_visible && (reconciled_status = simplefin_item.last_sync_reconciled_status)[:count] > 0 %>
               <div class="text-success flex items-center gap-1">
                 <%= icon "check-circle", size: "sm", color: "success" %>
                 <%= tag.span reconciled_status[:message], class: "text-sm" %>
@@ -116,9 +118,9 @@
                 <%= icon "clock", size: "sm", color: "warning" %>
                 <%= tag.span simplefin_item.rate_limited_message %>
               </div>
-            <% elsif simplefin_item.sync_error.present? && !duplicate_only_errors %>
+            <% elsif sync_error.present? && !duplicate_only_errors %>
               <div class="text-secondary flex items-center gap-1">
-                <%= render DS::Tooltip.new(text: simplefin_item.sync_error, icon: "alert-circle", size: "sm", color: "destructive", as: :span) %>
+                <%= render DS::Tooltip.new(text: sync_error, icon: "alert-circle", size: "sm", color: "destructive", as: :span) %>
                 <%= tag.span t(".error"), class: "text-destructive" %>
               </div>
             <% elsif duplicate_only_errors %>
