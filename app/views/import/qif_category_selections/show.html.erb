@@ -61,6 +61,15 @@
           ) %>
     <% end %>
 
+    <%# ── Entries dated after today ───────────────────────────── %>
+    <% if @skipped_future_entries_count.positive? %>
+      <%= render DS::Alert.new(
+            variant: :info,
+            title: t(".skipped_future_entries_title", count: @skipped_future_entries_count),
+            message: t(".skipped_future_entries_description", product_name: product_name)
+          ) %>
+    <% end %>
+
     <%# ── Split transaction warning ────────────────────────────── %>
     <% if @has_split_transactions %>
       <div class="flex gap-3 items-start rounded-xl border border-warning bg-warning/5 px-4 py-3">
