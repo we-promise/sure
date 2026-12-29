@@ -33,6 +33,16 @@ class RetirementPlan::MonteCarloInputsTest < ActiveSupport::TestCase
     RetirementPlan.where(user: users(:family_admin)).delete_all
   end
 
+  test "a traditional plan's run retires on its date" do
+    @plan.update!(return_volatility: 0, retirement_date: Date.new(2040, 7, 1))
+    plan = RetirementPlan.find(@plan.id)
+    whole_year = RetirementPlan::Simulation.new(**plan.send(:simulation_inputs, as_of: AS_OF), retirement_year: 2040)
+    dated = plan.simulation(as_of: AS_OF)
+    assert_not_equal whole_year.rows.map(&:end_value_real), dated.rows.map(&:end_value_real), "the date must matter"
+
+    assert_equal dated.rows.map { |r| r.end_value_real.round(2) }, plan.monte_carlo(as_of: AS_OF).percentiles.fetch(50).map { |v| v.to_d.round(2) }
+  end
+
   test "in FIRE mode the run retires in the expected-returns year" do
     @plan.update!(mode: "fire")
 
