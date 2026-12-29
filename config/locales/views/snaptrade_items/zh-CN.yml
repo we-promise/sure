@@ -68,6 +68,7 @@ zh-CN:
       success: "已成功关联到 SnapTrade 账户。"
       failed: "关联账户失败：%{message}"
       not_found: "未找到账户。"
+      provider_account_already_linked: "此 SnapTrade 账户已关联至另一个账户"
     connections:
       unknown_brokerage: "未知券商"
     delete_connection:

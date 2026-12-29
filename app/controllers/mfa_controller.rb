@@ -24,28 +24,24 @@ class MfaController < ApplicationController
     # trail.
     return redirect_to root_path if Current.user.otp_required?
 
-    unless password_confirmed?
-      # Deliberately not disable_mfa! here: a wrong password must not throw away
-      # the otp_secret and backup codes the user is midway through setting up.
-      # Only a code mismatch below does that.
-      redirect_to new_mfa_path, alert: t(".invalid_password")
-      return
-    end
+    return unless confirm_password(fallback: new_mfa_path)
 
-    case Current.user.verify_otp(params[:code])
+    result, @backup_codes = Current.user.complete_mfa_enrollment(
+      params[:code], fingerprint: params[:otp_fingerprint], request: request, actor: Current.true_user
+    )
+    case result
     when :accepted
-      ActiveRecord::Base.transaction do
-        @backup_codes = Current.user.enable_mfa!
-        SecurityAuditLog.log_mfa_enabled!(user: Current.user, request: request, actor: Current.true_user)
-      end
       render :backup_codes
+    when :already_enabled
+      redirect_to root_path
+    when :setup_changed
+      redirect_to new_mfa_path, alert: t(".setup_failed")
     when :replayed
       # Correct code, but its time step was already claimed by a concurrent
       # submit. Keep the pending secret so the user can enter the next code
       # instead of restarting setup.
       redirect_to new_mfa_path, alert: t(".code_already_used")
     else
-      Current.user.disable_mfa!
       redirect_to new_mfa_path, alert: t(".invalid_code")
     end
   rescue ActiveRecord::RecordInvalid, ActiveRecord::ActiveRecordError
@@ -153,12 +149,11 @@ class MfaController < ApplicationController
   end
 
   def disable
-    unless password_confirmed?
-      redirect_to settings_security_path, alert: t(".invalid_password")
-      return
-    end
+    return unless confirm_password(fallback: settings_security_path)
 
-    Current.user.disable_mfa!
+    unless Current.user.disable_mfa_if_current(params[:otp_fingerprint])
+      return redirect_to settings_security_path, alert: t(".failure")
+    end
 
     # Log-and-continue, not transactional: a security control the user is
     # actively trying to turn off (e.g. because they believe it's
@@ -175,13 +170,46 @@ class MfaController < ApplicationController
     redirect_to settings_security_path, alert: t(".failure")
   end
 
+  # Rails defaults to HTML when a JSON client omits Accept. Rack::Attack also
+  # runs before routing has set the format from a .json suffix.
+  def self.html_submission?(request)
+    request.media_type != "application/json" && !request.path.end_with?(".json") && request.format.html?
+  end
+
+  # Rack::Attack stops rapid form submissions before routing to create or disable.
+  def rate_limited
+    fallback = request.delete? ? settings_security_path : new_mfa_path
+    render_rate_limit(fallback, request.env.fetch("sure.mfa_retry_after"))
+  end
+
   private
 
-    # Turning the second factor on or off changes how the account is protected,
-    # so it is confirmed with the password rather than with possession of an
-    # already-open session.
-    def password_confirmed?
-      Current.user.authenticate(params[:password]).present?
+    def confirm_password(fallback:)
+      result = Current.user.confirm_mfa_password(params[:password], request: request, actor: Current.true_user)
+      case result
+      when :accepted
+        return true
+      when User::MfaPasswordWindow
+        render_rate_limit(fallback, result.retry_after)
+      else
+        redirect_to fallback, alert: t(".invalid_password")
+      end
+      false
+    end
+
+    def render_rate_limit(fallback, retry_after)
+      response.headers["Retry-After"] = retry_after.to_s
+      minutes, seconds = retry_after.divmod(60)
+      wait = []
+      wait << t("mfa.wait_minutes", count: minutes, default: :"datetime.distance_in_words.x_minutes") if minutes.positive?
+      wait << t("mfa.wait_seconds", count: seconds, default: :"datetime.distance_in_words.x_seconds") if seconds.positive?
+      message = t("mfa.rate_limited", wait: wait.join(" "))
+
+      if self.class.html_submission?(request)
+        render :rate_limited, locals: { fallback: fallback, message: message }, status: :too_many_requests
+      else
+        render json: { error: message }, status: :too_many_requests
+      end
     end
 
     # A user who signs in through an identity provider has no local password to

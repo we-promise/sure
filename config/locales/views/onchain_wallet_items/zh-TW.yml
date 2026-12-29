@@ -1,0 +1,111 @@
+---
+zh-TW:
+  onchain_wallet_items:
+    choose_chain:
+      activity_found: 發現活動
+      explanation: 這種地址格式同時用於多個網路，而且各網路上的餘額不同。請選擇您要追蹤的網路。
+      no_activity_found: 未發現活動
+      subtitle: '%{address}'
+      title: 要追蹤哪個網路？
+    destroy:
+      success: 已排定刪除這個自行保管錢包連線。
+    disconnect_asset:
+      success: 已停止追蹤 %{symbol}。它的帳戶與歷史紀錄都已保留。
+    disconnect_wallet:
+      success:
+        one: 已停止追蹤該地址下的 1 項資產。
+        other: 已停止追蹤該地址下的 %{count} 項資產。
+    enable_crypto_prices:
+      not_self_hosted: 市場資料供應商由此執行個體的管理員設定。
+      success: 已啟用加密貨幣價格。下次同步後就會顯示錢包價值。
+    errors:
+      address_required: 請輸入錢包地址。
+      already_linked: 這個地址已在此網路上追蹤中。請使用「檢視代幣」變更要追蹤的資產。
+      chain_unreachable: 無法連上此網路的公開區塊鏈瀏覽器。請稍後再試。
+      rate_limited: 公開區塊鏈瀏覽器目前正在限制請求次數。請過幾分鐘再試一次。
+      unexpected: 讀取這個錢包時發生錯誤。詳細資訊已記錄下來，供技術支援參考。
+      unrecognized_address: 這看起來不是任何支援網路上的地址。
+      wallet_not_found: 這個連線並未追蹤該錢包。
+    link_wallet:
+      errors:
+        none_tracked: 沒有追蹤任何資產：無法加入 %{assets}。請稍後再試。
+        nothing_selected: 請至少選擇一項要追蹤的資產。
+        some_failed: 無法追蹤 %{assets}，已略過。
+      success:
+        one: 正在追蹤這個錢包中的 1 項資產。
+        other: 正在追蹤這個錢包中的 %{count} 項資產。
+    manage:
+      assets_truncated: 這個地址持有的代幣超過單次讀取所能列出的數量，因此只列出最可信的 %{count} 種。已追蹤的資產會繼續同步。
+      disconnect_asset: 停止追蹤
+      disconnect_asset_confirm: 要停止追蹤 %{symbol} 嗎？它的帳戶與歷史紀錄會保留，但不再更新。
+      disconnect_wallet: 中斷錢包連線
+      disconnect_wallet_confirm: 要停止追蹤這個地址下的所有資產嗎？
+      history_note: 中斷連線後，帳戶與歷史紀錄都會保留，只是不再更新。
+      history_truncated: 無法讀取這個地址的所有轉帳紀錄：歷史紀錄超過單次同步可涵蓋的範圍，或區塊鏈瀏覽器拒絕了請求。餘額是完整的，但缺少部分轉帳紀錄。
+      native: 原生代幣
+      no_wallets: 目前尚未追蹤任何錢包。
+      review_tokens: 檢視代幣
+      subtitle: 這個連線讀取的每個地址，以及各地址追蹤的資產。
+      title: 管理自行保管錢包
+    new_wallet:
+      address_label: 錢包地址
+      address_placeholder: bc1...、0x... 或 Solana 地址
+      bitcoin_single_address_note: Bitcoin 一次只能追蹤一個地址。不支援擴展公鑰（xpub/ypub/zpub），因此若錢包把資金分散在多個衍生地址，只會顯示您輸入的那個地址的餘額。
+      chain_auto_detect: 自動偵測
+      chain_label: 網路
+      continue: 繼續
+      read_only_note: 只會讀取公開的鏈上資料。請勿輸入助記詞或私鑰。
+      subtitle: 透過公開地址，追蹤由您自行持有私鑰的錢包。
+      title: 新增自行保管錢包
+    onchain_wallet_item:
+      assets_tracked:
+        one: 已追蹤 1 項資產
+        other: 已追蹤 %{count} 項資產
+      sync: 立即同步
+      syncing: 同步中...
+    wallet_card:
+      addresses_tracked:
+        one: 已追蹤 1 個地址
+        other: 已追蹤 %{count} 個地址
+      deletion_in_progress: 正在移除...
+      delete: 移除連線
+      needs_attention: 需要留意
+      no_wallets_message: 在供應商設定中連結地址後，就會顯示在這裡。
+      no_wallets_title: 尚未連結任何錢包
+      status: '%{timestamp}前已同步'
+      sync: 立即同步
+      status_never: 尚未同步
+      syncing: 同步中...
+    price_provider_warning:
+      body: 目前沒有已啟用的市場資料供應商能提供加密貨幣價格，因此這些錢包只會追蹤數量，價值顯示為零。
+      enable: 啟用加密貨幣價格
+      exchange_rate_body: 加密貨幣以 USD 計價，但尚未設定可將其換算為 %{currency} 的匯率供應商，因此這些錢包只會追蹤數量，價值顯示為零。請設定 EXCHANGE_RATE_PROVIDER；Frankfurter 不需要 API 金鑰。
+      exchange_rate_title: 尚未設定匯率供應商
+      link: 開啟市場資料設定
+      title: 尚未設定加密貨幣價格
+    provider_connection:
+      description: 透過公開地址，追蹤由您自行持有私鑰的錢包。
+      name: 自行保管錢包
+    review_tokens:
+      save: 儲存追蹤的資產
+      subtitle: '%{chain} · %{address}'
+      title: 檢視追蹤的資產
+    token_review:
+      import_selected: 追蹤所選資產
+      subtitle: '%{chain} · %{address}'
+      title: 選擇要追蹤的項目
+    token_review_form:
+      assets_truncated: 這個地址持有的代幣超過單次讀取所能列出的數量，因此只列出最可信的 %{count} 種。
+      cancel: 取消
+      explanation: 有已知價格的資產會預先勾選，其餘則不勾選。錢包常會收到垃圾空投，追蹤了也只會顯示零價值。
+      native: 原生代幣
+      no_price: 沒有可用價格，只追蹤數量
+      nothing_found: 在這個網路上看不到此地址持有任何資產。
+    update:
+      success: 已更新自行保管錢包連線。
+    update_tokens:
+      errors:
+        no_changes: 沒有任何變更，勾選的資產與先前相同。
+        none_tracked: 沒有任何變更：無法加入 %{assets}。請稍後再試。
+        some_failed: 無法追蹤 %{assets}，已略過。
+      success: 已更新追蹤的資產（新增 %{created} 項，移除 %{removed} 項）。

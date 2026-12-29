@@ -1,6 +1,9 @@
 ---
 fr:
   provider_warnings:
+    coinstats_wallet_refresh_failed: "Les soldes des portefeuilles n'ont pas pu être actualisés depuis CoinStats. Les soldes existants ont été conservés."
+    coinstats_defi_refresh_failed_all: "Les positions DeFi n'ont pas pu être entièrement actualisées. Certaines peuvent être obsolètes."
+    coinstats_defi_refresh_failed: "Les positions DeFi de %{wallet} n'ont pas pu être entièrement actualisées. Certaines peuvent être obsolètes."
     enable_banking_setup_skipped: "Historique initial indisponible pour %{count} compte(s). Reconnectez-vous dès maintenant pour récupérer l’historique complet."
     enable_banking_unmatched:
       one: "Un compte lié n’a pas été actualisé. Vérifiez les comptes autorisés auprès de votre banque et reconnectez-vous."
