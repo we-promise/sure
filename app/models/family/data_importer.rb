@@ -1637,8 +1637,13 @@ class Family::DataImporter
           next
         end
 
-        # The database refuses a NUL character, which would stop the whole restore.
-        field = data.keys.find { |key| nul_character?(data[key]) }
+        # The database refuses a NUL character, which would stop the whole
+        # restore, and saving it as a session's error would fail as well.
+        if (field = data.keys.find { |key| nul_character?(data[key]) })
+          invalid_record!("EquityGrant", field, "(invalid text)")
+          next
+        end
+
         vests = data["vests"].nil? ? [] : data["vests"]
         field = "vests" unless vests.is_a?(Array) && vests.all?(Hash)
         field = "security" unless data["security"].blank? || (data["security"].is_a?(Hash) && data["security"]["exchange_operating_mic"].then { |mic| mic.nil? || mic.is_a?(String) })
