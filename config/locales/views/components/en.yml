@@ -181,6 +181,7 @@ en:
       rate_limited: "Rate limited %{time_ago}"
       recently: recently
       errors: "Errors: %{count}"
+      sync_failed: The last sync failed
       pending_reconciled:
         one: "%{count} duplicate pending transaction reconciled"
         other: "%{count} duplicate pending transactions reconciled"

@@ -5,6 +5,7 @@ import {
   CHART_TOOLTIP_CONTEXT_CLASSES,
   CHART_TOOLTIP_VALUE_CLASSES,
 } from "utils/chart_tooltip";
+import { monthsBetween, monthsRemaining } from "utils/goal_projection_months";
 
 // Projection chart for a goal. Renders:
 //   - Saved area + line from goal creation → today (solid)
@@ -26,6 +27,10 @@ import {
 // the target up to twofold (having saved past it, the ordinary case) still
 // shows in full.
 const SAVED_HEADROOM_FACTOR = 2;
+
+const MS_PER_DAY = 1000 * 60 * 60 * 24;
+// The most points a projection or required line is drawn with.
+const MAX_CURVE_POINTS = 240;
 
 // Axis floor and tick step for the y-axis. The floor sits 10% of the visible
 // range below the recent minimum, rounded down to a multiple of the tick step,
@@ -126,18 +131,18 @@ export default class extends Controller {
     const innerWidth = width - margin.left - margin.right;
     const innerHeight = height - margin.top - margin.bottom;
 
-    // Date-only payload strings ("YYYY-MM-DD") parse as UTC midnight in
-    // `new Date(str)`, which shifts displayed days back one for users west
-    // of Greenwich. Parse components so today/target/saved_series sit on
-    // local-midnight.
-    const parseLocalDate = (s) => {
+    // Date-only payload strings ("YYYY-MM-DD") are drawn in UTC, where every
+    // day is 24 hours: between local midnights a daylight saving change would
+    // shift the scale, the weekly hover and its value. The scale and every
+    // formatter read UTC too, so users west of Greenwich see the same day.
+    const parseDate = (s) => {
       if (!s) return null;
       const [ y, m, d ] = s.split("-").map(Number);
-      return new Date(y, m - 1, d);
+      return new Date(Date.UTC(y, m - 1, d));
     };
-    const start = parseLocalDate(data.start_date);
-    const today = parseLocalDate(data.today);
-    const target = parseLocalDate(data.target_date);
+    const start = parseDate(data.start_date);
+    const today = parseDate(data.today);
+    const target = parseDate(data.target_date);
     const targetAmount = data.target_amount || 0;
     const currentAmount = data.current_amount || 0;
     const avgMonthly = data.avg_monthly || 0;
@@ -157,7 +162,7 @@ export default class extends Controller {
     // Without this, the snapshot in `balances` for today could differ from
     // the live read (sync timing) and the chart showed a vertical jump.
     const rawSavedSeries = (data.saved_series || [])
-      .map((p) => ({ date: parseLocalDate(p.date), value: p.value }))
+      .map((p) => ({ date: parseDate(p.date), value: p.value }))
       .filter((p) => p.date < today);
     const firstContribDate = rawSavedSeries[0]?.date;
     const savedSeries = [];
@@ -176,26 +181,51 @@ export default class extends Controller {
     // marker.
     savedSeries.push({ date: today, value: currentAmount });
 
-    const projectionEnd = target
-      ? Math.max(currentAmount, currentAmount + avgMonthly * Math.max(0, this._monthsBetween(today, target)))
-      : currentAmount;
-    const projectionSeries = target && paceKnown
-      ? [
-          { date: today, value: currentAmount },
-          { date: target, value: projectionEnd },
-        ]
-      : [];
+    // Today's balance after `months` of saving `monthly`, compounding monthly
+    // at the expected return: Goal#grown_balance, so the lines end where the
+    // server's figures do. Without a return it is a straight line.
+    const monthlyReturn = (data.annual_return || 0) / 12;
+    // A straight line counts 30.44-day months, as before; a compounding one
+    // the 30-day months of Goal::DAYS_PER_MONTH, so it ends on the server's
+    // figures.
+    const msPerMonth = MS_PER_DAY * (monthlyReturn === 0 ? 30.44 : 30);
+    const grownBalance = (monthly, months) => {
+      if (monthlyReturn === 0) return currentAmount + monthly * months;
+      const factor = (1 + monthlyReturn) ** months;
+      return currentAmount * factor + (monthly * (factor - 1)) / monthlyReturn;
+    };
+    const monthsUntil = (date) => (monthlyReturn === 0 ? monthsBetween(today, date) : monthsRemaining(today, date));
+    const monthsToTarget = target ? Math.max(0, monthsUntil(target)) : 0;
+    // A point a month from today to the target date, so a compounding line
+    // is drawn as the curve it is; spaced wider on a long horizon, so a
+    // distant date keeps the point count within MAX_CURVE_POINTS. The target
+    // adds a point after the last step, so the steps get one fewer.
+    const curveStep = Math.max(1, Math.ceil(monthsToTarget / (MAX_CURVE_POINTS - 1)));
+    const curveSeries = (valueAt) => {
+      const points = [{ date: today, value: valueAt(0) }];
+      for (let month = curveStep; month < monthsToTarget; month += curveStep) {
+        points.push({ date: new Date(today.getTime() + month * msPerMonth), value: valueAt(month) });
+      }
+      points.push({ date: target, value: valueAt(monthsToTarget) });
+      return points;
+    };
+
+    const projectedAt = (months) => Math.max(currentAmount, grownBalance(avgMonthly, months));
+    const projectionEnd = target ? projectedAt(monthsToTarget) : currentAmount;
+    // Read from the server's figure: the float sum above can end a hair under
+    // a target the pace exactly reaches.
+    const willHit = data.projection_end_value >= targetAmount;
+    const projectionSeries = target && paceKnown ? curveSeries(projectedAt) : [];
 
     const requiredMonthly = data.required_monthly || 0;
-    const requiredEnd = target && requiredMonthly > 0
-      ? currentAmount + requiredMonthly * Math.max(0, this._monthsBetween(today, target))
-      : currentAmount;
-    const requiredSeries = target && requiredMonthly > 0 && requiredEnd > currentAmount
-      ? [
-          { date: today, value: currentAmount },
-          { date: target, value: requiredEnd },
-        ]
-      : [];
+    const requiredAt = (months) => grownBalance(requiredMonthly, months);
+    const requiredEnd = target && requiredMonthly > 0 ? requiredAt(monthsRemaining(today, target)) : currentAmount;
+    // Straight without a return, and over 30-day months where the projection
+    // counts 30.44, so it is drawn to its own end.
+    const requiredLine = monthlyReturn === 0
+      ? [{ date: today, value: currentAmount }, { date: target, value: requiredEnd }]
+      : curveSeries(requiredAt);
+    const requiredSeries = target && requiredMonthly > 0 && requiredEnd > currentAmount ? requiredLine : [];
 
     // The scale the goal's own content needs: target, projection, required path
     // and where the balance stands today.
@@ -222,10 +252,8 @@ export default class extends Controller {
     // so recent progress is visible instead of flattened against zero. The
     // zero seed point is dropped when the axis no longer starts at zero; the
     // area and line are clipped to the plot either way.
-    // Subtract calendar days, not 90 x 24h, so DST shifts can't move the
-    // boundary off local midnight and drop a value dated on that day.
     const windowStart = new Date(today);
-    windowStart.setDate(windowStart.getDate() - 90);
+    windowStart.setUTCDate(windowStart.getUTCDate() - 90);
     // The target counts toward the lowest value, so a floor never pushes the
     // target line off the plot. Narrow layouts hide the y-axis, so they keep a
     // zero floor instead of showing a baseline with no label.
@@ -239,7 +267,7 @@ export default class extends Controller {
       : { floor: 0, step: 0 };
     if (yMin > 0 && seedPoint) savedSeries.splice(savedSeries.indexOf(seedPoint), 1);
 
-    const x = d3.scaleTime().domain([start, endDate]).range([margin.left, margin.left + innerWidth]);
+    const x = d3.scaleUtc().domain([start, endDate]).range([margin.left, margin.left + innerWidth]);
     const y = d3.scaleLinear().domain([yMin, yMax]).range([margin.top + innerHeight, margin.top]);
 
     const svg = d3
@@ -405,7 +433,6 @@ export default class extends Controller {
     }
 
     if (projectionSeries.length) {
-      const willHit = projectionEnd >= targetAmount;
       const projColor = willHit ? "var(--color-green-600)" : "var(--color-yellow-600)";
       svg
         .append("path")
@@ -526,7 +553,7 @@ export default class extends Controller {
     // Full 4-digit year so the terminal "Jan 2027" reads as the year, not
     // as "Jan 27" (which scans as January 27th). Slightly wider per tick;
     // the de-dupe logic below keeps the count sane.
-    const tickFmt = d3.timeFormat("%b %Y");
+    const tickFmt = d3.utcFormat("%b %Y");
     const tickCount = Math.min(5, Math.max(2, Math.round(innerWidth / 80)));
     const ticks = x.ticks(tickCount);
     const tickGroup = svg.append("g").attr("data-axis", "x");
@@ -599,7 +626,7 @@ export default class extends Controller {
     const hoverProjDot = svg
       .append("circle")
       .attr("r", 4)
-      .attr("fill", projectionSeries.length && projectionEnd >= targetAmount ? "var(--color-green-600)" : "var(--color-yellow-600)")
+      .attr("fill", projectionSeries.length && willHit ? "var(--color-green-600)" : "var(--color-yellow-600)")
       .attr("stroke", containerBg)
       .attr("stroke-width", 2)
       .attr("pointer-events", "none")
@@ -654,7 +681,7 @@ export default class extends Controller {
       .style("cursor", "crosshair");
 
     const bisectDate = d3.bisector((d) => d.date).left;
-    const dateFmt = d3.timeFormat("%b %d, %Y");
+    const dateFmt = d3.utcFormat("%b %d, %Y");
     const todayTs = today.getTime();
     const targetTs = target ? target.getTime() : null;
     const MS_PER_WEEK = 7 * 24 * 60 * 60 * 1000;
@@ -688,10 +715,9 @@ export default class extends Controller {
       tooltipDate.textContent = dateFmt(hoverDate);
 
       if (future) {
-        // Projection segment: interpolate along the dashed line; saved dot
-        // stays hidden (no saved value in the future).
-        const tFrac = (hoverDate.getTime() - todayTs) / (targetTs - todayTs);
-        const projValue = currentAmount + tFrac * (projectionEnd - currentAmount);
+        // Projection segment: read the projection at the hovered date; saved
+        // dot stays hidden (no saved value in the future).
+        const projValue = projectedAt(monthsUntil(hoverDate));
         hoverProjDot.attr("cx", hoverX).attr("cy", y(projValue)).style("display", null);
         hoverSavedDot.style("display", "none");
         tooltipValue.textContent = this.projectedTemplateValue.replace("{amount}", this._fmtMoney(projValue, data.currency));
@@ -727,10 +753,6 @@ export default class extends Controller {
       showAt(mx, my);
     });
     overlay.on("pointerleave", hide);
-  }
-
-  _monthsBetween(a, b) {
-    return (b - a) / (1000 * 60 * 60 * 24 * 30.44);
   }
 
   _fmtMoney(amount, currency) {
