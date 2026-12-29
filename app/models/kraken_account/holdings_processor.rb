@@ -162,6 +162,11 @@ class KrakenAccount::HoldingsProcessor
         return
       end
 
+      if foreign_row_on_renamed_security?(symbol, security)
+        Rails.logger.warn "KrakenAccount::HoldingsProcessor - skipped #{symbol}: today's #{security.ticker} row is not this coin's Kraken row"
+        return
+      end
+
       amount_usd = total * price_usd.to_d
       amount, amount_stale, amount_rate_date = convert_from_usd(amount_usd, date: Date.current)
       price, price_stale, price_rate_date = convert_from_usd(price_usd.to_d, date: Date.current)
@@ -183,6 +188,25 @@ class KrakenAccount::HoldingsProcessor
       )
     rescue StandardError => e
       Rails.logger.error "KrakenAccount::HoldingsProcessor - failed asset symbol=#{symbol.presence || "unknown"}: #{e.message}"
+    end
+
+    # A coin whose code changed (NANO, now XNO) used to land on a security of
+    # its own, so a row already kept under the new one today was never in its
+    # way: one the user entered, another provider's, or another Kraken coin
+    # remapped there. The import adapter adopts an unowned row it collides
+    # with, so such a row is left alone here instead of being taken over.
+    def foreign_row_on_renamed_security?(symbol, security)
+      canonical = KrakenAccount::SecurityResolver.canonical_asset(symbol)
+      legacies = KrakenAccount::SecurityResolver::LEGACY_TICKERS[canonical]
+      return false if legacies.blank?
+
+      row = account.holdings.find_by(security: security, date: Date.current, currency: target_currency)
+      return false if row.nil?
+
+      provider_id = kraken_account.account_provider&.id
+      this_coin = row.provider_security_id == security.id ||
+        [ canonical, *legacies ].any? { |code| row.external_id.to_s.start_with?("kraken_#{code}_") }
+      !(provider_id.present? && row.account_provider_id == provider_id && this_coin)
     end
 
     def import_adapter

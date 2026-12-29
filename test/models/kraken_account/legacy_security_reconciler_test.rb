@@ -255,6 +255,54 @@ class KrakenAccount::LegacySecurityReconcilerTest < ActiveSupport::TestCase
     assert_equal @nano.id, legacy.reload.security_id
   end
 
+  # Another Kraken coin the user remapped to XNO is not this position: the
+  # NANO snapshot of that day must not be dropped as its duplicate.
+  test "keeps a past NANO snapshot when the same-day XNO row is another Kraken coin remapped there" do
+    day = Date.current - 2
+    legacy = snapshot(@nano, day, "kraken_NANO_spot_#{day}")
+    remapped = remapped_dot_row(day)
+
+    kept = reconcile
+
+    assert Holding.exists?(legacy.id)
+    assert_equal @nano.id, legacy.reload.security_id
+    assert_equal "kraken_NANO_spot_#{day}", legacy.external_id
+    assert_equal 4, remapped.reload.qty.to_i
+    assert_equal "kraken_DOT_spot_#{day}", remapped.external_id
+    assert_equal [ [ @xno.id, day ] ], kept
+  end
+
+  # The NANO snapshot is from yesterday, so nothing collides today and the
+  # reconciler hands back no position; the import itself must not adopt it.
+  test "today's import leaves a manual XNO row alone when the last NANO snapshot is older" do
+    today = Date.current
+    snapshot(@nano, today - 1, "kraken_NANO_spot_#{today - 1}")
+    manual = @account.holdings.create!(security: @xno, qty: 3, amount: 2.4, currency: "USD", date: today, price: 0.8)
+    xno_payload(10)
+
+    kept = reconcile
+    KrakenAccount::HoldingsProcessor.new(@kraken_account.reload, skip_positions: kept).process
+
+    assert_empty kept
+    manual.reload
+    assert_equal 3, manual.qty.to_i
+    assert_nil manual.account_provider_id
+    assert_nil manual.external_id
+    assert_equal 1, @account.holdings.where(security: @xno, date: today).count
+  end
+
+  test "today's import leaves another Kraken coin remapped to XNO alone" do
+    today = Date.current
+    remapped = remapped_dot_row(today)
+    xno_payload(10)
+
+    KrakenAccount::HoldingsProcessor.new(@kraken_account.reload).process
+
+    remapped.reload
+    assert_equal 4, remapped.qty.to_i
+    assert_equal "kraken_DOT_spot_#{today}", remapped.external_id
+  end
+
   test "a failed move is rolled back and recorded for support" do
     trade = trade_entry(@account, @nano, "kraken_trade_old", source: "kraken")
     KrakenAccount::LegacySecurityReconciler.any_instance.stubs(:snapshot_holdings).raises(StandardError, "boom")
@@ -307,6 +355,17 @@ class KrakenAccount::LegacySecurityReconcilerTest < ActiveSupport::TestCase
       @kraken_account.update!(raw_payload: { "assets" => [
         { "symbol" => "XNO", "price_symbol" => "XNO", "balance" => balance.to_s, "price_usd" => "0.8", "source" => "spot" }
       ] })
+    end
+
+    # Kraken's DOT row for the day, which the user moved to CRYPTO:XNO.
+    def remapped_dot_row(date)
+      dot = Security.find_or_create_by!(ticker: "CRYPTO:DOT", exchange_operating_mic: KrakenAccount::SecurityResolver::EXCHANGE_MIC) { |s| s.name = "DOT" }
+      row = @account.holdings.create!(
+        security: @xno, qty: 4, amount: 3.2, currency: "USD", date: date, price: 0.8,
+        external_id: "kraken_DOT_spot_#{date}", account_provider_id: @provider.id
+      )
+      row.update_columns(provider_security_id: dot.id, security_locked: true)
+      row
     end
 
     def snapshot(security, date, external_id)

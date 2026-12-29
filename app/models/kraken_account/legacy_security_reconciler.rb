@@ -107,6 +107,14 @@ class KrakenAccount::LegacySecurityReconciler
           return
         end
 
+        unless same_coin?(conflict, legacy, canonical, legacy_prefix, canonical_prefix)
+          # Another Kraken coin the user remapped to the canonical security is
+          # a different position, so neither row replaces the other.
+          log_conflict(holding, conflict, "it is another Kraken coin's row")
+          @kept_positions << [ conflict.security_id, conflict.date ]
+          return
+        end
+
         if !user_locked
           # The same day's reading under the canonical security is the newer
           # one: the legacy row goes.
@@ -156,6 +164,13 @@ class KrakenAccount::LegacySecurityReconciler
         price_at_parity: holding.price_at_parity,
         updated_at: holding.updated_at
       }
+    end
+
+    # A row of the same coin: Kraken's identity for it is the legacy or the
+    # canonical security, whatever security the user shows it under.
+    def same_coin?(row, legacy, canonical, legacy_prefix, canonical_prefix)
+      [ legacy.id, canonical.id ].include?(row.provider_security_id) ||
+        row.external_id.to_s.start_with?(legacy_prefix, canonical_prefix)
     end
 
     def kraken_owned?(holding)
