@@ -48,8 +48,9 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
   test "reads the ways a spreadsheet writes a number" do
     { "1234" => "1234", "1,234" => "1234", "1,234,567" => "1234567", "1.234.567" => "1234567", "1,234.56" => "1234.56", "1.234,56" => "1234.56",
       "12,5" => "12.5", "1.234" => "1.234", "0,125" => "0.125", "0.125" => "0.125", ".5" => "0.5", "$1 234.50" => "1234.5", "(300.00)" => "-300", "-300" => "-300", "-$300" => "-300", "($300)" => "-300", "300$" => "300" }.each do |text, number|
-      import("grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,60,\"#{text}\"\n")
+      result = import("grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,60,\"#{text}\"\n")
 
+      assert_equal [ 1, [] ], [ result.imported, result.errors ], text
       assert_equal BigDecimal(number), grant("RS1").vests.sole.net_proceeds, text
     end
   end
@@ -64,6 +65,13 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
       assert_match(/Row 2: .*#{Regexp.escape(value)}/, result.errors.sole)
       assert_empty @account.equity_grants.reload, column
     end
+  end
+
+  test "proceeds with several currency signs are reported without looking each one up" do
+    Money::Currency.expects(:all_instances).never
+
+    assert_match(/Row 2: .*￥￥/, import("grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,60,#{"￥" * 1000}\n").errors.sole)
+    assert_empty @account.equity_grants.reload
   end
 
   test "a date with a two-digit or impossible year, or text after it, is reported" do

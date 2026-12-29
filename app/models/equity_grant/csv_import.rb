@@ -196,11 +196,13 @@ class EquityGrant::CsvImport
     end
 
     # Proceeds are saved in the account's currency, so another's sign is
-    # reported. One that no currency here uses, such as "￥", is let through.
+    # reported. One that no currency here uses, such as "￥", is let through, and
+    # several are left to read_number, which can't read them.
     def check_currency(text)
       currency = Money::Currency.new(account.currency)
-      others = text.scan(/\p{Sc}/).reject { |sign| currency.symbol.include?(sign) }
-      return if others.none? { |sign| Money::Currency.all_instances.any? { |other| other.symbol.include?(sign) } }
+      sign, *more = text.scan(/\p{Sc}/)
+      return if sign.nil? || more.any? || currency.symbol.include?(sign)
+      return if Money::Currency.all_instances.none? { |other| other.symbol.include?(sign) }
 
       raise Error, t(:currency_differs, value: text.truncate(40), currency: currency.iso_code)
     end
