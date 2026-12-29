@@ -257,7 +257,7 @@ class Security::Resolver
         placeholder.exchange_operating_mic = security.exchange_operating_mic
         placeholder
       else
-        SecurityPlaceholderSettlementJob.perform_later(placeholder.id, security.id)
+        SecurityPlaceholderSettlementJob.enqueue(placeholder, security)
         security
       end
     end

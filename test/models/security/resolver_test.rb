@@ -606,6 +606,20 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal listed.id, holding.reload.security_id
   end
 
+  test "a settlement that could not be queued is queued again by the next lookup" do
+    placeholder = Security.create!(ticker: "PNDQ", offline: true, offline_reason: "resolution_pending")
+    listed = Security.create!(ticker: "PNDQ", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
+    stub_listed_search("PNDQ")
+
+    SecurityPlaceholderSettlementJob.queue_adapter.stubs(:enqueue).raises(StandardError, "queue unavailable")
+    assert_equal listed, Security::Resolver.new("PNDQ").resolve
+    SecurityPlaceholderSettlementJob.queue_adapter.unstub(:enqueue)
+
+    assert_enqueued_with(job: SecurityPlaceholderSettlementJob, args: [ placeholder.id, listed.id ]) do
+      assert_equal listed, Security::Resolver.new("PNDQ").resolve
+    end
+  end
+
   test "keeps the exact ticker held back for a placeholder when the search offers only other tickers" do
     listed = Security.create!(ticker: "PNDR", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
     Security.create!(ticker: "PNDR", offline: true, offline_reason: "resolution_pending")
