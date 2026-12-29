@@ -92,7 +92,7 @@ class TransactionImport < Import
       # entries a balance reading had already seen.
       import_time = Time.current
       new_transactions.each_with_index do |transaction, index|
-        transaction.entry.created_at = import_time - index.milliseconds
+        transaction.entry.created_at = import_time - index / 1000.0
       end
 
       # Save updated entries first
