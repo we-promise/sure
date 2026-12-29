@@ -13,7 +13,7 @@ zh-TW:
       savings_rate_zero: 您追蹤到的支出等於或高於追蹤到的收入，因此推算出的儲蓄率為 0%，計畫不會從您的收入中增加任何金額。如要讓計畫納入儲蓄，請設定儲蓄率。
       no_tracked_income: 過去 12 個完整月份沒有追蹤到任何收入，因此無論儲蓄率為何，計畫都不會從您的收入中增加任何金額。系統只計算存入您帳戶的收入。
       retirement_date: 退休日期
-      retirement_date_hint: 計畫以曆年為單位，因此您會從這個日期所在年度的 1 月 1 日起視為已退休。
+      retirement_date_hint: 依退休日期退休時，計畫會從該日起停止儲蓄並開始提領。若以資金允許的最早時間退休，則會在計算出的年度的 1 月 1 日退休。
       save: 儲存
       planner_heading: 逐年規劃
       mode: 規劃方式
@@ -118,7 +118,7 @@ zh-TW:
         reached: 已達成
         in_year: '%{year} 年，%{age} 歲'
         not_reached: 計畫期間內未達成
-        coast_hint: Coast FI 是指即使不再投入任何資金，光靠您現有的儲蓄就能在 %{year} 年前成長到財務自由目標金額。
+        coast_hint: Coast FI 是指即使不再投入任何資金，光靠您現有的儲蓄就能在 %{date} 前成長到財務自由目標金額。
         fire_before_fi_number: 您的財務自由目標金額是一年支出的 %{multiple} 倍，也就是 %{rate} 法則。在 %{year} 年退休只需要資金撐到 %{end_age} 歲，並會計入退休金等收入，因此可能在您達到該金額之前就能退休。
     streams:
       seeded:

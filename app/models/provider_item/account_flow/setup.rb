@@ -176,6 +176,7 @@ class ProviderItem::AccountFlow
             linked_account = Account.create_and_sync(attributes.merge(family: family, accountable_type: selected_type), skip_initial_sync: true, anchor_opening_balance: anchor_new_accounts?)
 
             AccountProvider.create!(account: linked_account, provider: provider_account)
+            account_created(linked_account)
             extras = account_extras[provider_account_id.to_s]
             provider_account.update!(extras) if extras.present?
             linked_account
@@ -201,7 +202,7 @@ class ProviderItem::AccountFlow
     rescue provider_error_class => e
       Rails.logger.error("#{provider_name} API error: #{e.message}")
       capture_setup_failure("Inline account fetch failed", e)
-      I18n.t("#{i18n_scope}.setup_accounts.api_error", message: e.message)
+      I18n.t("#{i18n_scope}.setup_accounts.api_error", message: provider_error_message(e))
     rescue StandardError => e
       Rails.logger.error("Unexpected error fetching #{provider_name} accounts: #{e.class}: #{e.message}")
       capture_setup_failure("Inline account fetch failed", e)
