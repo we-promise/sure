@@ -18,6 +18,8 @@ export default class extends Controller {
   static values = {
     data: Array,
     currency: { type: String, default: "USD" },
+    // Decimals the tooltip shows. None by default, for bars of whole amounts.
+    precision: { type: Number, default: 0 },
     incomeLabel: { type: String, default: "Income" },
     expenseLabel: { type: String, default: "Expenses" },
   };
@@ -220,7 +222,7 @@ export default class extends Controller {
       return new Intl.NumberFormat(undefined, {
         style: "currency",
         currency: this.currencyValue,
-        maximumFractionDigits: 0,
+        maximumFractionDigits: this.precisionValue,
       }).format(value);
     } catch {
       return value;
