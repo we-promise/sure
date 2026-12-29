@@ -606,13 +606,13 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert Transfer.exists?(transfer.id)
   end
 
-  test "deleting an unsplit entry locks its rows in the order imports do" do
+  test "deleting an unsplit entry locks its transfer, then its rows in the order imports do" do
     locks = []
-    record_lock = ->(*, payload) { locks << $1 if payload[:sql] =~ /FROM "(transactions|entries)".*FOR UPDATE/ }
+    record_lock = ->(*, payload) { locks << $1 if payload[:sql] =~ /FROM "(transfers|transactions|entries)".*FOR UPDATE/ }
 
     ActiveSupport::Notifications.subscribed(record_lock, "sql.active_record") { @entry.destroy_unless_split_part_transferred! }
 
-    assert_equal %w[transactions entries], locks
+    assert_equal %w[transfers transactions entries], locks
     assert_not Entry.exists?(@entry.id)
   end
 

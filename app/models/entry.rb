@@ -815,7 +815,7 @@ class Entry < ApplicationRecord
   # transfer with it and leaves the other leg behind as a standalone entry.
   # Syncs and imports that remove entries call destroy! directly.
   def destroy_unless_split_part_transferred!
-    with_split_lock do
+    with_delete_lock do
       refuse_while_split_part_transferred! if split_parent?
       destroy!
     end
@@ -827,7 +827,7 @@ class Entry < ApplicationRecord
   # locked and reloaded, and returns the block's result. Returns false without yielding when it
   # is a pending split by now, as deleting it would delete the parts, or when it is already gone.
   def unless_pending_split
-    with_split_lock do |txn|
+    with_delete_lock do |txn|
       next false if txn&.pending? && split_parent?
 
       yield self
@@ -1241,12 +1241,26 @@ class Entry < ApplicationRecord
       self.class.transaction { yield lock_with_transaction! }
     end
 
+    # with_split_lock for deletes. Deleting a transfer leg deletes its transfer too, so this locks
+    # the transfer first, as Transfer#confirm! and Transfer#destroy! do, and they cannot deadlock.
+    def with_delete_lock(&block)
+      self.class.transaction do
+        lock_transfers_of(entryable_id) if entryable_type == "Transaction"
+        with_split_lock(&block)
+      end
+    end
+
+    def lock_transfers_of(transaction_ids)
+      Transfer.where(outflow_transaction_id: transaction_ids).or(Transfer.where(inflow_transaction_id: transaction_ids))
+        .order(:id).lock.pluck(:id)
+    end
+
     # Locks the parts' transfers and then the parts, the order Transfer#confirm!
     # and Transfer#destroy! take them in, so a transfer created, confirmed or
     # removed on a part at the same time waits and the check sees it.
     def refuse_while_split_part_transferred!
       part_ids = split_part_transaction_ids.pluck(:entryable_id)
-      Transfer.where(outflow_transaction_id: part_ids).or(Transfer.where(inflow_transaction_id: part_ids)).order(:id).lock.pluck(:id)
+      lock_transfers_of(part_ids)
       Transaction.where(id: part_ids).order(:id).lock.pluck(:id)
       raise SplitPartTransferredError, "Remove the transfer on a split part before changing the split" if split_part_transferred?
     end

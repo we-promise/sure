@@ -85,7 +85,30 @@ class EntryUnsplitConcurrencyTest < ActiveSupport::TestCase
     end
   end
 
+  test "deleting an unsplit transfer leg while its transfer is confirmed removes the transfer" do
+    5.times do
+      leg, transfer = transfer_leg
+
+      race(split_action: -> { leg.destroy_unless_split_part_transferred! }, other: -> { transfer.confirm! }, other_may_raise: ActiveRecord::RecordNotFound)
+
+      ActiveRecord::Base.uncached do
+        assert_not Entry.exists?(leg.id)
+        assert_not Transfer.exists?(transfer.id)
+        assert_equal "standard", Transaction.find(transfer.inflow_transaction_id).kind
+      end
+    end
+  end
+
   private
+    def transfer_leg
+      leg, loan_entry = [ [ @checking, 60 ], [ @loan, -60 ] ].map do |account, amount|
+        Entry.create!(account: account, name: "Payment", date: Date.current, amount: amount, currency: "USD", entryable: Transaction.new)
+      end
+      transfer = Transfer.create!(inflow_transaction: loan_entry.transaction, outflow_transaction: leg.transaction, status: "pending", amount: 60)
+
+      [ Entry.find(leg.id), Transfer.find(transfer.id) ]
+    end
+
     def split_with_part_transfer(status:)
       parent = Entry.create!(
         account: @checking, name: "Mortgage payment", date: Date.current,

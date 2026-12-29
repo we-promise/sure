@@ -583,6 +583,39 @@ class Financekit::MappingTest < ActiveSupport::TestCase
     end
   end
 
+  # Deleting an entry locks its rows, then clears entry_id on the FinanceKit row.
+  test "keeping a split locks its rows before writing the FinanceKit row" do
+    batch, entry = split_awaiting_review
+    writes = []
+    record_write = ->(*, payload) { writes << ($1 || $2) if payload[:sql] =~ /FROM "(entries)".*FOR UPDATE|UPDATE "(financekit_transactions)"/ }
+
+    ActiveSupport::Notifications.subscribed(record_write, "sql.active_record") do
+      @item.financekit_conflicts.open.sole.resolve!(user: @user, resolution: "keep_sure")
+    end
+    assert_equal "entries", writes.first
+    assert_includes writes, "financekit_transactions"
+    assert_not entry.reload.transaction.pending?
+
+    # The bank sends the record again after the answer.
+    accept_batch(financekit_payload(sequence: 3, predecessor_digest: batch.payload_digest, events: [ financekit_events.last ]))
+    writes.clear
+    ActiveSupport::Notifications.subscribed(record_write, "sql.active_record") do
+      assert Financekit::Processor.new(@item).apply_next!
+    end
+    assert_equal "entries", writes.first
+    assert_includes writes, "financekit_transactions"
+  end
+
+  test "keeping a split deleted since it was loaded leaves nothing to settle" do
+    _, entry = split_awaiting_review
+    identity = @source.financekit_transactions.sole
+    identity.entry.transaction # loaded before the delete
+    Entry.find(entry.id).destroy_unless_split_part_transferred!
+
+    assert_not identity.keep_sure!
+    assert_nil identity.reload.entry_id
+  end
+
   { "same amount" => "12.34", "another amount" => "15.00" }.each do |label, booked_amount|
     test "a pending split booked for the #{label} #{booked_amount == "12.34" ? "settles" : "stays pending"} with its parts" do
       event = financekit_events.last
@@ -633,4 +666,19 @@ class Financekit::MappingTest < ActiveSupport::TestCase
       assert_empty @item.financekit_conflicts.open
     end
   end
+
+  private
+    # A pending split whose booking for another amount raised a conflict, not answered yet.
+    def split_awaiting_review
+      event = financekit_events.last
+      event["transaction"]["status"] = "pending"
+      event["transaction"].delete("posted_at")
+      first = accept_and_apply(financekit_payload(events: [ event ]))
+      entry = @source.account.entries.sole
+      entry.split!([ { name: "A", amount: entry.amount - 1 }, { name: "B", amount: 1 } ])
+      booked = financekit_events.last
+      booked["transaction"]["amount"]["amount"] = "15.00"
+
+      [ accept_and_apply(financekit_payload(sequence: 2, predecessor_digest: first.payload_digest, events: [ booked ])), entry ]
+    end
 end

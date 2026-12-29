@@ -20,6 +20,24 @@ class FinancekitTransaction < ApplicationRecord
     update!(review_required: review_required_from_conflicts)
   end
 
+  # For a record the family chose Sure's version of: ends its review, unless another conflict
+  # is still open, and settles its entry. Returns true when it settled the entry.
+  #
+  # Locks the entry's rows before writing this one. A delete of the entry holds them when it
+  # clears entry_id here, so the other order could deadlock with it.
+  def keep_sure!
+    self.class.transaction do
+      begin
+        entry&.lock_with_transaction!
+      rescue ActiveRecord::RecordNotFound
+        self.entry = nil # deleted since it was loaded
+      end
+
+      refresh_review_required!
+      settle_edited_pending_entry!(keep_split: true)
+    end
+  end
+
   # Preserve the shared importer's pending-to-booked exception for user edits,
   # without changing the edited ledger fields or bypassing an import lock.
   #

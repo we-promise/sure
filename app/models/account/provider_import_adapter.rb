@@ -138,7 +138,8 @@ class Account::ProviderImportAdapter
       # This handles the case where a user manually created or CSV imported a transaction
       # before linking their account to a provider
       # Note: We don't pass name here to allow matching even when provider formats names differently
-      if entry.new_record? && allow_heuristic_matching
+      # Not for a rebooked split: the bank already said which pending entry this booking belongs to.
+      if entry.new_record? && allow_heuristic_matching && rebooked_split.nil?
         scheduled = find_scheduled_transaction(date: date, amount: amount, currency: currency)
         duplicate = find_duplicate_transaction(date: date, amount: amount, currency: currency) unless scheduled
 
@@ -376,7 +377,15 @@ class Account::ProviderImportAdapter
             confidence: "high"
           )
         rescue ActiveRecord::RecordInvalid => e
-          Rails.logger.warn("Failed to store duplicate suggestion for entry #{unclaimed_split_parent.id}: #{e.message}")
+          DebugLogEntry.capture(
+            category: "provider_import",
+            level: "warn",
+            message: "Failed to suggest the booking of a pending split as its duplicate",
+            source: self.class.name,
+            provider_key: source,
+            family: account.family,
+            metadata: { pending_entry_id: unclaimed_split_parent.id, posted_entry_id: entry.id, error_class: e.class.name }
+          )
         end
       elsif is_new_posted && allow_heuristic_matching
         # PRIORITY 1: Try medium-confidence fuzzy match (≤30% amount difference)

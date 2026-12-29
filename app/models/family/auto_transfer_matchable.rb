@@ -386,7 +386,7 @@ module Family::AutoTransferMatchable
         # Locks are taken transfers, then transactions, then entries: the order
         # a confirm takes them (AutoMatchesController#bulk_update locks the
         # transfer, then saves its transactions, which touch their entries).
-        # Deleting a leg takes entry, transfer, then transaction, which no order
+        # A plain destroy! of a leg takes entry, transfer, then transaction, which no order
         # avoids crossing, so none of these locks waits: a row held elsewhere
         # raises LockWaitTimeout and find_or_create_transfer! skips the pair.
         locked_ids = Transfer.where(inflow_transaction_id: leg_ids)

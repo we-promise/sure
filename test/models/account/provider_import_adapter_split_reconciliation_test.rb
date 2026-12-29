@@ -369,6 +369,29 @@ class Account::ProviderImportAdapterSplitReconciliationTest < ActiveSupport::Tes
     end
   end
 
+  test "a same-external-id booking for another amount does not take over an unrelated manual entry" do
+    pending_entry = create_split_pending(amount: 60.00, external_id: "eb_rebooked", source: "enable_banking")
+    manual = create_transaction(account: @account, amount: 72.00, currency: "USD", date: Date.current, name: "Cash dinner")
+
+    posted = @adapter.import_transaction(external_id: "eb_rebooked", amount: 72.00, currency: "USD",
+      date: Date.current, name: "RESTAURANT", source: "enable_banking")
+
+    assert_not_equal manual, posted
+    assert_nil manual.reload.external_id
+    assert_equal posted, pending_entry.transaction.reload.potential_duplicate_entry
+  end
+
+  test "reports a booking it could not suggest for a split" do
+    pending_entry = create_split_pending(amount: 60.00, external_id: "eb_unsuggested", source: "enable_banking")
+    @adapter.stubs(:store_duplicate_suggestion).raises(ActiveRecord::RecordInvalid.new(pending_entry))
+
+    posted = @adapter.import_transaction(external_id: "eb_unsuggested", amount: 72.00, currency: "USD",
+      date: Date.current, name: "RESTAURANT", source: "enable_banking")
+
+    log = DebugLogEntry.where(level: "warn", provider_key: "enable_banking").sole
+    assert_equal({ "pending_entry_id" => pending_entry.id, "posted_entry_id" => posted.id, "error_class" => "ActiveRecord::RecordInvalid" }, log.metadata)
+  end
+
   # --- The bypass must NOT touch a user-excluded standalone pending entry ---
 
   test "same-external-id bypass leaves a user-excluded standalone pending entry untouched" do

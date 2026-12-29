@@ -149,8 +149,7 @@ class Financekit::Processor
       # capture that covers it, so without this the resolved conflict reopens
       # on the next batch and the family is asked the same question forever.
       if settled_by_family?(identity)
-        identity.refresh_review_required!
-        identity.settle_edited_pending_entry!(keep_split: true)
+        identity.keep_sure!
         counts["settled"] += 1
         return
       end

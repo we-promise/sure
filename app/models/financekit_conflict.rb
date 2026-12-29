@@ -13,15 +13,14 @@ class FinancekitConflict < ApplicationRecord
       lock!
       Financekit.require!(status == "open", "conflict_already_resolved", 409)
       update!(status: "resolved", resolution: resolution, resolved_by: user, resolved_at: Time.current)
+      # Both resolutions land on the same rule: a record is under review while
+      # it still has an open conflict, whichever resolution closed this one.
       if resolution == "retry_after_repair"
         release_conflicting_observation!
         financekit_item.mark_repair!("conflict_retry_requested")
-      end
-      # Both resolutions land on the same rule: a record is under review while
-      # it still has an open conflict, whichever resolution closed this one.
-      financekit_transaction&.refresh_review_required!
-      # The booking may have arrived before this answer, and may not be sent again.
-      if resolution == "keep_sure" && financekit_transaction&.settle_edited_pending_entry!(keep_split: true)
+        financekit_transaction&.refresh_review_required!
+      elsif financekit_transaction&.keep_sure!
+        # The booking arrived before this answer, and may not be sent again.
         financekit_transaction.entry.sync_account_later
       end
     end
