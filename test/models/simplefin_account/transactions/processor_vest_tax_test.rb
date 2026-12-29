@@ -42,6 +42,12 @@ class SimplefinAccount::Transactions::ProcessorVestTaxTest < ActiveSupport::Test
     assert_nil @account.entries.find_by!(external_id: "simplefin_withdrawal").vest_entry_id
   end
 
+  test "an older payment that reads the same as a vest's pending tax doesn't let another charge take it" do
+    sync(row("older", description: "tax", posted: 30.days.ago), row("withdrawal"), row("tax", pending: true))
+
+    assert_equal({ "simplefin_tax" => @vest.id, "simplefin_withdrawal" => nil, "simplefin_older" => nil }, links)
+  end
+
   test "a vest's tax booked under a new id while its pending copy is still listed is one charge" do
     sync(row("tax_booked", description: "tax"), row("tax", pending: true))
 
@@ -49,8 +55,8 @@ class SimplefinAccount::Transactions::ProcessorVestTaxTest < ActiveSupport::Test
   end
 
   private
-    def row(id, pending: false, description: id)
-      { id: id, posted: pending ? 0 : Time.current.beginning_of_day.to_i, transacted_at: 1.day.ago.beginning_of_day.to_i,
+    def row(id, pending: false, description: id, posted: Time.current)
+      { id: id, posted: pending ? 0 : posted.beginning_of_day.to_i, transacted_at: (posted - 1.day).beginning_of_day.to_i,
         amount: "-300.00", description: description, payee: description, memo: "", pending: pending }
     end
 
