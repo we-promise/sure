@@ -67,8 +67,11 @@ class RecurringBenchmark
     # Pairs each expected bill with one suggestion of the same kind and frequency, at a price that
     # was paid.
     def judge(history, recurring_transactions)
+      # The app stores income as negative. A suggestion in the wrong direction stays negative here
+      # and matches no price.
+      direction = history.income ? -1 : 1
       suggestions = recurring_transactions.map do |recurring|
-        Suggestion.new(frequency: frequency_of(recurring), amount: recurring.amount.abs, income: recurring.typed_income?)
+        Suggestion.new(frequency: frequency_of(recurring), amount: recurring.amount * direction, income: recurring.typed_income?)
       end
       expected = history.expected.size
 

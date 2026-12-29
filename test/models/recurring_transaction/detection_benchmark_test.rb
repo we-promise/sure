@@ -47,7 +47,7 @@ class RecurringTransaction::DetectionBenchmarkTest < ActiveSupport::TestCase
       label = "#{history.case_name} #{history.number}"
 
       assert history.payments.all? { |payment| payment.date <= @recipes["as_of"] && payment.amount.positive? }, label
-      assert_operator history.payments.size, :>=, 2 * history.expected.size, label
+      assert history.expected.all? { |series| series.amounts.size >= 2 }, label
     end
   end
 

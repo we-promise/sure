@@ -6,7 +6,8 @@
 class RecurringBenchmark::Generator
   Payment = Data.define(:date, :amount, :name)
 
-  # What detection should find: a frequency at one of the prices that were paid.
+  # What detection should find: a frequency at one of the prices that were paid. One amount per
+  # payment.
   Series = Data.define(:frequency, :amounts)
 
   History = Data.define(:case_name, :number, :provider, :merchant, :income, :payments, :expected)
@@ -48,7 +49,7 @@ class RecurringBenchmark::Generator
         income: recipe.fetch("income", false),
         payments: paid.map { |date, amount| Payment.new(date:, amount:, name: entry_name(bank_text, provider, date)) },
         expected: series.reject { |one| one[:cancelled] }
-                        .map { |one| Series.new(frequency: one[:every], amounts: one[:paid].map(&:last).uniq) }
+                        .map { |one| Series.new(frequency: one[:every], amounts: one[:paid].map(&:last)) }
       )
     end
 
@@ -122,10 +123,10 @@ class RecurringBenchmark::Generator
       factors = if (percent = recipe["varies_percent"])
         Array.new(count) { 1 + @random.rand(-percent.to_f..percent.to_f) / 100 }
       elsif (percent = pick(recipe["yearly_increase_percent"]))
-        Array.new(count) { |index| (1 + percent / 100)**index }
+        Array.new(count) { |index| (1 + percent / 100.0)**index }
       elsif (percent = pick(recipe["increase_percent"]))
         increased_at = @random.rand(1...count)
-        Array.new(count) { |index| index < increased_at ? 1 : 1 + percent / 100 }
+        Array.new(count) { |index| index < increased_at ? 1 : 1 + percent / 100.0 }
       else
         Array.new(count, 1)
       end
