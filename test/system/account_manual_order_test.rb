@@ -304,19 +304,7 @@ class AccountManualOrderTest < ApplicationSystemTestCase
   test "a newer order is still saved when an earlier one stalls" do
     @user.update!(default_account_order: "name_asc")
     visit account_path(accounts(:depository))
-    page.execute_script(<<~JS)
-      window.realFetch = window.fetch;
-      window.orderSaves = 0;
-      window.fetch = (url, options = {}) => {
-        if (!String(url).includes("/accounts/sidebar_order") || window.orderSaves++ > 0) return window.realFetch(url, options);
-        return new Promise((resolve, reject) => {
-          options.signal?.addEventListener("abort", () => reject(options.signal.reason));
-        });
-      };
-      document.querySelectorAll("[data-controller~='account-sort-mode']").forEach((sidebar) => {
-        sidebar.setAttribute("data-account-sort-mode-save-timeout-value", "1500");
-      });
-    JS
+    stall_first_order_save
 
     within_testid("account-sidebar-tabs") do
       pick_order "balance_desc"
@@ -324,6 +312,38 @@ class AccountManualOrderTest < ApplicationSystemTestCase
       assert_eventually(timeout: 15) { @user.reload.default_account_order == "name_desc" }
       assert_equal name_order.reverse, visible_depository_ids
     end
+  end
+
+  test "a stalled order goes back to the saved one without reloading the page" do
+    @user.update!(default_account_order: "name_asc")
+    visit account_path(accounts(:depository))
+    stall_first_order_save
+    page.execute_script("document.body.dataset.sameRender = 'yes'")
+
+    within_testid("account-sidebar-tabs") do
+      pick_order "name_desc"
+      assert_equal name_order.reverse, visible_depository_ids
+    end
+
+    assert_text I18n.t("layouts.shared.notification_tray.order_save_failed")
+    within_testid("account-sidebar-tabs") { assert_equal name_order, visible_depository_ids }
+    assert_equal "yes", evaluate_script("document.body.dataset.sameRender")
+  end
+
+  test "an order save that stalls leaves a page opened since then alone" do
+    @user.update!(default_account_order: "name_asc")
+    visit account_path(accounts(:depository))
+    stall_first_order_save
+
+    within_testid("account-sidebar-tabs") { pick_order "name_desc" }
+    page.execute_script("window.Turbo.visit(arguments[0])", account_path(accounts(:connected)))
+    assert_current_path account_path(accounts(:connected)), ignore_query: true
+    page.execute_script("document.body.dataset.sameRender = 'yes'")
+
+    assert_eventually { evaluate_script("window.stalledSaveEnded === true") }
+    sleep 0.5
+    assert_equal "yes", evaluate_script("document.body.dataset.sameRender")
+    assert_no_text I18n.t("layouts.shared.notification_tray.order_save_failed")
   end
 
   test "a move that can't be saved goes back to the order picked before it" do
@@ -405,6 +425,26 @@ class AccountManualOrderTest < ApplicationSystemTestCase
     def pick_order(order)
       find("button[aria-label='#{I18n.t("accounts.sidebar.settings.title")}']", visible: true).click
       click_button I18n.t("accounts.sidebar.settings.orders.#{order}")
+    end
+
+    # The first save of a picked order never answers; it ends when it times out.
+    def stall_first_order_save
+      page.execute_script(<<~JS)
+        const realFetch = window.fetch;
+        let orderSaves = 0;
+        window.fetch = (url, options = {}) => {
+          if (!String(url).includes("/accounts/sidebar_order") || orderSaves++ > 0) return realFetch(url, options);
+          return new Promise((resolve, reject) => {
+            options.signal?.addEventListener("abort", () => {
+              window.stalledSaveEnded = true;
+              reject(options.signal.reason);
+            });
+          });
+        };
+        document.querySelectorAll("[data-controller~='account-sort-mode']").forEach((sidebar) => {
+          sidebar.setAttribute("data-account-sort-mode-save-timeout-value", "3000");
+        });
+      JS
     end
 
     def fail_requests_to(path)

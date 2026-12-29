@@ -161,9 +161,9 @@ export default class extends Controller {
     this.saving = false;
   }
 
-  // Failures are handled as in sortable_list_controller: a refused or
-  // timed-out save shows what the server has, and with no connection, where
-  // reloading would fail too, the last saved order comes back.
+  // A refused save reloads to show what the server has. With no answer the
+  // last saved order comes back instead: a reload that long after the pick
+  // could discard what the user is typing by then.
   async sendOrder(order) {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
     const headers = { "Content-Type": "application/json", Accept: "application/json" };
@@ -184,16 +184,12 @@ export default class extends Controller {
 
       console.error("[Account sort mode] Failed to save order:", response.status);
       this.pendingOrder = null;
-      window.Turbo?.visit(window.location.href, { action: "replace" });
+      if (this.element.isConnected) window.Turbo?.visit(window.location.href, { action: "replace" });
     } catch (error) {
       console.error("[Account sort mode] Network error saving order:", error);
-      // A newer order still gets sent.
-      if (this.pendingOrder) return;
-
-      if (error?.name === "TimeoutError") {
-        window.Turbo?.visit(window.location.href, { action: "replace" });
-        return;
-      }
+      // A newer order still gets sent, and a page opened since then already
+      // shows the saved one.
+      if (this.pendingOrder || !this.element.isConnected) return;
 
       this.changeOrder(this.savedOrder);
       this.sortableLists()[0]?.showSaveFailed();
