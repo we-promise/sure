@@ -108,4 +108,11 @@ class TradeRepublicItemSyncerTest < ActiveSupport::TestCase
     def client_result(data)
       Provider::TradeRepublicClient::Result.new(data: data)
     end
+
+  test "the first sync looks up joint accounts" do
+    @item.stubs(:import_latest_data).returns({})
+    @item.expects(:discover_joint_accounts).once
+
+    TradeRepublicItem::Syncer.new(@item).perform_sync(Sync.create!(syncable: @item))
+  end
 end

@@ -59,30 +59,35 @@ class TradeRepublicItem < ApplicationRecord
   # up among this connection's accounts. It gets a connection of its own that
   # reuses this session.
   def connect_joint_accounts!
-    connected = family.trade_republic_items.active.where.not(subject_id: nil).pluck(:subject_id)
-    subject_ids = trade_republic_provider.joint_subject_ids(session_txt: session_blob) - connected
+    subject_ids = trade_republic_provider.joint_subject_ids(session_txt: session_blob)
 
-    subject_ids.map do |subject_id|
-      item = subject_items.create!(
-        family: family,
-        name: I18n.t("trade_republic_items.connect_joint_account.item_name", locale: family.locale),
-        status: :good,
-        currency: currency,
-        subject_id: subject_id,
-        session_blob: session_blob
-      )
-      item.sync_later
-      item
+    # The lock keeps a parallel lookup from connecting the same account twice.
+    items = family.with_lock do
+      connected = family.trade_republic_items.active.where.not(subject_id: nil).pluck(:subject_id)
+
+      (subject_ids - connected).map do |subject_id|
+        subject_items.create!(
+          family: family,
+          name: I18n.t("trade_republic_items.connect_joint_account.item_name", locale: family.locale),
+          status: :good,
+          currency: currency,
+          subject_id: subject_id,
+          session_blob: session_blob
+        )
+      end
     end
+
+    items.each(&:sync_later)
   end
 
-  # Runs until the first account is set up, so the setup dialog offers the
-  # joint account together with the others. A failure must not fail the sync.
+  # Runs only until the first successful sync, so the setup dialog offers the
+  # joint account together with the others and a removed one stays removed. A
+  # failure must not fail the sync.
   def discover_joint_accounts
-    return if joint_account? || has_completed_initial_setup? || subject_items.exists?
+    return if joint_account? || has_completed_initial_setup? || subject_items.exists? || syncs.completed.exists?
 
     connect_joint_accounts!
-  rescue Provider::TradeRepublicClient::Error => e
+  rescue => e
     DebugLogEntry.capture(
       category: "sync",
       level: "warn",

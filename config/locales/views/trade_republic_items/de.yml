@@ -68,7 +68,7 @@ de:
           item_2: "Ausgeführte Käufe und Verkäufe"
           item_3: "Ein- und Auszahlungen sowie Zinsgutschriften"
       status:
-        joint_account_failed: Das Gemeinschaftskonto konnte noch nicht geladen werden. Öffne diesen Dialog nach dem nächsten Sync erneut.
+        joint_account_failed: Das Gemeinschaftskonto konnte noch nicht geladen werden. Richte es nach dem nächsten Sync unter Konten beim Gemeinschaftskonto ein.
         fetching_accounts: "Konto wird von Trade Republic abgerufen …"
         no_accounts_found_title: "Kein Konto gefunden."
         no_accounts_found_description: "Sure hat kein Trade-Republic-Konto gefunden. Prüf, ob deine Trade-Republic-Sitzung noch gültig ist."

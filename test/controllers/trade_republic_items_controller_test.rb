@@ -913,6 +913,16 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select link, count: 0
   end
 
+  test "the first account setup waits until the sync has finished" do
+    item = trade_republic_items(:configured_item)
+    item.trade_republic_accounts.create!(kind: "cash", trade_republic_account_id: "CASH", name: "Cash", currency: "EUR")
+    item.syncs.create!
+
+    get setup_accounts_trade_republic_item_url(item)
+
+    assert_select "input[name='account_ids[]']", count: 0
+  end
+
   private
 
     def login_poller_headers

@@ -452,7 +452,11 @@ class TradeRepublicItemsController < ApplicationController
   end
 
   def setup_accounts
+    # Sync states are read before the accounts, so a sync finishing in between
+    # cannot hide what it imported.
+    parent_syncing = @trade_republic_item.syncing?
     items = setup_items
+    syncing_ids = items.drop(1).select(&:syncing?).map(&:id)
     @trade_republic_accounts = items.flat_map { |item| item.trade_republic_accounts.includes(account_provider: :account).to_a }
     @linked_accounts = @trade_republic_accounts.select { |a| a.current_account.present? }
     @unlinked_accounts = @trade_republic_accounts.reject { |a| a.current_account.present? }
@@ -463,6 +467,7 @@ class TradeRepublicItemsController < ApplicationController
 
     if no_accounts && !@trade_republic_item.syncing? && should_sync && @trade_republic_item.ready_for_sync?
       @trade_republic_item.sync_later
+      parent_syncing = true
     end
 
     linkable_accounts = Current.family.accounts
@@ -478,10 +483,13 @@ class TradeRepublicItemsController < ApplicationController
     end
 
     joint_items = items.drop(1)
-    @syncing = items.any?(&:syncing?)
-    # The first setup waits for the joint account so all accounts are offered at once.
-    @waiting_for_sync = @syncing && (no_accounts || joint_items.any? { |item| item.syncing? && item.trade_republic_accounts.none? })
-    @failed_joint_items = joint_items.reject { |item| item.syncing? || item.trade_republic_accounts.any? }
+    @syncing = parent_syncing || syncing_ids.any?
+    # The first setup waits for the whole sync and the joint account, so all
+    # accounts are offered at once.
+    @waiting_for_sync = @syncing && (no_accounts ||
+      (parent_syncing && @linked_accounts.blank? && !@trade_republic_item.joint_account?) ||
+      joint_items.any? { |item| syncing_ids.include?(item.id) && item.trade_republic_accounts.none? })
+    @failed_joint_items = joint_items.reject { |item| syncing_ids.include?(item.id) || item.trade_republic_accounts.any? }
     @no_accounts_found = no_accounts && !@syncing && @trade_republic_item.last_synced_at.present?
   end
 

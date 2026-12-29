@@ -70,7 +70,7 @@ en:
           item_2: Executed trades (buys and sells)
           item_3: Deposits, withdrawals, and interest payouts
       status:
-        joint_account_failed: The joint account could not be loaded yet. Open this dialog again after the next sync.
+        joint_account_failed: The joint account could not be loaded yet. Set it up from the joint account on the Accounts page after the next sync.
         fetching_accounts: Fetching account from Trade Republic...
         no_accounts_found_title: No account found.
         no_accounts_found_description: Sure could not find a Trade Republic account. Check that your session is still valid.
