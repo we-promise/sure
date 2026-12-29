@@ -215,6 +215,10 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
     say "     - Creates #{class_name}Item with family association"
     say "     - Syncs accounts using global credentials"
     say ""
+    say "  7. Add #{class_name}Item::Syncer and #{class_name}Item::SyncCompleteEvent (see PlaidItem's):"
+    say "     every family sync also syncs its #{class_name} connections, and each of those"
+    say "     syncs fails until both classes exist"
+    say ""
     say "  📚 See PROVIDER_ARCHITECTURE.md for global provider documentation"
   end
 

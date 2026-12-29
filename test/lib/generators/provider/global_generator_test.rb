@@ -245,10 +245,17 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
     end
   end
 
-  # What the connection lists read, run on the generated code against its own
+  test "the summary says to add the classes each connection's sync needs" do
+    Dir.mktmpdir do |dir|
+      assert_includes run_generator(dir), "Add AcmeglobalItem::Syncer and AcmeglobalItem::SyncCompleteEvent"
+    end
+  end
+
+  # What the connection lists and the family sync read, run on the generated code against its own
   # migrated tables (rolled back with the test): ProviderConnectionStatus reaches
   # the family's items through the declared association, and /accounts skips them.
-  test "a generated global provider's connection is listed through its declaration" do
+  # Family::Syncer calls `syncable` on that association for every family.
+  test "a generated global provider's connection is listed through its declaration and can be synced" do
     providers = ProviderConnectionStatus::PROVIDERS
     Dir.mktmpdir do |dir|
       run_generator(dir)
@@ -278,6 +285,12 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
 
       assert_nil declaration[:lists][:accounts_index]
       assert_equal [ item ], family.public_send(declaration[:association]).to_a
+      Family.stubs(:reflect_on_all_associations).with(:has_many).returns(family_class.reflect_on_all_associations(:has_many))
+      assert_equal [ declaration[:association] ], Family::Syncer.syncable_item_associations
+      item.update!(scheduled_for_deletion: true)
+      assert_empty family.public_send(declaration[:association]).syncable
+      item.update!(scheduled_for_deletion: false)
+      assert_equal [ item ], family.public_send(declaration[:association]).syncable.to_a
       ProviderConnectionStatus.send(:remove_const, :PROVIDERS)
       ProviderConnectionStatus.const_set(:PROVIDERS, [ declaration ])
       assert_equal [ [ "acmeglobal", item.id ] ], ProviderConnectionStatus.for_family(family).map { |status| status.values_at(:provider, :id) }
