@@ -295,6 +295,16 @@ class RetirementPlan < ApplicationRecord
     streams.detect { |stream| stream.source == "seeded_living_costs" && stream.kind == "expense" }
   end
 
+  # Whether the FI number would read the Living costs line but for a missing
+  # exchange rate. Asks the conversion the FI number and the simulation share.
+  def living_costs_without_rate?(as_of:)
+    year = living_costs_year(as_of: as_of)
+    line = living_costs_stream
+    return false unless year && line&.amount_set_by_user && (line.start_year..line.end_year).cover?(year)
+
+    converted_stream(line, as_of).nil?
+  end
+
   # Whether the plan has years to plan: its owner born by the reference year
   # and the end age not yet past.
   def years_to_plan?(as_of:)

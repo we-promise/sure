@@ -213,6 +213,37 @@ class RetirementPlans::StreamsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # Without a rate the FI number stays on the last 12 months' spending, but only
+  # a line it would otherwise use is worth the notice.
+  test "the explainer says when the line that sets the FI number has no exchange rate" do
+    travel_to Date.new(2026, 3, 15)
+    plan = RetirementPlan.create!(user: @user, birth_year: 1980, retirement_date: Date.new(2040, 6, 1))
+    line = plan.streams.create!(kind: "expense", name: "Household", annual_amount: 12_000, currency: "EUR", source: "seeded_living_costs")
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    no_rate = I18n.t("retirement_plans.show.living_costs_source.no_rate", name: "Household")
+    usual = [ I18n.t("retirement_plans.show.living_costs_source.line", name: "Household"),
+      I18n.t("retirement_plans.show.living_costs_year.with_date", year: 2040) ].join(" ")
+    explains = ->(text) do
+      get retirement_plan_url
+      assert_select "[data-streams-explainer]", text: [ I18n.t("retirement_plans.show.streams_explainer"), text ].join(" ")
+    end
+
+    explains.call usual
+    line.update!(annual_amount: 30_000)
+    explains.call no_rate
+    { { start_year: 2041 } => usual, { start_year: 2040, end_year: 2040 } => no_rate, { start_year: nil, end_year: 2039 } => usual }.each do |years, text|
+      line.update!(start_year: nil, end_year: nil, **years)
+      explains.call text
+    end
+    line.update!(end_year: nil)
+    plan.update!(retirement_date: nil, mode: "traditional")
+    explains.call [ I18n.t("retirement_plans.show.living_costs_source.line", name: "Household"), I18n.t("retirement_plans.show.living_costs_year.without_date") ].join(" ")
+
+    plan.update!(retirement_date: Date.new(2040, 6, 1))
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(ExchangeRate.new(rate: BigDecimal("1.2")))
+    explains.call usual
+  end
+
   # Only the line the plan added can move the FI number, whatever it is called
   # now. A line of the user's own never does, even under the same name.
   test "the explainer names the line that moves the FI number, or none" do

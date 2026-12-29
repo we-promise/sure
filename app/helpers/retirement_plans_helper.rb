@@ -5,6 +5,7 @@ module RetirementPlansHelper
   def living_costs_explainer(plan, as_of:)
     line = plan.living_costs_stream
     return t("retirement_plans.show.living_costs_source.spending") if line.nil?
+    return t("retirement_plans.show.living_costs_source.no_rate", name: line.name) if plan.living_costs_without_rate?(as_of: as_of)
 
     year = plan.living_costs_year(as_of: as_of)
     key = if year.nil? then "without_date"

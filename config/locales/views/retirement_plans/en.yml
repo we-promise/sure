@@ -66,6 +66,7 @@ en:
       streams_explainer: These lines drive your plan year by year.
       living_costs_source:
         line: "Your financial independence number is worked out from your spending over the last 12 months until you set the amount of the %{name} line."
+        no_rate: "Your financial independence number is worked out from your spending over the last 12 months, because there is no exchange rate for the %{name} line's currency yet. Once there is one, it uses the amount of that line."
         spending: Your financial independence number is worked out from your spending over the last 12 months. These lines do not change it.
       living_costs_year:
         with_date: "From then on it uses that amount if the line covers %{year}, the year of your saved retirement date."
