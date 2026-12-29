@@ -337,7 +337,13 @@ class TradeRepublicItemsController < ApplicationController
 
     # The main connection first: if it cannot be queued, no joint connection
     # may be deleted without it.
-    joint_items.each(&:destroy_later) if @trade_republic_item.destroy_later
+    if @trade_republic_item.destroy_later
+      joint_items.each do |item|
+        item.destroy_later
+      rescue ActiveRecord::RecordNotFound
+        # Already deleted along with the main connection.
+      end
+    end
     redirect_to settings_providers_path, notice: t(".success"), status: :see_other
   end
 

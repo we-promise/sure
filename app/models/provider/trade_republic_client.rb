@@ -949,8 +949,12 @@ class Provider::TradeRepublicClient
     # with, so each sync switches again and then confirms on the accountPairs
     # topic that the session acts for subject_id.
     def subject_account(websocket, subject_id)
-      # Required here, so a timeout must reach with_retry.
-      payload = subscribe(websocket, type: ACCOUNT_PAIRS_TOPIC)
+      # Required here, so unlike optional_subscribe a timeout reaches with_retry.
+      payload = begin
+        subscribe(websocket, type: ACCOUNT_PAIRS_TOPIC)
+      rescue ProviderUnavailable
+        nil
+      end
       raise ProviderUnavailable, "Trade Republic account pairs are unavailable" unless payload.is_a?(Hash)
       raise MalformedResponse, "Trade Republic session does not act for the selected account" unless payload["authAccountId"].to_s == subject_id.to_s
 
