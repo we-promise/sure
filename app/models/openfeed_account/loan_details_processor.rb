@@ -9,6 +9,9 @@ class OpenfeedAccount::LoanDetailsProcessor
   # https://consumerdatastandardsaustralia.github.io/standards/#tocSproductlendingratetypedoc
   ADJUSTMENT_RATE_TYPES = %w[BUNDLE_DISCOUNT_FIXED BUNDLE_DISCOUNT_VARIABLE DISCOUNT INTRODUCTORY PENALTY].freeze
 
+  # Above this, a value under 1 is more likely a percentage than a fraction, so neither is assumed
+  MAX_RATE_FROM_FRACTION = 30
+
   attr_reader :openfeed_account, :as_of
 
   def initialize(openfeed_account, as_of:)
@@ -98,7 +101,10 @@ class OpenfeedAccount::LoanDetailsProcessor
       rate = parse_decimal(value)
       return if rate.nil?
 
-      rate *= 100 if rate < 1
+      if rate < 1
+        rate *= 100
+        return if rate > MAX_RATE_FROM_FRACTION
+      end
       rate.round(3) if rate.between?(0, Loan::MAX_INTEREST_RATE)
     end
 

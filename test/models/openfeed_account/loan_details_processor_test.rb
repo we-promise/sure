@@ -35,13 +35,25 @@ class OpenfeedAccount::LoanDetailsProcessorTest < ActiveSupport::TestCase
   end
 
   test "reads a rate of exactly one as one percent" do
-    { "1" => "1.0", "1.0" => "1.0", "0.99" => "99.0" }.each do |reported, recorded|
+    { "1" => "1.0", "1.0" => "1.0" }.each do |reported, recorded|
       @loan.update!(variable_rate_schedule: {})
       detail rates: [ { "rate" => reported } ]
 
       process
 
       assert_equal({ "2026-09-21" => recorded }, schedule, "reported as #{reported}")
+    end
+  end
+
+  test "leaves out a rate under one that would be implausible as a fraction" do
+    @loan.update!(rate_type: nil, interest_rate: nil)
+
+    { "0.99" => nil, "0.31" => nil, "0.3" => 30 }.each do |reported, recorded|
+      detail rates: [ { "rate" => reported } ]
+
+      process
+
+      assert_equal [ recorded ], [ @loan.reload.interest_rate ], "reported as #{reported}"
     end
   end
 

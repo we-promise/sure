@@ -76,7 +76,7 @@ If you host Sure yourself, you can import only posted transactions by turning of
 
 Sure fills in a rate only when the bank reports exactly one rate with no tiers. If it reports several, or only a discount, introductory or penalty rate, you need to enter the rate yourself.
 
-Banks don't all write rates the same way. Sure reads a value below 1 as a fraction, so 0.066 becomes 6.6%, and a value of 1 or more as a percentage. If your rate really is under 1%, it may come out wrong. Correct it on the loan.
+Banks don't all write rates the same way. Sure reads a value below 1 as a fraction, so 0.066 becomes 6.6%, and a value of 1 or more as a percentage. If a value below 1 would give a rate above 30%, Sure leaves it out, so enter the rate yourself. If your rate really is 0.3% or less, it will come out 100 times too high. Correct it on the loan.
 
 On a variable loan, also correct the row under **Rate changes**, or add one dated today. Changing only the interest rate isn't enough, because the next sync would add the bank's figure as a new rate change. Once you have edited the rate changes, Sure stops adding the bank's, so enter later ones yourself.
 
