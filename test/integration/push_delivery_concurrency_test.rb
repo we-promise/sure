@@ -101,12 +101,16 @@ class PushDeliveryConcurrencyTest < ActiveSupport::TestCase
     # depends on it cannot finish before then. Postgres reports a wait on the
     # worker's locks as soon as it happens, whatever the machine's load; the
     # deadline only keeps a registrar waiting in Ruby from hanging the suite.
+    # The poll is uncached: the query cache is on for the test's own thread,
+    # and would answer every later poll with the first one's result.
     def assert_finishes_without_lock_wait(thread, pid, message)
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 10
       until thread.join(0.01)
-        wait_event_type = ActiveRecord::Base.connection.select_value(
-          "SELECT wait_event_type FROM pg_stat_activity WHERE pid = #{Integer(pid)}"
-        )
+        wait_event_type = ActiveRecord::Base.uncached do
+          ActiveRecord::Base.connection.select_value(
+            "SELECT wait_event_type FROM pg_stat_activity WHERE pid = #{Integer(pid)}"
+          )
+        end
         flunk "#{message}: it is waiting on a database lock" if wait_event_type == "Lock"
         flunk message if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
       end

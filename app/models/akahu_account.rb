@@ -1,4 +1,4 @@
-class AkahuAccount < ApplicationRecord
+class AkahuAccount < ProviderAccount
   include CurrencyNormalizable, Encryptable
 
   AKAHU_ACCOUNT_TYPE_MAP = {
@@ -22,15 +22,50 @@ class AkahuAccount < ApplicationRecord
 
   belongs_to :akahu_item
 
-  has_one :account_provider, as: :provider, dependent: :destroy
-  has_one :account, through: :account_provider, source: :account
   has_one :linked_account, through: :account_provider, source: :account
 
   validates :name, :currency, presence: true
   validates :account_id, uniqueness: { scope: :akahu_item_id, allow_nil: true }
 
-  def current_account
-    account
+  # Unlinked accounts that still need a setup decision: not ones the user skipped.
+  scope :needs_setup, -> { left_joins(:account_provider).where(account_providers: { id: nil }, ignored: false) }
+
+  # The name an account is linked under: its connection's name and its own, or
+  # none when Akahu gives it no name of its own.
+  def self.name_for(account_data)
+    data = account_data.with_indifferent_access
+    return if data[:name].blank?
+
+    display_name(data[:name], data.dig(:connection, :name))
+  end
+
+  # Only a fallback: linking uses the currency the snapshot upsert settled on.
+  def self.currency_for(account_data)
+    account_data.with_indifferent_access.dig(:balance, :currency).presence || "NZD"
+  end
+
+  def self.default_accountable_attributes(_accountable_type)
+    {}
+  end
+
+  def self.display_name(name, connection_name)
+    connection_name.present? && name.present? ? "#{connection_name} - #{name}" : name.presence || connection_name.presence
+  end
+
+  # A card or loan starts at the amount owed, and an investment with no cash.
+  # A card takes the credit card subtype, and an account of the type Akahu
+  # suggests its suggested subtype, unless setup chose one.
+  def new_account_attributes(accountable_type, attributes)
+    balance = current_balance || 0
+    balance = balance.abs if accountable_type.in?(%w[CreditCard Loan])
+    subtype = accountable_type == "CreditCard" ? "credit_card" : (suggested_subtype if accountable_type == suggested_account_type)
+
+    attributes.merge(
+      balance: balance,
+      cash_balance: accountable_type == "Investment" ? 0 : balance,
+      currency: currency.presence || "NZD",
+      accountable_attributes: attributes[:accountable_attributes].presence || (subtype.present? ? { subtype: subtype } : {})
+    )
   end
 
   def suggested_account_type
@@ -48,11 +83,7 @@ class AkahuAccount < ApplicationRecord
     meta = snapshot[:meta].is_a?(Hash) ? snapshot[:meta].with_indifferent_access : {}
     payment_details = meta[:payment_details].is_a?(Hash) ? meta[:payment_details].with_indifferent_access : {}
 
-    display_name = if connection[:name].present? && snapshot[:name].present?
-      "#{connection[:name]} - #{snapshot[:name]}"
-    else
-      snapshot[:name].presence || connection[:name].presence || I18n.t("akahu_account.fallback")
-    end
+    display_name = self.class.display_name(snapshot[:name], connection[:name]) || I18n.t("akahu_account.fallback")
 
     assign_attributes(
       current_balance: balance[:current] || 0,

@@ -18,6 +18,34 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     assert_select "label[for=account_subtype]", text: "Account type"
   end
 
+  test "a new bank account starts on checking, and none can still be chosen" do
+    get new_depository_url
+    assert_select "select[name='account[subtype]'] option[selected]", count: 1, text: "Checking"
+    assert_select "select[name='account[subtype]'] option[value='']", text: I18n.t("depositories.form.none")
+
+    assert_difference "Depository.where(subtype: nil).or(Depository.where(subtype: '')).count", 1 do
+      post depositories_url, params: { account: { name: "Wallet", balance: 10, currency: "USD", subtype: "", accountable_type: "Depository" } }
+    end
+  end
+
+  test "a refused bank account keeps the type that was chosen" do
+    [ "", "savings" ].each do |subtype|
+      post depositories_url, params: { account: { name: "", balance: 10, currency: "USD", subtype: subtype, accountable_type: "Depository" } }
+
+      assert_response :unprocessable_entity
+      assert_equal [ subtype ].compact_blank, css_select("select[name='account[subtype]'] option[selected]").map { |option| option["value"] }
+    end
+  end
+
+  test "editing shows the type the account has, or none" do
+    [ nil, "savings" ].each do |subtype|
+      @account.accountable.update!(subtype: subtype)
+      get edit_depository_url(@account)
+
+      assert_equal [ subtype ].compact, css_select("select[name='account[subtype]'] option[selected]").map { |option| option["value"] }
+    end
+  end
+
   # The provider link's visibility and the controller's gate are two
   # expressions of one rule, and they disagreed. ConnectorAuthorizable requires
   # `member_connectable? && Current.user&.member?`; the selector asked only
@@ -48,6 +76,21 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "a[href='/test-provider/new']", { count: 0 },
                   "a guest was offered a link require_connector_create! refuses"
+  end
+
+  test "the new account form says which day its balance is for" do
+    hint = I18n.t("accounts.form.opening_balance_date_hint")
+
+    get new_depository_url
+    hint_id = css_select("input[name='account[opening_balance_date]']").sole["aria-describedby"]
+    assert_select "##{hint_id}", text: hint
+
+    # Their balance does not follow their transactions.
+    [ new_loan_url, new_vehicle_url, new_other_asset_url, new_other_liability_url ].each do |url|
+      get url
+      assert_select "input[name='account[opening_balance_date]']:not([aria-describedby])"
+      assert_select "p", text: hint, count: 0
+    end
   end
 
   test "create falls back to the stored return_to when no form param is present" do
@@ -246,7 +289,7 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
   test "create re-renders the form with a stray remove_account_identifier when the account must be rebuilt" do
     # A failure whose record is neither the account nor tied to one makes
     # #create rebuild the account from the submitted params.
-    Account.any_instance.stubs(:lock_saved_attributes!).raises(ActiveRecord::RecordInvalid.new(Depository.new))
+    Account::OpeningBalanceManager.any_instance.stubs(:set_opening_balance).raises(ActiveRecord::RecordInvalid.new(Depository.new))
 
     post depositories_path, params: {
       account: { name: "Rebuilt Checking", currency: "USD", balance: 100, accountable_type: "Depository", remove_account_identifier: "1" }
@@ -511,11 +554,29 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     assert_nil flash[:alert]
   end
 
-  test "create attaches an icon uploaded in the new account form" do
+  test "create stores an icon uploaded in the new account form" do
     post depositories_path, params: { account: { name: "Krungsri savings", balance: 100, currency: "USD", accountable_type: "Depository",
                    institution_domain: "krungsri.com", accountable_attributes: { subtype: "savings" } }.merge(logo: fixture_file_upload("square-placeholder.png", "image/png")) }
 
-    assert Account.order(:created_at).last.logo.attached?
+    assert_equal file_fixture("square-placeholder.png").binread, Account.order(:created_at).last.logo.download
+  end
+
+  test "create saves nothing when its sync cannot be recorded" do
+    create = -> do
+      post depositories_path, params: { account: { name: "Krungsri savings", balance: 100, currency: "USD", accountable_type: "Depository",
+                     accountable_attributes: { subtype: "savings" } }.merge(logo: fixture_file_upload("square-placeholder.png", "image/png")) }
+    end
+
+    Sync.any_instance.stubs(:save!).raises(ActiveRecord::StatementInvalid.new("sync insert failed"))
+    assert_no_difference [ "Account.count", "Valuation.count" ] do
+      assert_raises(ActiveRecord::StatementInvalid) { create.call }
+    end
+    Sync.any_instance.unstub(:save!)
+
+    assert_difference [ "Account.count", "Valuation.count" ], 1 do
+      create.call
+    end
+    assert_equal file_fixture("square-placeholder.png").binread, Account.order(:created_at).last.logo.download
   end
 
   test "new account form offers the picker without an account id" do

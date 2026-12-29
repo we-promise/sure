@@ -48,7 +48,7 @@ class RetirementPlans::PlannerComponent < ViewComponent::Base
   end
 
   def row_attributes(row)
-    { data: { year: row.year, retired: (true if row.year >= simulation.retirement_year) }.compact }
+    { data: { year: row.year, retired: (true if simulation.retired_in?(row.year)) }.compact }
   end
 
   def row_class(row)
@@ -63,6 +63,13 @@ class RetirementPlans::PlannerComponent < ViewComponent::Base
 
   def coast?
     milestones.any? { |milestone| milestone.key == "coast" }
+  end
+
+  # The day Coast FI is measured to: the plan's date, or in FIRE mode
+  # 1 January of its year.
+  def coast_hint
+    date = fire? ? plan.retirement_date.beginning_of_year : plan.retirement_date
+    t("retirement_plans.planner.milestones.coast_hint", date: I18n.l(date, format: :long))
   end
 
   # A FIRE year only needs the money to last to the end age, counting income
