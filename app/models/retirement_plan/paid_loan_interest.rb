@@ -53,9 +53,10 @@ class RetirementPlan::PaidLoanInterest
   LONGEST_GAP = 5
 
   # `amount` and `paid`, what the month's payments could pay of its charges, are
-  # in the loan's currency, and nil with no rate into it. `transfer_fee` is a fee recorded with a
+  # in the loan's currency, and nil with no rate into it. `credit` is the lender
+  # paying some back, known without a rate. `transfer_fee` is a fee recorded with a
   # transfer into the loan, which is known not to be interest.
-  Charge = Data.define(:entry_id, :loan_id, :date, :amount, :paid, :transfer_fee) do
+  Charge = Data.define(:entry_id, :loan_id, :date, :amount, :paid, :transfer_fee, :credit) do
     def month = date.beginning_of_month
   end
   private_constant :Charge
@@ -71,13 +72,15 @@ class RetirementPlan::PaidLoanInterest
   # whole. What the lender credits back pays for charges too, before the
   # payments do, and how much of it does is given the same way: that part is not
   # income as well. Where a rate into the loan's currency is missing, there is
-  # no telling how much, and the payment is taken to cover it.
+  # no telling how much: the payment is taken to cover the charge, and the credit
+  # is income.
   def covered_shares
     @covered_shares ||= charges.group_by { |charge| [ charge.loan_id, charge.month ] }.values.each_with_object({}) do |month_charges, shares|
       paid = month_charges.first.paid || Float::INFINITY
       next unless paid.positive?
 
-      credits, owed = month_charges.partition { |charge| charge.amount&.negative? }
+      credits, owed = month_charges.partition(&:credit)
+      credits = credits.select(&:amount)
       credited = -credits.sum(&:amount)
       used = [ credited, owed.sum { |charge| charge.amount || 0 } ].min
       credits.each { |credit| shares[credit.entry_id] = used == credited ? 1 : used / credited } if used.positive?
@@ -176,9 +179,11 @@ class RetirementPlan::PaidLoanInterest
     # The charges that are a day's interest, or several days' posted together
     # after a weekend or a holiday. Most of them are one day's, so the middle one
     # is. Where they make up the whole month without one of the longer ones, and
-    # the days before and after it have postings of their own, or are in another
-    # month, it is a premium, not interest. Otherwise, where the single days alone come
-    # nearer to the month, all the longer ones are. Interest whose daily amount
+    # the days before and after it have postings of their own, it is a premium, not
+    # interest. Days in another month could have none, but interest posted together
+    # comes on the same weekdays, so there it is one on a weekday of its own.
+    # Otherwise, where the single days alone come nearer to the month, all the
+    # longer ones are. Interest whose daily amount
     # changes in the month is left with the others.
     def daily(charges)
       day = charges.map(&:amount).sort[charges.size / 2]
@@ -189,11 +194,13 @@ class RetirementPlan::PaidLoanInterest
         .to_h { |days, posted| [ days, posted.select { |charge| (charge.amount - day * days).abs <= day * days * NEAR } ] }
       off = ->(set) { (set.sum(&:amount) - month).abs }
       all = days_posted.values.flatten
+      weekdays = days_posted.except(1).values.flatten.map { |charge| charge.date.wday }.tally
       premiums = days_posted.except(1).flat_map do |days, longer|
         longer.select do |charge|
           gaps = (all - [ charge ]).map { |other| (other.date - charge.date).to_i }
-          (gaps.any? { |gap| gap.between?(1 - days, 0) } || dates.exclude?(charge.date - (days - 1))) &&
-            (gaps.any? { |gap| gap.between?(0, days - 1) } || dates.exclude?(charge.date + (days - 1)))
+          own_weekday = weekdays[charge.date.wday] == 1
+          (gaps.any? { |gap| gap.between?(1 - days, 0) } || (own_weekday && dates.exclude?(charge.date - (days - 1)))) &&
+            (gaps.any? { |gap| gap.between?(0, days - 1) } || (own_weekday && dates.exclude?(charge.date + (days - 1))))
         end
       end
       without_one = premiums.map { |charge| all - [ charge ] }.min_by(&off)
@@ -253,7 +260,8 @@ class RetirementPlan::PaidLoanInterest
         SELECT ie.id, ie.account_id, ie.date,
                ie.amount * #{ExchangeRate.rate_sql(from: "ie.currency", to: "la.currency", on: "ie.date")},
                p.on_loan + CASE WHEN l.principal_only_transfers THEN 0 ELSE p.by_transfer END,
-               it.transfer_id IS NOT NULL
+               it.transfer_id IS NOT NULL,
+               ie.amount < 0
         FROM entries ie
         JOIN transactions it ON it.id = ie.entryable_id AND ie.entryable_type = 'Transaction'
         JOIN accounts la ON la.id = ie.account_id AND la.accountable_type = 'Loan'
