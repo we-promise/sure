@@ -113,7 +113,7 @@ class Provider::Openfeed::AuthTest < ActiveSupport::TestCase
   end
 
   test "a sign-in without a grant has no grant id" do
-    stub_token
+    stub_token(id_token: id_token("nonce-1"))
 
     assert_nil exchange_code.grant_id
   end
@@ -126,10 +126,14 @@ class Provider::Openfeed::AuthTest < ActiveSupport::TestCase
     assert_equal :nonce_mismatch, error.error_type
   end
 
-  test "rejects an unreadable id_token" do
-    stub_token(id_token: "not-a-token")
+  test "rejects a missing or unreadable id_token" do
+    [ nil, "", "not-a-token" ].each do |id_token|
+      stub_token(id_token: id_token)
 
-    assert_raises(Provider::Openfeed::AuthenticationError) { exchange_code }
+      error = assert_raises(Provider::Openfeed::AuthenticationError, id_token.inspect) { exchange_code }
+
+      assert_equal :malformed_response, error.error_type
+    end
   end
 
   test "keeps the refresh token when none is returned" do

@@ -101,8 +101,6 @@ class Provider::Openfeed::Auth
 
     # The token arrives straight from the issuer over TLS, so its signature is not checked
     def verify_nonce!(id_token, nonce)
-      return if id_token.blank?
-
       claims, = JWT.decode(id_token, nil, false)
       return if claims["nonce"] == nonce
 
