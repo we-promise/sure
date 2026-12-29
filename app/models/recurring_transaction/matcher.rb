@@ -386,6 +386,7 @@ class RecurringTransaction
           tier = tier_for(candidate, ordered)
           next if tier.nil?
           next if tier == :high && !suggest
+          next if scored_on_leftover?(candidate) && whole_charge_for?(candidate.occurrence, ordered, taken_entries)
 
           next unless write_allocation(candidate, tier)
 
@@ -398,7 +399,7 @@ class RecurringTransaction
       end
 
       def tier_for(candidate, ordered)
-        if candidate.confidence >= EXACT_TIER && !pending_entry?(candidate.entry) && unambiguous?(candidate, ordered)
+        if candidate.confidence >= EXACT_TIER && !pending_entry?(candidate.entry) && unambiguous?(candidate, ordered) && !scored_on_leftover?(candidate)
           :exact
         elsif candidate.confidence >= HIGH_TIER
           # Suggestions render on the payment review queue, and income review
@@ -412,6 +413,27 @@ class RecurringTransaction
       # most, never auto-linked.
       def pending_entry?(entry)
         entry.entryable.respond_to?(:pending?) && entry.entryable.pending?
+      end
+
+      # Exact only on what other bills leave of the charge: scored on the whole
+      # of it, the match would not reach the exact tier. Those holds are all
+      # unconfirmed (a charge with a confirmed payment is no candidate), and one
+      # may be rejected, so the match waits for review too. Income has no
+      # review, so such a payday is not matched.
+      def scored_on_leftover?(candidate)
+        return false unless candidate.signals.key?(:amount_basis)
+
+        occurrence = candidate.occurrence
+        whole = amount_score(occurrence.recurring_transaction, expected_for(occurrence), candidate.entry.amount.abs)
+        candidate.confidence - candidate.signals[:amount].to_d + whole.to_d < EXACT_TIER
+      end
+
+      # Whether a charge that matches as a whole is still free for the
+      # occurrence. It goes before a leftover, however well that scored.
+      def whole_charge_for?(occurrence, ordered, taken_entries)
+        ordered.any? do |other|
+          other.occurrence.id == occurrence.id && !taken_entries.include?(other.entry.id) && !scored_on_leftover?(other)
+        end
       end
 
       # Ambiguous when the entry scores nearly as well against another

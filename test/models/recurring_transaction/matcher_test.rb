@@ -1587,7 +1587,7 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert_empty first_occurrence(second).allocations
   end
 
-  test "a charge half held by another bill still pays a bill expecting the other half" do
+  test "a charge half held by another bill still matches a bill expecting the other half" do
     holder = create_series(name: "OTHER", amount: 40, day_offset: 0, dedup_scope: "holder")
     entry = create_entry(amount: 80, date: Date.current, name: "SHOP")
     hold!(first_occurrence(holder), entry, 40)
@@ -1598,6 +1598,106 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     allocation = first_occurrence(series).allocations.sole
     assert_equal 40.0, allocation.allocated_amount.to_f
     assert_equal "40.0", allocation.match_signals["amount_basis"], "the reason shown later must not measure the whole 80"
+  end
+
+  test "an exact match on what another bill's suggestion leaves is only suggested" do
+    holder = create_series(name: "OTHER", amount: 40, day_offset: 0, dedup_scope: "holder")
+    entry = create_entry(amount: 80, date: Date.current, name: "SHOP")
+    hold!(first_occurrence(holder), entry, 40)
+    series = create_series(name: "SHOP", amount: 40, day_offset: 0)
+
+    Matcher.new(@family).run_backfill!
+    assert_empty first_occurrence(series).allocations, "a backfill writes no suggestions"
+
+    # Another bill's whole charge does not hold this one's leftover back.
+    create_series(name: "GYM", amount: 25, day_offset: 0)
+    create_entry(amount: 25, date: Date.current, name: "GYM")
+    Matcher.new(@family).run!
+
+    allocation = first_occurrence(series).allocations.sole
+    assert_operator allocation.match_confidence, :>=, Matcher::EXACT_TIER
+    assert allocation.allocation_suggested?
+    assert_not first_occurrence(series).reload.paid?
+  end
+
+  test "a whole charge pays the bill ahead of a better scored leftover" do
+    holder = create_series(name: "OTHER", amount: 40, day_offset: 0, dedup_scope: "holder")
+    part_held = create_entry(amount: 80, date: Date.current, name: "SHOP")
+    hold!(first_occurrence(holder), part_held, 40)
+    whole = create_entry(amount: 40, date: Date.current - 2, name: "SHOP")
+    series = create_series(name: "SHOP", amount: 40, day_offset: 0)
+    leftover_score, whole_score = [ part_held, whole ].map { |entry| Matcher.new(@family).explain(first_occurrence(series), entry).confidence }
+    assert_operator leftover_score, :>, whole_score
+    assert_operator whole_score, :>=, Matcher::EXACT_TIER
+
+    Matcher.new(@family).run!
+
+    allocation = first_occurrence(series).allocations.sole
+    assert_equal whole, allocation.entry
+    assert allocation.allocation_confirmed?
+  end
+
+  test "a payday is not matched on what another suggestion leaves of a deposit" do
+    holder = create_series(name: "OTHER", amount: -1000, day_offset: 0, dedup_scope: "holder")
+    deposit = create_entry(amount: -3000, date: Date.current, name: "ACME PAYROLL")
+    hold!(first_occurrence(holder), deposit, 1000)
+    payday = create_series(name: "ACME PAYROLL", amount: -2000, day_offset: 0, bill_type: "income")
+    assert_operator Matcher.new(@family).explain(first_occurrence(payday), deposit).confidence, :>=, Matcher::EXACT_TIER
+
+    Matcher.new(@family).run!
+
+    assert_empty first_occurrence(payday).allocations
+  end
+
+  test "an exact leftover is only suggested when the whole charge would only be suggested" do
+    holder = create_series(name: "OTHER", amount: 8, day_offset: 0, dedup_scope: "holder")
+    entry = create_entry(amount: 108, date: Date.current, name: "SHOP")
+    series = create_series(name: "SHOP", amount: 100, day_offset: 0)
+    series.update!(amount_tolerance_pct: 10)
+    assert_operator Matcher.new(@family).explain(first_occurrence(series), entry).confidence, :<, Matcher::EXACT_TIER
+    hold!(first_occurrence(holder), entry, 8)
+    assert_operator Matcher.new(@family).explain(first_occurrence(series), entry).confidence, :>=, Matcher::EXACT_TIER
+
+    Matcher.new(@family).run!
+
+    assert first_occurrence(series).allocations.sole.allocation_suggested?
+  end
+
+  test "a payday whose whole deposit matches is confirmed beside another suggestion's small hold" do
+    holder = create_series(name: "OTHER", amount: -50, day_offset: 0, dedup_scope: "holder")
+    deposit = create_entry(amount: -2000, date: Date.current, name: "ACME PAYROLL")
+    hold!(first_occurrence(holder), deposit, 50)
+    payday = create_series(name: "ACME PAYROLL", amount: -2000, day_offset: 0, bill_type: "income")
+
+    Matcher.new(@family).run!
+
+    assert first_occurrence(payday).allocations.sole.allocation_confirmed?
+  end
+
+  test "a leftover is suggested when another bill takes the whole charge in the same run" do
+    holder = create_series(name: "OTHER", amount: 40, day_offset: 0, dedup_scope: "holder")
+    part_held = create_entry(amount: 80, date: Date.current - 3, name: "SHOP")
+    hold!(first_occurrence(holder), part_held, 40)
+    whole = create_entry(amount: 40, date: Date.current, name: "SHOP")
+    winner = create_series(name: "SHOP", amount: 40, day_offset: 0, dedup_scope: "winner")
+    series = create_series(name: "SHOP", amount: 40, day_offset: -3, dedup_scope: "second")
+
+    Matcher.new(@family).run!
+
+    assert_equal whole, first_occurrence(winner).allocations.sole.entry
+    assert_equal part_held, first_occurrence(series).allocations.sole.entry
+  end
+
+  test "a charge with a confirmed payment is not matched to another bill for the leftover" do
+    holder = create_series(name: "OTHER", amount: 40, day_offset: 0, dedup_scope: "holder")
+    entry = create_entry(amount: 80, date: Date.current, name: "SHOP")
+    hold!(first_occurrence(holder), entry, 40)
+    first_occurrence(holder).allocations.sole.update!(state: "confirmed")
+    series = create_series(name: "SHOP", amount: 40, day_offset: 0)
+
+    Matcher.new(@family).run!
+
+    assert_empty first_occurrence(series).allocations
   end
 
   test "a charge that shrank under an occurrence's own suggestion is scored on its new amount" do
