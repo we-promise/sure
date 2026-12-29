@@ -150,26 +150,26 @@ class EquityGrant < ApplicationRecord
     # The resolver falls back to the closest listing it finds, which would value
     # the grant as another company's shares.
     def exact_security_for(ticker, last_try:)
-      home = home_exchange_for(ticker, last_try:)
-      resolver = Security::Resolver.new(ticker, exchange_operating_mic: home)
+      home = home_listing_for(ticker, last_try:)
+      resolver = Security::Resolver.new(ticker, exchange_operating_mic: home&.exchange_operating_mic, country_code: home&.country_code&.upcase)
       match = resolver.resolve
       pending = match&.offline_reason == "resolution_pending"
-      elsewhere = home && match && [ home, match.exchange_operating_mic ].map { |mic| Security.canonical_exchange_operating_mic(mic) }.uniq.many?
-      return match if match&.ticker&.upcase == ticker && !pending && !elsewhere
+      abroad = home && match && (match.country_hint? || match.country_code&.upcase != home.country_code.upcase)
+      return match if match&.ticker&.upcase == ticker && !pending && !abroad
 
-      raise SecurityLookupFailed, ticker if !last_try && (pending || elsewhere || resolver.provider_search_technical_failure?)
+      raise SecurityLookupFailed, ticker if !last_try && (pending || abroad || resolver.provider_search_technical_failure?)
     end
 
     # Two companies can share a ticker in different countries, so a listing in
     # the family's own is preferred. Without one the resolver looks everywhere:
     # an employer's stock is often listed abroad. A listing already stored needs
     # no provider, so an outage doesn't hold it up.
-    def home_exchange_for(ticker, last_try:)
+    def home_listing_for(ticker, last_try:)
       country = account.family.country
       return if country.blank?
 
       stored = Security.online.where(ticker: ticker, country_code: country.upcase).find { |listing| listing.exchange_operating_mic.present? && !listing.country_hint? }
-      return stored.exchange_operating_mic if stored
+      return stored if stored
 
       failed = false
       listings = Security.search_provider(ticker, country_code: country, technical_failure: ->(_provider) { failed = true })
@@ -177,7 +177,7 @@ class EquityGrant < ApplicationRecord
       # The provider that failed may be the one that has it.
       raise SecurityLookupFailed, ticker if failed && home.nil? && !last_try
 
-      home&.exchange_operating_mic
+      home
     end
 
     def account_is_an_investment

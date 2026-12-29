@@ -160,9 +160,9 @@ class EquityGrantTest < ActiveSupport::TestCase
     home = Security.new(ticker: "ACME", country_code: "US", exchange_operating_mic: "XNAS")
     @account.family.update!(country: "US")
 
-    { [ abroad, home ] => "XNAS", [ abroad ] => nil }.each do |listings, exchange|
+    { [ abroad, home ] => [ "XNAS", "US" ], [ abroad ] => [ nil, nil ] }.each do |listings, (exchange, country)|
       Security.stubs(:search_provider).returns(listings)
-      Security::Resolver.expects(:new).with("ACME", exchange_operating_mic: exchange).returns(stub(resolve: nil, provider_search_technical_failure?: false))
+      Security::Resolver.expects(:new).with("ACME", exchange_operating_mic: exchange, country_code: country).returns(stub(resolve: nil, provider_search_technical_failure?: false))
 
       @grant.resolve_security!
     end
@@ -178,6 +178,17 @@ class EquityGrantTest < ActiveSupport::TestCase
     assert_raises(EquityGrant::SecurityLookupFailed) { @grant.resolve_security! }
     assert_nil @grant.resolve_security!(last_try: true)
     assert_nil @grant.reload.security_id
+  end
+
+  test "a home listing without an exchange is taken over a stored one abroad" do
+    @account.family.update!(country: "US")
+    Security.create!(ticker: "ACME", name: "Acme Canada", country_code: "CA", exchange_operating_mic: "XTSE")
+    Security.stubs(:search_provider).with { |_ticker, technical_failure:, **| technical_failure.call(stub(class: Provider::YahooFinance)) || true }
+            .returns([ Security.new(ticker: "ACME", name: "Acme Corp", country_code: "US") ])
+
+    @grant.resolve_security!
+
+    assert_equal "US", @grant.reload.security.country_code
   end
 
   test "drops a lookup's answer when the ticker changed meanwhile" do
