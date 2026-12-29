@@ -23,7 +23,7 @@ en:
       not_utf8: "The file has characters that couldn't be read. Save it as \"CSV UTF-8\" and try again."
       number_unreadable: "Couldn't read the number \"%{value}\"."
       row_error: "Row %{row}: %{message}"
-      several_grants_match: More than one grant has this ticker and grant date. Add the grant's type or ID to the row, so the right one is updated.
+      several_grants_match: More than one grant has this ticker and grant date. Add the grant's type to the row, or give the saved grant an ID and use that ID in the row.
       ticker_missing: A ticker is required (in the file or the ticker field).
       too_many_cells: This row has more cells than the header. Put a number with commas in quotes, or leave the commas out.
       too_many_rows: "The CSV has more than %{max} rows."

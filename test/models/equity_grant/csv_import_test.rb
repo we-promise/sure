@@ -47,7 +47,7 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
 
   test "reads the ways a spreadsheet writes a number" do
     { "1234" => "1234", "1,234" => "1234", "1,234,567" => "1234567", "1.234.567" => "1234567", "1,234.56" => "1234.56", "1.234,56" => "1234.56",
-      "12,5" => "12.5", "1.234" => "1.234", ".5" => "0.5", "$1 234.50" => "1234.5", "(300.00)" => "-300", "-300" => "-300" }.each do |text, number|
+      "12,5" => "12.5", "1.234" => "1.234", ".5" => "0.5", "$1 234.50" => "1234.5", "(300.00)" => "-300", "-300" => "-300", "-$300" => "-300", "($300)" => "-300", "300$" => "300" }.each do |text, number|
       import("grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,60,\"#{text}\"\n")
 
       assert_equal BigDecimal(number), grant("RS1").vests.sole.net_proceeds, text
@@ -75,8 +75,8 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     assert_empty @account.equity_grants.reload
   end
 
-  test "a number with more than one minus or pair of parentheses is reported" do
-    %w[-300-100 (300)(100) (12-34) -(300)].each do |number|
+  test "a number with more than one minus, pair of parentheses or currency sign is reported" do
+    %w[-300-100 (300)(100) (12-34) -(300) $100$200 100$200 $100$].each do |number|
       assert_match number, import("grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,60,#{number}\n").errors.sole
     end
   end
@@ -88,6 +88,17 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     [ "$1200", "￥1200" ].each_with_index do |proceeds, index|
       assert_empty import("grant_id,ticker,vest_date,units,net_proceeds\nRS#{index},ACME,2026-03-15,60,#{proceeds}\n").errors, proceeds
     end
+  end
+
+  test "proceeds imported after the account's currency changed are saved in the new one" do
+    import("grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,60,$1200\n")
+    @account.update!(currency: "EUR")
+
+    import("grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,50,\n")
+    assert_equal Money.new(1200, "USD"), grant("RS1").vests.sole.net_proceeds_money
+
+    import("grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,50,€900\n")
+    assert_equal Money.new(900, "EUR"), grant("RS1").vests.sole.net_proceeds_money
   end
 
   test "a row that an unquoted number split into too many cells is reported" do

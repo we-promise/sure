@@ -128,6 +128,9 @@ class EquityGrant::CsvImport
       # A second row for the date would replace the first one's units.
       raise Error, t(:vest_repeated, date: I18n.l(vest.vest_date, format: :long)) if imported_vests.include?(vest.id)
 
+      # The proceeds are in the account's currency now, which can have changed
+      # since the vest was saved.
+      vest.currency = account.currency if values[:net_proceeds]
       vest.update!(values.slice(:units, :units_withheld, :net_proceeds))
       imported_vests << vest.id
     end
@@ -195,7 +198,8 @@ class EquityGrant::CsvImport
     # Reads "$1,234.56", "1.234,56", "12,5", "(300.00)" and "-300". Anything
     # else, such as "1E+3", is reported: a digit left out would be a wrong number.
     def read_number(text)
-      digits = text.gsub(/[\p{Space}\p{Sc}]/, "")
+      # One currency sign, before or after the number.
+      digits = text.gsub(/\p{Space}/, "").sub(/(?<![\d.,])\p{Sc}|\p{Sc}(?![\d.,])/, "")
       negative = digits.match(/\A(?:-(.+)|\((.+)\))\z/)
       digits = negative.captures.compact.first if negative
 
