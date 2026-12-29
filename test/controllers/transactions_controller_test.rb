@@ -88,6 +88,14 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to transactions_url(filter_cleared: "1")
   end
 
+  test "a category filter's label shows the parent, and an unknown name shows as is" do
+    get transactions_url(q: { categories: [ categories(:subcategory).name, categories(:food_and_drink).name, "Deleted" ] })
+
+    assert_response :success
+    labels = css_select("#transaction-search-filters li p").map { |label| label.text.strip }
+    assert_equal [ "Food & Drink > Restaurants", "Food & Drink", "Deleted" ], labels
+  end
+
   test "a budget filter for a budget the user cannot see is dropped" do
     family = @user.family
     family.update!(personal_budgets: true)
@@ -2100,6 +2108,25 @@ end
     assert_not_nil child_option, "expected the subcategory option to render"
     assert child_option.at_css("[data-testid='category-select-subcategory-indicator']"),
            "expected the subcategory option to show the hierarchy indicator used in Settings"
+  end
+
+  test "new shows a subcategory with its parent, in the list and when selected" do
+    transactions(:one).update!(category: categories(:subcategory))
+
+    get new_transaction_url(duplicate_entry_id: transactions(:one).entry.id)
+
+    assert_response :success
+    assert_select "[data-category-select-target='selectionContainer']", text: "Food & Drink > Restaurants"
+    assert_select "[data-category-id='#{categories(:subcategory).id}'] [data-testid='category-name']", text: "Food & Drink > Restaurants"
+  end
+
+  test "new loads the parents of all subcategories at once" do
+    3.times { |n| categories(:food_and_drink).subcategories.create!(name: "Sub #{n}", family: @user.family) }
+
+    queries = capture_sql_queries { get new_transaction_url }
+
+    assert_response :success
+    assert_empty queries.grep(/FROM "categories" WHERE "categories"."id" = .* LIMIT/)
   end
 
   test "new renders a search box for account selection" do

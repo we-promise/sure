@@ -62,6 +62,13 @@ class Account::MarketDataImporter
       pair_dates[key] = [ pair_dates[key], date ].compact.min
     end
 
+    # 4. LOT COST PAIRS – a cost the user saved for a lot keeps its currency when
+    # the account changes its own, and converts at the day the lot was acquired.
+    lot_cost_currency_start_dates.each do |source_currency, date|
+      key = [ source_currency, account.currency ]
+      pair_dates[key] = [ pair_dates[key], date ].compact.min
+    end
+
     pair_dates
   end
 
@@ -119,8 +126,14 @@ class Account::MarketDataImporter
       end
     end
 
+    def lot_cost_currency_start_dates
+      @lot_cost_currency_start_dates ||= HoldingLot.where(account_id: account.id).where.not(manual_total_cost: nil)
+        .where.not(manual_total_cost_currency: account.currency)
+        .joins(:source_entry).group(:manual_total_cost_currency).minimum("entries.date")
+    end
+
     def needs_exchange_rates?
-      has_multi_currency_entries? || foreign_account? || security_price_currency_start_dates.any?
+      has_multi_currency_entries? || foreign_account? || security_price_currency_start_dates.any? || lot_cost_currency_start_dates.any?
     end
 
     def has_multi_currency_entries?
