@@ -1,6 +1,8 @@
 ---
 fr:
   breadcrumbs:
+    retirement_plan: "Planification de la retraite"
+    bills: "Factures"
     account_sharings: Partage de compte
     account_statements: Coffre-fort de relevés
     accounts: Comptes

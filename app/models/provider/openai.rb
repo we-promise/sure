@@ -626,18 +626,16 @@ class Provider::Openai < Provider
     def record_llm_usage(family:, model:, operation:, usage: nil, error: nil)
       return unless family
 
-      # For error cases, record with zero tokens
+      # Failed and incomplete streams can still report billable usage.
+      estimated_cost = UsageCost.calculate(model: model, usage: usage, uri_base: client.uri_base) if usage
+
       if error.present?
         Rails.logger.info("Recording failed LLM usage - Error: #{safe_error_message(error)}")
 
         # Extract HTTP status code if available from the error
         http_status_code = extract_http_status_code(error)
 
-        # Tokens are counted when the failed call still reported usage (e.g. response.incomplete)
         prompt_tokens, completion_tokens, total_tokens = usage ? extract_token_counts(usage) : [ 0, 0, 0 ]
-        estimated_cost = if usage
-          LlmUsage.calculate_cost(model: model, prompt_tokens: prompt_tokens, completion_tokens: completion_tokens)
-        end
 
         inferred_provider = LlmUsage.infer_provider(model)
         family.llm_usages.create!(
@@ -669,15 +667,8 @@ class Provider::Openai < Provider
 
       Rails.logger.info("Extracted tokens - prompt: #{prompt_tokens}, completion: #{completion_tokens}, total: #{total_tokens}")
 
-      estimated_cost = UsageCost.calculate(
-        model: model,
-        usage: usage,
-        uri_base: client.uri_base
-      )
-
-      # Log when we can't estimate the cost (e.g., custom/self-hosted models)
       if estimated_cost.nil?
-        Rails.logger.info("Recording LLM usage without cost estimate for unknown model: #{model} (custom provider: #{custom_provider?})")
+        Rails.logger.info("Recording LLM usage without cost estimate for model: #{model} (custom provider: #{custom_provider?})")
       end
 
       inferred_provider = LlmUsage.infer_provider(model)
