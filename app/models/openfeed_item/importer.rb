@@ -165,8 +165,12 @@ class OpenfeedItem::Importer
       openfeed_account.current_account.entries.exists?(source: "openfeed", created_at: linked_at..)
     end
 
+    # A row without an id cannot be matched to its stored copy, so only fetched ones are kept
     def merge_transactions(stored, fetched)
-      (stored + fetched).index_by { |row| row["transactionId"] }.values
+      with_id, without_id = fetched.partition { |row| row["transactionId"].present? }
+      stored = stored.select { |row| row["transactionId"].present? }
+
+      (stored + with_id).index_by { |row| row["transactionId"] }.values + without_id
     end
 
     def count_failure(stat, message, openfeed_account, **metadata)

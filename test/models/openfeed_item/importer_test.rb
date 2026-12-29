@@ -303,6 +303,17 @@ class OpenfeedItem::ImporterTest < ActiveSupport::TestCase
     assert_equal 2, @everyday.raw_transactions_payload.size
   end
 
+  test "keeps every fetched row without an id, and none from an earlier fetch" do
+    store_rows(dated_row("t1", "2026-06-18"), dated_row(nil, "2026-06-18"), dated_row("", "2026-06-18"))
+    fetched = [ dated_row(nil, "2026-06-19"), dated_row(nil, "2026-06-20"), dated_row("", "2026-06-20") ]
+    @provider.stubs(:get_transactions).returns(fetched)
+
+    2.times do
+      import
+      assert_equal [ dated_row("t1", "2026-06-18"), *fetched ], @everyday.reload.raw_transactions_payload
+    end
+  end
+
   test "drops a stored pending row the bank no longer lists" do
     store_rows(pending_row("p", "2026-06-19"), dated_row("t1", "2026-06-18"))
     @provider.stubs(:get_transactions).returns([ dated_row("q", "2026-06-20") ])
