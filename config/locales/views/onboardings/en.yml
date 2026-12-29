@@ -25,6 +25,9 @@ en:
       moniker_group: Group of people (company, club, association, any other type)
       country: Country
       submit: Continue
+      skip: Skip, use defaults
+    skip:
+      success: "Setup skipped. Your main currency is %{currency}."
     preferences:
       title: Configure your preferences
       subtitle: Let's configure your preferences.

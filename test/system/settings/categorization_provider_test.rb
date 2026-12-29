@@ -21,6 +21,7 @@ class Settings::CategorizationProviderTest < ApplicationSystemTestCase
 
     visit settings_hosting_path
 
+    assert_selector "h1", text: "Self-Hosting"
     assert_no_text "Transaction Categorization"
   end
 
