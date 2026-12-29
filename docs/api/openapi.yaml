@@ -11230,7 +11230,7 @@ paths:
       summary: Attach files to an existing transaction
       tags:
       - Transactions
-      description: Requires a key with write access, and owner, full_control or read_write
+      description: Requires write access to the API, and owner, full_control or read_write
         account access. Repeat attachments[] for up to 20 JPEG, PNG, GIF, WebP or
         PDF files, each up to 10 MB (10,485,760 bytes). A transaction can hold 10
         files after the API removes duplicates. An invalid batch adds nothing. Retries
@@ -11315,7 +11315,7 @@ paths:
       summary: Remove a transaction attachment
       tags:
       - Transactions
-      description: Requires a key with write access, and owner or full_control account
+      description: Requires write access to the API, and owner or full_control account
         access. A repeat delete returns 404.
       security:
       - apiKeyAuth: []
