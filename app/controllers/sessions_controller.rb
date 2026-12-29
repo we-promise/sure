@@ -555,7 +555,7 @@ class SessionsController < ApplicationController
     # Start mobile account onboarding with the authenticated provider and issuer.
     def handle_mobile_sso_onboarding(auth, issuer:)
       device_info = session.delete(:mobile_sso)
-      email = auth.info&.email
+      email = auth.info&.email&.strip&.downcase
 
       has_pending_invitation = email.present? && Invitation.pending.exists?(email: email)
       allow_creation = has_pending_invitation || AuthConfig.jit_account_creation_allowed?(email)

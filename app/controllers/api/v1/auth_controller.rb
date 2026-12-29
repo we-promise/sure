@@ -304,7 +304,7 @@ module Api
         cached = validate_linking_code(linking_code)
         return unless cached
 
-        email = cached[:email]
+        email = cached[:email]&.strip&.downcase
 
         # Check for a pending invitation for this email
         invitation = Invitation.pending.find_by(email: email)

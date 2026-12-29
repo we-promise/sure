@@ -1567,6 +1567,28 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
     assert_nil Rails.cache.read("mobile_sso_link:#{linking_code}")
   end
 
+  test "an invitation overrides a cached signup denial for a mixed-case SSO email" do
+    invitation = families(:dylan_family).invitations.create!(
+      email: "mixed-case-invite@example.com", role: "member", inviter: users(:family_admin)
+    )
+    linking_code = SecureRandom.urlsafe_base64(32)
+    Rails.cache.write("mobile_sso_link:#{linking_code}", {
+      provider: "openid_connect", uid: "invited-mobile-uid", issuer: "https://test.example.com",
+      email: " #{invitation.email.upcase} ", first_name: "Invited", last_name: "Member",
+      device_info: @device_info.stringify_keys, allow_account_creation: false
+    }, expires_in: 10.minutes)
+
+    assert_no_difference "Family.count" do
+      post "/api/v1/auth/sso_create_account", params: { linking_code: linking_code }
+    end
+
+    assert_response :success
+    assert_not_nil invitation.reload.accepted_at
+    user = User.find_by!(email: invitation.email)
+    assert_equal invitation.family_id, user.family_id
+    assert_equal invitation.role, user.role
+  end
+
   test "mobile SSO onboarding via invitation shares nothing when family sharing is private" do
     family = families(:dylan_family)
     family.update!(default_account_sharing: "private")

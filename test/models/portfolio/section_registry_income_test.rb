@@ -395,6 +395,174 @@ class Portfolio::SectionRegistryIncomeTest < ActiveSupport::TestCase
     assert_equal [ aapl.id ], income_locals[:years].keys
   end
 
+  # Three yearly payments are more history than any other figure reads.
+  test "the next payment is worked out from three years, whatever the period is, for a security still held" do
+    msft = securities(:msft)
+    [ aapl, msft ].each { |security| 3.times { |years| income_trade account: @account, date: @as_of.prev_year(years) - 60, amount: 50 + years, security: security } }
+    hold aapl
+
+    entry = income_locals[:expected].sole
+
+    assert_equal [ aapl, @as_of.next_year - 60, 50, :annual ], [ entry.security, entry.date, entry.amount, entry.cadence ]
+  end
+
+  # The control is the same payments with the rate stored.
+  test "no payment is expected while a rate is missing" do
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 40) << (3 * quarter), amount: 50, security: aapl }
+    hold aapl
+    income_trade account: create_portfolio_account(family: @family, currency: "EUR"), date: @as_of - 20, amount: 5, security: aapl
+    assert_empty income_locals[:expected]
+
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @as_of - 20, rate: 1)
+    assert_equal [ 50 ], income_locals[:expected].map(&:amount)
+  end
+
+  # It may be the payment that looks overdue. One from before the last payment
+  # cannot be, and nor can one in an account that does not hold the security.
+  test "a security has no expected payment while a newer dividend that names none is in an account holding it" do
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 95) << (3 * quarter), amount: 50, security: aapl }
+    hold aapl
+    other = create_portfolio_account(family: @family)
+
+    [ [ @account, 95 ], [ @account, 120 ], [ other, 3 ] ].each { |account, days| income_transaction account: account, date: @as_of - days, amount: 50 }
+    income_transaction account: @account, date: @as_of - 3, amount: 50, label: "Interest"
+    assert_equal [ 50 ], income_locals[:expected].map(&:amount)
+
+    income_transaction account: @account, date: @as_of - 94, amount: 50
+    assert_empty income_locals[:expected]
+  end
+
+  # Tax on another security's dividend, or a payment taken back, is money out.
+  test "a debit that names no security hides no expected payment" do
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 40) << (3 * quarter), amount: 50, security: aapl }
+    hold aapl
+
+    income_transaction account: @account, date: @as_of - 3, amount: -5
+    assert_equal [ 50 ], income_locals[:expected].map(&:amount)
+
+    income_transaction account: @account, date: @as_of - 2, amount: 5
+    assert_empty income_locals[:expected], "a debit does not take back what was paid after it"
+  end
+
+  # The debit can be the tax on another security's dividend.
+  test "a larger debit beside a dividend that names no security does not cancel it" do
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 80) << (3 * quarter), amount: 50, security: aapl }
+    hold aapl
+    income_transaction account: @account, date: @as_of - 14, amount: 5
+    income_transaction account: @account, date: @as_of - 13, amount: "-7.5"
+
+    assert_empty income_locals[:expected]
+  end
+
+  test "a dividend that names no security and was taken back hides no expected payment" do
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 80) << (3 * quarter), amount: 50, security: aapl }
+    hold aapl
+    income_transaction account: @account, date: @as_of - 14, amount: 5
+    income_transaction account: @account, date: @as_of - 13, amount: -5
+    assert_equal [ 50 ], income_locals[:expected].map(&:amount)
+
+    income_transaction account: @account, date: @as_of - 12, amount: 5
+    assert_empty income_locals[:expected]
+  end
+
+  test "money taken back in one account does not cancel a dividend in another" do
+    other = create_portfolio_account(family: @family)
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 80) << (3 * quarter), amount: 50, security: aapl }
+    hold aapl
+    income_transaction account: @account, date: @as_of - 14, amount: 5
+    income_transaction account: other, date: @as_of - 13, amount: -5
+
+    assert_empty income_locals[:expected]
+  end
+
+  # The payment that was taken back is not the last one, so the dividend that
+  # names none is newer. Of two parts paid days apart, the later one is the last.
+  test "a dividend that names no security is compared with the last payment that was kept" do
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 95) << (3 * quarter), amount: 50, security: aapl }
+    income_trade account: @account, date: @as_of - 92, amount: 10, security: aapl
+    hold aapl
+    income_transaction account: @account, date: @as_of - 93, amount: 50
+    income_trade account: @account, date: @as_of - 3, amount: 50, security: aapl
+    income_trade account: @account, date: @as_of - 2, amount: -50, security: aapl
+    assert_equal [ 60 ], income_locals[:expected].map(&:amount)
+
+    income_transaction account: @account, date: @as_of - 4, amount: 50
+    assert_empty income_locals[:expected]
+  end
+
+  # Tax withheld can name the security when its dividend does not.
+  test "money taken back after a dividend that names no security does not stand for a payment" do
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 95) << (3 * quarter), amount: 50, security: aapl }
+    hold aapl
+    income_trade account: @account, date: @as_of - 2, amount: -5, security: aapl
+    assert_equal [ 50 ], income_locals[:expected].map(&:amount)
+
+    income_transaction account: @account, date: @as_of - 4, amount: 50
+    assert_empty income_locals[:expected]
+  end
+
+  test "a security with nothing but tax on record has no expected payment" do
+    income_trade account: @account, date: @as_of - 2, amount: -5, security: aapl
+    income_transaction account: @account, date: @as_of - 4, amount: 50
+    hold aapl
+
+    assert_empty income_locals[:expected]
+  end
+
+  # The other account's payment, named and later, is not this one.
+  test "a dividend that names no security is compared with the last payment into its own account" do
+    other = create_portfolio_account(family: @family)
+    [ @account, other ].each do |account|
+      4.times { |quarter| income_trade account: account, date: (@as_of - 95) << (3 * quarter), amount: 50, security: aapl }
+      hold aapl, account: account
+    end
+    assert_equal [ 100 ], income_locals[:expected].map(&:amount)
+
+    income_transaction account: @account, date: @as_of - 4, amount: 50
+    income_trade account: other, date: @as_of - 3, amount: 50, security: aapl
+    assert_empty income_locals[:expected]
+  end
+
+  test "in an account the security has not paid into yet, it is compared with the last payment anywhere" do
+    other = create_portfolio_account(family: @family)
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 95) << (3 * quarter), amount: 50, security: aapl }
+    hold aapl
+    hold aapl, account: other
+
+    income_transaction account: other, date: @as_of - 120, amount: 50
+    assert_equal [ 50 ], income_locals[:expected].map(&:amount)
+
+    income_transaction account: other, date: @as_of - 3, amount: 50
+    assert_empty income_locals[:expected]
+  end
+
+  # Its entry carries no cash, so the security is listed with no payments.
+  test "a security that has paid only in stock has no expected payment" do
+    income_trade account: @account, date: @as_of - 40, amount: 0, security: aapl
+    income_transaction account: @account, date: @as_of - 3, amount: 50
+    hold aapl
+
+    assert_empty income_locals[:expected]
+  end
+
+  test "a rate missing only in the picked period hides no expected payment" do
+    4.times { |quarter| income_trade account: @account, date: (@as_of - 40) << (3 * quarter), amount: 50, security: aapl }
+    hold aapl
+    income_trade account: create_portfolio_account(family: @family, currency: "EUR"), date: @as_of - 500, amount: 5, security: aapl
+    @period = Period.custom(start_date: @as_of - 600, end_date: @as_of)
+
+    assert income_locals[:rate_missing], "precondition: the period has the missing rate"
+    assert_equal [ 50 ], income_locals[:expected].map(&:amount)
+  end
+
+  test "interest on an account's own cash is not an expected payment" do
+    cash = Security.cash_for(@account)
+    4.times { |month| income_trade account: @account, date: (@as_of - 5) << month, amount: 3, security: cash, label: "Interest" }
+    hold cash
+
+    assert_empty income_locals[:expected]
+  end
+
   private
     def aapl
       securities(:aapl)
