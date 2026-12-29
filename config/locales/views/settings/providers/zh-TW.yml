@@ -13,15 +13,34 @@ zh-TW:
         ok: 已連線
         warn: 需要處理
         err: 錯誤
-        false: 未設定
+        'off': 尚未設定
       maturity:
         beta: Beta
         alpha: Alpha
       drawer_trust_statement: 唯讀存取。Sure 永遠無法動用您的資金，您的憑證也是加密儲存的。
+      drawer_trust_statement_encryption_unconfigured: 唯讀存取。Sure 絕不會移動資金。在正式環境儲存供應商憑證之前，請先設定明確的加密金鑰。
+      provider_setup_encryption_warning:
+        title: 缺少加密金鑰
+        message: 這個自行代管的安裝尚未設定明確的 Active Record 加密金鑰。在正式環境儲存供應商憑證之前，請先設定 primary_key、deterministic_key 與 key_derivation_salt。
       setup_steps:
         eyebrow: 設定
         need_help: 需要協助嗎？
       connect: 連結
+      financekit:
+        app_store: App Store
+        coming_soon: 即將推出！
+        description: 在 Sure iOS 應用程式中管理 Apple 錢包連線。錢包資料會在應用程式開啟時同步；目前還無法在無人操作時於背景同步。
+        summary: 錢包同步
+        accounts: 已連結的帳戶
+        linked_accounts:
+          one: 1 個已連結的帳戶
+          other: '%{count} 個已連結的帳戶'
+        status:
+          active: 同步正常
+          repair_required: 需要修復 — 請開啟 Sure iOS 應用程式
+        last_accepted_at: Sure 最近接收的時間
+        last_imported_at: 最近匯入您家庭的時間
+        not_yet: 尚未
       groups:
         your_connections: 您的連線
         available: 可用
@@ -35,8 +54,8 @@ zh-TW:
         sync_error: 同步錯誤
         no_recent_sync: 同步逾期
         reconsent_required: 需要重新授權
-        login_required: "需要登入"
-        login_expires_soon: "登入將在 %{time}後過期（%{at}）"
+        login_required: 需要登入
+        login_expires_soon: 登入將在 %{time}後過期（%{at}）
         reconsent_needed:
           one: 1 天後需要重新授權
           other: '%{count} 天後需要重新授權'
@@ -48,11 +67,16 @@ zh-TW:
       sync_provider_in_progress: 同步已開始。
       recently_synced: 剛剛才同步過，請稍候再試。
       taglines:
+        financekit: 透過 Sure iOS 應用程式同步（部分）FinanceKit 帳戶。
         akahu: 透過 Akahu 同步紐西蘭的金融機構。
         simplefin: 透過開放的 SimpleFIN 協定連結美國銀行帳戶。
         lunchflow: 連結來自 40 多個國家（英國、歐盟、美國等）的 2 萬多家銀行！
         redbark: 透過 Redbark 開放銀行同步澳洲銀行帳戶。
+        up: 使用個人存取 Token 同步澳洲 Up 銀行帳戶。
+        monobank: 使用個人 API Token 同步烏克蘭 Monobank 卡片與存錢罐。
+        fio: 使用唯讀 API Token 同步 Fio banka 帳戶。
         enable_banking: 透過 PSD2 開放銀行同步歐洲的銀行帳戶。
+        truelayer: 透過 TrueLayer 開放銀行同步英國銀行帳戶與信用卡。
         coinstats: 追蹤您散布在各錢包與交易所的全部加密貨幣投資組合。
         wise: 自動同步您的 Wise 多幣別餘額與國際轉帳。
         mercury: 自動同步您的 Mercury 商業銀行帳戶。
@@ -60,8 +84,12 @@ zh-TW:
         coinbase: 匯入您的 Coinbase 加密貨幣持倉並追蹤績效。
         binance: 使用唯讀 API 金鑰同步您的 Binance 現貨餘額。
         kraken: 使用唯讀 API 金鑰同步 Kraken 的餘額與現貨成交紀錄。
+        coinspot: 使用唯讀 API 金鑰同步 CoinSpot 餘額、澳幣估值、轉帳、入金、出金與訂單紀錄。
+        onchain_wallet: 從公開地址追蹤自行保管的比特幣、EVM、Solana、Cosmos 與 Polkadot 錢包。
         snaptrade: 透過 SnapTrade 整合網路連結券商帳戶。
         trading212: 使用唯讀 API 金鑰同步您的 Trading 212 投資組合。
+        sharesight: 使用其 API 同步您在 Sharesight 追蹤的投資組合。
+        trade_republic: 透過安全的唯讀網頁登入同步您的 Trade Republic 投資帳戶。
         ibkr: 透過 Flex Query 匯入同步 Interactive Brokers 的投資帳戶。
         questrade: 透過 Questrade API 直接同步您的 Questrade 投資帳戶。
         indexa_capital: 追蹤您的 Indexa Capital 自動化投資組合。
@@ -141,6 +169,43 @@ zh-TW:
         sync: 同步
         disconnect: 中斷連線
         disconnect_confirm: 確定要中斷 %{name} 嗎？
+      coinspot_panel:
+        step1_html: 前往 <a href="https://www.coinspot.com.au/my/api" target="_blank" rel="noopener noreferrer" class="underline">CoinSpot API 設定</a>
+        step2: 建立一把可唯讀存取餘額與紀錄的 API 金鑰。
+        step3: 將 API 金鑰與密鑰貼在下方。
+        read_only_title: 僅限唯讀的交易所同步
+        read_only_body: 請勿授予傳送、出金、交易或轉帳權限。Sure 只會匯入餘額、澳幣估值、轉帳、入金、出金與已完成的訂單紀錄。
+        default_connection_name: CoinSpot
+        add_connection: 新增 CoinSpot 連線
+        update_connection: 更新連線
+        connection_name_label: 連線名稱
+        connection_name_placeholder: 主要 CoinSpot
+        api_key_label: API 金鑰
+        api_key_placeholder: 貼上您的 CoinSpot API 金鑰
+        keep_api_key_placeholder: 留空以保留現有的 API 金鑰
+        api_secret_label: API 密鑰
+        api_secret_placeholder: 貼上您的 CoinSpot API 密鑰
+        keep_api_secret_placeholder: 留空以保留現有的 API 密鑰
+        setup_accounts: 設定帳戶
+        syncing: 同步中…
+        sync: 同步
+        disconnect: 中斷連線
+        disconnect_confirm: 您確定要中斷 %{name} 的連線嗎？
+      onchain_wallet_panel:
+        add_wallet: 新增錢包
+        advanced: 進階
+        disconnect_all: 中斷所有錢包的連線
+        disconnect_all_confirm: 這會移除每個追蹤中的地址及其帳戶。要繼續嗎？
+        etherscan_api_key_label: Etherscan API 金鑰（選填）
+        etherscan_api_key_placeholder: 貼上 Etherscan API 金鑰
+        etherscan_hint: 沒有金鑰也能讀取以太坊資料。加入 Etherscan 金鑰只會提高以太坊的速率限制。
+        keep_etherscan_api_key: 留空以保留現有的金鑰
+        manage_wallets: 管理錢包
+        keyless_body: Sure 只會讀取公開的鏈上資料。不涉及任何金鑰、助記詞或簽章，也無法花費任何資金。
+        keyless_title: 唯讀，不需要金鑰
+        save: 儲存
+        sync_start_date_hint: 此日期之前的轉帳會被忽略。留空可匯入區塊鏈瀏覽器回報的全部資料。
+        sync_start_date_label: 忽略此日期之前的轉帳
       enable_banking_panel:
         callback_url_instruction: 回呼網址請使用 %{callback_url}。
         connection_error: 連線錯誤
@@ -153,7 +218,7 @@ zh-TW:
         application_id_placeholder_new: 輸入 Application ID
         application_id_placeholder_update: 輸入新的 ID 以更新
         client_certificate_label: 私密金鑰（.pem）
-        keep_client_certificate_hint: "留空以保留目前的私密金鑰"
+        keep_client_certificate_hint: 留空以保留目前的私密金鑰
         save_and_connect: 儲存並連線
         update_connection: 更新連線
         connected_bank: 已連結的銀行
@@ -179,6 +244,8 @@ zh-TW:
         api_key_label: API 金鑰
         api_key_placeholder_new: 在此貼上 API 金鑰
         api_key_placeholder_update: 輸入新的 API 金鑰以更新
+        sync_start_date_label: 從此日期起匯入交易
+        sync_start_date_help: 留空可匯入 Lunch Flow 的全部資料。將日期提前，下次同步時會匯入缺少的期間。將日期延後不會影響已匯入的交易。
         save_and_connect: 儲存並連線
         update_connection: 更新連線
       akahu_panel:
@@ -189,6 +256,14 @@ zh-TW:
         step_1_html: 前往 %{link} 並產生 Personal Access Token。
         step_2: 複製您的 Personal Access Token。
         step_3: 將 Token 貼到下方並儲存，然後連結您已同步的帳戶。
+      monobank_panel:
+        step_1_html: 前往 %{link}，使用 Monobank 應用程式登入並產生個人 Token。
+        step_2: 複製該 Token — 它只會顯示一次。
+        step_3: 將 Token 貼在下方並儲存，然後連結您想追蹤的卡片與存錢罐。
+      fio_panel:
+        step_1_html: 登入 %{link} 網路銀行，並開啟「設定 → API」。
+        step_2: 建立一把唯讀存取的 Token（「Sledování účtu」）。它需要強式授權，有效期最長 180 天。
+        step_3: 將 Token 貼在下方並儲存。一把 Token 只能存取一個帳戶，因此每個 Fio 帳戶都要新增一個連線。
       simplefin_panel:
         step_1_html: 前往 %{link} 取得一次性的 Setup Token。
         step_2: 將 Token 貼到下方並連線。
@@ -205,12 +280,12 @@ zh-TW:
       not_found: 找不到供應商。
       sync_provider_no_items: 沒有可同步的連線。
       ibkr_panel:
-        add_connection: "新增 Interactive Brokers 連線"
-        connection_name_label: "連線名稱"
-        connection_name_placeholder: "例如：IBKR 愛爾蘭、IBKR 美國"
-        disconnect: "中斷連線"
-        disconnect_confirm_named: "要中斷 %{name} 的連線嗎？"
-        setup_accounts: "設定帳戶"
+        add_connection: 新增 Interactive Brokers 連線
+        connection_name_label: 連線名稱
+        connection_name_placeholder: 例如：IBKR 愛爾蘭、IBKR 美國
+        disconnect: 中斷連線
+        disconnect_confirm_named: 要中斷 %{name} 的連線嗎？
+        setup_accounts: 設定帳戶
         steps:
           step_1: 在您的 IBKR Client Portal 中，前往「Performance & Reports」>「Flex Queries」。
           step_2: 點選「Activity Flex Query」區塊中的「+」圖示，建立一個新查詢。
@@ -260,6 +335,82 @@ zh-TW:
         token_placeholder_existing: 留白即維持目前的 Token
         update_configuration: 更新設定
         not_configured: 尚未設定。
+      trade_republic_panel:
+        encryption_warning:
+          title: 尚未設定加密
+          message: 在設定 Active Record Encryption 之前，無法安全儲存 Trade Republic 的憑證與工作階段資料。
+        steps:
+          step_1: 輸入您在 Trade Republic 應用程式使用的電話號碼與 PIN 或密碼，然後儲存。
+          step_2: 在要求時輸入驗證器應用程式的代碼。
+          step_3: 在提示時，於您的 Trade Republic 應用程式中核准登入。
+        phone_number_label: 電話號碼
+        phone_number_placeholder_new: +49 170 1234567
+        phone_number_placeholder_existing: 留空以保留目前的電話號碼
+        pin_label: PIN 或密碼
+        pin_placeholder_new: 您的 Trade Republic PIN 或密碼
+        pin_placeholder_existing: 留空以保留目前的 PIN 或密碼
+        currency_label: 帳戶幣別
+        connect: 登入
+        confirm_login: 檢查登入
+        complete_login: 繼續
+        authenticator_code_label: 驗證器代碼（如有提示）
+        authenticator_code_placeholder: 6 位數代碼
+        push_login_notice: 請立即在您的 Trade Republic 應用程式中核准登入。Sure 會在背景自動檢查，您也可以自行檢查狀態。
+        check_login_status: 立即檢查狀態
+        authenticator_code_notice: 輸入驗證器應用程式的代碼。
+        approval_pending: 登入已開始。請在 Trade Republic 應用程式中核准；Sure 正在自動檢查。
+        awaiting_confirmation: 正在等待 Trade Republic 應用程式中的核准。
+        awaiting_authenticator_code: 需要驗證器代碼。
+        login_expired: 核准要求已過期。
+        restart_login: 重新開始登入
+        connection_success:
+          title: Trade Republic 連線成功
+          message: 您的 Trade Republic 連線已就緒。
+          description: Sure 現在正在背景同步您的 Trade Republic 資料。
+          close: 完成
+        qr_login: 使用 QR Code 登入
+        qr_cancel: 取消 QR Code 登入
+        qr_back_to_credentials: 返回電話號碼與 PIN 或密碼
+        qr_loading: 正在準備 QR Code …
+        qr_instruction: 使用手機相機掃描 QR Code，然後在 Trade Republic 應用程式中核准登入。
+        qr_success: 登入已核准。Sure 正在重新整理供應商頁面。
+        qr_error: 無法開始 QR Code 登入，請再試一次。
+        requires_update: 重新登入以恢復同步。
+        session_expires_in: 登入將在 %{time}後過期（%{at}）。
+        add_account: 新增另一個連線
+        save_configuration: 儲存並開始登入
+        update_configuration: 更新設定
+        sync: 同步
+        syncing: 同步中…
+        disconnect: 中斷 Trade Republic 連線
+        disconnect_confirm: 要中斷 Trade Republic 連線嗎？您已同步的帳戶將變成手動帳戶。
+        disconnect_confirm_with_identifier: 要中斷結尾為 %{last4} 的 Trade Republic 連線嗎？您已同步的帳戶將變成手動帳戶。
+        identifier_phone: 電話
+        identifier_account: 帳戶
+        status_configured_prefix: 已連線。請前往
+        accounts_tab: 帳戶
+        setup_accounts: 設定帳戶
+        accounts_discovered:
+          one: 發現 1 個 Trade Republic 帳戶。
+          other: 發現 %{count} 個 Trade Republic 帳戶。
+        status_configured_suffix: 分頁管理已發現的帳戶。
+        not_configured: 尚未設定。
+      sharesight_panel:
+        steps:
+          step_1: 請 Sharesight 支援團隊啟用 API 存取。付費方案提供此功能。
+          step_2: 在您的 Sharesight 帳戶設定中，開啟 API 頁面並複製用戶端 ID 與用戶端密鑰。
+          step_3: 將兩者貼在下方並儲存。Sure 接著會找出您的投資組合，讓您可以連結它們。
+        client_id_label: 用戶端 ID
+        client_id_placeholder_new: 貼上您的 Sharesight 用戶端 ID
+        client_id_placeholder_existing: 留空以保留目前的用戶端 ID
+        client_secret_label: 用戶端密鑰
+        client_secret_placeholder_new: 貼上您的 Sharesight 用戶端密鑰
+        client_secret_placeholder_existing: 留空以保留目前的用戶端密鑰
+        save_configuration: 儲存設定
+        update_configuration: 更新設定
+        status_configured_prefix: 已設定。請前往
+        accounts_tab: 帳戶
+        status_configured_suffix: 分頁連結您的投資組合。
       trading212_panel:
         steps:
           step_1: 前往 Trading 212 → Settings → API（網頁版或行動應用程式）。
