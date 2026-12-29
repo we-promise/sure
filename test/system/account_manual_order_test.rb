@@ -346,6 +346,29 @@ class AccountManualOrderTest < ApplicationSystemTestCase
     assert_no_text I18n.t("layouts.shared.notification_tray.order_save_failed")
   end
 
+  test "a row held while the picked order fails to save is still dropped into the custom order" do
+    families(:dylan_family).accounts.create!(name: "Zebra", currency: "USD", balance: 0, accountable: Depository.new, owner: @user)
+    custom_order = name_order.reverse
+    held = name_order.second
+    @user.update_manual_account_order("depository", custom_order)
+    @user.update!(default_account_order: "name_asc")
+    visit account_path(accounts(:depository))
+    stall_first_order_save
+
+    within_testid("account-sidebar-tabs") do
+      pick_order "manual"
+      assert_equal custom_order, visible_depository_ids
+    end
+    drag_event("dragstart", held)
+    assert_text I18n.t("layouts.shared.notification_tray.order_save_failed")
+    drag_event("drop", held)
+    drag_event("dragend", held)
+
+    dropped_order = [ held ] + (custom_order - [ held ])
+    assert_eventually { @user.reload.manual_account_order["depository"] == dropped_order }
+    within_testid("account-sidebar-tabs") { assert_equal dropped_order, visible_depository_ids }
+  end
+
   test "a move that can't be saved goes back to the order picked before it" do
     checking = accounts(:depository)
     plaid = accounts(:connected)
@@ -425,6 +448,15 @@ class AccountManualOrderTest < ApplicationSystemTestCase
     def pick_order(order)
       find("button[aria-label='#{I18n.t("accounts.sidebar.settings.title")}']", visible: true).click
       click_button I18n.t("accounts.sidebar.settings.orders.#{order}")
+    end
+
+    # One step of a mouse drag of an account's row; a drop lands at the top of its list.
+    def drag_event(type, account_id)
+      page.execute_script(<<~JS, type, account_id)
+        const rows = document.querySelectorAll(`[data-sortable-list-target='item'][data-sortable-list-id='${arguments[1]}']`);
+        const row = Array.from(rows).find((candidate) => candidate.offsetParent !== null);
+        row.dispatchEvent(new DragEvent(arguments[0], { bubbles: true, cancelable: true, dataTransfer: new DataTransfer(), clientY: 0 }));
+      JS
     end
 
     # The first save of a picked order never answers; it ends when it times out.

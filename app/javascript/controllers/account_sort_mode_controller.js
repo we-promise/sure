@@ -191,8 +191,11 @@ export default class extends Controller {
       // shows the saved one.
       if (this.pendingOrder || !this.element.isConnected) return;
 
-      this.changeOrder(this.savedOrder);
-      this.sortableLists()[0]?.showSaveFailed();
+      // Re-sorting under a row being moved would save that order as the
+      // custom one when the row is dropped.
+      const lists = this.sortableLists();
+      if (!lists.some((list) => list.isMoving())) this.changeOrder(this.savedOrder);
+      lists[0]?.showSaveFailed();
     }
   }
 
