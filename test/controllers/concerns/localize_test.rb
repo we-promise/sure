@@ -15,8 +15,8 @@ class LocalizeTest < ActionDispatch::IntegrationTest
 
   test "falls back without overwriting a saved language that is now disabled" do
     user = users(:family_admin)
-    user.update!(locale: "fr")
-    user.family.update!(locale: "fr")
+    user.update_column(:locale, "fr")
+    user.family.update_column(:locale, "fr")
     InterfaceLocales.stubs(:available).returns(%i[en])
     sign_in user
 

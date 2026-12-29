@@ -52,7 +52,9 @@ module Sure
     # TODO: This is here for incremental adoption of localization.  This can be removed when all translations are implemented.
     config.i18n.fallbacks = true
 
-    config.x.interface_locales = InterfaceLocales.parse(ENV["SURE_LOCALES"])
+    config.x.interface_locales = InterfaceLocales.parse(ENV["SURE_LOCALES"]) do |ignored|
+      warn "SURE_LOCALES ignored unsupported language codes: #{ignored.map(&:inspect).join(", ")}"
+    end
     if config.x.interface_locales
       config.paths.add "config/locales", glob: "**/*.{rb,yml}",
         exclude: InterfaceLocales.excluded_files(root.join("config/locales"), config.x.interface_locales)

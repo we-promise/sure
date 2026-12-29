@@ -364,14 +364,23 @@ module LanguagesHelper
     end
   end
 
-  def language_options
-    InterfaceLocales.available
-      .select { |locale| SUPPORTED_LOCALES.include?(locale.to_s) }
+  def language_options(saved: nil)
+    locales = InterfaceLocales.available.select { |locale| SUPPORTED_LOCALES.include?(locale.to_s) }
+    saved_locale = saved.presence&.to_sym
+    locales |= [ saved_locale ] if saved_locale && I18n.available_locales.include?(saved_locale)
+
+    locales
       .map do |locale|
         label = LANGUAGE_MAPPING[locale.to_sym] || locale.to_s.humanize
         [ "#{label} (#{locale})", locale ]
       end
       .sort_by { |label, locale| label }
+  end
+
+  def onboarding_selected_locale(saved)
+    return "" if params[:locale] == ""
+
+    locale_from_param || (saved unless InterfaceLocales.enabled?(saved)) || I18n.locale
   end
 
   # tzdata renamed these zones but Rails still maps to the old spelling.

@@ -33,6 +33,36 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: /preferences/i
   end
 
+  test "submitting preferences keeps a saved family language that is now disabled" do
+    @user.update_column(:locale, "en")
+    @family.update_column(:locale, "fr")
+    InterfaceLocales.stubs(:available).returns(%i[en es])
+
+    get preferences_onboarding_url(locale: "de")
+
+    assert_response :success
+    saved_option = css_select("select#user_family_attributes_locale option[selected]").sole
+    assert_equal "fr", saved_option["value"]
+    assert_select "select#user_family_attributes_locale option[value=de]", count: 0
+
+    patch user_url(@user), params: {
+      user: {
+        redirect_to: "tools",
+        set_onboarding_preferences_at: Time.current,
+        family_attributes: { id: @family.id, locale: saved_option["value"], date_format: "%Y-%m-%d" }
+      }
+    }
+
+    assert_redirected_to tools_onboarding_url
+    assert_equal "fr", @family.reload.locale
+    assert_equal "%Y-%m-%d", @family.date_format
+
+    get preferences_onboarding_url(locale: "es")
+
+    assert_response :success
+    assert_select "select#user_family_attributes_locale option[selected][value=es]"
+  end
+
   test "preferences page renders Series chart data without errors" do
     get preferences_onboarding_url
     assert_response :success
