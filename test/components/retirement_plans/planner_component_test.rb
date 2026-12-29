@@ -95,6 +95,19 @@ class RetirementPlans::PlannerComponentTest < ViewComponent::TestCase
     assert_text I18n.t("retirement_plans.planner.milestones.coast_hint", date: I18n.l(Date.new(2036, 1, 1), format: :long))
   end
 
+  # A sentence that names another variable raises, and the page fails with it.
+  test "the Coast FI hint has its date in every language" do
+    coast = Milestone.new(key: "coast", year: 2030, age: 45, reached_already: false)
+    @plan.assign_attributes(mode: "traditional", retirement_date: Date.new(2036, 7, 1))
+
+    I18n.available_locales.each do |locale|
+      I18n.with_locale(locale) do
+        render_rows(milestones: [ coast ])
+        assert_text I18n.l(Date.new(2036, 7, 1), format: :long)
+      end
+    end
+  end
+
   private
     def render_rows(solution: nil, retirement_on: nil, retirement_year: 2036, milestones: [])
       simulation = RetirementPlan::Simulation.new(
