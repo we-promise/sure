@@ -37,6 +37,10 @@ class Portfolio::IncomeCalendar
   # the two can be converted at different days' rates. Tax takes far less.
   REVERSAL_MARGIN = BigDecimal("0.05")
 
+  # More credits than this around one reversal are not searched for the parts it
+  # took back: the sets to try double with each.
+  MAX_PARTS = 10
+
   # `credits` are the events it was paid in, oldest first: more than one when it
   # came in parts.
   Payment = Data.define(:credits, :amount) do
@@ -69,7 +73,7 @@ class Portfolio::IncomeCalendar
   # payments. A debit they joined to a payment stays with it.
   def self.payments_from(events)
     close_together(events).flat_map { |group|
-      close_together(without_reversed(group)).slice_when { |_, later| later.any? { |event| event.amount.positive? } }.map(&:flatten)
+      close_together(without_reversed_parts(without_reversed(group))).slice_when { |_, later| later.any? { |event| event.amount.positive? } }.map(&:flatten)
     }.filter_map do |kept|
       credits = kept.select { |event| event.amount.positive? }
       net = kept.sum(BigDecimal(0), &:amount)
@@ -99,6 +103,22 @@ class Portfolio::IncomeCalendar
     left - taken_back(left) { true }
   end
   private_class_method :without_reversed
+
+  # The events without each reversal that took back a payment's parts in one sum,
+  # and those parts, where only one set of credits comes to it.
+  def self.without_reversed_parts(events)
+    events.select { |event| event.amount.negative? }.reduce(events) do |left, reversal|
+      near = left.select { |event| event.amount.positive? && (event.date - reversal.date).abs <= SAME_PAYMENT_DAYS }
+      next left if near.size > MAX_PARTS
+
+      sets = (2..near.size).flat_map { |size| near.combination(size).to_a }.select do |parts|
+        total = parts.sum(&:amount)
+        (total + reversal.amount).abs <= total * REVERSAL_MARGIN
+      end
+      sets.one? ? left - sets.first - [ reversal ] : left
+    end
+  end
+  private_class_method :without_reversed_parts
 
   # The reversals and credits that go together among those the block allows: as
   # many as can be, then the nearest amounts, then the earliest credits. One

@@ -312,6 +312,20 @@ class Portfolio::IncomeCalendarTest < ActiveSupport::TestCase
     assert_equal [ Date.new(2026, 10, 15), BigDecimal(85) ], [ entry.date, entry.amount ]
   end
 
+  # A second 40 makes it a guess which entries the -100 took back, six days are
+  # too far from the first part, and more than ten credits, the
+  # 200 with them, are not searched. There they all stay.
+  test "parts taken back in one sum do not join two payments, unless it is a guess which they were" do
+    { [ [ 9, 60 ], [ 10, 40 ], [ 11, -100 ] ] => 200, [ [ 8, 60 ], [ 9, 30 ], [ 10, 10 ], [ 11, -100 ] ] => 200,
+      [ [ 9, 60 ], [ 9, 40 ], [ 11, 40 ], [ 12, -100 ] ] => 740, [ [ 7, 60 ], [ 9, 40 ], [ 13, -100 ] ] => 700,
+      [ *[ [ 9, 10 ] ] * 9, [ 12, -90 ] ] => 200, [ *[ [ 9, 10 ] ] * 10, [ 12, -100 ] ] => 700 }.each do |entries, amount|
+      july = [ [ 5, 500 ], *entries, [ 15, 200 ] ].map { |day, paid| event(Date.new(2026, 7, day), paid) }
+      entry = upcoming([ 9, 6, 3 ].map { |back| event(Date.new(2026, 7, 15) << back, 200) } + july, as_of: Date.new(2026, 8, 1)).sole
+
+      assert_equal [ Date.new(2026, 10, amount == 200 ? 15 : 5), BigDecimal(amount) ], [ entry.date, entry.amount ], entries.inspect
+    end
+  end
+
   test "a security no longer held has no entry" do
     assert_empty upcoming(quarterly(12, last: Date.new(2026, 7, 15)), positions: [ [ "first", @msft.id ] ])
   end
