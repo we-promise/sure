@@ -2475,6 +2475,18 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal first, excluded.reload.transaction.potential_duplicate_entry
   end
 
+  test "an excluded pending that already has a suggestion does not make a live one ambiguous when a tip is added" do
+    excluded = import_user_excluded_pending("simplefin_hold")
+    first = import_42("simplefin_first", name: "Grocery Store")
+    assert_equal first, excluded.reload.transaction.potential_duplicate_entry
+
+    live = import_42("simplefin_live", name: excluded.name, pending: true)
+    booked = import_42("simplefin_booked", name: excluded.name, amount: 48.00)
+
+    assert_equal booked, live.reload.transaction.potential_duplicate_entry
+    assert_equal first, excluded.reload.transaction.potential_duplicate_entry
+  end
+
   # Every provider in Transaction::PENDING_PROVIDERS must be reconcilable, not just the
   # ones the lookup happened to spell out.
   test "find_pending_transaction covers every pending-capable provider" do

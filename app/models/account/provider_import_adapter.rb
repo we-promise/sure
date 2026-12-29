@@ -990,6 +990,8 @@ class Account::ProviderImportAdapter
       .where(date: (date - date_window.days)..date) # Pending ON or BEFORE posted
       .where("ABS(entries.amount) BETWEEN ? AND ?", min_pending_abs, max_pending_abs)
       .where(Transaction.pending_sql("transactions"))
+      # An excluded pending that already has a suggestion cannot take another, so it must not make a live one ambiguous
+      .where("NOT (entries.excluded AND COALESCE(transactions.extra->>'potential_posted_match', '') <> '')")
 
     # If merchant_id is provided, prioritize matching by merchant
     if merchant_id.present?
