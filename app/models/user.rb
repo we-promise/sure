@@ -858,8 +858,8 @@ class User < ApplicationRecord
   end
 
   # Finishes setup from its first step: keeps what was filled in there, apart from a photo,
-  # and chooses the currency and language as the second would. Both stay once that step was
-  # saved or there are accounts, as the main currency can't be changed after setup. A
+  # and chooses the currency, date format and language as the second would. They stay once that step
+  # was saved or there are accounts, as the main currency can't be changed after setup. A
   # family with someone else in it is left alone. False when there was nothing to skip.
   def skip_onboarding!(country: nil, family_name: nil, moniker: nil, first_name: nil, last_name: nil)
     now = Time.current
@@ -881,7 +881,11 @@ class User < ApplicationRecord
         family.moniker = moniker if admin? && Family::MONIKERS.include?(moniker)
 
         if set_onboarding_preferences_at.nil? && family.accounts.none?
-          family.assign_attributes(currency: family.default_currency_for_country, locale: I18n.locale.to_s)
+          family.assign_attributes(
+            currency: family.default_currency_for_country,
+            date_format: family.default_date_format_for_country,
+            locale: I18n.locale.to_s
+          )
         end
 
         family.save!

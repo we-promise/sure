@@ -37,6 +37,16 @@ class UserTest < ActiveSupport::TestCase
     end
   end
 
+  test "skipping onboarding sets the country's date format, unless one was already chosen" do
+    new_user = ->(**attributes) { User.create!(family: Family.create!(date_format: "%m-%d-%Y"), email: "skip-#{SecureRandom.hex(4)}@example.com", password: user_password_test, role: :admin, **attributes) }
+
+    fresh, chosen = new_user.call, new_user.call(set_onboarding_preferences_at: 1.day.ago)
+    [ fresh, chosen ].each { |user| user.skip_onboarding!(country: "AU") }
+
+    assert_equal "%d/%m/%Y", fresh.family.reload.date_format
+    assert_equal "%m-%d-%Y", chosen.family.reload.date_format
+  end
+
   test "skipping onboarding does not blank a saved name or accept an unknown kind of family" do
     family = Family.create!(name: "Example", moniker: "Group")
     user = User.create!(family: family, email: "new@example.com", password: "Password1!", role: :admin, first_name: "Ana", last_name: "Silva")
