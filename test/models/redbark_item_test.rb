@@ -34,7 +34,14 @@ class RedbarkItemTest < ActiveSupport::TestCase
   end
 
   test "syncer returns RedbarkItem::Syncer instance" do
-    assert_instance_of RedbarkItem::Syncer, @redbark_item.syncer
+    assert_instance_of RedbarkItem::Syncer, @redbark_item.send(:syncer)
+  end
+
+  test "the card asks for new credentials only while the connection requires an update" do
+    assert_not @redbark_item.credentials_update_required?
+
+    @redbark_item.status = :requires_update
+    assert @redbark_item.credentials_update_required?
   end
 
   test "has_redbark_credentials reflects configured items" do
