@@ -412,6 +412,28 @@ class RulesTest < ApplicationSystemTestCase
     assert_equal [ "Groceries" ], rule.conditions.pluck(:value)
   end
 
+  test "saving anyway after a similar rule warning keeps a removed condition group deleted" do
+    existing = create_exclude_rule("Exclude groceries")
+    existing.conditions.create!(condition_type: "transaction_name", operator: "like", value: "Groceries")
+    rule = rule_with_condition_group(sub_values: [ "Coffee" ])
+
+    visit edit_rule_path(rule)
+    within "dialog" do
+      condition_group_row.find(:xpath, "./div/button").click
+      click_button "Update Rule"
+    end
+
+    assert_selector "[data-similar-rule='#{existing.id}']"
+    within "dialog" do
+      assert_no_text I18n.t("rule.conditions.condition_group.of_the_following_conditions")
+      assert_selector "[data-rules-target='conditionsList'] > li.hidden > input[name$='[_destroy]'][value='true']", visible: :all
+      click_button "Save anyway"
+    end
+
+    assert_text "Rule updated", wait: 10
+    assert_equal [ "Groceries" ], rule.reload.conditions.pluck(:value)
+  end
+
   test "removing an unsaved condition group leaves the saved conditions unchanged" do
     rule = rule_with_condition_group(sub_values: [ "Coffee" ])
     before = rule.conditions.order(:id).pluck(:id, :condition_type)

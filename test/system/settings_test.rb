@@ -303,6 +303,23 @@ class SettingsTest < ApplicationSystemTestCase
     end
   end
 
+  test "a link to one setting reaches it on a page that was already open" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => false))
+    toggle_in_view = "(() => { const box = document.querySelector('label[for=user_preview_features_enabled]').getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight })()"
+
+    visit settings_preferences_path
+    assert_selector "label[for=user_preview_features_enabled]"
+    assert_not page.evaluate_script(toggle_in_view)
+
+    page.execute_script("Turbo.visit('#{budget_path(Budget.date_to_param(Date.current))}')")
+    click_link "your preferences"
+
+    assert_current_path settings_preferences_path
+    assert_no_selector "html[data-turbo-preview]"
+    assert_no_selector "html[aria-busy]"
+    assert page.evaluate_script(toggle_in_view)
+  end
+
   private
 
     def assert_member_sees_no_invitation_controls(invitations, hosted:)
@@ -361,6 +378,7 @@ class SettingsTest < ApplicationSystemTestCase
     end
 
     def open_settings_from_sidebar
+      visit root_path
       user_menu = find("div[data-testid=user-menu]", match: :first, visible: :visible)
       within user_menu do
         find("[data-DS--popover-target='button']", match: :first).click

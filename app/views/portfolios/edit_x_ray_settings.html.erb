@@ -1,0 +1,48 @@
+<%= render DS::Dialog.new do |dialog| %>
+  <% dialog.with_header(title: t(".title"), subtitle: t(".subtitle")) %>
+
+  <% dialog.with_body do %>
+    <%= styled_form_with scope: :x_ray, url: update_x_ray_settings_portfolio_path, method: :patch, class: "space-y-6" do |form| %>
+      <% if @submitted.any? %>
+        <%= render DS::Alert.new(message: t(".invalid"), variant: :error, live: :assertive) %>
+      <% end %>
+
+      <% Portfolio::XRay::RULES.each do |rule| %>
+        <% typed = @submitted.fetch(rule.key, {}) %>
+        <% limits = @settings.thresholds_for(rule).merge(typed) %>
+        <div class="space-y-3" data-portfolio-x-ray-rule="<%= rule.key %>">
+          <%= render DS::SettingRow.new(label: t("portfolios.x_ray.rules.#{rule.key}.name")) do |row| %>
+            <%= render DS::Toggle.new(id: "x_ray_#{rule.key}_enabled", name: "x_ray[#{rule.key}][enabled]",
+                  checked: typed.key?("enabled") ? typed["enabled"] == "1" : @settings.enabled?(rule),
+                  "aria-labelledby": row.label_id) %>
+          <% end %>
+
+          <%= form.fields_for rule.key do |fields| %>
+            <% if rule::DEFAULTS.any? %>
+              <div class="grid grid-cols-2 gap-3">
+                <% rule::DEFAULTS.each_key do |name| %>
+                  <%= fields.decimal_field name, label: t(".limits.#{rule.key}.#{name}"), value: x_ray_input_value(limits[name]),
+                        min: 0, max: 100, step: "any", required: true %>
+                <% end %>
+              </div>
+            <% end %>
+
+            <% if rule::ID_SETTINGS.include?("goal_id") %>
+              <% if @reserves.any? %>
+                <%= fields.select :goal_id, options_from_collection_for_select(@reserves, :id, :name, limits["goal_id"]),
+                      { label: t(".goal"), include_blank: t(".goal_automatic") } %>
+              <% else %>
+                <p class="text-xs text-secondary"><%= t(".no_goals") %></p>
+              <% end %>
+            <% end %>
+          <% end %>
+        </div>
+      <% end %>
+
+      <div class="flex justify-end gap-2">
+        <%= render DS::Button.new(text: t(".cancel"), variant: :secondary, type: :button, data: { action: "DS--dialog#close" }) %>
+        <%= render DS::Button.new(text: t(".save"), type: :submit) %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>
