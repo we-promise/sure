@@ -142,6 +142,18 @@ class BrexAccount < ProviderAccount
     account_kind == "card"
   end
 
+  # Whether the latest snapshot holds a usable balance. A malformed one is stored
+  # as 0, like a balance that really is 0, and counts as 0 in the total of the cards.
+  def balance_reported?
+    snapshot = raw_payload.to_h.with_indifferent_access
+    balances = [ snapshot, *snapshot[:raw_card_accounts] ].filter_map { |data| data[:current_balance] }
+
+    balances.any? && balances.all? do |money|
+      amount = money.is_a?(Hash) ? money[:amount] : money
+      BigDecimal(amount.to_s, exception: false).present?
+    end
+  end
+
   def upsert_brex_snapshot!(account_snapshot)
     snapshot = account_snapshot.with_indifferent_access
     kind = snapshot[:account_kind].presence || snapshot[:kind].presence || "cash"

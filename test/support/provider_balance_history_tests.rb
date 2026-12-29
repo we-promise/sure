@@ -109,15 +109,70 @@ module ProviderBalanceHistoryTests
       flow.link_existing_account!(account: account, provider_account_id: provider_account.public_send(provider_account.class.external_id_column))
       mine = [ [ "opening_anchor", "2026-12-01", 9_000 ], [ "reconciliation", "2026-12-26", 12_500 ] ]
 
-      assert_difference -> { DebugLogEntry.where(message: "Current balance not recorded", account: account).count }, 1 do
-        assert_predicate sync, :completed?
-      end
+      assert_predicate sync, :completed?
       assert_equal mine, recorded(account)
       assert_equal 12_000, account.reload.balance
 
       travel 1.day
       sync
       assert_equal mine + [ [ "current_anchor", "2026-12-27", 12_000 ] ], recorded(account)
+    end
+
+    test "a balance the user records before a later sync stays, and that day keeps its place in the history" do
+      account = link
+      sync
+      travel 1.day
+      assert_predicate Account.find(account.id).create_reconciliation(balance: 12_500, date: Date.current), :success?
+      @bank.balance = 11_800
+      @bank.payments += payments({ "2026-12-27" => -200 })
+      2.times { assert_predicate sync, :completed? }
+
+      assert_equal [ [ "reconciliation", "2026-12-27", 12_500 ] ], recorded(account)
+      assert_equal 11_800, account.reload.balance
+      # The days before it lead up to the user's balance.
+      assert_balances({ "2026-12-19" => 14_700, "2026-12-26" => 12_700, "2026-12-27" => 12_500 }, account)
+
+      travel 1.day
+      sync
+      assert_equal [ [ "reconciliation", "2026-12-27", 12_500 ], [ "current_anchor", "2026-12-28", 11_800 ] ], recorded(account)
+      assert_balances({ "2026-12-27" => 12_500, "2026-12-28" => 11_800 }, account)
+    end
+
+    test "a balance the user records does not take away the only earlier one" do
+      @bank.payments = []
+      account = link
+      sync
+      travel 1.day
+      assert_predicate Account.find(account.id).create_reconciliation(balance: 12_500, date: Date.current), :success?
+      sync
+
+      assert_equal [ [ "reconciliation", "2026-12-26", 12_000 ], [ "reconciliation", "2026-12-27", 12_500 ] ], recorded(account)
+      assert_balances({ "2026-12-26" => 12_000, "2026-12-27" => 12_500 }, account)
+    end
+
+    test "a disconnected account keeps the balance the user sets" do
+      account = link
+      sync
+      disconnect(account)
+
+      { 0 => 13_000, 2 => 13_500 }.each do |days, balance|
+        travel days.days
+        assert_predicate Account.find(account.id).set_current_balance(balance), :success?
+        Account.find(account.id).syncs.create!.perform
+        assert_equal balance, account.reload.balance
+      end
+      assert_balances({ "2026-12-24" => -2_000, "2026-12-26" => 13_000, "2026-12-27" => 13_000, "2026-12-28" => 13_500 }, account)
+    end
+
+    test "a balance that can't be recorded is logged, and the sync goes on" do
+      account = link
+      Account.any_instance.stubs(:set_current_balance).returns(Account::CurrentBalanceManager::Result.new(success?: false, error: "no"))
+
+      assert_difference -> { DebugLogEntry.where(message: "Current balance not recorded", account: account).count }, 1 do
+        assert_predicate sync, :completed?
+      end
+      assert_empty recorded(account)
+      assert_equal 12_000, account.reload.balance
     end
 
     test "a balance the provider does not report is not recorded" do

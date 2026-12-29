@@ -37,6 +37,25 @@ class BrexItem::BalanceHistoryTest < ActiveSupport::TestCase
     assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
   end
 
+  {
+    "balance" => ->(account) { account[:current_balance] = { amount: "n/a", currency: "USD" } },
+    # The client adds up the cards, and counts one it can't read as 0.
+    "card in the total" => ->(account) { account[:raw_card_accounts] = [ { id: "one", current_balance: { amount: "n/a", currency: "USD" } } ] }
+  }.each do |kind, break_it|
+    test "a malformed #{kind} is not recorded" do
+      account = link
+      sync
+      @bank.balance = 0
+      accounts = @bank.get_accounts
+      break_it.call(accounts[:accounts].sole)
+      @bank.stubs(:get_accounts).returns(accounts)
+      travel 1.day
+      assert_predicate sync, :completed?
+
+      assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+    end
+  end
+
   private
     def create_item = BrexItem.create!(family: @family, name: "Brex", token: "brex-history-token")
     def client_class = Provider::Brex
