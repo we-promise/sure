@@ -4,10 +4,15 @@
 module SimplefinItemsHelper
   def simplefin_visible_balance_accounts(item, visible_accounts)
     visible_ids = visible_accounts.map(&:id).to_set
-    item.simplefin_accounts
-      .includes(:account, :linked_account)
-      .select { |account| visible_ids.include?(account.current_account&.id) }
+    provider_accounts = if @simplefin_balance_accounts_map
+      @simplefin_balance_accounts_map.fetch(item.id, [])
+    else
+      item.simplefin_accounts.includes(:account, :linked_account)
+    end
+
+    provider_accounts.select { |account| visible_ids.include?(account.current_account&.id) }
   end
+
   # Builds a compact tooltip text summarizing sync errors from a stats hash.
   # The stats structure comes from SimplefinItem::Importer and Sync records.
   # Returns nil when there is nothing meaningful to display.

@@ -1,15 +1,15 @@
 <%# locals: (provider_accounts:) %>
 <% if provider_accounts.any? %>
-  <% now = Time.current %>
-  <% rows = provider_accounts.map { |account| [account, account.balance_freshness(now: now)] } %>
-  <% counts = rows.map(&:last).tally %>
+  <% freshness_summary = SimplefinAccount.balance_freshness_summary(provider_accounts) %>
+  <% rows = freshness_summary.fetch(:rows) %>
+  <% counts = freshness_summary.fetch(:counts) %>
   <%= render DS::Disclosure.new(
     open: false,
     class: "simplefin-balance-freshness"
   ) do |disclosure| %>
     <% disclosure.with_summary_content do %>
       <div class="flex items-center gap-2">
-        <%= icon "chevron-right", class: "[details[open]>summary_&]:rotate-90 motion-safe:transition-transform" %>
+        <%= disclosure_chevron %>
         <span class="text-sm font-medium text-primary">
           <%= t(".title") %>
         </span>

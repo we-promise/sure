@@ -333,7 +333,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
         currency: "USD",
         current_balance: 1,
         account_type: "depository",
-        balance_date: index.zero? ? 2.hours.ago : 60.hours.ago
+        balance_date: index.zero? ? 2.hours.ago : 120.hours.ago
       )
     end
     sign_in users(:family_member)

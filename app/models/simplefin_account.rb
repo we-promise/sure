@@ -27,15 +27,24 @@ class SimplefinAccount < ApplicationRecord
     linked_account || account
   end
 
+  # Allow for weekends and delayed institution refreshes.
+  BALANCE_STALE_AFTER = 96.hours
+
+  # Balance freshness reflects the provider timestamp, not the last fetch.
+  def balance_freshness(now: Time.current)
+    return :unknown if balance_date.blank? || balance_date > now
+
+    balance_date < now - BALANCE_STALE_AFTER ? :stale : :fresh
+  end
+
+  def self.balance_freshness_summary(accounts, now: Time.current)
+    rows = accounts.map { |account| [ account, account.balance_freshness(now: now) ] }
+    { rows: rows, counts: rows.map(&:last).tally }
+  end
+
   # Summary of transaction activity derived from raw_transactions_payload.
   # Used by the setup UI and ReplacementDetector to distinguish live vs dormant
   # accounts without re-parsing the payload at every call site.
-  # Balance freshness reflects the provider's timestamp,
-  # not the time Sure last fetched the account.
-  def balance_freshness(now: Time.current)
-    return :unknown if balance_date.blank? || balance_date > now
-    balance_date < now - 48.hours ? :stale : :fresh
-  end
   def activity_summary
     ActivitySummary.new(raw_transactions_payload)
   end
