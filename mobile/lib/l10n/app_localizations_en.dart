@@ -934,6 +934,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get transactionsListEditTooltip => 'Edit transaction';
 
   @override
+  String get transactionsCategoryUncategorized => 'Uncategorized';
+
+  @override
+  String get transactionsCategoryTransfer => 'Transfer';
+
+  @override
+  String get transactionsCategoryPayment => 'Payment';
+
+  @override
   String get connectivitySignInToSync => 'Please sign in to sync transactions';
 
   @override

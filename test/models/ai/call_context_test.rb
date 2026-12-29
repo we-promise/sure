@@ -21,6 +21,16 @@ class Ai::CallContextTest < ActiveSupport::TestCase
     assert_equal "chat", row.operation
   end
 
+  test "the session id is the job's correlation id, else the call's own id, else nil" do
+    assert_nil Ai::CallContext.session_id
+
+    with_ai_call_context(model: @model) { |call| assert_equal call.call_id, Ai::CallContext.session_id }
+
+    Ai::CallContext.job("pdf_import:42") do
+      with_ai_call_context(model: @model) { assert_equal "pdf_import:42", Ai::CallContext.session_id }
+    end
+  end
+
   test "a request that would start after the attempt's budget raises Timeout and isn't sent" do
     error = assert_raises(Ai::Error::Timeout) do
       with_ai_call_context(model: @model, budget: 0) do

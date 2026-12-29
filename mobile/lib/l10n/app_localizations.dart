@@ -1768,6 +1768,24 @@ abstract class AppLocalizations {
   /// **'Edit transaction'**
   String get transactionsListEditTooltip;
 
+  /// Category pill on a transaction row with no category.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncategorized'**
+  String get transactionsCategoryUncategorized;
+
+  /// Category pill on an uncategorized transfer between accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer'**
+  String get transactionsCategoryTransfer;
+
+  /// Category pill on an uncategorized credit card or loan payment.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment'**
+  String get transactionsCategoryPayment;
+
   /// Snackbar shown when trying to sync without being signed in.
   ///
   /// In en, this message translates to:

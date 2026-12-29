@@ -458,4 +458,12 @@ end
         assert_equal unavailable, panel.include?(I18n.t("onboardings.tools.ai.panels.builtin.unavailable")),
           "expected the assistant-unavailable warning to be #{unavailable ? "shown" : "absent"}"
       end
+
+      test "a new member is offered the family's saved date format" do
+        @family.update!(country: "FR", date_format: "%Y-%m-%d")
+
+        get preferences_onboarding_url
+
+        assert_select "select[name=?] option[selected][value=?]", "user[family_attributes][date_format]", "%Y-%m-%d"
+      end
 end
