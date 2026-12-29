@@ -194,9 +194,11 @@ module TransactionsHelper
       can_reconcile_account?(entry.account),
       (manual_account?(entry.account) if transfer.present?),
       counterpart.present? && @accessible_account_ids&.include?(counterpart.id),
-      # Whether the name hides an account the viewer cannot open (a fee's
-      # counterpart is not covered by the line above).
-      entry_display_name(entry) != entry.name,
+      # A name that hides an account from the viewer, as they read it: it
+      # changes with their access and with that account's name, neither of
+      # which touches the entry (a fee's counterpart is not covered by the line
+      # above). Any other name is covered by the entry's own version.
+      entry_display_name(entry).then { |shown| Digest::SHA256.hexdigest(shown) unless shown == entry.name },
       Setting.brand_fetch_logo_size,
       Setting.brand_fetch_client_id.presence&.then { |id| Digest::SHA256.hexdigest(id) },
       entry.cache_key_with_version,

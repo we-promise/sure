@@ -146,7 +146,7 @@ class Assistant::Function::GetUncategorizedTransactions < Assistant::Function
            # INNER JOIN on transactions, and `includes` would try to
            # eager-load the polymorphic :entryable into that same query,
            # which Rails refuses.
-           .preload(:account, entryable: :merchant)
+           .preload(:account, entryable: [ :merchant, *Transaction::NAME_PRELOAD ])
            .to_a
     end
 

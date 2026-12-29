@@ -1238,7 +1238,75 @@ class TransactionTest < ActiveSupport::TestCase
     assert_includes Transaction.with_counterpart_hidden_from(users(:family_admin)).ids, leg_entry.entryable_id
   end
 
+  test "a confirmed leg toggled to one-time does not name the hidden account" do
+    transfer = transfer_to_hidden_account(source_fee_amount: 2)
+    transfer.outflow_transaction.update!(kind: "one_time")
+    leg = Transaction.find(transfer.outflow_transaction_id)
+
+    assert_equal "Transfer to another account", leg.name_for(account_ids_of(users(:family_member)))
+  end
+
+  test "a leg released from a hidden account and matched to an open one still does not name the hidden one" do
+    leg = released_leg_matched_to_open_account
+
+    assert_equal "Transfer to another account", leg.name_for(account_ids_of(users(:family_member)))
+    assert_includes Transaction.with_counterpart_hidden_from(users(:family_member)).ids, leg.id
+    assert_equal "Transfer to Hidden Savings", leg.name_for(account_ids_of(users(:family_admin)))
+  end
+
+  test "a rematched leg keeps the hidden account its name refers to through a later unlink" do
+    leg = released_leg_matched_to_open_account
+    leg.transfer.destroy!
+    leg = Transaction.find(leg.id)
+
+    assert_equal "Transfer to another account", leg.name_for(account_ids_of(users(:family_member)))
+    assert_includes Transaction.with_counterpart_hidden_from(users(:family_member)).ids, leg.id
+  end
+
+  test "a released leg renamed since no longer reads with the account its old name referred to" do
+    transfer = transfer_to_hidden_account
+    leg = transfer.outflow_transaction
+    transfer.reload.destroy!
+    leg.entry.reload.update!(name: "Payment to Dentist")
+
+    assert_equal "Payment to Dentist", Transaction.find(leg.id).name_for(account_ids_of(users(:family_member)))
+    assert_not_includes Transaction.with_counterpart_hidden_from(users(:family_member)).ids, leg.id
+  end
+
+  test "with_counterpart_hidden_from leaves out another family's released legs" do
+    other_family_entry = create_transaction(account: accounts(:depository), name: "Transfer to Elsewhere")
+    other_family_entry.transaction.update_columns(extra: { "named_account" => { "account_id" => SecureRandom.uuid, "account_name" => "Elsewhere" } })
+
+    assert_not_includes Transaction.with_counterpart_hidden_from(users(:empty)).ids, other_family_entry.entryable_id
+  end
+
+  test "unredact_name keeps the stored name for the stand-in sent back trimmed or after access was granted" do
+    transfer = transfer_to_hidden_account
+    entry = transfer.outflow_transaction.entry
+    entry.update!(name: " Transfer to Hidden Savings ")
+
+    assert_equal " Transfer to Hidden Savings ", entry.unredact_name("Transfer to another account", account_ids_of(users(:family_member)))
+    assert_equal " Transfer to Hidden Savings ", entry.unredact_name("Transfer to another account", account_ids_of(users(:family_admin)))
+    assert_equal "Moving money", entry.unredact_name("Moving money", account_ids_of(users(:family_member)))
+  end
+
   private
+    # A leg released from its transfer into Hidden Savings, then matched to a
+    # deposit into an account the family member can open; its name still
+    # reads "Transfer to Hidden Savings".
+    def released_leg_matched_to_open_account
+      transfer = transfer_to_hidden_account
+      leg = transfer.outflow_transaction
+      transfer.reload.destroy!
+      open_account = families(:dylan_family).accounts.create!(name: "Open Savings", owner: users(:family_admin), balance: 0,
+                                                               currency: "USD", accountable: Depository.new)
+      open_account.account_shares.create!(user: users(:family_member), permission: "read_only")
+      deposit = create_transaction(account: open_account, name: "Deposit", amount: -100)
+      Transfer.create!(inflow_transaction: deposit.transaction, outflow_transaction: Transaction.find(leg.id), status: "confirmed")
+      leg.reload.update!(kind: "funds_movement")
+      Transaction.find(leg.id)
+    end
+
     # A transfer between an account the family member can open and one only
     # the admin can, named the way Sure names it.
     def transfer_to_hidden_account(from: shared_account, to: hidden_account, source_fee_amount: nil)

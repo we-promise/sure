@@ -166,20 +166,23 @@ class RecurringTransaction < ApplicationRecord
 
   # +text+, one of the names this series answers to (its own, the detected
   # one, a learned bank text), as read by someone who can open only the
-  # accounts in +accessible_account_ids+ (see #display_name).
+  # accounts in +accessible_account_ids+ (see #display_name). A learned text
+  # is read with the account it was learned with, any other with the series'.
   def name_as_read(text, accessible_account_ids = nil)
     return text if text.blank?
 
-    named_account&.redact(text, accessible_account_ids || Current.accessible_account_ids) || text
+    account = alias_named_account(text) || named_account
+    account&.redact(text, accessible_account_ids || Current.accessible_account_ids) || text
   end
 
   # The name to store when someone who can open only +accessible_account_ids+
   # sends +submitted+ for this series: the stand-in they were shown for a
-  # hidden account keeps the stored name, anything else is a rename.
+  # hidden account keeps the stored name, also when their access changed
+  # since they read it; anything else is a rename.
   def unredact_name(submitted, accessible_account_ids)
     return submitted unless name.present? && named_account
 
-    submitted == display_name(accessible_account_ids) ? name : submitted
+    [ display_name(accessible_account_ids), display_name(Set.new) ].include?(submitted) ? name : submitted
   end
 
   # The account this series' name refers to, kept from the transfer leg or fee
@@ -190,6 +193,13 @@ class RecurringTransaction < ApplicationRecord
 
   def named_account=(value)
     super(value.to_h)
+  end
+
+  # The account a learned bank text refers to, kept with it by
+  # Allocator#learn_from_manual_attach!.
+  def alias_named_account(text)
+    stored = matcher_hints["alias_named_accounts"] if matcher_hints.is_a?(Hash)
+    Transfer::NamedAccount.load(stored[text]) if stored.is_a?(Hash)
   end
 
   # Takes the name of +entry+, a transaction it is made from, as someone who

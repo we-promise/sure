@@ -575,6 +575,13 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     assert_equal "Bank fee", recurring.unredact_name("Bank fee", member)
   end
 
+  test "unredact_name keeps the stored name when the stand-in comes back after access was granted" do
+    recurring = create_series_from_transfer_fee_to_hidden_account
+
+    assert_equal "Transfer fee — Transfer to Hidden Savings",
+                 recurring.unredact_name("Transfer fee — Transfer to another account", Account.accessible_by(users(:family_admin)).pluck(:id).to_set)
+  end
+
   test "create_from_transaction takes the transaction's category" do
     transaction = Transaction.create!(merchant: @merchant, category: categories(:food_and_drink))
     @account.entries.create!(

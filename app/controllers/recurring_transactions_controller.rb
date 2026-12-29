@@ -307,7 +307,7 @@ class RecurringTransactionsController < ApplicationController
     # actually reach.
     def declare_candidates(income:)
       identifier = RecurringTransaction::Identifier.new(Current.family)
-      accessible_ids = Current.user.accessible_accounts.pluck(:id)
+      accessible_ids = Current.accessible_account_ids
 
       patterns = if income
         # Already sorted heaviest-source-first, so the paycheck leads.
@@ -325,7 +325,10 @@ class RecurringTransactionsController < ApplicationController
           latest = pattern[:entries].max_by(&:date)
 
           {
-            name: pattern[:name].presence || latest.entryable.try(:merchant)&.name.presence || latest.name,
+            # A name-keyed pattern is named after its entries, which may name
+            # an account the user cannot open (Transaction#redact_name).
+            name: pattern[:name].presence&.then { |name| latest.entryable.redact_name(name, accessible_ids) } ||
+                  latest.entryable.try(:merchant)&.name.presence || latest.name_for(accessible_ids),
             amount: pattern[:expected_amount_avg].abs,
             currency: pattern[:currency],
             last_date: pattern[:last_occurrence_date],

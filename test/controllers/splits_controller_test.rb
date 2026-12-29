@@ -465,6 +465,42 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ fee.name, fee.name ], fee.reload.child_entries.pluck(:name)
   end
 
+  test "a member removing one of two parts that read the same keeps the other part's own name" do
+    fee = create_transfer_fee_to_hidden_account
+    fee.split!([ { name: "#{fee.name} REF A", amount: 1 }, { name: "#{fee.name} REF B", amount: 1 } ])
+    sign_in users(:family_member)
+
+    get edit_transaction_split_path(fee)
+    assert_response :success
+    rows = rendered_split_rows
+    assert_equal 1, rows.map { |row| row[:name] }.uniq.size
+    assert_no_match "Hidden Savings", response.body
+
+    patch transaction_split_path(fee), params: { split: { splits: [ rows.second.merge(amount: "-2") ] } }
+
+    assert_response :redirect
+    assert_equal [ "#{fee.name} REF B" ], fee.reload.child_entries.pluck(:name)
+  end
+
+  test "a part released from a transfer keeps reading without the hidden account after the split is edited" do
+    entry = create_transaction(account: accounts(:depository), name: "Groceries", amount: 100)
+    entry.split!([ { name: "Transfer to Hidden Savings", amount: 60 }, { name: "Food", amount: 40 } ])
+    part = entry.child_entries.find_by!(name: "Transfer to Hidden Savings")
+    hidden = accounts(:depository).family.accounts.create!(name: "Hidden Savings", owner: users(:family_admin), balance: 0,
+                                                           currency: "USD", accountable: Depository.new)
+    part.transaction.update_columns(extra: { "named_account" => { "account_id" => hidden.id, "account_name" => hidden.name, "name" => part.name } })
+    sign_in users(:family_member)
+
+    get edit_transaction_split_path(entry)
+    assert_no_match "Hidden Savings", response.body
+    rows = rendered_split_rows
+    patch transaction_split_path(entry), params: { split: { splits: rows.zip(%w[-50 -50]).map { |row, amount| row.merge(amount: amount) } } }
+
+    assert_response :redirect
+    restored = entry.reload.child_entries.find_by!(name: "Transfer to Hidden Savings")
+    assert_equal "Transfer to another account", restored.name_for(Account.accessible_by(users(:family_member)).pluck(:id).to_set)
+  end
+
   test "destroy refuses while a part is linked as a transfer" do
     part = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
     link_split_part_to_loan(part)
@@ -492,6 +528,14 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # The rows the split editor rendered for the existing parts, as the form
+    # would send them back.
+    def rendered_split_rows
+      css_select('[data-split-transaction-target="rowsContainer"] [data-split-transaction-target="row"]').map do |row|
+        { part_id: row.at_css("input[name$='[part_id]']")["value"], name: row.at_css("input[name$='[name]']")["value"] }
+      end
+    end
+
     def sql_queries(&block)
       queries = []
       ActiveSupport::Notifications.subscribed(->(*, payload) { queries << payload[:sql] }, "sql.active_record", &block)

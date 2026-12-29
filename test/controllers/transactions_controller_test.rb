@@ -889,16 +889,32 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "create rule link does not name an account the viewer cannot open" do
+  test "the drawer offers no name rule for a name that stands in for an account the viewer cannot open" do
     fee = create_transfer_fee_to_hidden_account
     sign_in users(:family_member)
 
     get transaction_url(fee), headers: { "Turbo-Frame" => "drawer" }
 
     assert_response :success
-    link = css_select("a[href^='#{new_rule_path}']").sole
-    assert_equal "Transfer fee — Transfer to another account", Rack::Utils.parse_nested_query(URI.parse(link["href"]).query)["name"]
+    assert_empty css_select("a[href^='#{new_rule_path}']")
     assert_no_match(/Hidden(\+|%20| )Savings/, response.body)
+
+    sign_in users(:family_admin)
+    get transaction_url(fee), headers: { "Turbo-Frame" => "drawer" }
+    link = css_select("a[href^='#{new_rule_path}']").sole
+    assert_equal fee.name, Rack::Utils.parse_nested_query(URI.parse(link["href"]).query)["name"]
+  end
+
+  test "the upcoming list does not name an account the viewer cannot open in a bill made from a transfer fee" do
+    series = create_series_from_transfer_fee_to_hidden_account
+    series.update!(status: "active", next_expected_date: 3.days.from_now.to_date)
+    sign_in users(:family_member)
+
+    get transactions_url
+
+    assert_response :success
+    assert_match "Transfer fee — Transfer to another account", response.body
+    assert_no_match "Hidden Savings", response.body
   end
 
   test "index names the other account in a transfer's name for a viewer who can open it" do
@@ -965,7 +981,7 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Hidden Savings", response.body
   end
 
-  test "the rule prompt after categorizing does not name an account the user cannot open" do
+  test "no rule prompt after categorizing a name that stands in for an account the user cannot open" do
     fee = create_transfer_fee_to_hidden_account
     sign_in users(:family_member)
 
@@ -973,7 +989,7 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
       entry: { entryable_type: "Transaction", entryable_attributes: { id: fee.entryable_id, category_id: categories(:food_and_drink).id } }
     }
 
-    assert_equal "Transfer fee — Transfer to another account", flash[:cta][:merchant_name]
+    assert_nil flash[:cta]
   end
 
   test "saving the name the drawer shows for a transfer fee keeps the name it stands in for" do

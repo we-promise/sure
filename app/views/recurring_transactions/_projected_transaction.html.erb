@@ -30,7 +30,7 @@
           <div class="space-y-0.5">
             <div class="flex items-center gap-1 min-w-0">
               <div class="truncate flex-shrink">
-                <%= recurring_transaction.merchant.present? ? recurring_transaction.merchant.name : recurring_transaction.name %>
+                <%= recurring_transaction.merchant.present? ? recurring_transaction.merchant.name : recurring_transaction.display_name %>
               </div>
 
               <div class="flex items-center gap-1 flex-shrink-0">

@@ -195,6 +195,23 @@ class Transactions::TransactionRowCacheTest < ActionView::TestCase
     end
   end
 
+  test "a cached fee row follows the rename of a hidden account its name mentions" do
+    hidden = @entry.account.family.accounts.create!(name: "Savings", owner: users(:family_admin), balance: 0,
+                                                    currency: "USD", accountable: Depository.new)
+    fee = Transfer::Creator.new(
+      family: @entry.account.family, source_account_id: accounts(:depository).id, destination_account_id: hidden.id,
+      date: Date.current, amount: 100, source_fee_amount: 2
+    ).create.fee_transactions.sole.entry
+    fee.update!(name: "Savings / Vault fee")
+
+    view_as users(:family_member)
+    assert_includes render_row(entry: fee), "another account / Vault fee"
+
+    hidden.update!(name: "Vault")
+    view_as users(:family_member)
+    assert_includes render_row(entry: fee), "Savings / another account fee"
+  end
+
   test "cached rows preserve the current filtered drawer context" do
     [ false, true, false ].each do |filtered|
       html = render(partial: "transactions/transaction", locals: { entry: @entry.reload, view_ctx: "account", is_filtered: filtered })
