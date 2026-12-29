@@ -206,6 +206,7 @@ class EquityGrantTest < ActiveSupport::TestCase
 
   test "the last try takes a listing abroad when a provider keeps failing, and logs when there is none" do
     @account.family.update!(country: "US")
+    Security.any_instance.stubs(:price_data_provider).returns(mock)
     abroad = Security.new(ticker: "ACME", name: "Acme Corp", country_code: "CA", exchange_operating_mic: "XTSE")
 
     { [] => nil, [ abroad ] => "XTSE" }.each do |listings, exchange|
@@ -217,7 +218,7 @@ class EquityGrantTest < ActiveSupport::TestCase
       assert_difference -> { logged.count }, exchange ? 0 : 1 do
         assert_no_enqueued_jobs(only: EquityGrantSecurityJob) { job.perform_now }
       end
-      assert_equal exchange, @grant.reload.security&.exchange_operating_mic
+      assert_equal [ exchange ], [ @grant.reload.security&.exchange_operating_mic ]
     end
   end
 
