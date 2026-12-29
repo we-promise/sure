@@ -2,3 +2,6 @@ zh-TW:
   models:
     tag:
       untagged: 無標籤
+  activerecord:
+    models:
+      tag: 標籤

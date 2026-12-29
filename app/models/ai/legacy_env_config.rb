@@ -132,7 +132,7 @@ class Ai::LegacyEnvConfig
       provider = Provider::Registry.get_provider(:openai)
       endpoint = Ai::Config::Endpoint.new(
         name: custom ? "openai_compatible" : "openai", protocol: :compatible, preset: (:openai unless custom),
-        base_url: uri_base, api_key: token, extra_headers: self.class.static_openai_headers, location: Ai::Config::Endpoint.location_for(uri_base),
+        base_url: uri_base, api_key: token, extra_headers: Provider::Openai.extra_headers, location: Ai::Config::Endpoint.location_for(uri_base),
         timeout_seconds: Provider::Openai.request_timeout, responses_api: provider&.supports_responses_endpoint? || false,
         vector_store:, json_mode: self.class.openai_json_mode
       )

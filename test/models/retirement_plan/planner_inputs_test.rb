@@ -479,6 +479,41 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     assert_equal BigDecimal("30000"), sim.rows.find { |r| r.year == 2040 }.withdrawal
   end
 
+  # 2040 is a leap year: 182 of its 366 days save 12,000 a year (5,967.21)
+  # and 184 spend 30,000 a year (15,081.97).
+  test "a traditional plan retires on its date, and a year asked for retires on 1 January" do
+    checking = own_account(amount: 100_000)
+    create_transaction(account: checking, date: Date.new(2026, 2, 10), amount: -5_000)
+    @plan.update!(expected_annual_return: 0, inflation_rate: 0, savings_rate: BigDecimal("0.2"),
+                  end_age: 70, retirement_date: Date.new(2040, 7, 1))
+    @plan.streams.create!(kind: "expense", name: "Living costs", annual_amount: 30_000, source: "seeded_living_costs")
+
+    assert_equal "9114.75", @plan.simulation(as_of: AS_OF).rows.find { |r| r.year == 2040 }.withdrawal.round(2).to_s("F")
+    assert_equal BigDecimal("30000"), @plan.simulation(as_of: AS_OF, retirement_year: 2041).rows.find { |r| r.year == 2041 }.withdrawal
+  end
+
+  # The solver answers a year, and a FIRE plan retires on 1 January of it,
+  # even when the plan's saved date falls in that year.
+  test "FIRE mode ignores the date's day" do
+    checking = own_account(amount: 300_000)
+    create_transaction(account: checking, date: Date.new(2026, 2, 10), amount: -5_000)
+    @plan.update!(mode: "fire", expected_annual_return: BigDecimal("0.05"), inflation_rate: 0, savings_rate: BigDecimal("0.5"),
+                  end_age: 85, retirement_date: Date.new(2040, 1, 1))
+    @plan.streams.create!(kind: "expense", name: "Living costs", annual_amount: 30_000, source: "seeded_living_costs")
+    year = @plan.solve(as_of: AS_OF).retirement_year
+    assert year, "the fixture must solve to a year"
+
+    answers = [ 1, 7 ].map do |month|
+      @plan.update!(retirement_date: Date.new(year, month, 1))
+      plan = RetirementPlan.find(@plan.id)
+      [ plan.solve(as_of: AS_OF), plan.simulation(as_of: AS_OF, retirement_year: year).rows ]
+    end
+    assert_equal answers.first, answers.last
+
+    @plan.update!(mode: "traditional")
+    assert_not_equal answers.last.last, RetirementPlan.find(@plan.id).simulation(as_of: AS_OF).rows, "the date must matter in traditional mode"
+  end
+
   # A stream keeps the currency it was entered in. After the family changes
   # its currency, the simulation converts the amount rather than reading
   # 30,000 dollars as 30,000 euros.
