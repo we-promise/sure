@@ -123,6 +123,8 @@ class SortableListTest < ApplicationSystemTestCase
     assert_selector "#aria-announcer", text: message, visible: :all
     assert_equal keys, section_keys
     assert_selector "#still-this-page", visible: :all
+    assert page.evaluate_script('document.dispatchEvent(new CustomEvent("turbo:before-prefetch", { cancelable: true }))'),
+      "prefetching stayed paused after the failed save"
     assert_equal keys.first, page.evaluate_script("document.activeElement.dataset.sectionKey")
   end
 
