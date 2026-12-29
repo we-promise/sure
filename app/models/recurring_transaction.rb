@@ -433,11 +433,35 @@ class RecurringTransaction < ApplicationRecord
   end
 
   def backfill_history_from_started_on
+    if started_on.blank?
+      trim_history_only_after_started_on_clear
+      return
+    end
+
     prune = false # started_on changes must not prune genuine non-historical arrears
-    enqueue_backfill_history_job(Date.current, prune: prune)
+    enqueued = enqueue_backfill_history_job(Date.current, prune: prune)
+    reconstruct_declared_history_now(prune: prune) if enqueued == false
   rescue StandardError => e
     Rails.error.report(e, handled: true, context: { recurring_transaction_id: id })
     reconstruct_declared_history_now(prune: prune)
+  end
+
+  def trim_history_only_after_started_on_clear
+    acquired = Pipeline.with_family_lock(family_id) do
+      latest = self.class.find_by(id: id)
+      latest&.trim_unallocated_history_before_started_on!
+      true
+    end
+    return if acquired
+
+    BackfillRecurringHistoryJob.perform_later(id, Date.current, prune: false, trim_only: true)
+  rescue StandardError => e
+    Rails.error.report(e, handled: true, context: { recurring_transaction_id: id })
+    begin
+      BackfillRecurringHistoryJob.perform_later(id, Date.current, prune: false, trim_only: true)
+    rescue StandardError => enqueue_error
+      Rails.error.report(enqueue_error, handled: true, context: { recurring_transaction_id: id })
+    end
   end
 
   # Skipping under a held lock used to leave the bill without history for
@@ -491,21 +515,28 @@ class RecurringTransaction < ApplicationRecord
       return
     end
 
-    enqueue_backfill_history_job(Date.current, prune: prune) unless reconstruct_history!(prune: prune)
+    enqueued = enqueue_backfill_history_job(Date.current, prune: prune) unless reconstruct_history!(prune: prune)
+    reconstruct_history!(prune: prune) if enqueued == false
   rescue StandardError => e
     Rails.error.report(e, handled: true, context: { recurring_transaction_id: id })
     begin
-      enqueue_backfill_history_job(Date.current, prune: prune)
+      enqueued = enqueue_backfill_history_job(Date.current, prune: prune)
+      reconstruct_history!(prune: prune) if enqueued == false
     rescue StandardError => enqueue_error
       Rails.error.report(enqueue_error, handled: true, context: { recurring_transaction_id: id })
     end
   end
 
-  def enqueue_backfill_history_job(as_of, prune: nil)
-    if prune.nil?
-      BackfillRecurringHistoryJob.perform_later(id, as_of)
+  def enqueue_backfill_history_job(as_of, prune: nil, trim_only: false)
+    args = [ id, as_of ]
+    kwargs = {}
+    kwargs[:prune] = prune unless prune.nil?
+    kwargs[:trim_only] = true if trim_only
+
+    if kwargs.empty?
+      BackfillRecurringHistoryJob.perform_later(*args)
     else
-      BackfillRecurringHistoryJob.perform_later(id, as_of, prune: prune)
+      BackfillRecurringHistoryJob.perform_later(*args, **kwargs)
     end
   end
 
@@ -667,7 +698,7 @@ class RecurringTransaction < ApplicationRecord
     # rules have landed, so it reads the stored next expected date. A persisted
     # record reads the live schedule instead: next_expected_date is only a
     # cached hint and can freeze in the past after a settlement.
-    unless skip_started_on_bound_validation
+    unless skip_started_on_bound_validation || restoring_from_export
       boundary =
         if new_record?
           next_expected_date

@@ -357,7 +357,11 @@ class RecurringTransaction
 
       def pick_cycle(cycles, entry)
         open_in_window = cycles.select { |occurrence| claimable_open?(occurrence, entry) }
-        return open_in_window.min_by(&:effective_due_on) if open_in_window.any?
+        if open_in_window.any?
+          non_historical = open_in_window.reject(&:historical?)
+          candidates = non_historical.any? ? non_historical : open_in_window
+          return candidates.min_by(&:effective_due_on)
+        end
 
         cycles.min_by { |occurrence| [ cycle_distance(occurrence, entry), occurrence.paid? ? 1 : 0 ] }
       end
