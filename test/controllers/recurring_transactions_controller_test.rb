@@ -1520,6 +1520,19 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Transfer fee — Transfer to Hidden Savings", series.display_name(Account.accessible_by(users(:family_admin)).pluck(:id).to_set)
   end
 
+  test "the detected starting points of a new bill do not name an account the user cannot open" do
+    [ 2, 1, 0 ].each { |months| create_transfer_to_hidden_account(source_fee_amount: 20, date: Date.current - months.months) }
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    sign_in member
+
+    get new_recurring_transaction_url, headers: { "Turbo-Frame" => "modal" }
+
+    assert_response :success
+    assert_match "Transfer fee — Transfer to another account", response.body
+    assert_no_match "Hidden Savings", response.body
+  end
+
   test "picker filters by sign in each mode" do
     picker_entry(name: "PAYCHECK DEPOSIT", amount: -900)
     picker_entry(name: "ACME POWER", amount: 120)

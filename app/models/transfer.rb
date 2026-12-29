@@ -273,9 +273,12 @@ class Transfer < ApplicationRecord
     inflow_transaction&.entry&.account
   end
 
-  # Records on each leg the account on the other side, with its name, so a leg
-  # left without this transfer still reads without that account
-  # (Transaction#named_account). Read from the database by the legs' ids, as a
+  # Records on each leg the account on the other side, with its name and the
+  # leg's name then, so a leg left without this transfer still reads without
+  # that account while it keeps that name (Transaction#named_accounts). A leg
+  # that already has an account recorded with its current name keeps it: that
+  # name was given for the earlier transfer, as when a leg released from one
+  # was matched to another. Read from the database by the legs' ids, as a
   # caller may have reloaded a leg or reset its associations, and written only
   # to a leg whose entry still exists. Entry runs it before deleting a leg's
   # entry, as by the time the cascade releases this transfer the deleted leg's
@@ -285,16 +288,20 @@ class Transfer < ApplicationRecord
 
     legs = [ inflow_transaction_id, outflow_transaction_id ]
     named = Entry.where(entryable_type: "Transaction", entryable_id: legs).joins(:account)
-                 .pluck(:entryable_id, "accounts.id", "accounts.name")
-                 .to_h { |leg, account_id, account_name| [ leg, Transfer::NamedAccount.new(account_id:, account_name:) ] }
+                 .pluck(:entryable_id, "accounts.id", "accounts.name", "entries.name")
+                 .to_h { |leg, account_id, account_name, name| [ leg, [ Transfer::NamedAccount.new(account_id:, account_name:), name ] ] }
 
     legs.zip(legs.reverse).each do |leg, other|
       next unless named.key?(leg) && named.key?(other)
 
-      Transaction.where(id: leg).where("jsonb_typeof(transactions.extra) = 'object'").update_all([
-        "extra = transactions.extra || jsonb_build_object('named_account', ?::jsonb), updated_at = ?",
-        named[other].to_h.to_json, Time.current
-      ])
+      leg_name = named[leg].last
+      Transaction.where(id: leg).where("jsonb_typeof(transactions.extra) = 'object'")
+        .where.not(id: Transaction.joins(:entry).where(id: leg).where("transactions.extra ? 'named_account'")
+                                  .where(Transaction::RECORDED_NAME_STILL_CURRENT_SQL).select(:id))
+        .update_all([
+          "extra = transactions.extra || jsonb_build_object('named_account', ?::jsonb), updated_at = ?",
+          named[other].first.to_h.merge("name" => leg_name).to_json, Time.current
+        ])
     end
   end
 

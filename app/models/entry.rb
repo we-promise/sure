@@ -595,23 +595,49 @@ class Entry < ApplicationRecord
   # The name to store when someone who can open only +accessible_account_ids+
   # sends +submitted+ for this entry. A form or API client sends back the name
   # it was shown when another field changes; where that was the stand-in for a
-  # hidden account, the stored name stays. Any other name is a rename.
+  # hidden account, the stored name stays, also when their access changed
+  # since they read it and when surrounding spaces were trimmed. Any other
+  # name is a rename.
   def unredact_name(submitted, accessible_account_ids)
-    submitted == name_for(accessible_account_ids) ? name : submitted
+    shows_name?(submitted, accessible_account_ids) ? name : submitted
   end
 
-  # #unredact_name for the rows of a split of this entry: a row may send back
-  # the name shown for the part in its place, for another part, or for this
-  # entry, which the split editor prefills in a new row.
+  # #unredact_name for the rows of a split of this entry. A row the split
+  # editor filled from an existing part sends that part's id as +part_id+ and
+  # is compared with that part only; a row without one may send back the name
+  # shown for the part in its place, for another part, or for this entry,
+  # which the editor prefills in a new row. A row that keeps a part's stored
+  # name also keeps the account recorded with it (+named_account+, which
+  # #split! stores on the new part).
   def unredact_split_names(splits, accessible_account_ids)
-    shown = ->(entry) { [ entry.name_for(accessible_account_ids), entry.name ] }
-    parts = child_entries.in_split_order.map(&shown)
-    parent = shown.call(self)
+    parts = child_entries.in_split_order.to_a
 
     splits.each_with_index.map do |split, index|
-      _, stored = [ parts[index], *parts, parent ].compact.find { |displayed, _| displayed == split[:name] }
-      stored ? split.merge(name: stored) : split
+      part_id = split[:part_id].presence
+      candidates = part_id ? parts.select { |part| part.id == part_id } : [ parts[index], *parts ].compact
+      source = (candidates + [ self ]).find { |candidate| candidate.shows_name?(split[:name], accessible_account_ids) } unless part_id && candidates.empty?
+      split = split.except(:part_id)
+      next split unless source
+
+      split.merge(name: source.name, named_account: (source.entryable.named_account_record_for(source.name) if source.transaction?))
     end
+  end
+
+  # Whether the name someone who can open only +accessible_account_ids+ reads
+  # stands in for an account they cannot open. A rule matching names cannot be
+  # offered from it: the stand-in matches no stored name.
+  def name_hidden_from?(accessible_account_ids)
+    name_for(accessible_account_ids) != name
+  end
+
+  # Whether +submitted+ is this entry's name as someone who can open only
+  # +accessible_account_ids+ reads it now, or as someone who can open none of
+  # the accounts it names did (the stand-in they read before access changed).
+  def shows_name?(submitted, accessible_account_ids)
+    return false if submitted.nil?
+
+    submitted = submitted.to_s.strip
+    [ name_for(accessible_account_ids), name_for(Set.new) ].any? { |shown| shown.to_s.strip == submitted }
   end
 
   def entryable_name_short
@@ -867,6 +893,9 @@ class Entry < ApplicationRecord
     self.class.transaction do
       children = splits.map do |split_attrs|
         child_transaction = Transaction.new(
+          # A part keeps the account recorded with the name it restores
+          # (#unredact_split_names); nothing else is copied into extra.
+          extra: split_attrs[:named_account] ? { "named_account" => split_attrs[:named_account] } : {},
           category_id: split_attrs[:category_id],
           merchant_id: split_attrs[:merchant_id].presence || entryable.try(:merchant_id),
           tag_ids: split_attrs[:tag_ids] || [],

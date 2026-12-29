@@ -524,7 +524,8 @@ class RecurringTransaction
             hints["name_aliases"] = (Array(hints["name_aliases"]) + [ entry.name ]).uniq
             # The alias may name a transfer's other side, as a leg's or fee's
             # name does (RecurringTransaction#name_as_read).
-            series.named_account ||= entry.entryable.named_account if entry.transaction?
+            account = entry.entryable.named_account if entry.transaction?
+            hints["alias_named_accounts"] = Hash(hints["alias_named_accounts"]).merge(entry.name => account.to_h) if account
           end
         end
 
@@ -543,7 +544,7 @@ class RecurringTransaction
           end
         end
 
-        series.update!(matcher_hints: hints) if hints != series.matcher_hints || series.named_account_changed?
+        series.update!(matcher_hints: hints) if hints != series.matcher_hints
       end
 
       # One transaction can pay several occurrences, but never more than
