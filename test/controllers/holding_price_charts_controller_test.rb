@@ -122,6 +122,23 @@ class HoldingPriceChartsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: I18n.t("holding_price_charts.show.split", date: I18n.l(3.days.ago.to_date, format: :long))
   end
 
+  # Quoted on a Thursday, split on the Friday and imported from the Saturday: the
+  # quote is not stored, and it can be as old as the import looks back.
+  test "gives no change when a split falls between the first close and a quote that is not stored" do
+    first_stored = 4.days.ago.to_date
+    holding = split_holding(ex_date: first_stored - 6.days)
+    holding.security.prices.create!(date: first_stored, price: 100, currency: "USD", carried_forward: true)
+    holding.security.prices.where(date: 3.days.ago.to_date).update_all(carried_forward: true)
+    period = { start_date: 3.days.ago.to_date, end_date: Date.current }
+
+    get holding_price_chart_path(holding), params: period
+    assert_select "p", text: I18n.t("holding_price_charts.show.split", date: I18n.l(first_stored - 6.days, format: :long))
+
+    holding.security.splits.sole.update!(ex_date: first_stored - 7.days)
+    get holding_price_chart_path(holding), params: period
+    assert_equal "-50.0", chart_data.dig("trend", "value", "amount")
+  end
+
   # Stored history can have a gap, and the quote a price repeats can be missing.
   test "gives the change when the only earlier quote is not the one the first close repeats" do
     holding = split_holding(ex_date: 1.year.ago.to_date)

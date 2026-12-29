@@ -19,17 +19,18 @@ class Security::PriceChart
   # others, so a change cannot be told from the split itself. That holds for
   # closes before the split too, since a refresh refetches only the recent ones,
   # so every split up to today counts. A first close that repeats an earlier
-  # quote is in the shares of that quote's day. Where that quote is not stored,
-  # it is from some day before, so a split on the first day counts too.
+  # quote is in the shares of that quote's day. An import that starts on a day
+  # without a quote does not store the one it repeats, which can be as old as
+  # the import looks back, so a split from then on counts.
   def split
     return @split if defined?(@split)
 
     first_close = series.first.value
-    quoted_on = security.prices
-      .where(currency: first_close.currency.iso_code, price: first_close.amount, date: ..start_date, carried_forward: false)
-      .maximum(:date)
+    repeats = security.prices.where(currency: first_close.currency.iso_code, price: first_close.amount, date: ..start_date)
+    quoted_on = repeats.where(carried_forward: false).maximum(:date) ||
+      repeats.minimum(:date) - Security::Price::Importer::PROVISIONAL_LOOKBACK_DAYS.days
 
-    @split = security.splits.where(ex_date: (quoted_on&.next_day || start_date)..Date.current).order(:ex_date).last
+    @split = security.splits.where(ex_date: quoted_on.next_day..Date.current).order(:ex_date).last
   end
 
   # The change over the line, none across a split. The chart colours it by this.
