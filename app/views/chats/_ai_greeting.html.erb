@@ -12,8 +12,7 @@
       <div class="space-y-3">
         <p><%= t(".questions_intro") %></p>
 
-        <% last_month = Period.last_month
-           questions = [
+        <% questions = [
           {
             icon: "chart-area",
             text: t(".evaluate_portfolio")
@@ -34,7 +33,7 @@
           {
             icon: "shopping-cart",
             text: t(".groceries_last_month"),
-            details: t(".grocery_period_details", start_date: last_month.start_date.iso8601, end_date: last_month.end_date.iso8601)
+            details: t(".grocery_period_details")
           },
           {
             icon: "list-filter",

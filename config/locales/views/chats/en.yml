@@ -30,7 +30,7 @@ en:
 
         Put the official guide link at the end: https://github.com/we-promise/sure/blob/main/docs/hosting/docker.md
       groceries_last_month: "What did I spend on groceries last month in Sure?"
-      grocery_period_details: "Use Sure's spending data for %{start_date} through %{end_date}, inclusive. Give the total for the Groceries category."
+      grocery_period_details: "Use Sure's spending data for the whole calendar month before today's date. State the first and last day you used, and give the total for the Groceries category."
       uber_transport_rule: "Create a Sure rule that categorizes my Uber rides as Transport"
       uber_rule_preview_details: >-
         Preview only. Use get_rule_options and get_categories, then call preview_rule on an unsaved rule that matches

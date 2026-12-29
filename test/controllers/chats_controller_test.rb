@@ -47,19 +47,17 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_select "textarea[name='chat[content]'][autofocus]", text: /#{Regexp.escape(insight.title)}/
   end
 
-  test "new chat grocery suggestion includes the previous calendar month's dates across a year boundary" do
+  test "new chat grocery suggestion leaves the month to be resolved when it is sent" do
     @user.update!(ai_enabled: true, locale: "en")
 
-    travel_to Time.zone.local(2027, 1, 15, 12, 0) do
-      sign_in @user
-      get new_chat_url
+    get new_chat_url
 
-      assert_response :success
-      assert_select "button[data-action='chat#prefillSampleQuestion']" do |buttons|
-        grocery = buttons.find { |button| button.text.include?(I18n.t("chats.ai_greeting.groceries_last_month", locale: :en)) }
-        assert grocery
-        assert_includes grocery["data-chat-question-param"], "2026-12-01 through 2026-12-31"
-      end
+    assert_response :success
+    assert_select "button[data-action='chat#prefillSampleQuestion']" do |buttons|
+      grocery = buttons.find { |button| button.text.include?(I18n.t("chats.ai_greeting.groceries_last_month", locale: :en)) }
+      assert grocery
+      assert_includes grocery["data-chat-question-param"], I18n.t("chats.ai_greeting.grocery_period_details", locale: :en)
+      assert_no_match(/\d{4}-\d{2}-\d{2}/, grocery["data-chat-question-param"])
     end
   end
 
