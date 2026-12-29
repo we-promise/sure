@@ -76,6 +76,49 @@ class AccountsHelperTest < ActionView::TestCase
     assert_not_equal other_key, account_sidebar_tabs_cache_key(family: @family, active_tab: "all", mobile: false)
   end
 
+  # Totals drawn before a rate was stored must not outlive its arrival.
+  test "sidebar cache key changes when a rate its totals lacked is stored" do
+    accounts(:depository).update!(currency: "CHF")
+    # Each call is another page.
+    key = -> { @sidebar_rate_dates = nil; account_sidebar_tabs_cache_key(family: @family, active_tab: "all", mobile: false) }
+    ExchangeRate.create!(from_currency: "CHF", to_currency: "USD", date: Date.current - 30, rate: 1.1)
+    without = key.call
+
+    ExchangeRate.create!(from_currency: "SEK", to_currency: "USD", date: Date.current, rate: 0.1)
+    assert_equal without, key.call, "no account is in SEK"
+
+    # A provider can answer with a quote some days old.
+    ExchangeRate.create!(from_currency: "CHF", to_currency: "USD", date: Date.current - 7, rate: 1.2)
+    assert_not_equal without, key.call
+  end
+
+  # The totals take the latest rate by today or, without one, the first after,
+  # so either arriving has to change the key.
+  test "the sidebar key changes when a rate the totals would read arrives" do
+    accounts(:depository).update!(currency: "CHF")
+    keys = [ nil, 3, 1, 0 ].map do |days|
+      ExchangeRate.create!(from_currency: "CHF", to_currency: "USD", date: days.days.from_now.to_date, rate: 1.1) if days
+      @sidebar_rate_dates = nil
+      account_sidebar_tabs_cache_key(family: @family, active_tab: "all", mobile: false)
+    end
+
+    assert_equal keys.uniq, keys
+  end
+
+  # One page draws the sidebar twice, for a phone and for a desktop, from the
+  # same totals. With the rate in the second key only, the old totals would be
+  # kept as if they had it.
+  test "a rate stored while a page renders is in neither of its sidebar keys" do
+    accounts(:depository).update!(currency: "CHF")
+    key = ->(mobile) { account_sidebar_tabs_cache_key(family: @family, active_tab: "all", mobile: mobile) }
+    before = key.call(false)
+    phone = key.call(true)
+
+    ExchangeRate.create!(from_currency: "CHF", to_currency: "USD", date: Date.current, rate: 1.2)
+
+    assert_equal [ before, phone ], [ key.call(false), key.call(true) ]
+  end
+
   test "logo caption names where the shown icon comes from" do
     account = accounts(:depository)
     account.update!(institution_domain: "tbank.ru")

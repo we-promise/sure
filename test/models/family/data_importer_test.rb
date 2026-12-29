@@ -2475,6 +2475,40 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal [ 60, 30 ], HoldingLot.where(account: account).order(:acquired_on).pluck(:qty).map(&:to_i), "the sale took the named lot, not the oldest"
   end
 
+  # The account's currency can change after the cost was saved, so the file
+  # says which one the cost is in. An older file does not, and means the
+  # account's.
+  test "a lot cost round-trips in the currency it was saved in" do
+    kept = lot_export do |account|
+      account.update!(currency: "EUR")
+      account.holding_lots.update_all(currency: "EUR") # as the next sync restates them
+    end
+    Family::DataImporter.new(@family, kept).import!
+    account = @family.accounts.find_by!(name: "Lot Round Trip")
+    assert_equal "EUR", account.currency
+    lot = HoldingLot.find_by!(source_entry: lot_trades(account).fetch(60))
+    assert_equal [ 600, "USD" ], [ lot.manual_total_cost, lot.manual_total_cost_currency ]
+
+    lower = Family.create!(name: "Lower case", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    Family::DataImporter.new(lower, edit_trades(kept) { |data| data["lot_total_cost_currency"]&.downcase! }).import!
+    account = lower.accounts.find_by!(name: "Lot Round Trip")
+    assert_equal "USD", HoldingLot.find_by!(source_entry: lot_trades(account).fetch(60)).manual_total_cost_currency
+
+    other = Family.create!(name: "Older file", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    Family::DataImporter.new(other, edit_trades(kept) { |data| data.delete("lot_total_cost_currency") }).import!
+    account = other.accounts.find_by!(name: "Lot Round Trip")
+    assert_equal "EUR", HoldingLot.find_by!(source_entry: lot_trades(account).fetch(60)).manual_total_cost_currency
+  end
+
+  # Currencies are compared as written, and an account keeps the file's spelling.
+  test "a lot cost in the account's currency takes the account's spelling of it" do
+    lowercase = lot_export.gsub('"currency":"USD"', '"currency":"usd"')
+    Family::DataImporter.new(@family, lowercase).import!
+
+    account = @family.accounts.find_by!(name: "Lot Round Trip")
+    assert_equal account.currency, HoldingLot.find_by!(source_entry: lot_trades(account).fetch(60)).manual_total_cost_currency
+  end
+
   # An account that sells by average keeps a stored choice and ignores it, so
   # an export taken after a switch still carries it.
   test "a named lot kept through a switch to average imports without failing the import" do
@@ -2541,6 +2575,9 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     cases = {
       "a non-numeric cost" => [ ->(data) { data["lot_total_cost"] = "abc" if data["lot_total_cost"] }, :no_lot_cost ],
       "a negative cost" => [ ->(data) { data["lot_total_cost"] = "-5" if data["lot_total_cost"] }, :no_lot_cost ],
+      "a cost in an unknown currency" => [ ->(data) { data["lot_total_cost_currency"] = "ZZZ" if data["lot_total_cost"] }, :no_lot_cost ],
+      "a cost whose currency is false" => [ ->(data) { data["lot_total_cost_currency"] = false if data["lot_total_cost"] }, :no_lot_cost ],
+      "a cost whose currency is a list" => [ ->(data) { data["lot_total_cost_currency"] = [] if data["lot_total_cost"] }, :no_lot_cost ],
       "a cost on a sale" => [ ->(data) { data["lot_total_cost"] = "50" if data["qty"].to_d.negative? }, :only_the_buys_lot ],
       "an unknown named lot" => [ ->(data) { data["lot_source_trade_id"] = SecureRandom.uuid if data["lot_source_trade_id"] }, :no_choice ],
       "a sale naming itself" => [ ->(data) { data["lot_source_trade_id"] = data["id"] if data["lot_source_trade_id"] }, :no_choice ],
@@ -5320,6 +5357,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       Holding::Materializer.new(account.reload, strategy: :forward).materialize_holdings
       HoldingLot.find_by!(source_entry: first_buy).set_manual_total_cost!(600)
       account.update!(cost_basis_method: switch_to) if switch_to
+      yield account if block_given?
 
       ndjson = nil
       Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
