@@ -27,6 +27,7 @@ For a custom key, `area:write` includes `area:read`. The areas are:
 | `chats` | read, write | `chats` and their messages |
 
 - `imports`, `exports` and `chats` reach data from every other area: an import can create any record, an export contains all of them, and the assistant can read and change them.
+- `investments:write` can also record cash: a trade of type `deposit` or `withdrawal` creates a transaction, or a transfer when it names a second account.
 - `usage` and `version` accept any valid key.
 - Resetting or deleting the user, enabling AI, push subscriptions and FinanceKit need a Read Only or Read/Write key, as the method requires.
 - Responses include related names. A transaction, for example, shows its account, category and merchant without those areas.

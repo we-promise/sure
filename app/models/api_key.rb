@@ -119,7 +119,7 @@ class ApiKey < ApplicationRecord
     end
 
     def parsed_expires_on
-      Date.iso8601(expires_on.to_s)
+      Date.iso8601(expires_on.to_s) if expires_on.to_s.match?(/\A\d{4}-\d{2}-\d{2}\z/)
     rescue Date::Error
       nil
     end
@@ -132,7 +132,7 @@ class ApiKey < ApplicationRecord
 
     def expires_in_future
       if expiration == "custom" && expires_at.nil?
-        errors.add(:expires_on, :blank)
+        errors.add(:expires_on, expires_on.blank? ? :blank : :invalid)
       elsif expired?
         errors.add(expiration ? :expires_on : :expires_at, :not_in_future)
       end

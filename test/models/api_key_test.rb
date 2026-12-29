@@ -307,7 +307,13 @@ class ApiKeyTest < ActiveSupport::TestCase
   end
 
   test "a custom expiration needs a valid date that has not passed" do
-    { "" => "can't be blank", "not-a-date" => "can't be blank", 1.day.ago.to_date.iso8601 => "must be in the future" }.each do |date, message|
+    {
+      "" => "can't be blank",
+      "not-a-date" => "is invalid",
+      "2090-02-30" => "is invalid",
+      "+999999-01-01" => "is invalid",
+      1.day.ago.to_date.iso8601 => "must be in the future"
+    }.each do |date, message|
       @api_key.assign_attributes(expiration: "custom", expires_on: date)
       assert_not @api_key.valid?, date
       assert_includes @api_key.errors[:expires_on], message
