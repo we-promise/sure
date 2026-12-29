@@ -23,6 +23,7 @@ class TradeRepublicItem::Syncer
     sync.update!(status_text: I18n.t("trade_republic_items.sync.status.importing_account")) if sync.respond_to?(:status_text)
     import_result = trade_republic_item.import_latest_data
     collect_trade_republic_quality_stats(sync, import_result: import_result)
+    trade_republic_item.discover_joint_accounts
 
     sync.update!(status_text: I18n.t("trade_republic_items.sync.status.checking_configuration")) if sync.respond_to?(:status_text)
     collect_setup_stats(sync, provider_accounts: trade_republic_item.trade_republic_accounts.to_a)

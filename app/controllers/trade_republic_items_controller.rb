@@ -330,21 +330,9 @@ class TradeRepublicItemsController < ApplicationController
       return redirect_to settings_providers_path(anchor: "trade-republic"), alert: t(".failed"), status: :see_other
     end
 
-    subject_ids = @trade_republic_item.trade_republic_provider
-      .joint_subject_ids(session_txt: @trade_republic_item.session_blob) - connected_subject_ids
-    return redirect_to settings_providers_path(anchor: "trade-republic"), alert: t(".none_found"), status: :see_other if subject_ids.empty?
+    items = @trade_republic_item.connect_joint_accounts!
+    return redirect_to settings_providers_path(anchor: "trade-republic"), alert: t(".none_found"), status: :see_other if items.empty?
 
-    items = subject_ids.map do |subject_id|
-      @trade_republic_item.subject_items.create!(
-        family: Current.family,
-        name: t(".item_name"),
-        status: :good,
-        currency: @trade_republic_item.currency,
-        subject_id: subject_id,
-        session_blob: @trade_republic_item.session_blob
-      )
-    end
-    items.each(&:sync_later)
     redirect_to settings_providers_path(anchor: "trade-republic"), notice: t(".success", count: items.size), status: :see_other
   rescue Provider::TradeRepublicClient::AuthenticationRequired
     redirect_to settings_providers_path(anchor: "trade-republic"), alert: t(".login_required"), status: :see_other
@@ -464,7 +452,8 @@ class TradeRepublicItemsController < ApplicationController
   end
 
   def setup_accounts
-    @trade_republic_accounts = @trade_republic_item.trade_republic_accounts.includes(account_provider: :account)
+    items = setup_items
+    @trade_republic_accounts = items.flat_map { |item| item.trade_republic_accounts.includes(account_provider: :account).to_a }
     @linked_accounts = @trade_republic_accounts.select { |a| a.current_account.present? }
     @unlinked_accounts = @trade_republic_accounts.reject { |a| a.current_account.present? }
 
@@ -488,8 +477,11 @@ class TradeRepublicItemsController < ApplicationController
       linkable_accounts.select { |linkable| tr_account.linkable_to?(linkable) }
     end
 
-    @syncing = @trade_republic_item.syncing?
-    @waiting_for_sync = no_accounts && @syncing
+    joint_items = items.drop(1)
+    @syncing = items.any?(&:syncing?)
+    # The first setup waits for the joint account so all accounts are offered at once.
+    @waiting_for_sync = @syncing && (no_accounts || joint_items.any? { |item| item.syncing? && item.trade_republic_accounts.none? })
+    @failed_joint_items = joint_items.reject { |item| item.syncing? || item.trade_republic_accounts.any? }
     @no_accounts_found = no_accounts && !@syncing && @trade_republic_item.last_synced_at.present?
   end
 
@@ -498,9 +490,10 @@ class TradeRepublicItemsController < ApplicationController
     created_accounts = []
     failed_accounts = 0
     failed_processing = 0
+    items = setup_items
 
     selected_accounts.each do |tr_account_id|
-      tr_account = @trade_republic_item.trade_republic_accounts.find_by(id: tr_account_id)
+      tr_account = TradeRepublicAccount.where(trade_republic_item: items).find_by(id: tr_account_id)
       next unless tr_account
 
       begin
@@ -541,9 +534,12 @@ class TradeRepublicItemsController < ApplicationController
       end
     end
 
-    @trade_republic_item.update!(pending_account_setup: @trade_republic_item.unlinked_accounts_count.positive?)
-    # The accounts are set up from stored data; syncing them needs a login.
-    @trade_republic_item.sync_later if created_accounts.any? && @trade_republic_item.ready_for_sync?
+    created_ids = created_accounts.map(&:id)
+    items.each do |item|
+      item.update!(pending_account_setup: item.unlinked_accounts_count.positive?)
+      # The accounts are set up from stored data; syncing them needs a login.
+      item.sync_later if item.ready_for_sync? && item.accounts.any? { |account| created_ids.include?(account.id) }
+    end
 
     if created_accounts.any?
       options = { notice: t(".success", count: created_accounts.count), status: :see_other }
@@ -566,6 +562,11 @@ class TradeRepublicItemsController < ApplicationController
       @qr_code_svg = view_context.generate_mfa_qr_code(result.data["qr_code_payload"]) if result.data["qr_code_payload"].present?
     rescue Provider::TradeRepublicClient::Error => e
       @error_message = e.message
+    end
+
+    # The connection itself first, then its joint accounts.
+    def setup_items
+      [ @trade_republic_item, *@trade_republic_item.subject_items.active.order(:created_at) ]
     end
 
     def set_trade_republic_item
@@ -655,10 +656,6 @@ class TradeRepublicItemsController < ApplicationController
     # import its accounts twice.
     def account_id_from(result)
       result.data.dig("account", "brokerage_account_id").presence
-    end
-
-    def connected_subject_ids
-      Current.family.trade_republic_items.active.where.not(subject_id: nil).pluck(:subject_id)
     end
 
     def other_active_trade_republic_items

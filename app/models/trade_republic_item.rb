@@ -51,6 +51,45 @@ class TradeRepublicItem < ApplicationRecord
     subject_id.present?
   end
 
+  # A joint account is another customer of the same login, so it cannot show
+  # up among this connection's accounts. It gets a connection of its own that
+  # reuses this session.
+  def connect_joint_accounts!
+    connected = family.trade_republic_items.active.where.not(subject_id: nil).pluck(:subject_id)
+    subject_ids = trade_republic_provider.joint_subject_ids(session_txt: session_blob) - connected
+
+    subject_ids.map do |subject_id|
+      item = subject_items.create!(
+        family: family,
+        name: I18n.t("trade_republic_items.connect_joint_account.item_name", locale: family.locale),
+        status: :good,
+        currency: currency,
+        subject_id: subject_id,
+        session_blob: session_blob
+      )
+      item.sync_later
+      item
+    end
+  end
+
+  # Runs until the first account is set up, so the setup dialog offers the
+  # joint account together with the others. A failure must not fail the sync.
+  def discover_joint_accounts
+    return if joint_account? || has_completed_initial_setup? || subject_items.exists?
+
+    connect_joint_accounts!
+  rescue Provider::TradeRepublicClient::Error => e
+    DebugLogEntry.capture(
+      category: "sync",
+      level: "warn",
+      message: "Trade Republic joint account lookup failed: #{e.class} - #{e.message}",
+      source: "trade_republic",
+      family: family,
+      provider_key: "trade_republic",
+      metadata: { trade_republic_item_id: id }
+    )
+  end
+
   def credentials_configured?
     phone_number.present? || session_configured?
   end

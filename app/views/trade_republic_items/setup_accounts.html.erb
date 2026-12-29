@@ -59,6 +59,10 @@
           ) %>
         </div>
       <% else %>
+        <% if @failed_joint_items.any? %>
+          <%= render DS::Alert.new(message: t(".status.joint_account_failed"), variant: :warning) %>
+        <% end %>
+
         <%= form_with url: complete_account_setup_trade_republic_item_path(@trade_republic_item), method: :post, data: { turbo_frame: "_top" } do %>
           <% if @unlinked_accounts.any? %>
             <div class="space-y-4">

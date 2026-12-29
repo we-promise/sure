@@ -5,6 +5,7 @@ class TradeRepublicItemSyncerTest < ActiveSupport::TestCase
 
   setup do
     @item = trade_republic_items(:configured_item)
+    Provider::TradeRepublicClient.any_instance.stubs(:joint_subject_ids).returns([])
   end
 
   test "sync without session raises AuthenticationRequired and marks requires_update" do
@@ -46,6 +47,7 @@ class TradeRepublicItemSyncerTest < ActiveSupport::TestCase
 
     provider = mock("trade_republic_provider")
     provider.expects(:sync).returns(result)
+    provider.stubs(:joint_subject_ids).returns([])
     Provider::TradeRepublicClient.any_instance.stubs(:sync).returns(result)
 
     @item.stubs(:trade_republic_provider).returns(provider)

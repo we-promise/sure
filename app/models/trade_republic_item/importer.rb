@@ -696,7 +696,7 @@ class TradeRepublicItem::Importer
     end
 
     def build_account_name(account_id, kind:)
-      base = I18n.t("trade_republic_items.defaults.name")
+      base = trade_republic_item.joint_account? ? trade_republic_item.name : I18n.t("trade_republic_items.defaults.name")
       suffix = { "cash" => "Cash", "crypto" => "Crypto", "pea" => "PEA" }.fetch(kind, "Portfolio")
       account_id.present? ? "#{base} #{suffix} (#{account_id})" : "#{base} #{suffix}"
     end

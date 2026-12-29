@@ -326,4 +326,28 @@ class TradeRepublicItemTest < ActiveSupport::TestCase
     assert joint.reload.requires_update?
     assert_nil joint.session_blob
   end
+
+  test "the first sync connects the joint account and syncs it" do
+    parent = trade_republic_items(:configured_item)
+    provider = mock
+    provider.expects(:joint_subject_ids).once.returns([ "CUSTOMER-JOINT" ])
+    parent.stubs(:trade_republic_provider).returns(provider)
+    parent.stubs(:has_completed_initial_setup?).returns(false)
+    TradeRepublicItem.any_instance.expects(:sync_later).once
+
+    2.times { parent.discover_joint_accounts }
+
+    assert_equal "CUSTOMER-JOINT", parent.subject_items.sole.subject_id
+  end
+
+  test "a failing joint account lookup does not raise" do
+    parent = trade_republic_items(:configured_item)
+    provider = mock
+    provider.stubs(:joint_subject_ids).raises(Provider::TradeRepublicClient::ProviderUnavailable, "down")
+    parent.stubs(:trade_republic_provider).returns(provider)
+    parent.stubs(:has_completed_initial_setup?).returns(false)
+
+    assert_nothing_raised { parent.discover_joint_accounts }
+    assert_empty parent.subject_items
+  end
 end

@@ -881,6 +881,24 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
     assert parent.reload.scheduled_for_deletion?
   end
 
+  test "account setup offers and creates the joint account together with the others" do
+    parent = trade_republic_items(:configured_item)
+    joint = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                         subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+    joint_cash = joint.trade_republic_accounts.create!(kind: "cash", trade_republic_account_id: "JOINT-CASH",
+                                                       name: "Joint Cash", currency: "EUR")
+
+    get setup_accounts_trade_republic_item_url(parent)
+
+    assert_select "input[name='account_ids[]'][value='#{joint_cash.id}']"
+
+    assert_difference "Account.count", 1 do
+      post complete_account_setup_trade_republic_item_url(parent), params: { account_ids: [ joint_cash.id ] }
+    end
+
+    assert joint_cash.reload.current_account.present?
+  end
+
   private
 
     def login_poller_headers
