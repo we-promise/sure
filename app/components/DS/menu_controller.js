@@ -2,6 +2,7 @@ import {
   autoUpdate,
   computePosition,
   flip,
+  limitShift,
   offset,
   shift,
 } from "@floating-ui/dom";
@@ -183,7 +184,18 @@ export default class extends Controller {
 
     computePosition(this.buttonTarget, this.contentTarget, {
       placement: useMobileFullwidth ? "bottom" : this.placementValue,
-      middleware: [offset(this.offsetValue), flip({ padding: 5 }), shift({ padding: 5 })],
+      middleware: [
+        offset(this.offsetValue),
+        flip({ padding: 5 }),
+        // A panel that fits neither above nor below slides over its trigger
+        // rather than off the screen. The limiter keeps it touching the
+        // trigger, so it still scrolls away with it.
+        shift({
+          padding: 5,
+          crossAxis: true,
+          limiter: limitShift({ mainAxis: false }),
+        }),
+      ],
       strategy,
     }).then(({ x, y }) => {
       if (useMobileFullwidth) {

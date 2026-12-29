@@ -13,7 +13,7 @@ en:
       savings_rate_zero: Your tracked spending is at or above your tracked income, so the derived savings rate is 0% and the plan adds nothing from your income. Set a savings rate to plan with one.
       no_tracked_income: No income is tracked in the last 12 whole months, so the plan adds nothing from your income, whatever the savings rate. It counts income that lands in your accounts.
       retirement_date: Retirement date
-      retirement_date_hint: The plan runs in calendar years, so you count as retired from 1 January of this date's year.
+      retirement_date_hint: Retiring on your retirement date, the plan stops saving and starts drawing on that day. Retiring as early as the money allows, it retires on 1 January of the year it finds.
       save: Save
       planner_heading: Year-by-year planner
       mode: Plan to
@@ -127,7 +127,7 @@ en:
         reached: Reached
         in_year: "%{year}, at %{age}"
         not_reached: Not within the plan
-        coast_hint: "Coast FI is when your savings alone, with nothing more added, would grow to your FI number by %{year}."
+        coast_hint: "Coast FI is when your savings alone, with nothing more added, would grow to your FI number by %{date}."
         fire_before_fi_number: "Your FI number is %{multiple} times a year of spending, the %{rate} rule. Retiring in %{year} only needs the money to last to %{end_age}, counting income such as a pension, so it can come before you reach that number."
     streams:
       seeded:

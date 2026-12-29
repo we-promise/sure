@@ -14,6 +14,9 @@ zh-TW:
       brokerage:
         short: 證券帳戶
         long: 證券帳戶
+      cash_management:
+        short: CMA
+        long: 現金管理帳戶 (CMA)
       401k:
         short: 401(k)
         long: 401(k)
@@ -95,6 +98,12 @@ zh-TW:
       riester:
         short: Riester
         long: Riester 退休金 (Riester-Rente)
+      ike:
+        short: IKE
+        long: 個人退休帳戶 (IKE)
+      ikze:
+        short: IKZE
+        long: 個人退休保障帳戶 (IKZE)
       nps:
         short: NPS
         long: 國家退休金制度 (NPS)
@@ -113,6 +122,9 @@ zh-TW:
       life_insurance:
         short: 壽險
         long: 壽險
+      epf:
+        short: EPF
+        long: 僱員公積金 (EPF)
       ppf:
         short: PPF
         long: 公共公積金 (PPF)
@@ -185,5 +197,7 @@ zh-TW:
     value_tooltip:
       cash: 現金
       holdings: 持股
+      projected: 預估餘額
+      scheduled: 已排定
       total: 投資組合餘額
       total_value_tooltip: 總投資組合餘額等於經紀帳戶現金（可用於交易）與持股目前市值的總和。
