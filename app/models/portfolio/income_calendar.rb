@@ -65,9 +65,12 @@ class Portfolio::IncomeCalendar
 
   # The payments into one account, oldest first, that its events add up to. A
   # group that nets to nothing or less, a payment and its reversal, is not one.
+  # Grouped again without the reversed entries, which can be all that joined two
+  # payments. A debit they joined to a payment stays with it.
   def self.payments_from(events)
-    close_together(events).filter_map do |group|
-      kept = without_reversed(group)
+    close_together(events).flat_map { |group|
+      close_together(without_reversed(group)).slice_when { |_, later| later.any? { |event| event.amount.positive? } }.map(&:flatten)
+    }.filter_map do |kept|
       credits = kept.select { |event| event.amount.positive? }
       net = kept.sum(BigDecimal(0), &:amount)
       # What is left when a payment was taken back after tax, or in one sum

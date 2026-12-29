@@ -296,6 +296,22 @@ class Portfolio::IncomeCalendarTest < ActiveSupport::TestCase
     assert_equal Date.new(2026, 9, 8), august.call([ 8, 60 ], [ 10, 40 ]).date, "paid in two parts"
   end
 
+  # The mistake and its reversal are what joined the special to the payment.
+  test "payments a reversed entry stood between stay two payments" do
+    special = event(Date.new(2026, 7, 5), 500)
+    mistake = [ event(Date.new(2026, 7, 9), 20), event(Date.new(2026, 7, 11), -20) ]
+    entry = upcoming([ 9, 6, 3, 0 ].map { |back| event(Date.new(2026, 7, 15) << back, 100) } + [ special, *mistake ], as_of: Date.new(2026, 8, 1)).sole
+
+    assert_equal [ Date.new(2026, 10, 15), BigDecimal(100) ], [ entry.date, entry.amount ]
+  end
+
+  test "tax a reversed entry stood between still comes off its payment" do
+    july = [ [ 15, 100 ], [ 19, 20 ], [ 21, -20 ], [ 23, -15 ] ].map { |day, amount| event(Date.new(2026, 7, day), amount) }
+    entry = upcoming([ 9, 6, 3 ].map { |back| event(Date.new(2026, 7, 15) << back, 100) } + july, as_of: Date.new(2026, 8, 1)).sole
+
+    assert_equal [ Date.new(2026, 10, 15), BigDecimal(85) ], [ entry.date, entry.amount ]
+  end
+
   test "a security no longer held has no entry" do
     assert_empty upcoming(quarterly(12, last: Date.new(2026, 7, 15)), positions: [ [ "first", @msft.id ] ])
   end
