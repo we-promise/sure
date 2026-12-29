@@ -98,7 +98,9 @@ class TradeRepublicItem < ApplicationRecord
     items = family.with_lock do
       # A login may have replaced the session during the lookup.
       source = self.class.lock.find(id)
-      next [] unless source.ready_for_sync?
+      unless source.ready_for_sync?
+        raise Provider::TradeRepublicClient::AuthenticationRequired, "Trade Republic login changed during the joint account lookup"
+      end
 
       connected = family.trade_republic_items.active.where.not(subject_id: nil).pluck(:subject_id)
 

@@ -389,6 +389,17 @@ class TradeRepublicItemTest < ActiveSupport::TestCase
     assert_equal renewed, parent.subject_items.sole.session_blob
   end
 
+  test "no joint account is connected when the login ends during the lookup" do
+    parent = trade_republic_items(:configured_item)
+    provider = mock
+    provider.expects(:joint_subject_ids).with { |_args| TradeRepublicItem.find(parent.id).update!(session_blob: nil, status: :requires_update) }
+            .returns([ "CUSTOMER-JOINT" ])
+    parent.stubs(:trade_republic_provider).returns(provider)
+
+    assert_raises(Provider::TradeRepublicClient::AuthenticationRequired) { parent.connect_joint_accounts! }
+    assert_empty parent.subject_items.reload
+  end
+
   test "a failing joint account lookup does not raise" do
     parent = trade_republic_items(:configured_item)
     provider = mock
