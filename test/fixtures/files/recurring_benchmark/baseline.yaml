@@ -78,6 +78,18 @@ mobile_usage_varying:
   found: 5
   missed: 15
   wrong: 0
+gas_by_season:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
+credit_card_bill:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
 monthly_one_late_payment:
   histories: 20
   correct: 13
@@ -156,6 +168,18 @@ supermarket_every_saturday:
   found: 0
   missed: 0
   wrong: 1
+bulk_shop_monthly:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+bulk_shop_monthly_same_day:
+  histories: 20
+  correct: 18
+  found: 0
+  missed: 0
+  wrong: 2
 hairdresser_same_price:
   histories: 20
   correct: 20

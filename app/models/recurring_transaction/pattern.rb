@@ -7,6 +7,13 @@ class RecurringTransaction::Pattern < Data.define(:frequency, :schedule, :slots,
   Slot = Data.define(:due_on, :payment) do
     def paid? = !payment.nil?
     def days_off = (payment.date - due_on).to_i
+
+    # On the day it was due, or on the workday before or after when that was a weekend.
+    def on_the_day?
+      return true if days_off.zero?
+
+      due_on.on_weekend? && [ due_on.prev_occurring(:friday), due_on.next_occurring(:monday) ].include?(payment.date)
+    end
   end
 
   # Weekends and holidays move a payment by up to this many days. Later than that is late.
@@ -17,7 +24,7 @@ class RecurringTransaction::Pattern < Data.define(:frequency, :schedule, :slots,
   LIMITS = {
     missed: [ 0.2, 0.35 ], # of the expected dates
     late: [ 0.25, 0.35 ],  # of the payments
-    price: [ 0.6, 1.0 ]    # largest distance from the average amount
+    price: [ 1.0, 2.0 ]    # largest distance from the average amount
   }.freeze
 
   SIMILAR_PRICE = RecurringTransaction::Identifier::DEFAULT_TOLERANCE_PCT / 100
@@ -25,6 +32,9 @@ class RecurringTransaction::Pattern < Data.define(:frequency, :schedule, :slots,
   # Fewer payments than this can line up by chance when there are many to pick from.
   RELIABLE_PAYMENTS = 4
   MIN_VARYING_PAYMENTS = 5
+
+  # When the price varies, this share of the payments has to be on the very day.
+  VARYING_ON_THE_DAY = 0.75
 
   def initialize(frequency:, schedule:, slots:, strays: 0)
     super
@@ -49,8 +59,13 @@ class RecurringTransaction::Pattern < Data.define(:frequency, :schedule, :slots,
   end
 
   # Why this may not be a bill after all, although it is good enough to ask about.
+  #
+  # Heating varies more than a monthly bulk shop, so the price can't tell a bill from a habit. The
+  # dates can: a bill is charged on its day, people go shopping around it. Without a stable price,
+  # the dates have to be exact.
   def doubts
     found = LIMITS.filter_map { |name, (fine, _)| name if share(name) > fine }
+    found << :inexact_dates if varying_price? && on_the_day_share < VARYING_ON_THE_DAY
     found << :few_payments if strays.positive? && payments.size < RELIABLE_PAYMENTS
     found
   end
@@ -63,6 +78,7 @@ class RecurringTransaction::Pattern < Data.define(:frequency, :schedule, :slots,
   def plausible?
     return false if payments.size < min_payments
     return false if LIMITS.any? { |name, (_, most)| share(name) > most }
+    return false if varying_price? && late_count > 1
     return false if payments.size == 2 && !(similar_price? && punctual? && slots.all?(&:paid?))
 
     doubts.size <= 1
@@ -80,9 +96,7 @@ class RecurringTransaction::Pattern < Data.define(:frequency, :schedule, :slots,
 
   private
     def min_payments
-      return frequency.min_payments if amount_type != :varying || similar_price?
-
-      [ frequency.min_payments, MIN_VARYING_PAYMENTS ].max
+      varying_price? ? [ frequency.min_payments, MIN_VARYING_PAYMENTS ].max : frequency.min_payments
     end
 
     def share(name)
@@ -95,6 +109,15 @@ class RecurringTransaction::Pattern < Data.define(:frequency, :schedule, :slots,
 
     def late_count
       slots.count { |slot| slot.paid? && !ON_TIME.cover?(slot.days_off) }
+    end
+
+    def on_the_day_share
+      paid = slots.select(&:paid?)
+      paid.count(&:on_the_day?).fdiv(paid.size)
+    end
+
+    def varying_price?
+      amount_type == :varying && !similar_price?
     end
 
     def similar_price?

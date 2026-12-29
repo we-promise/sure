@@ -132,7 +132,36 @@ class RecurringTransaction::PatternFinderTest < ActiveSupport::TestCase
   end
 
   test "doubts a bill with an extreme price" do
-    assert_equal [ :price ], only_pattern(monthly(6, [ 50, 55, 48, 100, 45, 52 ])).doubts
+    assert_equal [ :price ], only_pattern(monthly(6, [ 50, 55, 48, 190, 45, 52 ])).doubts
+    assert_empty find(monthly(6, [ 50, 55, 48, 900, 45, 52 ]))
+  end
+
+  test "finds a bill that follows the seasons" do
+    assert only_pattern(monthly(12, [ 95, 60, 38, 30, 32, 55, 98, 160, 195, 205, 190, 150 ])).clear?
+  end
+
+  test "is strict about late payments when the price varies" do
+    payments = monthly(8, [ 60, 82, 101, 74, 90, 66, 97, 71 ])
+    payments[2][0] += 5
+    assert only_pattern(payments).clear?
+
+    payments[5][0] += 5
+    assert_empty find(payments)
+  end
+
+  test "doubts a varying price that is only paid around the same day" do
+    shopping = monthly(8, [ 60, 82, 101, 74, 90, 66, 97, 71 ])
+    [ 1, 0, -1, 1, 0, 2, -1, 1 ].each_with_index { |days, index| shopping[index][0] += days }
+
+    assert_equal [ :inexact_dates ], only_pattern(shopping).doubts
+    assert only_pattern(shopping.map { |date, _| [ date, 9.99 ] }).clear?, "a stable price may move around"
+  end
+
+  test "a varying bill may move off weekends" do
+    # Due on the 1st, which was a Sunday in February and March.
+    payments = on([ "2026-02-02", "2026-03-02", "2026-04-01", "2026-05-01", "2026-06-01" ]).zip([ 60, 82, 101, 74, 90 ])
+
+    assert only_pattern(payments.map { |(date, _), amount| [ date, amount ] }).clear?
   end
 
   test "keeps one bill when a missed payment is made up for with the next one" do

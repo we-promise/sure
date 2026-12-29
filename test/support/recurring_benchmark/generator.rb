@@ -64,7 +64,7 @@ class RecurringBenchmark::Generator
         first_price ||= price
 
         dates = booked_dates(recipe, due)
-        { every: every, paid: dates.zip(prices(recipe, price, dates.size)), cancelled: recipe.key?("cancelled_days_ago") }
+        { every: every, paid: dates.zip(prices(recipe, price, dates)), cancelled: recipe.key?("cancelled_days_ago") }
       end
     end
 
@@ -119,9 +119,12 @@ class RecurringBenchmark::Generator
       booking == "next_business_day" ? date.next_occurring(:monday) : date.prev_occurring(:friday)
     end
 
-    def prices(recipe, price, count)
+    def prices(recipe, price, dates)
+      count = dates.size
       factors = if (percent = recipe["varies_percent"])
         Array.new(count) { 1 + @random.rand(-percent.to_f..percent.to_f) / 100 }
+      elsif (percent = recipe["winter_percent"])
+        dates.map { |date| 1 + Math.cos((date.yday - 15) / 365.0 * 2 * Math::PI) * percent / 100.0 }
       elsif (percent = pick(recipe["yearly_increase_percent"]))
         Array.new(count) { |index| (1 + percent / 100.0)**index }
       elsif (percent = pick(recipe["increase_percent"]))
@@ -135,6 +138,8 @@ class RecurringBenchmark::Generator
     end
 
     def visits(recipe)
+      return monthly_visits(recipe) if recipe["monthly_give_or_take"]
+
       date = @as_of - pick(recipe.fetch("for_days"))
       price = pick(recipe["amount"]) if recipe["same_price"]
 
@@ -145,6 +150,17 @@ class RecurringBenchmark::Generator
         break if date > @as_of
 
         visits << [ date, price || pick(recipe.fetch("amount")) ]
+      end
+      visits
+    end
+
+    def monthly_visits(recipe)
+      first = @as_of - pick(recipe.fetch("for_days"))
+      days_off = recipe["monthly_give_or_take"]
+
+      visits = []
+      while (date = first + visits.size.months + @random.rand(-days_off..days_off)) <= @as_of
+        visits << [ date, pick(recipe.fetch("amount")) ]
       end
       visits
     end
