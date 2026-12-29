@@ -2,6 +2,8 @@
 # year before, scaled to the period): the data behind the Reports section
 # "Spending vs normal".
 class Api::V1::SpendingVsNormalController < Api::V1::BaseController
+  api_key_area :reports
+
   before_action -> { authorize_scope!(:read) }
 
   INVALID_PERIOD = "Pass both start_date and end_date as ISO dates in order, or neither for the current month".freeze

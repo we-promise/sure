@@ -3,6 +3,8 @@
 class Api::V1::TradesController < Api::V1::BaseController
   include Pagy::Backend
 
+  api_key_area :investments
+
   UPDATE_NATURES = %w[inflow outflow].freeze
 
   before_action :ensure_read_scope, only: [ :index, :show ]

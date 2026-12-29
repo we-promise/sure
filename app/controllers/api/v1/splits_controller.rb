@@ -10,6 +10,8 @@
 class Api::V1::SplitsController < Api::V1::BaseController
   include Api::V1::TransactionLookup
 
+  api_key_area :transactions
+
   NotSplittable = Class.new(StandardError)
   NotSplit = Class.new(StandardError)
 

@@ -30,7 +30,15 @@ class Api::V1::BaseController < ApplicationController
   # string. entries.amount holds 19.
   DECIMAL_FILTER_MAX_DIGITS = 20
 
+  # The ApiKey::Scopes area a custom key needs for this controller. Left nil,
+  # the endpoints are open to full-access keys only.
+  class_attribute :api_key_area_name, instance_writer: false
+
   class << self
+    def api_key_area(name)
+      self.api_key_area_name = name.to_s
+    end
+
     def valid_uuid?(value)
       UuidFormat.valid?(value)
     end
@@ -228,6 +236,8 @@ class Api::V1::BaseController < ApplicationController
     # Check if the current authentication has the required scope
     # Implements hierarchical scope checking where read_write includes read access
     def authorize_scope!(required_scope)
+      return authorize_api_key_area!(required_scope) if @authentication_method == :api_key && @api_key.access.custom?
+
       scopes = current_scopes
 
       case required_scope.to_s
@@ -248,6 +258,22 @@ class Api::V1::BaseController < ApplicationController
         return false
       end
       true
+    end
+
+    # Custom keys are checked against the controller's declared area.
+    def authorize_api_key_area!(required_scope)
+      level = required_scope.to_s == "read" ? "read" : "write"
+      return true if @api_key.access.permits?(api_key_area_name, level)
+
+      message = if ApiKey::Scopes::AREAS.key?(api_key_area_name)
+        "This action requires the '#{api_key_area_name}:#{level}' scope"
+      else
+        "This action is not available to API keys with custom permissions"
+      end
+
+      Rails.logger.warn "API Insufficient Scope: API key #{@api_key.id} attempted #{level} on #{api_key_area_name || controller_name} but only has #{@api_key.scopes}"
+      render_json({ error: "insufficient_scope", message: message }, status: :forbidden)
+      false
     end
 
     def ensure_read_scope

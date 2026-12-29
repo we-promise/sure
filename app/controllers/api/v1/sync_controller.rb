@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Api::V1::SyncController < Api::V1::BaseController
+  api_key_area :sync
+
   # Ensure proper scope authorization for write access
   before_action :ensure_write_scope, only: [ :create ]
 

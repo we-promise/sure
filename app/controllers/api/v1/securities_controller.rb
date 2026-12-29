@@ -4,6 +4,8 @@ class Api::V1::SecuritiesController < Api::V1::BaseController
   include Pagy::Backend
   include Api::V1::SecurityResourceScoping
 
+  api_key_area :investments
+
   before_action :ensure_read_scope
   before_action :set_security, only: :show
   before_action :set_search, only: :index

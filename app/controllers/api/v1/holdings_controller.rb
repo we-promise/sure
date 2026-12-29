@@ -3,6 +3,8 @@
 class Api::V1::HoldingsController < Api::V1::BaseController
   include Pagy::Backend
 
+  api_key_area :investments
+
   before_action :ensure_read_scope
   before_action :set_holding, only: [ :show ]
   before_action :set_search, only: [ :index ]

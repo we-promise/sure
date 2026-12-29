@@ -3,6 +3,8 @@
 class Api::V1::ImportsController < Api::V1::BaseController
   include Pagy::Backend
 
+  api_key_area :imports
+
   # Ensure proper scope authorization
   before_action :ensure_read_scope, only: [ :index, :show, :rows, :preflight ]
   before_action :ensure_write_scope, only: [ :create ]

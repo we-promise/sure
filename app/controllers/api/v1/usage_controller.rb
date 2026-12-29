@@ -1,4 +1,6 @@
 class Api::V1::UsageController < Api::V1::BaseController
+  api_key_area :any
+
   # GET /api/v1/usage
   def show
     return unless authorize_scope!(:read)
@@ -10,6 +12,7 @@ class Api::V1::UsageController < Api::V1::BaseController
         api_key: {
           name: @api_key.name,
           scopes: @api_key.scopes,
+          expires_at: @api_key.expires_at,
           last_used_at: @api_key.last_used_at,
           created_at: @api_key.created_at
         },

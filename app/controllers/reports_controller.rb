@@ -1550,7 +1550,7 @@ class ReportsController < ApplicationController
       end
 
       # Check if API key has read permissions
-      unless @api_key.scopes&.include?("read") || @api_key.scopes&.include?("read_write")
+      unless @api_key.access.permits?(:reports, :read)
         render plain: "API key does not have read permission", status: :forbidden
         return false
       end

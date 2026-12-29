@@ -4,6 +4,8 @@ class Api::V1::TransactionsController < Api::V1::BaseController
   include Pagy::Backend
   include Api::V1::TransactionLookup
 
+  api_key_area :transactions
+
   NATURES = %w[income expense inflow outflow].freeze
   INVALID_NATURE_MESSAGE = "nature must be one of: #{NATURES.join(", ")}".freeze
   # The index `type` filter, as Transaction::Search natures.

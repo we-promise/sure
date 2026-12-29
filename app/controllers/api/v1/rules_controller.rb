@@ -3,6 +3,8 @@
 class Api::V1::RulesController < Api::V1::BaseController
   include Pagy::Backend
 
+  api_key_area :categories
+
   before_action :ensure_read_scope
   before_action :set_rule, only: :show
   before_action :set_search, only: :index
