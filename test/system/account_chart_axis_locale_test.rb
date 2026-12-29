@@ -9,11 +9,21 @@ class AccountChartAxisLocaleTest < ApplicationSystemTestCase
     visit account_url(accounts(:depository))
 
     assert_selector "html[lang='fr']"
-    # The browser abbreviates some months differently from the Rails catalog.
-    month = Regexp.union(evaluate_script(<<~JS))
-      Array.from({ length: 12 }, (_, i) =>
-        new Intl.DateTimeFormat("fr", { month: "short" }).format(new Date(2000, i, 15)))
+    assert_selector "#lineChart .tick text", count: 2
+
+    # Formatted by the browser, which abbreviates some months differently from
+    # the Rails catalog, from the first and last dates the chart was given.
+    first_label, last_label = evaluate_script(<<~JS)
+      (() => {
+        const { values } = JSON.parse(document.querySelector("#lineChart").dataset.timeSeriesChartDataValue);
+        const format = new Intl.DateTimeFormat("fr", { day: "2-digit", month: "short", year: "numeric" });
+        return [values[0], values[values.length - 1]].map(({ date }) => {
+          const [year, month, day] = date.split("-").map(Number);
+          return format.format(new Date(year, month - 1, day));
+        });
+      })()
     JS
-    assert_selector "#lineChart .tick text", text: /\A\d{2} #{month} \d{4}\z/, count: 2
+    assert_selector "#lineChart .tick:first-of-type text", exact_text: first_label
+    assert_selector "#lineChart .tick:last-of-type text", exact_text: last_label
   end
 end
