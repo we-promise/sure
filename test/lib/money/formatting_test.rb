@@ -53,6 +53,20 @@ class Money::FormattingTest < ActiveSupport::TestCase
     end
   end
 
+  test "currencies with an Arabic symbol put a space between the amount and the symbol" do
+    currencies = Money::Currency.all_instances.select { |currency| currency.symbol.match?(/\p{Arabic}/) }
+    assert_includes currencies.map(&:iso_code), "SAR"
+
+    I18n.with_locale(:en) do
+      currencies.each do |currency|
+        assert_equal "1,234.50 #{currency.symbol}", Money.new(BigDecimal("1234.5"), currency.iso_code).format(precision: 2, delimiter: ",", separator: "."), currency.iso_code
+      end
+
+      assert_equal "1,234.50 ر.س", Money.new(BigDecimal("1234.5"), "SAR").format
+      assert_equal "-1,234.500 د.ك", Money.new(BigDecimal("-1234.5"), "KWD").format
+    end
+  end
+
   test "plain formatting does not go through number_to_currency" do
     money = Money.new(BigDecimal("1234.5"), "USD")
     money.expects(:number_to_currency).never

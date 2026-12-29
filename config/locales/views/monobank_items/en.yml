@@ -25,16 +25,6 @@ en:
       account_processing_failed: Could not sync Monobank account
       account_sync_schedule_failed: Could not schedule Monobank account sync
       transactions_failed: Could not fetch Monobank statement
-      sync_failed: Could not sync Monobank connection
-    sync:
-      status:
-        importing: Importing accounts from Monobank...
-        checking_setup: Checking account configuration...
-        needs_setup:
-          one: 1 account needs setup...
-          other: "%{count} accounts need setup..."
-        processing: Processing transactions...
-        calculating: Calculating balances...
     sync_status:
       no_accounts: No accounts found
       all_synced:
@@ -48,8 +38,64 @@ en:
         one: 1 institution
         other: "%{count} institutions"
   monobank_items:
+    default_connection_name: Monobank Connection
+    api_error:
+      common_issues: "Common issues:"
+      expired_credentials: Create a new personal token at api.monobank.ua.
+      expired_credentials_label: "Revoked token:"
+      heading: Unable to connect to Monobank
+      invalid_token: Check your Monobank personal token in Provider Settings.
+      invalid_token_label: "Invalid token:"
+      network: Check your internet connection.
+      network_label: "Network issue:"
+      permissions: Make sure the token belongs to the Monobank account you want to link.
+      permissions_label: "Wrong account:"
+      service: Monobank allows one request per minute; wait a minute and try again.
+      service_label: "Busy or down:"
+      settings_link: Check Provider Settings
+      title: Monobank Connection Error
+    setup_required:
+      description: Before you can link Monobank accounts, you need to add your Monobank personal token.
+      heading: Personal Token Not Configured
+      settings_link: Go to Provider Settings
+      setup_steps: "Setup steps:"
+      steps:
+        enter_token: Enter your Monobank personal token
+        find_section_html: Find the <strong>Monobank</strong> section
+        open_settings_html: Go to <strong>Settings > Providers</strong>
+        return_to_link: Return here to link your accounts
+      title: Monobank Setup Required
+    subtype_select:
+      placeholder:
+        subtype: Select subtype
+        type: Select type
+    errors:
+      unexpected_error: An unexpected error occurred. Please try again later.
+    syncer:
+      failed: Could not sync Monobank connection
+      importing_accounts: Importing accounts from Monobank...
+      checking_account_configuration: Checking account configuration...
+      accounts_need_setup:
+        one: 1 account needs setup...
+        other: "%{count} accounts need setup..."
+      processing_transactions: Processing transactions...
+      calculating_balances: Calculating balances...
+      account_sync_failed:
+        one: "%{count} Monobank account sync could not be scheduled."
+        other: "%{count} Monobank account syncs could not be scheduled."
+      accounts_failed:
+        one: "Monobank import: %{count} account failed to update"
+        other: "Monobank import: %{count} accounts failed to update"
+      balances_failed: "Accounts whose balance could not be refreshed: %{count}"
+      import_failed: Monobank import failed.
+      import_failed_with_error: "Monobank import: %{error}"
+      account_processing_failed:
+        one: "%{count} Monobank account failed while processing."
+        other: "%{count} Monobank accounts failed while processing."
+      transactions_failed:
+        one: "Monobank import: transaction fetch failed for %{count} account"
+        other: "Monobank import: transaction fetch failed for %{count} accounts"
     provider_panel:
-      default_connection_name: Monobank Connection
       add_connection: Add Monobank connection
       update_connection: Update connection
       connection_name_label: Connection name
@@ -62,6 +108,7 @@ en:
       sync: Sync
       disconnect: Disconnect
       disconnect_confirm: "Are you sure you want to disconnect %{name}?"
+      disconnect_label: "Disconnect %{name}"
       rate_limit_notice: Monobank allows one request per minute, so a sync fetches a few accounts at a time and older history arrives over several syncs.
     create:
       success: Monobank connection saved.
@@ -69,50 +116,79 @@ en:
       success: Monobank connection updated.
     destroy:
       success: Scheduled Monobank connection for deletion.
-      unlink_failed: Could not disconnect Monobank connection
     select_accounts:
       title: Link Monobank accounts
       description: Choose the Monobank cards or jars to add.
       no_accounts_found: No unlinked Monobank accounts were found.
       no_credentials_configured: Configure Monobank in provider settings first.
+      no_name_placeholder: (No name)
+      configure_name_in_monobank: Cannot import - please name this account in Monobank
       cancel: Cancel
       link_accounts: Link accounts
+      no_api_token: Monobank token is not configured. Please configure it in Settings.
+      select_connection: Choose a Monobank connection in Provider Settings.
+      unexpected_error: An unexpected error occurred. Please try again later.
     link_accounts:
       success:
         one: Linked 1 Monobank account.
         other: "Linked %{count} Monobank accounts."
       no_accounts_selected: Select at least one account.
-      no_credentials_configured: Configure Monobank in provider settings first.
-      unsupported_account_type: Monobank does not support that account type.
       link_failed: No accounts were linked.
+      all_already_linked:
+        one: "The selected account (%{names}) is already linked"
+        other: "All %{count} selected accounts are already linked: %{names}"
+      api_error: "API error: %{message}"
+      invalid_account_names:
+        one: Cannot link account with blank name
+        other: "Cannot link %{count} accounts with blank names"
+      invalid_account_type: Monobank does not support that account type.
+      no_api_token: Configure Monobank in provider settings first.
+      partial_invalid: "Successfully linked %{created_count} account(s), %{already_linked_count} were already linked, %{invalid_count} account(s) had invalid names"
+      partial_success: "Successfully linked %{created_count} account(s). %{already_linked_count} account(s) were already linked: %{already_linked_names}"
+      select_connection: Choose a Monobank connection before linking accounts.
     select_existing_account:
       title: "Link Monobank account to %{account_name}"
       description: Choose an unlinked Monobank account to connect to this account.
-      no_accounts_found: No unlinked Monobank accounts were found.
+      no_account_specified: No account specified
+      no_name_placeholder: (No name)
+      configure_name_in_monobank: Cannot import - please name this account in Monobank
       no_credentials_configured: Configure Monobank in provider settings first.
       account_already_linked: This account is already linked to a provider.
       cancel: Cancel
       link_account: Link account
+      all_accounts_already_linked: No unlinked Monobank accounts were found.
+      no_api_token: Monobank token is not configured. Please configure it in Settings.
+      select_connection: Choose a Monobank connection in Provider Settings.
+      unexpected_error: An unexpected error occurred. Please try again later.
     link_existing_account:
       success: "Linked Monobank account to %{account_name}."
+      no_account_specified: No account specified
       account_already_linked: This account is already linked to a provider.
-      monobank_account_already_linked: This Monobank account is already linked.
-      no_account_selected: Select a Monobank account to link.
+      api_error: "API error: %{message}"
+      invalid_account_name: Cannot link a Monobank account with a blank name.
+      missing_parameters: Select a Monobank account to link.
+      no_api_token: Monobank token not found. Please configure it in Provider Settings.
+      provider_account_already_linked: This Monobank account is already linked.
+      provider_account_not_found: Monobank account not found
+      select_connection: Choose a Monobank connection before linking accounts.
     setup_accounts:
       title: Link Monobank Accounts
       subtitle: Choose how each Monobank card or jar should appear in Sure.
-      no_credentials: Configure Monobank credentials first.
       api_error: Could not refresh accounts from Monobank, so the accounts saved by the last sync are shown instead.
       no_accounts_to_setup: No accounts to set up
       all_accounts_linked: All Monobank accounts are already linked.
       choose_account_type: Choose an account type
-      choose_account_type_description: Skip accounts you do not want to track.
       account_type_label: Account type
       account_types:
         skip: Skip
         depository: Cash
       create_accounts: Create accounts
+      creating_accounts: Creating accounts...
+      fetch_failed: Could not refresh accounts
+      subtype_labels:
+        depository: "Account Subtype:"
       cancel: Cancel
+      no_api_token: Configure Monobank credentials first.
     complete_account_setup:
       success:
         one: Created 1 Monobank account.
@@ -120,6 +196,10 @@ en:
       all_skipped: No Monobank accounts were created.
       no_accounts: No Monobank accounts were selected.
       creation_failed: Could not create Monobank accounts.
+      creation_failed_count: "Failed to create %{count} account(s)."
+      partial_skipped: "Successfully created %{created_count} account(s); %{skipped_count} account(s) were skipped."
+      partial_success: "Successfully created %{created_count} account(s), but %{failed_count} account(s) failed."
+      unexpected_error: An unexpected error occurred
     monobank_item:
       deletion_in_progress: Deletion in progress
       syncing: Syncing
@@ -133,3 +213,5 @@ en:
       setup_action: Setup accounts
       no_accounts_title: No accounts imported yet
       no_accounts_description: Fetch Monobank accounts and choose which ones to link.
+      requires_update: Connection needs update
+      update_credentials: Update token

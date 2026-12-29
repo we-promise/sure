@@ -15,6 +15,11 @@ fr:
     value_picker:
       unavailable: Indisponible
       merchant_prompt: Sélectionnez un marchand
+    ai_unavailable:
+      title: "L'IA ne s'exécutera pas pour : %{features}"
+    action_executors:
+      set_transaction_notes: "Définir les notes de la transaction"
+      append_transaction_notes: "Ajouter une ligne aux notes de la transaction"
     actions:
       split:
         add_split: Ajouter une division

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -226,6 +226,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.string "currency"
     t.decimal "current_balance", precision: 19, scale: 4
     t.string "formatted_account"
+    t.boolean "ignored", default: false, null: false
     t.jsonb "institution_metadata"
     t.string "name"
     t.string "provider"
@@ -899,6 +900,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.string "name"
     t.boolean "personal_budgets", default: false, null: false
     t.boolean "recurring_transactions_disabled", default: false, null: false
+    t.decimal "risk_free_rate_percent", precision: 5, scale: 2
     t.string "stripe_customer_id"
     t.string "timezone"
     t.datetime "updated_at", null: false
@@ -909,6 +911,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.check_constraint "categorization_shadow_rate >= 0::numeric AND categorization_shadow_rate <= 1::numeric", name: "chk_families_categorization_shadow_rate"
     t.check_constraint "default_account_sharing::text = ANY (ARRAY['shared'::character varying::text, 'private'::character varying::text])", name: "chk_families_default_account_sharing"
     t.check_constraint "month_start_day >= 1 AND month_start_day <= 28", name: "month_start_day_range"
+  end
+
+  create_table "family_benchmarks", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "security_id", null: false
+    t.boolean "primary", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "security_id"], name: "index_family_benchmarks_on_family_id_and_security_id", unique: true
+    t.index ["family_id"], name: "index_family_benchmarks_on_family_id_where_primary", unique: true, where: "\"primary\""
+    t.index ["security_id"], name: "index_family_benchmarks_on_security_id"
   end
 
   create_table "family_documents", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -1181,6 +1194,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.decimal "consumed_amount", precision: 19, scale: 4, default: "0.0", null: false
     t.datetime "created_at", null: false
     t.string "currency", null: false
+    t.decimal "expected_annual_return", precision: 6, scale: 4
     t.uuid "family_id", null: false
     t.string "icon"
     t.string "kind", default: "one_off", null: false
@@ -1196,6 +1210,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.index ["family_id", "state"], name: "index_goals_on_family_id_and_state"
     t.check_constraint "char_length(name::text) <= 255", name: "chk_savings_goals_name_length"
     t.check_constraint "consumed_amount >= 0::numeric", name: "chk_goals_consumed_amount_non_negative"
+    t.check_constraint "expected_annual_return >= '-0.5'::numeric AND expected_annual_return <= 0.5", name: "chk_goals_expected_annual_return"
     t.check_constraint "kind::text = ANY (ARRAY['one_off'::character varying::text, 'maintained'::character varying::text])", name: "chk_goals_kind_enum"
     t.check_constraint "progress_basis::text = ANY (ARRAY['balance'::character varying::text, 'contributions'::character varying::text])", name: "chk_goals_progress_basis_enum"
     t.check_constraint "state::text = ANY (ARRAY['active'::character varying::text, 'paused'::character varying::text, 'completed'::character varying::text, 'archived'::character varying::text])", name: "chk_savings_goals_state_enum"
@@ -1225,6 +1240,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.datetime "created_at", null: false
     t.string "currency", null: false
     t.decimal "manual_total_cost", precision: 19, scale: 4
+    t.string "manual_total_cost_currency"
     t.uuid "origin_security_id"
     t.decimal "qty", precision: 34, scale: 18, null: false
     t.uuid "security_id", null: false
@@ -1340,6 +1356,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.string "value"
     t.index ["import_id"], name: "index_import_mappings_on_import_id"
     t.index ["mappable_type", "mappable_id"], name: "index_import_mappings_on_mappable"
+  end
+
+  create_table "import_profiles", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.uuid "family_id", null: false
+    t.string "import_type", null: false
+    t.string "name", null: false
+    t.jsonb "settings", default: {}, null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "import_type", "name"], name: "index_import_profiles_on_family_id_and_import_type_and_name", unique: true
   end
 
   create_table "import_rows", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -1778,6 +1804,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.boolean "pending_account_setup", default: false
     t.jsonb "raw_institution_payload"
     t.jsonb "raw_payload"
+    t.datetime "requires_update_at"
     t.boolean "scheduled_for_deletion", default: false
     t.string "status", default: "good"
     t.datetime "sync_start_date"
@@ -3276,6 +3303,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
     t.integer "year"
   end
 
+  create_table "watchlist_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "security_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "security_id"], name: "index_watchlist_items_on_family_id_and_security_id", unique: true
+    t.index ["security_id"], name: "index_watchlist_items_on_security_id"
+  end
+
   create_table "web_push_subscriptions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.text "auth", null: false
     t.datetime "created_at", null: false
@@ -3403,6 +3439,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "eval_results", "eval_samples"
   add_foreign_key "eval_runs", "eval_datasets"
   add_foreign_key "eval_samples", "eval_datasets"
+  add_foreign_key "family_benchmarks", "families"
+  add_foreign_key "family_benchmarks", "securities"
   add_foreign_key "family_documents", "accounts", on_delete: :nullify
   add_foreign_key "family_documents", "families"
   add_foreign_key "family_documents", "users", column: "uploader_id", on_delete: :nullify
@@ -3452,6 +3490,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "impersonation_session_logs", "impersonation_sessions"
   add_foreign_key "impersonation_sessions", "users", column: "impersonated_id"
   add_foreign_key "impersonation_sessions", "users", column: "impersonator_id"
+  add_foreign_key "import_profiles", "families"
   add_foreign_key "import_rows", "imports"
   add_foreign_key "import_sessions", "families"
   add_foreign_key "import_source_mappings", "families"
@@ -3572,6 +3611,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_09_100000) do
   add_foreign_key "users", "accounts", column: "default_account_id", on_delete: :nullify
   add_foreign_key "users", "chats", column: "last_viewed_chat_id"
   add_foreign_key "users", "families"
+  add_foreign_key "watchlist_items", "families"
+  add_foreign_key "watchlist_items", "securities"
   add_foreign_key "web_push_subscriptions", "sessions", on_delete: :cascade
   add_foreign_key "web_push_subscriptions", "users"
   add_foreign_key "webauthn_credentials", "users"

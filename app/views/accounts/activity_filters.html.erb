@@ -6,6 +6,7 @@
           form: form,
           exclude: account_activity_excluded_filters(@account),
           clear_filters_path: account_path(@account, tab: "activity"),
-          balance_updates: @account.offers_balance_updates_filter? %>
+          balance_updates: @account.offers_balance_updates_filter?,
+          filtered: UI::Account::ActivityFeed.filtered?(@q) %>
   <% end %>
 <% end %>

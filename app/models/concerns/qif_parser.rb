@@ -36,6 +36,8 @@
 #   I  price       price per share
 #   Q  quantity    number of shares
 #   T  total       total cash amount of transaction
+#   L  category    or the [Account] cash moved to or from, or "Category|[Account]"
+#   $  transfer    cash moved to or from that account
 module QifParser
   TRANSACTION_TYPES = %w[CCard Bank Cash Invst Oth\ L Oth\ A].freeze
   GENERIC_TRANSACTION_TYPES = TRANSACTION_TYPES - [ "Invst" ]
@@ -48,13 +50,25 @@ module QifParser
   OPENING_BALANCE_PAYEES = [ "Opening Balance", "Eröffnungssaldo" ].freeze
 
   # Investment action types that create Trade records (buy or sell shares).
-  BUY_LIKE_ACTIONS  = %w[Buy ReinvDiv Cover].freeze
+  BUY_LIKE_ACTIONS  = %w[Buy ReinvDiv Cover CvrShrt].freeze
   SELL_LIKE_ACTIONS = %w[Sell ShtSell].freeze
   TRADE_ACTIONS     = (BUY_LIKE_ACTIONS + SELL_LIKE_ACTIONS).freeze
 
   # Investment action types that create Transaction records.
-  INFLOW_TRANSACTION_ACTIONS  = %w[Div IntInc XIn CGLong CGShort MiscInc].freeze
-  OUTFLOW_TRANSACTION_ACTIONS = %w[XOut MiscExp].freeze
+  # "Cash" amounts are signed: a negative one is money leaving the account.
+  INFLOW_TRANSACTION_ACTIONS  = %w[Div IntInc XIn ContribX CGLong CGMid CGShort RtrnCap MiscInc Cash].freeze
+  OUTFLOW_TRANSACTION_ACTIONS = %w[XOut WithdrwX MiscExp MargInt].freeze
+
+  # Actions that also move their cash to or from another account, with the
+  # transfer each one is read as in addition to the action without the "X".
+  # The other account's side comes only from that account's own section.
+  TRANSFER_BY_ACTION = {
+    **%w[BuyX CvrShrtX MiscExpX MargIntX].index_with("XIn"),
+    **%w[SellX ShtSellX DivX IntIncX CGLongX CGMidX CGShortX RtrnCapX MiscIncX].index_with("XOut")
+  }.freeze
+
+  # An apostrophe year more than this many years ahead is read as 19xx.
+  MAX_YEARS_AHEAD = 50
 
   # Sections that hold lists rather than an account's transactions.
   NON_ACCOUNT_TYPES = %w[Tag Cat Class Security Prices Memorized].freeze
@@ -78,7 +92,7 @@ module QifParser
 
   ParsedInvestmentTransaction = Struct.new(
     :date, :action, :security_name, :security_ticker,
-    :price, :qty, :amount, :memo, :payee, :category, :tags, :account_name, :account_type,
+    :price, :qty, :amount, :transfer_amount, :memo, :payee, :category, :tags, :account_name, :account_type,
     keyword_init: true
   )
 
@@ -199,7 +213,11 @@ module QifParser
     content = normalize_line_endings(content)
 
     transaction_sections(content).filter_map do |section|
-      record = parse_records(section[:content]).find { |r| opening_balance_record?(r) }
+      # An investment record with an action is imported as an entry, which already
+      # carries the money.
+      record = parse_records(section[:content]).find do |r|
+        opening_balance_record?(r) && !(section[:type] == "Invst" && r["N"].present?)
+      end
       next unless record
 
       date   = parse_qif_date(record["D"], date_format: date_format)
@@ -317,6 +335,30 @@ module QifParser
         )
       end
     end
+  end
+
+  # Splits an investment transaction that moves its cash to or from another
+  # account into the action itself and the transfer. Any other transaction is
+  # returned alone.
+  def self.split_transfer(transaction)
+    transfer_action = TRANSFER_BY_ACTION[transaction.action]
+    return [ transaction ] unless transfer_action
+
+    action = transaction.dup
+    action.action = transaction.action.delete_suffix("X")
+
+    transfer = ParsedInvestmentTransaction.new(
+      date:         transaction.date,
+      action:       transfer_action,
+      amount:       transaction.transfer_amount || transaction.amount,
+      memo:         transaction.memo,
+      category:     "",
+      tags:         [],
+      account_name: transaction.account_name,
+      account_type: transaction.account_type
+    )
+
+    [ action, transfer ]
   end
 
   # ------------------------------------------------------------------
@@ -557,15 +599,19 @@ module QifParser
   #   2. Replaces the Quicken apostrophe with the file's date separator
   #   3. Collapses whitespace (removes it for numeric dates; keeps single
   #      spaces for month-name dates since the space IS the separator)
-  #   4. Expands 2-digit years to 4-digit (00-99 → 2000-2099, capped at current year)
+  #   4. Expands 2-digit years to 4-digit (00-99 → 2000-2099, capped at the current
+  #      year; Quicken writes 20xx years with an apostrophe, so those may be later)
   #   5. Returns a cleaned date string suitable for Date.strptime
   def self.normalize_qif_date(date_str)
     return nil if date_str.blank?
 
     s = date_str.strip
 
+    latest_year = Date.current.year
+
     # Replace Quicken apostrophe year separator with the preceding separator
     if s.include?("'")
+      latest_year += MAX_YEARS_AHEAD
       sep = s.match(%r{[/.\-]})&.to_s || "/"
       s = s.gsub("'", sep)
     end
@@ -586,7 +632,7 @@ module QifParser
     if !s.match?(/\d{4}/) && (m = s.match(%r{\A(.+[/.\- ])(\d{2})\z}))
       short_year = m[2].to_i
       full_year  = 2000 + short_year
-      full_year -= 100 if full_year > Date.today.year
+      full_year -= 100 if full_year > latest_year
       s = "#{m[1]}#{full_year}"
     end
 
@@ -673,7 +719,7 @@ module QifParser
     qty    = parse_qif_amount(record["Q"])
     amount = parse_qif_amount(record["T"] || record["U"])
 
-    category, tags = parse_category_and_tags(record["L"])
+    category, tags = parse_category_and_tags(record["L"]&.sub(%r{/?\|\[[^\]]*\]}, ""))
 
     ParsedInvestmentTransaction.new(
       date:            date,
@@ -683,6 +729,7 @@ module QifParser
       price:           price,
       qty:             qty,
       amount:          amount,
+      transfer_amount: parse_qif_amount(record["$"]),
       memo:            record["M"]&.strip,
       payee:           record["P"]&.strip,
       category:        category,
