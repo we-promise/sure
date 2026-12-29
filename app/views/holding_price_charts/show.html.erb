@@ -2,10 +2,10 @@
   <div class="px-3 py-2 space-y-2">
     <div class="flex items-center justify-between gap-2">
       <div>
-        <% if @split %>
-          <p class="text-sm text-secondary"><%= t(".split", date: l(@split.ex_date, format: :long)) %></p>
-        <% elsif @series&.trend %>
-          <%= render partial: "shared/trend_change", locals: { trend: @series.trend, comparison_label: @comparison_label } %>
+        <% if @chart.any? && @chart.split %>
+          <p class="text-sm text-secondary"><%= t(".split", date: l(@chart.split.ex_date, format: :long)) %></p>
+        <% elsif @chart.any? %>
+          <%= render partial: "shared/trend_change", locals: { trend: @chart.trend, comparison_label: @comparison_label, precision: @chart.precision } %>
         <% end %>
       </div>
       <%= render UI::PeriodPicker.new(
@@ -17,7 +17,7 @@
     </div>
 
     <div class="h-48">
-      <% if @series %>
+      <% if @chart.any? %>
         <div id="<%= dom_id(@holding, :price_chart_line) %>"
              class="w-full h-full"
              data-controller="time-series-chart"

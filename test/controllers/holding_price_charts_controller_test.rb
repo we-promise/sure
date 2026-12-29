@@ -111,6 +111,17 @@ class HoldingPriceChartsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: /#{Regexp.escape(I18n.t("holding_price_charts.show.vs_available_history"))}/
   end
 
+  # Repeated on the ex-date itself, the price is from before the split. A quote
+  # of that day is not.
+  test "gives no change when the first close repeats a price on the day of the split" do
+    holding = split_holding(ex_date: 3.days.ago.to_date)
+    holding.security.prices.where(date: 3.days.ago.to_date).update_all(carried_forward: true)
+
+    get holding_price_chart_path(holding), params: { period: "last_30_days" }
+
+    assert_select "p", text: I18n.t("holding_price_charts.show.split", date: I18n.l(3.days.ago.to_date, format: :long))
+  end
+
   # Stored history can have a gap, and the quote a price repeats can be missing.
   test "gives the change when the only earlier quote is not the one the first close repeats" do
     holding = split_holding(ex_date: 1.year.ago.to_date)
@@ -151,9 +162,47 @@ class HoldingPriceChartsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: /#{Regexp.escape(I18n.t("holding_price_charts.show.vs_available_history"))}/
   end
 
+  test "the first point has no change, as there is nothing before it" do
+    get holding_price_chart_path(priced_holding(100, 90, 110)), params: { period: "last_30_days" }
+
+    assert_equal [ "0.0", "-10.0", "20.0" ], chart_data["values"].map { |point| point.dig("trend", "value", "amount") }
+    assert_equal [ "$0.00", "-$10.00", "$20.00" ], chart_data["values"].map { |point| point.dig("trend", "value", "formatted") }
+  end
+
+  # Prices are stored to four decimals. Rounded to cents, a price this low moves
+  # in steps, or not at all.
+  test "a price of less than one unit is shown to the decimals it is stored in" do
+    get holding_price_chart_path(priced_holding("0.0010", "0.0040")), params: { period: "last_30_days" }
+
+    first, last = chart_data["values"]
+    assert_equal [ "0.001", "0.004" ], [ first, last ].map { |point| point.dig("value", "amount") }
+    assert_equal [ "$0.0010", "$0.0040" ], [ first, last ].map { |point| point.dig("trend", "current", "formatted") }
+    assert_equal [ "$0.0030", "300.0%", "up" ], [ last.dig("trend", "value", "formatted"), last.dig("trend", "percent_formatted"), last.dig("trend", "icon").delete_prefix("arrow-") ]
+    assert_equal [ "$0.0030", "300.0%" ], [ chart_data.dig("trend", "value", "formatted"), chart_data.dig("trend", "percent_formatted") ]
+    assert_select "p", text: /\$0\.0030\s+\(\s*300\.0%\)/
+
+    # The whole line is in the decimals its lowest price needs.
+    get holding_price_chart_path(priced_holding("0.0125", "1.5")), params: { period: "last_30_days" }
+    assert_equal [ "$0.0125", "$1.5000" ], chart_data["values"].map { |point| point.dig("value", "formatted") }
+  end
+
+  test "a price of one unit or more is shown to the currency's own decimals" do
+    get holding_price_chart_path(priced_holding("1.0000", "1.2345")), params: { period: "last_30_days" }
+
+    assert_equal [ "$1.00", "$1.23" ], chart_data["values"].map { |point| point.dig("value", "formatted") }
+    assert_select "p", text: /\$0\.23\s+\(\s*23\.0%\)/
+  end
+
   private
     def chart_data
       JSON.parse(css_select("[data-controller='time-series-chart']").first["data-time-series-chart-data-value"])
+    end
+
+    # One close a day up to yesterday.
+    def priced_holding(*closes)
+      security = Security.create!(ticker: "PRCD#{closes.last}", name: "Priced")
+      closes.reverse.each.with_index(1) { |price, days| security.prices.create!(date: days.days.ago.to_date, price: price, currency: "USD") }
+      @holding.account.holdings.create!(security: security, date: Date.current, qty: 1, price: closes.last, amount: closes.last, currency: "USD")
     end
 
     # Closes 3 days ago and 1 day ago, either side of the day in between.
