@@ -91,7 +91,7 @@ class ProviderAccount < ApplicationRecord
     return unless balance_reported?
 
     reading = ProviderItem::BalanceReading.new(date: Date.current, payments_fetched: false)
-    record_current_balance(balance_for(current_account.accountable_type), reading)
+    record_current_balance(current_account.balance, reading)
   end
 
   private
