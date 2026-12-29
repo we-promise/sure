@@ -59,11 +59,11 @@ class MonobankItem < ProviderItem
   end
 
   # Process each linked, visible Monobank account, returning a per-account result array.
-  def process_accounts
+  def process_accounts(synced_at: nil)
     return [] if monobank_accounts.empty?
 
     monobank_accounts.joins(:account).merge(Account.visible).map do |monobank_account|
-      result = MonobankAccount::Processor.new(monobank_account).process
+      result = MonobankAccount::Processor.new(monobank_account, synced_at: synced_at).process
       if result.is_a?(Hash) && result.with_indifferent_access[:success] == false
         { monobank_account_id: monobank_account.id, success: false, error: I18n.t("monobank_item.errors.account_processing_failed") }
       else

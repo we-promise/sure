@@ -96,7 +96,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "h1", text: I18n.t("portfolios.show.title")
     assert_select "turbo-frame#portfolio_sections"
-    assert_equal %w[kpis performance value_chart holdings accounts], css_select("[data-section-key]").map { |node| node["data-section-key"] }
+    assert_equal %w[kpis performance value_chart realized_gains income holdings accounts targets x_ray], css_select("[data-section-key]").map { |node| node["data-section-key"] }
   end
 
   test "the period picker reflects the requested period" do
@@ -606,12 +606,15 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_match I18n.t("portfolios.kpi_row.no_data"), response.body
   end
 
-  # Six cards of the same shape, each a rate: distinct figures per card, so a
-  # card that printed its neighbour's would show.
+  # Eight cards of the same shape: distinct figures per card, so a card that
+  # printed its neighbour's would show. Six are rates; Sharpe and Sortino are
+  # ratios, printed as plain numbers rather than percentages.
   test "each return card prints its own figure" do
+    @family.update!(risk_free_rate_percent: 4)
     {
       time_weighted_return: "0.1", annualized_time_weighted_return: "0.2", money_weighted_return: "0.3",
-      annualized_money_weighted_return: "0.4", volatility: "0.05", max_drawdown: "0.06"
+      annualized_money_weighted_return: "0.4", volatility: "0.05", max_drawdown: "0.06",
+      sharpe: "1.254", sortino: "-2.5"
     }.each { |method, rate| Portfolio::Performance.any_instance.stubs(method).returns(BigDecimal(rate)) }
     Portfolio::Performance.any_instance.stubs(:rate_missing?).returns(false)
     Portfolio::Performance.any_instance.stubs(:suppressed_dates).returns([])
@@ -623,8 +626,9 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
       [ card.at_css("span").text.strip, card.at_css("p").text.strip ]
     end
     expected = { twr: "10.00%", annualized_twr: "20.00%", mwr: "30.00%", annualized_mwr: "40.00%",
-                 volatility: "5.00%", max_drawdown: "6.00%" }
+                 volatility: "5.00%", max_drawdown: "6.00%", sharpe: "1.25", sortino: "-2.50" }
     assert_equal expected.transform_keys { |key| I18n.t("portfolios.performance.#{key}") }, cards
+    assert_select "#portfolio-risk-free-rate-prompt", count: 0
   end
 
   # A time-weighted return removes external flows by definition. With any
@@ -717,7 +721,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     # account holds a balance on two days of the period, so there is no
     # time-weighted return to draw, rather than a flat line of 100s chained
     # from calendar rows of zeros.
-    assert_equal %w[value_chart kpis performance holdings accounts], css_select("[data-section-key]").map { |node| node["data-section-key"] }
+    assert_equal %w[value_chart kpis performance realized_gains income holdings accounts targets x_ray], css_select("[data-section-key]").map { |node| node["data-section-key"] }
     assert_select "[data-section-key=kpis][data-reports-section-collapsed-value=?]", "true"
     assert_select "[data-section-key=value_chart][data-reports-section-collapsed-value=?]", "false"
   end
@@ -759,11 +763,11 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_nil @user.reload.preferences["reports_section_order"]
   end
 
-  # `drivers` is a key not in Portfolio::SectionRegistry::KEYS, and is
+  # `allocation` is a key not in Portfolio::SectionRegistry::KEYS, and is
   # dropped like any other unknown key.
   test "drops section keys the registry does not know, in both shapes" do
     patch update_preferences_portfolio_path,
-      params: { preferences: { portfolio_section_order: %w[kpis drivers nonsense value_chart accounts], portfolio_collapsed_sections: { kpis: true, drivers: true, nonsense: true } } },
+      params: { preferences: { portfolio_section_order: %w[kpis allocation nonsense value_chart accounts], portfolio_collapsed_sections: { kpis: true, allocation: true, nonsense: true } } },
       as: :json
 
     assert_response :ok
@@ -784,7 +788,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "holdings" => true }, @user.preferences["portfolio_collapsed_sections"])
 
     get portfolio_path
-    assert_equal %w[accounts holdings kpis performance value_chart], css_select("[data-section-key]").map { |node| node["data-section-key"] }
+    assert_equal %w[accounts holdings kpis performance value_chart realized_gains income targets x_ray], css_select("[data-section-key]").map { |node| node["data-section-key"] }
     assert_select "[data-section-key=holdings][data-reports-section-collapsed-value=?]", "true"
   end
 
@@ -1158,8 +1162,11 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     # and accounts sections, 10 accounts and 60 holdings, none of them per
     # holding; 68 with the KPI row and the value chart, which read the
     # family-wide figures and series once each; 75 with the performance and
-    # index chart sections, which share one Portfolio::Performance. The ceiling is that figure plus a little headroom, not a
-    # guess; the assertion below is the one that matters.
+    # index chart sections, which share one Portfolio::Performance; 79 with
+    # realised gains and the account comparison's one read of closing balances;
+    # 87 with income, which reads the twelve months to today beside the period.
+    # The ceiling is that figure plus a little headroom, not a guess; the
+    # assertion below is the one that matters.
     assert_operator baseline.size, :<=, PORTFOLIO_QUERY_CEILING, "GET /portfolio issued #{baseline.size} queries"
 
     build_portfolio(accounts: 10, securities: 2, existing_accounts: @family.accounts.where("name LIKE 'Bulk %'").to_a)
@@ -1171,7 +1178,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
 
   # One more than before for the sidebar's grouped unread count per account
   # (AccountsHelper#sidebar_unread_counts), which does not depend on holdings.
-  PORTFOLIO_QUERY_CEILING = 79
+  PORTFOLIO_QUERY_CEILING = 91
 
   test "the account filter narrows the page to one account and keeps it in the period and sort links" do
     investment = accounts(:investment)
