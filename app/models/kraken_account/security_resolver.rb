@@ -44,8 +44,8 @@ class KrakenAccount::SecurityResolver
 
   # Tickers this resolver created before an asset's canonical code changed.
   # Kraken's NANO resolved to CRYPTO:NANO until it was canonicalised to XNO;
-  # trades already attached to that security must stay with the asset, so the
-  # old record is renamed rather than left beside a new CRYPTO:XNO.
+  # trades already attached to that security stay with the asset, so the old
+  # record is renamed when no CRYPTO:XNO exists yet.
   LEGACY_TICKERS = { "XNO" => [ "NANO" ] }.freeze
 
   class << self
@@ -56,21 +56,6 @@ class KrakenAccount::SecurityResolver
       ticker = "#{TICKER_PREFIX}#{asset}"
 
       existing_security(ticker) || adopt_legacy_security(ticker, asset) || create_security(ticker, asset)
-    end
-
-    # [canonical, legacy] security pairs that both exist, e.g. CRYPTO:XNO and
-    # CRYPTO:NANO.
-    def coexisting_legacy_securities
-      LEGACY_TICKERS.flat_map do |asset, legacies|
-        ticker = "#{TICKER_PREFIX}#{asset}"
-        canonical = Security.find_by(ticker: ticker, exchange_operating_mic: EXCHANGE_MIC) ||
-          Security.where(ticker: ticker).order(:created_at).first
-        next [] if canonical.nil?
-
-        Security.where(ticker: legacies.map { |legacy| "#{TICKER_PREFIX}#{legacy}" })
-          .where.not(id: canonical.id)
-          .map { |legacy| [ canonical, legacy ] }
-      end
     end
 
     # "XBT.M" -> "BTC", "DOT28.S" -> "DOT", "CRYPTO:ETH" -> "ETH"
@@ -104,16 +89,22 @@ class KrakenAccount::SecurityResolver
         security
       end
 
-      # Only when no security has the canonical ticker yet. If both exist, the
-      # canonical one is used and the legacy record is kept, since other
-      # integrations may hold it; KrakenAccount::LegacySecurityReconciler moves
-      # each Kraken account's own trades and holdings off it instead.
+      # Only when no security has the canonical ticker yet, so the history
+      # already on CRYPTO:NANO stays with the asset. If both exist, the
+      # canonical one is used and the legacy record is left as it is. One kept
+      # under another provider keeps that provider's online state.
       def adopt_legacy_security(ticker, asset)
         Array(LEGACY_TICKERS[asset]).each do |legacy|
           security = existing_security("#{TICKER_PREFIX}#{legacy}")
           next if security.nil?
 
-          security.update!(ticker: ticker, name: asset)
+          attrs = { ticker: ticker, name: asset }
+          # Lookups under the old code failed for that code, not for the
+          # asset: bring the renamed security back to be priced as XNO.
+          if security.price_provider == PRICE_PROVIDER
+            attrs.merge!(offline: false, offline_reason: nil, failed_fetch_count: 0, failed_fetch_at: nil)
+          end
+          security.update!(attrs)
           return security
         rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique => e
           Rails.logger.warn "KrakenAccount::SecurityResolver - could not rename #{security&.ticker} to #{ticker}: #{e.message}"
