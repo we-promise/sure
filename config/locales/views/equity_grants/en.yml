@@ -13,6 +13,7 @@ en:
     forfeit:
       forfeited: Remaining units marked as forfeited
     csv_import:
+      after_forfeiture: This grant was forfeited on %{date}, and vests after that date don't count. Change or clear the date on the grant first.
       columns_missing: The CSV needs at least a vest_date and a units column, with commas between columns.
       currency_differs: "\"%{value}\" isn't in this account's currency, %{currency}."
       date_unreadable: "Couldn't read the date \"%{value}\". Use YYYY-MM-DD."

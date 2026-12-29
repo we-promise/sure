@@ -33,8 +33,9 @@ class EquityGrant::CsvImport
   # Unambiguous formats, tried after ISO dates and the family's own format.
   FALLBACK_DATE_FORMATS = [ "%b-%d-%Y", "%d-%b-%Y", "%b %d, %Y", "%d %b %Y" ].freeze
 
-  # "1,234", "1,234,567" and "1.234.567". A lone "1.234" is a decimal.
-  GROUPED_BY_THOUSANDS = /\A\d{1,3}((,\d{3})+|(\.\d{3}){2,})\z/
+  # "1,234", "1,234,567" and "1.234.567". A lone "1.234" is a decimal, and so
+  # is "0,125".
+  GROUPED_BY_THOUSANDS = /\A[1-9]\d{0,2}((,\d{3})+|(\.\d{3}){2,})\z/
 
   def initialize(account:, content:, default_ticker: nil)
     @account = account
@@ -45,7 +46,8 @@ class EquityGrant::CsvImport
 
   def import!
     rows = parse_rows
-    @types_given = rows.any? { |row| HEADERS[:grant_type].any? { |header| row[header].present? } }
+    # A type that can't be read says nothing about the rows without one.
+    @types_given = rows.any? { |row| HEADERS[:grant_type].any? { |header| grant_type_in(row[header].to_s.strip) } }
     readings = rows.map do |row|
       read(row)
     rescue Error => e
@@ -53,6 +55,7 @@ class EquityGrant::CsvImport
     end
     vesting = readings.grep(Hash).select { |values| vests?(values) }
     @types_by_day = vesting.group_by { |values| day_of(values) }.transform_values { |same_day| same_day.map { |values| type_of(values) } }
+    @tickers_by_identifier = vesting.select { |values| values[:ticker] }.reverse.to_h { |values| [ values[:grant_identifier], values[:ticker] ] }
     imported = 0
     errors = []
 
@@ -125,6 +128,8 @@ class EquityGrant::CsvImport
       grant.save!
 
       vest = grant.vests.find_or_initialize_by(vest_date: values[:vest_date])
+      # It would never count or show, as in the Add vests form.
+      raise Error, t(:after_forfeiture, date: I18n.l(grant.forfeited_on, format: :long)) if vest.new_record? && vest.forfeited?
       # A second row for the date would replace the first one's units.
       raise Error, t(:vest_repeated, date: I18n.l(vest.vest_date, format: :long)) if imported_vests.include?(vest.id)
 
@@ -136,10 +141,13 @@ class EquityGrant::CsvImport
     end
 
     # The ticker typed beside the file is for new grants, so it can't replace
-    # one a grant already has.
+    # one a grant already has. A row without a ticker takes the one another row
+    # gives its grant ID, so importing again reads the same rows.
     def find_or_build_grant(values)
       grant = if values[:grant_identifier]
-        account.equity_grants.find_or_initialize_by(grant_identifier: values[:grant_identifier])
+        account.equity_grants.find_or_initialize_by(grant_identifier: values[:grant_identifier]).tap do |found|
+          found.ticker ||= values[:ticker] || @tickers_by_identifier[values[:grant_identifier]]
+        end
       elsif values[:grant_date]
         find_or_build_same_day_grant(values)
       else
@@ -174,8 +182,10 @@ class EquityGrant::CsvImport
     def day_of(values) = [ ticker_of(values), values[:grant_date], values[:grant_identifier] ]
 
     def read_grant_type(text)
-      text.downcase.delete_suffix("s").presence_in(EquityGrant::GRANT_TYPES) || raise(Error, t(:grant_type_unreadable, value: text.truncate(40)))
+      grant_type_in(text) || raise(Error, t(:grant_type_unreadable, value: text.truncate(40)))
     end
+
+    def grant_type_in(text) = text.downcase.delete_suffix("s").presence_in(EquityGrant::GRANT_TYPES)
 
     def read_date(text)
       formats = text.match?(/\A\d{4}-\d{2}-\d{2}\z/) ? [ "%Y-%m-%d" ] : [ account.family.date_format, *FALLBACK_DATE_FORMATS ].compact
@@ -215,7 +225,7 @@ class EquityGrant::CsvImport
       whole, fraction = fraction, "" if separator.empty?
       return unless "#{whole}#{fraction}".match?(/\d/) && fraction.match?(/\A\d*\z/)
       return if whole.include?(separator) && separator.present?
-      return unless whole.match?(/\A\d*\z/) || whole.match?(GROUPED_BY_THOUSANDS) || whole.match?(/\A\d{1,3}\.\d{3}\z/)
+      return unless whole.match?(/\A\d*\z/) || whole.match?(GROUPED_BY_THOUSANDS) || whole.match?(/\A[1-9]\d{0,2}\.\d{3}\z/)
 
       BigDecimal("#{whole.delete(",.").presence || 0}.#{fraction.presence || 0}")
     end

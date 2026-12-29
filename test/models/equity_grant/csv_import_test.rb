@@ -47,7 +47,7 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
 
   test "reads the ways a spreadsheet writes a number" do
     { "1234" => "1234", "1,234" => "1234", "1,234,567" => "1234567", "1.234.567" => "1234567", "1,234.56" => "1234.56", "1.234,56" => "1234.56",
-      "12,5" => "12.5", "1.234" => "1.234", ".5" => "0.5", "$1 234.50" => "1234.5", "(300.00)" => "-300", "-300" => "-300", "-$300" => "-300", "($300)" => "-300", "300$" => "300" }.each do |text, number|
+      "12,5" => "12.5", "1.234" => "1.234", "0,125" => "0.125", "0.125" => "0.125", ".5" => "0.5", "$1 234.50" => "1234.5", "(300.00)" => "-300", "-300" => "-300", "-$300" => "-300", "($300)" => "-300", "300$" => "300" }.each do |text, number|
       import("grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,60,\"#{text}\"\n")
 
       assert_equal BigDecimal(number), grant("RS1").vests.sole.net_proceeds, text
@@ -163,6 +163,45 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
 
     assert_match "More than one grant", import("ticker,grant_date,vest_date,units\nACME,2025-03-01,2026-03-15,30\n").errors.sole
     assert_empty grants.flat_map { |grant| grant.vests.reload.to_a }
+  end
+
+  test "a type that can't be read doesn't choose a grant for the rows without one" do
+    grants = %w[rsu option].map { |type| @account.equity_grants.create!(ticker: "ACME", grant_type: type, grant_date: Date.new(2025, 3, 1)) }
+    header = "ticker,grant_type,grant_date,vest_date,units\n"
+
+    [ "ACME,warrant,2025-03-01,2026-06-15,5\n", "Total,warrant,,,5\n" ].each do |unreadable|
+      result = import(header + unreadable + "ACME,,2025-03-01,2026-03-15,30\n")
+
+      assert_equal 0, result.imported
+      assert_match "Row 3: More than one grant", result.errors.last
+    end
+    assert_empty grants.flat_map { |grant| grant.vests.reload.to_a }
+  end
+
+  test "a new vest after its grant was forfeited is reported, and one already there is updated" do
+    csv = "grant_id,ticker,total_units,vest_date,units\nRS1,ACME,100,2026-02-15,60\n"
+    import(csv + "RS1,ACME,100,2026-03-15,40\n")
+    grant("RS1").update!(forfeited_on: Date.new(2026, 3, 1))
+
+    result = import(csv + "RS1,ACME,100,2026-03-15,45\nRS1,ACME,900,2026-04-15,40\n")
+
+    assert_equal 2, result.imported
+    assert_match "Row 4: This grant was forfeited on March 1, 2026", result.errors.sole
+    assert_equal [ 100, [ 60, 45 ] ], [ grant("RS1").total_units, grant("RS1").vests.map(&:units) ]
+  end
+
+  test "a row without a ticker takes the one its grant ID has elsewhere in the file, the first time and again" do
+    csv = "grant_id,ticker,vest_date,units\nRS1,,2026-03-15,60\nRS1,ACME,2026-03-15,40\n"
+
+    [ nil, "WXYZ" ].each do |typed|
+      @account.equity_grants.destroy_all
+      2.times do
+        result = import(csv, default_ticker: typed)
+
+        assert_match "Row 3: An earlier row has this grant's vest", result.errors.sole
+        assert_equal [ "ACME", [ 60 ] ], [ grant("RS1").ticker, grant("RS1").vests.map(&:units) ]
+      end
+    end
   end
 
   test "a row that fails leaves no grant behind, and the others import" do
