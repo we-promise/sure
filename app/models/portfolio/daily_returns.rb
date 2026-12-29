@@ -659,17 +659,24 @@ class Portfolio::DailyReturns
                                         ELSE -entries.amount * entry_fx.rate * fx.rate
                                    END
                               ELSE 0 END), 0) AS external_flow,
-            -- The SAME value is already in the balance row's
-            -- net_market_flows: a journal carries `amount: 0`, so
-            -- Balance::BaseCalculator books its whole arriving value as market
-            -- movement. Counting it as an external flow as well would leave the
-            -- identity short by exactly the journal, and `unexplained` would
-            -- carry minus its value on every journal day. Reported separately
-            -- here so the final SELECT can take it back out of `market`.
+            -- The SAME value is already in the balance row: a journal carries
+            -- `amount: 0`, so Balance::BaseCalculator books its arriving value
+            -- as market movement, or as a non-cash flow, which the final
+            -- SELECT puts back first (booked_journals_by_date). Counting it as
+            -- an external flow as well would leave the identity short by
+            -- exactly the journal, and `unexplained` would carry minus its
+            -- value on every journal day. Reported separately here so the
+            -- final SELECT can take it back out of `market`.
             COALESCE(SUM(CASE WHEN #{fragment(:journal_predicate)}
                               AND #{fragment(:flow_class_sql)} IN ('external_inflow', 'external_outflow')
                               THEN COALESCE(#{journal_value_sql}, 0)
                               ELSE 0 END), 0) AS journal_flow,
+            -- What booked_journals_by_date reads: whether the day holds a
+            -- journal, and what its cash-settled trades moved, in the sign the
+            -- balance books them (a buy into the holdings, a sale out).
+            COALESCE(BOOL_OR(#{fragment(:journal_predicate)}), false) AS has_journal,
+            COALESCE(SUM(CASE WHEN entries.entryable_type = 'Trade' AND trades.qty <> 0
+                              THEN entries.amount * entry_fx.rate * fx.rate END), 0) AS cash_settled_trades,
             -- The units every trade moved (a buy, a sale, a journal), at the
             -- day's price from the same holdings row and in the same two steps
             -- as a journal's value: what openings_by_date takes out of a first
@@ -899,6 +906,32 @@ class Portfolio::DailyReturns
             BOOL_OR(contribution_journal_unpriced) AS contribution_journal_unpriced
           FROM flows_by_account_date
           GROUP BY date
+        ),
+        -- The journal value the balance booked as a non-cash flow rather than
+        -- as market movement: the row's non-cash flows less the day's
+        -- cash-settled trades, which are the rest of them. Internal journals
+        -- are in it too, so a move between two selected accounts priced apart
+        -- keeps its difference in `market`.
+        --
+        -- Only on a day that holds a journal: on any other the two can differ
+        -- for reasons of their own. A row with neither non-cash flow booked
+        -- nothing, whatever traded that day: IbkrAccount::HistoricalBalancesSync
+        -- writes both as 0.
+        booked_journals_by_date AS (
+          SELECT
+            fa.date,
+            SUM((bb.non_cash_inflows - bb.non_cash_outflows) * bb.flows_factor * booked_fx.rate
+                - fa.cash_settled_trades) AS booked_flow
+          FROM flows_by_account_date fa
+          JOIN scoped_accounts sa ON sa.id = fa.account_id
+          JOIN balances bb
+            ON bb.account_id = sa.id AND bb.currency = sa.currency AND bb.date = fa.date
+          LEFT JOIN LATERAL (
+            SELECT #{rate_lookup('sa.currency', 'fa.date - 1')} AS rate
+          ) booked_fx ON TRUE
+          WHERE fa.has_journal
+            AND (bb.non_cash_inflows <> 0 OR bb.non_cash_outflows <> 0)
+          GROUP BY fa.date
         ),
         -- A journal that could not be valued on its own date, carried to the
         -- first later day on which the account's holding of that security has
@@ -1160,11 +1193,12 @@ class Portfolio::DailyReturns
           b.value_open + CASE WHEN b.date = DATE :start_date THEN COALESCE(o.opened_value, 0) ELSE 0 END AS value_open,
           -- The journal is now an external flow, so it must stop being a
           -- market move. Same value, same row, taken out of the driver that
-          -- double-counted it.
+          -- double-counted it, once what the balance had already taken out of
+          -- `market` is put back.
           -- A commission on a trade is a fee, not a market loss: added back
           -- here and counted in `fees` below, so the identity is unchanged.
           -- An opening is value arriving (openings_by_date), not a market move.
-          b.market - COALESCE(f.journal_flow, 0) - COALESCE(cj.carried_flow, 0) + COALESCE(f.trade_fees, 0)
+          b.market + COALESCE(bj.booked_flow, 0) - COALESCE(f.journal_flow, 0) - COALESCE(cj.carried_flow, 0) + COALESCE(f.trade_fees, 0)
             - COALESCE(o.opened_value, 0) AS market,
           b.revaluations,
           b.fx_effect,
@@ -1202,6 +1236,7 @@ class Portfolio::DailyReturns
           COALESCE(f.fees, 0) + COALESCE(f.trade_fees, 0) AS fees
         FROM balances_by_date b
         LEFT JOIN flows_by_date f ON f.date = b.date
+        LEFT JOIN booked_journals_by_date bj ON bj.date = b.date
         LEFT JOIN carried_journals_by_date cj ON cj.date = b.date
         LEFT JOIN arrivals_by_date arr ON arr.date = b.date
         LEFT JOIN departures_by_date dep ON dep.date = b.date
