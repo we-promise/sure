@@ -273,7 +273,7 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
   test "create re-renders the form with a stray remove_account_identifier when the account must be rebuilt" do
     # A failure whose record is neither the account nor tied to one makes
     # #create rebuild the account from the submitted params.
-    Account.any_instance.stubs(:lock_saved_attributes!).raises(ActiveRecord::RecordInvalid.new(Depository.new))
+    Account::OpeningBalanceManager.any_instance.stubs(:set_opening_balance).raises(ActiveRecord::RecordInvalid.new(Depository.new))
 
     post depositories_path, params: {
       account: { name: "Rebuilt Checking", currency: "USD", balance: 100, accountable_type: "Depository", remove_account_identifier: "1" }

@@ -47,7 +47,7 @@ module AccountableResource
       # A new account has no sales to restate, so it starts on the default method.
       @account = Current.family.accounts.create_and_sync(
         create_params.merge(owner: Current.user, logo_chosen: logo_chosen?),
-        opening_balance_date: opening_balance_date
+        opening_balance_date: opening_balance_date,
         skip_initial_sync: true
       )
       # `sync_later` reloads the account it is called on, which would drop an
