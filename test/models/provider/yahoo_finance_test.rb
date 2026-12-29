@@ -698,6 +698,71 @@ class Provider::YahooFinanceTest < ActiveSupport::TestCase
   end
 
 
+  test "search_securities maps Yahoo's other exchange codes to their MICs" do
+    # Yahoo's own answers: code => [ symbol, display name, MIC ]
+    listings = {
+      "EBS" => [ "NESN.SW", "Swiss", "XSWX" ],
+      "MIL" => [ "ENI.MI", "Milan", "XMIL" ],
+      "MCE" => [ "SAN.MC", "Madrid Stock Exchange CATS", "XMAD" ],
+      "LIS" => [ "EDP.LS", "Lisbon Stock Exchange", "XLIS" ],
+      "ISE" => [ "A5G.IR", "Irish", "XDUB" ],
+      "VIE" => [ "OMV.VI", "Vienna", "XWBO" ],
+      "STO" => [ "VOLV-B.ST", "Stockholm", "XSTO" ],
+      "CPH" => [ "NOVO-B.CO", "Copenhagen", "XCSE" ],
+      "HEL" => [ "NOKIA.HE", "HEL", "XHEL" ],
+      "ICE" => [ "ARION.IC", "ICE", "XICE" ],
+      "OSL" => [ "EQNR.OL", "Oslo", "XOSL" ],
+      "MUN" => [ "BMW.MU", "Munich", "XMUN" ],
+      "STU" => [ "BMW.SG", "Stuttgart", "XSTU" ],
+      "DUS" => [ "BMW.DU", "Dusseldorf Stock Exchange", "XDUS" ],
+      "HAM" => [ "BMW.HM", "Hamburg", "XHAM" ],
+      "HAN" => [ "BMW.HA", "Hanover", "XHAN" ],
+      "PRA" => [ "CEZ.PR", "Prague Stock Exchange", "XPRA" ],
+      "WSE" => [ "PKN.WA", "WSE", "XWAR" ],
+      "ATH" => [ "HTO.AT", "Athens", "XATH" ],
+      "IST" => [ "THYAO.IS", "IST", "XIST" ],
+      "JPX" => [ "7203.T", "Tokyo Stock Exchange", "XJPX" ],
+      "SHH" => [ "600519.SS", "Shanghai", "XSHG" ],
+      "SHZ" => [ "000001.SZ", "Shenzhen", "XSHE" ],
+      "KSC" => [ "005930.KS", "Korea", "XKRX" ],
+      "KOE" => [ "247540.KQ", "KOSDAQ", "XKOS" ],
+      "TAI" => [ "2330.TW", "Taiwan", "XTAI" ],
+      "SES" => [ "D05.SI", "Singapore", "XSES" ],
+      "SET" => [ "PTT.BK", "SET", "XBKK" ],
+      "KLS" => [ "1155.KL", "Kuala Lumpur Stock Exchange", "XKLS" ],
+      "NZE" => [ "FPH.NZ", "New Zealand", "XNZE" ],
+      "MEX" => [ "WALMEX.MX", "Mexico", "XMEX" ],
+      "BUE" => [ "GGAL.BA", "Buenos Aires", "XBUE" ],
+      "SAO" => [ "PETR4.SA", "São Paulo", "BVMF" ],
+      "SGO" => [ "FALABELLA.SN", "Santiago Stock Exchange", "XSGO" ],
+      "TLV" => [ "TEVA.TA", "Tel Aviv", "XTAE" ],
+      "DFM" => [ "EMAAR.AE", "DFM", "XDFM" ],
+      "SAU" => [ "2222.SR", "Saudi Stock Exchange", "XSAU" ],
+      "JNB" => [ "NPN.JO", "Johannesburg Stock Exchange", "XJSE" ]
+    }
+    mock_response = mock
+    mock_response.stubs(:body).returns({
+      quotes: listings.map { |code, (symbol, display, _mic)| { symbol: symbol, shortname: symbol, exchange: code, exchDisp: display } }
+    }.to_json)
+
+    @provider.stubs(:client).returns(mock_client = mock)
+    mock_client.stubs(:get).returns(mock_response)
+
+    response = @provider.search_securities("world")
+
+    assert response.success?
+    by_symbol = response.data.index_by(&:symbol)
+    listings.each do |code, (symbol, _display, mic)|
+      assert_equal mic, by_symbol.fetch(symbol).exchange_operating_mic, code
+      assert_equal Security::EXCHANGES.fetch(mic)["country"], by_symbol.fetch(symbol).country_code, code
+    end
+
+    # Codes seen in Yahoo's chart answers only
+    { "MCX" => "MISX", "FKA" => "XFKA", "SAP" => "XSAP", "CAI" => "XCAI" }.each do |code, mic|
+      assert_equal mic, @provider.send(:map_exchange_mic, code), code
+    end
+  end
+
   test "search_securities preserves catalog countries and display-name fallback" do
     mock_response = mock
     mock_response.stubs(:body).returns({

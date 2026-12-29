@@ -1356,11 +1356,11 @@ class Provider::YahooFinance < Provider
         "XAMS" # Euronext Amsterdam
       when "BRU"
         "XBRU" # Euronext Brussels
-      when "SWX"
+      when "SWX", "EBS"
         "XSWX" # SIX Swiss Exchange
       when "HKG"
         "XHKG" # Hong Kong Stock Exchange
-      when "TYO"
+      when "TYO", "JPX"
         "XJPX" # Japan Exchange Group
       when "ASX"
         "XASX" # Australian Securities Exchange
@@ -1372,6 +1372,86 @@ class Provider::YahooFinance < Provider
         "XBOG" # Colombian Securities Exchange
       when "JKT"
         "XIDX" # Indonesia Stock Exchange (IDX)
+      when "MIL"
+        "XMIL" # Borsa Italiana (Milan)
+      when "MCE"
+        "XMAD" # Bolsa de Madrid
+      when "LIS"
+        "XLIS" # Euronext Lisbon
+      when "ISE"
+        "XDUB" # Euronext Dublin
+      when "VIE"
+        "XWBO" # Vienna Stock Exchange
+      when "STO"
+        "XSTO" # Nasdaq Stockholm
+      when "CPH"
+        "XCSE" # Nasdaq Copenhagen
+      when "HEL"
+        "XHEL" # Nasdaq Helsinki
+      when "ICE"
+        "XICE" # Nasdaq Iceland
+      when "OSL"
+        "XOSL" # Oslo Stock Exchange
+      when "MUN"
+        "XMUN" # Munich Stock Exchange
+      when "STU"
+        "XSTU" # Stuttgart Stock Exchange
+      when "DUS"
+        "XDUS" # Dusseldorf Stock Exchange
+      when "HAM"
+        "XHAM" # Hamburg Stock Exchange
+      when "HAN"
+        "XHAN" # Hanover Stock Exchange
+      when "PRA"
+        "XPRA" # Prague Stock Exchange
+      when "WSE"
+        "XWAR" # Warsaw Stock Exchange
+      when "ATH"
+        "XATH" # Athens Stock Exchange
+      when "IST"
+        "XIST" # Borsa Istanbul
+      when "MCX"
+        "MISX" # Moscow Exchange
+      when "FKA"
+        "XFKA" # Fukuoka Stock Exchange
+      when "SAP"
+        "XSAP" # Sapporo Securities Exchange
+      when "SHH"
+        "XSHG" # Shanghai Stock Exchange
+      when "SHZ"
+        "XSHE" # Shenzhen Stock Exchange
+      when "KSC"
+        "XKRX" # Korea Exchange
+      when "KOE"
+        "XKOS" # KOSDAQ
+      when "TAI"
+        "XTAI" # Taiwan Stock Exchange
+      when "SES"
+        "XSES" # Singapore Exchange
+      when "SET"
+        "XBKK" # Stock Exchange of Thailand
+      when "KLS"
+        "XKLS" # Bursa Malaysia
+      when "NZE"
+        "XNZE" # New Zealand Exchange (NZX)
+      when "MEX"
+        "XMEX" # Mexican Stock Exchange
+      when "BUE"
+        "XBUE" # Buenos Aires Stock Exchange
+      when "SAO"
+        "BVMF" # B3 (Sao Paulo)
+      when "SGO"
+        "XSGO" # Santiago Stock Exchange
+      when "TLV"
+        "XTAE" # Tel Aviv Stock Exchange
+      when "DFM"
+        "XDFM" # Dubai Financial Market
+      when "SAU"
+        "XSAU" # Saudi Exchange
+      when "JNB"
+        "XJSE" # Johannesburg Stock Exchange
+      when "CAI"
+        "XCAI" # Egyptian Exchange
       else
         exchange_code.upcase
       end
