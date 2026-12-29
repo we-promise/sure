@@ -85,8 +85,8 @@
         <%= form.fields_for :family do |family_form| %>
 
           <%= family_form.select :locale,
-                                 language_options,
-                                 { label: t(".locale"), required: true, selected: params[:locale] || @user.locale || I18n.locale },
+                                 language_options(saved: family_form.object.locale),
+                                 { label: t(".locale"), required: true, selected: onboarding_selected_locale(family_form.object.locale) },
                                  { data: { action: "onboarding#setLocale" } } %>
 
           <%= family_form.select :currency,
