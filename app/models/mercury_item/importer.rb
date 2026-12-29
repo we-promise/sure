@@ -43,7 +43,8 @@ class MercuryItem::Importer
     accounts_updated = 0
     accounts_created = 0
     accounts_failed = 0
-    updated_account_ids = Set.new
+    # By account ID, the balance this import read. Setup can change the stored one later.
+    imported_balances = {}
 
     if accounts_data[:accounts].present?
       # Get linked mercury account IDs (ones actually imported/used by the user)
@@ -66,9 +67,8 @@ class MercuryItem::Importer
         if linked_account_ids.include?(account_id)
           # Update existing linked accounts
           begin
-            import_account(account_data)
+            imported_balances[account_id] = import_account(account_data)&.current_balance
             accounts_updated += 1
-            updated_account_ids << account_id
           rescue => e
             accounts_failed += 1
             Rails.logger.error "MercuryItem::Importer - Failed to update account #{account_id}: #{e.message}"
@@ -93,7 +93,7 @@ class MercuryItem::Importer
       end
     end
 
-    accounts_failed += unrefreshed_linked_credit_accounts_count(updated_account_ids)
+    accounts_failed += unrefreshed_linked_credit_accounts_count(imported_balances.keys)
 
     Rails.logger.info "MercuryItem::Importer - Updated #{accounts_updated} accounts, created #{accounts_created} new (#{accounts_failed} failed)"
 
@@ -102,7 +102,6 @@ class MercuryItem::Importer
     transactions_failed = 0
 
     mercury_item.mercury_accounts.joins(:account).merge(Account.visible).each do |mercury_account|
-      balance = mercury_account.current_balance
       begin
         result = fetch_and_store_transactions(mercury_account)
         if result[:success]
@@ -116,8 +115,8 @@ class MercuryItem::Importer
         # Continue with other accounts even if one fails
       end
 
-      if updated_account_ids.include?(mercury_account.account_id.to_s)
-        mercury_item.balance_read(mercury_account, on: accounts_read_on, balance: balance, payments_fetched: result.present? && result[:success])
+      if imported_balances.key?(mercury_account.account_id)
+        mercury_item.balance_read(mercury_account, on: accounts_read_on, balance: imported_balances[mercury_account.account_id], payments_fetched: result.present? && result[:success])
       end
     end
 
@@ -276,6 +275,8 @@ class MercuryItem::Importer
         Rails.logger.error "MercuryItem::Importer - Failed to save mercury_account: #{e.message}"
         raise StandardError.new("Failed to save account: #{e.message}")
       end
+
+      mercury_account
     end
 
     def fetch_and_store_transactions(mercury_account)

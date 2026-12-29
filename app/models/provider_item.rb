@@ -42,7 +42,7 @@ class ProviderItem < ApplicationRecord
     @balance_readings ||= {}
   end
 
-  # Pass the balance when the account was reloaded since it was read.
+  # Pass the balance when the account can have been reloaded since it was read.
   def balance_read(provider_account, on:, payments_fetched:, balance: provider_account.current_balance)
     balance_readings[provider_account.id] = BalanceReading.new(date: on, balance: balance, payments_fetched: payments_fetched)
   end
