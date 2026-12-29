@@ -19,6 +19,7 @@ class TransactionImport < Import
 
       new_transactions = []
       updated_entries = []
+      imported_accounts = Set.new
       claimed_entry_ids = Set.new # Track entries we've already claimed in this import
 
       rows.each_with_index do |row, index|
@@ -37,6 +38,8 @@ class TransactionImport < Import
           errors.add(:base, error_message)
           raise Import::MappingError, error_message
         end
+
+        imported_accounts << mapped_account
 
         category = mappings.categories.mappable_for(row.category)
         tags = row.tags_list.map { |tag| mappings.tags.mappable_for(tag) }.compact
@@ -94,6 +97,10 @@ class TransactionImport < Import
 
       # Bulk import new transactions
       Transaction.import!(new_transactions, recursive: true) if new_transactions.any?
+
+      # Balances start over at the opening anchor, so rows dated before a zero one
+      # would never count toward the balance.
+      imported_accounts.each(&:ensure_opening_anchor_precedes_entries)
     end
   end
 

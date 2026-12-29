@@ -673,64 +673,100 @@ class TransactionImportTest < ActiveSupport::TestCase
     assert_equal "100", rows.first.amount
   end
 
-  test "import! moves opening anchor back when transactions predate it" do
-    account = accounts(:depository)
-    account.entries.create!(
-      date: 2.years.ago.to_date,
-      name: "Opening balance",
-      amount: 0,
-      currency: account.currency,
-      entryable: Valuation.new(kind: "opening_anchor")
-    )
+  test "older transactions count toward the balance of an account opened at zero" do
+    account = account_opened_with(0)
 
-    @import.update!(
-      account: account,
-      raw_file_str: <<~CSV,
-        date,name,amount
-        01/15/2020,Old grocery,50
-        01/20/2020,Old coffee,10
-      CSV
-      date_col_label: "date",
-      amount_col_label: "amount",
-      name_col_label: "name",
-      date_format: "%m/%d/%Y"
-    )
+    import_into(account, <<~CSV)
+      date,name,amount
+      01/15/2020,Old paycheck,50
+      01/20/2020,Old refund,10
+    CSV
 
-    @import.generate_rows_from_csv
-    @import.import!
-
-    manager = Account::OpeningBalanceManager.new(account.reload)
-    assert_equal Date.new(2020, 1, 14), manager.opening_date
-    assert_equal 0, manager.opening_balance
+    assert_equal Date.new(2020, 1, 14), account.opening_anchor_date
+    assert_equal 60, Balance::ForwardCalculator.new(account).calculate.last.balance
   end
 
-  test "import! does not move opening anchor when transactions do not predate it" do
-    account = accounts(:depository)
-    anchor_date = Date.new(2020, 1, 1)
-    account.entries.create!(
-      date: anchor_date,
-      name: "Opening balance",
-      amount: 0,
-      currency: account.currency,
-      entryable: Valuation.new(kind: "opening_anchor")
-    )
+  test "the opening anchor moves before an older entry that was already there" do
+    account = account_opened_with(0)
+    account.entries.create!(date: Date.new(2019, 6, 1), name: "Older", amount: -5, currency: "USD", entryable: Transaction.new)
 
-    @import.update!(
-      account: account,
-      raw_file_str: <<~CSV,
-        date,name,amount
-        06/04/2020,Later grocery,50
-      CSV
-      date_col_label: "date",
-      amount_col_label: "amount",
-      name_col_label: "name",
-      date_format: "%m/%d/%Y"
-    )
+    import_into(account, <<~CSV)
+      date,name,amount
+      01/15/2020,Old paycheck,50
+    CSV
 
-    @import.generate_rows_from_csv
-    @import.import!
-
-    manager = Account::OpeningBalanceManager.new(account.reload)
-    assert_equal anchor_date, manager.opening_date
+    assert_equal Date.new(2019, 5, 31), account.opening_anchor_date
+    assert_equal 55, Balance::ForwardCalculator.new(account).calculate.last.balance
   end
+
+  test "an opening balance someone entered keeps its date and amount" do
+    account = account_opened_with(1000)
+
+    import_into(account, <<~CSV)
+      date,name,amount
+      01/15/2020,Old paycheck,50
+    CSV
+
+    assert_equal Date.new(2023, 1, 1), account.opening_anchor_date
+    assert_equal 1000, Balance::ForwardCalculator.new(account).calculate.last.balance
+  end
+
+  test "the opening anchor stays when no transaction predates it" do
+    account = account_opened_with(0)
+
+    import_into(account, <<~CSV)
+      date,name,amount
+      06/04/2023,Later paycheck,50
+    CSV
+
+    assert_equal Date.new(2023, 1, 1), account.opening_anchor_date
+  end
+
+  test "each mapped account's opening anchor moves on its own" do
+    older = account_opened_with(0, name: "Older")
+    newer = account_opened_with(0, name: "Newer")
+
+    import_into(nil, <<~CSV, mapped: [ older, newer ])
+      date,name,amount,account
+      01/15/2020,Old paycheck,50,Older
+      06/04/2023,Later paycheck,50,Newer
+    CSV
+
+    assert_equal Date.new(2020, 1, 14), older.opening_anchor_date
+    assert_equal Date.new(2023, 1, 1), newer.opening_anchor_date
+  end
+
+  private
+    def account_opened_with(balance, name: "Imported checking")
+      account = families(:dylan_family).accounts.create!(
+        name: name, balance: balance, currency: "USD", accountable: Depository.new
+      )
+      account.entries.create!(
+        date: Date.new(2023, 1, 1),
+        name: "Opening balance",
+        amount: balance,
+        currency: "USD",
+        entryable: Valuation.new(kind: "opening_anchor")
+      )
+      account
+    end
+
+    def import_into(account, csv, mapped: [])
+      @import.update!(
+        account: account,
+        raw_file_str: csv,
+        date_col_label: "date",
+        amount_col_label: "amount",
+        name_col_label: "name",
+        account_col_label: ("account" if account.nil?),
+        date_format: "%m/%d/%Y",
+        amount_type_strategy: "signed_amount",
+        signage_convention: "inflows_positive"
+      )
+      @import.generate_rows_from_csv
+      mapped.each { |target| @import.mappings.create!(key: target.name, mappable: target, type: "Import::AccountMapping") }
+      @import.reload.publish
+
+      assert_equal "complete", @import.status, @import.error
+    end
 end
