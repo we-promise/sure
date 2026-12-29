@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require Rails.root.join("db/migrate/20261023000000_migrate_public_oauth_applications_to_mcp_scope")
+require Rails.root.join("db/migrate/20261229183000_migrate_public_oauth_applications_to_mcp_scope")
 
 class MigratePublicOauthApplicationsToMcpScopeMigrationTest < ActiveSupport::TestCase
   setup do
@@ -15,6 +15,16 @@ class MigratePublicOauthApplicationsToMcpScopeMigrationTest < ActiveSupport::Tes
 
     assert_equal "mcp:read_write", @legacy_app.reload.scopes.to_s
     assert_equal registration, @legacy_app.attributes.except("scopes", "updated_at")
+  end
+
+  test "leaves the first-party mobile registration unchanged" do
+    mobile = Doorkeeper::Application.create!(
+      name: MobileDevice::OAUTH_APPLICATION_NAME, redirect_uri: MobileDevice::CALLBACK_URL,
+      scopes: "read_write", confidential: false
+    )
+    original = mobile.attributes
+    run_migration
+    assert_equal original, mobile.reload.attributes
   end
 
   test "leaves confidential applications and other scope combinations unchanged" do

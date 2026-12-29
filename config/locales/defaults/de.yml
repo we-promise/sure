@@ -12,9 +12,6 @@ de:
       invalid_redirect_uris: "redirect_uris müssen https, loopback-http oder ein URI-Schema einer nativen App verwenden"
       invalid_client_name: "client_name darf keine bidirektionalen Steuerzeichen enthalten"
       reserved_client_name: "client_name ist für eigene Apps reserviert"
-  mcp:
-    errors:
-      insufficient_scope: "Dieses Token gewährt keinen MCP-Zugriff. Autorisiere erneut mit dem Scope mcp:read_write oder füge diesen Konnektor erneut hinzu."
   activerecord:
     errors:
       messages:
@@ -249,5 +246,6 @@ de:
     pm: nachmittags
   mcp:
     errors:
+      insufficient_scope: "Dieses Token gewährt keinen MCP-Zugriff. Autorisiere erneut mit dem Scope mcp:read_write oder füge diesen Konnektor erneut hinzu."
       invalid_session_id: "Ungültige MCP-Session-ID"
       unsupported_protocol_version: "Nicht unterstützte MCP-Protokollversion: %{version}"

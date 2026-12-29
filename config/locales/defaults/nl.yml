@@ -1,8 +1,5 @@
 ---
 nl:
-  mcp:
-    errors:
-      insufficient_scope: "Dit token geeft geen toegang tot MCP. Autoriseer opnieuw met de scope mcp:read_write of voeg deze connector opnieuw toe."
   defaults:
     brand_name: "%{brand_name}"
     product_name: "%{product_name}"
@@ -12,6 +9,7 @@ nl:
     expand: "Uitvouwen"
   mcp:
     errors:
+      insufficient_scope: "Dit token geeft geen toegang tot MCP. Autoriseer opnieuw met de scope mcp:read_write of voeg deze connector opnieuw toe."
       invalid_session_id: "Ongeldige MCP-sessie-ID"
       unsupported_protocol_version: "Niet-ondersteunde MCP-protocolversie: %{version}"
   oauth:

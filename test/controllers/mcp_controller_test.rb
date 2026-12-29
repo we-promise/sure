@@ -1,6 +1,6 @@
 require "test_helper"
 require Rails.root.join("db/migrate/20261209100000_remove_legacy_mobile_oauth_applications")
-require Rails.root.join("db/migrate/20261023000000_migrate_public_oauth_applications_to_mcp_scope")
+require Rails.root.join("db/migrate/20261229183000_migrate_public_oauth_applications_to_mcp_scope")
 
 class McpControllerTest < ActionDispatch::IntegrationTest
   include EntriesTestHelper
@@ -261,7 +261,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
       redirect_uri: "https://claude.ai/callback",
       confidential: false
     )
-    %w[mcp read read_write].each do |scope|
+    %w[mcp:read_write read read_write].each do |scope|
       token = Doorkeeper::AccessToken.create!( # pipelock:ignore
         application: app,
         resource_owner_id: @user.id,
@@ -1363,7 +1363,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     token = Doorkeeper::AccessToken.create!( # pipelock:ignore
       application: app,
       resource_owner_id: @user.id,
-      scopes: "read_write",
+      scopes: "mcp:read_write",
       expires_in: 1.year
     )
 

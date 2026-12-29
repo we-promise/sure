@@ -118,8 +118,11 @@ At that instant and afterward, they receive HTTP 403 `insufficient_scope`;
 reauthorize the existing connector with `mcp:read_write` to restore access. Tokens with
 `mcp:read_write` continue to work, including tokens that also contain `read_write`.
 
-Existing `read_write` tokens retain their JSON API permissions, and refreshing
-them can preserve that scope. To remove those permissions, revoke the existing
+Existing `read_write` tokens retain their JSON API permissions until expiry or
+revocation. For migrated applications, refresh can preserve that scope only
+before the deadline. At or after the deadline, an implicit refresh returns
+an unscoped token, and an explicit request for `read_write` returns
+`invalid_scope`. Reauthorize with `mcp:read_write` instead. To remove those permissions, revoke the existing
 tokens or authorizations and reauthorize with `mcp:read_write`. The MCP cutoff does not
 revoke tokens or change JSON API authorization.
 

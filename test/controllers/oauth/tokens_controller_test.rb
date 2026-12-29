@@ -22,7 +22,8 @@ class Oauth::TokensControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "using a refreshed token at /mcp retires the token it replaced" do
-    replaced = refresh!(issue_token.plaintext_refresh_token)
+    @oauth_app.update!(scopes: "mcp:read_write")
+    replaced = refresh!(issue_token(scopes: "mcp:read_write").plaintext_refresh_token)
     current = refresh!(replaced["refresh_token"])
 
     post "/mcp", params: { jsonrpc: "2.0", id: 1, method: "initialize" }.to_json,
@@ -119,11 +120,11 @@ class Oauth::TokensControllerTest < ActionDispatch::IntegrationTest
 
   private
 
-    def issue_token(resource_owner_id: @user.id)
+    def issue_token(resource_owner_id: @user.id, scopes: "read_write")
       Doorkeeper::AccessToken.create!( # pipelock:ignore
         application: @oauth_app,
         resource_owner_id: resource_owner_id,
-        scopes: "read_write",
+        scopes: scopes,
         expires_in: 2.hours,
         use_refresh_token: true
       )
@@ -188,6 +189,7 @@ class Oauth::LegacyMcpTokensControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "expired access tokens retain their scope when refreshed after application migration" do
+    travel_to McpController::LEGACY_READ_WRITE_SCOPE_DEADLINE - 1.day
     @token.update!(created_at: 2.years.ago)
     assert @token.expired?
 
@@ -200,6 +202,24 @@ class Oauth::LegacyMcpTokensControllerTest < ActionDispatch::IntegrationTest
     assert refreshed.accessible?
     assert_equal @oauth_application.id, refreshed.application_id
     assert_equal @token.resource_owner_id, refreshed.resource_owner_id
+  end
+
+  test "an implicit refresh cannot retain legacy API access at the cutoff" do
+    travel_to McpController::LEGACY_READ_WRITE_SCOPE_DEADLINE
+    refresh
+
+    assert_response :ok
+    token = Doorkeeper::AccessToken.by_token(response.parsed_body.fetch("access_token"))
+    assert_empty token.scopes.to_a
+  end
+
+  test "an explicit refresh cannot retain legacy API access after the cutoff" do
+    travel_to McpController::LEGACY_READ_WRITE_SCOPE_DEADLINE + 1.second
+    assert_no_difference "Doorkeeper::AccessToken.count" do
+      refresh(scope: "read_write")
+    end
+    assert_response :bad_request
+    assert_equal "invalid_scope", response.parsed_body["error"]
   end
 
   test "does not override an explicitly requested scope" do

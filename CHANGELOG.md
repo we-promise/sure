@@ -21,7 +21,8 @@
   authentication is unaffected by this OAuth scope deadline.
 - The migration changes application scopes, not existing access tokens,
   refresh tokens, or authorization grants. Existing `read_write` tokens retain
-  their JSON API permissions, and refreshing them can retain those permissions.
+  their JSON API permissions, but migrated clients can renew them only before
+  the deadline. Afterward, reauthorize with `mcp:read_write` instead.
   Revoke existing tokens or authorizations and reauthorize with `mcp:read_write` to remove
   that broader access. The MCP deadline does not revoke JSON API access.
 - The data migration is irreversible: rollback cannot safely distinguish

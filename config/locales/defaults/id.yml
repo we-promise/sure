@@ -9,6 +9,7 @@ id:
     expand: "Perluas"
   mcp:
     errors:
+      insufficient_scope: "Token ini tidak memiliki akses MCP. Otorisasi ulang dengan cakupan mcp:read_write atau tambahkan kembali konektor ini."
       invalid_session_id: "ID sesi MCP tidak valid"
       unsupported_protocol_version: "Versi protokol MCP tidak didukung: %{version}"
   oauth:
