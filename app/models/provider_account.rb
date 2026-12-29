@@ -28,4 +28,53 @@ class ProviderAccount < ApplicationRecord
   def current_account
     account
   end
+
+  # Records the balance a sync read as the account's current balance entry. Its
+  # history is worked out back from there, and it still ends there once the
+  # account is disconnected. Call it after the import, with the day the balance
+  # was read. A nil balance, one the provider did not report, is not recorded.
+  #
+  # The balance itself is already saved, so a failure is logged and the sync goes on.
+  def record_current_balance(balance, date:)
+    return if balance.nil?
+
+    account = current_account
+    account.with_lock(requires_new: true) do
+      move_current_balance_entry(account, date)
+      result = account.set_current_balance(balance, date: date, schedule_sync: false, reuse_explained_anchor: false)
+      raise ActiveRecord::RecordNotSaved, result.error unless result.success?
+    end
+  rescue StandardError => e
+    DebugLogEntry.capture(
+      category: "provider_sync_error",
+      level: "warn",
+      message: "Current balance not recorded",
+      source: self.class.name,
+      provider_key: self.class.name.delete_suffix("Account").underscore,
+      account: account,
+      account_provider: account_provider,
+      metadata: { provider_account_id: id, error_class: e.class.name, error_message: e.message }
+    )
+  end
+
+  private
+
+    # Moves the last sync's entry to this day, so set_current_balance updates it.
+    # Left behind, it would be kept as that day's closing balance, and a payment
+    # made after that sync would shift every balance before it.
+    #
+    # It is left behind where nothing else marks the account's start: a cash
+    # account without earlier entries, or a loan without an earlier balance, whose
+    # first one is its origination date. An investment keeps one for each day, as
+    # its payments don't explain its value.
+    def move_current_balance_entry(account, date)
+      return if account.balance_type == :investment
+
+      entry = account.valuations.current_anchor.includes(:entry).map(&:entry).max_by { |e| [ e.date, e.created_at, e.id ] }
+      return unless entry && entry.date < date
+
+      earlier = account.entries.excluding_pending.where(date: ..entry.date).where.not(id: entry.id)
+      earlier = earlier.valuations if account.balance_type == :non_cash
+      entry.update!(date: date, currency: account.currency) if earlier.exists?
+    end
 end

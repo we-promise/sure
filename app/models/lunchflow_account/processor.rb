@@ -15,8 +15,11 @@ class LunchflowAccount::Processor
 
     Rails.logger.info "LunchflowAccount::Processor - Processing lunchflow_account #{lunchflow_account.id} (account #{lunchflow_account.account_id})"
 
+    # The day the balance was read, before the import can cross midnight.
+    date = Date.current
+
     begin
-      process_account!
+      balance = process_account!
     rescue StandardError => e
       Rails.logger.error "LunchflowAccount::Processor - Failed to process account #{lunchflow_account.id}: #{e.message}"
       Rails.logger.error "Backtrace: #{e.backtrace.join("\n")}"
@@ -25,11 +28,12 @@ class LunchflowAccount::Processor
     end
 
     process_transactions
-    process_investments
+    process_investments.tap { lunchflow_account.record_current_balance(balance, date: date) }
   end
 
   private
 
+    # Returns the balance it saved, or nil when there was none to save.
     def process_account!
       if lunchflow_account.current_account.blank?
         Rails.logger.error("Lunchflow account #{lunchflow_account.id} has no associated Account")
@@ -77,12 +81,14 @@ class LunchflowAccount::Processor
       # sync the currency, as Enable Banking does.
       if skip_balance_update
         account.update!(currency: currency)
+        nil
       else
         account.update!(
           balance: balance,
           cash_balance: balance,
           currency: currency
         )
+        balance
       end
     end
 

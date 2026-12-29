@@ -1,0 +1,243 @@
+# frozen_string_literal: true
+
+# The balance history of an account linked through an account provider, for a
+# provider that starts new accounts without an opening balance and records the
+# balance of each sync. It links accounts through the connection's own flow and
+# runs its syncs, so the balances are the ones the account's chart draws.
+#
+# Include it in a test case that defines `create_item` (a persisted connection
+# for @family), `client_class` (the provider's API client) and `bank_class`, a
+# FakeBank that answers as that client does.
+module ProviderBalanceHistoryTests
+  extend ActiveSupport::Concern
+
+  # Payments are given as the change they make to the balance Sure shows, so the
+  # same ones can be used for cash and, as debt, for cards and loans. A bank
+  # turns them into its API's own signs.
+  class FakeBank
+    attr_accessor :type, :balance, :payments
+
+    def debt? = type.in?(%w[CreditCard Loan])
+
+    # Money into the account is positive, and debt negative, in most APIs.
+    def signed(amount) = debt? ? -amount : amount
+
+    def payments_since(date)
+      payments.select { |payment| date.nil? || payment[:date] >= date.to_date }
+    end
+  end
+
+  # Net -2,000 since December 20, so a balance of 12,000 today was 14,000 before.
+  DECEMBER = { "2026-12-20" => 3_000, "2026-12-22" => -4_000, "2026-12-24" => -1_000 }.freeze
+  HISTORY = { "2026-12-19" => 14_000, "2026-12-20" => 17_000, "2026-12-22" => 13_000, "2026-12-24" => 12_000, "2026-12-26" => 12_000 }.freeze
+
+  included do
+    class_attribute :history_types, default: %w[Depository]
+
+    setup do
+      travel_to Time.utc(2026, 12, 26, 12)
+      SyncJob.stubs(:perform_later)
+      Account::MarketDataImporter.any_instance.stubs(:import_all)
+      @family = families(:empty)
+      @family.update!(timezone: "UTC")
+      @item = create_item
+      @item.class.any_instance.stubs(:sync_later)
+      @bank = bank_class.new
+      @bank.type = history_types.first
+      @bank.balance = 12_000
+      @bank.payments = payments(DECEMBER)
+      client_class.stubs(:new).returns(@bank)
+    end
+
+    test "a second sync on the same day updates the recorded balance" do
+      account = link
+      sync
+      @bank.balance = 11_500
+      @bank.payments += payments({ "2026-12-26" => -500 })
+      travel 1.hour
+      sync
+
+      assert_equal [ [ "current_anchor", "2026-12-26", 11_500 ] ], recorded(account).last(1)
+      assert_equal 1, account.entries.valuations.count
+      assert_balances HISTORY.merge("2026-12-26" => 11_500), account
+    end
+
+    test "later syncs do not pile up recorded balances" do
+      account = link
+      4.times do
+        sync
+        travel 1.day
+      end
+
+      assert_equal [ [ "current_anchor", "2026-12-29", 12_000 ] ], recorded(account)
+      assert_balances HISTORY.merge("2026-12-29" => 12_000), account
+    end
+
+    test "an account without payments keeps the day it was linked" do
+      @bank.payments = []
+      account = link
+      4.times do
+        sync
+        travel 1.day
+      end
+
+      assert_equal [ [ "reconciliation", "2026-12-26", 12_000 ], [ "current_anchor", "2026-12-29", 12_000 ] ], recorded(account)
+      assert_balances({ "2026-12-26" => 12_000, "2026-12-27" => 12_000, "2026-12-29" => 12_000 }, account)
+      disconnect(account)
+      assert_equal 12_000, account.reload.balance
+    end
+
+    test "an account linked with an opening balance keeps it and its history" do
+      account = link
+      account.entries.create!(date: Date.new(2024, 12, 26), name: "Opening balance", amount: 12_000, currency: account.currency, entryable: Valuation.new(kind: "opening_anchor"))
+      2.times do
+        sync
+        travel 1.day
+      end
+
+      assert_equal [ [ "opening_anchor", "2024-12-26", 12_000 ], [ "current_anchor", "2026-12-27", 12_000 ] ], recorded(account)
+      assert_balances HISTORY.merge("2024-12-26" => 12_000, "2024-12-27" => 14_000, "2026-12-27" => 12_000), account
+    end
+
+    test "a balance the user recorded on the day of a sync stays" do
+      account = Account.create_and_sync(
+        { family: @family, name: "Mine", balance: 9_000, currency: bank_currency, accountable_type: @bank.type },
+        opening_balance_date: Date.new(2026, 12, 1)
+      )
+      assert_predicate account.create_reconciliation(balance: 12_500, date: Date.current), :success?
+      flow.import_accounts_from_api
+      flow.link_existing_account!(account: account, provider_account_id: provider_account.public_send(provider_account.class.external_id_column))
+      mine = [ [ "opening_anchor", "2026-12-01", 9_000 ], [ "reconciliation", "2026-12-26", 12_500 ] ]
+
+      assert_difference -> { DebugLogEntry.where(message: "Current balance not recorded", account: account).count }, 1 do
+        assert_predicate sync, :completed?
+      end
+      assert_equal mine, recorded(account)
+      assert_equal 12_000, account.reload.balance
+
+      travel 1.day
+      sync
+      assert_equal mine + [ [ "current_anchor", "2026-12-27", 12_000 ] ], recorded(account)
+    end
+
+    test "a balance the provider does not report is not recorded" do
+      account = link
+      sync
+      @bank.balance = nil
+      travel 1.day
+      sync
+
+      assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+    end
+
+    test "a balance that really is 0 is recorded" do
+      account = link
+      @bank.balance = 0
+      sync
+
+      assert_equal [ [ "current_anchor", "2026-12-26", 0 ] ], recorded(account)
+      assert_balances({ "2026-12-19" => 2_000, "2026-12-26" => 0 }, account)
+    end
+  end
+
+  class_methods do
+    # Declares the tests, for each account type whose payments the provider imports.
+    def tests_balance_history_of(*types)
+      self.history_types = types
+
+      types.each do |type|
+        %i[link set_up].each do |way|
+          test "#{type}: an account made through #{way} has a history that runs back from today's balance" do
+            @bank.type = type
+            account = send(way)
+            assert_predicate sync, :completed?
+
+            assert_equal 12_000, account.reload.balance
+            assert_equal 12_000, account.cash_balance
+            assert_balances HISTORY, account
+            assert_equal Date.new(2026, 12, 19), account.balances.minimum(:date)
+            assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+          end
+        end
+
+        test "#{type}: a disconnected account keeps its balance" do
+          @bank.type = type
+          account = link
+          sync
+          disconnect(account)
+
+          assert_equal 12_000, account.reload.balance
+          # Its payments are added up from 0 until the recorded balance.
+          assert_balances({ "2026-12-19" => 0, "2026-12-20" => 3_000, "2026-12-22" => -1_000, "2026-12-24" => -2_000, "2026-12-26" => 12_000 }, account)
+        end
+
+        test "#{type}: a payment made after a sync does not shift the days before it" do
+          @bank.type = type
+          account = link
+          sync
+          # A loan's first balance stays, as it dates the loan.
+          if type == "Loan"
+            travel 1.day
+            sync
+          end
+          first_day = Date.current
+          2.times do
+            @bank.balance -= 200
+            @bank.payments += payments({ Date.current.iso8601 => -200 })
+            travel 1.day
+            sync
+          end
+
+          days = [ 11_800, 11_600, 11_600 ].each_with_index.to_h { |balance, day| [ (first_day + day).iso8601, balance ] }
+          assert_balances HISTORY.merge(days), account
+          assert_equal 11_600, account.reload.balance
+        end
+      end
+    end
+  end
+
+  private
+    def bank_currency = "USD"
+
+    def flow
+      "#{@item.class}::AccountFlow".constantize.new(family: @family, item: @item.class.find(@item.id))
+    end
+
+    def provider_account
+      @item.class.find(@item.id).provider_accounts.sole
+    end
+
+    def link
+      flow.link_new_accounts!(account_ids: [ "account" ], accountable_type: @bank.type).created_accounts.sole
+    end
+
+    def set_up
+      flow.import_accounts_from_api
+      flow.complete_setup!(account_types: { provider_account.id => @bank.type }, account_subtypes: {}).created_accounts.sole
+    end
+
+    def sync
+      @item.class.find(@item.id).syncs.create!.tap(&:perform).tap do |item_sync|
+        item_sync.children.reload.each(&:perform)
+      end.reload
+    end
+
+    # Disconnects as deleting the connection does, then syncs as the nightly family sync does.
+    def disconnect(account)
+      @item.class.find(@item.id).unlink_all!
+      Account.find(account.id).syncs.create!.perform
+    end
+
+    def payments(amounts)
+      amounts.map { |date, amount| { id: "#{date}/#{amount}", date: Date.parse(date), amount: amount } }
+    end
+
+    def recorded(account)
+      Account.find(account.id).valuations.includes(:entry).map { |valuation| [ valuation.kind, valuation.entry.date.iso8601, valuation.entry.amount ] }.sort_by(&:second)
+    end
+
+    def assert_balances(expected, account)
+      actual = Balance.where(account_id: account.id, date: expected.keys).order(:date).to_h { |balance| [ balance.date.iso8601, balance.end_balance ] }
+      assert_equal expected.sort.to_h, actual
+    end
+end

@@ -1,0 +1,44 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+# Only cards here: the import still reads the payments of a Brex cash account
+# with the wrong sign, which mirrors its history.
+class BrexItem::BalanceHistoryTest < ActiveSupport::TestCase
+  class FakeBrex < ProviderBalanceHistoryTests::FakeBank
+    def get_accounts
+      { accounts: [ { id: "account", name: "Account", account_kind: debt? ? "card" : "cash", status: "ACTIVE", current_balance: (money(balance) if balance) }.compact ] }
+    end
+
+    # Brex reports what a card owes, and its purchases, as positive.
+    def get_primary_card_transactions(start_date: nil)
+      transactions = payments_since(start_date).map do |payment|
+        { id: payment[:id], description: "Payment", posted_at_date: payment[:date].iso8601, amount: money(payment[:amount]) }
+      end
+      { transactions: transactions }
+    end
+
+    def get_cash_transactions(_account_id, start_date: nil) = { transactions: [] }
+
+    private
+      def money(amount) = { amount: amount * 100, currency: "USD" }
+  end
+
+  include ProviderBalanceHistoryTests
+  tests_balance_history_of "CreditCard"
+
+  test "a disconnected cash account keeps its balance" do
+    @bank.type = "Depository"
+    account = link
+    sync
+    disconnect(account)
+
+    assert_equal 12_000, account.reload.balance
+    assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+  end
+
+  private
+    def create_item = BrexItem.create!(family: @family, name: "Brex", token: "brex-history-token")
+    def client_class = Provider::Brex
+    def bank_class = FakeBrex
+end

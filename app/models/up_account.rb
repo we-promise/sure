@@ -57,6 +57,13 @@ class UpAccount < ProviderAccount
     )
   end
 
+  # Whether the latest snapshot holds a usable balance. A missing or malformed
+  # one is stored as 0, like a balance that really is 0.
+  def balance_reported?
+    balance = raw_payload.to_h.with_indifferent_access[:balance]
+    balance.is_a?(Hash) && BigDecimal(balance[:value].to_s, exception: false).present?
+  end
+
   # Suggested Sure accountable type derived from Up's account type, or nil.
   def suggested_account_type
     UP_ACCOUNT_TYPE_MAP[account_type.to_s.upcase]&.fetch(:accountable_type)

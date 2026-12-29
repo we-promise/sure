@@ -18,8 +18,10 @@ class UpAccount::Processor
       return
     end
 
-    process_account!
-    process_transactions
+    # The day the balance was read, before the import can cross midnight.
+    date = Date.current
+    balance = process_account!
+    process_transactions.tap { up_account.record_current_balance(balance, date: date) }
   rescue StandardError => e
     Rails.logger.error "UpAccount::Processor - Failed to process account up_account_id=#{up_account.id} error_class=#{e.class.name}"
     report_exception(e, "account")
@@ -28,7 +30,8 @@ class UpAccount::Processor
 
   private
 
-    # Update the linked Sure account's balance/currency from the Up snapshot.
+    # Update the linked Sure account's balance/currency from the Up snapshot,
+    # and return the balance, or nil when Up did not report one.
     def process_account!
       account = up_account.current_account
       balance = up_account.current_balance || 0
@@ -42,6 +45,8 @@ class UpAccount::Processor
         cash_balance: balance,
         currency: currency
       )
+
+      balance if up_account.balance_reported?
     end
 
     # Delegate to the transactions processor, capturing and logging failures.

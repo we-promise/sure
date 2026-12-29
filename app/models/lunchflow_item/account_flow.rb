@@ -36,4 +36,10 @@ class LunchflowItem::AccountFlow < ProviderItem::AccountFlow
       lunchflow_account.upsert_lunchflow_snapshot!(account_data)
       lunchflow_account
     end
+
+    # The import brings the account's history, and the balance recorded with it
+    # anchors it (ProviderAccount#record_current_balance).
+    def anchor_new_accounts?
+      false
+    end
 end

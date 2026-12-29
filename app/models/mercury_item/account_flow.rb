@@ -82,4 +82,10 @@ class MercuryItem::AccountFlow < ProviderItem::AccountFlow
       mercury_account.upsert_mercury_snapshot!(account_data)
       mercury_account
     end
+
+    # The import brings the account's history, and the balance recorded with it
+    # anchors it (ProviderAccount#record_current_balance).
+    def anchor_new_accounts?
+      false
+    end
 end
