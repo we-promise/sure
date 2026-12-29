@@ -18,9 +18,13 @@ class EquityVest::Schedule
 
   validates :grant, :vest_date, presence: true
   validates :units, numericality: { greater_than: 0, less_than: EquityGrant::AMOUNT_LIMIT }
-  validates :count, numericality: { in: 1..MAX_VESTS }, allow_nil: true
-  validates :every_months, numericality: { in: 1..MAX_VESTS }, if: :repeating?
+  validates :count, numericality: { only_integer: true, in: 1..MAX_VESTS }, allow_nil: true
+  validates :every_months, numericality: { only_integer: true, in: 1..MAX_VESTS }, if: :repeating?
   validate :ends_before_forfeiture
+
+  # As typed, for the validations: the integers above cut 2.9 to 2.
+  def count_before_type_cast = @attributes["count"].value_before_type_cast
+  def every_months_before_type_cast = @attributes["every_months"].value_before_type_cast
 
   def grant
     @grant ||= account.equity_grants.find_by(id: equity_grant_id)

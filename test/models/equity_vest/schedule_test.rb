@@ -34,7 +34,7 @@ class EquityVest::ScheduleTest < ActiveSupport::TestCase
   test "refuses what it can't schedule, and adds nothing" do
     good = { vest_date: "2026-03-15", units: "20", count: "4", every_months: "3" }
 
-    [ [ :vest_date, "" ], [ :units, "0" ], [ :units, "0.0000001" ], [ :count, "121" ], [ :every_months, "" ], [ :equity_grant_id, "" ] ].each do |field, value|
+    [ [ :vest_date, "" ], [ :units, "0" ], [ :units, "0.0000001" ], [ :count, "121" ], [ :count, "2.9" ], [ :every_months, "" ], [ :every_months, "1.5" ], [ :equity_grant_id, "" ] ].each do |field, value|
       schedule = build(**good, field => value)
       assert_not schedule.save, "#{field} #{value.inspect} should be refused"
     end
