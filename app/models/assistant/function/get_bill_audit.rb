@@ -21,9 +21,9 @@ class Assistant::Function::GetBillAudit < Assistant::Function
 
         Every section is computed deterministically from the user's data; narrate and
         prioritize the findings rather than recomputing them. Duplicate detection is
-        deliberately strict (same name, amount and due day), so two subscription tiers
-        to one merchant are never flagged as duplicates. Propose specific fixes and ask
-        before changing anything.
+        deliberately strict (same name, currency, amount and due day), so different
+        subscription tiers at one merchant are never flagged as duplicates. Propose
+        specific fixes and ask before changing anything.
       INSTRUCTIONS
     end
   end

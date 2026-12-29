@@ -21,6 +21,19 @@ class Portfolio::DriftTest < ActiveSupport::TestCase
     assert_equal 60, rows["equity"].target
   end
 
+  test "saved decimal targets still produce drift rows after reloading" do
+    hold equity: 80_000, fixed_income: 20_000
+    user = users(:empty)
+    targets = Portfolio::AllocationTargets.new(weights: {
+      equity: "78.20469119198156", fixed_income: "11.93505643692356", liquidity: "9.86025237109488"
+    })
+    assert targets.save_for(user)
+
+    rows = Portfolio::Drift.new(@statement, Portfolio::AllocationTargets.for(user.reload)).rows
+
+    assert_equal %w[equity fixed_income liquidity], rows.map(&:bucket).sort
+  end
+
   test "62/38 is in band" do
     hold equity: 62_000, fixed_income: 38_000
 

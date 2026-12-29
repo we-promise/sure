@@ -499,8 +499,16 @@ class SnaptradeItemsController < ApplicationController
 
     if account && snaptrade_account
       begin
-        # Create AccountProvider linking - pass the account directly
-        provider = snaptrade_account.ensure_account_provider!(account)
+        provider = snaptrade_account.with_lock do
+          # ensure_account_provider! would move a link that another account holds
+          holder_id = snaptrade_account.account_provider&.account_id
+          if holder_id && holder_id != account.id
+            return redirect_to account_path(account), alert: t(".provider_account_already_linked")
+          end
+
+          # Create AccountProvider linking - pass the account directly
+          snaptrade_account.ensure_account_provider!(account)
+        end
 
         unless provider
           raise "Failed to create AccountProvider link"

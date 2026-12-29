@@ -2,6 +2,9 @@ class Current < ActiveSupport::CurrentAttributes
   attribute :user_agent, :ip_address
 
   attribute :session
+  # Set while a page renders that must not wait on the rate provider
+  # (DefersExchangeRates, ExchangeRate::Provided#find_or_fetch_rate).
+  attribute :defer_exchange_rates
   attribute :latest_sync_by_syncable, :latest_completed_sync_by_syncable, :syncing_by_syncable
 
   delegate :family, to: :user, allow_nil: true

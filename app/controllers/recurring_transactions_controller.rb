@@ -24,11 +24,13 @@ class RecurringTransactionsController < ApplicationController
   def index
     scope = Current.family.recurring_transactions
                   .accessible_by(Current.user)
-                  .includes(:merchant)
+                  .includes(:merchant, :recurrence_rules)
 
     # Fresh detections wait in their own review strip until confirmed; they
     # are not real bills yet and would only be noise inside the main table.
     @suggested_income, @suggested_bills = scope.suggested.order(next_expected_date: :asc).partition(&:typed_income?)
+    # Ended rows (removed or dismissed series) stay listed so they can be
+    # resumed: their identity still blocks marking the transaction again.
     @recurring_transactions = scope.where.not(status: :suggested)
                                    .order(status: :asc, next_expected_date: :asc)
     @family = Current.family

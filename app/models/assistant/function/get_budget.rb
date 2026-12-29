@@ -121,9 +121,9 @@ class Assistant::Function::GetBudget < Assistant::Function
           overage_percent: format_percent(budget.overage_percent)
         },
         income: {
-          expected_income: format_money(budget.expected_income),
+          expected_income: (format_money(budget.expected_income) if budget.expects_income?),
           actual_income: format_money(budget.actual_income),
-          remaining_expected_income: format_money((budget.expected_income || 0) - budget.actual_income)
+          remaining_expected_income: (format_money(budget.expected_income - budget.actual_income) if budget.expects_income?)
         },
         categories: groups.map { |group| serialize_group(group, include_daily_suggestion: budget.current?) }
       }.merge(missing_exchange_rates(budget.reportable_transactions.joins(:entry).where.not(entries: { amount: 0 }).distinct.pluck("entries.currency")))

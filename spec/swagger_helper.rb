@@ -1061,6 +1061,16 @@ RSpec.configure do |config|
               pagination: { '$ref' => '#/components/schemas/Pagination' }
             }
           },
+          TransactionAttachmentMetadata: {
+            type: :object,
+            required: %w[id filename content_type byte_size],
+            properties: {
+              id: { type: :string, format: :uuid },
+              filename: { type: :string },
+              content_type: { type: :string },
+              byte_size: { type: :integer, minimum: 1 }
+            }
+          },
           Transaction: {
             type: :object,
             required: %w[id entry_id date amount amount_decimal currency name classification kind excluded split_parent account tags created_at updated_at],

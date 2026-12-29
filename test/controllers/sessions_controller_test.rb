@@ -238,6 +238,17 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert cookies[:session_token].blank?
   end
 
+  test "ambiguous email does not start a web session" do
+    skip "Encryption not configured" unless User.encryption_ready?
+
+    email = store_legacy_plaintext_email(users(:empty), @user.email)
+    assert_no_difference "Session.count" do
+      post sessions_url, params: { email: email, password: user_password_test }
+    end
+    assert_response :unprocessable_entity
+    assert_equal "Invalid email or password.", flash[:alert]
+  end
+
   test "signs in a user whose email row is still legacy plaintext" do
     email = store_legacy_plaintext_email(@user)
 

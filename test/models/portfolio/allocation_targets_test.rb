@@ -82,6 +82,35 @@ class Portfolio::AllocationTargetsTest < ActiveSupport::TestCase
     assert read.set?
   end
 
+  test "decimal targets and band remain exact and valid after saving and reloading" do
+    original = targets(equity: "78.20469119198156", fixed_income: "11.93505643692356",
+                       liquidity: "9.86025237109488", band: "3.1234567890123456789")
+    assert original.valid?
+
+    2.times do
+      assert original.save_for(@user)
+      loaded = Portfolio::AllocationTargets.for(@user.reload)
+
+      assert loaded.valid?, loaded.errors.full_messages.to_sentence
+      assert_equal original.weights, loaded.weights
+      assert_equal original.band, loaded.band
+      assert_equal 100, loaded.weights.values.sum
+      original = loaded
+    end
+  end
+
+  test "existing numeric target preferences remain readable" do
+    @user.update_columns(preferences: { "portfolio_allocation_targets" => {
+      "weights" => { "equity" => 62.5, "fixed_income" => 37.5 }, "band" => 2.5
+    } })
+
+    loaded = Portfolio::AllocationTargets.for(@user.reload)
+
+    assert loaded.valid?
+    assert_equal({ "equity" => 62.5, "fixed_income" => 37.5 }, loaded.weights)
+    assert_equal 2.5, loaded.band
+  end
+
   test "a user with no saved targets has none set" do
     @user.update_columns(preferences: {})
 
