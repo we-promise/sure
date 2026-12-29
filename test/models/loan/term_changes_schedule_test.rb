@@ -89,6 +89,16 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
     assert_operator schedule.payoff_date, :<, MATURITY
   end
 
+  # Without the second row the loan ends on 1 April with whatever is left. The
+  # lender keeps charging the instalment, not that remainder.
+  test "a payment kept just before a smaller last payment is the regular one" do
+    repayment = { effective_date: "2026-02-10", extra_repayment: "9500", payment_after: "keep" }
+    confirmed = { effective_date: "2026-03-15", balance: "3000", payment_after: "keep" }
+
+    assert_equal BigDecimal("604.14"), loan_with([ repayment ]).amortization_schedule.payment_for(APRIL).payment.amount
+    assert_equal BigDecimal("1066.19"), loan_with([ repayment, confirmed ]).amortization_schedule.payment_for(APRIL).payment.amount
+  end
+
   test "recalculating after a kept payment returns to the original end date" do
     schedule = loan_with([
       { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "keep" },
