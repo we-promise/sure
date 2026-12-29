@@ -858,6 +858,27 @@ class Rule::HealthTest < ActiveSupport::TestCase
     assert_empty health.similar_to(edited.reload)
   end
 
+  test "a member's unsaved rule shares only the transactions in accounts it may change" do
+    family = families(:dylan_family)
+    member = users(:family_member)
+    Current.stubs(:user).returns(member)
+    create_transaction(account: accounts(:depository), name: "Similar probe")
+    create_transaction(account: accounts(:credit_card), name: "Similar probe")
+    existing = family.rules.create!(resource_type: "transaction", active: true, user: users(:family_admin),
+      conditions_attributes: [ { condition_type: "transaction_name", operator: "like", value: "Similar probe" } ],
+      actions_attributes: [ { action_type: "set_transaction_category", value: categories(:food_and_drink).id } ])
+    rule = family.rules.build(resource_type: "transaction", user: member)
+    rule.conditions.build(condition_type: "transaction_name", operator: "like", value: "Similar probe")
+    rule.actions.build(action_type: "set_transaction_category", value: categories(:income).id)
+
+    # The credit card is shared with the member read-only: the rule can't change it.
+    assert_equal [ [ existing, 1 ] ], Rule::Health.new(family).similar_to(rule).map { |similar| [ similar.rule, similar.shared_count ] }
+
+    # Shared read_write, a rule that only sets the category may annotate it.
+    accounts(:credit_card).account_shares.find_by!(user: member).update!(permission: "read_write")
+    assert_equal [ [ existing, 2 ] ], Rule::Health.new(family).similar_to(rule).map { |similar| [ similar.rule, similar.shared_count ] }
+  end
+
   private
     def health
       Rule::Health.new(@family)

@@ -34,7 +34,7 @@ class Rule::Health
   def initialize(family)
     @family = family
     @account_ids = Current.user&.accessible_accounts&.select(:id)
-    @rules = family.rules.ordered.includes(:actions, conditions: :sub_conditions).to_a
+    @rules = family.rules.ordered.includes(:user, :actions, conditions: :sub_conditions).to_a
     Rule.share_option_lists(@rules)
   end
 
@@ -193,9 +193,10 @@ class Rule::Health
     end
 
     # The rule as the form leaves it, without the conditions marked for
-    # destruction, which #matching_scope would otherwise still apply.
+    # destruction, which #matching_scope would otherwise still apply. Its
+    # owner and actions decide which accounts it reaches (Rule#permitted_accounts).
     def unsaved_copy(rule)
-      copy = Rule.new(family_id: family.id, resource_type: rule.resource_type, effective_date: rule.effective_date)
+      copy = Rule.new(family_id: family.id, resource_type: rule.resource_type, effective_date: rule.effective_date, user: rule.user)
       rule.conditions.reject(&:marked_for_destruction?).each do |condition|
         copy.conditions.build(condition.slice(:condition_type, :operator, :value)).tap do |built|
           condition.sub_conditions.reject(&:marked_for_destruction?).each do |sub_condition|
@@ -203,6 +204,7 @@ class Rule::Health
           end
         end
       end
+      rule.actions.reject(&:marked_for_destruction?).each { |action| copy.actions.build(action.slice(:action_type, :value)) }
       copy
     end
 

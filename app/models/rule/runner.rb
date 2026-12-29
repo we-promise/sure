@@ -67,7 +67,7 @@ class Rule::Runner
       rule_runs = []
       remaining_ids = rule_ids.dup
 
-      family.rules.ordered.includes(:family, :actions, conditions: :sub_conditions).each do |rule|
+      family.rules.ordered.includes(:family, :user, :actions, conditions: :sub_conditions).each do |rule|
         break if remaining_ids.empty?
 
         if remaining_ids.delete?(rule.id)
