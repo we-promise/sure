@@ -575,6 +575,28 @@ class RecurringTransactionTest < ActiveSupport::TestCase
       "the inline fallback rebuilds the history the pause skipped"
   end
 
+  test "clearing started_on on an active bill keeps non-historical arrears" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Active arrears", amount: 80, currency: "USD",
+      expected_day_of_month: Date.current.day, anchor_date: Date.current,
+      last_occurrence_date: Date.current, next_expected_date: Date.current,
+      status: "active", manual: true, started_on: 2.months.ago.to_date
+    )
+    arrears = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 4.months.ago.to_date, due_on: 4.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: false
+    )
+    generated_history = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 3.months.ago.to_date, due_on: 3.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: true
+    )
+
+    assert_nothing_raised { series.update!(started_on: nil) }
+
+    assert RecurringOccurrence.exists?(arrears.id), "genuine non-historical arrears must survive clearing started_on"
+    assert_not RecurringOccurrence.exists?(generated_history.id), "generated historical rows should still be trimmed"
+  end
+
   test "clearing the start date on a paused bill only trims history when the queue is down" do
     series = @family.recurring_transactions.create!(
       account: @account, name: "Paused rent", amount: 80, currency: "USD",
