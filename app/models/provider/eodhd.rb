@@ -81,6 +81,9 @@ class Provider::Eodhd < Provider
     "EUFUND" => "EUFUND"
   }.freeze
 
+  # European mutual funds; EODHD has no venue, and so no currency, for them
+  FUND_EXCHANGE = "EUFUND"
+
   EODHD_EXCHANGE_TO_MIC = {
     "US" => "XNYS", "LSE" => "XLON", "XETRA" => "XETR",
     "TO" => "XTSE", "PA" => "XPAR", "AS" => "XAMS",
@@ -111,8 +114,7 @@ class Provider::Eodhd < Provider
     "NSE" => "INR",
     "WAR" => "PLN",
     "F" => "EUR", "BR" => "EUR", "LS" => "EUR", "VI" => "EUR", "IR" => "EUR",
-    "BE" => "EUR", "DU" => "EUR", "HM" => "EUR", "HA" => "EUR", "MU" => "EUR", "STU" => "EUR",
-    "EUFUND" => "EUR"
+    "BE" => "EUR", "DU" => "EUR", "HM" => "EUR", "HA" => "EUR", "MU" => "EUR", "STU" => "EUR"
   }.freeze
 
   def initialize(api_key)
@@ -424,9 +426,22 @@ class Provider::Eodhd < Provider
         "eodhd:currency:#{symbol_key}:#{::Security.canonical_exchange_operating_mic(exchange_operating_mic)}"
       ].uniq
 
-      cache_keys.lazy.map { |key| Rails.cache.read(key) }.find(&:present?) ||
-        EXCHANGE_CURRENCY[eodhd_exchange] ||
-        EXCHANGE_CURRENCY[exchange_operating_mic]
+      cached_currency = cache_keys.lazy.map { |key| Rails.cache.read(key) }.find(&:present?)
+      return cached_currency if cached_currency
+      return fetch_fund_currency(symbol) if eodhd_exchange == FUND_EXCHANGE
+
+      EXCHANGE_CURRENCY[eodhd_exchange] || EXCHANGE_CURRENCY[exchange_operating_mic]
+    end
+
+    # Funds share one exchange code whatever they are quoted in, so there is no
+    # default to fall back to. The search caches what it finds. Raises rather
+    # than store prices in a guessed currency.
+    def fetch_fund_currency(symbol)
+      response = search_securities(symbol)
+      raise response.error unless response.success?
+
+      fund = response.data.find { |s| s.exchange_operating_mic == FUND_EXCHANGE && s.symbol.to_s.casecmp?(symbol.to_s) }
+      fund&.currency.presence || raise(Error, "Could not determine the currency of fund #{symbol} from EODHD search")
     end
 
     # EODHD's fund breakdown labels, mapped to Security::ASSET_CLASSES and

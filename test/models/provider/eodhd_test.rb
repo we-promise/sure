@@ -284,6 +284,25 @@ class Provider::EodhdTest < ActiveSupport::TestCase
     assert_equal "USD", result.data.first.currency
   end
 
+  test "fetch_security_prices looks a fund's currency up again once the search cache has expired" do
+    listings = [
+      { "Code" => "0P00005U1J", "Name" => "Another listing", "Exchange" => "F", "Currency" => "EUR" },
+      { "Code" => "0P00005U1J", "Name" => "Avanza Zero", "Exchange" => "EUFUND", "Currency" => "SEK" }
+    ]
+
+    result = fetch_fund_price_with_search(listings)
+
+    assert result.success?
+    assert_equal [ "SEK" ], result.data.map(&:currency)
+  end
+
+  test "fetch_security_prices fails rather than guess the currency of a fund the search does not list" do
+    result = fetch_fund_price_with_search([])
+
+    assert_not result.success?
+    assert_match "currency of fund 0P00005U1J", result.error.message
+  end
+
   test "clamps history to one year at the free-tier request cap" do
     with_env_overrides("EODHD_MAX_REQUESTS_PER_DAY" => nil) do
       assert_equal 365, @provider.max_history_days
@@ -666,6 +685,19 @@ class Provider::EodhdTest < ActiveSupport::TestCase
   end
 
   private
+    def fetch_fund_price_with_search(listings)
+      prices = stub(body: [ { "date" => "2026-08-21", "close" => 570.63 } ].to_json)
+      search = stub(body: listings.to_json)
+      @provider.stubs(:client).returns(mock_client = mock)
+      mock_client.expects(:get).with { |url| url.include?("/api/eod/0P00005U1J.EUFUND") }.returns(prices)
+      mock_client.expects(:get).with { |url| url.include?("/api/search/0P00005U1J") }.returns(search)
+
+      @provider.fetch_security_prices(
+        symbol: "0P00005U1J", exchange_operating_mic: "EUFUND",
+        start_date: Date.new(2026, 8, 21), end_date: Date.new(2026, 8, 21)
+      )
+    end
+
     # The real client routes every HTTP attempt through count_request_attempt!;
     # these tests stub the client, so the hook is stubbed off the request path
     # by default. Quota tests opt back in by calling the hook from their fake
