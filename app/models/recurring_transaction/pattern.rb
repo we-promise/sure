@@ -1,0 +1,109 @@
+# Payments that follow a schedule, and how well they follow it. Describes one bill or income that
+# PatternFinder found.
+#
+# `strays` is how many of the payee's other payments belong to no pattern at all.
+class RecurringTransaction::Pattern < Data.define(:frequency, :schedule, :slots, :strays)
+  # An expected date and the payment that belongs to it, or nil when it was missed.
+  Slot = Data.define(:due_on, :payment) do
+    def paid? = !payment.nil?
+    def days_off = (payment.date - due_on).to_i
+  end
+
+  # Weekends and holidays move a payment by up to this many days. Later than that is late.
+  ON_TIME = (-2..3)
+
+  # How far a pattern may be off, as a share. Up to the first number it is fine, up to the second
+  # it is a doubt, and beyond that it is no pattern.
+  LIMITS = {
+    missed: [ 0.2, 0.35 ], # of the expected dates
+    late: [ 0.25, 0.35 ],  # of the payments
+    price: [ 0.6, 1.0 ]    # largest distance from the average amount
+  }.freeze
+
+  SIMILAR_PRICE = RecurringTransaction::Identifier::DEFAULT_TOLERANCE_PCT / 100
+
+  # Fewer payments than this can line up by chance when there are many to pick from.
+  RELIABLE_PAYMENTS = 4
+  MIN_VARYING_PAYMENTS = 5
+
+  def initialize(frequency:, schedule:, slots:, strays: 0)
+    super
+  end
+
+  def payments
+    slots.filter_map(&:payment)
+  end
+
+  # The current price.
+  def amount
+    payments.last.amount
+  end
+
+  # fixed: always the same. stepped: the price changed at most once a year. varying: the rest.
+  def amount_type
+    changes = payments.each_cons(2).count { |before, after| before.amount != after.amount }
+    return :fixed if changes.zero?
+
+    years = ((payments.last.date - payments.first.date) / 365).ceil
+    changes <= years ? :stepped : :varying
+  end
+
+  # Why this may not be a bill after all, although it is good enough to ask about.
+  def doubts
+    found = LIMITS.filter_map { |name, (fine, _)| name if share(name) > fine }
+    found << :few_payments if strays.positive? && payments.size < RELIABLE_PAYMENTS
+    found
+  end
+
+  def clear?
+    doubts.empty?
+  end
+
+  # Whether there is enough to go on. Two payments have to agree in everything.
+  def plausible?
+    return false if payments.size < min_payments
+    return false if LIMITS.any? { |name, (_, most)| share(name) > most }
+    return false if payments.size == 2 && !(similar_price? && punctual? && slots.all?(&:paid?))
+
+    doubts.size <= 1
+  end
+
+  def punctual?
+    late_count.zero?
+  end
+
+  # The higher, the better: more payments explained first, then closer to the expected dates.
+  def rank
+    days_off = slots.select(&:paid?).map { |slot| slot.days_off.abs }
+    [ days_off.size, -late_count, days_off.count(0), -days_off.sum ]
+  end
+
+  private
+    def min_payments
+      return frequency.min_payments if amount_type != :varying || similar_price?
+
+      [ frequency.min_payments, MIN_VARYING_PAYMENTS ].max
+    end
+
+    def share(name)
+      case name
+      when :missed then slots.count { |slot| !slot.paid? }.fdiv(slots.size)
+      when :late then late_count.fdiv(payments.size)
+      when :price then price_spread
+      end
+    end
+
+    def late_count
+      slots.count { |slot| slot.paid? && !ON_TIME.cover?(slot.days_off) }
+    end
+
+    def similar_price?
+      price_spread <= SIMILAR_PRICE
+    end
+
+    def price_spread
+      amounts = payments.map(&:amount)
+      average = amounts.sum / amounts.size
+      amounts.map { |amount| ((amount - average) / average).abs }.max
+    end
+end
