@@ -28,7 +28,7 @@ class Security::PriceChart
     first_close = series.first.value
     repeats = security.prices.where(currency: first_close.currency.iso_code, price: first_close.amount, date: ..start_date)
     quoted_on = repeats.where(carried_forward: false).maximum(:date) ||
-      repeats.minimum(:date) - Security::Price::Importer::PROVISIONAL_LOOKBACK_DAYS.days
+      (repeats.minimum(:date) || start_date) - Security::Price::Importer::PROVISIONAL_LOOKBACK_DAYS.days
 
     @split = security.splits.where(ex_date: quoted_on.next_day..Date.current).order(:ex_date).last
   end
