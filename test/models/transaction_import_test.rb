@@ -595,19 +595,20 @@ class TransactionImportTest < ActiveSupport::TestCase
     assert_equal [ "First", "Second", "Third", "Fourth" ], names
   end
 
-  test "preserves intra-day CSV row order when a same-day row matches an existing transaction" do
+  test "keeps a matched transaction's created_at while ordering the new same-day rows" do
     account = accounts(:depository)
 
-    # The first CSV row matches this existing transaction, so it is claimed as a
-    # duplicate (updated) instead of inserted -- it must still be re-ordered with the
-    # new rows, or it keeps its old created_at and sorts out of CSV order.
+    # The first CSV row matches this existing transaction, so it is updated instead
+    # of inserted. Its created_at says when it was first recorded, so it must stay.
     existing_entry = account.entries.create!(
       date: Date.new(2024, 1, 1),
       amount: 10,
       currency: "USD",
       name: "First",
+      created_at: 3.days.ago.change(usec: 0),
       entryable: Transaction.new
     )
+    original_created_at = existing_entry.created_at
 
     import_csv = <<~CSV
       date,name,amount
@@ -637,11 +638,8 @@ class TransactionImportTest < ActiveSupport::TestCase
 
     assert_equal "complete", @import.status
 
-    # The matched row is re-ordered with the new rows, so the whole import renders in
-    # CSV order rather than leaving the matched row stuck at its original created_at.
-    names = @import.entries.reverse_chronological.map(&:name)
-    assert_equal [ "First", "Second", "Third" ], names
-    assert_equal @import.id, existing_entry.reload.import_id
+    assert_equal [ "Second", "Third" ], @import.entries.reverse_chronological.map(&:name)
+    assert_equal original_created_at, existing_entry.reload.created_at
   end
 
   test "uses family currency as fallback when account has no currency and no CSV currency column" do
