@@ -1,0 +1,6 @@
+---
+ko:
+  activerecord:
+    attributes:
+      enable_banking_item:
+        client_certificate: 개인 키

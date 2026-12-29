@@ -1,0 +1,24 @@
+---
+ko:
+  activerecord:
+    errors:
+      models:
+        monarch_import:
+          missing_columns: "%{file} 파일에 %{columns} 열이 없습니다. Monarch에서 내보낸 파일이 맞나요?"
+          malformed_csv: "%{file} 파일을 CSV로 읽을 수 없습니다: %{error}"
+          invalid_number: "%{value}은(는) 숫자가 아닙니다"
+          invalid_date: "%{value}은(는) 2024-01-31 형식의 날짜가 아닙니다"
+          date_out_of_range: "%{value}은(는) Sure가 가져오는 기간(%{from}~%{to})을 벗어납니다"
+          blank_account: 계좌 이름이 없는 행이 있습니다. Monarch에서 내보낸 파일인지 확인하세요.
+          blank_transaction_id: Id가 없는 거래가 있습니다. Monarch 거래 내보내기 파일인지 확인하세요.
+          opening_balance_changed: 가져오는 동안 %{account}의 시작 잔액이 바뀌었습니다. 가져오기를 검토한 뒤
+            다시 게시하세요.
+          target_not_supported: Sure는 더 이상 %{accounts}(으)로 가져올 수 없습니다. 대상은 보유 종목이나
+            매매 내역이 없는 수동 계좌여야 합니다. 다른 대상을 선택하고 다시 게시하세요.
+          no_accounts: 내보낸 파일에 계좌가 없습니다. Monarch에서 올바른 파일을 내보냈는지 확인하세요.
+          files:
+            balances: 잔액
+            transactions: 거래
+        import/monarch_account_mapping:
+          target_taken: "%{account}은(는) 이미 다른 Monarch 계좌의 대상입니다. %{monarch}에 다른 계좌를
+            선택하거나 새 계좌로 가져오세요."

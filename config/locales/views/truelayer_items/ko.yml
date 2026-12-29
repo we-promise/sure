@@ -1,0 +1,113 @@
+---
+ko:
+  truelayer_items:
+    default_name: TrueLayer 연결
+    redirect_blocked: TrueLayer를 열지 못했습니다. 다시 시도하세요.
+    create:
+      success: TrueLayer 인증 정보를 저장했습니다. 이제 은행을 연결할 수 있습니다.
+    update:
+      success: TrueLayer 인증 정보를 업데이트했습니다.
+    destroy:
+      success: TrueLayer 연결 삭제를 예약했습니다.
+    connect:
+      credentials_required: 먼저 TrueLayer 클라이언트 ID와 시크릿을 추가하세요.
+    sync:
+      not_connected: 동기화하기 전에 은행을 연결하세요.
+    callback:
+      authorization_error: 'TrueLayer 인증 실패: %{error}'
+      authorization_failed: 'TrueLayer 연결을 완료하지 못했습니다: %{message}'
+      invalid_callback: TrueLayer 로그인이 만료되었거나 이 세션과 일치하지 않습니다. 처음부터 다시 시작하세요.
+      success: 은행을 연결했습니다. 계좌를 가져오는 중이니 동기화가 끝나면 설정하세요.
+    truelayer_item:
+      consent_expiring: 은행 접근 권한이 %{date}에 만료됩니다
+      delete: 연결 삭제
+      deletion_in_progress: 삭제 중...
+      error: 오류
+      history_missed: 예전 기록을 가져오지 못했습니다. 가져오려면 다시 연결하세요.
+      no_accounts_description: 이 연결에는 아직 연결된 계좌가 없습니다.
+      no_accounts_title: 계좌 없음
+      reconnect: 다시 연결
+      requires_update: 계속 동기화하려면 이 은행을 다시 연결하세요
+      setup_action: 새 계좌 설정
+      setup_description: 계좌 %{total}개 중 %{linked}개 연결됨. 새로 가져온 TrueLayer 계좌의 유형을 선택하세요.
+      setup_needed: 설정할 새 계좌가 있습니다
+      status: "%{timestamp} 전에 동기화됨"
+      status_never: 동기화한 적 없음
+      status_with_summary: 마지막 동기화 %{timestamp} 전 • %{summary}
+      syncing: 동기화 중...
+      sync_status:
+        no_accounts: 계좌를 찾지 못했습니다
+        synced:
+          one: 계좌 %{count}개 동기화됨
+          other: 계좌 %{count}개 동기화됨
+        partial_setup:
+          one: "%{linked}개 동기화됨, %{unlinked}개 설정 필요"
+          other: "%{linked}개 동기화됨, %{unlinked}개 설정 필요"
+    subtype_select:
+      placeholder:
+        subtype: 하위 유형 선택
+        type: 유형 선택
+    setup_accounts:
+      account_type_label: '계좌 유형:'
+      all_accounts_linked: TrueLayer 계좌가 모두 설정되었습니다.
+      cancel: 취소
+      choose_account_type: '각 TrueLayer 계좌에 맞는 계좌 유형을 선택하세요:'
+      create_accounts: 계좌 만들기
+      creating_accounts: 계좌 만드는 중...
+      kind_account: 은행 계좌
+      kind_card: 카드
+      no_accounts_to_setup: 설정할 계좌가 없습니다
+      page_title: TrueLayer 계좌 설정
+      subtitle: 가져온 계좌에 맞는 계좌 유형을 선택하세요
+      sync_start_date_help: 이 날짜 이전의 거래는 제외됩니다. 은행이 제공한 내역을 모두 두려면 비워 두세요.
+      sync_start_date_label: 거래 가져오기 시작일
+      title: TrueLayer 계좌 설정
+      account_types:
+        skip: 이 계좌 건너뛰기
+        depository: 입출금 또는 저축 계좌
+        credit_card: 신용카드
+        loan: 대출 또는 주택담보대출
+      subtype_labels:
+        depository: '계좌 하위 유형:'
+        credit_card: ''
+        loan: '대출 유형:'
+      subtype_messages:
+        credit_card: 신용카드는 자동으로 신용카드 계좌로 설정됩니다.
+    complete_account_setup:
+      all_skipped: 모든 계좌를 건너뛰어 만든 계좌가 없습니다.
+      creation_failed: '계좌를 만들지 못했습니다: %{error}'
+      success:
+        one: 계좌 %{count}개를 만들었습니다.
+        other: 계좌 %{count}개를 만들었습니다.
+    select_existing_account:
+      cancel: 취소
+      description: 연결할 TrueLayer 계좌를 선택하세요. 그 거래가 이 계좌로 동기화됩니다.
+      link_account: 계좌 연결
+      no_accounts: 연결되지 않은 TrueLayer 계좌가 없습니다. 먼저 설정 → 제공업체에서 은행을 연결하세요.
+      title: "%{account_name}을(를) TrueLayer와 연결"
+    link_existing_account:
+      already_linked: 그 TrueLayer 계좌는 이미 다른 계좌에 연결되어 있습니다.
+      only_manual: 수동 계좌만 TrueLayer에 연결할 수 있습니다.
+      success: "%{account_name}을(를) TrueLayer와 연결했습니다."
+  settings:
+    providers:
+      truelayer_panel:
+        client_id_label: 클라이언트 ID
+        client_id_placeholder: '예: sure-abc123(Mock Bank는 sandbox-...)'
+        client_secret_label: 클라이언트 시크릿
+        client_secret_placeholder_new: 클라이언트 시크릿을 붙여 넣으세요
+        client_secret_placeholder_update: 현재 시크릿을 유지하려면 비워 두세요
+        connect_bank: 은행 연결
+        consent_expires: 은행 접근 권한 만료 %{date}
+        reconnect: 다시 연결
+        reconnect_required: 다시 연결 필요
+        remove: 제거
+        remove_confirm: 이 은행 연결을 제거할까요? 연결된 계좌의 기록은 남지만 동기화는 멈춥니다.
+        save_credentials: 인증 정보 저장
+        step_1_html: "%{link}에서 앱을 만들고 클라이언트 ID와 시크릿을 복사하세요."
+        step_2_html: 앱의 허용된 리디렉션 URI에 %{callback_url}을(를) 추가하세요.
+        step_3: 아래에 인증 정보를 저장한 뒤 은행을 연결하세요. 접근을 승인하면 몇 분 안에 Sure가 전체 기록을 가져옵니다.
+        step_4: 영국 은행은 90일마다 다시 연결하도록 요청합니다. 접근 권한이 만료되기 전에 Sure가 다시 연결 버튼을 보여 줍니다.
+        sync: 동기화
+        syncing: 동기화 중...
+        update_credentials: 인증 정보 업데이트

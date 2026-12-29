@@ -1,0 +1,26 @@
+---
+ko:
+  provider_warnings:
+    limited_investment_data: 이 제공업체의 투자 데이터는 제한적입니다. 활동 라벨(매수, 매도, 배당)을 사용할 수 없어 예산의
+      정확성에 영향을 줄 수 있습니다. 투자 거래를 제외하거나 분류하는 규칙을 만들어 보세요.
+    enable_banking_history_truncated:
+      one: 'Enable Banking: 계좌 %{count}개의 전체 거래 내역을 가져오지 못해 예전 거래가 빠졌을 수 있습니다'
+      other: 'Enable Banking: 계좌 %{count}개의 전체 거래 내역을 가져오지 못해 예전 거래가 빠졌을 수 있습니다'
+    truelayer_accounts_failed:
+      one: 'TrueLayer 가져오기: 계좌 %{count}개를 업데이트하지 못했습니다'
+      other: 'TrueLayer 가져오기: 계좌 %{count}개를 업데이트하지 못했습니다'
+    truelayer_transactions_failed:
+      one: 'TrueLayer 가져오기: 계좌 %{count}개의 거래를 가져오지 못했습니다'
+      other: 'TrueLayer 가져오기: 계좌 %{count}개의 거래를 가져오지 못했습니다'
+    truelayer_balances_failed:
+      one: 'TrueLayer 가져오기: 계좌 %{count}개의 잔액을 가져오지 못했습니다'
+      other: 'TrueLayer 가져오기: 계좌 %{count}개의 잔액을 가져오지 못했습니다'
+    truelayer_processing_failed:
+      one: 'TrueLayer 가져오기: 계좌 %{count}개를 처리하지 못했습니다'
+      other: 'TrueLayer 가져오기: 계좌 %{count}개를 처리하지 못했습니다'
+    truelayer_entries_failed:
+      one: 'TrueLayer 가져오기: 거래 %{count}건을 가져오지 못했습니다'
+      other: 'TrueLayer 가져오기: 거래 %{count}건을 가져오지 못했습니다'
+    truelayer_scheduling_failed:
+      one: 'TrueLayer 가져오기: 계좌 %{count}개의 잔액 업데이트를 예약하지 못했습니다'
+      other: 'TrueLayer 가져오기: 계좌 %{count}개의 잔액 업데이트를 예약하지 못했습니다'

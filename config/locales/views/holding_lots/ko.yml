@@ -1,0 +1,9 @@
+---
+ko:
+  holding_lots:
+    provider_cost: 이 포지션의 취득원가는 제공업체가 제공하므로 로트별 원가를 설정할 수 없습니다.
+    update:
+      success: 로트 원가를 업데이트했습니다.
+      error: 이 묶음의 총 취득원가를 0 이상으로 입력하세요.
+    unlock:
+      success: 수동 원가를 지웠습니다.
