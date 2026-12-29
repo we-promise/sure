@@ -107,6 +107,7 @@ RSpec.describe 'API V1 Account Statements', type: :request do
       description 'Stores a PDF, CSV or XLSX statement (max 25 MB). With account_id the statement is linked to that account ' \
                   '(needs write access to it); without it the vault suggests a match to confirm in the app. ' \
                   'The vault stores each file once: uploading the same file again returns the existing statement with meta.duplicate = true. ' \
+                  'Re-uploading an unlinked file with account_id links the existing statement and returns 200 with meta.duplicate = true. ' \
                   'Statements are archived only; no transactions are imported.'
       tags 'Account Statements'
       security [ { apiKeyAuth: [] } ]

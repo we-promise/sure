@@ -81,6 +81,25 @@ class Api::V1::AccountStatementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal true, body["meta"]["duplicate"]
   end
 
+  test "links an existing unlinked statement and returns it as a duplicate" do
+    existing = AccountStatement.create_from_upload!(family: @family, account: nil, file: statement_upload)
+
+    assert_no_difference [ "AccountStatement.count", "Import.count", "Entry.count" ] do
+      post api_v1_account_statements_url,
+           params: { file: statement_upload(filename: "renamed.csv"), account_id: @account.id },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :ok
+    body = JSON.parse(response.body)
+    assert_equal existing.id, body["data"]["id"]
+    assert_equal true, body["meta"]["duplicate"]
+    assert_equal "linked", body["data"]["review_status"]
+    assert_equal @account.id, body["data"]["account"]["id"]
+    assert_equal @account, existing.reload.account
+    assert existing.linked?
+  end
+
   test "does not reveal a duplicate filed against an account the caller cannot see" do
     private_account = accounts(:other_asset)
     AccountStatement.create_from_upload!(family: @family, account: private_account, file: statement_upload)

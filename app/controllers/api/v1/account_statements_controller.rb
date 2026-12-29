@@ -41,7 +41,11 @@ class Api::V1::AccountStatementsController < Api::V1::BaseController
       uploader: current_resource_owner
     )
 
-    render :show, status: :created
+    if @statement.previously_new_record?
+      render :show, status: :created
+    else
+      render_duplicate(@statement)
+    end
   rescue AccountStatement::DuplicateUploadError => e
     render_duplicate(e.statement)
   rescue AccountStatement::InvalidUploadError
