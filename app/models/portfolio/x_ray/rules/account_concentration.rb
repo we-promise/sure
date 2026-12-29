@@ -6,7 +6,7 @@ class Portfolio::XRay::Rules::AccountConcentration < Portfolio::XRay::Allocation
   private
     def check(segments, total)
       largest = segments.max_by { |segment| segment.amount.amount }
-      verdict = above?(largest.amount.amount, total, thresholds["max_share"]) ? :fail : :pass
-      result(verdict, figure: share(largest.amount.amount, total), threshold: thresholds["max_share"], detail: largest.name)
+      breached = :max if above?(largest.amount.amount, total, thresholds["max_share"])
+      result(breached ? :fail : :pass, figure: share(largest.amount.amount, total), threshold: thresholds["max_share"], breached: breached, detail: largest.name)
     end
 end
