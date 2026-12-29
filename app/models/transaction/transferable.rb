@@ -26,8 +26,9 @@ module Transaction::Transferable
     # Legs, fees and split parts of either, whose names may name an account
     # +user+ cannot open (see #name_for): those of the transfers that touch
     # such an account, and the family's transactions whose name was recorded
-    # as referring to an account the user cannot open or that no longer
-    # exists, whatever transfer they are in now.
+    # as referring to an account the user cannot open, or that no longer
+    # exists and they could not open when it was deleted, whatever transfer
+    # they are in now.
     scope :with_counterpart_hidden_from, ->(user) {
       accessible = Account.accessible_by(user).select(:id)
       family_accounts = user.family.accounts
@@ -40,6 +41,7 @@ module Transaction::Transferable
         .where("transactions.extra ? 'named_account'")
         .where(RECORDED_NAME_STILL_CURRENT_SQL)
         .where.not("(transactions.extra -> 'named_account' ->> 'account_id')::uuid IN (#{accessible.to_sql})")
+        .where.not("COALESCE(jsonb_exists(transactions.extra -> 'named_account' -> 'reader_ids', ?), FALSE)", user.id.to_s)
       parents = Transaction.where(transfer_id: transfers.select(:id)).or(Transaction.where(id: recorded.select(:id)))
       parent_entries = Entry.where(entryable_type: "Transaction", entryable_id: parents.select(:id))
 

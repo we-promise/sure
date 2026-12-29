@@ -3,12 +3,17 @@
 # Transfer to Savings"), with that account's name as it was then. A leg keeps it
 # once its transfer is gone, and a recurring series made from such a name keeps
 # it too, so the name can still be read without that account by someone who
-# cannot open it. A deleted account is open to no one.
-class Transfer::NamedAccount < Data.define(:account_id, :account_name)
+# cannot open it. A deleted account stays open to those who could open it
+# when it was deleted (+reader_ids+, see .keep_readers_of) and to no one else.
+class Transfer::NamedAccount < Data.define(:account_id, :account_name, :reader_ids)
   # The shape of those names, case-insensitive as a bank's label for a leg the
   # matcher paired often comes in capitals. What follows the prefix is the
   # other account's name as it was then, or a bank's text about it.
   GENERATED_NAME = /\A((?:Transfer fee — )?(?:Transfer|Payment) (?:to|from) ).+\z/i
+
+  def initialize(account_id:, account_name:, reader_ids: nil)
+    super
+  end
 
   class << self
     def of(account)
@@ -19,7 +24,34 @@ class Transfer::NamedAccount < Data.define(:account_id, :account_name)
     def load(stored)
       return unless stored.is_a?(Hash) && stored["account_id"].present?
 
-      new(account_id: stored["account_id"], account_name: stored["account_name"].to_s)
+      new(account_id: stored["account_id"], account_name: stored["account_name"].to_s, reader_ids: stored["reader_ids"].presence)
+    end
+
+    # Before +account+ is deleted, records on every name kept with it (a
+    # transaction's, a series', a learned alias's) the users who can open it
+    # now, so they still read those names as before.
+    def keep_readers_of(account)
+      readers = { reader_ids: account.reader_ids.to_json, account_id: account.id.to_s, now: Time.current }
+
+      Transaction.where(id: Entry.where(account_id: account.family.accounts.select(:id), entryable_type: "Transaction").select(:entryable_id))
+        .where("transactions.extra -> 'named_account' ->> 'account_id' = :account_id", readers)
+        .update_all([ "extra = jsonb_set(transactions.extra, '{named_account,reader_ids}', :reader_ids::jsonb), updated_at = :now", readers ])
+
+      series = account.family.recurring_transactions
+      series.where("recurring_transactions.named_account ->> 'account_id' = :account_id", readers)
+        .update_all([ "named_account = jsonb_set(named_account, '{reader_ids}', :reader_ids::jsonb), updated_at = :now", readers ])
+      series.where(<<~SQL.squish, readers).update_all([ <<~SQL.squish, readers ])
+        jsonb_typeof(recurring_transactions.matcher_hints -> 'alias_named_accounts') = 'object'
+        AND EXISTS (SELECT 1 FROM jsonb_each(recurring_transactions.matcher_hints -> 'alias_named_accounts') AS learned
+                    WHERE learned.value ->> 'account_id' = :account_id)
+      SQL
+        matcher_hints = jsonb_set(matcher_hints, '{alias_named_accounts}', (
+          SELECT jsonb_object_agg(learned.key, CASE WHEN learned.value ->> 'account_id' = :account_id
+                                                    THEN jsonb_set(learned.value, '{reader_ids}', :reader_ids::jsonb)
+                                                    ELSE learned.value END)
+          FROM jsonb_each(recurring_transactions.matcher_hints -> 'alias_named_accounts') AS learned
+        )), updated_at = :now
+      SQL
     end
 
     # What stands in for a hidden account inside a name. Transfer::Creator
@@ -30,7 +62,14 @@ class Transfer::NamedAccount < Data.define(:account_id, :account_name)
   end
 
   def to_h
-    { "account_id" => account_id, "account_name" => account_name }
+    { "account_id" => account_id, "account_name" => account_name, "reader_ids" => reader_ids }.compact
+  end
+
+  # Whether someone who can open only the accounts in +accessible_account_ids+
+  # may read this account's name: they can open it, or could when it was
+  # deleted (Account::AccessibleIds knows whose ids they are).
+  def readable_by?(accessible_account_ids)
+    accessible_account_ids.include?(account_id) || Array(reader_ids).include?(accessible_account_ids.try(:user_id))
   end
 
   # +name+ as read by someone who can open only the accounts in
@@ -38,7 +77,7 @@ class Transfer::NamedAccount < Data.define(:account_id, :account_name)
   # otherwise with the account's name replaced, everything after the prefix of
   # a name in the generated shape and any other mention of it elsewhere.
   def redact(name, accessible_account_ids)
-    return name if name.blank? || accessible_account_ids.include?(account_id)
+    return name if name.blank? || readable_by?(accessible_account_ids)
 
     placeholder = self.class.placeholder
     if (generated = GENERATED_NAME.match(name))

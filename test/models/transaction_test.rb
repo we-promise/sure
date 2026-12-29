@@ -1156,14 +1156,33 @@ class TransactionTest < ActiveSupport::TestCase
     assert_equal "Transfer to another account", leg.reload.name_for(account_ids_of(users(:family_member)))
   end
 
-  test "the shared leg names nobody's deleted account after that account is deleted" do
+  test "after an account is deleted its leg's name reads as before only for those who could open it" do
     transfer = transfer_to_hidden_account
     leg = transfer.outflow_transaction
+    sharer = families(:dylan_family).users.create!(first_name: "Sam", last_name: "Share", email: "sam-#{SecureRandom.hex(4)}@example.com",
+                                                   password: "Password1!secure", role: "member")
+    shared_account.account_shares.create!(user: sharer, permission: "read_only")
+    hidden_account.account_shares.create!(user: sharer, permission: "read_only")
     hidden_account.destroy!
 
-    assert_equal "Transfer to another account", leg.reload.name_for(account_ids_of(users(:family_member)))
-    assert_equal "Transfer to another account", leg.name_for(account_ids_of(users(:family_admin)))
-    assert_equal "Transfer to Hidden Savings", leg.entry.name
+    assert_equal "Transfer to Hidden Savings", leg.reload.name_for(users(:family_admin).accessible_account_ids)
+    assert_equal "Transfer to Hidden Savings", leg.name_for(sharer.reload.accessible_account_ids)
+    assert_equal "Transfer to another account", leg.name_for(users(:family_member).accessible_account_ids)
+    assert_equal "Transfer to another account", leg.name_for(Set.new)
+
+    assert_not_includes Transaction.with_counterpart_hidden_from(users(:family_admin)).ids, leg.id
+    assert_not_includes Transaction.with_counterpart_hidden_from(sharer).ids, leg.id
+    assert_includes Transaction.with_counterpart_hidden_from(users(:family_member)).ids, leg.id
+  end
+
+  test "a leg released before its account was deleted reads as before for those who could open it" do
+    transfer = transfer_to_hidden_account
+    leg = transfer.outflow_transaction
+    transfer.reload.destroy!
+    hidden_account.destroy!
+
+    assert_equal "Transfer to Hidden Savings", leg.reload.name_for(users(:family_admin).accessible_account_ids)
+    assert_equal "Transfer to another account", leg.name_for(users(:family_member).accessible_account_ids)
   end
 
   test "a released leg names the other account again once the user can open it" do
@@ -1235,7 +1254,8 @@ class TransactionTest < ActiveSupport::TestCase
     assert_empty Transaction.with_counterpart_hidden_from(users(:family_admin)).where(id: [ leg_entry.entryable_id, part.entryable_id ])
 
     hidden_account.destroy!
-    assert_includes Transaction.with_counterpart_hidden_from(users(:family_admin)).ids, leg_entry.entryable_id
+    assert_not_includes Transaction.with_counterpart_hidden_from(users(:family_admin)).ids, leg_entry.entryable_id
+    assert_includes Transaction.with_counterpart_hidden_from(users(:family_member)).ids, leg_entry.entryable_id
   end
 
   test "a confirmed leg toggled to one-time does not name the hidden account" do

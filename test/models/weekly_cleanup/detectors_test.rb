@@ -82,6 +82,19 @@ class WeeklyCleanup::DetectorsTest < ActiveSupport::TestCase
     assert_equal 2, finding.count
   end
 
+  test "duplicate imported entries do not name an account the user cannot open" do
+    transfer = create_transfer_to_hidden_account
+    leg = transfer.outflow_transaction.entry
+    transfer.reload.destroy!
+    leg.reload.update!(import: imports(:transaction), date: 3.days.ago)
+    create_transaction(account: leg.account, name: leg.name, date: leg.date, amount: leg.amount, import: imports(:transaction))
+
+    finding = WeeklyCleanup::Detectors::DuplicateImportedEntries.new(@family, user: users(:family_member)).generate
+
+    assert finding.samples.any? { |sample| sample.include?("another account") }, finding.samples.inspect
+    assert finding.samples.none? { |sample| sample.downcase.include?("hidden savings") }, finding.samples.inspect
+  end
+
   test "duplicate imported entries detector groups same account/date/amount/name imports" do
     import = imports(:transaction)
     2.times do

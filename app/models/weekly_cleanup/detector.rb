@@ -69,7 +69,7 @@ class WeeklyCleanup::Detector
     end
 
     def accessible_account_ids
-      @accessible_account_ids ||= accounts.pluck(:id).to_set
+      @accessible_account_ids ||= user ? user.accessible_account_ids : accounts.pluck(:id).to_set
     end
 
     # Recent standard (non-transfer, non-excluded) purchase/refund transactions

@@ -100,6 +100,19 @@ class TransactionsTradeConversionTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the conversion note does not name an account a reader of the trade cannot open" do
+    @account.account_shares.find_or_create_by!(user: users(:family_member)) { |share| share.permission = "read_only" }
+    fee = create_transfer_to_hidden_account(from: @account, source_fee_amount: 2).fee_transactions.sole.entry
+
+    post create_trade_from_transaction_transaction_url(fee.transaction), params: {
+      security_id: securities(:aapl).id, qty: 1, price: 2, investment_activity_label: "Buy"
+    }
+
+    trade_entry = @account.entries.where(entryable_type: "Trade").order(:created_at).last
+    assert_includes trade_entry.notes, "Transfer fee — Transfer to another account"
+    assert_not_includes trade_entry.notes, "Hidden Savings"
+  end
+
   test "wallets and bank accounts cannot open or submit the conversion" do
     @account.crypto.update!(subtype: "wallet")
 
