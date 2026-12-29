@@ -30,6 +30,42 @@ module SyncableInterfaceTest
     assert_enqueued_with(job: SyncJob)
   end
 
+  # The syncs a sync schedules (an item's per-account syncs) report their own
+  # errors; own_sync_error is the latest sync's alone.
+  test "own_sync_error leaves out the errors of the syncs the latest sync scheduled" do
+    latest = @syncable.syncs.create!(status: "completed", completed_at: Time.current)
+    @syncable.syncs.create!(parent: latest, status: "failed", error: "Scheduled sync failed", created_at: 1.hour.ago)
+
+    assert_equal "Scheduled sync failed", @syncable.sync_error
+    assert_nil @syncable.own_sync_error
+
+    latest.update!(status: "failed", error: "Latest sync failed")
+
+    assert_equal "Latest sync failed", @syncable.reload.own_sync_error
+    assert_equal "Latest sync failed", @syncable.sync_error
+  end
+
+  # A viewer of only some accounts may still see why one of theirs failed. The
+  # latest sync's own error is left to the caller, since it can name any account.
+  test "sync_error_for gives only the errors of the syncs scheduled for the accounts given" do
+    latest = @syncable.syncs.create!(status: "completed", completed_at: Time.current)
+    shown = accounts(:depository)
+    accounts(:credit_card).syncs.create!(parent: latest, status: "failed", error: "Hidden account failed", created_at: 1.hour.ago)
+
+    synced = accounts(:investment)
+    synced.syncs.create!(parent: latest, status: "completed", completed_at: Time.current, created_at: 1.hour.ago)
+
+    assert_nil @syncable.sync_error_for([ shown, synced ])
+
+    shown.syncs.create!(parent: latest, status: "failed", error: "Shown account failed", created_at: 1.hour.ago)
+
+    assert_equal "Shown account failed", @syncable.reload.sync_error_for([ synced, shown ])
+
+    latest.update!(status: "failed", error: "Latest sync failed")
+
+    assert_equal "Shown account failed", @syncable.reload.sync_error_for([ shown ])
+  end
+
   test "second sync request widens existing pending window" do
     later_start = 2.days.ago.to_date
     first_sync = @syncable.sync_later(window_start_date: later_start, window_end_date: later_start)

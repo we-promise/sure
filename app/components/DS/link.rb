@@ -10,6 +10,13 @@ class DS::Link < DS::Buttonish
       # `.focus-ring` (#2136) so every primitive shares one indicator.
       container_classes: "text-link underline underline-offset-2 hover:no-underline focus-ring",
       icon_classes: "text-secondary"
+    },
+    # For links in table rows and lists, which match the row's text instead
+    # of standing out as blue. Buttonish's `font-medium` keeps them apart
+    # from regular-weight neighbours by more than color.
+    subtle: {
+      container_classes: "text-primary hover:underline",
+      icon_classes: "text-secondary"
     }
   ).freeze
 
@@ -19,6 +26,13 @@ class DS::Link < DS::Buttonish
 
     if frame
       data = data.merge(turbo_frame: frame)
+    end
+
+    # `link_to method:` has been inert since the UJS removal -- Turbo drives
+    # non-GET links via `data-turbo-method` instead. Translate so a caller
+    # writing the natural `method: :post` gets a real POST, not a silent GET.
+    if (http_method = merged_opts.delete(:method))
+      data = data.merge(turbo_method: http_method)
     end
 
     # External link hardening: `target="_blank"` without `rel="noopener"`
@@ -65,6 +79,6 @@ class DS::Link < DS::Buttonish
 
   private
     def container_size_classes
-      super unless variant == :default
+      super unless variant.in?(%i[default subtle])
     end
 end

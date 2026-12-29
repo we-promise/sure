@@ -6,7 +6,6 @@ class RegistrationsController < ApplicationController
   before_action :ensure_signup_open, if: :self_hosted?
   before_action :set_user, only: :create
   before_action :set_invitation
-  before_action :validate_password_requirements, only: :create
 
   def new
     @user = User.new(email: @invitation&.email)
@@ -25,7 +24,7 @@ class RegistrationsController < ApplicationController
     else
       family = Family.new
       @user.family = family
-      @user.role = User.role_for_new_family_creator
+      @creating_new_family = true
     end
 
     if signup_with_invite_claim!
@@ -50,7 +49,7 @@ class RegistrationsController < ApplicationController
     end
 
     def user_params(specific_param = nil)
-      params = self.params.require(:user).permit(:name, :email, :password, :password_confirmation, :invite_code, :invitation)
+      params = self.params.require(:user).permit(:email, :password, :password_confirmation, :invite_code, :invitation)
       specific_param ? params[specific_param] : params
     end
 
@@ -63,6 +62,11 @@ class RegistrationsController < ApplicationController
       success = false
 
       ActiveRecord::Base.transaction do
+        if @creating_new_family
+          User.lock_first_user_role!
+          @user.role = User.role_for_new_family_creator
+        end
+
         unless @user.save
           raise ActiveRecord::Rollback
         end
@@ -77,35 +81,12 @@ class RegistrationsController < ApplicationController
         # policy so the user sees the accounts the family shares.
         @user.family.auto_share_existing_accounts_with(@user)
         @session = create_session_for(@user)
+        raise ActiveRecord::Rollback unless @session
+
         success = true
       end
 
       success
-    end
-
-    def validate_password_requirements
-      password = user_params[:password]
-      return if password.blank? # Let Rails built-in validations handle blank passwords
-
-      if password.length < 8
-        @user.errors.add(:password, "must be at least 8 characters")
-      end
-
-      unless password.match?(/[A-Z]/) && password.match?(/[a-z]/)
-        @user.errors.add(:password, "must include both uppercase and lowercase letters")
-      end
-
-      unless password.match?(/\d/)
-        @user.errors.add(:password, "must include at least one number")
-      end
-
-      unless password.match?(/[!@#$%^&*(),.?":{}|<>]/)
-        @user.errors.add(:password, "must include at least one special character")
-      end
-
-      if @user.errors.present?
-        render :new, status: :unprocessable_entity
-      end
     end
 
     def ensure_signup_open

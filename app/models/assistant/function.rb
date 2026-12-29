@@ -9,6 +9,11 @@ class Assistant::Function
     end
   end
 
+  # The AI feature (a key in Ai::Routes::MATRIX) a tool calls a model for, if any. A tool that
+  # sets one is listed only while that feature is available, so chat and MCP clients never see a
+  # tool that can't work by setup.
+  class_attribute :ai_feature, instance_accessor: false
+
   MAX_PAGE_SIZE = 100
 
   def initialize(user)
@@ -18,6 +23,10 @@ class Assistant::Function
   def call(params = {})
     raise NotImplementedError, "Subclasses must implement the call method"
   end
+
+  # Failure result when this caller may not make the call, or nil when it may.
+  # Ai::ToolJob rechecks it before a second caller joins a running job.
+  def validation_error(params) = nil
 
   def name
     self.class.name
@@ -116,6 +125,29 @@ class Assistant::Function
 
     def family
       user.family
+    end
+
+    # Totals in the family currency leave out an amount whose currency has no
+    # stored rate. Merged into a result that carries such totals, so the model
+    # does not present a partial total as the whole one. `currencies` are those
+    # the totals convert; empty when all of them have a rate.
+    #
+    # Only for totals that read the stored rates themselves. Where the total was
+    # worked out from rates loaded earlier, pass what it left out to
+    # #left_out_currencies: a rate can be stored in between.
+    def missing_exchange_rates(currencies)
+      left_out_currencies(ExchangeRate.currencies_without_rate(currencies, to: family.currency))
+    end
+
+    def left_out_currencies(currencies, key: :missing_exchange_rates, figures: "totals")
+      return {} if currencies.empty?
+
+      {
+        key => {
+          currencies: currencies.uniq.sort,
+          note: "No exchange rate to #{family.currency} is stored for these currencies, so the #{figures} leave out every amount in them. Tell the user the #{figures} are incomplete; do not treat the missing amounts as zero."
+        }
+      }
     end
 
     def valid_uuid?(str)
