@@ -3,15 +3,18 @@ require "test_helper"
 class OpenfeedItemTest < ActiveSupport::TestCase
   include SqlQueryCapture
 
+  DISCOVERY_URL = "https://auth.openfeed.au/.well-known/openid-configuration"
   TOKEN_URL = "https://auth.openfeed.au/token"
+  REVOCATION_URL = "https://auth.openfeed.au/revoke"
   ACCOUNTS_URL = "https://api.openfeed.au/v1/banking/accounts"
 
   setup do
     @item = openfeed_items(:one)
     @item.update!(OpenfeedTestHelper.keys)
 
-    stub_request(:get, "https://auth.openfeed.au/.well-known/openid-configuration").to_return(
-      status: 200, body: { issuer: "https://auth.openfeed.au", token_endpoint: TOKEN_URL }.to_json
+    stub_request(:get, DISCOVERY_URL).to_return(
+      status: 200,
+      body: { issuer: "https://auth.openfeed.au", token_endpoint: TOKEN_URL, revocation_endpoint: REVOCATION_URL }.to_json
     )
   end
 
@@ -62,6 +65,70 @@ class OpenfeedItemTest < ActiveSupport::TestCase
 
     assert_not_includes @item.family.openfeed_items.syncable, @item
     assert_not @item.family.can_connect_openfeed?
+  end
+
+  test "deleting a connection revokes its refresh token" do
+    revocation = stub_request(:post, REVOCATION_URL).with(body: hash_including(token: "test-refresh")).to_return(status: 200)
+
+    assert_no_difference(-> { DebugLogEntry.count }) { @item.destroy! }
+
+    assert_requested revocation, times: 1
+  end
+
+  test "a refused revocation is logged and does not stop the deletion" do
+    stub_request(:post, REVOCATION_URL).to_return(status: 400, body: { error: "invalid_client" }.to_json)
+
+    assert_difference(-> { DebugLogEntry.where(family: @item.family, provider_key: "openfeed").count }, 1) { @item.destroy! }
+
+    assert_not OpenfeedItem.exists?(@item.id)
+  end
+
+  test "an unreachable openfeed neither stops nor delays a deletion" do
+    discovery = stub_request(:get, DISCOVERY_URL).to_timeout
+    Provider::Openfeed::Connection.expects(:sleep).never
+
+    assert_difference(-> { DebugLogEntry.where(provider_key: "openfeed").count }, 1) { @item.destroy! }
+
+    assert_not OpenfeedItem.exists?(@item.id)
+    assert_requested discovery, times: 1
+  end
+
+  test "a family can be deleted while openfeed is unreachable" do
+    family = Family.create!(name: "Leaving", currency: "AUD")
+    family.openfeed_items.create!(name: "openfeed", app_id: "a1", client_id: "app-a1", refresh_token: "test-refresh")
+    discovery = stub_request(:get, DISCOVERY_URL).to_timeout
+
+    family.destroy!
+
+    assert_not Family.exists?(family.id)
+    assert_requested discovery, times: 1
+  end
+
+  test "a deletion that is rolled back leaves the connection signed in" do
+    OpenfeedItem.transaction do
+      @item.destroy!
+      raise ActiveRecord::Rollback
+    end
+
+    assert OpenfeedItem.find(@item.id).connected?
+    assert_not_requested :any, /openfeed/
+  end
+
+  test "deleting a connection revokes the token stored since it was loaded" do
+    OpenfeedItem.find(@item.id).update!(refresh_token: "newer-refresh")
+    revocation = stub_request(:post, REVOCATION_URL).with(body: hash_including(token: "newer-refresh")).to_return(status: 200)
+
+    @item.destroy!
+
+    assert_requested revocation, times: 1
+  end
+
+  test "deleting a connection that never signed in requests nothing" do
+    @item.update!(refresh_token: nil)
+
+    @item.destroy!
+
+    assert_not_requested :any, /openfeed/
   end
 
   test "sums up what is linked and what awaits setup" do

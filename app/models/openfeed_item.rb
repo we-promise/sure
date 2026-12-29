@@ -21,6 +21,9 @@ class OpenfeedItem < ProviderItem
   normalizes :app_id, :client_id, with: ->(id) { id.strip }
 
   before_validation :generate_keys, on: :create
+  # Locked until the deletion commits, so a sync cannot swap the refresh token before it is revoked
+  before_destroy -> { @latest = self.class.lock.find_by(id: id) }
+  after_destroy_commit :revoke_refresh_token
 
   validates :name, presence: true
 
@@ -197,6 +200,12 @@ class OpenfeedItem < ProviderItem
     def generate_keys
       self.app_private_key = Provider::Openfeed::Keys.generate if app_private_key.blank?
       self.dpop_private_key = Provider::Openfeed::Keys.generate if dpop_private_key.blank?
+    end
+
+    def revoke_refresh_token
+      @latest.openfeed_auth.revoke(@latest.refresh_token) if @latest.refresh_token.present?
+    rescue => e
+      capture_failure("Failed to revoke the openfeed sign-in", e)
     end
 
     # The lock reloads the row, so a refresh token another process has already spent is never sent again

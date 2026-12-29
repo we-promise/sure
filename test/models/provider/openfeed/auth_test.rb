@@ -166,6 +166,27 @@ class Provider::Openfeed::AuthTest < ActiveSupport::TestCase
     assert_not_kind_of Provider::Openfeed::AuthenticationError, error
   end
 
+  test "revokes a refresh token" do
+    stub_request(:post, "#{ISSUER}/revoke").to_return(status: 200)
+
+    @auth.revoke("r1")
+
+    assert_requested(:post, "#{ISSUER}/revoke") do |request|
+      form = form_of(request)
+      assert_equal %w[r1 refresh_token app-123], form.values_at("token", "token_type_hint", "client_id")
+      assert form["client_assertion"].present?
+    end
+  end
+
+  test "a refused or unanswered revocation is reported without another attempt" do
+    revocation = stub_request(:post, "#{ISSUER}/revoke").to_return({ status: 401, body: { error: "invalid_client" }.to_json }, { status: 503 })
+
+    assert_equal "openfeed answered 401: invalid_client", assert_raises(Provider::Openfeed::Error) { @auth.revoke("r1") }.message
+    assert_raises(Provider::Openfeed::ServerError) { @auth.revoke("r1") }
+
+    assert_requested revocation, times: 2
+  end
+
   test "a missing lifetime counts as already expired" do
     stub_token(expires_in: nil)
 
@@ -196,7 +217,8 @@ class Provider::Openfeed::AuthTest < ActiveSupport::TestCase
           issuer: issuer,
           pushed_authorization_request_endpoint: "#{ISSUER}/par",
           authorization_endpoint: "#{ISSUER}/authorize",
-          token_endpoint: "#{ISSUER}/token"
+          token_endpoint: "#{ISSUER}/token",
+          revocation_endpoint: "#{ISSUER}/revoke"
         }.to_json
       )
     end

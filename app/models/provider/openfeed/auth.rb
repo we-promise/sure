@@ -81,6 +81,13 @@ class Provider::Openfeed::Auth
     build_tokens(body, refresh_token: refresh_token)
   end
 
+  # No retries here: deleting a connection waits for this
+  def revoke(refresh_token)
+    url = endpoint("revocation_endpoint", max_retries: 0)
+    response = @connection.post_form(url, { token: refresh_token, token_type_hint: "refresh_token" }, max_retries: 0)
+    raise Provider::Openfeed::Error.from_response(response) unless response.status == 200
+  end
+
   private
     def endpoint(name, **options)
       required(discovery(**options), name)

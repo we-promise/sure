@@ -99,7 +99,7 @@ Sure keeps that account's last week of transactions, up to its newest posted one
 If you skipped the account during setup, add it with **New account** on the Accounts page, or use **Link with provider** in an existing account's menu.
 
 **Disconnecting**
-On the **Accounts** page, open the openfeed connection's menu and choose **Delete connection**. The accounts and their transactions stay in Sure. This doesn't end the sharing at openfeed, so end it in your openfeed dashboard too.
+On the **Accounts** page, open the openfeed connection's menu and choose **Delete connection**. The accounts and their transactions stay in Sure. Sure also ends its own access at openfeed. The sharing itself stays active there, so end it in your openfeed dashboard too.
 
 **Sync errors**
 Sync failures are recorded in Sure's debug log (super admin: **Settings > Debug**).
