@@ -115,14 +115,8 @@ class TransactionsProvider with ChangeNotifier {
   // Helper to check if object is still valid
   bool get mounted => !_isDisposed;
 
-  /// Fetch transactions (offline-first approach).
-  ///
-  /// Returns the list for the scope this call requested, even when a newer
-  /// fetch for another scope supersedes it and republishes a different list.
-  /// Callers that need account-scoped results (e.g. Calendar) must use this
-  /// return value rather than reading [transactions], which always reflects
-  /// the latest published scope.
-  Future<List<Transaction>> fetchTransactions({
+  /// Fetch transactions (offline-first approach)
+  Future<void> fetchTransactions({
     required String accessToken,
     String? accountId,
     bool forceSync = false,
@@ -140,9 +134,7 @@ class TransactionsProvider with ChangeNotifier {
       final localTransactions = await _offlineStorage.getTransactions(
         accountId: accountId,
       );
-      if (!isCurrent()) {
-        return localTransactions.map((t) => t.toTransaction()).toList();
-      }
+      if (!isCurrent()) return;
 
       _log.debug(
         'TransactionsProvider',
@@ -185,10 +177,9 @@ class TransactionsProvider with ChangeNotifier {
           );
           if (!isCurrent()) {
             // A newer fetch already published its list; give it the synced
-            // data without publishing this fetch's scope, but still return
-            // this request's scope to our caller.
+            // data without publishing this fetch's scope.
             await _reloadCurrentScope();
-            return updatedTransactions.map((t) => t.toTransaction()).toList();
+            return;
           }
           _log.debug('TransactionsProvider',
               'After sync, loaded ${updatedTransactions.length} transactions from local storage');
@@ -211,10 +202,43 @@ class TransactionsProvider with ChangeNotifier {
         notifyListeners();
       }
     }
-    // `_transactions` holds this request's scope here: it is published only
-    // while this fetch stays current, and the superseded paths above return
-    // early with their own scoped list.
-    return _transactions.map((t) => t.toTransaction()).toList();
+  }
+
+  /// Loads one account's transactions offline-first, without changing the
+  /// shared published list, generation or loading state. Calendar uses this so
+  /// its per-account view can never narrow the all-account scope other
+  /// destinations rely on, and so a slow load can't republish after the user
+  /// has moved on. Returns the account's snapshot, or an empty list if a
+  /// required sync fails.
+  Future<List<Transaction>> loadAccountTransactions({
+    required String accessToken,
+    required String accountId,
+    bool forceSync = false,
+  }) async {
+    _lastAccessToken = accessToken; // Store for auto-sync
+    try {
+      var local = await _offlineStorage.getTransactions(accountId: accountId);
+      final isOnline = _connectivityService?.isOnline ?? true;
+      final needsResync = _accountsNeedingResync.contains(accountId);
+      if (isOnline && (forceSync || needsResync || local.isEmpty)) {
+        final result = await _syncService.syncFromServer(
+          accessToken: accessToken,
+          accountId: accountId,
+        );
+        if (result.success) {
+          await _dropDestroyedSplitChildren();
+          _accountsNeedingResync.remove(accountId);
+          local = await _offlineStorage.getTransactions(accountId: accountId);
+        }
+      }
+      return local.map((t) => t.toTransaction()).toList();
+    } catch (e) {
+      _log.error(
+        'TransactionsProvider',
+        'loadAccountTransactions failed with ${e.runtimeType}',
+      );
+      return const [];
+    }
   }
 
   /// Republishes the list for the scope the screen currently shows. Every

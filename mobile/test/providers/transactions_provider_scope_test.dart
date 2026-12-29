@@ -235,4 +235,75 @@ void main() {
 
     expect(provider.error, isNotNull);
   });
+
+  group('loadAccountTransactions', () {
+    Set<String> idsOf(List<dynamic> transactions) =>
+        {for (final t in transactions) t.id as String};
+
+    test('returns the account snapshot without touching the shared scope',
+        () async {
+      await provider.fetchTransactions(accessToken: 't');
+      expect(shownIds(), {'rent', 'coffee'});
+
+      final result = await provider.loadAccountTransactions(
+        accessToken: 't',
+        accountId: 'card',
+      );
+
+      expect(idsOf(result), {'coffee'});
+      // The all-accounts list other destinations show is left alone.
+      expect(shownIds(), {'rent', 'coffee'});
+      expect(provider.currentAccountId, isNull);
+    });
+
+    test('a failed sync returns the account snapshot, not the shared list',
+        () async {
+      await provider.fetchTransactions(accessToken: 't');
+      sync.succeed = false;
+
+      final result = await provider.loadAccountTransactions(
+        accessToken: 't',
+        accountId: 'card',
+        forceSync: true,
+      );
+
+      expect(idsOf(result), {'coffee'});
+      expect(shownIds(), {'rent', 'coffee'});
+    });
+
+    test('a delayed account load never narrows the shared all-accounts scope',
+        () async {
+      await provider.fetchTransactions(accessToken: 't');
+      final gate = Completer<void>();
+      sync.gates.add(gate);
+      final pending = provider.loadAccountTransactions(
+        accessToken: 't',
+        accountId: 'card',
+        forceSync: true,
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(shownIds(), {'rent', 'coffee'});
+
+      gate.complete();
+      await pending;
+
+      expect(shownIds(), {'rent', 'coffee'});
+      expect(provider.currentAccountId, isNull);
+    });
+
+    test('a forced sync returns the newly synced rows', () async {
+      sync.serverIds = {
+        'card': {'refund'},
+      };
+
+      final result = await provider.loadAccountTransactions(
+        accessToken: 't',
+        accountId: 'card',
+        forceSync: true,
+      );
+
+      expect(idsOf(result), {'coffee', 'refund'});
+    });
+  });
 }

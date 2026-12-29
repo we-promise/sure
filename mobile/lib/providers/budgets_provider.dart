@@ -171,6 +171,14 @@ class BudgetsProvider with ChangeNotifier {
     );
   }
 
+  /// Drops cached months other than the one shown, so returning to them
+  /// refetches instead of showing spending from before an edit made
+  /// elsewhere. The current month is refreshed separately by the caller.
+  void invalidateMonthsExceptCurrent() {
+    final key = _monthKey(_month);
+    _cache.removeWhere((cachedKey, _) => cachedKey != key);
+  }
+
   /// Shows the session-expired state, e.g. when no access token is available.
   void markUnauthorized() {
     _generation++;

@@ -228,11 +228,16 @@ class CashFlowScreenState extends State<CashFlowScreen> {
     if (unauthorized) await _handleUnauthorized();
   }
 
-  /// Forces a reload of the current period's report. The shell keeps this
-  /// screen resident, so an edit made elsewhere is not reflected in the
-  /// server-calculated report until it reloads. The shell calls this when the
-  /// destination is shown again.
-  Future<void> refreshOnActivation() => _load(force: true);
+  /// Forces a reload of the current period's report and marks the other
+  /// cached periods stale. The shell keeps this screen resident, so an edit
+  /// made elsewhere is not reflected in the server-calculated reports until
+  /// they reload; marking the rest stale means switching to them refetches
+  /// (while still showing the old figures, flagged Outdated, until it lands).
+  /// The shell calls this when the destination is shown again.
+  Future<void> refreshOnActivation() {
+    _stale.addAll(_reports.keys);
+    return _load(force: true);
+  }
 
   void _selectPeriod(CashFlowPeriod period) {
     if (period == _period) return;

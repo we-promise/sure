@@ -30,6 +30,10 @@ class CalendarScreenState extends State<CalendarScreen> {
   DateTime? _selectedDate; // Track selected date for tap interaction
   List<Transaction> _transactions = []; // Store transactions for filtering
 
+  // Bumped by every load so an out-of-order result (a slow earlier account or
+  // type selection finishing after a newer one) can be discarded.
+  int _loadGeneration = 0;
+
   @override
   void initState() {
     super.initState();
@@ -93,7 +97,11 @@ class CalendarScreenState extends State<CalendarScreen> {
   Future<void> refreshOnActivation() => _loadTransactionsForAccount();
 
   Future<void> _loadTransactionsForAccount() async {
-    if (_selectedAccount == null) return;
+    final account = _selectedAccount;
+    if (account == null) return;
+
+    final requestedAccountId = account.id;
+    final generation = ++_loadGeneration;
 
     setState(() {
       _isLoading = true;
@@ -105,15 +113,19 @@ class CalendarScreenState extends State<CalendarScreen> {
     final accessToken = await authProvider.getValidAccessToken();
 
     if (accessToken != null) {
-      // Use the request-scoped result, not the shared published list: a
-      // concurrent fetch for another destination (e.g. Recent Transactions'
-      // all-account scope) can republish a different list, which would
-      // otherwise be miscounted as this account's totals.
-      final transactions = await transactionsProvider.fetchTransactions(
+      // Account-scoped read that never touches the shared published list, so
+      // Calendar's per-account view can't narrow the all-account scope other
+      // destinations rely on.
+      final transactions = await transactionsProvider.loadAccountTransactions(
         accessToken: accessToken,
-        accountId: _selectedAccount!.id,
+        accountId: requestedAccountId,
         forceSync: false,
       );
+
+      // Drop a result for a superseded selection (the user switched account or
+      // type, or left and returned) so a slow earlier load can't overwrite the
+      // current one.
+      if (!mounted || generation != _loadGeneration) return;
 
       _log.info(
         'CalendarScreen',
@@ -128,6 +140,7 @@ class CalendarScreenState extends State<CalendarScreen> {
           'Calculated ${_dailyChanges.length} days with changes');
     }
 
+    if (!mounted || generation != _loadGeneration) return;
     setState(() {
       _isLoading = false;
     });
