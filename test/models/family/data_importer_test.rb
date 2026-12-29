@@ -5198,13 +5198,17 @@ class Family::DataImporterTest < ActiveSupport::TestCase
   test "a chunk with a NUL character in a grant names the field without repeating it" do
     source_account, grant = stock_plan_grant
     records = full_export_ndjson(source_account.family).split("\n").map { |line| JSON.parse(line) }
-    records.find { |record| record["type"] == "EquityGrant" }["data"]["notes"] = "a\0b"
+    data = records.find { |record| record["type"] == "EquityGrant" }["data"]
     session = @family.import_sessions.create!(expected_chunks: 1)
 
-    error = assert_raises(Family::DataImporter::InvalidRecordError) do
-      Family::DataImporter.new(@family, records.map(&:to_json).join("\n"), import_session: session).import!
+    %w[notes grant_date].each do |field|
+      kept, data[field] = data[field], "a\0b"
+      error = assert_raises(Family::DataImporter::InvalidRecordError) do
+        Family::DataImporter.new(@family, records.map(&:to_json).join("\n"), import_session: session).import!
+      end
+      assert_equal [ field, "(invalid text)" ], error.details.values_at(:field, :value)
+      data[field] = kept
     end
-    assert_equal [ "notes", "(invalid text)" ], error.details.values_at(:field, :value)
   end
 
   test "a queue that is down doesn't interrupt restoring a grant without a security" do

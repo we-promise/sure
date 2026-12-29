@@ -1632,15 +1632,15 @@ class Family::DataImporter
         grant = mapped_record(:equity_grants, old_id, account.equity_grants, record_type: "EquityGrant") || EquityGrant.new(account: account)
         created = grant.new_record?
 
-        if (field = %w[grant_date forfeited_on].find { |date| data[date].present? && parse_import_date(data[date]).nil? })
-          invalid_record!("EquityGrant", field, data[field])
-          next
-        end
-
         # The database refuses a NUL character, which would stop the whole
         # restore, and saving it as a session's error would fail as well.
         if (field = data.keys.find { |key| nul_character?(data[key]) })
           invalid_record!("EquityGrant", field, "(invalid text)")
+          next
+        end
+
+        if (field = %w[grant_date forfeited_on].find { |date| data[date].present? && parse_import_date(data[date]).nil? })
+          invalid_record!("EquityGrant", field, data[field])
           next
         end
 
