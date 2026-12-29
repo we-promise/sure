@@ -306,6 +306,41 @@ class HoldingLotsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='holding_lot[total_cost_basis]'][value='600.00']", count: 1
   end
 
+  # The account's currency changed after the cost was saved.
+  test "the cost editor shows a saved total in the currency it was saved in" do
+    @lot.set_manual_total_cost!(600)
+    @lot.update_columns(currency: "JPY")
+
+    get holding_path(@holding)
+
+    form = css_select("li[data-lot-id='#{@lot.id}'] form").find { |node| node.to_s.include?("total_cost_basis") }
+    assert_includes form.text, "$"
+    assert_not_includes form.text, "¥"
+    assert_select "input[name='holding_lot[total_cost_basis]'][value='600.00']", count: 1 # JPY has no cents
+    # Several currencies share a symbol, so the code is spelled out.
+    assert_includes form.parent.text, I18n.t("holdings.lots.saved_currency_hint", currency: "USD")
+  end
+
+  test "the cost editor names no currency while it is the account's" do
+    @lot.set_manual_total_cost!(600)
+
+    get holding_path(@holding)
+
+    assert_not_includes response.body, I18n.t("holdings.lots.saved_currency_hint", currency: "USD")
+  end
+
+  # A sync can change the account's currency while the form is open.
+  test "a total is refused when it was typed in another currency than the lot's" do
+    get holding_path(@holding)
+    assert_select "li[data-lot-id='#{@lot.id}'] input[type=hidden][name='holding_lot[currency]'][value=USD]", count: 1
+    @lot.update_columns(currency: "EUR")
+
+    patch holding_lot_path(@holding, @lot), params: { holding_lot: { total_cost_basis: "600", currency: "USD" } }
+
+    assert_equal I18n.t("holding_lots.update.error"), flash[:alert]
+    assert_nil @lot.reload.manual_total_cost
+  end
+
   test "a lot row discloses a form only where it can be edited" do
     opening = HoldingLot.create!(account: @account, security: @security, origin_security: @security, qty: 5, currency: "USD")
     @holding.update_columns(qty: @holding.qty + 5)

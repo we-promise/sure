@@ -1,7 +1,12 @@
 class Eval::Langfuse::ExperimentRunner
+  # The eval types process_batch can run. Checked before Langfuse is contacted.
+  SUPPORTED_EVAL_TYPES = %w[categorization merchant_detection chat].freeze
+
   attr_reader :dataset, :model, :provider, :client, :provider_config
 
   def initialize(dataset, model:, provider: "openai", client: nil, provider_config: {})
+    raise ArgumentError, "Unsupported eval type for a Langfuse experiment: #{dataset.eval_type}" unless SUPPORTED_EVAL_TYPES.include?(dataset.eval_type)
+
     @dataset = dataset
     @model = model
     @provider = provider

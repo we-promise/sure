@@ -12,9 +12,9 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
   test "registers the built-in sections with their partials and locals" do
     sections = registry.sections
 
-    assert_equal %w[kpis performance index_chart value_chart holdings accounts], Portfolio::SectionRegistry::KEYS
+    assert_equal %w[kpis performance drivers index_chart comparison value_chart realized_gains income holdings accounts targets x_ray], Portfolio::SectionRegistry::KEYS
     assert_equal Portfolio::SectionRegistry::KEYS, sections.map { |s| s[:key] }
-    assert_equal %w[portfolios/kpi_row portfolios/performance portfolios/index_chart portfolios/value_chart portfolios/holdings portfolios/accounts], sections.map { |s| s[:partial] }
+    assert_equal %w[portfolios/kpi_row portfolios/performance portfolios/drivers portfolios/index_chart portfolios/comparison portfolios/value_chart portfolios/realized_gains portfolios/income portfolios/holdings portfolios/accounts portfolios/targets portfolios/x_ray], sections.map { |s| s[:partial] }
     assert sections.all? { |s| s[:collapsible] }
 
     # Every partial gets its locals passed in: none of them reaches for
@@ -25,19 +25,21 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
     end
   end
 
-  # The six return figures come from ONE Portfolio::Performance for the request.
-  # Six independently-derived figures could each re-read the period, which is
+  # The return figures come from ONE Portfolio::Performance for the request.
+  # Several independently-derived figures could each re-read the period, which is
   # the class of defect the "one as_of, passed down" rule on this class exists
   # to prevent.
   test "the performance section reads every figure from one computation" do
     perf = Portfolio::Performance.new(family: @family, account_ids: [], period: @period)
     @statement.expects(:performance).with(period: @period).returns(perf).once
+    # The income section also reads the twelve months to as_of.
+    @statement.stubs(:performance).with { |period:| period != @period }.returns(perf)
 
     section = registry.sections.find { |s| s[:key] == "performance" }
 
     assert_equal "portfolios/performance", section[:partial]
     assert_same perf, section[:locals][:performance]
-    assert_equal %i[twr annualized_twr mwr annualized_mwr volatility max_drawdown].sort,
+    assert_equal %i[twr annualized_twr mwr annualized_mwr volatility max_drawdown sharpe sortino].sort,
                  section[:locals][:returns].keys.sort
   end
 
@@ -147,14 +149,14 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
     assert_not empty.find { |s| s[:key] == "accounts" }[:visible]
   end
 
-  # The KPI row, the performance cards and the value chart speak for
-  # themselves when empty: each says there is not enough data rather than
+  # The KPI row, the performance cards, the value chart, realised gains
+  # and income speak for themselves when empty: each says there is not enough data rather than
   # disappearing. (The controller shows the whole-page empty state anyway.)
-  test "the KPI row, the performance cards and the value chart stay visible for a family with no data" do
+  test "the KPI row, the performance cards, the value chart, realised gains and income stay visible for a family with no data" do
     empty_statement = InvestmentStatement.new(families(:empty), user: nil)
     empty = Portfolio::SectionRegistry.new(statement: empty_statement, period: @period, as_of: @as_of, user: @user).sections
 
-    assert_equal %w[kpis performance value_chart], empty.select { |s| s[:visible] }.map { |s| s[:key] }
+    assert_equal %w[kpis performance value_chart realized_gains income targets x_ray], empty.select { |s| s[:visible] }.map { |s| s[:key] }
   end
 
   # Every period-dependent figure reads the registry's period. A custom range
@@ -223,9 +225,8 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
       "the cards must be exactly the statement's investment accounts"
   end
 
-  # The cards are the statement's own records, so the associations their
-  # logos read have to be preloaded onto those records, not left to load per
-  # card.
+  # The associations the card logos read are preloaded with the cards, not
+  # left to load once per card.
   test "the account cards come with everything their logos read preloaded" do
     logoed = accounts(:investment)
     logoed.logo.attach(io: StringIO.new("logo"), filename: "logo.png", content_type: "image/png")
@@ -260,10 +261,113 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
     assert_operator cards.index(lower), :<, cards.index(upper)
   end
 
-  # The statement's query has no order of its own, so the tiebreak must not
-  # lean on whatever order its rows arrive in: feed them in descending id.
+  # The cards read names through NameSortKey, as the sidebar does, so an
+  # accented name sits with its letter rather than after "z".
+  test "the account cards sort an accented name with its letter, whatever its case" do
+    names = [ "Zebra brokerage", "Épargne", "Fidelity", "acme brokerage" ]
+    names.each do |name|
+      @family.accounts.create!(name: name, balance: 100, currency: "USD", accountable: Investment.new, owner: @user)
+    end
+    @statement = InvestmentStatement.new(@family, user: @user)
+
+    cards = registry.sections.find { |s| s[:key] == "accounts" }[:locals][:accounts]
+
+    assert_equal [ "acme brokerage", "Épargne", "Fidelity", "Zebra brokerage" ], cards.select { |card| names.include?(card.name) }.map(&:name)
+  end
+
+  # Names with no Latin form keep their characters, so two distinct names
+  # sort by name, not by id.
+  test "the account cards keep non-Latin names apart" do
+    ids = { "甲" => "11111111-0000-4000-8000-000000000000", "乙" => "99999999-0000-4000-8000-000000000000" }
+    ids.each do |name, id|
+      @family.accounts.create!(id: id, name: name, balance: 100, currency: "USD", accountable: Investment.new, owner: @user)
+    end
+    @statement = InvestmentStatement.new(@family, user: @user)
+
+    cards = registry.sections.find { |s| s[:key] == "accounts" }[:locals][:accounts]
+
+    # 乙 (U+4E59) before 甲 (U+7532) by name, although 甲 has the lower id.
+    assert_equal [ "乙", "甲" ], cards.select { |card| ids.key?(card.name) }.map(&:name)
+  end
+
+  # The cards follow the viewing user's sidebar order, whichever they chose:
+  # names through NameSortKey, balances in the family's currency (Æble's 140
+  # EUR is 280 USD, so it sorts above Bravo's 250), manual positions first
+  # and the rest after them by name.
+  test "the account cards follow the user's account order" do
+    ExchangeRate.stubs(:rates_for).returns({ "EUR" => 2 })
+    balances = { "Zulu brokerage" => [ 300, "USD" ], "Æble brokerage" => [ 140, "EUR" ],
+                 "Bravo brokerage" => [ 250, "USD" ], "écu brokerage" => [ 50, "USD" ] }
+    created = balances.to_h do |name, (balance, currency)|
+      [ name, @family.accounts.create!(name: name, balance: balance, currency: currency, accountable: Investment.new, owner: @user) ]
+    end
+    @user.update_manual_account_order("investment", [ created["Zulu brokerage"].id, created["écu brokerage"].id ])
+
+    {
+      "name_asc" => [ "Æble brokerage", "Bravo brokerage", "écu brokerage", "Zulu brokerage" ],
+      "name_desc" => [ "Zulu brokerage", "écu brokerage", "Bravo brokerage", "Æble brokerage" ],
+      "balance_asc" => [ "écu brokerage", "Bravo brokerage", "Æble brokerage", "Zulu brokerage" ],
+      "balance_desc" => [ "Zulu brokerage", "Æble brokerage", "Bravo brokerage", "écu brokerage" ],
+      "manual" => [ "Zulu brokerage", "écu brokerage", "Æble brokerage", "Bravo brokerage" ]
+    }.each do |order, expected|
+      @user.update!(default_account_order: order)
+      @statement = InvestmentStatement.new(@family, user: @user)
+
+      cards = registry.sections.find { |s| s[:key] == "accounts" }[:locals][:accounts]
+
+      assert_equal expected, cards.select { |card| balances.key?(card.name) }.map(&:name), order
+    end
+  end
+
+  # Manual positions count within an account group, and the cards hold two
+  # (Investment and Crypto), so they run group by group as the sidebar lists
+  # them, each group's saved positions first, rather than interleaving.
+  test "manual card order keeps each account group together" do
+    names = [ "Zed brokerage", "Yak brokerage", "Bee coin", "Ant coin" ]
+    created = names.to_h do |name|
+      accountable = name.end_with?("coin") ? Crypto.new : Investment.new
+      [ name, @family.accounts.create!(name: name, balance: 100, currency: "USD", accountable: accountable, owner: @user) ]
+    end
+    @user.update_manual_account_order("investment", [ created["Zed brokerage"].id, created["Yak brokerage"].id ])
+    @user.update_manual_account_order("crypto", [ created["Bee coin"].id, created["Ant coin"].id ])
+    @user.update!(default_account_order: "manual")
+    @statement = InvestmentStatement.new(@family, user: @user)
+
+    cards = registry.sections.find { |s| s[:key] == "accounts" }[:locals][:accounts]
+
+    assert_equal names, cards.select { |card| names.include?(card.name) }.map(&:name)
+  end
+
+  # A balance the database holds as NULL (validations keep it out of forms,
+  # not out of the column) sorts as 0 rather than failing the page.
+  test "a card with no balance sorts as zero" do
+    empty = @family.accounts.create!(name: "Empty brokerage", balance: 100, currency: "USD", accountable: Investment.new, owner: @user)
+    empty.update_column(:balance, nil)
+    small = @family.accounts.create!(name: "Small brokerage", balance: 1, currency: "USD", accountable: Investment.new, owner: @user)
+    @user.update!(default_account_order: "balance_asc")
+    @statement = InvestmentStatement.new(@family, user: @user)
+
+    cards = registry.sections.find { |s| s[:key] == "accounts" }[:locals][:accounts]
+
+    assert_operator cards.index(empty), :<, cards.index(small)
+  end
+
+  # The cards are the statement's own records, sorted in memory, not a second
+  # accounts query: each card is the very record the statement loaded.
+  test "the account cards are the statement's own records" do
+    loaded = @statement.investment_accounts.to_a
+
+    cards = registry.sections.find { |s| s[:key] == "accounts" }[:locals][:accounts]
+
+    assert_not_empty cards
+    assert cards.all? { |card| loaded.any? { |account| account.equal?(card) } }, "a card was loaded again rather than taken from the statement"
+  end
+
+  # Same-named cards are ordered by id, not by the order rows come back in:
+  # they are inserted in descending id and the statement returns them that
+  # way too, so neither storage order nor statement order is id order.
   test "account cards with the same name are ordered by id whatever order the statement returns" do
-    same = %w[b d f].map do |digit|
+    same = %w[f d b].map do |digit|
       @family.accounts.create!(id: "#{digit * 8}-0000-4000-8000-000000000000", name: "Same brokerage", balance: 100,
                                currency: "USD", accountable: Investment.new, owner: @user)
     end
@@ -271,13 +375,13 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
 
     cards = registry.sections.find { |s| s[:key] == "accounts" }[:locals][:accounts]
 
-    assert_equal same.map(&:id), cards.map(&:id)
+    assert_equal same.map(&:id).sort, cards.map(&:id)
   end
 
   test "orders sections by the user's saved order, appending anything it omits" do
     @user.update_section_preferences("portfolio", order: %w[stub])
 
-    assert_equal %w[stub kpis performance index_chart value_chart holdings accounts], registry(extra_sections: [ stub_section ]).sections.map { |s| s[:key] }
+    assert_equal %w[stub kpis performance drivers index_chart comparison value_chart realized_gains income holdings accounts targets x_ray], registry(extra_sections: [ stub_section ]).sections.map { |s| s[:key] }
   end
 
   test "a saved order that repeats a key renders that section once" do
@@ -285,19 +389,19 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
 
     keys = registry(extra_sections: [ stub_section ]).sections.map { |s| s[:key] }
 
-    assert_equal %w[stub accounts kpis performance index_chart value_chart holdings], keys
+    assert_equal %w[stub accounts kpis performance drivers index_chart comparison value_chart realized_gains income holdings targets x_ray], keys
   end
 
   test "ignores keys in the saved order that no longer exist" do
     @user.update_section_preferences("portfolio", order: %w[gone accounts])
 
-    assert_equal %w[accounts kpis performance index_chart value_chart holdings], registry.sections.map { |s| s[:key] }
+    assert_equal %w[accounts kpis performance drivers index_chart comparison value_chart realized_gains income holdings targets x_ray], registry.sections.map { |s| s[:key] }
   end
 
   test "appends extra sections after the built-ins" do
     sections = registry(extra_sections: [ stub_section ]).sections
 
-    assert_equal %w[kpis performance index_chart value_chart holdings accounts stub], sections.map { |s| s[:key] }
+    assert_equal %w[kpis performance drivers index_chart comparison value_chart realized_gains income holdings accounts targets x_ray stub], sections.map { |s| s[:key] }
   end
 
   # A family whose investment accounts hold nothing has no rows to list, so

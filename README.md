@@ -70,6 +70,7 @@ Any contributions that help improve performance are very much welcome.
 ## Local Development Setup
 
 **If you are trying to _self-host_ the app, [read this guide to get started](docs/hosting/docker.md).**
+Download the compose files from the [latest release](https://github.com/we-promise/sure/releases/latest), as the guide does. The `compose.example*.yml` files on `main` follow development and can need a newer image than the `stable` one.
 
 The instructions below are for developers to get started with contributing to the app.
 

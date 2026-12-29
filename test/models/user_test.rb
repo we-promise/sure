@@ -5,6 +5,7 @@ class UserTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
   uses_transaction :test_first_user_role_lock_makes_concurrent_family_creators_deterministic,
+    :test_concurrent_MFA_password_confirmations_share_one_limit,
     :"test_verify_otp?_claim_otp_time_step!_lets_only_one_of_two_racing_connections_claim_a_step"
 
   def setup
@@ -132,6 +133,33 @@ class UserTest < ActiveSupport::TestCase
     assert @user.valid?, @user.errors.full_messages.to_sentence
   end
 
+  test "every new password must meet the complexity rules" do
+    @user.password = "password"
+    assert_not @user.valid?
+    assert_equal %i[missing_case missing_number missing_special], @user.errors.details[:password].map { |detail| detail[:error] }
+
+    @user.password = "NewSecure1!"
+    assert @user.valid?, @user.errors.full_messages.to_sentence
+  end
+
+  test "a stored password is not re-checked when other attributes change" do
+    user = User.find(@user.id)
+    user.first_name = "Renamed"
+
+    assert user.valid?, user.errors.full_messages.to_sentence
+  end
+
+  test "a new password longer than 72 bytes is rejected" do
+    @user.password = "Aa1!" + "a" * 69
+
+    assert_not @user.valid?
+    assert_equal [ :too_long ], @user.errors.details[:password].map { |detail| detail[:error] }
+    assert_match(/maximum is 72 bytes/, @user.errors.full_messages.to_sentence)
+
+    @user.password = "Aa1!" + "a" * 68
+    assert @user.valid?, @user.errors.full_messages.to_sentence
+  end
+
   test "find_by_email_with_legacy_fallback matches encrypted and legacy plaintext email rows" do
     assert_equal @user, User.find_by_email_with_legacy_fallback(" #{@user.email.upcase} ")
 
@@ -165,6 +193,20 @@ class UserTest < ActiveSupport::TestCase
 
     assert_nil User.find_by_email_with_legacy_fallback(ciphertext)
     assert_nil User.authenticate_by_email(email: ciphertext, password: user_password_test)
+  end
+
+  test "ambiguous email lookups do not select either family" do
+    skip "Encryption not configured" unless User.encryption_ready?
+
+    email = store_legacy_plaintext_email(users(:empty), @user.email)
+    assert_nil User.find_by_email_with_legacy_fallback(" #{email.upcase} ")
+    assert_nil User.authenticate_by_email(email: email, password: user_password_test)
+  end
+
+  test "changing an email cannot claim another family's legacy address" do
+    email = store_legacy_plaintext_email(users(:empty))
+    assert_not @user.update(email: " #{email.upcase} ")
+    assert @user.errors.of_kind?(:email, :taken)
   end
 
   test "email uniqueness covers legacy plaintext email rows" do
@@ -319,6 +361,53 @@ class UserTest < ActiveSupport::TestCase
   end
 
   # MFA Tests
+  test "concurrent MFA password confirmations share one limit" do
+    user = users(:family_member)
+    failures = SecurityAuditLog.for_user(user).by_event("mfa_password_failed")
+    assert_empty failures
+    latch = Concurrent::CountDownLatch.new(User::MFA_PASSWORD_ATTEMPTS)
+    workers = User::MFA_PASSWORD_ATTEMPTS.times.map do
+      instance = User.find(user.id)
+      Thread.new do
+        # Wait before checking out a connection so the barrier also works
+        # with a pool smaller than the number of submissions.
+        latch.count_down
+        raise "MFA workers did not start" unless latch.wait(10)
+        User.connection_pool.with_connection do
+          instance.confirm_mfa_password("wrong", request: ActionDispatch::TestRequest.create, actor: instance)
+        end
+      end
+    end
+
+    assert_equal User::MFA_PASSWORD_ATTEMPTS, workers.map(&:value).count(:invalid)
+    assert_equal User::MFA_PASSWORD_ATTEMPTS, failures.reload.size
+    travel 2.minutes
+    user.expects(:authenticate).never
+    assert_instance_of User::MfaPasswordWindow, user.confirm_mfa_password(user_password_test, request: ActionDispatch::TestRequest.create, actor: user)
+  ensure
+    workers&.each(&:join)
+    failures.delete_all if workers
+  end
+
+  test "MFA failures expire individually and a correct password clears the remaining failures" do
+    freeze_time
+    request = ActionDispatch::TestRequest.create
+    assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user)
+    travel 10.minutes
+    9.times { assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user) }
+    limit = @user.confirm_mfa_password(user_password_test, request: request, actor: @user)
+    assert_equal 300, limit.retry_after
+
+    travel 5.minutes
+    assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user)
+    limit = @user.confirm_mfa_password(user_password_test, request: request, actor: @user)
+    assert_equal 600, limit.retry_after
+
+    travel 10.minutes
+    assert_equal :accepted, @user.confirm_mfa_password(user_password_test, request: request, actor: @user)
+    10.times { assert_equal :invalid, @user.confirm_mfa_password("wrong", request: request, actor: @user) }
+  end
+
   test "setup_mfa! generates required fields" do
     user = users(:family_member)
     user.setup_mfa!
@@ -1652,7 +1741,7 @@ class UserTest < ActiveSupport::TestCase
 
   test "purging the last user cascades to remove family and its export attachments" do
     family = Family.create!(name: "Solo Family", locale: "en", date_format: "%m-%d-%Y", currency: "USD")
-    user = User.create!(family: family, email: "solo@example.com", password: "password123")
+    user = User.create!(family: family, email: "solo@example.com", password: "Password123!")
     export = family.family_exports.create!
     export.export_file.attach(
       io: StringIO.new("export-data"),
@@ -1731,28 +1820,28 @@ class UserTest < ActiveSupport::TestCase
     assert grant.reload.revoked_at.present?
   end
   test "password_challenge must match the current password when given" do
-    @user.assign_attributes(password_challenge: "wrongpassword123", password: "newpassword123")
+    @user.assign_attributes(password_challenge: "wrongpassword123", password: "NewPassword123!")
     assert_not @user.valid?
     assert @user.errors.of_kind?(:password_challenge, :invalid)
 
-    @user.assign_attributes(password_challenge: "", password: "newpassword123")
+    @user.assign_attributes(password_challenge: "", password: "NewPassword123!")
     assert_not @user.valid?
 
-    @user.assign_attributes(password_challenge: user_password_test, password: "newpassword123")
+    @user.assign_attributes(password_challenge: user_password_test, password: "NewPassword123!")
     assert @user.valid?
   end
 
   test "password_challenge is not checked when not given" do
-    @user.password = "newpassword123"
+    @user.password = "NewPassword123!"
     assert @user.valid?
   end
 
   test "password_confirmation must match when given" do
-    @user.assign_attributes(password: "newpassword123", password_confirmation: "otherpassword123")
+    @user.assign_attributes(password: "NewPassword123!", password_confirmation: "OtherPassword123!")
     assert_not @user.valid?
     assert @user.errors.of_kind?(:password_confirmation, :confirmation)
 
-    @user.password_confirmation = "newpassword123"
+    @user.password_confirmation = "NewPassword123!"
     assert @user.valid?
   end
 

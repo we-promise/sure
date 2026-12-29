@@ -141,11 +141,11 @@ class UsageTest < ActiveSupport::TestCase
     end
     assert_equal Usage::API_CLIENTS, @events.map { |event| event[:properties][:client] }
     assert_equal 1, @events.pluck(:distinct_id).uniq.size
-    assert_equal 6, @claims.size
+    assert_equal Usage::API_CLIENTS.size, @claims.size
     travel 1.day do
       Usage.capture("api_served_daily", client: "sure_cli")
     end
-    assert_equal 7, @events.size
+    assert_equal Usage::API_CLIENTS.size + 1, @events.size
     assert_equal 1, @events.pluck(:distinct_id).uniq.size
   end
 
@@ -153,12 +153,20 @@ class UsageTest < ActiveSupport::TestCase
     assert_equal "unknown", Usage.api_client(nil)
     assert_equal "unknown", Usage.api_client("  ")
     assert_equal "flutter_ios", Usage.api_client(" Flutter_iOS ")
+    assert_equal "flutter_web", Usage.api_client(" Flutter_Web ")
+    assert_equal "flutter_desktop", Usage.api_client(" Flutter_Desktop ")
+    assert_equal "kotlin_mobile", Usage.api_client(" Kotlin_Mobile ")
+
     Usage.capture("api_served_daily", client: "private-agent@example.com")
-    Usage.capture("api_served_daily", client: "another-unrecognized-client")
     assert_equal 1, @events.size
     assert_equal "other", @events.first[:properties][:client]
     refute_includes @events.to_json, "private-agent"
     refute_includes @claims.keys.join, "private-agent"
+
+    Usage.capture("api_served_daily", client: "another-unrecognized-client")
+    Usage.capture("api_served_daily", client: "other")
+    assert_equal 1, @events.size
+    assert_equal 1, @claims.size
   end
 
   test "API opt out does not read installation metadata or claim Redis" do

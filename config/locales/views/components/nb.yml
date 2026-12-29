@@ -171,6 +171,7 @@ nb:
       rate_limited: Forespørselsgrense nådd (%{time_ago})
       recently: nylig
       errors: 'Feil: %{count}'
+      sync_failed: Siste synkronisering mislyktes
       pending_reconciled:
         one: '%{count} duplisert reservert transaksjon avstemt'
         other: '%{count} dupliserte reserverte transaksjoner avstemt'

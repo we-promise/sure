@@ -1,9 +1,6 @@
 ---
 pl:
   securities:
-    combobox:
-      display: "%{symbol} - %{name} (%{exchange})"
-      exchange_label: "%{symbol} (%{exchange})"
     price_source:
       assigned: "%{provider}"
       default: "%{provider} (domyślny)"

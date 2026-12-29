@@ -45,6 +45,7 @@ class Family < ApplicationRecord
   has_many :imports, dependent: :destroy
   has_many :import_sessions, dependent: :destroy
   has_many :import_source_mappings, dependent: :destroy
+  has_many :import_profiles, dependent: :destroy
   has_many :family_exports, dependent: :destroy
   has_many :account_statements, dependent: :destroy
 
@@ -54,6 +55,8 @@ class Family < ApplicationRecord
   has_many :rule_groups, dependent: :destroy
   has_many :trades, through: :accounts
   has_many :holdings, through: :accounts
+  has_many :benchmarks, class_name: "FamilyBenchmark", dependent: :destroy
+  has_many :watchlist_items, dependent: :destroy
 
   has_many :tags, dependent: :destroy
   has_many :security_classification_proposals, class_name: "Security::ClassificationProposal", dependent: :delete_all
@@ -65,6 +68,25 @@ class Family < ApplicationRecord
   has_many :budget_categories, through: :budgets
 
   has_many :goals, dependent: :destroy
+
+  # The date format onboarding suggests, by the usual writing in each country.
+  DATE_FORMAT_COUNTRIES = {
+    "%m-%d-%Y" => %w[US],
+    "%d/%m/%Y" => %w[AR AU BE BR CL CO ES FR GB GR IE IN IT MX NZ PE PT],
+    "%d.%m.%Y" => %w[AT CH CZ DE FI NO PL RO RU TR UA],
+    "%d-%m-%Y" => %w[DK NL],
+    "%Y-%m-%d" => %w[CA KR LT SE ZA],
+    "%Y/%m/%d" => %w[CN JP TW],
+    "%Y.%m.%d" => %w[HU]
+  }.freeze
+
+  # The format belongs to the whole family, so someone joining one keeps its
+  # choice. So does a country not listed.
+  def default_date_format_for_country
+    return date_format if users.many?
+
+    DATE_FORMAT_COUNTRIES.find { |_format, countries| countries.include?(country) }&.first || date_format
+  end
 
   def categorization_comparisons = ai_comparisons.for_feature(:categorize)
 
@@ -158,6 +180,9 @@ class Family < ApplicationRecord
   validates :locale, inclusion: { in: I18n.available_locales.map(&:to_s) }
   validates :date_format, inclusion: { in: DATE_FORMATS.map(&:last) }
   validates :month_start_day, inclusion: { in: 1..28 }
+  # Annual, in percent. nil means none is set, and Sharpe and Sortino are not
+  # shown until one is.
+  validates :risk_free_rate_percent, numericality: { in: -10..100 }, allow_nil: true
   validates :moniker, inclusion: { in: MONIKERS }
   validates :default_account_sharing, inclusion: { in: SHARING_DEFAULTS }
   validates :personal_budgets, inclusion: { in: [ true, false ] }
@@ -210,8 +235,14 @@ class Family < ApplicationRecord
   # refresh is asynchronous, and its polling chain schedules a distinct item
   # sync after the cursor advances (or after the bounded polling fallback), so
   # fresh transactions are imported even if the baseline family sync runs first.
-  def request_plaid_transactions_refreshes_later(source:)
-    enqueued_job = PlaidTransactionsRefreshAllJob.perform_later(self, source: source)
+  def request_plaid_transactions_refreshes_later(source:, automatic: false)
+    return nil unless Setting.plaid_transactions_refresh_enabled?(automatic: automatic)
+
+    enqueued_job = if automatic
+      PlaidTransactionsRefreshAllJob.perform_later(self, source: source, automatic: true)
+    else
+      PlaidTransactionsRefreshAllJob.perform_later(self, source: source)
+    end
     return enqueued_job if enqueued_job
 
     capture_plaid_refresh_enqueue_failure(source:, error_class: "ActiveJob::EnqueueError")
@@ -618,9 +649,9 @@ class Family < ApplicationRecord
   end
 
   # Memoized per user for the same reason as #balance_sheet above.
-  def investment_statement(user: Current.user)
+  def investment_statement(user: Current.user, account_ids: nil)
     @investment_statements ||= {}
-    @investment_statements[user&.id] ||= InvestmentStatement.new(self, user: user)
+    @investment_statements[[ user&.id, account_ids&.map(&:to_s)&.sort ]] ||= InvestmentStatement.new(self, user: user, account_ids: account_ids)
   end
 
   def eu?
@@ -709,7 +740,8 @@ class Family < ApplicationRecord
   def build_cache_key(key, invalidate_on_data_updates: false)
     # Our data sync process updates this timestamp whenever any family account successfully completes a data update.
     # By including it in the cache key, we can expire caches every time family account data changes.
-    data_invalidation_key = invalidate_on_data_updates ? latest_sync_completed_at : nil
+    # Full precision, because several syncs can complete within one second.
+    data_invalidation_key = invalidate_on_data_updates ? latest_sync_completed_at&.to_f : nil
 
     [
       id,

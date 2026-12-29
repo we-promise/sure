@@ -55,9 +55,11 @@ fr:
         pas calculer son rendement ou sa valeur.
       missing_data: Données manquantes
     remap_security:
+      failed: "Impossible de mettre à jour le titre. Rien n'a été modifié, veuillez réessayer."
       security_not_found: Impossible de trouver le titre sélectionné.
       success: Titre mis à jour avec succès.
     reset_security:
+      failed: "Impossible de réinitialiser le titre. Rien n'a été modifié, veuillez réessayer."
       success: Titre réinitialisé à la valeur du fournisseur.
     show:
       price_source_label: "Source des cours"
