@@ -757,6 +757,20 @@ class TradeRepublicClientTest < ActiveSupport::TestCase
     end
   end
 
+  test "only an unauthorized joint account lookup counts as an ended login" do
+    {
+      Net::HTTPUnauthorized.new("1.1", "401", "Unauthorized") => Provider::TradeRepublicClient::AuthenticationRequired,
+      Net::HTTPForbidden.new("1.1", "403", "Forbidden") => Provider::TradeRepublicClient::ProviderUnavailable
+    }.each do |response, error|
+      response.stubs(:body).returns("{}")
+      session = mock
+      session.expects(:get).with("/api/v1/customer/relationships/detailed").returns(response)
+      @client.define_singleton_method(:new_session) { |**| session }
+
+      assert_raises(error) { @client.joint_subject_ids(session_txt: "session") }
+    end
+  end
+
   test "sync with a subject raises when the account request fails" do
     session = stub_subject_session(account_response: Net::HTTPBadRequest.new("1.1", "400", "Bad Request").tap { |r| r.stubs(:body).returns("{}") })
     session.expects(:post).never

@@ -397,7 +397,15 @@ class Provider::TradeRepublicClient
 
     with_retry do
       response = new_session(session_blob: session_txt).get("/api/v1/customer/relationships/detailed")
-      raise_http_error(response)
+      begin
+        raise_http_error(response)
+      rescue AuthenticationRequired => e
+        raise if response.code.to_i == 401
+
+        # A 403 may only mean this customer cannot list relationships. It must
+        # not end a login that works everywhere else.
+        raise ProviderUnavailable, e.message
+      end
 
       relationships = parse_json(response)["relationships"]
       Array(relationships).filter_map do |relationship|
