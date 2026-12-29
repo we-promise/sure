@@ -422,22 +422,34 @@ class Goal < ApplicationRecord
         .group(:account_id)
         .sum(:net_market_flows)
 
-      # Read the way Balance::SyncCache builds the balance: split parents left
-      # out (their children count instead), each amount converted to the
-      # account's currency, and an entry with no rate skipped, as it was there.
+      # Sync may have stored a quote under its trading date, up to ten days
+      # before the deposit. Look it up with the entries, never via a provider.
+      stored_rate = ExchangeRate
+        .where("from_currency = UPPER(entries.currency) AND to_currency = UPPER(accounts.currency)")
+        .where("UPPER(entries.currency) <> UPPER(accounts.currency)")
+        .where("exchange_rates.date BETWEEN entries.date - ? AND entries.date", ExchangeRate::Provided::DEFERRED_RATE_LOOKBACK_DAYS)
+        .where("rate > 0").order(date: :desc).limit(1).select(:rate)
+
       excluded_flows = Hash.new(0.to_d)
       Entry
+        .joins(:account)
         .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
         .where(account_id: starts.keys, date: (cutoff + 1)..Date.current, excluded: true)
         .merge(Transaction.excluding_pending)
         .excluding_split_parents
-        .includes(:account, :entryable)
+        .select("entries.*", "accounts.currency AS account_currency", "(#{stored_rate.to_sql}) AS stored_rate")
+        .preload(:entryable)
         .each do |entry|
-          excluded_flows[entry.account_id] += entry.amount_money.exchange_to(
-            entry.account.currency, date: entry.date, custom_rate: entry.entryable.exchange_rate
-          ).amount.to_d
-        rescue Money::ConversionError
-          next
+          rate = entry.entryable.exchange_rate.presence || entry.stored_rate
+          if entry.currency.casecmp?(entry.account_currency)
+            excluded_flows[entry.account_id] += entry.amount
+          elsif ExchangeRate.valid_rate?(rate)
+            excluded_flows[entry.account_id] += entry.amount * rate.to_d
+          else
+            # Without the conversion we cannot tell how much to subtract.
+            # Leave this account unmeasured, even if other entries converted.
+            starts.delete(entry.account_id)
+          end
         end
 
       starts.each do |account_id, start|

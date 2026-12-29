@@ -2026,13 +2026,48 @@ class GoalTest < ActiveSupport::TestCase
     assert_equal 1000, goal_on(account, target_amount: 200_000).pace.to_d
   end
 
-  # The balance leaves out an entry it cannot convert, so there is nothing of
-  # it in the change to take back out.
-  test "an excluded entry with no exchange rate is left alone, as the balance leaves it" do
-    account = valuation_tracked_account(balance: 124_000, year_ago: 100_000)
-    create_transaction(account: account, amount: -6_000, currency: "EUR", date: 10.days.ago.to_date, excluded: true)
+  test "excluded foreign deposits use the latest prior quote up to ten days back" do
+    account = valuation_tracked_account(balance: 8_200, year_ago: 1_000)
+    date = 60.days.ago.to_date
+    ExchangeRate.create!(date: date - 1, from_currency: "EUR", to_currency: "USD", rate: 2)
+    ExchangeRate.create!(date: date, from_currency: "EUR", to_currency: "USD", rate: 1.2)
+    (6..10).each do |days|
+      create_transaction(account: account, amount: -1_000, currency: "EUR", date: date + days, excluded: true)
+    end
 
-    assert_equal 2000, goal_on(account, target_amount: 200_000).pace.to_d
+    ExchangeRate.expects(:provider).never
+    FetchExchangeRateJob.expects(:enqueue).never
+    goal = goal_on(account, target_amount: 10_000)
+    assert goal.pace_measurable?
+    # Five excluded deposits of $1,200 leave $1,200 of growth over twelve months.
+    assert_equal 100, goal.pace
+  end
+
+  test "an unmatched exclusion withholds only the affected account's balance pace" do
+    account = valuation_tracked_account(balance: 2_200, year_ago: 1_000)
+    other = valuation_tracked_account(balance: 1_600, year_ago: 1_000)
+    date = 60.days.ago.to_date
+    create_transaction(account: account, amount: -1_000, currency: "EUR", date: date, excluded: true)
+    goal = goal_on([ account, other ], target_amount: 10_000)
+    assert_not goal.pace_measurable?
+    assert_nil goal.projection_payload[:avg_monthly]
+    assert_equal 50, goal.pace
+
+    # A quote outside the window or after the deposit cannot fill the gap.
+    [ date - 11, date + 1 ].each do |day|
+      ExchangeRate.create!(date: day, from_currency: "EUR", to_currency: "USD", rate: 1.2)
+    end
+    assert_not Goal.find(goal.id).pace_measurable?
+  end
+
+  test "an excluded deposit's custom rate takes priority over stored rates" do
+    account = valuation_tracked_account(balance: 2_200, year_ago: 1_000)
+    date = 60.days.ago.to_date
+    ExchangeRate.create!(date: date, from_currency: "EUR", to_currency: "USD", rate: 2)
+    entry = create_transaction(account: account, amount: -1_000, currency: "EUR", date: date, excluded: true)
+    entry.transaction.update!(exchange_rate: 1.2)
+
+    assert_equal 0, goal_on(account, target_amount: 10_000).projection_payload[:avg_monthly]
   end
 
   # A split parent is always excluded, but the balance counts its children

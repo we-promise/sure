@@ -585,6 +585,27 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ eur.id, usd.id ].sort, goal.linked_accounts.pluck(:id).sort
   end
 
+  test "show removes an excluded deposit from balance pace using the stored quote from seven days earlier" do
+    account = unclaimed_account("Savings")
+    account.update!(balance: 2_200)
+    account.balances.create!(date: 400.days.ago.to_date, balance: 1_000, start_cash_balance: 1_000, currency: "USD")
+    date = 60.days.ago.to_date
+    create_transaction(account: account, amount: -1_000, currency: "EUR", date: date, excluded: true)
+    create_valuation(account: account, amount: 2_200, date: 30.days.ago.to_date)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: date - 7, rate: 1.2)
+    goal = @user.family.goals.create!(name: "Savings goal", target_amount: 5_000, currency: "USD") do |g|
+      g.goal_accounts.build(account: account)
+    end
+
+    ExchangeRate.stubs(provider: mock("rate provider"), fallback_provider?: false)
+    FetchExchangeRateJob.expects(:enqueue).never
+    get goal_url(goal)
+
+    assert_response :success
+    chart = css_select("[data-goal-projection-chart-data-value]").sole
+    assert_equal 0, JSON.parse(chart["data-goal-projection-chart-data-value"]).fetch("avg_monthly")
+  end
+
   test "show and index disclose an unavailable account conversion" do
     eur = Account.create!(family: @user.family, accountable: Depository.new,
                           name: "EUR reserve", currency: "EUR", balance: 100)
