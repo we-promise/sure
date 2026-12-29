@@ -103,7 +103,7 @@ class OpenfeedItem::AccountFlowTest < ActiveSupport::TestCase
   test "a sign-in that has ended marks the connection" do
     Provider::Openfeed.any_instance.stubs(:list_accounts).raises(Provider::Openfeed::AuthenticationError.new("sign-in ended", :unauthorized))
 
-    assert_equal [ :api_error, "sign-in ended" ], select_accounts.to_h.values_at(:status, :message)
+    assert_equal [ :api_error, I18n.t("openfeed_items.syncer.credentials_invalid") ], select_accounts.to_h.values_at(:status, :message)
     assert_predicate @item.reload, :requires_update?
   end
 
@@ -116,13 +116,47 @@ class OpenfeedItem::AccountFlowTest < ActiveSupport::TestCase
     assert_predicate @item.reload, :good?
   end
 
+  test "a revoked grant tells the user to reconnect" do
+    Provider::Openfeed.any_instance.stubs(:list_accounts).raises(Provider::Openfeed::GrantRequiredError.new("revoked", :grant_required))
+
+    assert_equal I18n.t("openfeed_items.syncer.credentials_invalid"), select_accounts.message
+  end
+
+  test "used-up credits tell the user to add more" do
+    Provider::Openfeed.any_instance.stubs(:list_accounts).raises(Provider::Openfeed::CreditsExhaustedError.new("openfeed answered 402", :credits_exhausted))
+
+    assert_equal I18n.t("openfeed_items.syncer.credits_exhausted"), select_accounts.message
+  end
+
+  test "linking with used-up credits alerts with only openfeed's advice" do
+    Provider::Openfeed.any_instance.stubs(:list_accounts).raises(Provider::Openfeed::CreditsExhaustedError.new("openfeed answered 402", :credits_exhausted))
+
+    result = @flow.link_new_accounts_result(account_ids: [ "acc_everyday" ], accountable_type: "Depository")
+
+    assert_equal "openfeed error: #{I18n.t("openfeed_items.syncer.credits_exhausted")}", result.message
+  end
+
+  test "a refusal the user cannot fix says to try again later" do
+    Provider::Openfeed.any_instance.unstub(:list_accounts)
+    Provider::Openfeed::Connection.stubs(:sleep)
+    OpenfeedItem.any_instance.stubs(:fresh_access_token).returns("new")
+
+    { 401 => { code: "unauthorized" }.to_json, 403 => "" }.each do |status, body|
+      stub_request(:get, "#{Provider::Openfeed::API_URL}/v1/banking/accounts").to_return(status: status, body: body)
+
+      assert_equal I18n.t("provider_items.provider_errors.unavailable"), select_accounts.message, status
+      assert_predicate @item.reload, :good?
+    end
+  end
+
   test "an openfeed error is shown, not raised" do
     Provider::Openfeed.any_instance.stubs(:list_accounts).raises(Provider::Openfeed::Error.new("openfeed answered 500", :unexpected_response))
 
     result = select_accounts
 
     assert_predicate result, :provider_error?
-    assert_equal "openfeed answered 500", result.message
+    assert_equal I18n.t("provider_items.provider_errors.unavailable"), result.message
+    assert_no_match(/openfeed answered 500/, result.message)
     assert_not @item.reload.requires_update?
   end
 

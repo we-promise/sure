@@ -587,7 +587,7 @@ class OpenfeedItemsControllerTest < ActionDispatch::IntegrationTest
     get select_accounts_openfeed_items_url(accountable_type: "Depository", return_to: accounts_path), headers: { "Turbo-Frame" => "modal" }
 
     assert_response :success
-    assert_select "turbo-frame#modal", text: /sign-in ended/
+    assert_select "turbo-frame#modal", text: /#{Regexp.escape(I18n.t("openfeed_items.syncer.credentials_invalid"))}/
     assert_select "turbo-frame#modal a[href='#{settings_providers_path}']", text: I18n.t("openfeed_items.api_error.settings_link")
     assert_predicate @item.reload, :requires_update?
   end
@@ -598,7 +598,7 @@ class OpenfeedItemsControllerTest < ActionDispatch::IntegrationTest
     get setup_accounts_openfeed_item_url(@item)
 
     assert_response :success
-    assert_includes response.body, "openfeed answered 402"
+    assert_includes response.body, I18n.t("openfeed_items.syncer.credits_exhausted")
     assert_includes response.body, openfeed_accounts(:everyday).name
     assert_not @item.reload.requires_update?
   end

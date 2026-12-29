@@ -112,7 +112,7 @@ class Provider::OpenfeedTest < ActiveSupport::TestCase
       error = assert_raises(Provider::Openfeed::Error, url, &call)
 
       assert_not_kind_of Provider::Openfeed::AuthenticationError, error, url
-      assert_equal :unauthorized, error.error_type, url
+      assert_equal :token_refused, error.error_type, url
       assert_equal [ "old" ], @rejected_tokens, url
       assert_requested request, times: 2
     end

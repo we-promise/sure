@@ -125,7 +125,7 @@ en:
       all_already_linked:
         one: "The selected account (%{names}) is already linked"
         other: "All %{count} selected accounts are already linked: %{names}"
-      api_error: "openfeed error: %{message}. Check your sign-in and credits in Settings > Bank sync and at openfeed."
+      api_error: "openfeed error: %{message}"
       invalid_account_names:
         one: "Cannot link account with blank name"
         other: "Cannot link %{count} accounts with blank names"
@@ -155,7 +155,7 @@ en:
       unexpected_error: "An unexpected error occurred. Please try again later."
     link_existing_account:
       account_already_linked: "This account is already linked to a provider"
-      api_error: "openfeed error: %{message}. Check your sign-in and credits in Settings > Bank sync and at openfeed."
+      api_error: "openfeed error: %{message}"
       invalid_account_name: "Cannot link account with blank name"
       missing_parameters: "Missing required parameters"
       no_account_specified: "No account specified"
@@ -172,7 +172,7 @@ en:
         credit_card: "Credit Card"
         loan: "Loan or Mortgage"
       all_accounts_linked: "All your openfeed accounts have already been set up."
-      api_error: "openfeed error: %{message}. Check your sign-in and credits in Settings > Bank sync and at openfeed."
+      api_error: "openfeed error: %{message}"
       cancel: "Cancel"
       choose_account_type: "Choose the correct account type for each openfeed account:"
       create_accounts: "Create Accounts"

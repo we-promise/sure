@@ -19,6 +19,17 @@ class OpenfeedItem::AccountFlow < ProviderItem::AccountFlow
       Provider::Openfeed::Error
     end
 
+    def provider_error_message(error)
+      case error
+      when Provider::Openfeed::AuthenticationError
+        I18n.t("openfeed_items.syncer.credentials_invalid")
+      when Provider::Openfeed::CreditsExhaustedError
+        I18n.t("openfeed_items.syncer.credits_exhausted")
+      else
+        super
+      end
+    end
+
     def resolve_item(id)
       return credentialed_items.find_by(id: id) if id.present?
 

@@ -125,7 +125,7 @@ class Provider::Openfeed::Connection
       when 403
         # openfeed gives a reason with every lasting refusal
         return if response.body.present?
-        raise Provider::Openfeed::TransientError.new("openfeed refused the request without a reason", :access_forbidden)
+        raise Provider::Openfeed::TransientError.new("openfeed refused the request without a reason", :refused_without_reason)
       end
     end
 

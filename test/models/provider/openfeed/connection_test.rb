@@ -104,7 +104,7 @@ class Provider::Openfeed::ConnectionTest < ActiveSupport::TestCase
 
     requests = stub_responses(:get, API_URL, { status: 403, body: "" })
     error = assert_raises(Provider::Openfeed::Error) { @connection.get(API_URL, access_token: "tok") }
-    assert_equal :access_forbidden, error.error_type
+    assert_equal :refused_without_reason, error.error_type
     assert_not_kind_of Provider::Openfeed::AuthenticationError, error
     assert_equal 4, requests.size
   end

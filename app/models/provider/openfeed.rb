@@ -132,7 +132,7 @@ class Provider::Openfeed
     # When the sign-in has ended, the token source raises instead.
     def classify(response)
       case [ response.status, response.code ]
-      in [ 401, _ ] then [ Error, :unauthorized ]
+      in [ 401, _ ] then [ Error, :token_refused ]
       in [ 402, _ ] then [ CreditsExhaustedError, :credits_exhausted ]
       in [ 403, "disclosure_grant_required" ] then [ GrantRequiredError, :grant_required ]
       in [ 403, "balance_unavailable" ] then [ BalanceUnavailableError, :balance_unavailable ]
