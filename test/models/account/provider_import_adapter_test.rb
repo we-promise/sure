@@ -1846,6 +1846,46 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     end
   end
 
+  test "claiming a protected entry only fills its blank counterparty columns" do
+    expected_date = 2.days.ago.to_date
+    scheduled_entry = travel_to(10.days.ago) { create_user_entered_transaction(date: expected_date, amount: 200, name: "Gas bill") }
+    scheduled_entry.transaction.update_columns(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "9999")
+
+    entry = @adapter.import_transaction(
+      external_id: "enable_banking_gas_counterparty",
+      amount: 200,
+      currency: "USD",
+      date: Date.current,
+      name: "PRLV GAZ",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "AT611904300234573201" } } # pipelock:ignore IBAN
+    )
+
+    assert_equal scheduled_entry.id, entry.id
+    assert_equal "9999", entry.transaction.reload.counterparty_identifier_last4
+  end
+
+  test "claiming an excluded entry leaves its counterparty columns alone" do
+    expected_date = 2.days.ago.to_date
+    scheduled_entry = travel_to(10.days.ago) { create_user_entered_transaction(date: expected_date, amount: 200, name: "Gas bill") }
+    scheduled_entry.update_columns(excluded: true)
+
+    entry = @adapter.import_transaction(
+      external_id: "enable_banking_gas_excluded",
+      amount: 200,
+      currency: "USD",
+      date: Date.current,
+      name: "PRLV GAZ",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "AT611904300234573201" } } # pipelock:ignore IBAN
+    )
+
+    assert_equal scheduled_entry.id, entry.id
+    transaction = entry.transaction.reload
+    assert_nil transaction.counterparty_identifier_scheme
+    assert_nil transaction.counterparty_identifier_last4
+  end
+
   test "does not claim a transaction entered ahead of time outside the matching window" do
     expected_date = 10.days.ago.to_date
     scheduled_entry = travel_to(20.days.ago) { create_user_entered_transaction(date: expected_date, amount: 200, name: "Gas bill") }
@@ -2988,7 +3028,386 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       "a flag that does not mark the transaction pending is not cleared"
   end
 
+  test "backfills counterparty iban on a user-modified entry that predates the feature" do
+    entry = @adapter.import_transaction(
+      external_id: "eb_user_mod_no_iban",
+      amount: 20.0,
+      currency: "EUR",
+      date: Date.today - 5.days,
+      name: "Old Landlord Payment",
+      source: "enable_banking"
+    )
+    assert_nil entry.transaction.counterparty_identifier_last4
+
+    entry.mark_user_modified!
+    assert entry.reload.user_modified?, "entry should be marked user-modified"
+
+    # A later sync now carries counterparty data the original payload lacked.
+    # The entry is protected (user_modified), but this field has no UI for the
+    # user to have relied upon, so it should still be backfilled.
+    assert_no_difference "@account.entries.count" do
+      updated_entry = @adapter.import_transaction(
+        external_id: "eb_user_mod_no_iban",
+        amount: 20.0,
+        currency: "EUR",
+        date: Date.today - 5.days,
+        name: "Old Landlord Payment",
+        source: "enable_banking",
+        extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "AT611904300234573201" } } # pipelock:ignore IBAN
+      )
+
+      assert_equal entry.id, updated_entry.id
+      updated_entry.reload
+      assert_equal "3201", updated_entry.transaction.counterparty_identifier_last4
+    end
+  end
+
+  test "leaves the counterparty of an import-locked user-modified entry alone" do
+    entry = @adapter.import_transaction(
+      external_id: "eb_user_mod_locked_no_iban",
+      amount: 20.0,
+      currency: "EUR",
+      date: Date.today - 5.days,
+      name: "Old Landlord Payment",
+      source: "enable_banking"
+    )
+    entry.mark_user_modified!
+    entry.update!(import_locked: true)
+
+    @adapter.import_transaction(
+      external_id: "eb_user_mod_locked_no_iban",
+      amount: 20.0,
+      currency: "EUR",
+      date: Date.today - 5.days,
+      name: "Old Landlord Payment",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "AT611904300234573201" } } # pipelock:ignore IBAN
+    )
+
+    assert_nil entry.reload.transaction.counterparty_identifier_last4
+  end
+
+  test "does not clobber a backfilled counterparty iban with a later nil on a user-modified entry" do
+    entry = @adapter.import_transaction(
+      external_id: "eb_user_mod_iban_then_nil",
+      amount: 20.0,
+      currency: "EUR",
+      date: Date.today - 5.days,
+      name: "Old Landlord Payment",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "AT611904300234573201" } } # pipelock:ignore IBAN
+    )
+    assert_equal "3201", entry.transaction.counterparty_identifier_last4
+
+    entry.mark_user_modified!
+    assert entry.reload.user_modified?, "entry should be marked user-modified"
+
+    # A later sync's payload doesn't carry counterparty data this time (e.g. a
+    # re-delivery through a path that doesn't populate it) -- this is a purely
+    # additive backfill for a protected entry, so it must not erase data a
+    # previous sync already filled in.
+    assert_no_difference "@account.entries.count" do
+      updated_entry = @adapter.import_transaction(
+        external_id: "eb_user_mod_iban_then_nil",
+        amount: 20.0,
+        currency: "EUR",
+        date: Date.today - 5.days,
+        name: "Old Landlord Payment",
+        source: "enable_banking",
+        extra: { "counterparty_account" => nil }
+      )
+
+      assert_equal entry.id, updated_entry.id
+      updated_entry.reload
+      assert_equal "3201", updated_entry.transaction.counterparty_identifier_last4,
+        "a nil counterparty_account on a later sync must not clobber an already-backfilled value on a protected entry"
+    end
+  end
+
+  test "keeps a captured counterparty iban when a later unprotected sync carries none" do
+    entry = @adapter.import_transaction(
+      external_id: "eb_unprotected_iban_then_nil",
+      amount: 20.0,
+      currency: "EUR",
+      date: Date.today - 5.days,
+      name: "Landlord Payment",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "AT611904300234573201" } } # pipelock:ignore IBAN
+    )
+    assert_equal "3201", entry.transaction.counterparty_identifier_last4
+
+    updated_entry = @adapter.import_transaction(
+      external_id: "eb_unprotected_iban_then_nil",
+      amount: 20.0,
+      currency: "EUR",
+      date: Date.today - 5.days,
+      name: "Landlord Payment",
+      source: "enable_banking",
+      extra: { "counterparty_account" => nil }
+    )
+
+    assert_equal entry.id, updated_entry.id
+    assert_equal "3201", updated_entry.reload.transaction.counterparty_identifier_last4,
+      "a redelivery without counterparty data must not clear an IBAN an earlier sync captured"
+  end
+
+  test "replaces counterparty data on the unprotected path when a later sync corrects it" do
+    entry = @adapter.import_transaction(
+      external_id: "eb_unprotected_iban_corrected",
+      amount: 20.0,
+      currency: "EUR",
+      date: Date.today - 5.days,
+      name: "Landlord Payment",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "OTHER", "identifier" => "LEGACY-ACCOUNT-1" } }
+    )
+    assert_equal [ "OTHER", "UNT1" ], entry.transaction.values_at(:counterparty_identifier_scheme, :counterparty_identifier_last4)
+
+    updated_entry = @adapter.import_transaction(
+      external_id: "eb_unprotected_iban_corrected",
+      amount: 20.0,
+      currency: "EUR",
+      date: Date.today - 5.days,
+      name: "Landlord Payment",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "AT611904300234573201" } } # pipelock:ignore IBAN
+    )
+
+    assert_equal entry.id, updated_entry.id
+    updated_entry.reload
+    assert_equal [ "IBAN", "3201" ], updated_entry.transaction.values_at(:counterparty_identifier_scheme, :counterparty_identifier_last4)
+  end
+
+  test "leaves counterparty iban columns untouched when the provider never mentions them" do
+    entry = @adapter.import_transaction(
+      external_id: "eb_no_counterparty_keys",
+      amount: 20.0,
+      currency: "EUR",
+      date: Date.today - 5.days,
+      name: "Some Payment",
+      source: "plaid",
+      extra: { "fx_rate" => "1.05" }
+    )
+
+    assert_nil entry.transaction.counterparty_identifier_last4
+    assert_nil entry.transaction.counterparty_identifier_scheme
+    assert_equal "1.05", entry.transaction.extra["fx_rate"]
+  end
+
+  test "keeps a pending row's counterparty iban when the booked redelivery carries only an account id" do
+    entry = @adapter.import_transaction(
+      external_id: "eb_pdng_iban_book_account_id",
+      amount: 20.0,
+      currency: "EUR",
+      date: Date.today - 5.days,
+      name: "Landlord Payment",
+      source: "enable_banking",
+      extra: { "enable_banking" => { "pending" => true }, "counterparty_account" => { "scheme" => "IBAN", "identifier" => "AT611904300234573201" } } # pipelock:ignore IBAN
+    )
+    assert entry.transaction.pending?
+
+    booked_entry = @adapter.import_transaction(
+      external_id: "eb_pdng_iban_book_account_id",
+      amount: 20.0,
+      currency: "EUR",
+      date: Date.today - 5.days,
+      name: "Landlord Payment",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "OTHER", "identifier" => "OTHER-ACCOUNT-1" } }
+    )
+
+    assert_equal entry.id, booked_entry.id
+    booked_entry.reload
+    assert_not booked_entry.transaction.pending?
+    assert_equal [ "IBAN", "3201" ], booked_entry.transaction.values_at(:counterparty_identifier_scheme, :counterparty_identifier_last4),
+      "an account id on the booked row must not replace the IBAN of the pending one"
+  end
+
+  test "never stores counterparty keys in the plaintext extra column" do
+    counterparty = { counterparty_account: { scheme: "IBAN", identifier: "AT611904300234573201" } } # pipelock:ignore IBAN
+
+    entry = @adapter.import_transaction(
+      external_id: "eb_counterparty_not_in_extra",
+      amount: 20.0,
+      currency: "EUR",
+      date: Date.today - 5.days,
+      name: "Landlord Payment",
+      source: "enable_banking",
+      extra: { "enable_banking" => { "pending" => true } }.merge(counterparty)
+    )
+    assert_counterparty_absent_from_extra entry
+
+    # Unprotected update (deep-merges extra) ...
+    entry = @adapter.import_transaction(
+      external_id: "eb_counterparty_not_in_extra",
+      amount: 20.0,
+      currency: "EUR",
+      date: Date.today - 5.days,
+      name: "Landlord Payment",
+      source: "enable_banking",
+      extra: { "fx_rate" => "1.05" }.merge(counterparty.deep_stringify_keys)
+    )
+    assert_equal "1.05", entry.reload.transaction.extra["fx_rate"]
+    assert_counterparty_absent_from_extra entry
+
+    # ... and the protected path, which rewrites extra to clear the pending flag.
+    entry.mark_user_modified!
+    entry = @adapter.import_transaction(
+      external_id: "eb_counterparty_not_in_extra",
+      amount: 20.0,
+      currency: "EUR",
+      date: Date.today - 5.days,
+      name: "Landlord Payment",
+      source: "enable_banking",
+      extra: counterparty
+    )
+    assert_counterparty_absent_from_extra entry
+    assert_equal "3201", entry.reload.transaction.counterparty_identifier_last4
+  end
+
+  test "links the counterparty to the family's own account with that iban" do
+    own_account = accounts(:connected)
+    own_account.update!(account_identifier: "AT61 1904 3002 3457 3201") # pipelock:ignore IBAN
+
+    entry = @adapter.import_transaction(
+      external_id: "eb_own_account_counterparty",
+      amount: 200.0,
+      currency: "EUR",
+      date: Date.today - 2.days,
+      name: "Transfer to savings",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "AT611904300234573201" } } # pipelock:ignore IBAN
+    )
+
+    assert_equal own_account, entry.reload.transaction.counterparty_own_account
+    assert_equal "3201", entry.transaction.counterparty_identifier_last4
+  end
+
+  test "links the own sub-account in the transaction's currency when one iban backs several" do
+    accounts(:connected).update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+    euro_account = @family.accounts.create!(name: "Euro pocket", balance: 0, currency: "EUR", accountable: Depository.new,
+      account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+
+    entry = @adapter.import_transaction(
+      external_id: "eb_sub_account_counterparty",
+      amount: 200.0,
+      currency: "EUR",
+      date: Date.today - 2.days,
+      name: "Transfer",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "AT611904300234573201" } } # pipelock:ignore IBAN
+    )
+
+    assert_equal euro_account, entry.reload.transaction.counterparty_own_account
+  end
+
+  test "does not link a counterparty iban shared by two own accounts in one currency" do
+    accounts(:connected).update!(account_identifier: "AT611904300234573201", currency: "EUR") # pipelock:ignore IBAN
+    @family.accounts.create!(name: "Second savings", balance: 0, currency: "EUR", accountable: Depository.new,
+      account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+
+    entry = @adapter.import_transaction(
+      external_id: "eb_ambiguous_own_account",
+      amount: 200.0,
+      currency: "EUR",
+      date: Date.today - 2.days,
+      name: "Transfer",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "AT611904300234573201" } } # pipelock:ignore IBAN
+    )
+
+    assert_nil entry.reload.transaction.counterparty_own_account_id
+    assert_equal "3201", entry.transaction.counterparty_identifier_last4
+  end
+
+  test "never links a transaction to the account it was imported into" do
+    @account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+
+    entry = @adapter.import_transaction(
+      external_id: "eb_self_counterparty",
+      amount: 200.0,
+      currency: "EUR",
+      date: Date.today - 2.days,
+      name: "Refund",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "AT611904300234573201" } } # pipelock:ignore IBAN
+    )
+
+    assert_nil entry.reload.transaction.counterparty_own_account_id
+  end
+
+  test "a corrected counterparty iban drops a stale own-account link" do
+    accounts(:connected).update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+    entry = @adapter.import_transaction(
+      external_id: "eb_corrected_own_account",
+      amount: 200.0,
+      currency: "EUR",
+      date: Date.today - 2.days,
+      name: "Transfer",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "AT611904300234573201" } } # pipelock:ignore IBAN
+    )
+    assert_equal accounts(:connected), entry.reload.transaction.counterparty_own_account
+
+    Account::ProviderImportAdapter.new(@account).import_transaction(
+      external_id: "eb_corrected_own_account",
+      amount: 200.0,
+      currency: "EUR",
+      date: Date.today - 2.days,
+      name: "Transfer",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "DE89370400440532013000" } } # pipelock:ignore IBAN
+    )
+
+    assert_nil entry.reload.transaction.counterparty_own_account_id
+    assert_equal "3000", entry.transaction.counterparty_identifier_last4
+  end
+
+  test "links the counterparty to the own account with the same account number and bank code" do
+    own_account = accounts(:connected)
+    own_account.update!(account_identifier: "12345678", account_identifier_scheme: "BBAN",
+                        bank_clearing_system: "GBDSC", bank_clearing_member_id: "404784")
+
+    entry = @adapter.import_transaction(
+      external_id: "eb_own_account_bban",
+      amount: 200.0,
+      currency: own_account.currency,
+      date: Date.today - 2.days,
+      name: "Transfer to savings",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "BBAN", "identifier" => "12345678", "clearing_system" => "GBDSC", "clearing_member_id" => "40-47-84" } }
+    )
+
+    assert_equal own_account, entry.reload.transaction.counterparty_own_account
+    assert_equal [ "BBAN", "5678" ], entry.transaction.values_at(:counterparty_identifier_scheme, :counterparty_identifier_last4)
+  end
+
+  test "does not link an account number at another bank or under another scheme" do
+    accounts(:connected).update!(account_identifier: "12345678", account_identifier_scheme: "BBAN",
+                                 bank_clearing_system: "GBDSC", bank_clearing_member_id: "404784")
+
+    other_bank = @adapter.import_transaction(
+      external_id: "eb_bban_other_bank", amount: 200.0, currency: "GBP", date: Date.today - 2.days,
+      name: "Transfer", source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "BBAN", "identifier" => "12345678", "clearing_system" => "GBDSC", "clearing_member_id" => "200000" } }
+    )
+    other_scheme = @adapter.import_transaction(
+      external_id: "eb_bban_other_scheme", amount: 200.0, currency: "GBP", date: Date.today - 2.days,
+      name: "Transfer", source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "OTHER", "identifier" => "12345678" } }
+    )
+
+    assert_nil other_bank.reload.transaction.counterparty_own_account_id
+    assert_nil other_scheme.reload.transaction.counterparty_own_account_id
+    assert_equal "OTHER", other_scheme.transaction.counterparty_identifier_scheme
+  end
+
   private
+    def assert_counterparty_absent_from_extra(entry)
+      extra_json = entry.reload.transaction.extra.to_json
+      assert_not_includes extra_json, "counterparty_account"
+      assert_not_includes extra_json, "AT611904300234573201" # pipelock:ignore IBAN
+    end
 
     def capture_sql_queries
       queries = []

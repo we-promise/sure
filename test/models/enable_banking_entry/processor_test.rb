@@ -1110,6 +1110,219 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     assert_nil entry.transaction&.extra&.dig("enable_banking")
   end
 
+  test "stores counterparty iban as a top-level extra key for an outgoing payment" do
+    tx = {
+      entry_reference: "ref_iban_out",
+      transaction_id: nil,
+      booking_date: Date.current.to_s,
+      transaction_amount: { amount: "50.00", currency: "EUR" },
+      credit_debit_indicator: "DBIT",
+      creditor: { name: "Landlord GmbH" },
+      creditor_account: { iban: "DE89370400440532013000" }, # pipelock:ignore IBAN
+      creditor_agent: { name: "Deutsche Bank", bic_fi: "DEUTDEFFXXX" },
+      status: "BOOK"
+    }
+
+    EnableBankingEntry::Processor.new(tx, enable_banking_account: @enable_banking_account).process
+    entry = @account.entries.find_by!(external_id: "enable_banking_ref_iban_out")
+    assert_equal "3000", entry.transaction.counterparty_identifier_last4
+    assert_equal "IBAN", entry.transaction.counterparty_identifier_scheme
+    assert_includes entry.notes, "Bank: Deutsche Bank"
+  end
+
+  test "writes the counterparty bank note in the family's locale" do
+    @account.family.update!(locale: "fr")
+    tx = {
+      entry_reference: "ref_bank_note_locale",
+      transaction_id: nil,
+      booking_date: Date.current.to_s,
+      transaction_amount: { amount: "50.00", currency: "EUR" },
+      credit_debit_indicator: "DBIT",
+      creditor: { name: "Landlord GmbH" },
+      creditor_agent: { name: "Deutsche Bank", bic_fi: "DEUTDEFFXXX" },
+      status: "BOOK"
+    }
+
+    I18n.with_locale(:en) do
+      EnableBankingEntry::Processor.new(tx, enable_banking_account: @enable_banking_account).process
+    end
+
+    entry = @account.entries.find_by!(external_id: "enable_banking_ref_bank_note_locale")
+    assert_includes entry.notes, "Banque : Deutsche Bank"
+  end
+
+  test "normalizes a counterparty iban with spaces before storing it" do
+    tx = {
+      entry_reference: "ref_iban_spaces",
+      transaction_id: nil,
+      booking_date: Date.current.to_s,
+      transaction_amount: { amount: "50.00", currency: "EUR" },
+      credit_debit_indicator: "DBIT",
+      creditor: { name: "Landlord GmbH" },
+      creditor_account: { iban: "de89 3704 0044 0532 0130 00" },
+      status: "BOOK"
+    }
+
+    EnableBankingEntry::Processor.new(tx, enable_banking_account: @enable_banking_account).process
+    entry = @account.entries.find_by!(external_id: "enable_banking_ref_iban_spaces")
+
+    assert_equal "3000", entry.transaction.counterparty_identifier_last4
+  end
+
+  test "normalizes a counterparty iban with dots and dashes before storing it" do
+    tx = {
+      entry_reference: "ref_iban_punctuation",
+      transaction_id: nil,
+      booking_date: Date.current.to_s,
+      transaction_amount: { amount: "50.00", currency: "EUR" },
+      credit_debit_indicator: "DBIT",
+      creditor: { name: "Landlord GmbH" },
+      creditor_account: { iban: "de89.3704-0044/0532:0130'00" },
+      status: "BOOK"
+    }
+
+    EnableBankingEntry::Processor.new(tx, enable_banking_account: @enable_banking_account).process
+    entry = @account.entries.find_by!(external_id: "enable_banking_ref_iban_punctuation")
+
+    assert_equal "3000", entry.transaction.counterparty_identifier_last4
+  end
+
+  test "stores counterparty iban from the debtor side for an incoming payment" do
+    tx = {
+      entry_reference: "ref_iban_in",
+      transaction_id: nil,
+      booking_date: Date.current.to_s,
+      transaction_amount: { amount: "50.00", currency: "EUR" },
+      credit_debit_indicator: "CRDT",
+      debtor: { name: "Employer AG" },
+      debtor_account: { iban: "AT611904300234573201" }, # pipelock:ignore IBAN
+      debtor_agent: { name: "Erste Bank" },
+      status: "BOOK"
+    }
+
+    EnableBankingEntry::Processor.new(tx, enable_banking_account: @enable_banking_account).process
+    entry = @account.entries.find_by!(external_id: "enable_banking_ref_iban_in")
+
+    assert_equal "3201", entry.transaction.counterparty_identifier_last4
+  end
+
+  test "falls back to counterparty_account_id when no iban is present" do
+    tx = {
+      entry_reference: "ref_other_id",
+      transaction_id: nil,
+      booking_date: Date.current.to_s,
+      transaction_amount: { amount: "50.00", currency: "EUR" },
+      credit_debit_indicator: "DBIT",
+      creditor: { name: "Some Shop" },
+      creditor_account_additional_identification: { identification: "ACC-998877" },
+      status: "BOOK"
+    }
+
+    EnableBankingEntry::Processor.new(tx, enable_banking_account: @enable_banking_account).process
+    entry = @account.entries.find_by!(external_id: "enable_banking_ref_other_id")
+    assert_equal [ "OTHER", "8877" ], entry.transaction.values_at(:counterparty_identifier_scheme, :counterparty_identifier_last4)
+  end
+
+  test "reads the counterparty from a list of additional identifications" do
+    identification = EnableBankingEntry::Processor.counterparty_identification(
+      { other: { scheme_name: "BBAN" } }, nil,
+      [ { scheme_name: "CUID" }, { identification: "acc-998877", scheme_name: "BBAN" } ]
+    )
+
+    assert_equal({ scheme: "BBAN", identifier: "ACC998877" }, identification)
+  end
+
+  test "keeps the counterparty's scheme code and issuer as sent" do
+    identification = EnableBankingEntry::Processor.counterparty_identification(
+      { other: { identification: "778899", scheme_name: "cuid", issuer: "CHIPS" } }, nil, nil
+    )
+
+    assert_equal({ scheme: "CUID", identifier: "778899", issuer: "CHIPS" }, identification)
+  end
+
+  test "skips masked counterparty identifiers" do
+    assert_nil EnableBankingEntry::Processor.counterparty_identification(
+      { iban: "GB82 WEST **** **** 5432" }, nil,
+      [ { identification: "GB82WEST12345698765432", scheme_name: "MIBN" }, { identification: "XXXXXXXXXXXX4242", scheme_name: "CPAN" } ] # pipelock:ignore IBAN
+    )
+
+    identification = EnableBankingEntry::Processor.counterparty_identification(
+      { other: { identification: "****5432", scheme_name: "BBAN" } }, nil, [ { identification: "12345678", scheme_name: "BBAN" } ]
+    )
+    assert_equal({ scheme: "BBAN", identifier: "12345678" }, identification)
+  end
+
+  test "skips an other identifier labelled IBAN that is not a valid IBAN" do
+    identification = EnableBankingEntry::Processor.counterparty_identification(
+      { other: { identification: "DE00123", scheme_name: "IBAN" } }, nil, [ { identification: "12345678", scheme_name: "BBAN" } ]
+    )
+
+    assert_equal({ scheme: "BBAN", identifier: "12345678" }, identification)
+  end
+
+  test "takes a valid IBAN sent under other as the IBAN" do
+    identification = EnableBankingEntry::Processor.counterparty_identification(
+      { other: { identification: "DE89 3704 0044 0532 0130 00", scheme_name: "IBAN" } }, {}, [] # pipelock:ignore IBAN
+    )
+
+    assert_equal({ scheme: "IBAN", identifier: "DE89370400440532013000" }, identification) # pipelock:ignore IBAN
+  end
+
+  test "ignores counterparty identifiers that are not strings" do
+    assert_nil EnableBankingEntry::Processor.counterparty_identification(
+      { iban: { "id" => "1" }, other: { identification: [ "12345678" ] } }, "Some Bank", { identification: 42 }
+    )
+    info = EnableBankingEntry::Processor.counterparty_account_info(
+      credit_debit_indicator: "DBIT", creditor_account: { iban: "DE89370400440532013000" }, creditor_agent: "Some Bank" # pipelock:ignore IBAN
+    )
+    assert_equal({ scheme: "IBAN", identifier: "DE89370400440532013000" }, info[:account]) # pipelock:ignore IBAN
+    assert_nil info[:bank_name]
+  end
+
+  test "does not store counterparty iban for a wallet-paid card transaction with no account data" do
+    tx = {
+      entry_reference: "ref_wallet",
+      transaction_id: nil,
+      booking_date: Date.current.to_s,
+      transaction_amount: { amount: "12.00", currency: "EUR" },
+      credit_debit_indicator: "DBIT",
+      creditor: { name: "CARD-9999" },
+      remittance_information: [ "Apple pay: COMPRA EN ZARA" ],
+      status: "BOOK"
+    }
+
+    EnableBankingEntry::Processor.new(tx, enable_banking_account: @enable_banking_account).process
+    entry = @account.entries.find_by!(external_id: "enable_banking_ref_wallet")
+    assert entry.transaction.counterparty_identifier_last4.blank?
+  end
+
+  test "keeps the counterparty iban when the booked re-delivery of the same transaction omits it" do
+    with_iban = {
+      entry_reference: "ref_stale_iban",
+      transaction_id: nil,
+      booking_date: Date.current.to_s,
+      transaction_amount: { amount: "50.00", currency: "EUR" },
+      credit_debit_indicator: "DBIT",
+      creditor: { name: "Landlord GmbH" },
+      creditor_account: { iban: "DE89370400440532013000" }, # pipelock:ignore IBAN
+      status: "PDNG",
+      _pending: true
+    }
+    EnableBankingEntry::Processor.new(with_iban, enable_banking_account: @enable_banking_account).process
+    entry = @account.entries.find_by!(external_id: "enable_banking_ref_stale_iban")
+    assert_equal "3000", entry.transaction.counterparty_identifier_last4
+
+    # The booked re-delivery of the same transaction (same external_id) omits
+    # the account data this time -- a real PSD2 pattern where the pending
+    # leg carries more detail than the booked one.
+    # Clearing it would drop the signal rules, search and merchant matching
+    # rely on, so the IBAN the pending leg carried stays.
+    without_iban = with_iban.merge(status: "BOOK", _pending: false).except(:creditor_account)
+    EnableBankingEntry::Processor.new(without_iban, enable_banking_account: @enable_banking_account).process
+
+    assert_equal "3000", entry.reload.transaction.counterparty_identifier_last4
+  end
+
   def build_processor(data)
     # A minimal stand-in that responds to current_account (real EnableBankingAccount
     # always does) so `account`/`known_merchant_names` resolve safely to nil/[] instead
