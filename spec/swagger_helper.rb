@@ -2008,7 +2008,7 @@ RSpec.configure do |config|
                   required: %w[date price currency],
                   properties: {
                     date: { type: :string, format: :date, description: 'Not after today in the family time zone' },
-                    price: { type: :string, description: 'Positive decimal with at most 4 decimal places', example: '12.3400' },
+                    price: { type: :string, description: 'Positive decimal with at most 10 decimal places', example: '12.3400' },
                     currency: { type: :string, description: "ISO 4217 code; must match the security's existing prices, or the caller's trades in it" }
                   }
                 }

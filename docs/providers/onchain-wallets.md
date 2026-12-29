@@ -254,8 +254,8 @@ price rather than the indexer's. A few caveats:
 - growth with no transfer behind it, such as stETH rebasing, is recorded as one
   received movement dated today, up to 25% of the position and only when the
   transfer history is complete;
-- prices are rounded to 4 decimal places, the precision prices are stored at; a
-  token whose price rounds to zero (below 0.00005 USD), or is too large to store
+- prices are rounded to 10 decimal places, the precision prices are stored at; a
+  token whose price rounds to zero (below 0.00000000005 USD), or is too large to store
   (10^15 USD or more), stays unpriced;
 - securities are shared by symbol across networks and families, like every
   on-chain asset: two different tokens with the same symbol share one price;

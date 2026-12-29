@@ -111,12 +111,16 @@ class Security::ManualPriceImport
     def parse_price(value)
       price = BigDecimal(value.to_s)
       return [ nil, "price must be greater than 0" ] unless price.positive?
-      return [ nil, "price must have at most 4 decimal places" ] unless price.round(4) == price
+      return [ nil, "price must have at most #{price_scale} decimal places" ] unless price.round(price_scale) == price
       return [ nil, "price is too large" ] if price >= 10**15
 
       [ price, nil ]
     rescue ArgumentError, TypeError
       [ nil, "price must be a number" ]
+    end
+
+    def price_scale
+      Security::Price.columns_hash["price"].scale
     end
 
     def currency_errors(parsed)
