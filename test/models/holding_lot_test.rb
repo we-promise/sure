@@ -206,6 +206,51 @@ class HoldingLotTest < ActiveSupport::TestCase
     end
   end
 
+  # Each 2-share short scales to 0.666666666666666667 under a 1-for-3 split,
+  # but the position scales once, to 1.333333333333333333 short.
+  test "short sales across a split that does not divide evenly leave fifo lots equal to the position" do
+    travel_to TODAY do
+      setup_account
+      @account.update!(cost_basis_method: "fifo")
+      security = priced_security("SPL6", 30)
+      sale = trade(security, -2, 30, 2)
+      trade(security, -2, 30, 3)
+      Security::Split.create!(security: security, ex_date: d(4), numerator: 1, denominator: 3, source: "manual")
+      trade(security, 10, 30, 5)
+
+      materialize(:forward)
+
+      # The 4 short shares are 1.333333333333333333 after the split, so the
+      # purchase of 10 leaves 8.666666666666666667 open.
+      assert_equal BigDecimal("8.666666666666666667"), holding_qty(security, d(10))
+      lots = HoldingLot.where(account: @account, security: security).sum(:qty)
+      assert_equal BigDecimal("8.666666666666666667"), lots, "the lots hold what the position holds"
+      assert_includes HoldingLot.in_partition([ @account.id ], [ security.id ]), [ @account.id, security.id ]
+      assert_includes HoldingLotDisposal.readable_by_sale([ sale.entryable ]).keys, sale.id, "the sale's disposals are read"
+    end
+  end
+
+  test "short sales across a split that does not divide evenly leave reverse-synced lots equal to the position" do
+    travel_to TODAY do
+      setup_account
+      @account.update!(cost_basis_method: "fifo")
+      link_account
+      security = priced_security("SPL7", 30)
+      trade(security, -2, 30, 2)
+      trade(security, -2, 30, 3)
+      Security::Split.create!(security: security, ex_date: d(4), numerator: 1, denominator: 3, source: "manual")
+      trade(security, 10, 30, 5)
+      @account.holdings.create!(security: security, date: d(10), qty: BigDecimal("8.666666666666666667"), price: 30,
+        amount: 260, currency: "USD", account_provider: @account_provider)
+
+      materialize(:reverse)
+
+      lots = HoldingLot.where(account: @account, security: security).sum(:qty)
+      assert_equal BigDecimal("8.666666666666666667"), lots, "the lots hold what the position holds"
+      assert_includes HoldingLot.in_partition([ @account.id ], [ security.id ]), [ @account.id, security.id ]
+    end
+  end
+
   # Fixtures only ever leave 10^-18; a real gap is far wider and is not
   # rounding, so it stays for in_partition to catch.
   test "the opening lot does not absorb a residual above the bound" do
@@ -803,6 +848,136 @@ class HoldingLotTest < ActiveSupport::TestCase
     end
   end
 
+  # The figure is what the user paid, in the currency the account had then.
+  # Kept as a bare number, a 500 USD lot became a 500 EUR one.
+  %i[forward reverse].each do |strategy|
+    test "a user-set lot cost keeps its currency when the account's changes, #{strategy}" do
+      travel_to TODAY do
+        security, buy = costed_lot("LOTE", strategy)
+        change_currency_to_eur(rate: 0.8, days: 1..10)
+        materialize(strategy)
+
+        assert_equal 40, @account.holdings.find_by!(security: security, date: d(9), currency: "EUR").cost_basis, "500 USD over 10 units, at 0.8"
+        lot = HoldingLot.find_by!(source_entry: buy)
+        assert_equal [ 40, "EUR", 500, "USD" ], [ lot.unit_cost, lot.currency, lot.manual_total_cost, lot.manual_total_cost_currency ]
+      end
+    end
+
+    # Neither the raw figure nor the trade's own price, which the user replaced.
+    test "a user-set lot cost with no rate for its day is unknown, #{strategy}" do
+      travel_to TODAY do
+        security, buy = costed_lot("LOTF", strategy)
+        buy.entryable.update!(currency: "EUR")
+        change_currency_to_eur(rate: 0.8, days: 8..10)
+        materialize(strategy)
+
+        assert_nil @account.holdings.find_by!(security: security, date: d(9), currency: "EUR").cost_basis
+        assert_equal 500, HoldingLot.find_by!(source_entry: buy).manual_total_cost, "the figure is kept for when a rate arrives"
+      end
+    end
+  end
+
+  test "a costed transfer with no rate for its day is unknown, not free of the user's figure" do
+    travel_to TODAY do
+      security, transfer = costed_lot("LOTG", :forward)
+      transfer.entryable.update!(investment_activity_label: Trade::TRANSFER_LABEL)
+      change_currency_to_eur(rate: 0.8, days: 8..10)
+      materialize(:forward)
+
+      assert_nil @account.holdings.find_by!(security: security, date: d(9), currency: "EUR").cost_basis
+    end
+  end
+
+  # Free shares cost nothing in any currency.
+  test "a user-set lot cost of zero needs no rate" do
+    travel_to TODAY do
+      security, buy = costed_lot("LOTK", :forward)
+      HoldingLot.find_by!(source_entry: buy).set_manual_total_cost!(0)
+      change_currency_to_eur(rate: 0.8, days: 8..10)
+      materialize(:forward)
+
+      row = @account.holdings.find_by!(security: security, date: d(9), currency: "EUR")
+      assert_equal 0, row.cost_basis
+      row.update_columns(cost_basis: nil)
+      assert_equal Money.new(0, "EUR"), Holding.find(row.id).avg_cost
+    end
+  end
+
+  # The unit cost column holds less than 10^15.
+  test "a lot cost too large per unit once converted is unknown, not an error" do
+    travel_to TODAY do
+      security, buy = costed_lot("LOTM", :forward)
+      HoldingLot.find_by!(source_entry: buy).set_manual_total_cost!(BigDecimal("9e14"))
+      change_currency_to_eur(rate: 25_000, days: 1..10)
+      materialize(:forward)
+
+      row = @account.holdings.find_by!(security: security, date: d(9), currency: "EUR")
+      assert_nil row.cost_basis
+      assert_nil Holding.find(row.id).avg_cost
+      batch = [ Holding.find(row.id) ]
+      Holding.preload_avg_costs(batch)
+      assert_nil batch.first.avg_cost
+    end
+  end
+
+  # A lookup can wait on the provider, and an edit restates one position with the
+  # account locked.
+  test "a run looks up rates only for the costed lots it books" do
+    travel_to TODAY do
+      security, buy = costed_lot("LOTH", :forward)
+      other = priced_security("LOTZ", 60)
+      HoldingLot.create!(account: @account, security: other, source_entry: trade(other, 10, 45, 3), qty: 10, currency: "USD",
+                         acquired_on: d(3), manual_total_cost: 300)
+      ExchangeRate.expects(:find_or_fetch_rate).never
+      materialize(:forward)
+      ExchangeRate.unstub(:find_or_fetch_rate)
+
+      change_currency_to_eur(rate: 0.8, days: 1..10)
+      calculator = Holding::ForwardCalculator.new(@account.reload, security_ids: [ security.id ])
+      ExchangeRate.expects(:find_or_fetch_rate).with(from: "USD", to: "EUR", date: d(2)).once.returns(ExchangeRate.new(rate: 0.8))
+      assert_equal 40, calculator.send(:manual_unit_cost, buy)
+    end
+  end
+
+  test "the avg-cost fallback reads a user-set lot cost in its own currency" do
+    travel_to TODAY do
+      security, _ = costed_lot("LOTI", :reverse)
+      change_currency_to_eur(rate: 0.8, days: 1..10)
+      materialize(:reverse)
+      row = @account.holdings.find_by!(security: security, date: d(9), currency: "EUR")
+      row.update_columns(cost_basis: nil, cost_basis_source: nil)
+
+      assert_equal Money.new(40, "EUR"), Holding.find(row.id).avg_cost
+      batch = [ Holding.find(row.id) ]
+      Holding.preload_avg_costs(batch)
+      assert_equal Money.new(40, "EUR"), batch.first.avg_cost
+
+      # As the calculators do, a weekend takes the last rate of the week before.
+      ExchangeRate.where(date: d(2)).update_all(date: d(2) - 3)
+      ExchangeRate.where(date: d(1)).delete_all
+      assert_equal Money.new(40, "EUR"), Holding.find(row.id).avg_cost
+      ExchangeRate.where(date: ..d(2)).delete_all
+      assert_nil Holding.find(row.id).avg_cost, "no rate for the day it was acquired"
+    end
+  end
+
+  test "a saved lot cost keeps its currency until it is cleared" do
+    travel_to TODAY do
+      _, buy = costed_lot("LOTJ", :forward)
+      change_currency_to_eur(rate: 0.8, days: 1..10)
+      materialize(:forward)
+      lot = HoldingLot.find_by!(source_entry: buy)
+
+      lot.set_manual_total_cost!(600)
+      assert_equal "USD", lot.reload.manual_total_cost_currency, "the editor showed USD"
+
+      lot.unlock_cost!
+      assert_nil lot.reload.manual_total_cost_currency
+      lot.set_manual_total_cost!(480)
+      assert_equal "EUR", lot.reload.manual_total_cost_currency
+    end
+  end
+
   # --- Clamped positions ---------------------------------------------------------
 
   test "provider quantity below trade-derived quantity makes the position unknown" do
@@ -829,11 +1004,10 @@ class HoldingLotTest < ActiveSupport::TestCase
 
   # --- The fallback reads user-set lot costs ------------------------------------
 
-  # The fallback divides by the trades' own quantities, which a later split
-  # does not restate, so a user-set cost spread over them would read high.
-  # Across a split the transferred units stay unknown, as before the cost was
-  # set, in both the single and the batched path.
-  test "the avg-cost fallback leaves a costed transfer unknown across a later split" do
+  # The fallback replays the cost over the units the transfer brought in and
+  # rescales it on the split, so 1500 for 10 units is 75 for each of the 20
+  # held, not 150, in both the single and the batched path.
+  test "the avg-cost fallback keeps a costed transfer's cost across a later split" do
     travel_to TODAY do
       setup_account
       link_account
@@ -845,10 +1019,10 @@ class HoldingLotTest < ActiveSupport::TestCase
 
       HoldingLot.find_by!(source_entry: transfer).set_manual_total_cost!(1500)
 
-      assert_nil Holding.find(provider_row.id).avg_cost, "not 1500 / 10, the unsplit units"
+      assert_equal Money.new(75), Holding.find(provider_row.id).avg_cost, "not 1500 / 10, the unsplit units"
       batch = [ Holding.find(provider_row.id) ]
       Holding.preload_avg_costs(batch)
-      assert_nil batch.first.avg_cost
+      assert_equal Money.new(75), batch.first.avg_cost
     end
   end
 
@@ -1022,6 +1196,26 @@ class HoldingLotTest < ActiveSupport::TestCase
       provider_holding(@provider_only, 10, 50)
       provider_holding(@opening, 10, nil)
       provider_holding(@gapped, 3, nil)
+    end
+
+    # A position of one 10-unit buy at 45, whose lot the user has said cost 500 USD.
+    def costed_lot(ticker, strategy)
+      setup_account
+      security = priced_security(ticker, 60)
+      @buy = trade(security, 10, 45, 2)
+      if strategy == :reverse
+        link_account
+        provider_holding(security, 10, nil)
+      end
+      materialize(strategy)
+      HoldingLot.find_by!(source_entry: @buy).set_manual_total_cost!(500)
+      [ security, @buy ]
+    end
+
+    def change_currency_to_eur(rate:, days:)
+      ExchangeRate.stubs(:provider).returns(nil)
+      days.each { |day| ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: d(day), rate: rate) }
+      @account.update!(currency: "EUR")
     end
 
     def lot_cost_set_then_cleared(security, buy, date:)

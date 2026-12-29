@@ -15,6 +15,7 @@ class CoinstatsItem::SyncerTest < ActiveSupport::TestCase
     mock_sync = mock("sync")
     mock_sync.stubs(:respond_to?).with(:status_text).returns(true)
     mock_sync.stubs(:respond_to?).with(:sync_stats).returns(true)
+    mock_sync.stubs(:sync_stats).returns({})
     mock_sync.stubs(:window_start_date).returns(nil)
     mock_sync.stubs(:window_end_date).returns(nil)
     mock_sync.expects(:update!).at_least_once
@@ -34,6 +35,7 @@ class CoinstatsItem::SyncerTest < ActiveSupport::TestCase
     mock_sync = mock("sync")
     mock_sync.stubs(:respond_to?).with(:status_text).returns(true)
     mock_sync.stubs(:respond_to?).with(:sync_stats).returns(true)
+    mock_sync.stubs(:sync_stats).returns({})
     mock_sync.stubs(:window_start_date).returns(nil)
     mock_sync.stubs(:window_end_date).returns(nil)
     mock_sync.expects(:update!).at_least_once
@@ -117,6 +119,7 @@ class CoinstatsItem::SyncerTest < ActiveSupport::TestCase
     mock_sync = mock("sync")
     mock_sync.stubs(:respond_to?).with(:status_text).returns(true)
     mock_sync.stubs(:respond_to?).with(:sync_stats).returns(true)
+    mock_sync.stubs(:sync_stats).returns({})
     mock_sync.stubs(:window_start_date).returns(nil)
     mock_sync.stubs(:window_end_date).returns(nil)
     mock_sync.expects(:update!).at_least_once
@@ -166,9 +169,9 @@ class CoinstatsItem::SyncerTest < ActiveSupport::TestCase
 
     @syncer.perform_sync(mock_sync)
 
-    assert_equal 2, recorded_stats[:total_accounts]
-    assert_equal 1, recorded_stats[:linked_accounts]
-    assert_equal 1, recorded_stats[:unlinked_accounts]
+    assert_equal 2, recorded_stats["total_accounts"]
+    assert_equal 1, recorded_stats["linked_accounts"]
+    assert_equal 1, recorded_stats["unlinked_accounts"]
   end
 
   test "perform_post_sync is a no-op" do
@@ -176,5 +179,75 @@ class CoinstatsItem::SyncerTest < ActiveSupport::TestCase
     assert_nothing_raised do
       @syncer.perform_post_sync
     end
+  end
+
+  test "perform_sync keeps data quality stats collected earlier in the sync" do
+    crypto = Crypto.create!
+    account = @family.accounts.create!(accountable: crypto, name: "Test Crypto", balance: 1000, currency: "USD")
+    linked_account = @coinstats_item.coinstats_accounts.create!(name: "Linked Wallet", currency: "USD")
+    AccountProvider.create!(account: account, provider: linked_account)
+
+    sync = Sync.create!(syncable: @coinstats_item)
+    @coinstats_item.expects(:import_latest_coinstats_data).once
+    @coinstats_item.expects(:process_accounts).once
+    @coinstats_item.expects(:schedule_account_syncs).once
+
+    @syncer.perform_sync(sync)
+
+    stats = sync.reload.sync_stats
+    assert_equal 1, stats["total_accounts"]
+    assert_equal 1, stats["data_warnings"]
+    assert stats["data_quality_details"].present?
+  end
+
+  test "perform_sync raises when the final sync stats write fails" do
+    mock_sync = mock("sync")
+    mock_sync.stubs(:respond_to?).with(:status_text).returns(true)
+    mock_sync.stubs(:respond_to?).with(:sync_stats).returns(true)
+    mock_sync.stubs(:sync_stats).returns({})
+    mock_sync.stubs(:update!).with { |args| !args.key?(:sync_stats) }
+    mock_sync.stubs(:update!).with { |args| args.key?(:sync_stats) }.raises(ActiveRecord::RecordInvalid)
+
+    @coinstats_item.expects(:import_latest_coinstats_data).once
+
+    assert_raises(ActiveRecord::RecordInvalid) do
+      @syncer.perform_sync(mock_sync)
+    end
+  end
+
+  test "perform_sync reports DeFi and wallet refresh failures in health stats" do
+    sync = Sync.create!(syncable: @coinstats_item)
+    @coinstats_item.expects(:import_latest_coinstats_data).returns(
+      success: false, wallet_fetch_failed: true, defi_failed_wallets: [ "ethereum:0x1234...abcd" ]
+    )
+
+    @syncer.perform_sync(sync)
+
+    stats = sync.reload.sync_stats
+    assert_equal 2, stats["total_errors"]
+    assert_equal %w[coinstats_wallet_sync defi_sync], stats["errors"].map { |e| e["category"] }
+    assert_match "ethereum:0x1234...abcd", stats["errors"].last["message"]
+  end
+
+  test "perform_sync reports a DeFi refresh whose wallets are unknown as one error" do
+    sync = Sync.create!(syncable: @coinstats_item)
+    @coinstats_item.expects(:import_latest_coinstats_data).returns(
+      success: false, defi_refresh_failed: true, defi_failed_wallets: []
+    )
+
+    @syncer.perform_sync(sync)
+
+    stats = sync.reload.sync_stats
+    assert_equal 1, stats["total_errors"]
+    assert_equal I18n.t("provider_warnings.coinstats_defi_refresh_failed_all"), stats["errors"].first["message"]
+  end
+
+  test "perform_sync records zero errors after a successful import" do
+    sync = Sync.create!(syncable: @coinstats_item)
+    @coinstats_item.expects(:import_latest_coinstats_data).returns(success: true, defi_failed_wallets: [])
+
+    @syncer.perform_sync(sync)
+
+    assert_equal 0, sync.reload.sync_stats["total_errors"]
   end
 end

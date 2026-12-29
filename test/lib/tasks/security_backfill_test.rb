@@ -2,6 +2,8 @@
 
 require "test_helper"
 
+RakeTaskTestHelper.load_task("security:backfill_encryption", "security_backfill")
+
 class SecurityBackfillTest < ActiveSupport::TestCase
   # Follows the suite convention (see test/encryption_verification_test.rb):
   # runs only when explicit encryption keys are configured, e.g.
@@ -12,8 +14,7 @@ class SecurityBackfillTest < ActiveSupport::TestCase
   #   bin/rails test test/lib/tasks/security_backfill_test.rb
   setup do
     skip "Encryption not configured" unless LunchflowAccount.encryption_ready?
-    Rails.application.load_tasks unless Rake::Task.task_defined?("security:backfill_encryption")
-    Rake::Task["security:backfill_encryption"].reenable
+    RakeTaskTestHelper.prepare("security:backfill_encryption")
   end
 
   # Lunchflow is a representative provider model, chosen arbitrarily: the bug
@@ -160,13 +161,23 @@ class SecurityBackfillTest < ActiveSupport::TestCase
     tables = encrypted_models_for_backfill.map(&:table_name)
     assert_equal tables.uniq, tables, "two encrypted models share a table; their results would overwrite each other"
 
-    # Framework models (ActionText::EncryptedRichText) declare `encrypts`
-    # themselves; only models defined in this app must be ApplicationRecords.
-    app_dir = Rails.root.join("app").to_s
-    outside = ActiveRecord::Base.descendants.reject { |model| model <= ApplicationRecord || model.abstract_class? }
-      .select { |model| model.encrypted_attributes.present? }
-      .select { |model| Object.const_source_location(model.name.to_s)&.first.to_s.start_with?(app_dir) }
-    assert_empty outside.map(&:name), "encrypted models outside ApplicationRecord are not backfilled"
+    assert_empty encrypted_app_models_outside_application_record.map(&:name),
+      "encrypted models outside ApplicationRecord are not backfilled"
+  end
+
+  # Migrations and tests build throwaway models with Class.new; they stay in
+  # ActiveRecord::Base.descendants until garbage collected.
+  test "check for encrypted models outside ApplicationRecord skips anonymous models" do
+    # Set directly: `encrypts` on an unnamed class would add a bare "user_agent"
+    # to filter_parameters for the rest of the run.
+    anonymous = Class.new(ActiveRecord::Base) do
+      self.table_name = "sessions"
+      self.encrypted_attributes = Set[:user_agent]
+    end
+    assert_includes ActiveRecord::Base.descendants, anonymous
+
+    models = assert_nothing_raised { encrypted_app_models_outside_application_record }
+    assert_not_includes models, anonymous
   end
 
   # One plaintext row per encrypted model, as left by an install that ran
@@ -371,6 +382,25 @@ class SecurityBackfillTest < ActiveSupport::TestCase
     refute_includes account.read_attribute_before_type_cast(:iban).to_s, "CZ-PLAINTEXT-IBAN"
   end
 
+  # An API key created before encryption was turned on has to keep working
+  # once the backfill is done and the plaintext fallback is off. It still
+  # authenticates, and revoking it reads display_key without raising.
+  test "backfills a plaintext API key so it still authenticates and can be revoked" do
+    api_key = api_keys(:active_key)
+    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql([
+      "UPDATE api_keys SET display_key = ? WHERE id = ?", "legacy-plaintext-api-key", api_key.id ]))
+
+    capture_io { Rake::Task["security:backfill_encryption"].invoke("500", "false") }
+
+    refute_includes api_key.reload.read_attribute_before_type_cast(:display_key).to_s, "legacy-plaintext-api-key"
+
+    without_plaintext_fallback do
+      assert_equal api_key, ApiKey.find_by_value("legacy-plaintext-api-key")
+      ApiKey.find(api_key.id).revoke!
+    end
+    assert api_key.reload.revoked?
+  end
+
   # Pins the manifest's content to CURRENT_BACKFILL_VERSION: a manifest change
   # without a version bump would leave installs that completed the previous
   # backfill marked "complete", turning off the plaintext fallback for fields
@@ -493,6 +523,26 @@ class SecurityBackfillTest < ActiveSupport::TestCase
   end
 
   private
+
+    # Reads as an install does after a completed backfill, when
+    # support_unencrypted_data is off.
+    def without_plaintext_fallback
+      previous = ActiveRecord::Encryption.config.support_unencrypted_data
+      ActiveRecord::Encryption.config.support_unencrypted_data = false
+      yield
+    ensure
+      ActiveRecord::Encryption.config.support_unencrypted_data = previous
+    end
+
+    # Framework models (ActionText::EncryptedRichText) declare `encrypts`
+    # themselves; only models defined in this app must be ApplicationRecords.
+    def encrypted_app_models_outside_application_record
+      app_dir = Rails.root.join("app").to_s
+      ActiveRecord::Base.descendants.reject { |model| model <= ApplicationRecord || model.abstract_class? }
+        .select { |model| model.encrypted_attributes.present? }
+        .select { |model| model.name&.safe_constantize == model }
+        .select { |model| Object.const_source_location(model.name)&.first.to_s.start_with?(app_dir) }
+    end
 
     def encrypted_models_for_backfill
       ActiveRecordEncryptionConfig::BACKFILL_MANIFEST.values.map { |name, _| name.constantize } + [ Session ]
