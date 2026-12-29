@@ -173,7 +173,8 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     get root_path
     assert_select "[data-testid='dashboard-edit-bar']", count: 0
     assert_select "a[href*='period=last_30_days']"
-    assert_select "section[draggable], section[data-sortable-list-target]", count: 0
+    assert_select "section[data-section-key]"
+    assert_select "section[draggable], section[tabindex], [data-controller~='sortable-list'], [data-controller~='dashboard-widget-size']", count: 0
 
     get root_path(customize: true)
     assert_select "[data-testid='dashboard-edit-bar'] h1", text: I18n.t("pages.dashboard.customize.title")

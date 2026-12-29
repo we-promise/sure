@@ -68,65 +68,17 @@
   <% end %>
 
   <% two_column = Current.user.dashboard_two_column? %>
-  <%# Widgets move, resize and hide only while customizing. The sortable-list
-      wiring is left out otherwise, so a stray drag or long press does nothing. %>
-  <%
-    grid_actions = [ "turbo:morph@document->dashboard-masonry#refresh" ]
-    grid_data = { controller: "dashboard-masonry" }
-    if customizing
-      grid_actions.unshift("dragover->sortable-list#dragOver", "drop->sortable-list#drop", "turbo:before-visit@window->sortable-list#saveBeforeVisit")
-      grid_data = {
-        controller: "sortable-list dashboard-masonry",
-        sortable_list_url_value: dashboard_preferences_path,
-        sortable_list_param_value: "preferences.section_order",
-        sortable_list_hold_delay_value: 800,
-        sortable_list_drop_target_value: "nearest",
-        sortable_list_own_keys_only_value: true
-      }
-    end
-  %>
   <%= tag.div class: class_names(
         "grid grid-cols-1 gap-6",
         "2xl:grid-cols-2 2xl:items-start 2xl:gap-y-0 2xl:[grid-auto-flow:row_dense] 2xl:[grid-auto-rows:1px]" => two_column,
         "pb-6 lg:pb-12" => !customizing,
         "-mx-2 p-2 mb-6 lg:-mx-4 lg:p-4 lg:mb-12 rounded-2xl bg-surface-inset" => customizing && @dashboard_sections.any?
       ),
-      data: grid_data.merge(action: grid_actions.join(" ")),
+      data: dashboard_grid_data(customizing: customizing),
       role: "list",
       aria: { label: t("pages.dashboard.sections_aria_label") } do %>
   <% if accessible_accounts.any? %>
     <% @dashboard_sections.each do |section| %>
-      <%
-        section_data = {
-          section_key: section[:key],
-          controller: class_names("dashboard-section", "cashflow-expand" => section[:key] == "cashflow_sankey"),
-          dashboard_section_section_key_value: section[:key],
-          dashboard_section_collapsed_value: Current.user.dashboard_section_collapsed?(section[:key])
-        }
-        section_attributes = { aria: { label: t(section[:title]) } }
-        if customizing
-          section_data.merge!(
-            sortable_list_target: "item",
-            sortable_list_id: section[:key],
-            action: %w[
-              dragstart->sortable-list#dragStart
-              dragend->sortable-list#dragEnd
-              touchstart->sortable-list#touchStart
-              touchmove->sortable-list#touchMove
-              touchend->sortable-list#touchEnd
-              touchcancel->sortable-list#touchCancel
-              contextmenu->sortable-list#suppressContextMenu
-              keydown->sortable-list#handleKeyDown
-            ].join(" ")
-          )
-          section_attributes = {
-            draggable: "true",
-            tabindex: "0",
-            autofocus: @just_shown_section == section[:key],
-            aria: { grabbed: "false", label: t("pages.dashboard.customize.widget_label", title: t(section[:title])) }
-          }
-        end
-      %>
       <%= tag.section(
         class: class_names(
           "bg-container rounded-xl transition-all group",
@@ -135,9 +87,7 @@
           "outline-1 outline-dashed outline-focus-ring focus-visible:outline-2 focus-visible:outline-solid cursor-grab [-webkit-touch-callout:none]" => customizing
         ),
         style: ("--dash-widget-h: #{section[:layout][:height_px]}px;" if section[:layout][:grow]),
-        role: "listitem",
-        data: section_data,
-        **section_attributes
+        **dashboard_widget_attributes(section, customizing: customizing, focused: @just_shown_section == section[:key])
       ) do %>
         <div class="px-4 py-2 flex items-center justify-between">
           <div class="flex items-center gap-2">

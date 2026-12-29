@@ -1,8 +1,9 @@
 import { Controller } from "@hotwired/stimulus";
 
-// Per-widget layout picker: a width switch and a popover for the height. Optimistically applies
-// the choice for instant feedback, then persists it fire-and-forget — mirroring how
-// collapse / reorder already save dashboard preferences:
+// Per-widget layout picker: a width switch and a popover for the height.
+// Optimistically applies the choice for instant feedback, then persists it
+// fire-and-forget — mirroring how collapse / reorder already save dashboard
+// preferences:
 //
 //   - Height: sets the `--dash-widget-h` CSS var; the chart redraws via its own
 //     ResizeObserver and dashboard-masonry re-packs from the height change.

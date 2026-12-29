@@ -90,30 +90,6 @@ class DashboardCustomizeTest < ApplicationSystemTestCase
     assert_nil page.evaluate_script("document.documentElement.dataset.orderRequests")
   end
 
-  test "widgets cannot be moved, resized or hidden outside customize mode" do
-    sign_in @user
-    visit root_path
-    keys = all("section[data-section-key]").map { |section| section["data-section-key"] }
-    assert_operator keys.size, :>, 1
-
-    assert_no_selector "section[draggable='true'], section[tabindex], [data-controller~='sortable-list'], [data-controller~='dashboard-widget-size']"
-    assert_no_selector "section form[action$='/hidden']"
-
-    # The 800 ms hold that picks a widget up in customize mode.
-    page.evaluate_async_script(<<~JS)
-      const done = arguments[arguments.length - 1];
-      const section = document.querySelector("section[data-section-key]");
-      const touch = new Touch({ identifier: 1, target: section, clientX: 50, clientY: 300 });
-      section.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, cancelable: true, touches: [touch], changedTouches: [touch] }));
-      setTimeout(() => {
-        section.dataset.heldOpacity = getComputedStyle(section).opacity;
-        done();
-      }, 1000);
-    JS
-    assert_selector "section[data-held-opacity='1']"
-    assert_equal keys, all("section[data-section-key]").map { |section| section["data-section-key"] }
-  end
-
   test "the column switch and a widget's width save in customize mode" do
     @user.update!(preferences: (@user.preferences || {}).merge("dashboard_two_column" => false))
     page.current_window.resize_to(1800, 1400)

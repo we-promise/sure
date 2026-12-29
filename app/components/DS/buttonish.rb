@@ -53,11 +53,11 @@ class DS::Buttonish < DesignSystemComponent
     # bar, where the other variants and the default focus ring blend into the
     # background: `on_inverse` for its main action, `outline_on_inverse` beside it.
     on_inverse: {
-      container_classes: "text-primary bg-container hover:bg-container-hover focus-visible:outline-alpha-white-700 theme-dark:focus-visible:outline-alpha-black-700",
+      container_classes: "text-primary bg-container hover:bg-container-hover focus-visible:outline-(--utility-text-inverse)",
       icon_classes: "text-primary"
     },
     outline_on_inverse: {
-      container_classes: "text-inverse border border-inverse bg-inverse hover:bg-inverse-hover focus-visible:outline-alpha-white-700 theme-dark:focus-visible:outline-alpha-black-700",
+      container_classes: "text-inverse border border-inverse bg-inverse hover:bg-inverse-hover focus-visible:outline-(--utility-text-inverse)",
       icon_classes: "text-inverse"
     }
   }.freeze

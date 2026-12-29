@@ -17,7 +17,7 @@ class DS::SegmentedControl < DesignSystemComponent
     default: { track: nil, segment: nil },
     on_inverse: {
       track: "bg-inverse-hover",
-      segment: "text-inverse hover:bg-inverse focus-visible:outline-alpha-white-700 theme-dark:focus-visible:outline-alpha-black-700 " \
+      segment: "text-inverse hover:bg-inverse focus-visible:outline-(--utility-text-inverse) " \
                "aria-pressed:bg-container aria-pressed:text-primary aria-[current=true]:bg-container aria-[current=true]:text-primary"
     }
   }.freeze
