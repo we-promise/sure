@@ -7,6 +7,10 @@ class Account::ProviderImportAdapter
 
   attr_reader :account, :skipped_entries
 
+  # External ids the provider still lists as pending. A vest's part linked to one
+  # waits for its own booking instead of going to another charge of that amount.
+  attr_accessor :still_pending_external_ids
+
   # @param account [Account] the account every import through this adapter lands on
   def initialize(account)
     @account = account
@@ -940,7 +944,8 @@ class Account::ProviderImportAdapter
       .where(excluded: false)
     window = (date - date_window.days)..date # Pending must be ON or BEFORE posted date
     candidates = rows.where(date: window).where(Transaction.pending_sql("transactions"))
-      .or(rows.where("transactions.extra ->> ? BETWEEN ? AND ?", VEST_COPY_PENDING_KEY, window.begin.iso8601, window.end.iso8601))
+      .or(rows.where("transactions.extra ->> ? BETWEEN ? AND ?", VEST_COPY_PENDING_KEY, window.begin.iso8601, window.end.iso8601)
+              .where.not(external_id: still_pending_external_ids.to_a))
       .limit(2)
       .to_a
 
