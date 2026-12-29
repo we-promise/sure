@@ -4103,6 +4103,65 @@ components:
               type: array
               items:
                 "$ref": "#/components/schemas/SpendingPoint"
+    ApiKeyUsage:
+      type: object
+      required:
+      - api_key
+      - rate_limit
+      properties:
+        api_key:
+          type: object
+          required:
+          - name
+          - scopes
+          - expires_at
+          - last_used_at
+          - created_at
+          properties:
+            name:
+              type: string
+            scopes:
+              type: array
+              items:
+                type: string
+              description: "`read`, `read_write`, or one `area:read` / `area:write`
+                scope per area"
+            expires_at:
+              type: string
+              format: date-time
+              nullable: true
+            last_used_at:
+              type: string
+              format: date-time
+              nullable: true
+            created_at:
+              type: string
+              format: date-time
+        rate_limit:
+          type: object
+          required:
+          - tier
+          - limit
+          - current_count
+          - remaining
+          - reset_in_seconds
+          - reset_at
+          properties:
+            tier:
+              type: string
+            limit:
+              type: integer
+              nullable: true
+            current_count:
+              type: integer
+            remaining:
+              type: integer
+              nullable: true
+            reset_in_seconds:
+              type: integer
+            reset_at:
+              type: string
+              format: date-time
     BalanceSheet:
       type: object
       required:
@@ -11848,6 +11907,28 @@ paths:
                 "$ref": "#/components/schemas/ErrorResponse"
         '404':
           description: transfer not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/v1/usage":
+    get:
+      summary: Show API key usage
+      tags:
+      - Usage
+      description: Returns the scopes, expiration and rate limit of the API key making
+        the request. Any valid API key can call it, whatever its scopes.
+      security:
+      - apiKeyAuth: []
+      responses:
+        '200':
+          description: usage returned
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiKeyUsage"
+        '401':
+          description: unauthorized
           content:
             application/json:
               schema:
