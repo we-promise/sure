@@ -62,6 +62,8 @@ en:
       total_cost_label: Total paid for this lot
       total_cost_hint: What the whole parcel cost when you acquired it. Deleting
         its trade removes the lot and the cost you set.
+      saved_currency_hint: This cost is in %{currency}, the account's currency when
+        it was saved. To enter it in another, clear it first.
       save: Save
       unlock: Clear the manual cost
       provider_cost_hint: Your provider supplies this position's cost, so its

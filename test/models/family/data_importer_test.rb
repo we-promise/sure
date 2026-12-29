@@ -1880,6 +1880,135 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "Other transaction", other_entry.reload.name
   end
 
+  # Two source ids can resolve to one family tag, as when an export's tags
+  # are matched to existing tags by name.
+  test "session transaction reimport tags a transaction once when two source tags map to one tag" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    account = @family.accounts.create!(name: "Session Checking", accountable: Depository.new, balance: 100, currency: "USD")
+    tag = @family.tags.create!(name: "Shared")
+    entry = account.entries.create!(
+      date: Date.parse("2024-01-01"), amount: -10, currency: "USD", name: "Tagged transaction",
+      source: "sure_import_session:#{session.id}", external_id: "Transaction:txn-1",
+      entryable: Transaction.new(kind: "standard")
+    )
+    transaction = entry.entryable
+    transaction.taggings.create!(tag: tag)
+
+    session.source_mappings.create!(family: @family, source_type: "Account", source_id: "acct-1", target: account)
+    session.source_mappings.create!(family: @family, source_type: "Tag", source_id: "tag-1", target: tag)
+    session.source_mappings.create!(family: @family, source_type: "Tag", source_id: "tag-2", target: tag)
+    session.source_mappings.create!(family: @family, source_type: "Transaction", source_id: "txn-1", target: transaction)
+
+    ndjson = build_ndjson([
+      {
+        type: "Transaction",
+        data: {
+          id: "txn-1", account_id: "acct-1", tag_ids: [ "tag-1", "tag-2" ],
+          date: "2024-02-01", amount: "-12.34", currency: "USD", name: "Updated transaction"
+        }
+      }
+    ])
+
+    Family::DataImporter.new(@family, ndjson, import_session: session).import!
+
+    assert_equal [ tag.id ], transaction.reload.taggings.pluck(:tag_id)
+    assert_equal "Updated transaction", entry.reload.name
+  end
+
+  # The tag write must not re-validate the transaction: one whose stored
+  # rate is flagged invalid still takes the file's tags.
+  test "session transaction reimport tags a replayed transaction that no longer validates" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    account = @family.accounts.create!(name: "Session Checking", accountable: Depository.new, balance: 100, currency: "USD")
+    tag = @family.tags.create!(name: "Kept")
+    entry = account.entries.create!(
+      date: Date.parse("2024-01-01"), amount: -10, currency: "USD", name: "Flagged transaction",
+      source: "sure_import_session:#{session.id}", external_id: "Transaction:txn-1",
+      entryable: Transaction.new(kind: "standard")
+    )
+    transaction = entry.entryable
+    transaction.update_column(:extra, { "exchange_rate" => "bad", "exchange_rate_invalid" => true })
+    assert_not transaction.reload.valid?
+
+    session.source_mappings.create!(family: @family, source_type: "Account", source_id: "acct-1", target: account)
+    session.source_mappings.create!(family: @family, source_type: "Tag", source_id: "tag-1", target: tag)
+    session.source_mappings.create!(family: @family, source_type: "Transaction", source_id: "txn-1", target: transaction)
+
+    ndjson = build_ndjson([
+      {
+        type: "Transaction",
+        data: {
+          id: "txn-1", account_id: "acct-1", tag_ids: [ "tag-1" ],
+          date: "2024-02-01", amount: "-12.34", currency: "USD", name: "Replayed"
+        }
+      }
+    ])
+
+    assert_difference -> { transaction.taggings.count } => 1 do
+      Family::DataImporter.new(@family, ndjson, import_session: session).import!
+    end
+    assert_equal "Replayed", entry.reload.name
+  end
+
+  test "session transaction reimport without tags clears the replayed transaction's tags only" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    account = @family.accounts.create!(name: "Session Checking", accountable: Depository.new, balance: 100, currency: "USD")
+    tag = @family.tags.create!(name: "Dropped")
+    entry = account.entries.create!(
+      date: Date.parse("2024-01-01"), amount: -10, currency: "USD", name: "Tagged transaction",
+      source: "sure_import_session:#{session.id}", external_id: "Transaction:txn-1",
+      entryable: Transaction.new(kind: "standard")
+    )
+    transaction = entry.entryable
+    transaction.taggings.create!(tag: tag)
+    bystander = account.entries.create!(
+      date: Date.parse("2024-01-02"), amount: -5, currency: "USD", name: "Bystander",
+      entryable: Transaction.new(kind: "standard", tags: [ tag ])
+    ).entryable
+
+    session.source_mappings.create!(family: @family, source_type: "Account", source_id: "acct-1", target: account)
+    session.source_mappings.create!(family: @family, source_type: "Transaction", source_id: "txn-1", target: transaction)
+
+    ndjson = build_ndjson([
+      {
+        type: "Transaction",
+        data: { id: "txn-1", account_id: "acct-1", date: "2024-02-01", amount: "-12.34", currency: "USD", name: "Replayed" }
+      },
+      {
+        type: "Transaction",
+        data: { id: "txn-new", account_id: "acct-1", date: "2024-02-02", amount: "-1.00", currency: "USD", name: "New untagged" }
+      }
+    ])
+
+    assert_difference -> { transaction.taggings.count } => -1, -> { bystander.taggings.count } => 0 do
+      Family::DataImporter.new(@family, ndjson, import_session: session).import!
+    end
+
+    assert_empty @family.entries.find_by!(name: "New untagged").transaction.taggings
+  end
+
+  test "a new transaction or split line without tags does not look up its tags" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "acct-1", name: "Untagged Checking", balance: "100", currency: "USD", accountable_type: "Depository" } },
+      {
+        type: "Transaction",
+        data: { id: "txn-1", account_id: "acct-1", date: "2024-02-02", amount: "1.00", currency: "USD", name: "Untagged" }
+      },
+      {
+        type: "Transaction",
+        data: {
+          id: "txn-2", account_id: "acct-1", date: "2024-02-03", amount: "10.00", currency: "USD", name: "Untagged split",
+          split_lines: [ { id: "line-1", amount: "6.00", name: "Untagged line A" }, { id: "line-2", amount: "4.00", name: "Untagged line B" } ]
+        }
+      }
+    ])
+
+    assert_no_queries_match(/"taggings"/) { Family::DataImporter.new(@family, ndjson).import! }
+
+    names = [ "Untagged", "Untagged line A", "Untagged line B" ]
+    assert_equal names, @family.entries.where(name: names).order(:name).pluck(:name)
+  end
+
   test "imports trades with securities" do
     ndjson = build_ndjson([
       {
@@ -2141,6 +2270,40 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal [ 60, 30 ], HoldingLot.where(account: account).order(:acquired_on).pluck(:qty).map(&:to_i), "the sale took the named lot, not the oldest"
   end
 
+  # The account's currency can change after the cost was saved, so the file
+  # says which one the cost is in. An older file does not, and means the
+  # account's.
+  test "a lot cost round-trips in the currency it was saved in" do
+    kept = lot_export do |account|
+      account.update!(currency: "EUR")
+      account.holding_lots.update_all(currency: "EUR") # as the next sync restates them
+    end
+    Family::DataImporter.new(@family, kept).import!
+    account = @family.accounts.find_by!(name: "Lot Round Trip")
+    assert_equal "EUR", account.currency
+    lot = HoldingLot.find_by!(source_entry: lot_trades(account).fetch(60))
+    assert_equal [ 600, "USD" ], [ lot.manual_total_cost, lot.manual_total_cost_currency ]
+
+    lower = Family.create!(name: "Lower case", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    Family::DataImporter.new(lower, edit_trades(kept) { |data| data["lot_total_cost_currency"]&.downcase! }).import!
+    account = lower.accounts.find_by!(name: "Lot Round Trip")
+    assert_equal "USD", HoldingLot.find_by!(source_entry: lot_trades(account).fetch(60)).manual_total_cost_currency
+
+    other = Family.create!(name: "Older file", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    Family::DataImporter.new(other, edit_trades(kept) { |data| data.delete("lot_total_cost_currency") }).import!
+    account = other.accounts.find_by!(name: "Lot Round Trip")
+    assert_equal "EUR", HoldingLot.find_by!(source_entry: lot_trades(account).fetch(60)).manual_total_cost_currency
+  end
+
+  # Currencies are compared as written, and an account keeps the file's spelling.
+  test "a lot cost in the account's currency takes the account's spelling of it" do
+    lowercase = lot_export.gsub('"currency":"USD"', '"currency":"usd"')
+    Family::DataImporter.new(@family, lowercase).import!
+
+    account = @family.accounts.find_by!(name: "Lot Round Trip")
+    assert_equal account.currency, HoldingLot.find_by!(source_entry: lot_trades(account).fetch(60)).manual_total_cost_currency
+  end
+
   # An account that sells by average keeps a stored choice and ignores it, so
   # an export taken after a switch still carries it.
   test "a named lot kept through a switch to average imports without failing the import" do
@@ -2207,6 +2370,9 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     cases = {
       "a non-numeric cost" => [ ->(data) { data["lot_total_cost"] = "abc" if data["lot_total_cost"] }, :no_lot_cost ],
       "a negative cost" => [ ->(data) { data["lot_total_cost"] = "-5" if data["lot_total_cost"] }, :no_lot_cost ],
+      "a cost in an unknown currency" => [ ->(data) { data["lot_total_cost_currency"] = "ZZZ" if data["lot_total_cost"] }, :no_lot_cost ],
+      "a cost whose currency is false" => [ ->(data) { data["lot_total_cost_currency"] = false if data["lot_total_cost"] }, :no_lot_cost ],
+      "a cost whose currency is a list" => [ ->(data) { data["lot_total_cost_currency"] = [] if data["lot_total_cost"] }, :no_lot_cost ],
       "a cost on a sale" => [ ->(data) { data["lot_total_cost"] = "50" if data["qty"].to_d.negative? }, :only_the_buys_lot ],
       "an unknown named lot" => [ ->(data) { data["lot_source_trade_id"] = SecureRandom.uuid if data["lot_source_trade_id"] }, :no_choice ],
       "a sale naming itself" => [ ->(data) { data["lot_source_trade_id"] = data["id"] if data["lot_source_trade_id"] }, :no_choice ],
@@ -5084,6 +5250,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       Holding::Materializer.new(account.reload, strategy: :forward).materialize_holdings
       HoldingLot.find_by!(source_entry: first_buy).set_manual_total_cost!(600)
       account.update!(cost_basis_method: switch_to) if switch_to
+      yield account if block_given?
 
       ndjson = nil
       Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
