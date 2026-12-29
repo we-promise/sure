@@ -63,4 +63,105 @@ class HoldingPriceChartsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "p", text: /#{Regexp.escape(I18n.t("holding_price_charts.show.vs_available_history"))}/
   end
+
+  # Some providers restate the closes before a split and others do not, so a
+  # change measured across one can be the split itself: 100 to 50 on a 2-for-1.
+  test "gives no change across a split and says why" do
+    holding = split_holding(ex_date: 2.days.ago.to_date)
+
+    get holding_price_chart_path(holding), params: { period: "last_30_days" }
+
+    assert_response :success
+    assert_select "[data-controller='time-series-chart']"
+    assert_select "p", text: I18n.t("holding_price_charts.show.split", date: I18n.l(2.days.ago.to_date, format: :long))
+    assert_select "p", text: /#{Regexp.escape(I18n.t("holding_price_charts.show.vs_available_history"))}/, count: 0
+    # Neither the line's colour nor a point's tooltip gives it either.
+    assert_equal [ "minus" ], [ chart_data["trend"], *chart_data["values"].pluck("trend") ].map { |trend| trend["icon"] }.uniq
+    assert_equal [ "100.0", "50.0" ], chart_data["values"].map { |value| value.dig("value", "amount") }
+  end
+
+  # The importer fills a day without a quote with the price before it, so a
+  # line can start after the ex-date on a price from before the split.
+  test "gives no change when the first close repeats a price from before the split" do
+    holding = split_holding(ex_date: 4.days.ago.to_date)
+    holding.security.prices.create!(date: 5.days.ago.to_date, price: 100, currency: "USD")
+    holding.security.prices.where(date: 3.days.ago.to_date).update_all(carried_forward: true)
+
+    get holding_price_chart_path(holding), params: { start_date: 3.days.ago.to_date, end_date: Date.current }
+
+    assert_select "p", text: I18n.t("holding_price_charts.show.split", date: I18n.l(4.days.ago.to_date, format: :long))
+  end
+
+  test "gives the change when the split took effect by the first close shown" do
+    holding = split_holding(ex_date: 3.days.ago.to_date)
+
+    get holding_price_chart_path(holding), params: { period: "last_30_days" }
+
+    assert_select "p", text: /#{Regexp.escape(I18n.t("holding_price_charts.show.vs_available_history"))}/
+  end
+
+  # An import that starts on a day without a quote does not store the quote it
+  # repeats, so the first close's own day is the earliest known.
+  test "gives the change when only repeated prices are stored up to the first close" do
+    holding = split_holding(ex_date: 1.year.ago.to_date)
+    holding.security.prices.where(date: 3.days.ago.to_date).update_all(carried_forward: true)
+
+    get holding_price_chart_path(holding), params: { period: "last_30_days" }
+
+    assert_select "p", text: /#{Regexp.escape(I18n.t("holding_price_charts.show.vs_available_history"))}/
+  end
+
+  # Stored history can have a gap, and the quote a price repeats can be missing.
+  test "gives the change when the only earlier quote is not the one the first close repeats" do
+    holding = split_holding(ex_date: 1.year.ago.to_date)
+    holding.security.prices.create!(date: 2.years.ago.to_date, price: 80, currency: "USD")
+    holding.security.prices.where(date: 3.days.ago.to_date).update_all(carried_forward: true)
+
+    get holding_price_chart_path(holding), params: { period: "last_30_days" }
+
+    assert_select "p", text: /#{Regexp.escape(I18n.t("holding_price_charts.show.vs_available_history"))}/
+  end
+
+  test "gives no change when a zero price sits between the split and the first close" do
+    holding = split_holding(ex_date: 5.days.ago.to_date)
+    holding.security.prices.create!(date: 6.days.ago.to_date, price: 100, currency: "USD")
+    holding.security.prices.create!(date: 4.days.ago.to_date, price: 0, currency: "USD")
+    holding.security.prices.where(date: 3.days.ago.to_date).update_all(carried_forward: true)
+
+    get holding_price_chart_path(holding), params: { start_date: 4.days.ago.to_date, end_date: Date.current }
+
+    assert_select "p", text: I18n.t("holding_price_charts.show.split", date: I18n.l(5.days.ago.to_date, format: :long))
+  end
+
+  # A refresh after the split refetches only recent closes, so the ones before
+  # it can be part restated and part not.
+  test "gives no change when a split took effect after the period shown" do
+    holding = split_holding(ex_date: Date.current)
+
+    get holding_price_chart_path(holding), params: { start_date: 3.days.ago.to_date, end_date: 1.day.ago.to_date }
+
+    assert_select "p", text: I18n.t("holding_price_charts.show.split", date: I18n.l(Date.current, format: :long))
+  end
+
+  test "gives the change when a split is still to come" do
+    holding = split_holding(ex_date: Date.tomorrow)
+
+    get holding_price_chart_path(holding), params: { period: "last_30_days" }
+
+    assert_select "p", text: /#{Regexp.escape(I18n.t("holding_price_charts.show.vs_available_history"))}/
+  end
+
+  private
+    def chart_data
+      JSON.parse(css_select("[data-controller='time-series-chart']").first["data-time-series-chart-data-value"])
+    end
+
+    # Closes 3 days ago and 1 day ago, either side of the day in between.
+    def split_holding(ex_date:)
+      security = Security.create!(ticker: "SPLT", name: "Split")
+      security.prices.create!(date: 3.days.ago.to_date, price: 100, currency: "USD")
+      security.prices.create!(date: 1.day.ago.to_date, price: 50, currency: "USD")
+      security.splits.create!(ex_date: ex_date, numerator: 2, denominator: 1, source: "manual")
+      @holding.account.holdings.create!(security: security, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
+    end
 end

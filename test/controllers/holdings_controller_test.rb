@@ -446,6 +446,28 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     post sync_prices_holding_path(@holding)
   end
 
+  # Reloaded where it is, so the period picked on it stays.
+  test "sync_prices reloads the drawer's price chart" do
+    Security.any_instance.stubs(:import_provider_prices).returns([ 31, nil ])
+    Security.any_instance.stubs(:import_provider_details)
+    Balance::Materializer.stubs(:new).returns(stub(materialize_balances: true))
+    frame = ActionView::RecordIdentifier.dom_id(@holding, :price_chart)
+
+    post sync_prices_holding_path(@holding), as: :turbo_stream
+
+    assert_select "turbo-stream[action='reload_frame'][target='#{frame}']"
+  end
+
+  test "sync_prices leaves the price chart alone when no price was refreshed" do
+    Security.any_instance.stubs(:import_provider_prices).returns([ 0, "Yahoo Finance rate limit exceeded" ])
+    Security.any_instance.stubs(:import_provider_details)
+
+    post sync_prices_holding_path(@holding), as: :turbo_stream
+
+    assert_response :success
+    assert_select "turbo-stream[target='#{ActionView::RecordIdentifier.dom_id(@holding, :price_chart)}']", count: 0
+  end
+
   test "sync_prices shows provider error inline when provider returns no prices" do
     Security.any_instance.stubs(:import_provider_prices).returns([ 0, "Yahoo Finance rate limit exceeded" ])
     Security.any_instance.stubs(:import_provider_details)

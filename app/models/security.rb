@@ -414,22 +414,27 @@ class Security < ApplicationRecord
     @current_price_in[currency] = price && convert_quote(price, currency, rates)
   end
 
-  # Stored closes over the period (every close for All Time). A security can
-  # carry prices in more than one currency, and a line needs two points, so
-  # the series is in the currency of the latest close among those with at
-  # least two closes in the period (the most recently stored one when the
-  # latest date has several). Nil when no currency has two.
+  # Stored closes over the period (every close for All Time), in the currency
+  # they are quoted in. A security can carry prices in more than one currency,
+  # and a line needs two points, so the series is in the currency of the latest
+  # close among those with at least two closes in the period (the most recently
+  # stored one when the latest date has several). Nil when no currency has two.
   def price_series(period: Period.last_30_days)
-    scope = prices
+    # A zero price is not a close: the price importer skips it too.
+    scope = prices.where("price > 0")
     # All Time is anchored to the family's first activity, which can be later
     # than the security's first close; for a price chart it means every close.
     scope = scope.where(date: period.date_range) unless period.key == "all_time"
-    plottable = scope.group(:currency).having("COUNT(*) >= 2").pluck(:currency)
-    currency = scope.where(currency: plottable).order(date: :desc, created_at: :desc).pick(:currency)
-    return nil unless currency
 
-    rows = scope.where(currency: currency).order(:date).pluck(:date, :price)
-    Series.from_raw_values(rows.map { |date, price| { date: date, value: Money.new(price, currency) } })
+    # Read once: a market data reset can delete prices between two queries.
+    plottable = scope.order(:date, :currency).pluck(:currency, :date, :price, :created_at)
+      .group_by(&:first).values.select(&:many?)
+    closes = plottable.max_by { |rows| rows.last.values_at(1, 3) }
+    return nil unless closes
+
+    interval = Period.custom(start_date: closes.first[1], end_date: closes.last[1]).interval
+    values = thin_closes(closes, interval).map { |currency, date, price| { date: date, value: Money.new(price, currency) } }
+    Series.from_raw_values(values, interval: interval)
   end
 
   # Stores user-supplied closes for a security no provider tracks. See Security::ManualPriceImport.
@@ -478,6 +483,17 @@ class Security < ApplicationRecord
   end
 
   private
+    # One close per week or month once the span calls for it, as the account
+    # charts have: years of daily closes make a page of several megabytes. The
+    # last close of each stands for it, and the first close is kept, since the
+    # change shown is measured from it.
+    def thin_closes(closes, interval)
+      last_day = { "1 week" => :end_of_week, "1 month" => :end_of_month }[interval]
+      return closes unless last_day
+
+      [ closes.first, *closes.group_by { |_, date| date.public_send(last_day) }.values.map(&:last) ].uniq
+    end
+
     def convert_quote(price, currency, rates)
       to = Money::Currency.new(currency).iso_code
       return price if price.currency.iso_code == to

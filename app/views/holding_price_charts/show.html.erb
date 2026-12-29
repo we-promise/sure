@@ -2,7 +2,9 @@
   <div class="px-3 py-2 space-y-2">
     <div class="flex items-center justify-between gap-2">
       <div>
-        <% if @series&.trend %>
+        <% if @split %>
+          <p class="text-sm text-secondary"><%= t(".split", date: l(@split.ex_date, format: :long)) %></p>
+        <% elsif @series&.trend %>
           <%= render partial: "shared/trend_change", locals: { trend: @series.trend, comparison_label: @comparison_label } %>
         <% end %>
       </div>
@@ -19,7 +21,7 @@
         <div id="<%= dom_id(@holding, :price_chart_line) %>"
              class="w-full h-full"
              data-controller="time-series-chart"
-             data-time-series-chart-data-value="<%= @series.to_json %>"></div>
+             data-time-series-chart-data-value="<%= @chart.to_json %>"></div>
       <% else %>
         <div class="w-full h-full flex items-center justify-center">
           <p class="text-secondary text-sm"><%= t(".no_data") %></p>
