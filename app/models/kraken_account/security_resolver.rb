@@ -58,6 +58,21 @@ class KrakenAccount::SecurityResolver
       existing_security(ticker) || adopt_legacy_security(ticker, asset) || create_security(ticker, asset)
     end
 
+    # [canonical, legacy] security pairs that both exist, e.g. CRYPTO:XNO and
+    # CRYPTO:NANO.
+    def coexisting_legacy_securities
+      LEGACY_TICKERS.flat_map do |asset, legacies|
+        ticker = "#{TICKER_PREFIX}#{asset}"
+        canonical = Security.find_by(ticker: ticker, exchange_operating_mic: EXCHANGE_MIC) ||
+          Security.where(ticker: ticker).order(:created_at).first
+        next [] if canonical.nil?
+
+        Security.where(ticker: legacies.map { |legacy| "#{TICKER_PREFIX}#{legacy}" })
+          .where.not(id: canonical.id)
+          .map { |legacy| [ canonical, legacy ] }
+      end
+    end
+
     # "XBT.M" -> "BTC", "DOT28.S" -> "DOT", "CRYPTO:ETH" -> "ETH"
     def canonical_asset(symbol)
       value = symbol.to_s.strip.upcase
@@ -89,9 +104,10 @@ class KrakenAccount::SecurityResolver
         security
       end
 
-      # Only when no security has the canonical ticker yet: if both exist, the
-      # canonical one is used and the legacy one is left as it is, since merging
-      # two securities' histories is not something to do silently.
+      # Only when no security has the canonical ticker yet. If both exist, the
+      # canonical one is used and the legacy record is kept, since other
+      # integrations may hold it; KrakenAccount::LegacySecurityReconciler moves
+      # each Kraken account's own trades and holdings off it instead.
       def adopt_legacy_security(ticker, asset)
         Array(LEGACY_TICKERS[asset]).each do |legacy|
           security = existing_security("#{TICKER_PREFIX}#{legacy}")

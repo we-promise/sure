@@ -12,6 +12,7 @@ class KrakenAccount::Processor
   def process
     return unless kraken_account.current_account.present?
 
+    KrakenAccount::LegacySecurityReconciler.new(kraken_account).reconcile
     KrakenAccount::HoldingsProcessor.new(kraken_account).process
     process_account!
     process_trades
