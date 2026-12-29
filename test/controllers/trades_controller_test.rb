@@ -536,7 +536,9 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_match "holds only 10", response.body
     assert_select "form[data-trade-type='sell']"
     assert_select "select[name='model[security_id]'] option[selected][value=?]", securities(:aapl).id
-    assert_select "input[name='model[qty]'][value='11.0']"
+    assert_select "input[name='model[qty]']", count: 1 do |fields|
+      assert_equal 11, BigDecimal(fields.first["value"])
+    end
   end
 
   test "a refused sale keeps the price's currency" do

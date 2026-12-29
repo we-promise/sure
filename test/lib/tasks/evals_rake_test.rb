@@ -41,4 +41,24 @@ class EvalsRakeTest < ActiveSupport::TestCase
     assert_equal [ "<redacted>" ], headers["Openai-Project"]
     assert_equal [ "req_1" ], headers["X-Request-Id"]
   end
+
+  test "the headers an endpoint fills with a session id are redacted by name in any case, on a request and on an echo" do
+    request = { "x-opencode-session" => [ "pdf_import:42" ], "X-Team" => [ "home" ] }
+    echoed = { "X-OpenCode-Session" => [ "pdf_import:42" ], "Content-Type" => [ "application/json" ] }
+
+    [ request, echoed ].each { |headers| Object.new.send(:redact_session_headers, headers, [ "x-opencode-session" ]) }
+
+    assert_equal [ "<redacted>" ], request["x-opencode-session"]
+    assert_equal [ "home" ], request["X-Team"]
+    assert_equal [ "<redacted>" ], echoed["X-OpenCode-Session"]
+    assert_equal [ "application/json" ], echoed["Content-Type"]
+  end
+
+  test "headers that hold no session id are left alone" do
+    headers = { "X-Session" => [ "kept" ] }
+
+    Object.new.send(:redact_session_headers, headers, [])
+
+    assert_equal [ "kept" ], headers["X-Session"]
+  end
 end
