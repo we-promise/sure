@@ -15,8 +15,10 @@
       <% else %>
         <%= form_with url: link_existing_account_simplefin_items_path, method: :post, class: "space-y-4" do %>
           <%= hidden_field_tag :account_id, @account.id %>
+
           <div class="space-y-2 max-h-64 overflow-auto">
             <% @available_simplefin_accounts.each do |sfa| %>
+              <% cutoff = sfa.simplefin_item.sync_start_date %>
               <label class="flex items-center gap-3 p-2 rounded border border-secondary hover:border-primary cursor-pointer">
                 <%= radio_button_tag :simplefin_account_id, sfa.id, false %>
                 <div class="flex flex-col">
@@ -24,6 +26,11 @@
                   <span class="text-xs text-secondary">
                     <%= sfa.currency %> • Balance: <%= number_to_currency((sfa.current_balance || sfa.available_balance || 0), unit: sfa.currency) %>
                   </span>
+                  <% if cutoff %>
+                    <span class="text-xs text-info"><%= t(".sync_from_date", date: l(cutoff, format: :long)) %></span>
+                  <% else %>
+                    <span class="text-xs text-secondary"><%= t(".sync_all_history") %></span>
+                  <% end %>
                   <% if sfa.current_account.present? %>
                     <span class="text-xs text-secondary"><%= t("simplefin_items.select_existing_account.currently_linked_to", account_name: sfa.current_account.name) %></span>
                   <% end %>

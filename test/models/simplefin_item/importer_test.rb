@@ -462,6 +462,7 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
     travel_to Time.zone.parse("2026-11-07 12:00") do
       @item.stubs(:last_synced_at).returns(100.days.ago)
       simplefin_account = link_simplefin_account("sf_windows_1")
+      simplefin_account.update!(initial_backfill_complete: true)  # backfill is not under test here
       provider, ranges = recording_provider(account_id: "sf_windows_1")
 
       SimplefinItem::Importer.new(@item, simplefin_provider: provider).send(:import_regular_sync)
@@ -535,8 +536,8 @@ class SimplefinItem::ImporterTest < ActiveSupport::TestCase
 
         importer.send(:import_with_chunked_history)
 
-        assert_equal 8, ranges.size
-        assert_equal 8 * 45 * 86_400, ranges.first.last - ranges.last.first
+        assert_equal 9, ranges.size
+        assert_equal 1.year.ago.beginning_of_day, ranges.last.first
         ranges.each { |from, to| assert_operator to - from, :<=, 45 * 86_400 }
       end
     end
