@@ -300,8 +300,7 @@ class Loan
 
       # The number of the instalment a payment belongs to, counted from one. A
       # late payment belongs to the period it missed; an early one belongs to
-      # the period it is paying into. After the term it is the
-      # last one.
+      # the period it is paying into. After the term it is the last one.
       def payment_number_for(state, date)
         late = !due_date?(state, date) && state.carried_interest.positive? && state.payment_index.positive?
         return state.payment_index if late
