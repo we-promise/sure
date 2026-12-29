@@ -2,6 +2,21 @@
 tr:
   settings:
     api_keys:
+      permission_fields:
+        broad_title: "Bu izinler tüm verilerinize erişir"
+        broad_body: "İçe aktarmalar, dışa aktarmalar ve yapay zekâ sohbetleri, yukarıda ne seçerseniz seçin diğer tüm alanlardaki verileri okuyabilir veya değiştirebilir. Yalnızca gerektiğinde verin."
+        descriptions:
+          accounts: "Hesaplar, bakiyeler, değerlemeler, ekstreler ve bilanço"
+          transactions: "İşlemler, bölmeler, ekler, transferler ve yinelenen işlemler"
+          categories: "Kategoriler, etiketler, satıcılar ve kurallar"
+          budgets: "Bütçeler ve kategorileri"
+          investments: "Varlıklar, alım satımlar, menkul kıymetler ve fiyatlar"
+          reports: "Nakit akışı, harcama analizi ve rapor dışa aktarımı"
+          sync: "Senkronizasyon durumu ve yeni senkronizasyon başlatma"
+          connections: "Banka bağlantılarının durumu ve aile ayarları"
+          imports: "Her türde kayıt oluşturabilen içe aktarma dosyaları"
+          exports: "Ailenizin verilerinin tam yedekleri"
+          chats: "Verilerinizi okuyup değiştirebilen asistanla sohbetler"
       create:
         success: API anahtarınız başarıyla oluşturuldu
         creation_failed: "API anahtarınız oluşturulamadı. Lütfen tekrar deneyin."
@@ -59,6 +74,18 @@ tr:
         subtitle: Verilerinize programatik erişim için API anahtarlarını yönetin.
         title: API Anahtarları
       new:
+        scope_custom: "Özel"
+        scope_custom_description: "Bu anahtarın hangi alanları okuyabileceğini veya değiştirebileceğini tam olarak seçin"
+        expiration_label: "Geçerlilik süresi"
+        expiration_help: "Anahtar bu günün sonunda çalışmayı durdurur."
+        expires_on_label: "Son geçerlilik tarihi"
+        expirations:
+          30_days: "30 gün"
+          60_days: "60 gün"
+          90_days: "90 gün"
+          1_year: "1 yıl"
+          custom: "Özel tarih"
+          none: "Süresiz"
         cancel: İptal
         create_key: API Anahtarı Oluştur
         create_new_api_key: Yeni API Anahtarı Oluştur
@@ -108,6 +135,21 @@ tr:
         title: API Anahtarınızı Oluşturun
         what_you_can_do: 'API ile yapabilecekleriniz:'
       shared:
+        never_expires: "Süresi dolmaz"
+        expires_on: "Son geçerlilik: %{date}"
+        no_access: "Erişim yok"
+        areas:
+          accounts: "Hesaplar"
+          transactions: "İşlemler"
+          categories: "Kategoriler ve kurallar"
+          budgets: "Bütçeler"
+          investments: "Yatırımlar"
+          reports: "Raporlar"
+          sync: "Senkronizasyon"
+          connections: "Bağlantılar"
+          imports: "İçe aktarmalar"
+          exports: "Dışa aktarmalar"
+          chats: "Yapay zekâ sohbetleri"
         active: Aktif
         created_ago: "%{time} önce oluşturuldu"
         last_used_ago: Son kullanım %{time} önce

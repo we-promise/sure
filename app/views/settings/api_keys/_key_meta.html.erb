@@ -6,4 +6,5 @@
   <% else %>
     • <%= t("settings.api_keys.shared.never_used") %>
   <% end %>
+  • <%= api_key.expires_at ? t("settings.api_keys.shared.expires_on", date: l(api_key.expires_at.to_date, format: :long)) : t("settings.api_keys.shared.never_expires") %>
 </p>

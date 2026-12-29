@@ -2,31 +2,38 @@
 
 <%= settings_section title: nil, subtitle: t(".subtitle") do %>
   <%= styled_form_with model: @api_key, url: settings_api_keys_path, class: "space-y-4" do |form| %>
+    <%= render "shared/form_errors", model: @api_key if @api_key.errors.any? %>
+
     <%= form.text_field :name,
         placeholder: t(".name_placeholder"),
         label: t(".name_label"),
         help_text: t(".name_help_text") %>
 
-    <div>
+    <div class="group/access">
       <%= form.label :scopes, t(".permissions_label"), class: "block text-sm font-medium text-primary mb-2" %>
       <p class="text-sm text-secondary mb-3"><%= t(".permissions_help") %></p>
 
       <div class="space-y-2">
         <% [
           ["read", t(".scope_read_only"), t(".scope_read_only_description")],
-          ["read_write", t(".scope_read_write"), t(".scope_read_write_description")]
+          ["read_write", t(".scope_read_write"), t(".scope_read_write_description")],
+          ["custom", t(".scope_custom"), t(".scope_custom_description")]
         ].each do |value, label, description| %>
-          <div class="bg-surface-inset rounded-lg p-3 border border-primary">
-            <label class="flex items-start gap-3 cursor-pointer">
-              <%= radio_button_tag "api_key[scopes]", value, (@api_key&.scopes || []).include?(value),
-                  class: "mt-1" %>
-              <div class="flex-1">
-                <div class="font-medium text-primary"><%= label %></div>
-                <div class="text-sm text-secondary mt-1"><%= description %></div>
-              </div>
-            </label>
-          </div>
+          <%= render "goals/radio_card", form: form, attribute: :scopes, value: value, label: label, hint: description,
+              radio_options: { checked: value == "custom" ? @custom_access : @api_key.scopes == [value] } %>
         <% end %>
+      </div>
+
+      <%= render "settings/api_keys/permission_fields", form: form, levels: @api_key.access.levels %>
+    </div>
+
+    <div class="group/expiration space-y-2">
+      <%= form.select :expiration,
+          ApiKey::EXPIRATIONS.map { |value| [t(".expirations.#{value}"), value] },
+          { label: t(".expiration_label") } %>
+
+      <div class="hidden group-has-[option[value=custom]:checked]/expiration:block">
+        <%= form.date_field :expires_on, label: t(".expires_on_label"), help_text: t(".expiration_help"), min: Date.current %>
       </div>
     </div>
 

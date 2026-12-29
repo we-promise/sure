@@ -6,6 +6,21 @@ zh-CN:
       revoked_successfully: API 密钥已成功撤销
       revoke_failed: 撤销 API 密钥失败
     api_keys:
+      permission_fields:
+        broad_title: "这些权限可访问您的所有数据"
+        broad_body: "无论您在上方如何选择，导入、导出和 AI 对话都能读取或更改其他所有范围的数据。请仅在需要时授予。"
+        descriptions:
+          accounts: "账户、余额、估值、对账单和资产负债表"
+          transactions: "交易、拆分、附件、转账和定期交易"
+          categories: "分类、标签、商户和规则"
+          budgets: "预算及其分类"
+          investments: "持仓、买卖、证券和价格"
+          reports: "现金流、支出分析和报告导出"
+          sync: "同步状态以及发起同步"
+          connections: "银行连接状态和家庭设置"
+          imports: "可创建任何类型记录的导入文件"
+          exports: "家庭数据的完整备份"
+          chats: "与助手的对话，助手可读取和更改您的数据"
       create:
         success: 您的 API 密钥已成功创建
         creation_failed: "无法创建 API 密钥，请重试。"
@@ -13,6 +28,21 @@ zh-CN:
         revoked_successfully: API 密钥已成功撤销
         revoke_failed: 撤销 API 密钥失败
       shared:
+        never_expires: "永不过期"
+        expires_on: "%{date} 过期"
+        no_access: "无权限"
+        areas:
+          accounts: "账户"
+          transactions: "交易"
+          categories: "分类和规则"
+          budgets: "预算"
+          investments: "投资"
+          reports: "报告"
+          sync: "同步"
+          connections: "连接"
+          imports: "导入"
+          exports: "导出"
+          chats: "AI 对话"
         active: 已启用
         created_ago: 创建于 %{time}前
         last_used_ago: 上次使用于 %{time}前
@@ -51,6 +81,18 @@ zh-CN:
           revoke_key: 撤销密钥
           revoke_confirmation: 确定要撤销此 API 密钥吗？此操作无法撤销，并将立即停用所有使用此密钥的应用程序。
       new:
+        scope_custom: "自定义"
+        scope_custom_description: "精确选择此密钥可以读取或更改的范围"
+        expiration_label: "有效期"
+        expiration_help: "密钥将在当天结束时失效。"
+        expires_on_label: "过期日期"
+        expirations:
+          30_days: "30 天"
+          60_days: "60 天"
+          90_days: "90 天"
+          1_year: "1 年"
+          custom: "自定义日期"
+          none: "永不过期"
         title: 创建 API 密钥
         create_new_api_key: 创建新 API 密钥
         subtitle: 生成新的 API 密钥以通过程序访问您的 Sure 数据。

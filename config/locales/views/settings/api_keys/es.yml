@@ -11,6 +11,21 @@ es:
         read_balances: Ver saldos
         write_transactions: Crear transacciones
     api_keys:
+      permission_fields:
+        broad_title: "Estos permisos alcanzan todos tus datos"
+        broad_body: "Las importaciones, las exportaciones y los chats con IA pueden leer o modificar datos de todas las demás áreas, sin importar lo que selecciones arriba. Concédelos solo cuando sea necesario."
+        descriptions:
+          accounts: "Cuentas, saldos, valoraciones, extractos y balance general"
+          transactions: "Transacciones, divisiones, adjuntos, transferencias y transacciones recurrentes"
+          categories: "Categorías, etiquetas, comercios y reglas"
+          budgets: "Presupuestos y sus categorías"
+          investments: "Posiciones, operaciones, valores y precios"
+          reports: "Flujo de caja, análisis de gastos y exportación de informes"
+          sync: "Estado de la sincronización e inicio de una nueva"
+          connections: "Estado de las conexiones bancarias y ajustes familiares"
+          imports: "Archivos de importación que pueden crear cualquier tipo de registro"
+          exports: "Copias completas de los datos de tu familia"
+          chats: "Conversaciones con el asistente, que puede leer y modificar tus datos"
       create:
         success: Tu clave API se ha creado correctamente
         creation_failed: "No se pudo crear tu clave API. Inténtalo de nuevo."
@@ -18,6 +33,21 @@ es:
         revoked_successfully: La clave API se ha revocado correctamente
         revoke_failed: No se pudo revocar la clave API
       shared:
+        never_expires: "No caduca"
+        expires_on: "Caduca el %{date}"
+        no_access: "Sin acceso"
+        areas:
+          accounts: "Cuentas"
+          transactions: "Transacciones"
+          categories: "Categorías y reglas"
+          budgets: "Presupuestos"
+          investments: "Inversiones"
+          reports: "Informes"
+          sync: "Sincronización"
+          connections: "Conexiones"
+          imports: "Importaciones"
+          exports: "Exportaciones"
+          chats: "Chats con IA"
         active: Activa
         created_ago: Creada hace %{time}
         last_used_ago: Usada por última vez hace %{time}
@@ -77,6 +107,18 @@ es:
           security_note: Tu clave API tendrá permisos restringidos según los alcances que selecciones. Solo puedes tener una clave API activa a la vez.
           create_api_key: Crear Clave API
       new:
+        scope_custom: "Personalizado"
+        scope_custom_description: "Elige exactamente qué áreas puede leer o modificar esta clave"
+        expiration_label: "Caducidad"
+        expiration_help: "La clave deja de funcionar al final de ese día."
+        expires_on_label: "Fecha de caducidad"
+        expirations:
+          30_days: "30 días"
+          60_days: "60 días"
+          90_days: "90 días"
+          1_year: "1 año"
+          custom: "Fecha personalizada"
+          none: "Sin caducidad"
         title: Crear Clave API
         create_new_api_key: Crear nueva clave API
         subtitle: Genera una nueva clave API para acceder a tus datos de Sure de forma programática.

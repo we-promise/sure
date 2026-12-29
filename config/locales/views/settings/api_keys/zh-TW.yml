@@ -11,6 +11,21 @@ zh-TW:
         read_balances: 檢視餘額
         write_transactions: 建立交易紀錄
     api_keys:
+      permission_fields:
+        broad_title: "這些權限可存取您的所有資料"
+        broad_body: "無論您在上方如何選擇，匯入、匯出和 AI 對話都能讀取或變更其他所有範圍的資料。請僅在需要時授予。"
+        descriptions:
+          accounts: "帳戶、餘額、估值、對帳單和資產負債表"
+          transactions: "交易、拆分、附件、轉帳和週期性交易"
+          categories: "分類、標籤、商家和規則"
+          budgets: "預算及其分類"
+          investments: "持倉、買賣、證券和價格"
+          reports: "現金流、支出分析和報告匯出"
+          sync: "同步狀態以及發起同步"
+          connections: "銀行連線狀態和家庭設定"
+          imports: "可建立任何類型紀錄的匯入檔案"
+          exports: "家庭資料的完整備份"
+          chats: "與助理的對話，助理可讀取和變更您的資料"
       create:
         success: 您的 API 金鑰已成功建立
         creation_failed: "無法建立您的 API 金鑰，請再試一次。"
@@ -18,6 +33,21 @@ zh-TW:
         revoked_successfully: API 金鑰已成功撤銷
         revoke_failed: 撤銷 API 金鑰失敗
       shared:
+        never_expires: "永不過期"
+        expires_on: "%{date} 到期"
+        no_access: "無權限"
+        areas:
+          accounts: "帳戶"
+          transactions: "交易"
+          categories: "分類和規則"
+          budgets: "預算"
+          investments: "投資"
+          reports: "報告"
+          sync: "同步"
+          connections: "連線"
+          imports: "匯入"
+          exports: "匯出"
+          chats: "AI 對話"
         active: 啟用中
         created_ago: 建立於 %{time}前
         last_used_ago: 上次使用於 %{time}前
@@ -77,6 +107,18 @@ zh-TW:
           security_note: 您的 API 金鑰將根據您選擇的範圍（Scopes）擁有受限的權限。一次只能擁有一把啟用中的 API 金鑰。
           create_api_key: 建立 API 金鑰
       new:
+        scope_custom: "自訂"
+        scope_custom_description: "精確選擇此金鑰可以讀取或變更的範圍"
+        expiration_label: "有效期限"
+        expiration_help: "金鑰將在當天結束時失效。"
+        expires_on_label: "到期日"
+        expirations:
+          30_days: "30 天"
+          60_days: "60 天"
+          90_days: "90 天"
+          1_year: "1 年"
+          custom: "自訂日期"
+          none: "永不過期"
         title: 建立 API 金鑰
         create_new_api_key: 建立新的 API 金鑰
         subtitle: 產生一組新的 API 金鑰，以程式化的方式存取您的 Sure 資料。

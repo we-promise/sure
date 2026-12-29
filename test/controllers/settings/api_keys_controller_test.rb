@@ -116,6 +116,66 @@ class Settings::ApiKeysControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "create stores only the areas granted to a custom key" do
+    create_key(scopes: "custom", permissions: { transactions: "write", accounts: "read", budgets: "none", exports: "" })
+
+    assert_equal %w[accounts:read transactions:write], created_key.scopes.sort
+
+    get settings_api_key_path(created_key)
+    assert_includes response.body, "Transactions: Read/Write"
+  end
+
+  test "create ignores area permissions unless custom access is chosen" do
+    create_key(scopes: "read", permissions: { transactions: "write" })
+    assert_equal %w[read], created_key.scopes
+  end
+
+  test "create rejects custom access that grants nothing, or a level the area does not have" do
+    [ {}, { transactions: "none" }, { transactions: "admin" }, { budgets: "write" }, { unknown: "read" } ].each do |permissions|
+      assert_no_difference "ApiKey.count", permissions.inspect do
+        create_key(scopes: "custom", permissions: permissions)
+      end
+      assert_response :unprocessable_entity
+    end
+  end
+
+  test "a rejected form keeps the chosen permissions and expiration" do
+    create_key(name: "", scopes: "custom", permissions: { transactions: "write" }, expiration: "custom", expires_on: "2090-05-04")
+
+    assert_response :unprocessable_entity
+    assert_select "input[type=radio][value=custom][checked]"
+    assert_select "select[name='api_key[permissions][transactions]'] option[selected][value=write]"
+    assert_select "select[name='api_key[expiration]'] option[selected][value=custom]"
+    assert_select "input[name='api_key[expires_on]'][value='2090-05-04']"
+  end
+
+  test "new keys expire after 90 days unless another choice is made" do
+    get new_settings_api_key_path
+    assert_select "select[name='api_key[expiration]'] option[selected][value='90_days']"
+
+    create_key(scopes: "read")
+    assert_in_delta 90.days.from_now, created_key.expires_at, 1.day
+    log = SecurityAuditLog.where(user: @user, event_type: "api_key_created").last
+    assert_equal created_key.expires_at.to_i, Time.zone.parse(log.metadata["expires_at"]).to_i
+  end
+
+  test "create honors each expiration choice" do
+    create_key(name: "Year", scopes: "read", expiration: "1_year")
+    assert_in_delta 1.year.from_now, created_key("Year").expires_at, 1.day
+
+    create_key(name: "Never", scopes: "read", expiration: "none")
+    assert_nil created_key("Never").expires_at
+  end
+
+  test "create rejects an expiration that is missing its date, past or unknown" do
+    [ { expiration: "custom" }, { expiration: "custom", expires_on: 1.week.ago.to_date }, { expiration: "" }, { expiration: "never" } ].each do |choice|
+      assert_no_difference "ApiKey.count", choice.inspect do
+        create_key(scopes: "read", **choice)
+      end
+      assert_response :unprocessable_entity
+    end
+  end
+
   test "create rejects duplicate active name" do
     ApiKey.create!(
       user: @user,
@@ -308,4 +368,13 @@ class Settings::ApiKeysControllerTest < ActionDispatch::IntegrationTest
     assert new_key.present?
     assert_redirected_to settings_api_key_path(new_key, newly_created: true)
   end
+
+  private
+    def create_key(name: "Scoped Key", **attributes)
+      post settings_api_keys_path, params: { api_key: { name: name, **attributes } }
+    end
+
+    def created_key(name = "Scoped Key")
+      @user.api_keys.find_by!(name: name)
+    end
 end

@@ -2,6 +2,21 @@
 fr:
   settings:
     api_keys:
+      permission_fields:
+        broad_title: "Ces autorisations donnent accès à toutes vos données"
+        broad_body: "Les importations, les exportations et les discussions IA peuvent lire ou modifier les données de tous les autres domaines, quels que soient vos choix ci-dessus. Ne les accordez que si nécessaire."
+        descriptions:
+          accounts: "Comptes, soldes, évaluations, relevés et bilan"
+          transactions: "Transactions, ventilations, pièces jointes, virements et transactions récurrentes"
+          categories: "Catégories, étiquettes, marchands et règles"
+          budgets: "Budgets et leurs catégories"
+          investments: "Positions, opérations, titres et cours"
+          reports: "Flux de trésorerie, analyse des dépenses et export des rapports"
+          sync: "État de la synchronisation et lancement d'une synchronisation"
+          connections: "État des connexions bancaires et paramètres de la famille"
+          imports: "Fichiers d'importation pouvant créer tout type d'enregistrement"
+          exports: "Sauvegardes complètes des données de votre famille"
+          chats: "Conversations avec l'assistant, qui peut lire et modifier vos données"
       create:
         success: Votre clé API a été créée avec succès
         creation_failed: "Impossible de créer votre clé API. Veuillez réessayer."
@@ -45,6 +60,18 @@ fr:
       key_reveal:
         copied: Copié !
       new:
+        scope_custom: "Personnalisé"
+        scope_custom_description: "Choisissez précisément les domaines que cette clé peut lire ou modifier"
+        expiration_label: "Expiration"
+        expiration_help: "La clé cesse de fonctionner à la fin de cette journée."
+        expires_on_label: "Date d'expiration"
+        expirations:
+          30_days: "30 jours"
+          60_days: "60 jours"
+          90_days: "90 jours"
+          1_year: "1 an"
+          custom: "Date personnalisée"
+          none: "Sans expiration"
         cancel: Annuler
         create_key: Créer une clé API
         create_new_api_key: Créer une nouvelle clé API
@@ -72,6 +99,21 @@ fr:
         subtitle: Générez une nouvelle clé API pour accéder à vos données Sure par programmation.
         title: Créer une clé API
       shared:
+        never_expires: "N'expire jamais"
+        expires_on: "Expire le %{date}"
+        no_access: "Aucun accès"
+        areas:
+          accounts: "Comptes"
+          transactions: "Transactions"
+          categories: "Catégories et règles"
+          budgets: "Budgets"
+          investments: "Investissements"
+          reports: "Rapports"
+          sync: "Synchronisation"
+          connections: "Connexions"
+          imports: "Importations"
+          exports: "Exportations"
+          chats: "Discussions IA"
         active: Actif
         created_ago: Créé il y a %{time}
         last_used_ago: Utilisé il y a %{time}

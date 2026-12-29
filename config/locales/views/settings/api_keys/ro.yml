@@ -11,6 +11,39 @@ ro:
         read_balances: "Vizualizează Solduri"
         write_transactions: "Creează Tranzacții"
     api_keys:
+      permission_fields:
+        broad_title: "Aceste permisiuni ajung la toate datele tale"
+        broad_body: "Importurile, exporturile și conversațiile AI pot citi sau modifica date din toate celelalte zone, indiferent de selecția de mai sus. Acordă-le doar când este necesar."
+        descriptions:
+          accounts: "Conturi, solduri, evaluări, extrase și bilanț"
+          transactions: "Tranzacții, împărțiri, atașamente, transferuri și tranzacții recurente"
+          categories: "Categorii, etichete, comercianți și reguli"
+          budgets: "Bugete și categoriile lor"
+          investments: "Dețineri, tranzacții bursiere, titluri și prețuri"
+          reports: "Flux de numerar, analiza cheltuielilor și exportul rapoartelor"
+          sync: "Starea sincronizării și pornirea uneia noi"
+          connections: "Starea conexiunilor bancare și setările familiei"
+          imports: "Fișiere de import care pot crea orice tip de înregistrare"
+          exports: "Copii de rezervă complete ale datelor familiei tale"
+          chats: "Conversații cu asistentul, care îți poate citi și modifica datele"
+      shared:
+        never_expires: "Nu expiră niciodată"
+        expires_on: "Expiră pe %{date}"
+        no_access: "Fără acces"
+        scope_read_only: "Doar citire"
+        scope_read_write: "Citire și scriere"
+        areas:
+          accounts: "Conturi"
+          transactions: "Tranzacții"
+          categories: "Categorii și reguli"
+          budgets: "Bugete"
+          investments: "Investiții"
+          reports: "Rapoarte"
+          sync: "Sincronizare"
+          connections: "Conexiuni"
+          imports: "Importuri"
+          exports: "Exporturi"
+          chats: "Conversații AI"
       show:
         title: "Gestionare Chei API"
         no_api_key:
@@ -42,6 +75,18 @@ ro:
           revoke_key: "Revocă Cheia"
           revoke_confirmation: "Ești sigur că vrei să revocezi această cheie API? Această acțiune nu poate fi anulată și va dezactiva imediat toate aplicațiile care folosesc această cheie."
       new:
+        scope_custom: "Personalizat"
+        scope_custom_description: "Alege exact ce zone poate citi sau modifica această cheie"
+        expiration_label: "Expirare"
+        expiration_help: "Cheia încetează să funcționeze la sfârșitul acestei zile."
+        expires_on_label: "Data expirării"
+        expirations:
+          30_days: "30 de zile"
+          60_days: "60 de zile"
+          90_days: "90 de zile"
+          1_year: "1 an"
+          custom: "Dată personalizată"
+          none: "Fără expirare"
         title: "Creează Cheie API"
         create_new_key: "Creează o Cheie API Nouă"
         description: "Configurează noua ta cheie API cu un nume descriptiv și permisiuni adecvate."
