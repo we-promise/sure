@@ -3387,6 +3387,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "sparkline does not trigger auto-sync" do
+    @user.family.update!(auto_sync_on_login: true)
     Sync.destroy_all
     Family.any_instance.expects(:sync_later).never
 
