@@ -187,15 +187,17 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
     entry.mark_user_modified!
     entry.trade.update_column(:extra, { "exchange_rate" => 1.2 })
 
-    order["fill"]["type"] = "FOP"
+    order["fill"]["type"] = " fop "
     @trading212_account.update!(raw_orders_payload: [ order ])
     assert_no_difference -> { @account.entries.count } do
       2.times do
         assert_equal 1, Trading212Account::ActivitiesProcessor.new(@trading212_account).process[:trades]
       end
-      order["fill"].delete("type")
-      @trading212_account.update!(raw_orders_payload: [ order ])
-      assert_equal 0, Trading212Account::ActivitiesProcessor.new(@trading212_account).process[:trades]
+      [ nil, "unknown" ].each do |unknown_type|
+        order["fill"]["type"] = unknown_type
+        @trading212_account.update!(raw_orders_payload: [ order ])
+        assert_equal 0, Trading212Account::ActivitiesProcessor.new(@trading212_account).process[:trades]
+      end
     end
 
     entry.reload
@@ -228,6 +230,32 @@ class Trading212ActivitiesProcessorTest < ActiveSupport::TestCase
     dates = [ before_transfer, transfer_date ]
     assert_equal [ 15, 5 ], @account.holdings.where(security: security, date: dates).order(:date).pluck(:qty)
     assert_equal [ 100, 100 ], @account.balances.where(date: dates).order(:date).pluck(:end_cash_balance)
+  end
+
+  test "a corrected Trading 212 fill remains a sale on repeated syncs" do
+    order = {
+      "order" => { "status" => "FILLED", "side" => "SELL",
+                   "instrument" => { "ticker" => "AAPL_US_EQ", "currency" => "USD" } },
+      "fill" => { "id" => "corrected_fop", "type" => "FOP", "quantity" => "-2", "price" => "100" }
+    }
+    @trading212_account.update!(raw_orders_payload: [ order ])
+    assert_equal 1, Trading212Account::ActivitiesProcessor.new(@trading212_account).process[:trades]
+    entry = @account.entries.find_by!(external_id: "trading212_order_corrected_fop")
+    entry.update!(notes: "Reviewed", name: "My sale")
+    entry.lock_saved_attributes!
+    entry.mark_user_modified!
+
+    order["fill"]["type"] = " TRADE "
+    @trading212_account.update!(raw_orders_payload: [ order ])
+    2.times do
+      assert_equal 1, Trading212Account::ActivitiesProcessor.new(@trading212_account).process[:trades]
+      entry.reload
+      assert_equal(-200, entry.amount)
+      assert_equal "Sell", entry.trade.investment_activity_label
+      assert entry.trade.disposal?
+      assert_equal "Reviewed", entry.notes
+      assert_equal "My sale", entry.name
+    end
   end
 
   test "uses the signed fill quantity for a new inbound FOP transfer" do

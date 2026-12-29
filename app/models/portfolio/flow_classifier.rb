@@ -296,15 +296,15 @@ class Portfolio::FlowClassifier
         WHEN entries.entryable_type = 'Transaction' AND (#{pending_sql}) THEN NULL
         WHEN transactions.transfer_id IS NOT NULL AND transactions.kind = 'standard' THEN 'fee'
         WHEN entries.entryable_type = 'Trade' AND (#{Trade.provider_cashless_transfer_sql(entry: 'entries', trade: 'trades')})
-          THEN CASE WHEN #{security_transfer_counterpart_in_scope_sql} THEN 'internal' ELSE #{direction_sql} END
+          THEN #{security_transfer_resolution_sql}
         WHEN #{label_sql} IN (#{quote_list(INCOME_LABELS)}) THEN 'income'
         WHEN #{label_sql} IN (#{quote_list(FEE_LABELS)}) THEN 'fee'
         WHEN #{label_sql} IN (#{quote_list(INTERNAL_LABELS)}) THEN 'internal'
-        WHEN entries.entryable_type = 'Trade' AND #{label_sql} IN (#{quote_list(cash_settled_labels)})
+        WHEN entries.entryable_type = 'Trade' AND #{label_sql} IN (#{quote_list(EXTERNAL_LABELS)})
           AND trades.qty * entries.amount > 0 THEN 'internal'
         WHEN #{label_sql} IN (#{quote_list(EXTERNAL_LABELS)}) THEN #{transfer_resolution_sql}
         WHEN #{label_sql} = '#{TRANSFER_LABEL}' AND entries.entryable_type = 'Trade'
-          THEN CASE WHEN #{security_transfer_counterpart_in_scope_sql} THEN 'internal' ELSE #{direction_sql} END
+          THEN #{security_transfer_resolution_sql}
         WHEN #{label_sql} = '#{TRANSFER_LABEL}' THEN #{transfer_resolution_sql}
         WHEN entries.entryable_type = 'Trade' THEN 'internal'
         WHEN transactions.kind IN (#{quote_list(Transaction::TRANSFER_KINDS)}) THEN #{transfer_resolution_sql}
@@ -358,10 +358,6 @@ class Portfolio::FlowClassifier
     # it is an external flow by direction.
     def cash_settled?(entry, trade)
       (trade.qty * entry.amount).positive?
-    end
-
-    def cash_settled_labels
-      strict_leg_pairing ? EXTERNAL_LABELS + [ TRANSFER_LABEL ] : EXTERNAL_LABELS
     end
 
     # A cash-only trade (qty 0) has no quantity sign, so its direction comes
@@ -508,6 +504,11 @@ class Portfolio::FlowClassifier
     # journal leg, in another account, and this entry's own side holds none
     # but the entry itself, which it holds when the entry is in scope on its
     # date (a journal leg reaching here is never cash-settled).
+    def security_transfer_resolution_sql
+      cash_settled = "trades.qty * entries.amount > 0 OR " if strict_leg_pairing
+      "CASE WHEN #{cash_settled}#{security_transfer_counterpart_in_scope_sql} THEN 'internal' ELSE #{direction_sql} END"
+    end
+
     def security_transfer_counterpart_in_scope_sql
       if strict_leg_pairing
         <<~SQL.squish

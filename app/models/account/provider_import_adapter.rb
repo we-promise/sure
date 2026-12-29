@@ -752,21 +752,24 @@ class Account::ProviderImportAdapter
         raise ArgumentError, "Entry with external_id '#{external_id}' already exists with different entryable type: #{entry.entryable_type}"
       end
 
-      missing_trading212_type = source == "trading212" && cashless_transfer.nil?
-      if entry.persisted? && (cashless_transfer || missing_trading212_type)
+      trading212_order = source == "trading212"
+      if entry.persisted? && (trading212_order || !cashless_transfer.nil?)
         # Match the lock order of nested edits so neither row can change while we check field locks.
         trade.lock!("FOR NO KEY UPDATE")
         entry.lock!("FOR NO KEY UPDATE")
         entry.entryable = trade
 
-        if missing_trading212_type && trade.provider_cashless_transfer?
-          raise ArgumentError, "Missing fill type for a confirmed cashless transfer"
+        if trading212_order && cashless_transfer.nil? && trade.provider_cashless_transfer?
+          raise ArgumentError, "Missing or unrecognized fill type for a confirmed cashless transfer"
         end
       end
 
       label = activity_label || (quantity > 0 ? "Buy" : "Sell")
       existing_label = trade.investment_activity_label
-      side_correction = cashless_transfer && Trade::SIDE_LABELS.include?(existing_label)
+      cash_settlement_correction = cashless_transfer == false && trade.provider_cashless_transfer?
+      protect_fields = entry.persisted? && (cashless_transfer || cash_settlement_correction || (trading212_order && cashless_transfer == false))
+      side_correction = (cashless_transfer && Trade::SIDE_LABELS.include?(existing_label)) ||
+                        (cash_settlement_correction && existing_label == Trade::TRANSFER_LABEL)
       if entry.user_modified? && !side_correction
         label = trade.investment_activity_label.presence || label
       end
@@ -775,7 +778,15 @@ class Account::ProviderImportAdapter
         raise ArgumentError, "Locked amount conflicts with a cashless transfer. Set the amount to zero or unlock it before syncing."
       end
 
-      if cashless_transfer && entry.persisted? && currency != trade.currency && trade.locked?(:price) != trade.locked?(:currency)
+      if cash_settlement_correction &&
+          ((entry.locked?(:amount) && entry.amount != amount.to_d) ||
+           (entry.locked?(:currency) && entry.currency != currency) ||
+           (trade.locked?(:qty) && trade.qty != quantity) ||
+           (trade.locked?(:currency) && trade.currency != currency))
+        raise ArgumentError, "Locked cash, quantity, or currency conflicts with the corrected trade. Unlock the conflicting fields before syncing."
+      end
+
+      if (cashless_transfer || cash_settlement_correction) && entry.persisted? && currency != trade.currency && trade.locked?(:price) != trade.locked?(:currency)
         retained_price = trade.locked?(:price) ? trade.price : price.to_d
         raise ArgumentError, "Locked valuation conflicts with provider currency" unless retained_price.zero?
       end
@@ -786,7 +797,7 @@ class Account::ProviderImportAdapter
         currency: currency,
         investment_activity_label: label
       }
-      trade_attributes[:exchange_rate] = exchange_rate if !exchange_rate.nil? || cashless_transfer
+      trade_attributes[:exchange_rate] = exchange_rate if !exchange_rate.nil? || cashless_transfer || cash_settlement_correction
       trade_attributes[:fee] = fee unless fee.nil?
 
       entry_attributes = {
@@ -795,16 +806,19 @@ class Account::ProviderImportAdapter
         currency: currency
       }
 
-      if entry.persisted? && cashless_transfer
+      if protect_fields
         entry_attributes.reject! { |attribute, _| entry.locked?(attribute) }
         trade_attributes.delete(:security) if trade.locked?(:security_id)
         trade_attributes.delete(:exchange_rate) if trade.locked?(:extra)
         trade_attributes.reject! { |attribute, _| trade.locked?(attribute) }
       end
 
+      if (trade_attributes.key?(:exchange_rate) || !cashless_transfer.nil?) && !trade.extra.is_a?(Hash)
+        trade.extra = {}
+      end
       trade.assign_attributes(trade_attributes)
-      unless cashless_transfer && entry.persisted? && entry.locked?(:name)
-        named_quantity = cashless_transfer ? trade.qty : quantity
+      unless protect_fields && entry.locked?(:name)
+        named_quantity = protect_fields ? trade.qty : quantity
         trade_type = if cashless_transfer
           named_quantity.negative? ? "transfer_out" : "transfer_in"
         else

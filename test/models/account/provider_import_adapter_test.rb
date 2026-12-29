@@ -900,6 +900,82 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal [ BigDecimal("2"), BigDecimal("100"), "USD" ], entry.trade.reload.attributes.values_at("qty", "price", "currency")
   end
 
+  test "a cash settlement correction refreshes a generated transfer label after a notes edit" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+
+    [ -2, 2 ].each do |quantity|
+      attributes = { external_id: "settlement_#{quantity}", security: securities(:aapl), quantity: quantity,
+                     price: 100, currency: "USD", date: Date.current, source: "trading212" }
+      entry = adapter.import_trade(**attributes, amount: 0, activity_label: "Transfer", cashless_transfer: true)
+      entry.reload
+      entry.trade.reload
+      entry.update!(notes: "My note")
+      entry.lock_saved_attributes!
+      entry.mark_user_modified!
+
+      adapter.import_trade(**attributes, amount: quantity * 100, cashless_transfer: false)
+
+      assert_equal quantity * 100, entry.reload.amount
+      assert_equal quantity.negative? ? "Sell" : "Buy", entry.trade.investment_activity_label
+      assert_equal quantity.negative?, entry.trade.disposal?
+      assert_equal "My note", entry.notes
+      assert_not entry.trade.provider_cashless_transfer?
+    end
+  end
+
+  test "cash settlement corrections reject conflicting locked fields without changing the transfer" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    attributes = { security: securities(:aapl), quantity: -2, price: 100, currency: "USD",
+                   date: Date.current, source: "trading212" }
+
+    [ :amount, :entry_currency, :quantity, :trade_currency ].each do |field|
+      entry = adapter.import_trade(**attributes, external_id: field.to_s, amount: 0,
+                                   activity_label: "Transfer", cashless_transfer: true)
+      case field
+      when :amount
+        entry.lock_attr!(:amount)
+      when :entry_currency
+        entry.update!(currency: "GBP")
+        entry.lock_attr!(:currency)
+      when :quantity
+        entry.trade.update!(qty: 2)
+        entry.trade.lock_attr!(:qty)
+      when :trade_currency
+        entry.trade.update!(currency: "GBP")
+        entry.trade.lock_attr!(:currency)
+      end
+
+      assert_raises(ArgumentError) do
+        adapter.import_trade(**attributes, external_id: field.to_s, amount: -200, cashless_transfer: false)
+      end
+      assert_equal 0, entry.reload.amount
+      assert entry.trade.provider_cashless_transfer?
+      assert_equal "Transfer", entry.trade.investment_activity_label
+    end
+  end
+
+  test "replay replaces malformed trade metadata before writing a rate or classification" do
+    adapter = Account::ProviderImportAdapter.new(accounts(:investment))
+    [ [ true, nil ], [ false, 1.2 ], [ false, nil ] ].each_with_index do |(cashless_transfer, exchange_rate), index|
+      attributes = { external_id: "malformed_#{index}", security: securities(:aapl), quantity: -2,
+                     price: 100, currency: "EUR", date: Date.current, source: "trading212" }
+      entry = adapter.import_trade(**attributes, amount: -200)
+      entry.trade.update_column(:extra, "bad metadata")
+
+      adapter.import_trade(**attributes, amount: cashless_transfer ? 0 : -200,
+                           activity_label: cashless_transfer ? "Transfer" : "Sell",
+                           cashless_transfer: cashless_transfer, exchange_rate: exchange_rate)
+
+      trade = entry.reload.trade
+      assert_equal cashless_transfer, trade.provider_cashless_transfer?
+      if exchange_rate
+        assert_equal exchange_rate, trade.exchange_rate
+      else
+        assert_nil trade.exchange_rate
+      end
+    end
+  end
+
   # So user-entered fees aren't erased by syncing from providers that don't report fees
   test "preserves existing trade fee when reimport omits it" do
     investment_account = accounts(:investment)

@@ -67,8 +67,11 @@ class Trading212Account::ActivitiesProcessor
       security = resolve_security_direct(isin, ticker, name)
       return false unless security
 
-      fill_type       = fill[:type].to_s.upcase.presence
-      transfer        = fill_type && fill_type == "FOP"
+      fill_type       = fill[:type].to_s.strip.upcase
+      transfer        = case fill_type
+      when "FOP" then true
+      when "TRADE" then false
+      end
       is_buy          = transfer ? quantity.positive? : order[:side].to_s.upcase == "BUY"
       activity_label  = transfer ? Trade::TRANSFER_LABEL : (is_buy ? "Buy" : "Sell")
       signed_quantity = is_buy ? filled_quantity : -filled_quantity
