@@ -1,7 +1,19 @@
 ---
 it:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "Autorizzazioni"
+        expiration: "Scadenza"
+        expires_on: "Data di scadenza"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "deve essere Sola lettura, Lettura/Scrittura o un'autorizzazione valida per area"
+            expires_on:
+              not_in_future: "deve essere una data futura"
+            expires_at:
+              not_in_future: "deve essere una data futura"
           cannot_destroy_demo_key: "Impossibile eliminare la chiave API di monitoraggio demo"

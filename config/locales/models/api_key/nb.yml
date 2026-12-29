@@ -1,7 +1,19 @@
 ---
 nb:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "Tillatelser"
+        expiration: "Utløp"
+        expires_on: "Utløpsdato"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "må være kun lesing, lesing/skriving eller én gyldig tillatelse per område"
+            expires_on:
+              not_in_future: "må være i fremtiden"
+            expires_at:
+              not_in_future: "må være i fremtiden"
           cannot_destroy_demo_key: Kan ikke slette API-nøkkelen for demoovervåking

@@ -1,7 +1,19 @@
 ---
 nl:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "Machtigingen"
+        expiration: "Vervaltermijn"
+        expires_on: "Vervaldatum"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "moet Alleen lezen, Lezen/Schrijven of één geldige machtiging per onderdeel zijn"
+            expires_on:
+              not_in_future: "moet in de toekomst liggen"
+            expires_at:
+              not_in_future: "moet in de toekomst liggen"
           cannot_destroy_demo_key: "Kan de API-sleutel voor demomonitoring niet verwijderen"

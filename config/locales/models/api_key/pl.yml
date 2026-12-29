@@ -1,7 +1,19 @@
 ---
 pl:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "Uprawnienia"
+        expiration: "Wygaśnięcie"
+        expires_on: "Data wygaśnięcia"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "musi to być tylko odczyt, odczyt/zapis lub jedno prawidłowe uprawnienie na obszar"
+            expires_on:
+              not_in_future: "musi być datą przyszłą"
+            expires_at:
+              not_in_future: "musi być datą przyszłą"
           cannot_destroy_demo_key: Nie można usunąć demonstracyjnego klucza API monitorowania

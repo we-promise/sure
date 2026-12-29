@@ -1,7 +1,19 @@
 ---
 pt-BR:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "Permissões"
+        expiration: "Expiração"
+        expires_on: "Data de expiração"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "deve ser Somente leitura, Leitura/Gravação ou uma permissão válida por área"
+            expires_on:
+              not_in_future: "deve ser uma data futura"
+            expires_at:
+              not_in_future: "deve ser uma data futura"
           cannot_destroy_demo_key: Não é possível excluir a chave de API de monitoramento da demonstração

@@ -1,7 +1,19 @@
 ---
 hu:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "Engedélyek"
+        expiration: "Lejárat"
+        expires_on: "Lejárat dátuma"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "csak olvasási, olvasási/írási vagy területenként egy érvényes engedély lehet"
+            expires_on:
+              not_in_future: "jövőbeli dátum kell legyen"
+            expires_at:
+              not_in_future: "jövőbeli dátum kell legyen"
           cannot_destroy_demo_key: "A demo felügyeleti API-kulcs nem törölhető"

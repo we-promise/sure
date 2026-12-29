@@ -1,7 +1,19 @@
 ---
 tr:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "İzinler"
+        expiration: "Geçerlilik süresi"
+        expires_on: "Son geçerlilik tarihi"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "salt okunur, okuma/yazma veya alan başına bir geçerli izin olmalıdır"
+            expires_on:
+              not_in_future: "gelecekte bir tarih olmalıdır"
+            expires_at:
+              not_in_future: "gelecekte bir tarih olmalıdır"
           cannot_destroy_demo_key: Demo izleme API anahtarı silinemez

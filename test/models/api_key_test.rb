@@ -93,11 +93,15 @@ class ApiKeyTest < ActiveSupport::TestCase
   end
 
   test "should not be active when expired" do
-    @api_key.expires_at = 1.day.ago
+    @api_key.expires_at = 1.day.from_now
     @api_key.save!
 
-    assert_not @api_key.active?
-    assert @api_key.expired?
+    travel_to @api_key.expires_at + 1.second do
+      assert_not @api_key.active?
+      assert @api_key.expired?
+      assert_not_includes ApiKey.active, @api_key
+      assert_nil ApiKey.find_by_value(@api_key.plain_key)
+    end
   end
 
   test "should be active when expires_at is in the future" do
@@ -255,8 +259,8 @@ class ApiKeyTest < ActiveSupport::TestCase
   end
 
   test "should exclude expired api keys from active scope" do
-    @api_key.expires_at = 1.day.ago
     @api_key.save!
+    @api_key.update!(expires_at: 1.day.ago)
     active_keys = ApiKey.active
 
     assert_not_includes active_keys, @api_key
@@ -272,13 +276,52 @@ class ApiKeyTest < ActiveSupport::TestCase
   test "should not allow multiple scopes" do
     @api_key.scopes = [ "read", "read_write" ]
     assert_not @api_key.valid?
-    assert_includes @api_key.errors[:scopes], "can only have one permission level"
+    assert_includes @api_key.errors[:scopes], "must be Read Only, Read/Write or one valid permission per area"
   end
 
   test "should validate scope values" do
     @api_key.scopes = [ "invalid_scope" ]
     assert_not @api_key.valid?
-    assert_includes @api_key.errors[:scopes], "must be either 'read' or 'read_write'"
+    assert_includes @api_key.errors[:scopes], "must be Read Only, Read/Write or one valid permission per area"
+  end
+
+  test "accepts one scope per area" do
+    @api_key.scopes = [ "transactions:write", "accounts:read" ]
+    assert @api_key.valid?
+  end
+
+  test "cannot be created already expired" do
+    @api_key.expires_at = 1.minute.ago
+    assert_not @api_key.valid?
+    assert_includes @api_key.errors[:expires_at], "must be in the future"
+  end
+
+  test "an expiration period lasts through the end of its last day in the current time zone" do
+    Time.use_zone("America/Montevideo") do
+      travel_to Time.zone.local(2026, 1, 10, 22, 30) do
+        @api_key.expiration = "30_days"
+        @api_key.save!
+        assert_equal Time.zone.local(2026, 2, 9).end_of_day.to_i, @api_key.expires_at.to_i
+      end
+    end
+  end
+
+  test "a custom expiration needs a valid date that has not passed" do
+    { "" => "can't be blank", "not-a-date" => "can't be blank", 1.day.ago.to_date.iso8601 => "must be in the future" }.each do |date, message|
+      @api_key.assign_attributes(expiration: "custom", expires_on: date)
+      assert_not @api_key.valid?, date
+      assert_includes @api_key.errors[:expires_on], message
+    end
+
+    @api_key.expires_on = Date.current.iso8601
+    assert @api_key.valid?
+    assert_equal Date.current.end_of_day.to_i, @api_key.expires_at.to_i
+  end
+
+  test "rejects an unknown expiration instead of never expiring" do
+    @api_key.expiration = "forever"
+    assert_not @api_key.valid?
+    assert @api_key.errors.of_kind?(:expiration, :inclusion)
   end
 
   test "should prevent destroying demo monitoring api key" do

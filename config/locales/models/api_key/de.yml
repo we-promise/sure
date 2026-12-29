@@ -1,7 +1,19 @@
 ---
 de:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "Berechtigungen"
+        expiration: "Ablauf"
+        expires_on: "Ablaufdatum"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "muss Nur lesen, Lesen/Schreiben oder eine gültige Berechtigung pro Bereich sein"
+            expires_on:
+              not_in_future: "muss in der Zukunft liegen"
+            expires_at:
+              not_in_future: "muss in der Zukunft liegen"
           cannot_destroy_demo_key: Der API-Key für die Demo-Überwachung lässt sich nicht löschen

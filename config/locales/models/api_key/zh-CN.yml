@@ -1,7 +1,19 @@
 ---
 zh-CN:
   activerecord:
+    attributes:
+      api_key:
+        scopes: "权限"
+        expiration: "有效期"
+        expires_on: "过期日期"
     errors:
       models:
         api_key:
+          attributes:
+            scopes:
+              unsupported: "必须为只读、读/写，或每个范围一项有效权限"
+            expires_on:
+              not_in_future: "必须是将来的日期"
+            expires_at:
+              not_in_future: "必须是将来的日期"
           cannot_destroy_demo_key: 不能删除演示监控 API 密钥
