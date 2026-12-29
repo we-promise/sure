@@ -96,14 +96,108 @@ class KrakenAccount::LegacySecurityReconcilerTest < ActiveSupport::TestCase
     assert_not Holding.exists?(old.id)
   end
 
-  test "leaves a locked snapshot alone" do
+  # A remap is the user's: the row keeps its security, and only the provider's
+  # side moves, so the next sync finds this row instead of adding a second one.
+  test "a security-locked snapshot keeps its security and moves its provider identity" do
     day = Date.current - 3
+    chosen = Security.create!(ticker: "CRYPTO:MYNANO", name: "My Nano", exchange_operating_mic: KrakenAccount::SecurityResolver::EXCHANGE_MIC)
     locked = snapshot(@nano, day, "kraken_NANO_spot_#{day}")
-    locked.update_columns(security_locked: true)
+    locked.update_columns(security_id: chosen.id, provider_security_id: @nano.id, security_locked: true)
 
     reconcile
 
-    assert_equal @nano.id, locked.reload.security_id
+    locked.reload
+    assert_equal chosen.id, locked.security_id
+    assert_equal @xno.id, locked.provider_security_id
+    assert_equal "kraken_XNO_spot_#{day}", locked.external_id
+  end
+
+  # 10 NANO with a locked basis of $0.60, synced again the same day at $0.80:
+  # one row worth $8, not that row plus a second XNO one ($16).
+  test "a cost-basis-locked snapshot moves and two same-day syncs keep one row" do
+    today = Date.current
+    locked = snapshot(@nano, today, "kraken_NANO_spot_#{today}")
+    locked.update_columns(cost_basis: 6, cost_basis_locked: true)
+    xno_payload(10)
+
+    2.times do
+      reconcile
+      KrakenAccount::HoldingsProcessor.new(@kraken_account.reload).process
+    end
+
+    rows = @account.holdings.where(date: today)
+    assert_equal 1, rows.count
+    assert_equal locked.id, rows.first.id
+    assert_equal @xno.id, rows.first.security_id
+    assert_equal 8, rows.first.amount.to_i
+    assert_equal 6, rows.first.cost_basis.to_i
+    assert rows.first.cost_basis_locked?
+  end
+
+  test "the next day's sync carries on from the moved snapshot" do
+    today = Date.current
+    locked = snapshot(@nano, today, "kraken_NANO_spot_#{today}")
+    locked.update_columns(cost_basis: 6, cost_basis_locked: true)
+    xno_payload(10)
+    reconcile
+
+    travel_to(today + 1.day) do
+      KrakenAccount::HoldingsProcessor.new(@kraken_account.reload).process
+    end
+
+    assert_equal 1, @account.holdings.where(date: today).count
+    next_day = @account.holdings.where(date: today + 1)
+    assert_equal 1, next_day.count
+    assert_equal @xno.id, next_day.first.security_id
+    assert_equal 0, @account.holdings.where(security_id: @nano.id).count
+  end
+
+  # The day's canonical row was written by the user (or another provider), so
+  # it is not Kraken's to replace: both rows stay.
+  test "keeps a legacy snapshot when the same-day canonical row is not Kraken's" do
+    today = Date.current
+    legacy = snapshot(@nano, today, "kraken_NANO_spot_#{today}")
+    manual = @account.holdings.create!(security: @xno, qty: 3, amount: 2, currency: "USD", date: today, price: 0.8)
+
+    reconcile
+
+    assert_equal @nano.id, legacy.reload.security_id
+    assert_equal "kraken_NANO_spot_#{today}", legacy.external_id
+    assert Holding.exists?(manual.id)
+  end
+
+  test "keeps the user's locked legacy row over a plain same-day Kraken reading" do
+    today = Date.current
+    locked = snapshot(@nano, today, "kraken_NANO_spot_#{today}")
+    locked.update_columns(cost_basis: 6, cost_basis_locked: true)
+    fresh = snapshot(@xno, today, "kraken_XNO_spot_#{today}")
+
+    reconcile
+
+    assert_not Holding.exists?(fresh.id)
+    locked.reload
+    assert_equal @xno.id, locked.security_id
+    assert_equal "kraken_XNO_spot_#{today}", locked.external_id
+    assert_equal 6, locked.cost_basis.to_i
+  end
+
+  # The batch was read before the user remapped the row: the row is read again
+  # under a lock, and the remap is kept.
+  test "rechecks a snapshot the user changed after it was selected" do
+    day = Date.current - 3
+    chosen = Security.create!(ticker: "CRYPTO:MYNANO", name: "My Nano", exchange_operating_mic: KrakenAccount::SecurityResolver::EXCHANGE_MIC)
+    row = snapshot(@nano, day, "kraken_NANO_spot_#{day}")
+    stale = Holding.find(row.id)
+    Holding.where(id: row.id).update_all(security_id: chosen.id, provider_security_id: @nano.id, security_locked: true)
+    batch = Object.new
+    batch.define_singleton_method(:find_each) { |&block| block.call(stale) }
+    KrakenAccount::LegacySecurityReconciler.any_instance.stubs(:snapshot_holdings).returns(batch)
+
+    reconcile
+
+    row.reload
+    assert_equal chosen.id, row.security_id
+    assert_equal "kraken_XNO_spot_#{day}", row.external_id
   end
 
   test "does nothing when only the legacy security exists" do
@@ -127,6 +221,12 @@ class KrakenAccount::LegacySecurityReconcilerTest < ActiveSupport::TestCase
         external_id: external_id, source: source,
         entryable: Trade.new(security: security, qty: 10, price: 0.8, currency: "USD")
       )
+    end
+
+    def xno_payload(balance)
+      @kraken_account.update!(raw_payload: { "assets" => [
+        { "symbol" => "XNO", "price_symbol" => "XNO", "balance" => balance.to_s, "price_usd" => "0.8", "source" => "spot" }
+      ] })
     end
 
     def snapshot(security, date, external_id)
