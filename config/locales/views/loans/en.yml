@@ -33,7 +33,7 @@ en:
       rate_change_add: Add rate change
       rate_change_remove: Remove
       term_changes: Term changes
-      term_changes_hint: "Record what your lender changed or announced: an extra repayment, a balance they confirmed or a new payment. A payment your lender announced can be dated in the future. Each date takes one row. These rows change the schedule and record nothing in the loan itself, so also record an extra repayment as a transfer to the loan, and a confirmed balance as a balance update."
+      term_changes_hint: "Record what your lender changed or announced: an extra repayment, a balance they confirmed or a new payment. A payment your lender announced can be dated in the future. Each date takes one row. These rows can change the schedule and record nothing in the loan itself, so also record an extra repayment as a transfer to the loan, and a confirmed balance as a balance update."
       term_changes_payment_hint: "After an extra repayment or a confirmed balance, enter your lender's new payment, or choose to recalculate the payment or keep it the same. Recalculating spreads the balance over the original term, so the loan ends on its original end date, also after an earlier kept payment. Keeping it the same usually ends the loan sooner; after a higher balance, what is left is due with the last payment. A later rate change recalculates the payment."
       term_changes_fixed_until_hint: "Fixed until is the day a fixed-rate period ends. For the period the loan opened with, add a row dated on the origination date with only that field."
       term_changes_empty: No term changes recorded. The schedule runs on the original terms.
