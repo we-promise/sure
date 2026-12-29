@@ -557,6 +557,19 @@ class RetirementPlanTest < ActiveSupport::TestCase
     end
   end
 
+  # Pounds have a rate into dollars and none into the loan's euros, so nothing
+  # says how much of the credit paid charges.
+  test "a lender's credit that cannot be compared with the loan's charges is income" do
+    mine = own_account(owner: @member, amount: 1_000)
+    loan = own_account(owner: @member, amount: 200_000, currency: "EUR", accountable: amortising_loan)
+    %w[EUR GBP].each { |currency| ExchangeRate.create!(from_currency: currency, to_currency: "USD", date: AS_OF - 1.month, rate: 1) }
+    create_transaction(account: mine, date: AS_OF - 1.month, amount: -5_000)
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: -800, currency: "EUR", kind: "loan_payment")
+    create_transaction(account: loan, date: AS_OF - 1.month, amount: -300, currency: "GBP")
+
+    assert_equal BigDecimal("63600"), RetirementPlan.for(@member).projection(as_of: AS_OF).annual_income
+  end
+
   # The payment counts through its rate into dollars, so the interest would be
   # counted beside it.
   test "a repayment that cannot be compared with the loan's charges covers them" do
@@ -653,6 +666,23 @@ class RetirementPlanTest < ActiveSupport::TestCase
       assert_equal BigDecimal("24000"), RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs, "month #{month}"
       [ mine, loan ].each(&:destroy!)
     end
+  end
+
+  # December 2025 opens on a Monday, whose posting has two days of November in
+  # it. A repayment on the 9th takes the day's interest from 22 to 20, so the rest
+  # comes to 30 days of 20, or nearly.
+  test "a weekend's interest on the first of the month is not taken for a premium" do
+    mine = own_account(owner: @member, amount: 1_000)
+    loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+    december = Date.new(2025, 12, 1).all_month
+    create_transaction(account: mine, date: december.first, amount: 2_000)
+    create_transfer(from_account: mine, to_account: loan, amount: 1_500, date: december.first).outflow_transaction.update!(kind: "loan_payment")
+    december.select(&:on_weekday?).each do |date|
+      day = date.day < 10 ? 22 : 20
+      create_transaction(account: loan, date: date, amount: date.monday? ? day * 3 : day)
+    end
+
+    assert_equal BigDecimal("24000"), RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs
   end
 
   # An extra repayment on the 14th takes the day's interest from 20 to 19.50.
