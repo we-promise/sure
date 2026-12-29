@@ -21,7 +21,7 @@ vi:
           budgets: "Ngân sách và các danh mục của chúng"
           investments: "Danh mục nắm giữ, lệnh mua bán, chứng khoán và giá"
           reports: "Dòng tiền, phân tích chi tiêu và xuất báo cáo"
-          sync: "Trạng thái đồng bộ và bắt đầu đồng bộ"
+          sync: "Trạng thái đồng bộ và bắt đầu đồng bộ, đồng thời áp dụng các quy tắc của bạn"
           connections: "Trạng thái kết nối ngân hàng và cài đặt gia đình"
           imports: "Tệp nhập có thể tạo mọi loại bản ghi"
           exports: "Bản sao lưu đầy đủ dữ liệu của gia đình bạn"

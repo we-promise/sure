@@ -21,7 +21,7 @@ de:
           budgets: "Budgets und ihre Kategorien"
           investments: "Bestände, Trades, Wertpapiere und Kurse"
           reports: "Cashflow, Ausgabenanalysen und Berichtsexport"
-          sync: "Synchronisierungsstatus und Starten einer Synchronisierung"
+          sync: "Synchronisierungsstatus und Starten einer Synchronisierung, die auch deine Regeln anwendet"
           connections: "Status der Bankverbindungen und Familieneinstellungen"
           imports: "Importdateien, die jede Art von Datensatz anlegen können"
           exports: "Vollständige Sicherungen deiner Familiendaten"

@@ -369,6 +369,21 @@ class Settings::ApiKeysControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to settings_api_key_path(new_key, newly_created: true)
   end
 
+  test "custom expiration uses the family's date, not the server's" do
+    @user.family.update!(timezone: "America/Montevideo")
+
+    travel_to Time.utc(2026, 6, 10, 1, 0) do
+      get new_settings_api_key_path
+      assert_select "input[name='api_key[expires_on]'][min='2026-06-09']"
+
+      post settings_api_keys_path, params: {
+        api_key: { name: "Last day", scopes: "read", expiration: "custom", expires_on: "2026-06-09" }
+      }
+      expires_at = @user.api_keys.find_by!(name: "Last day").expires_at
+      assert_equal Time.utc(2026, 6, 10, 2, 59, 59), expires_at.change(usec: 0)
+    end
+  end
+
   private
     def create_key(name: "Scoped Key", **attributes)
       post settings_api_keys_path, params: { api_key: { name: name, **attributes } }

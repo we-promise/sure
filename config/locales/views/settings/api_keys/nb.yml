@@ -21,7 +21,7 @@ nb:
           budgets: "Budsjetter og kategoriene deres"
           investments: "Beholdninger, handler, verdipapirer og kurser"
           reports: "Kontantstrøm, forbruksanalyse og rapporteksport"
-          sync: "Synkroniseringsstatus og oppstart av synkronisering"
+          sync: "Synkroniseringsstatus og oppstart av synkronisering, som også bruker reglene dine"
           connections: "Status for banktilkoblinger og familieinnstillinger"
           imports: "Importfiler som kan opprette alle typer oppføringer"
           exports: "Fullstendige sikkerhetskopier av familiens data"

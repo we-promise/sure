@@ -16,7 +16,7 @@ en:
           budgets: "Budgets and their categories"
           investments: "Holdings, trades, securities and prices"
           reports: "Cash flow, spending insights and the report export"
-          sync: "Sync status, and starting a sync"
+          sync: "Sync status, and starting a sync, which also applies your rules"
           connections: "Bank connection status and family settings"
           imports: "Import files that can create any kind of record"
           exports: "Full backups of your family's data"

@@ -21,7 +21,7 @@ nl:
           budgets: "Budgetten en hun categorieën"
           investments: "Posities, transacties in effecten, effecten en koersen"
           reports: "Kasstroom, uitgavenanalyse en rapportexport"
-          sync: "Synchronisatiestatus en het starten van een synchronisatie"
+          sync: "Synchronisatiestatus en het starten van een synchronisatie, die ook je regels toepast"
           connections: "Status van bankverbindingen en gezinsinstellingen"
           imports: "Importbestanden die elk soort record kunnen aanmaken"
           exports: "Volledige back-ups van de gegevens van uw gezin"

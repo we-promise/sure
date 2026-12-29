@@ -92,6 +92,21 @@ class Settings::ApiKeysTest < ApplicationSystemTestCase
     assert_text "Transactions: Read/Write"
   end
 
+  test "should ignore an invalid custom date after choosing a preset period" do
+    visit new_settings_api_key_path
+
+    fill_in "API Key Name", with: "Preset"
+    choose "Read Only"
+    select "Custom date", from: "Expiration"
+    fill_in "Expiration date", with: 1.year.ago.to_date
+    select "30 days", from: "Expiration"
+    assert_no_field "Expiration date"
+    click_button "Save API Key"
+
+    assert_text "API Key Created Successfully"
+    assert_in_delta 30.days.from_now, @user.api_keys.find_by!(name: "Preset").expires_at, 1.day
+  end
+
   test "should show API keys in navigation" do
     visit settings_api_keys_path
 

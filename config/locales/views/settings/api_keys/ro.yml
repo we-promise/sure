@@ -21,7 +21,7 @@ ro:
           budgets: "Bugete și categoriile lor"
           investments: "Dețineri, tranzacții bursiere, titluri și prețuri"
           reports: "Flux de numerar, analiza cheltuielilor și exportul rapoartelor"
-          sync: "Starea sincronizării și pornirea uneia noi"
+          sync: "Starea sincronizării și pornirea uneia noi, care aplică și regulile tale"
           connections: "Starea conexiunilor bancare și setările familiei"
           imports: "Fișiere de import care pot crea orice tip de înregistrare"
           exports: "Copii de rezervă complete ale datelor familiei tale"

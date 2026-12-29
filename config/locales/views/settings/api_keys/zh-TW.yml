@@ -21,7 +21,7 @@ zh-TW:
           budgets: "預算及其分類"
           investments: "持倉、買賣、證券和價格"
           reports: "現金流、支出分析和報告匯出"
-          sync: "同步狀態以及發起同步"
+          sync: "同步狀態以及發起同步（同時會套用您的規則）"
           connections: "銀行連線狀態和家庭設定"
           imports: "可建立任何類型紀錄的匯入檔案"
           exports: "家庭資料的完整備份"

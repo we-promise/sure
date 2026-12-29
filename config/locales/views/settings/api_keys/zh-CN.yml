@@ -16,7 +16,7 @@ zh-CN:
           budgets: "预算及其分类"
           investments: "持仓、买卖、证券和价格"
           reports: "现金流、支出分析和报告导出"
-          sync: "同步状态以及发起同步"
+          sync: "同步状态以及发起同步（同时会应用您的规则）"
           connections: "银行连接状态和家庭设置"
           imports: "可创建任何类型记录的导入文件"
           exports: "家庭数据的完整备份"

@@ -12,7 +12,7 @@ ca:
           budgets: "Pressupostos i les seves categories"
           investments: "Posicions, operacions, valors i preus"
           reports: "Flux de caixa, anàlisi de despeses i exportació d'informes"
-          sync: "Estat de la sincronització i inici d'una de nova"
+          sync: "Estat de la sincronització i inici d'una de nova, que també aplica les teves regles"
           connections: "Estat de les connexions bancàries i configuració familiar"
           imports: "Fitxers d'importació que poden crear qualsevol tipus de registre"
           exports: "Còpies completes de les dades de la teva família"

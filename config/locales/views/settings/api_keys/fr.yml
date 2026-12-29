@@ -12,7 +12,7 @@ fr:
           budgets: "Budgets et leurs catégories"
           investments: "Positions, opérations, titres et cours"
           reports: "Flux de trésorerie, analyse des dépenses et export des rapports"
-          sync: "État de la synchronisation et lancement d'une synchronisation"
+          sync: "État de la synchronisation et lancement d'une synchronisation, qui applique aussi vos règles"
           connections: "État des connexions bancaires et paramètres de la famille"
           imports: "Fichiers d'importation pouvant créer tout type d'enregistrement"
           exports: "Sauvegardes complètes des données de votre famille"

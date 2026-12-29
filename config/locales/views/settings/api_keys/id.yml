@@ -16,7 +16,7 @@ id:
           budgets: "Anggaran dan kategorinya"
           investments: "Kepemilikan, perdagangan, sekuritas, dan harga"
           reports: "Arus kas, analisis pengeluaran, dan ekspor laporan"
-          sync: "Status sinkronisasi dan memulai sinkronisasi"
+          sync: "Status sinkronisasi dan memulai sinkronisasi, yang juga menerapkan aturan Anda"
           connections: "Status koneksi bank dan pengaturan keluarga"
           imports: "File impor yang dapat membuat jenis data apa pun"
           exports: "Cadangan lengkap data keluarga Anda"
@@ -84,7 +84,7 @@ id:
         scope_custom: "Kustom"
         scope_custom_description: "Pilih dengan tepat area yang dapat dibaca atau diubah oleh kunci ini"
         expiration_label: "Masa berlaku"
-        expiration_help: "Kunci berhenti berfungsi pada akhir hari ini."
+        expiration_help: "Kunci berhenti berfungsi pada akhir tanggal yang dipilih."
         expires_on_label: "Tanggal kedaluwarsa"
         expirations:
           30_days: "30 hari"

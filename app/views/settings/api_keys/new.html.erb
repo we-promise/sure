@@ -27,12 +27,13 @@
       <%= render "settings/api_keys/permission_fields", form: form, levels: @api_key.access.levels %>
     </div>
 
-    <div class="group/expiration space-y-2">
+    <div class="space-y-2" data-controller="frequency-fields">
       <%= form.select :expiration,
           ApiKey::EXPIRATIONS.map { |value| [t(".expirations.#{value}"), value] },
-          { label: t(".expiration_label") } %>
+          { label: t(".expiration_label") },
+          { data: { frequency_fields_target: "preset", action: "change->frequency-fields#update" } } %>
 
-      <div class="hidden group-has-[option[value=custom]:checked]/expiration:block">
+      <div data-frequency-fields-target="group" data-presets="custom" class="hidden">
         <%= form.date_field :expires_on, label: t(".expires_on_label"), help_text: t(".expiration_help"), min: Date.current %>
       </div>
     </div>

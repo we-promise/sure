@@ -12,7 +12,7 @@ tr:
           budgets: "Bütçeler ve kategorileri"
           investments: "Varlıklar, alım satımlar, menkul kıymetler ve fiyatlar"
           reports: "Nakit akışı, harcama analizi ve rapor dışa aktarımı"
-          sync: "Senkronizasyon durumu ve yeni senkronizasyon başlatma"
+          sync: "Senkronizasyon durumu ve kurallarınızı da uygulayan yeni senkronizasyon başlatma"
           connections: "Banka bağlantılarının durumu ve aile ayarları"
           imports: "Her türde kayıt oluşturabilen içe aktarma dosyaları"
           exports: "Ailenizin verilerinin tam yedekleri"

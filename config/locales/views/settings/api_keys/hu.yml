@@ -21,7 +21,7 @@ hu:
           budgets: "Költségvetések és kategóriáik"
           investments: "Pozíciók, ügyletek, értékpapírok és árfolyamok"
           reports: "Pénzforgalom, költési elemzések és jelentésexport"
-          sync: "Szinkronizálás állapota és indítása"
+          sync: "Szinkronizálás állapota és indítása, ami a szabályokat is alkalmazza"
           connections: "Bankkapcsolatok állapota és családi beállítások"
           imports: "Importfájlok, amelyek bármilyen rekordot létrehozhatnak"
           exports: "A család adatainak teljes biztonsági mentése"

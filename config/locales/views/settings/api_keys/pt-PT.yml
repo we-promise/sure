@@ -16,7 +16,7 @@ pt-PT:
           budgets: "Orçamentos e as suas categorias"
           investments: "Posições, negociações, títulos e preços"
           reports: "Fluxo de caixa, análise de despesas e exportação de relatórios"
-          sync: "Estado da sincronização e início de uma nova"
+          sync: "Estado da sincronização e início de uma nova, que também aplica as suas regras"
           connections: "Estado das ligações bancárias e definições da família"
           imports: "Ficheiros de importação que podem criar qualquer tipo de registo"
           exports: "Cópias de segurança completas dos dados da sua família"
