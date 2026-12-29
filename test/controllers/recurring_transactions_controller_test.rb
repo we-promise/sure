@@ -1609,6 +1609,42 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to recurring_transactions_url
   end
 
+  # Without the preview there is no Bills page to manage a series from, so a
+  # transaction marked recurring by mistake must still be removable here.
+  test "settings list series with pause and remove actions without the preview flag" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => false))
+    manual = create_series(name: "Marked By Hand")
+
+    get recurring_transactions_url
+    assert_response :success
+
+    assert_match "Marked By Hand", response.body
+    assert_select "form[action='#{toggle_status_recurring_transaction_path(manual)}']"
+    assert_select "form[action='#{recurring_transaction_path(manual)}'] input[name='_method'][value='delete']"
+
+    delete recurring_transaction_url(manual), headers: { "HTTP_REFERER" => recurring_transactions_url }
+    assert_redirected_to recurring_transactions_url
+  end
+
+  # A removed detected series stays as an ended row whose identity blocks
+  # marking the transaction again, so Settings has to offer the way back.
+  test "settings let a removed series be resumed without the preview flag" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => false))
+    removed = create_series(name: "Removed Earlier", status: "ended")
+
+    get recurring_transactions_url
+    assert_response :success
+
+    assert_match "Removed Earlier", response.body
+    assert_match I18n.t("recurring_transactions.status.ended"), response.body
+    assert_select "form[action='#{toggle_status_recurring_transaction_path(removed)}']"
+    assert_select "form[action='#{recurring_transaction_path(removed)}']", count: 0
+
+    post toggle_status_recurring_transaction_url(removed), headers: { "HTTP_REFERER" => recurring_transactions_url }
+    assert_redirected_to recurring_transactions_url
+    assert removed.reload.active?
+  end
+
   # Sharing is per account: a read-only share may SEE the series everywhere the
   # app lists it, and must not be able to change or remove it. Mirrors
   # RecurringOccurrencesController#ensure_series_writable.
