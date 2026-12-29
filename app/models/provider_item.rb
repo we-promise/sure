@@ -42,8 +42,9 @@ class ProviderItem < ApplicationRecord
     @balance_readings ||= {}
   end
 
-  def balance_read(provider_account, on:, payments_fetched:)
-    balance_readings[provider_account.id] = BalanceReading.new(date: on, balance: provider_account.current_balance, payments_fetched: payments_fetched)
+  # Pass the balance when the account was reloaded since it was read.
+  def balance_read(provider_account, on:, payments_fetched:, balance: provider_account.current_balance)
+    balance_readings[provider_account.id] = BalanceReading.new(date: on, balance: balance, payments_fetched: payments_fetched)
   end
 
   # Whether the connection's card asks for new credentials. A provider that

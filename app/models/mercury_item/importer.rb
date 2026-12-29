@@ -102,6 +102,7 @@ class MercuryItem::Importer
     transactions_failed = 0
 
     mercury_item.mercury_accounts.joins(:account).merge(Account.visible).each do |mercury_account|
+      balance = mercury_account.current_balance
       begin
         result = fetch_and_store_transactions(mercury_account)
         if result[:success]
@@ -116,7 +117,7 @@ class MercuryItem::Importer
       end
 
       if updated_account_ids.include?(mercury_account.account_id.to_s)
-        mercury_item.balance_read(mercury_account, on: accounts_read_on, payments_fetched: result.present? && result[:success])
+        mercury_item.balance_read(mercury_account, on: accounts_read_on, balance: balance, payments_fetched: result.present? && result[:success])
       end
     end
 

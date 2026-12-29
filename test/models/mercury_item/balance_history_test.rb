@@ -25,6 +25,23 @@ class MercuryItem::BalanceHistoryTest < ActiveSupport::TestCase
   include ProviderBalanceHistoryTests
   tests_balance_history_of "Depository", "CreditCard"
 
+  test "a balance that setup reads while the payments are fetched is left to the next sync" do
+    account = link
+    sync
+    travel 1.day
+    @bank.after_balance = -> { provider_account.update!(current_balance: 11_800) }
+    sync
+
+    assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+
+    @bank.after_balance = nil
+    @bank.balance = 11_800
+    @bank.payments += payments({ "2026-12-27" => -200 })
+    sync
+    assert_equal [ [ "current_anchor", "2026-12-27", 11_800 ] ], recorded(account)
+    assert_balances HISTORY.merge("2026-12-27" => 11_800), account
+  end
+
   private
     def create_item = MercuryItem.create!(family: @family, name: "Mercury", token: "mercury-history-token")
     def client_class = Provider::Mercury
