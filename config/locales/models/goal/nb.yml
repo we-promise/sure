@@ -25,7 +25,8 @@ nb:
               blank: Angi hvor mange måneder med utgifter denne bufferen skal dekke.
               only_with_months_mode: Måneder med utgifter gjelder bare når målet er angitt på den måten.
             linked_accounts:
-              must_be_fundable: "Alle tilknyttede kontoer må være bank-, investerings- eller kryptokontoer."
+              must_be_fundable: "Alle tilknyttede kontoer må være bank-, investerings-, krypto-, eiendoms- eller kjøretøykontoer."
+              reserve_must_be_liquid: "En buffer kan ikke omfatte eiendom eller kjøretøy. Fjern tilknytningen, eller gjør dette til et engangsmål."
               must_belong_to_family: Tilknyttede kontoer må tilhøre samme husholdning som målet.
             kind:
               locked_while_released: Gjenåpne dette målet før du gjør det om til en buffer.

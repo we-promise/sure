@@ -62,9 +62,9 @@ class GoalPledge < ApplicationRecord
     is_trade = entry.entryable.is_a?(Trade)
 
     if is_valuation
-      # Never match a valuation delta on an investment or crypto account: it may
-      # be a market move, not a deposit, and would false-match.
-      return false if account&.balance_type == :investment
+      # Only a cash account's valuation delta can be a deposit. Elsewhere it may
+      # be a market move or a revaluation, and would false-match.
+      return false unless account&.balance_type == :cash
       return false if valuation_delta.nil? || valuation_delta.to_d <= 0
     elsif is_trade
       return false unless kind_transfer? && self.class.deposit_trade?(entry)

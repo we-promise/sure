@@ -18,7 +18,8 @@ it:
             base:
               at_least_one_linked_account_required: Scegli almeno un conto per finanziare questo obiettivo.
             linked_accounts:
-              must_be_fundable: Tutti i conti collegati devono essere conti correnti, conti di investimento o conti cripto.
+              must_be_fundable: "Tutti i conti collegati devono essere conti correnti, conti di investimento, conti cripto, proprietà o veicoli."
+              reserve_must_be_liquid: "Una riserva non può includere proprietà o veicoli. Scollegali o scegli un obiettivo una tantum."
               must_belong_to_family: I conti collegati devono appartenere alla stessa famiglia dell'obiettivo.
             currency:
               locked_after_linked: Impossibile cambiare la valuta dopo che l'obiettivo è stato collegato ai conti.

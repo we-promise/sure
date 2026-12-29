@@ -38,7 +38,8 @@ fr:
               blank: Indiquez combien de mois de dépenses cette réserve doit couvrir.
               only_with_months_mode: Les mois de dépenses ne s'appliquent que si la cible est exprimée ainsi.
             linked_accounts:
-              must_be_fundable: Tous les comptes liés doivent être des comptes de trésorerie, d'investissement ou de cryptomonnaies.
+              must_be_fundable: "Tous les comptes liés doivent être des comptes de trésorerie, d'investissement, de cryptomonnaies, des biens immobiliers ou des véhicules."
+              reserve_must_be_liquid: "Une réserve ne peut pas inclure de biens immobiliers ni de véhicules. Dissociez-les ou choisissez un objectif ponctuel."
               must_belong_to_family: Les comptes liés doivent appartenir au même foyer que l'objectif.
             progress_basis:
               locked_once_completed: Rouvrez ou restaurez cet objectif avant de changer ce qui est pris en compte.

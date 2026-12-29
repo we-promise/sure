@@ -99,8 +99,15 @@ Locales:
 
 A goal records a name, target amount, optional target date, color, optional
 icon, optional notes, currency, and an AASM `state` (`active` / `paused` /
-`completed` / `archived`). It links cash, investment and crypto accounts via the
-join table `goal_accounts`.
+`completed` / `archived`). It links cash, investment, crypto, property and
+vehicle accounts (`Goal::FUNDABLE_ACCOUNT_TYPES`) via the join table
+`goal_accounts`.
+
+A reserve (`kind: "maintained"`) refuses property and vehicles
+(`Goal::ILLIQUID_ACCOUNT_TYPES`), both when one is linked and when a goal that
+holds one becomes a reserve: a reserve is money to spend at short notice. A
+property or vehicle counts at its full value; a loan against it is not
+deducted. To count only the equity, earmark that amount.
 
 The goal's *progress* is computed live from its linked accounts. There is
 no ledger of contributions. `Goal#current_balance` sums, over the linked
@@ -129,7 +136,8 @@ snapshot and keeps the live calculation.
 Market gains come from `balances.net_market_flows`, which is derived from
 holdings, so an account synced as a bare balance with no holdings (common for
 crypto wallets) has none: its contribution progress equals its balance and
-price moves still show up.
+price moves still show up. Property and vehicles never have market flows, so
+the basis makes no difference there and a revaluation moves progress on both.
 
 A `GoalPledge` is an intent: amount, account, kind, status, expires_at.
 The status enum is `open` / `matched` / `cancelled` / `expired`. The kind
@@ -138,7 +146,7 @@ enum is `transfer` / `manual_save`; kind is decided at create time by
 
 ## Currencies and account allocations
 
-A goal can link cash, investment and crypto accounts in different currencies.
+A goal can link accounts in different currencies.
 New goals use the family's display currency, matching the target field; an
 existing goal's currency remains locked. Target, progress, consumed amount and pledges use goal
 currency. Each `GoalAccount#allocated_amount` remains in its account's currency.
@@ -206,7 +214,7 @@ this order:
 
 1. **Transactions.** At least one counted transaction in the 90-day
    window: the net inflow above, divided by three. Unchanged.
-2. **Balance.** Otherwise, a `reconciliation` or `current_anchor` valuation
+2. **Balance.** Otherwise, except for a property or vehicle, a `reconciliation` or `current_anchor` valuation
    in the trailing 365 days: the account's balance today minus the
    `end_balance` of its latest balance row on or before a year ago,
    divided by twelve. On the contributions basis the window's
@@ -220,6 +228,8 @@ this order:
 3. **Dormant.** Otherwise, any transaction that is neither excluded nor
    pending, at any date: a measured zero.
    A savings account nobody has paid into lately is honestly behind.
+   A property or vehicle with no recent transactions always lands here: a
+   revaluation is not saving, so it moves progress but never the pace.
 4. **Unmeasured.** Anything else (an opening balance and nothing since,
    or valuations all older than a year).
 
@@ -303,9 +313,10 @@ would otherwise touch `updated_at` on every matched pledge and reset the
 `simplefin_account_id`. This mirrors the `Account.manual` query scope.
 
 `Account#default_pledge_kind` is per-account: manual cash accounts get
-`manual_save`; connected accounts and every investment or crypto account
-(`balance_type == :investment`, manual or not) get `transfer`, because a
-positive valuation delta there is usually a market move, not a deposit. A
+`manual_save`; connected accounts and every account that is not cash
+(`balance_type != :cash`, manual or not) get `transfer`, because a positive
+valuation delta there is usually a market move or a revaluation, not a
+deposit. A
 goal with one manual and one connected linked account works correctly; the
 kind reflects the specific account the user picked, not the goal as a whole.
 

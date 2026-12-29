@@ -885,6 +885,28 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
 
   # The AASM guard refuses the transition; the controller must report that
   # rather than claim success or blow up.
+  test "the form offers property and vehicles under their own type" do
+    get new_goal_url
+
+    assert_select "#goal_account_ids_#{accounts(:property).id}"
+    assert_select "label", text: /#{Regexp.escape(accounts(:vehicle).name)}.*Vehicle ·/m
+  end
+
+  test "create links a property to a one-off goal" do
+    assert_difference "Goal.count", 1 do
+      post goals_url, params: { goal: { name: "Net worth", target_amount: 1_000_000, account_ids: [ accounts(:property).id ] } }
+    end
+    assert_equal [ accounts(:property) ], Goal.order(:created_at).last.linked_accounts.to_a
+  end
+
+  test "create refuses a reserve holding a property and says why" do
+    assert_no_difference "Goal.count" do
+      post goals_url, params: { goal: { name: "Reserve", kind: "maintained", target_amount: 1_000, account_ids: [ accounts(:property).id ] } }
+    end
+    assert_response :unprocessable_entity
+    assert_select "p.text-destructive", text: I18n.t("activerecord.errors.models.goal.attributes.linked_accounts.reserve_must_be_liquid")
+  end
+
   test "completing a reserve is refused at the controller too" do
     goal = fully_funded_goal
     goal.update_column(:kind, "maintained")

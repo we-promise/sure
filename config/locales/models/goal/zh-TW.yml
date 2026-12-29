@@ -26,7 +26,8 @@ zh-TW:
               blank: 請說明這筆預備金應涵蓋幾個月的支出。
               only_with_months_mode: 只有在目標以幾個月的支出設定時，才適用支出月數。
             linked_accounts:
-              must_be_fundable: 所有已連結的帳戶都必須是現金、投資或加密貨幣帳戶。
+              must_be_fundable: "所有已連結的帳戶都必須是現金、投資、加密貨幣、房產或車輛帳戶。"
+              reserve_must_be_liquid: "預備金不能計入房產或車輛。請取消連結，或將它改為一次性目標。"
               must_belong_to_family: 已連結的帳戶必須和這個目標屬於同一個家庭。
             kind:
               locked_while_released: 請先重新開啟這個目標，再將它改為預備金。

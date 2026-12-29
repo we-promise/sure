@@ -23,7 +23,8 @@ tr:
               locked_after_linked: Hedef hesaplara bağlandıktan sonra para birimi
                 değiştirilemez.
             linked_accounts:
-              must_be_fundable: Bağlı tüm hesaplar nakit, yatırım veya kripto hesabı olmalıdır.
+              must_be_fundable: "Bağlı tüm hesaplar nakit, yatırım, kripto, gayrimenkul veya araç hesabı olmalıdır."
+              reserve_must_be_liquid: "Bir rezerv gayrimenkul veya araç içeremez. Bağlantılarını kaldırın ya da bunu tek seferlik bir hedef yapın."
               must_belong_to_family: Bağlı hesaplar, hedefle aynı aileye ait olmalıdır.
             target_mode:
               months_requires_maintained: Yalnızca sürdürdüğünüz bir rezervin hedefi aylık gider cinsinden belirlenebilir.

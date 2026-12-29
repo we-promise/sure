@@ -111,7 +111,12 @@ class Goal < ApplicationRecord
   monetize :target_amount
 
   # Account types that can back a goal (see linked_accounts_must_be_fundable).
-  FUNDABLE_ACCOUNT_TYPES = %w[Depository Investment Crypto].freeze
+  FUNDABLE_ACCOUNT_TYPES = %w[Depository Investment Crypto Property Vehicle].freeze
+
+  # The fundable types that can't be spent at short notice and whose value moves
+  # by revaluation, not saving. A reserve can't hold them, and a change in their
+  # value is never pace (see balance_pace_for).
+  ILLIQUID_ACCOUNT_TYPES = %w[Property Vehicle].freeze
 
   # States in which a goal has let go of the money it was holding, and so
   # drops out of the shared pool. `completed` belongs here: reaching a goal
@@ -387,6 +392,9 @@ class Goal < ApplicationRecord
   # accounts with counted transactions, just none lately: their pace is a
   # measured zero. Excluded and pending ones do not count there either, as
   # they do not in pace_for.
+  # A property or vehicle always counts as dormant here: a new valuation is a
+  # price move, not saving, and one never revalued must not leave the pace of
+  # the whole goal unmeasured.
   # Any linked account in neither map (an opening balance and nothing since, a
   # recent valuation on under a year of history, or updates all older than a
   # year) has no measurable pace.
@@ -397,6 +405,9 @@ class Goal < ApplicationRecord
   def self.balance_pace_for(family, transaction_pace = pace_for(family), account_ids: linked_account_ids_for(family))
     account_ids -= transaction_pace.keys
     return { balance: {}, dormant: [] } if account_ids.empty?
+
+    illiquid_ids = Account.where(id: account_ids, accountable_type: ILLIQUID_ACCOUNT_TYPES).pluck(:id)
+    account_ids -= illiquid_ids
 
     cutoff = Date.current - BALANCE_PACE_DAYS
 
@@ -457,7 +468,7 @@ class Goal < ApplicationRecord
       .distinct
       .pluck(:account_id)
 
-    { balance: balance, dormant: dormant }
+    { balance: balance, dormant: dormant + illiquid_ids }
   end
 
   attr_writer :pooled_balance_pace
@@ -1252,7 +1263,7 @@ class Goal < ApplicationRecord
   end
 
   # "I just transferred" when any linked account resolves pledges via a transfer
-  # (synced accounts AND investment/crypto accounts, per default_pledge_kind); "I just
+  # (synced accounts AND every non-cash account, per default_pledge_kind); "I just
   # saved" only for manual cash accounts. Keyed off default_pledge_kind so the
   # copy matches the kind actually saved — a manual brokerage uses transfer, not
   # manual_save, so it must not show the "update your manual balance" path.
@@ -1783,12 +1794,13 @@ class Goal < ApplicationRecord
     end
 
     def linked_accounts_must_be_fundable
-      offending = goal_accounts.reject(&:marked_for_destruction?).reject do |sga|
-        FUNDABLE_ACCOUNT_TYPES.include?(sga.account&.accountable_type)
-      end
-      return if offending.empty?
+      types = goal_accounts.reject(&:marked_for_destruction?).map { |sga| sga.account&.accountable_type }
 
-      errors.add(:linked_accounts, :must_be_fundable)
+      if (types - FUNDABLE_ACCOUNT_TYPES).any?
+        errors.add(:linked_accounts, :must_be_fundable)
+      elsif maintained? && types.intersect?(ILLIQUID_ACCOUNT_TYPES)
+        errors.add(:linked_accounts, :reserve_must_be_liquid)
+      end
     end
 
     def linked_accounts_must_belong_to_family

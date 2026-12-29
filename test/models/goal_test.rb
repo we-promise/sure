@@ -182,7 +182,32 @@ class GoalTest < ActiveSupport::TestCase
     new_goal = @family.goals.new(name: "Test", target_amount: 100, currency: "USD")
     new_goal.goal_accounts.build(account: credit)
     assert_not new_goal.valid?
-    assert_includes new_goal.errors[:linked_accounts], "All linked accounts must be cash, investment or crypto accounts."
+    assert_includes new_goal.errors[:linked_accounts], "All linked accounts must be cash, investment, crypto, property or vehicle accounts."
+  end
+
+  test "property and vehicles count toward a one-off goal at their full value" do
+    goal = goal_on([ accounts(:property), accounts(:vehicle) ], target_amount: 1_000_000)
+
+    assert_equal 568_000, goal.current_balance.to_d
+  end
+
+  test "a reserve refuses property and vehicles" do
+    %i[property vehicle].each do |type|
+      reserve = @family.goals.new(name: "Reserve", kind: "maintained", target_amount: 100, currency: "USD")
+      reserve.goal_accounts.build(account: accounts(type))
+      assert_not reserve.valid?
+      assert reserve.errors.of_kind?(:linked_accounts, :reserve_must_be_liquid), type
+    end
+  end
+
+  test "a goal holding a property cannot become a reserve until it is unlinked" do
+    goal = goal_on([ accounts(:property), accounts(:crypto) ], target_amount: 1_000_000)
+    goal.kind = "maintained"
+    assert_not goal.valid?
+    assert goal.errors.of_kind?(:linked_accounts, :reserve_must_be_liquid)
+
+    goal.goal_accounts.find { |link| link.account == accounts(:property) }.mark_for_destruction
+    assert goal.valid?, goal.errors.full_messages.to_sentence
   end
 
   test "linked accounts must belong to family" do
@@ -940,6 +965,20 @@ class GoalTest < ActiveSupport::TestCase
     entry = crypto.entries.create!(name: "Reconciliation", date: Date.current, amount: 1100, currency: crypto.currency,
                                    entryable: Valuation.new(kind: "reconciliation"))
     assert_not pledge.matches?(entry, valuation_delta: 100)
+  end
+
+  test "revaluing a property or vehicle never matches a pledge" do
+    goal = goals(:vacation_italy)
+    %i[property vehicle].each do |type|
+      account = accounts(type)
+      assert account.manual?
+      assert_equal "transfer", account.default_pledge_kind
+
+      goal.goal_accounts.create!(account: account)
+      pledge = goal.goal_pledges.create!(account: account, amount: 100, kind: "manual_save")
+      entry = create_valuation(account: account, amount: account.balance + 100, date: Date.current)
+      assert_not pledge.matches?(entry, valuation_delta: 100), type
+    end
   end
 
   # Linking an account never re-bases a goal. Before, this flipped a
@@ -2137,6 +2176,31 @@ class GoalTest < ActiveSupport::TestCase
     mixed = goal_on([ cash, anchored ], target_amount: 50_000, name: "Mixed", allocated: 450)
     assert_equal 300, mixed.pace.to_d
     assert_nil mixed.months_of_runway
+  end
+
+  # A revaluation moves progress, never the pace: neither a rise nor a fall is
+  # money put in or taken out.
+  test "revaluing a property or vehicle leaves the pace at zero" do
+    { Property => 500_000, Vehicle => 700_000 }.each do |type, year_ago|
+      account = valuation_tracked_account(balance: 600_000, year_ago: year_ago, accountable: type.new)
+      goal = goal_on(account, target_amount: 1_000_000, target_date: 360.days.from_now.to_date)
+
+      assert goal.pace_measurable?, type
+      assert_equal 0, goal.pace.to_d, type
+      assert_equal 600_000, goal.projection_end_amount(as_of: Date.current), type
+      assert_equal :behind, goal.status, type
+      assert_not goal.balance_trend_includes_growth?, type
+    end
+  end
+
+  test "a property never revalued keeps the pace of the cash beside it" do
+    cash = Account.create!(family: @family, accountable: Depository.new, name: "Paid savings",
+                           currency: "USD", balance: 900)
+    create_transaction(account: cash, amount: -900, date: 10.days.ago.to_date)
+    goal = goal_on([ cash, accounts(:property) ], target_amount: 551_500, target_date: 360.days.from_now.to_date)
+
+    assert_equal 300, goal.pace.to_d
+    assert_equal :on_track, goal.status
   end
 
   test "a goal whose pace cannot be measured sorts beside open-ended goals" do
