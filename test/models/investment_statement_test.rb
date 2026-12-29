@@ -25,6 +25,18 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal 900, @statement.holdings_value
   end
 
+  # Shares swept in with no other journal in the account, where asking only for
+  # Transfer trades would leave their value out.
+  test "net contributions count a sweep with no other journal" do
+    account = create_investment_account(balance: 1000, cash_balance: 0)
+    security = Security.create!(ticker: "SWEPT", name: "Swept")
+    account.entries.create!(name: "Sweep", date: Date.current, amount: 0, currency: "USD",
+                            entryable: Trade.new(security: security, qty: 10, price: 0, currency: "USD", investment_activity_label: "Sweep In"))
+    account.holdings.create!(security: security, date: Date.current, qty: 10, price: 100, amount: 1_000, currency: "USD")
+
+    assert_equal Money.new(1_000, "USD"), @statement.net_contributions(period: Period.last_30_days)
+  end
+
   test "account_ids narrows the accounts, the performance scope and the value" do
     kept = create_investment_account(balance: 1000, cash_balance: 100)
     create_investment_account(balance: 5000, cash_balance: 500)

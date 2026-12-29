@@ -3439,6 +3439,60 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
     assert_equal BigDecimal("0"), second.unexplained
   end
 
+  test "a Sweep In day reconciles" do
+    open_with_cash @account, 1_000
+    sweep account: @account, qty: 10, price: 100, label: "Sweep In"
+    calculate_balances @account
+
+    second = daily_returns.rows.last
+
+    assert_equal BigDecimal("1000"), second.external_flow
+    assert_equal BigDecimal("0"), second.market
+    assert_equal BigDecimal("0"), second.unexplained
+  end
+
+  test "a sweep between two selected accounts is no external flow" do
+    receiver = create_portfolio_account(family: @family)
+    move_between @account, receiver, out_price: 100, in_price: 100, labels: [ "Sweep Out", "Sweep In" ]
+
+    second = daily_returns(account_ids: [ @account.id, receiver.id ]).rows.last
+
+    assert_equal BigDecimal("0"), second.external_flow
+    assert_equal BigDecimal("0"), second.market
+    assert_equal BigDecimal("0"), second.unexplained
+  end
+
+  # Kraken books a conversion inside the account as a sweep of each coin. It is
+  # no journal, so a coin with no price that day does not hold the day back.
+  test "a dust conversion day is unchanged, unpriced coin included" do
+    other = Security.create!(ticker: "OTHER", name: "Other")
+    open_with_cash @account, 2_000
+    held_from_the_open @account, qty: 10, price: 100
+    sweep account: @account, qty: -10, price: 100, label: "Sweep Out", source: "kraken"
+    sweep account: @account, qty: 20, price: 0, label: "Sweep In", source: "kraken", security: other
+    calculate_balances @account
+
+    second = daily_returns.rows.last
+
+    assert_equal BigDecimal("0"), second.external_flow
+    assert_equal BigDecimal("-1000"), second.market
+    assert_equal BigDecimal("0"), second.unexplained
+    assert_not second.suppressed
+  end
+
+  test "a coin bought with fiat through a Kraken conversion is no external flow" do
+    open_with_cash @account, 1_000
+    @account.entries.create!(name: "Conversion", date: @day_two, amount: 1_000, currency: "USD", source: "kraken",
+                             entryable: Transaction.new(investment_activity_label: "Sweep Out"))
+    sweep account: @account, qty: 10, price: 100, label: "Sweep In", source: "kraken"
+    calculate_balances @account
+
+    second = daily_returns.rows.last
+
+    assert_equal BigDecimal("0"), second.external_flow
+    assert_equal BigDecimal("1000"), second.market
+  end
+
   # The balance leaves a transfer Kraken had no price for in market.
   test "a Kraken transfer with no price for its day stays taken out of market" do
     open_with_cash @account, 1_000
@@ -3525,13 +3579,22 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
       end
     end
 
+    # A journal on day two under one of the labels a position moves without
+    # cash by.
+    def sweep(account:, qty:, price:, label:, source: nil, security: security_under_test)
+      entry = security_journal(account: account, date: @day_two, qty: qty)
+      entry.update!(source: source)
+      entry.entryable.update!(security: security, investment_activity_label: label)
+      holding_snapshot account: account, date: @day_two, qty: [ qty, 0 ].max, price: price, cost_basis: nil, security: security
+    end
+
     # Ten units leave `from`, which held them on day one, for `to` on day two.
-    def move_between(from, to, out_price:, in_price:)
+    def move_between(from, to, out_price:, in_price:, labels: %w[Transfer Transfer])
       open_with_cash from, 2_000
       open_with_cash to, 1_000
       held_from_the_open from, qty: 10, price: out_price
-      security_journal account: from, date: @day_two, qty: -10, price: out_price
-      security_journal account: to, date: @day_two, qty: 10, price: in_price
+      sweep account: from, qty: -10, price: out_price, label: labels.first
+      sweep account: to, qty: 10, price: in_price, label: labels.last
       calculate_balances from, to
     end
 

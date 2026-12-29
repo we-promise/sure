@@ -303,7 +303,11 @@ class Portfolio::DailyReturns
     SQL
   end
 
-  # A security journal: a Transfer-labelled trade with no cash amount.
+  # A security journal: a Transfer-labelled trade with no cash amount, or a
+  # sweep that moved a position without cash
+  # (Portfolio::FlowClassifier.sweep_journal_sql). A leg of a conversion inside
+  # the account is none: every journal leg on an unpriced day suppresses that
+  # day, and a conversion moved nothing to value.
   #
   # Deliberately NOT every Trade classified external -- the flow classifier
   # makes a Contribution or Withdrawal labelled Trade external too, and those
@@ -323,8 +327,9 @@ class Portfolio::DailyReturns
   # Takes the aliases of the entry and its trade, as each query names them.
   def self.journal_sql(entry:, trade:)
     "#{entry}.entryable_type = 'Trade' " \
-      "AND #{trade}.investment_activity_label = '#{Portfolio::FlowClassifier::TRANSFER_LABEL}' " \
-      "AND #{entry}.amount = 0"
+      "AND #{entry}.amount = 0 " \
+      "AND (#{trade}.investment_activity_label = '#{Portfolio::FlowClassifier::TRANSFER_LABEL}' " \
+      "OR #{Portfolio::FlowClassifier.sweep_journal_sql(entry: entry, trade: trade)})"
   end
 
   # A journal out (.journal_sql) that nothing prices on its day: no holdings

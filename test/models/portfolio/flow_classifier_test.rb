@@ -375,6 +375,58 @@ class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
     assert_equal :external_inflow, @family_scope.classify(orphan)
   end
 
+  # A sweep that moved a position without cash is a security transfer under
+  # another label, whichever of the labels its other leg carries.
+  test "a zero-amount sweep is external unless its opposite leg is in scope" do
+    [ "Transfer", "Sweep Out" ].each do |out_label|
+      security = create_portfolio_security
+      out_leg = journal_leg(@brokerage, security, qty: -10, label: out_label)
+      in_leg = journal_leg(@ira, security, qty: 10, label: "Sweep In")
+
+      [ @family_scope, @strict_family_scope ].each { |scope| assert_classes scope, out_leg => :internal, in_leg => :internal }
+      [ @brokerage_scope, @strict_brokerage_scope ].each { |scope| assert_classes scope, out_leg => :external_outflow }
+    end
+
+    alone = journal_leg(@brokerage, create_portfolio_security, qty: 3, label: "Sweep In")
+    [ @family_scope, @strict_family_scope ].each { |scope| assert_classes scope, alone => :external_inflow }
+  end
+
+  # Kraken books a conversion inside the account as a sweep of each coin. The
+  # source and the label tell it apart together: Kraken's deposits carry the
+  # source, other accounts' sweeps the label.
+  test "a Kraken sweep stays internal, alone or paired, and is no other trade's counterpart" do
+    security = create_portfolio_security
+    conversion = journal_leg(@brokerage, security, qty: -10, label: "Sweep Out", source: "kraken")
+    arrival = journal_leg(@ira, security, qty: 10, label: "Transfer")
+    lone = journal_leg(@brokerage, create_portfolio_security, qty: 4, label: "Sweep In", source: "kraken")
+    deposit = journal_leg(@brokerage, create_portfolio_security, qty: 4, label: "Transfer", source: "kraken")
+
+    [ @family_scope, @strict_family_scope ].each do |scope|
+      assert_classes scope, conversion => :internal, arrival => :external_inflow, lone => :internal, deposit => :external_inflow
+    end
+  end
+
+  # With cash it is a purchase or a sale, as any trade with an amount is.
+  test "a sweep with a cash amount stays internal and is no counterpart" do
+    security = create_portfolio_security
+    bought = create_portfolio_trade(account: @ira, security: security, qty: 10, price: 50, label: "Sweep In")
+    journal_out = journal_leg(@brokerage, security, qty: -10, label: "Transfer")
+
+    [ @family_scope, @strict_family_scope ].each do |scope|
+      assert_classes scope, bought => :internal, journal_out => :external_outflow
+    end
+  end
+
+  test "a sweep of no units stays internal and pairs with nothing" do
+    security = create_portfolio_security
+    empty_sweep = journal_leg(@brokerage, security, qty: 0, label: "Sweep In")
+    empty_transfer = journal_leg(@ira, security, qty: 0, label: "Transfer")
+
+    [ @family_scope, @strict_family_scope ].each do |scope|
+      assert_classes scope, empty_sweep => :internal, empty_transfer => :external_outflow
+    end
+  end
+
   # The Ruby and SQL lookups of the opposite leg agree on which legs are live.
   test "an excluded security transfer leg does not count as the opposite leg" do
     security = create_portfolio_security
@@ -861,6 +913,21 @@ class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
   end
 
   private
+    # A position moved without cash.
+    def journal_leg(account, security, qty:, label:, source: nil)
+      create_portfolio_trade(account: account, security: security, qty: qty, price: 0, label: label)
+        .tap { |entry| entry.update!(amount: 0, source: source) }
+    end
+
+    # Both forms of the classifier give each entry its class.
+    def assert_classes(scope, expected)
+      expected = expected.transform_keys(&:id)
+      entries = Entry.find(expected.keys)
+
+      assert_equal expected, entries.to_h { |entry| [ entry.id, scope.classify(entry) ] }.slice(*expected.keys)
+      assert_equal expected, scope.classify_ids(expected.keys).slice(*expected.keys)
+    end
+
     # A cash-only trade: qty 0 and price 0, with the money on the entry's
     # amount (positive is money out).
     def cash_only_trade(label:, amount:, account: @brokerage, security: create_portfolio_security)
@@ -955,6 +1022,15 @@ class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
       flagged_out, flagged_in = create_security_transfer(security: create_portfolio_security, from: @brokerage, to: @ira, qty: 2, price: 30)
       flagged_out.update_columns(excluded: true)
       entries << flagged_out << flagged_in
+
+      # Sweeps that moved a position without cash: a pair, one alone, and a
+      # Kraken conversion with both its legs and with one.
+      swept = create_portfolio_security
+      entries << journal_leg(@brokerage, swept, qty: -7, label: "Sweep Out")
+      entries << journal_leg(@ira, swept, qty: 7, label: "Sweep In")
+      entries << journal_leg(@brokerage, create_portfolio_security, qty: 7, label: "Sweep In")
+      entries << journal_leg(@brokerage, create_portfolio_security, qty: -6, label: "Sweep Out", source: "kraken")
+      entries << journal_leg(@brokerage, create_portfolio_security, qty: 12, label: "Sweep In", source: "kraken")
       entries
     end
 end

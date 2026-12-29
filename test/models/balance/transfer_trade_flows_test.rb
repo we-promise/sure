@@ -10,12 +10,12 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
     1.day.ago.to_date
   end
 
-  def add_trade(account, qty:, price:, label: Trade::TRANSFER_LABEL, currency: "USD", exchange_rate: nil, extra: nil, ticker: "AAPL")
+  def add_trade(account, qty:, price:, label: Trade::TRANSFER_LABEL, currency: "USD", exchange_rate: nil, extra: nil, ticker: "AAPL", source: nil, amount: 0)
     security = Security.find_by!(ticker: ticker)
     trade = Trade.new(qty: qty, security: security, price: price, currency: currency, investment_activity_label: label)
     trade.exchange_rate = exchange_rate if exchange_rate
     trade.extra = (trade.extra || {}).merge(extra) if extra
-    account.entries.create!(name: "Transfer", date: transfer_day, amount: 0, currency: currency, entryable: trade)
+    account.entries.create!(name: "Transfer", date: transfer_day, amount: amount, currency: currency, source: source, entryable: trade)
   end
 
   # 5000 of cash from 3 days ago; 10 AAPL worth 1000 at the close of the
@@ -28,6 +28,31 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
         { date: transfer_day, ticker: "AAPL", qty: 10, price: 100, amount: 1000 },
         { date: Date.current, ticker: "AAPL", qty: 10, price: 100, amount: 1000 }
       ]
+    )
+  end
+
+  # Each position is [ ticker, quantity before the transfer day, quantity from
+  # it on, price ].
+  def two_coin_account(*positions)
+    holdings = positions.flat_map do |ticker, before, after, price|
+      [ [ 2.days.ago.to_date, before ], [ transfer_day, after ], [ Date.current, after ] ].filter_map do |date, qty|
+        { date: date, ticker: ticker, qty: qty, price: price, amount: qty * price } if qty.positive?
+      end
+    end
+
+    create_account_with_ledger(
+      account: { type: Investment, currency: "USD" },
+      entries: [ { type: "opening_anchor", date: 3.days.ago.to_date, balance: 5000 } ],
+      holdings: holdings
+    )
+  end
+
+  # Linked in shape: 5000 of cash today, after 10 AAPL worth 1000 left.
+  def departing_account
+    create_account_with_ledger(
+      account: { type: Investment, currency: "USD", balance: 5000, cash_balance: 5000 },
+      entries: [ { type: "current_anchor", date: Date.current, balance: 5000 } ],
+      holdings: [ { date: 2.days.ago.to_date, ticker: "AAPL", qty: 10, price: 100, amount: 1000 } ]
     )
   end
 
@@ -1061,6 +1086,146 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
 
     assert_equal 0, day.non_cash_inflows
     assert_equal 1000, day.net_market_flows
+  end
+
+  # A sweep that moved a position without cash is a transfer by another name.
+  test "forward: a zero-amount Sweep In is an inflow at the holdings' price" do
+    account = forward_account
+    add_trade(account, qty: 10, price: 0, label: "Sweep In")
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_inflows
+    assert_equal 0, day.net_market_flows
+    assert_equal 5000, day.cash_balance
+  end
+
+  test "reverse: a zero-amount Sweep Out is an outflow at the holdings' price" do
+    account = departing_account
+    add_trade(account, qty: -10, price: 0, label: "Sweep Out")
+
+    day = flows_on(Balance::ReverseCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_outflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "forward: Sweep In legs of several securities on one day are each a flow" do
+    account = two_coin_account([ "AAPL", 0, 10, 100 ], [ "MSFT", 0, 20, 49.5 ])
+    add_trade(account, qty: 10, price: 0, label: "Sweep In")
+    add_trade(account, qty: 20, price: 0, label: "Sweep In", ticker: "MSFT")
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1990, day.non_cash_inflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  # Kraken books a conversion inside the account as a Sweep Out of one coin
+  # and a Sweep In of another, so neither side is a flow.
+  test "forward: a dust conversion between two coins books no flow" do
+    account = two_coin_account([ "AAPL", 10, 0, 100 ], [ "MSFT", 0, 20, 49.5 ])
+    add_trade(account, qty: -10, price: 0, label: "Sweep Out", source: "kraken")
+    add_trade(account, qty: 20, price: 0, label: "Sweep In", ticker: "MSFT", source: "kraken")
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 0, day.non_cash_inflows
+    assert_equal 0, day.non_cash_outflows
+    assert_equal(-10, day.net_market_flows)
+  end
+
+  test "forward: a dust conversion with one unpriced leg books no withdrawal" do
+    account = two_coin_account([ "AAPL", 10, 0, 100 ], [ "MSFT", 0, 20, 0 ])
+    add_trade(account, qty: -10, price: 0, label: "Sweep Out", source: "kraken")
+    add_trade(account, qty: 20, price: 0, label: "Sweep In", ticker: "MSFT", source: "kraken")
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 0, day.non_cash_outflows
+    assert_equal(-1000, day.net_market_flows)
+  end
+
+  # The cash side of a conversion from fiat is a Transaction, so the coin's leg
+  # has no trade opposite it.
+  test "forward: a coin bought with fiat through a Kraken conversion books no non-cash flow" do
+    account = forward_account
+    account.entries.create!(name: "Conversion", date: transfer_day, amount: 1000, currency: "USD", source: "kraken",
+                            entryable: Transaction.new(investment_activity_label: "Sweep Out"))
+    add_trade(account, qty: 10, price: 0, label: "Sweep In", source: "kraken")
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 0, day.non_cash_inflows
+    assert_equal 1000, day.cash_outflows
+    assert_equal 1000, day.net_market_flows
+  end
+
+  test "forward: a Kraken sweep with no other leg books no flow, in or out" do
+    arriving = forward_account
+    add_trade(arriving, qty: 10, price: 0, label: "Sweep In", source: "kraken")
+    in_day = flows_on(Balance::ForwardCalculator.new(arriving).calculate, transfer_day)
+
+    leaving = two_coin_account([ "AAPL", 10, 0, 100 ])
+    add_trade(leaving, qty: -10, price: 0, label: "Sweep Out", source: "kraken")
+    out_day = flows_on(Balance::ForwardCalculator.new(leaving).calculate, transfer_day)
+
+    assert_equal 0, in_day.non_cash_inflows
+    assert_equal 0, out_day.non_cash_outflows
+  end
+
+  test "forward: a sweep from any other source is a flow" do
+    account = forward_account
+    add_trade(account, qty: 10, price: 0, label: "Sweep In", source: "snaptrade")
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_inflows
+  end
+
+  test "forward: a Kraken deposit is still a flow" do
+    account = forward_account
+    add_trade(account, qty: 10, price: 0, source: "kraken")
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_inflows
+  end
+
+  test "forward: a manual Sweep Out of one security and Sweep In of another on one day are both flows" do
+    account = two_coin_account([ "AAPL", 10, 0, 100 ], [ "MSFT", 0, 20, 49.5 ])
+    add_trade(account, qty: -10, price: 0, label: "Sweep Out")
+    add_trade(account, qty: 20, price: 0, label: "Sweep In", ticker: "MSFT")
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 990, day.non_cash_inflows
+    assert_equal 1000, day.non_cash_outflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "forward: a sweep with a cash amount is booked at its amount, as a buy is" do
+    account = forward_account
+    add_trade(account, qty: 10, price: 95, label: "Sweep In", amount: 950)
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 950, day.non_cash_inflows
+    assert_equal 950, day.cash_outflows
+    assert_equal 50, day.net_market_flows
+  end
+
+  # The units a conversion moved are no part of what the day's transfers net
+  # to, which decides whether a row priced at 0 can price them: 5 units
+  # transferred in beside 1,000 swept in would otherwise ask it for 1,005.
+  test "forward: a conversion does not count toward what the day's transfers net to" do
+    account = two_coin_account([ "AAPL", 0, 1_000, 0 ])
+    account.holdings.where(date: transfer_day..).update_all(amount: 0.02)
+    add_trade(account, qty: 1_000, price: 0)
+    add_trade(account, qty: 5, price: 0, label: "Sweep In", source: "kraken")
+    cache = Balance::SyncCache.new(account)
+
+    assert_equal 1_000, cache.send(:transferred_qty, Security.find_by!(ticker: "AAPL").id, transfer_day)
   end
 
   test "a depository account keeps its balance identity with a Transfer trade" do

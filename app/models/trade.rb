@@ -35,6 +35,10 @@ class Trade < ApplicationRecord
   # calculations use INTERNAL_MOVEMENT_LABELS so API-created sweeps follow the
   # same ownership-preserving rule.
   TRANSFER_LABEL = "Transfer".freeze
+  SWEEP_LABELS = (INTERNAL_MOVEMENT_LABELS - [ TRANSFER_LABEL ]).freeze
+
+  # The entry source whose sweeps are conversions (#conversion_leg?).
+  CONVERSION_SOURCE = "kraken".freeze
 
   # The activity badge's "None" sends an empty string.
   normalizes :investment_activity_label, with: ->(label) { label.presence }
@@ -114,12 +118,22 @@ class Trade < ApplicationRecord
     INTERNAL_MOVEMENT_LABELS.include?(investment_activity_label)
   end
 
-  # A position moved in or out without cash: a Transfer trade with a quantity.
-  # Whether its amount is zero is the entry's to say. Kraken prices a transfer
-  # with no price for its day at today's spot price and flags it, so such a
-  # trade says nothing of what the position was worth that day.
+  # A position moved in or out without cash: a Transfer or sweep trade with a
+  # quantity. Whether its amount is zero, and whether it is a leg of a
+  # conversion (#conversion_leg?), are the entry's to say. Kraken prices a
+  # transfer with no price for its day at today's spot price and flags it, so
+  # such a trade says nothing of what the position was worth that day.
   def cashless_transfer?
-    investment_activity_label == TRANSFER_LABEL && qty.to_d.nonzero? && !extra&.dig("kraken", "price_missing")
+    internal_movement? && qty.to_d.nonzero? && !extra&.dig("kraken", "price_missing")
+  end
+
+  # True for one side of a conversion inside the account, given its entry's
+  # source: Kraken writes one as a sweep of each coin (or of the cash, as a
+  # Transaction), so nothing entered or left. The source and the label tell it
+  # only together: Kraken's deposits carry the source, and a sweep from
+  # anywhere else is a position moved.
+  def conversion_leg?(source)
+    source == CONVERSION_SOURCE && SWEEP_LABELS.include?(investment_activity_label)
   end
 
   # The value of such a position at its quantity times its own price, the

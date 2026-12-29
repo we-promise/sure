@@ -228,7 +228,7 @@ class Balance::SyncCache
     def transferred_qty(security_id, date)
       @transferred_qtys ||= {}
       @transferred_qtys[[ security_id, date ]] ||= get_security_trades(security_id, date)
-        .select { |e| e.amount.zero? && e.entryable.cashless_transfer? }
+        .select { |e| e.amount.zero? && e.entryable.cashless_transfer? && !e.entryable.conversion_leg?(e.source) }
         .sum { |e| e.entryable.qty }
     end
 

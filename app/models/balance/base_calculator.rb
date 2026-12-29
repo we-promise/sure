@@ -184,8 +184,8 @@ class Balance::BaseCalculator
       }
     end
 
-    # A zero-amount Transfer trade moves a position without cash, so its amount
-    # says nothing of its value. The holdings do: they value the position at
+    # A zero-amount Transfer or sweep trade moves a position without cash, so
+    # its amount says nothing of its value. The holdings do: they value the position at
     # the price of the day it arrives (the row's amount per unit, see
     # `SyncCache#valued_holding_price`), so that is its value here, and the
     # day's market movement is what is left. The trade's own price counts only
@@ -197,6 +197,8 @@ class Balance::BaseCalculator
     # row that does not show the move) the holdings value does not change with
     # it, and a flow would only turn into market movement of its own size.
     #
+    # A conversion inside the account (Trade#conversion_leg?) is no flow.
+    #
     # Transfers in and out that cancel out on a day the account holds none
     # before or after are left out too: the holdings never show them, and
     # valued at their own prices they would only leave the difference as
@@ -205,6 +207,7 @@ class Balance::BaseCalculator
       return nil unless entry.amount.zero?
 
       trade = entry.entryable
+      return nil if trade.conversion_leg?(entry.source)
       return nil unless trade.cashless_transfer? && holdings_show_trades?(trade.security_id, entry.date)
 
       unit_price = sync_cache.valued_holding_price(trade.security_id, entry.date, qty: trade.qty)
