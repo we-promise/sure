@@ -10,6 +10,7 @@ class PlaidLinkTest < ApplicationSystemTestCase
     Provider::Registry.stubs(:plaid_provider_for_region).returns(provider)
 
     sign_in users(:family_admin)
+    visit root_path
   end
 
   test "shows the duplicate warning the server sends" do

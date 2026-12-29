@@ -1,7 +1,29 @@
 ---
 fr:
   redbark_items:
+    subtype_select:
+      placeholder:
+        type: "Sélectionnez un type"
+        subtype: "Sélectionnez un sous-type"
+    api_error:
+      title: "Erreur de connexion Redbark"
+      settings_link: "Accéder aux paramètres des fournisseurs"
+      service_label: "Service indisponible :"
+      service: "L'API Redbark est peut-être temporairement indisponible."
+      permissions_label: "Connexion bancaire :"
+      permissions: "Reconnectez la banque dans Redbark si une nouvelle autorisation est demandée."
+      network_label: "Problème réseau :"
+      network: "Vérifiez votre connexion Internet."
+      invalid_token_label: "Clé API non valide :"
+      invalid_token: "Vérifiez votre clé API dans les paramètres des fournisseurs."
+      heading: "Impossible de se connecter à Redbark"
+      expired_credentials_label: "Clé révoquée :"
+      expired_credentials: "Créez une nouvelle clé API sur app.redbark.com."
+      common_issues: "Problèmes courants :"
     complete_account_setup:
+      unexpected_error: "Une erreur inattendue s'est produite"
+      partial_success: "%{created_count} compte(s) créé(s), mais %{failed_count} compte(s) en échec."
+      partial_skipped: "%{created_count} compte(s) créé(s) ; %{skipped_count} compte(s) ignoré(s)."
       all_skipped: Tous les comptes ont été ignorés. Aucun compte n'a été créé.
       creation_failed: 'Impossible de créer les comptes : %{error}'
       creation_failed_count: "Impossible de créer %{count} compte(s)."
@@ -14,6 +36,7 @@ fr:
     destroy:
       success: Connexion Redbark supprimée
     errors:
+      unexpected_error: "Une erreur inattendue s'est produite. Veuillez réessayer plus tard."
       provider_not_configured: Le fournisseur Redbark n'est pas configuré
     index:
       title: Connexions Redbark
@@ -23,8 +46,26 @@ fr:
         other: "%{count} institutions"
       none: Aucune institution connectée
     link_accounts:
+      success:
+        other: "%{count} comptes liés"
+        one: "%{count} compte lié"
+      select_connection: "Choisissez une connexion Redbark avant de lier des comptes."
+      partial_success: "%{created_count} compte(s) lié(s). %{already_linked_count} compte(s) étaient déjà liés : %{already_linked_names}"
+      partial_invalid: "%{created_count} compte(s) lié(s), %{already_linked_count} déjà lié(s), %{invalid_count} avec un nom non valide"
+      no_accounts_selected: "Veuillez sélectionner au moins un compte"
+      link_failed: "Échec de la liaison des comptes"
+      invalid_account_type: "Type de compte Redbark non pris en charge"
+      invalid_account_names:
+        other: "Impossible de lier %{count} comptes sans nom"
+        one: "Impossible de lier un compte sans nom"
+      api_error: "Erreur de l'API : %{message}"
+      all_already_linked:
+        other: "Les %{count} comptes sélectionnés sont déjà liés : %{names}"
+        one: "Le compte sélectionné (%{names}) est déjà lié"
       no_api_token: "La clé d'API Redbark n'est pas configurée. Configurez-la dans les paramètres."
     link_existing_account:
+      select_connection: "Choisissez une connexion Redbark avant de lier des comptes."
+      no_account_specified: "Aucun compte indiqué"
       no_api_token: Clé d'API Redbark introuvable. Configurez-la dans les paramètres des fournisseurs.
       account_already_linked: Ce compte est déjà lié à un fournisseur
       api_error: 'Erreur d''API : %{message}'
@@ -68,6 +109,8 @@ fr:
       unlinked: Non liés
       update_credentials: Mettre à jour les identifiants
     select_accounts:
+      unexpected_error: "Une erreur inattendue s'est produite. Veuillez réessayer plus tard."
+      select_connection: "Choisissez une connexion Redbark dans les paramètres des fournisseurs."
       accounts_selected: comptes sélectionnés
       api_error: 'Erreur d''API : %{message}'
       cancel: Annuler
@@ -80,6 +123,8 @@ fr:
       no_name_placeholder: "(sans nom)"
       title: Sélectionner des comptes Redbark
     select_existing_account:
+      unexpected_error: "Une erreur inattendue s'est produite. Veuillez réessayer plus tard."
+      select_connection: "Choisissez une connexion Redbark dans les paramètres des fournisseurs."
       account_already_linked: Ce compte est déjà lié à un fournisseur
       all_accounts_already_linked: Tous les comptes Redbark sont déjà liés
       api_error: 'Erreur d''API : %{message}'
@@ -155,7 +200,26 @@ fr:
       not_configured_title: Redbark n'est pas encore connecté
       title: Connectez d'abord Redbark
     syncer:
-      accounts_need_setup: "%{count} comptes à configurer..."
+      transactions_failed:
+        other: "Import Redbark : la récupération des transactions a échoué pour %{count} comptes"
+        one: "Import Redbark : la récupération des transactions a échoué pour %{count} compte"
+      import_failed_with_error: "Import Redbark : %{error}"
+      import_failed: "L'import Redbark a échoué."
+      failed: "La synchronisation a échoué. Veuillez réessayer ou contacter l'assistance."
+      credentials_invalid: "Clé API Redbark non valide. Mettez-la à jour dans les paramètres des fournisseurs."
+      balances_failed: "Comptes dont le solde n'a pas pu être actualisé : %{count}"
+      accounts_need_setup:
+        other: "%{count} comptes doivent être configurés…"
+        one: "%{count} compte doit être configuré…"
+      accounts_failed:
+        other: "Import Redbark : la mise à jour de %{count} comptes a échoué"
+        one: "Import Redbark : la mise à jour de %{count} compte a échoué"
+      account_sync_failed:
+        other: "La synchronisation de %{count} comptes Redbark n'a pas pu être planifiée."
+        one: "La synchronisation de %{count} compte Redbark n'a pas pu être planifiée."
+      account_processing_failed:
+        other: "Le traitement de %{count} comptes Redbark a échoué."
+        one: "Le traitement de %{count} compte Redbark a échoué."
       calculating_balances: Calcul des soldes...
       checking_account_configuration: Vérification de la configuration des comptes...
       importing_accounts: Importation des comptes depuis Redbark...
