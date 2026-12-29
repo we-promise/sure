@@ -256,8 +256,8 @@ class IncomeStatement
     end
   end
 
-  def median_income(interval: "month", period: nil)
-    family_stats(interval: interval, period: period).find { |stat| stat.classification == "income" }&.median || 0
+  def median_income(interval: "month", period: nil, excluding_entries: {})
+    family_stats(interval: interval, period: period, excluding_entries: excluding_entries).find { |stat| stat.classification == "income" }&.median || 0
   end
 
   def reportable_transactions(period:)

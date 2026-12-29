@@ -116,7 +116,8 @@ class RetirementPlan < ApplicationRecord
   end
 
   def annual_income(as_of)
-    income_statement.median_income(interval: "month", period: living_costs_period(as_of)).to_d * 12
+    income_statement.median_income(interval: "month", period: living_costs_period(as_of),
+                                   excluding_entries: paid_loan_interest(as_of).covered_shares).to_d * 12
   end
 
   def annual_expenses(as_of)

@@ -537,6 +537,26 @@ class RetirementPlanTest < ActiveSupport::TestCase
     assert_equal BigDecimal("33600"), RetirementPlan.for(@member).projection(as_of: AS_OF).annual_expenses
   end
 
+  # 5,000 in, 2,000 spent and 800 repaid leave 2,200 a month. A credit that
+  # pays charges is not income too, only what is left of it: 100 of the 300
+  # when 200 was charged. A month with no repayment counts both as they are.
+  test "a lender's credit that pays the loan's charges is not income as well" do
+    { [ 1_000, 800 ] => [ 5_000, 2_800, 2_200 ], [ 600, 800 ] => [ 5_000, 2_800, 2_200 ],
+      [ 200, 800 ] => [ 5_100, 2_800, 2_300 ], [ 1_000, nil ] => [ 5_300, 3_000, 2_300 ] }.each do |(charged, repaid), (income, expenses, saved)|
+      mine = own_account(owner: @member, amount: 1_000)
+      loan = own_account(owner: @member, amount: 200_000, accountable: amortising_loan)
+      [ -5_000, 2_000 ].each { |amount| create_transaction(account: mine, date: AS_OF - 1.month, amount: amount) }
+      create_transaction(account: loan, date: AS_OF - 1.month, amount: -repaid, kind: "loan_payment") if repaid
+      [ charged, -300 ].each { |amount| create_transaction(account: loan, date: AS_OF - 1.month, amount: amount) }
+
+      projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+      assert_equal [ income, expenses, saved ].map { |amount| amount * 12 },
+                   [ projection.annual_income, projection.annual_expenses, projection.annual_contribution.round(2) ], "charged #{charged}, repaid #{repaid}"
+      [ mine, loan ].each(&:destroy!)
+    end
+  end
+
   # The payment counts through its rate into dollars, so the interest would be
   # counted beside it.
   test "a repayment that cannot be compared with the loan's charges covers them" do
@@ -575,7 +595,8 @@ class RetirementPlanTest < ActiveSupport::TestCase
   # The loan is charged about 20 of interest a day. In February 2026 that is 28
   # postings, or 20 on weekdays, where a Monday's covers three days in one
   # posting, two or three, or a Friday's does. One lender missed a day, and one
-  # was shut for five.
+  # was shut for five. On the 1st and the 28th, weekend days, a premium has
+  # postings on one side of it only.
   test "a premium beside interest posted daily stays in living costs" do
     february = Date.new(2026, 2, 1)..Date.new(2026, 2, 28)
     weekdays = february.select(&:on_weekday?)
@@ -590,7 +611,7 @@ class RetirementPlanTest < ActiveSupport::TestCase
     }
 
     postings.each do |label, interest|
-      { [] => 0, [ [ 11, 45 ] ] => 45, [ [ 7, 15 ] ] => 15, [ [ 11, 200 ] ] => 200, [ [ 2, 45 ], [ 7, 200 ] ] => 245 }.each do |others, kept|
+      { [] => 0, [ [ 11, 45 ] ] => 45, [ [ 7, 15 ] ] => 15, [ [ 11, 200 ] ] => 200, [ [ 2, 45 ], [ 7, 200 ] ] => 245, [ [ 1, 65 ] ] => 65, [ [ 28, 65 ] ] => 65 }.each do |others, kept|
         mine, loan = loan_charged([])
         (interest + others.map { |day, amount| [ Date.new(2026, 2, day), amount ] })
           .each { |date, amount| create_transaction(account: loan, date: date, amount: amount) }

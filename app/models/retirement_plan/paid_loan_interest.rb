@@ -68,16 +68,21 @@ class RetirementPlan::PaidLoanInterest
   end
 
   # How much of each charge the month's payments cover, by entry id, 1 for the
-  # whole. What the lender credits back pays for charges too. Where a rate into
-  # the loan's currency is missing, there is no telling how much, and the
-  # payment is taken to cover it.
+  # whole. What the lender credits back pays for charges too, before the
+  # payments do, and how much of it does is given the same way: that part is not
+  # income as well. Where a rate into the loan's currency is missing, there is
+  # no telling how much, and the payment is taken to cover it.
   def covered_shares
     @covered_shares ||= charges.group_by { |charge| [ charge.loan_id, charge.month ] }.values.each_with_object({}) do |month_charges, shares|
       paid = month_charges.first.paid || Float::INFINITY
       next unless paid.positive?
 
       credits, owed = month_charges.partition { |charge| charge.amount&.negative? }
-      left = paid - credits.sum(&:amount)
+      credited = -credits.sum(&:amount)
+      used = [ credited, owed.sum { |charge| charge.amount || 0 } ].min
+      credits.each { |credit| shares[credit.entry_id] = used == credited ? 1 : used / credited } if used.positive?
+
+      left = paid + credited
       owed.each do |charge|
         covered = [ charge.amount || 0, left ].min
         shares[charge.entry_id] = covered == charge.amount.to_d ? 1 : covered / charge.amount
@@ -171,13 +176,14 @@ class RetirementPlan::PaidLoanInterest
     # The charges that are a day's interest, or several days' posted together
     # after a weekend or a holiday. Most of them are one day's, so the middle one
     # is. Where they make up the whole month without one of the longer ones, and
-    # the days before and after it have postings of their own, it is a premium, not
-    # interest. Otherwise, where the single days alone come
+    # the days before and after it have postings of their own, or are in another
+    # month, it is a premium, not interest. Otherwise, where the single days alone come
     # nearer to the month, all the longer ones are. Interest whose daily amount
     # changes in the month is left with the others.
     def daily(charges)
       day = charges.map(&:amount).sort[charges.size / 2]
-      month = day * charges.first.date.end_of_month.day
+      dates = charges.first.date.all_month
+      month = day * dates.end.day
 
       days_posted = charges.group_by { |charge| (charge.amount / day).round }.slice(*1..LONGEST_GAP)
         .to_h { |days, posted| [ days, posted.select { |charge| (charge.amount - day * days).abs <= day * days * NEAR } ] }
@@ -186,7 +192,8 @@ class RetirementPlan::PaidLoanInterest
       premiums = days_posted.except(1).flat_map do |days, longer|
         longer.select do |charge|
           gaps = (all - [ charge ]).map { |other| (other.date - charge.date).to_i }
-          gaps.any? { |gap| gap.between?(1 - days, 0) } && gaps.any? { |gap| gap.between?(0, days - 1) }
+          (gaps.any? { |gap| gap.between?(1 - days, 0) } || dates.exclude?(charge.date - (days - 1))) &&
+            (gaps.any? { |gap| gap.between?(0, days - 1) } || dates.exclude?(charge.date + (days - 1)))
         end
       end
       without_one = premiums.map { |charge| all - [ charge ] }.min_by(&off)
