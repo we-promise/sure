@@ -154,7 +154,8 @@ class EquityGrant < ApplicationRecord
       resolver = Security::Resolver.new(ticker, exchange_operating_mic: home&.exchange_operating_mic, country_code: home&.country_code&.upcase)
       match = resolver.resolve
       pending = match&.offline_reason == "resolution_pending"
-      abroad = home && match && (match.country_hint? || match.country_code&.upcase != home.country_code.upcase)
+      # A stored country can be a guess, so the exchange's own counts first.
+      abroad = home && match && [ home, match ].map { |listing| listing.exchange_country || listing.country_code&.upcase }.uniq.many?
       return match if match&.ticker&.upcase == ticker && !pending && !abroad
 
       raise SecurityLookupFailed, ticker if !last_try && (pending || abroad || resolver.provider_search_technical_failure?)

@@ -191,6 +191,19 @@ class EquityGrantTest < ActiveSupport::TestCase
     assert_equal "US", @grant.reload.security.country_code
   end
 
+  test "a stored listing whose country is a guess is taken, unless its exchange is abroad" do
+    @account.family.update!(country: "US")
+    Security.stubs(:search_provider).returns([ Security.new(ticker: "ACME", name: "Acme Corp", country_code: "US") ])
+    stored = Security.create!(ticker: "ACME", name: "Acme", country_code: "US", country_source: "user_hint", exchange_operating_mic: "XTSE")
+
+    assert_raises(EquityGrant::SecurityLookupFailed) { @grant.resolve_security! }
+    assert_nil @grant.reload.security_id
+
+    stored.update!(exchange_operating_mic: nil)
+    @grant.resolve_security!
+    assert_equal stored, @grant.reload.security
+  end
+
   test "drops a lookup's answer when the ticker changed meanwhile" do
     grant = @account.equity_grants.create!(ticker: "AAPL")
     EquityGrant.find(grant.id).update!(ticker: "MSFT")
