@@ -45,12 +45,16 @@ class User < ApplicationRecord
   accepts_nested_attributes_for :family, update_only: true
 
   MFA_BACKUP_CODE_COUNT = 8
+  MFA_PASSWORD_ATTEMPTS = 10
+  MFA_PASSWORD_WINDOW = 15.minutes
+  MfaPasswordWindow = Data.define(:id, :retry_after)
 
   validates :email, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }
+  validate :email_not_reserved_by_legacy_user, if: :will_save_change_to_email?
   validate :ensure_valid_profile_image
   validates :default_period, inclusion: { in: Period::PERIODS.keys }
   validates :default_account_order, inclusion: { in: AccountOrder::ORDERS.keys }
-  validates :locale, inclusion: { in: I18n.available_locales.map(&:to_s) }, allow_nil: true
+  validates :locale, inclusion: { in: InterfaceLocales.method(:valid_for) }, allow_nil: true
 
   # Password is required on create unless the user is being created via SSO JIT.
   # SSO JIT users have password_digest = nil and authenticate via OIDC only.
@@ -102,17 +106,23 @@ class User < ApplicationRecord
     User.exists? ? fallback_role : :super_admin
   end
 
-  # Deterministic lookups like `find_by(email:)` and `authenticate_by` miss
-  # rows whose email is still legacy plaintext (stored before encryption was
-  # active and not yet re-encrypted by `bin/rails security:backfill_encryption`):
-  # extend_queries does not cover attributes that also use `normalizes`. The
-  # fallback matches those rows by their literal column value.
+  # A literal legacy match may also be returned by Rails' extended queries.
+  # Only a second, distinct record makes the identity ambiguous.
   def self.find_by_email_with_legacy_fallback(email)
     normalized = email.to_s.strip.downcase
     return nil if normalized.blank?
 
-    find_by(email: normalized) || find_by_legacy_plaintext_email(normalized)
+    legacy = find_by_legacy_plaintext_email(normalized)
+    return find_by(email: normalized) unless legacy
+    return nil if conflicting_email_identity?(legacy, normalized)
+
+    legacy
   end
+
+  def self.conflicting_email_identity?(legacy, normalized)
+    where(email: normalized).where.not(id: legacy.id).exists?
+  end
+  private_class_method :conflicting_email_identity?
 
   # Takes the legacy path only for a plaintext row; every other case goes
   # through authenticate_by, which stays timing-safe for wrong passwords and
@@ -129,7 +139,8 @@ class User < ApplicationRecord
     normalized = email.to_s.strip.downcase
     legacy_user = find_by_legacy_plaintext_email(normalized)
     user = legacy_user || find_by(email: normalized)
-    if user && user.password_digest.blank?
+    ambiguous = legacy_user && conflicting_email_identity?(legacy_user, normalized)
+    if ambiguous || (user && user.password_digest.blank?)
       new(password: password)
       return nil
     end
@@ -337,6 +348,15 @@ class User < ApplicationRecord
 
   private
 
+    # Do not rely on extended deterministic queries including plaintext when
+    # normalization or encryption settings change during a migration.
+    def email_not_reserved_by_legacy_user
+      return if errors[:email].any? || email.blank?
+      return unless User.encryption_ready?
+
+      errors.add(:email, :taken) if User.where("email = ?", email).where.not(id: id).exists?
+    end
+
     def losing_super_admin_privileges?
       (role_changed? && role_was == "super_admin" && role != "super_admin") ||
         (active_changed? && active_was == true && !active && role == "super_admin")
@@ -422,10 +442,18 @@ class User < ApplicationRecord
   # this check, however "obviously" already-checked the user seems.
   # Pass the #password_fingerprint taken when the password was checked to
   # also reject issuance after a concurrent password change.
+  #
+  # FOR NO KEY UPDATE still conflicts with every update and delete of this
+  # row, but not with the FOR KEY SHARE lock Postgres takes on it whenever
+  # another transaction inserts a row pointing at this user (an import
+  # creating owned accounts, a chat). FOR UPDATE would wait for each of those
+  # transactions to commit, holding the sign-in request and its Puma thread
+  # for as long as they run. Two sign-ins of the same user still serialize,
+  # both here and on the sessions_count / last_login_at update.
   def with_active_lock!(password_fingerprint: nil)
     lock_acquired = false
 
-    with_lock do
+    with_lock("FOR NO KEY UPDATE") do
       lock_acquired = true
       raise InactiveError unless active?
       raise StaleCredentialsError if password_fingerprint && password_fingerprint != self.password_fingerprint
@@ -596,6 +624,64 @@ class User < ApplicationRecord
   end
 
   # MFA
+  # Rack can report the current wait without reserving another attempt.
+  # Password checks read the same window under the account lock.
+  def self.mfa_password_window(user_id)
+    since = MFA_PASSWORD_WINDOW.ago
+    window_id, failures, oldest_at = SecurityAuditLog.mfa_password_window(user_id: user_id, since: since)
+    retry_after = (oldest_at - since).ceil if failures >= MFA_PASSWORD_ATTEMPTS
+    MfaPasswordWindow.new(window_id, retry_after)
+  rescue ActiveRecord::ActiveRecordError => e
+    Rails.logger.error("[Mfa] Could not read password confirmations for user #{user_id}: #{e.class}")
+    MfaPasswordWindow.new(nil, 1.minute.to_i)
+  end
+
+  def confirm_mfa_password(password, request:, actor:)
+    with_lock(requires_new: true) do
+      window = self.class.mfa_password_window(id)
+      next window if window.retry_after
+
+      # Reserve the audit entry before checking the password. Only a failed
+      # check commits it as a failure, and no committed history is removed.
+      attempt = SecurityAuditLog.log_mfa_password_failed!(user: self, request: request, actor: actor, window_id: window.id)
+      next :invalid unless authenticate(password)
+
+      if window.id
+        attempt.update!(event_type: "mfa_password_failures_cleared")
+      else
+        attempt.destroy!
+      end
+      :accepted
+    end
+  rescue ActiveRecord::ActiveRecordError => e
+    Rails.logger.error("[Mfa] Could not record password confirmation for user #{id}: #{e.class}")
+    # The store may recover before the password window expires.
+    MfaPasswordWindow.new(nil, 1.minute.to_i)
+  end
+
+  # Identify the setup shown on a form without sending the secret back
+  # with the password. This is a concurrency check, not authentication.
+  def otp_fingerprint
+    Digest::SHA256.hexdigest(otp_secret) if otp_secret.present?
+  end
+
+  def complete_mfa_enrollment(code, fingerprint:, request:, actor:)
+    with_lock do
+      next :already_enabled if otp_required?
+      next :setup_changed if otp_secret.blank? || otp_fingerprint != fingerprint
+
+      result = verify_otp(code)
+      case result
+      when :accepted
+        backup_codes = enable_mfa!
+        SecurityAuditLog.log_mfa_enabled!(user: self, request: request, actor: actor)
+      when :invalid
+        disable_mfa!
+      end
+      [ result, backup_codes ]
+    end
+  end
+
   def setup_mfa!
     update!(
       otp_secret: ROTP::Base32.random(32),
@@ -617,6 +703,15 @@ class User < ApplicationRecord
     )
 
     backup_codes
+  end
+
+  def disable_mfa_if_current(fingerprint)
+    with_lock do
+      next false unless otp_required? && otp_secret.present? && otp_fingerprint == fingerprint
+
+      disable_mfa!
+      true
+    end
   end
 
   def disable_mfa!
@@ -762,6 +857,50 @@ class User < ApplicationRecord
     end
   end
 
+  # Finishes setup from its first step: keeps what was filled in there, apart from a photo,
+  # and chooses the currency, date format and language as the second would. They stay once that step
+  # was saved or there are accounts, as the main currency can't be changed after setup. A
+  # family with someone else in it is left alone. False when there was nothing to skip.
+  def skip_onboarding!(country: nil, family_name: nil, moniker: nil, first_name: nil, last_name: nil)
+    now = Time.current
+
+    transaction do
+      # Since this user was loaded, another tab can have saved the preferences or finished
+      # setup, and an admin can have moved them. Saving the preferences writes the family
+      # first, so it is locked first, and no more strongly than a write would: adding an
+      # account locks its owner, then needs the family.
+      locked_family = family.lock!("FOR NO KEY UPDATE")
+      lock!
+      next false if onboarded? || family != locked_family
+
+      if family.users.where.not(id: id).none?
+        family.country = country if LanguagesHelper::COUNTRY_MAPPING.key?(country.to_s.to_sym)
+        family.name = family_name if family_name.present?
+        # Only an admin may set it (see UsersController#user_params), and someone moved
+        # here alone need not be one.
+        family.moniker = moniker if admin? && Family::MONIKERS.include?(moniker)
+
+        if set_onboarding_preferences_at.nil? && family.accounts.none?
+          family.assign_attributes(
+            currency: family.default_currency_for_country,
+            date_format: family.default_date_format_for_country,
+            locale: I18n.locale.to_s
+          )
+        end
+
+        family.save!
+      end
+
+      update!(
+        first_name: first_name.presence || self.first_name,
+        last_name: last_name.presence || self.last_name,
+        set_onboarding_preferences_at: set_onboarding_preferences_at || now,
+        set_onboarding_goals_at: set_onboarding_goals_at || now,
+        onboarded_at: now
+      )
+    end
+  end
+
   # Whether the activity feed of a linked account always lists the balance
   # updates its syncs leave behind (see Account#hides_balance_updates_by_default?).
   # Off until turned on in Settings > Preferences. The activity Filter menu can
@@ -774,6 +913,17 @@ class User < ApplicationRecord
   def update_show_balance_updates(value)
     shown = ActiveModel::Type::Boolean.new.cast(value) == true
     with_locked_preferences { |prefs| prefs["show_balance_updates"] = shown }
+  end
+
+  # The stored hash Portfolio::AllocationTargets reads, or nil when none is set.
+  def portfolio_allocation_targets
+    stored = preferences&.dig("portfolio_allocation_targets")
+    stored.is_a?(Hash) ? stored : nil
+  end
+
+  # Called by Portfolio::AllocationTargets#save_for once the targets are valid.
+  def update_portfolio_allocation_targets(targets)
+    with_locked_preferences { |prefs| prefs["portfolio_allocation_targets"] = targets }
   end
 
   MANUAL_ACCOUNT_ORDER_LIMIT = 500
@@ -979,6 +1129,23 @@ class User < ApplicationRecord
     end
   end
 
+  # The portfolio X-ray's settings, as Portfolio::XRay::Settings stores them.
+  def portfolio_x_ray_preferences
+    stored = preferences&.[]("portfolio_x_ray")
+    stored.is_a?(Hash) ? stored : {}
+  end
+
+  # Yields the stored settings, re-read under the row lock, and saves what
+  # the block returns, so a save from a stale user keeps another's change.
+  def update_portfolio_x_ray_preferences
+    with_locked_preferences do |prefs|
+      stored = prefs["portfolio_x_ray"]
+      prefs["portfolio_x_ray"] = yield(stored.is_a?(Hash) ? stored : {})
+    end
+  end
+
+  TRANSACTIONS_PER_PAGE_OPTIONS = [ 10, 20, 30, 50, 100 ].freeze
+
   # Reports preferences management
   def reports_section_collapsed?(section_key)
     section_collapsed?("reports", section_key)
@@ -1017,6 +1184,34 @@ class User < ApplicationRecord
 
   def show_counterparty_account?
     preferences&.dig("show_counterparty_account") != false
+  end
+
+  def transactions_compact?
+    preferences&.dig("transactions_compact") == true
+  end
+
+  def transactions_group_by_date?
+    preferences&.dig("transactions_group_by_date") != false
+  end
+
+  def transactions_show_notes?
+    preferences&.dig("transactions_show_notes") == true
+  end
+
+  def transactions_per_page
+    value = preferences&.dig("transactions_per_page").to_i
+    TRANSACTIONS_PER_PAGE_OPTIONS.include?(value) ? value : nil
+  end
+
+  def update_transaction_preferences(prefs)
+    transaction do
+      lock!
+      updated_prefs = (preferences || {}).deep_dup
+      prefs.each do |key, value|
+        updated_prefs[key.to_s] = value
+      end
+      update!(preferences: updated_prefs)
+    end
   end
 
   # Returns whether the user has enabled the two-column dashboard layout.

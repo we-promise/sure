@@ -6,11 +6,25 @@ zh-TW:
       subtitle: 深入洞察您的財務健康狀況
       export: 匯出 CSV
       print_report: 列印報表
+      tag_filter:
+        all: 所有標籤
+        selected:
+          one: '%{count} 個標籤'
+          other: '%{count} 個標籤'
+        search: 搜尋標籤
+        apply: 套用
+      section_aria: 「%{title}」區塊。按 Enter 鍵或空白鍵選取以重新排序，再用方向鍵移動。
+      sections_aria: 報表區塊
+      built_at: '%{time}前更新'
+      updating: 正在背景更新
+      refresh: 重新整理
       periods:
         monthly: 按月
         quarterly: 按季
         ytd: 年初至今 (YTD)
         last_6_months: 過去 6 個月
+        last_12_months: 過去 12 個月
+        all_time: 所有時間
         custom: 自訂範圍
       date_range:
         from: 開始
@@ -18,12 +32,15 @@ zh-TW:
       showing_period: 顯示 %{start} 至 %{end} 的資料
       previous_period: 上一期
       next_period: 下一期
+      shortcut_hint: '%{action} (%{key})'
       today: 今天
       period_label:
         quarterly: '%{year} Q%{quarter}'
         ytd: '%{year} 年初至今'
         past_year: '%{year}'
         last_6_months: '%{start} – %{end}'
+        last_12_months: '%{start} – %{end}'
+        all_time: '%{start} – %{end}'
       period_picker:
         quarter: '%{year} Q%{quarter}'
         ytd: '%{year} 年初至今'
@@ -56,6 +73,25 @@ zh-TW:
         over: 超預算
     trends:
       title: 趨勢與洞察
+      category_trend:
+        title: 分類趨勢
+        subtitle: 所選分類的每月或每年總計，已扣除退款。
+        filtered_by_tags: 已依標籤篩選
+        select: 選擇分類
+        selected:
+          one: '%{count} 個分類'
+          other: '%{count} 個分類'
+        search: 搜尋分類
+        apply: 套用
+        clear: 清除
+        month: 按月
+        year: 按年
+        granularity_aria: 趨勢的時間單位
+        data_table: 顯示資料表
+        data_table_caption: 各期間的趨勢數值
+        data_table_period: 期間
+        no_data: 請選擇較長的期間以查看趨勢。
+        prompt: 請選擇分類以查看其趨勢。
       monthly_breakdown: 每月明細
       month: 月份
       income: 收入
@@ -83,6 +119,14 @@ zh-TW:
       description: 開始新增交易紀錄或連結您的帳戶，以查看詳細的財務報表。
       add_transaction: 新增交易
       add_account: 新增帳戶
+    biggest_expenses:
+      title: 大額支出
+      one_time: 一次性
+      limit_aria: 顯示的支出筆數
+      table:
+        name: 名稱
+        category: 分類
+        amount: 金額
     transactions_breakdown:
       title: 交易明細拆解
       no_transactions: 在選定的時段與篩選條件下找不到交易紀錄
@@ -137,6 +181,34 @@ zh-TW:
       total_liabilities: 負債
       no_assets: 沒有資產
       no_liabilities: 沒有負債
+    spending_vs_normal:
+      title: 支出與平常比較
+      summary_html: 本期支出 %{total}。依 %{baseline_start}至 %{baseline_end}的資料，同樣長度的期間平常支出為 %{normal}。
+      summary_so_far_html: 目前已支出 %{total}。依 %{baseline_start}至 %{baseline_end}的資料，同樣天數的平常支出為 %{normal}。
+      no_history_html: 本期支出 %{total}。先前的歷史資料還不夠，無法判斷平常的支出水準。
+      no_history_short: 先前的歷史資料還不夠，無法比較。
+      no_spending: 本期沒有支出。
+      no_changes: 每個分類的支出都與平常相符。
+      treemap_title: 錢花在哪裡
+      changes_title: 哪些有變化
+      direct: '%{category}（無子分類）'
+      tooltip:
+        path: '%{parent} › %{category}'
+        total: '%{category}：%{amount}'
+        normal: 平常：%{amount}
+        more: 比平常多 %{amount}（%{percent}）
+        less: 比平常少 %{amount}（%{percent}）
+        more_no_percent: 比平常多 %{amount}
+        less_no_percent: 比平常少 %{amount}
+        no_normal: 沒有先前的歷史資料可供比較
+        open: 選取以查看這些交易
+      legend:
+        less: 少 50–100%
+        slightly_less: 少 15–50%
+        normal: 與平常相近
+        slightly_more: 多 15–50%
+        more: 多 50–100%
+        much_more: 多 100% 以上
     investment_performance:
       title: 投資績效
       portfolio_value: 投資組合價值
@@ -155,6 +227,9 @@ zh-TW:
       realized_gains: 已實現損益
       total_gains: 總損益
       taxable_realized_note: 這些損益可能需要課稅
+      unconverted_note:
+        one: 有 %{count} 筆損益未計入：沒有可換算為 %{currency} 的匯率
+        other: 有 %{count} 筆損益未計入：沒有可換算為 %{currency} 的匯率
       no_data: '-'
       view_details: 查看詳情
       holdings_count:
@@ -236,3 +311,11 @@ zh-TW:
         amount: 金額
         percent: '%'
         more_categories: 另有 %{count} 個分類
+      biggest_expenses:
+        title: 大額支出
+        date: 日期
+        name: 名稱
+        category: 分類
+        account: 帳戶
+        amount: 金額
+        one_time: 一次性
