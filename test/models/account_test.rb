@@ -703,7 +703,7 @@ class AccountTest < ActiveSupport::TestCase
   test "accountable display names expose singular and group contexts" do
     assert_equal "Investment", Investment.singular_display_name
     assert_equal "Investments", Investment.display_name
-    assert_equal "Cash", Depository.singular_display_name
+    assert_equal "Bank account", Depository.singular_display_name
     assert_equal "Cash", Depository.display_name
   end
 

@@ -6,6 +6,7 @@ class AutoSyncTest < ActionDispatch::IntegrationTest
   setup do
     sign_in @user = users(:family_admin)
     @family = @user.family
+    @family.update!(auto_sync_on_login: true)
 
     # Start fresh
     Sync.destroy_all

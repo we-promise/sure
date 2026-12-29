@@ -73,6 +73,7 @@ de:
     sync_all:
       syncing: "Konten werden synchronisiert..."
     new:
+      bank_account_hint: Girokonto, Sparkonto oder Bargeld
       import_accounts: Konten importieren
       method_selector:
         connected_entry: Konto verknüpfen

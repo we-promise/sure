@@ -12,9 +12,10 @@ class Portfolio::XRay::Rule
   # `figure` is the measured share in percent, `threshold` the limit it was
   # held to (a [min, max] pair for a range rule such as AssetClassRange), and
   # `detail` the segment the verdict is about (an account name, a currency,
-  # an asset class, a goal). A rule that measures no share, such as
-  # EmergencyFund, leaves `figure` and `threshold` nil.
-  Result = Data.define(:key, :verdict, :figure, :threshold, :detail)
+  # an asset class, a goal). `breached` is the side a failed share is on, :min
+  # or :max, which `figure` cannot tell once rounded. A rule that measures no
+  # share, such as EmergencyFund, leaves all but `detail` nil.
+  Result = Data.define(:key, :verdict, :figure, :threshold, :breached, :detail)
 
   def self.key
     name.demodulize.underscore
@@ -32,8 +33,8 @@ class Portfolio::XRay::Rule
   end
 
   private
-    def result(verdict, figure: nil, threshold: nil, detail: nil)
-      Result.new(key: self.class.key, verdict: verdict, figure: figure, threshold: threshold, detail: detail)
+    def result(verdict, figure: nil, threshold: nil, breached: nil, detail: nil)
+      Result.new(key: self.class.key, verdict: verdict, figure: figure, threshold: threshold, breached: breached, detail: detail)
     end
 
     def no_data

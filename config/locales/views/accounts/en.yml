@@ -124,6 +124,7 @@ en:
     sync_all:
       syncing: "Syncing accounts..."
     new:
+      bank_account_hint: Checking, savings or cash
       import_accounts: Import accounts
       container:
         select: Select
@@ -231,7 +232,7 @@ en:
         hint: Drag accounts by their handle to reorder them.
         done: Done
     types:
-      depository: Cash
+      depository: Bank account
       investment: Investment
       crypto: Crypto
       property: Property

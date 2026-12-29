@@ -107,11 +107,15 @@ class Holding < ApplicationRecord
   # (.avg_cost_trades), replayed by the same code (.replay_avg_cost), with the
   # same lot rules, so the batch cannot answer differently from a sale on its
   # own. One query reads the trades and another the splits, however many sales
-  # there are. A sale whose own entry is not among the trades read, as an
+  # there are. Each sale comes once, with its one basis holding: the answers are
+  # keyed by the sale. A sale whose own entry is not among the trades read, as an
   # unsaved one's is not, or has moved to another day since it was loaded, has
   # no key.
   def self.avg_costs_before(pairs)
     return {} if pairs.empty?
+
+    repeated = pairs.filter_map { |_, entry| entry.id }.tally.select { |_, count| count > 1 }.keys
+    raise ArgumentError, "more than one holding for the sales #{repeated.join(", ")}" if repeated.any?
 
     # Sales of one position replay the same trades, so each position is read once.
     position = ->(holding) { [ holding.account_id, holding.security_id, holding.currency ] }
@@ -125,9 +129,10 @@ class Holding < ApplicationRecord
       cutoff = trades.index { |row| row.last == entry.id && row.second == entry.date }
       next if cutoff.nil?
 
-      _, *, by_lots, clamped, _ = trades.first
+      by_lots, clamped = trades.first.values_at(AVG_COST_BY_LOTS, AVG_COST_CLAMPED)
       costs[entry.id] = unless by_lots || clamped
-        sale_qty = -entry.entryable.qty if entry.entryable.qty.negative?
+        qty = entry.entryable.try(:qty).to_d
+        sale_qty = -qty if qty.negative?
         replay_avg_cost(trades.each_with_index.map { |row, index| row[1..4] + [ index < cutoff ] }, splits.fetch(holding.security_id, []),
                         qty: holding.qty, date: holding.date, through: entry.date, currency: holding.currency, sale_qty: sale_qty)
       end
@@ -258,12 +263,12 @@ class Holding < ApplicationRecord
     # its lots, so its account is looked up; nothing extra runs otherwise.
     unrowed = pending.reject { |holding| rows.key?(holding.id) }
     lot_account_ids = unrowed.any? ? Account.where(id: unrowed.map(&:account_id).uniq, cost_basis_method: Account::LOT_COST_BASIS_METHODS).pluck(:id).to_set : Set.new
-    lot_costs = fifo_avg_costs(pending.select { |holding| rows.key?(holding.id) ? rows[holding.id].first[5] : lot_account_ids.include?(holding.account_id) },
+    lot_costs = fifo_avg_costs(pending.select { |holding| rows.key?(holding.id) ? rows[holding.id].first[AVG_COST_BY_LOTS] : lot_account_ids.include?(holding.account_id) },
                                open_lots: open_lots)
 
     pending.each do |holding|
       holding_rows = rows.fetch(holding.id, [])
-      value = if holding_rows.first&.last
+      value = if holding_rows.first&.at(AVG_COST_CLAMPED)
         nil
       elsif lot_costs.key?(holding.id)
         lot_costs[holding.id]
@@ -279,6 +284,8 @@ class Holding < ApplicationRecord
   # The trades behind each holding given, in one query, in the order they are
   # replayed: [ holding id, date, qty, unit cost, internal movement?, lot
   # method?, clamped position?, *columns ]. A block narrows them.
+  AVG_COST_BY_LOTS = 5
+  AVG_COST_CLAMPED = 6
   def self.avg_cost_trades(holdings, *columns)
     unit_cost, internal_movement = avg_cost_row_sql(holding_currency: "cur.currency", account_currency: "accounts.currency")
     trades = Holding.from("holdings cur")
