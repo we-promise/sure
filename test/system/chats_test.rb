@@ -70,6 +70,27 @@ class ChatsTest < ApplicationSystemTestCase
     end
   end
 
+  test "an assistant suggestion keeps what is already typed" do
+    with_env_overrides OPENAI_ACCESS_TOKEN: "test-token" do
+      @user.update!(ai_enabled: true, locale: "en")
+      visit new_chat_path
+
+      within "#main" do
+        input = find("textarea[name='chat[content]']")
+        input.set("Only my joint account, please.")
+        docker = I18n.t("chats.ai_greeting.self_host_with_docker", locale: :en)
+        uber = I18n.t("chats.ai_greeting.uber_transport_rule", locale: :en)
+
+        click_button docker
+        assert_field "chat[content]", with: /\AOnly my joint account, please\.\r?\n\r?\n#{Regexp.escape(docker)}/
+
+        click_button uber
+        assert_field "chat[content]", with: /\AOnly my joint account, please\.\r?\n\r?\n#{Regexp.escape(uber)}/
+        assert_not_includes input.value, docker
+      end
+    end
+  end
+
   test "sidebar shows index when enabled and chats are empty" do
     with_env_overrides OPENAI_ACCESS_TOKEN: "test-token" do
       @user.update!(ai_enabled: true)

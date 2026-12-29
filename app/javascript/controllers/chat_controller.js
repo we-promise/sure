@@ -52,7 +52,14 @@ export default class extends Controller {
   }
 
   prefillSampleQuestion(event) {
-    this.inputTarget.value = event.params.question;
+    // Swap out an untouched suggestion, but keep anything the person wrote.
+    const current = this.inputTarget.value;
+    const draft =
+      current === this.prefill?.value ? this.prefill.draft : current.trim();
+    this.inputTarget.value = [draft, event.params.question]
+      .filter(Boolean)
+      .join("\n\n");
+    this.prefill = { value: this.inputTarget.value, draft };
     this.inputTarget.focus();
     this.inputTarget.dispatchEvent(new Event("input", { bubbles: true }));
   }
