@@ -2,12 +2,12 @@
 
 class Provider::Openfeed::Connection
   include HTTParty
+  extend SslConfigurable
 
   headers "User-Agent" => "Sure Finance openfeed Client", "Accept" => "application/json"
   # Net::HTTP resends a failed GET by itself, which would reuse a single-use proof
   default_options.merge!(
-    verify: true, ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, timeout: 15,
-    follow_redirects: false, max_retries: 0, foul: true
+    { timeout: 15, follow_redirects: false, max_retries: 0, foul: true }.merge(httparty_ssl_options)
   )
 
   MAX_RETRIES = 3
