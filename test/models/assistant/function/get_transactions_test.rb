@@ -158,6 +158,26 @@ class Assistant::Function::GetTransactionsTest < ActiveSupport::TestCase
     assert_equal amounts.sort.reverse, amounts
   end
 
+  test "amount pages partition same-day ties in both directions" do
+    entries = 9.times.map do |i|
+      Entry.create!(
+        account: accounts(:depository), name: "Tied receipt #{i}", date: Date.current,
+        amount: i.even? ? 25 : -25, currency: "USD", entryable: Transaction.new
+      )
+    end
+    expected = entries.sort_by(&:id).reverse.map(&:entryable_id)
+
+    %w[asc desc].each do |direction|
+      params = { "sort_by" => "amount", "order" => direction, "search" => "Tied receipt" }
+      ids = (1..5).flat_map do |page|
+        result = @function.call(params.merge("page" => page, "page_size" => 2))
+        assert_equal entries.size, result[:total_results]
+        result[:transactions].pluck(:id)
+      end
+      assert_equal expected, ids
+    end
+  end
+
   # The schema sets additionalProperties: false; a non-strict provider can still
   # send other keys, and Transaction::Search must not receive them.
   test "refuses arguments its schema does not declare" do

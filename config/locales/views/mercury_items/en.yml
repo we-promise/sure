@@ -18,6 +18,8 @@ en:
       service_down_desc: Mercury API may be temporarily unavailable
       check_provider_settings: Check Provider Settings
     errors:
+      ip_not_allowed: "Mercury doesn't allow this server's IP address (%{ip}). Add it to the API token's whitelist in the Mercury dashboard."
+      malformed_token: "Mercury doesn't recognise this token. Make sure it includes the 'secret-token:' prefix."
       unexpected_error: An unexpected error occurred. Please try again later.
     setup_required:
       title: Mercury Setup Required

@@ -28,6 +28,7 @@ fr:
     new:
       title: Nouveau transfert
     show:
+      transaction: "Transaction"
       amount: Montant
       category: Catégorie
       date: Date
@@ -57,4 +58,6 @@ fr:
       investment_contribution_subtitle: "Compter ce transfert comme de l'argent mis de côté dans les budgets et les rapports, comme pour un compte de courtage, crypto, bloqué ou d'épargne à long terme. Désactivez cette option lorsque l'argent n'est pas vraiment épargné, par exemple lorsque le compte ne fait que le convertir dans une autre devise."
       investment_contribution_title: Versement d'investissement
     update:
+      removed: "Ce virement a été remplacé ou supprimé, vos modifications n'ont donc pas été enregistrées."
+      busy: "Ce virement est en cours de modification ailleurs, rien n'a donc été enregistré. Veuillez réessayer."
       success: Transfert mis à jour
