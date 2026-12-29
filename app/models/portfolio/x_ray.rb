@@ -9,7 +9,8 @@ class Portfolio::XRay
     Portfolio::XRay::Rules::AccountConcentration,
     Portfolio::XRay::Rules::CurrencyConcentration,
     Portfolio::XRay::Rules::AssetClassRange,
-    Portfolio::XRay::Rules::Liquidity
+    Portfolio::XRay::Rules::Liquidity,
+    Portfolio::XRay::Rules::EmergencyFund
   ].freeze
 
   attr_reader :statement, :settings

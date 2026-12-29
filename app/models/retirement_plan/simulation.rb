@@ -23,6 +23,12 @@
 # the portfolio. From the retirement year, W is spending less income, never
 # below zero, and income beyond spending is reinvested as C.
 #
+# Retirement starts on 1 January of `retirement_year`, or on `retirement_on`
+# when given. The retirement-year row is then split at that date: the days
+# before it save, as a saving year does, and the days from it on are retired,
+# each part its share of the year's days (counted from the reference date in
+# the reference year), and the row's flows are the two parts' sum.
+#
 # `expected_annual_return` is the compound annual return before inflation.
 # Amounts are in the money of a date: the contribution in the reference
 # date's, a stream in its `valued_on` date's (the reference date when nil).
@@ -91,9 +97,9 @@ class RetirementPlan::Simulation
 
   Row = Data.define(:year, :age, :start_value, :contribution, :withdrawal, :growth, :end_value, :end_value_real)
 
-  attr_reader :as_of, :retirement_year, :birth_year, :end_age
+  attr_reader :as_of, :retirement_year, :retirement_on, :birth_year, :end_age
 
-  def initialize(as_of:, current_assets:, annual_contribution:, expected_annual_return:, inflation_rate:, streams:, retirement_year:, birth_year:, end_age:)
+  def initialize(as_of:, current_assets:, annual_contribution:, expected_annual_return:, inflation_rate:, streams:, retirement_year:, birth_year:, end_age:, retirement_on: nil)
     @as_of = as_of.to_date
     @current_assets = current_assets.to_d
     @annual_contribution = annual_contribution.to_d
@@ -101,6 +107,8 @@ class RetirementPlan::Simulation
     @inflation_rate = inflation_rate.to_d
     @streams = streams
     @retirement_year = retirement_year
+    @retirement_on = retirement_on
+    raise ArgumentError, "the retirement date #{retirement_on} is not in the retirement year #{retirement_year}" if retirement_on && retirement_on.year != retirement_year
     @birth_year = birth_year
     @end_age = end_age
     raise ArgumentError, "the end-age year #{last_year} is before the reference year #{first_year}" if last_year < first_year
@@ -156,6 +164,29 @@ class RetirementPlan::Simulation
     @first_year_fraction ||= BigDecimal((as_of.end_of_year - as_of).to_i + 1) / as_of.end_of_year.yday
   end
 
+  # Whether none of a year's row saves: every year from the retirement year
+  # when retiring on 1 January, otherwise every year after it, and the
+  # retirement year itself once the reference date is past the date.
+  def retired_in?(year)
+    return year >= retirement_year if retirement_on.nil?
+
+    year > retirement_year || (year == retirement_year && retirement_shares.first.zero?)
+  end
+
+  # The portfolio on the retirement date, in today's money, before it pays
+  # anything in retirement: nil when no day of the retirement year saves.
+  # A year's one-offs have no date, and come out first as they do in its row.
+  # Rounded, as a share of a year has no exact decimal.
+  def value_at_retirement
+    return if retirement_on.nil? || (share = retirement_shares.first).zero?
+
+    n = retirement_year - first_year
+    net = saving_net(retirement_year, n, share)
+    spent = [ -net, 0 ].max + total(retirement_year, "one_off", 1)
+    value = [ rows.fetch(n).start_value - spent, 0 ].max * (1 + @return_rate).power(share, 20) + [ net, 0 ].max
+    (value / ((n.zero? ? 1 : inflation_factor(years_elapsed(n - 1))) * (1 + @inflation_rate).power(share, 20))).round(10)
+  end
+
   private
     def build_rows
       value = @current_assets
@@ -185,28 +216,59 @@ class RetirementPlan::Simulation
     # Before retirement: the contribution, less manual spending and plus
     # manual income, goes in; what it cannot cover comes out, with one-offs.
     # From the retirement year: spending less income comes out, and income
-    # beyond spending goes back in.
+    # beyond spending goes back in. A retirement year split at a date nets
+    # its saving and retired parts.
     def flows_for(year, n)
-      one_offs = total(year, "one_off")
+      one_offs = total(year, "one_off", 1)
 
-      net = if year < retirement_year
-        @annual_contribution * contribution_inflation(n) * part_of_year(n) +
-          total(year, "income", manual_only: true) - total(year, "expense", manual_only: true)
+      net = if year == retirement_year && @retirement_on
+        # A manual stream runs through both parts, so it is counted once over
+        # the year: its two shares can add up to a hair over the whole.
+        saving_share, retired_share = retirement_shares
+        contribution_for(n, saving_share) + net_income(year, part_of_year(n), seeded: false) + net_income(year, retired_share, seeded: true)
+      elsif year < retirement_year
+        saving_net(year, n, part_of_year(n))
       else
-        total(year, "income") - total(year, "expense")
+        net_income(year, part_of_year(n))
       end
 
       [ [ net, 0 ].max, [ -net, 0 ].max + one_offs ]
     end
 
-    # A one-off is paid whole; a recurring stream only for the part of the
-    # first year left.
-    def total(year, kind, manual_only: false)
-      n = year - first_year
-      share = kind == "one_off" ? 1 : part_of_year(n)
+    def saving_net(year, n, share)
+      contribution_for(n, share) + net_income(year, share, seeded: false)
+    end
+
+    def contribution_for(n, share)
+      @annual_contribution * contribution_inflation(n) * share
+    end
+
+    def net_income(year, share, **streams)
+      total(year, "income", share, **streams) - total(year, "expense", share, **streams)
+    end
+
+    # The retirement year's saving days, before the date, and retired days,
+    # from it, each over that year's own length. In the reference year both
+    # count from the reference date, so together they make the first row's
+    # fraction; a reference date after the retirement date leaves no saving
+    # days.
+    def retirement_shares
+      year_end = @retirement_on.end_of_year
+      counted_from = [ @retirement_on.beginning_of_year, as_of ].max
+      saving_days = [ (@retirement_on - counted_from).to_i, 0 ].max
+      retired_days = (year_end - [ @retirement_on, counted_from ].max).to_i + 1
+
+      [ saving_days, retired_days ].map { |days| BigDecimal(days) / year_end.yday }
+    end
+
+    # A one-off is paid whole; a recurring stream only for its `share` of the
+    # year: the part of the first year left, or a part of a split retirement
+    # year. `seeded` keeps the seeded streams or the manual ones only.
+    def total(year, kind, share, seeded: nil)
+      share = 1 if kind == "one_off"
 
       @streams
-        .select { |stream| stream.kind == kind && stream.active_in?(year, first_year) && !(manual_only && stream.seeded) }
+        .select { |stream| stream.kind == kind && stream.active_in?(year, first_year) && (seeded.nil? || stream.seeded == seeded) }
         .sum(BigDecimal("0")) { |stream| amount_in(stream, year) * share }
     end
 

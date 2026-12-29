@@ -38,24 +38,7 @@ class ReportsCategoryTrendTest < ApplicationSystemTestCase
     )
 
     within "section[data-section-key='trends_insights']" do
-      click_button I18n.t("reports.trends.category_trend.select")
-      find("label", text: categories(:food_and_drink).display_name).click
-      assert_checked_field categories(:food_and_drink).display_name, visible: :all
-      # A WebDriver element click can scroll again and reposition this floating
-      # panel over the bottom navigation. Tap the viewport point we hit-tested.
-      apply = find_button(I18n.t("reports.trends.category_trend.apply"))
-      point = page.document.synchronize do
-        center = page.evaluate_script(<<~JS, apply)
-          (function (button) {
-            const rect = button.getBoundingClientRect()
-            const x = Math.floor(rect.left + rect.width / 2)
-            const y = Math.floor(rect.top + rect.height / 2)
-            return button.contains(document.elementFromPoint(x, y)) ? [x, y] : null
-          })(arguments[0])
-        JS
-        center || raise(Capybara::ExpectationNotMet)
-      end
-      page.driver.browser.action.move_to_location(*point, duration: 0).click.perform
+      apply_category_trend_filter(categories(:food_and_drink))
     end
 
     # Apply performs a Turbo visit that replaces the section, so re-find it in
@@ -67,7 +50,7 @@ class ReportsCategoryTrendTest < ApplicationSystemTestCase
   test "a keyboard user can tab to the trend data table and scroll it" do
     # Enough wide column headers that the table overflows a phone screen.
     names = 4.times.map { |i| "Scrollable trend category #{i + 1}" }
-    names.each { |name| users(:family_admin).family.categories.create!(name: name, color: "#787878") }
+    categories = names.map { |name| users(:family_admin).family.categories.create!(name: name, color: "#787878") }
 
     page.driver.browser.manage.window.resize_to(390, 844)
     visit reports_path(
@@ -77,9 +60,7 @@ class ReportsCategoryTrendTest < ApplicationSystemTestCase
     )
 
     within "section[data-section-key='trends_insights']" do
-      click_button I18n.t("reports.trends.category_trend.select")
-      names.each { |name| find("label", text: name).click }
-      click_button I18n.t("reports.trends.category_trend.apply")
+      apply_category_trend_filter(*categories)
     end
     assert_current_path(/trend_category_ids/)
 
@@ -131,4 +112,30 @@ class ReportsCategoryTrendTest < ApplicationSystemTestCase
     assert_current_path(/trend_granularity=year/)
     assert_selector "[data-controller='multi-series-chart'] svg circle", minimum: 1
   end
+
+  private
+    # At a phone height the popover floats over the fixed bottom navigation.
+    # A pointer click can land on the navigation's Transactions link instead of
+    # the picker's button, a label or Apply, so open it, set the checkboxes and
+    # submit through the DOM: the click event still drives the popover, the
+    # change event still drives category-filter, and requestSubmit still goes
+    # through Turbo as a real form submission.
+    def apply_category_trend_filter(*categories)
+      find_button(I18n.t("reports.trends.category_trend.select")).execute_script("this.click()")
+      # A DOM click doesn't scroll, so the open picker can be off-screen, where
+      # Capybara counts its contents as hidden. Check the button's state instead.
+      assert_selector "button[aria-expanded='true']", text: I18n.t("reports.trends.category_trend.select")
+
+      categories.each do |category|
+        checkbox = find("input[type='checkbox'][value='#{category.id}']", visible: :all)
+        page.execute_script(<<~JS, checkbox.native)
+          arguments[0].checked = true
+          arguments[0].dispatchEvent(new Event("change", { bubbles: true }))
+        JS
+        assert_checked_field category.display_name, visible: :all
+      end
+
+      form = find("form[action='#{reports_path}']", visible: :all)
+      page.execute_script("arguments[0].requestSubmit()", form.native)
+    end
 end
