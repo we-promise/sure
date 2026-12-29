@@ -103,16 +103,16 @@ class TradeRepublicItemSyncerTest < ActiveSupport::TestCase
     assert @item.reload.requires_update?
   end
 
-  private
-
-    def client_result(data)
-      Provider::TradeRepublicClient::Result.new(data: data)
-    end
-
   test "the first sync looks up joint accounts" do
     @item.stubs(:import_latest_data).returns({})
     @item.expects(:discover_joint_accounts).once
 
     TradeRepublicItem::Syncer.new(@item).perform_sync(Sync.create!(syncable: @item))
   end
+
+  private
+
+    def client_result(data)
+      Provider::TradeRepublicClient::Result.new(data: data)
+    end
 end
