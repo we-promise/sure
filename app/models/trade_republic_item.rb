@@ -58,8 +58,12 @@ class TradeRepublicItem < ApplicationRecord
   end
 
   # A login on this connection also renews the session of its joint accounts.
+  # A sync still running on the old session gets a follow-up.
   def sync_after_login
-    [ self, *subject_items.active ].each { |item| item.sync_later unless item.syncing? }
+    [ self, *subject_items.active ].each do |item|
+      running = item.syncs.visible.where(status: "syncing").first
+      item.sync_later unless running&.request_full_resync_while_running
+    end
   end
 
   # A new login, or the main connection, can replace the session while a sync
@@ -92,6 +96,10 @@ class TradeRepublicItem < ApplicationRecord
 
     # The lock keeps a parallel lookup from connecting the same account twice.
     items = family.with_lock do
+      # A login may have replaced the session during the lookup.
+      source = self.class.lock.find(id)
+      next [] unless source.ready_for_sync?
+
       connected = family.trade_republic_items.active.where.not(subject_id: nil).pluck(:subject_id)
 
       (subject_ids - connected).map do |subject_id|
@@ -101,7 +109,7 @@ class TradeRepublicItem < ApplicationRecord
           status: :good,
           currency: currency,
           subject_id: subject_id,
-          session_blob: session_blob
+          session_blob: source.session_blob
         )
       end
     end
@@ -330,12 +338,19 @@ class TradeRepublicItem < ApplicationRecord
 
   private
 
+    # Runs after the commit, so the rows are read again under locks: a newer
+    # login may have replaced the session, and a sync may be writing a joint one.
     def share_session_with_subject_items
-      subject_items.active.find_each do |item|
-        if session_blob.present?
-          item.update!(session_blob: session_blob, status: :good, pending_login_state: nil)
-        else
-          item.update!(session_blob: nil, status: :requires_update, pending_login_state: nil)
+      transaction do
+        source = self.class.lock.find_by(id: id)
+        next unless source
+
+        subject_items.active.order(:id).lock.to_a.each do |item|
+          if source.session_blob.present?
+            item.update!(session_blob: source.session_blob, status: :good, pending_login_state: nil)
+          else
+            item.update!(session_blob: nil, status: :requires_update, pending_login_state: nil)
+          end
         end
       end
     end

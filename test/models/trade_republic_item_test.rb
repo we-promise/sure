@@ -362,6 +362,33 @@ class TradeRepublicItemTest < ActiveSupport::TestCase
     end
   end
 
+  test "a login follows up on a joint sync that still runs on the old session" do
+    parent = trade_republic_items(:configured_item)
+    joint = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                         subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+    running = joint.syncs.create!(status: "syncing")
+
+    assert_no_difference -> { joint.syncs.count } do
+      parent.sync_after_login
+    end
+
+    assert running.reload.full_resync_requested?
+  end
+
+  test "a joint account connected during a new login gets the new session" do
+    parent = trade_republic_items(:configured_item)
+    renewed = trade_republic_session_blob(expires_at: 1.day.from_now)
+    provider = mock
+    provider.expects(:joint_subject_ids).with { |_args| TradeRepublicItem.find(parent.id).update!(session_blob: renewed) }
+            .returns([ "CUSTOMER-JOINT" ])
+    parent.stubs(:trade_republic_provider).returns(provider)
+    TradeRepublicItem.any_instance.stubs(:sync_later)
+
+    parent.connect_joint_accounts!
+
+    assert_equal renewed, parent.subject_items.sole.session_blob
+  end
+
   test "a failing joint account lookup does not raise" do
     parent = trade_republic_items(:configured_item)
     provider = mock

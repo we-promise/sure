@@ -11,12 +11,10 @@ class TradeRepublicItem::Syncer
     started_with = trade_republic_item.session_blob
     sync.update!(status_text: I18n.t("trade_republic_items.sync.status.checking_credentials")) if sync.respond_to?(:status_text)
     unless trade_republic_item.credentials_configured?
-      trade_republic_item.update!(status: :requires_update)
       raise Provider::TradeRepublicClient::ConfigurationError,
         I18n.t("trade_republic_items.sync.errors.phone_number_missing")
     end
     unless trade_republic_item.ready_for_sync?
-      trade_republic_item.update!(status: :requires_update)
       raise Provider::TradeRepublicClient::AuthenticationRequired,
         I18n.t("trade_republic_items.sync.errors.reauthentication_required")
     end
