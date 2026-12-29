@@ -436,10 +436,10 @@ class Loan
 
       # The term changes dated in a period, with the payment filled in on each
       # one that keeps it: the instalment due without that change, worked out
-      # from the changes before it. It is the regular instalment, also when
-      # the payment it would have been is a smaller last one. From there it is a payment entered on that
-      # date, so it holds until the next term change or rate change, as an
-      # entered one does.
+      # from the changes before it. That is the regular instalment, also when
+      # the schedule would have ended with a smaller last payment. From there
+      # it is a payment entered on that date, so it holds until the next term
+      # change or rate change, as an entered one does.
       #
       # On the payment date itself there is nothing to fill in. That day's
       # payment is behind the change, and #period_changes leaves the next one
