@@ -22,6 +22,11 @@ class CalculatorChoiceTest < ActiveSupport::TestCase
       "insurance_rate" => "a rate"
     },
     "app/views/loans/_rate_change_row.html.erb" => { "rate" => "a rate" },
+    "app/views/portfolios/edit_allocation_targets.html.erb" => {
+      "asset_class" => "a target percentage",
+      "band" => "a rebalancing threshold"
+    },
+    "app/views/portfolios/edit_x_ray_settings.html.erb" => { "name" => "a portfolio risk threshold" },
     "app/views/retirement_plans/_form.html.erb" => {
       "safe_withdrawal_rate_percent" => "a rate",
       "expected_annual_return_percent" => "a rate",
