@@ -21,6 +21,45 @@ class Assistant::Function::GetBillDetailsTest < ActiveSupport::TestCase
     assert_equal "$100.00", result[:analytics][:paid_this_year]
   end
 
+  test "partial payments count toward the year but do not change per-cycle costs" do
+    travel_to Date.new(2026, 6, 15) do
+      series = paid_series(declared: 100, paid: 100, cycles: 1)
+      current = series.recurring_occurrences.create!(
+        family: @family, original_due_on: Date.current, due_on: Date.current,
+        currency: "USD", expected_amount: 100, status: "scheduled"
+      )
+      RecurringTransaction::Allocator.new(current).allocate!(
+        amount: 50, paid_on: Date.current, source: "user_created"
+      )
+
+      assert current.reload.partially_paid?
+      analytics = call_tool(series.id)[:analytics]
+      assert_equal "$150.00", analytics[:paid_this_year]
+      assert_equal "$100.00", analytics[:average_paid]
+      assert_equal "$100.00", analytics[:lowest_paid]
+      assert_equal "$100.00", analytics[:highest_paid]
+      assert_equal "$1,200.00", analytics[:annualized_cost]
+    end
+  end
+
+  test "analytics stay null when the only payment is partial" do
+    series = create_series(name: "Water", amount: 100)
+    current = series.recurring_occurrences.open_status.order(:due_on).first
+    RecurringTransaction::Allocator.new(current).allocate!(
+      amount: 50, paid_on: Date.current, source: "user_created"
+    )
+
+    assert current.reload.partially_paid?
+    assert_nil call_tool(series.id)[:analytics]
+  end
+
+  test "the bank reference that identifies payments is part of the bill" do
+    series = create_series(name: "Strom", amount: 80)
+    series.update!(bank_reference: "VN 4711")
+
+    assert_equal "VN 4711", call_tool(series.id)[:bill][:bank_reference]
+  end
+
   test "analytics are null before anything was paid" do
     series = create_series(name: "Fresh bill", amount: 50)
 

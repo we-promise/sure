@@ -1,6 +1,11 @@
 ---
 fr:
   plans:
+    retirement_card:
+      title: "Indépendance financière"
+      set_up: "Créer votre plan"
+      empty_title: "Quand pourriez-vous arrêter de travailler ?"
+      empty_body: "Créez un plan pour connaître votre objectif d'indépendance financière, où vous en êtes et l'année à partir de laquelle votre épargne pourrait vous permettre de prendre votre retraite."
     budget_card:
       days_left:
         one: 1 jour restant
@@ -23,6 +28,9 @@ fr:
       behind_count:
         one: 1 en retard
         other: "%{count} en retard"
+      currency_warning:
+        one: 1 objectif exclut les soldes en %{currencies} (pas encore de taux de change).
+        other: "%{count} objectifs excluent les soldes en %{currencies} (pas encore de taux de change)."
       new_goal: Nouvel objectif
       of_targets: sur %{total} tous objectifs confondus
       pending_count:

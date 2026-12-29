@@ -15,8 +15,10 @@ ca:
     trade_republic_item:
       syncing: "S'està sincronitzant"
       requires_update: "Cal tornar a autenticar-se"
+      session_expires_in: "La sessió caduca d'aquí a %{time} (%{at})."
       error: "Error"
       synced: "Sincronitzat fa %{time}. %{summary}."
+      synced_without_summary: "Sincronitzat fa %{time}."
       setup_accounts: "Configura els comptes"
       delete: "Suprimeix"
       accounts_need_setup: "El compte necessita configuració"

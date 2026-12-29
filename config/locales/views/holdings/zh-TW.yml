@@ -14,8 +14,10 @@ zh-TW:
     remap_security:
       success: 證券更新成功。
       security_not_found: 找不到所選的證券。
+      failed: 無法更新證券。沒有任何變更，請再試一次。
     reset_security:
       success: 證券已重設為供應商提供的值。
+      failed: 無法重設證券。沒有任何變更，請再試一次。
     sync_prices:
       success: 市場資料同步成功。
       unavailable: 離線證券無法同步市場資料。
@@ -29,10 +31,9 @@ zh-TW:
     cost_basis_cell:
       unknown: --
       set: 設定
-      set_cost_basis_header: 設定 %{ticker} 的成本基礎（%{qty} 股）
+      set_cost_basis_header: 設定 %{ticker} 的成本基礎
       total_cost_basis_label: 總成本基礎
-      or_per_share_label: 或輸入每股金額：
-      per_share: /股
+      per_share_label: "每股"
       cancel: 取消
       save: 儲存
       overwrite_confirm_title: 要覆蓋成本基礎嗎？
@@ -53,6 +54,18 @@ zh-TW:
       no_holdings: 沒有可顯示的持股。
       return: 總報酬
       weight: 占比
+    lots:
+      title: 批次
+      opening: 首筆交易前已持有
+      unknown: 單位成本不明
+      per_unit: 每單位 %{amount}
+      total_cost_label: 這個批次的總支付金額
+      total_cost_hint: 取得時整批的成本。刪除其交易會一併移除這個批次和您設定的成本。
+      saved_currency_hint: 這筆成本以 %{currency} 計價，也就是儲存當時的帳戶幣別。要改用其他幣別輸入，請先清除。
+      save: 儲存
+      unlock: 清除手動設定的成本
+      provider_cost_hint: 這個持倉的成本由您的供應商提供，因此無法設定各批次的成本。
+      provider_cost_clear_hint: 您先前設定的成本仍可清除。
     missing_price_tooltip:
       description: 此投資有缺漏的數值，無法計算其報酬或價值。
       missing_data: 缺少資料

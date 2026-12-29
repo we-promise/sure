@@ -70,23 +70,33 @@ class Assistant::Function::GetBalanceSheet < Assistant::Function
       currency: family.currency,
       net_worth: {
         current: balance_sheet.net_worth_money.format,
-        monthly_history: historical_data(period, interval)
+        **historical_data(period, interval)
       },
       assets: {
         current: balance_sheet.assets.total_money.format,
-        monthly_history: historical_data(period, interval, classification: "asset")
+        **historical_data(period, interval, classification: "asset")
       },
       liabilities: {
         current: balance_sheet.liabilities.total_money.format,
-        monthly_history: historical_data(period, interval, classification: "liability")
+        **historical_data(period, interval, classification: "liability")
       },
       insights: insights_data
-    }
+    }.merge(left_out_currencies(uncounted_currencies))
   end
 
   private
     def balance_sheet
       @balance_sheet ||= family.balance_sheet(user: user)
+    end
+
+    # Read off the converted balances the totals add up, because a family keeps
+    # the balance sheet it built: a rate stored since then is not in them. A
+    # balance only converts to zero when its currency had no rate.
+    def uncounted_currencies
+      rows = balance_sheet.account_groups.flat_map(&:accounts)
+      BalanceSheet::ClassificationGroup.counted_accounts(rows)
+        .select { |row| row.converted_balance.zero? && !row.balance.zero? }
+        .map(&:currency)
     end
 
     def resolve_period(params)
@@ -113,12 +123,14 @@ class Assistant::Function::GetBalanceSheet < Assistant::Function
       period.days / days_per_point
     end
 
+    # The history covers every account the user can see, the totals only those
+    # in their finances and reports, so it names its own missing currencies.
     def historical_data(period, interval, classification: nil)
       scope = user.accessible_accounts.visible
       scope = scope.where(classification: classification) if classification.present?
 
       if period.start_date == Date.current
-        []
+        { monthly_history: [] }
       else
         account_ids = scope.pluck(:id)
 
@@ -130,7 +142,8 @@ class Assistant::Function::GetBalanceSheet < Assistant::Function
           interval: interval
         )
 
-        to_ai_time_series(builder.balance_series)
+        { monthly_history: to_ai_time_series(builder.balance_series) }
+          .merge(left_out_currencies(builder.missing_currencies, key: :history_missing_exchange_rates, figures: "monthly_history values"))
       end
     end
 

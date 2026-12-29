@@ -22,21 +22,22 @@
 
 <div class="space-y-4 flex flex-col">
   <div class="bg-container rounded-xl shadow-border-xs p-4">
-    <div class="flex items-center justify-between">
-      <div>
-        <p class="text-sm font-medium text-primary"><%= t("recurring_transactions.settings.enable_label") %></p>
-        <p class="text-xs text-secondary"><%= t("recurring_transactions.settings.enable_description") %></p>
-      </div>
+    <%= render DS::SettingRow.new(
+      label: t("recurring_transactions.settings.enable_label"),
+      hint: t("recurring_transactions.settings.enable_description")
+    ) do |row| %>
       <%= form_with url: update_settings_recurring_transactions_path, method: :patch, data: { turbo_frame: "_top", controller: "auto-submit-form" } do |f| %>
         <%= f.hidden_field :recurring_transactions_disabled, value: @family.recurring_transactions_disabled? ? "false" : "true" %>
         <%= render DS::Toggle.new(
           id: "recurring_transactions_enabled",
           name: "toggle_display",
           checked: !@family.recurring_transactions_disabled?,
-          data: { auto_submit_form_target: "auto" }
+          data: { auto_submit_form_target: "auto" },
+          "aria-labelledby": row.label_id,
+          "aria-describedby": row.hint_id
         ) %>
       <% end %>
-    </div>
+    <% end %>
   </div>
 
   <% unless @family.recurring_transactions_disabled? %>
@@ -50,8 +51,11 @@
       </ul>
     <% end %>
 
-      <% if @suggested.any? %>
-        <%= render "recurring_transactions/suggested_series", suggested: @suggested %>
+      <% if @suggested_bills.any? %>
+        <%= render "recurring_transactions/suggested_series", suggested: @suggested_bills %>
+      <% end %>
+      <% if @suggested_income.any? %>
+        <%= render "recurring_transactions/suggested_series", suggested: @suggested_income, income: true %>
       <% end %>
 
       <%# The Bills workspace is preview-gated, so the card that leads into it
@@ -69,6 +73,42 @@
                 href: bills_path(view: "all")
               ) %>
         </div>
+      <%# Without the preview there is no Bills page, so this is the only place
+          a series (including one marked by hand) can be paused or removed. %>
+      <% elsif @recurring_transactions.any? %>
+        <%= render DS::Section.new(title: t("recurring_transactions.title"), count: @recurring_transactions.size) do %>
+          <% @recurring_transactions.each do |series| %>
+            <%= render DS::ReviewRow.new do |row| %>
+              <% if series_writable?(series) %>
+                <% row.with_actions do %>
+                  <%= render DS::Button.new(
+                    text: series.active? ? t("recurring_transactions.actions.pause") : t("recurring_transactions.actions.resume"),
+                    icon: series.active? ? "pause" : "play",
+                    variant: "outline",
+                    href: toggle_status_recurring_transaction_path(series),
+                    method: :post
+                  ) %>
+                  <% unless series.ended? %>
+                    <%= render DS::Button.new(
+                      text: t("recurring_transactions.actions.delete"),
+                      icon: "trash-2",
+                      variant: "ghost",
+                      href: recurring_transaction_path(series),
+                      method: :delete,
+                      confirm: t(series.typed_income? ? "recurring_transactions.confirm_delete_income" : "recurring_transactions.confirm_delete", name: series.display_name)
+                    ) %>
+                  <% end %>
+                <% end %>
+              <% end %>
+              <p class="text-sm font-medium text-primary @md:truncate"><%= series.display_name %></p>
+              <p class="text-xs text-secondary">
+                <span class="privacy-sensitive"><%= format_money(series.amount_money.abs) %></span>
+                &middot; <%= frequency_label(series) %>
+                <% unless series.active? %>&middot; <%= t("recurring_transactions.status.#{series.status}") %><% end %>
+              </p>
+            <% end %>
+          <% end %>
+        <% end %>
       <% end %>
   <% end %>
 </div>

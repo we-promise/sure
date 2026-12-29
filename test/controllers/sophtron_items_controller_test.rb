@@ -2,6 +2,8 @@ require "test_helper"
 
 class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
   setup do
+    # Exercise controller jobs independently of the daily login sync.
+    families(:dylan_family).update!(auto_sync_on_login: false)
     sign_in @user = users(:family_admin)
     @item = @user.family.sophtron_items.create!(
       name: "Sophtron",
@@ -243,6 +245,48 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Renamed Sophtron", @item.reload.name
   end
 
+  test "the re-rendered panel leaves the user ID and access key fields empty instead of echoing them" do
+    stub_request(:get, "https://api.sophtron.com/api/Institution/HealthCheckAuth")
+      .to_return(status: 200, body: "")
+
+    patch sophtron_item_url(@item), params: { sophtron_item: { name: "Renamed Sophtron" } }, as: :turbo_stream
+
+    %w[user_id access_key].each do |field|
+      assert_select "form[action=?] input[name=?]", sophtron_item_path(@item), "sophtron_item[#{field}]" do |inputs|
+        assert_nil inputs.first["value"], "#{field} should not be rendered"
+      end
+    end
+    assert_not_includes response.body, "developer-user"
+    assert_not_includes response.body, Base64.strict_encode64("secret-key")
+  end
+
+  test "update with the user ID and access key left blank keeps both" do
+    stub_request(:get, "https://api.sophtron.com/api/Institution/HealthCheckAuth")
+      .to_return(status: 200, body: "")
+
+    patch sophtron_item_url(@item),
+          params: { sophtron_item: { name: "Renamed Sophtron", user_id: "", access_key: "" } },
+          as: :turbo_stream
+
+    @item.reload
+    assert_equal "Renamed Sophtron", @item.name
+    assert_equal "developer-user", @item.user_id
+    assert_equal Base64.strict_encode64("secret-key"), @item.access_key
+  end
+
+  test "update with a new user ID and access key replaces the stored ones" do
+    stub_request(:get, "https://api.sophtron.com/api/Institution/HealthCheckAuth")
+      .to_return(status: 200, body: "")
+
+    patch sophtron_item_url(@item),
+          params: { sophtron_item: { user_id: "replacement-user", access_key: Base64.strict_encode64("new-secret-key") } },
+          as: :turbo_stream
+
+    @item.reload
+    assert_equal "replacement-user", @item.user_id
+    assert_equal Base64.strict_encode64("new-secret-key"), @item.access_key
+  end
+
   test "connection_status renders MFA challenge when Sophtron asks for security answers" do
     @item.update!(user_institution_id: "ui-1", current_job_id: "job-1")
     provider = mock
@@ -363,6 +407,46 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     assert_not_equal "requires_update", @item.reload.status
   end
 
+  test "connection_status keeps polling past the previous initial limit while the job is still running" do
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1")
+    provider = mock
+    provider.stubs(:get_job_information).with("job-1").returns({
+      AccountID: "00000000-0000-0000-0000-000000000000",
+      JobType: "AddAccounts",
+      JobID: "job-1"
+    })
+
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    get connection_status_sophtron_item_url(@item, poll_attempt: 7)
+
+    assert_response :success
+    assert_includes response.body, "Attempt 7 of #{SophtronItemsController::CONNECTION_STATUS_MAX_POLLS}"
+    assert_includes response.body, "poll_attempt=8"
+    assert_not_includes response.body, "Sophtron did not finish connecting"
+    assert_not_equal "requires_update", @item.reload.status
+  end
+
+  test "connection_status keeps polling past the previous post mfa limit while the job is still running" do
+    @item.update!(user_institution_id: "ui-1", current_job_id: "job-1")
+    provider = mock
+    provider.stubs(:get_job_information).with("job-1").returns({
+      AccountID: "00000000-0000-0000-0000-000000000000",
+      JobType: "AddAccounts",
+      JobID: "job-1"
+    })
+
+    SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
+
+    get connection_status_sophtron_item_url(@item, poll_attempt: 16, post_mfa: true)
+
+    assert_response :success
+    assert_includes response.body, "Attempt 16 of #{SophtronItemsController::CONNECTION_STATUS_MAX_POLLS}"
+    assert_includes response.body, "poll_attempt=17"
+    assert_not_includes response.body, "Sophtron did not finish connecting"
+    assert_not_equal "requires_update", @item.reload.status
+  end
+
   test "connection_status extends polling when Sophtron starts institution login before otp" do
     @item.update!(user_institution_id: "ui-1", current_job_id: "job-1")
     provider = mock
@@ -376,11 +460,11 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
 
     SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
 
-    get connection_status_sophtron_item_url(@item, poll_attempt: SophtronItemsController::CONNECTION_STATUS_MAX_POLLS)
+    get connection_status_sophtron_item_url(@item, poll_attempt: 7)
 
     assert_response :success
-    assert_includes response.body, "Attempt #{SophtronItemsController::CONNECTION_STATUS_MAX_POLLS} of #{SophtronItemsController::LOGIN_PROGRESS_CONNECTION_STATUS_MAX_POLLS}"
-    assert_includes response.body, "poll_attempt=#{SophtronItemsController::CONNECTION_STATUS_MAX_POLLS + 1}"
+    assert_includes response.body, "Attempt 7 of #{SophtronItemsController::CONNECTION_STATUS_MAX_POLLS}"
+    assert_includes response.body, "poll_attempt=8"
     assert_not_includes response.body, "Sophtron did not finish connecting"
     assert_not_equal "requires_update", @item.reload.status
   end
@@ -408,16 +492,16 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
 
     SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
 
-    get connection_status_sophtron_item_url(@item, poll_attempt: SophtronItemsController::CONNECTION_STATUS_MAX_POLLS + 1)
+    get connection_status_sophtron_item_url(@item, poll_attempt: 7)
 
     assert_response :success
-    assert_includes response.body, "Attempt #{SophtronItemsController::CONNECTION_STATUS_MAX_POLLS + 1} of #{SophtronItemsController::LOGIN_PROGRESS_CONNECTION_STATUS_MAX_POLLS}"
-    assert_includes response.body, "poll_attempt=#{SophtronItemsController::CONNECTION_STATUS_MAX_POLLS + 2}"
+    assert_includes response.body, "Attempt 7 of #{SophtronItemsController::CONNECTION_STATUS_MAX_POLLS}"
+    assert_includes response.body, "poll_attempt=8"
     assert_not_includes response.body, "Sophtron did not finish connecting"
     assert_not_equal "requires_update", @item.reload.status
   end
 
-  test "connection_status uses longer polling after mfa is submitted" do
+  test "connection_status keeps polling after mfa is submitted" do
     @item.update!(user_institution_id: "ui-1", current_job_id: "job-1")
     provider = mock
     provider.expects(:get_job_information).with("job-1").returns({
@@ -431,11 +515,11 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
 
     SophtronItem.any_instance.stubs(:sophtron_provider).returns(provider)
 
-    get connection_status_sophtron_item_url(@item, poll_attempt: SophtronItemsController::CONNECTION_STATUS_MAX_POLLS, post_mfa: true)
+    get connection_status_sophtron_item_url(@item, poll_attempt: 7, post_mfa: true)
 
     assert_response :success
-    assert_includes response.body, "Attempt #{SophtronItemsController::CONNECTION_STATUS_MAX_POLLS} of 15"
-    assert_includes response.body, "poll_attempt=#{SophtronItemsController::CONNECTION_STATUS_MAX_POLLS + 1}"
+    assert_includes response.body, "Attempt 7 of #{SophtronItemsController::CONNECTION_STATUS_MAX_POLLS}"
+    assert_includes response.body, "poll_attempt=8"
     assert_not_includes response.body, "Sophtron did not finish connecting"
   end
 
@@ -498,7 +582,7 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
     get connection_status_sophtron_item_url(@item, poll_attempt: 6, post_mfa: true)
 
     assert_response :success
-    assert_includes response.body, "Attempt 6 of #{SophtronItemsController::POST_MFA_CONNECTION_STATUS_MAX_POLLS}"
+    assert_includes response.body, "Attempt 6 of #{SophtronItemsController::CONNECTION_STATUS_MAX_POLLS}"
     assert_includes response.body, "poll_attempt=7"
     assert_not_includes response.body, "Sophtron did not finish connecting"
     assert_equal "job-1", @item.reload.current_job_id
@@ -678,6 +762,8 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "manual sync starts Sophtron refresh and renders MFA challenge" do
+    # Keep the fixture sync on yesterday to cover runs that cross midnight.
+    families(:dylan_family).syncs.update_all(created_at: 1.day.ago)
     @item.update!(user_institution_id: "ui-1")
     sophtron_account = @item.sophtron_accounts.create!(
       account_id: "acct-1",
