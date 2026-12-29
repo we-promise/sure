@@ -194,6 +194,20 @@ class UserTest < ActiveSupport::TestCase
     assert_nil User.authenticate_by_email(email: ciphertext, password: user_password_test)
   end
 
+  test "ambiguous email lookups do not select either family" do
+    skip "Encryption not configured" unless User.encryption_ready?
+
+    email = store_legacy_plaintext_email(users(:empty), @user.email)
+    assert_nil User.find_by_email_with_legacy_fallback(" #{email.upcase} ")
+    assert_nil User.authenticate_by_email(email: email, password: user_password_test)
+  end
+
+  test "changing an email cannot claim another family's legacy address" do
+    email = store_legacy_plaintext_email(users(:empty))
+    assert_not @user.update(email: " #{email.upcase} ")
+    assert @user.errors.of_kind?(:email, :taken)
+  end
+
   test "email uniqueness covers legacy plaintext email rows" do
     email = store_legacy_plaintext_email(@user)
 
