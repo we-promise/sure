@@ -289,6 +289,12 @@ class RetirementPlan < ApplicationRecord
     planned_retirement_year(as_of: as_of) || (as_of.year if mode == "fire")
   end
 
+  # The living costs line the plan added, while it is still an expense, under
+  # whatever name it has now. A line the user adds is not one.
+  def living_costs_stream
+    streams.detect { |stream| stream.source == "seeded_living_costs" && stream.kind == "expense" }
+  end
+
   # Whether the plan has years to plan: its owner born by the reference year
   # and the end age not yet past.
   def years_to_plan?(as_of:)
@@ -466,8 +472,8 @@ class RetirementPlan < ApplicationRecord
     # convert it, so the FI number reads the last 12 months' spending instead.
     def living_costs_line(as_of)
       first_year = living_costs_year(as_of: as_of)
-      line = streams.detect { |stream| stream.source == "seeded_living_costs" && stream.kind == "expense" && stream.amount_set_by_user }
-      return nil if first_year.nil? || line.nil?
+      line = living_costs_stream
+      return nil unless first_year && line&.amount_set_by_user
 
       valued = converted_stream(line, as_of)
       return nil unless valued&.active_in?(first_year, first_year)

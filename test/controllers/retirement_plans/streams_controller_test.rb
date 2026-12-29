@@ -191,14 +191,15 @@ class RetirementPlans::StreamsControllerTest < ActionDispatch::IntegrationTest
   test "the planner explains which year the Living costs line has to cover" do
     travel_to Date.new(2026, 3, 15)
     explainer = ->(key, **options) do
-      [ I18n.t("retirement_plans.show.streams_explainer"), I18n.t("retirement_plans.show.living_costs_year.#{key}", **options) ].join(" ")
+      [ I18n.t("retirement_plans.show.streams_explainer"), I18n.t("retirement_plans.show.living_costs_source.line", name: "Living costs"),
+        I18n.t("retirement_plans.show.living_costs_year.#{key}", **options) ].join(" ")
     end
 
     get retirement_plan_url
     assert_select "[data-streams-explainer]", count: 0
 
     plan = RetirementPlan.create!(user: @user, birth_year: 1980)
-    plan.streams.create!(kind: "expense", name: "Rent", annual_amount: 12_000, source: "manual")
+    plan.streams.create!(kind: "expense", name: "Living costs", annual_amount: 12_000, source: "seeded_living_costs")
     {
       { mode: "fire", retirement_date: nil } => explainer.call("fire_without_date", year: 2026),
       { mode: "fire", retirement_date: Date.new(2040, 6, 1) } => explainer.call("with_date", year: 2040),
@@ -210,6 +211,32 @@ class RetirementPlans::StreamsControllerTest < ActionDispatch::IntegrationTest
       get retirement_plan_url
       assert_select "[data-streams-explainer]", text: text
     end
+  end
+
+  # Only the line the plan added can move the FI number, whatever it is called
+  # now. A line of the user's own never does, even under the same name.
+  test "the explainer names the line that moves the FI number, or none" do
+    plan = RetirementPlan.create!(user: @user, birth_year: 1980, retirement_date: Date.new(2040, 6, 1))
+    seeded = plan.streams.create!(kind: "expense", name: "Living costs", annual_amount: 30_000, source: "seeded_living_costs")
+    explains = ->(text) do
+      get retirement_plan_url
+      assert_select "[data-streams-explainer]", text: [ I18n.t("retirement_plans.show.streams_explainer"), text ].join(" ")
+    end
+    year = I18n.t("retirement_plans.show.living_costs_year.with_date", year: 2040)
+    spending = I18n.t("retirement_plans.show.living_costs_source.spending")
+
+    seeded.update!(name: "Household & home")
+    explains.call "#{I18n.t("retirement_plans.show.living_costs_source.line", name: "Household & home")} #{year}"
+
+    plan.streams.create!(kind: "expense", name: "Rent", annual_amount: 12_000, source: "manual")
+    seeded.update!(kind: "income")
+    explains.call spending
+
+    seeded.destroy!
+    explains.call spending
+
+    plan.streams.create!(kind: "expense", name: "Living costs", annual_amount: 30_000, source: "manual")
+    explains.call spending
   end
 
   test "a user's own stream can be changed and deleted" do
