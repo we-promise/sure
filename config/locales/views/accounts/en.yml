@@ -93,6 +93,7 @@ en:
         property: "Property name"
         loan: "Loan name"
       balance: "Balance on date:"
+      opening_balance_date_hint: "Enter the balance at the end of this day. Only transactions after it change the balance: choose today for your current balance, or a day before the first transaction you will add."
       opening_balance_date_label: Opening balance date
       name_label: Account name
       name_placeholder: Example account name
@@ -129,6 +130,7 @@ en:
     sync_all:
       syncing: "Syncing accounts..."
     new:
+      bank_account_hint: Checking, savings or cash
       import_accounts: Import accounts
       container:
         select: Select
@@ -236,7 +238,7 @@ en:
         hint: Drag accounts by their handle to reorder them.
         done: Done
     types:
-      depository: Cash
+      depository: Bank account
       investment: Investment
       crypto: Crypto
       property: Property

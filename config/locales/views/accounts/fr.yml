@@ -3,6 +3,7 @@ fr:
   account:
     entries:
       destroy:
+        part_transferred: "Une partie de cette ventilation est liée à un virement. Supprimez ce virement avant de supprimer la transaction."
         success: Entrée supprimée avec succès.
   accounts:
     scheduled_balance_tooltip:
@@ -215,14 +216,14 @@ fr:
           reconciled: Tout marquer comme réconcilié
           unreconciled: Tout marquer comme non réconcilié
         sharing: Partage
-        statements: Déclarations
+        statements: Relevés
       tabs:
         activity: Activité
         extra_repayments: Remboursements anticipés
         holdings: Titres
         overview: Aperçu
         schedule: Échéancier
-        statements: Déclarations
+        statements: Relevés
     sidebar:
       collapse_all: Tout replier
       configure_providers: Configurez vos fournisseurs ici.
