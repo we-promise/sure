@@ -379,14 +379,20 @@ class RecurringTransaction
           [ parent_competes ? 1 : 0, candidate.reference_matched? ? 0 : 1, -candidate.confidence, candidate.occurrence.id, candidate.entry.id ]
         end
 
-        ordered.each do |candidate|
+        # A leftover waits until the charges that match its bill as a whole had
+        # their turn, however well it scored: one of them may pay the bill, or
+        # all of them may go to other bills.
+        waiting, first = ordered.partition do |candidate|
+          scored_on_leftover?(candidate) && whole_charge_for?(candidate.occurrence, ordered)
+        end
+
+        (first + waiting).each do |candidate|
           next if taken_entries.include?(candidate.entry.id)
           next if !candidate.reference_matched? && taken_occurrences.include?(candidate.occurrence.id)
 
           tier = tier_for(candidate, ordered)
           next if tier.nil?
           next if tier == :high && !suggest
-          next if scored_on_leftover?(candidate) && whole_charge_for?(candidate.occurrence, ordered, taken_entries)
 
           next unless write_allocation(candidate, tier)
 
@@ -428,12 +434,8 @@ class RecurringTransaction
         candidate.confidence - candidate.signals[:amount].to_d + whole.to_d < EXACT_TIER
       end
 
-      # Whether a charge that matches as a whole is still free for the
-      # occurrence. It goes before a leftover, however well that scored.
-      def whole_charge_for?(occurrence, ordered, taken_entries)
-        ordered.any? do |other|
-          other.occurrence.id == occurrence.id && !taken_entries.include?(other.entry.id) && !scored_on_leftover?(other)
-        end
+      def whole_charge_for?(occurrence, ordered)
+        ordered.any? { |other| other.occurrence.id == occurrence.id && !scored_on_leftover?(other) }
       end
 
       # Ambiguous when the entry scores nearly as well against another

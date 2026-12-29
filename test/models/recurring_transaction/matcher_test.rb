@@ -1637,6 +1637,18 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
     assert allocation.allocation_confirmed?
   end
 
+  # The holding bill matches the charge as a whole on every run. It must not
+  # take its turn before a leftover that has no whole charge to wait for.
+  test "a leftover is suggested while the bill holding the rest still matches the charge" do
+    held, entry = part_held_charge(held_expected: 33.32)
+    second = create_series(name: "OPENAI", amount: 10.02, day_offset: -3, dedup_scope: "b")
+    assert_operator Matcher.new(@family).explain(first_occurrence(held), entry).confidence, :>=, Matcher::HIGH_TIER
+
+    Matcher.new(@family).run!
+
+    assert_equal [ 10.02, "suggested" ], first_occurrence(second).allocations.where(entry: entry).pick(:allocated_amount, :state).then { |amount, state| [ amount.to_f, state ] }
+  end
+
   test "a payday is not matched on what another suggestion leaves of a deposit" do
     holder = create_series(name: "OTHER", amount: -1000, day_offset: 0, dedup_scope: "holder")
     deposit = create_entry(amount: -3000, date: Date.current, name: "ACME PAYROLL")
@@ -1676,11 +1688,14 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
 
   test "a leftover is suggested when another bill takes the whole charge in the same run" do
     holder = create_series(name: "OTHER", amount: 40, day_offset: 0, dedup_scope: "holder")
-    part_held = create_entry(amount: 80, date: Date.current - 3, name: "SHOP")
+    part_held = create_entry(amount: 80, date: Date.current - 4, name: "SHOP")
     hold!(first_occurrence(holder), part_held, 40)
-    whole = create_entry(amount: 40, date: Date.current, name: "SHOP")
+    whole = create_entry(amount: 40, date: Date.current - 1, name: "SHOP")
     winner = create_series(name: "SHOP", amount: 40, day_offset: 0, dedup_scope: "winner")
-    series = create_series(name: "SHOP", amount: 40, day_offset: -3, dedup_scope: "second")
+    series = create_series(name: "SHOP", amount: 40, day_offset: -4, dedup_scope: "second")
+    scores = [ [ series, part_held ], [ winner, whole ], [ series, whole ] ].map { |bill, entry| Matcher.new(@family).explain(first_occurrence(bill), entry).confidence }
+    assert_equal scores.sort.reverse, scores
+    assert_equal scores.uniq, scores, "the leftover's turn comes before the whole charge is taken"
 
     Matcher.new(@family).run!
 
