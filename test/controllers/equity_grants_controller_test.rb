@@ -134,6 +134,33 @@ class EquityGrantsControllerTest < ActionDispatch::IntegrationTest
     assert_nil @grant.reload.forfeited_on
   end
 
+  test "saving a form opened before a correction changes only what was edited in it" do
+    @grant.update!(strike_price: 5, grant_date: Date.new(2025, 3, 1), notes: "Old")
+    get edit_equity_grant_url(@grant)
+    form = css_select("[name^='equity_grant[']").to_h do |field|
+      [ field["name"][/\[(.+)\]/, 1], field.name == "select" ? field.css("option[selected]").sole["value"] : field["value"].to_s ]
+    end
+    @grant.update!(ticker: "WXYZ", grant_identifier: "RS9", grant_type: "option", grant_date: Date.new(2025, 4, 1), total_units: 50, strike_price: 6)
+
+    patch equity_grant_url(@grant), params: { equity_grant: form.merge("notes" => "New") }
+
+    assert_equal [ "New", "WXYZ", "RS9", "option", Date.new(2025, 4, 1), 50, 6 ],
+                 @grant.reload.then { |grant| [ grant.notes, grant.ticker, grant.grant_identifier, grant.grant_type, grant.grant_date, grant.total_units, grant.strike_price ] }
+  end
+
+  test "the button that deletes a vest names its grant" do
+    other = @account.equity_grants.create!(ticker: "WXYZ")
+    [ @grant, other ].each { |grant| grant.vests.create!(vest_date: Date.new(2020, 3, 15), units: 1) }
+
+    get account_equity_grants_url(@account)
+
+    [ "ACME · RS1", "WXYZ" ].each do |name|
+      assert_select "[aria-label='Delete the March 15, 2020 vest of #{name}']", count: 1
+      # The question it asks names it too.
+      assert_operator response.body.scan("March 15, 2020 vest of #{name}").size, :>, 1
+    end
+  end
+
   test "an update without the grant's fields is a bad request" do
     grant = @account.equity_grants.create!(ticker: "ACME")
 

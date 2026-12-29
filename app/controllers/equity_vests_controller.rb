@@ -6,7 +6,8 @@ class EquityVestsController < ApplicationController
   before_action -> { require_account_permission!(@account) }
 
   def new
-    @schedule = EquityVest::Schedule.new(account: @account, equity_grant_id: params[:equity_grant_id])
+    grant_id = params[:equity_grant_id] || (@account.equity_grants.first.id if @account.equity_grants.one?)
+    @schedule = EquityVest::Schedule.new(account: @account, equity_grant_id: grant_id)
   end
 
   def create

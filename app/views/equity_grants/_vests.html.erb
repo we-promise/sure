@@ -1,10 +1,10 @@
-<%# locals: (vests:, title:, past:, can_edit:) %>
+<%# locals: (vests:, labels:, title:, past:, can_edit:) %>
 
 <%= render DS::Card.new(class: "gap-3") do %>
   <h2 class="font-medium text-primary"><%= title %></h2>
   <%= render DS::Table.new(rows: vests, inset: true, sticky_header: true, label: title) do |table| %>
     <% table.with_column(t(".vest_date"), row_header: true) { |vest| l(vest.vest_date, format: :long) } %>
-    <% table.with_column(t(".grant")) { |vest| vest.equity_grant.label } %>
+    <% table.with_column(t(".grant")) { |vest| labels[vest.equity_grant_id] } %>
     <% table.with_column(t(".units"), numeric: true, class: "privacy-sensitive") { |vest| format_quantity(vest.units, exact: true) } %>
     <% if past %>
       <% table.with_column(t(".withheld"), numeric: true, class: "privacy-sensitive") { |vest| vest.units_withheld ? format_quantity(vest.units_withheld, exact: true) : t(".none") } %>
@@ -14,9 +14,10 @@
     <% end %>
     <% if can_edit %>
       <% table.with_column(t(".actions"), align: :right) do |vest| %>
+        <% name = t(".vest", date: l(vest.vest_date, format: :long), grant: labels[vest.equity_grant_id]) %>
         <%= render DS::Button.new(variant: :icon, size: :sm, icon: "trash-2", href: equity_vest_path(vest), method: :delete, frame: "_top",
-                                  aria: { label: t(".delete", date: l(vest.vest_date, format: :long)) },
-                                  confirm: CustomConfirm.for_resource_deletion(l(vest.vest_date, format: :long))) %>
+                                  aria: { label: t(".delete", vest: name) },
+                                  confirm: CustomConfirm.for_resource_deletion(name)) %>
       <% end %>
     <% end %>
   <% end %>

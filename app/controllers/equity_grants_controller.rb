@@ -70,10 +70,13 @@ class EquityGrantsController < ApplicationController
       params.require(:equity_grant).permit(:grant_identifier, :ticker, :grant_type, :grant_date, :total_units, :strike_price, :forfeited_on, :notes)
     end
 
-    # Without a forfeit date the form didn't change, so a form opened before the
-    # grant was forfeited doesn't bring its units back.
+    # Only the fields the form changed, so one opened before someone corrected
+    # the grant doesn't undo that. The form sends what each held as "<field>_was".
     def changed_grant_params
-      changes = grant_params
-      changes[:forfeited_on] == params[:equity_grant][:forfeited_on_was] ? changes.except(:forfeited_on) : changes
+      grant_params.reject do |name, value|
+        was = params[:equity_grant]["#{name}_was"]
+        type = EquityGrant.type_for_attribute(name)
+        was && type.cast(value) == type.cast(was)
+      end
     end
 end

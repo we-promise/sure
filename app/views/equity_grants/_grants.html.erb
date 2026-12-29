@@ -1,10 +1,10 @@
-<%# locals: (grants:, can_edit:) %>
+<%# locals: (grants:, labels:, can_edit:) %>
 
 <%= render DS::Card.new(class: "gap-3") do %>
   <h2 class="font-medium text-primary"><%= t(".title") %></h2>
   <%= render DS::Table.new(rows: grants, inset: true, label: t(".title")) do |table| %>
     <% table.with_column(t(".grant"), row_header: true) do |grant| %>
-      <%= grant.label %>
+      <%= labels[grant.id] %>
       <% if grant.overscheduled? %>
         <span class="block text-xs font-normal text-warning"><%= t(".overscheduled") %></span>
       <% end %>
@@ -24,16 +24,16 @@
     <% if can_edit %>
       <% table.with_column(t(".actions"), align: :right) do |grant| %>
         <div class="flex items-center justify-end gap-1">
-          <%= render DS::Link.new(variant: :icon, size: :sm, icon: "calendar-plus", href: new_account_equity_vest_path(grant.account_id, equity_grant_id: grant.id), frame: :modal, aria: { label: t(".add_vests", grant: grant.label) }) %>
-          <%= render DS::Link.new(variant: :icon, size: :sm, icon: "pencil-line", href: edit_equity_grant_path(grant), frame: :modal, aria: { label: t(".edit", grant: grant.label) }) %>
+          <%= render DS::Link.new(variant: :icon, size: :sm, icon: "calendar-plus", href: new_account_equity_vest_path(grant.account_id, equity_grant_id: grant.id), frame: :modal, aria: { label: t(".add_vests", grant: labels[grant.id]) }) %>
+          <%= render DS::Link.new(variant: :icon, size: :sm, icon: "pencil-line", href: edit_equity_grant_path(grant), frame: :modal, aria: { label: t(".edit", grant: labels[grant.id]) }) %>
           <% unless grant.forfeited_on %>
             <%= render DS::Button.new(variant: :icon, size: :sm, icon: "ban", href: forfeit_equity_grant_path(grant), method: :post, frame: "_top",
-                                      aria: { label: t(".forfeit", grant: grant.label) },
+                                      aria: { label: t(".forfeit", grant: labels[grant.id]) },
                                       confirm: CustomConfirm.new(title: t(".forfeit_confirm_title"), body: t(".forfeit_confirm_body"), btn_text: t(".forfeit_confirm"))) %>
           <% end %>
           <%= render DS::Button.new(variant: :icon, size: :sm, icon: "trash-2", href: equity_grant_path(grant), method: :delete, frame: "_top",
-                                    aria: { label: t(".delete", grant: grant.label) },
-                                    confirm: CustomConfirm.for_resource_deletion(grant.label)) %>
+                                    aria: { label: t(".delete", grant: labels[grant.id]) },
+                                    confirm: CustomConfirm.for_resource_deletion(labels[grant.id])) %>
         </div>
       <% end %>
     <% end %>

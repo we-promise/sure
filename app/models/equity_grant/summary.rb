@@ -19,6 +19,8 @@ class EquityGrant::Summary
 
   def any? = grants.any?
 
+  def labels = @labels ||= EquityGrant.labels(grants)
+
   def upcoming
     @upcoming ||= vests.reject { |vest| vest.vest_date <= as_of || vest.forfeited? }
   end

@@ -9,9 +9,9 @@
 
     <% if @summary.any? %>
       <%= render "equity_grants/figures", summary: @summary %>
-      <%= render "equity_grants/vests", vests: @summary.upcoming, title: t(".upcoming_title"), past: false, can_edit: @can_edit if @summary.upcoming.any? %>
-      <%= render "equity_grants/grants", grants: @summary.grants, can_edit: @can_edit %>
-      <%= render "equity_grants/vests", vests: @summary.past, title: t(".past_title"), past: true, can_edit: @can_edit if @summary.past.any? %>
+      <%= render "equity_grants/vests", vests: @summary.upcoming, labels: @summary.labels, title: t(".upcoming_title"), past: false, can_edit: @can_edit if @summary.upcoming.any? %>
+      <%= render "equity_grants/grants", grants: @summary.grants, labels: @summary.labels, can_edit: @can_edit %>
+      <%= render "equity_grants/vests", vests: @summary.past, labels: @summary.labels, title: t(".past_title"), past: true, can_edit: @can_edit if @summary.past.any? %>
     <% else %>
       <%= render DS::Card.new do %>
         <%= render DS::EmptyState.new(icon: "award", title: t(".empty_title"), description: t(".empty_description")) do |empty| %>

@@ -5,7 +5,9 @@
       <%= render "shared/form_errors", model: @schedule if @schedule.errors.any? %>
 
       <div class="space-y-3">
-        <%= form.select :equity_grant_id, @account.equity_grants.ordered.map { |grant| [ grant.label, grant.id ] }, { label: t(".grant") } %>
+        <%# Without the grant the form was opened for, none is picked: the first in the list would get the vests. %>
+        <%= form.select :equity_grant_id, EquityGrant.labels(@account.equity_grants.ordered).map { |id, label| [ label, id ] },
+                        { label: t(".grant"), include_blank: (t(".choose_grant") unless @schedule.grant) }, required: true %>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <%= form.date_field :vest_date, label: t(".vest_date"), required: true %>
           <%= form.number_field :units, label: t(".units"), step: "any", min: 0, required: true %>

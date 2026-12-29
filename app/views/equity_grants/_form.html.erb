@@ -14,7 +14,9 @@
     </div>
     <p class="text-xs text-secondary px-1"><%= t(".strike_price_hint") %></p>
     <% if grant.persisted? %>
-      <%= form.hidden_field :forfeited_on_was, id: nil %>
+      <% %i[ticker grant_type grant_identifier grant_date total_units strike_price forfeited_on notes].each do |name| %>
+        <%= form.hidden_field "#{name}_was", id: nil %>
+      <% end %>
       <%= form.date_field :forfeited_on, label: t(".forfeited_on"), help_text: t(".forfeited_on_hint") %>
     <% end %>
     <%= form.text_field :notes, label: t(".notes"), maxlength: 500 %>

@@ -52,6 +52,19 @@ class EquityGrant < ApplicationRecord
     where(security_id: nil).find_each(&:resolve_security_later)
   end
 
+  # Names by id that tell an account's grants apart: ones with the same label
+  # also get their type, and ones of the same type a number.
+  def self.labels(grants)
+    grants.group_by(&:label).each_with_object({}) do |(label, alike), labels|
+      alike.group_by(&:grant_type).each do |type, same|
+        type_name = I18n.t("equity_grants.types.#{type}") if alike.size > same.size
+        same.sort_by { |grant| [ grant.created_at, grant.id ] }.each.with_index(1) do |grant, number|
+          labels[grant.id] = [ label, type_name, ("##{number}" if same.many?) ].compact.join(" · ")
+        end
+      end
+    end
+  end
+
   def label
     [ ticker, grant_identifier, grant_date && I18n.l(grant_date, format: :long) ].compact.join(" · ")
   end

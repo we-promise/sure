@@ -42,12 +42,13 @@ en:
         other: "%{count} vests"
     vests:
       actions: Actions
-      delete: "Delete the %{date} vest"
+      delete: "Delete the %{vest}"
       estimated_value: Value now
       grant: Grant
       net_proceeds: Net proceeds
       none: "—"
       units: Units
+      vest: "%{date} vest of %{grant}"
       vest_date: Vest date
       withheld: Withheld
     grants:
@@ -98,6 +99,7 @@ en:
     destroy:
       deleted: Vest deleted
     new:
+      choose_grant: Choose a grant
       count: Number of vests
       every_months: Months between vests
       grant: Grant

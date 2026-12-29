@@ -17,6 +17,38 @@ class EquityVestsControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='equity_vest[equity_grant_id]'] option[selected][value='#{@grant.id}']"
   end
 
+  test "the form opened on its own takes the only grant, and asks when there are several" do
+    get new_account_equity_vest_url(@account)
+    assert_equal @grant.id, chosen_grant
+
+    @account.equity_grants.create!(ticker: "WXYZ")
+    get new_account_equity_vest_url(@account)
+    assert_nil chosen_grant
+  end
+
+  test "vests for a grant deleted meanwhile aren't offered to another one" do
+    deleted = @account.equity_grants.create!(ticker: "WXYZ")
+    deleted.destroy!
+
+    post account_equity_vests_url(@account), params: { equity_vest: { equity_grant_id: deleted.id, vest_date: "2026-03-15", units: "1" } }
+
+    assert_response :unprocessable_entity
+    assert_nil chosen_grant
+    post account_equity_vests_url(@account), params: { equity_vest: { equity_grant_id: chosen_grant.to_s, vest_date: "2026-03-15", units: "2" } }
+    assert_response :unprocessable_entity
+    assert_empty @grant.vests.reload
+  end
+
+  test "names same-ticker grants without an ID or a date apart" do
+    grants = %w[rsu option rsu].map { |type| @account.equity_grants.create!(ticker: "WXYZ", grant_type: type) }
+
+    get new_account_equity_vest_url(@account, equity_grant_id: grants.second.id)
+
+    names = grants.map { |grant| css_select("option[value='#{grant.id}']").sole.text }
+    assert_equal [ "WXYZ · RSUs · #1", "WXYZ · Options", "WXYZ · RSUs · #2" ], names
+    assert_equal grants.second.id, chosen_grant
+  end
+
   test "adds a repeating schedule" do
     add_vests(vest_date: "2026-03-15", units: "20", every_months: "3", count: "4")
 
@@ -70,6 +102,12 @@ class EquityVestsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # What a browser submits: the marked option, or the first one without a mark.
+    def chosen_grant
+      options = css_select("select[name='equity_vest[equity_grant_id]'] option")
+      (options.find { |option| option["selected"] } || options.first)["value"].presence
+    end
+
     def add_vests(**attributes)
       post account_equity_vests_url(@account), params: { equity_vest: { equity_grant_id: @grant.id, **attributes } }
     end
