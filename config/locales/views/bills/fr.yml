@@ -9,7 +9,8 @@ fr:
       safe_to_spend: Combien puis-je dépenser sans risque cette période ?
       subscriptions_up: Quels abonnements ont augmenté cette année ?
     all:
-      any_status: Tous les statuts
+      current_bills: Factures en cours
+      dismissed_hidden_description: Les factures terminées sont masquées.
       any_type: Tous les types
       col_actions: Actions
       col_amount: Montant
@@ -61,6 +62,8 @@ fr:
     cancelled_still_scheduled: "Vous l'avez marquée comme annulée le %{date}, mais elle reste programmée : de nouvelles factures continueront donc d'apparaître."
     debt_payment: Remboursement de dette
     detail:
+      rule_reference_only: "Seuls les paiements dont les remarques contiennent « %{reference} » correspondent à cette facture, quels que soient le montant et la date"
+      rule_reference: "Les paiements dont les remarques contiennent « %{reference} » correspondent à cette facture, quels que soient le montant et la date"
       annualized: Par an
       around: vers le %{date}
       average: Moyenne payée
@@ -75,6 +78,7 @@ fr:
       manual_payment: Paiement manuel
       next_payment: Prochain paiement
       notes: Remarques
+      once_kind_hint: Marquez la transaction comme ponctuelle pour l'exclure de vos moyennes.
       overview: Aperçu
       payment_count:
         one: 1 paiement
@@ -180,6 +184,7 @@ fr:
     manage: Voir
     manage_payments: Gérer les paiements
     match:
+      reference: "Les remarques du paiement contiennent « %{reference} »"
       amount_off: "%{amount} d'écart"
       days_after:
         one: 1 jour après l'échéance
@@ -204,6 +209,7 @@ fr:
       pulse_next_seven: 7 prochains jours
       pulse_overdue: en retard
       pulse_paid: payé
+      pulse_until: jusqu'au %{date}
       unconvertible:
         one: 1 facture n'est pas incluse, aucun taux de change disponible
         other: "%{count} factures ne sont pas incluses, aucun taux de change disponible"

@@ -5,133 +5,45 @@ class LlmUsage < ApplicationRecord
   validates :prompt_tokens, :completion_tokens, :total_tokens, presence: true, numericality: { greater_than_or_equal_to: 0 }
   validates :estimated_cost, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
 
+  # One row per request; a call's requests share a call_id. Rows from before
+  # call_id existed, and rows the per-provider usage recorders still write, have none: each is a
+  # call of one request.
+  CALL_KEY = "COALESCE(llm_usages.call_id, llm_usages.id)".freeze
+
+  enum :status, { succeeded: "succeeded", failed: "failed", cancelled: "cancelled" }, validate: true
+
+  # The per-provider usage recorders mark a failed request by its error in metadata, under a
+  # symbol key until the row is saved and read back.
+  before_validation -> { self.status = "failed" }, if: -> { succeeded? && metadata.is_a?(Hash) && metadata.with_indifferent_access[:error].present? }
+
   scope :for_family, ->(family) { where(family: family) }
   scope :for_operation, ->(operation) { where(operation: operation) }
   scope :recent, -> { order(created_at: :desc) }
   scope :for_date_range, ->(start_date, end_date) { where(created_at: start_date..end_date) }
 
-  # Last complete review of every listed model, not a provider price-change date.
-  # Sources, dated changes and estimation limits: docs/hosting/ai.md#cost-considerations
-  PRICING_VERIFIED_ON = Date.new(2026, 10, 17).freeze
+  # Standard USD pricing per 1M tokens by provider and model, refreshed by
+  # bin/update_llm_pricing. Sources and estimation limits: docs/hosting/ai.md#cost-considerations
+  pricing_config = YAML.load_file(Rails.root.join("config/llm_pricing.yml"), permitted_classes: [ Date ], aliases: true)
 
-  # Standard USD pricing per 1M tokens, excluding regional and service-tier modifiers.
-  # Source: https://developers.openai.com/api/docs/pricing
-  PRICING = {
-    "openai" => {
-      # GPT-6.1 Sol Standard pricing, September 2026.
-      # Source: https://developers.openai.com/api/docs/models/gpt-6.1-sol
-      "gpt-6.1-sol" => {
-        prompt: 2.00, completion: 10.00,
-        long_context: { threshold: 272_000, prompt: 4.00, completion: 15.00 }
-      },
-      # GPT-6 Sol Standard pricing, September 2026.
-      # Source: https://developers.openai.com/api/docs/models/gpt-6-sol
-      "gpt-6-sol" => {
-        prompt: 2.00, completion: 10.00,
-        long_context: { threshold: 272_000, prompt: 4.00, completion: 15.00 }
-      },
-      # GPT-4.1 and similar models
-      "gpt-4.1" => { prompt: 2.00, completion: 8.00 },
-      "gpt-4.1-mini" => { prompt: 0.40, completion: 1.60 },
-      "gpt-4.1-nano" => { prompt: 0.10, completion: 0.40 },
-      # 4o
-      "gpt-4o" => { prompt: 2.50, completion: 10.00 },
-      "gpt-4o-mini" => { prompt: 0.15, completion: 0.60 },
-      # GPT-5 models
-      # Sol promotion effective 2026-08-21, available at least through 2026-11-21.
-      "gpt-5.6-sol" => {
-        prompt: 4.00, completion: 20.00,
-        long_context: { threshold: 272_000, prompt: 8.00, completion: 30.00 }
-      },
-      # Terra and Luna price reductions effective 2026-07-30.
-      "gpt-5.6-terra" => {
-        prompt: 2.00, completion: 12.00,
-        long_context: { threshold: 272_000, prompt: 4.00, completion: 18.00 }
-      },
-      "gpt-5.6-luna" => {
-        prompt: 0.20, completion: 1.20,
-        long_context: { threshold: 272_000, prompt: 0.40, completion: 1.80 }
-      },
-      "gpt-5.5-pro" => {
-        prompt: 30.00, completion: 180.00,
-        long_context: { threshold: 272_000, prompt: 60.00, completion: 270.00 }
-      },
-      "gpt-5.5" => {
-        prompt: 5.00, completion: 30.00,
-        long_context: { threshold: 272_000, prompt: 10.00, completion: 45.00 }
-      },
-      "gpt-5.4" => {
-        prompt: 2.50, completion: 15.00,
-        long_context: { threshold: 272_000, prompt: 5.00, completion: 22.50 }
-      },
-      "gpt-5.4-mini" => { prompt: 0.75, completion: 4.50 },
-      "gpt-5.4-nano" => { prompt: 0.20, completion: 1.25 },
-      "gpt-5.4-pro" => {
-        prompt: 30.00, completion: 180.00,
-        long_context: { threshold: 272_000, prompt: 60.00, completion: 270.00 }
-      },
-      # GPT-5.2 Pro is published at 12x the GPT-5.2 Thinking rate.
-      "gpt-5.2-pro" => { prompt: 21.00, completion: 168.00 },
-      "gpt-5.2-chat-latest" => { prompt: 1.75, completion: 14.00 },
-      "gpt-5.2" => { prompt: 1.75, completion: 14.00 },
-      "gpt-5.1-chat-latest" => { prompt: 1.25, completion: 10.00 },
-      "gpt-5.1" => { prompt: 1.25, completion: 10.00 },
-      "gpt-5" => { prompt: 1.25, completion: 10.00 },
-      "gpt-5-mini" => { prompt: 0.25, completion: 2.00 },
-      "gpt-5-nano" => { prompt: 0.05, completion: 0.40 },
-      "gpt-5-pro" => { prompt: 15.00, completion: 120.00 },
-      # o1 models
-      "o1-mini" => { prompt: 1.10, completion: 4.40 },
-      "o1" => { prompt: 15.00, completion: 60.00 },
-      # o-series models
-      "o3" => { prompt: 2.00, completion: 8.00 },
-      "o4-mini" => { prompt: 1.10, completion: 4.40 },
-      "o3-mini" => { prompt: 1.10, completion: 4.40 },
-      "o3-pro" => { prompt: 20.00, completion: 80.00 }
-    },
-    # Source: https://ai.google.dev/gemini-api/docs/pricing
-    "google" => {
-      # Gemini 4 models
-      # Gemini 4 Argon promotional pricing through 2026-11-30: $2.00 / $10.00 ($4.00 / $20.00 starting December 2026)
-      "gemini-4-argon" => { prompt: 2.00, completion: 10.00 },
-      # Gemini 3 models
-      # Flash series promotion through 2026-12-31: $0.75 / $3.75 ($1.50 / $7.50 starting 2027)
-      "gemini-3.8-flash" => { prompt: 0.75, completion: 3.75 },
-      "gemini-3.7-flash" => { prompt: 0.75, completion: 3.75 },
-      "gemini-3.6-flash" => { prompt: 0.75, completion: 3.75 },
-      "gemini-3.5-flash" => { prompt: 1.50, completion: 9.00 },
-      "gemini-3.5-flash-lite" => { prompt: 0.30, completion: 2.50 },
-      "gemini-3.1-flash-lite" => { prompt: 0.25, completion: 1.50 },
-      "gemini-3.1-pro" => {
-        prompt: 2.00, completion: 12.00,
-        long_context: { threshold: 200_000, prompt: 4.00, completion: 18.00 }
-      },
-      "gemini-3.1-pro-preview" => {
-        prompt: 2.00, completion: 12.00,
-        long_context: { threshold: 200_000, prompt: 4.00, completion: 18.00 }
-      },
-      "gemini-3-flash" => { prompt: 0.50, completion: 3.00 },
-      "gemini-3-flash-preview" => { prompt: 0.50, completion: 3.00 },
-      # Gemini 2.5 models
-      "gemini-2.5-pro" => {
-        prompt: 1.25, completion: 10.00,
-        long_context: { threshold: 200_000, prompt: 2.50, completion: 15.00 }
-      },
-      "gemini-2.5-flash" => { prompt: 0.30, completion: 2.50 }
-    },
-    # Source: https://platform.claude.com/docs/en/about-claude/pricing
-    "anthropic" => {
-      "claude-opus-4-7" => { prompt: 5.00, completion: 25.00 },
-      "claude-opus-4-6" => { prompt: 5.00, completion: 25.00 },
-      "claude-sonnet-4-6" => { prompt: 3.00, completion: 15.00 },
-      "claude-sonnet-4-5" => { prompt: 3.00, completion: 15.00 },
-      "claude-haiku-4-5" => { prompt: 1.00, completion: 5.00 }
-    }
-  }.freeze
+  # Last complete review of every listed model, not a provider price-change date.
+  PRICING_VERIFIED_ON = pricing_config.fetch("verified_on").freeze
+
+  PRICING = pricing_config.fetch("providers").transform_values do |models|
+    models.transform_values { |pricing| pricing.deep_symbolize_keys.freeze }.freeze
+  end.freeze
+
+  # Providers whose cache tokens are billed apart from ordinary input, and the
+  # multiplier each applies to a cache write. Mistral lists no write premium, so
+  # a write costs the plain input rate.
+  CACHE_WRITE_MULTIPLIERS = { "anthropic" => 1.25, "mistral" => 1.0 }.freeze
+  # Fallback cache-read share of the input rate when a model lists no cache_read.
+  CACHE_READ_DEFAULT = { "anthropic" => 0.10, "mistral" => 0.10 }.freeze
 
   # Calculate cost for a model and token usage
-  # Provider is automatically inferred from the model using the pricing map
-  # Returns nil if pricing is not available for the model (e.g., custom/self-hosted providers)
+  # Provider is inferred from the model using the pricing map.
+  # Returns nil if pricing is not available for the model (e.g., custom/self-hosted providers).
+  # Removal rides with PR 7, which deletes it when presets carry model prices. A stored
+  # cost is never recalculated; the usage page sums what the request-time write recorded.
   # @param apply_long_context_pricing [Boolean] use per-request tiers; disable for aggregate batch estimates
   # @return [Float, nil] estimated USD cost
   def self.calculate_cost(model:, prompt_tokens:, completion_tokens:, cache_creation_tokens: 0, cache_read_tokens: 0,
@@ -144,8 +56,11 @@ class LlmUsage < ApplicationRecord
       return nil
     end
 
+    # Anthropic reports cached input apart from input_tokens, but its
+    # long-context tier counts cache reads and writes in the prompt length.
+    cached_input_tokens = provider == "anthropic" ? cache_creation_tokens.to_i + cache_read_tokens.to_i : 0
     long_context = pricing[:long_context]
-    if apply_long_context_pricing && long_context && prompt_tokens > long_context[:threshold]
+    if apply_long_context_pricing && long_context && prompt_tokens + cached_input_tokens > long_context[:threshold]
       pricing = long_context
     end
 
@@ -153,17 +68,20 @@ class LlmUsage < ApplicationRecord
     prompt_cost = (prompt_tokens * pricing[:prompt]) / 1_000_000.0
     completion_cost = (completion_tokens * pricing[:completion]) / 1_000_000.0
 
-    # Anthropic prompt-cache tokens bill relative to the input rate: cache
-    # writes at 1.25x, cache reads at 0.1x. These multipliers are Anthropic's;
-    # gate on the provider so a non-Anthropic caller that happens to pass cache
-    # counts can't be priced with the wrong rates (OpenAI cache rates vary by
-    # model). Without cache pricing at all, estimated_cost
-    # under-reports every cached Anthropic call vs the real bill (see #1984 review).
+    # Prompt-cache tokens bill relative to the input rate, differently per
+    # provider: Anthropic writes at 1.25x and reads at 0.1x unless the model
+    # lists its own cache_read rate; Mistral writes at 1x (so writes cost the
+    # input rate) and reads at its listed rate. Gate on the provider so a caller
+    # that happens to pass cache counts for a provider without cache pricing
+    # cannot be priced with the wrong multipliers (OpenAI rates vary by model).
+    # Without cache pricing at all, estimated_cost under-reports every cached
+    # Anthropic call vs the real bill (see #1984 review).
     cache_creation_cost = 0.0
     cache_read_cost = 0.0
-    if provider == "anthropic"
-      cache_creation_cost = (cache_creation_tokens.to_i * pricing[:prompt] * 1.25) / 1_000_000.0
-      cache_read_cost = (cache_read_tokens.to_i * pricing[:prompt] * 0.10) / 1_000_000.0
+    cache_write_multiplier = CACHE_WRITE_MULTIPLIERS[provider]
+    if cache_write_multiplier
+      cache_creation_cost = (cache_creation_tokens.to_i * pricing[:prompt] * cache_write_multiplier) / 1_000_000.0
+      cache_read_cost = (cache_read_tokens.to_i * (pricing[:cache_read] || pricing[:prompt] * CACHE_READ_DEFAULT[provider])) / 1_000_000.0
     end
 
     cost = (prompt_cost + completion_cost + cache_creation_cost + cache_read_cost).round(6)
@@ -175,21 +93,42 @@ class LlmUsage < ApplicationRecord
   def self.find_pricing(provider, model)
     return nil unless PRICING.key?(provider)
 
+    provider_pricing = PRICING[provider]
+    # Mistral uses hyphenated minor versions. Only price explicitly listed IDs and aliases.
+    return provider_pricing[mistral_pricing_id(model)] if provider == "mistral"
+
     model = model.delete_prefix("#{provider}/")
 
-    provider_pricing = PRICING[provider]
+    # Claude: the exact version row (ignoring snapshot dates and suffixes), else
+    # the family row, so "claude-opus-5-6" doesn't take the "claude-opus-5" rate.
+    # OpenRouter writes versions with dots ("claude-opus-4.6").
+    if provider == "anthropic"
+      family, version = model.tr(".", "-").match(/\A(claude-[a-z]+)((?:-\d{1,2}(?!\d))*)/)&.captures
+      # "-4-0" aliases ("claude-opus-4-0") name the "-4" rows.
+      return family && (provider_pricing["#{family}#{version.delete_suffix("-0")}"] || provider_pricing[family])
+    end
 
     # Try exact match first
     return provider_pricing[model] if provider_pricing.key?(model)
 
     # Try prefix matching longest-first so snapshot IDs for variants (e.g.,
     # "gpt-5.4-mini-2026-03-17") do not match a broader family row
-    # ("gpt-5.4") before their specific pricing row.
+    # ("gpt-5.4") before their specific pricing row. A row covers its snapshots
+    # but not later versions: "gpt-5" must not price "gpt-5.7-sol".
     provider_pricing.sort_by { |model_prefix, _pricing| -model_prefix.length }.each do |model_prefix, pricing|
-      return pricing if model.start_with?(model_prefix)
+      return pricing if model.start_with?(model_prefix) && !model.delete_prefix(model_prefix).match?(/\A\.?\d/)
     end
 
-    nil
+    tier = model[/\Agpt-[\d.]+-(astra|sol|terra|luna)\b/, 1]
+    tier && provider_pricing["gpt-#{tier}"]
+  end
+
+  private_class_method def self.mistral_pricing_id(model)
+    return model.delete_prefix("mistral/") unless model.start_with?("mistralai/")
+
+    # OpenRouter routing variants share the base model's catalog entry. Keep
+    # catalog variants such as :free distinct, even when combined with :nitro.
+    model.delete_prefix("mistralai/").gsub(/:(?:nitro|floor|exacto|online)(?=:|\z)/, "")
   end
 
   # Infer provider from model name by checking which provider has pricing for it
@@ -204,6 +143,7 @@ class LlmUsage < ApplicationRecord
     # bill via their own provider, not Anthropic directly).
     return "anthropic" if model.start_with?("anthropic.", "anthropic/")
     return "google" if model.start_with?("gemini-", "google/")
+    return "mistral" if model.start_with?("mistralai/", "mistral/")
 
     # Check each provider to see if they have pricing for this model
     PRICING.each do |provider_name, provider_pricing|
@@ -220,7 +160,8 @@ class LlmUsage < ApplicationRecord
     "openai"
   end
 
-  # Aggregate statistics for a family
+  # Aggregate statistics for a family, counting calls rather than requests: a call RubyLLM or
+  # the transport retried is still one call.
   def self.statistics_for_family(family, start_date: nil, end_date: nil)
     scope = for_family(family)
     scope = scope.for_date_range(start_date, end_date) if start_date && end_date
@@ -228,13 +169,15 @@ class LlmUsage < ApplicationRecord
     # Exclude records with nil cost from cost calculations
     scope_with_cost = scope.where.not(estimated_cost: nil)
 
-    requests_with_cost = scope_with_cost.count
-    total_cost = scope_with_cost.sum(:estimated_cost).to_f.round(2)
-    avg_cost = requests_with_cost > 0 ? (total_cost / requests_with_cost).round(4) : 0.0
+    calls_with_cost = scope_with_cost.distinct.count(Arel.sql(CALL_KEY))
+    cost = scope_with_cost.sum(:estimated_cost).to_f
+    total_cost = cost.round(2)
+    avg_cost = calls_with_cost > 0 ? (cost / calls_with_cost).round(4) : 0.0   # from the unrounded total
 
     {
+      total_calls: scope.distinct.count(Arel.sql(CALL_KEY)),
       total_requests: scope.count,
-      requests_with_cost: requests_with_cost,
+      calls_with_cost: calls_with_cost,
       total_prompt_tokens: scope.sum(:prompt_tokens),
       total_completion_tokens: scope.sum(:completion_tokens),
       total_tokens: scope.sum(:total_tokens),
@@ -245,14 +188,20 @@ class LlmUsage < ApplicationRecord
     }
   end
 
+  # The most recent calls in scope, newest first, each with all its requests in order, even one
+  # outside the date range (a retry just after midnight).
+  # @return [Array<LlmUsage::Call>]
+  def self.recent_calls(limit: 100)
+    keys = group(Arel.sql(CALL_KEY)).order(Arel.sql("MAX(llm_usages.created_at) DESC")).limit(limit).pluck(Arel.sql(CALL_KEY))
+    history = unscope(where: :created_at)
+    requests = history.where(id: keys).or(history.where(call_id: keys)).order(:created_at).group_by { _1.call_id || _1.id }
+
+    keys.filter_map { requests[_1] }.map { LlmUsage::Call.new(_1) }
+  end
+
   # Format cost as currency
   def formatted_cost
     estimated_cost.nil? ? "N/A" : "$#{estimated_cost.round(4)}"
-  end
-
-  # Check if this usage record represents a failed API call
-  def failed?
-    metadata.present? && metadata["error"].present?
   end
 
   # Get the HTTP status code from metadata

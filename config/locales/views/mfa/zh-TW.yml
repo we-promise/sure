@@ -1,6 +1,8 @@
 ---
 zh-TW:
   mfa:
+    back: 返回
+    rate_limited: 雙重驗證設定暫時無法使用。請在 %{wait} 後再試一次。
     backup_codes:
       backup_codes_description: 每個代碼只能使用一次。請妥善保存並確保這些代碼的安全。
       backup_codes_title: 您的備援代碼
@@ -11,7 +13,9 @@ zh-TW:
     create:
       code_already_used: 該驗證碼已被使用。請輸入驗證器應用程式中的下一個驗證碼。
       invalid_code: 驗證碼無效。請再試一次。
+      setup_failed: 啟用雙重驗證時發生錯誤,請再試一次。
     disable:
+      failure: 停用雙重驗證時發生錯誤,請再試一次。
       success: 雙重驗證已停用
     new:
       code_label: 驗證碼

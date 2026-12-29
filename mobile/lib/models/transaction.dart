@@ -17,6 +17,37 @@ class Transaction {
   final List<String> tagNames;
   final bool tagsProvided;
 
+  /// The stored amount, unrounded, as a plain decimal string in the API's
+  /// sign convention (positive = outflow, negative = inflow). Null when the
+  /// server predates the field.
+  final String? amountDecimal;
+
+  /// The transaction kind (`standard`, `loan_payment`,
+  /// `investment_contribution`, `funds_movement`, ...). Null when the server
+  /// predates the field.
+  final String? kind;
+
+  /// Whether the entry is left out of budgets and reports. Splitting marks
+  /// the parent excluded. Null when the server predates the field.
+  final bool? excluded;
+
+  /// Whether the entry has split children. Null when the server predates the
+  /// field.
+  final bool? splitParent;
+
+  /// Whether this transfer-kind entry is matched to its other leg (the API's
+  /// `transfer` object). Null when the response did not say.
+  final bool? transferMatched;
+
+  /// For a matched transfer, whether money moves into a liability account
+  /// (Transfer#payment? on the server). Null when unmatched or unknown.
+  final bool? transferPayment;
+
+  /// For a matched transfer, whether its outflow leg owns a category
+  /// (Transfer#categorizable?): money into a loan, or into an investment or
+  /// crypto account from outside one. Null when unmatched or unknown.
+  final bool? transferCategorizable;
+
   Transaction({
     this.id,
     required this.accountId,
@@ -35,6 +66,13 @@ class Transaction {
     List<String> tagIds = const [],
     List<String> tagNames = const [],
     bool? tagsProvided,
+    this.amountDecimal,
+    this.kind,
+    this.excluded,
+    this.splitParent,
+    this.transferMatched,
+    this.transferPayment,
+    this.transferCategorizable,
   })  : tagIds = List.unmodifiable(tagIds),
         tagNames = List.unmodifiable(tagNames),
         categoryProvided =
@@ -142,7 +180,72 @@ class Transaction {
       tagIds: tagIds,
       tagNames: tagNames,
       tagsProvided: tagsProvided,
+      amountDecimal: _nonEmptyString(json['amount_decimal']),
+      kind: _nonEmptyString(json['kind']),
+      excluded: json['excluded'] is bool ? json['excluded'] as bool : null,
+      splitParent:
+          json['split_parent'] is bool ? json['split_parent'] as bool : null,
+      transferMatched:
+          !json.containsKey('transfer') ? null : json['transfer'] is Map,
+      transferPayment: _transferPayment(json, nature),
+      transferCategorizable: _transferCategorizable(json, nature),
     );
+  }
+
+  static const _liabilityAccountTypes = {
+    'credit_card',
+    'loan',
+    'other_liability',
+  };
+
+  /// Mirrors Transfer#payment?: the transfer's destination (inflow) account
+  /// is a liability. The inflow leg's destination is its own account; the
+  /// outflow leg's is the other account the API names.
+  static bool? _transferPayment(Map<String, dynamic> json, String nature) {
+    final types = _transferAccountTypes(json, nature);
+    if (types == null) return null;
+    return _liabilityAccountTypes.contains(types.destination);
+  }
+
+  static const _investmentAccountTypes = {'investment', 'crypto'};
+
+  /// Mirrors Transfer#categorizable? via Transfer.kind_for_account: the
+  /// outflow leg's kind is loan_payment or investment_contribution.
+  static bool? _transferCategorizable(
+    Map<String, dynamic> json,
+    String nature,
+  ) {
+    final types = _transferAccountTypes(json, nature);
+    if (types == null) return null;
+    if (types.destination == 'loan') return true;
+    return _investmentAccountTypes.contains(types.destination) &&
+        !_investmentAccountTypes.contains(types.source);
+  }
+
+  /// The transfer's (destination, source) account types: the inflow leg's
+  /// destination is its own account and its source the other account the API
+  /// names, and the reverse for the outflow leg.
+  static ({String destination, String source})? _transferAccountTypes(
+    Map<String, dynamic> json,
+    String nature,
+  ) {
+    final transfer = json['transfer'];
+    if (transfer is! Map) return null;
+    final own = json['account'];
+    final other = transfer['other_account'];
+    if (own is! Map || other is! Map) return null;
+    final ownType = own['account_type']?.toString() ?? '';
+    final otherType = other['account_type']?.toString() ?? '';
+    if (ownType.isEmpty || otherType.isEmpty) return null;
+    return nature == 'income'
+        ? (destination: ownType, source: otherType)
+        : (destination: otherType, source: ownType);
+  }
+
+  static String? _nonEmptyString(Object? value) {
+    if (value == null) return null;
+    final text = value.toString().trim();
+    return text.isEmpty ? null : text;
   }
 
   Map<String, dynamic> toJson() {

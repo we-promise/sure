@@ -59,6 +59,7 @@ hu:
       rate_limited: "Forgalomkorlátozva %{time_ago}"
       recently: nemrég
       errors: "Hibák: %{count}"
+      sync_failed: Az utolsó szinkronizálás sikertelen volt
       pending_reconciled:
         one: "%{count} duplikált függő tranzakció egyeztetve"
         other: "%{count} duplikált függő tranzakció egyeztetve"

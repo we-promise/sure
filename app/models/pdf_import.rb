@@ -1,7 +1,25 @@
 class PdfImport < Import
+  include Ai::PdfReading::Remembered
+
   has_one_attached :pdf_file, dependent: :purge_later
 
+  # The transaction import an AI tool derived from this statement. One per source,
+  # enforced by the unique partial index on imports.source_import_id. Deleting
+  # the statement keeps its draft, just without the link back to it.
+  has_one :derived_import, class_name: "Import", foreign_key: :source_import_id, dependent: :nullify
+
+  # "Read as", per upload: Auto, or one way of reading the PDF.
+  READ_AS = Ai::PdfReading::READ_AS.map(&:to_s).freeze
+  # Reconciliation dependencies ride in extracted_data: a statement's own reading, not a new
+  # schema, owns the list of existing entries it decided were already recorded. A later import
+  # on the same statement can claim the same entry, so clearing one reading must hand that mark
+  # back to another reading that still needs it.
+  RECONCILED_IDS_KEY = "_reconciled_entry_ids".freeze
+  # What ReadPdf says the document is.
+  Analysis = Data.define(:summary, :document_type, :extracted_data)
+
   validates :document_type, inclusion: { in: DOCUMENT_TYPES }, allow_nil: true
+  validates :read_as, inclusion: { in: READ_AS }, allow_nil: true
   validate :account_statement_matches_import
 
   class << self
@@ -38,12 +56,9 @@ class PdfImport < Import
 
         previous_status = pdf_import.status
         if previous_status == "reverting"
-          pdf_import.update!(status: :revert_failed, error: Import.interrupted_error_message)
-        elsif pdf_import.data_committed?
-          pdf_import.update!(status: :complete, error: nil)
-          needs_sync = true
+          pdf_import.update!(status: :revert_failed, error: Import.interrupted_error_message, reread_token: nil)
         else
-          pdf_import.update!(status: :pending)
+          needs_sync = pdf_import.recover_lost_claim!
         end
 
         DebugLogEntry.capture(
@@ -60,44 +75,109 @@ class PdfImport < Import
       family.sync_later if needs_sync
     end
 
-    def create_from_upload!(family:, file:, user:)
+    def create_from_upload!(family:, file:, user:, read_as: nil)
       statement = AccountStatement.create_from_prepared_upload!(
         family: family,
         account: nil,
-        prepared_upload: AccountStatement.prepare_upload!(file)
+        prepared_upload: AccountStatement.prepare_upload!(file),
+        uploader: user
       )
 
-      create_from_statement!(statement: statement)
+      create_from_statement!(statement: statement, read_as:)
     rescue AccountStatement::DuplicateUploadError => e
       raise unless e.statement.manageable_by?(user)
 
-      create_from_statement!(statement: e.statement)
+      create_from_statement!(statement: e.statement, read_as:)
     end
 
-    def create_from_statement!(statement:)
+    def create_from_statement!(statement:, read_as: nil)
+      read_as = read_as.presence_in(PdfImport::READ_AS)
       reusable_import = statement.latest_reusable_pdf_import
-      return reusable_import if reusable_import &&
-                                reusable_import.account_id == statement.account_id &&
-                                reusable_import.date_format == statement.family.date_format
+      if reusable_import && reusable_import.account_id == statement.account_id &&
+         reusable_import.date_format == statement.family.date_format
+        # Under its lock, and only while unclaimed: a job already reading it keeps its way.
+        reusable_import.with_lock { reusable_import.update!(read_as:) if reusable_import.pending? && !reusable_import.ai_processed? } if read_as
+        return reusable_import
+      end
 
-      create!(family: statement.family, account: statement.account, account_statement: statement, date_format: statement.family.date_format, status: :pending)
+      create!(family: statement.family, account: statement.account, account_statement: statement, date_format: statement.family.date_format,
+              status: :pending, read_as:)
+    end
+
+    # Why no model could read a PDF, from Ai::Error::Unavailable's reason: a reading reason
+    # (:no_text_layer) or the last way's error class ("InvalidOutput").
+    def unavailable_message(reason)
+      I18n.t("imports.pdf_import.errors.unavailable.#{reason.to_s.underscore}", default: I18n.t("imports.pdf_import.errors.unavailable.default"))
+    end
+  end
+
+  # The cancellation check passed through the reading and extraction calls. It asks the database,
+  # not this object, so a request already sent sees a Stop made while it was running.
+  def ai_cancelled? = self.class.cancelled.exists?(id)
+
+  # Stop is a write under the same row lock as the job's status writes: a job finishing between
+  # the page render and the click either owns the claim and completes, or leaves it to be stopped.
+  def cancel_ai_processing!
+    with_lock { reading? && update!(status: :cancelled, error: nil, reread_token: nil) }
+  end
+
+  # Only an AI reading can be stopped. A publish that is committing rows runs to its end.
+  def reading? = importing? && claim == "read"
+
+  def stoppable_by?(user) = reading? && stop_permitted_for?(user)
+
+  # Stopping is a write. A legacy import has no statement to ask: its account decides, as for the
+  # other import actions, and with neither, the baseline statement-manager permission (guests
+  # don't have it even when they can view the import).
+  def stop_permitted_for?(user)
+    if account_statement.present?
+      account_statement.manageable_by?(user)
+    elsif account_id.present?
+      accounts_writable_by?(user)
+    else
+      AccountStatement.statement_manager?(user)
     end
   end
 
   # A PdfImport's importing status is a processing claim (AI extraction or
-  # publish). Release a lost claim back to pending so the user can re-trigger
+  # publish). Release a lost claim (release_lost_claim!) so the user can re-trigger
   # processing, mirroring ProcessPdfJob's own reclaim; lost reverts keep the
   # base revert_failed behavior.
   def force_fail!(error_message = Import.lost_error_message)
     return super if reverting?
 
-    with_lock do
+    needs_sync = with_lock do
       return false unless presumed_lost?
 
-      update!(status: :pending)
+      recover_lost_claim!(error_message)
     end
+    family.sync_later if needs_sync
 
     true
+  end
+
+  # Under the row lock. A publish whose ledger transaction committed finishes as complete (true:
+  # the family needs a sync); publishing again would insert its rows twice. Otherwise the claim
+  # is released.
+  def recover_lost_claim!(error_message = Import.lost_error_message)
+    if data_committed?
+      update!(status: :complete, error: nil, reread_token: nil)
+    else
+      release_lost_claim!(error_message)
+      false
+    end
+  end
+
+  # A lost claim goes back to pending so the user can start it again, except a reading that had
+  # already written something (a reread that cleared the previous reading, or an initial reading
+  # that classified the document): pending with no rows shows "processing" with nothing to press,
+  # so it fails instead, which offers "Read again".
+  def release_lost_claim!(error_message = Import.lost_error_message)
+    if rows_count.zero? && (reread_token.present? || ai_processed?)
+      update!(status: :failed, error: error_message, reread_token: nil)
+    else
+      update!(status: :pending, reread_token: nil)
+    end
   end
 
   def import!
@@ -142,13 +222,18 @@ class PdfImport < Import
             # Set by id rather than association so activerecord-import writes the
             # column directly on the recursive insert.
             reconciled_at: reconciled_at,
-            reconciled_by_statement_id: account_statement&.id
+            reconciled_by_statement_id: account_statement&.id,
+            reconciled_by_import_id: id
           )
         )
       end
 
       Transaction.import!(new_transactions, recursive: true) if new_transactions.any?
       reconcile_entries!(reconciled_now, at: reconciled_at)
+      # Complete in the ledger's own transaction: a publish whose rows all matched existing
+      # entries creates none, so recovery couldn't otherwise tell it committed and would publish
+      # it again.
+      update!(status: :complete, error: nil)
     end
   end
 
@@ -196,82 +281,154 @@ class PdfImport < Import
     statement_backed? || pdf_file.attached?
   end
 
+  # ReadPdf has answered: every reading stores a document type, and the summary is optional prose.
   def ai_processed?
-    ai_summary.present?
+    document_type.present?
   end
 
   def process_with_ai_later
-    return false unless with_lock { pending? && !ai_processed? && rows_count.zero? && pdf_uploaded? && update!(status: :importing) }
+    # Clearing the token is part of taking the claim: a reread job delayed in
+    # the queue must not find its old attempt still owning this processing run.
+    return false unless with_lock { pending? && !ai_processed? && rows_count.zero? && pdf_uploaded? && update!(status: :importing, reread_token: nil, claim: "read") }
 
-    begin
+    queued = begin
       ProcessPdfJob.perform_later(self)
-      true
     rescue StandardError => e
-      Rails.logger.error("Failed to enqueue PDF processing for import #{id}: #{e.class.name} - #{e.message}")
-      reload.with_lock { update!(status: :pending) }
+      Rails.logger.error("Failed to enqueue PDF processing for import #{id}: #{e.class.name}")
       false
     end
+    return true if queued
+
+    # perform_later can also return false without raising. A reread that claimed the import in the
+    # meantime holds a token, and its claim isn't this attempt's to release.
+    with_lock { update!(status: :pending) if importing? && reread_token.nil? }
+    false
   end
 
-  def process_with_ai
-    # Honors Setting.llm_provider (issue #2113) — Provider::Anthropic implements
-    # process_pdf (PR #1985).
-    provider = Provider::Registry.preferred_llm_provider
-    raise Provider::Error, I18n.t("imports.pdf_import.errors.provider_not_configured") unless provider
-    raise Provider::Error, I18n.t("imports.pdf_import.errors.provider_no_pdf_support") unless provider.supports_pdf_processing?
+  # What the document is (Ai::Generations::ReadPdf), read the way the upload asked for.
+  def process_with_ai(reread_token: nil, cancelled: nil)
+    outcome = pdf_reading.read(read_as: requested_way, cancelled:)
+    analysis = Analysis.new(summary: outcome.value[:summary], document_type: outcome.value[:document_type] || "other",
+                            extracted_data: outcome.value[:extracted_data])
+    return unless with_claim(reread_token) { update!(ai_summary: analysis.summary, document_type: analysis.document_type) }
+    return unless with_claim(reread_token) { sync_statement_metadata_from_process_result(analysis); true }
 
-    response = provider.process_pdf(
-      pdf_content: pdf_file_content,
-      family: family
-    )
-
-    unless response.success?
-      error_message = response.error&.message || "Unknown PDF processing error"
-      raise Provider::Error, error_message
-    end
-
-    result = response.data
-    update!(
-      ai_summary: result.summary,
-      document_type: result.document_type
-    )
-
-    result
+    analysis
   end
 
-  def extract_transactions
+  # The statement's rows (Ai::Generations::ExtractBankStatement), read the way the upload asked
+  # for, or by Auto starting from the way that last passed for this account and model. A failing
+  # extraction is kept and flagged for review, never dropped.
+  def extract_transactions(reread_token: nil, cancelled: nil)
     return unless statement_with_transactions?
 
-    # Honors Setting.llm_provider (issue #2113) — Provider::Anthropic implements
-    # extract_bank_statement (PR #1985).
-    provider = Provider::Registry.preferred_llm_provider
-    raise Provider::Error, I18n.t("imports.pdf_import.errors.provider_not_configured") unless provider
+    reading = pdf_reading
+    outcome = reading.extract(read_as: requested_way, start: self.class.last_passing_way(account:, model: reading.model&.name), cancelled:)
+    # String keys: every reader here digs with strings, and jsonb keeps the hash as assigned
+    # until the record is reloaded.
+    data = Ai::Generations::ExtractBankStatement.statement(outcome.value).deep_stringify_keys
+    return unless with_claim(reread_token) { update!(extracted_data: data, **reading_attributes(outcome, tuned_model: reading.model&.name)) }
+    return unless with_claim(reread_token) { sync_statement_metadata_from_extracted_data(data); true }
 
-    response = provider.extract_bank_statement(
-      pdf_content: pdf_file_content,
-      family: family
-    )
-
-    unless response.success?
-      error_message = response.error&.message || "Unknown extraction error"
-      raise Provider::Error, error_message
-    end
-
-    # BankStatementExtractor returns symbol keys, but every reader here (and in
-    # generate_rows_from_extracted_data) digs with strings. jsonb keeps the hash
-    # exactly as assigned until the record is reloaded, so without this the
-    # in-memory read comes back empty and the import produces no rows at all.
-    data = response.data.deep_stringify_keys
-    update!(extracted_data: data)
     data
   end
+
+  # The checks a kept extraction failed, for the review flag.
+  def failed_checks
+    return [] unless extraction_flagged?
+
+    Ai::Generations::ExtractBankStatement::Checks.from_h(extraction_checks).failed.map(&:to_s)
+  end
+
+  def extraction_flagged? = extraction_checks.present? && extraction_checks["passed"] == false
+
+  # "Read again as…" is offered before anything is published: while the rows wait for review,
+  # after a failure, or when a flagged reading finished without rows.
+  def rereadable?
+    !entries.exists? && (pending? || failed? || cancelled? || (complete? && extraction_flagged?))
+  end
+
+  # "Read again as…": a badly read statement, read another way without changing the config. The
+  # import is claimed under its row lock with an attempt-specific token, as publishing claims it,
+  # and the previous reading stays until ProcessPdfJob starts (#clear_reading!), so a job that
+  # can't be queued loses nothing.
+  def reread!(read_as)
+    read_as = read_as.to_s
+    raise ArgumentError, "unknown way #{read_as}" unless READ_AS.include?(read_as)
+    return false unless pdf_uploaded?
+    begin
+      return false if read_as != "auto" && !pdf_reading.usable?(read_as)   # this file can't be read that way
+    rescue Ai::Error::Unavailable   # the last route was removed after the form was shown
+      return false
+    end
+
+    previous = nil
+    token = with_lock do
+      next false unless rereadable?
+
+      previous = { status:, read_as: self.read_as }
+      attempt = SecureRandom.uuid
+      update!(read_as:, status: :importing, reread_token: attempt, claim: "read")
+      attempt
+    end
+    return false unless token
+
+    queued = begin
+      ProcessPdfJob.perform_later(self, reread: true, reread_token: token)
+    rescue StandardError => e
+      Rails.logger.error("Failed to enqueue PDF reread for import #{id}: #{e.class.name}")
+      false
+    end
+    return true if queued
+
+    # Restore only while this attempt still owns the claim. A job that has
+    # started reading owns the import now; its way must not change underneath it.
+    with_lock do
+      update!(status: previous[:status], read_as: previous[:read_as], reread_token: nil) if importing? && reread_token == token
+    end
+    :enqueue_failed
+  end
+
+  # Runs a write only while this attempt still owns the import. A long OCR read can outlive the
+  # claim's recovery window; once another reread takes over, the stale job must leave the new
+  # attempt's data and token alone. Stop clears the token as well as the status, so cancellation
+  # needs its own check: a late model result must not overwrite a stopped import.
+  def with_claim(token)
+    with_lock do
+      next false if cancelled?
+      next false if token.blank? && reread_token.present?
+      next false if token.present? && !(importing? && reread_token == token)
+
+      yield
+    end
+  end
+
+  # When a reread's job starts and still holds its own claim: the previous
+  # reading goes, rows and all. A delayed job from an earlier attempt returns
+  # false, leaving a newer reread or a publish intact. The token is kept so a retry after this
+  # cleanup still owns the import; it is released when the job reaches a terminal status.
+  def clear_reading!(reread_token: nil)
+    with_lock do
+      return false if reread_token.present? && !(importing? && self.reread_token == reread_token)
+
+      release_reconciliations!(account_id)
+      rows.delete_all
+      self.class.reset_counters(id, :rows)
+      update!(ai_summary: nil, document_type: nil, extracted_data: nil, extraction_checks: nil, read_with: nil, read_model: nil,
+              error: nil)
+      true
+    end
+  end
+
+  # One reader per record, so a job's ReadPdf and extraction share one download and text layer.
+  def pdf_reading = @pdf_reading ||= Ai::PdfReading.new(file: DocumentFile.new(pdf_file_content, filename: pdf_filename), family:)
 
   def bank_statement?
     document_type == "bank_statement"
   end
 
   def statement_with_transactions?
-    document_type.in?(%w[bank_statement credit_card_statement])
+    document_type.in?(Ai::PdfReading::STATEMENT_TYPES)
   end
 
   def has_extracted_transactions?
@@ -340,8 +497,10 @@ class PdfImport < Import
   def reconciled_entries
     return Entry.none if account_statement.blank?
 
-    Entry.reconciled_by(account_statement)
+    Entry.reconciled_by_statement(account_statement)
   end
+
+  def extraction_dependencies = Array(extracted_data&.dig(RECONCILED_IDS_KEY)).map(&:to_s)
 
   # The half of reconciled_entries this import did not create -- transactions the
   # account already held when the statement arrived. Everything this import
@@ -384,10 +543,13 @@ class PdfImport < Import
     already_recorded_count.positive?
   end
 
+  # The reading that queued the email goes with it: a reread before it's delivered would otherwise
+  # change what it says.
   def send_next_steps_email(user)
     PdfImportMailer.with(
       user: user,
-      pdf_import: self
+      pdf_import: self,
+      reading: { document_type:, summary: ai_summary, failed_checks: }
     ).next_steps.deliver_later
   end
 
@@ -453,7 +615,29 @@ class PdfImport < Import
     base
   end
 
+  # A reread can replace rows that had categories with rows that have none. mapping_steps then
+  # has no category step, so the superclass leaves the old mapping behind and publishing creates
+  # an obsolete category. Drop mappings whose key no longer occurs in the rows.
+  def sync_mappings
+    super
+    keys = rows.where.not(category: [ nil, "" ]).distinct.pluck(:category)
+    mappings.where(type: Import::CategoryMapping.name).where.not(key: keys).destroy_all
+  end
+
   private
+    def requested_way = read_as.presence&.to_sym || :auto
+
+    # A shared entry can be owned by only one import at a time. Another reading on the same
+    # statement and account that recorded the same entry as its dependency still needs the mark,
+    # so clearing this reading reassigns ownership to it rather than dropping the evidence.
+    def surviving_owners_for(entry_ids, account_scope_id)
+      return {} if entry_ids.empty?
+
+      wanted = entry_ids.map(&:to_s)
+      self.class.where(account_id: account_scope_id, account_statement_id:).where.not(id:).find_each.each_with_object({}) do |other, owners|
+        (other.extraction_dependencies & wanted).each { owners[_1] ||= other.id }
+      end
+    end
 
     # A statement's posting date routinely differs by a day or two from the date
     # a provider recorded for the same transaction, so matching allows a small
@@ -521,11 +705,17 @@ class PdfImport < Import
     def reconcile_entries!(entries, at: Time.current)
       return if entries.blank?
 
-      Entry.where(id: entries.map(&:id)).update_all(
+      ids = entries.map { _1.id.to_s }
+      Entry.where(id: ids).update_all(
         reconciled_at: at,
         reconciled_by_statement_id: account_statement&.id,
+        reconciled_by_import_id: id,
         updated_at: at
       )
+      data = extracted_data.to_h
+      recorded = Array(data[RECONCILED_IDS_KEY])
+      data[RECONCILED_IDS_KEY] = (recorded + ids).uniq
+      update_column(:extracted_data, data)
     end
 
     # Regeneration can empty the row set (everything now matches) or refill it
@@ -541,19 +731,27 @@ class PdfImport < Import
       update!(status: target) unless status.to_s == target
     end
 
-    # Scoped to the account being moved away from. A statement is evidence for
-    # exactly one account at a time, but it can back more than one import, so an
-    # unscoped release would clear reconciliations another account still relies
-    # on. Nothing is reconciled while no account is assigned, so a blank scope
-    # has nothing to release.
+    # Releases the marks this import wrote on one account's entries. Another import on the same
+    # statement may rely on a mark too: a mark another reading still depends on is handed to it, a
+    # mark this import solely supported is cleared, and so are older statement-only marks from
+    # before owner ids existed. A mark another import owns is never this import's to release, and
+    # every write re-checks the owner, so a mark another import took meanwhile is left alone. A NULL
+    # statement id matches nothing.
     def release_reconciliations!(account_scope_id)
-      return if account_statement.blank? || account_scope_id.blank?
+      return if account_scope_id.blank?
 
-      Entry.reconciled_by(account_statement).where(account_id: account_scope_id).update_all(
-        reconciled_at: nil,
-        reconciled_by_statement_id: nil,
-        updated_at: Time.current
-      )
+      now = Time.current
+      owned = Entry.where(account_id: account_scope_id, reconciled_by_import_id: id)
+      survivors = surviving_owners_for(owned.pluck(:id), account_scope_id)
+      survivors.each do |entry_id, owner_id|
+        owned.where(id: entry_id).update_all(reconciled_by_import_id: owner_id, updated_at: now)
+      end
+      owned.where.not(id: survivors.keys)
+           .update_all(reconciled_at: nil, reconciled_by_statement_id: nil, reconciled_by_import_id: nil, updated_at: now)
+      return unless (statement_id = account_statement&.id)
+
+      Entry.where(account_id: account_scope_id, reconciled_by_import_id: nil, reconciled_by_statement_id: statement_id)
+           .update_all(reconciled_at: nil, reconciled_by_statement_id: nil, updated_at: now)
     end
 
     # Reverting a statement import unwinds its evidence as well as its rows. The
@@ -592,5 +790,186 @@ class PdfImport < Import
       return if account_statement.blank? || (account_statement.family_id == family_id && account_statement.pdf?)
 
       errors.add(:account_statement, :invalid)
+    end
+
+    def sync_statement_metadata_from_extracted_data(data)
+      return unless statement_backed?
+
+      start_date = data.dig("period", "start_date").presence
+      end_date = data.dig("period", "end_date").presence
+      opening_bal = data["opening_balance"]
+      closing_bal = data["closing_balance"]
+      bank_name = data["bank_name"].presence
+      last4 = data["account_number"].presence&.to_s&.last(4)
+      currency = data["currency"].presence || account_statement.sanitized_parser_output&.dig("extracted_currency").presence
+
+      apply_statement_metadata_updates(
+        start_date: start_date,
+        end_date: end_date,
+        opening_balance: opening_bal,
+        closing_balance: closing_bal,
+        institution_name: bank_name,
+        account_last4: last4,
+        currency: currency
+      )
+    end
+
+    def sync_statement_metadata_from_process_result(result)
+      return unless statement_backed?
+      return unless result.respond_to?(:extracted_data) && result.extracted_data.is_a?(Hash)
+
+      data = result.extracted_data.deep_stringify_keys
+      start_date = data["statement_period_start"].presence
+      end_date = data["statement_period_end"].presence
+      opening_bal = data["opening_balance"]
+      closing_bal = data["closing_balance"]
+      institution = data["institution_name"].presence
+      currency = data["currency"].presence || account_statement.sanitized_parser_output&.dig("extracted_currency").presence
+
+      apply_statement_metadata_updates(
+        start_date: start_date,
+        end_date: end_date,
+        opening_balance: opening_bal,
+        closing_balance: closing_bal,
+        institution_name: institution,
+        account_last4: nil,
+        currency: currency
+      )
+    end
+
+    def apply_statement_metadata_updates(start_date:, end_date:, opening_balance:, closing_balance:, institution_name:, account_last4:, currency: nil)
+      updates = {}
+
+      if currency.present?
+        if account_statement.currency.blank? && account_statement.account_id.blank?
+          updates[:currency] = currency.to_s.upcase
+        end
+        parser_output = (account_statement.sanitized_parser_output || {}).dup
+        if parser_output["extracted_currency"] != currency.to_s.upcase
+          parser_output["extracted_currency"] = currency.to_s.upcase
+          updates[:sanitized_parser_output] = parser_output
+        end
+      end
+
+      # Only sync balances when currency is compatible with the statement's currency,
+      # as AccountStatement does for the balances it reads from the statement text.
+      target_currency = updates[:currency] || account_statement.statement_currency
+      currency_compatible = currency.blank? || target_currency.blank? || currency.to_s.casecmp?(target_currency)
+
+      if currency_compatible
+        # The statement text's own figure keeps its account-derived sign.
+        updates[:opening_balance] = opening_balance if opening_balance.present? && !account_statement.detected_balance?(:opening_balance, opening_balance, currency: target_currency)
+        updates[:closing_balance] = closing_balance if closing_balance.present? && !account_statement.detected_balance?(:closing_balance, closing_balance, currency: target_currency)
+      else
+        DebugLogEntry.capture(
+          category: "import",
+          level: "warn",
+          message: "PdfImport: extracted balance currency '#{currency}' does not match statement currency '#{target_currency}'",
+          source: "pdf_import",
+          family: family,
+          account: account,
+          metadata: {
+            import_id: id,
+            account_statement_id: account_statement.id,
+            extracted_currency: currency,
+            statement_currency: target_currency
+          }
+        )
+      end
+
+      bounded_institution = institution_name.presence&.to_s&.strip&.first(200)&.presence
+      updates[:institution_name_hint] = bounded_institution if bounded_institution && account_statement.institution_name_hint.blank?
+      updates[:account_last4_hint] = account_last4 if account_last4.present? && account_statement.account_last4_hint.blank?
+
+      parsed_start = parse_statement_date(start_date)
+      parsed_end = parse_statement_date(end_date)
+
+      proposed_start = parsed_start || account_statement.period_start_on
+      proposed_end = parsed_end || account_statement.period_end_on
+
+      if proposed_start && proposed_end && proposed_start > proposed_end
+        DebugLogEntry.capture(
+          category: "import",
+          level: "warn",
+          message: "PdfImport: extracted statement period is inverted or conflicts with existing period",
+          source: "pdf_import",
+          family: family,
+          account: account,
+          metadata: {
+            import_id: id,
+            account_statement_id: account_statement.id,
+            parsed_start: parsed_start&.iso8601,
+            parsed_end: parsed_end&.iso8601,
+            existing_start: account_statement.period_start_on&.iso8601,
+            existing_end: account_statement.period_end_on&.iso8601
+          }
+        )
+      else
+        updates[:period_start_on] = parsed_start if parsed_start
+        updates[:period_end_on] = parsed_end if parsed_end
+      end
+
+      return if updates.empty?
+
+      # An AI balance the statement text doesn't give in the target currency
+      # is the AI's from then on, even when it equals the stored balance, so
+      # the statement keeps it rather than reading it again in a new currency.
+      account_statement.assign_attributes(updates)
+      account_statement.mark_balances_edited(updates.slice(:opening_balance, :closing_balance).keys)
+
+      unless account_statement.save
+        DebugLogEntry.capture(
+          category: "import",
+          level: "warn",
+          message: "PdfImport: failed to sync statement metadata (#{account_statement.errors.full_messages.to_sentence})",
+          source: "pdf_import",
+          family: family,
+          account: account,
+          metadata: {
+            import_id: id,
+            account_statement_id: account_statement.id,
+            updates: updates,
+            errors: account_statement.errors.messages
+          }
+        )
+      end
+    end
+
+    def parse_statement_date(date_str)
+      return nil if date_str.blank?
+
+      date = date_str.is_a?(Date) ? date_str : Date.parse(date_str.to_s)
+      return date if Import.reasonable_date_range.cover?(date)
+
+      DebugLogEntry.capture(
+        category: "import",
+        level: "warn",
+        message: "PdfImport: statement date '#{date_str}' falls outside reasonable date range",
+        source: "pdf_import",
+        family: family,
+        account: account,
+        metadata: {
+          import_id: id,
+          account_statement_id: account_statement&.id,
+          raw_date: date_str,
+          parsed_date: date.iso8601
+        }
+      )
+      nil
+    rescue Date::Error, ArgumentError => e
+      DebugLogEntry.capture(
+        category: "import",
+        level: "warn",
+        message: "PdfImport: failed to parse statement date '#{date_str}' (#{e.message})",
+        source: "pdf_import",
+        family: family,
+        account: account,
+        metadata: {
+          import_id: id,
+          account_statement_id: account_statement&.id,
+          raw_date: date_str
+        }
+      )
+      nil
     end
 end

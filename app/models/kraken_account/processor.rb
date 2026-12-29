@@ -16,6 +16,7 @@ class KrakenAccount::Processor
     process_account!
     process_trades
     KrakenAccount::LedgerProcessor.new(kraken_account).process
+    KrakenAccount::HoldingsProcessor.new(kraken_account).discard_overtaken_snapshots
 
     # The account was created, and anchored, before any of this history
     # existed. Now that it does, the anchor has to precede it.
