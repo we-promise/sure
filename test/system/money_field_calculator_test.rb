@@ -228,13 +228,17 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     find("button[aria-label='Show calculator']").click
     amount.send_keys "12"
 
-    # Focus on the button leaves the amount, which normalizes "12" to "12.00"
-    # (as Tab to the button does); the key then inserts one operator.
-    find("button[aria-label='Add']").send_keys(:enter)
+    # Tab through the calculator toggle and currency select. Sending keys
+    # directly to an unfocused button can blur the field and close the row.
+    page.driver.browser.action.send_keys(:tab, :tab, :tab).perform
+    assert_selector "button[aria-label='Add']:focus"
+    page.driver.browser.action.send_keys(:enter).perform
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "12.00+" }
 
     amount.send_keys "4"
-    find("button[aria-label='Subtract']").send_keys(:space)
+    page.driver.browser.action.send_keys(:tab, :tab, :tab, :tab).perform
+    assert_selector "button[aria-label='Subtract']:focus"
+    page.driver.browser.action.send_keys(:space).perform
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "16.00-" }
   end
 
