@@ -316,12 +316,9 @@ class Assistant::Function::GetTransactions < Assistant::Function
 
     def ordered(query, params)
       if params["sort_by"] == "amount"
-        # Fully literal order strings; nothing user-provided reaches Arel.sql
-        if params["order"] == "asc"
-          query.order(Arel.sql("ABS(entries.amount) ASC"), Arel.sql("entries.date DESC"))
-        else
-          query.order(Arel.sql("ABS(entries.amount) DESC"), Arel.sql("entries.date DESC"))
-        end
+        # Same-day amounts can tie across pages. Use a unique final key for a stable order.
+        amount = params["order"] == "asc" ? Arel.sql("ABS(entries.amount) ASC") : Arel.sql("ABS(entries.amount) DESC")
+        query.order(amount, Arel.sql("entries.date DESC"), Arel.sql("entries.id DESC"))
       else
         params["order"] == "asc" ? query.chronological : query.reverse_chronological
       end

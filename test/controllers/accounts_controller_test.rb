@@ -11,6 +11,24 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     @account = accounts(:depository)
   end
 
+  test "the account type list names bank accounts and says what they cover" do
+    get new_account_url
+
+    assert_select "dialog a[href^='#{new_depository_path}']", text: /\ABank account\s+Checking, savings or cash\z/
+    assert_select "dialog a[href^='#{new_investment_path}']", text: /\AInvestment\z/
+    assert_select "dialog a", text: /\ACash\z/, count: 0
+
+    get new_account_url(classification: "liability")
+    assert_select "dialog a[href^='#{new_depository_path}']", count: 0
+    assert_select "dialog a[href^='#{new_credit_card_path}']"
+  end
+
+  test "bank accounts are still grouped under Cash" do
+    get accounts_url
+
+    assert_select "p", text: "Cash"
+  end
+
   test "should get index" do
     get accounts_url
     assert_response :success
