@@ -1,0 +1,16 @@
+<%= render ProviderItem::PanelComponent.new(
+      items: local_assigns[:monobank_items] || @monobank_items || Current.family.monobank_items.active.ordered,
+      new_item: Current.family.monobank_items.build(name: t("monobank_items.default_connection_name")),
+      error_message: local_assigns[:error_message] || @error_message
+    ) do |panel| %>
+  <% panel.with_setup_steps do %>
+    <%= render "settings/providers/setup_steps",
+               steps: [
+                 t("settings.providers.monobank_panel.step_1_html", link: link_to(t("providers.monobank.name"), "https://api.monobank.ua", target: "_blank", rel: "noopener noreferrer", class: "text-link underline")),
+                 t("settings.providers.monobank_panel.step_2"),
+                 t("settings.providers.monobank_panel.step_3")
+               ] %>
+
+    <%= render DS::Alert.new(message: t("monobank_items.provider_panel.rate_limit_notice"), variant: :info) %>
+  <% end %>
+<% end %>

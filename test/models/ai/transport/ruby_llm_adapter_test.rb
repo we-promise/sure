@@ -1,0 +1,80 @@
+require "test_helper"
+
+class Ai::Transport::RubyLlmAdapterTest < ActiveSupport::TestCase
+  ai_capsule!
+  CHAT_URL = "https://llm.example.test/v1/chat/completions".freeze
+
+  setup do
+    @transport = Ai::Transport.for(ai_endpoint(api_key: "sk-test-secret-123456"))
+  end
+
+  test "an option RubyLLM refuses becomes Refused" do
+    error = assert_raises(Ai::Error::Refused) do
+      @transport.send(:mapping_errors) { RubyLLM::Attachment.new("statement.pdf", resolution: :huge) }
+    end
+
+    assert_match "resolution must be one of", error.message
+  end
+
+  test "an attachment the provider can't take is Refused, not an unusable answer" do
+    error = assert_raises(Ai::Error::Refused) do
+      @transport.send(:mapping_errors) { raise RubyLLM::UnsupportedAttachmentError, "audio/mpeg" }
+    end
+
+    assert_match "Unsupported attachment type: audio/mpeg", error.message
+  end
+
+  test "an ArgumentError from Sure's own code stays a bug" do
+    assert_raises(ArgumentError) { @transport.send(:mapping_errors) { Integer("not a number") } }
+  end
+
+  test "a wrong call into RubyLLM stays a bug" do
+    assert_raises(ArgumentError) { @transport.send(:mapping_errors) { RubyLLM::Attachment.new } }
+  end
+
+  test "the RubyLLM context for chat completions splits think tags, so answers are what's parsed" do
+    context = @transport.send(:ruby_llm_context)
+
+    assert_equal true, context.config.split_think_tags
+  end
+
+  test "a generation carries the endpoint's {session_id} headers, filled with its job's correlation id" do
+    generate(extra_headers: { "x-opencode-session" => "{session_id}", "X-Team" => "home" }, job: "pdf_import:42")
+
+    assert_requested :post, CHAT_URL, headers: { "x-opencode-session" => "pdf_import:42", "X-Team" => "home" }
+  end
+
+  test "a generation outside a job takes its own call id as the session" do
+    generate(extra_headers: { "x-opencode-session" => "{session_id}" })
+
+    assert_requested :post, CHAT_URL, headers: { "x-opencode-session" => /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/ }
+  end
+
+  test "a generation without a session id sends the static headers only" do
+    Ai::CallContext.stubs(:session_id).returns("")
+
+    generate(extra_headers: { "x-opencode-session" => "{session_id}", "X-Team" => "home" }, job: "pdf_import:42")
+
+    assert_requested(:post, CHAT_URL) { |request| request.headers["X-Team"] == "home" && !request.headers.key?("X-Opencode-Session") }
+  end
+
+  private
+    # One structured-output call, the path a PDF import takes, against an endpoint with these headers.
+    def generate(extra_headers:, job: nil)
+      stub_request(:post, CHAT_URL).to_return(
+        status: 200, headers: { "Content-Type" => "application/json" },
+        body: { id: "c1", model: "test-model",
+                choices: [ { index: 0, message: { role: "assistant", content: '{"items":["a","b"]}' }, finish_reason: "stop" } ],
+                usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 } }.to_json
+      )
+      endpoint = ai_endpoint(extra_headers:)
+      request = Ai::Transport::Base::Request.new(
+        feature: :bill_setup, model: ai_model(endpoint:), family: families(:dylan_family), instructions: "List the items.", input: "a, b",
+        schema: { type: "object", properties: { items: { type: "array", items: { type: "string" } } }, required: %w[items], additionalProperties: false },
+        schema_name: "items_schema"
+      )
+
+      call = -> { Ai::Transport.for(endpoint).generate(request) }
+      job ? Ai::CallContext.job(job, &call) : call.call
+    end
+end
