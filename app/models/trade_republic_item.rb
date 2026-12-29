@@ -93,8 +93,9 @@ class TradeRepublicItem < ApplicationRecord
   # reuses this session.
   def connect_joint_accounts!
     looked_up_with = session_blob
-    # Only a new login moves the expiry, so it tells logins apart.
-    login_ends_at = session_expires_at
+    # Only a new login moves the expiry, so it tells logins apart. It is read
+    # from the session, as the column stays empty on older rows until a save.
+    login_ends_at = Provider::TradeRepublicSession.expires_at(looked_up_with)
     subject_ids = begin
       trade_republic_provider.joint_subject_ids(session_txt: looked_up_with)
     rescue Provider::TradeRepublicClient::AuthenticationRequired
@@ -109,7 +110,7 @@ class TradeRepublicItem < ApplicationRecord
       source = self.class.lock.find(id)
       next [] if source.scheduled_for_deletion?
 
-      unless source.ready_for_sync? && source.session_expires_at == login_ends_at
+      unless source.ready_for_sync? && Provider::TradeRepublicSession.expires_at(source.session_blob) == login_ends_at
         raise Provider::TradeRepublicClient::AuthenticationRequired, "Trade Republic login changed during the joint account lookup"
       end
 

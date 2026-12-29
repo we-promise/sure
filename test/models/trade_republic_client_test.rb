@@ -771,6 +771,25 @@ class TradeRepublicClientTest < ActiveSupport::TestCase
     end
   end
 
+  test "sync with a subject retries when the account pairs time out" do
+    session = stub_subject_session
+    session.stubs(:post).returns(Net::HTTPOK.new("1.1", "200", "OK"))
+    stub_subject_subscriptions(auth_account_id: "CUSTOMER-JOINT")
+    answer = @client.method(:subscribe)
+    attempts = 0
+    @client.define_singleton_method(:subscribe) do |websocket, payload|
+      raise Provider::TradeRepublicClient::Timeout, "timed out" if payload[:type] == "accountPairs" && (attempts += 1) == 1
+
+      answer.call(websocket, payload)
+    end
+    @client.stubs(:sleep_for)
+
+    result = @client.sync(session_txt: "session", subject_id: "CUSTOMER-JOINT")
+
+    assert_equal "SEC-JOINT", result["account"]["brokerage_account_id"]
+    assert_equal 2, attempts
+  end
+
   test "sync with a subject raises when the account request fails" do
     session = stub_subject_session(account_response: Net::HTTPBadRequest.new("1.1", "400", "Bad Request").tap { |r| r.stubs(:body).returns("{}") })
     session.expects(:post).never

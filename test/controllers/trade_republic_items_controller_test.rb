@@ -893,6 +893,19 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
     assert_response :redirect
   end
 
+  test "a disconnect that cannot queue the main connection queues no joint account" do
+    parent = trade_republic_items(:configured_item)
+    joint = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                         subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+    DestroyJob.expects(:perform_later).with { |item| item.id == joint.id }.never
+    DestroyJob.expects(:perform_later).with { |item| item.id == parent.id }.raises(StandardError, "queue down")
+
+    assert_raises(StandardError) { delete trade_republic_item_url(parent) }
+
+    assert_not parent.reload.scheduled_for_deletion?
+    assert_not joint.reload.scheduled_for_deletion?
+  end
+
   test "disconnecting a connection also removes its joint accounts" do
     parent = trade_republic_items(:configured_item)
     joint = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,

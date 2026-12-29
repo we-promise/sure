@@ -335,8 +335,9 @@ class TradeRepublicItemsController < ApplicationController
       return
     end
 
-    joint_items.each(&:destroy_later)
-    @trade_republic_item.destroy_later
+    # The main connection first: if it cannot be queued, no joint connection
+    # may be deleted without it.
+    joint_items.each(&:destroy_later) if @trade_republic_item.destroy_later
     redirect_to settings_providers_path, notice: t(".success"), status: :see_other
   end
 

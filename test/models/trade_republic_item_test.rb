@@ -387,6 +387,18 @@ class TradeRepublicItemTest < ActiveSupport::TestCase
     assert_equal refreshed, parent.subject_items.sole.session_blob
   end
 
+  test "a joint account is connected when the expiry is first stored during the lookup" do
+    parent = trade_republic_items(:configured_item)
+    parent.update!(session_blob: trade_republic_session_blob(expires_at: 1.day.from_now))
+    parent.update_column(:session_expires_at, nil)
+    stub_joint_lookup(parent) { |stored| stored.save! }
+    TradeRepublicItem.any_instance.stubs(:sync_later)
+
+    parent.connect_joint_accounts!
+
+    assert_equal 1, parent.subject_items.count
+  end
+
   test "no joint account is connected when another login replaced the one looked up" do
     parent = trade_republic_items(:configured_item)
     parent.update!(session_blob: trade_republic_session_blob(expires_at: 1.day.from_now))
