@@ -27,6 +27,7 @@ class SecurityPlaceholderSettlementJob < ApplicationJob
         level: "error",
         message: "Could not queue the settlement of a security placeholder: #{e.class} - #{e.message}",
         source: name,
+        family: Current.family,
         metadata: { placeholder_id: placeholder.id, security_id: security.id, ticker: placeholder.ticker }
       )
     end

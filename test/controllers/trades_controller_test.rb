@@ -346,7 +346,9 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal listed, dividend.trade.security
     assert dividend.locked?(:amount)
     assert dividend.user_modified?
-    assert_equal 1, DebugLogEntry.where(category: "security_resolution", level: "error").count
+
+    failure = DebugLogEntry.where(category: "security_resolution", level: "error").sole
+    assert_equal @user.family, failure.family
   end
 
   test "creating dividend without security returns error" do

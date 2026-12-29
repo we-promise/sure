@@ -53,6 +53,7 @@ class SecurityPlaceholderSettlementJobTest < ActiveJob::TestCase
 
       failure = DebugLogEntry.where(category: "security_resolution").recent.first
       assert_includes failure.message, "#{error_class} - queue unavailable"
+      assert_nil failure.family, "no family is known outside a request"
       assert_equal({ "placeholder_id" => @placeholder.id, "security_id" => @listed.id, "ticker" => "STLX" }, failure.metadata)
     end
   end
