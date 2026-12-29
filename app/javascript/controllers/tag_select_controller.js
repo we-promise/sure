@@ -214,7 +214,7 @@ export default class extends Controller {
     option.classList.toggle("bg-container-inset", isSelected);
 
     const icon = option.querySelector(".check-icon");
-    if (icon) icon.classList.toggle("hidden", !isSelected);
+    if (icon) icon.classList.toggle("invisible", !isSelected);
   }
 
   buildHiddenInput(id) {

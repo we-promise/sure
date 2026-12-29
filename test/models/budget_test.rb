@@ -193,6 +193,34 @@ class BudgetTest < ActiveSupport::TestCase
     )
   end
 
+  test "sync_budget_categories creates missing categories in a single insert" do
+    family = families(:dylan_family)
+    budget = Budget.find_or_bootstrap(family, start_date: Date.current.beginning_of_month)
+
+    new_categories = 3.times.map do |i|
+      Category.create!(name: "Bulk #{i} #{Time.now.to_f}", family: family, color: "#3498db")
+    end
+
+    inserts = []
+    callback = ->(*, payload) { inserts << payload[:sql] if payload[:sql] =~ /\AINSERT INTO "budget_categories"/ }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      budget.sync_budget_categories
+    end
+
+    assert_equal 1, inserts.size
+    new_categories.each do |category|
+      budget_category = budget.budget_categories.find_by(category: category)
+      assert budget_category
+      assert_equal 0, budget_category.budgeted_spending
+      assert_equal family.currency, budget_category.currency
+      assert_not budget_category.rollover_enabled
+    end
+
+    assert_no_difference -> { budget.budget_categories.count } do
+      budget.sync_budget_categories
+    end
+  end
+
   test "budget_category_actual_spending does not go below zero" do
     family = families(:dylan_family)
     budget = Budget.find_or_bootstrap(family, start_date: Date.current.beginning_of_month)
@@ -673,6 +701,15 @@ class BudgetTest < ActiveSupport::TestCase
     assert_equal(-1200, budget.remaining_expected_income)
     assert_equal Money.new(-1200, budget.currency), budget.remaining_expected_income_money
     assert_equal 100, budget.surplus_percent
+  end
+
+  test "expects_income? is false only for a blank or a zero" do
+    budget = budgets(:one)
+
+    { nil => false, 0 => false, BigDecimal("0.01") => true, 7_000 => true, -100 => true }.each do |amount, expected|
+      budget.expected_income = amount
+      assert_equal expected, budget.expects_income?, amount.inspect
+    end
   end
 
   test "surplus_percent is 100 when nothing was expected and income came in" do

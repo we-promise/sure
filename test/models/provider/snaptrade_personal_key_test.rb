@@ -7,6 +7,7 @@ class Provider::SnaptradePersonalKeyTest < ActiveSupport::TestCase
   CLIENT_ID = "PERSONAL-CLIENT".freeze
   CONSUMER_KEY = "personal-consumer-key".freeze
   TIMESTAMP = 1_715_123_456
+  IMPORTED_ACCOUNT_ID = "7c9e6679-7425-40de-944b-e07fc1f90ae7".freeze
 
   setup do
     @item = families(:dylan_family).snaptrade_items.create!(
@@ -131,6 +132,92 @@ class Provider::SnaptradePersonalKeyTest < ActiveSupport::TestCase
     assert_not @item.reload.personal_key_configured?
   end
 
+  test "an account listed through /accounts/all is stored like one listed through /accounts" do
+    body = {
+      results: [ {
+        kind: "investment", id: "acc-1", connection_id: "conn-1", display_name: "Roth IRA",
+        masked_account_number: "****1234", raw_type: "ROTH_IRA", status: "open",
+        net_value: { amount: 1500.25, currency: "USD" }
+      } ]
+    }.to_json
+    stub_request(:get, %r{\Ahttps://api\.snaptrade\.com/api/v1/accounts\?}).to_return(status: 410, body: "{}")
+    all_accounts = stub_request(:get, %r{\Ahttps://api\.snaptrade\.com/api/v1/accounts/all\?})
+      .to_return { |request| @request = request; { status: 200, body: body } }
+    stub_request(:get, %r{\Ahttps://api\.snaptrade\.com/api/v1/authorizations\?})
+      .to_return(status: 200, body: [ { id: "conn-1", brokerage: { name: "Fidelity" } } ].to_json)
+
+    account_data = @provider.list_accounts.first
+    snaptrade_account = @item.snaptrade_accounts.find_or_initialize_by(snaptrade_account_id: "acc-1")
+    snaptrade_account.upsert_from_snaptrade!(account_data)
+    snaptrade_account.reload
+
+    assert_requested all_accounts
+    assert_equal expected_signature(@request), @request.headers["Signature"]
+    assert_equal "Roth IRA", snaptrade_account.name
+    assert_equal "****1234", snaptrade_account.account_number
+    assert_equal "Fidelity", snaptrade_account.brokerage_name
+    assert_equal "conn-1", snaptrade_account.snaptrade_authorization_id
+    assert_equal "ROTH_IRA", snaptrade_account.account_type
+    assert_equal "USD", snaptrade_account.currency
+    assert_equal 1500.25, snaptrade_account.current_balance.to_f
+    assert_equal "Investment", snaptrade_account.suggested_account_type
+  end
+
+  test "a rate-limited institution name lookup does not fail the import" do
+    stub_all_accounts_import(authorizations_status: 429)
+
+    SnaptradeItem::Importer.new(@item, snaptrade_provider: @provider).import
+
+    account = @item.snaptrade_accounts.find_by!(snaptrade_account_id: IMPORTED_ACCOUNT_ID)
+    assert_equal 125, account.cash_balance
+    assert_nil @provider.rate_limit_error
+  end
+
+  test "a refused institution name lookup neither fails the import nor marks the item for update" do
+    [ 401, 403 ].each do |status|
+      stub_all_accounts_import(authorizations_status: status)
+
+      SnaptradeItem::Importer.new(@item, snaptrade_provider: @provider).import
+
+      assert_equal 125, @item.snaptrade_accounts.find_by!(snaptrade_account_id: IMPORTED_ACCOUNT_ID).cash_balance
+      assert_not @item.reload.requires_update?, "HTTP #{status}"
+    end
+  end
+
+  test "a name lookup that cannot refresh the token still fails the import and marks the item" do
+    @item.apply_oauth_tokens!("access_token" => "at", "refresh_token" => "rt", "expires_in" => 3600)
+    stub_all_accounts_import(authorizations_status: 401)
+    Provider::Snaptrade.stubs(:refresh_tokens).raises(Provider::Snaptrade::AuthenticationError.new("Access revoked"))
+
+    assert_raises(Provider::Snaptrade::AuthenticationError) do
+      SnaptradeItem::Importer.new(@item, snaptrade_provider: Provider::Snaptrade.new(@item)).import
+    end
+    assert @item.reload.requires_update?
+  end
+
+  test "cash does not replace an omitted total when positions were left out" do
+    stub_all_accounts_import(authorizations_status: 200, kind: "investment")
+    api = "https://api\\.snaptrade\\.com/api/v1"
+    stub_request(:get, %r{\A#{api}/accounts/#{IMPORTED_ACCOUNT_ID}/positions/all\?})
+      .to_return(status: 200, body: { results: [ { instrument: { kind: "future", symbol: "ESZ6" }, units: 1, price: 40 } ] }.to_json)
+    stub_request(:get, %r{\A#{api}/accounts/#{IMPORTED_ACCOUNT_ID}/activities\?}).to_return(status: 200, body: { data: [] }.to_json)
+    stub_request(:get, %r{\A#{api}/activities\?}).to_return(status: 200, body: "[]")
+    account = @item.snaptrade_accounts.create!(snaptrade_account_id: IMPORTED_ACCOUNT_ID, name: "Futures", currency: "USD", current_balance: 165)
+    account.ensure_account_provider!(accounts(:investment))
+
+    SnaptradeItem::Importer.new(@item, snaptrade_provider: @provider).import
+
+    assert_equal 165, account.reload.current_balance
+  end
+
+  test "a rate-limited required request still fails the import after a rate-limited name lookup" do
+    stub_all_accounts_import(authorizations_status: 429, balances_status: 429)
+
+    assert_raises(Provider::Snaptrade::RateLimitError) do
+      SnaptradeItem::Importer.new(@item, snaptrade_provider: @provider).import
+    end
+  end
+
   test "authorizing with OAuth switches the item back to Bearer requests" do
     @item.apply_oauth_tokens!("access_token" => "at-1", "token_type" => "Bearer", "expires_in" => 3600)
     stub = stub_request(:get, "https://api.snaptrade.com/api/v1/accounts")
@@ -143,6 +230,16 @@ class Provider::SnaptradePersonalKeyTest < ActiveSupport::TestCase
   end
 
   private
+
+    def stub_all_accounts_import(authorizations_status:, balances_status: 200, kind: "deposit")
+      api = "https://api\\.snaptrade\\.com/api/v1"
+      listing = { results: [ { kind: kind, id: IMPORTED_ACCOUNT_ID, connection_id: "conn-1", display_name: "Savings" } ] }
+      stub_request(:get, %r{\A#{api}/accounts(\?|\z)}).to_return(status: 410, body: "{}")
+      stub_request(:get, %r{\A#{api}/accounts/all(\?|\z)}).to_return(status: 200, body: listing.to_json)
+      stub_request(:get, %r{\A#{api}/authorizations(\?|\z)}).to_return(status: authorizations_status, body: "[]")
+      stub_request(:get, %r{\A#{api}/accounts/#{IMPORTED_ACCOUNT_ID}/balances\?})
+        .to_return(status: balances_status, body: [ { currency: { code: "USD" }, cash: 125 } ].to_json)
+    end
 
     # Recomputed from what actually went over the wire.
     def expected_signature(request)

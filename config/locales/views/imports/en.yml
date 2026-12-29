@@ -33,6 +33,10 @@ en:
         unknown_account_type_description:
           one: "This QIF file contains the account type %{types}, which %{product_name} doesn't recognize. Its transactions will be imported like a bank account."
           other: "This QIF file contains the account types %{types}, which %{product_name} doesn't recognize. Their transactions will be imported like a bank account."
+        skipped_future_entries_title:
+          one: "1 entry dated after today was left out"
+          other: "%{count} entries dated after today were left out"
+        skipped_future_entries_description: "%{product_name} can't import entries with a future date, such as scheduled bills or share vests. To add them later, export only those dates once they have passed."
         empty_state_primary: No categories or tags were found in this QIF file.
         empty_state_secondary: All transactions will be imported without categories or tags.
         submit: Continue to review

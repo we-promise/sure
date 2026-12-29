@@ -75,9 +75,10 @@
         </div>
       <% end %>
 
-      <% if show_notes && entry.notes.present? %>
+      <% note = transaction_row_note(entry) if show_notes %>
+      <% if note.present? %>
         <% row.with_notes do %>
-          <span class="truncate block text-sm text-secondary privacy-sensitive" title="<%= entry.notes %>"><%= entry.notes %></span>
+          <span class="truncate block text-sm text-secondary privacy-sensitive" title="<%= note %>"><%= note %></span>
         <% end %>
       <% end %>
 

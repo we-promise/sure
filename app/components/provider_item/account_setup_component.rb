@@ -6,11 +6,13 @@
 # ({ provider_account.id => { account_type:, depository_subtype: } }).
 # Messages come from the provider's own `<key>_items.setup_accounts.*` and
 # `<key>_items.subtype_select.*` keys. A provider with more to ask for each
-# account passes `extra_fields:`, a lambda that renders them for one.
+# account passes `extra_fields:`, a lambda that renders them for one, and a
+# provider that shows a detail line under each account's name passes
+# `metadata:`, a lambda that returns that line for one.
 class ProviderItem::AccountSetupComponent < ApplicationComponent
-  attr_reader :item, :provider_accounts, :api_error, :account_type_options, :account_type_options_by_account, :displayable_account_type_options, :subtype_options, :extra_fields
+  attr_reader :item, :provider_accounts, :api_error, :account_type_options, :account_type_options_by_account, :displayable_account_type_options, :subtype_options, :extra_fields, :metadata
 
-  def initialize(item:, provider_accounts:, api_error:, account_type_options:, displayable_account_type_options:, subtype_options:, defaults:, account_type_options_by_account: {}, extra_fields: nil)
+  def initialize(item:, provider_accounts:, api_error:, account_type_options:, displayable_account_type_options:, subtype_options:, defaults:, account_type_options_by_account: {}, extra_fields: nil, metadata: nil)
     @item = item
     @provider_accounts = provider_accounts
     @api_error = api_error
@@ -20,6 +22,7 @@ class ProviderItem::AccountSetupComponent < ApplicationComponent
     @subtype_options = subtype_options
     @defaults = defaults
     @extra_fields = extra_fields
+    @metadata = metadata
   end
 
   def account_type_options_for(provider_account)
