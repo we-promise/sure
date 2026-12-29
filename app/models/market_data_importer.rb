@@ -22,6 +22,8 @@ class MarketDataImporter
       return
     end
 
+    EquityGrant.resolve_missing_securities_later
+
     # A security may be shared by accounts with different holding periods, or
     # held by one family and followed by another. Merge their required ranges
     # before calling the provider once per security.

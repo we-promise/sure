@@ -1135,7 +1135,14 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference("Account.count") { move_to.(checking) }
     assert_equal stale, grant.reload.account
 
-    assert_difference("Account.count", -1) { move_to.(brokerage) }
+    # Locked before its grants are read, so one can't be added and then deleted with it.
+    queries = []
+    callback = ->(*, payload) { queries << payload[:sql] }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      assert_difference("Account.count", -1) { move_to.(brokerage) }
+    end
+    locked = queries.index { |sql| sql.match?(/FROM "accounts".*FOR UPDATE/) }
+    assert locked && locked < queries.index { |sql| sql.match?(/SELECT "equity_grants"\.\*/) }
     assert_equal [ brokerage, 1 ], [ grant.reload.account, grant.vests.count ]
   end
 

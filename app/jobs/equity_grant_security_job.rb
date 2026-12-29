@@ -2,7 +2,7 @@
 # calling a provider while a page renders.
 class EquityGrantSecurityJob < ApplicationJob
   # A provider that is down or over its limit is asked again. After that the
-  # grant stays unvalued until its ticker is saved again.
+  # grant stays unvalued until the nightly import asks again.
   retry_on(EquityGrant::SecurityLookupFailed, wait: 1.hour, attempts: 5) do |job, _error|
     grant = job.arguments.first
     unless grant.resolve_security!(last_try: true)

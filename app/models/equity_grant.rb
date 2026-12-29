@@ -31,19 +31,24 @@ class EquityGrant < ApplicationRecord
   # The ticker's security is looked up when the ticker changes, in the
   # background, so rendering a grant never calls a price provider. Queued on
   # the save that changed it, as an import can save the grant again before it
-  # commits; the job itself waits for the commit (ApplicationJob).
+  # commits.
   after_save :resolve_security_later, if: :saved_change_to_ticker?
 
   scope :ordered, -> { order(Arel.sql("grant_date IS NULL, grant_date"), :created_at) }
 
-  # Reads the latest stored price of all the grants' securities at once, for a
+  # Reads the latest stored prices of all the grants' securities at once, for a
   # list, instead of one query per grant.
   def self.load_latest_prices(grants)
     prices = Security::Price.where(security_id: grants.filter_map(&:security_id).uniq)
-                            .select("DISTINCT ON (security_id) security_prices.*")
-                            .order(:security_id, date: :desc)
-                            .index_by(&:security_id)
-    grants.each { |grant| grant.latest_price = prices[grant.security_id] }
+                            .where("security_prices.date = (SELECT MAX(newest.date) FROM security_prices newest WHERE newest.security_id = security_prices.security_id)")
+                            .group_by(&:security_id)
+    grants.each { |grant| grant.latest_prices = prices.fetch(grant.security_id, []) }
+  end
+
+  # Asks again for the grants whose lookup failed or was never queued. A ticker
+  # no provider knows isn't one of them: it has an offline security.
+  def self.resolve_missing_securities_later
+    where(security_id: nil).find_each(&:resolve_security_later)
   end
 
   def label
@@ -80,26 +85,26 @@ class EquityGrant < ApplicationRecord
     total_units.present? && vests.sum(&:units) > total_units
   end
 
-  def latest_price=(price)
+  # The prices of one day: more than one when it's quoted in several currencies,
+  # with the account's own first.
+  def latest_prices=(prices)
+    prices = prices.sort_by { |price| [ price.currency == account.currency ? 0 : 1, price.currency ] } if prices.many?
     @priced_security_id = security_id
-    @latest_price = price && Money.new(price.price, price.currency)
+    @latest_prices = prices.map { |price| Money.new(price.price, price.currency) }
   end
 
   # The latest stored price of the grant's security, read again when that
   # changes. Nil until the security has been resolved and priced.
-  def latest_price
-    self.latest_price = security&.prices&.order(date: :desc)&.first unless defined?(@latest_price) && @priced_security_id == security_id
-    @latest_price
-  end
+  def latest_price = latest_prices.first
 
   # What one unit is worth today: the share price for RSUs, the amount above
   # the strike for options (never negative). Nil for an option without a
   # strike, since its value can't be known. A strike is in the currency the
-  # share trades in.
+  # share trades in, so an option quoted in several has no known value either.
   def unit_value
     return nil if latest_price.nil?
     return latest_price if rsu?
-    return nil if strike_price.nil?
+    return nil if strike_price.nil? || latest_prices.many?
 
     strike = Money.new(strike_price, latest_price.currency)
     latest_price > strike ? latest_price - strike : Money.new(0, latest_price.currency)
@@ -129,7 +134,23 @@ class EquityGrant < ApplicationRecord
     found
   end
 
+  # Queued here once everything has committed, not by the job's own wait, so a
+  # queue that is down can't interrupt what saved the grant, such as a restore.
+  # The nightly import asks again (resolve_missing_securities_later).
+  def resolve_security_later
+    ActiveRecord.after_all_transactions_commit do
+      EquityGrantSecurityJob.perform_later(self)
+    rescue StandardError => e
+      Rails.logger.error("Couldn't queue the security lookup for equity grant #{id}: #{e.class} - #{e.message}")
+    end
+  end
+
   private
+    def latest_prices
+      self.class.load_latest_prices([ self ]) unless defined?(@latest_prices) && @priced_security_id == security_id
+      @latest_prices
+    end
+
     def normalize
       self.ticker = ticker.to_s.strip.upcase.presence
       self.grant_identifier = grant_identifier.to_s.strip.presence
@@ -154,27 +175,32 @@ class EquityGrant < ApplicationRecord
       resolver = Security::Resolver.new(ticker, exchange_operating_mic: home&.exchange_operating_mic, country_code: home&.country_code&.upcase)
       match = resolver.resolve
       pending = match&.offline_reason == "resolution_pending"
-      # A stored country can be a guess, so the exchange's own counts first.
-      abroad = home && match && [ home, match ].map { |listing| listing.exchange_country || listing.country_code&.upcase }.uniq.many?
+      abroad = home && match && listing_country(home) != listing_country(match)
       return match if match&.ticker&.upcase == ticker && !pending && !abroad
 
       raise SecurityLookupFailed, ticker if !last_try && (pending || abroad || resolver.provider_search_technical_failure?)
     end
+
+    # A stored country can be a guess, so the exchange's own counts first.
+    def listing_country(listing) = listing.exchange_country || listing.country_code&.upcase
 
     # Two companies can share a ticker in different countries, so a listing in
     # the family's own is preferred. Without one the resolver looks everywhere:
     # an employer's stock is often listed abroad. A listing already stored needs
     # no provider, so an outage doesn't hold it up.
     def home_listing_for(ticker, last_try:)
-      country = account.family.country
+      country = account.family.country&.upcase
       return if country.blank?
 
-      stored = Security.online.where(ticker: ticker, country_code: country.upcase).find { |listing| listing.exchange_operating_mic.present? && !listing.country_hint? }
+      # On an exchange no country is known for, the stored one counts unless it's a guess.
+      stored = Security.online.where(ticker: ticker).where.not(exchange_operating_mic: [ nil, "" ]).find do |listing|
+        listing_country(listing) == country && (listing.exchange_country || !listing.country_hint?)
+      end
       return stored if stored
 
       failed = false
       listings = Security.search_provider(ticker, country_code: country, technical_failure: ->(_provider) { failed = true })
-      home = listings.find { |listing| listing.ticker&.upcase == ticker && listing.country_code&.upcase == country.upcase }
+      home = listings.find { |listing| listing.ticker&.upcase == ticker && listing_country(listing) == country }
       # The provider that failed may be the one that has it.
       raise SecurityLookupFailed, ticker if failed && home.nil? && !last_try
 
@@ -183,9 +209,5 @@ class EquityGrant < ApplicationRecord
 
     def account_is_an_investment
       errors.add(:account, :not_an_investment) unless account&.investment?
-    end
-
-    def resolve_security_later
-      EquityGrantSecurityJob.perform_later(self)
     end
 end

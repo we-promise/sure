@@ -89,6 +89,21 @@ class EquityGrantTest < ActiveSupport::TestCase
     assert_equal Money.new(0, "USD"), EquityGrant.find(option.id).unit_value
   end
 
+  test "an option quoted in two currencies on one day has no value, and an RSU takes the account's currency" do
+    security = Security.create!(ticker: "ACME", name: "Acme Corp")
+    { "CAD" => 150, "USD" => 110 }.each { |currency, price| security.prices.create!(date: Date.current, price: price, currency: currency) }
+    option = @account.equity_grants.create!(ticker: "ACME", grant_type: "option", total_units: 100, strike_price: 100)
+    EquityGrant.where(id: [ option.id, @grant.id ]).update_all(security_id: security.id)
+    listed = EquityGrant.find(option.id, @grant.id).tap { |grants| EquityGrant.load_latest_prices(grants) }
+
+    [ listed, EquityGrant.find(option.id, @grant.id) ].each do |grants|
+      assert_equal [ nil, Money.new(110, "USD") ], grants.map(&:unit_value)
+    end
+
+    security.prices.create!(date: Date.tomorrow, price: 120, currency: "USD")
+    assert_equal Money.new(20, "USD"), EquityGrant.find(option.id).unit_value
+  end
+
   test "a price already read isn't kept for another security" do
     security = Security.create!(ticker: "ACME", name: "Acme Corp")
     security.prices.create!(date: Date.current, price: 200, currency: "USD")
@@ -116,6 +131,17 @@ class EquityGrantTest < ActiveSupport::TestCase
         EquityGrant.find(grant.id).update!(total_units: 10)
       end
     end
+  end
+
+  test "a queue that is down doesn't stop a grant from saving, and its lookup is queued later" do
+    EquityGrantSecurityJob.stubs(:perform_later).raises(StandardError, "queue down")
+    grant = @account.equity_grants.create!(ticker: "WXYZ")
+    assert grant.persisted?
+    EquityGrantSecurityJob.unstub(:perform_later)
+    @grant.update_columns(security_id: securities(:aapl).id)
+
+    assert_enqueued_jobs(1, only: EquityGrantSecurityJob) { EquityGrant.resolve_missing_securities_later }
+    assert_enqueued_with(job: EquityGrantSecurityJob, args: [ grant ])
   end
 
   test "a new ticker drops the old one's security, and the same ticker keeps it" do
@@ -202,6 +228,17 @@ class EquityGrantTest < ActiveSupport::TestCase
     stored.update!(exchange_operating_mic: nil)
     @grant.resolve_security!
     assert_equal stored, @grant.reload.security
+  end
+
+  test "a stored listing on an exchange abroad isn't the home one, whatever country it names" do
+    @account.family.update!(country: "US")
+    stored = Security.create!(ticker: "ACME", name: "Acme Canada", country_code: "US", exchange_operating_mic: "XTSE")
+    Security.stubs(:search_provider).returns([ Security.new(ticker: "ACME", name: "Acme Corp", country_code: "US", exchange_operating_mic: "XNAS") ])
+
+    @grant.resolve_security!
+
+    assert_equal "XNAS", @grant.reload.security.exchange_operating_mic
+    assert_equal "XTSE", stored.reload.exchange_operating_mic
   end
 
   test "drops a lookup's answer when the ticker changed meanwhile" do
