@@ -10,6 +10,7 @@ class SortableListTest < ApplicationSystemTestCase
 
   test "a pinch zoom on a card does not move it" do
     sign_in @user
+    visit root_path
     keys = section_keys
     record_saved_section_order
 
@@ -45,6 +46,7 @@ class SortableListTest < ApplicationSystemTestCase
 
   test "dragging selected text inside a card does not move the card" do
     sign_in @user
+    visit root_path
     keys = section_keys
     record_saved_section_order
 
@@ -74,6 +76,7 @@ class SortableListTest < ApplicationSystemTestCase
     @user.update!(preferences: (@user.preferences || {}).merge("dashboard_two_column" => true))
     page.current_window.resize_to(1800, 1400)
     sign_in @user
+    visit root_path
     keys = section_keys
     record_saved_section_order
 
@@ -102,6 +105,7 @@ class SortableListTest < ApplicationSystemTestCase
 
   test "an order that cannot be saved goes back and says so without reloading" do
     sign_in @user
+    visit root_path
     keys = section_keys
     page.execute_script(<<~JS)
       document.body.insertAdjacentHTML("beforeend", "<div id='still-this-page'></div>");
@@ -124,6 +128,7 @@ class SortableListTest < ApplicationSystemTestCase
 
   test "a save that fails during a drag puts the order back when the drag ends without a move" do
     sign_in @user
+    visit root_path
     keys = section_keys
     page.execute_script(<<~JS, keys.first, keys.second)
       const [firstKey, secondKey] = arguments;
@@ -150,6 +155,7 @@ class SortableListTest < ApplicationSystemTestCase
 
   test "a failed save goes back to the order a morph brought in" do
     sign_in @user
+    visit root_path
     keys = section_keys
     page.execute_script(<<~JS, keys.first, keys.second, keys.third)
       const [firstKey, secondKey, thirdKey] = arguments;
@@ -172,6 +178,7 @@ class SortableListTest < ApplicationSystemTestCase
 
   test "prefetching stays paused when the list leaves the page before a keyboard move is saved" do
     sign_in @user
+    visit root_path
     keys = section_keys
     page.execute_script(<<~JS)
       const originalFetch = window.fetch;
@@ -202,6 +209,7 @@ class SortableListTest < ApplicationSystemTestCase
 
   test "prefetching pauses until a move by mouse is saved" do
     sign_in @user
+    visit root_path
     keys = section_keys
     page.execute_script(<<~JS)
       const originalFetch = window.fetch;

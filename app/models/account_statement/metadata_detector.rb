@@ -132,7 +132,17 @@ class AccountStatement::MetadataDetector
     end
 
     def detect_from_pdf(output)
-      summary = AccountStatement::TextMetadataParser.parse(pdf_text)
+      text = pdf_text
+      summary = AccountStatement::TextMetadataParser.parse(text)
+      # The last page supplies balances only: its fine print can hold a date
+      # range that is not the statement period.
+      if closing_balance_beyond?(text, summary) && (last_page = last_page_text)
+        readings = AccountStatement::TextMetadataParser.parse("#{text}\n#{last_page}")&.balance_readings
+        if readings.present?
+          summary = (summary || AccountStatement::TextMetadataParser::Result.new(period_start_on: nil, period_end_on: nil, iban_last4: nil, balance_readings: {}))
+            .with(balance_readings: readings)
+        end
+      end
       return false unless summary
 
       statement.period_start_on ||= summary.period_start_on
@@ -149,14 +159,28 @@ class AccountStatement::MetadataDetector
       true
     end
 
+    # A longer statement can print its closing balance only at the end: the
+    # first pages then have an opening balance label but give no balances.
+    def closing_balance_beyond?(text, summary)
+      summary&.balance_readings.blank? && text.match?(AccountStatement::TextMetadataParser::OPENING_PATTERN)
+    end
+
     # Text of the first pages only: periods and balance summaries sit at the
     # top of a statement. Any reader failure leaves filename detection as the
     # fallback instead of failing the upload.
     def pdf_text
-      Pdf::TextExtractor.pages(content, max_pages: MAX_PDF_METADATA_PAGES).join("\n")
+      DocumentFile::TextLayer.pages(content, max_pages: MAX_PDF_METADATA_PAGES).join("\n")
     rescue StandardError => e
       Rails.logger.info("AccountStatement::MetadataDetector - PDF text unavailable: #{e.class}")
       ""
+    end
+
+    # A failure here keeps the first pages' text.
+    def last_page_text
+      DocumentFile::TextLayer.last_page(content, after: MAX_PDF_METADATA_PAGES)
+    rescue StandardError => e
+      Rails.logger.info("AccountStatement::MetadataDetector - PDF last page unavailable: #{e.class}")
+      nil
     end
 
     def detect_from_csv(output)

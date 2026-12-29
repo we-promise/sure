@@ -71,6 +71,7 @@ de:
     sync_all:
       syncing: "Konten werden synchronisiert..."
     new:
+      bank_account_hint: Girokonto, Sparkonto oder Bargeld
       import_accounts: Konten importieren
       method_selector:
         connected_entry: Konto verknüpfen
@@ -288,3 +289,4 @@ de:
     entries:
       destroy:
         success: Eintrag gelöscht.
+        part_transferred: "Ein Teil dieser Aufteilung ist als Überweisung verknüpft. Entferne diese Überweisung, bevor du die Transaktion löschst."

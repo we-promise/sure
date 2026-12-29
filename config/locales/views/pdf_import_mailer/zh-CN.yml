@@ -7,6 +7,8 @@ zh-CN:
       document_type_label: 文档类型
       summary_label: AI 摘要
       transactions_note: 此文档似乎包含交易。您现在可以提取并检查它们。
+      review_flag_note: 提取的部分交易未通过校验，因此可能存在错误或遗漏的行。发布前请先核对。
+      unchecked_note: 未能找到对账单的期初和期末余额，因此无法完整校验提取的交易。发布前请先核对。
       document_stored_note: 此文档已保存供您参考。它可用于在未来的 AI 对话中提供上下文。
       next_steps_label: 接下来做什么？
       next_steps_intro: "您有几个选择："

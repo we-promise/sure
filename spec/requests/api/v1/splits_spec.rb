@@ -18,8 +18,8 @@ RSpec.describe 'API V1 Transaction Split', type: :request do
   let(:user) do
     family.users.create!(
       email: 'api-split-user@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
   end
 
@@ -87,7 +87,7 @@ RSpec.describe 'API V1 Transaction Split', type: :request do
     {
       split: {
         splits: [
-          { name: 'Groceries portion', amount: '60.0' },
+          { name: 'Groceries portion', amount: '60.0', notes: 'Organic produce and milk' },
           { name: 'Household portion', amount: '40.0' }
         ]
       }
@@ -143,7 +143,7 @@ RSpec.describe 'API V1 Transaction Split', type: :request do
       security [ { apiKeyAuth: [] } ]
       description 'Replaces the children of an existing split. The previous children are ' \
                   'destroyed, so anything set on them afterwards is not carried over. Send ' \
-                  'each child in full, including its merchant_id and tag_ids. A child without a ' \
+                  'each child in full, including its notes, merchant_id and tag_ids. A child without a ' \
                   'merchant_id takes the parent\'s merchant.'
       consumes 'application/json'
       produces 'application/json'

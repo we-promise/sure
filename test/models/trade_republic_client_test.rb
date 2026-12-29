@@ -651,6 +651,72 @@ class TradeRepublicClientTest < ActiveSupport::TestCase
     assert_equal({ "timelineTransactions" => { "newest_event_id" => "tx-1" } }, result["timeline_cursors"])
   end
 
+  test "sync returns the PEA positions and cash and tags events with their cash account" do
+    stub_sync_session
+    requested = []
+    @client.define_singleton_method(:subscribe) do |_websocket, payload|
+      requested << payload
+      case payload[:type]
+      when "accountPairs"
+        {
+          "accounts" => [
+            { "securitiesAccountNumber" => "SEC-1", "cashAccountNumber" => "CASH-1", "productType" => "DEFAULT", "currency" => "EUR", "accountAccessType" => "OWNER" },
+            { "securitiesAccountNumber" => "SEC-PEA", "cashAccountNumber" => "CASH-PEA", "productType" => "TAX_WRAPPER", "currency" => "EUR", "accountAccessType" => "OWNER" }
+          ]
+        }
+      when "cash"
+        if payload[:accountNumber] == "CASH-PEA"
+          [ { "accountNumber" => "CASH-PEA", "currencyId" => "EUR", "amount" => 40.5 } ]
+        else
+          [ { "accountNumber" => "CASH-1", "currencyId" => "EUR", "amount" => 100 } ]
+        end
+      when "compactPortfolioByType"
+        { "categories" => [] }
+      when "timelineTransactions"
+        { "items" => [ { "id" => "tx-pea", "timestamp" => "2026-11-01", "eventType" => "PEA_DEPOSIT_DEBIT", "cashAccountNumber" => "CASH-1" } ], "cursors" => {} }
+      else
+        { "items" => [], "cursors" => {} }
+      end
+    end
+
+    result = @client.sync(session_txt: "session")
+
+    assert_includes requested, { type: "compactPortfolioByType", secAccNo: "SEC-PEA" }
+    assert_equal "CASH-1", result["account"]["cash_account_id"]
+    wrapper = result["tax_wrapper_accounts"].sole
+    assert_equal "SEC-PEA", wrapper["securities_account_id"]
+    assert_equal "CASH-PEA", wrapper["cash_account_id"]
+    assert_equal "40.5", wrapper.dig("cash", "amount")
+    assert_equal "EUR", wrapper.dig("cash", "currency")
+    assert_equal({ "cash" => "success", "portfolio" => "success" }, wrapper["domain_statuses"])
+    assert_equal "CASH-1", result["events"].find { |event| event["id"] == "tx-pea" }["cashAccountNumber"]
+  end
+
+  test "sync skips tax wrappers the login does not own and keeps going without account pairs" do
+    stub_sync_session
+    @client.define_singleton_method(:subscribe) do |_websocket, payload|
+      case payload[:type]
+      when "accountPairs"
+        { "accounts" => [ { "securitiesAccountNumber" => "SEC-CHILD", "cashAccountNumber" => "CASH-CHILD", "productType" => "TAX_WRAPPER", "accountAccessType" => "GUARDIAN" } ] }
+      else
+        { "items" => [], "cursors" => {} }
+      end
+    end
+
+    assert_equal [], @client.sync(session_txt: "session")["tax_wrapper_accounts"]
+
+    @client.define_singleton_method(:subscribe) do |_websocket, payload|
+      raise Provider::TradeRepublicClient::ProviderUnavailable, "subscription failed" if payload[:type] == "accountPairs"
+
+      { "items" => [], "cursors" => {} }
+    end
+
+    result = @client.sync(session_txt: "session")
+
+    assert_equal [], result["tax_wrapper_accounts"]
+    assert_includes result["warnings"], "account pairs fetch failed"
+  end
+
   test "recognizes QR login pending state" do
     pending = { "challenge_id" => "challenge-1", "session_blob" => "session=1", "expires_at" => 1.minute.from_now.iso8601 }
     encoded = Base64.strict_encode64(JSON.generate(pending))
@@ -1131,6 +1197,54 @@ class TradeRepublicClientTest < ActiveSupport::TestCase
       assert_equal :financial, Provider::TradeRepublicTimelineEvent.classify("eventType" => event_type), event_type
       assert Provider::TradeRepublicClient.requires_trade_detail?("eventType" => event_type), event_type
     end
+  end
+
+  test "maps the pre-determined tax base to a cash outflow and leaves the older securities transfer unmapped" do
+    categories = Provider::TradeRepublicClient::EVENT_TYPE_CATEGORIES
+    assert_equal "POC_CREATED", categories["PRE_DETERMINED_TAX_BASE"]
+    assert_equal :financial, Provider::TradeRepublicTimelineEvent.classify("eventType" => "PRE_DETERMINED_TAX_BASE")
+    assert_not Provider::TradeRepublicClient.requires_trade_detail?("eventType" => "PRE_DETERMINED_TAX_BASE")
+
+    assert_not categories.key?("ACCOUNT_TRANSFER_INCOMING")
+    assert_equal :unknown, Provider::TradeRepublicTimelineEvent.classify("eventType" => "ACCOUNT_TRANSFER_INCOMING")
+    assert_not Provider::TradeRepublicClient.requires_trade_detail?("eventType" => "ACCOUNT_TRANSFER_INCOMING")
+  end
+
+  test "an older securities transfer stays unknown and needs no detail even when a copy carries an order execution category" do
+    event = {
+      "id" => "evt_old_cat", "eventType" => "ACCOUNT_TRANSFER_INCOMING", "category" => "orderExecution",
+      "title" => "Fund", "subtitle" => "Securities transfer", "status" => "EXECUTED"
+    }
+
+    assert_equal :unknown, Provider::TradeRepublicTimelineEvent.classify(event)
+    assert_not Provider::TradeRepublicTimelineEvent.importable?(event)
+    assert_not Provider::TradeRepublicClient.incomplete_trade_detail_event?(event)
+    assert_match(/add it manually/, Provider::TradeRepublicTimelineEvent.unsupported_reason(event))
+  end
+
+  test "a pre-determined tax base keeps the debit from the timeline item, and a detail with tax breakdown tables still reads the total" do
+    item = {
+      "id" => "evt_tax_base", "eventType" => "PRE_DETERMINED_TAX_BASE", "title" => "Fund",
+      "subtitle" => "Pre-Determined Tax Base", "status" => "EXECUTED", "amount" => { "value" => -12.34, "currency" => "EUR" }
+    }
+    event = @client.send(:build_skeleton_event, item)
+    assert_equal "POC_CREATED", event["category"]
+    assert_equal(-12.34, event.dig("detail", "amount"))
+
+    row = ->(title, text) { { "title" => title, "detail" => { "text" => text } } }
+    raw = {
+      "sections" => [
+        { "title" => "Overview", "data" => [ row.call("Event", "Pre-Determined Tax Base"), row.call("Asset", "Fund") ] },
+        { "title" => "Transaction", "data" => [ row.call("Shares", "20"), row.call("Tax", "€12.34"), row.call("Total", "€12.34") ] },
+        { "type" => "table", "data" => [ row.call("Capital gains tax", "€9.00"), row.call("Solidarity surcharge", "€0.49"), row.call("Church tax", "€0.85"), row.call("Tax", "€10.34") ] },
+        { "type" => "table", "data" => [ row.call("Fee", "Free") ] }
+      ]
+    }
+    detail = @client.send(:normalize_event_detail, raw, item: item)
+
+    assert_equal "12.34", detail["amount"]
+    assert_equal "12.34", detail["taxes"]
+    assert_nil detail["price"]
   end
 
   test "maps credit card top-ups and stock bonuses" do
