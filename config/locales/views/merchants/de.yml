@@ -13,6 +13,7 @@ de:
       name_placeholder: Händlername
       website_placeholder: Website (z. B. starbucks.com)
       website_hint: Gib die Website des Händlers ein, um dessen Logo automatisch anzuzeigen
+      iban_hint: "Über Enable Banking synchronisierte Transaktionen von dieser Kontonummer werden diesem Händler zugeordnet. Teilen sich mehrere Händler die Nummer, entscheidet der Name"
       logo_label: "Logo"
       logo_hint: "Ersetzt das Logo der Website. JPEG, PNG oder WebP, bis %{max_megabytes} MB."
       remove_logo_label: "Hochgeladenes Logo entfernen"

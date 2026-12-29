@@ -16,6 +16,7 @@ nl:
       logo_label: "Logo"
       logo_hint: "Vervangt het logo van de website. JPEG, PNG of WebP, maximaal %{max_megabytes}MB."
       remove_logo_label: "Geüpload logo verwijderen"
+      iban_hint: "Via Enable Banking gesynchroniseerde transacties van dit rekeningnummer worden aan deze handelaar toegewezen. Delen meerdere handelaars het nummer, dan beslist de naam"
     index:
       empty: "Nog geen handelaren"
       new: "Nieuwe handelaar"

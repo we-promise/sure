@@ -633,6 +633,197 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     end
   end
 
+  test "never writes the counterparty iban onto a new provider merchant" do
+    assert_difference "ProviderMerchant.count", 1 do
+      merchant = @adapter.find_or_create_merchant(
+        provider_merchant_id: "enable_banking_merchant_1",
+        name: "Landlord GmbH",
+        source: "enable_banking",
+        identification: { scheme: "IBAN", identifier: "de89 3704 0044 0532 0130 00" }
+      )
+
+      assert_instance_of ProviderMerchant, merchant
+      assert_nil merchant.reload.account_identifier
+    end
+  end
+
+  test "never backfills the counterparty iban onto an existing provider merchant" do
+    existing_merchant = ProviderMerchant.create!(
+      provider_merchant_id: "enable_banking_merchant_3",
+      name: "Landlord GmbH",
+      source: "enable_banking"
+    )
+
+    merchant = @adapter.find_or_create_merchant(
+      provider_merchant_id: "enable_banking_merchant_3",
+      name: "Landlord GmbH",
+      source: "enable_banking",
+      identification: { scheme: "IBAN", identifier: "DE89370400440532013000" } # pipelock:ignore IBAN
+    )
+
+    assert_equal existing_merchant.id, merchant.id
+    assert_nil existing_merchant.reload.account_identifier
+  end
+
+  test "matches a family merchant by account number and bank code" do
+    family_merchant = @family.merchants.create!(name: "UK Landlord", account_identifier: "12345678", account_identifier_scheme: "BBAN",
+                                                bank_clearing_system: "GBDSC", bank_clearing_member_id: "404784")
+
+    merchant = @adapter.find_or_create_merchant(
+      provider_merchant_id: "eb_uk_landlord", name: "LANDLORD LTD", source: "enable_banking",
+      identification: { scheme: "BBAN", identifier: "12345678", clearing_system: "GBDSC", clearing_member_id: "404784" }
+    )
+    other_bank = @adapter.find_or_create_merchant(
+      provider_merchant_id: "eb_uk_other", name: "LANDLORD LTD", source: "enable_banking",
+      identification: { scheme: "BBAN", identifier: "12345678", clearing_system: "GBDSC", clearing_member_id: "200000" }
+    )
+
+    assert_equal family_merchant, merchant
+    assert_not_equal family_merchant, other_bank
+  end
+
+  test "falls back to a family merchant matched by iban when no provider merchant matches the name" do
+    family_merchant = @family.merchants.create!(
+      name: "My Landlord",
+      account_identifier: "DE89370400440532013000" # pipelock:ignore IBAN
+    )
+
+    assert_no_difference "ProviderMerchant.count" do
+      merchant = @adapter.find_or_create_merchant(
+        provider_merchant_id: "enable_banking_merchant_new_name",
+        name: "Some Varying Provider Name",
+        source: "enable_banking",
+        identification: { scheme: "IBAN", identifier: "de89 3704 0044 0532 0130 00" }
+      )
+
+      assert_equal family_merchant.id, merchant.id
+    end
+  end
+
+  test "a family merchant matched by iban wins over a shared provider merchant with the same name" do
+    # The IBAN the family entered is its own statement; a same-named
+    # ProviderMerchant that any family may have imported must not beat it.
+    family_merchant = @family.merchants.create!(
+      name: "My Landlord",
+      account_identifier: "DE89370400440532013000" # pipelock:ignore IBAN
+    )
+    ProviderMerchant.create!(
+      provider_merchant_id: "enable_banking_merchant_landlord",
+      name: "Landlord GmbH",
+      source: "enable_banking"
+    )
+
+    merchant = @adapter.find_or_create_merchant(
+      provider_merchant_id: "enable_banking_merchant_landlord",
+      name: "Landlord GmbH",
+      source: "enable_banking",
+      identification: { scheme: "IBAN", identifier: "DE89370400440532013000" } # pipelock:ignore IBAN
+    )
+
+    assert_equal family_merchant.id, merchant.id
+  end
+
+  test "a later sync without a counterparty keeps the family merchant found by iban" do
+    family_merchant = @family.merchants.create!(name: "My Landlord", account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    provider_merchant = ProviderMerchant.create!(provider_merchant_id: "enable_banking_merchant_landlord_2", name: "Landlord GmbH", source: "enable_banking")
+    attributes = { external_id: "eb_landlord_rent", amount: 900, currency: "EUR", date: Date.current, name: "Rent", source: "enable_banking" }
+
+    entry = @adapter.import_transaction(**attributes, merchant: family_merchant,
+      extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "DE89370400440532013000" } }) # pipelock:ignore IBAN
+    @adapter.import_transaction(**attributes, merchant: provider_merchant)
+
+    assert_equal family_merchant.id, entry.reload.transaction.merchant_id
+  end
+
+  test "an iban entered on two family merchants is resolved by the name" do
+    # Two people paying from one joint account share the IBAN; the family
+    # enters it on both merchants and the provider name picks between them.
+    @family.merchants.create!(name: "Alice Example", account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    bob = @family.merchants.create!(name: "Bob Example", account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+
+    merchant = @adapter.find_or_create_merchant(
+      provider_merchant_id: "enable_banking_merchant_bob",
+      name: "BOB EXAMPLE",
+      source: "enable_banking",
+      identification: { scheme: "IBAN", identifier: "DE89370400440532013000" } # pipelock:ignore IBAN
+    )
+
+    assert_equal bob.id, merchant.id
+  end
+
+  test "does not match an iban the family entered on two merchants when the name matches neither" do
+    @family.merchants.create!(name: "Alice Example", account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @family.merchants.create!(name: "Bob Example", account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+
+    merchant = @adapter.find_or_create_merchant(
+      provider_merchant_id: "enable_banking_merchant_joint",
+      name: "Joint Account",
+      source: "enable_banking",
+      identification: { scheme: "IBAN", identifier: "DE89370400440532013000" } # pipelock:ignore IBAN
+    )
+
+    assert_instance_of ProviderMerchant, merchant
+  end
+
+  test "does not match another family's merchant by iban" do
+    other_family_merchant = families(:empty).merchants.create!(
+      name: "Other Family Landlord",
+      account_identifier: "DE89370400440532013000" # pipelock:ignore IBAN
+    )
+
+    merchant = @adapter.find_or_create_merchant(
+      provider_merchant_id: "enable_banking_merchant_new_name",
+      name: "Some Provider Name",
+      source: "enable_banking",
+      identification: { scheme: "IBAN", identifier: "DE89370400440532013000" } # pipelock:ignore IBAN
+    )
+
+    assert_not_equal other_family_merchant.id, merchant.id
+    assert_instance_of ProviderMerchant, merchant
+    assert_nil merchant.account_identifier
+  end
+
+  test "does not match a shared provider merchant by iban" do
+    # A shared ProviderMerchant may carry an iban that came from another
+    # family's data; it must not attract this family's transactions.
+    shared_merchant = ProviderMerchant.create!(
+      provider_merchant_id: "old_hash",
+      name: "Landlord GmbH",
+      source: "enable_banking",
+      account_identifier: "DE89370400440532013000" # pipelock:ignore IBAN
+    )
+
+    assert_difference "ProviderMerchant.count", 1 do
+      merchant = @adapter.find_or_create_merchant(
+        provider_merchant_id: "different_hash_because_remittance_text_changed",
+        name: "Different Remittance Text",
+        source: "enable_banking",
+        identification: { scheme: "IBAN", identifier: "de89 3704 0044 0532 0130 00" }
+      )
+
+      assert_not_equal shared_merchant.id, merchant.id
+    end
+  end
+
+  test "falls back to name-based lookup when no iban is provided" do
+    existing_merchant = ProviderMerchant.create!(
+      provider_merchant_id: "enable_banking_merchant_2",
+      name: "Landlord GmbH",
+      source: "enable_banking"
+    )
+
+    assert_no_difference "ProviderMerchant.count" do
+      merchant = @adapter.find_or_create_merchant(
+        provider_merchant_id: "enable_banking_merchant_2",
+        name: "Landlord GmbH",
+        source: "enable_banking"
+      )
+
+      assert_equal existing_merchant.id, merchant.id
+      assert_nil merchant.account_identifier
+    end
+  end
+
   test "updates account balance" do
     @adapter.update_balance(
       balance: 5000.00,

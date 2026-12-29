@@ -13,6 +13,7 @@ zh-CN:
       name_placeholder: 商户名称
       website_placeholder: "网站（例如 starbucks.com）"
       website_hint: 输入商户网站以自动显示其徽标
+      iban_hint: "通过 Enable Banking 同步的来自此账号的交易将归入此商户。若多个商户使用同一账号，则按名称区分"
       logo_label: 徽标
       logo_hint: "覆盖网站徽标。支持 JPEG、PNG 或 WebP，最大 %{max_megabytes}MB。"
       remove_logo_label: 移除已上传的徽标

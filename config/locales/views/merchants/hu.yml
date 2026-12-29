@@ -13,6 +13,7 @@ hu:
       name_placeholder: Kereskedő neve
       website_placeholder: Weboldal (pl. starbucks.com)
       website_hint: Add meg a kereskedő weboldalát, hogy automatikusan megjelenjen a logójuk
+      iban_hint: "Az Enable Bankingen keresztül erről a számlaszámról szinkronizált tranzakciók ehhez a kereskedőhöz kerülnek. Ha több kereskedő osztozik a számon, a név dönt"
     index:
       empty: Még nincsenek kereskedők
       new: Új kereskedő
