@@ -52,6 +52,10 @@ fr:
         whole_balance: Ce compte financera le solde restant après les autres affectations.
         whole_balance_alone: "Cet objectif utilisera tout le solde de ce compte."
       fields:
+        expected_annual_return_placeholder: "0"
+        expected_annual_return_hint: "Facultatif. Rendement annuel supposé des comptes liés, composé mensuellement. Laissez vide pour les liquidités. Non utilisé lorsque seuls vos versements comptent."
+        expected_annual_return_balance_trend: "La tendance du solde d'un compte lié inclut déjà la croissance."
+        expected_annual_return: "Rendement annuel attendu (%)"
         target_mode: Comment le solde cible est fixé
         target_months: Mois de dépenses
         target_months_hint: Recalculé le 1er de chaque mois à partir de vos dépenses mensuelles médianes.
@@ -227,6 +231,7 @@ fr:
       body: Si une partie a servi à %{goal}, dites-le et elle cessera de compter comme un retard.
       attribute: C'était ça
     show:
+      milestone: "%{percent} % · %{date}"
       archive: Archiver
       archived_banner:
         body: Restaurez-le pour continuer à y contribuer, ou conservez-le comme archive.
@@ -307,6 +312,8 @@ fr:
       pledge_just_saved: Enregistrer l'argent mis de côté
       pledge_just_transferred: Enregistrer un virement effectué
       projection:
+        pace_never_reaches: "Avec ce rendement, votre rythme actuel n'atteint pas l'objectif."
+        assumed_return: "En supposant %{rate} par an."
         aria_label: Graphique de projection pour %{name}
         behind: Insuffisant au rythme actuel.
         heading: Projection
@@ -323,6 +330,8 @@ fr:
         tooltip_projected: 'Projeté : %{amount}'
         tooltip_saved: 'Épargné : %{amount}'
         tooltip_target_relation: "%{percent}% de la cible de %{target}"
+        target_label: "Cible · %{amount}"
+        shortfall_label: "Il manque %{amount}"
       reserve_shortfall:
         heading: Réserve sous son solde cible
         body: "Vous détenez %{saved} sur %{target}. Complétez de %{missing} pour la ramener à son solde cible."

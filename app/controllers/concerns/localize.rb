@@ -5,6 +5,22 @@ module Localize
     around_action :switch_locale
     around_action :switch_timezone
     helper_method :locale_from_param
+    # The web saves a detected Accept-Language as the user's locale. MCP and
+    # API clients send theirs per request, so it applies to that response only.
+    class_attribute :save_detected_locale, instance_writer: false, default: true
+  end
+
+  class_methods do
+    # ApplicationController registers these before token-authenticated
+    # controllers set Current.session, so the user and family are unknown and
+    # the request runs in the default locale and the app zone. Declare this
+    # after the authenticating before_action to resolve both once they are known.
+    def localize_after_authentication
+      self.save_detected_locale = false
+      skip_around_action :switch_locale, :switch_timezone
+      around_action :switch_locale
+      around_action :switch_timezone
+    end
   end
 
   private
@@ -18,7 +34,7 @@ module Localize
       return if locale.blank?
 
       locale_sym = locale.to_sym
-      locale_sym if I18n.available_locales.include?(locale_sym)
+      locale_sym if InterfaceLocales.available.include?(locale_sym)
     end
 
     def locale_from_family
@@ -26,7 +42,7 @@ module Localize
       return if locale.blank?
 
       locale_sym = locale.to_sym
-      locale_sym if I18n.available_locales.include?(locale_sym)
+      locale_sym if InterfaceLocales.available.include?(locale_sym)
     end
 
     def locale_from_accept_language
@@ -34,10 +50,10 @@ module Localize
       return if locale.blank?
 
       locale_sym = locale.to_sym
-      return unless I18n.available_locales.include?(locale_sym)
+      return unless InterfaceLocales.available.include?(locale_sym)
 
       # Auto-save detected locale to user profile (once per user, not per session)
-      if Current.user.present? && Current.user.locale.blank?
+      if save_detected_locale && Current.user.present? && Current.user.locale.blank?
         Current.user.update_column(:locale, locale_sym.to_s)
       end
 
@@ -95,6 +111,8 @@ module Localize
 
     def supported_locales
       @supported_locales ||= LanguagesHelper::SUPPORTED_LOCALES.each_with_object({}) do |locale, locales|
+        next unless InterfaceLocales.available.include?(locale.to_sym)
+
         normalized = normalize_locale(locale)
         locales[normalized.downcase] = normalized
       end
@@ -108,7 +126,7 @@ module Localize
       return unless params[:locale].is_a?(String) && params[:locale].present?
 
       locale = params[:locale].to_sym
-      locale if I18n.available_locales.include?(locale)
+      locale if InterfaceLocales.available.include?(locale)
     end
 
     def switch_timezone(&action)

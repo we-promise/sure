@@ -3,6 +3,8 @@
 require 'swagger_helper'
 
 RSpec.describe 'API V1 Transactions', type: :request do
+  user_modified_schema = API_STRICT_FLAG_SCHEMA.merge(description: 'Whether provider syncs should preserve user-supplied transaction changes: true or false (also 1 or 0, any case); null is the same as leaving it out. Any other value returns 422 and writes nothing.')
+
   let(:family) do
     Family.create!(
       name: 'API Family',
@@ -15,8 +17,8 @@ RSpec.describe 'API V1 Transactions', type: :request do
   let(:user) do
     family.users.create!(
       email: 'api-user@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
   end
 
@@ -36,8 +38,8 @@ RSpec.describe 'API V1 Transactions', type: :request do
   let(:read_only_transaction) do
     owner = family.users.create!(
       email: 'api-owner@example.com',
-      password: 'password123',
-      password_confirmation: 'password123'
+      password: 'Password123!',
+      password_confirmation: 'Password123!'
     )
     shared_account = Account.create!(
       family: family,
@@ -138,41 +140,43 @@ RSpec.describe 'API V1 Transactions', type: :request do
       produces 'application/json'
       parameter name: :page, in: :query, type: :integer, required: false,
                 description: 'Page number (default: 1)'
-      parameter name: :per_page, in: :query, type: :integer, required: false,
-                description: 'Items per page (default: 25, max: 100)'
-      parameter name: :account_id, in: :query, type: :string, required: false,
-                description: 'Filter by account ID'
-      parameter name: :category_id, in: :query, type: :string, required: false,
-                description: 'Filter by category ID'
-      parameter name: :merchant_id, in: :query, type: :string, required: false,
-                description: 'Filter by merchant ID'
+      parameter name: :per_page, in: :query, type: :integer, required: false, description: API_PER_PAGE_DESCRIPTION
+      parameter name: :account_id, in: :query, required: false,
+                description: 'Filter by account ID. With account_ids, only ids in both match.',
+                schema: { type: :string, format: :uuid }
+      parameter name: :category_id, in: :query, required: false,
+                description: 'Filter by category ID (subcategories are not included). With category_ids, only ids in both match.',
+                schema: { type: :string, format: :uuid }
+      parameter name: :merchant_id, in: :query, required: false,
+                description: 'Filter by merchant ID. With merchant_ids, only ids in both match.',
+                schema: { type: :string, format: :uuid }
       parameter name: :start_date, in: :query, required: false,
-                description: 'Filter transactions from this date',
+                description: 'Filter transactions from this date (inclusive)',
                 schema: { type: :string, format: :date }
       parameter name: :end_date, in: :query, required: false,
-                description: 'Filter transactions until this date',
+                description: 'Filter transactions until this date (inclusive)',
                 schema: { type: :string, format: :date }
       parameter name: :min_amount, in: :query, type: :number, required: false,
-                description: 'Filter by minimum amount'
+                description: 'Minimum signed amount, inclusive (inflows are negative); at most 20 digits written out, or 422'
       parameter name: :max_amount, in: :query, type: :number, required: false,
-                description: 'Filter by maximum amount'
+                description: 'Maximum signed amount, inclusive; at most 20 digits written out, or 422'
       parameter name: :type, in: :query, required: false,
-                description: 'Filter by transaction type',
+                description: 'income lists negative amounts and expense positive ones, transfers included; case is ignored',
                 schema: { type: :string, enum: %w[income expense] }
       parameter name: :search, in: :query, type: :string, required: false,
-                description: 'Search by name, notes, or merchant name'
+                description: 'Search by name, notes, or merchant name; surrounding spaces are ignored'
       parameter name: :account_ids, in: :query, required: false,
                 description: 'Filter by multiple account IDs',
-                schema: { type: :array, items: { type: :string } }
+                schema: { type: :array, items: { type: :string, format: :uuid } }
       parameter name: :category_ids, in: :query, required: false,
                 description: 'Filter by multiple category IDs',
-                schema: { type: :array, items: { type: :string } }
+                schema: { type: :array, items: { type: :string, format: :uuid } }
       parameter name: :merchant_ids, in: :query, required: false,
                 description: 'Filter by multiple merchant IDs',
-                schema: { type: :array, items: { type: :string } }
+                schema: { type: :array, items: { type: :string, format: :uuid } }
       parameter name: :tag_ids, in: :query, required: false,
-                description: 'Filter by tag IDs',
-                schema: { type: :array, items: { type: :string } }
+                description: 'Transactions carrying any of these tags',
+                schema: { type: :array, items: { type: :string, format: :uuid } }
       parameter name: :budget_id, in: :query, required: false,
                 description: "Only rows the budget's category drill-down on the web lists: transactions in the budget period, " \
                              "on the accounts its spending is computed from (the owner's report accounts for a personal budget, " \
@@ -218,10 +222,18 @@ RSpec.describe 'API V1 Transactions', type: :request do
         run_test!
       end
 
-      response '422', 'invalid report filter' do
+      response '422', 'invalid filter: a present parameter that is empty or not of its documented type' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:excluded) { 'maybe' }
+
+        run_test!
+      end
+
+      response '422', 'invalid filter: a date that is not YYYY-MM-DD' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:start_date) { '2024/01/05' }
 
         run_test!
       end
@@ -250,7 +262,7 @@ RSpec.describe 'API V1 Transactions', type: :request do
               nature: { type: :string, enum: %w[income expense inflow outflow], description: 'Transaction nature (determines sign)' },
               external_id: { type: :string, description: 'Optional external idempotency key scoped to account and source' },
               source: { type: :string, description: 'Optional source namespace for external_id. Requires external_id and defaults to api when external_id is provided' },
-              user_modified: { type: :boolean, description: 'Whether provider syncs should preserve user-supplied transaction changes' },
+              user_modified: user_modified_schema,
               tag_ids: { type: :array, items: { type: :string, format: :uuid }, description: 'Array of tag IDs' }
             },
             required: %w[account_id date amount name]
@@ -311,6 +323,40 @@ RSpec.describe 'API V1 Transactions', type: :request do
         run_test!
       end
 
+      response '403', 'account is shared with you without full control' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:body) do
+          {
+            transaction: {
+              account_id: read_only_transaction.entry.account_id,
+              date: Date.current.to_s,
+              amount: 50.00,
+              name: 'Test purchase'
+            }
+          }
+        end
+
+        run_test!
+      end
+
+      response '404', 'account not found' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:body) do
+          {
+            transaction: {
+              account_id: SecureRandom.uuid,
+              date: Date.current.to_s,
+              amount: 50.00,
+              name: 'Test purchase'
+            }
+          }
+        end
+
+        run_test!
+      end
+
       response '422', 'validation error - missing account_id' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
@@ -352,6 +398,39 @@ RSpec.describe 'API V1 Transactions', type: :request do
       produces 'application/json'
 
       let(:id) { transaction.id }
+
+      response '200', 'transfer whose other account the caller cannot open' do
+        schema '$ref' => '#/components/schemas/Transaction'
+
+        # A transfer from an account shared with the caller to one they cannot
+        # open, so the null other_account is checked against the schema.
+        let(:id) do
+          owner = family.users.create!(
+            email: 'api-transfer-owner@example.com',
+            password: 'Password123!',
+            password_confirmation: 'Password123!'
+          )
+          shared_account = Account.create!(
+            family: family, owner: owner, name: 'Shared Checking', balance: 1000,
+            currency: 'USD', accountable: Depository.new
+          )
+          shared_account.account_shares.create!(user: user, permission: 'read_only', include_in_finances: true)
+          hidden_account = Account.create!(
+            family: family, owner: owner, name: 'Hidden Savings', balance: 0,
+            currency: 'USD', accountable: Depository.new
+          )
+          Transfer::Creator.new(
+            family: family, source_account_id: shared_account.id, destination_account_id: hidden_account.id,
+            date: Date.current, amount: 100
+          ).create.outflow_transaction_id
+        end
+
+        run_test! do |response|
+          transfer = JSON.parse(response.body)['transfer']
+          expect(transfer).to have_key('other_account')
+          expect(transfer['other_account']).to be_nil
+        end
+      end
 
       response '200', 'transaction retrieved' do
         schema '$ref' => '#/components/schemas/Transaction'
@@ -404,7 +483,7 @@ RSpec.describe 'API V1 Transactions', type: :request do
                 items: { type: :string, format: :uuid },
                 description: 'Array of tag IDs to assign. Omit to preserve existing tags; use [] to clear all tags.'
               },
-              user_modified: { type: :boolean, description: 'Whether provider syncs should preserve user-supplied transaction changes' }
+              user_modified: user_modified_schema
             }
           }
         }
