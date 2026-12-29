@@ -286,9 +286,10 @@ class Security < ApplicationRecord
   end
 
   # Whether the region is the one the listing country implies, as far as the row
-  # can tell: nothing records who wrote it.
+  # can tell: nothing records who wrote it. A search hint gives no region. A
+  # security that has gone offline can still have the one its listing gave.
   def region_from_listing?
-    region.present? && region == REGIONS.dig(country_code.to_s.upcase, "region")
+    region.present? && !country_hint? && region == REGIONS.dig(country_code.to_s.upcase, "region")
   end
 
   # The region the listing country implies. Nil when the country may be only a

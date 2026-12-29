@@ -229,6 +229,22 @@ class HoldingsClassificationTest < ActionDispatch::IntegrationTest
     assert_equal "europe", stored[:region]
   end
 
+  test "changing to a fund keeps a region that matches a country which is only a search hint" do
+    @security.update_columns(country_code: "DE", country_source: "user_hint", region: "europe", offline: true)
+
+    with_self_hosting { save_classification(stored.merge(asset_sub_class: "etf")) }
+
+    assert_equal "europe", stored[:region]
+  end
+
+  test "changing to a fund drops the listing country's region after the security went offline" do
+    @security.update_columns(country_code: "US", region: "north_america", offline: true, offline_reason: "health_check_failed")
+
+    with_self_hosting { save_classification(stored.merge(asset_sub_class: "etf")) }
+
+    assert_nil stored[:region]
+  end
+
   test "a region picked while changing to a fund replaces the one the listing country gave" do
     @security.update_columns(country_code: "US", region: "north_america")
 
