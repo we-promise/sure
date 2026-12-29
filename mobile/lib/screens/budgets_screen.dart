@@ -32,12 +32,12 @@ class BudgetsScreen extends StatefulWidget {
   final Future<String?> Function()? accessTokenLoader;
 
   @override
-  State<BudgetsScreen> createState() => _BudgetsScreenState();
+  State<BudgetsScreen> createState() => BudgetsScreenState();
 }
 
 enum _CategoryFilter { all, overBudget }
 
-class _BudgetsScreenState extends State<BudgetsScreen> {
+class BudgetsScreenState extends State<BudgetsScreen> {
   late final BudgetsProvider _provider;
   late final bool _ownsProvider;
   _CategoryFilter _filter = _CategoryFilter.all;
@@ -81,6 +81,12 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     }
     await _provider.loadMonth(accessToken: token, forceRefresh: forceRefresh);
   }
+
+  /// Re-fetches the current month's budget from the server. The shell keeps
+  /// this screen resident, so a transaction category edit made elsewhere is
+  /// not reflected in the server-calculated totals until it reloads. Preserves
+  /// the selected month and filter. The shell calls this on reactivation.
+  Future<void> refreshOnActivation() => _load(forceRefresh: true);
 
   void _changeMonth(VoidCallback change) {
     change();

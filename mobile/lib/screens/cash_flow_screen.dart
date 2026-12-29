@@ -66,10 +66,10 @@ class CashFlowScreen extends StatefulWidget {
   final CashFlowPeriod initialPeriod;
 
   @override
-  State<CashFlowScreen> createState() => _CashFlowScreenState();
+  State<CashFlowScreen> createState() => CashFlowScreenState();
 }
 
-class _CashFlowScreenState extends State<CashFlowScreen> {
+class CashFlowScreenState extends State<CashFlowScreen> {
   late final CashFlowService _service = widget.service ?? CashFlowService();
 
   /// Family month start day once known (null until family settings load).
@@ -228,6 +228,12 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
     if (unauthorized) await _handleUnauthorized();
   }
 
+  /// Forces a reload of the current period's report. The shell keeps this
+  /// screen resident, so an edit made elsewhere is not reflected in the
+  /// server-calculated report until it reloads. The shell calls this when the
+  /// destination is shown again.
+  Future<void> refreshOnActivation() => _load(force: true);
+
   void _selectPeriod(CashFlowPeriod period) {
     if (period == _period) return;
     setState(() {
@@ -243,6 +249,16 @@ class _CashFlowScreenState extends State<CashFlowScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final report = _visibleReport(_period);
+
+    // While resident, the current period's range can move (e.g. a day
+    // rollover) so the cached report no longer matches and nothing else would
+    // reload it, leaving an empty placeholder. Schedule a fetch after the
+    // frame; _load dedupes against any in-flight request for this range.
+    if (report == null && !_loading && !_offline && !_failed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load();
+      });
+    }
 
     return RefreshIndicator(
       onRefresh: () => _load(force: true),

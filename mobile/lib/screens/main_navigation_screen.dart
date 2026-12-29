@@ -34,14 +34,17 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _currentIndex = 0;
-  final _dashboardKey = GlobalKey<DashboardScreenState>();
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _dashboardKey = GlobalKey<DashboardScreenState>();
   final _recentTransactionsKey = GlobalKey<RecentTransactionsScreenState>();
+  final _calendarKey = GlobalKey<CalendarScreenState>();
+  final _budgetsKey = GlobalKey<BudgetsScreenState>();
+  final _cashFlowKey = GlobalKey<CashFlowScreenState>();
 
-  // Slot of the Recent Transactions destination, recomputed each build because
-  // it shifts between the intro and dashboard layouts. Lets the activation
-  // hook restore that screen's all-account scope when it is shown again.
-  int? _recentTransactionsIndex;
+  // Refresh callbacks for resident destinations that need a nudge when shown
+  // again, keyed by their slot index. Rebuilt each build because the indices
+  // shift between the intro and dashboard layouts.
+  final Map<int, VoidCallback> _activationHandlers = {};
 
   // Indices of previously visited destinations, most-recent last. The shell is
   // a single route hosting a stack, so switching destinations leaves no
@@ -117,7 +120,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           label: l.moreBudgets,
           index: index++,
         ),
-        screen: const BudgetsScreen(),
+        screen: BudgetsScreen(key: _budgetsKey),
       ));
       primaries.add(_PrimaryDestination(
         destination: AppDrawerDestination(
@@ -126,7 +129,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           label: l.moreCalendar,
           index: index++,
         ),
-        screen: const CalendarScreen(),
+        screen: CalendarScreen(key: _calendarKey),
       ));
       primaries.add(_PrimaryDestination(
         destination: AppDrawerDestination(
@@ -135,7 +138,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           label: l.moreCashFlow,
           index: index++,
         ),
-        screen: const CashFlowScreen(),
+        screen: CashFlowScreen(key: _cashFlowKey),
       ));
       primaries.add(_PrimaryDestination(
         destination: AppDrawerDestination(
@@ -212,18 +215,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   }
 
   /// Nudges the destination now at [_currentIndex]. Screens in the shell's
-  /// [LazyIndexedStack] stay resident, so they need a signal when shown again:
-  /// the dashboard reloads preferences, and Recent Transactions restores the
-  /// all-account scope another destination may have narrowed. In the intro
-  /// layout index 0 is the intro screen (no dashboard key attached), so that
-  /// branch is a safe no-op there.
+  /// [LazyIndexedStack] stay resident, so they need a signal when shown again
+  /// to reload data that may have gone stale while another destination was
+  /// active. Handlers are registered per layout in [build].
   void _onDestinationShown() {
-    if (_currentIndex == 0) {
-      _dashboardKey.currentState?.reloadPreferences();
-    }
-    if (_currentIndex == _recentTransactionsIndex) {
-      _recentTransactionsKey.currentState?.restoreUnfilteredScope();
-    }
+    _activationHandlers[_currentIndex]?.call();
   }
 
   Widget _buildPrivacyToggle() {
@@ -348,13 +344,29 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         final destinations = [for (final p in primaries) p.destination];
         final screens = [for (final p in primaries) p.screen];
 
-        // Recompute the Recent Transactions slot for this layout so the
-        // activation hook can target it.
-        _recentTransactionsIndex = null;
+        // Map each resident destination that needs an on-show refresh to its
+        // slot, so the back/select handlers can reconcile its state. Rebuilt
+        // here because indices shift between the intro and dashboard layouts.
+        _activationHandlers.clear();
         for (final p in primaries) {
-          if (p.screen is RecentTransactionsScreen) {
-            _recentTransactionsIndex = p.destination.index;
-            break;
+          final screen = p.screen;
+          final i = p.destination.index;
+          if (i == null) continue;
+          if (screen is DashboardScreen) {
+            _activationHandlers[i] =
+                () => _dashboardKey.currentState?.reloadPreferences();
+          } else if (screen is RecentTransactionsScreen) {
+            _activationHandlers[i] =
+                () => _recentTransactionsKey.currentState?.restoreUnfilteredScope();
+          } else if (screen is CalendarScreen) {
+            _activationHandlers[i] =
+                () => _calendarKey.currentState?.refreshOnActivation();
+          } else if (screen is BudgetsScreen) {
+            _activationHandlers[i] =
+                () => _budgetsKey.currentState?.refreshOnActivation();
+          } else if (screen is CashFlowScreen) {
+            _activationHandlers[i] =
+                () => _cashFlowKey.currentState?.refreshOnActivation();
           }
         }
 

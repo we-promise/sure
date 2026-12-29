@@ -67,8 +67,10 @@ class AppDrawer extends StatelessWidget {
     final trimmedName = userName?.trim() ?? '';
     final displayName =
         trimmedName.isEmpty ? l.drawerAccountFallbackName : trimmedName;
+    // First user-perceived character, so a name starting with an emoji or
+    // other surrogate-pair/combining sequence isn't cut in half.
     final initial =
-        trimmedName.isEmpty ? 'U' : trimmedName[0].toUpperCase();
+        trimmedName.isEmpty ? 'U' : trimmedName.characters.first.toUpperCase();
 
     return Drawer(
       backgroundColor: palette.container,

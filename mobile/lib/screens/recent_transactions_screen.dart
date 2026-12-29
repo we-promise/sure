@@ -164,7 +164,12 @@ class RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
       child: transactionsProvider.isLoading
           ? const Center(child: CircularProgressIndicator())
           : recentTransactions.isEmpty
-              ? _buildEmptyState(colorScheme)
+              // Wrapped in a scrollable so RefreshIndicator's pull-to-refresh
+              // still fires when the list is empty.
+              ? ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: [_buildEmptyState(colorScheme)],
+                )
               : ListView.builder(
                   padding: const EdgeInsets.all(16),
                   itemCount: recentTransactions.length,

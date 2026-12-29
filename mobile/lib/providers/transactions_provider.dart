@@ -115,8 +115,14 @@ class TransactionsProvider with ChangeNotifier {
   // Helper to check if object is still valid
   bool get mounted => !_isDisposed;
 
-  /// Fetch transactions (offline-first approach)
-  Future<void> fetchTransactions({
+  /// Fetch transactions (offline-first approach).
+  ///
+  /// Returns the list for the scope this call requested, even when a newer
+  /// fetch for another scope supersedes it and republishes a different list.
+  /// Callers that need account-scoped results (e.g. Calendar) must use this
+  /// return value rather than reading [transactions], which always reflects
+  /// the latest published scope.
+  Future<List<Transaction>> fetchTransactions({
     required String accessToken,
     String? accountId,
     bool forceSync = false,
@@ -134,7 +140,9 @@ class TransactionsProvider with ChangeNotifier {
       final localTransactions = await _offlineStorage.getTransactions(
         accountId: accountId,
       );
-      if (!isCurrent()) return;
+      if (!isCurrent()) {
+        return localTransactions.map((t) => t.toTransaction()).toList();
+      }
 
       _log.debug(
         'TransactionsProvider',
@@ -177,9 +185,10 @@ class TransactionsProvider with ChangeNotifier {
           );
           if (!isCurrent()) {
             // A newer fetch already published its list; give it the synced
-            // data without publishing this fetch's scope.
+            // data without publishing this fetch's scope, but still return
+            // this request's scope to our caller.
             await _reloadCurrentScope();
-            return;
+            return updatedTransactions.map((t) => t.toTransaction()).toList();
           }
           _log.debug('TransactionsProvider',
               'After sync, loaded ${updatedTransactions.length} transactions from local storage');
@@ -202,6 +211,10 @@ class TransactionsProvider with ChangeNotifier {
         notifyListeners();
       }
     }
+    // `_transactions` holds this request's scope here: it is published only
+    // while this fetch stays current, and the superseded paths above return
+    // early with their own scoped list.
+    return _transactions.map((t) => t.toTransaction()).toList();
   }
 
   /// Republishes the list for the scope the screen currently shows. Every

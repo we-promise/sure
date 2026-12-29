@@ -17,10 +17,10 @@ class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
 
   @override
-  State<CalendarScreen> createState() => _CalendarScreenState();
+  State<CalendarScreen> createState() => CalendarScreenState();
 }
 
-class _CalendarScreenState extends State<CalendarScreen> {
+class CalendarScreenState extends State<CalendarScreen> {
   final LogService _log = LogService.instance;
   Account? _selectedAccount;
   DateTime _currentMonth = DateTime.now();
@@ -86,6 +86,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
     return null;
   }
 
+  /// Reloads the selected account's transactions. The shell keeps this screen
+  /// resident, so writes made elsewhere (e.g. a new expense recorded on Home)
+  /// are not reflected until it reloads. The shell calls this when the
+  /// destination is shown again.
+  Future<void> refreshOnActivation() => _loadTransactionsForAccount();
+
   Future<void> _loadTransactionsForAccount() async {
     if (_selectedAccount == null) return;
 
@@ -99,13 +105,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final accessToken = await authProvider.getValidAccessToken();
 
     if (accessToken != null) {
-      await transactionsProvider.fetchTransactions(
+      // Use the request-scoped result, not the shared published list: a
+      // concurrent fetch for another destination (e.g. Recent Transactions'
+      // all-account scope) can republish a different list, which would
+      // otherwise be miscounted as this account's totals.
+      final transactions = await transactionsProvider.fetchTransactions(
         accessToken: accessToken,
         accountId: _selectedAccount!.id,
         forceSync: false,
       );
 
-      final transactions = transactionsProvider.transactions;
       _log.info(
         'CalendarScreen',
         'Loaded ${transactions.length} transactions for selected account',
