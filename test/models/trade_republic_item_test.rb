@@ -340,6 +340,28 @@ class TradeRepublicItemTest < ActiveSupport::TestCase
     assert_equal "CUSTOMER-JOINT", parent.subject_items.sole.subject_id
   end
 
+  test "a failed session asks for a new login unless it has been replaced" do
+    item = trade_republic_items(:configured_item)
+    failed = item.session_blob
+    TradeRepublicItem.find(item.id).update!(session_blob: "renewed")
+
+    item.require_login!(failed_session: failed)
+    assert item.good?
+
+    item.require_login!(failed_session: "renewed")
+    assert item.reload.requires_update?
+  end
+
+  test "a login syncs the joint accounts with the main connection" do
+    parent = trade_republic_items(:configured_item)
+    parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                 subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+
+    assert_difference "Sync.where(syncable_type: 'TradeRepublicItem').count", 2 do
+      parent.sync_after_login
+    end
+  end
+
   test "a failing joint account lookup does not raise" do
     parent = trade_republic_items(:configured_item)
     provider = mock

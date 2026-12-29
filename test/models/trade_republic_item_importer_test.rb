@@ -25,6 +25,54 @@ class TradeRepublicItemImporterTest < ActiveSupport::TestCase
     assert @item.trade_republic_accounts.exists?(trade_republic_account_id: "SEC-JOINT")
   end
 
+  test "a session renewed during the sync is kept" do
+    provider = mock("trade_republic_provider")
+    provider.expects(:sync).with { |_args| renew_session("renewed") }.returns(client_result(
+      "status" => "ok",
+      "session_txt" => "# refreshed from the old session",
+      "account" => { "brokerage_account_id" => "DE9999", "currency" => "EUR" },
+      "cash" => { "amount" => "10", "currency" => "EUR" },
+      "positions" => [],
+      "events" => [],
+      "warnings" => []
+    ))
+
+    TradeRepublicItem::Importer.new(@item, provider: provider).import
+
+    assert_equal "renewed", @item.reload.session_blob
+    assert @item.trade_republic_accounts.exists?(trade_republic_account_id: "DE9999")
+  end
+
+  test "an expiry of a replaced session does not ask for a new login" do
+    provider = mock("trade_republic_provider")
+    provider.expects(:sync).with { |_args| renew_session("renewed") }.returns(client_result("status" => "session_expired"))
+
+    assert_raises(Provider::TradeRepublicClient::AuthenticationRequired) do
+      TradeRepublicItem::Importer.new(@item, provider: provider).import
+    end
+
+    assert @item.reload.good?
+    assert_equal "renewed", @item.session_blob
+  end
+
+  test "a connection that lost its session during the sync does not get the old one back" do
+    provider = mock("trade_republic_provider")
+    provider.expects(:sync).with { |_args| renew_session(nil, status: :requires_update) }.returns(client_result(
+      "status" => "ok",
+      "session_txt" => "# refreshed from the old session",
+      "account" => { "brokerage_account_id" => "DE9999", "currency" => "EUR" },
+      "cash" => { "amount" => "10", "currency" => "EUR" },
+      "positions" => [],
+      "events" => [],
+      "warnings" => []
+    ))
+
+    TradeRepublicItem::Importer.new(@item, provider: provider).import
+
+    assert @item.reload.requires_update?
+    assert_nil @item.session_blob
+  end
+
   test "import creates trade_republic_account with exact decimal balances" do
     provider = mock("trade_republic_provider")
     provider.expects(:sync).returns(client_result(
@@ -1750,6 +1798,12 @@ class TradeRepublicItemImporterTest < ActiveSupport::TestCase
         "timeline_pagination_complete" => true,
         "warnings" => []
       }.merge(overrides)
+    end
+
+    # What a login does while a sync is waiting for Trade Republic.
+    def renew_session(session_blob, status: :good)
+      TradeRepublicItem.find(@item.id).update!(session_blob: session_blob, status: status)
+      true
     end
 
     def client_result(data)

@@ -1,6 +1,7 @@
 class TradeRepublicItemsController < ApplicationController
   before_action :set_trade_republic_item, only: [ :show, :update, :destroy, :sync, :repair, :setup_accounts, :complete_account_setup, :initiate_login, :complete_login, :poll_login, :initiate_qr_login, :poll_qr_login, :cancel_qr_login, :connect_joint_account ]
   before_action :require_admin!, only: [ :show, :create, :select_accounts, :select_existing_account, :link_existing_account, :update, :destroy, :sync, :repair, :setup_accounts, :complete_account_setup, :initiate_login, :complete_login, :poll_login, :initiate_qr_login, :poll_qr_login, :cancel_qr_login, :connect_joint_account ]
+  before_action :reject_joint_account_login, only: [ :update, :initiate_login, :complete_login, :poll_login, :initiate_qr_login, :poll_qr_login, :cancel_qr_login ]
 
   def show
     redirect_to settings_providers_path(anchor: "trade-republic")
@@ -138,7 +139,7 @@ class TradeRepublicItemsController < ApplicationController
         end
         return
       end
-      @trade_republic_item.sync_later unless @trade_republic_item.syncing?
+      @trade_republic_item.sync_after_login
       if turbo_panel_request?
         render_login_panel(success: true)
       else
@@ -181,7 +182,7 @@ class TradeRepublicItemsController < ApplicationController
         discard_duplicate_connection!
         return render_login_panel(alert: t("trade_republic_items.duplicate_connection"), whole_panel: true)
       end
-      @trade_republic_item.sync_later unless @trade_republic_item.syncing?
+      @trade_republic_item.sync_after_login
       render_login_panel(success: true)
     end
   rescue Provider::TradeRepublicClient::LoginExpired, Provider::TradeRepublicClient::AuthenticationRequired
@@ -249,7 +250,7 @@ class TradeRepublicItemsController < ApplicationController
         return render json: { status: "duplicate_connection" }
       end
 
-      @trade_republic_item.sync_later unless @trade_republic_item.syncing?
+      @trade_republic_item.sync_after_login
       flash[:notice] = t(".success")
       render json: result.data.except("session_txt")
     end
@@ -457,7 +458,8 @@ class TradeRepublicItemsController < ApplicationController
     parent_syncing = @trade_republic_item.syncing?
     items = setup_items
     syncing_ids = items.drop(1).select(&:syncing?).map(&:id)
-    @trade_republic_accounts = items.flat_map { |item| item.trade_republic_accounts.includes(account_provider: :account).to_a }
+    accounts_by_item = items.index_with { |item| item.trade_republic_accounts.includes(account_provider: :account).to_a }
+    @trade_republic_accounts = accounts_by_item.values.flatten
     @linked_accounts = @trade_republic_accounts.select { |a| a.current_account.present? }
     @unlinked_accounts = @trade_republic_accounts.reject { |a| a.current_account.present? }
 
@@ -488,8 +490,8 @@ class TradeRepublicItemsController < ApplicationController
     # accounts are offered at once.
     @waiting_for_sync = @syncing && (no_accounts ||
       (parent_syncing && @linked_accounts.blank? && !@trade_republic_item.joint_account?) ||
-      joint_items.any? { |item| syncing_ids.include?(item.id) && item.trade_republic_accounts.none? })
-    @failed_joint_items = joint_items.reject { |item| syncing_ids.include?(item.id) || item.trade_republic_accounts.any? }
+      joint_items.any? { |item| syncing_ids.include?(item.id) && accounts_by_item[item].empty? })
+    @failed_joint_items = joint_items.reject { |item| syncing_ids.include?(item.id) || accounts_by_item[item].any? }
     @no_accounts_found = no_accounts && !@syncing && @trade_republic_item.last_synced_at.present?
   end
 
@@ -563,6 +565,18 @@ class TradeRepublicItemsController < ApplicationController
   end
 
   private
+
+    # A joint account has no login of its own. Logging in from its connection
+    # would return the personal account and clear the joint one's session.
+    def reject_joint_account_login
+      return unless @trade_republic_item.joint_account?
+
+      message = t("settings.providers.trade_republic_panel.joint_account_notice")
+      respond_to do |format|
+        format.json { render json: { error: message, retryable: false }, status: :unprocessable_entity }
+        format.any { redirect_to settings_providers_path(anchor: "trade-republic"), alert: message, status: :see_other }
+      end
+    end
 
     def initiate_qr_login_for(item)
       result = item.trade_republic_provider.initiate_qr_login

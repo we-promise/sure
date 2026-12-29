@@ -766,6 +766,30 @@ class TradeRepublicClientTest < ActiveSupport::TestCase
     end
   end
 
+  test "sync with a subject takes no balance when no cash account is named" do
+    session = stub_subject_session
+    session.stubs(:post).returns(Net::HTTPOK.new("1.1", "200", "OK"))
+    @client.define_singleton_method(:subscribe) do |_websocket, payload|
+      case payload[:type]
+      when "accountPairs"
+        { "authAccountId" => "CUSTOMER-JOINT", "accounts" => [
+          { "securitiesAccountNumber" => "SEC-JOINT", "productType" => "DEFAULT", "accountAccessType" => "OWNER" }
+        ] }
+      when "cash"
+        [ { "currencyId" => "EUR", "amount" => 5 } ]
+      when "compactPortfolioByType"
+        { "categories" => [] }
+      else
+        { "items" => [], "cursors" => {} }
+      end
+    end
+
+    result = @client.sync(session_txt: "session", subject_id: "CUSTOMER-JOINT")
+
+    assert_nil result["cash"]
+    assert_equal "failed", result["domain_statuses"]["cash"]
+  end
+
   test "sync rejects a session that does not act for the selected customer" do
     session = stub_subject_session
     session.stubs(:post).returns(Net::HTTPOK.new("1.1", "200", "OK"))

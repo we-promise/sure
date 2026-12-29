@@ -475,9 +475,10 @@ class Provider::TradeRepublicClient
         # account yet, so it must not be used as the account balance.
         cash = subscribe(websocket, type: "cash")
         if subject_id.present?
-          # Never fall back to another account's balance.
-          subject_cash_account = account["cashAccountNumber"].to_s
-          cash = Array(cash).find { |entry| entry.is_a?(Hash) && entry["accountNumber"].to_s == subject_cash_account }
+          # Never fall back to another account's balance. Without the account's
+          # cash number nothing identifies which balance is its own.
+          subject_cash_account = account["cashAccountNumber"].to_s.presence
+          cash = subject_cash_account && Array(cash).find { |entry| entry.is_a?(Hash) && entry["accountNumber"].to_s == subject_cash_account }
         end
         raise MalformedResponse, "Trade Republic cash response did not contain an amount" if money_amount(cash).nil?
         domain_statuses["cash"] = "success"

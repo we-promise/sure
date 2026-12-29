@@ -51,8 +51,37 @@ class TradeRepublicItem < ApplicationRecord
     subject_id.present?
   end
 
+  # Offered even with a joint account connected: only Trade Republic knows
+  # whether another one is missing, for example after it was disconnected.
   def joint_account_connectable?
-    !joint_account? && ready_for_sync? && subject_items.active.none?
+    !joint_account? && ready_for_sync?
+  end
+
+  # A login on this connection also renews the session of its joint accounts.
+  def sync_after_login
+    [ self, *subject_items.active ].each { |item| item.sync_later unless item.syncing? }
+  end
+
+  # A new login, or the main connection, can replace the session while a sync
+  # is running. What was learned from the old one must leave the new one alone.
+  def require_login!(failed_session:)
+    restore_attributes
+    with_lock do
+      update!(status: :requires_update) if session_blob == failed_session
+    end
+  end
+
+  # Saves a sync's results. The session it returns only replaces the one the
+  # sync started with.
+  def store_sync_result!(attributes, started_with:, renewed_session:)
+    transaction do
+      stored = self.class.lock.find(id)
+      if stored.session_blob == started_with
+        attributes = attributes.merge(status: :good, session_blob: renewed_session.presence || started_with)
+      end
+      stored.update!(attributes)
+    end
+    reload
   end
 
   # A joint account is another customer of the same login, so it cannot show

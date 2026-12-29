@@ -31,6 +31,21 @@ class TradeRepublicItemSyncerTest < ActiveSupport::TestCase
     assert_match(/expired/, sync.reload.sync_stats.dig("errors", 0, "message").to_s)
   end
 
+  test "an authentication error of a replaced session keeps the connection usable" do
+    sync = Sync.create!(syncable: @item)
+    @item.define_singleton_method(:import_latest_data) do
+      TradeRepublicItem.find(id).update!(session_blob: "renewed")
+      raise Provider::TradeRepublicClient::AuthenticationRequired, "expired"
+    end
+
+    assert_raises(Provider::TradeRepublicClient::AuthenticationRequired) do
+      TradeRepublicItem::Syncer.new(@item).perform_sync(sync)
+    end
+
+    assert @item.reload.good?
+    assert_equal "renewed", @item.session_blob
+  end
+
   test "successful sync imports data and collects health stats" do
     sync = Sync.create!(syncable: @item)
 

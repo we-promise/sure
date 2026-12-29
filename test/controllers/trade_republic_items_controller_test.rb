@@ -1,6 +1,8 @@
 require "test_helper"
 
 class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
+  include TradeRepublicSessionTestHelper
+
   setup do
     sign_in users(:family_admin)
   end
@@ -899,18 +901,75 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
     assert joint_cash.reload.current_account.present?
   end
 
-  test "the accounts page offers to connect a joint account until one is connected" do
+  test "the accounts page keeps offering the joint account lookup for a main connection" do
     parent = trade_republic_items(:configured_item)
-    link = "form[action='#{connect_joint_account_trade_republic_item_path(parent)}']"
+    joint = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                         subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
 
     get accounts_url
-    assert_select link
 
-    parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
-                                 subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+    assert_select "form[action='#{connect_joint_account_trade_republic_item_path(parent)}']"
+    assert_select "form[action='#{connect_joint_account_trade_republic_item_path(joint)}']", count: 0
+  end
+
+  test "connect joint account restores only the disconnected one of several" do
+    parent = trade_republic_items(:configured_item)
+    kept = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                        subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+    removed = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                           subject_id: "CUSTOMER-SECOND", session_blob: parent.session_blob)
+    removed.update!(scheduled_for_deletion: true)
+    provider = mock
+    provider.stubs(:joint_subject_ids).returns([ "CUSTOMER-JOINT", "CUSTOMER-SECOND" ])
+    TradeRepublicItem.any_instance.stubs(:trade_republic_provider).returns(provider)
+
+    assert_difference "TradeRepublicItem.count", 1 do
+      post connect_joint_account_trade_republic_item_url(parent)
+    end
+
+    assert_equal [ kept.subject_id, removed.subject_id ].sort, parent.subject_items.active.pluck(:subject_id).sort
+  end
+
+  test "a joint account cannot log in on its own" do
+    parent = trade_republic_items(:configured_item)
+    joint = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                         subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+    TradeRepublicItem.any_instance.expects(:trade_republic_provider).never
+    message = I18n.t("settings.providers.trade_republic_panel.joint_account_notice")
+
+    [ :initiate_qr_login, :poll_qr_login ].each do |action|
+      post public_send("#{action}_trade_republic_item_url", joint), headers: { "ACCEPT" => "application/json" }
+
+      assert_response :unprocessable_entity
+      assert_equal message, response.parsed_body["error"]
+    end
+
+    [ :initiate_login, :complete_login, :poll_login, :cancel_qr_login ].each do |action|
+      post public_send("#{action}_trade_republic_item_url", joint)
+
+      assert_redirected_to settings_providers_path(anchor: "trade-republic")
+      assert_equal message, flash[:alert]
+    end
+
+    patch trade_republic_item_url(joint), params: { trade_republic_item: { pin: "1234" } }
+    assert_equal message, flash[:alert]
+
+    assert_equal parent.session_blob, joint.reload.session_blob
+    assert joint.good?
+  end
+
+  test "an expired joint account points to the main connection instead of offering a login" do
+    parent = trade_republic_items(:configured_item)
+    parent.update!(session_blob: trade_republic_session_blob(expires_at: 1.minute.ago))
+    joint = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                         subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+    assert joint.needs_login?
 
     get accounts_url
-    assert_select link, count: 0
+
+    assert_select "[data-trade-republic-qr-initiate-url-value='#{initiate_qr_login_trade_republic_item_path(parent)}']"
+    assert_select "[data-trade-republic-qr-initiate-url-value='#{initiate_qr_login_trade_republic_item_path(joint)}']", count: 0
+    assert_includes response.body, I18n.t("settings.providers.trade_republic_panel.joint_account_notice")
   end
 
   test "the first account setup waits until the sync has finished" do
