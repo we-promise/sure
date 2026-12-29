@@ -75,3 +75,8 @@ zh-CN:
         one: "换算为 %{currency} 的最新汇率已过时：%{rates}。今日总计使用了该汇率。"
         other: "换算为 %{currency} 的最新汇率已过时：%{rates}。今日总计使用了这些汇率。"
       stale_rate: "%{from}（%{date}）"
+    ai_turn_on:
+      button: 开启 AI
+      description: "%{feature} 需要使用 AI，而您尚未开启该功能。"
+    ai_suggestion_failure:
+      generation_failed: 无法完成分析。您的记录未作变动。

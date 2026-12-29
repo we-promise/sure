@@ -7,7 +7,9 @@ module AutoSync
 
   private
     def sync_family
-      Current.family.request_plaid_transactions_refreshes_later(source: "AutoSync")
+      if Setting.plaid_auto_refresh_transactions_enabled?
+        Current.family.request_plaid_transactions_refreshes_later(source: "AutoSync", automatic: true)
+      end
       Current.family.sync_later
     end
 

@@ -40,6 +40,19 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
     assert_empty @wise_item.syncs, "the connection's own sync is left alone"
   end
 
+  test "gives the booked card refunds of this balance only the category of their purchase" do
+    WiseItem.any_instance.expects(:categorize_card_refunds!).with(accounts: [ @gbp.current_account ]).once
+
+    WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+  end
+
+  test "leaves the card refunds alone when a row of the balance failed to book" do
+    WiseAccount::Processor.any_instance.stubs(:process).returns(success: false, failed: 1)
+    WiseItem.any_instance.expects(:categorize_card_refunds!).never
+
+    WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+  end
+
   # The balance's processing lock keeps the job from interleaving with the
   # connection's sync processing the same balance.
   test "books nothing outside the balance's processing lock" do
@@ -156,6 +169,25 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
 
   # The account sync's transfer matching must only see linked legs, so the
   # recalculation waits for the linker even after a processing failure.
+  test "leaves the card refunds alone after a processing failure" do
+    WiseAccount::Processor.any_instance.stubs(:process).raises(StandardError, "boom")
+    WiseItem.any_instance.expects(:categorize_card_refunds!).never
+
+    assert_difference -> { @gbp.current_account.syncs.count }, 1 do
+      WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+    end
+  end
+
+  test "logs a refund failure as such and does not recalculate the account" do
+    WiseItem.any_instance.stubs(:categorize_card_refunds!).raises(StandardError, "boom")
+
+    assert_no_difference -> { @gbp.current_account.syncs.count } do
+      WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+    end
+
+    assert_equal "refunds", DebugLogEntry.order(:created_at).last.metadata["stage"]
+  end
+
   test "links before it recalculates after a processing failure" do
     WiseAccount::Processor.any_instance.stubs(:process).raises(StandardError, "boom")
     order = sequence("link, then recalculate")

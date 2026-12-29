@@ -52,6 +52,9 @@
 <li>
 <strong>Checking or Savings Account</strong>
 </li>
+<li>
+<strong>Credit Card</strong>
+</li>
 </ul>
 </div>
 </div>
@@ -74,26 +77,33 @@
 <div class="absolute z-50 p-1.5 w-full min-w-32 rounded-lg shadow-border-lg bg-container mt-1.5 transition duration-150 ease-out -translate-y-1 opacity-0 hidden" data-select-target="menu">
 <div data-list-filter-target="list" data-select-target="content" class="flex flex-col gap-0.5 max-h-64 overflow-auto" role="listbox" tabindex="-1">
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover bg-container-inset" role="option" tabindex="-1" aria-selected="true" data-select-target="option" data-action="click->select#select" data-value="skip" data-filter-name="Skip this account">
-<span class="check-icon ">
+<span class="check-icon w-5 shrink-0 ">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Skip this account</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="Depository" data-filter-name="Checking or Savings Account">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Checking or Savings Account</div>
+<div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="CreditCard" data-filter-name="Credit Card">
+<span class="check-icon w-5 shrink-0 invisible">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
+<path d="M20 6 9 17l-5-5">
+</path>
+</svg>
+</span>Credit Card</div>
 </div>
 </div>
 </div>
 </div>
 <!-- Subtype dropdowns (shown/hidden based on account type) -->
 <div data-account-type-selector-target="subtypeContainer">
-<div class="subtype-select" data-type="Depository" style="display: none;">
+<div class="subtype-select hidden" data-type="Depository">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -105,49 +115,49 @@
 <div class="absolute z-50 p-1.5 w-full min-w-32 rounded-lg shadow-border-lg bg-container mt-1.5 transition duration-150 ease-out -translate-y-1 opacity-0 hidden" data-select-target="menu">
 <div data-list-filter-target="list" data-select-target="content" class="flex flex-col gap-0.5 max-h-64 overflow-auto" role="listbox" tabindex="-1">
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="" data-filter-name="Select subtype">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Select subtype</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="cash" data-filter-name="Cash">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Cash</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover bg-container-inset" role="option" tabindex="-1" aria-selected="true" data-select-target="option" data-action="click->select#select" data-value="checking" data-filter-name="Checking">
-<span class="check-icon ">
+<span class="check-icon w-5 shrink-0 ">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Checking</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="savings" data-filter-name="Savings">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Savings</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="hsa" data-filter-name="Health Savings Account">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Health Savings Account</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="cd" data-filter-name="Certificate of Deposit">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Certificate of Deposit</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="money_market" data-filter-name="Money Market">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
@@ -156,6 +166,9 @@
 </div>
 </div>
 </div>
+</div>
+<div class="subtype-select hidden" data-type="CreditCard">
+<p class="text-sm text-secondary">Credit cards will be automatically set up as credit card accounts.</p>
 </div>
 </div>
 </div>
@@ -179,26 +192,33 @@
 <div class="absolute z-50 p-1.5 w-full min-w-32 rounded-lg shadow-border-lg bg-container mt-1.5 transition duration-150 ease-out -translate-y-1 opacity-0 hidden" data-select-target="menu">
 <div data-list-filter-target="list" data-select-target="content" class="flex flex-col gap-0.5 max-h-64 overflow-auto" role="listbox" tabindex="-1">
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover bg-container-inset" role="option" tabindex="-1" aria-selected="true" data-select-target="option" data-action="click->select#select" data-value="skip" data-filter-name="Skip this account">
-<span class="check-icon ">
+<span class="check-icon w-5 shrink-0 ">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Skip this account</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="Depository" data-filter-name="Checking or Savings Account">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Checking or Savings Account</div>
+<div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="CreditCard" data-filter-name="Credit Card">
+<span class="check-icon w-5 shrink-0 invisible">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
+<path d="M20 6 9 17l-5-5">
+</path>
+</svg>
+</span>Credit Card</div>
 </div>
 </div>
 </div>
 </div>
 <!-- Subtype dropdowns (shown/hidden based on account type) -->
 <div data-account-type-selector-target="subtypeContainer">
-<div class="subtype-select" data-type="Depository" style="display: none;">
+<div class="subtype-select hidden" data-type="Depository">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -210,49 +230,49 @@
 <div class="absolute z-50 p-1.5 w-full min-w-32 rounded-lg shadow-border-lg bg-container mt-1.5 transition duration-150 ease-out -translate-y-1 opacity-0 hidden" data-select-target="menu">
 <div data-list-filter-target="list" data-select-target="content" class="flex flex-col gap-0.5 max-h-64 overflow-auto" role="listbox" tabindex="-1">
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="" data-filter-name="Select subtype">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Select subtype</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="cash" data-filter-name="Cash">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Cash</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="checking" data-filter-name="Checking">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Checking</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="savings" data-filter-name="Savings">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Savings</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="hsa" data-filter-name="Health Savings Account">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Health Savings Account</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="cd" data-filter-name="Certificate of Deposit">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Certificate of Deposit</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover bg-container-inset" role="option" tabindex="-1" aria-selected="true" data-select-target="option" data-action="click->select#select" data-value="money_market" data-filter-name="Money Market">
-<span class="check-icon ">
+<span class="check-icon w-5 shrink-0 ">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
@@ -261,6 +281,9 @@
 </div>
 </div>
 </div>
+</div>
+<div class="subtype-select hidden" data-type="CreditCard">
+<p class="text-sm text-secondary">Credit cards will be automatically set up as credit card accounts.</p>
 </div>
 </div>
 </div>
@@ -284,26 +307,33 @@
 <div class="absolute z-50 p-1.5 w-full min-w-32 rounded-lg shadow-border-lg bg-container mt-1.5 transition duration-150 ease-out -translate-y-1 opacity-0 hidden" data-select-target="menu">
 <div data-list-filter-target="list" data-select-target="content" class="flex flex-col gap-0.5 max-h-64 overflow-auto" role="listbox" tabindex="-1">
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover bg-container-inset" role="option" tabindex="-1" aria-selected="true" data-select-target="option" data-action="click->select#select" data-value="skip" data-filter-name="Skip this account">
-<span class="check-icon ">
+<span class="check-icon w-5 shrink-0 ">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Skip this account</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="Depository" data-filter-name="Checking or Savings Account">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Checking or Savings Account</div>
+<div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="CreditCard" data-filter-name="Credit Card">
+<span class="check-icon w-5 shrink-0 invisible">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
+<path d="M20 6 9 17l-5-5">
+</path>
+</svg>
+</span>Credit Card</div>
 </div>
 </div>
 </div>
 </div>
 <!-- Subtype dropdowns (shown/hidden based on account type) -->
 <div data-account-type-selector-target="subtypeContainer">
-<div class="subtype-select" data-type="Depository" style="display: none;">
+<div class="subtype-select hidden" data-type="Depository">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -315,49 +345,49 @@
 <div class="absolute z-50 p-1.5 w-full min-w-32 rounded-lg shadow-border-lg bg-container mt-1.5 transition duration-150 ease-out -translate-y-1 opacity-0 hidden" data-select-target="menu">
 <div data-list-filter-target="list" data-select-target="content" class="flex flex-col gap-0.5 max-h-64 overflow-auto" role="listbox" tabindex="-1">
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="" data-filter-name="Select subtype">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Select subtype</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="cash" data-filter-name="Cash">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Cash</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="checking" data-filter-name="Checking">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Checking</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="savings" data-filter-name="Savings">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Savings</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="hsa" data-filter-name="Health Savings Account">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Health Savings Account</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="cd" data-filter-name="Certificate of Deposit">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Certificate of Deposit</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="money_market" data-filter-name="Money Market">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
@@ -366,6 +396,9 @@
 </div>
 </div>
 </div>
+</div>
+<div class="subtype-select hidden" data-type="CreditCard">
+<p class="text-sm text-secondary">Credit cards will be automatically set up as credit card accounts.</p>
 </div>
 </div>
 </div>
@@ -389,26 +422,33 @@
 <div class="absolute z-50 p-1.5 w-full min-w-32 rounded-lg shadow-border-lg bg-container mt-1.5 transition duration-150 ease-out -translate-y-1 opacity-0 hidden" data-select-target="menu">
 <div data-list-filter-target="list" data-select-target="content" class="flex flex-col gap-0.5 max-h-64 overflow-auto" role="listbox" tabindex="-1">
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover bg-container-inset" role="option" tabindex="-1" aria-selected="true" data-select-target="option" data-action="click->select#select" data-value="skip" data-filter-name="Skip this account">
-<span class="check-icon ">
+<span class="check-icon w-5 shrink-0 ">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Skip this account</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="Depository" data-filter-name="Checking or Savings Account">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Checking or Savings Account</div>
+<div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="CreditCard" data-filter-name="Credit Card">
+<span class="check-icon w-5 shrink-0 invisible">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
+<path d="M20 6 9 17l-5-5">
+</path>
+</svg>
+</span>Credit Card</div>
 </div>
 </div>
 </div>
 </div>
 <!-- Subtype dropdowns (shown/hidden based on account type) -->
 <div data-account-type-selector-target="subtypeContainer">
-<div class="subtype-select" data-type="Depository" style="display: none;">
+<div class="subtype-select hidden" data-type="Depository">
 <div class="relative" data-controller="select form-dropdown" data-select-menu-placement-value="auto" data-action="dropdown:select->form-dropdown#onSelect">
 <div class="form-field ">
 <div class="form-field__body">
@@ -420,49 +460,49 @@
 <div class="absolute z-50 p-1.5 w-full min-w-32 rounded-lg shadow-border-lg bg-container mt-1.5 transition duration-150 ease-out -translate-y-1 opacity-0 hidden" data-select-target="menu">
 <div data-list-filter-target="list" data-select-target="content" class="flex flex-col gap-0.5 max-h-64 overflow-auto" role="listbox" tabindex="-1">
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="" data-filter-name="Select subtype">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Select subtype</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="cash" data-filter-name="Cash">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Cash</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="checking" data-filter-name="Checking">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Checking</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover bg-container-inset" role="option" tabindex="-1" aria-selected="true" data-select-target="option" data-action="click->select#select" data-value="savings" data-filter-name="Savings">
-<span class="check-icon ">
+<span class="check-icon w-5 shrink-0 ">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Savings</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="hsa" data-filter-name="Health Savings Account">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Health Savings Account</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="cd" data-filter-name="Certificate of Deposit">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
 </svg>
 </span>Certificate of Deposit</div>
 <div class="filterable-item text-primary text-sm cursor-pointer flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-container-inset-hover " role="option" tabindex="-1" aria-selected="false" data-select-target="option" data-action="click->select#select" data-value="money_market" data-filter-name="Money Market">
-<span class="check-icon hidden">
+<span class="check-icon w-5 shrink-0 invisible">
 <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
 <path d="M20 6 9 17l-5-5">
 </path>
@@ -471,6 +511,9 @@
 </div>
 </div>
 </div>
+</div>
+<div class="subtype-select hidden" data-type="CreditCard">
+<p class="text-sm text-secondary">Credit cards will be automatically set up as credit card accounts.</p>
 </div>
 </div>
 </div>

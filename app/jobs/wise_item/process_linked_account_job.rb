@@ -21,7 +21,7 @@ class WiseItem::ProcessLinkedAccountJob < ApplicationJob
     # only the sync that imported the payload knows whether it is complete.
     stage = :processing
     begin
-      WiseAccount::Processor.new(wise_account, import_complete: false).process
+      result = WiseAccount::Processor.new(wise_account, import_complete: false).process
     rescue ActiveRecord::Deadlocked
       raise # retried (ApplicationJob)
     rescue => e
@@ -35,14 +35,20 @@ class WiseItem::ProcessLinkedAccountJob < ApplicationJob
     # failure), before the account sync's transfer matching sees them.
     stage = :linking
     wise_account.wise_item.link_jar_transfers!
+    # This balance's refunds only, once all its rows are booked: a sibling
+    # balance may be mid-way through the connection's sync.
+    if WiseItem.fully_booked?(result)
+      stage = :refunds
+      wise_account.wise_item.categorize_card_refunds!(accounts: [ account ])
+    end
   rescue ActiveRecord::Deadlocked
     raise # retried (ApplicationJob)
   rescue => e
-    # Any other failure, such as loading the account or linking the
-    # connection's transfers: the next sync processes the balance anyway, so
-    # this is logged rather than retried.
-    # The account is not recalculated, since its transfer matching could
-    # see unlinked legs.
+    # Any other failure, such as loading the account, linking the
+    # connection's transfers or categorizing refunds: the next sync processes
+    # the balance anyway, so this is logged rather than retried.
+    # The account is not recalculated, as the connection's sync schedules
+    # nothing after these: transfer matching could see unlinked legs.
     log_failure(wise_account, stage, e)
   else
     recalculate(wise_account, account)

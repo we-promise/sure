@@ -27,6 +27,14 @@ class ProviderItem::LunchflowSelectionComponentsTest < ActiveSupport::TestCase
     assert_matches_provider_item_snapshot("lunchflow_select_accounts_without_names", html)
   end
 
+  test "the submit button is disabled only when no account can be selected" do
+    blank_only = render_template("lunchflow_items/select_accounts", lunchflow_item: @item, available_accounts: [ @accounts.last ], accountable_type: "Depository", return_to: nil)
+    with_named = render_template("lunchflow_items/select_accounts", lunchflow_item: @item, available_accounts: [ @accounts.first, @accounts.last ], accountable_type: "Depository", return_to: nil)
+
+    assert_equal 1, Nokogiri::HTML.fragment(blank_only).css("button[type=submit][disabled]").size
+    assert_equal 0, Nokogiri::HTML.fragment(with_named).css("button[type=submit][disabled]").size
+  end
+
   test "lunchflow_select_existing_account renders as before" do
     account = @item.family.accounts.create!(name: "Manual checking", balance: 0, currency: "USD", accountable: Depository.new)
     html = render_template("lunchflow_items/select_existing_account", lunchflow_item: @item, available_accounts: @accounts, account: account, return_to: nil)
