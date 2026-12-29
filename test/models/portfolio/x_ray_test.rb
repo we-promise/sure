@@ -187,6 +187,7 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
     assert_equal :pass, result.verdict
     assert_equal "north_america", result.detail
     assert_equal 70, result.figure
+    assert_nil result.breached
   end
 
   test "region concentration fails one cent over the threshold" do
@@ -194,6 +195,7 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
 
     result = result_for(:region_concentration)
     assert_equal :fail, result.verdict
+    assert_equal :max, result.breached
     assert_equal "north_america", result.detail
   end
 
@@ -289,6 +291,7 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
     result = result_for(:emerging_markets)
     assert_equal :pass, result.verdict
     assert_equal 30, result.figure
+    assert_nil result.breached
   end
 
   test "emerging markets fails one cent over the threshold" do
@@ -296,6 +299,7 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
 
     result = result_for(:emerging_markets)
     assert_equal :fail, result.verdict
+    assert_equal :max, result.breached
     assert_equal "emerging", result.detail
   end
 

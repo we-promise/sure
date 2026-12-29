@@ -120,11 +120,16 @@ module PortfoliosHelper
     other_currency = result.key == "currency_concentration" && result.detail != statement.family.currency
     share = x_ray_percentage(result.figure)
     # The rules compare amounts, so a share can fail a limit it rounds to.
-    share = t("portfolios.x_ray.just_under", share: share) if result.breached == :min && result.figure == limits.first
-    share = t("portfolios.x_ray.just_over", share: share) if result.breached == :max && result.figure == limits.last
+    if result.breached == :min && result.figure == limits.first
+      share = t("portfolios.x_ray.just_under", share: share)
+    elsif result.breached == :max && result.figure == limits.last
+      share = t("portfolios.x_ray.just_over", share: share)
+    elsif result.partial
+      share = t("portfolios.x_ray.at_least", share: share)
+    end
 
     t("portfolios.x_ray.rules.#{result.key}.#{other_currency ? "other_currency" : "measured"}_html",
-      subject: result.key == "account_concentration" ? result.detail : asset_class_name(result.detail),
+      subject: x_ray_subject(result),
       share: tag.span(share, class: "privacy-sensitive"), limit: x_ray_percentage(limits.first), maximum: x_ray_percentage(limits.last))
   end
 
@@ -174,8 +179,17 @@ module PortfoliosHelper
       number_to_percentage(value, precision: 2, strip_insignificant_zeros: true)
     end
 
+    # The name of the segment a rule's verdict is about.
+    def x_ray_subject(result)
+      case result.key
+      when "account_concentration" then result.detail
+      when "region_concentration" then t("portfolios.x_ray.regions.#{result.detail}")
+      else asset_class_name(result.detail)
+      end
+    end
+
     # The order Portfolio::XRay::AllocationRule gives up in: a rate, then a
-    # holding, then its class.
+    # holding, then its class, or its place for a rule on places.
     def x_ray_missing_data(result, statement)
       return t("portfolios.x_ray.rules.emergency_fund.#{result.detail ? "no_rate" : "no_data"}", goal: result.detail) if result.key == "emergency_fund"
 
@@ -184,6 +198,8 @@ module PortfoliosHelper
         t("portfolios.x_ray.missing.rates", currencies: currencies.to_sentence, currency: statement.family.currency)
       elsif statement.allocation_by("account").empty?
         t("portfolios.x_ray.missing.holdings")
+      elsif result.key.in?(%w[region_concentration emerging_markets])
+        t("portfolios.x_ray.missing.#{statement.current_holdings.all? { |holding| holding.security.cash? } ? "holdings" : "places"}")
       else
         t("portfolios.x_ray.missing.asset_classes")
       end

@@ -18,7 +18,7 @@ class Portfolio::XRay::Rules::RegionConcentration < Portfolio::XRay::GeographyRu
       verdict = verdict_for(amount, amounts[nil], total, thresholds["max_share"])
       return no_data if verdict == :no_data
 
-      result(verdict, figure: share(amount, total), threshold: thresholds["max_share"], detail: region)
+      result(verdict, figure: share(amount, total), threshold: thresholds["max_share"], breached: (:max if verdict == :fail), detail: region, partial: amounts[nil].positive?)
     end
 
     def region_of(security)

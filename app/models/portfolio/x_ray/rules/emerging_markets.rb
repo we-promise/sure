@@ -13,6 +13,6 @@ class Portfolio::XRay::Rules::EmergingMarkets < Portfolio::XRay::GeographyRule
       verdict = verdict_for(amounts["emerging"], amounts[nil], total, thresholds["max_share"])
       return no_data if verdict == :no_data
 
-      result(verdict, figure: share(amounts["emerging"], total), threshold: thresholds["max_share"], detail: "emerging")
+      result(verdict, figure: share(amounts["emerging"], total), threshold: thresholds["max_share"], breached: (:max if verdict == :fail), detail: "emerging", partial: amounts[nil].positive?)
     end
 end
