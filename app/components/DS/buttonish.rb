@@ -81,9 +81,9 @@ class DS::Buttonish < DesignSystemComponent
     }
   }.freeze
 
-  attr_reader :variant, :size, :href, :icon, :icon_custom, :icon_position, :text, :full_width, :extra_classes, :frame, :opts
+  attr_reader :variant, :size, :href, :icon, :icon_custom, :icon_position, :text, :full_width, :wrap, :extra_classes, :frame, :opts
 
-  def initialize(variant: :primary, size: :md, href: nil, text: nil, icon: nil, icon_custom: false, icon_position: :left, full_width: false, frame: nil, **opts)
+  def initialize(variant: :primary, size: :md, href: nil, text: nil, icon: nil, icon_custom: false, icon_position: :left, full_width: false, wrap: false, frame: nil, **opts)
     @variant = variant.to_s.underscore.to_sym
     @size = size.to_sym
     @href = href
@@ -92,6 +92,7 @@ class DS::Buttonish < DesignSystemComponent
     @icon_position = icon_position.to_sym
     @text = text
     @full_width = full_width
+    @wrap = wrap
     @extra_classes = opts.delete(:class)
     @frame = frame
     @opts = opts
@@ -109,7 +110,12 @@ class DS::Buttonish < DesignSystemComponent
       # `aria-disabled` to stay clickable/focusable (e.g. submit buttons whose
       # click handler surfaces validation errors — a truly disabled default
       # submit would also swallow Enter-key implicit submission).
-      "font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+      "font-medium",
+      # `wrap: true` lets long text (an entry name in a narrow table column)
+      # wrap. A `whitespace-normal` class can't do it: `whitespace-nowrap`
+      # comes later in the built CSS and wins.
+      ("whitespace-nowrap" unless wrap),
+      "focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
       merged_base_classes,
       full_width ? "w-full justify-center" : nil,
       container_size_classes,

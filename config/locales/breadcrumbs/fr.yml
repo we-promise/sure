@@ -1,6 +1,8 @@
 ---
 fr:
   breadcrumbs:
+    retirement_plan: "Planification de la retraite"
+    bills: "Factures"
     account_sharings: Partage de compte
     account_statements: Coffre-fort de relevés
     accounts: Comptes
@@ -63,6 +65,7 @@ fr:
     pending_duplicate_merges: Avis en double
     plaid_items: Plaid
     plan: Plan
+    portfolio: Portefeuille
     preferences: Préférences
     profile: Informations sur le profil
     profiles: Informations sur le profil

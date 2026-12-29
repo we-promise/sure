@@ -1,14 +1,313 @@
 ---
 en:
   portfolios:
+    account_filter:
+      all: All accounts
+      aria_label: "Accounts shown: %{account}"
+    allocation:
+      asset_classes:
+        alternative_investment: Alternative
+        commodity: Commodity
+        equity: Equity
+        fixed_income: Fixed income
+        liquidity: Liquidity
+        real_estate: Real estate
+    comparison:
+      explainer: Your largest accounts against the whole portfolio. Each line starts at 100 on the first day it held anything, with the effect of money you paid in or took out removed, so it shows how well an account did, not how big it is.
+      explainer_value_return: Your largest accounts against the whole portfolio. Each line starts at 100 on the first day it held anything, so it shows how much an account changed, not how big it is. Some accounts have no record of the money paid into or taken out of them, so that money moves their lines.
+      whole_portfolio: Whole portfolio
+    drivers:
+      columns:
+        amount: Amount
+        component: Component
+      composition: Accounts added or removed
+      external_net: Contributions and withdrawals
+      fees: Fees
+      flows_unknown: Some accounts have no record of the money paid into or taken out of them, so that money is counted under Revaluations.
+      fx_effect: Currency movement
+      income: Dividends and interest
+      incomplete_title: Some of these amounts may be incomplete
+      market: Market movement
+      rate_missing: An exchange rate was missing for part of this period, so amounts in that currency may be left out or counted without being converted.
+      revaluations: Revaluations
+      unexplained: Unexplained
+      unreconciled_body: The components above do not add up to the change in value. The gap is measured rather than assumed, so it points at data this page cannot account for.
+      unreconciled_title: These figures do not reconcile
+      unvalued_journal_days:
+        one: One day is affected by units transferred with no price or exchange rate to value them. Their value is counted as market movement.
+        other: "%{count} days are affected by units transferred with no price or exchange rate to value them. Their value is counted as market movement."
+      value_close: Closing value
+      value_open: Opening value
+    edit_allocation_targets:
+      band: Tolerance band (percentage points)
+      cancel: Cancel
+      preset: Start from a preset
+      preset_placeholder: Choose a preset
+      presets:
+        balanced: Balanced (60% equity, 40% fixed income)
+        growth: Growth (80% equity, 20% fixed income)
+      save: Save targets
+      subtitle: Give each asset class its weight in your whole portfolio. The weights must add up to 100. Leave a class empty if you do not want to hold it.
+      title: Allocation targets
+      weight: "%{asset_class} (%)"
+    edit_x_ray_settings:
+      cancel: Cancel
+      goal: Emergency fund goal
+      goal_automatic: Choose automatically
+      invalid: Every limit has to be a number from 0 to 100, and a minimum cannot be above its maximum.
+      limits:
+        account_concentration:
+          max_share: Limit (%)
+        asset_class_range:
+          equity_max: Equity, maximum (%)
+          equity_min: Equity, minimum (%)
+          fixed_income_max: Fixed income, maximum (%)
+          fixed_income_min: Fixed income, minimum (%)
+        currency_concentration:
+          max_other_share: Any other currency, maximum (%)
+          min_family_share: Main currency, minimum (%)
+        liquidity:
+          min_share: Minimum (%)
+      no_goals: You have no reserve goal to check yet.
+      save: Save checks
+      subtitle: Turn a check off, or change its limit. Limits are shares of your whole portfolio.
+      title: X-ray checks
     empty_state:
       add_account: Add an investment account
       description: Brokerage, retirement and crypto accounts you include in your finances and reports are listed here with their balance.
       title: No investment accounts to show
+    holdings:
+      columns:
+        account: Account
+        accounts: Accounts
+        avg_cost: Avg cost
+        cost_basis_per_share: Cost basis per share
+        day_change: Day
+        qty: Qty
+        security: Security
+        unrealized: Unrealized P&L
+        value: Value
+        weight: Weight
+      day_change_partial: "%{covered} of %{total} positions"
+      label: Holdings
+      missing_cost_basis: No cost basis
+      missing_cost_basis_hint: At least one position has no known cost basis. The average cost and return cover only the positions that have one.
+      no_cost_basis: no cost basis
+      open_position: Open
+      position_missing_cost_basis_hint: This position has no known cost basis, so it has no average cost and is left out of the row's return.
+      positions_caption: Positions in %{ticker} by account
+      toggle_positions: Show positions in %{ticker}
+    income:
+      card_note_html: The Income card in the overview shows %{amount}. It leaves out entries you excluded and accounts you closed, counts the cash accounts behind your brokers, and can use a different day's exchange rate.
+      cash_received: Received as cash
+      chart_label: Dividends and interest
+      fee_ratio: "%{ratio} of average value"
+      fee_ratio_hint: Fees charged in the period as a share of the average value over it. Not annualised.
+      fees: Fees in this period
+      no_income: No dividends or interest were paid in this period.
+      payers:
+        one: From %{count} security
+        other: From %{count} securities
+      payments:
+        columns:
+          amount: Amount
+          date: Paid on
+        label: Payments from %{security}
+        reinvested: "%{amount} of the %{total} was reinvested."
+        two_years: "Recorded: %{current} in the last 12 months, %{previous} in the 12 months before."
+      period_total: Dividends and interest in this period
+      rate_missing_body: An exchange rate to %{currency} was missing on some days, so income and fees in that currency are left out of the figures below. They may be too low.
+      rate_missing_title: Some income may be missing
+      reinvested: Reinvested
+      reversals: Reversals
+      securities:
+        cash: Cash
+        columns:
+          income: Income
+          security: Security
+          yield_on_cost: Yield on cost
+        label: Income by security
+        toggle_payments: Show or hide payments from %{security}
+        total: Total
+        unattributed: Not tied to a security
+        unattributed_hint: Income recorded without a security.
+        yield_unavailable: Shown for a security you still hold, when the cost of every position in it is known, no exchange rate is missing, and every dividend paid into its accounts in the last 12 months names a security.
+      trailing_total: Last 12 months
+    index_chart:
+      explainer: Rebased to 100 at the start of the period, with the effect of money you paid in or took out removed. A level of 121 means a 21% return.
+      explainer_value_return: Rebased to 100 at the start of the period. Some accounts have no record of the money paid into or taken out of them, so that money is not removed and moves this line. A level of 121 means the value rose 21%.
+    kpi_row:
+      as_of: As of %{date}
+      day_change: Day change
+      day_change_partial: "%{covered} of %{total} positions"
+      income: Income
+      income_hint: Dividends and interest
+      net_contributions: Net contributions
+      no_data: Not enough data
+      period_return: Period return
+      unconvertible_accounts:
+        one: excludes 1 account with no exchange rate
+        other: excludes %{count} accounts with no exchange rate
+      unpriced_journal_accounts:
+        one: excludes 1 account with an unpriced transfer out
+        other: excludes %{count} accounts with an unpriced transfer out
+      unrealized_missing_cost_basis:
+        one: excludes 1 position with no cost basis
+        other: excludes %{count} positions with no cost basis
+      unrealized_unconvertible:
+        one: excludes 1 position with no exchange rate
+        other: excludes %{count} positions with no exchange rate
+      unrealized_pnl: Unrealised P&L
+      value: Value
+    month_bars:
+      quarter: "Q%{quarter} %{year}"
+    performance:
+      annualized_hint: Extrapolated to a full year, over calendar days; not shown for periods under a year.
+      annualized_mwr: Annualised money-weighted
+      annualized_twr: Annualised time-weighted
+      annualized_value_return: Annualised value return
+      incomplete_title: Some figures could not be computed
+      max_drawdown: Max drawdown
+      max_drawdown_hint: Largest peak-to-trough fall within the period.
+      mwr: Money-weighted return (period)
+      mwr_ambiguous_hint: The money paid in and taken out changes direction more than once, so more than one rate can fit these flows. This is one of them.
+      mwr_hint: Money-weighted, over the period. It reflects when money was invested, so money that arrived part-way through is expressed over the whole period — which is why this can differ from a broker's holding-period figure.
+      rate_missing: An exchange rate was missing for part of this period, so affected figures are withheld rather than converted at parity.
+      risk_adjusted_flows_unknown: Not shown while an account has no record of the money paid into or taken out of it. Its returns include that money, so they do not measure return for risk.
+      risk_free_rate_link: Set a risk-free rate
+      risk_free_rate_prompt: Sharpe and Sortino ratios compare your return with what you could have earned without risk. Set a risk-free rate to see them.
+      risk_free_rate_prompt_member: Sharpe and Sortino ratios compare your return with what you could have earned without risk. They appear once an admin sets a risk-free rate.
+      sharpe: Sharpe ratio
+      sharpe_hint: Return above the risk-free rate per unit of volatility. Days with nothing held are left out. Annualised from 365 days held; over the days held below that.
+      sortino: Sortino ratio
+      sortino_hint: As Sharpe, but measured against falls below the risk-free rate only. Days with nothing held are left out. Annualised from 365 days held; over the days held below that.
+      suppressed_days:
+        one: One day was counted as a zero return because it could not be measured.
+        other: "%{count} days were counted as a zero return because they could not be measured."
+      suppressed_days_ratios: Sharpe and Sortino leave out any of these days on which nothing was held.
+      twr: Time-weighted return
+      twr_hint: What the investments did, with the effect of your contributions removed. Daily, net of fees, with each contribution counted from the start of its day.
+      value_return: Value return
+      value_return_hint: The change in value, net of fees. Some accounts have no record of the money paid into or taken out of them, so that money is not removed and counts as return.
+      volatility: Volatility
+      volatility_hint: Annualised standard deviation of daily returns, over calendar days rather than trading days.
+    realized_gains:
+      excluded:
+        gain_unknown:
+          one: 1 sale has no known cost basis, or no exchange rate between its own currencies, and is left out.
+          other: "%{count} sales have no known cost basis, or no exchange rate between their own currencies, and are left out."
+        missing_exchange_rate:
+          one: 1 sale has no exchange rate for its trade date and is left out.
+          other: "%{count} sales have no exchange rate for their trade date and are left out."
+      excluded_title: Some sales are not counted
+      gains: Gains
+      losses: Losses
+      no_sales: Nothing was sold in this period.
+      summary:
+        one: From 1 sale in this period
+        other: From %{count} sales in this period
+    rebalance_plan:
+      actions:
+        buy: Buy
+        deploy: Use cash
+        keep: Keep as cash
+        sell: Sell
+      cash: New cash to invest
+      columns:
+        action: Action
+        amount: Amount
+      copied: Copied
+      copy: Copy as text
+      explainer: Amounts by asset class that move your whole portfolio towards its targets. Holdings that are not classified are left alone, and taxes and fees are not counted.
+      no_cash: There is no cash to invest. Enter an amount of new cash to see where it should go.
+      on_target: Your portfolio is already at its targets, so there is nothing to buy or sell.
+      strategies:
+        cash_flow: Buy only
+        hybrid: Buy and sell
+      strategy: How to reach the targets
+      title: Rebalance plan
+      update: Update plan
     sections:
       accounts: Accounts
+      comparison: Account comparison
+      drivers: What moved the value
+      holdings: Holdings
+      income: Income
+      index_chart: Return index
+      kpis: Overview
+      performance: Performance
+      realized_gains: Realised P&L
+      targets: Allocation targets
+      value_chart: Portfolio value
+      x_ray: X-ray
     show:
       section_aria: "%{title} section. Press Enter or Space to grab for reordering, then use arrow keys to move."
       sections_aria: Portfolio sections
-      subtitle: Your investment accounts and what each one is worth.
+      subtitle: What you hold across your investment accounts, and what each account is worth.
       title: Portfolio
+    targets:
+      columns:
+        actual: Actual
+        asset_class: Asset class
+        gap: Gap
+        target: Target
+      edit: Edit targets
+      explainer: A class is in band while it is within %{band} pts of its target.
+      missing_rates_body: There is no exchange rate from %{currencies} to %{currency}. Without it some holdings would be left out, so nothing is compared with your targets.
+      missing_rates_title: Your holdings cannot be compared yet
+      nothing_classified: Nothing you hold has a known asset class yet, so there is nothing to compare with your targets.
+      plan: Plan a rebalance
+      points: "%{points} pts"
+      prompt: Choose how your portfolio should be split between asset classes, and see here how far it has moved from that.
+      set: Set targets
+      statuses:
+        in_band: In band
+        overweight: Overweight
+        underweight: Underweight
+      target: Target %{weight}
+      unclassified_html: "%{figures} not classified, not counted"
+      whole_portfolio: This section covers your whole portfolio, not only the account you picked.
+    update_allocation_targets:
+      success: Allocation targets saved.
+    update_x_ray_settings:
+      success: X-ray checks saved.
+    value_chart:
+      as_of: As of %{date}
+      no_data: Not enough data to chart this period.
+    x_ray:
+      all_off: Every check is turned off.
+      columns:
+        check: Check
+        result: Result
+      edit: Change checks
+      explainer: Simple checks on how your whole portfolio is spread. They compare it with common limits and are not advice.
+      just_over: just over %{share}
+      just_under: just under %{share}
+      missing:
+        asset_classes: Some of your holdings have no asset class, so this share could be wrong.
+        holdings: You hold no investments yet.
+        rates: There is no exchange rate from %{currencies} to %{currency}, so some of your money would be left out.
+      rules:
+        account_concentration:
+          measured_html: Your largest account, %{subject}, holds %{share} of your investments. The limit is %{limit}.
+          name: Largest account
+        asset_class_range:
+          measured_html: "%{subject} is %{share} of your investments. The range is %{limit} to %{maximum}."
+          name: Mix of asset classes
+        currency_concentration:
+          measured_html: "%{subject}, your main currency, is %{share} of your investments. The minimum is %{limit}."
+          name: Currencies
+          other_currency_html: "%{subject} is %{share} of your investments. The limit for one foreign currency is %{limit}."
+        emergency_fund:
+          fail: Your goal %{goal} is below its target.
+          name: Emergency fund
+          no_data: No goal could be read as your emergency fund. You can choose the goal under “Change checks”.
+          no_rate: Your goal %{goal} holds money in a currency with no exchange rate, so it cannot be compared with its target.
+          pass: Your goal %{goal} is fully funded.
+        liquidity:
+          measured_html: Cash is %{share} of your investments. The minimum is %{limit}.
+          name: Cash
+      verdicts:
+        fail: Fail
+        no_data: Not enough data
+        pass: Pass
