@@ -150,6 +150,71 @@ module ProviderBalanceHistoryTests
       assert_balances({ "2026-12-26" => 12_000, "2026-12-27" => 12_500 }, account)
     end
 
+    test "a balance the user records after a sync stays when the account syncs again that day" do
+      account = link
+      sync
+      assert_predicate Account.find(account.id).create_reconciliation(balance: 12_500, date: Date.current), :success?
+      sync
+
+      assert_equal [ [ "reconciliation", "2026-12-26", 12_500 ] ], recorded(account)
+      assert_equal 12_000, account.reload.balance
+      assert_balances({ "2026-12-19" => 14_500, "2026-12-26" => 12_500 }, account)
+    end
+
+    test "a balance the user records after a sync stays on its day when the next day syncs" do
+      account = link
+      sync
+      assert_predicate Account.find(account.id).create_reconciliation(balance: 12_500, date: Date.current), :success?
+      travel 1.day
+      sync
+
+      assert_equal [ [ "reconciliation", "2026-12-26", 12_500 ], [ "current_anchor", "2026-12-27", 12_000 ] ], recorded(account)
+      assert_balances({ "2026-12-19" => 14_500, "2026-12-26" => 12_500, "2026-12-27" => 12_000 }, account)
+    end
+
+    test "a balance the user records after a sync is not removed for the one they record the next day" do
+      account = link
+      sync
+      assert_predicate Account.find(account.id).create_reconciliation(balance: 12_500, date: Date.current), :success?
+      travel 1.day
+      assert_predicate Account.find(account.id).create_reconciliation(balance: 12_700, date: Date.current), :success?
+      sync
+
+      assert_equal [ [ "reconciliation", "2026-12-26", 12_500 ], [ "reconciliation", "2026-12-27", 12_700 ] ], recorded(account)
+      assert_balances({ "2026-12-19" => 14_500, "2026-12-26" => 12_500, "2026-12-27" => 12_700 }, account)
+    end
+
+    test "a recorded balance the user moves to another day stays there" do
+      account = link
+      sync
+      mine = Account.find(account.id)
+      assert_predicate mine.update_reconciliation(mine.entries.valuations.sole, balance: 12_500, date: Date.new(2026, 12, 22)), :success?
+      sync
+
+      assert_equal [ [ "reconciliation", "2026-12-22", 12_500 ], [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+      assert_balances({ "2026-12-19" => 13_500, "2026-12-22" => 12_500, "2026-12-26" => 12_000 }, account)
+    end
+
+    test "a recorded balance with a note is not removed" do
+      account = link
+      sync
+      account.entries.valuations.sole.update!(notes: "Checked")
+      travel 1.day
+      assert_predicate Account.find(account.id).create_reconciliation(balance: 12_500, date: Date.current), :success?
+      sync
+
+      assert_equal [ [ "reconciliation", "2026-12-26", 12_000 ], [ "reconciliation", "2026-12-27", 12_500 ] ], recorded(account)
+      assert_equal "Checked", account.entries.valuations.find_by!(date: Date.new(2026, 12, 26)).notes
+    end
+
+    test "a balance another connection recorded stays on its day" do
+      account = link
+      account.entries.create!(date: Date.new(2026, 12, 24), name: "Current balance", amount: 12_300, currency: account.currency, entryable: Valuation.new(kind: "current_anchor"))
+      sync
+
+      assert_equal [ [ "reconciliation", "2026-12-24", 12_300 ], [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+    end
+
     test "a disconnected account keeps the balance the user sets" do
       account = link
       sync

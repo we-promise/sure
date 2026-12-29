@@ -40,7 +40,12 @@ class BrexItem::BalanceHistoryTest < ActiveSupport::TestCase
   {
     "balance" => ->(account) { account[:current_balance] = { amount: "n/a", currency: "USD" } },
     # The client adds up the cards, and counts one it can't read as 0.
-    "card in the total" => ->(account) { account[:raw_card_accounts] = [ { id: "one", current_balance: { amount: "n/a", currency: "USD" } } ] }
+    "card in the total" => ->(account) { account[:raw_card_accounts] = [ { id: "one", current_balance: { amount: "n/a", currency: "USD" } } ] },
+    # It leaves out one without a balance, which Brex allows for cards.
+    "total that misses a card" => ->(account) do
+      account[:current_balance] = { amount: 1_000_000, currency: "USD" }
+      account[:raw_card_accounts] = [ { id: "one", current_balance: account[:current_balance] }, { id: "two" } ]
+    end
   }.each do |kind, break_it|
     test "a malformed #{kind} is not recorded" do
       account = link

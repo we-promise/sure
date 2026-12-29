@@ -34,6 +34,8 @@ class ProviderAccount < ApplicationRecord
   # account is disconnected. Call it after the import, with the day the balance
   # was read. A nil balance, one the provider did not report, is not recorded, and
   # a balance the user recorded for that day stays instead: a day holds only one.
+  # The entry carries this provider as its source, so changing it marks it as the
+  # user's (Account::ReconciliationManager), and it then stays as well.
   #
   # The balance itself is already saved, so a failure is logged and the sync goes on.
   def record_current_balance(balance, date:)
@@ -41,13 +43,21 @@ class ProviderAccount < ApplicationRecord
 
     account = current_account
     account.with_lock(requires_new: true) do
-      entry = account.valuations.current_anchor.includes(:entry).map(&:entry).max_by { |e| [ e.date, e.created_at, e.id ] }
+      entry = current_balance_entry(account)
+      # Not this provider's, or changed by the user since: it stays on its day.
+      if entry && (entry.source != provider_key || entry.user_modified?)
+        keep_as_reconciliation(account, entry)
+        entry = nil
+      end
+
       taken = account.entries.valuations.where(date: date).where.not(id: entry&.id).exists?
       release_current_balance_entry(account, entry, date, taken: taken) if entry && entry.date < date
       next if taken
 
       result = account.set_current_balance(balance, date: date, schedule_sync: false, reuse_explained_anchor: false)
       raise ActiveRecord::RecordNotSaved, result.error unless result.success?
+
+      current_balance_entry(account).update!(source: provider_key)
     end
   rescue StandardError => e
     DebugLogEntry.capture(
@@ -55,7 +65,7 @@ class ProviderAccount < ApplicationRecord
       level: "warn",
       message: "Current balance not recorded",
       source: self.class.name,
-      provider_key: self.class.name.delete_suffix("Account").underscore,
+      provider_key: provider_key,
       account: account,
       account_provider: account_provider,
       metadata: { provider_account_id: id, error_class: e.class.name, error_message: e.message }
@@ -64,14 +74,27 @@ class ProviderAccount < ApplicationRecord
 
   private
 
+    def provider_key
+      self.class.name.delete_suffix("Account").underscore
+    end
+
+    def current_balance_entry(account)
+      account.valuations.current_anchor.includes(:entry).map(&:entry).max_by { |entry| [ entry.date, entry.created_at, entry.id ] }
+    end
+
+    def keep_as_reconciliation(account, entry)
+      entry.valuation.update!(kind: "reconciliation")
+      entry.update!(name: Valuation.build_reconciliation_name(account.accountable_type))
+    end
+
     # Moves the last sync's entry to this day, so set_current_balance updates it.
     # Left behind, it would be kept as that day's closing balance, and a payment
     # made after that sync would shift every balance before it. If the day is
-    # taken the entry goes, as the history can't end before that day.
+    # taken the entry goes, as the history can't end before that day, unless the
+    # user wrote a note on it.
     def release_current_balance_entry(account, entry, date, taken:)
-      if stays_behind?(account, entry)
-        entry.valuation.update!(kind: "reconciliation")
-        entry.update!(name: Valuation.build_reconciliation_name(account.accountable_type))
+      if stays_behind?(account, entry) || (taken && entry.notes.present?)
+        keep_as_reconciliation(account, entry)
       elsif taken
         entry.destroy!
       else

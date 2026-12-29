@@ -21,4 +21,11 @@ class UpAccountTest < ActiveSupport::TestCase
     assert_not_includes needs_setup, linked
     assert_equal 1, @up_item.unlinked_accounts_count
   end
+
+  test "balance_reported? needs a finite balance" do
+    reported = ->(value) { UpAccount.new(raw_payload: { balance: { value: value } }).balance_reported? }
+
+    assert reported.("0.00")
+    [ nil, "n/a", "NaN", "Infinity" ].each { |value| assert_not reported.(value), value.inspect }
+  end
 end

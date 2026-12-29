@@ -61,7 +61,7 @@ class UpAccount < ProviderAccount
   # one is stored as 0, like a balance that really is 0.
   def balance_reported?
     balance = raw_payload.to_h.with_indifferent_access[:balance]
-    balance.is_a?(Hash) && BigDecimal(balance[:value].to_s, exception: false).present?
+    balance.is_a?(Hash) && BigDecimal(balance[:value].to_s, exception: false)&.finite?
   end
 
   # Suggested Sure accountable type derived from Up's account type, or nil.

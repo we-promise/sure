@@ -143,14 +143,15 @@ class BrexAccount < ProviderAccount
   end
 
   # Whether the latest snapshot holds a usable balance. A malformed one is stored
-  # as 0, like a balance that really is 0, and counts as 0 in the total of the cards.
+  # as 0, like a balance that really is 0. The total of the cards counts such a card
+  # as 0 and leaves out one without a balance, so every card needs a usable one.
   def balance_reported?
     snapshot = raw_payload.to_h.with_indifferent_access
-    balances = [ snapshot, *snapshot[:raw_card_accounts] ].filter_map { |data| data[:current_balance] }
 
-    balances.any? && balances.all? do |money|
+    [ snapshot, *snapshot[:raw_card_accounts] ].all? do |data|
+      money = data[:current_balance]
       amount = money.is_a?(Hash) ? money[:amount] : money
-      BigDecimal(amount.to_s, exception: false).present?
+      BigDecimal(amount.to_s, exception: false)&.finite?
     end
   end
 
