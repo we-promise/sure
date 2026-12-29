@@ -5120,9 +5120,10 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     Family::DataImporter.new(@family, full_export_ndjson(source_account.family)).import!
 
     imported = @family.accounts.find_by!(name: "Stock plan").equity_grants.sole
-    kept = Family::DataImporter::EQUITY_GRANT_ATTRIBUTES + %w[security_id]
+    # Every column but these, so one the backup leaves out fails here.
+    kept = EquityGrant.column_names - %w[id account_id created_at updated_at]
     assert_equal grant.attributes.slice(*kept), imported.attributes.slice(*kept)
-    vest_values = Family::DataImporter::EQUITY_VEST_ATTRIBUTES
+    vest_values = EquityVest.column_names - %w[id equity_grant_id created_at updated_at]
     assert_equal grant.vests.map { |vest| vest.attributes.slice(*vest_values) }, imported.vests.map { |vest| vest.attributes.slice(*vest_values) }
   end
 
@@ -5176,6 +5177,35 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal [ "GRNT", "XNAS", true ], imported.security.then { |restored| [ restored.ticker, restored.exchange_operating_mic, restored.offline ] }
   end
 
+  test "a grant's security whose provider was turned off comes back with that provider" do
+    source_account, grant = stock_plan_grant
+    grant.security.update!(price_provider: "tiingo", offline: true, offline_reason: "provider_disabled")
+    ndjson = full_export_ndjson(source_account.family)
+    source_account.family.destroy!
+
+    { [ "twelve_data" ] => [ "tiingo", true, "provider_disabled" ], [ "tiingo" ] => [ "tiingo", false, nil ] }.each do |enabled, expected|
+      Setting.stubs(:enabled_securities_providers).returns(enabled)
+      Security.where(ticker: "GRNT").destroy_all
+      family = Family.create!(name: "Restored", currency: "USD")
+      Family::DataImporter.new(family, ndjson).import!
+
+      security = family.accounts.sole.equity_grants.sole.security
+      assert_equal expected, [ security.price_provider, security.offline, security.offline_reason ]
+      family.destroy!
+    end
+  end
+
+  test "a queue that is down doesn't interrupt restoring a grant without a security" do
+    source_account, grant = stock_plan_grant
+    grant.update_columns(security_id: nil)
+    EquityGrantSecurityJob.stubs(:perform_later).raises(StandardError, "queue down")
+
+    result = Family::DataImporter.new(@family, full_export_ndjson(source_account.family)).import!
+
+    assert_equal [ @family.accounts.find_by!(name: "Stock plan").id ], result[:account_ids]
+    assert_equal 1, result[:summary]["equity_grants"]["created"]
+  end
+
   test "importing a grant twice in a session updates it, and keeps a security found in between" do
     source_account, grant = stock_plan_grant
     grant.update_columns(security_id: nil)
@@ -5208,7 +5238,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     record = ndjson.split("\n").map { |line| JSON.parse(line) }.find { |line| line["type"] == "EquityGrant" }
     broken = [ { "forfeited_on" => "someday" }, { "total_units" => "lots" }, { "vests" => [ { "vest_date" => "2027-01-01", "units" => 5 }, { "vest_date" => "later", "units" => 5 } ] },
                { "vests" => [ { "vest_date" => "2027-01-01", "units" => 5, "currency" => "DOLLARS" } ] },
-               { "grant_date" => "1" * 129 }, { "vests" => [ nil ] }, { "vests" => { "vest_date" => "2027-01-01", "units" => 5 } },
+               { "grant_date" => "1" * 129 }, { "vests" => [ nil ] }, { "vests" => false }, { "notes" => "a\0b" }, { "ticker" => "A\0" },
+               { "security" => { "ticker" => "GRNT", "name" => "a\0b", "exchange_operating_mic" => "XNAS" } }, { "vests" => [ { "vest_date" => "2027-01-01", "units" => 5, "currency" => "\0" } ] }, { "vests" => { "vest_date" => "2027-01-01", "units" => 5 } },
                { "security" => "GRNT" }, { "security" => { "ticker" => "" } }, { "security" => { "ticker" => "", "exchange_operating_mic" => "XNAS" } },
                { "security" => { "ticker" => "GRNT", "exchange_operating_mic" => 42 } } ]
     records = broken.each_with_index.map { |change, index| record.merge("data" => record["data"].merge("id" => "bad-#{index}", "grant_identifier" => "BAD-#{index}", **change)) }

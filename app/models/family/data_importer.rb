@@ -35,7 +35,7 @@ class Family::DataImporter
   PROPERTY_DETAIL_ATTRIBUTES = %w[year_built area_value area_unit].freeze
   PROPERTY_ADDRESS_ATTRIBUTES = %w[line1 line2 locality region county postal_code country].freeze
   EQUITY_GRANT_ATTRIBUTES = %w[grant_identifier ticker grant_type grant_date total_units strike_price forfeited_on notes].freeze
-  SECURITY_ATTRIBUTES = %w[name exchange_operating_mic exchange_mic exchange_acronym country_code country_source kind website_url offline].freeze
+  SECURITY_ATTRIBUTES = %w[name exchange_operating_mic exchange_mic exchange_acronym country_code country_source kind website_url offline offline_reason price_provider].freeze
   EQUITY_VEST_ATTRIBUTES = %w[vest_date units units_withheld net_proceeds currency].freeze
   VEHICLE_DETAIL_ATTRIBUTES = %w[make model year mileage_value mileage_unit].freeze
   ACCOUNTABLE_TYPE_CLASSES = {
@@ -1637,7 +1637,9 @@ class Family::DataImporter
           next
         end
 
-        vests = data["vests"] || []
+        # The database refuses a NUL character, which would stop the whole restore.
+        field = data.keys.find { |key| nul_character?(data[key]) }
+        vests = data["vests"].nil? ? [] : data["vests"]
         field = "vests" unless vests.is_a?(Array) && vests.all?(Hash)
         field = "security" unless data["security"].blank? || (data["security"].is_a?(Hash) && data["security"]["exchange_operating_mic"].then { |mic| mic.nil? || mic.is_a?(String) })
         if field
@@ -2172,6 +2174,14 @@ class Family::DataImporter
       ActiveModel::Type::Boolean.new.cast(value)
     end
 
+    def nul_character?(value)
+      case value
+      when String then value.include?("\0")
+      when Array then value.any? { |item| nul_character?(item) }
+      when Hash then nul_character?(value.values)
+      end
+    end
+
     # No value: nil or an empty string. blank? also takes false, [] and {},
     # which are malformed values to refuse, not missing ones to skip.
     def missing_import_value?(value)
@@ -2233,7 +2243,10 @@ class Family::DataImporter
     end
 
     def apply_security_metadata(security, ticker, attributes)
-      security.offline = truthy?(attributes[:offline]) || false if security.new_record?
+      if security.new_record?
+        security.offline = truthy?(attributes[:offline]) || false
+        restore_disabled_provider(security, attributes) if security.offline?
+      end
       assign_if_blank_or_placeholder(security, :name, attributes[:name].presence, placeholder: ticker)
       assign_if_blank(security, :exchange_operating_mic, attributes[:exchange_operating_mic].presence&.upcase)
       assign_if_blank(security, :exchange_mic, attributes[:exchange_mic].presence)
@@ -2249,6 +2262,18 @@ class Family::DataImporter
       security.kind = security_kind_for(attributes[:kind]) if security.new_record? || security.kind.blank?
 
       security.save! if security.new_record? || security.changed?
+    end
+
+    # A listing that was offline only because its provider was turned off keeps
+    # the provider and the reason, so turning it on brings the prices back. It's
+    # online already where the provider is on.
+    def restore_disabled_provider(security, attributes)
+      provider = attributes[:price_provider].presence_in(Security.valid_price_providers)
+      return unless provider && attributes[:offline_reason] == "provider_disabled"
+
+      security.price_provider = provider
+      security.offline = Setting.enabled_securities_providers.exclude?(provider)
+      security.offline_reason = "provider_disabled" if security.offline?
     end
 
     def assign_if_blank(record, attribute, value)
