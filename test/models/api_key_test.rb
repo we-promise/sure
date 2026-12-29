@@ -306,6 +306,17 @@ class ApiKeyTest < ActiveSupport::TestCase
     end
   end
 
+  test "saving a key again keeps its expiration" do
+    @api_key.expiration = "30_days"
+    @api_key.save!
+
+    travel 1.day do
+      assert_no_changes -> { ApiKey.find(@api_key.id).expires_at } do
+        @api_key.update!(name: "Renamed")
+      end
+    end
+  end
+
   test "a custom expiration needs a valid date that has not passed" do
     {
       "" => "can't be blank",

@@ -27,7 +27,7 @@ class ApiKey < ApplicationRecord
 
   # Callbacks
   before_validation :set_display_key
-  before_validation :set_expires_at, if: :expiration
+  before_validation :set_expires_at, on: :create, if: :expiration
   before_destroy :prevent_demo_monitoring_key_destroy!
 
   # Scopes
