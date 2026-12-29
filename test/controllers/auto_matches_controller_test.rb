@@ -193,7 +193,7 @@ class AutoMatchesControllerTest < ActionDispatch::IntegrationTest
     assert good.pending?
     assert stale.pending?
 
-    # A resplit changes the inflow part's amount and keeps its pending match.
+    # An edit changes the inflow's amount and keeps its pending match.
     stale_inflow.update_column(:amount, -250)
 
     patch bulk_update_auto_matches_url, params: { status: "confirmed", transfer_ids: [ stale.id, good.id ] }

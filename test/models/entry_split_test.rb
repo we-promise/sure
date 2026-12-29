@@ -486,31 +486,52 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert_equal "Part 1", part.reload.name
   end
 
-  test "resplit! by id keeps a pending match, which then can't be confirmed with unequal amounts" do
-    part, other = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ])
-    transfer = link_split_part_to_loan(part, status: "pending")
+  # With unequal amounts it could never be confirmed, and an export holding it
+  # could not be restored.
+  test "resplit! by id removes a pending match on either side only when its part's amount changes" do
+    { 100 => 1, -100 => -1 }.each do |total, sign|
+      parent = create_transaction(amount: total, name: "Payment", account: accounts(:depository))
+      part, other = parent.split!([ { name: "Principal", amount: 60 * sign }, { name: "Interest", amount: 40 * sign } ])
+      match = create_transaction(amount: -60 * sign, name: "Other leg", account: accounts(:investment))
+      outflow, inflow = [ part, match ].sort_by { |entry| -entry.amount }
+      transfer = Transfer.create!(inflow_transaction: inflow.transaction, outflow_transaction: outflow.transaction, status: "pending", amount: 60)
 
-    assert @entry.resplit!([ { id: part.id, name: "Principal", amount: 50 }, { id: other.id, name: "Interest", amount: 50 } ])
-    assert_equal 50, part.reload.amount
+      assert parent.resplit!([ { id: part.id, name: "Renamed", amount: 60 * sign }, { id: other.id, name: "Interest", amount: 40 * sign } ])
+      assert transfer.reload.pending?
 
-    assert_raises(ActiveRecord::RecordInvalid) { transfer.reload.confirm! }
-    assert transfer.reload.pending?
+      assert_no_difference -> { RejectedTransfer.count } do
+        assert parent.resplit!([ { id: part.id, name: "Renamed", amount: 50 * sign }, { id: other.id, name: "Interest", amount: 50 * sign } ])
+      end
+      assert_not Transfer.exists?(transfer.id)
+      assert_equal [ 50 * sign, -60 * sign ], [ part.reload.amount, match.reload.amount ]
+    end
   end
 
-  test "confirm! re-reads legs a resplit changed after they were loaded" do
+  # Legs in two currencies stay valid at any amounts, so nothing else would stop
+  # a match guessed at 60 from being confirmed at 5.
+  test "resplit! by id removes a pending match in another currency when its part's amount changes" do
+    part, other = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ])
+    received = create_transaction(amount: -55, currency: "EUR", name: "Received", account: accounts(:investment))
+    transfer = Transfer.create!(inflow_transaction: received.transaction, outflow_transaction: part.transaction, status: "pending", amount: 60)
+
+    assert @entry.resplit!([ { id: part.id, name: "Principal", amount: 5 }, { id: other.id, name: "Interest", amount: 95 } ])
+    assert_not Transfer.exists?(transfer.id)
+  end
+
+  test "confirm! re-reads legs an edit changed after they were loaded" do
     part, other = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ])
     transfer = Transfer.find(link_split_part_to_loan(part, status: "pending").id)
     assert_equal 60, transfer.outflow_transaction.entry.amount
     assert_equal(-60, transfer.inflow_transaction.entry.amount)
 
-    assert @entry.resplit!([ { id: part.id, name: "Principal", amount: 50 }, { id: other.id, name: "Interest", amount: 50 } ])
+    Entry.find(part.id).update!(amount: 50)
 
     assert_raises(ActiveRecord::RecordInvalid) { transfer.confirm! }
     assert transfer.reload.pending?
     assert_equal "standard", part.transaction.reload.kind
   end
 
-  test "confirm! re-reads a receiving leg a resplit changed after it was loaded" do
+  test "confirm! re-reads a receiving leg an edit changed after it was loaded" do
     income = create_transaction(amount: -100, name: "Refund", account: accounts(:depository))
     part, other = income.split!([ { name: "A", amount: -60 }, { name: "B", amount: -40 } ])
     savings_entry = create_transaction(account: accounts(:investment), amount: 60, name: "Transfer out")
@@ -518,7 +539,7 @@ class EntrySplitTest < ActiveSupport::TestCase
     transfer = Transfer.find(created.id)
     assert_equal(-60, transfer.inflow_transaction.entry.amount)
 
-    assert income.resplit!([ { id: part.id, name: "A", amount: -50 }, { id: other.id, name: "B", amount: -50 } ])
+    Entry.find(part.id).update!(amount: -50)
 
     assert_raises(ActiveRecord::RecordInvalid) { transfer.confirm! }
     assert transfer.reload.pending?

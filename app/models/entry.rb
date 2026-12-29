@@ -1168,6 +1168,10 @@ class Entry < ApplicationRecord
 
     # The edit form doesn't carry a part's exclusion, so a split hash without :excluded keeps it.
     #
+    # A pending transfer match was guessed from the old amount, so it goes when the amount changes.
+    # Kept with legs that no longer offset, it could never be confirmed, and an export holding it
+    # could not be restored.
+    #
     # Tags are saved as taggings alone, so a tag-only change saves neither the transaction nor the
     # entry; the touch moves Family#entries_cache_version for caches filtered on tags.
     def update_split_part!(part, split_attrs)
@@ -1177,6 +1181,7 @@ class Entry < ApplicationRecord
       attrs = { name: split_attrs[:name], amount: split_attrs[:amount] }
       attrs[:excluded] = TRUTHY_VALUES.include?(split_attrs[:excluded]) unless split_attrs[:excluded].nil?
       part.update!(attrs)
+      part.entryable.transfer&.destroy! if part.saved_change_to_amount?
       part.touch if part.entryable.tag_ids.sort != tag_ids_before
     end
 

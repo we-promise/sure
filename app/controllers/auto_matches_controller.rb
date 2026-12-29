@@ -76,7 +76,7 @@ class AutoMatchesController < ApplicationController
           updated_count += 1
         end
       rescue ActiveRecord::RecordNotFound, ActiveRecord::RecordInvalid
-        # Already rejected (destroyed) by a concurrent action, or a resplit
+        # Already rejected (destroyed) by a concurrent action, or an edit
         # left its legs no longer offsetting; skip it and keep going through
         # the rest of the selection.
         next

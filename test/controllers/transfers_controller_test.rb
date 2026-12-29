@@ -1445,11 +1445,11 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Principal", transfer.reload.notes
   end
 
-  test "confirming a transfer a resplit unbalanced shows an alert" do
+  test "confirming a transfer an edit unbalanced shows an alert" do
     parent = create_transaction(account: accounts(:depository), amount: 100, name: "Mortgage")
-    part, other = parent.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ])
+    part = parent.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
     transfer = link_split_part_to_loan(part, status: "pending")
-    assert parent.resplit!([ { id: part.id, name: "Principal", amount: 50 }, { id: other.id, name: "Interest", amount: 50 } ])
+    part.update!(amount: 50)
     alert = I18n.t("activerecord.errors.models.transfer.opposite_amounts")
 
     patch transfer_url(transfer), params: { transfer: { status: "confirmed", notes: "Principal" } }, headers: { "Referer" => transactions_url }
