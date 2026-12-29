@@ -89,6 +89,17 @@ class EquityGrantTest < ActiveSupport::TestCase
     assert_equal Money.new(0, "USD"), EquityGrant.find(option.id).unit_value
   end
 
+  test "a price already read isn't kept for another security" do
+    security = Security.create!(ticker: "ACME", name: "Acme Corp")
+    security.prices.create!(date: Date.current, price: 200, currency: "USD")
+    @grant.update_columns(security_id: security.id)
+    assert_equal Money.new(200, "USD"), @grant.latest_price
+
+    @grant.update!(ticker: "MSFT")
+
+    assert_nil @grant.latest_price
+  end
+
   test "has no value until its security has been resolved" do
     assert_nil EquityGrant.find(@grant.id).latest_price
   end

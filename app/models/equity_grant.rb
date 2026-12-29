@@ -81,13 +81,14 @@ class EquityGrant < ApplicationRecord
   end
 
   def latest_price=(price)
+    @priced_security_id = security_id
     @latest_price = price && Money.new(price.price, price.currency)
   end
 
-  # The latest stored price of the grant's security. Nil until the security has
-  # been resolved and priced.
+  # The latest stored price of the grant's security, read again when that
+  # changes. Nil until the security has been resolved and priced.
   def latest_price
-    self.latest_price = security&.prices&.order(date: :desc)&.first unless defined?(@latest_price)
+    self.latest_price = security&.prices&.order(date: :desc)&.first unless defined?(@latest_price) && @priced_security_id == security_id
     @latest_price
   end
 
