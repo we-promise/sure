@@ -53,6 +53,16 @@ class EquityVest::ScheduleTest < ActiveSupport::TestCase
     assert build(vest_date: "2026-03-15", units: "20", count: "2", every_months: "3").save
   end
 
+  test "refuses them too when the grant was forfeited while the schedule was being saved" do
+    schedule = build(vest_date: "2026-03-15", units: "20")
+    assert schedule.valid?
+    EquityGrant.find(@grant.id).update!(forfeited_on: Date.new(2026, 1, 15))
+
+    assert_not schedule.save
+    assert_match "forfeited on January 15, 2026", schedule.errors.full_messages.sole
+    assert_empty @grant.vests.reload
+  end
+
   private
     def build(**attributes)
       EquityVest::Schedule.new(account: @account, equity_grant_id: @grant.id, **attributes)

@@ -34,13 +34,16 @@ class EquityVest::Schedule
     return false unless valid?
 
     # Locked, so the same form sent twice skips the dates the first one added.
+    # Checked again there, as the grant can have been forfeited meanwhile.
     grant.with_lock do
+      next false unless valid?
+
       taken = grant.vests.where(vest_date: dates).pluck(:vest_date)
       (dates - taken).each { |date| grant.vests.create!(vest_date: date, units: units) }
       @skipped = taken.size
       @added = dates.size - taken.size
+      true
     end
-    true
   end
 
   private

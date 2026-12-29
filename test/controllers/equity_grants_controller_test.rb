@@ -134,6 +134,14 @@ class EquityGrantsControllerTest < ActionDispatch::IntegrationTest
     assert_nil @grant.reload.forfeited_on
   end
 
+  test "an update without the grant's fields is a bad request" do
+    grant = @account.equity_grants.create!(ticker: "ACME")
+
+    patch equity_grant_path(grant)
+
+    assert_response :bad_request
+  end
+
   test "deletes a grant with its vests" do
     @grant.vests.create!(vest_date: Date.current, units: 1)
 

@@ -73,7 +73,7 @@ class EquityGrantsController < ApplicationController
     # Without a forfeit date the form didn't change, so a form opened before the
     # grant was forfeited doesn't bring its units back.
     def changed_grant_params
-      opened_with = params[:equity_grant][:forfeited_on_was]
-      grant_params[:forfeited_on] == opened_with ? grant_params.except(:forfeited_on) : grant_params
+      changes = grant_params
+      changes[:forfeited_on] == params[:equity_grant][:forfeited_on_was] ? changes.except(:forfeited_on) : changes
     end
 end
