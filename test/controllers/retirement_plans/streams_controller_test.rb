@@ -197,6 +197,16 @@ class RetirementPlans::StreamsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: explainer
   end
 
+  test "a stream's saved decimals are kept, so saving the form unchanged keeps its amount" do
+    stream = RetirementPlan.create!(user: @user).streams.create!(kind: "expense", name: "Rent", annual_amount: BigDecimal("1234.5678"), currency: "JPY", source: "manual")
+
+    get edit_retirement_plan_stream_url(stream)
+
+    assert_select "input[name='retirement_plan_stream[annual_amount]'][value='1234.5678']"
+    hint_id = css_select("input[name='retirement_plan_stream[annual_amount]']").first["aria-describedby"]
+    assert_select "p##{hint_id}"
+  end
+
   test "a user's own stream can be changed and deleted" do
     stream = RetirementPlan.create!(user: @user).streams.create!(kind: "expense", name: "Mine", annual_amount: 5, source: "manual")
 

@@ -2,18 +2,36 @@
 
 <%# `disabled` is set server-side for a fixed loan so the row is not submitted
     even without JavaScript; the Stimulus controller toggles it from there. %>
-<div class="flex items-center gap-2" data-rate-change-row>
-  <%= render "loans/rate_change_field",
-             label: t("loans.form.rate_change_effective_date"), type: "date",
-             name: "account[accountable_attributes][rate_changes][][effective_date]",
-             value: effective_date, disabled: disabled %>
+<%# Below sm the date, the rate and Remove each take a line: squeezed into
+    one line on a phone, the rate (with its symbol and calculator button)
+    was only about 60 px wide. From sm up the row is unchanged; the date
+    takes the rate's height when its calculator is open. %>
+<div class="flex items-stretch gap-2 max-sm:flex-wrap" data-rate-change-row>
+  <%# contents: from sm up the wrapper is invisible to the layout, as before. %>
+  <div class="contents max-sm:block max-sm:basis-full">
+    <%= render "loans/rate_change_field",
+               label: t("loans.form.rate_change_effective_date"), type: "date",
+               name: "account[accountable_attributes][rate_changes][][effective_date]",
+               value: effective_date, disabled: disabled %>
+  </div>
 
-  <%= render "loans/rate_change_field",
-             label: t("loans.form.rate_change_rate"), type: "number",
-             name: "account[accountable_attributes][rate_changes][][rate]",
-             value: rate, disabled: disabled,
-             attributes: { step: "0.005", min: "0", max: "100" } %>
+  <%# A decimal field, so "3,5" is read as 3.5; it has no id because the row
+      is also the template every added row is cloned from. %>
+  <%= fields :rate_change, builder: StyledFormBuilder do |rate_form| %>
+    <%= rate_form.decimal_field :rate,
+          label: t("loans.form.rate_change_rate"),
+          aria: { label: t("loans.form.rate_change_rate") },
+          name: "account[accountable_attributes][rate_changes][][rate]",
+          id: nil,
+          autocomplete: "off",
+          value: rate,
+          disabled: disabled,
+          step: "0.005",
+          min: 0,
+          max: 100,
+          container_class: "max-sm:basis-full" %>
+  <% end %>
 
-  <%= render DS::Button.new(text: t("loans.form.rate_change_remove"), variant: "ghost", type: "button", class: "shrink-0",
+  <%= render DS::Button.new(text: t("loans.form.rate_change_remove"), variant: "ghost", type: "button", class: "shrink-0 self-center max-sm:ml-auto",
                             disabled: disabled, data: { action: "loan-rate-changes#remove" }) %>
 </div>

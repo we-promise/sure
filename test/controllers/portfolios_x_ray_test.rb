@@ -275,7 +275,7 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
 
     # { "rule[limit]" => value } of the form's number inputs.
     def form_limits
-      css_select("form input[type=number]").to_h { |input| [ input["name"].delete_prefix("x_ray[").sub("]", ""), input["value"].to_s ] }
+      css_select("form input[data-money-field-target=amount]").to_h { |input| [ input["name"].delete_prefix("x_ray[").sub("]", ""), input["value"].to_s ] }
     end
 
     def enabled_checks

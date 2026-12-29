@@ -46,14 +46,14 @@ const SPACE = /[\u0020\u00a0\u202f]/
 // such a shape does not group properly ("1.50.000", "1,5.25", "1 2 3"), and
 // undefined for a shape this does not settle: no separator, or one separator
 // once ("12,50", "1,234").
-function readGroupedText(number) {
+function readGroupedText(number, limit) {
   const separators = number.match(/[.,]/g) ?? []
   const kinds = new Set(separators)
   const spaced = SPACE.test(number)
   if (!spaced && separators.length <= 1) return undefined
 
   if (kinds.size === 1 && separators.length > 1) {
-    const whole = parseGroupedWholeNumber(number)
+    const whole = parseGroupedWholeNumber(number, limit)
     return whole === null ? null : String(whole)
   }
 
@@ -132,11 +132,11 @@ export function readAmountPaste(text, options = {}) {
   // is left to the browser instead of being rounded.
   let plain
   if (precision === 0 && /[.,]/.test(match[2])) {
-    const whole = parseGroupedWholeNumber(match[2])
+    const whole = parseGroupedWholeNumber(match[2], options.read?.limit)
     if (whole === null) return null
     plain = String(whole)
   } else {
-    const grouped = readGroupedText(match[2])
+    const grouped = readGroupedText(match[2], options.read?.limit)
     if (grouped === null) return null
     plain = grouped ?? statementDecimalText(match[2], separator)
     if (plain === null) return null
@@ -145,7 +145,7 @@ export function readAmountPaste(text, options = {}) {
   // Past the largest amount the field reads, the written text would not read
   // again; such a paste is left to the browser, which shows it as invalid.
   const value = Number(plain)
-  if (!Number.isFinite(value) || exceedsAmountLimit(plain)) return null
+  if (!Number.isFinite(value) || exceedsAmountLimit(plain, options.read?.limit)) return null
   return negative && value !== 0
     ? { value: -value, text: `-${plain}`, decimal: statementDecimal(match[2], plain) }
     : { value: value === 0 ? 0 : value, text: plain, decimal: statementDecimal(match[2], plain) }

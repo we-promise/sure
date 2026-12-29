@@ -1,6 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
 import submittedAmount from "utils/submitted_amount"
-import parseLocaleFloat from "utils/parse_locale_float"
 
 export default class extends Controller {
   static targets = ["customWrapper", "customField", "tickerSelect", "qtyField", "priceField", "priceWarning", "priceWarningMessage"]
@@ -44,7 +43,8 @@ export default class extends Controller {
 
     // Calculate the implied/entered price
     let enteredPriceCents = null
-    const qty = parseLocaleFloat(this.qtyFieldTarget?.value)
+    // The quantity is a decimal field, read the way it is submitted.
+    const qty = this.hasQtyFieldTarget ? submittedAmount(this.application, this.qtyFieldTarget) : null
     // The price is a money field, read the way it submits (its currency's
     // separator, an expression, text it cannot read yet).
     const enteredPrice = this.hasPriceFieldTarget

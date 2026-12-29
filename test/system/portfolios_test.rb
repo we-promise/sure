@@ -215,7 +215,7 @@ class PortfoliosTest < ApplicationSystemTestCase
     end
 
     assert_current_path settings_preferences_path
-    fill_in I18n.t("settings.preferences.show.risk_free_rate_percent"), with: "4.25"
+    fill_in I18n.t("settings.preferences.show.risk_free_rate_percent"), with: "4,25"
     find("body").click
     assert_selector "input[name='user[family_attributes][risk_free_rate_percent]'][value='4.25']"
     assert_equal BigDecimal("4.25"), @user.family.reload.risk_free_rate_percent
@@ -324,12 +324,14 @@ class PortfoliosTest < ApplicationSystemTestCase
       assert_field "allocation_targets[weights][equity]", with: "80"
       assert_field "allocation_targets[weights][fixed_income]", with: "20"
       assert_field "allocation_targets[weights][commodity]", with: ""
+      fill_in "allocation_targets[band]", with: "3,75"
       click_button I18n.t("portfolios.edit_allocation_targets.save")
     end
 
     assert_text I18n.t("portfolios.update_allocation_targets.success")
     assert_current_path filtered
     assert_no_selector "dialog[open]"
+    assert_equal 3.75, @user.reload.portfolio_allocation_targets["band"].to_f
     assert_equal({ "equity" => 80, "fixed_income" => 20 }, @user.reload.portfolio_allocation_targets["weights"])
   end
 

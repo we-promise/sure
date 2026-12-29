@@ -106,10 +106,10 @@
     <%# Hidden and cleared with the date for a reserve: with no deadline there
         is nothing to project the return over. %>
     <div data-goal-kind-target="dateField">
-      <%= f.number_field :expected_annual_return_percent,
-                         label: t("goals.form.fields.expected_annual_return"),
-                         step: "0.01", min: "-50", max: "50",
-                         placeholder: t("goals.form.fields.expected_annual_return_placeholder") %>
+      <%= f.decimal_field :expected_annual_return_percent,
+                          label: t("goals.form.fields.expected_annual_return"),
+                          step: "0.01", min: "-50", max: "50",
+                          placeholder: t("goals.form.fields.expected_annual_return_placeholder") %>
       <p class="mt-1 text-xs text-secondary"><%= t("goals.form.fields.expected_annual_return_hint") %></p>
       <% if goal.persisted? && goal.balance_trend_includes_growth? %>
         <p class="mt-1 text-xs text-secondary"><%= t("goals.form.fields.expected_annual_return_balance_trend") %></p>

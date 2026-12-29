@@ -264,10 +264,12 @@ module ApplicationHelper
     [ currency.default_precision, min_precision.to_i ].max
   end
 
-  # A saved amount as the field's text with the given decimals, rounded as a
-  # decimal (half away from zero, like the browser side) rather than through a
-  # Float, which keeps only about 16 significant digits and turns 0.125 into
-  # 0.12. Text that is not a number is shown as given.
+  # A saved amount as the field's text with the given decimals and a dot,
+  # which a submit without JavaScript reads right (the field shows its own
+  # separator once it connects), rounded as a decimal (half away from zero,
+  # like the browser side) rather than through a Float, which keeps only
+  # about 16 significant digits and turns 0.125 into 0.12. Text that is not a
+  # number is shown as given.
   def money_field_text(value, precision:)
     # A Money's to_s is its formatted text ("$1,234.56"), not a number.
     value = value.amount if value.is_a?(Money)

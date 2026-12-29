@@ -13,7 +13,7 @@ class Settings::PreferencesControllerTest < ActionDispatch::IntegrationTest
     get settings_preferences_url
 
     assert_response :success
-    assert_select "input[type='number'][name='user[family_attributes][risk_free_rate_percent]'][min='-10'][max='100'][step='0.01'][value='4.35']"
+    assert_select "[data-money-field-min-value='-10'][data-money-field-max-value='100'] input[type='text'][name='user[family_attributes][risk_free_rate_percent]'][step='0.01'][value='4.35']"
     input = css_select("input[name='user[family_attributes][risk_free_rate_percent]']").sole
     assert_select "p##{input["aria-describedby"]}", text: I18n.t("settings.preferences.show.risk_free_rate_percent_hint")
   end

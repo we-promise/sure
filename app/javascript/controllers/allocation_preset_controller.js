@@ -12,6 +12,7 @@ export default class extends Controller {
 
     for (const input of this.weightTargets) {
       input.value = weights[input.dataset.assetClass] ?? "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
     }
   }
 }

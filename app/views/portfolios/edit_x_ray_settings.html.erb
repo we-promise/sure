@@ -21,7 +21,7 @@
             <% if rule::DEFAULTS.any? %>
               <div class="grid grid-cols-2 gap-3">
                 <% rule::DEFAULTS.each_key do |name| %>
-                  <%= fields.number_field name, label: t(".limits.#{rule.key}.#{name}"), value: x_ray_input_value(limits[name]),
+                  <%= fields.decimal_field name, label: t(".limits.#{rule.key}.#{name}"), value: x_ray_input_value(limits[name]),
                         min: 0, max: 100, step: "any", required: true %>
                 <% end %>
               </div>

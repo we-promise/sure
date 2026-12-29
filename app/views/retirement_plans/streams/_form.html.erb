@@ -9,7 +9,13 @@
 
   <%= f.select :kind, RetirementPlan::Stream::KINDS.map { |kind| [ t(".kinds.#{kind}"), kind ] }, label: t(".kind") %>
   <%= f.text_field :name, label: t(".name"), required: true %>
-  <%= f.number_field :annual_amount, label: t(".annual_amount"), help_text: t(".annual_amount_hint"), step: "0.01", min: "0.01", required: true %>
+  <%# min_precision keeps a saved amount's decimals (scale 4), so saving the
+      form unchanged, say after renaming the stream, leaves the amount as it is. %>
+  <%= f.money_field :annual_amount, label: t(".annual_amount"), min: "0.01", required: true,
+                    hide_currency: true, default_currency: stream.currency.presence || Current.family.currency,
+                    min_precision: amount_decimals(stream.annual_amount),
+                    aria: { describedby: f.field_id(:annual_amount, :help_text) } %>
+  <p id="<%= f.field_id(:annual_amount, :help_text) %>" class="text-xs text-secondary -mt-2"><%= t(".annual_amount_hint") %></p>
   <%= f.number_field :start_year, label: t(".start_year"), step: "1", placeholder: t(".start_year_placeholder") %>
   <%= f.number_field :end_year, label: t(".end_year"), help_text: t(".end_year_hint"), step: "1", placeholder: t(".end_year_placeholder") %>
   <div class="flex items-center justify-between gap-3">

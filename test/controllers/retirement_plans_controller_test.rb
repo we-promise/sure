@@ -34,12 +34,13 @@ class RetirementPlansControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: I18n.t("retirement_plans.show.title")
   end
 
+  # Shown with the step's decimals, as the decimal field normalizes them.
   test "the form opens on the defaults when nothing is saved" do
     get edit_retirement_plan_url
 
     assert_response :success
-    assert_select "input[name='retirement_plan[safe_withdrawal_rate_percent]'][value='4.0']"
-    assert_select "input[name='retirement_plan[expected_annual_return_percent]'][value='5.0']"
+    assert_select "input[name='retirement_plan[safe_withdrawal_rate_percent]'][value='4.00']"
+    assert_select "input[name='retirement_plan[expected_annual_return_percent]'][value='5.00']"
   end
 
   # The rate is a share of tracked income, so the form names that income.

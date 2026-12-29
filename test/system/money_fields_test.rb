@@ -12,6 +12,19 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     @user.update!(show_sidebar: false, show_ai_sidebar: false)
   end
 
+  # The server writes a saved euro amount with a dot, so a submit without
+  # JavaScript reads it right; the field shows it with the comma, and an
+  # unchanged save keeps the amount.
+  test "a saved euro amount shows with a comma and saves unchanged" do
+    eur = @user.family.accounts.create!(name: "EUR Savings", balance: 1_000, currency: "EUR", accountable: Depository.new)
+    entry = eur.entries.create!(date: Date.current, amount: 12.5, currency: "EUR", name: "Bakery", entryable: Transaction.new)
+
+    visit transaction_url(entry)
+    assert_selector("input[name='entry[amount]']") { |input| input.value == "12,50" }
+    submitted = 'new FormData(document.querySelector("input[name=\'entry[amount]\']").form).get("entry[amount]")'
+    assert_equal "12.50", page.evaluate_script(submitted)
+  end
+
   test "a transfer reads a comma decimal expression and comma fees" do
     visit transactions_url
     click_on "New transaction"
@@ -57,6 +70,24 @@ class MoneyFieldsTest < ApplicationSystemTestCase
       assert_equal BigDecimal(saved_limit.to_s), card.credit_limit, currency
       assert_equal BigDecimal(saved_floor.to_s), card.minimum_payment_floor, currency
     end
+  end
+
+  test "a credit card's rates are decimal fields with the locale's decimal comma" do
+    @user.update!(locale: "de")
+    card = accounts(:credit_card)
+    visit edit_credit_card_path(card)
+    fill_in "account[accountable_attributes][apr]", with: "19,9"
+    fill_in "account[accountable_attributes][minimum_payment_percent]", with: "2,5"
+    fill_in "account[accountable_attributes][intro_apr_expires_on]", with: Date.current + 6.months
+    fill_in "account[accountable_attributes][after_intro_apr]", with: "24,99"
+    find("input[name='account[accountable_attributes][after_intro_apr]']").send_keys :tab
+    find("form [type='submit']").click
+
+    assert_no_selector "input[name='account[accountable_attributes][apr]']"
+    saved = card.reload.credit_card
+    assert_equal BigDecimal("19.9"), saved.apr
+    assert_equal BigDecimal("2.5"), saved.minimum_payment_percent
+    assert_equal BigDecimal("24.99"), saved.after_intro_apr
   end
 
   test "a card's stored amounts keep their decimals in a currency without them" do

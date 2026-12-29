@@ -21,16 +21,16 @@
       <div class="grid grid-cols-2 gap-3">
         <%= form.fields_for :weights do |weights| %>
           <% Security::ASSET_CLASSES.each do |asset_class| %>
-            <%= weights.number_field asset_class,
+            <%= weights.decimal_field asset_class,
                   label: t(".weight", asset_class: asset_class_name(asset_class)),
                   value: target_input_value(@targets.weights[asset_class]),
                   min: 0, max: 100, step: "any",
-                  data: { allocation_preset_target: "weight", asset_class: asset_class } %>
+                  amount_data: { allocation_preset_target: "weight", asset_class: asset_class } %>
           <% end %>
         <% end %>
       </div>
 
-      <%= form.number_field :band, label: t(".band"), value: target_input_value(@targets.band),
+      <%= form.decimal_field :band, label: t(".band"), value: target_input_value(@targets.band),
             min: 0, max: Portfolio::AllocationTargets::MAX_BAND, step: "any", required: true %>
 
       <div class="flex justify-end gap-2">
