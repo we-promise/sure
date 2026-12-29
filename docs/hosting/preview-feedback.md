@@ -249,18 +249,24 @@ not count. The optional `X-Sure-Client` header selects one of these fixed values
 - `sure_cli`
 - `flutter_android`
 - `flutter_ios`
+- `flutter_web` (Flutter in a browser, including mobile browsers)
+- `flutter_desktop` (native Flutter on Linux, macOS or Windows)
 - `swift_mobile`
-- `other`
-- `unknown`
+- `kotlin_mobile` (native Android)
+- `other` (explicit fallback or any unrecognized nonblank value)
+- `unknown` (missing, blank or explicitly `unknown`)
 
-Values are trimmed and case-normalized. Missing/blank headers become `unknown`;
-unrecognized values become `other`. Only the normalized category is sent as the
-`client` property or included in Redis keys, never the raw header. Identification
-is self-reported and is not an authentication or authorization mechanism.
-Flutter supplies its platform category through its shared header builders;
-CLI/Swift and third-party clients must send their corresponding header. Older
-clients without it remain `unknown`. Updating the server alone cannot identify
-those older clients. Flutter web/desktop use `other`.
+Flutter checks for a web build before the host operating system. Its Fuchsia
+target sends `other`. Sure's Rails web interface and the macOS desktop app
+that wraps it use the separate `web_ui_served_daily` event.
+
+Sure trims and lowercases the header. Only the normalized category goes into
+the `client` property and Redis keys. The header is self-reported and has no
+effect on authentication or authorization.
+
+Older servers count unfamiliar categories such as `kotlin_mobile` under
+`other`. Upgrading the server alone cannot distinguish older Flutter builds
+that send `other`. Past `other` counts cannot be split by client.
 
 Every category shares the same persistent installation pseudonym. Deduplicate
 across categories when counting total active API installations. These events

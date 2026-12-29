@@ -108,6 +108,9 @@ fr:
         template_found: Configuration modèle trouvée
         title: Configurez votre importation
       trade_import:
+        amount_label: "Montant"
+        activity_label: "Type d'activité"
+        activity_hint: "Les lignes marquées Dividend, Interest ou Fee sont importées avec la valeur de la colonne montant. Les lignes Buy et Sell utilisent toujours la quantité et le prix, et leur libellé détermine le sens. Le réglage du signe de la quantité ne s'applique qu'aux lignes sans libellé d'activité."
         account_label: Compte
         apply_configuration: Appliquer la configuration
         buys_are_negative: Les achats sont en quantité négative
@@ -200,6 +203,15 @@ fr:
         title: Confirmer votre importation
     qif_category_selections:
       show:
+        unknown_account_type_title:
+          other: "Types de compte inconnus"
+          one: "Type de compte inconnu"
+        unknown_account_type_name: "« %{type} »"
+        unknown_account_type_description:
+          other: "Ce fichier QIF contient les types de compte %{types}, que %{product_name} ne reconnaît pas. Leurs transactions seront importées comme celles d'un compte bancaire."
+          one: "Ce fichier QIF contient le type de compte %{types}, que %{product_name} ne reconnaît pas. Ses transactions seront importées comme celles d'un compte bancaire."
+        selection_list_changed_title: "Les catégories et les étiquettes ont changé"
+        selection_list_changed_description: "Avec le nouveau format de date, le fichier contient des catégories ou des étiquettes différentes. Vérifiez la sélection ci-dessous ; toutes les entrées sont de nouveau sélectionnées."
         categories_found:
           one: 1 catégorie trouvée
           other: "%{count} catégories trouvées"

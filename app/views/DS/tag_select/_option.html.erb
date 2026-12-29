@@ -9,7 +9,7 @@
         data-tag-name="<%= tag.name %>"
         data-tag-color="<%= tag.color %>"
         data-filter-name="<%= tag.name %>">
-  <span class="check-icon w-5 shrink-0 <%= "hidden" unless selected %>">
+  <span class="check-icon w-5 shrink-0 <%= "invisible" unless selected %>">
     <%= view_helpers.icon("check") %>
   </span>
   <span data-tag-select-badge>
