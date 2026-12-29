@@ -152,6 +152,48 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     assert_not @plan.streams.exists?(source: "seeded_loan")
   end
 
+  # An interest-free loan in a payment holiday: the payment due on the
+  # reference date is zero, and a stream cannot be.
+  test "a loan with no repayment due seeds nothing" do
+    loan_account = own_loan(balance: 45_000, term_months: 60)
+    loan_account.loan.update!(interest_rate: 0, term_change_rows: [ { effective_date: "2025-06-10", payment: "0" } ])
+    assert Loan::PayoffProjection.new(Loan.find(loan_account.loan.id), as_of: AS_OF).applicable?, "precondition: it still projects"
+
+    @plan.seed_streams!(as_of: AS_OF)
+
+    assert_not @plan.streams.exists?(source: "seeded_loan")
+    assert_equal AS_OF, @plan.reload.streams_seeded_on
+  end
+
+  test "a loan with a term change seeds the repayment after it" do
+    loan_account = own_loan(balance: 45_000, term_months: 60)
+    loan_account.loan.update!(term_change_rows: [
+      { effective_date: "2025-06-10", extra_repayment: "5000", payment_after: "recalculate" }
+    ])
+    payment = Loan.find(loan_account.loan.id).amortization_schedule.payment_in_force(AS_OF)
+
+    @plan.seed_streams!(as_of: AS_OF)
+
+    assert_operator payment.amount, :<, BigDecimal("1159.97")
+    assert_equal payment.amount * 12, @plan.streams.find_by!(source: "seeded_loan").annual_amount
+  end
+
+  # A balance confirmed for the last payment leaves the loan owing, so the
+  # schedule has no payoff date. The form refuses such a row; one stored
+  # before the term was shortened can still give it.
+  test "a loan whose schedule has no payoff date seeds its repayment until the last payment" do
+    loan_account = own_loan(balance: 50_000, term_months: 60)
+    maturity = AS_OF - 12.months + 60.months
+    Loan::TermChange.insert!({ loan_id: loan_account.loan.id, effective_date: maturity, balance: 1_000, payment_after: "recalculate" })
+    loan = Loan.find(loan_account.loan.id)
+    assert_nil loan.amortization_schedule.payoff_date, "precondition: the schedule leaves the loan owing"
+    assert_nil Loan::PayoffProjection.new(loan, as_of: AS_OF).payoff_date, "precondition: so does the projection"
+
+    @plan.seed_streams!(as_of: AS_OF)
+
+    assert_equal maturity.year, @plan.streams.find_by!(source: "seeded_loan").end_year
+  end
+
   # Seeding marks the plan even when a foreign loan has no rate yet, so a
   # seeded stream the user deletes is never seeded again.
   test "streams are seeded once: a deleted seeded stream does not come back" do
