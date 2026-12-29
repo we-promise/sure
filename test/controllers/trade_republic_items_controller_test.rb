@@ -915,7 +915,7 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
 
   test "the first account setup waits until the sync has finished" do
     item = trade_republic_items(:configured_item)
-    item.trade_republic_accounts.create!(kind: "cash", trade_republic_account_id: "CASH", name: "Cash", currency: "EUR")
+    assert item.trade_republic_accounts.any?
     item.syncs.create!
 
     get setup_accounts_trade_republic_item_url(item)
