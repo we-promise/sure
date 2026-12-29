@@ -434,7 +434,7 @@ class RecurringTransaction < ApplicationRecord
 
   def backfill_history_from_started_on
     prune = false # started_on changes must not prune genuine non-historical arrears
-    BackfillRecurringHistoryJob.perform_later(id, Date.current, prune: prune)
+    enqueue_backfill_history_job(Date.current, prune: prune)
   rescue StandardError => e
     Rails.error.report(e, handled: true, context: { recurring_transaction_id: id })
     reconstruct_declared_history_now(prune: prune)
@@ -491,13 +491,21 @@ class RecurringTransaction < ApplicationRecord
       return
     end
 
-    BackfillRecurringHistoryJob.perform_later(id, Date.current, prune: prune) unless reconstruct_history!(prune: prune)
+    enqueue_backfill_history_job(Date.current, prune: prune) unless reconstruct_history!(prune: prune)
   rescue StandardError => e
     Rails.error.report(e, handled: true, context: { recurring_transaction_id: id })
     begin
-      BackfillRecurringHistoryJob.perform_later(id, Date.current, prune: prune)
+      enqueue_backfill_history_job(Date.current, prune: prune)
     rescue StandardError => enqueue_error
       Rails.error.report(enqueue_error, handled: true, context: { recurring_transaction_id: id })
+    end
+  end
+
+  def enqueue_backfill_history_job(as_of, prune: nil)
+    if prune.nil?
+      BackfillRecurringHistoryJob.perform_later(id, as_of)
+    else
+      BackfillRecurringHistoryJob.perform_later(id, as_of, prune: prune)
     end
   end
 

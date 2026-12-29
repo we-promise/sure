@@ -657,7 +657,7 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "editing started_on enqueues the history backfill" do
-    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ @recurring_transaction.id, Date.current ]) do
+    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ @recurring_transaction.id, Date.current, { prune: false } ]) do
       patch recurring_transaction_url(@recurring_transaction), params: {
         recurring_transaction: { started_on: 3.months.ago.to_date.iso8601 }
       }
@@ -678,7 +678,7 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     }
 
     assert_nil @recurring_transaction.reload.started_on
-    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ @recurring_transaction.id, Date.current ])
+    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ @recurring_transaction.id, Date.current, { prune: false } ])
 
     perform_enqueued_jobs(only: BackfillRecurringHistoryJob)
     assert_not RecurringOccurrence.exists?(historical.id)
