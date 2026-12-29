@@ -41,20 +41,28 @@ class EquityGrant::CsvImport
     @content = content
     @default_ticker = default_ticker.to_s.strip.upcase.presence
     @imported_vests = Set.new
-    @imported_grants = Set.new
   end
 
   def import!
     rows = parse_rows
     @types_given = rows.any? { |row| HEADERS[:grant_type].any? { |header| row[header].present? } }
+    readings = rows.map do |row|
+      read(row)
+    rescue Error => e
+      e
+    end
+    vesting = readings.grep(Hash).select { |values| vests?(values) }
+    @types_by_day = vesting.group_by { |values| day_of(values) }.transform_values { |same_day| same_day.map { |values| type_of(values) } }
     imported = 0
     errors = []
 
     # Locked, so the same file sent twice updates what the first one added.
     account.with_lock do
-      rows.each_with_index do |row, index|
+      readings.each_with_index do |values, index|
+        raise values if values.is_a?(Error)
+
         # Its own transaction, so a grant isn't left behind by a vest that fails.
-        EquityGrant.transaction(requires_new: true) { imported += 1 if import_vest(read(row)) }
+        EquityGrant.transaction(requires_new: true) { imported += 1 if import_vest(values) }
       rescue Error, ActiveRecord::RecordInvalid => e
         errors << t(:row_error, row: index + 2, message: e.message)
       end
@@ -64,7 +72,7 @@ class EquityGrant::CsvImport
   end
 
   private
-    attr_reader :account, :content, :default_ticker, :imported_vests, :imported_grants
+    attr_reader :account, :content, :default_ticker, :imported_vests
 
     def t(key, **values)
       I18n.t(key, scope: "equity_grants.csv_import", **values)
@@ -75,10 +83,12 @@ class EquityGrant::CsvImport
       text = content.to_s.dup.force_encoding(Encoding::UTF_8)
       raise Error, t(:not_utf8) unless text.valid_encoding?
 
-      rows = CSV.parse(text.delete_prefix("\uFEFF"), headers: true, header_converters: ->(header) { normalize_header(header) })
+      csv = CSV.new(text.delete_prefix("\uFEFF"), headers: true, header_converters: ->(header) { normalize_header(header) })
+      rows = csv.read
       raise Error, t(:too_many_rows, max: MAX_ROWS) if rows.size > MAX_ROWS
       raise Error, t(:columns_missing) unless %i[vest_date units].all? { |name| HEADERS[name].intersect?(rows.headers) }
 
+      @columns = csv.headers.size
       rows
     rescue CSV::MalformedCSVError => e
       raise Error, t(:malformed, message: e.message)
@@ -90,19 +100,26 @@ class EquityGrant::CsvImport
 
     # The row's values by our names, dates and numbers read, without the empty ones.
     def read(row)
-      HEADERS.filter_map do |name, headers|
+      # An unquoted "1,000" is two cells, and would be read as 1 unit.
+      raise Error, t(:too_many_cells) if row.size > @columns
+
+      values = HEADERS.filter_map do |name, headers|
         text = headers.lazy.map { |header| row[header].to_s.strip }.find(&:present?)
         next unless text
 
+        check_currency(text) if name == :net_proceeds
         [ name, DATES.include?(name) ? read_date(text) : NUMBERS.include?(name) ? read_number(text) : text ]
       end.to_h
+      values[:grant_type] = read_grant_type(values[:grant_type]) if values[:grant_type] && vests?(values)
+      values
     end
 
     # False for a row with nothing vesting, such as a total at the end.
-    def import_vest(values)
-      return false if values[:vest_date].nil? || values[:units].nil? || values[:units].zero?
+    def vests?(values) = values[:vest_date].present? && values[:units].present? && !values[:units].zero?
 
-      values[:grant_type] = read_grant_type(values[:grant_type]) if values[:grant_type]
+    def import_vest(values)
+      return false unless vests?(values)
+
       grant = find_or_build_grant(values)
       grant.assign_attributes(values.slice(:ticker, :grant_date, :total_units, :strike_price, :grant_type))
       grant.save!
@@ -113,37 +130,45 @@ class EquityGrant::CsvImport
 
       vest.update!(values.slice(:units, :units_withheld, :net_proceeds))
       imported_vests << vest.id
-      imported_grants << grant.id
     end
 
     # The ticker typed beside the file is for new grants, so it can't replace
     # one a grant already has.
     def find_or_build_grant(values)
-      ticker = values[:ticker]&.upcase || default_ticker
       grant = if values[:grant_identifier]
         account.equity_grants.find_or_initialize_by(grant_identifier: values[:grant_identifier])
       elsif values[:grant_date]
-        find_or_build_same_day_grant(ticker, values)
+        find_or_build_same_day_grant(values)
       else
         raise Error, t(:grant_key_missing)
       end
 
-      grant.ticker ||= ticker
+      grant.ticker ||= ticker_of(values)
       raise Error, t(:ticker_missing) if grant.ticker.blank?
       grant
     end
 
     # RSUs and options granted on one day are told apart by type. An empty type
     # means RSUs in a file that gives types, and any grant in one that doesn't.
-    def find_or_build_same_day_grant(ticker, values)
-      type = values[:grant_type] || ("rsu" if @types_given)
-      same_day = account.equity_grants.where(grant_identifier: nil, ticker: ticker, grant_date: values[:grant_date])
-      grant = same_day.where({ grant_type: type }.compact).order(grant_type: :desc).first
-      # One saved earlier as the other type could be this grant or a second one.
-      raise Error, t(:grant_type_differs) if grant.nil? && same_day.where.not(id: imported_grants.to_a).exists?
+    def find_or_build_same_day_grant(values)
+      new_grant = { ticker: ticker_of(values), grant_date: values[:grant_date], grant_type: type_of(values) }.compact
+      same_day = account.equity_grants.where(grant_identifier: nil, ticker: ticker_of(values), grant_date: values[:grant_date])
+      matches = same_day.where(new_grant.slice(:grant_type)).to_a
+      raise Error, t(:several_grants_match) if matches.many?
 
-      grant || account.equity_grants.new({ ticker: ticker, grant_date: values[:grant_date], grant_type: type }.compact)
+      # One saved as a type the file doesn't give that day could be this grant
+      # or a second one.
+      raise Error, t(:grant_type_differs) if matches.empty? && same_day.where.not(grant_type: @types_by_day[day_of(values)]).exists?
+
+      matches.first || account.equity_grants.new(new_grant)
     end
+
+    def ticker_of(values) = values[:ticker]&.upcase || default_ticker
+
+    def type_of(values) = values[:grant_type] || ("rsu" if @types_given)
+
+    # What tells grants without an ID apart, besides their type.
+    def day_of(values) = [ ticker_of(values), values[:grant_date], values[:grant_identifier] ]
 
     def read_grant_type(text)
       text.downcase.delete_suffix("s").presence_in(EquityGrant::GRANT_TYPES) || raise(Error, t(:grant_type_unreadable, value: text.truncate(40)))
@@ -151,17 +176,28 @@ class EquityGrant::CsvImport
 
     def read_date(text)
       formats = text.match?(/\A\d{4}-\d{2}-\d{2}\z/) ? [ "%Y-%m-%d" ] : [ account.family.date_format, *FALLBACK_DATE_FORMATS ].compact
-      date = formats.lazy.filter_map { |format| Date.strptime(text, format) rescue nil }.first
+      # strptime ignores what follows the date, and _strptime names it.
+      date = formats.lazy.filter_map { |format| Date.strptime(text, format) unless Date._strptime(text, format)&.key?(:leftover) rescue nil }.first
       # "%Y" reads the "26" of a two-digit year as the year 26.
-      date if date && date.year >= 1900 or raise Error, t(:date_unreadable, value: text.truncate(40))
+      date if date && date.year.between?(1900, 9999) or raise Error, t(:date_unreadable, value: text.truncate(40))
+    end
+
+    # Proceeds are saved in the account's currency, so another's sign is
+    # reported. One that no currency here uses, such as "￥", is let through.
+    def check_currency(text)
+      currency = Money::Currency.new(account.currency)
+      others = text.scan(/\p{Sc}/).reject { |sign| currency.symbol.include?(sign) }
+      return if others.none? { |sign| Money::Currency.all_instances.any? { |other| other.symbol.include?(sign) } }
+
+      raise Error, t(:currency_differs, value: text.truncate(40), currency: currency.iso_code)
     end
 
     # Reads "$1,234.56", "1.234,56", "12,5", "(300.00)" and "-300". Anything
     # else, such as "1E+3", is reported: a digit left out would be a wrong number.
     def read_number(text)
       digits = text.gsub(/[\p{Space}\p{Sc}]/, "")
-      negative = digits.match?(/\A(-.+|\(.+\))\z/)
-      digits = digits.delete("-()") if negative
+      negative = digits.match(/\A(?:-(.+)|\((.+)\))\z/)
+      digits = negative.captures.compact.first if negative
 
       number = plain_number(digits) or raise Error, t(:number_unreadable, value: text.truncate(40))
       negative ? -number : number

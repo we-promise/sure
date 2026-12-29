@@ -66,10 +66,36 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     end
   end
 
-  test "a two-digit year isn't read as the first century" do
+  test "a date with a two-digit or impossible year, or text after it, is reported" do
     @account.family.update!(date_format: "%m/%d/%Y")
 
-    assert_match "03/15/26", import("grant_id,ticker,vest_date,units\nRS1,ACME,03/15/26,60\n").errors.sole
+    [ "03/15/26", "03/15/2026/2027", "Mar-01-99999999" ].each do |date|
+      assert_match date, import("grant_id,ticker,vest_date,units\nRS1,ACME,#{date},60\n").errors.sole
+    end
+    assert_empty @account.equity_grants.reload
+  end
+
+  test "a number with more than one minus or pair of parentheses is reported" do
+    %w[-300-100 (300)(100) (12-34) -(300)].each do |number|
+      assert_match number, import("grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,60,#{number}\n").errors.sole
+    end
+  end
+
+  test "proceeds in another currency than the account's are reported" do
+    assert_match "isn't in this account's currency, USD", import("grant_id,ticker,vest_date,units,net_proceeds\nRS1,ACME,2026-03-15,60,€1200\n").errors.sole
+    assert_empty @account.equity_grants.reload
+
+    [ "$1200", "￥1200" ].each_with_index do |proceeds, index|
+      assert_empty import("grant_id,ticker,vest_date,units,net_proceeds\nRS#{index},ACME,2026-03-15,60,#{proceeds}\n").errors, proceeds
+    end
+  end
+
+  test "a row that an unquoted number split into too many cells is reported" do
+    result = import("grant_id,ticker,vest_date,units\nRS1,ACME,2026-03-15,1,000\nRS1,ACME,2026-06-15,60\n")
+
+    assert_equal 1, result.imported
+    assert_match "Row 2: This row has more cells than the header.", result.errors.sole
+    assert_equal [ 60 ], grant("RS1").vests.map(&:units)
   end
 
   test "a second row for a grant's vest date is reported, and leaves the first as it was" do
@@ -104,6 +130,28 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     assert_equal 1, import(typed).imported
     assert_equal 1, import("ticker,grant_date,vest_date,units\nACME,2025-03-01,2026-03-15,30\n").imported
     assert_equal [ "option", [ 30 ] ], [ @account.equity_grants.sole.grant_type, grant.vests.reload.map(&:units) ]
+  end
+
+  test "a file with both types finds the grant already saved, whichever row comes first" do
+    rows = [ "ACME,rsu,2025-03-01,2026-03-15,60", "ACME,option,2025-03-01,2026-03-15,25" ]
+
+    [ rows, rows.reverse ].each do |ordered|
+      @account.equity_grants.destroy_all
+      saved = @account.equity_grants.create!(ticker: "ACME", grant_date: Date.new(2025, 3, 1))
+
+      result = import("ticker,grant_type,grant_date,vest_date,units\n#{ordered.join("\n")}\n")
+
+      assert_equal [ 2, [] ], [ result.imported, result.errors ]
+      assert_equal [ 60 ], saved.vests.reload.map(&:units)
+      assert_equal 2, @account.equity_grants.count
+    end
+  end
+
+  test "a row that could be either of two grants is reported, and changes neither" do
+    grants = %w[rsu option].map { |type| @account.equity_grants.create!(ticker: "ACME", grant_type: type, grant_date: Date.new(2025, 3, 1)) }
+
+    assert_match "More than one grant", import("ticker,grant_date,vest_date,units\nACME,2025-03-01,2026-03-15,30\n").errors.sole
+    assert_empty grants.flat_map { |grant| grant.vests.reload.to_a }
   end
 
   test "a row that fails leaves no grant behind, and the others import" do
