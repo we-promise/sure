@@ -11,7 +11,7 @@ class RecurringBenchmark
   # nothing else was suggested.
   Score = Data.define(:histories, :correct, :found, :missed, :wrong)
 
-  Suggestion = Data.define(:frequency, :amount)
+  Suggestion = Data.define(:frequency, :amount, :income)
 
   def self.recipes
     YAML.safe_load_file(FILES.join("recipes.yml"), permitted_classes: [ Date ])
@@ -64,15 +64,16 @@ class RecurringBenchmark
       histories.select(&:merchant).map(&:provider).uniq.index_with { |name| family.merchants.create!(name: name).id }
     end
 
-    # Pairs each expected bill with one suggestion of the same frequency, at a price that was paid.
+    # Pairs each expected bill with one suggestion of the same kind and frequency, at a price that
+    # was paid.
     def judge(history, recurring_transactions)
       suggestions = recurring_transactions.map do |recurring|
-        Suggestion.new(frequency: frequency_of(recurring), amount: recurring.amount.abs)
+        Suggestion.new(frequency: frequency_of(recurring), amount: recurring.amount.abs, income: recurring.typed_income?)
       end
       expected = history.expected.size
 
       found = history.expected.count do |series|
-        match = suggestions.index { |suggestion| matches?(series, suggestion) }
+        match = suggestions.index { |suggestion| suggestion.income == history.income && matches?(series, suggestion) }
         suggestions.delete_at(match) if match
       end
 

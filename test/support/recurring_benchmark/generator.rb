@@ -57,7 +57,7 @@ class RecurringBenchmark::Generator
 
       recipes.map do |recipe|
         every = recipe.fetch("every")
-        due = recipe["days_after_first"] ? first_due - 1.month + pick(recipe["days_after_first"]) : last_due(recipe)
+        due = recipe["days_after_first"] ? last_due_after(first_due, recipe) : last_due(recipe)
         price = recipe["amount"] == "same" ? first_price : pick(recipe.fetch("amount"))
         first_due ||= due
         first_price ||= price
@@ -72,6 +72,12 @@ class RecurringBenchmark::Generator
 
       days = (@as_of - (@as_of - INTERVALS.fetch(recipe.fetch("every")))).to_i
       @as_of - @random.rand(0...days)
+    end
+
+    # A second contract has already been billed this month, unless that day is still to come.
+    def last_due_after(first_due, recipe)
+      due = first_due + pick(recipe["days_after_first"])
+      due > @as_of ? due - 1.month : due
     end
 
     # The booking days, oldest first. Two extra due dates cover the ones that would only be booked
