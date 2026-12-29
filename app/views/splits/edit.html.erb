@@ -20,6 +20,9 @@
   <% end %>
 
   <% dialog.with_body do %>
+    <%# Rows take at least the total's decimals, so an imported JPY 80.4 can be
+        split into amounts that add up to it. %>
+    <% total_precision = split_total_precision(@entry) %>
     <%= form_with(
           url: transaction_split_path(@entry),
           method: :patch,
@@ -38,8 +41,10 @@
         <% @children.each_with_index do |child, index| %>
           <%= render "splits/row",
                      index: index,
+                     currency: @entry.currency,
+                     min_precision: total_precision,
                      name: child.name,
-                     amount: (-child.amount).to_f,
+                     amount: -child.amount,
                      category_id: child.entryable.try(:category_id),
                      merchant_id: child.entryable.try(:merchant_id),
                      tag_ids: child.entryable.try(:tag_ids) || [],
@@ -52,6 +57,8 @@
       <template data-split-transaction-target="rowTemplate">
         <%= render "splits/row",
                    index: "ROW_IDX_PLACEHOLDER",
+                   currency: @entry.currency,
+                   min_precision: total_precision,
                    categories: @categories,
                    merchants: @merchants,
                    tags: @tags %>

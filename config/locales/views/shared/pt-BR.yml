@@ -24,6 +24,9 @@ pt-BR:
       title: Tem certeza?
     money_field:
       above_max: Insira um valor de no máximo %{max}.
+      above_max_decimals:
+        one: "Insira um valor com no máximo %{count} casa decimal."
+        other: "Insira um valor com no máximo %{count} casas decimais."
       below_min: Insira um valor de pelo menos %{min}.
       invalid_amount: Insira um valor ou uma expressão válida.
       hint_rejected_character: "Apenas números, + − × ÷ e ( )"

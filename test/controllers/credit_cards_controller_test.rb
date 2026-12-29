@@ -8,6 +8,69 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     @account = accounts(:credit_card)
   end
 
+  test "an amount with more decimals than the card stores is refused, not rounded" do
+    card = @account.credit_card
+    card.update!(available_credit: 100, credit_limit: 200, minimum_payment: 10, minimum_payment_floor: 5, annual_fee: 50)
+    before = card.attributes.slice(*CreditCardsController::AMOUNT_FIELDS.map(&:to_s))
+
+    # As a form sent without JavaScript, or a direct request, would post it.
+    CreditCardsController::AMOUNT_FIELDS.each do |field|
+      # An exponent is read as the decimal it stands for: 1e-25 is not 0.
+      [ "12.345", "1e-3", "1E-3", "1e-25", "0.0000001" ].each do |text|
+        patch credit_card_path(@account), params: {
+          account: { accountable_attributes: { id: @account.accountable_id, field => text } }
+        }
+
+        assert_response :unprocessable_entity, "#{field} #{text}"
+        assert_includes response.body, ERB::Util.html_escape(I18n.t("shared.money_field.above_max_decimals", count: 2))
+        assert_equal before, card.reload.attributes.slice(*before.keys), "#{field} #{text}"
+      end
+    end
+
+    assert_no_difference -> { Account.count } do
+      post credit_cards_path, params: {
+        account: { name: "KWD card", balance: 100, currency: "KWD", accountable_type: "CreditCard",
+                   accountable_attributes: { credit_limit: "12.345" } }
+      }
+    end
+    assert_response :unprocessable_entity
+  end
+
+  test "a refused amount comes back in the form with everything typed" do
+    patch credit_card_path(@account), params: {
+      account: { name: "Renamed card", accountable_attributes: { id: @account.accountable_id, credit_limit: "12.345", annual_fee: "75" } }
+    }
+
+    assert_response :unprocessable_entity
+    assert_select "input[name='account[name]'][value='Renamed card']"
+    assert_select "input[name='account[accountable_attributes][credit_limit]'][value='12.345']"
+    assert_select "input[name='account[accountable_attributes][annual_fee]'][value='75.00']"
+    assert_equal "Credit Card", @account.reload.name
+
+    assert_no_difference -> { Account.count } do
+      post credit_cards_path, params: {
+        account: { name: "KWD card", balance: 100, currency: "KWD", accountable_type: "CreditCard",
+                   accountable_attributes: { credit_limit: "12.345", apr: "19.9" } }
+      }
+    end
+    assert_response :unprocessable_entity
+    assert_select "input[name='account[name]'][value='KWD card']"
+    assert_select "select[name='account[currency]'] option[selected][value='KWD']"
+    assert_select "input[name='account[accountable_attributes][credit_limit]'][value='12.345']"
+    assert_select "input[name='account[accountable_attributes][apr]'][value='19.9']"
+  end
+
+  test "an amount written with trailing zeros past the card's decimals is kept" do
+    # A KWD field writes the stored 12.35 as 12.350.
+    patch credit_card_path(@account), params: {
+      account: { accountable_attributes: { id: @account.accountable_id, credit_limit: "12.350", annual_fee: "1.000" } }
+    }
+
+    assert_redirected_to account_path(@account)
+    assert_equal BigDecimal("12.35"), @account.credit_card.reload.credit_limit
+    assert_equal BigDecimal("1"), @account.credit_card.annual_fee
+  end
+
   test "creates with credit card details" do
     assert_difference -> { Account.count } => 1,
       -> { CreditCard.count } => 1,

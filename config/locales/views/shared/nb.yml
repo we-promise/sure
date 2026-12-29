@@ -10,6 +10,9 @@ nb:
     money_field:
       label: Beløp
       above_max: "Skriv inn et beløp på maks %{max}."
+      above_max_decimals:
+        one: "Skriv inn et beløp med maks %{count} desimal."
+        other: "Skriv inn et beløp med maks %{count} desimaler."
       below_min: "Skriv inn et beløp på minst %{min}."
       invalid_amount: "Skriv inn et gyldig beløp eller regnestykke."
       hint_rejected_character: "Bare tall, + − × ÷ og ( )"

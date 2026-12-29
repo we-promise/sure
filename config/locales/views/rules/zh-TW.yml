@@ -218,6 +218,8 @@ zh-TW:
         less_than_or_equal_to: 小於或等於
   rule:
     conditions:
+      amount_value:
+        label: 金額
       condition_group:
         and_prefix: ' 與 '
         match: 符合

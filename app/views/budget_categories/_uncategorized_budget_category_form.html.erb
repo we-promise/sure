@@ -10,12 +10,21 @@
     <p class="text-secondary privacy-sensitive"><%= t("budget_categories.budget_category_form.monthly_average", amount: budget_category.avg_monthly_expense_money.format(precision: 0)) %></p>
   </div>
 
+  <%# The same money field as the category rows (width, height, calculator
+      button), read-only: the uncategorized amount is what is left over. %>
   <div class="ml-auto">
-    <div class="form-field w-[120px]">
-      <div class="flex items-center privacy-sensitive">
-        <span class="text-subdued text-sm mr-2"><%= budget_category.budgeted_spending_money.currency.symbol %></span>
-        <%= text_field_tag :uncategorized, budget_category.budgeted_spending_money.amount, autocomplete: "off", class: "form-field__input text-right [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none", disabled: true %>
-      </div>
-    </div>
+    <%= fields :uncategorized, builder: StyledFormBuilder do |f| %>
+      <%= f.money_field :budgeted_spending,
+            value: budget_category.budgeted_spending_money.amount,
+            name: "uncategorized",
+            label: t("budgets.edit.budgeted_spending"),
+            label_class: "sr-only",
+            container_class: "w-36 privacy-sensitive",
+            input_class: "text-right",
+            id: dom_id(budget, :uncategorized_budgeted_spending),
+            disabled: true,
+            hide_currency: true,
+            currency_value_override: budget_category.budgeted_spending_money.currency.iso_code %>
+    <% end %>
   </div>
 </div>
