@@ -1637,19 +1637,24 @@ class Family::DataImporter
           next
         end
 
-        # The listing the grant was priced from. A grant exported before one
-        # was found has none, and looks its ticker up again.
-        security = data["security"].presence && find_or_create_security(
-          data["security"]["ticker"], nil, old_security_id: data["security"]["id"],
-          **data["security"].slice(*SECURITY_ATTRIBUTES).symbolize_keys
-        )
+        vests = data["vests"] || []
+        field = "vests" unless vests.is_a?(Array) && vests.all?(Hash)
+        field = "security" unless data["security"].blank? || data["security"].is_a?(Hash)
+        if field
+          invalid_record!("EquityGrant", field, data[field])
+          next
+        end
 
         begin
+          # The listing the grant was priced from. A grant exported before one
+          # was found has none, and looks its ticker up again.
+          security = data["security"].presence && find_or_create_grant_security(data["security"])
+
           EquityGrant.transaction(requires_new: true) do
             grant.assign_attributes(data.slice(*EQUITY_GRANT_ATTRIBUTES))
             grant.security = security if security
             grant.save!
-            Array(data["vests"]).each do |vest_data|
+            vests.each do |vest_data|
               vest = grant.vests.find_or_initialize_by(vest_date: parse_import_date(vest_data["vest_date"]))
               vest.update!(vest_data.slice(*EQUITY_VEST_ATTRIBUTES))
             end
@@ -1762,7 +1767,7 @@ class Family::DataImporter
       return if value.blank?
 
       Date.parse(value.to_s)
-    rescue Date::Error
+    rescue ArgumentError # Date::Error, or a text too long to be a date
       nil
     end
 
@@ -2198,6 +2203,22 @@ class Family::DataImporter
 
       @security_cache[cache_key] = security
       map_source!(:securities, old_security_id, security) if old_security_id.present?
+      security
+    end
+
+    # A security without an exchange, such as one no provider knows, is matched
+    # only to another without one: a listed company can share its ticker, and
+    # would give the grant that company's value.
+    def find_or_create_grant_security(data)
+      attributes = data.slice(*SECURITY_ATTRIBUTES).symbolize_keys
+      if data["exchange_operating_mic"].present?
+        return find_or_create_security(data["ticker"], nil, old_security_id: data["id"], **attributes)
+      end
+
+      ticker = data["ticker"].to_s.upcase
+      security = Security.find_or_initialize_by_ticker_and_exchange(ticker: ticker)
+      security.offline = truthy?(data["offline"]) || false if security.new_record?
+      apply_security_metadata(security, ticker, attributes)
       security
     end
 
