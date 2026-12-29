@@ -28,9 +28,9 @@ class Provider::Openfeed::Auth
     @connection = connection
   end
 
-  def discovery
+  def discovery(**options)
     @discovery ||= begin
-      response = @connection.get("#{ISSUER}/.well-known/openid-configuration", access_token: nil)
+      response = @connection.get("#{ISSUER}/.well-known/openid-configuration", access_token: nil, **options)
       raise Provider::Openfeed::Error.from_response(response) unless response.status == 200
 
       if response.body["issuer"] != ISSUER
@@ -61,13 +61,14 @@ class Provider::Openfeed::Auth
     "#{endpoint("authorization_endpoint")}?#{query}"
   end
 
+  # No retries here: a code works only once, and the user is waiting
   def exchange_code(code:, code_verifier:, redirect_uri:, nonce:)
     body = request_token({
       grant_type: "authorization_code",
       code: code,
       code_verifier: code_verifier,
       redirect_uri: redirect_uri
-    })
+    }, max_retries: 0)
     verify_nonce!(body["id_token"], nonce)
 
     build_tokens(body)
@@ -81,12 +82,13 @@ class Provider::Openfeed::Auth
   end
 
   private
-    def endpoint(name)
-      required(discovery, name)
+    def endpoint(name, **options)
+      required(discovery(**options), name)
     end
 
     def request_token(params, **options)
-      response = @connection.post_form(endpoint("token_endpoint"), { **params, resource: Provider::Openfeed::API_URL }, dpop: true, **options)
+      url = endpoint("token_endpoint", **options)
+      response = @connection.post_form(url, { **params, resource: Provider::Openfeed::API_URL }, dpop: true, **options)
 
       return response.body if response.status == 200
 

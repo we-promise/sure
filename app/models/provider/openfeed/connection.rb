@@ -59,8 +59,8 @@ class Provider::Openfeed::Connection
   end
 
   # A nil access_token sends a plain request, as discovery needs
-  def get(url, access_token:)
-    request(url) do
+  def get(url, access_token:, max_retries: MAX_RETRIES)
+    request(url, max_retries: max_retries) do
       headers = {}
       if access_token
         headers = { "Authorization" => "DPoP #{access_token}", "DPoP" => proof("GET", url, access_token: access_token) }

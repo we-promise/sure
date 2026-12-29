@@ -7,6 +7,7 @@ class Provider::Openfeed::AuthTest < ActiveSupport::TestCase
   setup do
     @auth = Provider::Openfeed::Auth.new(client_id: "app-123", connection: OpenfeedTestHelper.connection)
     stub_discovery
+    Provider::Openfeed::Connection.stubs(:sleep)
   end
 
   test "builds the sign-in address from a pushed request" do
@@ -90,6 +91,25 @@ class Provider::Openfeed::AuthTest < ActiveSupport::TestCase
       assert_equal "https://api.openfeed.au", form["resource"]
       assert request.headers["Dpop"].present?
     end
+  end
+
+  test "sends a code only once" do
+    exchange = stub_request(:post, "#{ISSUER}/token").to_timeout
+
+    error = assert_raises(Provider::Openfeed::TransientError) { exchange_code }
+
+    assert_equal :network_error, error.error_type
+    assert_requested exchange, times: 1
+  end
+
+  test "answers a nonce challenge when exchanging a code" do
+    exchange = stub_request(:post, "#{ISSUER}/token").to_return(
+      { status: 400, body: { error: "use_dpop_nonce" }.to_json, headers: { "DPoP-Nonce" => "n1" } },
+      { status: 200, body: { access_token: "a1", id_token: id_token("nonce-1") }.to_json }
+    )
+
+    assert_equal "a1", exchange_code.access_token
+    assert_requested exchange, times: 2
   end
 
   test "a sign-in without a grant has no grant id" do

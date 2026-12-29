@@ -314,6 +314,18 @@ class OpenfeedItemsControllerTest < ActionDispatch::IntegrationTest
     assert_empty @item.syncs
   end
 
+  test "an unreachable openfeed is asked only once when a sign-in returns" do
+    state = start_sign_in
+    WebMock.reset_executed_requests!
+    stub_request(:get, "#{ISSUER}/.well-known/openid-configuration").to_timeout
+    Provider::Openfeed::Connection.stubs(:sleep)
+
+    get callback_openfeed_items_url, params: { code: "c", state: state, iss: ISSUER }
+
+    assert_redirected_to settings_providers_path
+    assert_requested :any, /openfeed/, times: 1
+  end
+
   test "a sign-in is refused when the app's client id changed before it finished" do
     exchange = stub_token(grant_id: "g2") { OpenfeedItem.find(@item.id).update!(client_id: "app-a2") }
     state = start_sign_in
