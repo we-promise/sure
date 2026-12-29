@@ -5162,6 +5162,20 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_nil imported.latest_price
   end
 
+  test "a grant's security that was offline is restored offline, with its exchange" do
+    source_account, grant = stock_plan_grant
+    grant.security.update!(offline: true)
+    ndjson = full_export_ndjson(source_account.family)
+    security = grant.security
+    grant.destroy!
+    security.destroy!
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    imported = @family.accounts.find_by!(name: "Stock plan").equity_grants.sole
+    assert_equal [ "GRNT", "XNAS", true ], imported.security.then { |restored| [ restored.ticker, restored.exchange_operating_mic, restored.offline ] }
+  end
+
   test "importing a grant twice in a session updates it, and keeps a security found in between" do
     source_account, grant = stock_plan_grant
     grant.update_columns(security_id: nil)
@@ -5195,7 +5209,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     broken = [ { "forfeited_on" => "someday" }, { "total_units" => "lots" }, { "vests" => [ { "vest_date" => "2027-01-01", "units" => 5 }, { "vest_date" => "later", "units" => 5 } ] },
                { "vests" => [ { "vest_date" => "2027-01-01", "units" => 5, "currency" => "DOLLARS" } ] },
                { "grant_date" => "1" * 129 }, { "vests" => [ nil ] }, { "vests" => { "vest_date" => "2027-01-01", "units" => 5 } },
-               { "security" => "GRNT" }, { "security" => { "ticker" => "" } }, { "security" => { "ticker" => "", "exchange_operating_mic" => "XNAS" } } ]
+               { "security" => "GRNT" }, { "security" => { "ticker" => "" } }, { "security" => { "ticker" => "", "exchange_operating_mic" => "XNAS" } },
+               { "security" => { "ticker" => "GRNT", "exchange_operating_mic" => 42 } } ]
     records = broken.each_with_index.map { |change, index| record.merge("data" => record["data"].merge("id" => "bad-#{index}", "grant_identifier" => "BAD-#{index}", **change)) }
 
     result = Family::DataImporter.new(@family, [ *records.map(&:to_json), ndjson ].join("\n")).import!

@@ -738,7 +738,7 @@ class Family::DataExporter
         strike_price: grant.strike_price,
         forfeited_on: grant.forfeited_on,
         notes: grant.notes,
-        security: grant.security&.slice(:id, :ticker, :offline, *Family::DataImporter::SECURITY_ATTRIBUTES),
+        security: grant.security&.slice(:id, :ticker, *Family::DataImporter::SECURITY_ATTRIBUTES),
         vests: grant.vests.map { |vest| vest.as_json(only: Family::DataImporter::EQUITY_VEST_ATTRIBUTES) },
         created_at: grant.created_at,
         updated_at: grant.updated_at

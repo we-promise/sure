@@ -35,7 +35,7 @@ class Family::DataImporter
   PROPERTY_DETAIL_ATTRIBUTES = %w[year_built area_value area_unit].freeze
   PROPERTY_ADDRESS_ATTRIBUTES = %w[line1 line2 locality region county postal_code country].freeze
   EQUITY_GRANT_ATTRIBUTES = %w[grant_identifier ticker grant_type grant_date total_units strike_price forfeited_on notes].freeze
-  SECURITY_ATTRIBUTES = %w[name exchange_operating_mic exchange_mic exchange_acronym country_code country_source kind website_url].freeze
+  SECURITY_ATTRIBUTES = %w[name exchange_operating_mic exchange_mic exchange_acronym country_code country_source kind website_url offline].freeze
   EQUITY_VEST_ATTRIBUTES = %w[vest_date units units_withheld net_proceeds currency].freeze
   VEHICLE_DETAIL_ATTRIBUTES = %w[make model year mileage_value mileage_unit].freeze
   ACCOUNTABLE_TYPE_CLASSES = {
@@ -1639,7 +1639,7 @@ class Family::DataImporter
 
         vests = data["vests"] || []
         field = "vests" unless vests.is_a?(Array) && vests.all?(Hash)
-        field = "security" unless data["security"].blank? || data["security"].is_a?(Hash)
+        field = "security" unless data["security"].blank? || (data["security"].is_a?(Hash) && data["security"]["exchange_operating_mic"].then { |mic| mic.nil? || mic.is_a?(String) })
         if field
           invalid_record!("EquityGrant", field, data[field])
           next
@@ -2217,7 +2217,6 @@ class Family::DataImporter
 
       ticker = data["ticker"].to_s.upcase
       security = Security.find_or_initialize_by_ticker_and_exchange(ticker: ticker)
-      security.offline = truthy?(data["offline"]) || false if security.new_record?
       apply_security_metadata(security, ticker, attributes)
       security
     end
@@ -2234,6 +2233,7 @@ class Family::DataImporter
     end
 
     def apply_security_metadata(security, ticker, attributes)
+      security.offline = truthy?(attributes[:offline]) || false if security.new_record?
       assign_if_blank_or_placeholder(security, :name, attributes[:name].presence, placeholder: ticker)
       assign_if_blank(security, :exchange_operating_mic, attributes[:exchange_operating_mic].presence&.upcase)
       assign_if_blank(security, :exchange_mic, attributes[:exchange_mic].presence)
