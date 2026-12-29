@@ -1309,6 +1309,34 @@ class Holding::MaterializerTest < ActiveSupport::TestCase
     end
   end
 
+  # The quantity is the same before the sale as after the buy, so only the time
+  # the lock was set tells which units it was set for.
+  test "a locked figure prices units bought back on its own day only when it was set after they were" do
+    security = position_the_provider_last_saw_before_a_buy(trades: false)
+    lock = @account.holdings.find_by!(security: security, date: 3.days.ago.to_date)
+    lock.set_manual_cost_basis!(120)
+    create_trade(security, account: @account, qty: -10, price: 180, date: lock.date)
+    create_trade(security, account: @account, qty: 10, price: 170, date: lock.date)
+    sale = create_trade(security, account: @account, qty: -10, price: 180, date: Date.current)
+    2.times do
+      materialize_reverse
+      assert_equal 100, realized_gain(sale), "600 means the lock on the units sold priced the ones bought back"
+    end
+
+    @account.holdings.find_by!(security: security, date: 1.day.ago.to_date)
+      .update!(cost_basis: 172, cost_basis_source: "provider", account_provider: lock.account_provider)
+    2.times do
+      materialize_reverse
+      assert_equal 80, realized_gain(sale), "100 or 600 means the lock still outranks the provider's later figure"
+    end
+
+    lock.reload.set_manual_cost_basis!(120)
+    2.times do
+      materialize_reverse
+      assert_equal 600, realized_gain(sale), "80 means the figure set for the units bought back was dropped"
+    end
+  end
+
   # A provider that stops listing a position can zero the row it wrote earlier
   # that day and leave that row's cost on it.
   test "a provider's figure left on a row it zeroed does not price the closing sale" do

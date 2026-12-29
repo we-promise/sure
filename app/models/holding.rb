@@ -129,7 +129,7 @@ class Holding < ApplicationRecord
     # Sales of one position replay the same trades, so each position is read once.
     position = ->(holding) { [ holding.account_id, holding.security_id, holding.currency ] }
     readers = pairs.map(&:first).uniq(&position).index_by(&position)
-    rows = avg_cost_trades(readers.values, Arel.sql("entries.id")).group_by(&:first)
+    rows = avg_cost_trades(readers.values, Arel.sql("entries.created_at"), Arel.sql("entries.id")).group_by(&:first)
     splits = Security::Split.where(security_id: pairs.map { |holding, _| holding.security_id }.uniq).order(:ex_date).to_a.group_by(&:security_id)
 
     pairs.zip(cost_anchors_before(pairs)).each_with_object({}) do |((holding, entry), anchors), costs|
@@ -142,7 +142,7 @@ class Holding < ApplicationRecord
       average = unless fifo || (clamped && anchors.empty?)
         qty = entry.entryable.try(:qty).to_d
         sale_qty = -qty if qty.negative?
-        replay_avg_cost(trades.each_with_index.map { |row, index| row[1..4] + [ index < cutoff ] }, splits.fetch(holding.security_id, []),
+        replay_avg_cost(trades.each_with_index.map { |row, index| row[1..4] + [ index < cutoff, row[-2] ] }, splits.fetch(holding.security_id, []),
                         qty: holding.qty, date: holding.date, through: entry.date, currency: holding.currency, sale_qty: sale_qty, anchors: anchors)
       end
       costs[entry.id] = average || holding.zeroed_provider_cost(anchors) do
@@ -166,7 +166,8 @@ class Holding < ApplicationRecord
 
     (1..pairs.size).map do |place|
       stated.fetch(place, []).uniq(&:id).map do |row|
-        CostAnchor.new(date: row.date, qty: row.qty, unit_cost: row["unit_cost"], locked: row.cost_basis_locked?)
+        CostAnchor.new(date: row.date, qty: row.qty, unit_cost: row["unit_cost"], locked: row.cost_basis_locked?,
+                       locked_at: row.cost_basis_locked_at)
       end
     end
   end
@@ -749,14 +750,16 @@ class Holding < ApplicationRecord
   end
 
   # The units held at the end of `date` and what each cost, by a provider's or
-  # the user's word rather than by the trades.
-  CostAnchor = Data.define(:date, :qty, :unit_cost, :locked)
+  # the user's word rather than by the trades. `locked_at` is when the user set
+  # it, where that was recorded.
+  CostAnchor = Data.define(:date, :qty, :unit_cost, :locked, :locked_at)
 
   # The replay #calculate_avg_cost and .preload_avg_costs share: walks `rows`
-  # ([date, qty, unit cost, internal movement?, replayed?], oldest first in
-  # AVG_COST_REPLAY_ORDER) and `splits` (ex-date order) as the calculators do,
-  # starting from the position the rows do not explain, and returns the
-  # average cost in `currency`, or nil when it is unknown. With `sale_qty`,
+  # ([date, qty, unit cost, internal movement?, replayed?, entered at], oldest
+  # first in AVG_COST_REPLAY_ORDER; only `anchors` need the last one) and
+  # `splits` (ex-date order) as the calculators do, starting from the position
+  # the rows do not explain, and returns the average cost in `currency`, or
+  # nil when it is unknown. With `sale_qty`,
   # the units sold by the first row not replayed, the figure is that sale's
   # cost per unit: the average for the units held and the covering
   # acquisitions' cost for the rest.
@@ -772,7 +775,9 @@ class Holding < ApplicationRecord
   # its own date shows in its quantity: it applies where the replayed position
   # comes closest to it that day, at the end of the day on a tie. A figure the
   # user locked outranks a provider's later one until the position closes, as
-  # it does in the calculators.
+  # it does in the calculators. Where the sale that closes it falls on the
+  # lock's own date but was entered after the lock was set, units bought back
+  # that day are not the ones it was set for, so it no longer applies.
   def self.replay_avg_cost(rows, all_splits, qty:, date:, through:, currency:, sale_qty: nil, anchors: [])
     book = Holding::LotBook.new(track_lots: false)
     transferred = false
@@ -793,7 +798,10 @@ class Holding < ApplicationRecord
 
     locked = false
     closest = nil
+    closed_on = closed_at = nil
     start_over = lambda do |anchor|
+      next if anchor.locked_at && closed_on == anchor.date && closed_at > anchor.locked_at
+
       gap = (position - anchor.qty).abs
       next if (locked && !anchor.locked) || (closest && gap > closest)
 
@@ -816,7 +824,7 @@ class Holding < ApplicationRecord
       end
     end
 
-    rows.each do |trade_date, trade_qty, unit_cost, internal_movement, replayed|
+    rows.each do |trade_date, trade_qty, unit_cost, internal_movement, replayed, entered_at|
       break unless replayed
 
       apply_anchors.call(trade_date)
@@ -840,6 +848,7 @@ class Holding < ApplicationRecord
       # lock ends with the position, as do units an anchor stated beyond it.
       if previous_position.positive? && position <= 0
         transferred = locked = false
+        closed_on, closed_at = trade_date, entered_at
         book.sell(book.open_qty)
       end
     end
@@ -1030,7 +1039,7 @@ class Holding < ApplicationRecord
     # This security's trades up to this holding's date and up to the replay's
     # cutoff -- `through`, or strictly before the entry `before` in the same
     # order -- oldest first in AVG_COST_REPLAY_ORDER, as
-    # [date, qty, unit cost, internal movement?, replayed?] (see
+    # [date, qty, unit cost, internal movement?, replayed?, entered at] (see
     # .avg_cost_row_sql). Both sets are a prefix of that order, so the replayed
     # rows lead and one query serves the walk back to the opening position and
     # the replay. With `before`, the trades after it come too, since what
@@ -1063,6 +1072,6 @@ class Holding < ApplicationRecord
         .where(security_id: security_id)
         .then { |trades| before ? trades : trades.where("(#{cutoff}) OR entries.date <= ?", date) }
         .reorder(Arel.sql(AVG_COST_REPLAY_ORDER))
-        .pluck(Arel.sql("entries.date"), Arel.sql("trades.qty"), Arel.sql(unit_cost), Arel.sql(internal_movement), Arel.sql("COALESCE(#{cutoff}, FALSE)"))
+        .pluck(Arel.sql("entries.date"), Arel.sql("trades.qty"), Arel.sql(unit_cost), Arel.sql(internal_movement), Arel.sql("COALESCE(#{cutoff}, FALSE)"), Arel.sql("entries.created_at"))
     end
 end
