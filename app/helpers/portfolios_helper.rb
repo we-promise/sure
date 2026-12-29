@@ -123,7 +123,7 @@ module PortfoliosHelper
     if result.breached == :min && result.figure == limits.first
       share = t("portfolios.x_ray.just_under", share: share)
     elsif result.breached == :max && result.figure == limits.last
-      share = t("portfolios.x_ray.just_over", share: share)
+      share = t(result.partial ? "portfolios.x_ray.more_than" : "portfolios.x_ray.just_over", share: share)
     elsif result.partial
       share = t("portfolios.x_ray.at_least", share: share)
     end

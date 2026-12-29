@@ -307,6 +307,7 @@ en:
         holdings: You hold no investments yet.
         places: Some of your holdings do not say where they are, so this share could be wrong.
         rates: There is no exchange rate from %{currencies} to %{currency}, so some of your money would be left out.
+      more_than: more than %{share}
       regions:
         asia_pacific: Asia-Pacific
         europe: Europe

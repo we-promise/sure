@@ -119,7 +119,7 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
     settings.update!("region_concentration" => { "max_share" => 40 }, "emerging_markets" => { "max_share" => 24.999 })
     get portfolio_path
     assert_match "North America is at least 50% of your investments.", results["region_concentration"].first
-    assert_match "Emerging markets are just over 25% of your investments.", results["emerging_markets"].first
+    assert_match "Emerging markets are more than 25% of your investments.", results["emerging_markets"].first
   end
 
   test "with only cash the checks on places say that no investments are held" do
@@ -309,6 +309,7 @@ class PortfoliosXRayTest < ActionDispatch::IntegrationTest
         sentences += %w[other_currency_html] if rule == Portfolio::XRay::Rules::CurrencyConcentration
         [ "name", *sentences ].each { |key| assert I18n.exists?("portfolios.x_ray.rules.#{rule.key}.#{key}", locale, fallback: false), "#{locale} #{rule.key}.#{key}" }
       end
+      %w[just_under just_over at_least more_than].each { |key| assert I18n.exists?("portfolios.x_ray.#{key}", locale, fallback: false), "#{locale} #{key}" }
       Security::REGION_KEYS.each { |region| assert I18n.exists?("portfolios.x_ray.regions.#{region}", locale, fallback: false), "#{locale} #{region}" }
     end
   end

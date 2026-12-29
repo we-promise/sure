@@ -304,6 +304,7 @@ de:
         holdings: Du hältst noch keine Anlagen.
         places: Bei einigen deiner Bestände ist nicht bekannt, wo sie angelegt sind, daher könnte dieser Anteil falsch sein.
         rates: Es gibt keinen Wechselkurs von %{currencies} nach %{currency}, daher würde ein Teil deines Geldes fehlen.
+      more_than: mehr als %{share}
       regions:
         asia_pacific: Asien-Pazifik
         europe: Europa
