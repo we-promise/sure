@@ -35,23 +35,25 @@ class ProviderAccount < ApplicationRecord
   # (ProviderItem#balance_readings). Without one, or with a nil balance, the
   # provider reported nothing new, so nothing is recorded. Nor is a balance whose
   # payments are missing, unless it is the first: the days before the last entry
-  # would shift by those payments. A balance the user recorded for that day stays
-  # instead: a day holds only one.
+  # would shift by those payments. `transactions` is the result of saving them. If
+  # setup has read another balance since the import, the next sync records it. A
+  # balance the user recorded for that day stays instead: a day holds only one.
   # The entry carries this provider as its source, so changing it marks it as the
   # user's (Account::ReconciliationManager), and it then stays as well.
   #
   # The balance itself is already saved, so a failure is logged and the sync goes on.
-  def record_current_balance(balance, reading)
-    return if balance.nil? || reading.nil?
+  def record_current_balance(balance, reading, transactions)
+    return if balance.nil? || reading.nil? || reading.balance != current_balance
 
     date = reading.date
+    payments_complete = reading.payments_fetched && transactions.is_a?(Hash) && transactions[:success]
     account = current_account
     account.with_lock(requires_new: true) do
       entry = current_balance_entry(account)
       # Reads the entry again and keeps the user from changing it until this is
       # done. If they are saving it right now, theirs goes first and this fails.
       entry&.lock!("FOR NO KEY UPDATE NOWAIT")
-      next if entry && !reading.payments_fetched
+      next if entry && !payments_complete
 
       # Not this provider's, or changed by the user since: it stays on its day.
       if entry && (entry.source != provider_key || entry.user_modified?)
@@ -90,8 +92,8 @@ class ProviderAccount < ApplicationRecord
   def record_linked_balance(balance = balance_for(current_account.accountable_type))
     return unless balance_reported?
 
-    reading = ProviderItem::BalanceReading.new(date: Date.current, payments_fetched: false)
-    record_current_balance(balance, reading)
+    reading = ProviderItem::BalanceReading.new(date: Date.current, balance: current_balance, payments_fetched: false)
+    record_current_balance(balance, reading, nil)
   end
 
   private

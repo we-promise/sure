@@ -25,8 +25,8 @@ class LunchflowAccount::Processor
       raise
     end
 
-    process_transactions
-    process_investments.tap { lunchflow_account.record_current_balance(balance, balance_reading) }
+    transactions = process_transactions
+    process_investments.tap { lunchflow_account.record_current_balance(balance, balance_reading, transactions) }
   end
 
   private

@@ -43,9 +43,9 @@ class UpItem::BalanceHistoryTest < ActiveSupport::TestCase
     entry.valuation.update_columns(kind: "current_anchor")
     up_account = @item.up_accounts.create!(name: "Account", account_id: "held", currency: "AUD", current_balance: 1)
     AccountProvider.create!(account: account, provider: up_account)
-    reading = ProviderItem::BalanceReading.new(date: Date.current, payments_fetched: true)
+    reading = ProviderItem::BalanceReading.new(date: Date.current, balance: 1, payments_fetched: true)
 
-    being_saved_elsewhere(entry) { UpAccount.find(up_account.id).record_current_balance(1, reading) }
+    being_saved_elsewhere(entry) { UpAccount.find(up_account.id).record_current_balance(1, reading, { success: true }) }
 
     # Refused at once: waiting for the edit could deadlock with it, as the API
     # locks the account after the entry.

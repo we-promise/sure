@@ -254,6 +254,44 @@ module ProviderBalanceHistoryTests
       assert_balances HISTORY.merge("2026-12-27" => 11_800), account
     end
 
+    test "a balance whose payments could not be saved does not move the last one" do
+      account = link
+      sync
+      travel 1.day
+      @bank.balance = 11_800
+      @bank.payments += payments({ "2026-12-27" => -200 })
+      Account::ProviderImportAdapter.any_instance.stubs(:import_transaction).raises(StandardError, "not saved")
+      sync
+
+      assert_equal 11_800, account.reload.balance
+      assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+      assert_balances HISTORY, account
+
+      Account::ProviderImportAdapter.any_instance.unstub(:import_transaction)
+      travel 1.hour
+      sync
+      assert_equal [ [ "current_anchor", "2026-12-27", 11_800 ] ], recorded(account)
+      assert_balances HISTORY.merge("2026-12-27" => 11_800), account
+    end
+
+    test "a balance that setup reads while a sync runs is left to the next sync" do
+      account = link
+      sync
+      travel 1.day
+      item = @item.class.find(@item.id)
+      item.public_send("import_latest_#{item.provider_key}_data")
+      provider_account.update!(current_balance: 11_800)
+      item.process_accounts
+
+      assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+
+      @bank.balance = 11_800
+      @bank.payments += payments({ "2026-12-27" => -200 })
+      sync
+      assert_equal [ [ "current_anchor", "2026-12-27", 11_800 ] ], recorded(account)
+      assert_balances HISTORY.merge("2026-12-27" => 11_800), account
+    end
+
     test "a balance that could not be read again is not recorded as today's" do
       account = link
       sync

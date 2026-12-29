@@ -20,7 +20,7 @@ class UpAccount::Processor
     end
 
     balance = process_account!
-    process_transactions.tap { up_account.record_current_balance(balance, balance_reading) }
+    process_transactions.tap { |result| up_account.record_current_balance(balance, balance_reading, result) }
   rescue StandardError => e
     Rails.logger.error "UpAccount::Processor - Failed to process account up_account_id=#{up_account.id} error_class=#{e.class.name}"
     report_exception(e, "account")

@@ -25,7 +25,7 @@ class MercuryAccount::Processor
       raise
     end
 
-    process_transactions.tap { mercury_account.record_current_balance(balance, balance_reading) }
+    process_transactions.tap { |result| mercury_account.record_current_balance(balance, balance_reading, result) }
   end
 
   private

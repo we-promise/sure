@@ -13,9 +13,9 @@ class ProviderItem < ApplicationRecord
   # credentials can only be excluded in SQL by their exact values.
   BLANK_TOKEN_SENTINELS = [ "", " ", "  ", "   ", "\t", "\n", "\r" ].freeze
 
-  # A provider account's balance as an import read it: the day, and whether the
-  # account's payments were fetched as well.
-  BalanceReading = Data.define(:date, :payments_fetched)
+  # A provider account's balance as an import read it: the day, the provider's own
+  # figure, and whether the account's payments were fetched as well.
+  BalanceReading = Data.define(:date, :balance, :payments_fetched)
 
   include Syncable, Unlinking
 
@@ -43,7 +43,7 @@ class ProviderItem < ApplicationRecord
   end
 
   def balance_read(provider_account, on:, payments_fetched:)
-    balance_readings[provider_account.id] = BalanceReading.new(date: on, payments_fetched: payments_fetched)
+    balance_readings[provider_account.id] = BalanceReading.new(date: on, balance: provider_account.current_balance, payments_fetched: payments_fetched)
   end
 
   # Whether the connection's card asks for new credentials. A provider that
