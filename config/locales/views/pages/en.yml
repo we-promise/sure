@@ -134,8 +134,12 @@ en:
         add_transaction: "Add transaction"
       no_accounts:
         title: "No accounts yet"
-        description: "Add accounts to display net worth data"
+        description: "Add an account either via connection, importing or entering manually."
         add_account: "Add account"
+        import: "Import from another tool"
+        connect_bank: "Connect a bank"
+        sample_data: "Explore with sample data"
+        guide: "Read the getting-started guide"
       outflows_donut:
         title: "Outflows"
         total_outflows: "Total Outflows"

@@ -516,6 +516,8 @@ Rails.application.routes.draw do
     get :edit_allocation_targets
     patch :update_allocation_targets
     get :rebalance_plan
+    get :edit_x_ray_settings
+    patch :update_x_ray_settings
   end
 
   resources :budgets, only: %i[index show edit update], param: :month_year do

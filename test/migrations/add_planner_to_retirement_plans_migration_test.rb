@@ -46,7 +46,7 @@ class AddPlannerToRetirementPlansMigrationTest < ActiveSupport::TestCase
     migrate(:up)
 
     assert_equal PLAN_COLUMNS, columns_up - columns_down
-    assert_equal PLAN_CONSTRAINTS, constraints_up - constraints_down
+    assert_equal PLAN_CONSTRAINTS, (constraints_up - constraints_down).sort
     assert_equal TABLES, (tables_up - tables_down).sort
     assert_empty columns_down - columns_up
     assert_empty constraints_down - constraints_up
