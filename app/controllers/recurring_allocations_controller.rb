@@ -126,18 +126,18 @@ class RecurringAllocationsController < ApplicationController
       return nil if entry_id.blank?
 
       entry = Current.accessible_entries.find(entry_id)
-      ensure_entry_linkable!(occurrence, entry)
+      ensure_entry_linkable!(occurrence, entry, explicit_amount: params[:amount].present?)
       entry
     end
 
-    def ensure_entry_linkable!(occurrence, entry)
+    def ensure_entry_linkable!(occurrence, entry, explicit_amount: false)
       series = occurrence.recurring_transaction
       transaction = entry.entryable
 
       eligible =
         transaction.is_a?(Transaction) &&
         (!entry.excluded || entry.split_parent?) &&
-        entry.currency == occurrence.currency &&
+        (entry.currency == occurrence.currency || explicit_amount) &&
         (series.transfer? || !transaction.kind.in?(Transaction::TRANSFER_KINDS)) &&
         (series.account_id.blank? || entry.account_id == series.account_id) &&
         (series.amount.negative? ? entry.amount.negative? : entry.amount.positive?)

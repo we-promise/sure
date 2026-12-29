@@ -198,14 +198,10 @@ class BillsController < ApplicationController
     # are required: a paid row with none has nothing to unlink or review.
     @latest_paid_occurrence = @series.recurring_occurrences
                                      .paid
-                                     .where(id: RecurringAllocation.confirmed.select(:recurring_occurrence_id))
+                                     .where(id: visible_confirmed_allocations.select(:recurring_occurrence_id))
                                      .includes(allocations: :entry)
                                      .order(due_on: :desc)
-                                     .find do |occurrence|
-                                       occurrence.allocations.confirmed.any? do |allocation|
-                                         allocation.entry_id.nil? ? allocation.from_user_created? : Current.accessible_entry?(allocation.entry)
-                                       end
-                                     end
+                                     .first
 
     render :drawer, layout: false
   end

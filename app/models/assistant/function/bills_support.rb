@@ -126,9 +126,7 @@ module Assistant::Function::BillsSupport
       end
 
       remaining = occurrence.paid? ? 0 : [ expected - paid, 0 ].max
-      has_hidden = occurrence.allocations.confirmed.any? do |a|
-        a.entry_id.nil? ? !a.from_user_created? : !accessible_account_ids.include?(a.entry&.account_id)
-      end
+      has_hidden = occurrence.has_hidden_allocations?(accessible_account_ids: accessible_account_ids.to_a)
 
       {
         due_on: occurrence.due_on.iso8601,
@@ -163,12 +161,21 @@ module Assistant::Function::BillsSupport
       rows = occurrences.compact
       return if rows.empty?
 
+      ids = rows.map(&:id)
       sums = visible_confirmed_allocations
-                                .where(recurring_occurrence_id: rows.map(&:id))
+                                .where(recurring_occurrence_id: ids)
                                 .group(:recurring_occurrence_id)
                                 .sum(:allocated_amount)
 
-      rows.each { |occurrence| occurrence.cached_confirmed_allocated = sums[occurrence.id] || 0 }
+      hidden_ids = hidden_allocation_occurrence_ids(accessible_account_ids.to_a)
+                     .where(recurring_occurrence_id: ids)
+                     .pluck(:recurring_occurrence_id)
+                     .to_set
+
+      rows.each do |occurrence|
+        occurrence.cached_confirmed_allocated = sums[occurrence.id] || 0
+        occurrence.cached_has_hidden_allocations = hidden_ids.include?(occurrence.id)
+      end
     end
 
     # Payment-derived amounts and dates on entries the caller cannot read are

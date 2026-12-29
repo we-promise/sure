@@ -140,7 +140,7 @@ class RecurringOccurrence < ApplicationRecord
 
   # List views preload allocation sums in one grouped query and inject them
   # here, so row rendering issues no per-occurrence SUM.
-  attr_writer :cached_confirmed_allocated
+  attr_writer :cached_confirmed_allocated, :cached_has_hidden_allocations
 
   def self.hidden_allocation_occurrence_ids(account_ids)
     ids = account_ids.to_a
@@ -177,7 +177,21 @@ class RecurringOccurrence < ApplicationRecord
   end
 
   def confirmed_allocated
-    @cached_confirmed_allocated || allocations.confirmed.sum(:allocated_amount)
+    return @cached_confirmed_allocated if defined?(@cached_confirmed_allocated)
+
+    allocations.confirmed.sum(:allocated_amount)
+  end
+
+  def has_hidden_allocations?(accessible_account_ids: nil)
+    return @cached_has_hidden_allocations if defined?(@cached_has_hidden_allocations)
+
+    scope = allocations.confirmed.left_joins(:entry)
+    ids = accessible_account_ids&.to_a
+    if ids.nil? || ids.empty?
+      scope.where("recurring_allocations.entry_id IS NOT NULL OR recurring_allocations.source != ?", "user_created").exists?
+    else
+      scope.where("(recurring_allocations.entry_id IS NOT NULL AND entries.account_id NOT IN (?)) OR (recurring_allocations.entry_id IS NULL AND recurring_allocations.source != ?)", ids, "user_created").exists?
+    end
   end
 
   def confirmed_allocated_money
