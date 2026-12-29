@@ -26,6 +26,18 @@ class Portfolio::XRay::Settings
     rule::DEFAULTS.merge(valid_values(rule, stored_for(rule)))
   end
 
+  # Whether every threshold in `changes` is one #update! would keep, and none
+  # would leave a range with its minimum above its maximum.
+  def accepts?(changes)
+    rules.all? do |rule|
+      given = rule_settings(changes, rule).slice(*rule::DEFAULTS.keys)
+      kept = numeric_thresholds(rule, given)
+      limits = thresholds_for(rule).merge(kept)
+
+      kept.size == given.size && limits.none? { |name, limit| name.end_with?("_min") && limit > limits[name.sub(/min\z/, "max")] }
+    end
+  end
+
   # `changes` is { rule_key => { "enabled" => ..., threshold_name => ... } },
   # merged into what is stored rule by rule.
   def update!(changes)

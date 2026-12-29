@@ -1,0 +1,22 @@
+---
+de:
+  activemodel:
+    attributes:
+      portfolio/allocation_targets:
+        band: Toleranzband
+        weights: Gewichtung
+      portfolio/rebalance_plan:
+        cash: Neues Geld
+    errors:
+      models:
+        portfolio/allocation_targets:
+          attributes:
+            weights:
+              out_of_range: für %{class_name} muss eine Zahl von 0 bis 100 sein
+              total: muss zusammen 100 ergeben, nicht %{total}
+              unknown_class: nennt eine unbekannte Anlageklasse, %{class_name}
+        portfolio/rebalance_plan:
+          attributes:
+            base:
+              missing_rates: Es fehlt ein Wechselkurs für %{currencies}, daher würde der Plan Bestände auslassen
+              no_targets: Lege zuerst Ziele fest, die zusammen 100 % ergeben

@@ -183,6 +183,100 @@ class Import::QifCategorySelectionsControllerTest < ActionDispatch::IntegrationT
     assert_select "div", text: /Categories and tags have changed/, count: 0
   end
 
+  # Read as month-first, both dates are in January 2026; read as day-first, the
+  # second one is December 1, 2026.
+  SLASH_QIF = <<~QIF
+    !Type:Bank
+    D1/2'26
+    T-10.00
+    PGrocery Store
+    LFood
+    ^
+    D1/12'26
+    T-20.00
+    PLandlord
+    LRent
+    ^
+  QIF
+
+  # The same dates, but no category disappears with the entry that is left out.
+  SLASH_SAME_CATEGORY_QIF = SLASH_QIF.sub("LRent", "LFood")
+
+  test "show says how many entries dated after today were left out" do
+    travel_to Time.utc(2026, 6, 15, 20) do
+      import = qif_import_with(SLASH_QIF, date_format: "%d/%m/%Y")
+
+      get import_qif_category_selection_url(import)
+
+      assert_response :success
+      assert_select "p", text: /1 entry dated after today was left out/
+    end
+  end
+
+  test "show does not mention left out entries when there are none" do
+    import = qif_import_with(DOTTED_MONTH_FIRST_QIF)
+
+    get import_qif_category_selection_url(import)
+
+    assert_response :success
+    assert_select "p", text: /dated after today/, count: 0
+  end
+
+  test "update returns to the page with the selection saved when the new date format leaves entries out" do
+    travel_to Time.utc(2026, 6, 15, 20) do
+      import = qif_import_with(SLASH_SAME_CATEGORY_QIF, date_format: "%m/%d/%Y")
+
+      put import_qif_category_selection_url(import), params: { date_format: "%d/%m/%Y", categories: [] }
+
+      assert_redirected_to import_qif_category_selection_url(import)
+      assert_equal [ "" ], import.reload.rows.pluck(:category)
+
+      follow_redirect!
+      assert_select "p", text: /1 entry dated after today was left out/
+      assert_select "input[name='categories[]']", count: 0
+
+      put import_qif_category_selection_url(import), params: { date_format: "%d/%m/%Y" }
+
+      assert_redirected_to import_clean_url(import)
+    end
+  end
+
+  test "update returns to the page when the new date format leaves out a different entry" do
+    travel_to Time.utc(2026, 6, 15, 20) do
+      import = qif_import_with(<<~QIF, date_format: "%m/%d/%Y")
+        !Type:Bank
+        D1/12'26
+        T-10.00
+        PGrocery Store
+        LFood
+        ^
+        D12/1'26
+        T-20.00
+        PLandlord
+        LFood
+        ^
+      QIF
+      assert_equal [ "Grocery Store" ], import.rows.pluck(:name)
+
+      put import_qif_category_selection_url(import), params: { date_format: "%d/%m/%Y", categories: [ "Food" ] }
+
+      assert_redirected_to import_qif_category_selection_url(import)
+      assert_equal [ "Landlord" ], import.reload.rows.pluck(:name)
+    end
+  end
+
+  test "update moves on when the new date format leaves no entries out" do
+    travel_to Time.utc(2026, 6, 15, 20) do
+      import = qif_import_with(SLASH_SAME_CATEGORY_QIF, date_format: "%d/%m/%Y")
+      assert_equal 1, import.skipped_future_entries_count
+
+      put import_qif_category_selection_url(import), params: { date_format: "%m/%d/%Y", categories: [ "Food" ] }
+
+      assert_redirected_to import_clean_url(import)
+      assert_equal 2, import.reload.rows_count
+    end
+  end
+
   private
     def qif_import_with(content, date_format: nil)
       import = QifImport.create!(family: @user.family, account: @account, raw_file_str: content)

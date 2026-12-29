@@ -7,6 +7,7 @@ class DashboardCustomizeTest < ApplicationSystemTestCase
 
   test "hides a widget from the keyboard and adds it back" do
     sign_in @user
+    visit root_path
     net_worth = I18n.t("pages.dashboard.net_worth_chart.title")
 
     click_on I18n.t("pages.dashboard.customize.start"), match: :first
@@ -25,6 +26,7 @@ class DashboardCustomizeTest < ApplicationSystemTestCase
 
   test "a widget moved with the keyboard keeps its new place" do
     sign_in @user
+    visit root_path
     first, second = all("section[data-section-key]").first(2).map { |section| section["data-section-key"] }
     record_saved_section_order
 
@@ -39,6 +41,7 @@ class DashboardCustomizeTest < ApplicationSystemTestCase
 
   test "a widget dropped on the lower half of the last widget moves to the end" do
     sign_in @user
+    visit root_path
     keys = all("section[data-section-key]").map { |section| section["data-section-key"] }
     record_saved_section_order
 
@@ -61,6 +64,7 @@ class DashboardCustomizeTest < ApplicationSystemTestCase
 
   test "a drop that did not start on a widget changes nothing" do
     sign_in @user
+    visit root_path
     keys = all("section[data-section-key]").map { |section| section["data-section-key"] }
     record_saved_section_order
 

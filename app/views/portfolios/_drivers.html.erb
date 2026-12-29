@@ -1,0 +1,52 @@
+<%# locals: (statement:, period:, as_of:, drivers:, contributions:, reconciles:, rate_missing:, flows_known:) %>
+
+<%# Where the period's change in value came from: the opening value, each driver
+    that moved it, the closing value. The registry has already signed the
+    contributions, so this partial only formats them. %>
+<%
+  rows = [ [ :value_open, drivers[:value_open] ], *contributions, [ :value_close, drivers[:value_close] ] ]
+  total = ->(key) { key.in?(%i[value_open value_close]) }
+%>
+<div class="space-y-4">
+  <%= render DS::Table.new(
+        rows: rows,
+        inset: true,
+        id: "portfolio-drivers",
+        label: t("portfolios.sections.drivers"),
+        row_class: ->((key, _amount)) { "font-medium" if total.call(key) },
+        row_opts: ->((key, _amount)) { { data: { portfolio_driver: key } } }
+      ) do |table| %>
+    <% table.with_column(t("portfolios.drivers.columns.component"), row_header: true) { |(key, _amount)| t("portfolios.drivers.#{key}") } %>
+
+    <% table.with_column(t("portfolios.drivers.columns.amount"), numeric: true, class: "privacy-sensitive") do |(key, amount)| %>
+      <%= tag.span format_money(Money.new(amount, statement.family.currency)), class: (portfolio_driver_amount_class(key, amount, flows_known: flows_known) unless total.call(key)) %>
+    <% end %>
+  <% end %>
+
+  <% unless flows_known || drivers[:revaluations].zero? %>
+    <p class="px-4 text-xs text-secondary"><%= t("portfolios.drivers.flows_unknown") %></p>
+  <% end %>
+
+  <% unless reconciles %>
+    <div class="px-4">
+      <%= render DS::Alert.new(title: t("portfolios.drivers.unreconciled_title"), variant: :warning) do %>
+        <p class="text-xs text-secondary"><%= t("portfolios.drivers.unreconciled_body") %></p>
+      <% end %>
+    </div>
+  <% end %>
+
+  <% if rate_missing || drivers[:unvalued_journal_days].positive? %>
+    <div class="px-4">
+      <%= render DS::Alert.new(title: t("portfolios.drivers.incomplete_title"), variant: :warning) do %>
+        <ul class="text-xs text-secondary space-y-1">
+          <% if rate_missing %>
+            <li><%= t("portfolios.drivers.rate_missing") %></li>
+          <% end %>
+          <% if drivers[:unvalued_journal_days].positive? %>
+            <li><%= t("portfolios.drivers.unvalued_journal_days", count: drivers[:unvalued_journal_days]) %></li>
+          <% end %>
+        </ul>
+      <% end %>
+    </div>
+  <% end %>
+</div>
