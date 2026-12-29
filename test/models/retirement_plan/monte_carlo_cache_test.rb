@@ -43,9 +43,10 @@ class RetirementPlan::MonteCarloCacheTest < ActiveSupport::TestCase
     2.times { assert_nil RetirementPlan::MonteCarloCache.fetch(plan, as_of: @as_of) }
   end
 
-  # A result cached by older code is not read back under a changed shape.
+  # A result cached by older code is not read back under a changed shape or
+  # engine. A literal, so a change that forgets to raise it fails here.
   test "the key carries the cache's version" do
-    assert_includes key, "/v#{RetirementPlan::MonteCarloCache::VERSION}/"
+    assert key.start_with?("retirement_plan/monte_carlo/v2/"), key
   end
 
   test "the key is the same for the same inputs, and changes with each input the run reads" do

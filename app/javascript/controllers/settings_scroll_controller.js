@@ -7,9 +7,12 @@ import { Controller } from "@hotwired/stimulus";
 //
 // Keyed by pathname: returning to a page restores its scroll, a brand-new page
 // starts at the top, and a same-page re-render (e.g. a settings form that
-// auto-submits) keeps scroll. This differs from the nav's `preserve-scroll`
-// controller, which intentionally carries one position across all pages because
-// the nav is the same persistent element on every settings page.
+// auto-submits) keeps scroll. A link to one part of the page wins over the saved
+// position.
+//
+// This differs from the nav's `preserve-scroll` controller, which intentionally
+// carries one position across all pages because the nav is the same persistent
+// element on every settings page.
 export default class extends Controller {
   static positions = {};
 
@@ -31,6 +34,12 @@ export default class extends Controller {
   }
 
   restore() {
+    const target = document.getElementById(window.location.hash.slice(1));
+    if (this.element.contains(target)) {
+      target.scrollIntoView();
+      return;
+    }
+
     const pos = this.constructor.positions[window.location.pathname];
     if (!pos) return;
     this.element.scrollTop = pos.top;

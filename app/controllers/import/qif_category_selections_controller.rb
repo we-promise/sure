@@ -18,12 +18,15 @@ class Import::QifCategorySelectionsController < ApplicationController
     @split_categories      = @import.split_categories
     @has_split_transactions = @import.has_split_transactions?
     @unknown_account_types  = @import.unknown_qif_account_types
+    @skipped_future_entries_count = @import.skipped_future_entries_count
     @selection_list_changed = flash[:qif_selection_list_changed].present?
   end
 
   def update
+    date_format_changed = selection_params[:date_format].present? && selection_params[:date_format] != @import.qif_date_format
+
     # If the user changed the date format, re-generate rows with the new format.
-    if selection_params[:date_format].present? && selection_params[:date_format] != @import.qif_date_format
+    if date_format_changed
       offered_lists = [ @import.row_categories, @import.row_tags ]
 
       # The rows are rebuilt from the file, so a selection saved for the old
@@ -77,7 +80,14 @@ class Import::QifCategorySelectionsController < ApplicationController
       @import.sync_mappings
     end
 
-    redirect_to import_clean_path(@import), notice: t(".success")
+    # A new date format can move entries past today. Say so before moving on.
+    next_path = if date_format_changed && @import.skipped_future_entries_count.positive?
+      import_qif_category_selection_path(@import)
+    else
+      import_clean_path(@import)
+    end
+
+    redirect_to next_path, notice: t(".success")
   end
 
   private

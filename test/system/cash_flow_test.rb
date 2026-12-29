@@ -64,6 +64,7 @@ class CashFlowTest < ApplicationSystemTestCase
     # Wide enough for the dashboard chart to keep its subcategory column.
     page.current_window.resize_to(1920, 1400)
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
     assert_selector "#cashflow-sankey-chart svg .sankey-link"
 
@@ -246,6 +247,7 @@ class CashFlowTest < ApplicationSystemTestCase
   test "preview structural labels and tooltips use the user locale" do
     @user.update!(locale: "es")
     sign_in @user
+    visit root_path
     chart = find("#cashflow-preview [data-preview-sankey-chart-target='chart']", match: :first)
     assert_selector "#cashflow-preview svg text", text: "Flujo de caja"
     assert_selector "#cashflow-preview svg text", text: "Déficit"
@@ -260,6 +262,7 @@ class CashFlowTest < ApplicationSystemTestCase
 
   test "failed load can retry and an empty range clears old chart data" do
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
     page.execute_script(<<~JS)
       window.originalCashFlowFetch = window.fetch;
@@ -281,8 +284,53 @@ class CashFlowTest < ApplicationSystemTestCase
     assert_no_selector "[data-preview-sankey-chart-target='chart'] svg"
   end
 
+  test "the label toggle shows every label and back without redrawing the chart twice" do
+    # Many slivers beside a large category leave no room for all their labels.
+    30.times do |i|
+      category = @user.family.categories.create!(name: "Sliver #{i}", color: "#123456")
+      create_transaction(account: @account, category: category, amount: 1, date: @month)
+    end
+    sign_in @user
+    visit root_path(start_date: @month.iso8601, end_date: Date.current.iso8601)
+    assert_selector "[data-cashflow-expand-target='inlineChart'] svg .sankey-link"
+
+    # On a large screen the card's header buttons are transparent until hover,
+    # which headless Chrome doesn't report as supported.
+    toggle = find("button[data-cashflow-expand-target='labelModeToggle'][aria-expanded='false']:not([hidden])", visible: :all)
+    hidden_labels = <<~JS
+      Array.from(document.querySelectorAll("[data-cashflow-expand-target='inlineChart'] svg text"))
+        .filter(text => text.style.opacity === "0").length
+    JS
+    chart_height = "document.querySelector(\"[data-cashflow-expand-target='inlineChart']\").clientHeight"
+    compact_height = page.evaluate_script(chart_height)
+    assert_operator page.evaluate_script(hidden_labels), :>, 0
+    page.execute_script(<<~JS)
+      window.sankeyDraws = 0;
+      new MutationObserver(records => {
+        records.forEach(({ addedNodes }) => {
+          window.sankeyDraws += Array.from(addedNodes).filter(node => node.tagName === "svg").length;
+        });
+      }).observe(document.querySelector("[data-cashflow-expand-target='inlineChart']"), { childList: true, subtree: true });
+    JS
+
+    page.execute_script("arguments[0].click()", toggle)
+    assert_selector "button[data-cashflow-expand-target='labelModeToggle'][aria-expanded='true']", visible: :all
+    sleep 1 # Past the height animation and the resize settle delay.
+    assert_equal 0, page.evaluate_script(hidden_labels)
+    assert_operator page.evaluate_script(chart_height), :>, compact_height
+    assert_equal 1, page.evaluate_script("window.sankeyDraws")
+
+    page.execute_script("arguments[0].click()", toggle)
+    assert_selector "button[data-cashflow-expand-target='labelModeToggle'][aria-expanded='false']", visible: :all
+    sleep 1
+    assert_operator page.evaluate_script(hidden_labels), :>, 0
+    assert_equal compact_height, page.evaluate_script(chart_height)
+    assert_equal 2, page.evaluate_script("window.sankeyDraws")
+  end
+
   test "both charts come back with their controls after a morph refresh" do
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
     assert_selector "#cashflow-sankey-chart svg .sankey-link"
     within "#cashflow-preview" do
@@ -334,6 +382,7 @@ class CashFlowTest < ApplicationSystemTestCase
 
   test "the preview tooltip comes back after a broadcast refresh" do
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
 
     # A family broadcast_refresh (e.g. at the end of a SimpleFIN sync) arrives
@@ -357,6 +406,7 @@ class CashFlowTest < ApplicationSystemTestCase
 
   test "preview displays are counted once and feedback uses PostHog survey question IDs" do
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
     install_posthog_fake
     find("#cashflow-preview").scroll_to(:center)
@@ -398,6 +448,7 @@ class CashFlowTest < ApplicationSystemTestCase
 
   test "dismissing feedback does not submit it and absent analytics keeps both charts usable" do
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
     within "#cashflow-preview" do
       click_button "Something looks wrong"
@@ -422,6 +473,7 @@ class CashFlowTest < ApplicationSystemTestCase
 
   test "collapsed previews do not count until visible and keyboard expansion preserves section order" do
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
     section = find("[data-section-key='cashflow_sankey']")
     section.find("[data-dashboard-section-target='button']").click
@@ -441,6 +493,7 @@ class CashFlowTest < ApplicationSystemTestCase
 
   test "Turbo snapshots clear preview graphs, floating tooltips, and unsubmitted feedback" do
     sign_in @user
+    visit root_path
     assert_selector "#cashflow-preview svg .sankey-link"
     install_posthog_fake
     find("#cashflow-preview g[aria-label^='Sankey Shopping,'] path", match: :first).hover

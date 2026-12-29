@@ -36,7 +36,7 @@ class WeeklyCleanupJob < ApplicationJob
       return unless family.preview_features_enabled?
 
       with_advisory_lock(family_id) do
-        I18n.with_locale(family.locale) do
+        I18n.with_locale(InterfaceLocales.resolve(family.locale)) do
           WeeklyCleanup::ChatCreator.call(family:)
         end
       end

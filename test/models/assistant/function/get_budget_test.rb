@@ -137,6 +137,24 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
     assert_equal "20.0%", gifts[:percent_spent]
   end
 
+  # No target is not a target of nothing, which any income would be over.
+  test "a budget with no expected income reports none, and none remaining" do
+    budget = Budget.find_or_bootstrap(@family, start_date: Date.current, user: @user)
+    budget.update!(budgeted_spending: 1_500, expected_income: 7_000)
+    income = -> { @function.call({})[:months].first[:income] }
+    assert_equal "$7,000.00", income.call[:expected_income]
+
+    [ nil, 0 ].each do |none|
+      budget.update!(expected_income: none)
+
+      assert_equal [ nil, nil ], income.call.values_at(:expected_income, :remaining_expected_income)
+      assert income.call[:actual_income].present?
+    end
+
+    budget.update!(expected_income: -100)
+    assert_equal "-$100.00", income.call[:expected_income]
+  end
+
   test "raises on invalid month format" do
     assert_raises(Assistant::Error) do
       @function.call("month" => "not-a-month")
@@ -145,6 +163,14 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
 
   test "rejects month strings with trailing characters" do
     [ "2026-05-01", "2026-05foo", "may-2026foo" ].each do |raw|
+      assert_raises(Assistant::Error, "Expected #{raw.inspect} to be rejected") do
+        @function.call("month" => raw)
+      end
+    end
+  end
+
+  test "rejects non-string month values" do
+    [ 1, [ "2026-05" ], [], {}, :may ].each do |raw|
       assert_raises(Assistant::Error, "Expected #{raw.inspect} to be rejected") do
         @function.call("month" => raw)
       end

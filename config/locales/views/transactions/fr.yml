@@ -1,6 +1,26 @@
 ---
 fr:
   transactions:
+    category_provenance:
+      title: "Catégorisation automatique"
+      sources:
+        bayes: "le classificateur bayésien local"
+        ai: "l'IA"
+      labels:
+        bayes:
+          history: "Historique Bayes"
+          current: "Bayes"
+        ai:
+          history: "Historique IA"
+          current: "IA"
+      deleted_category: "une catégorie qui n'existe plus"
+      changed_afterwards: "La catégorie a été modifiée ensuite."
+      assigned: "« %{category} » attribuée par %{source} il y a %{time_ago}."
+    bulk_deletions:
+      create:
+        part_transferred:
+          other: "%{count} transactions ventilées n'ont pas été supprimées : une partie de chacune est liée à un virement. Supprimez d'abord ces virements."
+          one: "%{count} transaction ventilée n'a pas été supprimée : une partie est liée à un virement. Supprimez d'abord ce virement."
     activity_labels:
       buy: Achat
       contribution: Contribution
@@ -16,6 +36,7 @@ fr:
       transfer: Transfert
       withdrawal: Retrait
     attachments:
+      too_many_parts: "Envoyez au maximum %{count} fichiers par requête"
       attachment_deleted: Pièce jointe supprimée avec succès
       browse_to_add: Parcourir pour ajouter des fichiers
       cannot_exceed: Ne peut dépasser %{count} pièces jointes par transaction
@@ -264,6 +285,7 @@ fr:
           with: Avec pièce jointe
           without: Sans pièce jointe
         badge:
+          budget: "Budget : %{name}"
           balance_updates: Soldes synchronisés
           ai_current: IA
           ai_history: Historique IA
@@ -320,6 +342,15 @@ fr:
       reconcile: Réconcilier
       selected: sélectionné
     show:
+      transfer_tooltip_account_only: "%{type} : %{account}"
+      transfer_tooltip: "%{type} : %{from_account} %{arrow} %{to_account}"
+      notes: "Notes"
+      labels: "Étiquettes"
+      create_rule_title: "Créer une règle"
+      create_rule_subtitle: "Automatisez les futures transactions semblables à celle-ci."
+      create_rule: "Créer une règle"
+      balance_unavailable: "Solde pas encore disponible"
+      account: "Compte"
       account_label: Compte
       activity_type: Type d'activité
       activity_type_description: Type d'activité d'investissement (Achat, Vente, Dividende, etc.). Détecté automatiquement ou défini manuellement.
@@ -409,6 +440,8 @@ fr:
       total_transactions: Total des transactions
     toggle_recurring_section: Afficher/masquer les transactions récurrentes à venir
     transaction:
+      one_time_income_tooltip: "Revenu exceptionnel (exclu des moyennes)"
+      one_time_expense_tooltip: "Dépense exceptionnelle (exclue des moyennes)"
       activity_type_tooltip: Type d'activité d'investissement
       linked_with_provider: Lié avec %{provider}
       pending: En attente

@@ -120,7 +120,7 @@ class ProviderItem::AccountFlow
     { success: false, error: "no_api_token", has_accounts: false }
   rescue provider_error_class => e
     Rails.logger.error("#{provider_name} preload error: #{e.message}")
-    { success: false, error: "api_error", error_message: e.message, has_accounts: nil }
+    { success: false, error: "api_error", error_message: provider_error_message(e), has_accounts: nil }
   rescue StandardError => e
     Rails.logger.error("Unexpected error preloading #{provider_name} accounts: #{e.class}: #{e.message}")
     { success: false, error: "unexpected_error", error_message: I18n.t("#{i18n_scope}.errors.unexpected_error"), has_accounts: nil }
@@ -160,7 +160,7 @@ class ProviderItem::AccountFlow
     navigation(:new_account, :alert, I18n.t("#{i18n_scope}.link_accounts.no_api_token"))
   rescue provider_error_class => e
     capture_setup_failure("Account listing failed", e)
-    navigation(:new_account, :alert, I18n.t("#{i18n_scope}.link_accounts.api_error", message: e.message))
+    navigation(:new_account, :alert, I18n.t("#{i18n_scope}.link_accounts.api_error", message: provider_error_message(e)))
   rescue StandardError => e
     Rails.logger.error("#{provider_name} account linking failed: #{e.class} - #{e.message}")
     Rails.logger.error(Array(e.backtrace).first(10).join("\n"))
@@ -186,7 +186,7 @@ class ProviderItem::AccountFlow
     navigation(:accounts, :alert, I18n.t("#{i18n_scope}.link_existing_account.provider_account_already_linked"))
   rescue provider_error_class => e
     capture_setup_failure("Account listing failed", e)
-    navigation(:accounts, :alert, I18n.t("#{i18n_scope}.link_existing_account.api_error", message: e.message))
+    navigation(:accounts, :alert, I18n.t("#{i18n_scope}.link_existing_account.api_error", message: provider_error_message(e)))
   rescue StandardError => e
     Rails.logger.error("#{provider_name} existing account linking failed: #{e.class} - #{e.message}")
     Rails.logger.error(Array(e.backtrace).first(10).join("\n"))
@@ -201,7 +201,7 @@ class ProviderItem::AccountFlow
     created_accounts = []
     already_linked_names = []
     invalid_account_ids = []
-    accounts_by_id = indexed_accounts(accountable_type)
+    accounts_by_id = indexed_accounts(accountable_type, account_ids)
 
     ActiveRecord::Base.transaction do
       account_ids.each do |account_id|
@@ -235,6 +235,7 @@ class ProviderItem::AccountFlow
         account = Account.create_and_sync(attributes.merge(family: family, accountable_type: accountable_type), skip_initial_sync: true, anchor_opening_balance: anchor_new_accounts?)
 
         AccountProvider.create!(account: account, provider: provider_account)
+        account_created(account)
         extras = account_extras[account_id.to_s]
         provider_account.update!(extras) if extras.present?
         created_accounts << account
@@ -251,7 +252,7 @@ class ProviderItem::AccountFlow
   end
 
   def link_existing_account!(account:, provider_account_id:)
-    account_data = indexed_accounts(account.accountable_type)[provider_account_id.to_s]
+    account_data = indexed_accounts(account.accountable_type, [ provider_account_id ])[provider_account_id.to_s]
     raise AccountNotFoundError unless account_data && account_offered_as?(account_data, account.accountable_type)
 
     account_name = provider_account_class.name_for(account_data)
@@ -286,6 +287,16 @@ class ProviderItem::AccountFlow
     # The error the provider's client raises for API failures.
     def provider_error_class
       raise NotImplementedError, "#{self.class.name} must define #provider_error_class"
+    end
+
+    # What the user is told about an error from the provider's client. The
+    # error's own text is for the logs: it can hold a whole response body. A
+    # provider overrides this to add advice of its own.
+    def provider_error_message(error)
+      kind = error.try(:error_type) || error.try(:failure_code)
+      kind = :unavailable unless kind.in?(%i[unauthorized access_forbidden rate_limited])
+
+      I18n.t("provider_items.provider_errors.#{kind}")
     end
 
     # Creates or refreshes the item's provider account for this payload.
@@ -378,7 +389,7 @@ class ProviderItem::AccountFlow
     rescue provider_error_class => e
       Rails.logger.error("#{provider_name} API error in #{log_context}: #{e.message}")
       capture_setup_failure("Account listing failed", e)
-      selection_result(status: :api_error, accountable_type: accountable_type, message: e.message)
+      selection_result(status: :api_error, accountable_type: accountable_type, message: provider_error_message(e))
     rescue StandardError => e
       Rails.logger.error("Unexpected error in #{log_context}: #{e.class}: #{e.message}")
       capture_setup_failure("Account listing failed", e)
@@ -456,6 +467,11 @@ class ProviderItem::AccountFlow
       true
     end
 
+    # Runs in the transaction that creates and links a new account, never for
+    # an existing account the user links.
+    def account_created(_account)
+    end
+
     def unlinked_accounts(accounts)
       return [] if accounts.empty?
 
@@ -529,8 +545,12 @@ class ProviderItem::AccountFlow
       NavigationResult.new(target: target, flash_type: flash_type, message: message)
     end
 
-    def indexed_accounts(accountable_type)
-      filter_accounts(fetch_accounts, accountable_type).index_by { |account| account.with_indifferent_access[:id].to_s }
+    def indexed_accounts(accountable_type, account_ids)
+      filter_accounts(accounts_for_linking(account_ids), accountable_type).index_by { |account| account.with_indifferent_access[:id].to_s }
+    end
+
+    def accounts_for_linking(_account_ids)
+      fetch_accounts
     end
 
     def provider_account_class
