@@ -21,7 +21,7 @@ class ProviderItem::AccountFlowLoggingTest < ActiveSupport::TestCase
   test "an unexpected failure listing accounts logs one entry" do
     LunchflowItem::AccountFlow.any_instance.stubs(:fetch_accounts).raises(RuntimeError, "unexpected")
 
-    assert_logged_once(error_class: "RuntimeError") { assert_equal :unexpected_error, @flow.select_accounts_result(accountable_type: "Depository").status }
+    assert_logged_once(error_class: "RuntimeError", error_message: "unexpected") { assert_equal :unexpected_error, @flow.select_accounts_result(accountable_type: "Depository").status }
   end
 
   test "linking accounts logs one entry per listing failure" do
@@ -38,11 +38,12 @@ class ProviderItem::AccountFlowLoggingTest < ActiveSupport::TestCase
       Rails.cache = original
     end
 
-    def assert_logged_once(error_class: @error.class.name, &block)
+    def assert_logged_once(error_class: @error.class.name, error_message: @error.message, &block)
       assert_difference("DebugLogEntry.count", 1) { with_memory_cache(&block) }
 
       entry = DebugLogEntry.order(:created_at).last
       assert_equal [ "provider_sync", "lunchflow", @item.family, @item.id, error_class ],
                    [ entry.category, entry.provider_key, entry.family, entry.metadata["lunchflow_item_id"], entry.metadata["error_class"] ]
+      assert_equal error_message, entry.metadata["error"]
     end
 end

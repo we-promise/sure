@@ -4,11 +4,14 @@
     Portfolio::XRay::Rule::Result, read from `whole_statement`, so with
     `filtered` the section says it covers more than the rest of the page. %>
 <div id="portfolio-x-ray" class="space-y-4">
-  <div class="px-4 space-y-1 text-sm text-secondary">
-    <p><%= t("portfolios.x_ray.explainer") %></p>
-    <% if filtered %>
-      <p><%= t("portfolios.targets.whole_portfolio") %></p>
-    <% end %>
+  <div class="px-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="space-y-1 text-sm text-secondary">
+      <p><%= t("portfolios.x_ray.explainer") %></p>
+      <% if filtered %>
+        <p><%= t("portfolios.targets.whole_portfolio") %></p>
+      <% end %>
+    </div>
+    <%= render DS::Link.new(text: t("portfolios.x_ray.edit"), variant: :secondary, href: edit_x_ray_settings_portfolio_path, frame: :modal) %>
   </div>
 
   <% if results.any? %>
