@@ -14,20 +14,37 @@
 # integrations, and manual ones, are left as they are. A holding the user locked
 # moves its provider identity (so the next sync updates it rather than importing
 # a second copy) but keeps its locked cost basis and its remapped security.
+#
+# #reconcile returns the [security_id, date] positions it had to leave on the
+# legacy security because the canonical row belongs to another source. The
+# holdings import skips those, so it does not claim that row and overwrite it.
 class KrakenAccount::LegacySecurityReconciler
   def initialize(kraken_account)
     @kraken_account = kraken_account
   end
 
   def reconcile
-    return if account.nil?
+    @kept_positions = []
+    return @kept_positions if account.nil?
 
     KrakenAccount::SecurityResolver.coexisting_legacy_securities.each do |canonical, legacy|
       Account.transaction { move(legacy, canonical) }
     end
+    @kept_positions
   rescue StandardError => e
     Rails.logger.error "KrakenAccount::LegacySecurityReconciler - error: #{e.message}"
-    nil
+    DebugLogEntry.capture(
+      category: "provider_sync_error",
+      level: "error",
+      message: "Moving Kraken records to the canonical security failed and was rolled back: #{e.message}",
+      source: self.class.name,
+      provider_key: "kraken",
+      family: kraken_account.kraken_item&.family,
+      account: account,
+      account_provider: kraken_account.account_provider,
+      metadata: { error_class: e.class.name }
+    )
+    @kept_positions
   end
 
   private
@@ -71,6 +88,7 @@ class KrakenAccount::LegacySecurityReconciler
       # Read the row again under a lock: the user may have changed it since the
       # batch was selected.
       holding.lock!
+      return unless kraken_owned?(holding)
       return unless holding.external_id.to_s.start_with?(legacy_prefix)
       return unless holding.security_id == legacy.id || holding.provider_security_id == legacy.id
 
@@ -85,6 +103,7 @@ class KrakenAccount::LegacySecurityReconciler
           # Another provider's row, or one the user entered: neither is ours to
           # replace, so both stay as they are.
           log_conflict(holding, conflict, "it belongs to another source")
+          @kept_positions << [ conflict.security_id, conflict.date ]
           return
         end
 
@@ -95,7 +114,10 @@ class KrakenAccount::LegacySecurityReconciler
           return
         elsif !(conflict.cost_basis_locked? || conflict.security_locked?)
           # The legacy row carries the user's locks and the canonical one is a
-          # plain reading of the same position: keep the user's row.
+          # plain reading of the same position: keep the user's row, with the
+          # newer of the two readings. Past days are never imported again, so
+          # a reading dropped here would be lost for good.
+          newer_reading = reading_of(conflict) if conflict.updated_at > holding.updated_at
           conflict.delete
         else
           log_conflict(holding, conflict, "both rows are locked")
@@ -106,6 +128,7 @@ class KrakenAccount::LegacySecurityReconciler
       # updated_at is kept: discard_overtaken_snapshots compares it with the
       # day's trades, and a moved snapshot is no newer than it was.
       changes = { external_id: new_external_id }
+      changes.merge!(newer_reading) if newer_reading
       changes[:provider_security_id] = canonical.id if holding.provider_security_id == legacy.id
       changes[:security_id] = canonical.id if move_security
       holding.update_columns(changes)
@@ -121,6 +144,18 @@ class KrakenAccount::LegacySecurityReconciler
       return unless move_security
 
       scope.find_by(security_id: canonical.id, date: holding.date, currency: holding.currency)
+    end
+
+    # The provider's side of a snapshot: what it held, at what price, and when
+    # that was read. The user's cost basis and security are not part of it.
+    def reading_of(holding)
+      {
+        qty: holding.qty,
+        price: holding.price,
+        amount: holding.amount,
+        price_at_parity: holding.price_at_parity,
+        updated_at: holding.updated_at
+      }
     end
 
     def kraken_owned?(holding)

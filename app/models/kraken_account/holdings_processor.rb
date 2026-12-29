@@ -8,8 +8,12 @@ class KrakenAccount::HoldingsProcessor
   # out: they arrive every day, and are too small or net to zero.
   QUANTITY_MOVING_LEDGER_TYPES = %w[spend receive deposit withdrawal].freeze
 
-  def initialize(kraken_account)
+  # skip_positions: [security_id, date] pairs not to import, because the row
+  # there belongs to another source and a Kraken row of the same position is
+  # still kept on a legacy security (see LegacySecurityReconciler).
+  def initialize(kraken_account, skip_positions: [])
     @kraken_account = kraken_account
+    @skip_positions = Array(skip_positions)
   end
 
   def process
@@ -152,6 +156,11 @@ class KrakenAccount::HoldingsProcessor
 
       security = resolve_security(symbol)
       return unless security
+
+      if @skip_positions.include?([ security.id, Date.current ])
+        Rails.logger.warn "KrakenAccount::HoldingsProcessor - skipped #{symbol}: today's #{security.ticker} row belongs to another source"
+        return
+      end
 
       amount_usd = total * price_usd.to_d
       amount, amount_stale, amount_rate_date = convert_from_usd(amount_usd, date: Date.current)

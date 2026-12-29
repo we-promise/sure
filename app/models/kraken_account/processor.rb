@@ -12,11 +12,15 @@ class KrakenAccount::Processor
   def process
     return unless kraken_account.current_account.present?
 
-    KrakenAccount::LegacySecurityReconciler.new(kraken_account).reconcile
-    KrakenAccount::HoldingsProcessor.new(kraken_account).process
+    kept_positions = KrakenAccount::LegacySecurityReconciler.new(kraken_account).reconcile
+    KrakenAccount::HoldingsProcessor.new(kraken_account, skip_positions: kept_positions).process
     process_account!
     process_trades
     KrakenAccount::LedgerProcessor.new(kraken_account).process
+    # Resolving this sync's assets can rename a legacy security while another
+    # record of it (one at another exchange) stays; move what is left on it now
+    # rather than leave the position split until the next sync.
+    KrakenAccount::LegacySecurityReconciler.new(kraken_account).reconcile
     KrakenAccount::HoldingsProcessor.new(kraken_account).discard_overtaken_snapshots
 
     # The account was created, and anchored, before any of this history

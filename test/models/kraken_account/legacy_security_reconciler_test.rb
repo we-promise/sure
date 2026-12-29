@@ -200,6 +200,86 @@ class KrakenAccount::LegacySecurityReconcilerTest < ActiveSupport::TestCase
     assert_equal "kraken_XNO_spot_#{day}", row.external_id
   end
 
+  # Unlinked between the batch and the lock: the row is no longer Kraken's.
+  test "leaves a snapshot that was unlinked after it was selected" do
+    day = Date.current - 3
+    row = snapshot(@nano, day, "kraken_NANO_spot_#{day}")
+    stale = Holding.find(row.id)
+    Holding.where(id: row.id).update_all(account_provider_id: nil)
+    batch = Object.new
+    batch.define_singleton_method(:find_each) { |&block| block.call(stale) }
+    KrakenAccount::LegacySecurityReconciler.any_instance.stubs(:snapshot_holdings).returns(batch)
+
+    reconcile
+
+    row.reload
+    assert_equal @nano.id, row.security_id
+    assert_equal "kraken_NANO_spot_#{day}", row.external_id
+  end
+
+  # Past days are not imported again, so the newer reading of the two rows is
+  # the one that has to survive, under the user's locked basis.
+  test "a locked past snapshot takes the newer reading of the row it replaces" do
+    day = Date.current - 3
+    locked = snapshot(@nano, day, "kraken_NANO_spot_#{day}")
+    locked.update_columns(cost_basis: 6, cost_basis_locked: true, updated_at: day.in_time_zone + 1.hour)
+    newer = snapshot(@xno, day, "kraken_XNO_spot_#{day}")
+    newer.update_columns(qty: 12, amount: 9.6, updated_at: day.in_time_zone + 20.hours)
+
+    reconcile
+
+    assert_not Holding.exists?(newer.id)
+    locked.reload
+    assert_equal @xno.id, locked.security_id
+    assert_equal 12, locked.qty.to_i
+    assert_equal BigDecimal("9.6"), locked.amount
+    assert_equal 6, locked.cost_basis.to_i
+    assert locked.cost_basis_locked?
+    assert_equal (day.in_time_zone + 20.hours).to_i, locked.updated_at.to_i
+  end
+
+  # The day's XNO row is the user's (3 XNO). Today's import must not claim it
+  # and write Kraken's 10 over it while the Kraken row stays on CRYPTO:NANO.
+  test "today's import skips a position whose canonical row belongs to another source" do
+    today = Date.current
+    legacy = snapshot(@nano, today, "kraken_NANO_spot_#{today}")
+    manual = @account.holdings.create!(security: @xno, qty: 3, amount: 2.4, currency: "USD", date: today, price: 0.8)
+    xno_payload(10)
+
+    kept = reconcile
+    KrakenAccount::HoldingsProcessor.new(@kraken_account.reload, skip_positions: kept).process
+
+    assert_equal [ [ @xno.id, today ] ], kept
+    assert_equal 3, manual.reload.qty.to_i
+    assert_nil manual.account_provider_id
+    assert_equal @nano.id, legacy.reload.security_id
+  end
+
+  test "a failed move is rolled back and recorded for support" do
+    trade = trade_entry(@account, @nano, "kraken_trade_old", source: "kraken")
+    KrakenAccount::LegacySecurityReconciler.any_instance.stubs(:snapshot_holdings).raises(StandardError, "boom")
+
+    assert_difference -> { DebugLogEntry.where(source: "KrakenAccount::LegacySecurityReconciler").count }, 1 do
+      assert_equal [], reconcile
+    end
+    assert_equal @nano.id, trade.entryable.reload.security_id
+  end
+
+  # Two legacy records (the old XKRA one and one at the crypto venue) and no
+  # XNO: the sync renames one, and the other's trades must follow in the same
+  # sync rather than wait for the next.
+  test "a sync that renames one legacy record moves the other's records too" do
+    @xno.destroy!
+    xkra = Security.create!(ticker: "CRYPTO:NANO", name: "NANO", exchange_operating_mic: "XKRA")
+    trade = trade_entry(@account, xkra, "kraken_trade_xkra", source: "kraken")
+    xno_payload(10)
+
+    KrakenAccount::Processor.new(@kraken_account.reload).process
+
+    assert_equal "CRYPTO:XNO", @nano.reload.ticker
+    assert_equal @nano.id, trade.entryable.reload.security_id
+  end
+
   test "does nothing when only the legacy security exists" do
     @xno.destroy!
     entry = trade_entry(@account, @nano, "kraken_trade_old", source: "kraken")
