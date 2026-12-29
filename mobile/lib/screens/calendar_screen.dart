@@ -72,6 +72,20 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
   }
 
+  /// Resolves the retained selection against the current account instances.
+  /// Accounts reload as new [Account] objects with no value equality, so the
+  /// previously selected object would match none of the dropdown's items by
+  /// identity and trip its assertion. This screen stays resident across those
+  /// reloads, so match by id to keep the dropdown's value and items aligned.
+  Account? _resolveSelectedAccount(List<Account> filteredAccounts) {
+    final selected = _selectedAccount;
+    if (selected == null) return null;
+    for (final account in filteredAccounts) {
+      if (account.id == selected.id) return account;
+    }
+    return null;
+  }
+
   Future<void> _loadTransactionsForAccount() async {
     if (_selectedAccount == null) return;
 
@@ -331,6 +345,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final accountsProvider = context.watch<AccountsProvider>();
     final hideAmounts = context.watch<PrivacyProvider>().hidden;
+    final filteredAccounts = _getFilteredAccounts(accountsProvider.accounts);
+    final selectedAccount = _resolveSelectedAccount(filteredAccounts);
 
     return Column(
       children: [
@@ -406,7 +422,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             ),
           ),
           child: DropdownButtonFormField<Account>(
-            value: _selectedAccount,
+            value: selectedAccount,
             decoration: InputDecoration(
               labelText: l.calendarSelectAccount,
               border: OutlineInputBorder(
@@ -417,8 +433,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 vertical: 12,
               ),
             ),
-            items: _getFilteredAccounts(accountsProvider.accounts)
-                .map((account) {
+            items: filteredAccounts.map((account) {
               return DropdownMenuItem(
                 value: account,
                 child: Text('${account.name} (${account.currency})'),

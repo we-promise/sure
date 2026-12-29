@@ -55,14 +55,28 @@ class RecentTransactionsScreen extends StatefulWidget {
 
   @override
   State<RecentTransactionsScreen> createState() =>
-      _RecentTransactionsScreenState();
+      RecentTransactionsScreenState();
 }
 
-class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
+class RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitialData());
+  }
+
+  /// Re-asserts the all-account scope this screen shows. The shell shares one
+  /// [TransactionsProvider] across destinations, so Calendar can narrow the
+  /// published list to a single account while this screen stays resident. The
+  /// shell calls this when the destination is reactivated so the list spans
+  /// every account again.
+  Future<void> restoreUnfilteredScope() async {
+    final transactionsProvider = context.read<TransactionsProvider>();
+    if (transactionsProvider.currentAccountId == null) return;
+    final accessToken =
+        await context.read<AuthProvider>().getValidAccessToken();
+    if (accessToken == null) return;
+    await transactionsProvider.fetchTransactions(accessToken: accessToken);
   }
 
   /// Gets the access token once for both loads: the server rotates refresh

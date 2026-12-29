@@ -35,6 +35,13 @@ class MainNavigationScreen extends StatefulWidget {
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _currentIndex = 0;
   final _dashboardKey = GlobalKey<DashboardScreenState>();
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _recentTransactionsKey = GlobalKey<RecentTransactionsScreenState>();
+
+  // Slot of the Recent Transactions destination, recomputed each build because
+  // it shifts between the intro and dashboard layouts. Lets the activation
+  // hook restore that screen's all-account scope when it is shown again.
+  int? _recentTransactionsIndex;
 
   // Indices of previously visited destinations, most-recent last. The shell is
   // a single route hosting a stack, so switching destinations leaves no
@@ -145,7 +152,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             ),
           ],
         ),
-        screen: RecentTransactionsScreen(limit: _recentTransactionsLimit),
+        screen: RecentTransactionsScreen(
+          key: _recentTransactionsKey,
+          limit: _recentTransactionsLimit,
+        ),
       ));
     }
 
@@ -187,9 +197,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         }
       });
 
-      if (!introLayout && index == 0) {
-        _dashboardKey.currentState?.reloadPreferences();
-      }
+      _onDestinationShown();
     }
   }
 
@@ -200,10 +208,21 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     setState(() {
       _currentIndex = _history.removeLast();
     });
-    // Mirror the forward path's dashboard refresh. In the intro layout index 0
-    // is the intro screen (no dashboard key attached), so this is a safe no-op.
+    _onDestinationShown();
+  }
+
+  /// Nudges the destination now at [_currentIndex]. Screens in the shell's
+  /// [LazyIndexedStack] stay resident, so they need a signal when shown again:
+  /// the dashboard reloads preferences, and Recent Transactions restores the
+  /// all-account scope another destination may have narrowed. In the intro
+  /// layout index 0 is the intro screen (no dashboard key attached), so that
+  /// branch is a safe no-op there.
+  void _onDestinationShown() {
     if (_currentIndex == 0) {
       _dashboardKey.currentState?.reloadPreferences();
+    }
+    if (_currentIndex == _recentTransactionsIndex) {
+      _recentTransactionsKey.currentState?.restoreUnfilteredScope();
     }
   }
 
@@ -329,23 +348,39 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         final destinations = [for (final p in primaries) p.destination];
         final screens = [for (final p in primaries) p.screen];
 
+        // Recompute the Recent Transactions slot for this layout so the
+        // activation hook can target it.
+        _recentTransactionsIndex = null;
+        for (final p in primaries) {
+          if (p.screen is RecentTransactionsScreen) {
+            _recentTransactionsIndex = p.destination.index;
+            break;
+          }
+        }
+
         if (_currentIndex >= screens.length) {
           _currentIndex = 0;
         }
 
         // Block the route-level pop while we have a destination to return to,
-        // and handle it ourselves. When the drawer is open it owns a local
-        // history entry that pops first, so this only fires with the drawer
-        // closed.
+        // and handle it ourselves. `canPop: false` short-circuits the route's
+        // pop before the open drawer's local-history entry can close it, so we
+        // dismiss the drawer here first and only then walk destination history.
         return PopScope(
           canPop: _history.isEmpty,
           onPopInvokedWithResult: (didPop, result) {
             if (didPop) {
               return;
             }
+            final scaffoldState = _scaffoldKey.currentState;
+            if (scaffoldState != null && scaffoldState.isDrawerOpen) {
+              scaffoldState.closeDrawer();
+              return;
+            }
             _handleSystemBack();
           },
           child: Scaffold(
+            key: _scaffoldKey,
             appBar: _buildTopBar(
               _titleForIndex(destinations, _currentIndex),
               actions: _actionsForIndex(destinations, _currentIndex),

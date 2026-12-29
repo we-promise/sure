@@ -53,6 +53,11 @@ class TransactionsProvider with ChangeNotifier {
   List<OfflineTransaction> get offlineTransactions =>
       UnmodifiableListView(_transactions);
 
+  /// The account the published list is currently scoped to, or null when it
+  /// spans every account. Lets resident screens tell whether another
+  /// destination has narrowed the shared list.
+  String? get currentAccountId => _currentAccountId;
+
   bool get isLoading => _isLoading;
   String? get error => _error;
   bool get hasPendingTransactions => _transactions.any((t) =>
