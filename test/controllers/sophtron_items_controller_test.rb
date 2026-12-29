@@ -187,7 +187,7 @@ class SophtronItemsControllerTest < ActionDispatch::IntegrationTest
       end
       succeeded = Provider::Sophtron.method(:job_success?).unbind.bind(Provider::Sophtron)
       Provider::Sophtron.stub(:job_success?, ->(payload) { replace.call if moment == :job_success?; succeeded.call(payload) }) do
-        get connection_status_sophtron_item_url(@item, account_id: accounts(:depository).id, poll_attempt: 15)
+        get connection_status_sophtron_item_url(@item, account_id: accounts(:depository).id, poll_attempt: [ 15, SophtronItemsController::CONNECTION_STATUS_MAX_POLLS ].max)
       end
       assert_response :no_content if answer.is_a?(Hash)
       assert_equal [ job, "ui-2", "good" ], [ @item.reload.current_job_id, @item.user_institution_id, @item.status ]
