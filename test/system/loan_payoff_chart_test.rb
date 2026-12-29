@@ -78,6 +78,9 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
       field.fill_in with: "1000"
       select I18n.t("loans.tabs.extra_repayments.frequencies.weekly"), from: I18n.t("loans.tabs.extra_repayments.frequency_label")
       click_button I18n.t("loans.tabs.extra_repayments.apply")
+      # Only the new page has Clear. The frequency already reads weekly on the
+      # old one, whose Apply still spans the form.
+      assert_link I18n.t("loans.tabs.extra_repayments.clear")
       assert_field I18n.t("loans.tabs.extra_repayments.frequency_label"), with: "weekly"
 
       # With an amount entered, Clear joins Apply as a right-aligned pair:
@@ -101,8 +104,8 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
       JS
       assert_empty overflowing, "a card's figure runs past its card"
 
-      extra = find("[data-controller='loan-payoff-chart'] svg path[data-series='extra']")
-      assert extra["d"].to_s.start_with?("M"), "the extra line has no geometry"
+      # The resize redraws the chart, so wait for a line that has its geometry.
+      assert_selector "[data-controller='loan-payoff-chart'] svg path[data-series='extra'][d^='M']"
       assert_not_equal "none", stroke_of("extra"), "the extra line has geometry but no resolved stroke"
       assert_not_equal stroke_of("projected"), stroke_of("extra"), "the extra line must not reuse the projection's colour"
       assert_selector "ul li", text: I18n.t("UI.account.chart.loan.extra")
@@ -327,11 +330,8 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
       payload = Loan::PayoffChart.new(account.loan, as_of: TODAY, period: all_time_period).payload
 
       visit account_path(account, period: "all_time")
-      find("[data-controller='loan-payoff-chart'] svg path[data-share='interest']")
       %w[interest principal].each do |share|
-        path = find("[data-controller='loan-payoff-chart'] svg path[data-share='#{share}']")
-        assert path["d"].to_s.start_with?("M"), "the #{share} shading has no geometry"
-        assert_match(/-clip-plot\)\z/, path["clip-path"].to_s, "the #{share} shading must be clipped to the plot")
+        assert_selector "[data-controller='loan-payoff-chart'] svg path[data-share='#{share}'][d^='M'][clip-path$='-clip-plot)']"
       end
 
       measured = share_extents(payload)
@@ -428,8 +428,7 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
       legend = "ul[aria-label='#{I18n.t("UI.account.chart.loan.legend")}'] li"
       assert_selector legend, text: I18n.t("UI.account.chart.loan.principal_share")
       %w[interest principal].each do |share|
-        path = find("[data-controller='loan-payoff-chart'] svg path[data-share='#{share}']")
-        assert path["d"].to_s.start_with?("M"), "the #{share} shading has no geometry"
+        assert_selector "[data-controller='loan-payoff-chart'] svg path[data-share='#{share}'][d^='M']"
       end
 
       # Just after origination, halfway up from the axis to the line, the
@@ -509,11 +508,12 @@ class LoanPayoffChartTest < ApplicationSystemTestCase
       page.evaluate_script("getComputedStyle(document.querySelector(\"svg path[data-share='#{share}']\")).fill")
     end
 
+    # Match the geometry in the selector rather than reading it from a found
+    # path: a redraw replaces the path, and Capybara reads any attribute of a
+    # replaced element as nil.
     def assert_series_painted
       SERIES.each do |key|
-        path = find("[data-controller='loan-payoff-chart'] svg path[data-series='#{key}']")
-
-        assert path["d"].to_s.start_with?("M"), "the #{key} line has no geometry"
+        assert_selector "[data-controller='loan-payoff-chart'] svg path[data-series='#{key}'][d^='M']"
         assert_not_equal "none", stroke_of(key),
           "the #{key} line has geometry but no resolved stroke, so it does not mark the screen -- #101 exactly"
       end

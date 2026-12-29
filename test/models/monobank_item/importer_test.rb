@@ -393,8 +393,10 @@ class MonobankItem::ImporterTest < ActiveSupport::TestCase
   end
 
   test "keeps settled history but drops holds that disappear from the latest window" do
-    hold = { "id" => "tx_hold", "time" => MIDDAY_UNIX, "description" => "Hold", "hold" => true, "amount" => -800, "operationAmount" => -800, "currencyCode" => 980 }
-    settled = { "id" => "tx_settled", "time" => MIDDAY_UNIX, "description" => "Settled", "hold" => false, "amount" => -800, "operationAmount" => -800, "currencyCode" => 980 }
+    # Recent enough for the forward window to cover it, so its absence is meaningful.
+    recent = 2.days.ago.to_i
+    hold = { "id" => "tx_hold", "time" => recent, "description" => "Hold", "hold" => true, "amount" => -800, "operationAmount" => -800, "currencyCode" => 980 }
+    settled = { "id" => "tx_settled", "time" => recent, "description" => "Settled", "hold" => false, "amount" => -800, "operationAmount" => -800, "currencyCode" => 980 }
 
     MonobankItem::Importer.new(@monobank_item, monobank_provider: FakeMonobankProvider.new(statements: [ hold ])).import
     assert_equal [ "tx_hold" ], @monobank_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
@@ -423,6 +425,83 @@ class MonobankItem::ImporterTest < ActiveSupport::TestCase
     assert_operator provider.statement_calls.first[:from], :<=, Time.at(hold["time"]),
                     "the forward window must cover the oldest hold still stored"
     assert_equal [ "tx_hotel" ], @monobank_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
+  end
+
+  # Monobank leaves some charges flagged as holds for good (Bolt rides, checkout cash
+  # withdrawals) although the money is already in the running balance. One that comes
+  # back from a history window, past where the forward window can reach, is a charge.
+  test "stores a hold older than one statement window as posted" do
+    bolt = held_transaction(id: "tx_bolt", at: 60.days.ago)
+    @monobank_item.update!(sync_start_date: 90.days.ago.to_date)
+    provider = FakeMonobankProvider.new(statements: [ bolt ])
+
+    MonobankItem::Importer.new(@monobank_item, monobank_provider: provider).import
+
+    stored = @monobank_account.reload.raw_transactions_payload
+    assert_equal [ "tx_bolt" ], stored.map { |tx| tx["id"] }, "the charge is kept under its Monobank id"
+    assert_equal false, stored.first["hold"]
+    assert_equal true, stored.first["sure_hold_aged_out"]
+  end
+
+  # The charge is real whether or not held transactions are imported at all.
+  test "stores an aged hold as posted even when pending transactions are excluded" do
+    MonobankItem::Importer.any_instance.stubs(:include_pending?).returns(false)
+    bolt = held_transaction(id: "tx_bolt", at: 60.days.ago)
+    recent = held_transaction(id: "tx_recent", at: 1.day.ago)
+    @monobank_item.update!(sync_start_date: 90.days.ago.to_date)
+    provider = FakeMonobankProvider.new(statements: [ bolt, recent ])
+
+    MonobankItem::Importer.new(@monobank_item, monobank_provider: provider).import
+
+    assert_equal [ "tx_bolt" ], @monobank_account.reload.raw_transactions_payload.to_a.map { |tx| tx["id"] },
+                 "a recent hold is still left out, an aged one is a charge"
+  end
+
+  # A stored hold that ages past one statement window can no longer be asked about. It
+  # was still reported by every statement that covered it, so it is a charge and must
+  # stay, rather than be dropped and leave a gap in the running balance.
+  test "keeps a stored hold that ages out of the statement window as posted" do
+    hold = held_transaction(id: "tx_cash", at: 40.days.ago)
+    @monobank_account.update!(
+      raw_transactions_payload: [ hold ],
+      statement_synced_through: 1.hour.ago,
+      history_synced_from: 31.days.ago.to_date
+    )
+    @monobank_item.update!(sync_start_date: 31.days.ago.to_date)
+    provider = FakeMonobankProvider.new(statements: [])
+
+    MonobankItem::Importer.new(@monobank_item, monobank_provider: provider).import
+
+    stored = @monobank_account.reload.raw_transactions_payload
+    assert_equal [ "tx_cash" ], stored.map { |tx| tx["id"] }
+    assert_equal false, stored.first["hold"]
+  end
+
+  # The age cutoff is taken after the fetches, which the statement throttle can stretch
+  # past a minute, so a hold can cross it while the response that covered it and left
+  # it out is in flight. It was cancelled, and must not survive as a posted charge.
+  test "drops a covered hold missing from the statement even if it ages out mid-sync" do
+    freeze_time
+    hold = held_transaction(id: "tx_cancelled", at: Time.current - Provider::Monobank::MAX_STATEMENT_WINDOW + 30.seconds)
+    @monobank_account.update!(
+      raw_transactions_payload: [ hold ],
+      statement_synced_through: 1.hour.ago,
+      history_synced_from: 31.days.ago.to_date
+    )
+    @monobank_item.update!(sync_start_date: 31.days.ago.to_date)
+    provider = FakeMonobankProvider.new(statements: [])
+    test_case = self
+    provider.define_singleton_method(:get_statement) do |**kwargs|
+      test_case.travel 2.minutes
+      super(**kwargs)
+    end
+
+    MonobankItem::Importer.new(@monobank_item, monobank_provider: provider).import
+
+    assert_operator provider.statement_calls.first[:from], :<=, Time.at(hold["time"]),
+                    "the forward window covered the hold"
+    assert_empty @monobank_account.reload.raw_transactions_payload.to_a,
+                 "the statement left the hold out, so it went away"
   end
 
   # A response at the item cap only accounts for its newest part, so a hold below that

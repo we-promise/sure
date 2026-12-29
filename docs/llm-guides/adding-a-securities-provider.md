@@ -46,6 +46,7 @@ class Provider::YourProvider < Provider
 
   # Rate limiting (only if you included RateLimitable)
   MIN_REQUEST_INTERVAL = 1.0 # seconds between requests
+  MAX_REQUESTS_PER_DAY = 20
 
   def initialize(api_key)
     @api_key = api_key # pipelock:ignore
@@ -161,10 +162,13 @@ class Provider::YourProvider < Provider
   # (see `Provider::TwelveData#throttle_request`).
   def usage
     with_provider_response do
+      # The counter that enforce_daily_limit! increments, under "Rate Limiting" below
+      used = Rails.cache.read("your_provider:daily:#{Date.current}", raw: true).to_i
+
       Provider::UsageData.new(
-        used: daily_request_count,
+        used: used,
         limit: MAX_REQUESTS_PER_DAY,
-        utilization: (daily_request_count.to_f / MAX_REQUESTS_PER_DAY * 100).round(1),
+        utilization: (used.to_f / MAX_REQUESTS_PER_DAY * 100).round(1),
         plan: "Free"
       )
     end
