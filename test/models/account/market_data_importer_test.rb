@@ -149,6 +149,21 @@ class Account::MarketDataImporterTest < ActiveSupport::TestCase
     assert ExchangeRate.where(from_currency: "USD", to_currency: "EUR", date: trade_date).exists?
   end
 
+  test "needs rates from a saved lot cost's currency into the account's, from the day the lot was acquired" do
+    family = Family.create!(name: "Costed", currency: "GBP")
+    account = family.accounts.create!(name: "Broker", currency: "GBP", balance: 100, accountable: Investment.new)
+    security = Security.create!(ticker: "LOTCOST", exchange_operating_mic: "XLON")
+    entry = account.entries.create!(name: "Buy", date: 40.days.ago.to_date, amount: 100, currency: "GBP",
+                                    entryable: Trade.new(security: security, qty: 10, price: 10, currency: "GBP"))
+    HoldingLot.create!(account: account, security: security, source_entry: entry, qty: 10, currency: "GBP",
+                       acquired_on: entry.date, manual_total_cost: 500, manual_total_cost_currency: "USD")
+
+    importer = Account::MarketDataImporter.new(account)
+
+    assert_equal({ %w[USD GBP] => 40.days.ago.to_date }, importer.exchange_rate_pair_dates)
+    assert importer.send(:needs_exchange_rates?), "the import must not be skipped as a one-currency account's"
+  end
+
   test "ignores price currencies that only occur before the account needs prices" do
     family = Family.create!(name: "Smith", currency: "USD")
 

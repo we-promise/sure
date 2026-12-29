@@ -598,8 +598,13 @@ class RecurringTransaction < ApplicationRecord
   end
 
   def current_occurrence
-    recurring_occurrences.open_status.order(:due_on).first ||
-      recurring_occurrences.order(due_on: :desc).first
+    if recurring_occurrences.loaded?
+      recurring_occurrences.select(&:scheduled?).min_by(&:due_on) ||
+        recurring_occurrences.max_by(&:due_on)
+    else
+      recurring_occurrences.open_status.order(:due_on).first ||
+        recurring_occurrences.order(due_on: :desc).first
+    end
   end
 
   # The occurrences are the schedule. They are what the app materializes,
@@ -667,11 +672,10 @@ class RecurringTransaction < ApplicationRecord
     end
   end
 
-  # Deliberately strict -- same name ignoring case and spacing, same amount AND
-  # same expected day -- so concurrent subscription tiers to one merchant are
-  # never flagged as duplicates of each other.
+  # Compare amounts only within a currency. Currency codes are case-insensitive,
+  # just as they are in Money::Currency.
   def duplicate_key
-    [ display_name.to_s.downcase.gsub(/\s+/, " ").strip, amount, expected_day_of_month ]
+    [ display_name.to_s.downcase.gsub(/\s+/, " ").strip, currency.to_s.upcase, amount, expected_day_of_month ]
   end
 
   # How many whole cycles have elapsed since this was due, using the series'

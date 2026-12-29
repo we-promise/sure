@@ -11,6 +11,20 @@ class MercuryItem::AccountFlow < ProviderItem::AccountFlow
       Provider::Mercury::MercuryError
     end
 
+    # Mercury says why it rejected a token when the user can fix it.
+    def provider_error_message(error)
+      case error.api_code
+      when "ipNotWhitelisted"
+        I18n.t("mercury_items.errors.ip_not_allowed", ip: IPAddr.new(error.ip.to_s).to_s)
+      when "noTokenInDBButMaybeMalformed"
+        I18n.t("mercury_items.errors.malformed_token")
+      else
+        super
+      end
+    rescue IPAddr::Error
+      I18n.t("mercury_items.errors.ip_not_allowed", ip: "unknown")
+    end
+
     def resolve_item(id)
       MercuryItem.resolve_for(family: family, mercury_item_id: id)
     end

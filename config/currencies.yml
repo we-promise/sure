@@ -108,7 +108,7 @@ sar:
   smallest_denomination: 5
   separator: "."
   delimiter: ","
-  default_format: "%u%n"
+  default_format: "%n %u"
   default_precision: 2
 sbd:
   name: Solomon Islands Dollar
@@ -528,7 +528,7 @@ omr:
   smallest_denomination: 5
   separator: "."
   delimiter: ","
-  default_format: "%u%n"
+  default_format: "%n %u"
   default_precision: 3
 pab:
   name: Panamanian Balboa
@@ -1578,7 +1578,7 @@ egp:
   smallest_denomination: 25
   separator: "."
   delimiter: ","
-  default_format: "%u%n"
+  default_format: "%n %u"
   default_precision: 2
 ern:
   name: Eritrean Nakfa
@@ -1830,7 +1830,7 @@ bhd:
   smallest_denomination: 5
   separator: "."
   delimiter: ","
-  default_format: "%u%n"
+  default_format: "%n %u"
   default_precision: 3
 bif:
   name: Burundian Franc
@@ -1998,7 +1998,7 @@ kwd:
   smallest_denomination: 5
   separator: "."
   delimiter: ","
-  default_format: "%u%n"
+  default_format: "%n %u"
   default_precision: 3
 kyd:
   name: Cayman Islands Dollar
@@ -2054,7 +2054,7 @@ lbp:
   smallest_denomination: 25000
   separator: "."
   delimiter: ","
-  default_format: "%u%n"
+  default_format: "%n %u"
   default_precision: 2
 lkr:
   name: Sri Lankan Rupee
@@ -2474,7 +2474,7 @@ irr:
   smallest_denomination: 5000
   separator: "."
   delimiter: ","
-  default_format: "%u%n"
+  default_format: "%n %u"
   default_precision: 2
 isk:
   name: Icelandic Króna
@@ -2516,7 +2516,7 @@ jod:
   smallest_denomination: 5
   separator: "."
   delimiter: ","
-  default_format: "%u%n"
+  default_format: "%n %u"
   default_precision: 3
 kes:
   name: Kenyan Shilling

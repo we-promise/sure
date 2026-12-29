@@ -176,6 +176,7 @@ es:
       rate_limited: Límite de frecuencia alcanzado hace %{time_ago}
       recently: recientemente
       errors: 'Errores: %{count}'
+      sync_failed: La última sincronización falló
       pending_reconciled:
         one: '%{count} transacción pendiente duplicada conciliada'
         other: '%{count} transacciones pendientes duplicadas conciliadas'

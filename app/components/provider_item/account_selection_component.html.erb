@@ -43,6 +43,11 @@
                   <% end %>
                 </div>
               </label>
+              <% if extra_fields_for?(option) %>
+                <div class="px-3 pb-1">
+                  <%= extra_fields.call(option) %>
+                </div>
+              <% end %>
             <% end %>
           </div>
 
