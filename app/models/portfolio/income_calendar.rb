@@ -119,17 +119,16 @@ class Portfolio::IncomeCalendar
   private_class_method :without_reversed_parts
 
   # Each set of credits near a reversal, among those the block allows, that
-  # comes to it.
+  # comes to exactly it. Within a margin, credits that have nothing to do with it
+  # often would.
   def self.parts_of(reversal, events)
     near = events.select do |event|
       event.amount.positive? && (event.date - reversal.date).abs <= SAME_PAYMENT_DAYS && yield(event, reversal)
     end
     return [] if near.size > MAX_PARTS
 
-    (2..near.size).flat_map { |size| near.combination(size).to_a }.select do |parts|
-      total = parts.sum(&:amount)
-      (total + reversal.amount).abs <= total * REVERSAL_MARGIN
-    end
+    (2..near.size).flat_map { |size| near.combination(size).to_a }
+      .select { |parts| (parts.sum(&:amount) + reversal.amount).round(2).zero? }
   end
   private_class_method :parts_of
 

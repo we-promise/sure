@@ -327,10 +327,12 @@ class Portfolio::IncomeCalendarTest < ActiveSupport::TestCase
   end
 
   # The parts come again after the reversal, so four sets of two come to it. It
-  # took back the two before it. A reversal can also be dated before its parts.
+  # took back the two before it. A reversal can also be dated before its parts,
+  # and credits that only come near it are not parts.
   test "a reversal takes back the parts before it, not the same ones paid again" do
     { [ [ 9, 60 ], [ 10, 40 ], [ 11, -100 ], [ 13, 60 ], [ 14, 40 ] ] => [ 13, 100 ],
-      [ [ 9, -100 ], [ 10, 60 ], [ 11, 40 ], [ 15, 200 ] ] => [ 15, 200 ] }.each do |entries, (day, amount)|
+      [ [ 9, -100 ], [ 10, 60 ], [ 11, 40 ], [ 15, 200 ] ] => [ 15, 200 ],
+      [ [ 6, 60 ], [ 8, 37 ], [ 10, -100 ], [ 11, 100 ], [ 15, 200 ] ] => [ 15, 200 ] }.each do |entries, (day, amount)|
       july = [ [ 5, 500 ], *entries ].map { |on, paid| event(Date.new(2026, 7, on), paid) }
       entry = upcoming([ 9, 6, 3 ].map { |back| event(Date.new(2026, 7, 15) << back, 200) } + july, as_of: Date.new(2026, 8, 1)).sole
 
