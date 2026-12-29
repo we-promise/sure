@@ -36,6 +36,7 @@ class Family::DataImporter
   PROPERTY_ADDRESS_ATTRIBUTES = %w[line1 line2 locality region county postal_code country].freeze
   EQUITY_GRANT_ATTRIBUTES = %w[grant_identifier ticker grant_type grant_date total_units strike_price forfeited_on notes].freeze
   SECURITY_ATTRIBUTES = %w[name exchange_operating_mic exchange_mic exchange_acronym country_code country_source kind website_url offline offline_reason price_provider].freeze
+  OFFLINE_REASONS = %w[provider_disabled health_check_failed resolution_pending].freeze
   EQUITY_VEST_ATTRIBUTES = %w[vest_date units units_withheld net_proceeds currency].freeze
   VEHICLE_DETAIL_ATTRIBUTES = %w[make model year mileage_value mileage_unit].freeze
   ACCOUNTABLE_TYPE_CLASSES = {
@@ -2250,7 +2251,7 @@ class Family::DataImporter
     def apply_security_metadata(security, ticker, attributes)
       if security.new_record?
         security.offline = truthy?(attributes[:offline]) || false
-        restore_disabled_provider(security, attributes) if security.offline?
+        restore_price_source(security, attributes)
       end
       assign_if_blank_or_placeholder(security, :name, attributes[:name].presence, placeholder: ticker)
       assign_if_blank(security, :exchange_operating_mic, attributes[:exchange_operating_mic].presence&.upcase)
@@ -2269,16 +2270,22 @@ class Family::DataImporter
       security.save! if security.new_record? || security.changed?
     end
 
-    # A listing that was offline only because its provider was turned off keeps
-    # the provider and the reason, so turning it on brings the prices back. It's
-    # online already where the provider is on.
-    def restore_disabled_provider(security, attributes)
+    # The provider the prices came from, and why they stopped. A listing whose
+    # provider is off here keeps both only if it was offline already: turning the
+    # provider on brings its prices back. One that was online is left to the
+    # providers that are on, or it would lose its prices by moving.
+    def restore_price_source(security, attributes)
       provider = attributes[:price_provider].presence_in(Security.valid_price_providers)
-      return unless provider && attributes[:offline_reason] == "provider_disabled"
+      enabled = Setting.enabled_securities_providers.include?(provider)
+      security.price_provider = provider if enabled || security.offline?
+      return unless security.offline?
 
-      security.price_provider = provider
-      security.offline = Setting.enabled_securities_providers.exclude?(provider)
-      security.offline_reason = "provider_disabled" if security.offline?
+      reason = attributes[:offline_reason].presence_in(OFFLINE_REASONS)
+      if reason == "provider_disabled"
+        security.offline = !enabled
+        reason = nil if enabled || provider.nil?
+      end
+      security.offline_reason = reason
     end
 
     def assign_if_blank(record, attribute, value)

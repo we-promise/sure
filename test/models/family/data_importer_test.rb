@@ -5195,6 +5195,30 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a grant's security comes back with its provider and the reason it's offline" do
+    source_account, grant = stock_plan_grant
+    records = full_export_ndjson(source_account.family).split("\n").map { |line| JSON.parse(line) }
+    data = records.find { |record| record["type"] == "EquityGrant" }["data"]["security"]
+    source_account.family.destroy!
+    Setting.stubs(:enabled_securities_providers).returns([ "twelve_data" ])
+
+    { [ "twelve_data", false, nil ] => [ "twelve_data", false, nil ],
+      [ "tiingo", false, nil ] => [ nil, false, nil ],
+      [ "tiingo", true, "health_check_failed" ] => [ "tiingo", true, "health_check_failed" ],
+      [ nil, true, "resolution_pending" ] => [ nil, true, "resolution_pending" ],
+      [ nil, true, "provider_disabled" ] => [ nil, true, nil ],
+      [ "unknown", true, "made up" ] => [ nil, true, nil ] }.each do |stored, expected|
+      data["price_provider"], data["offline"], data["offline_reason"] = stored
+      Security.where(ticker: "GRNT").destroy_all
+      family = Family.create!(name: "Restored", currency: "USD")
+      Family::DataImporter.new(family, records.map(&:to_json).join("\n")).import!
+
+      security = family.accounts.sole.equity_grants.sole.security
+      assert_equal expected, [ security.price_provider, security.offline, security.offline_reason ], stored.inspect
+      family.destroy!
+    end
+  end
+
   test "a chunk with a NUL character in a grant names the field without repeating it" do
     source_account, grant = stock_plan_grant
     records = full_export_ndjson(source_account.family).split("\n").map { |line| JSON.parse(line) }
