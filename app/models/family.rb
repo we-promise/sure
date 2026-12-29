@@ -55,6 +55,8 @@ class Family < ApplicationRecord
   has_many :rule_groups, dependent: :destroy
   has_many :trades, through: :accounts
   has_many :holdings, through: :accounts
+  has_many :benchmarks, class_name: "FamilyBenchmark", dependent: :destroy
+  has_many :watchlist_items, dependent: :destroy
 
   has_many :tags, dependent: :destroy
   has_many :security_classification_proposals, class_name: "Security::ClassificationProposal", dependent: :delete_all
@@ -66,6 +68,25 @@ class Family < ApplicationRecord
   has_many :budget_categories, through: :budgets
 
   has_many :goals, dependent: :destroy
+
+  # The date format onboarding suggests, by the usual writing in each country.
+  DATE_FORMAT_COUNTRIES = {
+    "%m-%d-%Y" => %w[US],
+    "%d/%m/%Y" => %w[AR AU BE BR CL CO ES FR GB GR IE IN IT MX NZ PE PT],
+    "%d.%m.%Y" => %w[AT CH CZ DE FI NO PL RO RU TR UA],
+    "%d-%m-%Y" => %w[DK NL],
+    "%Y-%m-%d" => %w[CA KR LT SE ZA],
+    "%Y/%m/%d" => %w[CN JP TW],
+    "%Y.%m.%d" => %w[HU]
+  }.freeze
+
+  # The format belongs to the whole family, so someone joining one keeps its
+  # choice. So does a country not listed.
+  def default_date_format_for_country
+    return date_format if users.many?
+
+    DATE_FORMAT_COUNTRIES.find { |_format, countries| countries.include?(country) }&.first || date_format
+  end
 
   def categorization_comparisons = ai_comparisons.for_feature(:categorize)
 
@@ -159,6 +180,9 @@ class Family < ApplicationRecord
   validates :locale, inclusion: { in: I18n.available_locales.map(&:to_s) }
   validates :date_format, inclusion: { in: DATE_FORMATS.map(&:last) }
   validates :month_start_day, inclusion: { in: 1..28 }
+  # Annual, in percent. nil means none is set, and Sharpe and Sortino are not
+  # shown until one is.
+  validates :risk_free_rate_percent, numericality: { in: -10..100 }, allow_nil: true
   validates :moniker, inclusion: { in: MONIKERS }
   validates :default_account_sharing, inclusion: { in: SHARING_DEFAULTS }
   validates :personal_budgets, inclusion: { in: [ true, false ] }

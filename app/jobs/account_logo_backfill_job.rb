@@ -10,13 +10,15 @@ class AccountLogoBackfillJob < ApplicationJob
   # Larger backlogs continue from a cursor the next night.
   BATCH_SIZE = 3_000
   CURSOR_KEY = "account_logo_backfill_cursor"
+  # Has to outlast the day between runs, whatever the cache's default expiry is.
+  CURSOR_TTL = 1.week
 
   def perform(batch_size: BATCH_SIZE)
     cursor = Rails.cache.read(CURSOR_KEY)
     batch = accounts.where(cursor ? [ "accounts.id > ?", cursor ] : nil).limit(batch_size).to_a
     batch = accounts.limit(batch_size).to_a if batch.empty? && cursor
 
-    Rails.cache.write(CURSOR_KEY, (batch.last.id if batch.size == batch_size))
+    Rails.cache.write(CURSOR_KEY, (batch.last.id if batch.size == batch_size), expires_in: CURSOR_TTL)
     batch.each { |account| AccountLogoFetchJob.perform_paced(account) }
   end
 
