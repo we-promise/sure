@@ -7,7 +7,12 @@ account if both products share the primary hash. Use a coordinated upgrade.
    stop all old workers and web processes before allowing new writes.
 2. Take a consistent backup. Start web and worker processes on the same
    revision and verify their versions before resuming callbacks and syncs.
-3. For shared IBANs, verify the product links and the first imported entries
+3. If someone pointed a collapsed account at a sibling product by editing its
+   `account_id`, also replace its `identification_hashes` before resuming syncs.
+   Copy the hashes of the `accounts_data` entry whose `uid` equals that
+   `account_id` from the latest session response. The stored hashes decide the
+   match, so stale ones move the account back to the previous product.
+4. For shared IBANs, verify the product links and the first imported entries
    before resuming unattended imports.
 
 After a split, keep syncs and callbacks paused during rollback. Do not let
