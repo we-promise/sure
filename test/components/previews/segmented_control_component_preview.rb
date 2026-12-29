@@ -9,6 +9,15 @@ class SegmentedControlComponentPreview < ViewComponent::Preview
     end
   end
 
+  # On a dark `bg-inverse` surface, with icons and a segment switched off.
+  # @display container_classes bg-inverse p-4 max-w-[320px]
+  def on_inverse
+    render DS::SegmentedControl.new(variant: :on_inverse, aria_label: "Columns") do |sc|
+      sc.with_segment("1 column", icon: "square", active: true)
+      sc.with_segment("2 columns", icon: "columns-2", disabled: true)
+    end
+  end
+
   # Link segments (server-selected mode switch, e.g. the auth sign-in/up tabs).
   # @display container_classes max-w-[320px]
   def links

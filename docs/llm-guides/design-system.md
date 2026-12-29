@@ -14,6 +14,9 @@ and existing [`DS::*` components](../../app/components/DS/) before building UI.
   when the row has a hint, `"aria-describedby": row.hint_id`.
 - If a diff contains the same hand-built shape at least twice and no DS equivalent
   exists, propose a new DS primitive before introducing the second copy.
+- On a `bg-inverse` surface use the variants made for it: `on_inverse` and
+  `outline_on_inverse` for `DS::Button` and `DS::Link`, `on_inverse` for
+  `DS::SegmentedControl`. The others, and their focus ring, blend into it.
 - Use the `icon` helper from [`ApplicationHelper`](../../app/helpers/application_helper.rb),
   never `lucide_icon` directly. Raw SVG belongs only inside DS primitives.
 - Use scale tokens rather than arbitrary pixel values when a scale token fits.

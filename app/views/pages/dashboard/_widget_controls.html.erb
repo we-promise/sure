@@ -15,35 +15,31 @@
           <% sc.with_segment(
                t("pages.dashboard.widget_size.#{i18n_key}"),
                active: layout[:col_span] == value,
-               class: "py-0.5",
                data: { action: "dashboard-widget-size#selectWidth", col_span: value }
              ) %>
         <% end %>
       <% end %>
     <% end %>
     <% if layout[:grow] %>
-      <details class="relative hidden lg:block" data-dashboard-widget-size-target="menu">
-        <summary
-          class="focus-ring list-none cursor-pointer flex items-center justify-center w-6 h-6 rounded-md text-secondary hover:text-primary hover:bg-container-inset-hover transition-colors [&::-webkit-details-marker]:hidden"
-          aria-label="<%= t("pages.dashboard.widget_size.label") %>">
-          <%= icon("sliders-horizontal", size: "sm", class: "!w-3.5 !h-3.5") %>
-        </summary>
-        <div class="absolute right-0 top-full mt-1.5 z-10 w-48 p-2.5 space-y-1.5 bg-surface rounded-xl shadow-border-xs border border-primary">
-          <p class="flex items-center gap-1.5 text-xs font-medium text-secondary">
-            <%= icon("move-vertical", size: "xs") %>
-            <%= t("pages.dashboard.widget_size.height_label") %>
-          </p>
-          <%= render DS::SegmentedControl.new(full_width: true, aria_label: t("pages.dashboard.widget_size.height_label")) do |sc| %>
-            <% PagesController::DASHBOARD_HEIGHT_PRESETS.each do |preset, px| %>
-              <% sc.with_segment(
-                   t("pages.dashboard.widget_size.#{preset}"),
-                   active: layout[:height_preset] == preset,
-                   data: { action: "dashboard-widget-size#selectHeight", preset: preset, height: px }
-                 ) %>
-            <% end %>
+      <div class="hidden lg:block">
+        <%= render DS::Popover.new(variant: :button) do |popover| %>
+          <% popover.with_button(variant: "icon", size: "sm", icon: "sliders-horizontal", aria_label: t("pages.dashboard.widget_size.label"), title: t("pages.dashboard.widget_size.label")) %>
+          <% popover.with_custom_content do %>
+            <div class="px-3 py-2 space-y-2">
+              <p class="text-xs font-medium text-secondary"><%= t("pages.dashboard.widget_size.height_label") %></p>
+              <%= render DS::SegmentedControl.new(full_width: true, aria_label: t("pages.dashboard.widget_size.height_label")) do |sc| %>
+                <% PagesController::DASHBOARD_HEIGHT_PRESETS.each do |preset, px| %>
+                  <% sc.with_segment(
+                       t("pages.dashboard.widget_size.#{preset}"),
+                       active: layout[:height_preset] == preset,
+                       data: { action: "dashboard-widget-size#selectHeight DS--popover#close", preset: preset, height: px }
+                     ) %>
+                <% end %>
+              <% end %>
+            </div>
           <% end %>
-        </div>
-      </details>
+        <% end %>
+      </div>
     <% end %>
   </div>
 <% end %>

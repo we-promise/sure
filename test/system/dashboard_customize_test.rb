@@ -127,6 +127,8 @@ class DashboardCustomizeTest < ApplicationSystemTestCase
     assert_button half, minimum: 1
     assert_equal 2, page.evaluate_script(%(getComputedStyle(document.querySelector("[data-controller~='dashboard-masonry']")).gridTemplateColumns.split(" ").length))
     assert @user.reload.dashboard_two_column?
+    selected = find("[data-testid='dashboard-edit-bar'] button[aria-pressed='true']")
+    assert_not_equal selected.style("background-color").values, selected.style("color").values, "the selected column's label blends into its background"
 
     # Saving the width needs a csrf token; the test layout has no meta tag for it.
     page.execute_script(%(if (!document.querySelector("[name='csrf-token']")) { const m = document.createElement("meta"); m.name = "csrf-token"; m.content = "test"; document.head.append(m) }))
@@ -141,6 +143,19 @@ class DashboardCustomizeTest < ApplicationSystemTestCase
     click_button I18n.t("pages.dashboard.customize.one_column")
     assert_no_button half
     assert_not @user.reload.dashboard_two_column?
+  end
+
+  test "the height popover resizes a widget and closes" do
+    page.current_window.resize_to(1300, 1000)
+    sign_in @user
+    visit root_path(customize: true)
+
+    within "section[data-section-key='net_worth_chart']" do
+      click_button I18n.t("pages.dashboard.widget_size.label")
+      click_button I18n.t("pages.dashboard.widget_size.tall")
+      assert_no_button I18n.t("pages.dashboard.widget_size.tall")
+    end
+    assert_selector "section[data-section-key='net_worth_chart'][style*='416px']"
   end
 
   test "a narrower window says why two columns are not available" do

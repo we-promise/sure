@@ -41,6 +41,19 @@ class DS::SegmentedControlTest < ViewComponent::TestCase
     assert_selector "div.segmented-control[aria-label='Filter'][data-controller='x']"
   end
 
+  test "on_inverse restyles the track and segments, following aria-pressed" do
+    render_inline(DS::SegmentedControl.new(variant: :on_inverse)) do |sc|
+      sc.with_segment("1 column", active: true, icon: "square")
+      sc.with_segment("2 columns", icon: "columns-2", disabled: true)
+    end
+
+    assert_selector "div.segmented-control.bg-inverse-hover"
+    assert_selector "button.segmented-control__segment--active.text-inverse.aria-pressed\\:text-primary[aria-pressed='true']", text: "1 column"
+    assert_selector "button.segmented-control__segment svg", count: 2
+    assert_selector "button.cursor-not-allowed[disabled]", text: "2 columns"
+    assert_raises(ArgumentError) { DS::SegmentedControl.new(variant: :unknown) }
+  end
+
   test "per-segment passthrough class and data merge onto the segment" do
     render_inline(DS::SegmentedControl.new) do |sc|
       sc.with_segment("A", active: true, class: "custom-x", data: { id: "a" })

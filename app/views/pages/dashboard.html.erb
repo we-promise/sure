@@ -20,7 +20,7 @@
             icon: "layout-grid",
             text: t("pages.dashboard.customize.start"),
             href: root_path(@dashboard_view_params.merge(customize: true)),
-            class: "flex-1 lg:flex-none justify-center pointer-coarse:min-h-11"
+            class: "flex-1 lg:flex-none justify-center"
           ) %>
         <% end %>
 
@@ -29,7 +29,7 @@
           text: t("pages.dashboard.new"),
           href: new_account_path,
           frame: :modal,
-          class: "flex-1 lg:flex-none justify-center pointer-coarse:min-h-11"
+          class: "flex-1 lg:flex-none justify-center"
         ) %>
       </div>
     </div>
@@ -89,7 +89,7 @@
         "grid grid-cols-1 gap-6",
         "2xl:grid-cols-2 2xl:items-start 2xl:gap-y-0 2xl:[grid-auto-flow:row_dense] 2xl:[grid-auto-rows:1px]" => two_column,
         "pb-6 lg:pb-12" => !customizing,
-        "-mx-2 p-2 mb-6 lg:-mx-4 lg:p-4 lg:mb-12 rounded-2xl bg-surface-inset bg-[radial-gradient(var(--utility-border-secondary)_1px,transparent_1px)] bg-size-[16px_16px]" => customizing && @dashboard_sections.any?
+        "-mx-2 p-2 mb-6 lg:-mx-4 lg:p-4 lg:mb-12 rounded-2xl bg-surface-inset" => customizing && @dashboard_sections.any?
       ),
       data: grid_data.merge(action: grid_actions.join(" ")),
       role: "list",
@@ -132,7 +132,7 @@
           "bg-container rounded-xl transition-all group",
           "2xl:col-span-2" => two_column && section[:layout][:col_span] == "full",
           "shadow-border-xs" => !customizing,
-          "outline outline-dashed outline-(--utility-border-checkbox) cursor-grab focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 [-webkit-touch-callout:none]" => customizing
+          "outline-1 outline-dashed outline-focus-ring focus-visible:outline-2 focus-visible:outline-solid cursor-grab [-webkit-touch-callout:none]" => customizing
         ),
         style: ("--dash-widget-h: #{section[:layout][:height_px]}px;" if section[:layout][:grow]),
         role: "listitem",

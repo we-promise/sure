@@ -48,6 +48,17 @@ class DS::Buttonish < DesignSystemComponent
     icon_inverse: {
       container_classes: "bg-inverse hover:bg-inverse-hover",
       icon_classes: "text-inverse"
+    },
+    # The two buttons for a `bg-inverse` surface, such as the dashboard's edit
+    # bar, where the other variants and the default focus ring blend into the
+    # background: `on_inverse` for its main action, `outline_on_inverse` beside it.
+    on_inverse: {
+      container_classes: "text-primary bg-container hover:bg-container-hover focus-visible:outline-alpha-white-700 theme-dark:focus-visible:outline-alpha-black-700",
+      icon_classes: "text-primary"
+    },
+    outline_on_inverse: {
+      container_classes: "text-inverse border border-inverse bg-inverse hover:bg-inverse-hover focus-visible:outline-alpha-white-700 theme-dark:focus-visible:outline-alpha-black-700",
+      icon_classes: "text-inverse"
     }
   }.freeze
 
@@ -135,7 +146,7 @@ class DS::Buttonish < DesignSystemComponent
       :white
     when :destructive, :outline_destructive
       :destructive
-    when :accent, :outline_muted
+    when :accent, :outline_muted, :on_inverse, :outline_on_inverse
       # Inherit the container's own text color so the glyph always matches its
       # label, including on hover, instead of tracking a second colour by hand.
       :current
