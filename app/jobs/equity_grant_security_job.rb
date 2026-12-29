@@ -5,14 +5,16 @@ class EquityGrantSecurityJob < ApplicationJob
   # grant stays unvalued until its ticker is saved again.
   retry_on(EquityGrant::SecurityLookupFailed, wait: 1.hour, attempts: 5) do |job, _error|
     grant = job.arguments.first
-    DebugLogEntry.capture(
-      category: "security_resolution",
-      level: "warn",
-      message: "Gave up finding a stock plan grant's security: the provider search kept failing",
-      source: job.class.name,
-      account: grant.account,
-      metadata: { equity_grant_id: grant.id, ticker: grant.ticker }
-    )
+    unless grant.resolve_security!(last_try: true)
+      DebugLogEntry.capture(
+        category: "security_resolution",
+        level: "warn",
+        message: "Gave up finding a stock plan grant's security: the provider search kept failing",
+        source: job.class.name,
+        account: grant.account,
+        metadata: { equity_grant_id: grant.id, ticker: grant.ticker }
+      )
+    end
   end
 
   def perform(grant)

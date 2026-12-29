@@ -204,15 +204,21 @@ class EquityGrantTest < ActiveSupport::TestCase
     end
   end
 
-  test "a lookup that keeps failing is logged for support" do
-    EquityGrant.any_instance.stubs(:resolve_security!).raises(EquityGrant::SecurityLookupFailed)
-    job = EquityGrantSecurityJob.new(@grant)
-    job.exception_executions = { [ EquityGrant::SecurityLookupFailed ].to_s => 4 }
+  test "the last try takes a listing abroad when a provider keeps failing, and logs when there is none" do
+    @account.family.update!(country: "US")
+    abroad = Security.new(ticker: "ACME", name: "Acme Corp", country_code: "CA", exchange_operating_mic: "XTSE")
 
-    assert_difference "DebugLogEntry.count", 1 do
-      assert_no_enqueued_jobs(only: EquityGrantSecurityJob) { job.perform_now }
+    { [] => nil, [ abroad ] => "XTSE" }.each do |listings, exchange|
+      Security.stubs(:search_provider).with { |_ticker, technical_failure:, **| technical_failure.call(nil) || true }.returns(listings)
+      job = EquityGrantSecurityJob.new(@grant)
+      job.exception_executions = { [ EquityGrant::SecurityLookupFailed ].to_s => 4 }
+      logged = DebugLogEntry.where(source: "EquityGrantSecurityJob", account: @account, family: @account.family)
+
+      assert_difference -> { logged.count }, exchange ? 0 : 1 do
+        assert_no_enqueued_jobs(only: EquityGrantSecurityJob) { job.perform_now }
+      end
+      assert_equal exchange, @grant.reload.security&.exchange_operating_mic
     end
-    assert_equal [ @account, @account.family, "ACME" ], DebugLogEntry.recent.first.then { |entry| [ entry.account, entry.family, entry.metadata["ticker"] ] }
   end
 
   test "a grant that ends on a later date still has the vests before it" do

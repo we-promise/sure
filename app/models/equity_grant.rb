@@ -110,10 +110,12 @@ class EquityGrant < ApplicationRecord
 
   # Finds the ticker's security, unless the grant already names one, and has
   # its prices imported. The nightly import keeps them current from then on
-  # (Security::Price::FollowedWindows).
-  def resolve_security!
+  # (Security::Price::FollowedWindows). Raises SecurityLookupFailed when a
+  # provider that failed could still have the answer, except on the last try,
+  # which takes what the others found.
+  def resolve_security!(last_try: false)
     looked_up = ticker
-    found = security || exact_security_for(looked_up)
+    found = security || exact_security_for(looked_up, last_try:)
     return unless found
 
     # The lookup can be slow. A ticker edited meanwhile has its own lookup, so
@@ -146,20 +148,20 @@ class EquityGrant < ApplicationRecord
 
     # The resolver falls back to the closest ticker it finds, which would value
     # the grant as another company's shares.
-    def exact_security_for(ticker)
-      resolver = Security::Resolver.new(ticker, exchange_operating_mic: home_exchange_for(ticker))
+    def exact_security_for(ticker, last_try:)
+      resolver = Security::Resolver.new(ticker, exchange_operating_mic: home_exchange_for(ticker, last_try:))
       match = resolver.resolve
-      raise SecurityLookupFailed, ticker if match&.offline_reason == "resolution_pending"
-      return match if match&.ticker&.upcase == ticker
+      pending = match&.offline_reason == "resolution_pending"
+      return match if match&.ticker&.upcase == ticker && !pending
 
-      raise SecurityLookupFailed, ticker if resolver.provider_search_technical_failure?
+      raise SecurityLookupFailed, ticker if !last_try && (pending || resolver.provider_search_technical_failure?)
     end
 
     # Two companies can share a ticker in different countries, so a listing in
     # the family's own is preferred. Without one the resolver looks everywhere:
     # an employer's stock is often listed abroad. A listing already stored needs
     # no provider, so an outage doesn't hold it up.
-    def home_exchange_for(ticker)
+    def home_exchange_for(ticker, last_try:)
       country = account.family.country
       return if country.blank?
 
@@ -170,7 +172,7 @@ class EquityGrant < ApplicationRecord
       listings = Security.search_provider(ticker, country_code: country, technical_failure: ->(_provider) { failed = true })
       home = listings.find { |listing| listing.ticker&.upcase == ticker && listing.country_code&.upcase == country.upcase }
       # The provider that failed may be the one that has it.
-      raise SecurityLookupFailed, ticker if failed && home.nil?
+      raise SecurityLookupFailed, ticker if failed && home.nil? && !last_try
 
       home&.exchange_operating_mic
     end
