@@ -73,6 +73,22 @@
       <% end %>
 
       <%= form.submit t(".submit") %>
+
+      <% unless @invitation %>
+        <%# In this form so that the country the browser suggested is sent. The form's own
+            token is only good for the form's own address, so the button carries one. %>
+        <%= render DS::Button.new(
+          text: t(".skip"),
+          variant: "ghost",
+          type: :submit,
+          full_width: true,
+          class: "mt-2",
+          formaction: skip_onboarding_path(locale: locale_from_param),
+          formnovalidate: true,
+          name: "authenticity_token",
+          value: form_authenticity_token(form_options: { action: skip_onboarding_path, method: "patch" })
+        ) %>
+      <% end %>
     <% end %>
   </div>
 </div>

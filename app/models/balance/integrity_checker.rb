@@ -52,13 +52,14 @@ class Balance::IntegrityChecker
   # stays open) — not "one Gap per episode". latest_flagged_gap is what the
   # account page actually calls (via open_gap_for).
   def flagged_gaps
-    # The walk starts from a snapshot it can trust exactly (see
-    # exact_snapshot?), so no timing uncertainty is carried forward.
+    # A quiet first snapshot can still include a payment booked a few
+    # days later. Keep it provisional through the settlement window.
     wps = waypoints.drop_while { |wp| !exact_snapshot?(wp) }
     return [] if wps.size < 2
 
     gaps = []
     anchor = wps.first
+    settlement_end = anchor.date + MIN_DAYS_OPEN if linked?
     first_open_waypoint = nil
     open_residual = nil
     # Accumulated net flow since `anchor`, built up one (small, non-overlapping)
@@ -74,7 +75,14 @@ class Balance::IntegrityChecker
       # per-pair delta.
       residual = b.value - implied
 
-      if residual.abs <= tolerance && exact_snapshot?(b)
+      # Only the first balance lacks a prior snapshot for comparison. If a
+      # posting explains its apparent gap, wait for a quiet anchor instead
+      # of counting the same purchase against the balance twice.
+      settling = settlement_end && opening_settlement?(anchor, b, residual, settlement_end)
+      next if settling && !exact_snapshot?(b)
+
+      if (settling || residual.abs <= tolerance) && exact_snapshot?(b)
+        settlement_end = nil if settling || (settlement_end && b.date >= settlement_end)
         anchor = b
         first_open_waypoint = nil
         open_residual = nil
@@ -82,8 +90,8 @@ class Balance::IntegrityChecker
         next
       end
 
+      previous = open_residual
       if exact_snapshot?(b)
-        # An exact snapshot measures the gap itself.
         first_open_waypoint ||= b
         open_residual = residual
       elsif first_open_waypoint
@@ -106,6 +114,8 @@ class Balance::IntegrityChecker
         open_residual = beyond_timing(b, residual)
       end
 
+      settlement_end = nil
+      first_open_waypoint = b if previous && previous.positive? != open_residual.positive?
       next unless (b.date - first_open_waypoint.date).to_i > min_days_open
 
       gaps << Gap.new(
@@ -158,8 +168,22 @@ class Balance::IntegrityChecker
         .preload(:entryable) # avoids one query per waypoint for e.entryable.kind below
         .joins("INNER JOIN valuations ON valuations.id = entries.entryable_id")
         .where(valuations: { kind: waypoint_kinds })
-        .order(:date, :id) # secondary tiebreaker for waypoints sharing a date
+        .order(:date, :created_at, :id)
         .map { |e| Waypoint.new(date: e.date, value: e.amount, kind: e.entryable.kind) }
+    end
+
+    # The opening balance may already reflect a subset of the next few
+    # days' postings. Only consider amounts actually booked by this snapshot.
+    def opening_settlement?(anchor, waypoint, residual, settlement_end)
+      return false if residual.abs <= tolerance
+
+      through = [ waypoint.date, settlement_end ].min
+      amounts = ((anchor.date + 1)..through).flat_map { |date| late_bookings(date) }
+      sums = subset_sums(amounts)
+      return sums.any? { |sum| (residual - sum).abs <= tolerance } if sums
+
+      lowest, highest = flow_bounds(amounts)
+      residual.between?(lowest - tolerance, highest + tolerance)
     end
 
     # A linked account's reconciliation and current anchor hold the balance
@@ -167,7 +191,7 @@ class Balance::IntegrityChecker
     # transactions dated that day but booked after the sync are in the ledger
     # and not in the snapshot, and pending ones may be in the snapshot but not
     # in the ledger. Which ones is unknown, so a snapshot is only exact on a
-    # day without transactions. On a busy day the residual can be anything
+    # day without bookings or outstanding authorizations. On a busy day the residual can be anything
     # from "every late or pending amount lowered the balance" to "every one
     # raised it". Manual valuations are end-of-day values.
     #
@@ -175,7 +199,7 @@ class Balance::IntegrityChecker
     # concern: the import and the snapshot come from the same sync, so they
     # leave the most recent waypoint consistent.
     def exact_snapshot?(waypoint)
-      !linked? || same_day_flows(waypoint.date).empty?
+      !linked? || timing_flows(waypoint.date).empty?
     end
 
     def same_day_timing?(waypoint, residual)
@@ -186,7 +210,10 @@ class Balance::IntegrityChecker
     end
 
     def timing_range(waypoint)
-      flows = same_day_flows(waypoint.date)
+      flow_bounds(timing_flows(waypoint.date))
+    end
+
+    def flow_bounds(flows)
       [ flows.select(&:negative?).sum, flows.select(&:positive?).sum ]
     end
 
@@ -198,10 +225,15 @@ class Balance::IntegrityChecker
     # MAX_SUBSET_FLOWS the subsets are too many to list, and only the outer
     # bounds of the timing range are used.
     def busy_day_gap(waypoint, residual, open_residual)
-      sums = subset_sums(same_day_flows(waypoint.date))
+      sums = subset_sums(timing_flows(waypoint.date))
       if sums.nil?
-        closed = same_day_timing?(waypoint, residual) && gap_closed?(waypoint, residual, open_residual)
-        return closed ? :closed : open_residual
+        lowest, highest = timing_range(waypoint)
+        minimum = residual - highest
+        maximum = residual - lowest
+        return open_residual if open_residual.between?(minimum - tolerance, maximum + tolerance)
+        return :closed if minimum <= tolerance && maximum >= -tolerance
+
+        return open_residual.clamp(minimum, maximum)
       end
 
       candidates = sums.map { |sum| residual - sum }
@@ -217,21 +249,6 @@ class Balance::IntegrityChecker
       flows.reduce(Set[0.to_d]) { |sums, flow| sums | sums.map { |sum| sum + flow } }
     end
 
-    # Whether a busy day's residual shows that an open gap has gone, e.g. a
-    # transaction the bank booked late now agrees with the ledger. True when
-    # the history agrees within tolerance, or when the residual sits so far
-    # toward zero from the open gap that the day's activity cannot bridge
-    # the difference. open_residual never overstates the gap (on a busy day
-    # it is the part beyond the timing range), so a gap that is still there
-    # cannot pass the second test.
-    def gap_closed?(waypoint, residual, open_residual)
-      return true if residual.abs <= tolerance
-
-      lowest, highest = timing_range(waypoint)
-      shift = residual - open_residual
-      open_residual.positive? ? shift < lowest - tolerance : shift > highest + tolerance
-    end
-
     # The part of a busy day's residual that its activity cannot explain.
     def beyond_timing(waypoint, residual)
       lowest, highest = timing_range(waypoint)
@@ -242,17 +259,19 @@ class Balance::IntegrityChecker
     # booked after the sync is missing from the snapshot (minus its flow), a
     # pending one may be in the snapshot but not in the ledger (plus its
     # flow). Signed like net_flow_between.
-    def same_day_flows(date)
-      @same_day_flows ||= {}
-      @same_day_flows[date] ||= begin
-        posted = sync_cache.get_entries(date).select(&:transaction?).map { |e| -flow(e.amount) }
-        posted + pending_amounts_by_date.fetch(date, []).map { |amount| flow(amount) }
-      end
+    def late_bookings(date)
+      sync_cache.get_entries(date).select(&:transaction?).map { |e| -flow(e.amount) }
     end
 
-    def pending_amounts_by_date
-      @pending_amounts_by_date ||= account.entries.pending.pluck(:date, :amount)
-        .group_by(&:first).transform_values { |rows| rows.map(&:last) }
+    # A pending hold can reduce the available balance at every subsequent
+    # sync until it posts. Never apply it to a snapshot before its date.
+    def timing_flows(date)
+      @timing_flows ||= {}
+      @timing_flows[date] ||= late_bookings(date) + pending_flows.filter_map { |day, amount| amount if day <= date }
+    end
+
+    def pending_flows
+      @pending_flows ||= account.entries.pending.pluck(:date, :amount).map { |day, amount| [ day, flow(amount) ] }
     end
 
     def flow(amount)
@@ -281,6 +300,6 @@ class Balance::IntegrityChecker
     end
 
     def sync_cache
-      @sync_cache ||= Balance::SyncCache.new(account)
+      @sync_cache ||= Balance::SyncCache.new(account, report_missing_rates: false)
     end
 end

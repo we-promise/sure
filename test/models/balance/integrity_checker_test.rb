@@ -250,32 +250,24 @@ class Balance::IntegrityCheckerTest < ActiveSupport::TestCase
   # could race) must not make latest_flagged_gap key off the date alone —
   # otherwise a later, same-date waypoint that actually resolves the gap
   # could be shadowed by an earlier one on that date that didn't.
-  test "a same-date waypoint that resolves the gap is not shadowed by an earlier one on the same date" do
-    account = create_account_with_ledger(
-      account: { type: Depository, currency: "USD" },
-      entries: [
-        { type: "opening_anchor", date: 10.days.ago.to_date, balance: 1000 },
-        { type: "reconciliation", date: 6.days.ago.to_date, balance: 1050 },
-        { type: "reconciliation", date: 5.days.ago.to_date, balance: 1050 },
-        { type: "reconciliation", date: 4.days.ago.to_date, balance: 1050 }
-      ]
-    )
-    # Simulate two Valuation waypoints landing on the same date: the first
-    # still shows the gap (1050), the second (inserted right after, so it
-    # sorts later via the :id tiebreaker) resolves it (matches the implied
-    # balance of 1000 exactly). validate: false bypasses the date-uniqueness
-    # validation to construct this otherwise-blocked race.
-    account.entries.create!(
-      name: "Valuation", date: 3.days.ago.to_date, amount: 1050, currency: "USD",
-      entryable: Valuation.new(kind: "reconciliation")
-    )
-    account.entries.build(
-      name: "Valuation", date: 3.days.ago.to_date, amount: 1000, currency: "USD",
-      entryable: Valuation.new(kind: "reconciliation")
-    ).save!(validate: false)
+  test "a newer same-day correction wins even when its UUID sorts first" do
+    account = linked_account_without_entries
+    start = 12.days.ago.to_date
+    add_linked_entry(account, date: start, amount: 1000, kind: "reconciliation")
+    add_linked_entry(account, date: start + 1, amount: 1050, kind: "reconciliation")
+    # Skip date uniqueness to simulate concurrent snapshots.
+    ids = Array.new(2) { SecureRandom.uuid }.sort.reverse
+    [ 1050, 1000 ].each_with_index do |amount, index|
+      account.entries.build(
+        id: ids[index], name: "Valuation", date: start + 7, amount: amount, currency: account.currency,
+        created_at: (start + 7).in_time_zone + index.hours,
+        entryable: Valuation.new(kind: "reconciliation")
+      ).save!(validate: false)
+    end
 
-    assert_nil Balance::IntegrityChecker.new(account).latest_flagged_gap,
-      "the same-date waypoint that actually resolves the gap must win, not an earlier one sharing its date"
+    checker = Balance::IntegrityChecker.new(account)
+    assert_equal 1, checker.flagged_gaps.size
+    assert_nil checker.latest_flagged_gap
   end
 
   # Account.create_and_sync writes a linked account's opening anchor as the
@@ -502,7 +494,8 @@ class Balance::IntegrityCheckerTest < ActiveSupport::TestCase
     account = accounts(:connected)
     account.entries.destroy_all
 
-    add_linked_entry(account, date: 12.days.ago.to_date, amount: 1000, kind: "reconciliation")
+    # The purchase falls outside the first balance’s settlement window.
+    add_linked_entry(account, date: 17.days.ago.to_date, amount: 1000, kind: "reconciliation")
     add_linked_entry(account, date: 10.days.ago.to_date, amount: 30)
     (4..9).reverse_each do |days_ago|
       add_linked_entry(account, date: days_ago.days.ago.to_date, amount: 1000, kind: "reconciliation")
@@ -524,7 +517,7 @@ class Balance::IntegrityCheckerTest < ActiveSupport::TestCase
     account = accounts(:connected)
     account.entries.destroy_all
 
-    add_linked_entry(account, date: 10.days.ago.to_date, amount: 1000, kind: "reconciliation")
+    add_linked_entry(account, date: 15.days.ago.to_date, amount: 1000, kind: "reconciliation")
     add_linked_entry(account, date: 8.days.ago.to_date, amount: 30)
     (4..7).reverse_each do |days_ago|
       add_linked_entry(account, date: days_ago.days.ago.to_date, amount: 1000, kind: "reconciliation")
@@ -676,7 +669,96 @@ class Balance::IntegrityCheckerTest < ActiveSupport::TestCase
     assert_in_delta(-50, gap.difference, 0.01)
   end
 
+  test "a first balance can already include a purchase booked after the weekend" do
+    account = linked_account_without_entries
+    saturday = 20.days.ago.to_date.prev_occurring(:saturday)
+    add_linked_entry(account, date: saturday, amount: 950, kind: "reconciliation")
+    add_linked_entry(account, date: saturday + 3, amount: 50)
+    [ 3, 4, 10 ].each do |day|
+      add_linked_entry(account, date: saturday + day, amount: 950, kind: "reconciliation")
+    end
+
+    assert_empty Balance::IntegrityChecker.new(account).flagged_gaps
+
+    [ 11, 16 ].each do |day|
+      add_linked_entry(account, date: saturday + day, amount: 930, kind: "reconciliation")
+    end
+    gap = Balance::IntegrityChecker.new(account).latest_flagged_gap
+    assert_equal saturday + 11, gap.first_open_waypoint.date
+    assert_equal(-20, gap.difference)
+  end
+
+  test "a purchase already reconciled cannot explain a later gap of the same size" do
+    account = linked_account_without_entries
+    start = 12.days.ago.to_date
+    add_linked_entry(account, date: start, amount: 1000, kind: "reconciliation")
+    add_linked_entry(account, date: start + 1, amount: 50)
+    add_linked_entry(account, date: start + 2, amount: 950, kind: "reconciliation")
+    add_linked_entry(account, date: start + 3, amount: 1000, kind: "reconciliation")
+    add_linked_entry(account, date: start + 8, amount: 1000, kind: "reconciliation")
+
+    gap = Balance::IntegrityChecker.new(account).latest_flagged_gap
+    assert_equal start + 3, gap.first_open_waypoint.date
+    assert_equal 50, gap.difference
+  end
+
+  test "one outstanding authorization can explain several quiet days but not a larger gap" do
+    account = linked_account_without_entries
+    start = 20.days.ago.to_date
+    add_linked_entry(account, date: start, amount: 1000, kind: "reconciliation")
+    account.entries.create!(
+      name: "Card hold", date: start + 1, amount: 20, currency: account.currency,
+      entryable: Transaction.new(extra: { "plaid" => { "pending" => true } })
+    )
+    [ 1, 2, 8 ].each do |day|
+      add_linked_entry(account, date: start + day, amount: 980, kind: "reconciliation")
+    end
+    assert_empty Balance::IntegrityChecker.new(account).flagged_gaps
+
+    [ 9, 15 ].each do |day|
+      add_linked_entry(account, date: start + day, amount: 970, kind: "reconciliation")
+    end
+    gap = Balance::IntegrityChecker.new(account).latest_flagged_gap
+    assert_equal start + 9, gap.first_open_waypoint.date
+    assert_equal(-10, gap.difference)
+  end
+
+  test "a reversal on a quiet day starts a new grace period" do
+    account = linked_account_without_entries
+    start = 20.days.ago.to_date
+    add_linked_entry(account, date: start, amount: 1000, kind: "reconciliation")
+    add_linked_entry(account, date: start + 1, amount: 1050, kind: "reconciliation")
+    add_linked_entry(account, date: start + 6, amount: 980, kind: "reconciliation")
+    add_linked_entry(account, date: start + 10, amount: 980, kind: "reconciliation")
+    assert_nil Balance::IntegrityChecker.new(account).latest_flagged_gap
+
+    add_linked_entry(account, date: start + 11, amount: 980, kind: "reconciliation")
+    gap = Balance::IntegrityChecker.new(account).latest_flagged_gap
+    assert_equal start + 6, gap.first_open_waypoint.date
+    assert_equal(-20, gap.difference)
+  end
+
+  test "a reversal on a busy day restarts the grace period even above the subset limit" do
+    account = linked_account_without_entries
+    start = 20.days.ago.to_date
+    add_linked_entry(account, date: start, amount: 1000, kind: "reconciliation")
+    add_linked_entry(account, date: start + 1, amount: 1050, kind: "reconciliation")
+    11.times { add_linked_entry(account, date: start + 6, amount: 1) }
+    add_linked_entry(account, date: start + 6, amount: 889, kind: "reconciliation")
+    assert_nil Balance::IntegrityChecker.new(account).latest_flagged_gap
+
+    11.times { add_linked_entry(account, date: start + 11, amount: 1) }
+    add_linked_entry(account, date: start + 11, amount: 879, kind: "reconciliation")
+    gap = Balance::IntegrityChecker.new(account).latest_flagged_gap
+    assert_equal start + 6, gap.first_open_waypoint.date
+    assert_equal(-100, gap.difference)
+  end
+
   private
+    def linked_account_without_entries
+      accounts(:connected).tap { |account| account.entries.destroy_all }
+    end
+
     # A 50 deposit (day 9) that was never imported, open for six days.
     def add_gap_waypoints(account)
       add_linked_entry(account, date: 10.days.ago.to_date, amount: 1000, kind: "reconciliation")

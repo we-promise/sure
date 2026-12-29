@@ -45,6 +45,7 @@ class Family < ApplicationRecord
   has_many :imports, dependent: :destroy
   has_many :import_sessions, dependent: :destroy
   has_many :import_source_mappings, dependent: :destroy
+  has_many :import_profiles, dependent: :destroy
   has_many :family_exports, dependent: :destroy
   has_many :account_statements, dependent: :destroy
 
@@ -54,16 +55,40 @@ class Family < ApplicationRecord
   has_many :rule_groups, dependent: :destroy
   has_many :trades, through: :accounts
   has_many :holdings, through: :accounts
+  has_many :benchmarks, class_name: "FamilyBenchmark", dependent: :destroy
+  has_many :watchlist_items, dependent: :destroy
 
   has_many :tags, dependent: :destroy
+  has_many :security_classification_proposals, class_name: "Security::ClassificationProposal", dependent: :delete_all
   has_many :categories, dependent: :destroy
-  has_many :categorization_comparisons, dependent: :destroy
+  has_many :ai_comparisons, class_name: "Ai::Comparison", dependent: :delete_all
   has_many :merchants, dependent: :destroy, class_name: "FamilyMerchant"
 
   has_many :budgets, dependent: :destroy
   has_many :budget_categories, through: :budgets
 
   has_many :goals, dependent: :destroy
+
+  # The date format onboarding suggests, by the usual writing in each country.
+  DATE_FORMAT_COUNTRIES = {
+    "%m-%d-%Y" => %w[US],
+    "%d/%m/%Y" => %w[AR AU BE BR CL CO ES FR GB GR IE IN IT MX NZ PE PT],
+    "%d.%m.%Y" => %w[AT CH CZ DE FI NO PL RO RU TR UA],
+    "%d-%m-%Y" => %w[DK NL],
+    "%Y-%m-%d" => %w[CA KR LT SE ZA],
+    "%Y/%m/%d" => %w[CN JP TW],
+    "%Y.%m.%d" => %w[HU]
+  }.freeze
+
+  # The format belongs to the whole family, so someone joining one keeps its
+  # choice. So does a country not listed.
+  def default_date_format_for_country
+    return date_format if users.many?
+
+    DATE_FORMAT_COUNTRIES.find { |_format, countries| countries.include?(country) }&.first || date_format
+  end
+
+  def categorization_comparisons = ai_comparisons.for_feature(:categorize)
 
   # Net inflow into every depository account linked to any primary-currency
   # goal, over the given window. Transfers between linked accounts net to zero
@@ -127,6 +152,7 @@ class Family < ApplicationRecord
 
   has_many :llm_usages, dependent: :destroy
   has_many :recurring_transactions, dependent: :destroy
+  has_many :recurring_transaction_suggestions, class_name: "RecurringTransaction::Suggestion", dependent: :destroy
   has_many :recurring_occurrences, dependent: :destroy
   has_many :insights, dependent: :destroy
 
@@ -151,9 +177,12 @@ class Family < ApplicationRecord
     users.with_preview_features.exists?
   end
 
-  validates :locale, inclusion: { in: I18n.available_locales.map(&:to_s) }
+  validates :locale, inclusion: { in: InterfaceLocales.method(:valid_for) }
   validates :date_format, inclusion: { in: DATE_FORMATS.map(&:last) }
   validates :month_start_day, inclusion: { in: 1..28 }
+  # Annual, in percent. nil means none is set, and Sharpe and Sortino are not
+  # shown until one is.
+  validates :risk_free_rate_percent, numericality: { in: -10..100 }, allow_nil: true
   validates :moniker, inclusion: { in: MONIKERS }
   validates :default_account_sharing, inclusion: { in: SHARING_DEFAULTS }
   validates :personal_budgets, inclusion: { in: [ true, false ] }
@@ -206,8 +235,14 @@ class Family < ApplicationRecord
   # refresh is asynchronous, and its polling chain schedules a distinct item
   # sync after the cursor advances (or after the bounded polling fallback), so
   # fresh transactions are imported even if the baseline family sync runs first.
-  def request_plaid_transactions_refreshes_later(source:)
-    enqueued_job = PlaidTransactionsRefreshAllJob.perform_later(self, source: source)
+  def request_plaid_transactions_refreshes_later(source:, automatic: false)
+    return nil unless Setting.plaid_transactions_refresh_enabled?(automatic: automatic)
+
+    enqueued_job = if automatic
+      PlaidTransactionsRefreshAllJob.perform_later(self, source: source, automatic: true)
+    else
+      PlaidTransactionsRefreshAllJob.perform_later(self, source: source)
+    end
     return enqueued_job if enqueued_job
 
     capture_plaid_refresh_enqueue_failure(source:, error_class: "ActiveJob::EnqueueError")
@@ -354,7 +389,7 @@ class Family < ApplicationRecord
   # self-heal (issue #2925). Returns the number of logos generated.
   #
   # Logos are cosmetic: a failure here must not fail the callers (post-sync
-  # rule application, LLM merchant enhancement).
+  # rule application).
   def backfill_provider_merchant_logos
     ProviderMerchant.where(id: transactions.select(:merchant_id)).backfill_logos
   rescue StandardError => e
@@ -426,21 +461,18 @@ class Family < ApplicationRecord
   end
 
   def auto_categorize_transactions_later(transactions, rule_run_id: nil)
-    AutoCategorizeJob.perform_later(self, transaction_ids: transactions.pluck(:id), rule_run_id: rule_run_id)
-  end
-
-  # The LLM only: Bayes is its own rule (Category classifier), so what it
-  # categorized is no longer uncategorized here.
-  def auto_categorize_transactions(transaction_ids)
-    AutoCategorizer.new(self, transaction_ids: transaction_ids).auto_categorize
+    Ai::GenerationRun.enqueue(:categorize, family: self, ids: transactions.pluck(:id), rule_run_id:)
   end
 
   # Runs Bayes over the uncategorized transactions in scope the user hasn't
-  # locked, transfer legs aside (they never belong in Uncategorized); those
-  # it isn't sure about are tried again with a better model next time.
-  # Returns the modified count.
+  # locked, transfer legs aside (they never belong in Uncategorized), and
+  # excluded transactions aside too, as the uncategorized badge and Quick
+  # Categorize already do (Entry.uncategorized_transactions); those it isn't
+  # sure about are tried again with a better model next time. Returns the
+  # modified count.
   def bayes_categorize_uncategorized(scope = categorizable_transactions)
-    scope = scope.where(category_id: nil).where.not(kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS).enrichable(:category_id)
+    scope = scope.with_entry.where(entries: { excluded: false }, category_id: nil)
+                 .where.not(kind: Transaction::UNCATEGORIZED_EXCLUDED_KINDS).enrichable(:category_id)
     requested = scope.count
     return 0 if requested.zero?
 
@@ -524,11 +556,7 @@ class Family < ApplicationRecord
   end
 
   def auto_detect_transaction_merchants_later(transactions, rule_run_id: nil)
-    AutoDetectMerchantsJob.perform_later(self, transaction_ids: transactions.pluck(:id), rule_run_id: rule_run_id)
-  end
-
-  def auto_detect_transaction_merchants(transaction_ids)
-    AutoMerchantDetector.new(self, transaction_ids: transaction_ids).auto_detect
+    Ai::GenerationRun.enqueue(:detect_merchants, family: self, ids: transactions.pluck(:id), rule_run_id:)
   end
 
   # Memoized per user: the layout renders the account sidebar on every page
@@ -621,9 +649,9 @@ class Family < ApplicationRecord
   end
 
   # Memoized per user for the same reason as #balance_sheet above.
-  def investment_statement(user: Current.user)
+  def investment_statement(user: Current.user, account_ids: nil)
     @investment_statements ||= {}
-    @investment_statements[user&.id] ||= InvestmentStatement.new(self, user: user)
+    @investment_statements[[ user&.id, account_ids&.map(&:to_s)&.sort ]] ||= InvestmentStatement.new(self, user: user, account_ids: account_ids)
   end
 
   def eu?
@@ -712,7 +740,8 @@ class Family < ApplicationRecord
   def build_cache_key(key, invalidate_on_data_updates: false)
     # Our data sync process updates this timestamp whenever any family account successfully completes a data update.
     # By including it in the cache key, we can expire caches every time family account data changes.
-    data_invalidation_key = invalidate_on_data_updates ? latest_sync_completed_at : nil
+    # Full precision, because several syncs can complete within one second.
+    data_invalidation_key = invalidate_on_data_updates ? latest_sync_completed_at&.to_f : nil
 
     [
       id,
@@ -725,20 +754,23 @@ class Family < ApplicationRecord
 
   # Used for invalidating entry related aggregation queries
   def entries_cache_version
-    "#{entries.count}-#{entries.maximum(:updated_at)&.to_f || 0}-#{categories_version}"
+    count, max_at = entries_count_and_max_updated_at
+    "#{count}-#{max_at&.to_f || 0}-#{categories_version}"
   end
 
   # Used for caches keyed on entries (e.g. the transactions index's
   # uncategorized count). Counts capture deletions, and full-precision
   # timestamps distinguish updates within the same second.
   def entries_version
-    "#{entries.count}-#{entries.maximum(:updated_at)&.to_f}-#{categories_version}"
+    count, max_at = entries_count_and_max_updated_at
+    "#{count}-#{max_at&.to_f}-#{categories_version}"
   end
 
   # Category deletion can nullify a late assignment without touching its
   # entry; category metadata also affects cached entry results.
   def categories_version
-    "#{categories.count}-#{categories.maximum(:updated_at)&.to_f || 0}"
+    count, max_at = categories.pick(Arel.sql("count(*)"), Arel.sql('max("categories"."updated_at")'))
+    "#{count}-#{max_at&.to_f || 0}"
   end
 
   # Tag changes write taggings without touching their entries, so caches
@@ -752,11 +784,21 @@ class Family < ApplicationRecord
     "#{tag_count}-#{tag_max_at&.to_f}-#{tagging_count}-#{tagging_max_at&.to_f}"
   end
 
+  # Editing a holding (its manual cost basis, or unlocking it) changes
+  # neither its account nor any entry, so caches whose results depend on
+  # holdings, such as the Reports body's gains, key on this too. The count
+  # catches a removed holding.
+  def holdings_version
+    count, max_at = holdings.pick(Arel.sql("count(*)"), Arel.sql('max("holdings"."updated_at")'))
+    "#{count}-#{max_at&.to_f}"
+  end
+
   # Used for invalidating caches keyed on recurring transactions (e.g. the
   # transactions index's projected recurring list). See #entries_version for
   # why .count is included alongside the timestamp.
   def recurring_transactions_version
-    "#{recurring_transactions.count}-#{recurring_transactions.maximum(:updated_at)&.to_f}"
+    count, max_at = recurring_transactions.pick(Arel.sql("count(*)"), Arel.sql('max("recurring_transactions"."updated_at")'))
+    "#{count}-#{max_at&.to_f}"
   end
 
   # Used for invalidating caches whose results depend on which accounts are
@@ -857,30 +899,52 @@ class Family < ApplicationRecord
   private_constant :INVALID_TIMEZONE_LOG_INTERVAL
 
   private
+    # One scan of the family's entries instead of two separate aggregates.
+    def entries_count_and_max_updated_at
+      entries.pick(Arel.sql("count(*)"), Arel.sql('max("entries"."updated_at")'))
+    end
+
     # Currencies of the given visible accounts' balances, and of each
-    # account's holdings on its latest holding date.
+    # account's holdings on its latest holding date. Cached; see
+    # #exchange_rate_currencies_cache_key.
     def currencies_held_now(scope)
-      account_ids = self.accounts.visible.where(id: scope.select(:id)).select(:id)
-      latest = Holding.where(account_id: account_ids).group(:account_id).select("account_id, MAX(date) AS date")
-      (
-        Account.where(id: account_ids).distinct.pluck(:currency) +
-          Holding.joins("JOIN (#{latest.to_sql}) latest ON latest.account_id = holdings.account_id AND latest.date = holdings.date")
-            .distinct.pluck(:currency)
-      ).compact.uniq
+      account_ids = self.accounts.visible.where(id: scope.select(:id)).pluck(:id).sort
+      Rails.cache.fetch(exchange_rate_currencies_cache_key("currencies_held_now", account_ids), expires_in: 24.hours) do
+        latest = Holding.where(account_id: account_ids).group(:account_id).select("account_id, MAX(date) AS date")
+        (
+          Account.where(id: account_ids).distinct.pluck(:currency) +
+            Holding.joins("JOIN (#{latest.to_sql}) latest ON latest.account_id = holdings.account_id AND latest.date = holdings.date")
+              .distinct.pluck(:currency)
+        ).compact.uniq
+      end
     end
 
     # Currencies used by the given accounts that are visible, by their entries,
     # their trades and their holdings. Memoised per scope, so repeated reads in
-    # one render share one set of queries.
+    # one render share one set of queries, and cached across requests; see
+    # #exchange_rate_currencies_cache_key.
     def currencies_in_use(scope)
       account_ids = self.accounts.visible.where(id: scope.select(:id)).pluck(:id).sort
       @currencies_in_use ||= {}
-      @currencies_in_use[account_ids] ||= (
-        Account.where(id: account_ids).distinct.pluck(:currency) +
-          Entry.where(account_id: account_ids).distinct.pluck(:currency) +
-          Trade.joins(:entry).where(entries: { account_id: account_ids }).distinct.pluck("trades.currency") +
-          Holding.where(account_id: account_ids).distinct.pluck(:currency)
-      ).compact.uniq
+      @currencies_in_use[account_ids] ||= Rails.cache.fetch(exchange_rate_currencies_cache_key("currencies_in_use", account_ids), expires_in: 24.hours) do
+        (
+          Account.where(id: account_ids).distinct.pluck(:currency) +
+            Entry.where(account_id: account_ids).distinct.pluck(:currency) +
+            Trade.joins(:entry).where(entries: { account_id: account_ids }).distinct.pluck("trades.currency") +
+            Holding.where(account_id: account_ids).distinct.pluck(:currency)
+        ).compact.uniq
+      end
+    end
+
+    # The lists change when entries, holdings or accounts do. Entries and
+    # holdings change through syncs, so the key moves on any sync activity,
+    # not only completion: a sync that fails still lets a newly used currency
+    # through. build_cache_key adds account changes, and the account ids keep
+    # members who see different accounts apart. Each move leaves the old key
+    # behind; the 24-hour expiry bounds how long such a key lives, not how
+    # many there are.
+    def exchange_rate_currencies_cache_key(name, account_ids)
+      build_cache_key("#{name}_#{latest_sync_activity_at&.to_f}_#{Digest::SHA256.hexdigest(account_ids.join(","))}")
     end
 
     def log_invalid_timezone_once
@@ -920,7 +984,7 @@ class Family < ApplicationRecord
         Transaction.where(id: batch).update_all([ "locked_attributes = locked_attributes - ?, updated_at = ?", attribute, Time.current ])
         # Without the flag, a lock the user sets later counts as confirming it.
         DataEnrichment.where(enrichable_type: "Transaction", enrichable_id: batch, attribute_name: attribute, source: source)
-                      .update_all([ "metadata = metadata - ?", flag ])
+                      .drop_metadata_flag!(flag)
         Entry.where(entryable_type: "Transaction", entryable_id: batch).touch_all
       end
       ids.size

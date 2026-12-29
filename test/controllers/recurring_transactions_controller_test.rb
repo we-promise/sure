@@ -235,6 +235,33 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "https://pay.example.com/bill", @recurring_transaction.reload.payment_url
   end
 
+  test "update saves and clears a bank reference" do
+    patch recurring_transaction_url(@recurring_transaction),
+          params: { recurring_transaction: { bank_reference: "VN 4711" } }
+    assert_equal "VN 4711", @recurring_transaction.reload.bank_reference
+
+    patch recurring_transaction_url(@recurring_transaction),
+          params: { recurring_transaction: { bank_reference: "" } }
+    assert_nil @recurring_transaction.reload.bank_reference
+  end
+
+  test "update toggles match by reference only" do
+    patch recurring_transaction_url(@recurring_transaction),
+          params: { recurring_transaction: { bank_reference: "VN 4711", reference_only: "1" } }
+    assert @recurring_transaction.reload.reference_only?
+
+    patch recurring_transaction_url(@recurring_transaction),
+          params: { recurring_transaction: { bank_reference: "VN 4711", reference_only: "0" } }
+    assert_not @recurring_transaction.reload.reference_only?
+  end
+
+  test "edit offers the bank reference field" do
+    get edit_recurring_transaction_url(@recurring_transaction), headers: { "Turbo-Frame" => "modal" }
+
+    assert_match "recurring_transaction[bank_reference]", response.body
+    assert_match "recurring_transaction[reference_only]", response.body
+  end
+
   test "new renders the create dialog in a single modal frame" do
     get new_recurring_transaction_url, headers: { "Turbo-Frame" => "modal" }
 
@@ -1229,7 +1256,7 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     paid_on, suggestion, entry = suggested_bill_with_past_payment
 
     with_family_lock_held_elsewhere(@family.id) do
-      assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ suggestion.id ]) do
+      assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ suggestion.id, Date.current ]) do
         post confirm_recurring_transaction_url(suggestion)
       end
     end
@@ -1286,7 +1313,7 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     RecurringTransaction::HistoryBackfiller.any_instance.stubs(:run!).raises(ActiveRecord::Deadlocked)
     Rails.error.expects(:report).with(instance_of(ActiveRecord::Deadlocked), has_entry(handled: true))
 
-    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ suggestion.id ]) do
+    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ suggestion.id, Date.current ]) do
       post toggle_status_recurring_transaction_url(suggestion)
     end
 
@@ -1580,6 +1607,42 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
 
     post toggle_status_recurring_transaction_url(@recurring_transaction)
     assert_redirected_to recurring_transactions_url
+  end
+
+  # Without the preview there is no Bills page to manage a series from, so a
+  # transaction marked recurring by mistake must still be removable here.
+  test "settings list series with pause and remove actions without the preview flag" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => false))
+    manual = create_series(name: "Marked By Hand")
+
+    get recurring_transactions_url
+    assert_response :success
+
+    assert_match "Marked By Hand", response.body
+    assert_select "form[action='#{toggle_status_recurring_transaction_path(manual)}']"
+    assert_select "form[action='#{recurring_transaction_path(manual)}'] input[name='_method'][value='delete']"
+
+    delete recurring_transaction_url(manual), headers: { "HTTP_REFERER" => recurring_transactions_url }
+    assert_redirected_to recurring_transactions_url
+  end
+
+  # A removed detected series stays as an ended row whose identity blocks
+  # marking the transaction again, so Settings has to offer the way back.
+  test "settings let a removed series be resumed without the preview flag" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => false))
+    removed = create_series(name: "Removed Earlier", status: "ended")
+
+    get recurring_transactions_url
+    assert_response :success
+
+    assert_match "Removed Earlier", response.body
+    assert_match I18n.t("recurring_transactions.status.ended"), response.body
+    assert_select "form[action='#{toggle_status_recurring_transaction_path(removed)}']"
+    assert_select "form[action='#{recurring_transaction_path(removed)}']", count: 0
+
+    post toggle_status_recurring_transaction_url(removed), headers: { "HTTP_REFERER" => recurring_transactions_url }
+    assert_redirected_to recurring_transactions_url
+    assert removed.reload.active?
   end
 
   # Sharing is per account: a read-only share may SEE the series everywhere the

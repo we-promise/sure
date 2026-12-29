@@ -1,4 +1,5 @@
-# SnapTrade API client using SnapTrade OAuth apps (pre-release feature).
+# SnapTrade API client: SnapTrade OAuth apps (pre-release feature) or a
+# SnapTrade Personal API key.
 #
 # Auth model:
 #   - Instance admin registers an OAuth app on dashboard.snaptrade.com and sets
@@ -13,6 +14,13 @@
 #     SnaptradeItem by #apply_oauth_tokens!.
 #   - Data calls send Authorization: Bearer <access_token>. The SnapTrade user
 #     is implicit in the token; there is no userId/userSecret.
+#
+# Personal API key mode (an item with client_id + consumer_key and no OAuth
+# token): a SnapTrade Personal key is its own user, so data calls are signed
+# with the consumer key instead (clientId + timestamp query params and a
+# Signature header) and still carry no userId/userSecret. See
+# https://docs.snaptrade.com/docs/authentication-methods and
+# https://docs.snaptrade.com/docs/request-signatures.
 class Provider::Snaptrade
   class Error < StandardError; end
   # `oauth_error` carries the machine-readable `error` code from an OAuth error
@@ -28,6 +36,8 @@ class Provider::Snaptrade
       @oauth_error = oauth_error
     end
   end
+  # SnapTrade answered a request with 401 or 403.
+  class RequestRefusedError < AuthenticationError; end
   class ConfigurationError < Error; end
   class ApiError < Error
     attr_reader :status_code, :response_body
@@ -38,6 +48,7 @@ class Provider::Snaptrade
       @response_body = response_body
     end
   end
+  class RateLimitError < ApiError; end
 
   MAX_RETRIES = 3
   INITIAL_RETRY_DELAY = 2 # seconds
@@ -72,6 +83,16 @@ class Provider::Snaptrade
   # Safety cap on activity pages per account (100k rows), so a server that
   # ignores offset can't loop forever.
   MAX_ACTIVITY_PAGES = 100
+
+  # GET /accounts/all `kind` values, as the GET /accounts `account_category`
+  # that SnaptradeAccount#suggested_account_type reads.
+  ACCOUNT_CATEGORY_BY_KIND = {
+    "investment" => "INVESTMENT",
+    "deposit" => "DEPOSIT",
+    "line_of_credit" => "LOC",
+    "annuity" => "ANNUITY",
+    "mortgage" => "MORTGAGE"
+  }.freeze
 
   class << self
     # Some OAuth flow is available. The device flow needs nothing but the public
@@ -362,13 +383,27 @@ class Provider::Snaptrade
   def initialize(snaptrade_item)
     raise ConfigurationError, "snaptrade_item is required" if snaptrade_item.nil?
     @snaptrade_item = snaptrade_item
+    @rate_limit_errors = {}
+  end
+
+  # Set once a Personal key request hits the rate limit (10 requests a minute
+  # per account); later calls for that account raise it without a request.
+  def rate_limit_error
+    @rate_limit_errors.values.first
   end
 
   # --- Data methods. The SnapTrade user is implicit in the Bearer token. ---
 
-  # Returns Array<Hash> of brokerage accounts
+  # Returns Array<Hash> of brokerage accounts. SnapTrade answers GET /accounts
+  # with 410 Gone for customers who signed up after December 1, 2026; those
+  # customers are listed through GET /accounts/all instead. See
+  # https://docs.snaptrade.com/reference/Account%20Information/AccountInformation_listUserAccounts.
   def list_accounts
     get_json("/api/v1/accounts")
+  rescue ApiError => e
+    raise unless e.status_code == 410
+
+    list_all_accounts
   end
 
   # Returns Array<Hash> of balance entries
@@ -376,7 +411,8 @@ class Provider::Snaptrade
     get_json("/api/v1/accounts/#{account_id}/balances")
   end
 
-  # Returns Array<Hash> of positions
+  # Returns Array<Hash> of positions. Yields when it leaves out positions Sure
+  # can't import, so the caller knows they are not all of the account's.
   def get_positions(account_id:)
     response = get_json("/api/v1/accounts/#{account_id}/positions/all")
     results = response["results"] if response.is_a?(Hash)
@@ -391,7 +427,9 @@ class Provider::Snaptrade
       )
     end
 
-    results.reject { |position| unsupported_instrument?(position) }
+    positions = results.reject { |position| unsupported_instrument?(position) }
+    yield if block_given? && positions.size < results.size
+    positions
   end
 
   # Returns raw JSON: paginated form is {"data" => [...]}, may also be a plain Array.
@@ -484,6 +522,76 @@ class Provider::Snaptrade
 
   private
 
+    # Maps GET /accounts/all onto the GET /accounts shape that
+    # SnaptradeAccount#upsert_from_snaptrade! reads. That endpoint has no
+    # institution name, so it is taken from the account's connection.
+    def list_all_accounts
+      response = get_json("/api/v1/accounts/all")
+      results = response["results"] if response.is_a?(Hash)
+
+      unless results.is_a?(Array)
+        message = "SnapTrade accounts response has no results array " \
+          "(keys: #{response.is_a?(Hash) ? response.keys.inspect : response.class})"
+        DebugLogEntry.capture(
+          category: "provider_sync",
+          level: :error,
+          message: message,
+          source: "Provider::Snaptrade",
+          provider_key: "snaptrade",
+          family: snaptrade_item.try(:family),
+          metadata: { snaptrade_item_id: snaptrade_item.try(:id) }
+        )
+        raise ApiError.new(message)
+      end
+
+      institution_names = institution_names_by_connection
+
+      # A non-Hash row passes through unchanged, so the importer records it as
+      # it would for GET /accounts.
+      results.map do |account|
+        next account unless account.is_a?(Hash)
+
+        account.merge(
+          "name" => account["display_name"],
+          "number" => account["masked_account_number"],
+          "brokerage_authorization" => account["connection_id"],
+          "institution_name" => institution_names[account["connection_id"].to_s],
+          "account_category" => ACCOUNT_CATEGORY_BY_KIND[account["kind"]],
+          "balance" => { "total" => account["net_value"] }.compact
+        )
+      end
+    end
+
+    # The names are only for display, so a failed or refused lookup is logged and
+    # the accounts already fetched are still imported; their stored names stay.
+    # A refusal doesn't mark the item: the same credentials just listed them.
+    def institution_names_by_connection
+      @optional_request = true
+      Array(list_connections).each_with_object({}) do |connection, names|
+        next unless connection.is_a?(Hash) && connection["brokerage"].is_a?(Hash)
+
+        names[connection["id"].to_s] = connection["brokerage"]["name"]
+      end
+    rescue ApiError, RequestRefusedError => e
+      # The importer fails a sync that recorded a rate limit, so forget this
+      # one: nothing required was missed. Requests that name no account share
+      # the nil bucket, and an earlier limit there would have stopped GET
+      # /accounts, so the error is this lookup's own.
+      @rate_limit_errors.delete(nil)
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: :warn,
+        message: "SnapTrade connections lookup failed; keeping stored institution names: #{e.message}",
+        source: "Provider::Snaptrade",
+        provider_key: "snaptrade",
+        family: snaptrade_item.try(:family),
+        metadata: { snaptrade_item_id: snaptrade_item.try(:id) }
+      )
+      {}
+    ensure
+      @optional_request = false
+    end
+
     def unsupported_instrument?(position)
       return false unless position.is_a?(Hash)
 
@@ -498,6 +606,8 @@ class Provider::Snaptrade
     end
 
     def request_json(method, path, params: {}, body: nil, retry_on_auth_failure: true)
+      return signed_request_json(method, path, params: params, body: body) if personal_key?
+
       ensure_fresh_token!
       operation = "#{method.to_s.upcase} #{path}"
       used_access_token = snaptrade_item.oauth_access_token
@@ -524,6 +634,54 @@ class Provider::Snaptrade
       end
 
       handle_response(response, operation)
+    end
+
+    # OAuth wins when both are present, so an authorized item never changes mode.
+    def personal_key?
+      snaptrade_item.oauth_access_token.blank? && snaptrade_item.personal_key_configured?
+    end
+
+    # Personal key request. The signature covers the path, the query string and
+    # the body exactly as sent, so both are built here rather than by Faraday:
+    # the query with Faraday's own (sorting) params encoder, so re-encoding the
+    # URL leaves it byte-for-byte unchanged, and the body as the same canonical
+    # JSON that is signed. Each attempt is signed afresh, since the timestamp is
+    # part of the signature. No refresh-and-retry: a 401/403 means the key itself
+    # was rejected, which handle_response turns into requires_update.
+    def signed_request_json(method, path, params:, body:)
+      bucket = path[%r{/accounts/([^/]+)}, 1]
+      raise @rate_limit_errors[bucket] if @rate_limit_errors[bucket]
+
+      operation = "#{method.to_s.upcase} #{path}"
+      content = body.presence && body.transform_keys(&:to_s).sort.to_h
+
+      retrier = method == :get ? method(:with_retries) : method(:without_retry)
+      response = retrier.call(operation) do
+        query = Faraday::Utils.default_params_encoder.encode(
+          params.to_h.merge(clientId: snaptrade_item.client_id, timestamp: Time.current.to_i)
+        )
+        signature = request_signature(path: path, query: query, content: content)
+        api_connection.public_send(method, "#{API_BASE_URL}#{path}?#{query}") do |request|
+          request.headers["Signature"] = signature
+          request.headers["Accept"] = "application/json"
+          if content
+            request.headers["Content-Type"] = "application/json"
+            request.body = JSON.generate(content)
+          end
+        end
+      end
+
+      handle_response(response, operation)
+    rescue RateLimitError => e
+      raise @rate_limit_errors[bucket] = e
+    end
+
+    # HMAC-SHA256 (keyed with the consumer key, Base64) of the JSON object
+    # {content, path, query} with keys sorted and no whitespace (the bodies we
+    # send are flat). content is null for a request without a body.
+    def request_signature(path:, query:, content:)
+      message = JSON.generate({ content: content, path: path, query: query })
+      Base64.strict_encode64(OpenSSL::HMAC.digest("SHA256", snaptrade_item.consumer_key.to_s, message))
     end
 
     def ensure_fresh_token!
@@ -618,11 +776,11 @@ class Provider::Snaptrade
         Rails.logger.error("SnapTrade API error (#{operation}): #{response.status}")
         case response.status
         when 401, 403
-          mark_requires_update!
-          raise AuthenticationError, "Authentication failed (#{operation}): HTTP #{response.status}"
+          mark_requires_update! unless @optional_request
+          raise RequestRefusedError, "Authentication failed (#{operation}): HTTP #{response.status}"
         when 429
-          raise ApiError.new("Rate limit exceeded. Please try again later.",
-                             status_code: response.status, response_body: response.body)
+          raise RateLimitError.new("Rate limit exceeded. Please try again later.",
+                                   status_code: response.status, response_body: response.body)
         when 500..599
           raise ApiError.new("SnapTrade server error (#{response.status}). Please try again later.",
                              status_code: response.status, response_body: response.body)

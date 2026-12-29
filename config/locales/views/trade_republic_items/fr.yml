@@ -43,6 +43,7 @@ fr:
       session_expires_in: "La connexion expire dans %{time} (%{at})."
       error: "Erreur"
       synced: "Synchronisé il y a %{time}. %{summary}."
+      synced_without_summary: "Synchronisé il y a %{time}."
       setup_accounts: "Configurer les comptes"
       delete: "Supprimer"
       accounts_need_setup: "Compte à configurer"

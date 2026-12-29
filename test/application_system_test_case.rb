@@ -1,9 +1,12 @@
 require "test_helper"
 require "socket"
+require_relative "support/capybara_chrome_reset"
 
 class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   DEFAULT_VIEWPORT_WIDTH = 1400
   DEFAULT_VIEWPORT_HEIGHT = 1400
+
+  @@warm_browser = nil
 
   setup do
     Capybara.default_max_wait_time = 5
@@ -25,6 +28,15 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     Capybara.register_driver :selenium_remote_chrome do |app|
       options = Selenium::WebDriver::Chrome::Options.new
       options.add_argument("--window-size=1400,1400")
+      # Headless Chrome can report no pointer; desktop tests use a mouse.
+      options.add_argument("--blink-settings=primaryPointerType=4,availablePointerTypes=4")
+      # Every session on the Selenium node shares one X display. A headed
+      # window there also receives the display's real pointer: when another
+      # session's window opens, resizes or closes over it, Chrome reports the
+      # pointer leaving whatever a test is hovering, and its tooltip closes.
+      # Headless sessions only receive WebDriver input. E2E_BROWSER=chrome
+      # shows the browser on the node's VNC, for watching a serial run.
+      options.add_argument("--headless=new") unless ENV["E2E_BROWSER"] == "chrome"
 
       Capybara::Selenium::Driver.new(
         app,
@@ -56,6 +68,8 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
       else
         Selenium::WebDriver::Chrome::Options.new.tap do |chrome_options|
           chrome_options.add_argument("--window-size=1400,1400")
+          # Match the desktop mouse used by the remote test browser.
+          chrome_options.add_argument("--blink-settings=primaryPointerType=4,availablePointerTypes=4")
           chrome_options.add_argument("--headless=new") if headless
           chrome_options.add_argument("--no-sandbox")
           chrome_options.add_argument("--disable-dev-shm-usage")
@@ -90,20 +104,39 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
       page.current_window.resize_to(DEFAULT_VIEWPORT_WIDTH, DEFAULT_VIEWPORT_HEIGHT) if page&.current_window
     end
 
+    # Signs in with a session cookie instead of the sign-in form, which would
+    # also load the dashboard. No page of the app is open afterwards, so visit
+    # the one under test. mfa_verify_test and onboardings_test use the form.
     def sign_in(user)
-      visit new_session_path
-      within %(form[action='#{sessions_path}']) do
-        # Look fields up by type rather than label text: the labels are
-        # translated, so a browser negotiating a non-English locale would
-        # otherwise break every system test's login.
-        find("input[type='email']").set(user.email)
-        find("input[type='password']").set(user_password_test)
-        find("[type='submit']").click
-      end
+      jar = ActionDispatch::TestRequest.create.cookie_jar
+      jar.signed[:session_token] = user.sessions.create!.id
 
-      # Trigger Capybara's wait mechanism to avoid timing issues with logins.
-      # The greeting around it is translated; the user's own name is not.
-      find("h1", text: user.first_name)
+      warm_up_browser
+      # A browser only takes cookies for the site it is on; this page is a static file.
+      visit "/robots.txt"
+      browser = page.driver.browser.manage
+      browser.delete_all_cookies
+      browser.add_cookie(name: "session_token", value: CGI.escape(jar[:session_token]), http_only: true)
+    end
+
+    # A new browser has no JavaScript cached, so its first page shows up before
+    # the Stimulus controllers load, and a click on it does nothing. Load them
+    # once per browser, on the sign-in page.
+    def warm_up_browser
+      return if @@warm_browser.equal?(page.driver.browser)
+
+      visit new_session_path
+      page.document.synchronize(30) do
+        loaded = page.evaluate_script(<<~JS)
+          (() => {
+            const { imports } = JSON.parse(document.querySelector("script[type='importmap']").textContent);
+            const controllers = Object.keys(imports).filter((name) => name.startsWith("controllers/") && name.endsWith("_controller"));
+            return window.Stimulus?.router.modulesByIdentifier.size >= controllers.length;
+          })()
+        JS
+        raise Capybara::ExpectationNotMet, "the Stimulus controllers did not load within 30 seconds" unless loaded
+      end
+      @@warm_browser = page.driver.browser
     end
 
     # Drags horizontally across the full width of `element`. Driven off the
