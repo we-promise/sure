@@ -134,12 +134,21 @@ class Account::ProviderImportAdapter
         end
       end
 
+      # The pending entry the bank itself says this booking belongs to: the split it was rebooked
+      # from, or the one Plaid links by pending_transaction_id. No guessing required.
+      pending_match = rebooked_split
+      if pending_match.nil? && entry.new_record? && !incoming_pending && pending_transaction_id.present?
+        pending_match = account.entries.find_by(external_id: pending_transaction_id, source: source)
+        if pending_match
+          Rails.logger.info("Reconciling pending→posted via Plaid pending_transaction_id: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
+        end
+      end
+
       # If this is a new entry, check for potential duplicates from manual/CSV imports
       # This handles the case where a user manually created or CSV imported a transaction
       # before linking their account to a provider
       # Note: We don't pass name here to allow matching even when provider formats names differently
-      # Not for a rebooked split: the bank already said which pending entry this booking belongs to.
-      if entry.new_record? && allow_heuristic_matching && rebooked_split.nil?
+      if entry.new_record? && allow_heuristic_matching && pending_match.nil?
         scheduled = find_scheduled_transaction(date: date, amount: amount, currency: currency)
         duplicate = find_duplicate_transaction(date: date, amount: amount, currency: currency) unless scheduled
 
@@ -171,18 +180,7 @@ class Account::ProviderImportAdapter
       unclaimed_split_parent = nil
 
       if entry.new_record? && !incoming_pending
-        pending_match = rebooked_split
-
-        # PRIORITY 1: Use Plaid's pending_transaction_id if provided (most reliable)
-        # Plaid explicitly links pending→posted with this ID - no guessing required
-        if pending_match.nil? && pending_transaction_id.present?
-          pending_match = account.entries.find_by(external_id: pending_transaction_id, source: source)
-          if pending_match
-            Rails.logger.info("Reconciling pending→posted via Plaid pending_transaction_id: claiming entry #{pending_match.id} (#{pending_match.name}) with new external_id #{external_id}")
-          end
-        end
-
-        # PRIORITY 2: Fallback to EXACT amount match (for SimpleFIN and providers without linking IDs)
+        # Without a link, fall back to EXACT amount match (for SimpleFIN and providers without linking IDs)
         # Only searches backward in time - pending date must be <= posted date
         if pending_match.nil? && allow_heuristic_matching
           pending_match = find_pending_transaction(date: date, amount: amount, currency: currency, source: source)

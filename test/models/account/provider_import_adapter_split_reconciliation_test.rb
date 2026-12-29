@@ -381,6 +381,30 @@ class Account::ProviderImportAdapterSplitReconciliationTest < ActiveSupport::Tes
     assert_equal posted, pending_entry.transaction.reload.potential_duplicate_entry
   end
 
+  test "a linked booking for another amount does not take over an unrelated manual entry" do
+    pending_entry = create_split_pending(amount: 60.00, external_id: "plaid_hold", source: "plaid")
+    manual = create_transaction(account: @account, amount: 72.00, currency: "USD", date: Date.current, name: "Cash dinner")
+
+    posted = @adapter.import_transaction(external_id: "plaid_booked", amount: 72.00, currency: "USD",
+      date: Date.current, name: "RESTAURANT", source: "plaid", pending_transaction_id: "plaid_hold")
+
+    assert_not_equal manual, posted
+    assert_nil manual.reload.external_id
+    assert_equal posted, pending_entry.transaction.reload.potential_duplicate_entry
+  end
+
+  test "a linked booking claims its unsplit pending over an unrelated manual entry" do
+    pending_entry = create_transaction(account: @account, amount: 72.00, currency: "USD", date: 2.days.ago.to_date, external_id: "plaid_hold", source: "plaid")
+    pending_entry.transaction.update!(extra: { "plaid" => { "pending" => true } })
+    manual = create_transaction(account: @account, amount: 72.00, currency: "USD", date: Date.current, name: "Cash dinner")
+
+    posted = @adapter.import_transaction(external_id: "plaid_booked", amount: 72.00, currency: "USD",
+      date: Date.current, name: "RESTAURANT", source: "plaid", pending_transaction_id: "plaid_hold")
+
+    assert_equal pending_entry, posted
+    assert_nil manual.reload.external_id
+  end
+
   test "reports a booking it could not suggest for a split" do
     pending_entry = create_split_pending(amount: 60.00, external_id: "eb_unsuggested", source: "enable_banking")
     @adapter.stubs(:store_duplicate_suggestion).raises(ActiveRecord::RecordInvalid.new(pending_entry))
