@@ -667,7 +667,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     create_transaction(name: "Woolworths")
     above = create_similar_rule("Woolworths", "woolworths", category: groceries)
     edited = create_similar_rule("Woolworths dining", "woolworths", category: dining)
-    Rule::Layout.new(@user.family).reorder!(@user.family.rules.ordered.map { |rule| "rule:#{rule.id}" })
+    Rule::Layout.new(@user.family).reorder!(@user.family.rules.ordered.map { |rule| "rule:#{rule.id}" }, user: @user)
 
     patch rule_url(edited), params: edit_params(edited, "woolworths", category: dining)
 
@@ -677,7 +677,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     keys = @user.family.rules.ordered.map { |rule| "rule:#{rule.id}" }
     keys.delete("rule:#{edited.id}")
     keys.insert(keys.index("rule:#{above.id}"), "rule:#{edited.id}")
-    Rule::Layout.new(@user.family).reorder!(keys)
+    Rule::Layout.new(@user.family).reorder!(keys, user: @user)
 
     patch rule_url(edited), params: edit_params(edited, "woolworths", category: dining)
 
@@ -842,7 +842,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     edited = create_similar_rule("Woolworths dining", "woolworths", category: dining)
     below = create_similar_rule("Woolworths", "woolworths", category: groceries)
     keys = @user.family.rules.ordered.map { |rule| "rule:#{rule.id}" } - [ "rule:#{edited.id}" ]
-    Rule::Layout.new(@user.family).reorder!(keys.insert(keys.index("rule:#{below.id}"), "rule:#{edited.id}"))
+    Rule::Layout.new(@user.family).reorder!(keys.insert(keys.index("rule:#{below.id}"), "rule:#{edited.id}"), user: @user)
     params = edit_params(edited, "woolworths", category: dining)
 
     patch rule_url(edited), params: params
