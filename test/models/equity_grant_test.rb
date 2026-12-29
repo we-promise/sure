@@ -168,6 +168,18 @@ class EquityGrantTest < ActiveSupport::TestCase
     end
   end
 
+  test "a listing abroad doesn't replace the home one when the second search half fails" do
+    @account.family.update!(country: "US")
+    home = Security.new(ticker: "ACME", country_code: "US", exchange_operating_mic: "XNAS")
+    abroad = Security.new(ticker: "ACME", country_code: "CA", exchange_operating_mic: "XTSE")
+    Security.stubs(:search_provider).with { |_ticker, **options| options[:country_code] }.returns([ home ])
+    Security.stubs(:search_provider).with { |_ticker, technical_failure:, **options| options[:exchange_operating_mic] && (technical_failure.call(nil) || true) }.returns([ abroad ])
+
+    assert_raises(EquityGrant::SecurityLookupFailed) { @grant.resolve_security! }
+    assert_nil @grant.resolve_security!(last_try: true)
+    assert_nil @grant.reload.security_id
+  end
+
   test "drops a lookup's answer when the ticker changed meanwhile" do
     grant = @account.equity_grants.create!(ticker: "AAPL")
     EquityGrant.find(grant.id).update!(ticker: "MSFT")

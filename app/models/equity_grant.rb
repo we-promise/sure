@@ -147,15 +147,17 @@ class EquityGrant < ApplicationRecord
       security_id_will_change!
     end
 
-    # The resolver falls back to the closest ticker it finds, which would value
+    # The resolver falls back to the closest listing it finds, which would value
     # the grant as another company's shares.
     def exact_security_for(ticker, last_try:)
-      resolver = Security::Resolver.new(ticker, exchange_operating_mic: home_exchange_for(ticker, last_try:))
+      home = home_exchange_for(ticker, last_try:)
+      resolver = Security::Resolver.new(ticker, exchange_operating_mic: home)
       match = resolver.resolve
       pending = match&.offline_reason == "resolution_pending"
-      return match if match&.ticker&.upcase == ticker && !pending
+      elsewhere = home && match && [ home, match.exchange_operating_mic ].map { |mic| Security.canonical_exchange_operating_mic(mic) }.uniq.many?
+      return match if match&.ticker&.upcase == ticker && !pending && !elsewhere
 
-      raise SecurityLookupFailed, ticker if !last_try && (pending || resolver.provider_search_technical_failure?)
+      raise SecurityLookupFailed, ticker if !last_try && (pending || elsewhere || resolver.provider_search_technical_failure?)
     end
 
     # Two companies can share a ticker in different countries, so a listing in
