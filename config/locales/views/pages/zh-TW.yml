@@ -39,6 +39,7 @@ zh-TW:
       placeholder: 服務條款的內容會顯示在這裡。
     dashboard:
       welcome: 歡迎回來，%{name}
+      welcome_no_name: 歡迎回來
       subtitle: 這是您目前的財務概況
       new: 新增帳戶
       sections_aria_label: 儀表板區塊
@@ -135,6 +136,8 @@ zh-TW:
         retry: 再試一次
         title: 現金流
         zoom_out: 回到完整現金流
+        show_all_labels: 標示所有分類
+        compact_labels: 精簡檢視
         no_data_title: 此時段內無現金流資料
         no_data_description: 新增交易紀錄以顯示現金流資料，或擴大時間範圍
         add_transaction: 新增交易
@@ -142,6 +145,10 @@ zh-TW:
         title: 尚無帳戶
         description: 新增帳戶以顯示淨資產資料
         add_account: 新增帳戶
+        import: 從其他工具匯入
+        connect_bank: 連結銀行
+        sample_data: 以範例資料試用
+        guide: 閱讀入門指南
       outflows_donut:
         title: 現金流出
         total_outflows: 流出總額
