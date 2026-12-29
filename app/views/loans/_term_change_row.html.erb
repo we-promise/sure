@@ -2,7 +2,8 @@
 
 <%# One term change: its date, then the amounts it changes. Blank amounts are
     left alone, so a row can record an extra repayment, a confirmed balance, a
-    new payment, or a repayment together with the payment that followed it. %>
+    new payment, or a repayment together with the payment that followed it. A
+    row that changes the balance without a payment says what happens to it. %>
 <%# Any step: a stored amount can carry more decimals than the currency, and
     a step it does not fit would block the whole form in the browser. %>
 <% amount_attributes = { step: "any", min: "0" } %>
@@ -29,6 +30,14 @@
                label: t("loans.form.term_change_balance"), type: "number",
                name: "account[accountable_attributes][term_change_rows][][balance]",
                value: row[:balance], attributes: amount_attributes %>
+  </div>
+
+  <div class="flex items-center gap-2">
+    <%= render "loans/rate_change_field",
+               label: t("loans.form.term_change_payment_after"), type: "select",
+               name: "account[accountable_attributes][term_change_rows][][payment_after]",
+               value: row[:payment_after],
+               options: Loan::TermChange::PAYMENT_CHOICES.map { |choice| [ t("loans.form.term_change_payment_choices.#{choice}"), choice ] } %>
 
     <%= render DS::Button.new(text: t("loans.form.term_change_remove"), variant: "ghost", type: "button", class: "shrink-0",
                               data: { action: "loan-term-changes#remove" }) %>

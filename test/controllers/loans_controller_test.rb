@@ -256,7 +256,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
   test "both total cost cards say unknown while a stored row leaves the loan owing" do
     loan = @account.loan
     loan.update!(interest_rate: 5, term_months: 12, rate_type: "fixed", start_date: 2.years.ago.to_date)
-    loan.term_changes.create!(effective_date: loan.start_date >> 12, balance: 500)
+    loan.term_changes.create!(effective_date: loan.start_date >> 12, balance: 500, payment_after: "recalculate")
 
     get account_path(@account)
     assert_equal [ "Unknown", "Unknown" ], card_values("Total Cost")
@@ -713,7 +713,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
           id: @account.loan.id,
           term_change_rows: [
             "",
-            { effective_date: change_date.iso8601, extra_repayment: "20000", balance: "", payment: "" },
+            { effective_date: change_date.iso8601, extra_repayment: "20000", balance: "", payment: "", payment_after: "recalculate" },
             { effective_date: (change_date + 2.months).iso8601, extra_repayment: "", balance: "", payment: "2500.50" },
             { effective_date: "", extra_repayment: "", balance: "", payment: "" }
           ]
@@ -729,12 +729,31 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
                  [ second.effective_date, second.extra_repayment, second.balance, second.payment ]
   end
 
+  test "the form starts a row without a payment choice and shows the stored one" do
+    draw_down_loan_two_years_ago
+    @account.loan.update!(term_change_rows: [
+      { effective_date: (Date.current - 1.year).iso8601, extra_repayment: "20000", payment_after: "keep" }
+    ])
+
+    get edit_loan_path(@account)
+
+    assert_response :success
+    name = "account[accountable_attributes][term_change_rows][][payment_after]"
+    assert_select "[data-loan-term-changes-target='rows'] select[name='#{name}'] option[selected]", { count: 1 } do |options|
+      assert_equal "keep", options.first["value"]
+    end
+    assert_select "template select[name='#{name}'] option" do |options|
+      assert_equal [ "", "recalculate", "keep" ], options.map { |option| option["value"] }
+      assert options.none? { |option| option["selected"] }
+    end
+  end
+
   test "resubmitting the form updates, keeps and removes term changes by date" do
     draw_down_loan_two_years_ago
     kept = Date.current - 1.year
     removed = Date.current - 6.months
     @account.loan.update!(term_change_rows: [
-      { effective_date: kept.iso8601, extra_repayment: "20000" },
+      { effective_date: kept.iso8601, extra_repayment: "20000", payment_after: "recalculate" },
       { effective_date: removed.iso8601, payment: "2500" }
     ])
     kept_id = @account.loan.term_changes.find_by!(effective_date: kept).id
@@ -742,7 +761,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     patch loan_path(@account), params: {
       account: { accountable_attributes: {
         id: @account.loan.id,
-        term_change_rows: [ "", { effective_date: kept.iso8601, extra_repayment: "25000", balance: "", payment: "" } ]
+        term_change_rows: [ "", { effective_date: kept.iso8601, extra_repayment: "25000", balance: "", payment: "", payment_after: "recalculate" } ]
       } }
     }
 
@@ -782,9 +801,9 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     draw_down_loan_two_years_ago
     removed, untouched, corrected, added, other = [ 12, 10, 8, 6, 4 ].map { |months| Date.current - months.months }
     stored = [
-      { effective_date: removed.iso8601, extra_repayment: "20000" },
-      { effective_date: untouched.iso8601, extra_repayment: "1000" },
-      { effective_date: corrected.iso8601, extra_repayment: "2000" }
+      { effective_date: removed.iso8601, extra_repayment: "20000", payment_after: "recalculate" },
+      { effective_date: untouched.iso8601, extra_repayment: "1000", payment_after: "recalculate" },
+      { effective_date: corrected.iso8601, extra_repayment: "2000", payment_after: "recalculate" }
     ]
     @account.loan.update!(term_change_rows: stored)
     snapshot = rendered_term_changes_snapshot
@@ -792,17 +811,17 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     # Another form adds a row and corrects two of the rows this form shows.
     Loan.find(@account.loan.id).update!(term_change_rows: [
       stored[0],
-      { effective_date: untouched.iso8601, extra_repayment: "1500" },
-      { effective_date: corrected.iso8601, extra_repayment: "2500" },
-      { effective_date: other.iso8601, extra_repayment: "9000" }
+      { effective_date: untouched.iso8601, extra_repayment: "1500", payment_after: "recalculate" },
+      { effective_date: corrected.iso8601, extra_repayment: "2500", payment_after: "recalculate" },
+      { effective_date: other.iso8601, extra_repayment: "9000", payment_after: "recalculate" }
     ])
     patch loan_path(@account), params: {
       account: { accountable_attributes: {
         id: @account.loan.id,
         term_change_rows: [
           "",
-          { effective_date: untouched.iso8601, extra_repayment: "1000", balance: "", payment: "" },
-          { effective_date: added.iso8601, extra_repayment: "3000", balance: "", payment: "" }
+          { effective_date: untouched.iso8601, extra_repayment: "1000", balance: "", payment: "", payment_after: "recalculate" },
+          { effective_date: added.iso8601, extra_repayment: "3000", balance: "", payment: "", payment_after: "recalculate" }
         ],
         term_changes_snapshot: snapshot
       } }
@@ -819,14 +838,14 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
   test "a row edited in a stale form overwrites the value saved since" do
     draw_down_loan_two_years_ago
     day = (Date.current - 1.year).iso8601
-    @account.loan.update!(term_change_rows: [ { effective_date: day, extra_repayment: "1000" } ])
+    @account.loan.update!(term_change_rows: [ { effective_date: day, extra_repayment: "1000", payment_after: "recalculate" } ])
     snapshot = rendered_term_changes_snapshot
-    Loan.find(@account.loan.id).update!(term_change_rows: [ { effective_date: day, extra_repayment: "1500" } ])
+    Loan.find(@account.loan.id).update!(term_change_rows: [ { effective_date: day, extra_repayment: "1500", payment_after: "recalculate" } ])
 
     patch loan_path(@account), params: {
       account: { accountable_attributes: {
         id: @account.loan.id, term_changes_snapshot: snapshot,
-        term_change_rows: [ "", { effective_date: day, extra_repayment: "2000", balance: "", payment: "" } ]
+        term_change_rows: [ "", { effective_date: day, extra_repayment: "2000", balance: "", payment: "", payment_after: "recalculate" } ]
       } }
     }
 
@@ -838,13 +857,13 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     draw_down_loan_two_years_ago
     other = (Date.current - 1.year).iso8601
     snapshot = rendered_term_changes_snapshot
-    Loan.find(@account.loan.id).update!(term_change_rows: [ { effective_date: other, extra_repayment: "9000" } ])
-    row = { effective_date: (Date.current - 6.months).iso8601, extra_repayment: "3000", balance: "", payment: "" }
+    Loan.find(@account.loan.id).update!(term_change_rows: [ { effective_date: other, extra_repayment: "9000", payment_after: "recalculate" } ])
+    row = { effective_date: (Date.current - 6.months).iso8601, extra_repayment: "3000", balance: "", payment: "", payment_after: "recalculate" }
 
     patch loan_path(@account), params: {
       account: { accountable_attributes: {
         id: @account.loan.id, term_changes_snapshot: snapshot,
-        term_change_rows: [ "", row, { effective_date: "", extra_repayment: "750", balance: "", payment: "" } ]
+        term_change_rows: [ "", row, { effective_date: "", extra_repayment: "750", balance: "", payment: "", payment_after: "recalculate" } ]
       } }
     }
 
@@ -896,7 +915,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
         id: @account.loan.id,
         term_change_rows: [
           "",
-          { effective_date: day, extra_repayment: "750", balance: "", payment: "" },
+          { effective_date: day, extra_repayment: "750", balance: "", payment: "", payment_after: "recalculate" },
           { effective_date: day, extra_repayment: "", balance: "", payment: "2500" }
         ]
       } }
@@ -920,7 +939,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
         term_change_rows: [
           "",
           { effective_date: stored.iso8601, extra_repayment: "", balance: "", payment: "2500" },
-          { effective_date: "", extra_repayment: "750", balance: "", payment: "" }
+          { effective_date: "", extra_repayment: "750", balance: "", payment: "", payment_after: "recalculate" }
         ]
       } }
     }
@@ -941,7 +960,8 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     {
       { effective_date: (Date.current + 1).iso8601, payment: "2500" } => "activerecord.errors.models.loan/term_change.in_the_future",
       { effective_date: (Date.current - 3.years).iso8601, payment: "2500" } => "activerecord.errors.models.loan.term_change_not_after_origination",
-      { effective_date: Date.current.iso8601, extra_repayment: "100", balance: "100" } => "activerecord.errors.models.loan/term_change.two_balance_changes"
+      { effective_date: Date.current.iso8601, extra_repayment: "100", balance: "", payment: "", payment_after: "" } => "activerecord.errors.models.loan/term_change.no_payment_choice",
+      { effective_date: Date.current.iso8601, extra_repayment: "100", balance: "100", payment_after: "recalculate" } => "activerecord.errors.models.loan/term_change.two_balance_changes"
     }.each do |row, message|
       patch loan_path(@account), params: {
         account: { accountable_attributes: { id: @account.loan.id, term_change_rows: [ "", row ] } }
@@ -1014,7 +1034,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
           accountable_attributes: {
             subtype: "mortgage", interest_rate: 5, term_months: 360, rate_type: "fixed",
             initial_balance: 300_000, start_date: start_date.iso8601,
-            term_change_rows: [ "", { effective_date: (Date.current - 1.year).iso8601, extra_repayment: "5000", balance: "", payment: "" } ]
+            term_change_rows: [ "", { effective_date: (Date.current - 1.year).iso8601, extra_repayment: "5000", balance: "", payment: "", payment_after: "recalculate" } ]
           }
         }
       }
@@ -1034,7 +1054,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
           accountable_attributes: {
             subtype: "mortgage", interest_rate: 5, term_months: 360, rate_type: "fixed",
             initial_balance: 300_000, start_date: start_date.iso8601,
-            term_change_rows: [ "", { effective_date: (Date.current + 1).iso8601, extra_repayment: "5000", balance: "", payment: "" } ]
+            term_change_rows: [ "", { effective_date: (Date.current + 1).iso8601, extra_repayment: "5000", balance: "", payment: "", payment_after: "recalculate" } ]
           }
         }
       }
@@ -1085,7 +1105,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
           opening_balance_date: opening_date.iso8601,
           accountable_attributes: {
             subtype: "mortgage", interest_rate: 5, term_months: 360, rate_type: "fixed",
-            term_change_rows: [ "", { effective_date: (opening_date - 1.month).iso8601, extra_repayment: "5000", balance: "", payment: "" } ]
+            term_change_rows: [ "", { effective_date: (opening_date - 1.month).iso8601, extra_repayment: "5000", balance: "", payment: "", payment_after: "recalculate" } ]
           }
         }
       }
@@ -1126,7 +1146,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
           accountable_attributes: {
             subtype: "mortgage", interest_rate: 5, term_months: 360, rate_type: "fixed",
             initial_balance: 300_000, start_date: start_date.iso8601,
-            term_change_rows: [ "", { effective_date: (start_date - 1).iso8601, extra_repayment: "5000", balance: "", payment: "" } ]
+            term_change_rows: [ "", { effective_date: (start_date - 1).iso8601, extra_repayment: "5000", balance: "", payment: "", payment_after: "recalculate" } ]
           }
         }
       }
@@ -1144,7 +1164,7 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     assert_match I18n.t("loans.tabs.schedule.monthly_payment"), response.body
 
     change_date = Date.current - 1.year
-    @account.loan.update!(term_change_rows: [ { effective_date: change_date.iso8601, extra_repayment: "100000" } ])
+    @account.loan.update!(term_change_rows: [ { effective_date: change_date.iso8601, extra_repayment: "100000", payment_after: "recalculate" } ])
     schedule = @account.loan.reload.amortization_schedule
     get account_path(@account, tab: "schedule")
 
@@ -1185,12 +1205,12 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
   test "the term change section opens when a stored row is why the save was rejected" do
     draw_down_loan_two_years_ago
     stored = Date.current - 1.year
-    @account.loan.update!(term_change_rows: [ { effective_date: stored.iso8601, extra_repayment: "5000" } ])
+    @account.loan.update!(term_change_rows: [ { effective_date: stored.iso8601, extra_repayment: "5000", payment_after: "recalculate" } ])
 
     patch loan_path(@account), params: {
       account: { accountable_attributes: {
         id: @account.loan.id, start_date: (Date.current - 1.month).iso8601,
-        term_change_rows: [ "", { effective_date: stored.iso8601, extra_repayment: "5000", balance: "", payment: "" } ]
+        term_change_rows: [ "", { effective_date: stored.iso8601, extra_repayment: "5000", balance: "", payment: "", payment_after: "recalculate" } ]
       } }
     }
 

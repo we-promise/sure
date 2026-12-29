@@ -129,7 +129,7 @@ class Assistant::Function::GetAccountsTest < ActiveSupport::TestCase
     base_payment = loan.monthly_payment.amount
     loan.update!(
       start_date: Date.current - 2.years,
-      term_change_rows: [ { effective_date: (Date.current - 1.year).iso8601, extra_repayment: "100000" } ]
+      term_change_rows: [ { effective_date: (Date.current - 1.year).iso8601, extra_repayment: "100000", payment_after: "recalculate" } ]
     )
 
     terms = @fn.call[:accounts].find { |a| a[:id] == accounts(:loan).id }[:terms]

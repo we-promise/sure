@@ -81,15 +81,48 @@ class Loan
     #   closing_balance    a balance confirmed for the payment date itself
     #   unused_repayment   an extra repayment after a balance confirmed at
     #                      zero earlier in the period, with nothing to repay
-    #   payment            the instalment the lender set
+    #   payment            the instalment the lender set, or the one kept
     #   payment_set_on     the date of the change that set it
+    #   payment_checked    whether that instalment must cover the interest
     #   resize             re-amortise this payment
     #   payment_next       the instalment the lender set from the next payment
     #   resize_next        re-amortise the next payment
+    #   keep_next          keep the payment through a change dated on the
+    #                      payment date
     #   any                a term change is dated in the period
     PeriodChanges = Struct.new(
       :balance, :accrual_start, :repaid_early, :closing_reduction, :repaid_after_payment, :closing_balance,
-      :unused_repayment, :payment, :payment_set_on, :resize, :payment_next, :resize_next, :any,
+      :unused_repayment, :payment, :payment_set_on, :payment_checked, :resize, :payment_next, :resize_next, :keep_next, :any,
+      keyword_init: true
+    )
+
+    # What one period leaves for the next.
+    #
+    #   balance          the balance it opens with
+    #   payment          the instalment in force
+    #   sizing_rate      the rate that instalment was last looked at with
+    #   resize           re-amortise the payment, for a change on the previous
+    #                    payment date
+    #   lender_payment   the instalment the lender set on that date
+    #   payment_checked  whether the instalment in force must cover the
+    #                    interest: the lender set it, or it was kept through a
+    #                    balance that went up
+    Opening = Struct.new(
+      :balance, :payment, :sizing_rate, :resize, :lender_payment, :payment_checked,
+      keyword_init: true
+    )
+
+    # A period up to its payment: the balance and the charge, and the
+    # instalment due at its end.
+    #
+    #   accrual_annual     the rate the period charges, as a percentage
+    #   accrual_rate       the factor it charges its balance at
+    #   closing_reduction  the extra repayments that come off on the payment
+    #                      date, capped at the balance
+    #   amortised_balance  what is left for the payment to be sized against
+    Period = Struct.new(
+      :balance, :accrual_annual, :accrual_rate, :sizing_rate, :interest, :closing_reduction, :amortised_balance,
+      :payment, :payment_checked,
       keyword_init: true
     )
 
@@ -128,7 +161,8 @@ class Loan
       @settle_at_schedule_end = settle_at_schedule_end
       @day_count_convention = (day_count_convention || DEFAULT_DAY_COUNT_CONVENTION).to_sym
       # Recorded changes to the contract, as {date:, extra_repayment:, balance:,
-      # payment:} with nil for what a change leaves alone. See #period_changes.
+      # payment:, payment_after:} with nil for what a change leaves alone. See
+      # #period_changes.
       @term_changes = Array(term_changes)
         .filter_map { |change| normalize_term_change(change) }
         .sort_by { |change| change[:date] }
@@ -162,33 +196,143 @@ class Loan
     end
 
     def run
-      balance = @starting_balance
+      opening = Opening.new(balance: @starting_balance, resize: false, payment_checked: false)
       payments = []
-      payment = nil
-      previous_sizing_rate = nil
-      resize_pending = false
-      payment_pending = nil
-      lender_payment_in_force = false
       (0...@payment_schedule.length).each do |index|
-        break if balance <= 0
+        break if opening.balance <= 0
 
+        payment_date = @payment_schedule[index]
+        # Term changes dated in this period. Without any, `changes` carries the
+        # balance and the period's opening unchanged.
+        changes = period_changes(index, opening.balance, resolved_term_changes(index, opening))
+        period = open_period(index, opening, changes)
+        payment = period.payment
+        interest = period.interest
+        closing_reduction = period.closing_reduction
+        amortised_balance = period.amortised_balance
+
+        # An extra repayment that clears the balance leaves only the period's
+        # interest to settle.
+        final = (@settle_at_schedule_end && index == @payment_schedule.length - 1) ||
+          amortised_balance.zero? || payment >= amortised_balance + interest
+
+        step = AmortizationMath.step(
+          balance: amortised_balance,
+          payment: payment,
+          monthly_rate: period.accrual_rate,
+          currency_precision: @currency_precision,
+          final: final,
+          interest: interest
+        )
+
+        # Two rates on the row, named for what each did: `interest_rate` is
+        # the one the interest column was computed with, so a reader who
+        # recomputes the charge from beginning_balance, this rate and the
+        # period's day count (a flat twelfth under thirty_360) gets this row's
+        # figure;
+        # `sizing_rate` is the one the payment was sized at. They differ only
+        # on a row whose period straddles a rate change.
+        row = {
+          payment_number: index + 1,
+          payment_date: payment_date,
+          interest_rate: BigDecimal(period.accrual_annual.to_s),
+          sizing_rate: BigDecimal(rate_on(payment_date).to_s),
+          # `beginning_balance` is the balance the period charged interest on.
+          **step.merge(beginning_balance: period.balance.round(@currency_precision))
+        }
+
+        balance = step[:ending_balance]
+        balance_adjustment = period.balance - opening.balance - closing_reduction
+        repaid_outside_payment = changes.repaid_early + closing_reduction
+
+        # An extra repayment on the payment date comes off after that day's
+        # payment.
+        repaid_after_payment = [ changes.repaid_after_payment, balance ].min
+        if repaid_after_payment.positive?
+          balance -= repaid_after_payment
+          balance_adjustment -= repaid_after_payment
+          repaid_outside_payment += repaid_after_payment
+          row[:ending_balance] = balance
+        end
+
+        # A balance confirmed for the payment date is the balance after that
+        # day's payment, whatever the row above worked out.
+        raised_on_payment_date = false
+        if changes.closing_balance
+          raised_on_payment_date = changes.closing_balance > balance
+          balance_adjustment += changes.closing_balance - balance
+          repaid_outside_payment += [ balance - changes.closing_balance, BigDecimal("0") ].max
+          balance = changes.closing_balance
+          row[:ending_balance] = balance
+        end
+
+        # What term changes moved the balance by in this row, on top of the
+        # principal the payment repaid, how much of that was repaid on the
+        # payment date after the period's charge, and the factor the period
+        # charged its balance at. A row that no term change reaches carries
+        # none of these keys and is unchanged.
+        row[:balance_adjustment] = balance_adjustment unless balance_adjustment.zero?
+        # Every reduction on its own. The adjustment above is their net with
+        # any increase: a balance confirmed 1,000 higher and an extra
+        # repayment of 2,000 in one period move the balance by -1,000, and
+        # 2,000 was still repaid.
+        row[:repaid_outside_payment] = repaid_outside_payment if repaid_outside_payment.positive?
+        row[:repaid_after_charge] = closing_reduction if closing_reduction.positive?
+        # An extra repayment the loan was already repaid before: after a
+        # balance confirmed at zero earlier in the period, or on the payment
+        # date after that day's payment repaid it. Only the last row can
+        # carry it.
+        repaid_after_payoff = changes.unused_repayment
+        repaid_after_payoff += changes.repaid_after_payment unless repaid_after_payment.positive?
+        row[:repaid_after_payoff] = repaid_after_payoff if repaid_after_payoff.positive?
+        row[:accrual_factor] = period.accrual_rate if changes.any
+        # The payment of this row is one the lender set, or one kept through a
+        # balance that went up, not one sized here. The final row settles
+        # whatever is owed, so its principal cannot show a payment that fell
+        # short of the period's interest. A row an extra repayment cleared has
+        # no balance left to grow, and is not marked.
+        if period.payment_checked
+          row[:lender_payment] = true
+          row[:lender_payment_below_interest] = true if payment < interest && amortised_balance.positive?
+        end
+        payments << row
+
+        opening = Opening.new(
+          balance: balance,
+          payment: payment,
+          sizing_rate: period.sizing_rate,
+          resize: changes.resize_next,
+          lender_payment: changes.payment_next,
+          payment_checked: period.payment_checked || (changes.keep_next && raised_on_payment_date)
+        )
+      end
+
+      SimulationResult.new(
+        payments: payments,
+        converged: opening.balance.zero?,
+        balloon_amount: opening.balance,
+        currency_precision: @currency_precision
+      )
+    end
+
+    private
+      # Works out a period up to its payment. #run asks it once a period, and
+      # #resolved_term_changes asks it what the payment would be without a
+      # change that keeps it.
+      def open_period(index, opening, changes)
         payment_date = @payment_schedule[index]
         period_start = index.zero? ? @accrual_start_date : @payment_schedule[index - 1]
 
-        # Term changes dated in this period. Without any, `changes` carries the
-        # balance and the period's opening unchanged. A balance confirmed on
-        # the previous payment date is already in `balance`; what it left for
-        # this payment is the pending payment or resize, which a change dated
-        # in this period overrides.
-        changes = period_changes(index, balance)
-        opening_adjustment = changes.balance - balance
+        # A balance confirmed on the previous payment date is already in the
+        # opening balance; what it left for this payment is the opening's
+        # payment or resize, which a change dated in this period overrides.
         balance = changes.balance
+        payment = opening.payment
+        payment_checked = opening.payment_checked
         accrual_start = changes.accrual_start
-        resize = changes.resize || (resize_pending && changes.payment.nil?)
-        lender_payment = changes.payment || (payment_pending unless changes.resize)
+        resize = changes.resize || (opening.resize && changes.payment.nil?)
+        lender_payment = changes.payment || (opening.lender_payment unless changes.resize)
         lender_payment_set_on = changes.payment ? changes.payment_set_on : period_start
-        resize_pending = changes.resize_next
-        payment_pending = changes.payment_next
 
         # See the class comment: opening rate charges the period, closing rate
         # sizes the payment.
@@ -240,11 +384,11 @@ class Loan
             # today's balance, which would make every loan look on track.
             payment = @payment_amount
           end
-          # `previous_sizing_rate.nil?` guards the first period: there is no
+          # `opening.sizing_rate.nil?` guards the first period: there is no
           # earlier rate to have moved away from, so the opening rate is not a
           # rate CHANGE. Without it, a seeded repayment is overwritten on the
           # very first period it was supposed to govern.
-          rate_moved = !previous_sizing_rate.nil? && sizing_rate != previous_sizing_rate
+          rate_moved = !opening.sizing_rate.nil? && sizing_rate != opening.sizing_rate
           # When the period straddles the change -- accrued at the old rate,
           # sized at the new -- the annuity formula alone over-covers this
           # period and the payment is not level to maturity (a final
@@ -269,109 +413,46 @@ class Loan
               # length rather than by rate.
               first_period_interest: (interest if irregular_charge || sizing_rate != monthly_rate(accrual_annual))
             )
-            lender_payment_in_force = false
+            payment_checked = false
           end
           if lender_payment_holds
             payment = lender_payment
-            lender_payment_in_force = true
+            payment_checked = changes.payment ? changes.payment_checked : true
           end
         end
-        previous_sizing_rate = sizing_rate
 
-        # An extra repayment that clears the balance leaves only the period's
-        # interest to settle.
-        final = (@settle_at_schedule_end && index == @payment_schedule.length - 1) ||
-          amortised_balance.zero? || payment >= amortised_balance + interest
-
-        step = AmortizationMath.step(
-          balance: amortised_balance,
+        Period.new(
+          balance: balance,
+          accrual_annual: accrual_annual,
+          accrual_rate: accrual_rate,
+          sizing_rate: sizing_rate,
+          interest: interest,
+          closing_reduction: closing_reduction,
+          amortised_balance: amortised_balance,
           payment: payment,
-          monthly_rate: accrual_rate,
-          currency_precision: @currency_precision,
-          final: final,
-          interest: interest
+          payment_checked: payment_checked
         )
-
-        # Two rates on the row, named for what each did: `interest_rate` is
-        # the one the interest column was computed with, so a reader who
-        # recomputes the charge from beginning_balance, this rate and the
-        # period's day count (a flat twelfth under thirty_360) gets this row's
-        # figure;
-        # `sizing_rate` is the one the payment was sized at. They differ only
-        # on a row whose period straddles a rate change.
-        row = {
-          payment_number: index + 1,
-          payment_date: payment_date,
-          interest_rate: BigDecimal(accrual_annual.to_s),
-          sizing_rate: BigDecimal(rate_on(payment_date).to_s),
-          # `beginning_balance` is the balance the period charged interest on.
-          **step.merge(beginning_balance: balance.round(@currency_precision))
-        }
-
-        balance = step[:ending_balance]
-        balance_adjustment = opening_adjustment - closing_reduction
-        repaid_outside_payment = changes.repaid_early + closing_reduction
-
-        # An extra repayment on the payment date comes off after that day's
-        # payment.
-        repaid_after_payment = [ changes.repaid_after_payment, balance ].min
-        if repaid_after_payment.positive?
-          balance -= repaid_after_payment
-          balance_adjustment -= repaid_after_payment
-          repaid_outside_payment += repaid_after_payment
-          row[:ending_balance] = balance
-        end
-
-        # A balance confirmed for the payment date is the balance after that
-        # day's payment, whatever the row above worked out.
-        if changes.closing_balance
-          balance_adjustment += changes.closing_balance - balance
-          repaid_outside_payment += [ balance - changes.closing_balance, BigDecimal("0") ].max
-          balance = changes.closing_balance
-          row[:ending_balance] = balance
-        end
-
-        # What term changes moved the balance by in this row, on top of the
-        # principal the payment repaid, how much of that was repaid on the
-        # payment date after the period's charge, and the factor the period
-        # charged its balance at. A row that no term change reaches carries
-        # none of these keys and is unchanged.
-        row[:balance_adjustment] = balance_adjustment unless balance_adjustment.zero?
-        # Every reduction on its own. The adjustment above is their net with
-        # any increase: a balance confirmed 1,000 higher and an extra
-        # repayment of 2,000 in one period move the balance by -1,000, and
-        # 2,000 was still repaid.
-        row[:repaid_outside_payment] = repaid_outside_payment if repaid_outside_payment.positive?
-        row[:repaid_after_charge] = closing_reduction if closing_reduction.positive?
-        # An extra repayment the loan was already repaid before: after a
-        # balance confirmed at zero earlier in the period, or on the payment
-        # date after that day's payment repaid it. Only the last row can
-        # carry it.
-        repaid_after_payoff = changes.unused_repayment
-        repaid_after_payoff += changes.repaid_after_payment unless repaid_after_payment.positive?
-        row[:repaid_after_payoff] = repaid_after_payoff if repaid_after_payoff.positive?
-        row[:accrual_factor] = accrual_rate if changes.any
-        # The payment of this row is one the lender set, not one sized here.
-        # The final row settles whatever is owed, so its principal cannot
-        # show a payment that fell short of the period's interest. A row an
-        # extra repayment cleared has no balance left to grow, and is not
-        # marked.
-        if lender_payment_in_force
-          row[:lender_payment] = true
-          row[:lender_payment_below_interest] = true if payment < interest && amortised_balance.positive?
-        end
-        payments << row
       end
 
-      SimulationResult.new(
-        payments: payments,
-        converged: balance.zero?,
-        balloon_amount: balance,
-        currency_precision: @currency_precision
-      )
-    end
+      # The term changes dated in a period, with the payment filled in on each
+      # one that keeps it: the instalment due without that change, worked out
+      # from the changes before it. From there it is a payment entered on that
+      # date, so it holds until the next term change or rate change, as an
+      # entered one does.
+      #
+      # On the payment date itself there is nothing to fill in. That day's
+      # payment is behind the change, and #period_changes leaves the next one
+      # as it is.
+      def resolved_term_changes(index, opening)
+        term_changes_in(index).each_with_object([]) do |change, resolved|
+          if change[:keep] && change[:date] != @payment_schedule[index]
+            without = open_period(index, opening, period_changes(index, opening.balance, resolved))
+            change = change.merge(payment: without.payment, payment_checked: without.payment_checked)
+          end
+          resolved << change
+        end
+      end
 
-    private
       # The contracted rate on a given payment date: a re-amortisation event
       # effective that day, otherwise whatever the rate curve says.
       def rate_on(date)
@@ -421,10 +502,11 @@ class Loan
       #     after that day's payment.
       #
       # The payment follows the change: the lender's figure when the change
-      # carries one, otherwise re-amortised over the periods left. Both apply
-      # from the first payment on or after the change. An extra repayment or
-      # a balance confirmed for a payment date changes the payment from the
-      # next one, because that day's payment is already behind it.
+      # carries one, the instalment due without the change when it keeps the
+      # payment, otherwise re-amortised over the periods left. All apply from
+      # the first payment on or after the change. An extra repayment or a
+      # balance confirmed for a payment date changes the payment from the next
+      # one, because that day's payment is already behind it.
       #
       # The match with the replay has three limits. The replay carries unpaid
       # interest without charging interest on it, so a payment below the
@@ -433,19 +515,21 @@ class Loan
       # premium, so with a premium the replay charges that period on a balance
       # higher by the premium. And an extra repayment above the balance ends
       # the schedule at zero, while the replay keeps the excess as a credit.
-      def period_changes(index, balance)
+      def period_changes(index, balance, term_changes)
         period_start = index.zero? ? @accrual_start_date : @payment_schedule[index - 1]
         payment_date = @payment_schedule[index]
         folded = PeriodChanges.new(
           balance: balance, accrual_start: period_start, repaid_early: BigDecimal("0"),
           closing_reduction: BigDecimal("0"), repaid_after_payment: BigDecimal("0"), closing_balance: nil,
           unused_repayment: BigDecimal("0"),
-          payment: nil, payment_set_on: nil, resize: false, payment_next: nil, resize_next: false, any: false
+          payment: nil, payment_set_on: nil, payment_checked: false, resize: false,
+          payment_next: nil, resize_next: false, keep_next: false, any: false
         )
 
-        term_changes_in(index).each do |change|
+        term_changes.each do |change|
           folded.any = true
           on_payment_date = change[:date] == payment_date
+          raises_balance = false
 
           if change[:balance]
             if on_payment_date
@@ -455,6 +539,7 @@ class Loan
               # payment date. They were still made, so they count as repaid,
               # and the balance is measured against what they left.
               pending = [ folded.closing_reduction, folded.balance ].min
+              raises_balance = change[:balance] > folded.balance - pending
               folded.repaid_early += pending + [ folded.balance - pending - change[:balance], BigDecimal("0") ].max
               folded.balance = change[:balance]
               folded.accrual_start = change[:date]
@@ -476,10 +561,15 @@ class Loan
 
           if on_payment_date && (change[:balance] || change[:extra_repayment])
             folded.payment_next = change[:payment]
-            folded.resize_next = change[:payment].nil?
+            folded.keep_next = change[:keep]
+            folded.resize_next = change[:payment].nil? && !change[:keep]
           elsif change[:payment]
             folded.payment = change[:payment]
             folded.payment_set_on = change[:date]
+            # A kept payment already covered the interest, or was sized here
+            # and may fall a little short in a long month, as any level
+            # payment can. A balance that went up is what makes it too low.
+            folded.payment_checked = !change[:keep] || change[:payment_checked] || raises_balance
             folded.resize = false
           else
             folded.payment = nil
@@ -511,8 +601,9 @@ class Loan
           BigDecimal(value.to_s).round(@currency_precision) unless value.nil?
         end
         amounts[:extra_repayment] = nil if amounts[:extra_repayment]&.zero?
+        return if amounts.values.none?
 
-        { date: change.fetch(:date), **amounts } if amounts.values.any?
+        { date: change.fetch(:date), **amounts, keep: amounts[:payment].nil? && change[:payment_after].to_s == "keep" }
       end
 
       def monthly_rate(annual_percentage)

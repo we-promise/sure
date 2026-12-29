@@ -467,13 +467,13 @@ class LoanTest < ActiveSupport::TestCase
     account = build_running_loan_account
 
     assert_difference -> { Sync.where(syncable: account).count }, 1 do
-      account.loan.update!(term_change_rows: [ { effective_date: Date.current.iso8601, extra_repayment: "5000" } ])
+      account.loan.update!(term_change_rows: [ { effective_date: Date.current.iso8601, extra_repayment: "5000", payment_after: "recalculate" } ])
     end
   end
 
   test "resubmitting the same term changes starts no sync" do
     account = build_running_loan_account
-    rows = [ { effective_date: Date.current.iso8601, extra_repayment: "5000", balance: "", payment: "" } ]
+    rows = [ { effective_date: Date.current.iso8601, extra_repayment: "5000", balance: "", payment: "", payment_after: "recalculate" } ]
     account.loan.update!(term_change_rows: rows)
     loan = Loan.find(account.loan.id)
 
@@ -484,16 +484,16 @@ class LoanTest < ActiveSupport::TestCase
 
   test "changing a stored term change starts a sync" do
     account = build_running_loan_account
-    account.loan.term_changes.create!(effective_date: Date.current, extra_repayment: 5_000)
+    account.loan.term_changes.create!(effective_date: Date.current, extra_repayment: 5_000, payment_after: "recalculate")
 
     assert_difference -> { Sync.where(syncable: account).count }, 1 do
-      Loan.find(account.loan.id).update!(term_change_rows: [ { effective_date: Date.current.iso8601, extra_repayment: "6000" } ])
+      Loan.find(account.loan.id).update!(term_change_rows: [ { effective_date: Date.current.iso8601, extra_repayment: "6000", payment_after: "recalculate" } ])
     end
   end
 
   test "removing a stored term change starts a sync" do
     account = build_running_loan_account
-    account.loan.term_changes.create!(effective_date: Date.current, extra_repayment: 5_000)
+    account.loan.term_changes.create!(effective_date: Date.current, extra_repayment: 5_000, payment_after: "recalculate")
 
     assert_difference -> { Sync.where(syncable: account).count }, 1 do
       Loan.find(account.loan.id).update!(term_change_rows: [])
@@ -504,13 +504,13 @@ class LoanTest < ActiveSupport::TestCase
     loan = build_running_loan_account.loan
     today = Date.current
     loan.update!(term_change_rows: [
-      { effective_date: (today - 2).iso8601, extra_repayment: "5000" },
+      { effective_date: (today - 2).iso8601, extra_repayment: "5000", payment_after: "recalculate" },
       { effective_date: (today - 1).iso8601, payment: "900" }
     ])
     kept_id = loan.term_changes.find_by!(effective_date: today - 2).id
 
     loan.update!(term_change_rows: [
-      { "effective_date" => (today - 2).iso8601, "extra_repayment" => "", "balance" => "70000" },
+      { "effective_date" => (today - 2).iso8601, "extra_repayment" => "", "balance" => "70000", "payment_after" => "recalculate" },
       { effective_date: today.iso8601, payment: "975" }
     ])
 
@@ -522,6 +522,37 @@ class LoanTest < ActiveSupport::TestCase
     assert_equal BigDecimal("975"), changes.last.payment
   end
 
+  test "the payment choice is stored only on a row that leaves the payment open" do
+    loan = build_running_loan_account.loan
+    today = Date.current
+
+    loan.update!(term_change_rows: [
+      { effective_date: (today - 3).iso8601, extra_repayment: "5000", payment: "900", payment_after: "keep" },
+      { effective_date: (today - 2).iso8601, payment: "900", payment_after: "recalculate" },
+      { effective_date: (today - 1).iso8601, extra_repayment: "100", payment_after: "keep" }
+    ])
+
+    assert_equal [ nil, nil, "keep" ], loan.reload.active_term_changes.map(&:payment_after)
+    assert_equal [ nil, nil, "keep" ], loan.term_change_rows.map { |row| row[:payment_after] }
+  end
+
+  test "changing only the payment choice starts a sync" do
+    account = build_running_loan_account
+    account.loan.term_changes.create!(effective_date: Date.current, extra_repayment: 5_000, payment_after: "recalculate")
+
+    assert_difference -> { Sync.where(syncable: account).count }, 1 do
+      Loan.find(account.loan.id).update!(term_change_rows: [ { effective_date: Date.current.iso8601, extra_repayment: "5000", payment_after: "keep" } ])
+    end
+  end
+
+  test "an unknown payment choice is refused as unreadable" do
+    loan = build_running_loan_account.loan
+    loan.term_change_rows = [ { effective_date: Date.current.iso8601, extra_repayment: "5000", payment_after: "lower" } ]
+
+    assert_not loan.valid?
+    assert_includes loan.errors.full_messages, I18n.t("activerecord.errors.models.loan.invalid_term_change")
+  end
+
   # Both rows came from one submit, so neither replaces the other: the form
   # comes back with both and the stored rows stay as they were.
   test "two term change rows with one date are refused" do
@@ -529,7 +560,7 @@ class LoanTest < ActiveSupport::TestCase
     day = (Date.current - 1).iso8601
 
     loan.term_change_rows = [
-      { effective_date: day, extra_repayment: "5000" },
+      { effective_date: day, extra_repayment: "5000", payment_after: "recalculate" },
       { effective_date: day, payment: "900" }
     ]
 
@@ -544,7 +575,7 @@ class LoanTest < ActiveSupport::TestCase
     loan = build_running_loan_account.loan
     before = loan.amortization_schedule.total_interest
 
-    loan.term_change_rows = [ { effective_date: (Date.current - 6.months).iso8601, extra_repayment: "20000" } ]
+    loan.term_change_rows = [ { effective_date: (Date.current - 6.months).iso8601, extra_repayment: "20000", payment_after: "recalculate" } ]
 
     assert_operator loan.amortization_schedule.total_interest, :<, before,
                     "the schedule answers with the assigned rows before they are saved"
@@ -621,7 +652,7 @@ class LoanTest < ActiveSupport::TestCase
 
       assert_not loan.valid?, row.inspect
       assert_includes loan.errors.full_messages, I18n.t("activerecord.errors.models.loan.invalid_term_change")
-      assert_includes loan.term_change_rows, { effective_date: row[:effective_date], extra_repayment: "", balance: "", payment: row[:payment] }
+      assert_includes loan.term_change_rows, { effective_date: row[:effective_date], extra_repayment: "", balance: "", payment: row[:payment], payment_after: "" }
       assert loan.changed_for_autosave?, "the account's autosave must still validate the loan"
     end
 
@@ -633,7 +664,7 @@ class LoanTest < ActiveSupport::TestCase
   test "an extra repayment too small to store is rejected, not raised" do
     loan = build_running_loan_account.loan
 
-    loan.term_change_rows = [ { effective_date: Date.current.iso8601, extra_repayment: "0.00001" } ]
+    loan.term_change_rows = [ { effective_date: Date.current.iso8601, extra_repayment: "0.00001", payment_after: "recalculate" } ]
 
     assert_not loan.valid?
     assert_not loan.save
@@ -642,7 +673,7 @@ class LoanTest < ActiveSupport::TestCase
   test "an amount too large to store is kept as typed and blocks the save" do
     loan = build_running_loan_account.loan
 
-    loan.term_change_rows = [ { effective_date: Date.current.iso8601, extra_repayment: "1e400000000" } ]
+    loan.term_change_rows = [ { effective_date: Date.current.iso8601, extra_repayment: "1e400000000", payment_after: "recalculate" } ]
 
     assert_not loan.valid?
     assert_includes loan.errors.full_messages, I18n.t("activerecord.errors.models.loan.invalid_term_change")
@@ -663,7 +694,7 @@ class LoanTest < ActiveSupport::TestCase
   test "an amount is stored to the column's four decimals" do
     loan = build_running_loan_account.loan
 
-    loan.update!(term_change_rows: [ { effective_date: Date.current.iso8601, extra_repayment: "2500.12345" } ])
+    loan.update!(term_change_rows: [ { effective_date: Date.current.iso8601, extra_repayment: "2500.12345", payment_after: "recalculate" } ])
 
     assert_equal BigDecimal("2500.1235"), loan.reload.term_changes.first.extra_repayment
   end

@@ -100,6 +100,33 @@ class Insight::Generators::LoanRepaymentChangeGeneratorTest < ActiveSupport::Tes
     assert_empty generate
   end
 
+  test "flags a payment that a recorded term change lowers" do
+    @account.loan.update!(rate_type: "fixed", variable_rate_schedule: {}, term_change_rows: [
+      { effective_date: "2026-11-15", extra_repayment: "50000", payment_after: "recalculate" }
+    ])
+
+    insight = generate.sole
+
+    assert_equal "loan_payment_change.down", insight.template_key
+    assert_equal "2026-12-10", insight.metadata[:effective_on]
+  end
+
+  test "a payment kept through a term change is not flagged" do
+    @account.loan.update!(rate_type: "fixed", variable_rate_schedule: {}, term_change_rows: [
+      { effective_date: "2026-11-15", extra_repayment: "50000", payment_after: "keep" }
+    ])
+
+    assert_empty generate
+  end
+
+  test "a payment of zero is not flagged and does not raise" do
+    @account.loan.update!(rate_type: "fixed", interest_rate: 0, variable_rate_schedule: {}, term_change_rows: [
+      { effective_date: "2026-10-15", payment: "0" }
+    ])
+
+    assert_empty generate
+  end
+
   test "a family without loans produces nothing" do
     @account.destroy!
 

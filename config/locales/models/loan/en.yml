@@ -7,6 +7,7 @@ en:
         effective_date: Effective date
         extra_repayment: Extra repayment
         payment: Payment
+        payment_after: Payment after the change
     errors:
       models:
         loan:
@@ -23,4 +24,5 @@ en:
         loan/term_change:
           no_amount: A term change needs an extra repayment, a confirmed balance or a payment.
           in_the_future: A term change cannot take effect in the future.
+          no_payment_choice: An extra repayment or a confirmed balance needs a new payment, or the choice to recalculate or keep the payment.
           two_balance_changes: A term change takes an extra repayment or a confirmed balance, not both.

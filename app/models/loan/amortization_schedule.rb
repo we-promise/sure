@@ -83,6 +83,17 @@ class Loan::AmortizationSchedule
       rows[0...-1].each_cons(2).any? { |previous, current| previous[:payment_amount] != current[:payment_amount] })
   end
 
+  # The date of every payment the original term holds, oldest first. A
+  # schedule that repays the loan early has fewer payments than this: the
+  # ledger can still owe after that, and the lender charges it on these dates.
+  #
+  # One payment per month of the term, stepping from origination. `>>` gives
+  # the calendar-correct answer at month ends: 31 January plus one month is
+  # 28 February, not 3 March.
+  def due_dates
+    @due_dates ||= (1..term_months).map { |number| start_date >> number }.freeze
+  end
+
   # Every scheduled payment, oldest first. Empty when there is nothing to
   # amortise; shorter than the term when rounding clears the balance early.
   def payments
@@ -196,13 +207,6 @@ class Loan::AmortizationSchedule
   end
 
   private
-    # One payment per month of the term, stepping from origination. `>>` gives
-    # the calendar-correct answer at month ends: 31 January plus one month is
-    # 28 February, not 3 March.
-    def payment_schedule
-      @payment_schedule ||= (1..term_months).map { |number| start_date >> number }
-    end
-
     def balance_adjustments
       row_figures(:balance_adjustment)
     end
@@ -222,7 +226,7 @@ class Loan::AmortizationSchedule
         Loan::Simulator.new(
           starting_balance: principal,
           accrual_start_date: start_date,
-          payment_schedule: payment_schedule,
+          payment_schedule: due_dates,
           accrual_rate_for: @rate_resolver ? @rate_resolver.method(:accrual_rate_for) : ->(_date) { annual_rate },
           re_amortisation_events: @rate_resolver&.method(:re_amortisation_events),
           currency_precision: currency_precision,

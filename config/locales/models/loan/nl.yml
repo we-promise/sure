@@ -7,6 +7,7 @@ nl:
         effective_date: "Ingangsdatum"
         extra_repayment: "Extra aflossing"
         payment: "Betaling"
+        payment_after: "Betaling na de wijziging"
     errors:
       models:
         loan:
@@ -23,4 +24,5 @@ nl:
         loan/term_change:
           no_amount: "Een wijziging in de voorwaarden heeft een extra aflossing, een bevestigd saldo of een betaling nodig."
           in_the_future: "Een wijziging in de voorwaarden kan niet in de toekomst ingaan."
+          no_payment_choice: "Een extra aflossing of een bevestigd saldo heeft een nieuwe betaling nodig, of de keuze om de betaling opnieuw te berekenen of gelijk te houden."
           two_balance_changes: "Een wijziging in de voorwaarden heeft een extra aflossing of een bevestigd saldo, niet allebei."
