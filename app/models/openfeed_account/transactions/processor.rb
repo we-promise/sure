@@ -91,15 +91,33 @@ class OpenfeedAccount::Transactions::Processor
     end
 
     def prune_stale_pending_entries(rows)
-      stale = pending_entries.where.not(external_id: rows.map { |row| external_id(row) }).includes(entryable: :attachments_attachments)
-      kept, released = stale.partition { |entry| holds_user_work?(entry) }
+      stale = pending_entries.where.not(external_id: rows.map { |row| external_id(row) })
+      outcomes = stale.map { |entry| settle_stale_entry(entry) }.tally
+      capture_kept_entries(outcomes[:kept]) if outcomes[:kept]
 
-      # An entry with an open duplicate suggestion stays pending, because only a pending entry can be merged.
-      settled = kept.reject { |entry| entry.transaction.potential_duplicate_entry }
-      settled.each { |entry| clear_pending_flag(entry) }
-      capture_kept_entries(settled.size) if settled.any?
+      outcomes.fetch(:deleted, 0)
+    end
 
-      released.each(&:destroy!).size
+    # Decides under both row locks, so a change saved since the entry was selected counts.
+    # A row locked elsewhere is left for the next sync: attaching a file and analyzing it
+    # lock the two rows in opposite orders, so waiting here could deadlock with one of them.
+    def settle_stale_entry(entry)
+      Entry.transaction do
+        Transaction.lock("FOR UPDATE SKIP LOCKED").find(entry.entryable_id)
+        entry.lock!("FOR UPDATE SKIP LOCKED")
+        next unless entry.transaction.pending?
+
+        if !holds_user_work?(entry)
+          entry.destroy!
+          :deleted
+        # An entry with an open duplicate suggestion stays pending, because only a pending entry can be merged.
+        elsif !entry.transaction.potential_duplicate_entry
+          clear_pending_flag(entry)
+          :kept
+        end
+      end
+    rescue ActiveRecord::RecordNotFound
+      nil # Locked elsewhere, or deleted since it was selected
     end
 
     # What deleting the entry would lose. Its transaction's own locks don't count, because

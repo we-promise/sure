@@ -155,6 +155,49 @@ class OpenfeedAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal "with Sam", entry("note").notes
   end
 
+  test "a released hold the user changes as it is about to be removed is kept" do
+    {
+      "note" => -> { entry("note").update!(notes: "with Sam", user_modified: true) },
+      "file" => -> { entry("file").transaction.attachments.attach(io: StringIO.new("receipt"), filename: "receipt.pdf", content_type: "application/pdf") }
+    }.each do |id, change|
+      process(row(id, "status" => "PENDING"))
+
+      assert_difference(-> { debug_logs.count }, 1) do
+        assert_equal 0, before_first_lock_or_delete(change) { process }[:pruned_pending]
+      end
+
+      assert_not entry(id).transaction.pending?
+    end
+
+    assert_equal "with Sam", entry("note").notes
+    assert entry("file").transaction.attachments.attached?
+  end
+
+  test "a released hold that is deleted or posted as it is about to be removed is left alone" do
+    {
+      "deleted" => -> { entry("deleted").destroy! },
+      "posted" => -> { entry("posted").transaction.update!(extra: {}) }
+    }.each do |id, change|
+      process(row(id, "status" => "PENDING"))
+
+      assert_no_difference(-> { debug_logs.count }) do
+        assert_equal 0, before_first_lock_or_delete(change) { process }[:pruned_pending]
+      end
+    end
+
+    assert_equal %w[openfeed_posted], openfeed_entries.map(&:external_id)
+  end
+
+  test "removing a released hold never waits for a lock" do
+    process(row("p", "status" => "PENDING"))
+
+    assert_queries_match(/FROM "transactions".*FOR UPDATE SKIP LOCKED/, count: 1) do
+      assert_queries_match(/FROM "entries".*FOR UPDATE SKIP LOCKED/, count: 1) { process }
+    end
+
+    assert_empty openfeed_entries
+  end
+
   test "a released hold that only Sure has categorized is removed" do
     process(row("p", "status" => "PENDING"))
     entry("p").transaction.update!(category: @family.categories.create!(name: "Coffee runs"))
@@ -504,6 +547,20 @@ class OpenfeedAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     def process(*rows)
       @openfeed_account.update!(raw_transactions_payload: rows)
       OpenfeedAccount::Transactions::Processor.new(@openfeed_account).process
+    end
+
+    # Makes a change after the entries to remove are read, and before the first one is locked or deleted
+    def before_first_lock_or_delete(change, &block)
+      subscriber = Object.new
+      subscriber.define_singleton_method(:start) do |_name, _id, payload|
+        next unless change && payload[:sql].match?(/\ADELETE|FOR UPDATE/)
+
+        pending_change, change = change, nil
+        pending_change.call
+      end
+      subscriber.define_singleton_method(:finish) { |*| }
+
+      ActiveSupport::Notifications.subscribed(subscriber, "sql.active_record", &block).tap { assert_nil change }
     end
 
     def row(id, attributes = {})
