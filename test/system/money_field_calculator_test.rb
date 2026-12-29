@@ -24,6 +24,140 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-target='amount'][placeholder='e.g. 12.50+4.30']"
   end
 
+  test "on a touch screen the operator row docks at the bottom and the field keeps its size" do
+    # A touch screen (pointer: coarse) exists only through Chrome DevTools;
+    # Firefox and other WebDriver browsers skip this test.
+    skip "Chrome only: needs DevTools touch emulation" unless page.driver.browser.respond_to?(:execute_cdp)
+    browser = page.driver.browser
+    browser.manage.window.resize_to(390, 844)
+    browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 5)
+    execute_script("window.localStorage.setItem('moneyField.calculatorOpen', 'true')")
+    visit new_transaction_path
+
+    amount = find("[data-money-field-target='amount']")
+    field = amount.find(:xpath, "ancestor::div[contains(concat(' ', @class, ' '), ' form-field ')][1]")
+    closed_height = field.rect.height
+    # A tap under touch emulation does not return in this driver; focus is what
+    # the tap would do.
+    execute_script("arguments[0].focus()", amount)
+    amount.send_keys "12+4a"
+
+    bar = find("[data-money-field-target='operators'][data-expanded]")
+    assert_equal "fixed", evaluate_script("getComputedStyle(arguments[0]).position", bar)
+    assert_in_delta evaluate_script("window.innerWidth"), bar.rect.width, 1
+    assert_in_delta evaluate_script("window.innerHeight"), bar.rect.y + bar.rect.height, 2
+    within(bar) do
+      assert_selector "[data-money-field-target='preview']", exact_text: "= 16.00"
+      assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+    end
+    assert_equal closed_height, field.rect.height
+
+    # With the bar closed, the result and hints stay in the field.
+    execute_script("arguments[0].click()", find("button[aria-label='Hide calculator']"))
+    assert_no_selector "[data-money-field-target='operators'][data-expanded]", visible: :all
+    within(field) { assert_selector "[data-money-field-target='preview']", exact_text: "= 16.00" }
+  ensure
+    browser&.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+    browser&.manage&.window&.resize_to(1400, 1400)
+  end
+
+  test "on a touch screen opening the bar keeps the field's height when a result shows" do
+    skip "Chrome only: needs DevTools touch emulation" unless page.driver.browser.respond_to?(:execute_cdp)
+    browser = page.driver.browser
+    # A phone's width: headless windows do not get narrower than 500px, and
+    # the result has a line of its own only in a narrow field.
+    browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: 390, height: 844, deviceScaleFactor: 1, mobile: true)
+    browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 5)
+    visit new_transaction_path
+
+    amount = find("[data-money-field-target='amount']")
+    field = amount.find(:xpath, "ancestor::div[contains(concat(' ', @class, ' '), ' form-field ')][1]")
+    execute_script("arguments[0].focus()", amount)
+    amount.send_keys "12+4"
+    within(field) { assert_selector "[data-money-field-target='preview']", exact_text: "= 16.00" }
+    with_result = field.rect.height
+
+    # The result moves into the bar; its line in the field stays, so nothing
+    # under the field shifts when the bar opens or closes.
+    execute_script("arguments[0].click()", find("button[aria-label='Show calculator']"))
+    assert_selector "[data-money-field-target='operators'][data-expanded]"
+    assert_equal with_result, field.rect.height
+    execute_script("arguments[0].click()", find("button[aria-label='Hide calculator']"))
+    assert_no_selector "[data-money-field-target='operators'][data-expanded]", visible: :all
+    assert_equal with_result, field.rect.height
+  ensure
+    browser&.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+    browser&.execute_cdp("Emulation.clearDeviceMetricsOverride")
+    browser&.manage&.window&.resize_to(1400, 1400)
+  end
+
+  test "on a touch screen a hint that appears while the bar is open does not grow the field" do
+    skip "Chrome only: needs DevTools touch emulation" unless page.driver.browser.respond_to?(:execute_cdp)
+    browser = page.driver.browser
+    browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 5)
+    # The result has a line of its own in a phone's narrow field and shares
+    # the amount's line in a wider one; either way the field keeps its
+    # height. Emulated, as headless windows do not get narrower than 500px.
+    [ 390, 700 ].each do |width|
+      browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: width, height: 844, deviceScaleFactor: 1, mobile: true)
+      visit new_transaction_path
+
+      amount = find("[data-money-field-target='amount']")
+      field = amount.find(:xpath, "ancestor::div[contains(concat(' ', @class, ' '), ' form-field ')][1]")
+      execute_script("arguments[0].focus()", amount)
+      amount.send_keys "12+4.5"
+      within(field) { assert_selector "[data-money-field-target='preview']", exact_text: "= 16.50" }
+      with_result = field.rect.height
+
+      execute_script("arguments[0].click()", find("button[aria-label='Show calculator']"))
+      assert_selector "[data-money-field-target='operators'][data-expanded]"
+      # A second decimal point is refused with a hint, shown in the bar; the
+      # result's line is kept, and the hint takes no line of its own.
+      amount.send_keys "."
+      assert_selector "[data-money-field-target='operators'] [data-money-field-target='hint']", text: /./
+      assert_equal with_result, field.rect.height, "at #{width}px"
+      execute_script("arguments[0].click()", find("button[aria-label='Hide calculator']"))
+    end
+  ensure
+    browser&.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+    browser&.execute_cdp("Emulation.clearDeviceMetricsOverride")
+    browser&.manage&.window&.resize_to(1400, 1400)
+  end
+
+  test "on a touch screen a line kept for the bar stays when its text clears" do
+    skip "Chrome only: needs DevTools touch emulation" unless page.driver.browser.respond_to?(:execute_cdp)
+    browser = page.driver.browser
+    browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: 390, height: 844, deviceScaleFactor: 1, mobile: true)
+    browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 5)
+    visit new_transaction_path
+
+    amount = find("[data-money-field-target='amount']")
+    field = amount.find(:xpath, "ancestor::div[contains(concat(' ', @class, ' '), ' form-field ')][1]")
+    execute_script("arguments[0].focus()", amount)
+    # A result and a hint both showing when the bar opens.
+    amount.send_keys "12+4.5", "."
+    within(field) do
+      assert_selector "[data-money-field-target='preview']", exact_text: "= 16.50"
+      assert_selector "[data-money-field-target='hint']", text: /./
+    end
+    with_both = field.rect.height
+    execute_script("arguments[0].click()", find("button[aria-label='Show calculator']"))
+    assert_selector "[data-money-field-target='operators'][data-expanded]"
+    assert_equal with_both, field.rect.height
+
+    # The hint clears after a while, and the result once the text is a
+    # plain amount again: their lines stay while the bar is open.
+    within(field) { assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all, wait: 5 }
+    assert_equal with_both, field.rect.height
+    amount.send_keys [ :control, "a" ], "12"
+    within(field) { assert_selector "[data-money-field-target='preview']", text: "", exact_text: true, visible: :all }
+    assert_equal with_both, field.rect.height
+  ensure
+    browser&.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+    browser&.execute_cdp("Emulation.clearDeviceMetricsOverride")
+    browser&.manage&.window&.resize_to(1400, 1400)
+  end
+
   test "shows the result of an expression only while one is typed" do
     amount = find("[data-money-field-target='amount']")
     preview = "[data-money-field-target='preview']"
