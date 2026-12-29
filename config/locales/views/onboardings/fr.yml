@@ -51,6 +51,20 @@ fr:
         other_placeholder: Autre outil (facultatif)
         hint: Sélectionnez tout ce qui s'applique. Cela nous aide à vous suggérer un point de départ, sans présumer de la compatibilité d'import.
         tools:
+          ynab: "YNAB"
+          quicken_simplifi: "Quicken Simplifi"
+          quicken_classic: "Quicken Classic"
+          pocketsmith: "PocketSmith"
+          moneywiz: "MoneyWiz"
+          money_manager_ex: "Money Manager Ex"
+          monarch_money: "Monarch Money"
+          maybe: "Maybe"
+          lunch_money: "Lunch Money"
+          gnucash: "GnuCash"
+          firefly_iii: "Firefly III"
+          copilot_money: "Copilot Money"
+          banktivity: "Banktivity"
+          actual_budget: "Actual Budget"
           nothing_yet: Aucun pour l'instant
           other: Autre
       ai:

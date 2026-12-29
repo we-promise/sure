@@ -265,7 +265,7 @@ class Portfolio::IncomeBySecurityTest < ActiveSupport::TestCase
     end
 
     returns = Portfolio::DailyReturns.new(account_ids: [ eur.id ], currency: "USD", period: period)
-    by_security = Portfolio::IncomeBySecurity.new(amounts: returns.income_by_security, total: Portfolio::Income.new(returns).total)
+    by_security = Portfolio::IncomeBySecurity.new(amounts: returns.income_by_security, total: Portfolio::Income.new(returns).total, events: [], reinvested: {})
 
     assert_equal BigDecimal(15), by_security.amount_for(@aapl.id)
     assert_equal BigDecimal(15), by_security.total
@@ -392,7 +392,7 @@ class Portfolio::IncomeBySecurityTest < ActiveSupport::TestCase
     assert_equal rows_total, attributed + unattributed,
                  "the two reads of the same entries must partition the same total"
 
-    by_security = Portfolio::IncomeBySecurity.new(amounts: returns.income_by_security, total: Portfolio::Income.new(returns).total)
+    by_security = Portfolio::IncomeBySecurity.new(amounts: returns.income_by_security, total: Portfolio::Income.new(returns).total, events: [], reinvested: {})
     assert_equal unattributed, by_security.unattributed
     assert_equal attributed, by_security.attributed
   end
@@ -409,7 +409,7 @@ class Portfolio::IncomeBySecurityTest < ActiveSupport::TestCase
     def income_by_security
       returns = Portfolio::DailyReturns.new(account_ids: [ @account.id ], currency: @family.currency, period: period)
 
-      Portfolio::IncomeBySecurity.new(amounts: returns.income_by_security, total: Portfolio::Income.new(returns).total)
+      Portfolio::IncomeBySecurity.new(amounts: returns.income_by_security, total: Portfolio::Income.new(returns).total, events: [], reinvested: {})
     end
 
     def lay_flat_balances(cash_by_date:, balance: 1_000)
