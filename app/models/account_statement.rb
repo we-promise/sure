@@ -149,6 +149,14 @@ class AccountStatement < ApplicationRecord
       statement.assign_account_match unless account.present?
       statement.save!
       statement
+    rescue ActiveRecord::RecordInvalid => e
+      purge_original_file(statement)
+      if e.record.equal?(statement) && e.record.errors.size == 1 && e.record.errors.of_kind?(:content_sha256, :taken)
+        duplicate = duplicate_for(family, prepared_upload)
+        return claim_duplicate!(duplicate, account) if duplicate
+      end
+
+      raise
     rescue ActiveRecord::RecordNotUnique
       duplicate = duplicate_for(family, prepared_upload)
       purge_original_file(statement)

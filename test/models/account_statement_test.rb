@@ -157,6 +157,53 @@ class AccountStatementTest < ActiveSupport::TestCase
     assert_equal @account, existing.reload.account
   end
 
+  test "links an unlinked statement that wins the validation uniqueness race" do
+    file_content = "date,amount\n2024-01-01,1\n"
+    existing = AccountStatement.create_from_upload!(
+      family: @family,
+      account: nil,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: file_content)
+    )
+    AccountStatement.stubs(:duplicate_for).returns(nil, existing)
+
+    assert_no_difference [ "AccountStatement.count", "ActiveStorage::Blob.count", "ActiveStorage::Attachment.count" ] do
+      result = AccountStatement.create_from_upload!(
+        family: @family,
+        account: @account,
+        file: uploaded_file(filename: "statement-copy.csv", content_type: "text/csv", content: file_content)
+      )
+
+      assert_equal existing, result
+      assert_not result.previously_new_record?
+    end
+    assert_equal @account, existing.reload.account
+  end
+
+  test "re-raises unrelated validation errors even when a duplicate exists" do
+    file_content = "date,amount\n2024-01-01,1\n"
+    existing = AccountStatement.create_from_upload!(
+      family: @family,
+      account: nil,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: file_content)
+    )
+    AccountStatement.stubs(:duplicate_for).returns(nil, existing)
+    @account.update_columns(family_id: families(:empty).id)
+
+    assert_no_difference [ "AccountStatement.count", "ActiveStorage::Blob.count", "ActiveStorage::Attachment.count" ] do
+      error = assert_raises(ActiveRecord::RecordInvalid) do
+        AccountStatement.create_from_upload!(
+          family: @family,
+          account: @account,
+          file: uploaded_file(filename: "statement-copy.csv", content_type: "text/csv", content: file_content)
+        )
+      end
+
+      assert error.record.errors.of_kind?(:content_sha256, :taken)
+      assert error.record.errors[:account].present?
+    end
+    assert_nil existing.reload.account
+  end
+
   test "allows distinct files with same md5 checksum and different sha256" do
     Digest::MD5.stubs(:base64digest).returns("same-md5-checksum")
 
