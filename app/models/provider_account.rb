@@ -31,19 +31,28 @@ class ProviderAccount < ApplicationRecord
 
   # Records the balance a sync read as the account's current balance entry. Its
   # history is worked out back from there, and it still ends there once the
-  # account is disconnected. Call it after the import, with the day the balance
-  # was read. A nil balance, one the provider did not report, is not recorded, and
-  # a balance the user recorded for that day stays instead: a day holds only one.
+  # account is disconnected. Call it after the import, with the import's reading
+  # (ProviderItem#balance_readings). Without one, or with a nil balance, the
+  # provider reported nothing new, so nothing is recorded. Nor is a balance whose
+  # payments are missing, unless it is the first: the days before the last entry
+  # would shift by those payments. A balance the user recorded for that day stays
+  # instead: a day holds only one.
   # The entry carries this provider as its source, so changing it marks it as the
   # user's (Account::ReconciliationManager), and it then stays as well.
   #
   # The balance itself is already saved, so a failure is logged and the sync goes on.
-  def record_current_balance(balance, date:)
-    return if balance.nil?
+  def record_current_balance(balance, reading)
+    return if balance.nil? || reading.nil?
 
+    date = reading.date
     account = current_account
     account.with_lock(requires_new: true) do
       entry = current_balance_entry(account)
+      # Reads the entry again and keeps the user from changing it until this is
+      # done. If they are saving it right now, theirs goes first and this fails.
+      entry&.lock!("FOR NO KEY UPDATE NOWAIT")
+      next if entry && !reading.payments_fetched
+
       # Not this provider's, or changed by the user since: it stays on its day.
       if entry && (entry.source != provider_key || entry.user_modified?)
         keep_as_reconciliation(account, entry)
@@ -51,7 +60,11 @@ class ProviderAccount < ApplicationRecord
       end
 
       taken = account.entries.valuations.where(date: date).where.not(id: entry&.id).exists?
-      release_current_balance_entry(account, entry, date, taken: taken) if entry && entry.date < date
+      if entry && entry.date < date
+        release_current_balance_entry(account, entry, date, taken: taken)
+      elsif entry && entry.date == date && entry.amount != balance
+        keep_first_loan_balance(account, entry)
+      end
       next if taken
 
       result = account.set_current_balance(balance, date: date, schedule_sync: false, reuse_explained_anchor: false)
@@ -70,6 +83,15 @@ class ProviderAccount < ApplicationRecord
       account_provider: account_provider,
       metadata: { provider_account_id: id, error_class: e.class.name, error_message: e.message }
     )
+  end
+
+  # Records the balance a new account is linked with. It stands until a sync reads
+  # the account, so disconnecting before that doesn't reset the balance to 0.
+  def record_linked_balance
+    return unless balance_reported?
+
+    reading = ProviderItem::BalanceReading.new(date: Date.current, payments_fetched: false)
+    record_current_balance(balance_for(current_account.accountable_type), reading)
   end
 
   private
@@ -100,6 +122,21 @@ class ProviderAccount < ApplicationRecord
       else
         entry.update!(date: date, currency: account.currency)
       end
+    end
+
+    # A loan without a recorded principal takes it from its first balance
+    # (Loan#original_balance). When its balance changes again on that day, the
+    # first one is kept as the balance of the day before.
+    def keep_first_loan_balance(account, entry)
+      return unless account.balance_type == :non_cash && stays_behind?(account, entry)
+
+      account.entries.create!(
+        date: entry.date.prev_day,
+        name: Valuation.build_reconciliation_name(account.accountable_type),
+        amount: entry.amount,
+        currency: entry.currency,
+        entryable: Valuation.new(kind: "reconciliation")
+      )
     end
 
     # An entry stays where nothing else marks the account's start: a cash account

@@ -3,11 +3,12 @@ class UpAccount::Processor
 
   SanitizedProcessingError = Class.new(StandardError)
 
-  attr_reader :up_account
+  attr_reader :up_account, :balance_reading
 
-  # Build a processor for the given +up_account+.
-  def initialize(up_account)
+  # Build a processor for the given +up_account+ and what the import read of its balance.
+  def initialize(up_account, balance_reading: nil)
     @up_account = up_account
+    @balance_reading = balance_reading
   end
 
   # Sync the linked account's balance and process its transactions. No-op when
@@ -18,10 +19,8 @@ class UpAccount::Processor
       return
     end
 
-    # The day the balance was read, before the import can cross midnight.
-    date = Date.current
     balance = process_account!
-    process_transactions.tap { up_account.record_current_balance(balance, date: date) }
+    process_transactions.tap { up_account.record_current_balance(balance, balance_reading) }
   rescue StandardError => e
     Rails.logger.error "UpAccount::Processor - Failed to process account up_account_id=#{up_account.id} error_class=#{e.class.name}"
     report_exception(e, "account")
@@ -34,10 +33,7 @@ class UpAccount::Processor
     # and return the balance, or nil when Up did not report one.
     def process_account!
       account = up_account.current_account
-      balance = up_account.current_balance || 0
-
-      # Loan balances are stored as positive debt in Sure regardless of Up's sign.
-      balance = balance.abs if account.accountable_type == "Loan"
+      balance = up_account.balance_for(account.accountable_type)
       currency = parse_currency(up_account.currency) || account.currency || "AUD"
 
       account.update!(

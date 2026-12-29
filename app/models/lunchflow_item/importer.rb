@@ -15,6 +15,7 @@ class LunchflowItem::Importer
     Rails.logger.info "LunchflowItem::Importer - Starting import for item #{lunchflow_item.id}"
 
     # Step 1: Fetch all accounts from Lunchflow
+    lunchflow_item.balance_readings.clear
     accounts_data = fetch_accounts_data
     unless accounts_data
       Rails.logger.error "LunchflowItem::Importer - Failed to fetch accounts data for item #{lunchflow_item.id}"
@@ -116,7 +117,12 @@ class LunchflowItem::Importer
         # Continue with other accounts even if one fails
       end
 
-      balances_failed += 1 unless fetch_and_update_balance(lunchflow_account)
+      read_on = Date.current
+      if fetch_and_update_balance(lunchflow_account)
+        lunchflow_item.balance_read(lunchflow_account, on: read_on, payments_fetched: result.present? && result[:success])
+      else
+        balances_failed += 1
+      end
     end
 
     Rails.logger.info "LunchflowItem::Importer - Completed import for item #{lunchflow_item.id}: #{accounts_updated} accounts updated, #{accounts_created} new accounts discovered, #{transactions_imported} transactions, #{balances_failed} balance failures"

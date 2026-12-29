@@ -1,10 +1,11 @@
 class LunchflowAccount::Processor
   include CurrencyNormalizable
 
-  attr_reader :lunchflow_account
+  attr_reader :lunchflow_account, :balance_reading
 
-  def initialize(lunchflow_account)
+  def initialize(lunchflow_account, balance_reading: nil)
     @lunchflow_account = lunchflow_account
+    @balance_reading = balance_reading
   end
 
   def process
@@ -14,9 +15,6 @@ class LunchflowAccount::Processor
     end
 
     Rails.logger.info "LunchflowAccount::Processor - Processing lunchflow_account #{lunchflow_account.id} (account #{lunchflow_account.account_id})"
-
-    # The day the balance was read, before the import can cross midnight.
-    date = Date.current
 
     begin
       balance = process_account!
@@ -28,7 +26,7 @@ class LunchflowAccount::Processor
     end
 
     process_transactions
-    process_investments.tap { lunchflow_account.record_current_balance(balance, date: date) }
+    process_investments.tap { lunchflow_account.record_current_balance(balance, balance_reading) }
   end
 
   private

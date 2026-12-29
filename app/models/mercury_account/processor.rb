@@ -1,10 +1,11 @@
 class MercuryAccount::Processor
   include CurrencyNormalizable
 
-  attr_reader :mercury_account
+  attr_reader :mercury_account, :balance_reading
 
-  def initialize(mercury_account)
+  def initialize(mercury_account, balance_reading: nil)
     @mercury_account = mercury_account
+    @balance_reading = balance_reading
   end
 
   def process
@@ -15,9 +16,6 @@ class MercuryAccount::Processor
 
     Rails.logger.info "MercuryAccount::Processor - Processing mercury_account #{mercury_account.id} (account #{mercury_account.account_id})"
 
-    # The day the balance was read, before the import can cross midnight.
-    date = Date.current
-
     begin
       balance = process_account!
     rescue StandardError => e
@@ -27,7 +25,7 @@ class MercuryAccount::Processor
       raise
     end
 
-    process_transactions.tap { mercury_account.record_current_balance(balance, date: date) }
+    process_transactions.tap { mercury_account.record_current_balance(balance, balance_reading) }
   end
 
   private

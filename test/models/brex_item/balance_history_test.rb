@@ -7,11 +7,14 @@ require "test_helper"
 class BrexItem::BalanceHistoryTest < ActiveSupport::TestCase
   class FakeBrex < ProviderBalanceHistoryTests::FakeBank
     def get_accounts
+      return { accounts: [] } if down?(:balance)
+
       { accounts: [ { id: "account", name: "Account", account_kind: debt? ? "card" : "cash", status: "ACTIVE", current_balance: (money(balance) if balance) }.compact ] }
     end
 
     # Brex reports what a card owes, and its purchases, as positive.
     def get_primary_card_transactions(start_date: nil)
+      after_balance&.call
       transactions = payments_since(start_date).map do |payment|
         { id: payment[:id], description: "Payment", posted_at_date: payment[:date].iso8601, amount: money(payment[:amount]) }
       end

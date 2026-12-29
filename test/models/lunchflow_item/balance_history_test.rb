@@ -7,10 +7,15 @@ class LunchflowItem::BalanceHistoryTest < ActiveSupport::TestCase
     attr_accessor :holdings
 
     def get_accounts
+      return { accounts: [] } if down?(:balance)
+
       { accounts: [ { id: "account", name: "Account", status: "ACTIVE" } ] }
     end
 
     def get_account_balance(_account_id)
+      raise "balance unavailable" if down?(:balance)
+
+      after_balance&.call
       { balance: { amount: (signed(balance) if balance), currency: "USD" }.compact }
     end
 

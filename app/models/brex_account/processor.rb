@@ -3,10 +3,11 @@
 class BrexAccount::Processor
   include CurrencyNormalizable
 
-  attr_reader :brex_account
+  attr_reader :brex_account, :balance_reading
 
-  def initialize(brex_account)
+  def initialize(brex_account, balance_reading: nil)
     @brex_account = brex_account
+    @balance_reading = balance_reading
   end
 
   def process
@@ -15,11 +16,9 @@ class BrexAccount::Processor
       return
     end
 
-    # The day the balance was read, before the import can cross midnight.
-    date = Date.current
     process_account!
     balance = brex_account.current_balance if brex_account.balance_reported?
-    process_transactions.tap { brex_account.record_current_balance(balance, date: date) }
+    process_transactions.tap { brex_account.record_current_balance(balance, balance_reading) }
   rescue StandardError => e
     Rails.logger.error "BrexAccount::Processor - Failed to process account #{brex_account.id}: #{e.message}"
     report_exception(e, "account")

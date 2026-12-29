@@ -42,11 +42,15 @@ class UpAccount < ProviderAccount
     {}
   end
 
+  # Loan balances are stored as positive debt in Sure regardless of Up's sign.
+  def balance_for(accountable_type)
+    accountable_type == "Loan" ? super.abs : super
+  end
+
   # A loan starts at the amount owed, and cash starts as all of the balance.
   # An account of the type Up suggests takes its suggested subtype, unless setup chose one.
   def new_account_attributes(accountable_type, attributes)
-    balance = current_balance || 0
-    balance = balance.abs if accountable_type == "Loan"
+    balance = balance_for(accountable_type)
     subtype = suggested_subtype if accountable_type == suggested_account_type
 
     attributes.merge(

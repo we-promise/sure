@@ -15,14 +15,20 @@ module ProviderBalanceHistoryTests
   # same ones can be used for cash and, as debt, for cards and loans. A bank
   # turns them into its API's own signs.
   class FakeBank
-    attr_accessor :type, :balance, :payments
+    # `down` holds what the API fails to answer: :balance, :payments or both.
+    # `after_balance` runs once the balance has been read.
+    attr_accessor :type, :balance, :payments, :down, :after_balance
 
     def debt? = type.in?(%w[CreditCard Loan])
 
     # Money into the account is positive, and debt negative, in most APIs.
     def signed(amount) = debt? ? -amount : amount
 
+    def down?(part) = Array(down).include?(part)
+
     def payments_since(date)
+      raise "payments unavailable" if down?(:payments)
+
       payments.select { |payment| date.nil? || payment[:date] >= date.to_date }
     end
   end
@@ -221,10 +227,95 @@ module ProviderBalanceHistoryTests
 
     test "a balance another connection recorded stays on its day" do
       account = link
+      account.entries.valuations.destroy_all
       account.entries.create!(date: Date.new(2026, 12, 24), name: "Current balance", amount: 12_300, currency: account.currency, entryable: Valuation.new(kind: "current_anchor"))
       sync
 
       assert_equal [ [ "reconciliation", "2026-12-24", 12_300 ], [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+    end
+
+    test "a balance whose payments could not be fetched does not move the last one" do
+      account = link
+      sync
+      travel 1.day
+      @bank.balance = 11_800
+      @bank.payments += payments({ "2026-12-27" => -200 })
+      @bank.down = :payments
+      sync
+
+      assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+      assert_balances HISTORY, account
+
+      # The next sync leaves what one without the failure would have.
+      @bank.down = nil
+      travel 1.hour
+      sync
+      assert_equal [ [ "current_anchor", "2026-12-27", 11_800 ] ], recorded(account)
+      assert_balances HISTORY.merge("2026-12-27" => 11_800), account
+    end
+
+    test "a balance that could not be read again is not recorded as today's" do
+      account = link
+      sync
+      travel 1.day
+      @bank.payments += payments({ "2026-12-27" => -200 })
+      @bank.down = :balance
+      sync
+
+      assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+      assert_balances HISTORY, account
+
+      @bank.balance = 11_800
+      @bank.down = nil
+      travel 1.day
+      sync
+      assert_equal [ [ "current_anchor", "2026-12-28", 11_800 ] ], recorded(account)
+      assert_balances HISTORY.merge("2026-12-27" => 11_800, "2026-12-28" => 11_800), account
+    end
+
+    %i[link set_up].each do |way|
+      test "an account made through #{way} and disconnected before its payments were ever fetched keeps its balance" do
+        account = send(way)
+        @bank.down = :payments
+        sync
+        disconnect(account)
+
+        assert_equal 12_000, account.reload.balance
+      end
+    end
+
+    test "an account whose first payments fetch failed gets its whole history from the next sync" do
+      account = link
+      @bank.down = :payments
+      sync
+      @bank.down = nil
+      travel 1.day
+      sync
+
+      assert_equal [ [ "current_anchor", "2026-12-27", 12_000 ] ], recorded(account)
+      assert_balances HISTORY.merge("2026-12-27" => 12_000), account
+    end
+
+    test "a balance read before midnight is recorded on that day" do
+      travel_to Time.utc(2026, 12, 26, 23, 59)
+      account = link
+      @bank.after_balance = -> { travel_to Time.utc(2026, 12, 27, 0, 1) }
+      sync
+
+      assert_equal Date.new(2026, 12, 27), Date.current
+      assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+    end
+
+    test "a balance the user changes while the sync records its own stays" do
+      account = link
+      sync
+      read_earlier = Account.find(account.id).entries.valuations.sole
+      assert_predicate Account.find(account.id).create_reconciliation(balance: 12_500, date: Date.current), :success?
+      provider_account.class.any_instance.stubs(:current_balance_entry).returns(read_earlier)
+      @bank.balance = 11_900
+      sync
+
+      assert_equal [ [ "reconciliation", "2026-12-26", 12_500 ] ], recorded(account)
     end
 
     test "a disconnected account keeps the balance the user sets" do
@@ -243,13 +334,15 @@ module ProviderBalanceHistoryTests
 
     test "a balance that can't be recorded is logged, and the sync goes on" do
       account = link
+      before = recorded(account)
+      @bank.balance = 11_800
       Account.any_instance.stubs(:set_current_balance).returns(Account::CurrentBalanceManager::Result.new(success?: false, error: "no"))
 
       assert_difference -> { DebugLogEntry.where(message: "Current balance not recorded", account: account).count }, 1 do
         assert_predicate sync, :completed?
       end
-      assert_empty recorded(account)
-      assert_equal 12_000, account.reload.balance
+      assert_equal before, recorded(account)
+      assert_equal 11_800, account.reload.balance
     end
 
     test "a balance the provider does not report is not recorded" do
@@ -289,6 +382,27 @@ module ProviderBalanceHistoryTests
             assert_balances HISTORY, account
             assert_equal Date.new(2026, 12, 19), account.balances.minimum(:date)
             assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+          end
+        end
+
+        if type == "Loan"
+          test "Loan: a payment made on the day it was linked does not change its principal" do
+            @bank.type = type
+            account = link
+            sync
+            [ 11_800, 11_700 ].each do |balance|
+              payment = balance - @bank.balance
+              @bank.balance = balance
+              @bank.payments += payments({ "2026-12-26" => payment })
+              travel 1.hour
+              sync
+            end
+
+            assert_equal [ [ "reconciliation", "2026-12-25", 12_000 ], [ "current_anchor", "2026-12-26", 11_700 ] ], recorded(account)
+            assert_equal 12_000, Account.find(account.id).loan.original_balance.amount
+            assert_balances HISTORY.merge("2026-12-25" => 12_000, "2026-12-26" => 11_700), account
+            disconnect(account)
+            assert_equal 11_700, account.reload.balance
           end
         end
 

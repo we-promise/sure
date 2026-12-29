@@ -88,4 +88,8 @@ class MercuryItem::AccountFlow < ProviderItem::AccountFlow
     def anchor_new_accounts?
       false
     end
+
+    def account_created(account)
+      AccountProvider.find_by!(account: account).provider.record_linked_balance
+    end
 end

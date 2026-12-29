@@ -23,6 +23,8 @@ class MercuryItem::Importer
     @import_started_at = Time.current
 
     # Step 1: Fetch all accounts from Mercury
+    mercury_item.balance_readings.clear
+    accounts_read_on = Date.current
     accounts_data = fetch_accounts_data
     unless accounts_data
       Rails.logger.error "MercuryItem::Importer - Failed to fetch accounts data for item #{mercury_item.id}"
@@ -111,6 +113,10 @@ class MercuryItem::Importer
         transactions_failed += 1
         Rails.logger.error "MercuryItem::Importer - Failed to fetch/store transactions for account #{mercury_account.account_id}: #{e.message}"
         # Continue with other accounts even if one fails
+      end
+
+      if updated_account_ids.include?(mercury_account.account_id.to_s)
+        mercury_item.balance_read(mercury_account, on: accounts_read_on, payments_fetched: result.present? && result[:success])
       end
     end
 

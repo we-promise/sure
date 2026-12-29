@@ -16,6 +16,8 @@ class UpItem::Importer
   def import
     Rails.logger.info "UpItem::Importer - Starting import for item #{up_item.id}"
 
+    up_item.balance_readings.clear
+    @accounts_read_on = Date.current
     accounts_data = fetch_accounts_data
     return failed_result("Failed to fetch accounts data") unless accounts_data
 
@@ -100,6 +102,8 @@ class UpItem::Importer
       return unless up_account
 
       up_account.upsert_up_snapshot!(account)
+      # The sync stops before processing if any account's payments can't be fetched.
+      up_item.balance_read(up_account, on: @accounts_read_on, payments_fetched: true)
     end
 
     # Fetch and store transactions for every visible linked account, returning
