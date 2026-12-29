@@ -27,7 +27,7 @@
                value: row[:balance], attributes: amount_attributes %>
   </div>
 
-  <div class="flex items-center gap-2">
+  <div class="flex flex-col sm:flex-row sm:items-center gap-2">
     <%= render "loans/rate_change_field",
                label: t("loans.form.term_change_payment"), type: "number",
                name: "account[accountable_attributes][term_change_rows][][payment]",
