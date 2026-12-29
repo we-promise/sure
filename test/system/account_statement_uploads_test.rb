@@ -21,6 +21,21 @@ class AccountStatementUploadsTest < ApplicationSystemTestCase
     assert_equal @account, AccountStatement.find_by!(filename: "Checking_2024-01.csv").account
   end
 
+  test "Enter picks the searched account without uploading" do
+    visit account_statements_path
+    attach_statement
+    find("#account_id_trigger").click
+    search = find_field(I18n.t("helpers.select.search_placeholder"))
+    search.set(@account.name)
+    search.send_keys(:enter)
+    assert_selector "#account_id_trigger", text: @account.name
+    assert_not AccountStatement.exists?(filename: "Checking_2024-01.csv")
+
+    click_on I18n.t("account_statements.form.inbox_upload")
+    assert_uploaded
+    assert_equal @account, AccountStatement.find_by!(filename: "Checking_2024-01.csv").account
+  end
+
   test "uploading from the account page confirms and stays on the statements tab" do
     visit account_path(@account, tab: "statements")
 
