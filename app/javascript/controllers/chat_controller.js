@@ -43,15 +43,19 @@ export default class extends Controller {
   }
 
   submitSampleQuestion(event) {
+    clearTimeout(this.sendTimer);
     this.inputTarget.value = event.params.question;
+    // A suggestion picked before this one sends replaces it.
+    this.prefill = { value: this.inputTarget.value, draft: "" };
     this.#updateSubmitState();
 
-    setTimeout(() => {
+    this.sendTimer = setTimeout(() => {
       this.formTarget.requestSubmit();
     }, 200);
   }
 
   prefillSampleQuestion(event) {
+    clearTimeout(this.sendTimer);
     // Swap out an untouched suggestion, but keep anything the person wrote.
     const current = this.inputTarget.value;
     const draft =

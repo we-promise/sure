@@ -91,6 +91,26 @@ class ChatsTest < ApplicationSystemTestCase
     end
   end
 
+  test "picking a suggestion cancels an instant question that has not sent yet" do
+    with_env_overrides OPENAI_ACCESS_TOKEN: "test-token" do
+      @user.update!(ai_enabled: true, locale: "en")
+      visit new_chat_path
+      ChatResponseJob.expects(:perform_later).never
+
+      within "#main" do
+        docker = I18n.t("chats.ai_greeting.self_host_with_docker", locale: :en)
+        buttons = [ I18n.t("chats.ai_greeting.evaluate_portfolio", locale: :en), docker ].map { find("button", text: _1) }
+
+        assert_no_difference -> { @user.chats.count } do
+          # Both clicks land inside the instant question's 200 ms send delay.
+          page.execute_script("arguments[0].click(); arguments[1].click()", *buttons)
+          sleep 0.5
+        end
+        assert_field "chat[content]", with: /\A#{Regexp.escape(docker)}\r?\n\r?\n\S/
+      end
+    end
+  end
+
   test "sidebar shows index when enabled and chats are empty" do
     with_env_overrides OPENAI_ACCESS_TOKEN: "test-token" do
       @user.update!(ai_enabled: true)

@@ -61,6 +61,18 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "new chat does not offer a guest the rule preview they cannot run" do
+    guest = users(:intro_user)
+    guest.update!(ai_enabled: true, locale: "en")
+    sign_in guest
+
+    get new_chat_url
+
+    assert_response :success
+    assert_select "button", text: /#{I18n.t("chats.ai_greeting.groceries_last_month", locale: :en)}/
+    assert_select "button", text: /#{I18n.t("chats.ai_greeting.uber_transport_rule", locale: :en)}/, count: 0
+  end
+
   test "Dig in with AI asks a user with AI off to turn it on before anything is sent" do
     @user.update!(ai_enabled: false)
 
