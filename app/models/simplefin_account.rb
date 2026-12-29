@@ -1,6 +1,8 @@
 class SimplefinAccount < ApplicationRecord
   include Encryptable
 
+  COST_BASIS_OVERRIDES = %w[per_share total].freeze
+
   # Encrypt raw payloads if ActiveRecord encryption is configured
   if encryption_ready?
     encrypts :raw_payload
@@ -20,7 +22,7 @@ class SimplefinAccount < ApplicationRecord
   validates :name, :account_type, :currency, presence: true
   validates :account_id, uniqueness: { scope: :simplefin_item_id, allow_nil: true }
   validates :balance_sign_override, inclusion: { in: %w[credit debt], allow_nil: true }
-  validates :cost_basis_override, inclusion: { in: %w[per_share total], allow_nil: true }
+  validates :cost_basis_override, inclusion: { in: COST_BASIS_OVERRIDES, allow_nil: true }
   validate :has_balance
 
   # Helper to get account using new system first, falling back to legacy

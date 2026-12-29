@@ -5,11 +5,6 @@ en:
       edit: Edit %{account}
     form:
       none: None
-      simplefin_basis_auto: Automatic (brokerage default)
-      simplefin_basis_hint: Choose how your brokerage reports the cost of each holding. For 10 shares bought at $80 each, select Per share if the reported cost is $80 or Total if it is $800.
-      simplefin_basis_label: SimpleFIN cost basis
-      simplefin_basis_per_share: Per share
-      simplefin_basis_total: Total
       subtype_prompt: Select investment type
     new:
       title: Enter account balance

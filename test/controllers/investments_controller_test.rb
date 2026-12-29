@@ -42,6 +42,21 @@ class InvestmentsControllerTest < ActionDispatch::IntegrationTest
     assert_nil provider.reload.cost_basis_override
   end
 
+  test "failed Sharesight and SimpleFIN settings both appear in the alert" do
+    link_simplefin_account
+    item = @account.family.sharesight_items.create!(name: "Sharesight", client_id: "client-id", client_secret: "client-secret")
+    sharesight = item.sharesight_accounts.create!(name: "Shares", sharesight_account_id: "42", currency: "USD")
+    sharesight.ensure_account_provider!(@account)
+
+    patch investment_path(@account), params: { account: {
+      sharesight: { cash_mode: "invalid" }, simplefin: { cost_basis_override: "invalid" }
+    } }
+
+    assert_nil flash[:notice]
+    assert_includes flash[:alert], SharesightAccount.human_attribute_name(:cash_mode)
+    assert_includes flash[:alert], SimplefinAccount.human_attribute_name(:cost_basis_override)
+  end
+
   test "a failed account update or invalid setting preserves the SimpleFIN override" do
     provider = link_simplefin_account
     provider.update!(cost_basis_override: "total")

@@ -1,0 +1,13 @@
+<%# locals: (form:, account:) %>
+
+<% simplefin_account = account.provider_account_for("SimplefinAccount") if account.persisted? %>
+<% if simplefin_account %>
+  <div class="space-y-1">
+    <%= form.fields_for :simplefin, simplefin_account do |simplefin_form| %>
+      <%= simplefin_form.select :cost_basis_override,
+            SimplefinAccount::COST_BASIS_OVERRIDES.map { |value| [t(".#{value}"), value] },
+            { label: t(".label"), include_blank: t(".automatic") } %>
+    <% end %>
+    <p class="text-secondary text-xs"><%= t(".hint") %></p>
+  </div>
+<% end %>

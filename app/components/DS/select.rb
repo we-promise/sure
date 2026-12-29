@@ -43,6 +43,10 @@ module DS
       @scoped_ids ? form.field_id(method, :trigger) : "#{method}_trigger"
     end
 
+    def listbox_id
+      form.field_id(method, :listbox)
+    end
+
     def selected_item
       items.find { |item| !item[:value].nil? && item[:value] == selected_value }
     end
@@ -104,6 +108,17 @@ module DS
     def child?(item)
       obj = item[:object]
       obj&.respond_to?(:parent_id) && obj.parent_id.present?
+    end
+
+    # A child item carries both its own name and its full label; utils/child_row_names.js
+    # shows the one that fits the rows around it.
+    def row_name(item)
+      return item[:label] unless child?(item)
+
+      safe_join([
+        tag.span(item[:label], data: { full_name: true }),
+        tag.span(item[:object].display_name, class: "hidden", data: { own_name: true })
+      ])
     end
 
     private

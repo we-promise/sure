@@ -1,0 +1,9 @@
+---
+en:
+  simplefin_accounts:
+    settings_fields:
+      automatic: Automatic (brokerage default)
+      hint: Choose how your brokerage reports the cost of each holding. For 10 shares bought at $80 each, select Per share if the reported cost is $80 or Total if it is $800.
+      label: SimpleFIN cost basis
+      per_share: Per share
+      total: Total

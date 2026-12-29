@@ -291,7 +291,15 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
   test "the text, line and gridline colours follow the theme without a redraw" do
     travel_to TODAY do
       visit_goal(target: 10_000, saved: 3_000, pace: 200)
-      page.execute_script("window.__lightChartSvg = document.querySelector(\"[data-controller='goal-projection-chart'] svg\")")
+      # Let pending font and resize callbacks finish before recording the SVG.
+      # Two WebDriver polls can fall within the same rendering frame.
+      page.evaluate_async_script(<<~JS)
+        const done = arguments[0];
+        document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+          window.__lightChartSvg = document.querySelector("[data-controller='goal-projection-chart'] svg");
+          done(true);
+        })));
+      JS
       light = theme_paint
 
       page.execute_script("document.documentElement.setAttribute('data-theme', 'dark')")
