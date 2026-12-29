@@ -1117,8 +1117,6 @@ class Security::Price::ImporterTest < ActiveSupport::TestCase
     assert_equal [ 120, 104 ], Security::Price.where(security: @security, date: [ real, tail ]).order(:date).map(&:price)
   end
 
-  # The fill starts at the carried day, after the real quote, so it never
-  # passes the day the provider contradicts.
   test "a close saved during the provider request survives and is carried forward" do
     Security::Price.delete_all
     saved_on = 2.days.ago.to_date
@@ -1159,6 +1157,8 @@ class Security::Price::ImporterTest < ActiveSupport::TestCase
     assert_equal [ request_index, lock_index, read_index, write_index ], [ request_index, lock_index, read_index, write_index ].sort
   end
 
+  # The fill starts at the carried day, after the real quote, so it never
+  # passes the day the provider contradicts.
   test "a refetched tail anchors on the stored real quote, not a contradicting provider close" do
     Security::Price.delete_all
 
