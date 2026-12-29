@@ -192,7 +192,9 @@ class RedbarkItemsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_includes response.body, I18n.t("redbark_items.setup_accounts.fetch_failed")
-    assert_includes response.body, I18n.t("redbark_items.setup_accounts.api_error", message: "Redbark is down")
+    assert_not_includes response.body, "Redbark is down"
+    message = I18n.t("provider_items.provider_errors.unavailable")
+    assert_includes response.body, I18n.t("redbark_items.setup_accounts.api_error", message: message)
     assert_select "input[type=hidden][name='account_types[#{@redbark_account.id}]'][value=Depository]"
     assert_select "form[action=?] button[type=submit][disabled]", complete_account_setup_redbark_item_path(@redbark_item), count: 0
   end
