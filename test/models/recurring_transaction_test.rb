@@ -575,6 +575,16 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     assert_equal "Bank fee", recurring.unredact_name("Bank fee", member)
   end
 
+  test "a bill named after a deleted account reads as before only for those who could open it" do
+    recurring = create_series_from_transfer_fee_to_hidden_account
+    hidden = Account.find(recurring.named_account.account_id)
+    hidden.destroy!
+
+    recurring.reload
+    assert_equal "Transfer fee — Transfer to Hidden Savings", recurring.display_name(users(:family_admin).accessible_account_ids)
+    assert_equal "Transfer fee — Transfer to another account", recurring.display_name(users(:family_member).accessible_account_ids)
+  end
+
   test "unredact_name keeps the stored name when the stand-in comes back after access was granted" do
     recurring = create_series_from_transfer_fee_to_hidden_account
 

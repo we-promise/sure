@@ -28,7 +28,7 @@ class Current < ActiveSupport::CurrentAttributes
   end
 
   def accessible_account_ids
-    @accessible_account_ids ||= Array(accessible_accounts).map(&:id).to_set
+    @accessible_account_ids ||= Account::AccessibleIds.new(Array(accessible_accounts).map(&:id), user_id: user&.id)
   end
 
   def finance_accounts

@@ -10,11 +10,16 @@ class WeeklyCleanup::Detectors::DuplicateImportedEntries < WeeklyCleanup::Detect
       .where("entries.date >= ? AND entries.date <= ?", today - DUPLICATE_WINDOW.in_days.to_i, today)
       .group(:account_id, :date, :amount, Arel.sql("lower(entries.name)"))
       .having("COUNT(*) > 1")
-      .pluck(:account_id, :date, :amount, Arel.sql("lower(entries.name)"), Arel.sql("COUNT(*)"))
+      .pluck(:account_id, :date, :amount, Arel.sql("lower(entries.name)"), Arel.sql("COUNT(*)"), Arel.sql("(ARRAY_AGG(entries.id))[1]"))
 
-    samples = groups.first(MAX_SAMPLES).map do |account_id, date, amount, name, n|
+    # One entry of each group, whose name is read as the user may read it
+    # (Entry#name_for); the group's name is that name in lower case.
+    shown = groups.first(MAX_SAMPLES)
+    sample_entries = Entry.where(id: shown.map(&:last)).index_by(&:id)
+
+    samples = shown.map do |account_id, date, _amount, _name, n, entry_id|
       account_name = accounts.detect { |a| a.id == account_id }&.name || "?"
-      "#{date} — #{name} (#{n}x, #{account_name})"
+      "#{date} — #{sample_entries[entry_id].name_for(accessible_account_ids).downcase} (#{n}x, #{account_name})"
     end
 
     finding(

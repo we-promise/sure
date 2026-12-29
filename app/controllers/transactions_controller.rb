@@ -457,9 +457,10 @@ class TransactionsController < ApplicationController
       # Default activity label if not provided
       activity_label ||= is_sell ? "Sell" : "Buy"
 
-      # Create trade entry with note about conversion
+      # Create trade entry with note about conversion. The note stays on the
+      # account for everyone who can open it, so the name is as all of them read it.
       conversion_note = t("transactions.convert_to_trade.conversion_note",
-        original_name: @entry.name,
+        original_name: @entry.name_for(@entry.account.account_ids_open_to_every_reader),
         original_date: I18n.l(@entry.date, format: :long))
 
       new_entry = @entry.account.entries.create!(

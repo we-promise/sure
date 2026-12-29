@@ -249,7 +249,7 @@ class User < ApplicationRecord
   # Ids of #accessible_accounts, read fresh on each call, e.g. to tell whether
   # a name may show an account (Entry#name_for).
   def accessible_account_ids
-    accessible_accounts.pluck(:id).to_set
+    Account::AccessibleIds.new(accessible_accounts.pluck(:id), user_id: id)
   end
 
   def finance_accounts
