@@ -47,6 +47,7 @@ class User < ApplicationRecord
   MFA_BACKUP_CODE_COUNT = 8
 
   validates :email, presence: true, uniqueness: true, format: { with: URI::MailTo::EMAIL_REGEXP }
+  validate :email_not_reserved_by_legacy_user, if: :will_save_change_to_email?
   validate :ensure_valid_profile_image
   validates :default_period, inclusion: { in: Period::PERIODS.keys }
   validates :default_account_order, inclusion: { in: AccountOrder::ORDERS.keys }
@@ -102,17 +103,23 @@ class User < ApplicationRecord
     User.exists? ? fallback_role : :super_admin
   end
 
-  # Deterministic lookups like `find_by(email:)` and `authenticate_by` miss
-  # rows whose email is still legacy plaintext (stored before encryption was
-  # active and not yet re-encrypted by `bin/rails security:backfill_encryption`):
-  # extend_queries does not cover attributes that also use `normalizes`. The
-  # fallback matches those rows by their literal column value.
+  # A literal legacy match may also be returned by Rails' extended queries.
+  # Only a second, distinct record makes the identity ambiguous.
   def self.find_by_email_with_legacy_fallback(email)
     normalized = email.to_s.strip.downcase
     return nil if normalized.blank?
 
-    find_by(email: normalized) || find_by_legacy_plaintext_email(normalized)
+    legacy = find_by_legacy_plaintext_email(normalized)
+    return find_by(email: normalized) unless legacy
+    return nil if conflicting_email_identity?(legacy, normalized)
+
+    legacy
   end
+
+  def self.conflicting_email_identity?(legacy, normalized)
+    where(email: normalized).where.not(id: legacy.id).exists?
+  end
+  private_class_method :conflicting_email_identity?
 
   # Takes the legacy path only for a plaintext row; every other case goes
   # through authenticate_by, which stays timing-safe for wrong passwords and
@@ -129,7 +136,8 @@ class User < ApplicationRecord
     normalized = email.to_s.strip.downcase
     legacy_user = find_by_legacy_plaintext_email(normalized)
     user = legacy_user || find_by(email: normalized)
-    if user && user.password_digest.blank?
+    ambiguous = legacy_user && conflicting_email_identity?(legacy_user, normalized)
+    if ambiguous || (user && user.password_digest.blank?)
       new(password: password)
       return nil
     end
@@ -336,6 +344,15 @@ class User < ApplicationRecord
   end
 
   private
+
+    # Do not rely on extended deterministic queries including plaintext when
+    # normalization or encryption settings change during a migration.
+    def email_not_reserved_by_legacy_user
+      return if errors[:email].any? || email.blank?
+      return unless User.encryption_ready?
+
+      errors.add(:email, :taken) if User.where("email = ?", email).where.not(id: id).exists?
+    end
 
     def losing_super_admin_privileges?
       (role_changed? && role_was == "super_admin" && role != "super_admin") ||
