@@ -378,6 +378,7 @@ class SettingsTest < ApplicationSystemTestCase
     end
 
     def open_settings_from_sidebar
+      visit root_path
       user_menu = find("div[data-testid=user-menu]", match: :first, visible: :visible)
       within user_menu do
         find("[data-DS--popover-target='button']", match: :first).click

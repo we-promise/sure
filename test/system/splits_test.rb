@@ -22,6 +22,23 @@ class SplitsTest < ApplicationSystemTestCase
     end
   end
 
+  test "a category too long for one line of the picker shows its full name" do
+    long = @user.family.categories.create!(name: "Restaurants, takeaway, and delivery on weekdays", parent: categories(:food_and_drink))
+
+    visit edit_transaction_split_path(@entry)
+
+    within all(".category-select-container", minimum: 2).first do
+      find("button[aria-haspopup='listbox']").click
+      find("[data-select-target='menu'].opacity-100 input[type='search']").set("takeaway")
+      option = find("[role='option'][data-value='#{long.id}']", text: long.display_name_with_parent)
+      clipped = page.evaluate_script("[...arguments[0].querySelectorAll('span')].some((el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX !== 'visible')", option)
+      overflow = page.evaluate_script("arguments[0].scrollWidth - arguments[0].clientWidth", option)
+
+      assert_not clipped, "the name is cut short"
+      assert_operator overflow, :<=, 0, "the name runs past its row"
+    end
+  end
+
   test "edit dialog saves the merchant and tags picked with the DS pickers" do
     merchant = @user.family.merchants.create!(name: "Split Grocer")
 
