@@ -76,6 +76,11 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
           enum: AMOUNT_TYPES,
           description: "income/inflow makes the amount negative (money in), expense/outflow positive (money out). Without `amount`, applies to the current amount. Needed when the amount changes direction."
         },
+        nature: {
+          type: "string",
+          enum: %w[income expense],
+          description: "Backward-compatible alias for type. Do not send both with different values."
+        },
         notes: {
           type: [ "string", "null" ],
           description: "New transaction notes. Use null to clear notes. Omit to leave unchanged."
@@ -107,6 +112,12 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
   end
 
   def call(params = {})
+    params = params.dup
+    if params.key?("nature")
+      return error("invalid_nature", "nature must be either 'expense' or 'income'.") unless params["nature"].to_s.in?(%w[income expense])
+      return error("conflicting_type", "type and nature must agree when both are provided.") if params.key?("type") && params["type"].to_s != params["nature"].to_s
+      params["type"] ||= params["nature"]
+    end
     transaction = find_transaction(params["id"])
     return error("not_found", "Transaction with id '#{params["id"]}' not found.") unless transaction
 
@@ -148,6 +159,13 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
     ineligible = nil
 
     Entry.transaction do
+      level = (params.keys & WRITE_ONLY_PARAMS).any? ? Account::MutationAccess::WRITE : Account::MutationAccess::ANNOTATE
+      locked_account = Account::MutationAccess.lock!(accounts: [ entry.account ], user:, level:).fetch(entry.account_id.to_s)
+      unless permitted_to_update?(locked_account, params)
+        ineligible = error("not_authorized", "You do not have permission to update this transaction.")
+        next
+      end
+      entry.account = locked_account
       # Re-checked under the row lock: Transfer#confirm! sets a leg's kind,
       # and split_once!/resplit! take this same lock before adding parts, so
       # a transfer or split committed since the checks above is seen here.
@@ -182,6 +200,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       end
 
       entry.update!(entry_attrs)
+      financial_changed = entry.saved_change_to_date? || entry.saved_change_to_amount?
       label_changed = entry.entryable.saved_change_to_investment_activity_label?
       # Before the tag saves below, which replace the transaction's
       # saved_changes and would leave the kind and category unlocked.
@@ -196,7 +215,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       # Provider imports reclassify the kind (a transfer flag becomes
       # funds_movement) and refill a blank activity label whatever their locks,
       # unless the entry is user-modified, as the web form marks it.
-      entry.mark_user_modified! if kind_changed || label_changed
+      entry.mark_user_modified! if financial_changed || kind_changed || label_changed
 
       entry.sync_account_later
     end
@@ -210,6 +229,8 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       transaction: serialize(transaction.reload),
       message: "Transaction '#{transaction.entry.name}' updated."
     }
+  rescue Account::MutationAccess::Denied
+    error("not_authorized", "You do not have permission to update this transaction.")
   rescue ActiveRecord::RecordInvalid => e
     error("validation_failed", e.record.errors.full_messages.join("; "))
   end
@@ -412,6 +433,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         amount: entry.amount.abs,
         currency: entry.currency,
         classification: entry.classification,
+        nature: entry.classification,
         notes: entry.notes,
         kind: transaction.kind,
         investment_activity_label: transaction.investment_activity_label,

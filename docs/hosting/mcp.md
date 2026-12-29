@@ -173,6 +173,38 @@ worker polls that queue, or too many calls are already waiting, they answer
 `isError` with a "busy, try again" message; `import_bank_statement` says to call
 again with the same `pdf_import_id` when its extraction is still running.
 
+### Transaction creation and deletion contracts
+
+`create_transaction` preserves the existing signed-amount contract: `account_id`,
+`date`, `amount`, and `name` are required. A negative amount is income; optional
+`type` (`income`, `expense`, `inflow`, or `outflow`) derives the sign from its
+magnitude. `external_id` remains optional for these callers, but a call without
+one is not safe to retry automatically.
+
+The magnitude-based contract accepts `nature: income/expense`, a strictly positive
+`amount`, and a required stable `external_id`. Both contracts honor explicit
+`currency`, `source`, and `user_modified`. Currency defaults to the account's;
+source defaults to `mcp` and must be paired with an external ID. Provider-sync
+protection defaults to true with `nature` and false with the signed/type contract.
+Contradictory `type`/`nature` values are rejected without a write.
+
+Responses retain the existing signed string amount for signed/type requests and
+the absolute amount plus `nature` for magnitude requests. Both include transaction,
+entry and account IDs. Reusing a `(source, external_id)` pair anywhere in the
+family is accepted only for the same canonical creation request, including its
+account, currency, direction, annotations and provider-sync protection.
+
+`delete_transaction` retains optional `account_id` as a safety guard. A mismatch
+or malformed guard cannot delete anything; split and linked-transfer transactions
+require their dedicated workflows. `delete_category` accepts upstream's
+`replacement_id` and the existing `replacement_category_id` alias, rejecting
+conflicting replacements.
+
+`delete_transfer` uses the same unlink operation as `unmatch_transfer` with
+`reject: false`: it preserves the two principal transactions but permanently
+deletes associated fees. Its response lists `deleted_fee_transactions` and
+`remaining_transaction_ids`. Confirm the fee deletion before invoking it.
+
 ### Preview Tools
 
 These additional tools appear only when the MCP user has opted into preview

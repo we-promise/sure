@@ -90,10 +90,8 @@ module Assistant
       REGISTRY.keys
     end
 
-    # The single registry behind both the builtin chat and the /mcp endpoint's
-    # tools/list — a function class added here is immediately callable by an
-    # external agent, so pass the user to keep preview tools out of the default
-    # surface.
+    # Registry for the builtin assistant. MCP extends it with its dedicated
+    # financial lifecycle tools through mcp_function_classes below.
     def function_classes(user = nil)
       classes = [
         Function::GetTransactions,
@@ -138,6 +136,26 @@ module Assistant
       classes += PREVIEW_FUNCTION_CLASSES if user&.preview_features_enabled?
       classes -= FAMILY_CONFIG_FUNCTION_CLASSES if user&.guest?
       classes.select { |fn_class| ALWAYS_LISTED_FUNCTION_CLASSES.include?(fn_class) || ai_feature_available?(fn_class, user) }
+    end
+
+    # These financial lifecycle tools are exposed only over MCP. They are
+    # intentionally kept out of the builtin assistant's configurable registry.
+    def mcp_function_classes(user = nil)
+      classes = function_classes(user) + [
+        Function::GetAccountTypes,
+        Function::GetTransfers,
+        Function::GetGoals,
+        Function::CreateAccount,
+        Function::UpdateAccount,
+        Function::DeleteAccount,
+        Function::CreateTransfer,
+        Function::DeleteTransfer,
+        Function::UpdateGoal,
+        Function::DeleteGoal,
+        Function::DeleteTag
+      ]
+      classes.delete(Function::DeleteTag) if user&.guest?
+      classes
     end
 
     private
