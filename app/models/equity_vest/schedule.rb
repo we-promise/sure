@@ -12,7 +12,7 @@ class EquityVest::Schedule
 
   attribute :equity_grant_id, :string
   attribute :vest_date, :date
-  attribute :units, :decimal
+  attribute :units, :decimal, scale: 6 # as the column, so what it would round to zero is refused here
   attribute :every_months, :integer
   attribute :count, :integer
 
@@ -20,6 +20,7 @@ class EquityVest::Schedule
   validates :units, numericality: { greater_than: 0, less_than: EquityGrant::AMOUNT_LIMIT }
   validates :count, numericality: { in: 1..MAX_VESTS }, allow_nil: true
   validates :every_months, numericality: { in: 1..MAX_VESTS }, if: :repeating?
+  validate :ends_before_forfeiture
 
   def grant
     @grant ||= account.equity_grants.find_by(id: equity_grant_id)
@@ -39,6 +40,13 @@ class EquityVest::Schedule
   end
 
   private
+    # Vests after that date never count, so they would be added without showing.
+    def ends_before_forfeiture
+      return if errors.any? || grant.forfeited_on.nil? || dates.last <= grant.forfeited_on
+
+      errors.add(:base, I18n.t("equity_vests.create.after_forfeiture", date: I18n.l(grant.forfeited_on, format: :long)))
+    end
+
     def repeating?
       count.to_i > 1
     end

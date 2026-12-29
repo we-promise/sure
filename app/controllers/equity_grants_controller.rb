@@ -33,7 +33,7 @@ class EquityGrantsController < ApplicationController
   end
 
   def update
-    if @grant.update(grant_params)
+    if @grant.update(changed_grant_params)
       frame_redirect_to grants_tab_path, notice: t(".updated")
     else
       render :edit, status: :unprocessable_entity
@@ -68,5 +68,12 @@ class EquityGrantsController < ApplicationController
 
     def grant_params
       params.require(:equity_grant).permit(:grant_identifier, :ticker, :grant_type, :grant_date, :total_units, :strike_price, :forfeited_on, :notes)
+    end
+
+    # Without a forfeit date the form didn't change, so a form opened before the
+    # grant was forfeited doesn't bring its units back.
+    def changed_grant_params
+      opened_with = params[:equity_grant][:forfeited_on_was]
+      grant_params[:forfeited_on] == opened_with ? grant_params.except(:forfeited_on) : grant_params
     end
 end

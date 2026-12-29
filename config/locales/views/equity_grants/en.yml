@@ -87,6 +87,7 @@ en:
       type: Type
   equity_vests:
     create:
+      after_forfeiture: This grant was forfeited on %{date}, and vests after that date don't count. Change or clear the date on the grant first.
       created:
         zero: No new vests added.
         one: 1 vest added.

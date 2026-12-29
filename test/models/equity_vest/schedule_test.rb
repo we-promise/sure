@@ -34,12 +34,23 @@ class EquityVest::ScheduleTest < ActiveSupport::TestCase
   test "refuses what it can't schedule, and adds nothing" do
     good = { vest_date: "2026-03-15", units: "20", count: "4", every_months: "3" }
 
-    { vest_date: "", units: "0", count: "121", every_months: "", equity_grant_id: "" }.each do |field, value|
+    [ [ :vest_date, "" ], [ :units, "0" ], [ :units, "0.0000001" ], [ :count, "121" ], [ :every_months, "" ], [ :equity_grant_id, "" ] ].each do |field, value|
       schedule = build(**good, field => value)
       assert_not schedule.save, "#{field} #{value.inspect} should be refused"
     end
     assert_empty @grant.vests.reload
     assert build(**good, count: "120", every_months: "1").save
+  end
+
+  test "refuses vests after the grant was forfeited, and says so" do
+    @grant.update!(forfeited_on: Date.new(2026, 6, 15))
+
+    late = build(vest_date: "2026-03-15", units: "20", count: "3", every_months: "3")
+    assert_not late.save
+    assert_match "forfeited on June 15, 2026", late.errors.full_messages.sole
+    assert_empty @grant.vests.reload
+
+    assert build(vest_date: "2026-03-15", units: "20", count: "2", every_months: "3").save
   end
 
   private

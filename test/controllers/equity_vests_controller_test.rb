@@ -65,10 +65,8 @@ class EquityVestsControllerTest < ActionDispatch::IntegrationTest
     @account.account_shares.find_or_initialize_by(user: users(:family_member)).update!(permission: "read_only")
     sign_in users(:family_member)
 
-    assert_no_difference "EquityVest.count" do
-      add_vests(vest_date: "2026-06-15", units: "20")
-      delete equity_vest_url(vest)
-    end
+    assert_no_difference("EquityVest.count") { add_vests(vest_date: "2026-06-15", units: "20") }
+    assert_no_difference("EquityVest.count") { delete equity_vest_url(vest) }
   end
 
   private

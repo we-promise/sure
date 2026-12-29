@@ -14,6 +14,7 @@
     </div>
     <p class="text-xs text-secondary px-1"><%= t(".strike_price_hint") %></p>
     <% if grant.persisted? %>
+      <%= form.hidden_field :forfeited_on_was, id: nil %>
       <%= form.date_field :forfeited_on, label: t(".forfeited_on"), help_text: t(".forfeited_on_hint") %>
     <% end %>
     <%= form.text_field :notes, label: t(".notes"), maxlength: 500 %>

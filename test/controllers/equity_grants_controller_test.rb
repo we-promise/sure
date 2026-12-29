@@ -120,6 +120,20 @@ class EquityGrantsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[aria-label='Upcoming vests']", count: 1
   end
 
+  test "saving a form opened before the grant was forfeited keeps it forfeited" do
+    get edit_equity_grant_url(@grant)
+    opened_with = css_select("input[type=hidden][name='equity_grant[forfeited_on_was]']").sole["value"].to_s
+    @grant.forfeit!
+
+    patch equity_grant_url(@grant), params: { equity_grant: { notes: "Refresher", forfeited_on: "", forfeited_on_was: opened_with } }
+    assert_equal [ "Refresher", Date.current ], [ @grant.reload.notes, @grant.forfeited_on ]
+
+    get edit_equity_grant_url(@grant)
+    opened_with = css_select("input[type=hidden][name='equity_grant[forfeited_on_was]']").sole["value"]
+    patch equity_grant_url(@grant), params: { equity_grant: { forfeited_on: "", forfeited_on_was: opened_with } }
+    assert_nil @grant.reload.forfeited_on
+  end
+
   test "deletes a grant with its vests" do
     @grant.vests.create!(vest_date: Date.current, units: 1)
 
