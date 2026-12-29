@@ -26,7 +26,8 @@ class OpenfeedItem::Syncer < ProviderItem::Syncer
     end
 
     def collect_processing_warnings(sync, _linked_accounts)
-      counts = sync.sync_stats.slice("accounts_not_listed", "account_details_failed").select { |_, count| count.positive? }
+      counts = sync.sync_stats.slice("accounts_not_listed", "account_details_failed", "transactions_unusable")
+                   .select { |_, count| count.positive? }
       return if counts.empty?
 
       collect_data_quality_stats(sync,

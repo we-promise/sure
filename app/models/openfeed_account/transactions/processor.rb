@@ -55,17 +55,13 @@ class OpenfeedAccount::Transactions::Processor
 
     # Returns nil for a row that is skipped
     def process_transaction(row)
-      return if row["transactionId"].blank?
-
-      amount = parse_decimal(row["amount"])
-      date = transaction_date(row, time_zone: openfeed_account.openfeed_item.time_zone)
-      return if amount.nil? || date.nil?
+      return unless usable_row?(row)
 
       import_adapter.import_transaction(
         external_id: external_id(row),
-        amount: -amount, # openfeed reports money out as negative
+        amount: -parse_decimal(row["amount"]), # openfeed reports money out as negative
         currency: parse_currency(row["currency"]) || openfeed_account.currency,
-        date: date,
+        date: transaction_date(row, time_zone: openfeed_account.openfeed_item.time_zone),
         name: name_for(row),
         source: "openfeed",
         merchant: merchant_for(row),

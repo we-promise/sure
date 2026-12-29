@@ -124,6 +124,35 @@ class OpenfeedItem::SyncerTest < ActiveSupport::TestCase
     end
   end
 
+  test "rows that cannot be read are a data quality warning only in the sync that fetched them" do
+    everyday, home_loan = openfeed_accounts(:everyday, :home_loan)
+    AccountProvider.create!(account: accounts(:depository), provider: everyday)
+    AccountProvider.create!(account: accounts(:loan), provider: home_loan)
+    good = { "transactionId" => "good", "amount" => "-1", "transactionDate" => "2026-03-09" }
+    undated = good.except("transactionDate").merge("transactionId" => "undated")
+    provider = mock
+    provider.stubs(get_balance: { "currency" => "AUD" }, get_account_detail: {})
+    provider.stubs(:list_accounts).returns(%w[acc_everyday acc_loan].map { |id| { "accountId" => id, "displayName" => id } })
+    @item.stubs(openfeed_provider: provider, last_synced_at: Time.current)
+
+    {
+      [ [ good, undated ], [ good.except("transactionId"), good.merge("amount" => "n/a") ] ] => "3 openfeed transactions were skipped because they had no usable ID, amount or date.",
+      [ [ good ], [ undated ] ] => "1 openfeed transaction was skipped because it had no usable ID, amount or date.",
+      [ [ good ], [] ] => nil
+    }.each do |(everyday_rows, loan_rows), message|
+      provider.stubs(:get_transactions).with(has_entry(account_id: "acc_everyday")).returns(everyday_rows)
+      provider.stubs(:get_transactions).with(has_entry(account_id: "acc_loan")).returns(loan_rows)
+      sync = Sync.create!(syncable: @item)
+
+      @syncer.perform_sync(sync)
+
+      stats = sync.reload.sync_stats
+      assert_equal 0, stats["total_errors"]
+      assert_equal [ message ].compact, Array(stats["data_quality_details"]).pluck("message")
+    end
+    assert_includes everyday.reload.raw_transactions_payload, undated
+  end
+
   test "an account skipped in setup is not awaiting it" do
     @item.stubs(:import_latest_openfeed_data).returns(success: true)
     @item.openfeed_accounts.update_all(ignored: true)

@@ -48,6 +48,7 @@ class OpenfeedItem::Importer
         "accounts_not_listed" => 0,
         "balances_failed" => 0,
         "transactions_failed" => 0,
+        "transactions_unusable" => 0,
         "account_details_failed" => 0
       }
     end
@@ -118,6 +119,8 @@ class OpenfeedItem::Importer
           oldest_date: oldest_transaction_date(openfeed_account, stored, pending)
         )
         fetched = fetched.reject { |row| pending_row?(row) } unless Setting.syncs_include_pending
+        # Only fetched rows count: an undated one can stay stored, and would warn on every sync
+        stats["transactions_unusable"] += fetched.count { |row| !usable_row?(row) }
         # Stored pending rows are left out: one may have posted under a new id
         openfeed_account.upsert_openfeed_transactions_snapshot!(merge_transactions(stored, fetched))
       end

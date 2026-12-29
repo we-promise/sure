@@ -91,6 +91,9 @@ en:
       transactions_failed:
         one: "%{count} openfeed account had transaction import failures."
         other: "%{count} openfeed accounts had transaction import failures."
+      transactions_unusable:
+        one: "%{count} openfeed transaction was skipped because it had no usable ID, amount or date."
+        other: "%{count} openfeed transactions were skipped because they had no usable ID, amount or date."
     openfeed_item:
       delete: "Delete connection"
       deletion_in_progress: "deletion in progress..."

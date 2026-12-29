@@ -12,6 +12,11 @@ module OpenfeedAccount::DataHelpers
       row["status"] == "PENDING"
     end
 
+    # Without an id, an amount and a date, a row cannot become a transaction
+    def usable_row?(row)
+      row["transactionId"].present? && parse_decimal(row["amount"]).present? && transaction_date(row, time_zone: "UTC").present?
+    end
+
     def parse_decimal(value)
       decimal = BigDecimal(value.to_s, exception: false)
       decimal if decimal&.finite?
