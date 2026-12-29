@@ -251,6 +251,57 @@ class Security::ResolverTest < ActiveSupport::TestCase
     end
   end
 
+  test "a failed provider search leaves a shared online security as it is" do
+    # Held by another family. The row has no country, so the country-filtered
+    # DB lookup of a US family misses it.
+    shared = Security.create!(ticker: "NESN.SW", exchange_operating_mic: "XSWX", price_provider: "yahoo_finance")
+
+    provider = mock("yahoo_finance_provider")
+    provider.stubs(:class).returns(Provider::YahooFinance)
+    provider.expects(:search_securities).raises(StandardError, "timed out")
+    Security.stubs(:providers).returns([ provider ])
+    Security.stubs(:enabled_securities_providers).returns([ "yahoo_finance" ])
+
+    assert_no_difference "Security.count" do
+      resolved = Security::Resolver.new("NESN.SW", exchange_operating_mic: "XSWX", country_code: "US").resolve
+
+      assert_equal shared, resolved
+    end
+
+    other_familys_copy = Security.find(shared.id)
+    refute other_familys_copy.offline?
+    assert_nil other_familys_copy.offline_reason
+    assert_nil other_familys_copy.country_code
+
+    # The other family can still fetch a price that is not stored yet
+    Security.stubs(:provider_for).with("yahoo_finance").returns(provider)
+    provider.expects(:fetch_security_price)
+      .with(symbol: "NESN.SW", exchange_operating_mic: "XSWX", date: Date.current)
+      .returns(provider_success_response(
+        OpenStruct.new(symbol: "NESN.SW", date: Date.current, price: 80, currency: "CHF", exchange_operating_mic: "XSWX")
+      ))
+
+    assert_equal 80, other_familys_copy.find_or_fetch_price&.price
+  end
+
+  test "a search without a match in the family's country leaves a shared online security as it is" do
+    shared = Security.create!(ticker: "NESN.SW", exchange_operating_mic: "XSWX", price_provider: "yahoo_finance")
+    swiss_listing = Security.new(ticker: "NESN.SW", exchange_operating_mic: "XSWX", country_code: "CH")
+
+    Security.expects(:search_provider).returns([ swiss_listing ])
+
+    assert_no_difference "Security.count" do
+      resolved = Security::Resolver.new("NESN.SW", exchange_operating_mic: "XSWX", country_code: "US").resolve
+
+      assert_equal shared, resolved
+    end
+
+    shared.reload
+    refute shared.offline?
+    assert_nil shared.offline_reason
+    assert_nil shared.country_code
+  end
+
   test "genuine no-match from a successful provider search still uses the generic offline fallback" do
     Security.expects(:search_provider).returns([])
 
@@ -341,6 +392,7 @@ class Security::ResolverTest < ActiveSupport::TestCase
     resolved.reload
     assert resolved.offline?
     assert_equal "health_check_failed", resolved.offline_reason
+    assert_equal "US", resolved.country_code
   end
 
   test "bypasses the DB fast path and retries the provider for a resolution_pending security" do

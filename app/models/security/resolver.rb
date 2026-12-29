@@ -51,6 +51,11 @@ class Security::Resolver
         exchange_operating_mic: exchange_operating_mic
       )
 
+      # Rows are shared between families, and neither a failed search nor one
+      # without a match for this family's country says that a listing already
+      # online can't be priced, so it stays as it is.
+      return security if security.persisted? && !security.offline?
+
       security.offline = true # This tells us that we shouldn't try to fetch prices later
       # The caller's country is the family's, a search hint rather than the
       # listing, so it never replaces a country the row already trusts.
