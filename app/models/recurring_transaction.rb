@@ -318,7 +318,7 @@ class RecurringTransaction < ApplicationRecord
   # A manually declared bill may carry started_on. That date bounds the
   # historical window, so the backfill generates up to 12 past cycles and keeps
   # them as history instead of pruning them as fabricated debt.
-  def reconstruct_history!(as_of: Date.current, from: nil)
+  def reconstruct_history!(as_of: Date.current, from: nil, prune: nil)
     return true if family.recurring_transactions_disabled?
 
     Pipeline.with_family_lock(family_id) do
@@ -340,13 +340,15 @@ class RecurringTransaction < ApplicationRecord
       # backfiller's, so a pause that committed since this record was read
       # is respected.
       series_scope.find_each { |series| OccurrenceGenerator.new(series).generate! }
+      keep_history = latest.started_on.present?
       HistoryBackfiller.new(
         family,
         months: Pipeline::FIRST_RUN_BACKFILL_MONTHS,
         from: from,
         series_scope: series_scope,
         as_of: as_of,
-        keep_history: latest.started_on.present?
+        keep_history: keep_history,
+        prune: prune.nil? ? !keep_history : prune
       ).run!
     end
   end
@@ -363,16 +365,16 @@ class RecurringTransaction < ApplicationRecord
   # confirmed payment is safe to remove because it represented no money.
   def trim_unallocated_history_before_started_on!
     cutoff = started_on
-    scope = recurring_occurrences.where(historical: true).open_status
+    scope = recurring_occurrences.where(historical: true)
     scope = scope.where("due_on < ?", cutoff) if cutoff.present?
 
     scope.pluck(:id).each do |occurrence_id|
       RecurringOccurrence.transaction do
+        RecurringTransaction.lock.where(id: id).pluck(:id)
         occurrence = RecurringOccurrence.lock.find_by(id: occurrence_id)
         next unless occurrence
         next unless occurrence.recurring_transaction_id == id
         next unless occurrence.historical?
-        next unless occurrence.status == "scheduled"
         next if cutoff.present? && !(occurrence.due_on < cutoff)
 
         # An automatic backfill match is not a user-recorded payment: once the
@@ -384,10 +386,10 @@ class RecurringTransaction < ApplicationRecord
             RecurringTransaction::Allocator.new(occurrence).unallocate!(allocation)
           end
           occurrence.reload
-          next unless occurrence.status == "scheduled"
         end
 
         next if RecurringAllocation.confirmed.exists?(recurring_occurrence_id: occurrence.id)
+        next unless occurrence.status == "scheduled"
 
         occurrence.delete
       end
@@ -431,10 +433,11 @@ class RecurringTransaction < ApplicationRecord
   end
 
   def backfill_history_from_started_on
-    BackfillRecurringHistoryJob.perform_later(id, Date.current)
+    prune = false # started_on changes must not prune genuine non-historical arrears
+    BackfillRecurringHistoryJob.perform_later(id, Date.current, prune: prune)
   rescue StandardError => e
     Rails.error.report(e, handled: true, context: { recurring_transaction_id: id })
-    reconstruct_declared_history_now
+    reconstruct_declared_history_now(prune: prune)
   end
 
   # Skipping under a held lock used to leave the bill without history for
@@ -478,7 +481,7 @@ class RecurringTransaction < ApplicationRecord
   # The inline fallback mirrors the job: a paused or inactive bill only trims
   # generated open history, never runs the family-wide matcher that could
   # confirm payments onto it.
-  def reconstruct_declared_history_now
+  def reconstruct_declared_history_now(prune: nil)
     unless active?
       acquired = Pipeline.with_family_lock(family_id) do
         RecurringTransaction.find_by(id: id)&.trim_unallocated_history_before_started_on!
@@ -488,11 +491,11 @@ class RecurringTransaction < ApplicationRecord
       return
     end
 
-    BackfillRecurringHistoryJob.perform_later(id, Date.current) unless reconstruct_history!
+    BackfillRecurringHistoryJob.perform_later(id, Date.current, prune: prune) unless reconstruct_history!(prune: prune)
   rescue StandardError => e
     Rails.error.report(e, handled: true, context: { recurring_transaction_id: id })
     begin
-      BackfillRecurringHistoryJob.perform_later(id, Date.current)
+      BackfillRecurringHistoryJob.perform_later(id, Date.current, prune: prune)
     rescue StandardError => enqueue_error
       Rails.error.report(enqueue_error, handled: true, context: { recurring_transaction_id: id })
     end

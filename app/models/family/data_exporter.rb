@@ -753,6 +753,7 @@ class Family::DataExporter
         cancelled_on: recurring_transaction.cancelled_on,
         anchor_date: recurring_transaction.anchor_date,
         declared_on: recurring_transaction.declared_on,
+        started_on: recurring_transaction.started_on,
         end_mode: recurring_transaction.end_mode,
         end_on: recurring_transaction.end_on,
         end_after_count: recurring_transaction.end_after_count,
@@ -792,6 +793,7 @@ class Family::DataExporter
         snoozed_until: occurrence.snoozed_until,
         closed_at: occurrence.closed_at,
         closed_source: occurrence.closed_source,
+        historical: occurrence.historical,
         notes: occurrence.notes
       }
     end

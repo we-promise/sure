@@ -42,12 +42,10 @@ end %>
       <div class="flex items-center gap-4">
         <div class="min-w-0 space-y-0.5">
           <p class="text-2xl font-medium text-primary privacy-sensitive">
-            <% if @occurrence.paid? %>
-              <% if hidden_allocations && visible_paid.zero? %>
-                <%= t(".settled") %>
-              <% else %>
-                <%= t(".paid_headline", amount: format_money(paid)) %>
-              <% end %>
+            <% if hidden_allocations %>
+              <%= t(".settled") if @occurrence.paid? %>
+            <% elsif @occurrence.paid? %>
+              <%= t(".paid_headline", amount: format_money(paid)) %>
             <% elsif @occurrence.skipped? %>
               <%= t(".skipped") %>
             <% elsif @occurrence.missed? %>
@@ -65,13 +63,15 @@ end %>
             </p>
           <% end %>
         </div>
-        <div class="ml-auto shrink-0">
-          <%= render DS::ProgressRing.new(
+        <% unless hidden_allocations %>
+          <div class="ml-auto shrink-0">
+            <%= render DS::ProgressRing.new(
                 percent: percent,
                 size: 56,
                 tone: @occurrence.paid? ? :success : (@occurrence.overdue? ? :destructive : :neutral)
               ) %>
-        </div>
+          </div>
+        <% end %>
       </div>
 
       <%# What has already paid this, and the only route in the app to undo it. %>

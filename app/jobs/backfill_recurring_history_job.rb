@@ -11,7 +11,7 @@ class BackfillRecurringHistoryJob < ApplicationJob
 
   # as_of is the day the bill was activated or declared. Jobs queued before it
   # was passed run for today.
-  def perform(series_id, as_of = nil)
+  def perform(series_id, as_of = nil, prune: nil)
     series = RecurringTransaction.find_by(id: series_id)
     return unless series
 
@@ -28,6 +28,6 @@ class BackfillRecurringHistoryJob < ApplicationJob
       return
     end
 
-    raise FamilyLockHeld unless series.reconstruct_history!(as_of: as_of || Date.current)
+    raise FamilyLockHeld unless series.reconstruct_history!(as_of: as_of || Date.current, prune: prune)
   end
 end

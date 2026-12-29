@@ -16,7 +16,7 @@ class RecurringTransaction
     # run passes the day its caller wanted, so a backfill that waited on the
     # family lock deletes no more than an immediate run would have. Generation
     # and matching still run for today: rows due after as_of were owed.
-    def initialize(family, months: 6, from: nil, series_scope: nil, as_of: Date.current, keep_history: false)
+    def initialize(family, months: 6, from: nil, series_scope: nil, as_of: Date.current, keep_history: false, prune: nil)
       @family = family
       @months = months
       @explicit_from = from.present?
@@ -24,6 +24,7 @@ class RecurringTransaction
       @series_scope = series_scope
       @as_of = as_of
       @keep_history = keep_history
+      @prune = prune.nil? ? !keep_history : prune
     end
 
     # Returns the number of pruned occurrences.
@@ -61,7 +62,7 @@ class RecurringTransaction
 
       # Existing non-historical past rows are real debt, not backfilled
       # history; they are deliberately not promoted here.
-      keep_history ? 0 : prune_uncovered_past!
+      @prune ? prune_uncovered_past! : 0
     end
 
     private

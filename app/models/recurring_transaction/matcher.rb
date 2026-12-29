@@ -284,6 +284,7 @@ class RecurringTransaction
         target = target_cycle(series, entry, include_historical: include_historical)
         return if target.nil? || target.id == current.id
         return unless rehome_target?(target, current, entry)
+        return if target.historical? && !current.historical?
         return if target.historical? && series.started_on.present? && target.due_on < series.started_on
         return if target.historical? && !series.active?
 
