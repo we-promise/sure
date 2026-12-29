@@ -284,11 +284,9 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal 80, other_familys_copy.find_or_fetch_price&.price
   end
 
-  test "a search without a match in the family's country leaves a shared online security as it is" do
+  test "a search without a match leaves a shared online security as it is" do
     shared = Security.create!(ticker: "NESN.SW", exchange_operating_mic: "XSWX", price_provider: "yahoo_finance")
-    swiss_listing = Security.new(ticker: "NESN.SW", exchange_operating_mic: "XSWX", country_code: "CH")
-
-    Security.expects(:search_provider).returns([ swiss_listing ])
+    Security.expects(:search_provider).returns([])
 
     assert_no_difference "Security.count" do
       resolved = Security::Resolver.new("NESN.SW", exchange_operating_mic: "XSWX", country_code: "US").resolve
@@ -300,6 +298,32 @@ class Security::ResolverTest < ActiveSupport::TestCase
     refute shared.offline?
     assert_nil shared.offline_reason
     assert_nil shared.country_code
+  end
+
+  test "an explicitly chosen foreign listing resolves online for a family in another country" do
+    # With and without Yahoo's suffix, as Yahoo and as other providers report it
+    %w[NESN.SW NESN].each do |ticker|
+      swiss_listing = Security.new(ticker: ticker, exchange_operating_mic: "XSWX", country_code: "CH", price_provider: "yahoo_finance")
+      Security.stubs(:search_provider).returns([ swiss_listing ])
+
+      resolved = Security::Resolver.new(ticker, exchange_operating_mic: "XSWX", country_code: "US", price_provider: "yahoo_finance").resolve
+
+      refute resolved.reload.offline?, ticker
+      assert_equal [ ticker, "XSWX", "CH" ], [ resolved.ticker, resolved.exchange_operating_mic, resolved.country_code ]
+    end
+  end
+
+  test "a suffixed foreign ticker without an exchange resolves online for a family in another country" do
+    swiss_listing = Security.new(ticker: "NESN.SW", exchange_operating_mic: "XSWX", country_code: "CH")
+    Security.stubs(:search_provider).returns([ swiss_listing ])
+
+    resolved = Security::Resolver.new("NESN.SW", country_code: "US").resolve
+
+    refute resolved.reload.offline?
+    assert_equal [ "NESN.SW", "XSWX", "CH" ], [ resolved.ticker, resolved.exchange_operating_mic, resolved.country_code ]
+
+    other_ticker = Security::Resolver.new("NESN", country_code: "US").resolve
+    assert other_ticker.offline?, "A bare ticker does not name the foreign listing"
   end
 
   test "genuine no-match from a successful provider search still uses the generic offline fallback" do
@@ -658,6 +682,48 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal listed.id, holding.reload.security_id
   end
 
+  test "a keyless retry settles the placeholder of a suffixed ticker in place" do
+    yahoo = stub_keyless_yahoo
+    yahoo.stubs(:search_securities).raises(StandardError, "rate limited")
+    placeholder = Security::Resolver.new("NESN.SW").resolve
+    assert_equal "resolution_pending", placeholder.offline_reason
+    holding = accounts(:investment).holdings.create!(security: placeholder, date: Date.current, qty: 1, price: 80, amount: 80, currency: "CHF")
+
+    yahoo.stubs(:search_securities).returns(nestle_search_response)
+
+    assert_no_difference "Security.count" do
+      assert_equal placeholder, Security::Resolver.new("NESN.SW").resolve
+    end
+
+    placeholder.reload
+    assert_equal [ "NESN", "XSWX" ], [ placeholder.ticker, placeholder.exchange_operating_mic ]
+    refute placeholder.offline?
+    assert_equal placeholder.id, holding.reload.security_id
+  end
+
+  test "a suffixed ticker resolves to its own exchange under the keyless fallback" do
+    stub_keyless_yahoo.stubs(:search_securities).returns(nestle_search_response(other_listing: true))
+
+    chosen = Security::Resolver.new("NESN.SW", exchange_operating_mic: "XSWX", country_code: "US").resolve
+    refute chosen.offline?
+    assert_equal [ "NESN", "XSWX" ], [ chosen.ticker, chosen.exchange_operating_mic ]
+
+    assert_equal chosen, Security::Resolver.new("NESN.SW").resolve
+  end
+
+  test "a keyless retry merges the placeholder of a suffixed ticker into the listed security" do
+    placeholder = Security.create!(ticker: "NESN.SW", offline: true, offline_reason: "resolution_pending")
+    listed = Security.create!(ticker: "NESN", exchange_operating_mic: "XSWX", country_code: "CH")
+    holding = accounts(:investment).holdings.create!(security: placeholder, date: Date.current, qty: 1, price: 80, amount: 80, currency: "CHF")
+    stub_keyless_yahoo.stubs(:search_securities).returns(nestle_search_response)
+
+    assert_equal listed, Security::Resolver.new("NESN.SW").resolve
+    perform_enqueued_jobs(only: SecurityPlaceholderSettlementJob)
+
+    assert_not Security.exists?(placeholder.id)
+    assert_equal listed.id, holding.reload.security_id
+  end
+
   test "keeps the exact ticker held back for a placeholder when the search offers only other tickers" do
     listed = Security.create!(ticker: "PNDR", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
     Security.create!(ticker: "PNDR", offline: true, offline_reason: "resolution_pending")
@@ -734,6 +800,28 @@ class Security::ResolverTest < ActiveSupport::TestCase
   end
 
   private
+    # Yahoo standing in for Twelve Data, which has no key
+    def stub_keyless_yahoo
+      mock("yahoo_finance").tap do |yahoo|
+        yahoo.stubs(:class).returns(Provider::YahooFinance)
+        Provider::Registry.stubs(:yahoo_finance).returns(yahoo)
+        Provider::Registry.stubs(:twelve_data).returns(nil)
+        Setting.stubs(:enabled_securities_providers).returns([ "twelve_data" ])
+      end
+    end
+
+    def nestle_search_response(other_listing: false)
+      listings = [ [ "NESN.SW", "XSWX", "CH", "CHF" ] ]
+      listings.unshift([ "NESN", "XNYS", "US", "USD" ]) if other_listing
+
+      provider_success_response(listings.map do |symbol, mic, country, currency|
+        Provider::SecurityConcept::Security.new(
+          symbol: symbol, name: "Nestlé S.A.", logo_url: nil,
+          exchange_operating_mic: mic, country_code: country, currency: currency
+        )
+      end)
+    end
+
     def stub_listed_search(symbol, match_ticker: symbol)
       provider = mock("listed_provider")
       Security.stubs(:provider_for).with("yahoo_finance").returns(provider)
