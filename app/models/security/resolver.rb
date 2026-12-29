@@ -61,7 +61,7 @@ class Security::Resolver
 
       # The same listing, online under another country than the caller's. A
       # search that missed it is no reason to stop its prices for everyone.
-      return security if security.persisted? && !security.offline?
+      return use_db_match(security) if security.persisted? && !security.offline?
 
       security.offline = true # This tells us that we shouldn't try to fetch prices later
       # The caller's country is the family's, a search hint rather than the

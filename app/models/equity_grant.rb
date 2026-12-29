@@ -39,8 +39,9 @@ class EquityGrant < ApplicationRecord
   # Reads the latest stored prices of all the grants' securities at once, for a
   # list, instead of one query per grant.
   def self.load_latest_prices(grants)
-    prices = Security::Price.where(security_id: grants.filter_map(&:security_id).uniq)
-                            .where("security_prices.date = (SELECT MAX(newest.date) FROM security_prices newest WHERE newest.security_id = security_prices.security_id)")
+    newest = Security::Price.where(security_id: grants.filter_map(&:security_id).uniq)
+                            .group(:security_id).select(:security_id, "MAX(date) AS date")
+    prices = Security::Price.joins("INNER JOIN (#{newest.to_sql}) newest ON newest.security_id = security_prices.security_id AND newest.date = security_prices.date")
                             .group_by(&:security_id)
     grants.each { |grant| grant.latest_prices = prices.fetch(grant.security_id, []) }
   end
@@ -141,7 +142,14 @@ class EquityGrant < ApplicationRecord
     ActiveRecord.after_all_transactions_commit do
       EquityGrantSecurityJob.perform_later(self)
     rescue StandardError => e
-      Rails.logger.error("Couldn't queue the security lookup for equity grant #{id}: #{e.class} - #{e.message}")
+      DebugLogEntry.capture(
+        category: "security_resolution",
+        level: "error",
+        message: "Couldn't queue the lookup of a stock plan grant's security",
+        source: self.class.name,
+        account: account,
+        metadata: { equity_grant_id: id, ticker: ticker, error: "#{e.class}: #{e.message}" }
+      )
     end
   end
 

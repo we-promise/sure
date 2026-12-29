@@ -135,8 +135,10 @@ class EquityGrantTest < ActiveSupport::TestCase
 
   test "a queue that is down doesn't stop a grant from saving, and its lookup is queued later" do
     EquityGrantSecurityJob.stubs(:perform_later).raises(StandardError, "queue down")
-    grant = @account.equity_grants.create!(ticker: "WXYZ")
-    assert grant.persisted?
+    grant = nil
+    assert_difference(-> { DebugLogEntry.where(source: "EquityGrant", account: @account).count }, 1) do
+      grant = @account.equity_grants.create!(ticker: "WXYZ")
+    end
     EquityGrantSecurityJob.unstub(:perform_later)
     @grant.update_columns(security_id: securities(:aapl).id)
 
