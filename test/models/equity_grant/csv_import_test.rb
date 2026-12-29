@@ -186,7 +186,7 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     result = import(csv + "RS1,ACME,100,2026-03-15,45\nRS1,ACME,900,2026-04-15,40\n")
 
     assert_equal 2, result.imported
-    assert_match "Row 4: This grant was forfeited on March 1, 2026", result.errors.sole
+    assert_match "Row 4: This grant was forfeited on March 01, 2026", result.errors.sole
     assert_equal [ 100, [ 60, 45 ] ], [ grant("RS1").total_units, grant("RS1").vests.map(&:units) ]
   end
 
