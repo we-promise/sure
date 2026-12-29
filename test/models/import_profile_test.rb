@@ -118,7 +118,7 @@ class ImportProfileTest < ActiveSupport::TestCase
     assert_empty target.reload.rows
     assert_equal 0, target.rows_count
     assert_not target.publishable?
-    assert_raises(RuntimeError) { target.publish_later }
+    assert_raises(Import::NotPublishableError) { target.publish_later(user: users(:family_admin)) }
 
     target.generate_rows_from_csv
     assert_equal 10, target.reload.rows.sole.signed_amount
