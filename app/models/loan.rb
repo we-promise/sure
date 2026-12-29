@@ -551,13 +551,13 @@ class Loan < ApplicationRecord
 
       begin
         date = parse_term_change_date(values[:effective_date])
-        term_end_date = parse_term_change_date(values[:term_end_date]) if values[:term_end_date].present?
-        amounts = TermChange::AMOUNTS.index_with { |amount| parse_term_change_amount(values[amount]) }
-          .merge(term_end_date: term_end_date)
+        attributes = TermChange::AMOUNTS.index_with { |amount| parse_term_change_amount(values[amount]) }
+        attributes[:payment_after] = parse_term_change_payment_after(values[:payment_after], attributes)
+        attributes[:term_end_date] = (parse_term_change_date(values[:term_end_date]) if values[:term_end_date].present?)
         if acc.key?(date)
           duplicates << values.transform_values(&:to_s)
         else
-          acc[date] = amounts
+          acc[date] = attributes
         end
       rescue ArgumentError, TypeError, Date::Error, FloatDomainError
         invalid << values.transform_values(&:to_s)
@@ -634,13 +634,14 @@ class Loan < ApplicationRecord
       {
         effective_date: change.effective_date.iso8601,
         **TermChange::AMOUNTS.index_with { |amount| change[amount]&.to_s("F")&.delete_suffix(".0") },
+        payment_after: change.payment_after,
         term_end_date: change.term_end_date&.iso8601
       }
     end
   end
 
-  TERM_CHANGE_ROW_FIELDS = ([ :effective_date ] + TermChange::AMOUNTS + [ :term_end_date ]).freeze
-  TERM_CHANGE_SCHEDULE_ATTRIBUTES = ([ :effective_date ] + TermChange::AMOUNTS).map(&:to_s).freeze
+  TERM_CHANGE_ROW_FIELDS = ([ :effective_date ] + TermChange::AMOUNTS + [ :payment_after, :term_end_date ]).freeze
+  TERM_CHANGE_SCHEDULE_ATTRIBUTES = ([ :effective_date ] + TermChange::AMOUNTS + [ :payment_after ]).map(&:to_s).freeze
 
   # ISO 8601 only, as for rate changes, and a date the column can hold.
   private def parse_term_change_date(value)
@@ -662,6 +663,16 @@ class Loan < ApplicationRecord
     # To the column's scale, so the validations judge the amount that would be
     # stored: an extra repayment of 0.00001 is stored as zero.
     amount.round(TermChange::AMOUNT_SCALE)
+  end
+
+  # The choice counts only on a row that leaves the payment open. A payment
+  # typed next to it says more, and a row without a change to the balance has
+  # nothing to choose for.
+  private def parse_term_change_payment_after(value, amounts)
+    return nil if value.blank? || !TermChange.leaves_payment_open?(amounts)
+    raise ArgumentError, "unknown choice" unless TermChange::PAYMENT_CHOICES.include?(value.to_s)
+
+    value.to_s
   end
 
   # True while assigned rows wait for a save, or a term change is why the
@@ -817,7 +828,7 @@ class Loan < ApplicationRecord
   end
 
   # The balance replay reads these columns, and the term changes through the
-  # schedule. A save without a sync leaves the stored rows on the old
+  # insurance premium, which follows the schedule. A save without a sync leaves the stored rows on the old
   # calculation until the next scheduled sync.
   BALANCE_INPUTS = (SCHEDULE_INPUTS + INSURANCE_INPUTS + %i[initial_balance principal_only_transfers]).freeze
 

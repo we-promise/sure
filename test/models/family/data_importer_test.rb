@@ -55,7 +55,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       )
     ).loan.update!(term_change_rows: [
       { effective_date: "2025-06-10", extra_repayment: "2500.50", payment: "210", term_end_date: "2030-06-10" },
-      { effective_date: "2025-09-01", balance: "16000" }
+      { effective_date: "2025-09-01", balance: "16000", payment_after: "recalculate" },
+      { effective_date: "2025-11-15", extra_repayment: "500", payment_after: "keep" }
     ])
 
     Family::DataImporter.new(@family, full_export_ndjson(source_family)).import!
@@ -74,10 +75,11 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert loan.principal_only_transfers
     assert_equal [ [ Date.new(2026, 1, 1), BigDecimal("6.5") ] ], loan.variable_rates
     assert_equal [
-      [ Date.new(2025, 6, 10), BigDecimal("2500.5"), nil, BigDecimal("210"), Date.new(2030, 6, 10) ],
-      [ Date.new(2025, 9, 1), nil, BigDecimal("16000"), nil, nil ]
+      [ Date.new(2025, 6, 10), BigDecimal("2500.5"), nil, BigDecimal("210"), nil, Date.new(2030, 6, 10) ],
+      [ Date.new(2025, 9, 1), nil, BigDecimal("16000"), nil, "recalculate", nil ],
+      [ Date.new(2025, 11, 15), BigDecimal("500"), nil, nil, "keep", nil ]
     ], loan.active_term_changes.map { |change|
-      [ change.effective_date, change.extra_repayment, change.balance, change.payment, change.term_end_date ]
+      [ change.effective_date, change.extra_repayment, change.balance, change.payment, change.payment_after, change.term_end_date ]
     }
   end
 
@@ -577,7 +579,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
   test "rejects a loan term change that cannot be read" do
     [
       { effective_date: "not a date", payment: "200" },
-      { effective_date: "2025-06-10", extra_repayment: "100", balance: "100" },
+      { effective_date: "2025-06-10", extra_repayment: "100", balance: "100", payment_after: "recalculate" },
+      { effective_date: "2025-06-10", extra_repayment: "100" },
       { effective_date: "2025-06-10", payment: "not a number" }
     ].each do |term_change|
       ndjson = build_ndjson([

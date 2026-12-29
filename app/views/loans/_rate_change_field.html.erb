@@ -1,13 +1,19 @@
-<%# locals: (label:, type:, name:, value:, disabled: false, attributes: {}) %>
+<%# locals: (label:, type:, name:, value:, disabled: false, options: nil, attributes: {}) %>
 
 <%# The field shape StyledFormBuilder renders (.form-field, a label, the
     input), written out because the builder labels through `for`/id and the
     rate-change row is also the JS clone template, so an id would repeat on
     every cloned row. The label wraps its input instead, which associates the
-    two without one. %>
+    two without one. With `options` ([label, value] pairs) the field is a
+    select that starts on a blank prompt. %>
 <div class="form-field">
   <label class="form-field__body">
     <span class="form-field__label"><%= label %></span>
-    <%= tag.input type: type, name: name, value: value, autocomplete: "off", class: "form-field__input", disabled: disabled, **attributes %>
+    <% if options %>
+      <%= select_tag name, options_for_select(options, value), include_blank: t("helpers.select.prompt"), id: nil,
+                     class: "form-field__input", disabled: disabled, **attributes %>
+    <% else %>
+      <%= tag.input type: type, name: name, value: value, autocomplete: "off", class: "form-field__input", disabled: disabled, **attributes %>
+    <% end %>
   </label>
 </div>

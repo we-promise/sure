@@ -831,6 +831,7 @@ class Family::DataExporter
           extra_repayment: change.extra_repayment,
           balance: change.balance,
           payment: change.payment,
+          payment_after: change.payment_after,
           term_end_date: change.term_end_date
         }
       end

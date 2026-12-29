@@ -29,11 +29,13 @@ class LoanTermChangesTest < ApplicationSystemTestCase
     within "[data-term-change-row]" do
       find("input[name$='[effective_date]']").set(1.year.ago.to_date)
       find("input[name$='[extra_repayment]']").set("20000")
+      find("select[name$='[payment_after]']").select("Keep the payment")
     end
     click_button "Update Account"
 
     assert_loan_saved
-    assert_equal [ BigDecimal("20000") ], @account.loan.reload.term_changes.map(&:extra_repayment)
+    assert_equal [ [ BigDecimal("20000"), "keep" ] ],
+                 @account.loan.reload.term_changes.map { |change| [ change.extra_repayment, change.payment_after ] }
 
     visit account_url(@account, tab: "schedule")
     assert_text "Term change: -$20,000.00"

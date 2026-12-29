@@ -7,6 +7,7 @@ nl:
         effective_date: "Ingangsdatum"
         extra_repayment: "Extra aflossing"
         payment: "Betaling"
+        payment_after: "Betaling na de wijziging"
         term_end_date: "Vast tot"
     errors:
       models:
@@ -27,4 +28,5 @@ nl:
           records_nothing: "Een wijziging in de voorwaarden heeft een extra aflossing, een bevestigd saldo, een betaling of een datum bij Vast tot nodig."
           balance_change_in_the_future: "Een extra aflossing of een bevestigd saldo kan geen datum in de toekomst hebben."
           term_ends_before_it_starts: "De datum bij Vast tot moet na de ingangsdatum liggen."
+          no_payment_choice: "Een extra aflossing of een bevestigd saldo heeft een nieuwe betaling nodig, of de keuze om de betaling opnieuw te berekenen of gelijk te houden."
           two_balance_changes: "Een wijziging in de voorwaarden heeft een extra aflossing of een bevestigd saldo, niet allebei."

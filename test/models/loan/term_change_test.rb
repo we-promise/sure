@@ -7,11 +7,28 @@ class Loan::TermChangeTest < ActiveSupport::TestCase
   end
 
   test "an extra repayment, a confirmed balance or a payment each make a valid change" do
-    assert build(extra_repayment: 2_000).valid?
-    assert build(balance: 9_000).valid?
+    assert build(extra_repayment: 2_000, payment_after: "recalculate").valid?
+    assert build(balance: 9_000, payment_after: "keep").valid?
     assert build(payment: 850).valid?
     assert build(extra_repayment: 2_000, payment: 850).valid?
     assert build(balance: 9_000, payment: 850).valid?
+  end
+
+  test "a change to the balance without a payment says what happens to the payment" do
+    [ { extra_repayment: 2_000 }, { balance: 9_000 } ].each do |amounts|
+      change = build(**amounts)
+      assert_not change.valid?
+      assert_includes change.errors.full_messages, I18n.t("activerecord.errors.models.loan/term_change.no_payment_choice")
+
+      assert build(**amounts, payment_after: "recalculate").valid?
+      assert build(**amounts, payment_after: "keep").valid?
+      assert_not build(**amounts, payment_after: "lower").valid?
+    end
+  end
+
+  test "a change that carries a payment or leaves the balance alone has no payment choice" do
+    assert_not build(extra_repayment: 2_000, payment: 850, payment_after: "keep").valid?
+    assert_not build(payment: 850, payment_after: "recalculate").valid?
   end
 
   test "a change needs an effective date" do
@@ -49,20 +66,20 @@ class Loan::TermChangeTest < ActiveSupport::TestCase
   end
 
   test "an extra repayment is positive" do
-    assert_not build(extra_repayment: 0).valid?
-    assert_not build(extra_repayment: -1).valid?
+    assert_not build(extra_repayment: 0, payment_after: "keep").valid?
+    assert_not build(extra_repayment: -1, payment_after: "keep").valid?
   end
 
   test "a confirmed balance and a payment can be zero but not negative" do
-    assert build(balance: 0).valid?
+    assert build(balance: 0, payment_after: "recalculate").valid?
     assert build(payment: 0).valid?
-    assert_not build(balance: -1).valid?
+    assert_not build(balance: -1, payment_after: "keep").valid?
     assert_not build(payment: -1).valid?
   end
 
   test "an amount the column cannot hold is invalid instead of raising on save" do
-    assert_not build(extra_repayment: Loan::TermChange::AMOUNT_LIMIT).valid?
-    assert_not build(balance: Loan::TermChange::AMOUNT_LIMIT).valid?
+    assert_not build(extra_repayment: Loan::TermChange::AMOUNT_LIMIT, payment_after: "keep").valid?
+    assert_not build(balance: Loan::TermChange::AMOUNT_LIMIT, payment_after: "keep").valid?
     assert_not build(payment: Loan::TermChange::AMOUNT_LIMIT).valid?
   end
 
@@ -71,8 +88,8 @@ class Loan::TermChangeTest < ActiveSupport::TestCase
     assert build(effective_date: tomorrow, payment: 850).valid?
     assert build(effective_date: tomorrow, payment: 850, term_end_date: tomorrow + 5.years).valid?
     assert build(effective_date: tomorrow, term_end_date: tomorrow + 5.years).valid?
-    assert build(effective_date: Date.current, extra_repayment: 2_000).valid?
-    assert build(effective_date: Date.current, balance: 9_000).valid?
+    assert build(effective_date: Date.current, extra_repayment: 2_000, payment_after: "keep").valid?
+    assert build(effective_date: Date.current, balance: 9_000, payment_after: "recalculate").valid?
 
     [ { extra_repayment: 2_000 }, { balance: 9_000 }, { balance: 0, payment: 850 } ].each do |amounts|
       change = build(effective_date: tomorrow, **amounts)
@@ -89,10 +106,13 @@ class Loan::TermChangeTest < ActiveSupport::TestCase
 
   test "the database refuses what the validations refuse" do
     assert_raises(ActiveRecord::StatementInvalid) { build.save!(validate: false) }
-    assert_raises(ActiveRecord::StatementInvalid) { build(extra_repayment: 1, balance: 1).save!(validate: false) }
-    assert_raises(ActiveRecord::StatementInvalid) { build(extra_repayment: 0).save!(validate: false) }
-    assert_raises(ActiveRecord::StatementInvalid) { build(balance: -1).save!(validate: false) }
+    assert_raises(ActiveRecord::StatementInvalid) { build(extra_repayment: 1, balance: 1, payment_after: "keep").save!(validate: false) }
+    assert_raises(ActiveRecord::StatementInvalid) { build(extra_repayment: 0, payment_after: "keep").save!(validate: false) }
+    assert_raises(ActiveRecord::StatementInvalid) { build(balance: -1, payment_after: "keep").save!(validate: false) }
     assert_raises(ActiveRecord::StatementInvalid) { build(payment: -1).save!(validate: false) }
+    assert_raises(ActiveRecord::StatementInvalid) { build(balance: 1).save!(validate: false) }
+    assert_raises(ActiveRecord::StatementInvalid) { build(balance: 1, payment_after: "lower").save!(validate: false) }
+    assert_raises(ActiveRecord::StatementInvalid) { build(payment: 1, payment_after: "keep").save!(validate: false) }
     assert_raises(ActiveRecord::StatementInvalid) { build(payment: 850, term_end_date: Date.new(2026, 3, 15)).save!(validate: false) }
   end
 

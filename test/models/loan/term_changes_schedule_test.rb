@@ -30,7 +30,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   end
 
   test "an extra repayment lowers the balance on the next payment date and the payment after it" do
-    schedule = loan_with([ { effective_date: "2026-03-15", extra_repayment: "2000" } ]).amortization_schedule
+    schedule = loan_with([ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" } ]).amortization_schedule
     april = schedule.payment_for(APRIL)
 
     assert_equal BigDecimal("100.98"), april.interest.amount, "the running period still charges the balance it opened with"
@@ -59,8 +59,154 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
     assert_not schedule.re_amortising?, "the payment never moved"
   end
 
+  test "a kept payment shortens the loan as the entered one does" do
+    kept = loan_with([ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "keep" } ]).amortization_schedule
+    entered = loan_with([ { effective_date: "2026-03-15", extra_repayment: "2000", payment: "1066.19" } ]).amortization_schedule
+
+    assert_equal entered.payments, kept.payments
+    assert_equal Date.new(2026, 11, 1), kept.payoff_date
+    assert_not kept.re_amortising?, "the payment never moved"
+  end
+
+  test "a payment kept in the first period is the one the loan opened with" do
+    [ "2026-01-04", "2026-01-15", "2026-02-01" ].each do |date|
+      schedule = loan_with([ { effective_date: date, extra_repayment: "2000", payment_after: "keep" } ]).amortization_schedule
+
+      assert_equal BigDecimal("1066.19"), schedule.periodic_payment.amount, date
+      assert_equal BigDecimal("1066.19"), schedule.payments.second.payment.amount, date
+      assert_equal Date.new(2026, 11, 1), schedule.payoff_date, date
+    end
+  end
+
+  test "a payment stays kept through later changes that keep it" do
+    schedule = loan_with([
+      { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "keep" },
+      { effective_date: "2026-05-01", balance: "6000", payment_after: "keep" },
+      { effective_date: "2026-06-20", extra_repayment: "500", payment_after: "keep" }
+    ]).amortization_schedule
+
+    assert schedule.payments[0...-1].all? { |payment| payment.payment.amount == BigDecimal("1066.19") }
+    assert_operator schedule.payoff_date, :<, MATURITY
+  end
+
+  test "recalculating after a kept payment returns to the original end date" do
+    schedule = loan_with([
+      { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "keep" },
+      { effective_date: "2026-05-15", extra_repayment: "500", payment_after: "recalculate" }
+    ]).amortization_schedule
+
+    assert_equal BigDecimal("1066.19"), schedule.payment_for(Date.new(2026, 5, 1)).payment.amount
+    assert_operator schedule.payment_for(Date.new(2026, 6, 1)).payment.amount, :<, BigDecimal("857.11")
+    assert_equal MATURITY, schedule.payoff_date
+  end
+
+  # A recalculated payment is due from the first payment after its date, so
+  # the row that keeps the payment keeps that one, not the one before it.
+  test "a kept payment follows a recalculation earlier in the same period" do
+    [ "2026-03-01", "2026-03-03", "2026-03-10" ].each do |date|
+      earlier = { effective_date: date, extra_repayment: "2000", payment_after: "recalculate" }
+      recalculated = loan_with([ earlier ]).amortization_schedule.payment_for(APRIL).payment
+      schedule = loan_with([
+        earlier, { effective_date: "2026-03-20", extra_repayment: "1000", payment_after: "keep" }
+      ]).amortization_schedule
+
+      assert_equal recalculated, schedule.payment_for(APRIL).payment, date
+      assert_operator schedule.payoff_date, :<, MATURITY, date
+    end
+  end
+
+  # What a change on a payment date does to the payment starts with the next
+  # one, so it leaves the payment of that day as the earlier row kept it.
+  test "a change on the payment date does not undo a payment kept earlier in that period" do
+    [ { payment_after: "recalculate" }, { payment_after: "keep" }, { payment: "900" } ].each do |payment|
+      schedule = loan_with([
+        { effective_date: "2026-01-15", extra_repayment: "2000", payment_after: "keep" },
+        { effective_date: "2026-02-01", extra_repayment: "500", **payment }
+      ]).amortization_schedule
+
+      assert_equal BigDecimal("1066.19"), schedule.payments.first.payment.amount, payment.inspect
+    end
+  end
+
+  # A row that keeps the payment is worth the same as entering, on its own
+  # date, the payment that is due without it. Between payment dates that is
+  # the next payment, on a payment date the one after it.
+  test "keeping the payment equals entering the payment due without the row" do
+    dates = [ "2026-01-04", "2026-01-20", "2026-02-01", "2026-02-10", "2026-03-01", "2026-03-20" ]
+    rates = [ {}, { "2026-02-05" => "9" }, { "2026-02-15" => "6" }, { "2026-03-01" => "6", "2026-03-10" => "15" } ]
+    changes = [ { extra_repayment: "700" }, { balance: "9500" }, { balance: "11900" } ]
+
+    rates.product(changes, changes, [ "keep", "recalculate" ]).each do |schedule_rates, first, second, first_choice|
+      attributes = { rate_type: "variable", variable_rate_schedule: schedule_rates, day_count_convention: "actual_365" }
+      dates.combination(2).each do |first_date, second_date|
+        rows = [ { date: first_date, payment_after: first_choice, **first }, { date: second_date, payment_after: "keep", **second } ]
+          .map { |row| row.merge(date: Date.iso8601(row[:date])) }
+        entered = rows.each_with_object([]) do |row, resolved|
+          resolved << (row[:payment_after] == "keep" ? row.except(:payment_after).merge(payment: payment_due_without(row, resolved, attributes)) : row)
+        end
+
+        assert_equal schedule_for(entered, attributes).payments, schedule_for(rows, attributes).payments,
+                     [ schedule_rates, rows ].inspect
+      end
+    end
+  end
+
+  test "a rate change after a kept payment re-amortises over the original term" do
+    row = { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "keep" }
+    before = loan_with([ row ], rate_type: "variable", variable_rate_schedule: { "2026-03-10" => "6" }).amortization_schedule
+    after = loan_with([ row ], rate_type: "variable", variable_rate_schedule: { "2026-03-20" => "6" }).amortization_schedule
+
+    assert_operator before.payoff_date, :<, MATURITY, "the payment at the new rate was kept"
+    assert_equal MATURITY, after.payoff_date, "the rate moved after the payment was kept"
+  end
+
+  test "a kept payment that no longer covers the interest of a higher confirmed balance is refused" do
+    {
+      "part-way through a period" => [ { effective_date: "2026-03-15", balance: "250000", payment_after: "keep" } ],
+      "on a payment date" => [ { effective_date: "2026-03-01", balance: "250000", payment_after: "keep" } ],
+      "kept again in the next period" => [
+        { effective_date: "2026-03-01", balance: "250000", payment_after: "keep" },
+        { effective_date: "2026-03-20", extra_repayment: "100", payment_after: "keep" }
+      ]
+    }.each do |label, rows|
+      error = assert_raises(ActiveRecord::RecordInvalid, label) { loan_with(rows) }
+      assert_includes error.message, I18n.t("activerecord.errors.models.loan.term_change_payment_below_interest"), label
+    end
+  end
+
+  # The repayment has already come off when the balance is confirmed, so
+  # 195,000 is an increase although the period opened with more.
+  test "a confirmed balance is measured against what an earlier repayment left" do
+    rows = [
+      { date: Date.new(2028, 3, 10), extra_repayment: 20_000, payment_after: "recalculate" },
+      { date: Date.new(2028, 3, 20), balance: 195_000, payment_after: "keep" }
+    ]
+
+    assert schedule_for(rows, principal: 200_000, term_months: 360).lender_payment_below_interest?
+  end
+
+  # At 15% under an actual day count the level payment is itself a little
+  # short of the interest of a 31-day period.
+  test "a kept payment is not refused for interest the level payment already falls short of" do
+    [ { extra_repayment: 100 }, { balance: 199_000 } ].each do |change|
+      rows = [ { date: Date.new(2026, 2, 15), payment_after: "keep", **change } ]
+      schedule = schedule_for(rows, principal: 200_000, term_months: 360, interest_rate: 15, day_count_convention: "actual_365")
+
+      assert schedule.payments.any? { |payment| payment.principal.amount.negative? }, "precondition: a payment short of its interest"
+      assert_not schedule.lender_payment_below_interest?, change.inspect
+    end
+  end
+
+  test "a payment kept through a higher confirmed balance leaves the rest to the last payment" do
+    schedule = loan_with([ { effective_date: "2026-03-15", balance: "11000", payment_after: "keep" } ]).amortization_schedule
+
+    assert schedule.payments[0...-1].all? { |payment| payment.payment.amount == BigDecimal("1066.19") }
+    assert_equal MATURITY, schedule.payoff_date
+    assert_operator schedule.payments.last.payment.amount, :>, BigDecimal("1066.19")
+  end
+
   test "an extra repayment a few days after a payment date lowers the balance that period charges" do
-    schedule = loan_with([ { effective_date: "2026-03-03", extra_repayment: "2000" } ]).amortization_schedule
+    schedule = loan_with([ { effective_date: "2026-03-03", extra_repayment: "2000", payment_after: "recalculate" } ]).amortization_schedule
     april = schedule.payment_for(APRIL)
 
     assert_equal BigDecimal("80.98"), april.interest.amount
@@ -71,8 +217,8 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
 
   test "an extra repayment after the grace days waits for the payment date" do
     grace = Loan::PrincipalPayments::PAYMENT_GRACE_DAYS
-    inside = loan_with([ { effective_date: (MARCH + grace).iso8601, extra_repayment: "2000" } ]).amortization_schedule
-    outside = loan_with([ { effective_date: (MARCH + grace + 1).iso8601, extra_repayment: "2000" } ]).amortization_schedule
+    inside = loan_with([ { effective_date: (MARCH + grace).iso8601, extra_repayment: "2000", payment_after: "recalculate" } ]).amortization_schedule
+    outside = loan_with([ { effective_date: (MARCH + grace + 1).iso8601, extra_repayment: "2000", payment_after: "recalculate" } ]).amortization_schedule
 
     assert_equal BigDecimal("80.98"), inside.payment_for(APRIL).interest.amount
     assert_equal BigDecimal("100.98"), outside.payment_for(APRIL).interest.amount
@@ -82,7 +228,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   # repayment comes off after it and the instalment changes from the next one,
   # as with a balance confirmed for a payment date.
   test "an extra repayment on a payment date comes off after that day's payment" do
-    schedule = loan_with([ { effective_date: "2026-04-01", extra_repayment: "2000" } ]).amortization_schedule
+    schedule = loan_with([ { effective_date: "2026-04-01", extra_repayment: "2000", payment_after: "recalculate" } ]).amortization_schedule
     april = schedule.payment_for(APRIL)
     may = schedule.payments[3]
 
@@ -108,7 +254,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   end
 
   test "a confirmed balance part-way through a period charges the rest of it on that balance" do
-    schedule = loan_with([ { effective_date: "2026-03-16", balance: "9000" } ]).amortization_schedule
+    schedule = loan_with([ { effective_date: "2026-03-16", balance: "9000", payment_after: "recalculate" } ]).amortization_schedule
     april = schedule.payment_for(APRIL)
 
     # 15 days of a 30/360 year at 12% on 9,000.
@@ -121,7 +267,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   end
 
   test "a confirmed balance on a payment date is the balance after that payment" do
-    schedule = loan_with([ { effective_date: "2026-03-01", balance: "10000" } ]).amortization_schedule
+    schedule = loan_with([ { effective_date: "2026-03-01", balance: "10000", payment_after: "recalculate" } ]).amortization_schedule
     march = schedule.payment_for(MARCH)
     april = schedule.payment_for(APRIL)
 
@@ -148,10 +294,10 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   test "a change in the next period overrides the payment a confirmed balance left for it" do
     resized = loan_with([
       { effective_date: "2026-03-01", balance: "10000", payment: "1200" },
-      { effective_date: "2026-03-15", extra_repayment: "2000" }
+      { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" }
     ]).amortization_schedule
     held = loan_with([
-      { effective_date: "2026-03-01", balance: "10000" },
+      { effective_date: "2026-03-01", balance: "10000", payment_after: "recalculate" },
       { effective_date: "2026-03-15", payment: "1300" }
     ]).amortization_schedule
 
@@ -161,7 +307,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   end
 
   test "a confirmed balance above the schedule raises the payment" do
-    schedule = loan_with([ { effective_date: "2026-03-01", balance: "10500" } ]).amortization_schedule
+    schedule = loan_with([ { effective_date: "2026-03-01", balance: "10500", payment_after: "recalculate" } ]).amortization_schedule
 
     assert_equal BigDecimal("401.84"), schedule.balance_adjustment_for(schedule.payment_for(MARCH)).amount
     assert_operator schedule.payment_for(APRIL).payment.amount, :>, BigDecimal("1066.19")
@@ -254,8 +400,8 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   # 2,000 was repaid outside the instalments.
   test "a higher confirmed balance does not offset a repayment in the same period" do
     schedule = loan_with([
-      { effective_date: "2026-03-10", balance: "11098.16" },
-      { effective_date: "2026-03-20", extra_repayment: "2000" }
+      { effective_date: "2026-03-10", balance: "11098.16", payment_after: "recalculate" },
+      { effective_date: "2026-03-20", extra_repayment: "2000", payment_after: "recalculate" }
     ]).amortization_schedule
 
     assert_equal BigDecimal("-1000"), schedule.balance_adjustment_for(schedule.payment_for(APRIL)).amount
@@ -271,8 +417,8 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
     [ "11098.16", "9098.16" ].each do |confirmed|
       [ "2026-03-03", "2026-03-10" ].each do |repaid_on|
         schedule = loan_with([
-          { effective_date: repaid_on, extra_repayment: "2000" },
-          { effective_date: "2026-03-20", balance: confirmed }
+          { effective_date: repaid_on, extra_repayment: "2000", payment_after: "recalculate" },
+          { effective_date: "2026-03-20", balance: confirmed, payment_after: "recalculate" }
         ]).amortization_schedule
 
         assert_equal schedule.payments.sum { |payment| payment.payment.amount } + BigDecimal("2000"),
@@ -283,7 +429,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
 
   test "a later change overrides an earlier one from its own date" do
     schedule = loan_with([
-      { effective_date: "2026-03-15", extra_repayment: "2000" },
+      { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" },
       { effective_date: "2026-06-10", extra_repayment: "1000", payment: "857.11" }
     ]).amortization_schedule
     july = schedule.payment_for(Date.new(2026, 7, 1))
@@ -296,28 +442,28 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
 
   test "two extra repayments in one period add up" do
     schedule = loan_with([
-      { effective_date: "2026-03-10", extra_repayment: "500" },
-      { effective_date: "2026-03-20", extra_repayment: "1500" }
+      { effective_date: "2026-03-10", extra_repayment: "500", payment_after: "recalculate" },
+      { effective_date: "2026-03-20", extra_repayment: "1500", payment_after: "recalculate" }
     ]).amortization_schedule
-    single = loan_with([ { effective_date: "2026-03-15", extra_repayment: "2000" } ]).amortization_schedule
+    single = loan_with([ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" } ]).amortization_schedule
 
     assert_equal single.payments.map(&:ending_balance), schedule.payments.map(&:ending_balance)
   end
 
   test "a confirmed balance puts an earlier extra repayment in the same period behind it" do
     schedule = loan_with([
-      { effective_date: "2026-03-10", extra_repayment: "500" },
-      { effective_date: "2026-03-16", balance: "9000" }
+      { effective_date: "2026-03-10", extra_repayment: "500", payment_after: "recalculate" },
+      { effective_date: "2026-03-16", balance: "9000", payment_after: "recalculate" }
     ]).amortization_schedule
-    alone = loan_with([ { effective_date: "2026-03-16", balance: "9000" } ]).amortization_schedule
+    alone = loan_with([ { effective_date: "2026-03-16", balance: "9000", payment_after: "recalculate" } ]).amortization_schedule
 
     assert_equal alone.payments.map(&:ending_balance), schedule.payments.map(&:ending_balance)
   end
 
   test "an extra repayment after a confirmed balance in the same period comes off on the payment date" do
     schedule = loan_with([
-      { effective_date: "2026-03-03", balance: "10000" },
-      { effective_date: "2026-03-05", extra_repayment: "1000" }
+      { effective_date: "2026-03-03", balance: "10000", payment_after: "recalculate" },
+      { effective_date: "2026-03-05", extra_repayment: "1000", payment_after: "recalculate" }
     ]).amortization_schedule
     april = schedule.payment_for(APRIL)
 
@@ -329,7 +475,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   end
 
   test "an extra repayment larger than the balance ends the loan with that period's interest" do
-    schedule = loan_with([ { effective_date: "2026-03-15", extra_repayment: "20000" } ]).amortization_schedule
+    schedule = loan_with([ { effective_date: "2026-03-15", extra_repayment: "20000", payment_after: "recalculate" } ]).amortization_schedule
     april = schedule.payments.last
 
     assert_equal APRIL, schedule.payoff_date
@@ -341,7 +487,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   end
 
   test "an extra repayment larger than the balance inside the grace days leaves nothing to charge" do
-    schedule = loan_with([ { effective_date: "2026-03-03", extra_repayment: "20000" } ]).amortization_schedule
+    schedule = loan_with([ { effective_date: "2026-03-03", extra_repayment: "20000", payment_after: "recalculate" } ]).amortization_schedule
     april = schedule.payments.last
 
     assert_equal APRIL, april.date
@@ -355,7 +501,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   # still read.
   test "a balance confirmed on the last payment date leaves the loan without a payoff date" do
     loan = loan_with([])
-    loan.term_changes.create!(effective_date: MATURITY, balance: 500)
+    loan.term_changes.create!(effective_date: MATURITY, balance: 500, payment_after: "recalculate")
     schedule = loan.reload.amortization_schedule
 
     assert_equal BigDecimal("500"), schedule.payments.last.ending_balance.amount
@@ -368,7 +514,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   # The factor is the period's own, not one read back from rounded interest:
   # half a month at 12% on a small confirmed balance rounds to 0.50.
   test "the projection charges a part period at its exact factor" do
-    account = loan_account_with([ { effective_date: "2026-03-16", balance: "100.99" } ])
+    account = loan_account_with([ { effective_date: "2026-03-16", balance: "100.99", payment_after: "recalculate" } ])
     account.update!(balance: 10_000)
 
     projection = account.reload.loan.payoff_projection(as_of: AS_OF)
@@ -377,7 +523,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   end
 
   test "a confirmed balance of zero ends the loan" do
-    schedule = loan_with([ { effective_date: "2026-03-01", balance: "0" } ]).amortization_schedule
+    schedule = loan_with([ { effective_date: "2026-03-01", balance: "0", payment_after: "recalculate" } ]).amortization_schedule
 
     assert_equal MARCH, schedule.payoff_date
     assert_equal BigDecimal("0"), schedule.payments.last.ending_balance.amount
@@ -385,8 +531,8 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
 
   test "principal and extra repayments add up to the amount borrowed" do
     schedule = loan_with([
-      { effective_date: "2026-03-15", extra_repayment: "2000" },
-      { effective_date: "2026-08-01", extra_repayment: "750.50" }
+      { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" },
+      { effective_date: "2026-08-01", extra_repayment: "750.50", payment_after: "recalculate" }
     ]).amortization_schedule
 
     assert_equal BigDecimal("12000"), principal_and_adjustments(schedule)
@@ -466,7 +612,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   test "a change on the origination date is refused" do
     loan = loan_with([])
 
-    [ { effective_date: "2026-01-01", balance: "10000" }, { effective_date: "2026-01-01", extra_repayment: "500" } ].each do |row|
+    [ { effective_date: "2026-01-01", balance: "10000", payment_after: "recalculate" }, { effective_date: "2026-01-01", extra_repayment: "500", payment_after: "recalculate" } ].each do |row|
       loan.term_change_rows = [ row ]
 
       assert_not loan.valid?, row.inspect
@@ -475,7 +621,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   end
 
   test "an extra repayment in the grace days of the first period lowers what it charges" do
-    schedule = loan_with([ { effective_date: "2026-01-04", extra_repayment: "2000" } ]).amortization_schedule
+    schedule = loan_with([ { effective_date: "2026-01-04", extra_repayment: "2000", payment_after: "recalculate" } ]).amortization_schedule
 
     assert_equal BigDecimal("100"), schedule.payments.first.interest.amount
   end
@@ -483,12 +629,12 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   # The schedule ends on its last payment and does not read a row dated after
   # it, so the form refuses the row instead of storing it without effect.
   test "a change dated after the loan was cleared is refused" do
-    loan = loan_with([ { effective_date: "2026-03-01", balance: "0" } ])
+    loan = loan_with([ { effective_date: "2026-03-01", balance: "0", payment_after: "recalculate" } ])
     cleared = loan.amortization_schedule.payments
 
     loan.term_change_rows = [
-      { effective_date: "2026-03-01", balance: "0" },
-      { effective_date: "2026-06-10", balance: "500" }
+      { effective_date: "2026-03-01", balance: "0", payment_after: "recalculate" },
+      { effective_date: "2026-06-10", balance: "500", payment_after: "recalculate" }
     ]
 
     assert_not loan.valid?
@@ -505,7 +651,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
     assert_operator ended, :<, MATURITY, "premise: the held payment ends the schedule early"
 
     loan = loan_with(held)
-    loan.term_change_rows = held + [ { effective_date: ended.iso8601, balance: "500" } ]
+    loan.term_change_rows = held + [ { effective_date: ended.iso8601, balance: "500", payment_after: "recalculate" } ]
 
     assert loan.valid?, loan.errors.full_messages.to_sentence
     schedule = loan.amortization_schedule
@@ -516,13 +662,13 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   test "a change dated after the last payment of the term is refused" do
     loan = loan_with([])
 
-    loan.term_change_rows = [ { effective_date: "2027-02-01", extra_repayment: "500" } ]
+    loan.term_change_rows = [ { effective_date: "2027-02-01", extra_repayment: "500", payment_after: "recalculate" } ]
     assert_not loan.valid?
     assert_includes loan.errors.full_messages, I18n.t("activerecord.errors.models.loan.term_change_after_last_payment")
 
     loan.term_change_rows = [
-      { effective_date: "2027-02-01", extra_repayment: "500" },
-      { effective_date: "2026-06-10", extra_repayment: "500" }
+      { effective_date: "2027-02-01", extra_repayment: "500", payment_after: "recalculate" },
+      { effective_date: "2026-06-10", extra_repayment: "500", payment_after: "recalculate" }
     ]
     assert_not loan.valid?, "refused whatever the order of the rows"
     assert_includes loan.errors.full_messages, I18n.t("activerecord.errors.models.loan.term_change_after_last_payment")
@@ -536,25 +682,25 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   test "an extra repayment after the loan is repaid is refused" do
     loan = loan_with([])
 
-    loan.term_change_rows = [ { effective_date: MATURITY.iso8601, extra_repayment: "500" } ]
+    loan.term_change_rows = [ { effective_date: MATURITY.iso8601, extra_repayment: "500", payment_after: "recalculate" } ]
     assert_not loan.valid?
     assert_includes loan.errors.full_messages, I18n.t("activerecord.errors.models.loan.term_change_repayment_after_payoff")
 
-    loan.term_change_rows = [ { effective_date: (MATURITY << 1).iso8601, extra_repayment: "500" } ]
+    loan.term_change_rows = [ { effective_date: (MATURITY << 1).iso8601, extra_repayment: "500", payment_after: "recalculate" } ]
     assert loan.valid?, loan.errors.full_messages.to_sentence
 
-    loan.term_change_rows = [ { effective_date: APRIL.iso8601, extra_repayment: "20000" } ]
+    loan.term_change_rows = [ { effective_date: APRIL.iso8601, extra_repayment: "20000", payment_after: "recalculate" } ]
     assert loan.valid?, "a repayment that ends the loan on its date is read"
 
     loan.term_change_rows = [
-      { effective_date: "2026-03-10", balance: "0" },
-      { effective_date: "2026-03-20", extra_repayment: "500" }
+      { effective_date: "2026-03-10", balance: "0", payment_after: "recalculate" },
+      { effective_date: "2026-03-20", extra_repayment: "500", payment_after: "recalculate" }
     ]
     assert_not loan.valid?, "a balance confirmed at zero earlier in the period left nothing to repay"
     assert_includes loan.errors.full_messages, I18n.t("activerecord.errors.models.loan.term_change_repayment_after_payoff")
 
     loan.term_change_rows = [
-      { effective_date: "2026-03-10", balance: "0" },
+      { effective_date: "2026-03-10", balance: "0", payment_after: "recalculate" },
       { effective_date: "2026-03-20", payment: "100" }
     ]
     assert loan.valid?, loan.errors.full_messages.to_sentence
@@ -566,17 +712,17 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   test "a balance left owing after the last payment of the term is refused" do
     loan = loan_with([])
 
-    loan.term_change_rows = [ { effective_date: MATURITY.iso8601, balance: "500" } ]
+    loan.term_change_rows = [ { effective_date: MATURITY.iso8601, balance: "500", payment_after: "recalculate" } ]
     assert_not loan.valid?
     assert_includes loan.errors.full_messages, I18n.t("activerecord.errors.models.loan.term_change_balance_after_last_payment")
 
-    loan.term_change_rows = [ { effective_date: MATURITY.iso8601, balance: "0" } ]
+    loan.term_change_rows = [ { effective_date: MATURITY.iso8601, balance: "0", payment_after: "recalculate" } ]
     assert loan.valid?, loan.errors.full_messages.to_sentence
   end
 
   test "the day count convention sizes the part period of a confirmed balance" do
     schedule = loan_with(
-      [ { effective_date: "2026-03-16", balance: "9000" } ], day_count_convention: "actual_365"
+      [ { effective_date: "2026-03-16", balance: "9000", payment_after: "recalculate" } ], day_count_convention: "actual_365"
     ).amortization_schedule
 
     # 16 actual days at 12% on 9,000.
@@ -584,7 +730,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   end
 
   test "a loan with a term change has no single monthly payment" do
-    loan = loan_with([ { effective_date: "2026-03-15", extra_repayment: "2000" } ])
+    loan = loan_with([ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" } ])
 
     assert loan.repayment_varies?
     assert_nil loan.monthly_payment
@@ -602,7 +748,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   test "insurance on the declining balance follows the term changes" do
     plain = loan_with([], insurance_rate: 1.2, insurance_rate_type: "decreasing_life")
     changed = loan_with(
-      [ { effective_date: "2026-03-15", extra_repayment: "2000" } ],
+      [ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" } ],
       insurance_rate: 1.2, insurance_rate_type: "decreasing_life"
     )
 
@@ -620,7 +766,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
 
   test "the projection stays on contract in the period of a confirmed balance" do
     [ false, true ].each do |preview|
-      account = loan_account_with([ { effective_date: "2026-03-16", balance: "9000" } ])
+      account = loan_account_with([ { effective_date: "2026-03-16", balance: "9000", payment_after: "recalculate" } ])
       enable_preview_features_for_family!(account.family) if preview
       assert_equal preview, account.loan.principal_replay_active?
       pay_instalments(account, through: AS_OF)
@@ -640,7 +786,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   # With the replay on, the linked transfer paid the period's 100.98 interest
   # first, so the balance is 10,098.16 - 2,000 + 100.98.
   test "the projection stays on contract after an extra repayment that paid the period's interest" do
-    account = loan_account_with([ { effective_date: "2026-03-15", extra_repayment: "2000" } ])
+    account = loan_account_with([ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" } ])
     enable_preview_features_for_family!(account.family)
     pay_instalments(account, through: AS_OF)
     create_linked_loan_payment(account, 2_000, Date.new(2026, 3, 15))
@@ -656,7 +802,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   end
 
   test "the projection stays on contract after an extra repayment smaller than the period's interest" do
-    account = loan_account_with([ { effective_date: "2026-03-15", extra_repayment: "40" } ])
+    account = loan_account_with([ { effective_date: "2026-03-15", extra_repayment: "40", payment_after: "recalculate" } ])
     enable_preview_features_for_family!(account.family)
     pay_instalments(account, through: AS_OF)
     create_linked_loan_payment(account, 40, Date.new(2026, 3, 15))
@@ -674,7 +820,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   test "the projection stays on contract after a principal-only extra repayment" do
     [ false, true ].each do |preview|
       account = loan_account_with(
-        [ { effective_date: "2026-03-15", extra_repayment: "2000" } ], principal_only_transfers: true
+        [ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" } ], principal_only_transfers: true
       )
       enable_preview_features_for_family!(account.family) if preview
       assert_equal preview, account.loan.principal_replay_active?
@@ -694,7 +840,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   end
 
   test "the projection stays on contract after an extra repayment in the grace days" do
-    account = loan_account_with([ { effective_date: "2026-03-03", extra_repayment: "2000" } ])
+    account = loan_account_with([ { effective_date: "2026-03-03", extra_repayment: "2000", payment_after: "recalculate" } ])
     enable_preview_features_for_family!(account.family)
     pay_instalments(account, through: AS_OF)
     create_linked_loan_payment(account, 2_000, Date.new(2026, 3, 3))
@@ -711,7 +857,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   # is already ahead of the contract and the period's interest is still to
   # pay: it is charged on the balance before the repayment.
   test "the projection charges the balance before the repayment when the replay is off" do
-    account = loan_account_with([ { effective_date: "2026-03-15", extra_repayment: "2000" } ])
+    account = loan_account_with([ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" } ])
     assert_not account.loan.principal_replay_active?
     pay_instalments(account, through: AS_OF)
     create_linked_loan_payment(account, 2_000, Date.new(2026, 3, 15))
@@ -737,7 +883,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   end
 
   test "the projection charges today's balance when no change is dated in the current period" do
-    account = loan_account_with([ { effective_date: "2026-02-10", extra_repayment: "2000" } ])
+    account = loan_account_with([ { effective_date: "2026-02-10", extra_repayment: "2000", payment_after: "recalculate" } ])
     account.update!(balance: 5_000)
 
     projection = account.reload.loan.payoff_projection(as_of: Date.new(2026, 3, 20))
@@ -771,7 +917,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
     travel_to Date.new(2026, 2, 15)
     loan = loan_with([])
 
-    [ { effective_date: "2026-03-15", extra_repayment: "2000" }, { effective_date: "2026-03-15", balance: "9000" } ].each do |row|
+    [ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" }, { effective_date: "2026-03-15", balance: "9000", payment_after: "recalculate" } ].each do |row|
       loan.term_change_rows = [ row ]
 
       assert_not loan.valid?, row.inspect
@@ -821,7 +967,7 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
   end
 
   test "the payoff projection pays the changed contract" do
-    account = loan_account_with([ { effective_date: "2026-03-15", extra_repayment: "2000" } ])
+    account = loan_account_with([ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" } ])
     schedule = account.loan.amortization_schedule
     account.update!(balance: schedule.payment_for(APRIL).ending_balance.amount)
 
@@ -862,6 +1008,24 @@ class Loan::TermChangesScheduleTest < ActiveSupport::TestCase
       ], **loan_attrs)
       account.loan.update!(term_change_rows: rows)
       account.reload
+    end
+
+    # A schedule of these changes without storing them. 12,000 at 12% over
+    # twelve months, unless told otherwise.
+    def schedule_for(changes, attributes = {}, principal: 12_000, interest_rate: 12, term_months: 12, **more)
+      loan = Loan.new(interest_rate: interest_rate, **attributes, **more)
+      Loan::AmortizationSchedule.new(
+        principal: principal, annual_rate: interest_rate, term_months: term_months, start_date: Date.new(2026, 1, 1),
+        currency: "USD", rate_resolver: (Loan::RateResolver.for(loan) if loan.variable_rate_type?),
+        day_count_convention: loan.day_count_convention, term_changes: changes
+      )
+    end
+
+    def payment_due_without(row, earlier_rows, attributes)
+      payments = schedule_for(earlier_rows, attributes).payments
+      due = payments.find { |payment| payment.date >= row[:date] }
+      due = payments[due.number] if due.date == row[:date]
+      due.payment.amount
     end
 
     # One unlinked payment per instalment due on or before `through`.

@@ -624,7 +624,7 @@ class Loan::PrincipalPaymentsTest < ActiveSupport::TestCase
   # paid. Recorded both ways, the replay lands on the schedule's balance on
   # every due date.
   test "an extra repayment part-way through a period matches the changed schedule" do
-    account = loan_with_term_changes([ { effective_date: "2026-03-15", extra_repayment: "2000" } ])
+    account = loan_with_term_changes([ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" } ])
     pay_schedule(account)
     create_linked_loan_payment(account, 2_000, Date.new(2026, 3, 15))
 
@@ -632,7 +632,7 @@ class Loan::PrincipalPaymentsTest < ActiveSupport::TestCase
   end
 
   test "an extra repayment inside the grace window matches the changed schedule" do
-    account = loan_with_term_changes([ { effective_date: "2026-03-03", extra_repayment: "2000" } ])
+    account = loan_with_term_changes([ { effective_date: "2026-03-03", extra_repayment: "2000", payment_after: "recalculate" } ])
     pay_schedule(account)
     create_linked_loan_payment(account, 2_000, Date.new(2026, 3, 3))
 
@@ -640,7 +640,7 @@ class Loan::PrincipalPaymentsTest < ActiveSupport::TestCase
   end
 
   test "an extra repayment on a due date matches the changed schedule" do
-    account = loan_with_term_changes([ { effective_date: "2026-04-01", extra_repayment: "2000" } ])
+    account = loan_with_term_changes([ { effective_date: "2026-04-01", extra_repayment: "2000", payment_after: "recalculate" } ])
     pay_schedule(account)
     create_linked_loan_payment(account, 2_000, Date.new(2026, 4, 1))
 
@@ -658,10 +658,73 @@ class Loan::PrincipalPaymentsTest < ActiveSupport::TestCase
     assert_replay_matches_schedule account
   end
 
+  test "kept payments match the shortened schedule" do
+    account = loan_with_term_changes([
+      { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "keep" },
+      { effective_date: "2026-05-16", balance: "6500", payment_after: "keep" }
+    ])
+    pay_schedule(account)
+    create_linked_loan_payment(account, 2_000, Date.new(2026, 3, 15))
+    account.entries.create!(name: "Balance update", date: Date.new(2026, 5, 16), amount: 6_500,
+                            currency: account.currency, entryable: Valuation.new(kind: "reconciliation"))
+
+    assert_operator account.loan.amortization_schedule.payments.size, :<, 12
+    assert_replay_matches_schedule account
+  end
+
+  # The shortened schedule ends on 1 November. The instalment missed on
+  # 1 June is still owed then, and so is the interest on it.
+  test "interest runs on after a schedule that ended early while the loan still owes" do
+    account = loan_with_term_changes([ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "keep" } ])
+    pay_schedule(account, except: Date.new(2026, 6, 1))
+    create_linked_loan_payment(account, 2_000, Date.new(2026, 3, 15))
+    owed = 12_000 + principal_payments(account.reload).changes.values.sum(BigDecimal("0"), &:net)
+    account.entries.create!(name: "Late payment", date: Date.new(2026, 12, 1), amount: -500,
+                            currency: account.currency, entryable: Transaction.new)
+
+    december = principal_payments(account.reload).change_for(Date.new(2026, 12, 1))
+
+    assert_equal Date.new(2026, 11, 1), account.loan.amortization_schedule.payoff_date, "precondition: the schedule ended"
+    assert_operator owed, :>, 1_000, "precondition: the loan still owes"
+    assert_equal (owed * BigDecimal("0.01")).round(2), december.interest_paid
+    assert_equal 500 - december.interest_paid, december.principal_paid
+  end
+
+  # No instalment missed: the lender's balance is above the schedule's.
+  test "interest runs on after a schedule that ended early when a balance update raised the balance" do
+    account = loan_with_term_changes([ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "keep" } ])
+    pay_schedule(account)
+    create_linked_loan_payment(account, 2_000, Date.new(2026, 3, 15))
+    account.entries.create!(name: "Balance update", date: Date.new(2026, 11, 1), amount: 3_000,
+                            currency: account.currency, entryable: Valuation.new(kind: "reconciliation"))
+    account.entries.create!(name: "Late payment", date: Date.new(2026, 12, 1), amount: -500,
+                            currency: account.currency, entryable: Transaction.new)
+
+    december = principal_payments(account.reload).change_for(Date.new(2026, 12, 1))
+
+    assert_equal BigDecimal("30"), december.interest_paid
+    assert_equal BigDecimal("470"), december.principal_paid
+  end
+
+  test "a period after a schedule that ended early charges no premium" do
+    account = loan_with_term_changes(
+      [ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "keep" } ],
+      insurance_rate: 1.2, insurance_rate_type: "level_term"
+    )
+    account.entries.create!(name: "Balance update", date: Date.new(2026, 11, 1), amount: 3_000,
+                            currency: account.currency, entryable: Valuation.new(kind: "reconciliation"))
+    account.entries.create!(name: "Late payment", date: Date.new(2026, 12, 1), amount: -500,
+                            currency: account.currency, entryable: Transaction.new)
+
+    december = principal_payments(account.reload).change_for(Date.new(2026, 12, 1))
+
+    assert_equal BigDecimal("500"), december.interest_paid + december.principal_paid
+  end
+
   test "principal-only transfers and an extra repayment match the changed schedule" do
     [ "2026-03-15", "2026-03-03", "2026-04-01" ].each do |effective_date|
       account = loan_with_term_changes(
-        [ { effective_date: effective_date, extra_repayment: "2000" } ], principal_only_transfers: true
+        [ { effective_date: effective_date, extra_repayment: "2000", payment_after: "recalculate" } ], principal_only_transfers: true
       )
       account.loan.amortization_schedule.payments.each do |instalment|
         create_linked_loan_payment(account, instalment.principal.amount, instalment.date)
@@ -674,7 +737,7 @@ class Loan::PrincipalPaymentsTest < ActiveSupport::TestCase
 
   test "an extra repayment on a variable loan matches the changed schedule" do
     account = loan_with_term_changes(
-      [ { effective_date: "2026-03-15", extra_repayment: "2000" }, { effective_date: "2026-08-04", extra_repayment: "500" } ],
+      [ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" }, { effective_date: "2026-08-04", extra_repayment: "500", payment_after: "recalculate" } ],
       rate_type: "variable", variable_rate_schedule: { "2026-05-20" => "9", "2026-09-01" => "7.5" }
     )
     pay_schedule(account)
@@ -687,7 +750,7 @@ class Loan::PrincipalPaymentsTest < ActiveSupport::TestCase
   test "term changes under an actual day count match the changed schedule" do
     %w[actual_365 actual_actual].each do |convention|
       account = loan_with_term_changes(
-        [ { effective_date: "2026-03-15", extra_repayment: "2000" }, { effective_date: "2026-07-16", balance: "5000" } ],
+        [ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" }, { effective_date: "2026-07-16", balance: "5000", payment_after: "recalculate" } ],
         day_count_convention: convention
       )
       pay_schedule(account)
@@ -704,7 +767,7 @@ class Loan::PrincipalPaymentsTest < ActiveSupport::TestCase
   # schedule has it.
   test "an extra repayment on an insured loan matches the changed schedule" do
     account = loan_with_term_changes(
-      [ { effective_date: "2026-03-15", extra_repayment: "2000" } ],
+      [ { effective_date: "2026-03-15", extra_repayment: "2000", payment_after: "recalculate" } ],
       insurance_rate: 1.2, insurance_rate_type: "level_term"
     )
     insurance = account.loan.insurance
@@ -719,7 +782,7 @@ class Loan::PrincipalPaymentsTest < ActiveSupport::TestCase
   end
 
   test "a confirmed balance part-way through a period matches a balance update on that date" do
-    account = loan_with_term_changes([ { effective_date: "2026-03-16", balance: "9000" } ])
+    account = loan_with_term_changes([ { effective_date: "2026-03-16", balance: "9000", payment_after: "recalculate" } ])
     pay_schedule(account)
     account.entries.create!(name: "Balance update", date: Date.new(2026, 3, 16), amount: 9_000,
                             currency: account.currency, entryable: Valuation.new(kind: "reconciliation"))
@@ -728,7 +791,7 @@ class Loan::PrincipalPaymentsTest < ActiveSupport::TestCase
   end
 
   test "a confirmed balance on a due date matches a balance update on that date" do
-    account = loan_with_term_changes([ { effective_date: "2026-03-01", balance: "10000" } ])
+    account = loan_with_term_changes([ { effective_date: "2026-03-01", balance: "10000", payment_after: "recalculate" } ])
     pay_schedule(account)
     account.entries.create!(name: "Balance update", date: Date.new(2026, 3, 1), amount: 10_000,
                             currency: account.currency, entryable: Valuation.new(kind: "reconciliation"))
@@ -785,8 +848,10 @@ class Loan::PrincipalPaymentsTest < ActiveSupport::TestCase
       account.reload
     end
 
-    def pay_schedule(account)
+    def pay_schedule(account, except: nil)
       account.loan.amortization_schedule.payments.each do |instalment|
+        next if instalment.date == except
+
         account.entries.create!(name: "Payment", date: instalment.date, amount: -instalment.payment.amount,
                                 currency: account.currency, entryable: Transaction.new)
       end

@@ -7,6 +7,7 @@ en:
         effective_date: Effective date
         extra_repayment: Extra repayment
         payment: Payment
+        payment_after: Payment after the change
         term_end_date: Fixed until
     errors:
       models:
@@ -27,4 +28,5 @@ en:
           records_nothing: A term change needs an extra repayment, a confirmed balance, a payment or a fixed-until date.
           balance_change_in_the_future: An extra repayment or a confirmed balance cannot be dated in the future.
           term_ends_before_it_starts: The fixed-until date must be after the effective date.
+          no_payment_choice: An extra repayment or a confirmed balance needs a new payment, or the choice to recalculate or keep the payment.
           two_balance_changes: A term change takes an extra repayment or a confirmed balance, not both.

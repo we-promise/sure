@@ -405,7 +405,9 @@ class RetirementPlan < ApplicationRecord
     # longer clears has no payoff date, but the contract still asks for that
     # repayment until maturity, so its stream ends there. A loan whose
     # projection does not apply (nothing left to pay, or no payments left)
-    # seeds nothing rather than an invented figure. The repayment is kept in
+    # seeds nothing rather than an invented figure, and neither does one with
+    # no repayment due now, such as an interest-free loan in a payment
+    # holiday. The repayment is kept in
     # the loan's own currency and converted when the plan is simulated, as
     # any stream is, so a loan with no rate yet is seeded all the same and
     # counted by #unconverted_stream_count until the rate arrives.
@@ -416,10 +418,12 @@ class RetirementPlan < ApplicationRecord
 
         schedule = account.accountable.amortization_schedule
         payment = schedule&.payment_in_force(as_of)
-        next if payment.nil?
+        next unless payment&.amount&.positive?
 
-        end_date = projection.payoff_date || schedule.payoff_date
-        # Twelve: AmortizationSchedule#payment_schedule is monthly.
+        # The schedule has no payoff date when a balance confirmed for its
+        # last payment leaves the loan owing.
+        end_date = projection.payoff_date || schedule.payoff_date || schedule.payments.last.date
+        # Twelve: AmortizationSchedule#due_dates is monthly.
         streams.create!(kind: "expense", source: "seeded_loan", indexed: false, valued_on: as_of, account: account, name: account.name,
                         annual_amount: payment.amount * 12, currency: payment.currency.iso_code, end_year: end_date.year)
       end

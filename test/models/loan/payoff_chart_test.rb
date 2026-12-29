@@ -399,7 +399,7 @@ class Loan::PayoffChartTest < ActiveSupport::TestCase
     assert_equal "Original schedule", original[:labels][:scheduled]
     assert_includes original[:aria_description], "Original scheduled payoff"
 
-    loan.update!(term_change_rows: [ { effective_date: "2026-06-10", extra_repayment: "20000" } ])
+    loan.update!(term_change_rows: [ { effective_date: "2026-06-10", extra_repayment: "20000", payment_after: "recalculate" } ])
     loan = Loan.find(loan.id)
     revised = Loan::PayoffChart.new(loan, as_of: @today, period: @all_time).payload
 
