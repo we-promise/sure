@@ -1,4 +1,4 @@
-<%# locals: (sophtron_item:, visible_accounts:, configured_sophtron_item: sophtron_item.family.configured_sophtron_item) %>
+<%# locals: (sophtron_item:, visible_accounts:) %>
 
 <%= tag.div id: dom_id(sophtron_item) do %>
   <% provider_display_name = sophtron_item.provider_display_name %>
@@ -156,9 +156,7 @@
                elsif sophtron_item.connection_in_progress?
                  [ t(".continue_connection"), "refresh-cw", connection_status_sophtron_item_path(sophtron_item, return_to: accounts_path) ]
                else
-                 # The institution search works on the family's newest connection. An older card asks for a new one.
-                 new_connection = true if sophtron_item != configured_sophtron_item
-                 [ t("sophtron_items.connect.title"), "plus", select_accounts_sophtron_items_path(return_to: accounts_path, connect_new_institution: new_connection) ]
+                 [ t("sophtron_items.connect.title"), "plus", select_accounts_sophtron_items_path(return_to: accounts_path, sophtron_item_id: sophtron_item.id) ]
                end %>
             <%= render DS::Link.new(
               text: action_text,
