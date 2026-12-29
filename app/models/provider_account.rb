@@ -87,11 +87,11 @@ class ProviderAccount < ApplicationRecord
 
   # Records the balance a new account is linked with. It stands until a sync reads
   # the account, so disconnecting before that doesn't reset the balance to 0.
-  def record_linked_balance
+  def record_linked_balance(balance = balance_for(current_account.accountable_type))
     return unless balance_reported?
 
     reading = ProviderItem::BalanceReading.new(date: Date.current, payments_fetched: false)
-    record_current_balance(current_account.balance, reading)
+    record_current_balance(balance, reading)
   end
 
   private

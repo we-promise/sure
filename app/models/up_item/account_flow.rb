@@ -55,6 +55,7 @@ class UpItem::AccountFlow < ProviderItem::AccountFlow
     end
 
     def account_created(account)
-      AccountProvider.find_by!(account: account).provider.record_linked_balance
+      # Up's new accounts already start with the balance Up listed.
+      AccountProvider.find_by!(account: account).provider.record_linked_balance(account.balance)
     end
 end
