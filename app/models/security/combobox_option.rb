@@ -11,12 +11,12 @@ class Security::ComboboxOption
     Security.exchange_name_for(exchange_operating_mic)
   end
 
+  def ticker_label
+    exchange = exchange_name
+    exchange.present? ? "#{symbol} (#{exchange})" : symbol
+  end
+
   def to_combobox_display
-    I18n.t(
-      "securities.combobox.display",
-      symbol: symbol,
-      name: name,
-      exchange: exchange_name
-    )
+    [ ticker_label, name ].compact_blank.join(" - ")
   end
 end

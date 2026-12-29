@@ -9,6 +9,14 @@ html.privacy-mode .privacy-sensitive:not(.privacy-sensitive-interactive) {
   pointer-events: none;
 }
 
+/* The blur's filter makes a chart the containing block of the tooltip inside it.
+   Tooltips are placed in page coordinates, so one would land far outside its
+   chart and, even at opacity 0, give the page a horizontal scrollbar. Its text
+   is blurred anyway. !important beats the inline display some charts set. */
+html.privacy-mode .privacy-sensitive .chart-tooltip {
+  display: none !important;
+}
+
 html:not(.privacy-mode) .privacy-sensitive {
   transition: filter 0.2s ease;
 }
