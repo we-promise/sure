@@ -11,7 +11,7 @@ ro:
           deficit: "Deficit"
       welcome: "Bun venit, %{name}"
       subtitle: "Iată ce se întâmplă cu finanțele tale"
-      new: "Nou"
+      new: "Cont nou"
       net_worth_chart:
         data_not_available: Date indisponibile pentru perioada selectată
         title: Avere netă

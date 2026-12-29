@@ -40,7 +40,7 @@ es:
     dashboard:
       welcome: Bienvenido de nuevo, %{name}
       subtitle: Esto es lo que está pasando con tus finanzas
-      new: Nuevo
+      new: Nueva cuenta
       sections_aria_label: Secciones del panel
       toggle_section: Alternar visibilidad de la sección
       customize:
@@ -48,10 +48,19 @@ es:
         done: Hecho
         hide: Ocultar %{title}
         hidden_title: Widgets ocultos
-        hidden_description: Vuelve a añadir un widget al panel.
         none_hidden: Se muestran todos los widgets. Oculta uno con su botón del ojo.
         all_hidden_title: Todos los widgets están ocultos
         all_hidden_description: Personaliza el panel para volver a añadir widgets.
+        title: "Personalizar panel"
+        description: "Arrastra los widgets para reordenarlos. Los cambios se guardan al momento."
+        columns_label: "Columnas"
+        one_column: "1 columna"
+        two_columns: "2 columnas"
+        two_columns_narrow: "Dos columnas necesitan una ventana más ancha"
+        add_widget: "Añadir widget"
+        add_widget_with_count: "Añadir widget (%{count})"
+        widget_label: "Widget %{title}. Pulsa Intro o Espacio para cogerlo y usa las flechas para moverlo."
+        all_hidden_add: "Usa Añadir widget para recuperar uno."
       widget_size:
         label: Ajustar tamaño
         width_label: Ancho

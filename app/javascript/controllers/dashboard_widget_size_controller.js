@@ -1,6 +1,6 @@
 import { Controller } from "@hotwired/stimulus";
 
-// Per-widget layout picker (mounted on the <details> menu). Optimistically applies
+// Per-widget layout picker: a width switch and a <details> menu for the height. Optimistically applies
 // the choice for instant feedback, then persists it fire-and-forget — mirroring how
 // collapse / reorder already save dashboard preferences:
 //
@@ -9,6 +9,7 @@ import { Controller } from "@hotwired/stimulus";
 //   - Width: toggles the `2xl:col-span-2` class; the CSS grid re-flows and a
 //     synthetic resize nudges dashboard-masonry to re-pack.
 export default class extends Controller {
+  static targets = ["menu"];
   static values = { sectionKey: String };
 
   connect() {
@@ -20,7 +21,7 @@ export default class extends Controller {
     document.removeEventListener("click", this._closeOnOutsideClick);
   }
 
-  // Keep Enter/Space/arrow keydowns inside the menu from bubbling to the
+  // Keep Enter/Space/arrow keydowns on these controls from bubbling to the
   // section-level sortable-list handler, which would otherwise hijack them
   // to toggle keyboard reorder mode.
   stopKeydown(event) {
@@ -34,7 +35,7 @@ export default class extends Controller {
       section.style.setProperty("--dash-widget-h", `${height}px`);
     }
     this._markSelected(event.currentTarget);
-    this.element.open = false;
+    this.menuTarget.open = false;
     this._save({ height: preset });
   }
 
@@ -45,7 +46,6 @@ export default class extends Controller {
       section.classList.toggle("2xl:col-span-2", colSpan === "full");
     }
     this._markSelected(event.currentTarget);
-    this.element.open = false;
     this._save({ col_span: colSpan });
     // Width change re-flows the grid; nudge dashboard-masonry to re-pack.
     window.dispatchEvent(new Event("resize"));
@@ -68,8 +68,8 @@ export default class extends Controller {
   }
 
   _closeOnOutsideClick(event) {
-    if (this.element.open && !this.element.contains(event.target)) {
-      this.element.open = false;
+    if (this.hasMenuTarget && !this.menuTarget.contains(event.target)) {
+      this.menuTarget.open = false;
     }
   }
 

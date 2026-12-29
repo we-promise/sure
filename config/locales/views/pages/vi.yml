@@ -42,7 +42,7 @@ vi:
           deficit: "Thâm hụt"
       welcome: "Chào mừng trở lại, %{name}"
       subtitle: "Đây là tình hình tài chính của bạn"
-      new: "Mới"
+      new: "Tài khoản mới"
       toggle_section: "Bật/tắt hiển thị phần"
       net_worth_chart:
         data_not_available: Dữ liệu không khả dụng cho khoảng thời gian đã chọn

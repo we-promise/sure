@@ -162,15 +162,48 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "single", @user.reload.dashboard_section_width("cashflow_sankey")
   end
 
-  test "the Customize button is an icon named for screen readers" do
+  test "the Customize and New account buttons say what they do" do
     get root_path
 
-    assert_select "a[href='#{root_path(customize: true)}']", count: 2 do |links|
-      links.each do |link|
-        assert_equal I18n.t("pages.dashboard.customize.start"), link["aria-label"]
-        assert_empty link.text.strip
-      end
-    end
+    assert_select "a[href='#{root_path(customize: true)}']", text: I18n.t("pages.dashboard.customize.start"), count: 1
+    assert_select "a[href='#{new_account_path}'][data-turbo-frame='modal']", text: "New account"
+  end
+
+  test "customize mode swaps the header and period picker for the edit bar" do
+    get root_path
+    assert_select "[data-testid='dashboard-edit-bar']", count: 0
+    assert_select "a[href*='period=last_30_days']"
+    assert_select "section[draggable], section[data-sortable-list-target]", count: 0
+
+    get root_path(customize: true)
+    assert_select "[data-testid='dashboard-edit-bar'] h1", text: I18n.t("pages.dashboard.customize.title")
+    assert_select "h1", count: 1
+    assert_select "a[href*='period=last_30_days']", count: 0
+    assert_select "section[draggable='true'][data-sortable-list-target='item'] [data-dashboard-section-target='content'][inert]"
+  end
+
+  test "customize mode offers a widget's width only with two columns" do
+    width_switch = "section[data-section-key='net_worth_chart'] [role='group'][aria-label='#{I18n.t("pages.dashboard.widget_size.width_label")}']"
+
+    @user.update!(preferences: (@user.preferences || {}).merge("dashboard_two_column" => false))
+    get root_path(customize: true)
+    assert_select width_switch, count: 0
+
+    @user.update!(preferences: @user.preferences.merge("dashboard_two_column" => true))
+    get root_path(customize: true)
+    assert_select width_switch
+  end
+
+  test "the column switch saves the preference and stays in customize mode" do
+    patch dashboard_preferences_path,
+      params: { preferences: { dashboard_two_column: "true" } },
+      headers: { "HTTP_REFERER" => root_url(customize: true) }
+
+    assert_redirected_to root_url(customize: true)
+    assert @user.reload.dashboard_two_column?
+
+    patch dashboard_preferences_path, params: { preferences: { dashboard_two_column: "false" } }
+    assert_not @user.reload.dashboard_two_column?
   end
 
   test "dashboard investment summary shows the top holdings region only when there are holdings" do
@@ -348,11 +381,11 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_nil period_link["end_date"]
   end
 
-  test "customize mode focuses the widget that was just added back, or its re-add button once hidden" do
+  test "customize mode focuses the widget that was just added back, or Add widget once one is hidden" do
     @user.update_dashboard_section_hidden("net_worth_chart", true)
 
     get root_path(customize: true, hidden_section: "net_worth_chart")
-    assert_select "form[action='#{dashboard_section_hidden_path("net_worth_chart")}'] button[autofocus]"
+    assert_select "button[autofocus]", text: I18n.t("pages.dashboard.customize.add_widget_with_count", count: 1)
 
     get root_path(customize: true, shown_section: "balance_sheet")
     assert_select "section[data-section-key='balance_sheet'][autofocus]"

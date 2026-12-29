@@ -69,8 +69,8 @@ class PagesController < ApplicationController
     saved = Current.user.update_dashboard_preferences(preferences_params, laid_out_order: ordered_dashboard_section_keys)
 
     # Grouping, collapse, and layout save with a JSON PATCH and expect an empty
-    # 200. The comparison toggle is an HTML form so the dashboard can re-render
-    # the chart that the preference reveals.
+    # 200. The comparison toggle and the column switch are HTML forms so the
+    # dashboard re-renders with the new preference.
     if dashboard_preference_json_request?
       head(saved ? :ok : :unprocessable_entity)
     elsif saved
@@ -141,6 +141,7 @@ class PagesController < ApplicationController
         permitted["dashboard_section_layout"] = prefs[:dashboard_section_layout].to_unsafe_h if prefs[:dashboard_section_layout].respond_to?(:to_unsafe_h)
         permitted["cashflow_sankey_group_by"] = prefs[:cashflow_sankey_group_by] if User::CASHFLOW_SANKEY_GROUPINGS.include?(prefs[:cashflow_sankey_group_by])
         permitted["net_cash_account_ids"] = prefs[:net_cash_account_ids].compact_blank if prefs[:net_cash_account_ids].is_a?(Array)
+        permitted["dashboard_two_column"] = ActiveModel::Type::Boolean.new.cast(prefs[:dashboard_two_column]) if prefs.key?(:dashboard_two_column)
         permitted["cashflow_preview_enabled"] = ActiveModel::Type::Boolean.new.cast(prefs[:cashflow_preview_enabled]) if prefs.key?(:cashflow_preview_enabled)
       end
     end

@@ -83,7 +83,7 @@ pl:
       net_worth_chart:
         data_not_available: Dane niedostępne dla wybranego okresu
         title: Majątek netto
-      new: Nowe
+      new: Nowe konto
       no_account_empty_state:
         new_account: Nowe konto
         no_account_subtitle: Ponieważ nie dodano jeszcze żadnych kont, nie ma danych

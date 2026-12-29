@@ -1,0 +1,71 @@
+<%# locals: (section:, two_column:, view_params:) %>
+<%# A widget's own controls while the dashboard is being customized. %>
+<% layout = section[:layout] %>
+<% show_width = layout[:width_toggle] && two_column %>
+<% if layout[:grow] || show_width %>
+  <div
+    class="flex items-center gap-1"
+    data-controller="dashboard-widget-size"
+    data-dashboard-widget-size-section-key-value="<%= section[:key] %>"
+    data-action="keydown->dashboard-widget-size#stopKeydown">
+    <% if show_width %>
+      <%# Width only matters once the grid has two columns, from `2xl`. %>
+      <%= render DS::SegmentedControl.new(class: "hidden 2xl:inline-flex", aria_label: t("pages.dashboard.widget_size.width_label")) do |sc| %>
+        <% { "single" => "half", "full" => "full" }.each do |value, i18n_key| %>
+          <% sc.with_segment(
+               t("pages.dashboard.widget_size.#{i18n_key}"),
+               active: layout[:col_span] == value,
+               class: "py-0.5",
+               data: { action: "dashboard-widget-size#selectWidth", col_span: value }
+             ) %>
+        <% end %>
+      <% end %>
+    <% end %>
+    <% if layout[:grow] %>
+      <details class="relative hidden lg:block" data-dashboard-widget-size-target="menu">
+        <summary
+          class="focus-ring list-none cursor-pointer flex items-center justify-center w-6 h-6 rounded-md text-secondary hover:text-primary hover:bg-container-inset-hover transition-colors [&::-webkit-details-marker]:hidden"
+          aria-label="<%= t("pages.dashboard.widget_size.label") %>">
+          <%= icon("sliders-horizontal", size: "sm", class: "!w-3.5 !h-3.5") %>
+        </summary>
+        <div class="absolute right-0 top-full mt-1.5 z-10 w-48 p-2.5 space-y-1.5 bg-surface rounded-xl shadow-border-xs border border-primary">
+          <p class="flex items-center gap-1.5 text-xs font-medium text-secondary">
+            <%= icon("move-vertical", size: "xs") %>
+            <%= t("pages.dashboard.widget_size.height_label") %>
+          </p>
+          <%= render DS::SegmentedControl.new(full_width: true, aria_label: t("pages.dashboard.widget_size.height_label")) do |sc| %>
+            <% PagesController::DASHBOARD_HEIGHT_PRESETS.each do |preset, px| %>
+              <% sc.with_segment(
+                   t("pages.dashboard.widget_size.#{preset}"),
+                   active: layout[:height_preset] == preset,
+                   data: { action: "dashboard-widget-size#selectHeight", preset: preset, height: px }
+                 ) %>
+            <% end %>
+          <% end %>
+        </div>
+      </details>
+    <% end %>
+  </div>
+<% end %>
+<% hide_label = t("pages.dashboard.customize.hide", title: t(section[:title])) %>
+<%= render DS::Button.new(
+  variant: "icon",
+  size: "sm",
+  icon: "eye-off",
+  href: dashboard_section_hidden_path(section[:key]),
+  method: :patch,
+  params: view_params.merge(hidden: true),
+  aria_label: hide_label,
+  title: hide_label
+) %>
+<%# A grab surface, not a button: clicking it does nothing. It keeps
+    cursor-grab and the colour shift, and deliberately skips the hover
+    background the other header controls use: a filled hover state
+    reads as "clickable" and would promise a click that never lands.
+    Still sized to the same 24px box so the icons stay aligned. Keys
+    only grab the section itself, so it stays out of the tab order. %>
+<span
+  class="cursor-grab active:cursor-grabbing flex items-center justify-center w-6 h-6 text-secondary hover:text-primary transition-colors"
+  aria-hidden="true">
+  <%= icon("grip-vertical", size: "sm") %>
+</span>

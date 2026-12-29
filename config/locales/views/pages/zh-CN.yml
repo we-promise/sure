@@ -40,7 +40,7 @@ zh-CN:
     dashboard:
       welcome: 欢迎回来，%{name}
       subtitle: 以下是您的财务状况概览
-      new: 新建
+      new: 新建账户
       cashflow_donut:
         title: 现金流环形图
         date_range: "%{start_date} 至 %{end_date}"
@@ -67,10 +67,19 @@ zh-CN:
         done: 完成
         hide: 隐藏 %{title}
         hidden_title: 已隐藏的小部件
-        hidden_description: 将小部件重新添加到仪表盘。
         none_hidden: 所有小部件均已显示。点击小部件的眼睛按钮可将其隐藏。
         all_hidden_title: 所有小部件均已隐藏
         all_hidden_description: 自定义仪表盘以重新添加小部件。
+        title: "自定义仪表盘"
+        description: "拖动小部件即可重新排序，更改会自动保存。"
+        columns_label: "列数"
+        one_column: "1 列"
+        two_columns: "2 列"
+        two_columns_narrow: "双列需要更宽的窗口"
+        add_widget: "添加小部件"
+        add_widget_with_count: "添加小部件 (%{count})"
+        widget_label: "%{title}小部件。按 Enter 或空格键拿起，然后用方向键移动。"
+        all_hidden_add: "使用“添加小部件”将其重新添加。"
       widget_size:
         label: 调整大小
         width_label: 宽度

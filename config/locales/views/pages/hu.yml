@@ -37,7 +37,7 @@ hu:
     dashboard:
       welcome: "Üdvözöllek újra, %{name}"
       subtitle: "Íme, mi történik a pénzügyeiddel"
-      new: "Új"
+      new: "Új számla"
       toggle_section: "Szakasz láthatóságának váltása"
       net_worth_chart:
         data_not_available: A kiválasztott időszakra nincs elérhető adat

@@ -41,7 +41,7 @@ nb:
         no_account_title: Ingen kontoer ennå
       welcome: Velkommen tilbake, %{name}
       subtitle: Her er status for økonomien din
-      new: Ny
+      new: Ny konto
       sections_aria_label: Seksjoner på dashbordet
       toggle_section: Vis eller skjul seksjonen
       widget_size:
@@ -138,10 +138,19 @@ nb:
         done: "Ferdig"
         hide: "Skjul %{title}"
         hidden_title: "Skjulte moduler"
-        hidden_description: "Legg en modul tilbake på oversikten."
         none_hidden: "Alle moduler vises. Skjul en med øyeknappen."
         all_hidden_title: "Alle moduler er skjult"
         all_hidden_description: "Tilpass oversikten for å legge til moduler igjen."
+        title: "Tilpass oversikten"
+        description: "Dra moduler for å endre rekkefølgen. Endringer lagres underveis."
+        columns_label: "Kolonner"
+        one_column: "1 kolonne"
+        two_columns: "2 kolonner"
+        two_columns_narrow: "To kolonner krever et bredere vindu"
+        add_widget: "Legg til modul"
+        add_widget_with_count: "Legg til modul (%{count})"
+        widget_label: "Modulen %{title}. Trykk Enter eller mellomrom for å plukke den opp, og flytt den med piltastene."
+        all_hidden_add: "Bruk Legg til modul for å hente en tilbake."
       cashflow_donut:
         title: "Kontantstrømringer"
         date_range: "%{start_date} til %{end_date}"

@@ -111,51 +111,6 @@ class ChartTouchTest < ApplicationSystemTestCase
     assert_nil URI.parse(page.current_url).query
   end
 
-  # Dashboard cards are reordered by holding them (800 ms); a hold on the
-  # chart selects a range and must not lift its card.
-  test "holding a finger on the chart does not pick up its dashboard card" do
-    point = chart_point(0.4)
-
-    touch("touchStart", point)
-    sleep 1.2
-    assert_selector "#{CHART} .touch-selection", visible: :all
-    grabbed = page.evaluate_script(%(document.querySelector("#{CHART}").closest("[data-sortable-list-target='item']").getAttribute("aria-grabbed")))
-    touch("touchEnd")
-
-    assert_equal "false", grabbed, "the hold picked up the dashboard card"
-  end
-
-  test "holding a finger on the chart's margin does not pick up its dashboard card" do
-    # Above the plotting area, in the <svg>'s own top margin.
-    svg = page.evaluate_script(%((() => { const r = document.querySelector("#{CHART} svg").getBoundingClientRect(); return [r.left + r.width / 2, r.top + 4] })()))
-    assert_equal "svg", page.evaluate_script(%(document.elementFromPoint(#{svg[0]}, #{svg[1]}).tagName)), "the point is not on the chart's margin"
-
-    touch("touchStart", svg)
-    sleep 1.2
-    grabbed = page.evaluate_script(%(document.querySelector("#{CHART}").closest("[data-sortable-list-target='item']").getAttribute("aria-grabbed")))
-    touch("touchEnd")
-
-    assert_equal "false", grabbed, "a hold on the chart's margin picked up the dashboard card"
-  end
-
-  # On the first day of a period the chart has a single point and draws its
-  # empty state; a hold on it still leaves the card where it is.
-  test "holding a finger on a chart with a single point does not pick up its dashboard card" do
-    travel_to Date.current.beginning_of_month
-    visit root_path(period: "current_month")
-    assert_no_selector "#{CHART} .drag-select-brush", visible: :all
-    assert_selector "#{CHART} svg circle", visible: :all
-    page.execute_script(%(document.querySelector("#{CHART}").scrollIntoView({ block: "center" })))
-    svg = page.evaluate_script(%((() => { const r = document.querySelector("#{CHART} svg").getBoundingClientRect(); return [r.left + r.width / 3, r.top + r.height / 2] })()))
-
-    touch("touchStart", svg)
-    sleep 1.2
-    grabbed = page.evaluate_script(%(document.querySelector("#{CHART}").closest("[data-sortable-list-target='item']").getAttribute("aria-grabbed")))
-    touch("touchEnd")
-
-    assert_equal "false", grabbed, "a hold on a single-point chart picked up the dashboard card"
-  end
-
   # During a selection a one-finger drift up or down must not scroll the page,
   # but a second finger makes it a pinch, which zooms as anywhere else.
   # A browser may end the gesture itself (pointercancel) after the long press;

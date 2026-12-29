@@ -139,7 +139,7 @@ class SortableListAutoscrollTest < ApplicationSystemTestCase
 
   test "a card held still by touch at the bottom edge scrolls the page without moving" do
     sign_in @user
-    visit root_path
+    visit root_path(customize: true)
     assert_selector "[data-section-key]", minimum: 2
 
     result = page.evaluate_async_script(<<~JS)
@@ -177,7 +177,7 @@ class SortableListAutoscrollTest < ApplicationSystemTestCase
   # while a drag goes on; with no visible part there is nothing to scroll.
   test "a scrolling box out of view is not scrolled" do
     sign_in @user
-    visit root_path
+    visit root_path(customize: true)
     assert_selector "[data-section-key]"
 
     result = page.evaluate_async_script(<<~JS)
@@ -208,7 +208,7 @@ class SortableListAutoscrollTest < ApplicationSystemTestCase
   # it, at the height of its bottom edge: that is not near the edge.
   test "a card dragged beside the scrolling box at its bottom edge's height does not scroll it" do
     sign_in @user
-    visit root_path
+    visit root_path(customize: true)
     assert_selector "[data-section-key]", minimum: 2
 
     result = page.evaluate_async_script(<<~JS)
@@ -251,7 +251,7 @@ class SortableListAutoscrollTest < ApplicationSystemTestCase
   # autoscroll starts from where it rests, here just inside the edge zone.
   test "a card held still after a small drift into the edge zone scrolls from where the finger rests" do
     sign_in @user
-    visit root_path
+    visit root_path(customize: true)
     assert_selector "[data-section-key]", minimum: 2
 
     result = page.evaluate_async_script(<<~JS)
@@ -289,7 +289,7 @@ class SortableListAutoscrollTest < ApplicationSystemTestCase
   # layout viewport; the edges are those of what is visible.
   test "the edges are those of the visible part of the page" do
     sign_in @user
-    visit root_path
+    visit root_path(customize: true)
     assert_selector "[data-section-key]"
 
     result = page.evaluate_async_script(<<~JS)
@@ -322,7 +322,7 @@ class SortableListAutoscrollTest < ApplicationSystemTestCase
 
   test "a card held by touch near the bottom edge scrolls the page until the finger lifts" do
     sign_in @user
-    visit root_path
+    visit root_path(customize: true)
     assert_selector "[data-section-key]", minimum: 2
 
     result = page.evaluate_async_script(<<~JS)
@@ -433,7 +433,7 @@ class SortableListAutoscrollTest < ApplicationSystemTestCase
   # The browser cancels a touch it takes over; the scrolling must stop with it.
   test "a touch drag the browser cancels at the edge stops scrolling" do
     sign_in @user
-    visit root_path
+    visit root_path(customize: true)
     assert_selector "[data-section-key]", minimum: 2
 
     result = page.evaluate_async_script(<<~JS)
