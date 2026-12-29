@@ -152,12 +152,13 @@ class Assistant::Function::GetPortfolioPerformance < Assistant::Function
     end
 
     # When a rate is missing the sums leave out the amounts they could not
-    # convert, so they are withheld with the returns. suppressed_days is a count
-    # of days, reported on its own rather than as an amount.
+    # convert, so they are withheld with the returns. The two counts of days are
+    # not amounts: suppressed_days is reported on its own, and
+    # money_weighted_withheld_because says when a journal had no value.
     def drivers(performance)
       return nil if performance.rate_missing?
 
-      amounts = performance.drivers.except(:suppressed_days).transform_values { |amount| money(amount) }
+      amounts = performance.drivers.except(:suppressed_days, :unvalued_journal_days).transform_values { |amount| money(amount) }
       amounts[:market][:note] = MARKET_NOTE if performance.suppressed_dates.any?
       amounts
     end

@@ -602,7 +602,7 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
 
     assert_operator result[:suppressed_days], :>, before[:suppressed_days]
     assert_kind_of Integer, result[:suppressed_days]
-    assert_not result[:drivers].key?(:suppressed_days)
+    assert_empty result[:drivers].keys & %i[suppressed_days unvalued_journal_days]
     assert_nil result[:money_weighted_return]
     assert_match(/security was moved in or out on a day its holdings could not be fully valued/, result[:money_weighted_withheld_because])
     assert_match(/suppressed_days/, result[:drivers][:market][:note])
