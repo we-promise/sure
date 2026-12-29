@@ -1,4 +1,4 @@
-# Turns recipes.yml into payment histories. The same recipe always gives the same histories, and
+# Turns recipes.yaml into payment histories. The same recipe always gives the same histories, and
 # a case's histories don't depend on the other cases, so adding one leaves the rest as they are.
 #
 # The dates are worked out here on purpose, not with RecurringTransaction::Schedule: the

@@ -1,7 +1,7 @@
 require "test_helper"
 require Rails.root.join("test/support/recurring_benchmark").to_s
 
-# How well detection tells bills from other payments. baseline.yml holds the scores of the
+# How well detection tells bills from other payments. baseline.yaml holds the scores of the
 # current code, so a change to detection shows what it gains and what it costs:
 #
 #   RECURRING_BENCHMARK=report bin/rails test test/models/recurring_transaction/detection_benchmark_test.rb
@@ -11,7 +11,7 @@ require Rails.root.join("test/support/recurring_benchmark").to_s
 # detection. The baseline uses different histories, so rules fitted to the practice ones don't
 # look better than they are.
 class RecurringTransaction::DetectionBenchmarkTest < ActiveSupport::TestCase
-  BASELINE = RecurringBenchmark::FILES.join("baseline.yml")
+  BASELINE = RecurringBenchmark::FILES.join("baseline.yaml")
   BASELINE_NOTE = "# Written by RECURRING_BENCHMARK=update, see detection_benchmark_test.rb.\n"
 
   setup { @recipes = RecurringBenchmark.recipes }

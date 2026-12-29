@@ -1,9 +1,10 @@
 # Measures how well recurring detection tells bills from other payments, on made-up payment
-# histories (test/fixtures/files/recurring_benchmark/recipes.yml). It runs the app's own pipeline
+# histories (test/fixtures/files/recurring_benchmark/recipes.yaml). It runs the app's own pipeline
 # and only looks at what gets suggested, so it stays valid when detection is rewritten.
 #
 # Every history gets its own account, which lets one pipeline run cover all of them.
 class RecurringBenchmark
+  # These end in .yaml because every .yml below test/fixtures is loaded into the database.
   FILES = Rails.root.join("test/fixtures/files/recurring_benchmark")
   AMOUNT_ROUNDING = BigDecimal("0.01")
 
@@ -14,7 +15,7 @@ class RecurringBenchmark
   Suggestion = Data.define(:frequency, :amount, :income)
 
   def self.recipes
-    YAML.safe_load_file(FILES.join("recipes.yml"), permitted_classes: [ Date ])
+    YAML.safe_load_file(FILES.join("recipes.yaml"), permitted_classes: [ Date ])
   end
 
   attr_reader :family, :histories
