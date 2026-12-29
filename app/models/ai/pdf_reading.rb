@@ -309,7 +309,7 @@ class Ai::PdfReading
       limit = chunk_chars
       units, blank_pages = [], []
       pages.each_with_index do |text, index|
-        if text.blank?
+        if DocumentFile::TextLayer.blank?(text)
           blank_pages << index + 1
           next
         end
@@ -382,7 +382,7 @@ class Ai::PdfReading
         begin
           request = Ai::Transport::Base::OcrRequest.new(feature:, family:, model: route.model, pages: [ Ai::Attachment.page(page) ])
           text = route.transport.ocr(request).text.to_s.strip
-          return [ text, nil ] if text.present?
+          return [ text, nil ] unless DocumentFile::TextLayer.blank?(text)
 
           Rails.logger.warn("[Ai::PdfReading] OCR page #{number}: #{route.model.name} returned no text")
         rescue *NEXT_WAY, Ai::Error::Timeout => error

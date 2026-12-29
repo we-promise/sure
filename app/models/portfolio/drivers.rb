@@ -147,9 +147,8 @@ class Portfolio::Drivers
   # `suppressed_days` in #to_h) and says that a day was left out.
   #
   # The drivers are not withheld for it: they are money, reported on the same
-  # terms as when a rate is missing, and the suppression flag does not record
-  # which kind of day it was, so withholding would also blank the complete
-  # figures of every over-withdrawal.
+  # terms as when a rate is missing. `unvalued_journal_days` in #to_h counts the
+  # second kind on its own, for a caller that warns about the amounts.
   def suppressed_dates
     @suppressed_dates ||= rows.select(&:suppressed).map(&:date)
   end
@@ -174,7 +173,10 @@ class Portfolio::Drivers
       fx_effect: fx_effect,
       unexplained: unexplained,
       # A count rather than the dates, so the cached hash stays plain values.
-      suppressed_days: suppressed_dates.size
+      suppressed_days: suppressed_dates.size,
+      # The suppressed days whose components are wrong, not only without a
+      # return: value a journal moved is in `market`.
+      unvalued_journal_days: rows.count(&:unvalued_journal)
     }
   end
 

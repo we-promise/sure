@@ -10,7 +10,7 @@ class Portfolio::XRay::Rules::Liquidity < Portfolio::XRay::AllocationRule
       return no_data if amount_of(segments, InvestmentStatement::UNCLASSIFIED).positive?
 
       cash = amount_of(segments, InvestmentStatement::CASH_ASSET_CLASS)
-      verdict = below?(cash, total, thresholds["min_share"]) ? :fail : :pass
-      result(verdict, figure: share(cash, total), threshold: thresholds["min_share"], detail: InvestmentStatement::CASH_ASSET_CLASS)
+      breached = :min if below?(cash, total, thresholds["min_share"])
+      result(breached ? :fail : :pass, figure: share(cash, total), threshold: thresholds["min_share"], breached: breached, detail: InvestmentStatement::CASH_ASSET_CLASS)
     end
 end

@@ -36,6 +36,8 @@ fr:
       models:
         account:
           attributes:
+            base:
+              cost_tag_other_family: "L'étiquette de coût doit être l'une de vos propres étiquettes"
             logo:
               invalid_content_type: doit être une image PNG, JPEG, GIF, WebP ou ICO
               too_large: doit faire moins de %{max_size} Mo
