@@ -18,10 +18,15 @@ class WiseItem::ProcessLinkedAccountJob < ApplicationJob
     # and every other account save of the owner waiting until it ends. The
     # stored payload is booked as a sync books it, but nothing is deleted:
     # only the sync that imported the payload knows whether it is complete.
-    WiseAccount::Processor.new(wise_account, import_complete: false).process
+    result = WiseAccount::Processor.new(wise_account, import_complete: false).process
     # Once the new legs are committed, and before the account sync's
     # transfer matching sees them.
     wise_account.wise_item.link_jar_transfers!
+    # This balance's refunds only, once all its rows are booked: a sibling
+    # balance may be mid-way through the connection's sync.
+    if WiseItem.fully_booked?(result)
+      wise_account.wise_item.categorize_card_refunds!(accounts: [ account ])
+    end
 
     account.sync_later
   rescue ActiveRecord::Deadlocked

@@ -1429,7 +1429,7 @@ class Family::DataImporter
 
         entry.save!
         imported[old_id] = entry
-        import_lot_total_cost(entry, data["lot_total_cost"])
+        import_lot_total_cost(entry, data["lot_total_cost"], data["lot_total_cost_currency"])
         @created_entry_ids << entry.id if created
         increment_summary("Trade", created ? :created : :updated)
       end
@@ -1483,8 +1483,9 @@ class Family::DataImporter
     # The lot is rebuilt from its trade on the next sync, which keeps a cost
     # already on the row, so the user's cost is seeded on the row now. A file
     # without one clears a cost an earlier import of this trade set. A value
-    # the lot cannot hold drops the cost, not the trade.
-    def import_lot_total_cost(entry, raw)
+    # the lot cannot hold drops the cost, not the trade. A file from before the
+    # cost had a currency means the account's.
+    def import_lot_total_cost(entry, raw, raw_currency)
       trade = entry.trade
       # Only a buy's entry keys a lot (source_entry_id is the acquiring
       # trade's entry), so a sell never queries. A buy's lookup is per row
@@ -1501,7 +1502,14 @@ class Family::DataImporter
 
       lot ||= HoldingLot.new(account_id: entry.account_id, source_entry: entry, security: trade.security,
                              acquired_on: entry.date, qty: trade.qty, currency: entry.account.currency)
-      lot.manual_total_cost = total
+      currency = missing_import_value?(raw_currency) ? entry.account.currency : raw_currency
+      return invalid_record!("Trade", "lot_total_cost_currency", raw_currency) unless currency.is_a?(String) && Money::Currency.all.key?(currency.downcase)
+
+      # Currencies are compared as written: rates use the ISO spelling, and an
+      # account keeps the file's.
+      currency = currency.casecmp?(entry.account.currency) ? entry.account.currency : Money::Currency.new(currency).iso_code
+
+      lot.assign_attributes(manual_total_cost: total, manual_total_cost_currency: currency)
       invalid_record!("Trade", "lot_total_cost", raw) unless lot.save
     end
 
