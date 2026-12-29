@@ -484,20 +484,19 @@ class Demo::Generator
       analysis_start  = (current_month - 3.months).beginning_of_month
       analysis_period = analysis_start..(current_month - 1.day)
 
-      # Fetch expense transactions in the analysis period (positive amounts = expenses)
+      # Categorised transactions in the analysis period (positive amounts = expenses)
       txns = Entry.joins("INNER JOIN transactions ON transactions.id = entries.entryable_id")
                   .joins("INNER JOIN categories ON categories.id = transactions.category_id")
                   .where(entries: { entryable_type: "Transaction", date: analysis_period, account_id: family.accounts.select(:id) })
-                  .where("entries.amount > 0")
 
-      spend_per_cat = txns.group("categories.id").sum("entries.amount")
+      spend_per_cat = txns.where("entries.amount > 0").group("categories.id").sum("entries.amount")
+      income = -txns.where("entries.amount < 0").sum("entries.amount")
 
       budget = family.budgets.where(start_date: current_month).first_or_initialize
       budget.update!(
         end_date: current_month.end_of_month,
         currency: "USD",
-        budgeted_spending: spend_per_cat.values.sum / 3.0, # placeholder, refine below
-        expected_income: 0 # Could compute similarly if desired
+        budgeted_spending: spend_per_cat.values.sum / 3.0 # placeholder, refine below
       )
 
       spend_per_cat.each do |cat_id, total|
@@ -510,8 +509,12 @@ class Demo::Generator
         end
       end
 
+      # The budget's figures are in dollars and its actual income in the family's
+      # currency, so only a family in dollars is given something to compare.
+      expected_income = ((income / 3.0 / 25.0).round * 25).nonzero? if family.currency == "USD"
+
       # Update aggregate budgeted_spending to sum of categories
-      budget.update!(budgeted_spending: budget.budget_categories.sum(:budgeted_spending))
+      budget.update!(budgeted_spending: budget.budget_categories.sum(:budgeted_spending), expected_income: expected_income)
     end
 
     # Helper method to get weighted random date (favoring recent years)

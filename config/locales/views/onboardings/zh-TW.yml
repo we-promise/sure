@@ -25,6 +25,9 @@ zh-TW:
       moniker_group: 一群人（公司、社團、協會或其他類型）
       country: 國家
       submit: 繼續
+      skip: 略過，使用預設值
+    skip:
+      success: 已略過設定。您的主要幣別是 %{currency}。
     preferences:
       title: 設定您的偏好
       subtitle: 選擇最適合您的顯示方式。
@@ -50,6 +53,20 @@ zh-TW:
         hint: 可複選。這能幫助我們建議適合的起點，並不代表支援從這些工具匯入。
         tools:
           nothing_yet: 還沒用過
+          actual_budget: Actual Budget
+          banktivity: Banktivity
+          copilot_money: Copilot Money
+          firefly_iii: Firefly III
+          gnucash: GnuCash
+          lunch_money: Lunch Money
+          maybe: Maybe
+          monarch_money: Monarch Money
+          money_manager_ex: Money Manager Ex
+          moneywiz: MoneyWiz
+          pocketsmith: PocketSmith
+          quicken_classic: Quicken Classic
+          quicken_simplifi: Quicken Simplifi
+          ynab: YNAB
           other: 其他
       ai:
         eyebrow: 您的 AI 偏好

@@ -273,6 +273,13 @@ module TransactionsHelper
     @transaction_filter_account_names.fetch(account_id, account_id)
   end
 
+  # @param name [String] the category name the filter submitted
+  # @return [String] its display name with its parent, or the name as is when no category has it
+  def transaction_filter_category_name(name)
+    @transaction_filter_category_names ||= Current.family.categories.includes(:parent).to_h { |category| [ category.name, category.display_name_with_parent ] }
+    @transaction_filter_category_names.fetch(name, name)
+  end
+
   # ---- Transaction extra details helpers ----
   # Returns a structured hash describing extra details for a transaction.
   # Input can be a Transaction or an Entry (responds_to :transaction).
