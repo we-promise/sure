@@ -29,7 +29,7 @@ class LoanTermChangesTest < ApplicationSystemTestCase
     within "[data-term-change-row]" do
       find("input[type='date']").set(1.year.ago.to_date)
       find("input[name$='[extra_repayment]']").set("20000")
-      find("select[name$='[payment_after]']").select("Keep the payment")
+      find("select[name$='[payment_after]']").select("Keep it the same")
     end
     click_button "Update Account"
 

@@ -436,7 +436,8 @@ class Loan
 
       # The term changes dated in a period, with the payment filled in on each
       # one that keeps it: the instalment due without that change, worked out
-      # from the changes before it. From there it is a payment entered on that
+      # from the changes before it. It is the regular instalment, also when
+      # the payment it would have been is a smaller last one. From there it is a payment entered on that
       # date, so it holds until the next term change or rate change, as an
       # entered one does.
       #
