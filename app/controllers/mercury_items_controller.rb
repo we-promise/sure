@@ -6,4 +6,8 @@ class MercuryItemsController < ProviderItemsController
       permitted.delete(:token) if @mercury_item&.persisted? && permitted[:token].blank?
       permitted
     end
+
+    def setup_requires_successful_fetch?
+      true
+    end
 end

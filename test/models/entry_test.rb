@@ -634,6 +634,64 @@ class EntryTest < ActiveSupport::TestCase
     assert pending.reload.excluded?
   end
 
+  test "reconcile_pending_duplicates is not taken for a user exclusion after an un-exclude" do
+    account = accounts(:depository)
+    pending = create_pending(account, date: 3.days.ago.to_date, amount: 25)
+    pending.lock_attr!(:excluded) # the user excluded it, then included it again
+    create_transaction(account: account, date: 1.day.ago.to_date, amount: 25)
+
+    Entry.reconcile_pending_duplicates(account: account)
+
+    assert pending.reload.excluded?
+    assert_not pending.user_excluded?
+  end
+
+  test "auto_exclude_stale_pending is not taken for a user exclusion after an un-exclude" do
+    [ false, true ].each do |mark|
+      pending = create_pending(accounts(:depository), date: 10.days.ago.to_date, amount: 25)
+      pending.lock_attr!(:excluded)
+
+      Entry.auto_exclude_stale_pending(account: pending.account, mark: mark)
+
+      assert pending.reload.excluded?, "mark: #{mark}"
+      assert_not pending.user_excluded?, "mark: #{mark}"
+    end
+  end
+
+  test "only the user's own exclusion counts as theirs, until it is changed" do
+    pending = create_pending(accounts(:depository), date: 10.days.ago.to_date, amount: 25)
+    pending.update!(excluded: true)
+    assert_not pending.user_excluded?, "not a user's edit"
+    pending.update!(excluded: false)
+
+    pending.update!(excluded: true)
+    pending.lock_saved_attributes!
+    assert pending.user_excluded?
+    assert Entry.find(pending.id).user_excluded?
+
+    pending.update!(excluded: true, notes: "Refunded")
+    pending.lock_saved_attributes!
+    assert Entry.find(pending.id).user_excluded?, "saving the same value keeps it"
+
+    pending.update!(excluded: false)
+    pending.lock_saved_attributes!
+    Entry.auto_exclude_stale_pending(account: pending.account)
+
+    pending = Entry.find(pending.id)
+    assert pending.excluded?
+    assert_not pending.user_excluded?, "excluded again by the cleanup"
+  end
+
+  test "mark_user_excluded! leaves an entry included since it was loaded" do
+    pending = create_pending(accounts(:depository), date: 10.days.ago.to_date, amount: 25)
+    pending.update!(excluded: true)
+    Entry.find(pending.id).update!(excluded: false)
+
+    pending.mark_user_excluded!
+
+    assert_not Entry.find(pending.id).transaction.extra.key?(Entry::USER_EXCLUDED_KEY)
+  end
+
   test "reconcile_pending_duplicates keeps both same-amount pendings when only one booked" do
     account = accounts(:depository)
     first = create_pending(account, date: 3.days.ago.to_date, amount: 20)
