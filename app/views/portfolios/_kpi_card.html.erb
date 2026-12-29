@@ -1,8 +1,9 @@
-<%# locals: (icon:, label:, money:, trend: nil, rate: nil, hint: nil) %>
+<%# locals: (icon:, label:, money:, trend: nil, rate: nil, ratio: nil, hint: nil) %>
 
-<%# Three value types, one card. `money` is a Money, `trend` a Trend that
-    carries its own colour and percentage, and `rate` a BigDecimal FRACTION
-    where 0.21 means 21% -- a return, which is neither of the first two.
+<%# Four value types, one card. `money` is a Money, `trend` a Trend that
+    carries its own colour and percentage, `rate` a BigDecimal FRACTION
+    where 0.21 means 21% -- a return, which is neither of the first two --
+    and `ratio` a plain number such as a Sharpe ratio, printed as it is.
     Formatting it here rather than passing a string in keeps the registry free
     of presentation, the way every other figure on this page is handled.
 
@@ -26,6 +27,10 @@
   <% elsif !rate.nil? %>
     <p class="text-xl font-semibold text-primary privacy-sensitive">
       <%= number_to_percentage(rate * 100, precision: 2) %>
+    </p>
+  <% elsif !ratio.nil? %>
+    <p class="text-xl font-semibold text-primary privacy-sensitive">
+      <%= number_with_precision(ratio, precision: 2) %>
     </p>
   <% elsif !trend.nil? %>
     <p class="text-xl font-semibold privacy-sensitive" style="color: <%= trend.color %>">

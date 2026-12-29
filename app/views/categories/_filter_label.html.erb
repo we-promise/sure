@@ -1,0 +1,11 @@
+<%# locals: (category:) %>
+<%# A category's row label in a checklist run by the category-filter controller.
+    A subcategory carries both names; the controller shows the full one while a
+    search hides the parent's row. %>
+<% if category.parent_id.present? %>
+  <span class="shrink-0"><%= icon("corner-down-right", size: "sm") %></span>
+  <span data-own-name class="min-w-0"><%= render "categories/badge", category: category %></span>
+  <span data-full-name class="min-w-0 hidden"><%= render "categories/badge", category: category, with_parent: true %></span>
+<% else %>
+  <%= render "categories/badge", category: category %>
+<% end %>
