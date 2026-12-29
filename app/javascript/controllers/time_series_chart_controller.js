@@ -15,6 +15,11 @@ export default class extends Controller {
     // account chart's Total value view passes it; every other caller
     // takes the single-line path unchanged.
     comparison: Object,
+    // Optional. Several lines of equal standing in place of the trendline, one
+    // per entry, on shared scales: { color, values: [{ date, value }] }. A null
+    // value breaks the line. `data` and `comparison` are then ignored, and there is no tooltip or range
+    // selection: the caller's legend names the lines.
+    series: Array,
     strokeWidth: { type: Number, default: 2 },
     useLabels: { type: Boolean, default: true },
     useTooltip: { type: Boolean, default: true },
@@ -29,11 +34,14 @@ export default class extends Controller {
 
   _d3SvgMemo = null;
   _d3GroupMemo = null;
+  _d3XScaleMemo = null;
+  _d3YScaleMemo = null;
   _d3Tooltip = null;
   _d3InitialContainerWidth = 0;
   _d3InitialContainerHeight = 0;
   _normalDataPoints = [];
   _settledResize = null;
+  _seriesLines = [];
   _comparisonPoints = [];
   _comparisonByTime = new Map();
   _yExtent = [0, 0];
@@ -59,7 +67,7 @@ export default class extends Controller {
   // display — only pixel density changes.
   _yAxisPadding = 0.12;      // breathing room above and below the series
   _yAxisMinRelSpan = 0.015;  // smallest movement allowed to fill the chart,
-                             // as a fraction of the average balance  
+                             // as a fraction of the average balance
 
   connect() {
     this._install();
@@ -111,6 +119,25 @@ export default class extends Controller {
   }
 
   _normalizeDataPoints() {
+    this._seriesLines = this.seriesValue.map((line) => ({
+      color: line.color,
+      points: line.values.map((d) => ({
+        date: parseLocalDate(d.date),
+        value: d.value,
+      })),
+    }));
+
+    // The scales and the date labels read _normalDataPoints, so it holds every
+    // line's points.
+    if (this._seriesLines.length > 0) {
+      this._normalDataPoints = this._seriesLines.flatMap((line) => line.points);
+      this._yExtent = d3.extent(
+        this._normalDataPoints.filter((d) => d.value !== null),
+        this._getDatumValue,
+      );
+      return;
+    }
+
     this._normalDataPoints = (this.dataValue.values || []).map((d) => ({
       date: parseLocalDate(d.date),
       date_formatted: d.date_formatted,
@@ -143,6 +170,9 @@ export default class extends Controller {
   }
 
   _draw() {
+    this._d3XScaleMemo = null;
+    this._d3YScaleMemo = null;
+
     // Guard against unmeasurable dimensions (e.g., when the container is
     // collapsed or not yet rendered). A hidden container measures 0x0, and the
     // ResizeObserver re-installs the chart as soon as layout gives it a real
@@ -154,6 +184,8 @@ export default class extends Controller {
 
     if (this._normalDataPoints.length < 2) {
       this._drawEmpty();
+    } else if (this._seriesLines.length > 0) {
+      this._drawSeriesLines();
     } else {
       this._drawChart();
     }
@@ -200,6 +232,8 @@ export default class extends Controller {
   }
 
   _drawChart() {
+    if (this._referenceLine) this._drawReferenceLine();
+
     // Drawn first, so the trendline it sits beside is painted over it. From
     // two points, as the legend's condition is: one point draws nothing.
     if (this._comparisonPoints.length >= 2) {
@@ -222,6 +256,24 @@ export default class extends Controller {
     }
   }
 
+  // Drawn last to first, so the first line is on top where two cross.
+  _drawSeriesLines() {
+    for (const line of [...this._seriesLines].reverse()) {
+      this._d3Group
+        .append("path")
+        .datum(line.points)
+        .attr("data-chart-series", "")
+        .attr("fill", "none")
+        .attr("stroke", line.color)
+        .attr("stroke-width", this.strokeWidthValue)
+        .attr("stroke-linejoin", "round")
+        .attr("stroke-linecap", "round")
+        .attr("d", this._d3Line.defined((d) => d.value !== null));
+    }
+
+    if (this.useLabelsValue) this._drawXAxisLabels();
+  }
+
   _drawTrendline() {
     this._installTrendlineSplit();
 
@@ -239,6 +291,42 @@ export default class extends Controller {
       // "no change", consistent across light and dark (#2137).
       .attr("stroke-width", this._isFlatSeries ? 1 : this.strokeWidthValue)
       .attr("stroke-opacity", this._isFlatSeries ? 0.4 : 1);
+  }
+
+  // A fixed level drawn across the chart, such as a card's credit limit. The
+  // band between its threshold and the line is tinted only when the payload
+  // says the balance has reached the threshold.
+  get _referenceLine() {
+    return this.dataValue.reference_line || null;
+  }
+
+  _drawReferenceLine() {
+    const ref = this._referenceLine;
+    const y = this._d3YScale(ref.value);
+
+    if (ref.tinted) {
+      // The threshold is not in the y-domain, so it can fall below the plot.
+      const yThreshold = Math.min(this._d3YScale(ref.threshold), this._d3ContainerHeight);
+      this._d3Group
+        .append("rect")
+        .attr("data-chart-reference", "band")
+        .attr("x", 0)
+        .attr("y", Math.min(y, yThreshold))
+        .attr("width", this._d3ContainerWidth)
+        .attr("height", Math.abs(yThreshold - y))
+        .style("fill", `var(${ref.token})`)
+        .style("opacity", ref.band_opacity);
+    }
+
+    this._d3Group
+      .append("line")
+      .attr("data-chart-reference", "line")
+      .attr("x1", 0)
+      .attr("x2", this._d3ContainerWidth)
+      .attr("y1", y)
+      .attr("y2", y)
+      .attr("stroke", `var(${ref.token})`)
+      .attr("stroke-width", 1);
   }
 
   // Secondary to the trendline, so dashed and in a muted token colour, with
@@ -366,10 +454,7 @@ export default class extends Controller {
       .call(
         d3
           .axisBottom(this._d3XScale)
-          .tickValues([
-            this._normalDataPoints[0].date,
-            this._normalDataPoints[this._normalDataPoints.length - 1].date,
-          ])
+          .tickValues(this._d3XScale.domain())
           .tickSize(0)
           .tickFormat(d3.timeFormat("%b %d, %Y")),
       )
@@ -1126,16 +1211,28 @@ export default class extends Controller {
       .y((d) => this._d3YScale(this._getDatumValue(d)));
   }
 
+  // Both scales are built once per draw: the line generator reads them for
+  // every point.
   get _d3XScale() {
-    return d3
+    this._d3XScaleMemo ??= d3
       .scaleTime()
       .rangeRound([0, this._d3ContainerWidth])
       .domain(d3.extent(this._normalDataPoints, (d) => d.date));
+    return this._d3XScaleMemo;
   }
 
   get _d3YScale() {
-    // Both lines' points, read once per data change (_normalizeDataPoints).
-    const [dataMin, dataMax] = this._yExtent;
+    this._d3YScaleMemo ??= this._buildYScale();
+    return this._d3YScaleMemo;
+  }
+
+  _buildYScale() {
+    // Both lines' points, read once per data change (_normalizeDataPoints),
+    // and a reference line, which joins the domain so it is always on the
+    // chart.
+    const reference = this._referenceLine?.value;
+    const dataMin = d3.min([this._yExtent[0], reference]);
+    const dataMax = d3.max([this._yExtent[1], reference]);
 
     // All values identical: fall back to a fixed pad so the line sits centered.
     if (dataMin === dataMax) {

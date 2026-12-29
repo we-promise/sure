@@ -47,5 +47,25 @@ class DS::ExpandToggleTest < ViewComponent::TestCase
     ))
 
     assert_selector "button.shrink-0.border.border-primary.bg-container.text-primary"
+    assert_no_selector "button[hidden]", visible: :all
+  end
+
+  test "ghost variant is borderless and can start hidden" do
+    render_inline(DS::ExpandToggle.new(
+      expand_label: "Show all labels",
+      collapse_label: "Compact labels",
+      data: { action: "click->cashflow-expand#toggleLabelMode" },
+      variant: :ghost,
+      hidden: true
+    ))
+
+    assert_selector "button.w-6.h-6.text-secondary[hidden][data-action]", visible: :all
+    assert_no_selector "button.border", visible: :all
+  end
+
+  test "rejects an unknown variant" do
+    assert_raises(ArgumentError) do
+      DS::ExpandToggle.new(expand_label: "Expand", collapse_label: "Collapse", data: {}, variant: :unknown)
+    end
   end
 end

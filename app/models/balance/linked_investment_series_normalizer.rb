@@ -87,6 +87,12 @@ class Balance::LinkedInvestmentSeriesNormalizer
       end
     end
 
+    # Posted transactions and trades. The ones without a source were imported
+    # from a file or entered by hand.
+    def activity_entries(entries)
+      entries.excluding_pending.where.not(entryable_type: "Valuation")
+    end
+
     private
       def common_supported_history_start_date(account_ids)
         supported_history_start_by_account(account_ids).values.max
@@ -112,18 +118,15 @@ class Balance::LinkedInvestmentSeriesNormalizer
         account_ids = Array(account_ids).compact
         return {} if account_ids.empty?
 
-        activity_dates = Entry.where(account_id: account_ids)
-          .excluding_pending
-          .where.not(source: nil)
-          .where.not(entryable_type: "Valuation")
-          .group(:account_id)
-          .minimum(:date)
+        activity = activity_entries(Entry.where(account_id: account_ids)).group(:account_id)
+        provider_activity_dates = activity.where.not(source: nil).minimum(:date)
+        activity_dates = activity.minimum(:date)
 
         stable_holding_dates = stable_provider_holding_start_dates(account_ids)
 
         account_ids.each_with_object({}) do |account_id, starts|
-          start = [ activity_dates[account_id], stable_holding_dates[account_id] ].compact.min
-          starts[account_id] = start if start
+          provider_start = [ provider_activity_dates[account_id], stable_holding_dates[account_id] ].compact.min
+          starts[account_id] = [ provider_start, activity_dates[account_id] ].compact.min if provider_start
         end
       end
 
@@ -156,10 +159,9 @@ class Balance::LinkedInvestmentSeriesNormalizer
     @view = view
   end
 
-  # Trims points before supported provider history and aligns the series
-  # inception with the balance before the first provider activity, so a
-  # deposit on the opening day reads as a change in value rather than as
-  # the starting value.
+  # Trims points before supported history and aligns the series inception
+  # with the balance before the first activity, so a deposit on the opening
+  # day reads as a change in value rather than as the starting value.
   def normalize
     return series unless account.linked? && account.balance_type == :investment
 
@@ -203,26 +205,35 @@ class Balance::LinkedInvestmentSeriesNormalizer
     )
   end
 
+  # Where provider history begins, or the first transaction or trade the user
+  # imported or entered before it. Such entries only extend provider history:
+  # without any, the series is not trimmed and they must not start trimming it.
   def supported_history_start_date
     return @supported_history_start_date if defined?(@supported_history_start_date)
 
-    @supported_history_start_date = [ first_provider_activity_date, stable_provider_holding_start_date ].compact.min
+    @supported_history_start_date = provider_history_start_date &&
+      [ provider_history_start_date, first_activity_date ].compact.min
   end
 
   # True when a point the balance query sampled on `date` is replaced by the
   # balance before that day's activity: the date is where supported history
-  # starts and is the first provider activity date. The replacement can
-  # equal the day's close, so its value cannot tell it apart.
+  # starts and is the first activity date, the provider's or the user's. The
+  # replacement can equal the day's close, so its value cannot tell it apart.
   def resets_point_on?(date)
-    date.present? && date == supported_history_start_date && date == first_provider_activity_date
+    date.present? && date == supported_history_start_date &&
+      (date == first_provider_activity_date || starts_before_provider_history?)
   end
 
   private
 
-    # The balance just before the first provider activity: 0 for views that
-    # measure change (gains, holdings), the opening anchor balance for balance
-    # views when the anchor marks the inception date, 0 otherwise.
+    # The balance just before the first activity. When the user's own entries
+    # start the history, the account may already have held money, so it is the
+    # stored start of that day. Otherwise: 0 for views that measure change
+    # (gains, holdings), the opening anchor balance for balance views when the
+    # anchor marks the inception date, 0 otherwise.
     def opening_amount(first_supported_history_date)
+      return user_history_opening_amount if starts_before_provider_history?
+
       case view.to_sym
       when :gains, :holdings_balance
         0
@@ -235,6 +246,16 @@ class Balance::LinkedInvestmentSeriesNormalizer
       else
         0
       end
+    end
+
+    def user_history_opening_amount
+      balance = account.balances.find_by(date: supported_history_start_date, currency: account.currency)
+
+      case view.to_sym
+      when :balance then balance&.start_balance
+      when :cash_balance then balance&.start_cash_balance
+      when :holdings_balance then balance&.start_non_cash_balance
+      end || 0
     end
 
     def opening_point(date:, date_formatted:, value:)
@@ -258,12 +279,22 @@ class Balance::LinkedInvestmentSeriesNormalizer
         active_points.first&.value == series.values.first&.value
     end
 
+    def starts_before_provider_history?
+      supported_history_start_date.present? && supported_history_start_date < provider_history_start_date
+    end
+
+    def provider_history_start_date
+      return @provider_history_start_date if defined?(@provider_history_start_date)
+
+      @provider_history_start_date = [ first_provider_activity_date, stable_provider_holding_start_date ].compact.min
+    end
+
     def first_provider_activity_date
-      @first_provider_activity_date ||= account.entries
-        .excluding_pending
-        .where.not(source: nil)
-        .where.not(entryable_type: "Valuation")
-        .minimum(:date)
+      @first_provider_activity_date ||= self.class.activity_entries(account.entries).where.not(source: nil).minimum(:date)
+    end
+
+    def first_activity_date
+      @first_activity_date ||= self.class.activity_entries(account.entries).minimum(:date)
     end
 
     def provider_holdings_scope

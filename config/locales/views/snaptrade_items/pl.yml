@@ -136,6 +136,7 @@ pl:
     link_existing_account:
       failed: 'Nie udało się połączyć konta: %{message}'
       not_found: Konto nie zostało znalezione.
+      provider_account_already_linked: "To konto SnapTrade jest już połączone z innym kontem"
       success: Pomyślnie połączono z kontem SnapTrade.
     oauth_authorize:
       not_configured: Autoryzacja SnapTrade w przeglądarce wymaga zarówno SNAPTRADE_OAUTH_CLIENT_SECRET,
@@ -246,6 +247,7 @@ pl:
         Sure.
       setup_needed: Konta wymagają konfiguracji
       status: Ostatnia synchronizacja %{timestamp} temu — %{summary}
+      status_without_summary: Ostatnia synchronizacja %{timestamp} temu
       status_never: Nigdy nie synchronizowano
       syncing: Synchronizacja...
     start_oauth_device_flow:

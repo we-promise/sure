@@ -9,6 +9,9 @@ zh-TW:
     new:
       title: 輸入帳戶餘額
     subtypes:
+      cash:
+        long: 現金
+        short: 現金
       cd:
         long: 定期存款 (CD)
         short: 定存

@@ -5,6 +5,9 @@ de:
       success: "Mercury-Verbindung erfolgreich erstellt"
     destroy:
       success: "Mercury-Verbindung entfernt"
+    errors:
+      ip_not_allowed: "Mercury lässt die IP-Adresse dieses Servers nicht zu (%{ip}). Trag sie im Mercury-Dashboard in die Whitelist des API-Tokens ein."
+      malformed_token: "Mercury erkennt diesen Token nicht. Er muss mit dem Präfix 'secret-token:' beginnen."
     index:
       title: "Mercury-Verbindungen"
     loading:
