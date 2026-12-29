@@ -19,7 +19,7 @@ nl:
           transactions: "Transacties, splitsingen, bijlagen, overboekingen en terugkerende transacties"
           categories: "Categorieën, tags, verkopers en regels"
           budgets: "Budgetten en hun categorieën"
-          investments: "Posities, transacties in effecten, effecten en koersen"
+          investments: "Posities, transacties in effecten, effecten en koersen. Met schrijftoegang ook geldstortingen, opnames en overboekingen"
           reports: "Kasstroom, uitgavenanalyse en rapportexport"
           sync: "Synchronisatiestatus en het starten van een synchronisatie, die ook je regels toepast"
           connections: "Status van bankverbindingen en gezinsinstellingen"

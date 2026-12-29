@@ -19,7 +19,7 @@ vi:
           transactions: "Giao dịch, chia tách, tệp đính kèm, chuyển khoản và giao dịch định kỳ"
           categories: "Danh mục, thẻ, người bán và quy tắc"
           budgets: "Ngân sách và các danh mục của chúng"
-          investments: "Danh mục nắm giữ, lệnh mua bán, chứng khoán và giá"
+          investments: "Danh mục nắm giữ, lệnh mua bán, chứng khoán và giá. Với quyền ghi, còn có thể ghi nhận nạp, rút và chuyển tiền mặt"
           reports: "Dòng tiền, phân tích chi tiêu và xuất báo cáo"
           sync: "Trạng thái đồng bộ và bắt đầu đồng bộ, đồng thời áp dụng các quy tắc của bạn"
           connections: "Trạng thái kết nối ngân hàng và cài đặt gia đình"

@@ -19,7 +19,7 @@ hu:
           transactions: "Tranzakciók, felosztások, mellékletek, átvezetések és ismétlődő tranzakciók"
           categories: "Kategóriák, címkék, kereskedők és szabályok"
           budgets: "Költségvetések és kategóriáik"
-          investments: "Pozíciók, ügyletek, értékpapírok és árfolyamok"
+          investments: "Pozíciók, ügyletek, értékpapírok és árfolyamok. Írási joggal készpénzbefizetések, -kivétek és átutalások is"
           reports: "Pénzforgalom, költési elemzések és jelentésexport"
           sync: "Szinkronizálás állapota és indítása, ami a szabályokat is alkalmazza"
           connections: "Bankkapcsolatok állapota és családi beállítások"

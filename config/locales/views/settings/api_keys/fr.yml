@@ -10,7 +10,7 @@ fr:
           transactions: "Transactions, ventilations, pièces jointes, virements et transactions récurrentes"
           categories: "Catégories, étiquettes, marchands et règles"
           budgets: "Budgets et leurs catégories"
-          investments: "Positions, opérations, titres et cours"
+          investments: "Positions, opérations, titres et cours. En écriture, aussi les dépôts, retraits et virements d'espèces"
           reports: "Flux de trésorerie, analyse des dépenses et export des rapports"
           sync: "État de la synchronisation et lancement d'une synchronisation, qui applique aussi vos règles"
           connections: "État des connexions bancaires et paramètres de la famille"

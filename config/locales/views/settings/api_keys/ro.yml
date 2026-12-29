@@ -19,7 +19,7 @@ ro:
           transactions: "Tranzacții, împărțiri, atașamente, transferuri și tranzacții recurente"
           categories: "Categorii, etichete, comercianți și reguli"
           budgets: "Bugete și categoriile lor"
-          investments: "Dețineri, tranzacții bursiere, titluri și prețuri"
+          investments: "Dețineri, tranzacții bursiere, titluri și prețuri. Cu acces la scriere, și depuneri, retrageri și transferuri de numerar"
           reports: "Flux de numerar, analiza cheltuielilor și exportul rapoartelor"
           sync: "Starea sincronizării și pornirea uneia noi, care aplică și regulile tale"
           connections: "Starea conexiunilor bancare și setările familiei"

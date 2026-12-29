@@ -14,7 +14,7 @@ id:
           transactions: "Transaksi, pembagian, lampiran, transfer, dan transaksi berulang"
           categories: "Kategori, tag, merchant, dan aturan"
           budgets: "Anggaran dan kategorinya"
-          investments: "Kepemilikan, perdagangan, sekuritas, dan harga"
+          investments: "Kepemilikan, perdagangan, sekuritas, dan harga. Dengan akses tulis, juga setoran, penarikan, dan transfer uang tunai"
           reports: "Arus kas, analisis pengeluaran, dan ekspor laporan"
           sync: "Status sinkronisasi dan memulai sinkronisasi, yang juga menerapkan aturan Anda"
           connections: "Status koneksi bank dan pengaturan keluarga"

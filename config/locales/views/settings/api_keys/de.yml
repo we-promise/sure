@@ -19,7 +19,7 @@ de:
           transactions: "Transaktionen, Aufteilungen, Anhänge, Umbuchungen und wiederkehrende Transaktionen"
           categories: "Kategorien, Tags, Händler und Regeln"
           budgets: "Budgets und ihre Kategorien"
-          investments: "Bestände, Trades, Wertpapiere und Kurse"
+          investments: "Bestände, Trades, Wertpapiere und Kurse. Mit Schreibzugriff auch Bareinzahlungen, Auszahlungen und Überweisungen"
           reports: "Cashflow, Ausgabenanalysen und Berichtsexport"
           sync: "Synchronisierungsstatus und Starten einer Synchronisierung, die auch deine Regeln anwendet"
           connections: "Status der Bankverbindungen und Familieneinstellungen"

@@ -60,6 +60,28 @@ class Api::V1::ApiKeyScopesTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "investments write records cash without transactions access, as the form says" do
+    sign_in @user
+    get new_settings_api_key_path
+    assert_select "#api_key_permissions_investments_label + p", text: /cash deposits, withdrawals and transfers/
+
+    headers = headers_for(%w[investments:write])
+    trade = { account_id: accounts(:investment).id, date: Date.current, amount: 100, currency: "USD" }
+
+    assert_difference -> { accounts(:investment).transactions.count }, 1 do
+      post "/api/v1/trades", params: { trade: trade.merge(type: "deposit") }, headers: headers
+    end
+    assert_response :created
+
+    assert_difference -> { Transfer.count }, 1 do
+      post "/api/v1/trades", params: { trade: trade.merge(type: "withdrawal", transfer_account_id: accounts(:depository).id) }, headers: headers
+    end
+    assert_response :created
+
+    get "/api/v1/transactions", headers: headers
+    assert_response :forbidden
+  end
+
   test "a write scope reads and changes its area" do
     headers = headers_for(%w[categories:write])
 

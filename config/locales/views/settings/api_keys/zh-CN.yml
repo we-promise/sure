@@ -14,7 +14,7 @@ zh-CN:
           transactions: "交易、拆分、附件、转账和定期交易"
           categories: "分类、标签、商户和规则"
           budgets: "预算及其分类"
-          investments: "持仓、买卖、证券和价格"
+          investments: "持仓、买卖、证券和价格。拥有写入权限时，还可记录现金存入、取出和转账"
           reports: "现金流、支出分析和报告导出"
           sync: "同步状态以及发起同步（同时会应用您的规则）"
           connections: "银行连接状态和家庭设置"

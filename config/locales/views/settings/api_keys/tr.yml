@@ -10,7 +10,7 @@ tr:
           transactions: "İşlemler, bölmeler, ekler, transferler ve yinelenen işlemler"
           categories: "Kategoriler, etiketler, satıcılar ve kurallar"
           budgets: "Bütçeler ve kategorileri"
-          investments: "Varlıklar, alım satımlar, menkul kıymetler ve fiyatlar"
+          investments: "Varlıklar, alım satımlar, menkul kıymetler ve fiyatlar. Yazma erişimiyle nakit yatırma, çekme ve transferler de"
           reports: "Nakit akışı, harcama analizi ve rapor dışa aktarımı"
           sync: "Senkronizasyon durumu ve kurallarınızı da uygulayan yeni senkronizasyon başlatma"
           connections: "Banka bağlantılarının durumu ve aile ayarları"

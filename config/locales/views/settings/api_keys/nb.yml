@@ -19,7 +19,7 @@ nb:
           transactions: "Transaksjoner, oppdelinger, vedlegg, overføringer og gjentakende transaksjoner"
           categories: "Kategorier, etiketter, forhandlere og regler"
           budgets: "Budsjetter og kategoriene deres"
-          investments: "Beholdninger, handler, verdipapirer og kurser"
+          investments: "Beholdninger, handler, verdipapirer og kurser. Med skrivetilgang også kontantinnskudd, uttak og overføringer"
           reports: "Kontantstrøm, forbruksanalyse og rapporteksport"
           sync: "Synkroniseringsstatus og oppstart av synkronisering, som også bruker reglene dine"
           connections: "Status for banktilkoblinger og familieinnstillinger"

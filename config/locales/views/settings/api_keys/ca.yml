@@ -10,7 +10,7 @@ ca:
           transactions: "Transaccions, divisions, adjunts, transferències i transaccions recurrents"
           categories: "Categories, etiquetes, comerços i regles"
           budgets: "Pressupostos i les seves categories"
-          investments: "Posicions, operacions, valors i preus"
+          investments: "Posicions, operacions, valors i preus. Amb escriptura, també dipòsits, retirades i transferències d'efectiu"
           reports: "Flux de caixa, anàlisi de despeses i exportació d'informes"
           sync: "Estat de la sincronització i inici d'una de nova, que també aplica les teves regles"
           connections: "Estat de les connexions bancàries i configuració familiar"

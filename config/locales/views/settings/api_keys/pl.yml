@@ -10,7 +10,7 @@ pl:
           transactions: "Transakcje, podziały, załączniki, przelewy i transakcje cykliczne"
           categories: "Kategorie, tagi, sprzedawcy i reguły"
           budgets: "Budżety i ich kategorie"
-          investments: "Pozycje, transakcje giełdowe, papiery wartościowe i ceny"
+          investments: "Pozycje, transakcje giełdowe, papiery wartościowe i ceny. Z zapisem także wpłaty, wypłaty i przelewy gotówki"
           reports: "Przepływy pieniężne, analiza wydatków i eksport raportów"
           sync: "Stan synchronizacji i jej uruchamianie, które stosuje także Twoje reguły"
           connections: "Stan połączeń bankowych i ustawienia rodziny"

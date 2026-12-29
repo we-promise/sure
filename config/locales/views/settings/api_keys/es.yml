@@ -19,7 +19,7 @@ es:
           transactions: "Transacciones, divisiones, adjuntos, transferencias y transacciones recurrentes"
           categories: "Categorías, etiquetas, comercios y reglas"
           budgets: "Presupuestos y sus categorías"
-          investments: "Posiciones, operaciones, valores y precios"
+          investments: "Posiciones, operaciones, valores y precios. Con escritura, también depósitos, retiros y transferencias de efectivo"
           reports: "Flujo de caja, análisis de gastos y exportación de informes"
           sync: "Estado de la sincronización e inicio de una nueva, que también aplica tus reglas"
           connections: "Estado de las conexiones bancarias y ajustes familiares"

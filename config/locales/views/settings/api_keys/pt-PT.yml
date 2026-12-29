@@ -14,7 +14,7 @@ pt-PT:
           transactions: "Transações, divisões, anexos, transferências e transações recorrentes"
           categories: "Categorias, etiquetas, comerciantes e regras"
           budgets: "Orçamentos e as suas categorias"
-          investments: "Posições, negociações, títulos e preços"
+          investments: "Posições, negociações, títulos e preços. Com escrita, também depósitos, levantamentos e transferências de dinheiro"
           reports: "Fluxo de caixa, análise de despesas e exportação de relatórios"
           sync: "Estado da sincronização e início de uma nova, que também aplica as suas regras"
           connections: "Estado das ligações bancárias e definições da família"

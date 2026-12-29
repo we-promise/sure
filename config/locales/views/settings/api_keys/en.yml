@@ -14,7 +14,7 @@ en:
           transactions: "Transactions, splits, attachments, transfers and recurring transactions"
           categories: "Categories, tags, merchants and rules"
           budgets: "Budgets and their categories"
-          investments: "Holdings, trades, securities and prices"
+          investments: "Holdings, trades, securities and prices. Write access can also record cash deposits, withdrawals and transfers"
           reports: "Cash flow, spending insights and the report export"
           sync: "Sync status, and starting a sync, which also applies your rules"
           connections: "Bank connection status and family settings"
