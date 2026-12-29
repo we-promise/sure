@@ -8,7 +8,7 @@
         data-merchant-id="<%= merchant.id %>"
         data-merchant-name="<%= merchant.name %>"
         data-filter-name="<%= merchant.name %>">
-  <span class="check-icon w-5 shrink-0 <%= "hidden" unless selected %>">
+  <span class="check-icon w-5 shrink-0 <%= "invisible" unless selected %>">
     <%= view_helpers.icon("check") %>
   </span>
   <% logo_url = merchant.respond_to?(:logo_url) && merchant.logo_url.present? ? Setting.transform_brand_fetch_url(merchant.logo_url) : nil %>

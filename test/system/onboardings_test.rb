@@ -68,6 +68,24 @@ class OnboardingsTest < ApplicationSystemTestCase
     assert_equal "CAD", @family.currency
   end
 
+  test "skipping setup uses the country the browser suggests" do
+    Capybara.reset_sessions!
+    with_self_hosting do
+      user = User.create!(family: Family.create!, email: "new@example.com", password: user_password_test, role: :admin, onboarded_at: Time.current)
+      sign_in user
+      user.update!(onboarded_at: nil)
+      set_browser_language("en-AU")
+
+      visit onboarding_path
+      assert_equal "AU", find("#user_family_attributes_country").value
+      click_button "Skip, use defaults"
+
+      assert_text "Setup skipped. Your main currency is AUD."
+      assert_current_path root_path
+      assert_equal %w[AU AUD], user.family.reload.values_at(:country, :currency)
+    end
+  end
+
   test "saved currency stays authoritative after onboarding controller connects" do
     @family.update!(country: "CA", currency: "USD")
     @user.update!(set_onboarding_preferences_at: Time.current)

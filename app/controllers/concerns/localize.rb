@@ -34,7 +34,7 @@ module Localize
       return if locale.blank?
 
       locale_sym = locale.to_sym
-      locale_sym if I18n.available_locales.include?(locale_sym)
+      locale_sym if InterfaceLocales.available.include?(locale_sym)
     end
 
     def locale_from_family
@@ -42,7 +42,7 @@ module Localize
       return if locale.blank?
 
       locale_sym = locale.to_sym
-      locale_sym if I18n.available_locales.include?(locale_sym)
+      locale_sym if InterfaceLocales.available.include?(locale_sym)
     end
 
     def locale_from_accept_language
@@ -50,7 +50,7 @@ module Localize
       return if locale.blank?
 
       locale_sym = locale.to_sym
-      return unless I18n.available_locales.include?(locale_sym)
+      return unless InterfaceLocales.available.include?(locale_sym)
 
       # Auto-save detected locale to user profile (once per user, not per session)
       if save_detected_locale && Current.user.present? && Current.user.locale.blank?
@@ -111,6 +111,8 @@ module Localize
 
     def supported_locales
       @supported_locales ||= LanguagesHelper::SUPPORTED_LOCALES.each_with_object({}) do |locale, locales|
+        next unless InterfaceLocales.available.include?(locale.to_sym)
+
         normalized = normalize_locale(locale)
         locales[normalized.downcase] = normalized
       end
@@ -124,7 +126,7 @@ module Localize
       return unless params[:locale].is_a?(String) && params[:locale].present?
 
       locale = params[:locale].to_sym
-      locale if I18n.available_locales.include?(locale)
+      locale if InterfaceLocales.available.include?(locale)
     end
 
     def switch_timezone(&action)

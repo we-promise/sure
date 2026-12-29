@@ -25,6 +25,9 @@ de:
       moniker_group: Personengruppe (Firma, Verein, Verband o. Ä.)
       country: Land
       submit: Weiter
+      skip: Überspringen, Standardwerte verwenden
+    skip:
+      success: "Einrichtung übersprungen. Deine Hauptwährung ist %{currency}."
     preferences:
       title: Einstellungen konfigurieren
       subtitle: Lass uns deine Einstellungen konfigurieren.
