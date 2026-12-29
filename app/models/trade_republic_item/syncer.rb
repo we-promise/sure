@@ -8,6 +8,9 @@ class TradeRepublicItem::Syncer
   end
 
   def perform_sync(sync)
+    # The record was loaded before the sync counted as running. A login in
+    # between would neither be in it nor queue a follow-up (sync_after_login).
+    trade_republic_item.reload
     started_with = trade_republic_item.session_blob
     sync.update!(status_text: I18n.t("trade_republic_items.sync.status.checking_credentials")) if sync.respond_to?(:status_text)
     unless trade_republic_item.credentials_configured?

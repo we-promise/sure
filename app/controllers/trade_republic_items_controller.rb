@@ -313,8 +313,24 @@ class TradeRepublicItemsController < ApplicationController
   def destroy
     # Joint accounts depend on this connection's session and go with it.
     joint_items = @trade_republic_item.subject_items.active.to_a
-    unlink_results = [ @trade_republic_item, *joint_items ].flat_map { |item| item.unlink_all!(dry_run: false) }
-    if unlink_results.any? { |result| result[:error].present? }
+    # All or nothing: a failure must not leave some connections unlinked.
+    unlink_errors = []
+    ActiveRecord::Base.transaction do
+      results = [ @trade_republic_item, *joint_items ].flat_map { |item| item.unlink_all!(dry_run: false) }
+      unlink_errors = results.filter_map { |result| result[:error].presence }
+      raise ActiveRecord::Rollback if unlink_errors.any?
+    end
+    if unlink_errors.any?
+      # Logged here, as the rollback takes the per-account entries with it.
+      DebugLogEntry.capture(
+        category: "sync",
+        level: "error",
+        message: "Trade Republic disconnect rolled back: #{unlink_errors.join('; ')}",
+        source: "trade_republic",
+        family: Current.family,
+        provider_key: "trade_republic",
+        metadata: { trade_republic_item_id: @trade_republic_item.id }
+      )
       redirect_to settings_providers_path, alert: t(".unlink_failed"), status: :see_other
       return
     end

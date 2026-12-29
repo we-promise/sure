@@ -375,18 +375,43 @@ class TradeRepublicItemTest < ActiveSupport::TestCase
     assert running.reload.full_resync_requested?
   end
 
-  test "a joint account connected during a new login gets the new session" do
+  test "a joint account gets the session refreshed during the lookup" do
     parent = trade_republic_items(:configured_item)
-    renewed = trade_republic_session_blob(expires_at: 1.day.from_now)
-    provider = mock
-    provider.expects(:joint_subject_ids).with { |_args| TradeRepublicItem.find(parent.id).update!(session_blob: renewed) }
-            .returns([ "CUSTOMER-JOINT" ])
-    parent.stubs(:trade_republic_provider).returns(provider)
+    parent.update!(session_blob: trade_republic_session_blob(expires_at: 1.day.from_now))
+    refreshed = JSON.generate(JSON.parse(parent.session_blob).merge("tr_session" => "refreshed"))
+    stub_joint_lookup(parent) { |stored| stored.update!(session_blob: refreshed) }
     TradeRepublicItem.any_instance.stubs(:sync_later)
 
     parent.connect_joint_accounts!
 
-    assert_equal renewed, parent.subject_items.sole.session_blob
+    assert_equal refreshed, parent.subject_items.sole.session_blob
+  end
+
+  test "no joint account is connected when another login replaced the one looked up" do
+    parent = trade_republic_items(:configured_item)
+    parent.update!(session_blob: trade_republic_session_blob(expires_at: 1.day.from_now))
+    stub_joint_lookup(parent) { |stored| stored.update!(session_blob: trade_republic_session_blob(expires_at: 2.days.from_now)) }
+
+    assert_raises(Provider::TradeRepublicClient::AuthenticationRequired) { parent.connect_joint_accounts! }
+    assert_empty parent.subject_items.reload
+  end
+
+  test "no joint account is connected to a connection removed during the lookup" do
+    parent = trade_republic_items(:configured_item)
+    stub_joint_lookup(parent) { |stored| stored.update!(scheduled_for_deletion: true) }
+
+    assert_empty parent.connect_joint_accounts!
+    assert_empty parent.subject_items.reload
+  end
+
+  test "a session rejected during the joint account lookup asks for a new login" do
+    parent = trade_republic_items(:configured_item)
+    provider = mock
+    provider.expects(:joint_subject_ids).raises(Provider::TradeRepublicClient::AuthenticationRequired, "rejected")
+    parent.stubs(:trade_republic_provider).returns(provider)
+
+    assert_raises(Provider::TradeRepublicClient::AuthenticationRequired) { parent.connect_joint_accounts! }
+    assert parent.reload.requires_update?
   end
 
   test "no joint account is connected when the login ends during the lookup" do
@@ -410,4 +435,15 @@ class TradeRepublicItemTest < ActiveSupport::TestCase
     assert_nothing_raised { parent.discover_joint_accounts }
     assert_empty parent.subject_items
   end
+
+  private
+
+    def stub_joint_lookup(parent)
+      provider = mock
+      provider.expects(:joint_subject_ids).with do |_args|
+        yield TradeRepublicItem.find(parent.id)
+        true
+      end.returns([ "CUSTOMER-JOINT" ])
+      parent.stubs(:trade_republic_provider).returns(provider)
+    end
 end

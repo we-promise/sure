@@ -46,15 +46,20 @@ class TradeRepublicItemSyncerTest < ActiveSupport::TestCase
     assert_equal "renewed", @item.session_blob
   end
 
-  test "a queued sync does not put a session renewed after it was loaded on hold" do
+  test "a sync works with the session stored when it starts, not when it was loaded" do
     @item.update!(session_blob: trade_republic_session_blob(expires_at: 1.minute.ago))
     sync = Sync.create!(syncable: @item)
-    TradeRepublicItem.find(@item.id).update!(session_blob: trade_republic_session_blob(expires_at: 1.day.from_now))
-
-    assert_raises(Provider::TradeRepublicClient::AuthenticationRequired) do
-      TradeRepublicItem::Syncer.new(@item).perform_sync(sync)
+    renewed = trade_republic_session_blob(expires_at: 1.day.from_now)
+    TradeRepublicItem.find(@item.id).update!(session_blob: renewed)
+    used = nil
+    @item.define_singleton_method(:import_latest_data) do
+      used = session_blob
+      {}
     end
 
+    TradeRepublicItem::Syncer.new(@item).perform_sync(sync)
+
+    assert_equal renewed, used
     assert @item.reload.good?
   end
 

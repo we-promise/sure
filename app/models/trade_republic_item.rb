@@ -92,13 +92,24 @@ class TradeRepublicItem < ApplicationRecord
   # up among this connection's accounts. It gets a connection of its own that
   # reuses this session.
   def connect_joint_accounts!
-    subject_ids = trade_republic_provider.joint_subject_ids(session_txt: session_blob)
+    looked_up_with = session_blob
+    # Only a new login moves the expiry, so it tells logins apart.
+    login_ends_at = session_expires_at
+    subject_ids = begin
+      trade_republic_provider.joint_subject_ids(session_txt: looked_up_with)
+    rescue Provider::TradeRepublicClient::AuthenticationRequired
+      require_login!(failed_session: looked_up_with)
+      raise
+    end
 
     # The lock keeps a parallel lookup from connecting the same account twice.
     items = family.with_lock do
-      # A login may have replaced the session during the lookup.
+      # The connection may have changed during the lookup. A refreshed session
+      # is passed on, but another login may belong to someone else.
       source = self.class.lock.find(id)
-      unless source.ready_for_sync?
+      next [] if source.scheduled_for_deletion?
+
+      unless source.ready_for_sync? && source.session_expires_at == login_ends_at
         raise Provider::TradeRepublicClient::AuthenticationRequired, "Trade Republic login changed during the joint account lookup"
       end
 

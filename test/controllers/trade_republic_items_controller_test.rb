@@ -862,6 +862,27 @@ class TradeRepublicItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("trade_republic_items.connect_joint_account.login_required"), flash[:alert]
   end
 
+  test "a disconnect that cannot unlink a joint account keeps every link" do
+    parent = trade_republic_items(:configured_item)
+    joint = parent.subject_items.create!(family: parent.family, name: "Joint", currency: "EUR", status: :good,
+                                         subject_id: "CUSTOMER-JOINT", session_blob: parent.session_blob)
+    joint_cash = joint.trade_republic_accounts.create!(kind: "cash", trade_republic_account_id: "JOINT-CASH",
+                                                       name: "Joint Cash", currency: "EUR")
+    links = [ trade_republic_accounts(:main_account), joint_cash ].map do |provider_account|
+      account = parent.family.accounts.create!(name: provider_account.name, balance: 0, currency: "EUR",
+                                               accountable: Depository.new)
+      AccountProvider.create!(account: account, provider: provider_account)
+    end
+    Holding.stubs(:where).returns(stub(update_all: 0)).then.raises(ActiveRecord::StatementInvalid, "boom")
+
+    delete trade_republic_item_url(parent)
+
+    assert_equal I18n.t("trade_republic_items.destroy.unlink_failed"), flash[:alert]
+    assert_equal links.size, AccountProvider.where(id: links.map(&:id)).count
+    assert_not parent.reload.scheduled_for_deletion?
+    assert_not joint.reload.scheduled_for_deletion?
+  end
+
   test "connect joint account is admin only" do
     sign_in users(:family_member)
 
