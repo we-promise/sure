@@ -208,6 +208,19 @@ class ApplicationHelperTest < ActionView::TestCase
     assert_includes rendered, '<code class="ruby">'
   end
 
+  test "markdown wraps tables in a keyboard-accessible horizontal scroll container" do
+    rendered = markdown(<<~MD)
+      | Asset | Value |
+      | :--- | ---: |
+      | Cash | 100 |
+    MD
+
+    assert_match(
+      %r{<div class="overflow-x-auto max-w-full focus-ring" tabindex="0" role="region" aria-label="Scrollable table"><table><thead>.*</thead><tbody>.*</tbody></table></div>}m,
+      rendered
+    )
+  end
+
   test "markdown renders images written as markdown" do
     assert_match(%r{<img[^>]+src="https://example\.com/a\.png"}, markdown("![alt](https://example.com/a.png)"))
   end

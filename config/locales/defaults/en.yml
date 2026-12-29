@@ -7,6 +7,7 @@ en:
       close: "Close"
   global:
     expand: "Expand"
+    scrollable_table: "Scrollable table"
   mcp:
     errors:
       invalid_session_id: "Invalid MCP session id"
