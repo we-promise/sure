@@ -125,6 +125,8 @@ class Settings::SecuritiesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "form[action=?][method=?]", disable_mfa_path, "post" do
       assert_select "input[type=password][name=?]", "password"
+      assert_select "input[type=hidden][name=otp_fingerprint][value=?]", user.otp_fingerprint
+      assert_not_includes response.body, user.otp_secret
     end
   end
 
