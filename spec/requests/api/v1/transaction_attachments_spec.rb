@@ -23,7 +23,7 @@ RSpec.describe 'API V1 Transaction Attachments', type: :request do
 
     post 'Attach files to an existing transaction' do
       tags 'Transactions'
-      description 'Requires read_write scope and owner, full_control or read_write account access. ' \
+      description 'Requires a key with write access, and owner, full_control or read_write account access. ' \
                   'Repeat attachments[] for up to 20 JPEG, PNG, GIF, WebP or PDF files, each up to 10 MB (10,485,760 bytes). ' \
                   'A transaction can hold 10 files after the API removes duplicates. An invalid batch adds nothing. ' \
                   'Retries reuse identical contents from this endpoint on the same transaction, even after a filename change. Older files without a stored SHA-256 digest do not match. ' \
@@ -79,7 +79,7 @@ RSpec.describe 'API V1 Transaction Attachments', type: :request do
 
     delete 'Remove a transaction attachment' do
       tags 'Transactions'
-      description 'Requires read_write scope and owner or full_control account access. A repeat delete returns 404.'
+      description 'Requires a key with write access, and owner or full_control account access. A repeat delete returns 404.'
       security [ { apiKeyAuth: [] }, { oauth2: %w[read_write] } ]
       produces 'application/json'
 

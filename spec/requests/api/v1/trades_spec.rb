@@ -257,7 +257,7 @@ RSpec.describe 'API V1 Trades', type: :request do
         end
       end
 
-      response '403', 'forbidden - api key missing read_write scope' do
+      response '403', 'forbidden - api key missing write access' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:read_only_api_key) do
@@ -652,7 +652,7 @@ RSpec.describe 'API V1 Trades', type: :request do
         run_test!
       end
 
-      response '403', 'forbidden - api key missing read_write scope, or the account is shared with you without write access' do
+      response '403', 'forbidden - api key missing write access, or the account is shared with you without write access' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:id) { trade.id }
@@ -671,7 +671,7 @@ RSpec.describe 'API V1 Trades', type: :request do
         run_test!
       end
 
-      response '403', 'forbidden - api key missing read_write scope, or the account is shared with you without write access' do
+      response '403', 'forbidden - api key missing write access, or the account is shared with you without write access' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:id) { read_only_trade.id }
@@ -719,7 +719,7 @@ RSpec.describe 'API V1 Trades', type: :request do
         run_test!
       end
 
-      response '403', 'forbidden - api key missing read_write scope, or the account is shared with you without write access' do
+      response '403', 'forbidden - api key missing write access, or the account is shared with you without write access' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:id) { trade.id }
@@ -738,7 +738,7 @@ RSpec.describe 'API V1 Trades', type: :request do
         run_test!
       end
 
-      response '403', 'forbidden - api key missing read_write scope, or the account is shared with you without write access' do
+      response '403', 'forbidden - api key missing write access, or the account is shared with you without write access' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:id) { read_only_trade.id }

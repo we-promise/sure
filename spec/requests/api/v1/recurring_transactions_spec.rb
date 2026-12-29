@@ -192,7 +192,7 @@ RSpec.describe 'API V1 Recurring Transactions', type: :request do
         run_test!
       end
 
-      response '403', 'forbidden - requires read_write scope' do
+      response '403', 'forbidden - requires write access' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:'X-Api-Key') { read_only_api_key.plain_key }
@@ -356,7 +356,7 @@ RSpec.describe 'API V1 Recurring Transactions', type: :request do
         run_test!
       end
 
-      response '403', 'forbidden - requires read_write scope' do
+      response '403', 'forbidden - requires write access' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:'X-Api-Key') { read_only_api_key.plain_key }
@@ -402,7 +402,7 @@ RSpec.describe 'API V1 Recurring Transactions', type: :request do
         run_test!
       end
 
-      response '403', 'forbidden - requires read_write scope' do
+      response '403', 'forbidden - requires write access' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:'X-Api-Key') { read_only_api_key.plain_key }

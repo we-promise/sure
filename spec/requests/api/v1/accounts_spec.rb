@@ -177,7 +177,7 @@ RSpec.describe 'API V1 Accounts', type: :request do
                   'Balance, currency and account type are not changed through this endpoint. ' \
                   'Setting institution_domain fetches the institution\'s icon unless a logo is uploaded in the same request. ' \
                   'To upload a logo (PNG, JPEG, GIF, WebP or ICO, at most 1 MB), send the request as multipart/form-data with the file in account[logo]. ' \
-                  'Edited fields are locked, so a provider sync does not overwrite them. Requires the read_write scope and full access to the account.'
+                  'Edited fields are locked, so a provider sync does not overwrite them. Requires write access and full access to the account.'
       consumes 'application/json', 'multipart/form-data'
       produces 'application/json'
 
