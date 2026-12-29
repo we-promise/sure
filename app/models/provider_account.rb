@@ -90,10 +90,10 @@ class ProviderAccount < ApplicationRecord
     # Moves the last sync's entry to this day, so set_current_balance updates it.
     # Left behind, it would be kept as that day's closing balance, and a payment
     # made after that sync would shift every balance before it. If the day is
-    # taken the entry goes, as the history can't end before that day, unless the
-    # user wrote a note on it.
+    # taken the entry goes, as the history can't end before that day. An entry
+    # the user wrote a note on stays on its day.
     def release_current_balance_entry(account, entry, date, taken:)
-      if stays_behind?(account, entry) || (taken && entry.notes.present?)
+      if stays_behind?(account, entry) || entry.notes.present?
         keep_as_reconciliation(account, entry)
       elsif taken
         entry.destroy!

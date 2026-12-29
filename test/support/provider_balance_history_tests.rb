@@ -207,6 +207,18 @@ module ProviderBalanceHistoryTests
       assert_equal "Checked", account.entries.valuations.find_by!(date: Date.new(2026, 12, 26)).notes
     end
 
+    test "a recorded balance with a note stays on its day when the next day syncs" do
+      account = link
+      sync
+      account.entries.valuations.sole.update!(notes: "Checked")
+      travel 1.day
+      sync
+
+      assert_equal [ [ "reconciliation", "2026-12-26", 12_000 ], [ "current_anchor", "2026-12-27", 12_000 ] ], recorded(account)
+      assert_equal "Checked", account.entries.valuations.find_by!(date: Date.new(2026, 12, 26)).notes
+      assert_nil account.entries.valuations.find_by!(date: Date.new(2026, 12, 27)).notes
+    end
+
     test "a balance another connection recorded stays on its day" do
       account = link
       account.entries.create!(date: Date.new(2026, 12, 24), name: "Current balance", amount: 12_300, currency: account.currency, entryable: Valuation.new(kind: "current_anchor"))
