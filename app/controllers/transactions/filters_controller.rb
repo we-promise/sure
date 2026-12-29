@@ -4,10 +4,20 @@ class Transactions::FiltersController < ApplicationController
   # lists on every request while the popover is closed.
   def show
     @q = search_params
+    @show_activity_type_filter = helpers.transactions_activity_type_available? || @q[:activity_types].present?
+    @transaction_activity_types = transaction_activity_types if @show_activity_type_filter
     render layout: false if turbo_frame_request?
   end
 
   private
+    def transaction_activity_types
+      trade_labels = %w[Buy Sell]
+      search = Transaction::Search.new(Current.family, filters: @q.slice(:active_accounts_only),
+        accessible_account_ids: Current.user.accessible_accounts.select(:id))
+      cash_labels = search.transactions_scope.where(investment_activity_label: trade_labels).distinct.pluck(:investment_activity_label)
+      Transaction::ACTIVITY_LABELS - (trade_labels - cash_labels - Array(@q[:activity_types]))
+    end
+
     def search_params
       cleaned_params = params.fetch(:q, {})
               .permit(

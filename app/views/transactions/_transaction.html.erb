@@ -113,12 +113,12 @@
       </div>
 
       <% if show_activity_type %>
-        <div class="hidden lg:flex shrink-0 min-w-0 items-center col-span-3 pr-2 lg:[.investment-activity_&]:col-span-2">
+        <div class="hidden lg:[.investment-activity_&]:flex shrink-0 min-w-0 items-center col-span-2 pr-2">
           <%= render "investment_activity/quick_edit_badge", entry: entry, entryable: transaction, view_ctx: view_ctx, is_filtered: is_filtered %>
         </div>
       <% end %>
 
-      <div class="hidden md:flex md:shrink-0 min-w-0 items-center gap-1 col-span-3 pr-2 lg:[.investment-activity_&]:col-start-7 lg:[#transactions_&]:col-span-2">
+      <div class="hidden md:flex md:shrink-0 min-w-0 items-center gap-1 col-span-3 pr-2 lg:[.investment-activity_&]:col-start-7 lg:[.transactions-activity_&]:col-end-9">
         <%= render "transactions/transaction_category", transaction: transaction, variant: "desktop", in_split_group: in_split_group %>
       </div>
 

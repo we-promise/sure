@@ -3,9 +3,10 @@
 <% show_date = flat %>
 <% show_balance = flat && view_ctx == "account" && !hide_balance %>
 <% show_notes = Current.user.transactions_show_notes? %>
+<% show_activity_type = view_ctx == "global" ? transactions_activity_type_available? : entry.account.supports_trades? %>
 
 <div data-controller="clickable-row" data-action="click->clickable-row#open">
-  <%= render DS::CompactRow.new(show_activity_type: view_ctx == "global" || entry.account.supports_trades?, show_date: show_date, show_balance: show_balance, show_notes: show_notes, muted: true, density: density) do |row| %>
+  <%= render DS::CompactRow.new(show_activity_type: show_activity_type, show_date: show_date, show_balance: show_balance, show_notes: show_notes, muted: true, density: density) do |row| %>
     <% if show_date %>
       <% row.with_date { format_date(entry.date) } %>
     <% end %>

@@ -94,12 +94,56 @@ class InvestmentActivityTest < ApplicationSystemTestCase
     within "#transaction-filters-menu" do
       find("button[data-id='activity_type_filter']").click
       assert_checked_field "Sell"
+      assert_no_field "Buy"
 
       filter_tabs = all("button[data-id='status_filter'], button[data-id='activity_type_filter'], button[data-id='amount_filter']")
       assert_equal 1, filter_tabs.map { |tab| tab.evaluate_script("this.offsetHeight") }.uniq.size
 
       activity_label = find("button[data-id='activity_type_filter'] span", text: "Activity Type")
       assert_operator activity_label.evaluate_script("this.clientWidth"), :>=, activity_label.evaluate_script("this.scrollWidth")
+    end
+  end
+
+  test "classic Transactions keeps both categories under the Category header" do
+    @sale.update!(name: "Column alignment sale")
+    regular = create_transaction(account: accounts(:depository), name: "Column alignment grocery", category: categories(:food_and_drink))
+    regular.transaction.update!(merchant: merchants(:amazon))
+    users(:family_admin).update!(show_ai_sidebar: false)
+
+    [ 1024, 1500 ].each do |width|
+      page.current_window.resize_to(width, 1000)
+      visit transactions_url(q: { search: "Column alignment" })
+
+      category_header = find("#transactions p", exact_text: "CATEGORY")
+      activity_header = find("#transactions p", exact_text: "ACTIVITY TYPE")
+      [ regular, @sale ].each do |entry|
+        category = find("##{dom_id(entry.transaction, 'category_menu_desktop')}", text: entry.transaction.category.name)
+        assert_in_delta column_left(category), column_left(category_header), 1
+      end
+      assert_in_delta column_left(find("##{dom_id(@sale)} button", exact_text: "Sell")), column_left(activity_header), 1
+    end
+
+    visit merchant_url(merchants(:amazon))
+    assert_no_selector "#transactions p", exact_text: "ACTIVITY TYPE"
+    category_header = find("#transactions p", exact_text: "CATEGORY")
+    category = find("##{dom_id(regular.transaction, 'category_menu_desktop')}")
+    assert_in_delta column_left(category), column_left(category_header), 1
+  end
+
+  test "Transactions omits the activity column and filter without a visible investment account" do
+    @account.update!(owner: users(:family_member))
+    user = users(:family_admin)
+    page.current_window.resize_to(1700, 1000)
+
+    [ false, true ].each do |compact|
+      user.update!(preferences: user.preferences.merge("preview_features_enabled" => true, "transactions_compact" => compact))
+      visit transactions_url(clear_filters: true)
+      assert_selector "#transactions", text: "CATEGORY"
+      assert_no_text "ACTIVITY TYPE"
+      find("#transaction-filters-button").click
+      within "#transaction-filters-menu" do
+        assert_no_selector "button[data-id='activity_type_filter']"
+      end
     end
   end
 
@@ -203,6 +247,10 @@ class InvestmentActivityTest < ApplicationSystemTestCase
   end
 
   private
+    def column_left(element)
+      element.evaluate_script("this.getBoundingClientRect().left")
+    end
+
     def apply_activity_filter(label, button:)
       find(button).click
       within "#transaction-filters-menu" do

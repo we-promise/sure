@@ -3,6 +3,6 @@
       in the DOM - a nested <form> would be invalid HTML. The inputs still
       submit with the outer form. %>
   <%= fields :q do |form| %>
-    <%= render "transactions/searches/menu", form: form %>
+    <%= render "transactions/searches/menu", form: form, exclude: @show_activity_type_filter ? [] : [ "activity_type_filter" ] %>
   <% end %>
 <% end %>

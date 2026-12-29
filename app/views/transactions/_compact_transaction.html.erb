@@ -1,6 +1,6 @@
 <%# locals: (entry:, balance_trend: nil, view_ctx: "global", is_filtered: false, in_split_group: false, running_balance: nil, hide_balance: false, flat: false, density: :comfortable) %>
 <% transaction = entry.entryable %>
-<% separate_activity_type = view_ctx == "global" || entry.account.supports_trades? %>
+<% separate_activity_type = view_ctx == "global" ? transactions_activity_type_available? : entry.account.supports_trades? %>
 <% show_date = flat %>
 <% show_balance = flat && view_ctx == "account" && !hide_balance %>
 <% show_notes = Current.user.transactions_show_notes? %>

@@ -1,7 +1,7 @@
 <%# locals: (form:) %>
 
 <div class="p-2 space-y-3">
-  <% Transaction::ACTIVITY_LABELS.each do |label| %>
+  <% (@transaction_activity_types || Transaction::ACTIVITY_LABELS).each do |label| %>
     <div class="flex items-center gap-3">
       <%= form.check_box :activity_types,
                          {

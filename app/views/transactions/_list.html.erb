@@ -1,11 +1,12 @@
 <%# locals: (transactions:, projected_recurring:, q:, pagy:, toolbar: true) %>
+<% show_activity_type = toolbar && transactions_activity_type_available? %>
 <div id="transactions"
   data-controller="bulk-select checkbox-toggle<%= " drag-and-drop-import" if toolbar %>"
   data-bulk-select-singular-label-value="<%= t(".transaction") %>"
   data-bulk-select-plural-label-value="<%= t(".transactions") %>"
   data-bulk-select-selected-label-value="<%= t("transactions.selection_bar.selected") %>"
   data-bulk-select-edit-label-value="<%= t("transactions.selection_bar.edit") %>"
-  class="investment-activity flex flex-col bg-container rounded-xl shadow-border-xs px-3 py-4 lg:p-4 relative group">
+  class="<%= "investment-activity transactions-activity" if show_activity_type %> flex flex-col bg-container rounded-xl shadow-border-xs px-3 py-4 lg:p-4 relative group">
 
   <% if toolbar %>
     <%= form_with url: imports_path, method: :post, class: "hidden", data: { drag_and_drop_import_target: "form", turbo: false } do |f| %>
@@ -35,7 +36,7 @@
     <div class="grow overflow-y-auto">
       <% if @transactions.any? %>
         <div class="grid-cols-12 bg-container-inset rounded-xl px-5 py-3 text-xs uppercase font-medium text-secondary items-center mb-4 grid">
-          <div class="pl-0.5 col-span-5 lg:col-span-4 flex items-center gap-4">
+          <div class="pl-0.5 col-span-5 <%= "lg:col-span-4" if show_activity_type %> flex items-center gap-4">
             <%= check_box_tag "selection_entry",
                 class: "checkbox checkbox--light hidden lg:block",
                 data: {
@@ -45,8 +46,10 @@
             <p><%= t(".transaction") %></p>
           </div>
 
-          <p class="col-span-2 hidden lg:block"><%= t("transactions.show.activity_type") %></p>
-          <p class="col-span-3 lg:col-span-2 md:block hidden"><%= t("transactions.form.category_label") %></p>
+          <% if show_activity_type %>
+            <p class="col-span-2 hidden lg:block"><%= t("transactions.show.activity_type") %></p>
+          <% end %>
+          <p class="col-span-3 <%= "lg:col-span-2" if show_activity_type %> md:block hidden"><%= t("transactions.form.category_label") %></p>
           <p class="col-span-2 md:block hidden"><%= t("transactions.form.tags_label") %></p>
           <p class="col-span-2 col-start-11 md:col-start-auto justify-self-end md:block"><%= t("transactions.show.amount") %></p>
         </div>

@@ -1,6 +1,13 @@
 module TransactionsHelper
   ACTIVITY_TYPE_FILTER_ICON = "square-activity"
 
+  def transactions_activity_type_available?
+    return @transactions_activity_type_available if defined?(@transactions_activity_type_available)
+
+    @transactions_activity_type_available = Current.user.accessible_accounts
+      .where(accountable_type: %w[Investment Crypto]).includes(:accountable).any?(&:supports_trades?)
+  end
+
   def transaction_transfer_subtitle(entry)
     transaction = entry.entryable
     label = transaction.loan_payment? ? t("transactions.show.loan_payment") : t("transactions.show.transfer")
