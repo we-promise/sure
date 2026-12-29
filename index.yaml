@@ -2,8 +2,42 @@ apiVersion: v1
 entries:
   sure:
   - apiVersion: v2
+    appVersion: 2026.12.31-rc.2
+    created: "2026-12-29T07:33:28.805119294Z"
+    dependencies:
+    - condition: cnpg.enabled
+      name: cloudnative-pg
+      repository: https://cloudnative-pg.github.io/charts
+      version: ~0.27
+    - alias: redisOperator
+      condition: redisOperator.enabled
+      name: redis-operator
+      repository: https://ot-container-kit.github.io/helm-charts
+      version: ~0.23.0
+    description: Official Helm chart for deploying the Sure Rails app (web + Sidekiq)
+      on Kubernetes with optional HA PostgreSQL (CloudNativePG) and Redis.
+    digest: 4b267cd1503bd02b92cf9b8c2dfacb4a6994f882187f5d992c6b3fdbaabd394f
+    home: https://github.com/we-promise/sure
+    keywords:
+    - rails
+    - sidekiq
+    - personal-finance
+    - cloudnativepg
+    - redis
+    kubeVersion: '>=1.25.0-0'
+    maintainers:
+    - name: Sure maintainers
+      url: https://github.com/we-promise/sure
+    name: sure
+    sources:
+    - https://github.com/we-promise/sure
+    type: application
+    urls:
+    - https://we-promise.github.io/sure/sure-2026.12.31-rc.2.tgz
+    version: 2026.12.31-rc.2
+  - apiVersion: v2
     appVersion: 2026.12.31-rc.1
-    created: "2026-12-28T08:09:53.454426308Z"
+    created: "2026-12-29T07:33:28.796153836Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -37,7 +71,7 @@ entries:
     version: 2026.12.31-rc.1
   - apiVersion: v2
     appVersion: 2026.12.27-alpha
-    created: "2026-12-28T08:09:53.44442873Z"
+    created: "2026-12-29T07:33:28.786211257Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -71,7 +105,7 @@ entries:
     version: 2026.12.27-alpha
   - apiVersion: v2
     appVersion: 2026.12.22-alpha
-    created: "2026-12-28T08:09:53.433486541Z"
+    created: "2026-12-29T07:33:28.775868643Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -105,7 +139,7 @@ entries:
     version: 2026.12.22-alpha
   - apiVersion: v2
     appVersion: 2026.12.15-alpha
-    created: "2026-12-28T08:09:53.422375109Z"
+    created: "2026-12-29T07:33:28.765263121Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -139,7 +173,7 @@ entries:
     version: 2026.12.15-alpha
   - apiVersion: v2
     appVersion: 2026.12.11-alpha
-    created: "2026-12-28T08:09:53.413221773Z"
+    created: "2026-12-29T07:33:28.754610899Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -173,7 +207,7 @@ entries:
     version: 2026.12.11-alpha
   - apiVersion: v2
     appVersion: 2026.12.9
-    created: "2026-12-28T08:09:53.484445056Z"
+    created: "2026-12-29T07:33:28.834794782Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -207,7 +241,7 @@ entries:
     version: 2026.12.9
   - apiVersion: v2
     appVersion: 2026.12.8-alpha
-    created: "2026-12-28T08:09:53.474773374Z"
+    created: "2026-12-29T07:33:28.825166557Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -241,7 +275,7 @@ entries:
     version: 2026.12.8-alpha
   - apiVersion: v2
     appVersion: 2026.12.4-alpha
-    created: "2026-12-28T08:09:53.463577166Z"
+    created: "2026-12-29T07:33:28.813972773Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -275,7 +309,7 @@ entries:
     version: 2026.12.4-alpha
   - apiVersion: v2
     appVersion: 2026.11.30
-    created: "2026-12-28T08:09:53.381648764Z"
+    created: "2026-12-29T07:33:28.726250799Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -309,7 +343,7 @@ entries:
     version: 2026.11.30
   - apiVersion: v2
     appVersion: 2026.11.30-rc.2
-    created: "2026-12-28T08:09:53.370784326Z"
+    created: "2026-12-29T07:33:28.71701665Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -343,7 +377,7 @@ entries:
     version: 2026.11.30-rc.2
   - apiVersion: v2
     appVersion: 2026.11.30-rc.1
-    created: "2026-12-28T08:09:53.360088615Z"
+    created: "2026-12-29T07:33:28.707611258Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -377,7 +411,7 @@ entries:
     version: 2026.11.30-rc.1
   - apiVersion: v2
     appVersion: 2026.11.25-alpha
-    created: "2026-12-28T08:09:53.341080559Z"
+    created: "2026-12-29T07:33:28.688390874Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -411,7 +445,7 @@ entries:
     version: 2026.11.25-alpha
   - apiVersion: v2
     appVersion: 2026.11.23-alpha
-    created: "2026-12-28T08:09:53.331339049Z"
+    created: "2026-12-29T07:33:28.679492126Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -445,7 +479,7 @@ entries:
     version: 2026.11.23-alpha
   - apiVersion: v2
     appVersion: 2026.11.20-alpha
-    created: "2026-12-28T08:09:53.321499095Z"
+    created: "2026-12-29T07:33:28.669672368Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -479,7 +513,7 @@ entries:
     version: 2026.11.20-alpha
   - apiVersion: v2
     appVersion: 2026.11.17-alpha
-    created: "2026-12-28T08:09:53.310401655Z"
+    created: "2026-12-29T07:33:28.658913264Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -513,7 +547,7 @@ entries:
     version: 2026.11.17-alpha
   - apiVersion: v2
     appVersion: 2026.11.14-alpha
-    created: "2026-12-28T08:09:53.301298433Z"
+    created: "2026-12-29T07:33:28.650237344Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -547,7 +581,7 @@ entries:
     version: 2026.11.14-alpha
   - apiVersion: v2
     appVersion: 2026.11.10-alpha
-    created: "2026-12-28T08:09:53.290790117Z"
+    created: "2026-12-29T07:33:28.641206287Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -581,7 +615,7 @@ entries:
     version: 2026.11.10-alpha
   - apiVersion: v2
     appVersion: 2026.11.8-alpha
-    created: "2026-12-28T08:09:53.403307885Z"
+    created: "2026-12-29T07:33:28.745801297Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -615,7 +649,7 @@ entries:
     version: 2026.11.8-alpha
   - apiVersion: v2
     appVersion: 2026.11.4-alpha
-    created: "2026-12-28T08:09:53.392782794Z"
+    created: "2026-12-29T07:33:28.736304912Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -649,7 +683,7 @@ entries:
     version: 2026.11.4-alpha
   - apiVersion: v2
     appVersion: 2026.11.3-alpha
-    created: "2026-12-28T08:09:53.351021472Z"
+    created: "2026-12-29T07:33:28.697663441Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -683,7 +717,7 @@ entries:
     version: 2026.11.3-alpha
   - apiVersion: v2
     appVersion: 2026.12.27-alpha
-    created: "2026-12-28T08:09:53.280829058Z"
+    created: "2026-12-29T07:33:28.631020951Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -717,7 +751,7 @@ entries:
     version: 0.7.8-alpha.6
   - apiVersion: v2
     appVersion: 2026.12.22-alpha
-    created: "2026-12-28T08:09:53.271511918Z"
+    created: "2026-12-29T07:33:28.622380584Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -751,7 +785,7 @@ entries:
     version: 0.7.8-alpha.5
   - apiVersion: v2
     appVersion: 2026.12.15-alpha
-    created: "2026-12-28T08:09:53.26130697Z"
+    created: "2026-12-29T07:33:28.612605021Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -785,7 +819,7 @@ entries:
     version: 0.7.8-alpha.4
   - apiVersion: v2
     appVersion: 2026.12.11-alpha
-    created: "2026-12-28T08:09:53.251191716Z"
+    created: "2026-12-29T07:33:28.601811001Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -819,7 +853,7 @@ entries:
     version: 0.7.8-alpha.3
   - apiVersion: v2
     appVersion: 2026.12.8-alpha
-    created: "2026-12-28T08:09:53.241879351Z"
+    created: "2026-12-29T07:33:28.592608856Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -853,7 +887,7 @@ entries:
     version: 0.7.8-alpha.1
   - apiVersion: v2
     appVersion: 2026.11.30
-    created: "2026-12-28T08:09:53.230921013Z"
+    created: "2026-12-29T07:33:28.581742294Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -887,7 +921,7 @@ entries:
     version: 0.7.7
   - apiVersion: v2
     appVersion: 2026.11.30-rc.2
-    created: "2026-12-28T08:09:53.221789544Z"
+    created: "2026-12-29T07:33:28.573155905Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -921,7 +955,7 @@ entries:
     version: 0.7.7-rc.2
   - apiVersion: v2
     appVersion: 2026.11.30-rc.1
-    created: "2026-12-28T08:09:53.210759465Z"
+    created: "2026-12-29T07:33:28.563707527Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -955,7 +989,7 @@ entries:
     version: 0.7.7-rc.1
   - apiVersion: v2
     appVersion: 2026.12.9
-    created: "2026-12-28T08:09:53.20007084Z"
+    created: "2026-12-29T07:33:28.553388343Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -989,7 +1023,7 @@ entries:
     version: 0.7.7-hotfix.1
   - apiVersion: v2
     appVersion: 2026.11.25-alpha
-    created: "2026-12-28T08:09:53.109081427Z"
+    created: "2026-12-29T07:33:28.468549662Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1023,7 +1057,7 @@ entries:
     version: 0.7.7-alpha.10
   - apiVersion: v2
     appVersion: 2026.11.23-alpha
-    created: "2026-12-28T08:09:53.190399314Z"
+    created: "2026-12-29T07:33:28.542656672Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1057,7 +1091,7 @@ entries:
     version: 0.7.7-alpha.9
   - apiVersion: v2
     appVersion: 2026.11.20-alpha
-    created: "2026-12-28T08:09:53.180342797Z"
+    created: "2026-12-29T07:33:28.534028163Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1091,7 +1125,7 @@ entries:
     version: 0.7.7-alpha.8
   - apiVersion: v2
     appVersion: 2026.11.17-alpha
-    created: "2026-12-28T08:09:53.170143703Z"
+    created: "2026-12-29T07:33:28.524460505Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1125,7 +1159,7 @@ entries:
     version: 0.7.7-alpha.7
   - apiVersion: v2
     appVersion: 2026.11.14-alpha
-    created: "2026-12-28T08:09:53.159880309Z"
+    created: "2026-12-29T07:33:28.515350668Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1159,7 +1193,7 @@ entries:
     version: 0.7.7-alpha.6
   - apiVersion: v2
     appVersion: 2026.11.10-alpha
-    created: "2026-12-28T08:09:53.14947403Z"
+    created: "2026-12-29T07:33:28.505594706Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1193,7 +1227,7 @@ entries:
     version: 0.7.7-alpha.5
   - apiVersion: v2
     appVersion: 2026.11.8-alpha
-    created: "2026-12-28T08:09:53.139146204Z"
+    created: "2026-12-29T07:33:28.49587933Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1227,7 +1261,7 @@ entries:
     version: 0.7.7-alpha.4
   - apiVersion: v2
     appVersion: 2026.11.3-alpha
-    created: "2026-12-28T08:09:53.129624788Z"
+    created: "2026-12-29T07:33:28.486724486Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1261,7 +1295,7 @@ entries:
     version: 0.7.7-alpha.3
   - apiVersion: v2
     appVersion: 0.7.7-alpha.2
-    created: "2026-12-28T08:09:53.120543458Z"
+    created: "2026-12-29T07:33:28.476918193Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1295,7 +1329,7 @@ entries:
     version: 0.7.7-alpha.2
   - apiVersion: v2
     appVersion: 0.7.7-alpha.1
-    created: "2026-12-28T08:09:53.099632825Z"
+    created: "2026-12-29T07:33:28.459825254Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1329,7 +1363,7 @@ entries:
     version: 0.7.7-alpha.1
   - apiVersion: v2
     appVersion: 0.7.6
-    created: "2026-12-28T08:09:53.088772609Z"
+    created: "2026-12-29T07:33:28.450141035Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1363,7 +1397,7 @@ entries:
     version: 0.7.6
   - apiVersion: v2
     appVersion: 0.7.6-rc.3
-    created: "2026-12-28T08:09:53.078716923Z"
+    created: "2026-12-29T07:33:28.441021539Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1397,7 +1431,7 @@ entries:
     version: 0.7.6-rc.3
   - apiVersion: v2
     appVersion: 0.7.6-rc.2
-    created: "2026-12-28T08:09:53.068613809Z"
+    created: "2026-12-29T07:33:28.432415464Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1431,7 +1465,7 @@ entries:
     version: 0.7.6-rc.2
   - apiVersion: v2
     appVersion: 0.7.6-hotfix.2
-    created: "2026-12-28T08:09:53.05894023Z"
+    created: "2026-12-29T07:33:28.422275377Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1465,7 +1499,7 @@ entries:
     version: 0.7.6-hotfix.2
   - apiVersion: v2
     appVersion: 0.7.6-hotfix.1
-    created: "2026-12-28T08:09:53.048491998Z"
+    created: "2026-12-29T07:33:28.412312692Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1499,7 +1533,7 @@ entries:
     version: 0.7.6-hotfix.1
   - apiVersion: v2
     appVersion: 0.7.6-alpha.10
-    created: "2026-12-28T08:09:52.957300065Z"
+    created: "2026-12-29T07:33:28.32609972Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1533,7 +1567,7 @@ entries:
     version: 0.7.6-alpha.10
   - apiVersion: v2
     appVersion: 0.7.6-alpha.9
-    created: "2026-12-28T08:09:53.038649252Z"
+    created: "2026-12-29T07:33:28.402881795Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1567,7 +1601,7 @@ entries:
     version: 0.7.6-alpha.9
   - apiVersion: v2
     appVersion: 0.7.6-alpha.8
-    created: "2026-12-28T08:09:53.029014515Z"
+    created: "2026-12-29T07:33:28.392426031Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1601,7 +1635,7 @@ entries:
     version: 0.7.6-alpha.8
   - apiVersion: v2
     appVersion: 0.7.6-alpha.7
-    created: "2026-12-28T08:09:53.02000883Z"
+    created: "2026-12-29T07:33:28.382668361Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1635,7 +1669,7 @@ entries:
     version: 0.7.6-alpha.7
   - apiVersion: v2
     appVersion: 0.7.6-alpha.6
-    created: "2026-12-28T08:09:53.009206945Z"
+    created: "2026-12-29T07:33:28.37329363Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1669,7 +1703,7 @@ entries:
     version: 0.7.6-alpha.6
   - apiVersion: v2
     appVersion: 0.7.6-alpha.5
-    created: "2026-12-28T08:09:52.998627578Z"
+    created: "2026-12-29T07:33:28.363478018Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1703,7 +1737,7 @@ entries:
     version: 0.7.6-alpha.5
   - apiVersion: v2
     appVersion: 0.7.6-alpha.4
-    created: "2026-12-28T08:09:52.98763575Z"
+    created: "2026-12-29T07:33:28.353784034Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1737,7 +1771,7 @@ entries:
     version: 0.7.6-alpha.4
   - apiVersion: v2
     appVersion: 0.7.6-alpha.3
-    created: "2026-12-28T08:09:52.97793471Z"
+    created: "2026-12-29T07:33:28.343498196Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1771,7 +1805,7 @@ entries:
     version: 0.7.6-alpha.3
   - apiVersion: v2
     appVersion: 0.7.6-alpha.2
-    created: "2026-12-28T08:09:52.96708879Z"
+    created: "2026-12-29T07:33:28.334839486Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1805,7 +1839,7 @@ entries:
     version: 0.7.6-alpha.2
   - apiVersion: v2
     appVersion: 0.7.6-alpha.1
-    created: "2026-12-28T08:09:52.947430563Z"
+    created: "2026-12-29T07:33:28.315609412Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1839,7 +1873,7 @@ entries:
     version: 0.7.6-alpha.1
   - apiVersion: v2
     appVersion: 0.7.5
-    created: "2026-12-28T08:09:52.936730976Z"
+    created: "2026-12-29T07:33:28.305599937Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1873,7 +1907,7 @@ entries:
     version: 0.7.5
   - apiVersion: v2
     appVersion: 0.7.5-hotfix.3
-    created: "2026-12-28T08:09:52.927059766Z"
+    created: "2026-12-29T07:33:28.295155194Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1907,7 +1941,7 @@ entries:
     version: 0.7.5-hotfix.3
   - apiVersion: v2
     appVersion: 0.7.5-hotfix.2
-    created: "2026-12-28T08:09:52.916377355Z"
+    created: "2026-12-29T07:33:28.286196452Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1941,7 +1975,7 @@ entries:
     version: 0.7.5-hotfix.2
   - apiVersion: v2
     appVersion: 0.7.5-hotfix.1
-    created: "2026-12-28T08:09:52.906280139Z"
+    created: "2026-12-29T07:33:28.276439723Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -1975,7 +2009,7 @@ entries:
     version: 0.7.5-hotfix.1
   - apiVersion: v2
     appVersion: 0.7.5-alpha.13
-    created: "2026-12-28T08:09:52.780266318Z"
+    created: "2026-12-29T07:33:28.190097146Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2009,7 +2043,7 @@ entries:
     version: 0.7.5-alpha.13
   - apiVersion: v2
     appVersion: 0.7.5-alpha.12
-    created: "2026-12-28T08:09:52.768805349Z"
+    created: "2026-12-29T07:33:28.180142806Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2043,7 +2077,7 @@ entries:
     version: 0.7.5-alpha.12
   - apiVersion: v2
     appVersion: 0.7.5-alpha.11
-    created: "2026-12-28T08:09:52.758277034Z"
+    created: "2026-12-29T07:33:28.171065749Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2077,7 +2111,7 @@ entries:
     version: 0.7.5-alpha.11
   - apiVersion: v2
     appVersion: 0.7.5-alpha.10
-    created: "2026-12-28T08:09:52.748695943Z"
+    created: "2026-12-29T07:33:28.160730783Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2111,7 +2145,7 @@ entries:
     version: 0.7.5-alpha.10
   - apiVersion: v2
     appVersion: 0.7.5-alpha.9
-    created: "2026-12-28T08:09:52.895069524Z"
+    created: "2026-12-29T07:33:28.266184932Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2145,7 +2179,7 @@ entries:
     version: 0.7.5-alpha.9
   - apiVersion: v2
     appVersion: 0.7.5-alpha.8
-    created: "2026-12-28T08:09:52.885846322Z"
+    created: "2026-12-29T07:33:28.257437258Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2179,7 +2213,7 @@ entries:
     version: 0.7.5-alpha.8
   - apiVersion: v2
     appVersion: 0.7.5-alpha.7
-    created: "2026-12-28T08:09:52.875389984Z"
+    created: "2026-12-29T07:33:28.246263187Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2213,7 +2247,7 @@ entries:
     version: 0.7.5-alpha.7
   - apiVersion: v2
     appVersion: 0.7.5-alpha.6
-    created: "2026-12-28T08:09:52.864665596Z"
+    created: "2026-12-29T07:33:28.236719642Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2247,7 +2281,7 @@ entries:
     version: 0.7.5-alpha.6
   - apiVersion: v2
     appVersion: 0.7.5-alpha.5
-    created: "2026-12-28T08:09:52.855918551Z"
+    created: "2026-12-29T07:33:28.228606392Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2281,7 +2315,7 @@ entries:
     version: 0.7.5-alpha.5
   - apiVersion: v2
     appVersion: 0.7.5-alpha.4
-    created: "2026-12-28T08:09:52.833384959Z"
+    created: "2026-12-29T07:33:28.219320489Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2315,7 +2349,7 @@ entries:
     version: 0.7.5-alpha.4
   - apiVersion: v2
     appVersion: 0.7.5-alpha.3
-    created: "2026-12-28T08:09:52.810752898Z"
+    created: "2026-12-29T07:33:28.208932402Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2349,7 +2383,7 @@ entries:
     version: 0.7.5-alpha.3
   - apiVersion: v2
     appVersion: 0.7.5-alpha.2
-    created: "2026-12-28T08:09:52.797947982Z"
+    created: "2026-12-29T07:33:28.198998367Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2383,7 +2417,7 @@ entries:
     version: 0.7.5-alpha.2
   - apiVersion: v2
     appVersion: 0.7.5-alpha.1
-    created: "2026-12-28T08:09:52.737739277Z"
+    created: "2026-12-29T07:33:28.15052403Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2417,7 +2451,7 @@ entries:
     version: 0.7.5-alpha.1
   - apiVersion: v2
     appVersion: 0.7.4
-    created: "2026-12-28T08:09:52.727907417Z"
+    created: "2026-12-29T07:33:28.141389926Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2451,7 +2485,7 @@ entries:
     version: 0.7.4
   - apiVersion: v2
     appVersion: 0.7.4-rc.4
-    created: "2026-12-28T08:09:52.717248415Z"
+    created: "2026-12-29T07:33:28.131518186Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2485,7 +2519,7 @@ entries:
     version: 0.7.4-rc.4
   - apiVersion: v2
     appVersion: 0.7.4-rc.3
-    created: "2026-12-28T08:09:52.708620789Z"
+    created: "2026-12-29T07:33:28.12209145Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2519,7 +2553,7 @@ entries:
     version: 0.7.4-rc.3
   - apiVersion: v2
     appVersion: 0.7.4-rc.2
-    created: "2026-12-28T08:09:52.699651852Z"
+    created: "2026-12-29T07:33:28.113089897Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2553,7 +2587,7 @@ entries:
     version: 0.7.4-rc.2
   - apiVersion: v2
     appVersion: 0.7.4-rc.1
-    created: "2026-12-28T08:09:52.689538913Z"
+    created: "2026-12-29T07:33:28.103793447Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2587,7 +2621,7 @@ entries:
     version: 0.7.4-rc.1
   - apiVersion: v2
     appVersion: 0.7.4-alpha.11
-    created: "2026-12-28T08:09:52.603596214Z"
+    created: "2026-12-29T07:33:28.021872556Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2621,7 +2655,7 @@ entries:
     version: 0.7.4-alpha.11
   - apiVersion: v2
     appVersion: 0.7.4-alpha.10
-    created: "2026-12-28T08:09:52.59383876Z"
+    created: "2026-12-29T07:33:28.013315185Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2655,7 +2689,7 @@ entries:
     version: 0.7.4-alpha.10
   - apiVersion: v2
     appVersion: 0.7.4-alpha.9
-    created: "2026-12-28T08:09:52.68022462Z"
+    created: "2026-12-29T07:33:28.095571007Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2689,7 +2723,7 @@ entries:
     version: 0.7.4-alpha.9
   - apiVersion: v2
     appVersion: 0.7.4-alpha.8
-    created: "2026-12-28T08:09:52.671627644Z"
+    created: "2026-12-29T07:33:28.086961363Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2723,7 +2757,7 @@ entries:
     version: 0.7.4-alpha.8
   - apiVersion: v2
     appVersion: 0.7.4-alpha.7
-    created: "2026-12-28T08:09:52.661091022Z"
+    created: "2026-12-29T07:33:28.077553179Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2757,7 +2791,7 @@ entries:
     version: 0.7.4-alpha.7
   - apiVersion: v2
     appVersion: 0.7.4-alpha.6
-    created: "2026-12-28T08:09:52.650539982Z"
+    created: "2026-12-29T07:33:28.067207096Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2791,7 +2825,7 @@ entries:
     version: 0.7.4-alpha.6
   - apiVersion: v2
     appVersion: 0.7.4-alpha.5
-    created: "2026-12-28T08:09:52.641963416Z"
+    created: "2026-12-29T07:33:28.058788305Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2825,7 +2859,7 @@ entries:
     version: 0.7.4-alpha.5
   - apiVersion: v2
     appVersion: 0.7.4-alpha.4
-    created: "2026-12-28T08:09:52.6327536Z"
+    created: "2026-12-29T07:33:28.049084644Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2859,7 +2893,7 @@ entries:
     version: 0.7.4-alpha.4
   - apiVersion: v2
     appVersion: 0.7.4-alpha.3
-    created: "2026-12-28T08:09:52.622909071Z"
+    created: "2026-12-29T07:33:28.039536199Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2893,7 +2927,7 @@ entries:
     version: 0.7.4-alpha.3
   - apiVersion: v2
     appVersion: 0.7.4-alpha.2
-    created: "2026-12-28T08:09:52.614364739Z"
+    created: "2026-12-29T07:33:28.029891181Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2927,7 +2961,7 @@ entries:
     version: 0.7.4-alpha.2
   - apiVersion: v2
     appVersion: 0.7.4-alpha.1
-    created: "2026-12-28T08:09:52.583982603Z"
+    created: "2026-12-29T07:33:28.004249795Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2961,7 +2995,7 @@ entries:
     version: 0.7.4-alpha.1
   - apiVersion: v2
     appVersion: 0.7.3
-    created: "2026-12-28T08:09:52.574716348Z"
+    created: "2026-12-29T07:33:27.994709362Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -2995,7 +3029,7 @@ entries:
     version: 0.7.3
   - apiVersion: v2
     appVersion: 0.7.3-rc.2
-    created: "2026-12-28T08:09:52.564838113Z"
+    created: "2026-12-29T07:33:27.984715907Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3029,7 +3063,7 @@ entries:
     version: 0.7.3-rc.2
   - apiVersion: v2
     appVersion: 0.7.3-rc.1
-    created: "2026-12-28T08:09:52.555915836Z"
+    created: "2026-12-29T07:33:27.976384437Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3063,7 +3097,7 @@ entries:
     version: 0.7.3-rc.1
   - apiVersion: v2
     appVersion: 0.7.3-alpha.6
-    created: "2026-12-28T08:09:52.547267413Z"
+    created: "2026-12-29T07:33:27.967878334Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3097,7 +3131,7 @@ entries:
     version: 0.7.3-alpha.6
   - apiVersion: v2
     appVersion: 0.7.3-alpha.5
-    created: "2026-12-28T08:09:52.537328047Z"
+    created: "2026-12-29T07:33:27.958194128Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3131,7 +3165,7 @@ entries:
     version: 0.7.3-alpha.5
   - apiVersion: v2
     appVersion: 0.7.3-alpha.4
-    created: "2026-12-28T08:09:52.528975201Z"
+    created: "2026-12-29T07:33:27.94777176Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3165,7 +3199,7 @@ entries:
     version: 0.7.3-alpha.4
   - apiVersion: v2
     appVersion: 0.7.3-alpha.3
-    created: "2026-12-28T08:09:52.519762791Z"
+    created: "2026-12-29T07:33:27.938559899Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3199,7 +3233,7 @@ entries:
     version: 0.7.3-alpha.3
   - apiVersion: v2
     appVersion: 0.7.3-alpha.2
-    created: "2026-12-28T08:09:52.51057281Z"
+    created: "2026-12-29T07:33:27.930003749Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3233,7 +3267,7 @@ entries:
     version: 0.7.3-alpha.2
   - apiVersion: v2
     appVersion: 0.7.3-alpha.1
-    created: "2026-12-28T08:09:52.502450127Z"
+    created: "2026-12-29T07:33:27.920939441Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3267,7 +3301,7 @@ entries:
     version: 0.7.3-alpha.1
   - apiVersion: v2
     appVersion: 0.7.2
-    created: "2026-12-28T08:09:52.492477637Z"
+    created: "2026-12-29T07:33:27.912436953Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3301,7 +3335,7 @@ entries:
     version: 0.7.2
   - apiVersion: v2
     appVersion: 0.7.2-alpha.12
-    created: "2026-12-28T08:09:52.406359839Z"
+    created: "2026-12-29T07:33:27.830631457Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3335,7 +3369,7 @@ entries:
     version: 0.7.2-alpha.12
   - apiVersion: v2
     appVersion: 0.7.2-alpha.11
-    created: "2026-12-28T08:09:52.397085024Z"
+    created: "2026-12-29T07:33:27.821092886Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3369,7 +3403,7 @@ entries:
     version: 0.7.2-alpha.11
   - apiVersion: v2
     appVersion: 0.7.2-alpha.10
-    created: "2026-12-28T08:09:52.385874669Z"
+    created: "2026-12-29T07:33:27.811759024Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3403,7 +3437,7 @@ entries:
     version: 0.7.2-alpha.10
   - apiVersion: v2
     appVersion: 0.7.2-alpha.9
-    created: "2026-12-28T08:09:52.484106302Z"
+    created: "2026-12-29T07:33:27.903506978Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3437,7 +3471,7 @@ entries:
     version: 0.7.2-alpha.9
   - apiVersion: v2
     appVersion: 0.7.2-alpha.8
-    created: "2026-12-28T08:09:52.474280882Z"
+    created: "2026-12-29T07:33:27.895269666Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3471,7 +3505,7 @@ entries:
     version: 0.7.2-alpha.8
   - apiVersion: v2
     appVersion: 0.7.2-alpha.7
-    created: "2026-12-28T08:09:52.465228686Z"
+    created: "2026-12-29T07:33:27.885432409Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3505,7 +3539,7 @@ entries:
     version: 0.7.2-alpha.7
   - apiVersion: v2
     appVersion: 0.7.2-alpha.6
-    created: "2026-12-28T08:09:52.455375869Z"
+    created: "2026-12-29T07:33:27.875629102Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3539,7 +3573,7 @@ entries:
     version: 0.7.2-alpha.6
   - apiVersion: v2
     appVersion: 0.7.2-alpha.5
-    created: "2026-12-28T08:09:52.446434188Z"
+    created: "2026-12-29T07:33:27.867530265Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3573,7 +3607,7 @@ entries:
     version: 0.7.2-alpha.5
   - apiVersion: v2
     appVersion: 0.7.2-alpha.4
-    created: "2026-12-28T08:09:52.435537881Z"
+    created: "2026-12-29T07:33:27.858568578Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3607,7 +3641,7 @@ entries:
     version: 0.7.2-alpha.4
   - apiVersion: v2
     appVersion: 0.7.2-alpha.3
-    created: "2026-12-28T08:09:52.426665057Z"
+    created: "2026-12-29T07:33:27.849098189Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3641,7 +3675,7 @@ entries:
     version: 0.7.2-alpha.3
   - apiVersion: v2
     appVersion: v0.7.2-alpha.2
-    created: "2026-12-28T08:09:52.416532281Z"
+    created: "2026-12-29T07:33:27.839877464Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3675,7 +3709,7 @@ entries:
     version: 0.7.2-alpha.2
   - apiVersion: v2
     appVersion: v0.7.2-alpha.1
-    created: "2026-12-28T08:09:52.376998565Z"
+    created: "2026-12-29T07:33:27.802866807Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3709,7 +3743,7 @@ entries:
     version: 0.7.2-alpha.1
   - apiVersion: v2
     appVersion: v0.7.1
-    created: "2026-12-28T08:09:52.366493177Z"
+    created: "2026-12-29T07:33:27.794503229Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3743,7 +3777,7 @@ entries:
     version: 0.7.1
   - apiVersion: v2
     appVersion: v0.7.1-rc.2
-    created: "2026-12-28T08:09:52.35541019Z"
+    created: "2026-12-29T07:33:27.784400319Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3777,7 +3811,7 @@ entries:
     version: 0.7.1-rc.2
   - apiVersion: v2
     appVersion: v0.7.1-rc.1
-    created: "2026-12-28T08:09:52.346543665Z"
+    created: "2026-12-29T07:33:27.774581113Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3811,7 +3845,7 @@ entries:
     version: 0.7.1-rc.1
   - apiVersion: v2
     appVersion: v0.7.1-hotfix.1
-    created: "2026-12-28T08:09:52.337057591Z"
+    created: "2026-12-29T07:33:27.765920842Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3845,7 +3879,7 @@ entries:
     version: 0.7.1-hotfix.1
   - apiVersion: v2
     appVersion: v0.7.1-alpha.11
-    created: "2026-12-28T08:09:52.262525319Z"
+    created: "2026-12-29T07:33:27.690656084Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3879,7 +3913,7 @@ entries:
     version: 0.7.1-alpha.11
   - apiVersion: v2
     appVersion: v0.7.1-alpha.10
-    created: "2026-12-28T08:09:52.252170296Z"
+    created: "2026-12-29T07:33:27.680772737Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3913,7 +3947,7 @@ entries:
     version: 0.7.1-alpha.10
   - apiVersion: v2
     appVersion: v0.7.1-alpha.9
-    created: "2026-12-28T08:09:52.326956662Z"
+    created: "2026-12-29T07:33:27.755937683Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3947,7 +3981,7 @@ entries:
     version: 0.7.1-alpha.9
   - apiVersion: v2
     appVersion: v0.7.1-alpha.7
-    created: "2026-12-28T08:09:52.318666007Z"
+    created: "2026-12-29T07:33:27.746076775Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -3981,7 +4015,7 @@ entries:
     version: 0.7.1-alpha.7
   - apiVersion: v2
     appVersion: v0.7.1-alpha.6
-    created: "2026-12-28T08:09:52.310281152Z"
+    created: "2026-12-29T07:33:27.737162869Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4015,7 +4049,7 @@ entries:
     version: 0.7.1-alpha.6
   - apiVersion: v2
     appVersion: v0.7.1-alpha.5
-    created: "2026-12-28T08:09:52.300822983Z"
+    created: "2026-12-29T07:33:27.727310098Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4049,7 +4083,7 @@ entries:
     version: 0.7.1-alpha.5
   - apiVersion: v2
     appVersion: v0.7.1-alpha.4
-    created: "2026-12-28T08:09:52.290867776Z"
+    created: "2026-12-29T07:33:27.718526354Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4083,7 +4117,7 @@ entries:
     version: 0.7.1-alpha.4
   - apiVersion: v2
     appVersion: v0.7.1-alpha.3
-    created: "2026-12-28T08:09:52.280605863Z"
+    created: "2026-12-29T07:33:27.708408045Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4117,7 +4151,7 @@ entries:
     version: 0.7.1-alpha.3
   - apiVersion: v2
     appVersion: v0.7.1-alpha.2
-    created: "2026-12-28T08:09:52.271671632Z"
+    created: "2026-12-29T07:33:27.700449656Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4151,7 +4185,7 @@ entries:
     version: 0.7.1-alpha.2
   - apiVersion: v2
     appVersion: v0.7.1-alpha.1
-    created: "2026-12-28T08:09:52.243718881Z"
+    created: "2026-12-29T07:33:27.672799735Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4185,7 +4219,7 @@ entries:
     version: 0.7.1-alpha.1
   - apiVersion: v2
     appVersion: v0.7.0
-    created: "2026-12-28T08:09:52.233878892Z"
+    created: "2026-12-29T07:33:27.664218883Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4219,7 +4253,7 @@ entries:
     version: 0.7.0
   - apiVersion: v2
     appVersion: v0.7.0-rc.2
-    created: "2026-12-28T08:09:52.223567539Z"
+    created: "2026-12-29T07:33:27.655159938Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4253,7 +4287,7 @@ entries:
     version: 0.7.0-rc.2
   - apiVersion: v2
     appVersion: v0.7.0-rc.1
-    created: "2026-12-28T08:09:52.214394821Z"
+    created: "2026-12-29T07:33:27.646287235Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4287,7 +4321,7 @@ entries:
     version: 0.7.0-rc.1
   - apiVersion: v2
     appVersion: v0.7.0-hotfix.3
-    created: "2026-12-28T08:09:52.204894265Z"
+    created: "2026-12-29T07:33:27.636637305Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4321,7 +4355,7 @@ entries:
     version: 0.7.0-hotfix.3
   - apiVersion: v2
     appVersion: v0.7.0-hotfix.2
-    created: "2026-12-28T08:09:52.194583011Z"
+    created: "2026-12-29T07:33:27.62864508Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4355,7 +4389,7 @@ entries:
     version: 0.7.0-hotfix.2
   - apiVersion: v2
     appVersion: v0.7.0-hotfix.1
-    created: "2026-12-28T08:09:52.184048144Z"
+    created: "2026-12-29T07:33:27.61931517Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4389,7 +4423,7 @@ entries:
     version: 0.7.0-hotfix.1
   - apiVersion: v2
     appVersion: v0.7.0-alpha.7
-    created: "2026-12-28T08:09:52.175511918Z"
+    created: "2026-12-29T07:33:27.610661068Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4423,7 +4457,7 @@ entries:
     version: 0.7.0-alpha.7
   - apiVersion: v2
     appVersion: v0.7.0-alpha.6
-    created: "2026-12-28T08:09:52.167148474Z"
+    created: "2026-12-29T07:33:27.601649595Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4457,7 +4491,7 @@ entries:
     version: 0.7.0-alpha.6
   - apiVersion: v2
     appVersion: v0.7.0-alpha.5
-    created: "2026-12-28T08:09:52.157528644Z"
+    created: "2026-12-29T07:33:27.592003131Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4491,7 +4525,7 @@ entries:
     version: 0.7.0-alpha.5
   - apiVersion: v2
     appVersion: v0.7.0-alpha.4
-    created: "2026-12-28T08:09:52.147507164Z"
+    created: "2026-12-29T07:33:27.583271811Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4525,7 +4559,7 @@ entries:
     version: 0.7.0-alpha.4
   - apiVersion: v2
     appVersion: v0.7.0-alpha.3
-    created: "2026-12-28T08:09:52.137920799Z"
+    created: "2026-12-29T07:33:27.573846606Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4559,7 +4593,7 @@ entries:
     version: 0.7.0-alpha.3
   - apiVersion: v2
     appVersion: v0.7.0-alpha.2
-    created: "2026-12-28T08:09:52.128142102Z"
+    created: "2026-12-29T07:33:27.564807351Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4593,7 +4627,7 @@ entries:
     version: 0.7.0-alpha.2
   - apiVersion: v2
     appVersion: v0.7.0-alpha.1
-    created: "2026-12-28T08:09:52.11811955Z"
+    created: "2026-12-29T07:33:27.556893154Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4627,7 +4661,7 @@ entries:
     version: 0.7.0-alpha.1
   - apiVersion: v2
     appVersion: v0.6.9
-    created: "2026-12-28T08:09:52.109491706Z"
+    created: "2026-12-29T07:33:27.547530224Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4661,7 +4695,7 @@ entries:
     version: 0.6.9
   - apiVersion: v2
     appVersion: v0.6.9-rc.3
-    created: "2026-12-28T08:09:52.100516374Z"
+    created: "2026-12-29T07:33:27.538046972Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4695,7 +4729,7 @@ entries:
     version: 0.6.9-rc.3
   - apiVersion: v2
     appVersion: v0.6.9-rc.2
-    created: "2026-12-28T08:09:52.090411213Z"
+    created: "2026-12-29T07:33:27.529847737Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4729,7 +4763,7 @@ entries:
     version: 0.6.9-rc.2
   - apiVersion: v2
     appVersion: v0.6.9-rc.1
-    created: "2026-12-28T08:09:52.08023995Z"
+    created: "2026-12-29T07:33:27.521139744Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4763,7 +4797,7 @@ entries:
     version: 0.6.9-rc.1
   - apiVersion: v2
     appVersion: v0.6.9-alpha.9
-    created: "2026-12-28T08:09:52.071160382Z"
+    created: "2026-12-29T07:33:27.510994259Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4797,7 +4831,7 @@ entries:
     version: 0.6.9-alpha.9
   - apiVersion: v2
     appVersion: v0.6.9-alpha.8
-    created: "2026-12-28T08:09:52.061285355Z"
+    created: "2026-12-29T07:33:27.502394929Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4831,7 +4865,7 @@ entries:
     version: 0.6.9-alpha.8
   - apiVersion: v2
     appVersion: v0.6.9-alpha.7
-    created: "2026-12-28T08:09:52.051940055Z"
+    created: "2026-12-29T07:33:27.492732787Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4865,7 +4899,7 @@ entries:
     version: 0.6.9-alpha.7
   - apiVersion: v2
     appVersion: v0.6.9-alpha.6
-    created: "2026-12-28T08:09:52.043137571Z"
+    created: "2026-12-29T07:33:27.482924613Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4899,7 +4933,7 @@ entries:
     version: 0.6.9-alpha.6
   - apiVersion: v2
     appVersion: v0.6.9-alpha.5
-    created: "2026-12-28T08:09:52.033464772Z"
+    created: "2026-12-29T07:33:27.472508955Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4933,7 +4967,7 @@ entries:
     version: 0.6.9-alpha.5
   - apiVersion: v2
     appVersion: v0.6.9-alpha.4
-    created: "2026-12-28T08:09:52.023944875Z"
+    created: "2026-12-29T07:33:27.463663262Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -4967,7 +5001,7 @@ entries:
     version: 0.6.9-alpha.4
   - apiVersion: v2
     appVersion: v0.6.9-alpha.3
-    created: "2026-12-28T08:09:52.013382513Z"
+    created: "2026-12-29T07:33:27.454969124Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -5001,7 +5035,7 @@ entries:
     version: 0.6.9-alpha.3
   - apiVersion: v2
     appVersion: v0.6.9-alpha.2
-    created: "2026-12-28T08:09:52.004732301Z"
+    created: "2026-12-29T07:33:27.446874884Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -5035,7 +5069,7 @@ entries:
     version: 0.6.9-alpha.2
   - apiVersion: v2
     appVersion: v0.6.9-alpha.1
-    created: "2026-12-28T08:09:51.994553306Z"
+    created: "2026-12-29T07:33:27.437204594Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -5069,7 +5103,7 @@ entries:
     version: 0.6.9-alpha.1
   - apiVersion: v2
     appVersion: v0.6.8
-    created: "2026-12-28T08:09:51.984721153Z"
+    created: "2026-12-29T07:33:27.429171076Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -5103,7 +5137,7 @@ entries:
     version: 0.6.8
   - apiVersion: v2
     appVersion: v0.6.8-alpha.13
-    created: "2026-12-28T08:09:51.975766001Z"
+    created: "2026-12-29T07:33:27.420053898Z"
     dependencies:
     - condition: cnpg.enabled
       name: cloudnative-pg
@@ -5135,4 +5169,4 @@ entries:
     urls:
     - https://we-promise.github.io/sure/sure-0.6.8-alpha.13.tgz
     version: 0.6.8-alpha.13
-generated: "2026-12-28T08:09:51.96486676Z"
+generated: "2026-12-29T07:33:27.409992145Z"
