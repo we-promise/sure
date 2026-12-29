@@ -649,6 +649,7 @@ class SimplefinItemsController < ApplicationController
         # A relink can move the SimpleFIN account to another holder at any
         # moment, so the source and its holders are read and authorized under
         # the row lock relinking takes, and it is held until they are destroyed.
+        moved_to = nil
         SimplefinAccount.transaction do
           sfa.lock!
 
@@ -670,13 +671,20 @@ class SimplefinItemsController < ApplicationController
             end
           when "move"
             target_account_id = action_params[:target_account_id]
-            if target_account_id.present? && handle_stale_account_move(sfa, account, target_account_id, unavailable_target_ids)
-              results[:moved] += 1
-            else
-              results[:errors] << { account: account.name, action: "move" }
-            end
+            moved_to = handle_stale_account_move(sfa, account, target_account_id, unavailable_target_ids) if target_account_id.present?
+            results[:errors] << { account: account.name, action: "move" } unless moved_to
           else
             results[:skipped] += 1
+          end
+        end
+
+        # The sync is queued when the transaction it is asked for in commits, so
+        # it is asked for out here, where its error can be caught.
+        if moved_to
+          if sync_after_stale_move(moved_to)
+            results[:moved] += 1
+          else
+            results[:errors] << { account: moved_to.name, action: "move" }
           end
         end
       end
@@ -697,10 +705,11 @@ class SimplefinItemsController < ApplicationController
       false
     end
 
+    # The account the entries were moved to, or nil when they were not.
     def handle_stale_account_move(simplefin_account, source_account, target_account_id, unavailable_target_ids)
       target_account = @simplefin_item.accounts.find { |acct| acct.id.to_s == target_account_id.to_s }
-      return false unless target_account && writable_account_ids.include?(target_account.id)
-      return false if unavailable_target_ids.include?(target_account.id)
+      return unless target_account && writable_account_ids.include?(target_account.id)
+      return if unavailable_target_ids.include?(target_account.id)
 
       ActiveRecord::Base.transaction(requires_new: true) do
         # Handle transfers that would become invalid after moving entries.
@@ -727,11 +736,18 @@ class SimplefinItemsController < ApplicationController
         simplefin_account.destroy!
       end
 
-      # Trigger sync on target account to recalculate balances (after commit)
-      target_account.sync_later
-      true
+      target_account
     rescue => e
       Rails.logger.error("Failed to move transactions from stale account: #{e.class} - #{e.message}")
+      nil
+    end
+
+    # Recalculates the balances of the account the entries were moved to.
+    def sync_after_stale_move(account)
+      account.sync_later
+      true
+    rescue => e
+      Rails.logger.error("Failed to sync the account a stale account's transactions moved to: #{e.class} - #{e.message}")
       false
     end
 end

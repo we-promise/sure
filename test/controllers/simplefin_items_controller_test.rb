@@ -1588,6 +1588,30 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("simplefin_items.complete_account_setup.stale_accounts_errors", count: 1), flash[:alert]
   end
 
+  # The target's sync is queued once the move commits. If the queue is down then,
+  # the move stands, and the other actions still run.
+  test "complete_account_setup carries on when the sync after a move cannot be queued" do
+    first_sfa, first_account = stale_owned_link(account_id: "stale_move_queue")
+    second_sfa, second_account = stale_owned_link(account_id: "stale_delete_after")
+    target_sfa, target_account = stale_owned_link(account_id: "move_target_queue", stale: false)
+    target_sfa.ensure_account_provider!
+    entry = stale_link_entry(first_account)
+    SyncJob.queue_adapter.expects(:enqueue).once.raises(RedisClient::CannotConnectError, "Connection refused")
+
+    post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
+      stale_account_actions: {
+        first_sfa.id => { action: "move", target_account_id: target_account.id },
+        second_sfa.id => { action: "delete" }
+      }
+    }
+
+    assert_redirected_to accounts_path
+    assert_equal target_account.id, entry.reload.account_id
+    assert_not Account.exists?(first_account.id)
+    assert_not Account.exists?(second_account.id), "the action after the move did not run"
+    assert_equal I18n.t("simplefin_items.complete_account_setup.stale_accounts_errors", count: 1), flash[:alert]
+  end
+
   test "complete_account_setup's stream lists only the manual accounts the viewer can access" do
     own, shared, private_account = create_manual_accounts_for_scope_test
 
