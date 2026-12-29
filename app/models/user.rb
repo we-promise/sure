@@ -1182,6 +1182,10 @@ class User < ApplicationRecord
     preferences&.dig("show_split_grouped") != false
   end
 
+  def show_counterparty_account?
+    preferences&.dig("show_counterparty_account") != false
+  end
+
   def transactions_compact?
     preferences&.dig("transactions_compact") == true
   end
