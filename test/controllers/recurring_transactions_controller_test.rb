@@ -666,21 +666,20 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 3.months.ago.to_date, @recurring_transaction.reload.started_on
   end
 
-  test "clearing started_on enqueues and removes open history" do
+  test "clearing started_on removes open history without regenerating arrears" do
     @recurring_transaction.update_column(:started_on, 2.months.ago.to_date)
     historical = @recurring_transaction.recurring_occurrences.create!(
       family: @family, original_due_on: 2.months.ago.to_date, due_on: 2.months.ago.to_date,
       currency: "USD", status: "scheduled", historical: true
     )
 
-    patch recurring_transaction_url(@recurring_transaction), params: {
-      recurring_transaction: { started_on: "" }
-    }
+    assert_no_enqueued_jobs(only: BackfillRecurringHistoryJob) do
+      patch recurring_transaction_url(@recurring_transaction), params: {
+        recurring_transaction: { started_on: "" }
+      }
+    end
 
     assert_nil @recurring_transaction.reload.started_on
-    assert_enqueued_with(job: BackfillRecurringHistoryJob, args: [ @recurring_transaction.id, Date.current, { prune: false } ])
-
-    perform_enqueued_jobs(only: BackfillRecurringHistoryJob)
     assert_not RecurringOccurrence.exists?(historical.id)
   end
 
