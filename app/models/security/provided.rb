@@ -403,9 +403,15 @@ module Security::Provided
     # trip it and skip website_url backfill from providers that return links.
     # A ticker-based lettermark is a placeholder only for fund-scheme
     # identifiers, not for ordinary securities whose real Brandfetch logo also
-    # uses that URL path. It must not block provider metadata backfill there.
+    # uses that URL path. It must not block a first metadata backfill attempt.
     has_real_logo = logo_url.present? && !(fund_scheme_identifier? && lettermark_logo?)
     has_metadata = self.name.present? && (has_real_logo || self.website_url.present?)
+    provider_key = self.class.provider_key_for(provider)
+    # If this provider was already asked for details and returned nothing
+    # better (e.g. MFAPI returns no website/logo for a fund-scheme lettermark),
+    # do not ask again on every sync. Failed responses are not stamped.
+    details_already_tried = details_fetched_at.present? && details_fetched_from == provider_key && !clear_cache
+    needs_details = !has_metadata && !details_already_tried
     # A provider is asked for a classification only when it can give one and
     # nothing is known yet:
     # - `supplies_classification?` first: a provider with no sector to give
@@ -419,7 +425,6 @@ module Security::Provided
     #   retried. The stamp is compared with the provider resolved now, so an
     #   assigned provider changing and the enabled default changing (for a
     #   security with no `price_provider`) both open the gate.
-    provider_key = self.class.provider_key_for(provider)
     wants_classification = include_classification && provider.supplies_classification? &&
       !classification_locked? && classification_source.blank? &&
       (classification_fetched_at.nil? || classification_fetched_from != provider_key)
@@ -447,7 +452,7 @@ module Security::Provided
     wants_constituents = include_constituents && provider.supplies_constituents? &&
       (clear_cache || constituents_fetched_at.nil? || constituents_fetched_from != provider_key)
 
-    unless has_metadata && !wants_classification && !wants_constituents && !clear_cache
+    unless !needs_details && !wants_classification && !wants_constituents && !clear_cache
       response = provider.fetch_security_info(
         symbol: ticker,
         exchange_operating_mic: exchange_operating_mic
@@ -504,6 +509,11 @@ module Security::Provided
             update_columns(classification_fetched_at: Time.current, classification_fetched_from: provider_key)
           end
         end
+
+        # Stamp a successful details fetch so a provider that returned nothing
+        # useful (e.g. MFAPI with no website/logo for a fund-scheme lettermark)
+        # is not asked again on every sync. Failed responses are not stamped.
+        update_columns(details_fetched_at: Time.current, details_fetched_from: provider_key) if needs_details || clear_cache
       else
         Rails.logger.warn("Failed to fetch security info for #{ticker} from #{provider.class.name}: #{response.error.message}")
         DebugLogEntry.capture(
@@ -534,24 +544,40 @@ module Security::Provided
   # for a fund-scheme identifier a ticker-lookup lettermark is a placeholder
   # rather than a real logo, so it counts as unset and gets refreshed. Ordinary
   # securities keep their Brandfetch logo even though it uses the same URL path.
+  # After a provider was asked and returned nothing useful, the attempt is
+  # stamped so the same lookups are not repeated on every sync (same as
+  # classification/constituents stamps).
   def import_brand_logo(clear_cache: false)
     return if crypto?
     placeholder_logo = fund_scheme_identifier? && lettermark_logo?
     return if logo_url.present? && !clear_cache && !placeholder_logo
 
     provider = brand_logo_provider
-    if provider
-      # A ticker-shaped identifier does not always resolve — mutual-fund scheme
-      # codes such as "0P0000YWL1" are not real tickers — so try the instrument's
-      # name before giving up, and keep the first real logo the provider returns.
-      [ ticker, (name if fund_scheme_identifier?) ].compact.uniq.each do |symbol|
-        response = provider.fetch_security_info(symbol: symbol, exchange_operating_mic: exchange_operating_mic)
-        if response.success? && response.data.logo_url.present?
-          update(logo_url: response.data.logo_url)
-          return
-        end
+    return unless provider
+
+    provider_key = self.class.provider_key_for(provider)
+    return if !clear_cache && brand_logo_fetched_at.present? && brand_logo_fetched_from == provider_key
+
+    asked = false
+    # A ticker-shaped identifier does not always resolve — mutual-fund scheme
+    # codes such as "0P0000YWL1" are not real tickers — so try the instrument's
+    # name before giving up, and keep the first real logo the provider returns.
+    [ ticker, (name if fund_scheme_identifier?) ].compact.uniq.each do |symbol|
+      response = provider.fetch_security_info(symbol: symbol, exchange_operating_mic: exchange_operating_mic)
+      unless response.success?
+        # Failed answer is not stamped, so it is retried.
+        return
+      end
+
+      asked = true
+      if response.data.logo_url.present?
+        update(logo_url: response.data.logo_url)
+        return
       end
     end
+
+    # Asked the provider and got nothing useful — stamp to avoid repeating on every sync.
+    update_columns(brand_logo_fetched_at: Time.current, brand_logo_fetched_from: provider_key) if asked
   rescue => e
     DebugLogEntry.capture(
       category: "security_metadata_fetch",

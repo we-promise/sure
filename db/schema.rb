@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_130000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2531,6 +2531,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_130000) do
   create_table "securities", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "asset_class"
     t.string "asset_sub_class"
+    t.datetime "brand_logo_fetched_at"
+    t.string "brand_logo_fetched_from"
     t.datetime "classification_fetched_at"
     t.string "classification_fetched_from"
     t.boolean "classification_locked", default: false, null: false
@@ -2541,6 +2543,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_130000) do
     t.string "country_code"
     t.string "country_source"
     t.datetime "created_at", null: false
+    t.datetime "details_fetched_at"
+    t.string "details_fetched_from"
     t.string "exchange_acronym"
     t.string "exchange_mic"
     t.string "exchange_operating_mic"

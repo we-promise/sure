@@ -859,6 +859,37 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     security.import_provider_details
   end
 
+  test "import_provider_details does not refetch fund details when provider returns no website or logo" do
+    security = Security.create!(
+      ticker: "0P0000YWL1",
+      name: "Test Mutual Fund",
+      logo_url: "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test"
+    )
+
+    provider = mock("provider")
+    provider.stubs(:class).returns(Provider::TwelveData)
+    provider.stubs(:supplies_classification?).returns(false)
+    provider.expects(:fetch_security_info).once.returns(
+      provider_success_response(
+        Provider::SecurityConcept::SecurityInfo.new(
+          symbol: "0P0000YWL1",
+          name: "Test Mutual Fund",
+          links: nil,
+          logo_url: nil,
+          description: nil,
+          kind: "mutual fund",
+          exchange_operating_mic: nil
+        )
+      )
+    )
+
+    security.stubs(:price_data_provider).returns(provider)
+    security.stubs(:brand_logo_provider).returns(nil)
+
+    security.import_provider_details
+    security.import_provider_details
+  end
+
   test "search_provider logs one failure per provider per day" do
     original_cache = Rails.cache
     Rails.cache = ActiveSupport::Cache::MemoryStore.new
