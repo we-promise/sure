@@ -533,6 +533,12 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
     valued = create_portfolio_account(family: @family, name: "Valued account", balance: 600)
     valued.update!(owner: @admin)
     lay_balance account: valued, date: @day_one, opening: 500, closing: 500
+    lay_balance account: valued, date: @day_two, opening: 500, closing: 500
+    unchanged = call("period" => "last_30_days")
+    assert_equal false, unchanged[:flows_known]
+    assert_not unchanged[:drivers][:revaluations].key?(:note), "no note on an amount of zero"
+
+    valued.balances.find_by!(date: @day_two).destroy!
     lay_balance account: valued, date: @day_two, opening: 500, closing: 600, revaluation: 100
 
     unfunded = create_portfolio_account(family: @family, name: "Unfunded account")
@@ -544,6 +550,8 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
     assert_not_includes scopes.keys, unfunded.id, "no history in the period, so it withholds nothing"
 
     assert_equal false, result[:flows_known]
+    assert_match(/flows_known/, result[:drivers][:revaluations][:note])
+    assert_not known[:drivers][:revaluations].key?(:note), "no note while every flow is recorded"
     assert_not_nil result[:time_weighted_return]
     assert_nil result[:money_weighted_return]
     assert_nil result.fetch(:money_weighted_withheld_because), "the account's own row has the reason"
@@ -585,6 +593,8 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
 
     # Today has nothing to divide by, which is not a security without a value.
     assert_operator lost[:suppressed_days], :>, 0
+    assert_equal 0, lost[:unvalued_journal_days]
+    assert_not lost[:drivers][:market].key?(:note), "nothing was moved in or out, so the market figure is whole"
 
     assert_equal true, lost[:flows_known]
     assert_equal false, lost[:rate_missing]
@@ -605,7 +615,8 @@ class Assistant::Function::GetPortfolioPerformanceTest < ActiveSupport::TestCase
     assert_empty result[:drivers].keys & %i[suppressed_days unvalued_journal_days]
     assert_nil result[:money_weighted_return]
     assert_match(/security was moved in or out on a day its holdings could not be fully valued/, result[:money_weighted_withheld_because])
-    assert_match(/suppressed_days/, result[:drivers][:market][:note])
+    assert_equal [ 0, 1 ], [ before, result ].pluck(:unvalued_journal_days)
+    assert_match(/unvalued_journal_days/, result[:drivers][:market][:note])
     assert_not before[:drivers][:market].key?(:note), "no note while every day could be measured"
   end
 

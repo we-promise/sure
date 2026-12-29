@@ -3,8 +3,10 @@
 class Assistant::Function::GetPortfolioPerformance < Assistant::Function
   include Assistant::Function::PortfolioSupport
 
-  MARKET_NOTE = "suppressed_days is above 0: this may include securities moved in or out " \
-    "that could not be valued, which are not a gain or a loss. Say so if you quote it."
+  MARKET_NOTE = "unvalued_journal_days is above 0: this includes the value of securities moved in or out " \
+    "that could not be priced, which is not a gain or a loss. Say so if you quote it."
+  REVALUATIONS_NOTE = "flows_known is false: this includes money paid into or taken out of accounts that keep " \
+    "no record of it, which is not a gain or a loss. Say so if you quote it."
 
   class << self
     def name
@@ -51,7 +53,8 @@ class Assistant::Function::GetPortfolioPerformance < Assistant::Function
           return or driver is reported rather than one converted at a guessed rate;
         - suppressed_days counts the days that could not be measured. Each counts
           as a zero return, and a security moved in or out without a value on such
-          a day also withholds the money-weighted return;
+          a day also withholds the money-weighted return. unvalued_journal_days
+          counts those days: the securities' value is then in drivers.market;
         - money_weighted_withheld_because is set when neither rate_missing nor
           return_scopes explains a null money-weighted return;
         - return_scopes lists each account with history in the period, the return
@@ -105,6 +108,7 @@ class Assistant::Function::GetPortfolioPerformance < Assistant::Function
         volatility: percent(performance.volatility),
         max_drawdown: percent(performance.max_drawdown),
         suppressed_days: performance.suppressed_dates.size,
+        unvalued_journal_days: performance.drivers[:unvalued_journal_days],
         return_scopes: return_scope_rows(period),
         drivers: drivers(performance)
       }
@@ -144,7 +148,7 @@ class Assistant::Function::GetPortfolioPerformance < Assistant::Function
     def money_weighted_withheld_because(performance)
       return if performance.money_weighted_return || performance.rate_missing? || !performance.flows_known?
 
-      if performance.daily_returns.rows.any?(&:unvalued_journal)
+      if performance.drivers[:unvalued_journal_days].positive?
         "A security was moved in or out on a day its holdings could not be fully valued."
       else
         "The money-weighted return could not be calculated from this period's values and the money paid in and taken out."
@@ -153,13 +157,14 @@ class Assistant::Function::GetPortfolioPerformance < Assistant::Function
 
     # When a rate is missing the sums leave out the amounts they could not
     # convert, so they are withheld with the returns. The two counts of days are
-    # not amounts: suppressed_days is reported on its own, and
-    # money_weighted_withheld_because says when a journal had no value.
+    # not amounts, and are reported on their own. The notes are the ones the
+    # portfolio page shows under the same conditions.
     def drivers(performance)
       return nil if performance.rate_missing?
 
       amounts = performance.drivers.except(:suppressed_days, :unvalued_journal_days).transform_values { |amount| money(amount) }
-      amounts[:market][:note] = MARKET_NOTE if performance.suppressed_dates.any?
+      amounts[:market][:note] = MARKET_NOTE if performance.drivers[:unvalued_journal_days].positive?
+      amounts[:revaluations][:note] = REVALUATIONS_NOTE unless performance.flows_known? || performance.drivers[:revaluations].zero?
       amounts
     end
 end
