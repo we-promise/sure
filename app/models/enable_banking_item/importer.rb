@@ -1286,7 +1286,7 @@ class EnableBankingItem::Importer
       end
       if dropped_othr.any?
         dropped_othr_ids = external_ids_by_row(existing_transactions, account: enable_banking_account.current_account)
-          .values_at(*dropped_othr).compact
+          .slice(*dropped_othr).compact
         dropped_set = Set.new.compare_by_identity.merge(dropped_othr)
         existing_transactions.reject! { |tx| dropped_set.include?(tx) }
         removed_pending = true
@@ -1356,6 +1356,7 @@ class EnableBankingItem::Importer
             )
 
             enable_banking_account.upsert_enable_banking_transactions_snapshot!(next_snapshot)
+            rekey_booked_othr_entries!(enable_banking_account, dropped_othr_ids, next_snapshot)
             exclude_dropped_othr_entries!(enable_banking_account, dropped_othr_ids, next_snapshot)
           end
         end
@@ -1670,6 +1671,32 @@ class EnableBankingItem::Importer
         new_id = new_ids[new_row]
         [ old_id, new_id, new_row ] if old_id.present? && new_id.present? && old_id != new_id
       end
+      rename_entries!(account, renames)
+    end
+
+    # A purchase can gain a transaction_id when its statement books it, which
+    # changes its id. Its entry_reference, unchanged, leads to the booked row.
+    def rekey_booked_othr_entries!(enable_banking_account, dropped_ids, snapshot)
+      account = enable_banking_account.current_account
+      return if account.nil? || dropped_ids.blank?
+
+      booked_by_reference = external_ids_by_row(snapshot, account: account)
+        .select { |row, _id| row.with_indifferent_access[:status] == "BOOK" && !pending_row?(row) }
+        .group_by { |row, _id| row.with_indifferent_access[:entry_reference].presence }
+
+      renames = dropped_ids.filter_map do |row, old_id|
+        reference = row.with_indifferent_access[:entry_reference].presence
+        booked = booked_by_reference[reference] if reference
+        next unless booked&.one?
+
+        booked_row, new_id = booked.first
+        [ old_id, new_id, booked_row ] if new_id.present? && new_id != old_id
+      end
+      rename_entries!(account, renames)
+    end
+
+    # @param renames [Array<Array(String, String, Hash)>] old id, new id and the row now carrying it
+    def rename_entries!(account, renames)
       return if renames.empty?
 
       entries = account.entries.where(source: "enable_banking")
@@ -1704,14 +1731,15 @@ class EnableBankingItem::Importer
       end
     end
 
-    # The entry of an OTHR purchase dropped from the snapshot stays posted unless
-    # a booked row took over its id: it was cancelled before its statement, or
-    # booked under another id. It is excluded with the automatic mark, so it
+    # The entry of an OTHR purchase dropped from the snapshot stays posted if a
+    # booked row took it over, under the same id or a new one (see
+    # rekey_booked_othr_entries!). Otherwise the purchase was cancelled before
+    # its statement, and its entry is excluded with the automatic mark, so it
     # becomes a normal entry again if the ASPSP delivers it under that id (see
     # Account::ProviderImportAdapter#import_transaction).
     def exclude_dropped_othr_entries!(enable_banking_account, dropped_ids, snapshot)
       account = enable_banking_account.current_account
-      ids = dropped_ids.to_a - external_ids_by_row(snapshot, account: account).values
+      ids = dropped_ids.to_h.values - external_ids_by_row(snapshot, account: account).values
       return if account.nil? || ids.empty?
 
       entries = account.entries.where(source: "enable_banking", external_id: ids, entryable_type: "Transaction", excluded: false)

@@ -638,6 +638,35 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
     end
   end
 
+  test "OTHR purchases booked under a new transaction_id keep their entries and the user's edits" do
+    @importer.stubs(:include_pending?).returns(false)
+    card = link_credit_card
+    day = 5.days.ago.to_date.iso8601
+    first, second, cancelled = %w[A B C].map { |ref| othr_purchase(ref, day) }
+    # Booked under one transaction_id, which is not guaranteed unique.
+    booked = [ first, second ].map { |tx| tx.merge(status: "BOOK", booking_date: day, transaction_id: "NEW") }
+    sync = lambda do |book_rows, othr_rows|
+      @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ book_rows, false ])
+      @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR")).returns([ othr_rows, false ])
+      assert @importer.send(:fetch_and_store_transactions, card)[:success]
+      EnableBankingAccount::Transactions::Processor.new(card.reload).process
+    end
+    entries = accounts(:credit_card).entries.where(source: "enable_banking")
+
+    sync.call([], [ first, second, cancelled ])
+    entry_a, entry_b, entry_c = %w[A B C].map { |ref| entries.find_by!(external_id: "enable_banking_#{ref}") }
+    entry_a.update!(notes: "Team lunch", user_modified: true)
+
+    2.times do
+      sync.call(booked, [])
+
+      assert_equal [ entry_a, entry_b ].map(&:id).sort, entries.where(excluded: false).pluck(:id).sort
+      assert_equal "Team lunch", entry_a.reload.notes
+      assert_equal %w[A B], [ entry_a, entry_b ].map { |entry| entry.reload.entryable.provider_entry_reference }
+      assert entry_c.reload.auto_excluded_pending?
+    end
+  end
+
   test "fetch_and_store_transactions continues when the ASPSP rejects OTHR, leaving the pending set complete" do
     @importer.stubs(:include_pending?).returns(true)
     card = link_credit_card
