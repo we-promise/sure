@@ -37,6 +37,7 @@
       <% if content_for?(:footer) %>
         <%= yield :footer %>
       <% end %>
+
       <%= render DS::PinLockDialog.new %>
     </div>
 <% end %>

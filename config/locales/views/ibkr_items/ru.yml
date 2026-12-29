@@ -30,6 +30,7 @@ ru:
       requires_update: Требуется внимание к учетным данным
       setup_accounts: Настроить счета
       synced: Синхронизировано %{time} назад. %{summary}.
+      synced_without_summary: Синхронизировано %{time} назад.
       syncing: Синхронизация
     link_existing_account:
       already_linked: Этот счёт Interactive Brokers уже связан.

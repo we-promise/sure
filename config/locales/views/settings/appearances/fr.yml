@@ -6,6 +6,14 @@ fr:
         pin_lock_title: "Verrouillage par code PIN"
         pin_lock_subtitle: "Ajoutez une demande de code PIN à ce navigateur."
         pin_lock_browser_session: "Votre code PIN est demandé une fois par session d’onglet. Sure reste déverrouillé lorsque vous naviguez dans cet onglet."
+        show_notes_title: "Afficher les notes"
+        show_notes_description: "Afficher aussi les notes de chaque transaction dans les listes : sur une ligne supplémentaire dans la liste standard, dans une colonne dans le tableau compact. Si désactivé, les notes n'apparaissent que dans le détail de la transaction."
+        per_page_title: "Transactions par page"
+        per_page_description: "Nombre de transactions affichées par page par défaut sur les deux pages. Vous pouvez toujours le changer sur chacune d'elles."
+        group_by_date_title: "Regrouper par date"
+        group_by_date_description: "Dans le tableau compact, regrouper les transactions par jour avec des en-têtes de date. Si désactivé, elles s'affichent en liste continue sur les deux pages."
+        compact_title: "Tableau compact"
+        compact_description: "Une présentation plus dense pour voir plus de transactions à la fois. S'applique à la page des transactions et aux flux d'activité des comptes. Nécessite les fonctionnalités en préversion."
         dashboard_subtitle: Personnalisez l'affichage du tableau de bord
         dashboard_title: Tableau de bord
         dashboard_two_column_description: Affiche les widgets du tableau de bord sur deux colonnes sur les grands écrans. Lorsque cette option est désactivée, les widgets sont empilés dans une seule colonne.

@@ -127,6 +127,7 @@ id:
       syncing: Menyinkronkan
       requires_update: Token baru diperlukan
       error: Kesalahan
+      status: "Disinkronkan %{timestamp} lalu"
       status_with_summary: "Disinkronkan %{timestamp} lalu · %{summary}"
       status_never: Belum pernah disinkronkan
       delete: Hapus

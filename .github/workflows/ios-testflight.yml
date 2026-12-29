@@ -49,7 +49,8 @@ jobs:
               exit 0
             fi
             base="${version%%-*}"
-            if [[ "$(date -u -d "${base//./-}" +%Y.%-m.%-d 2>/dev/null)" != "$base" ]]; then
+            normalized=$(python3 -c 'import datetime, sys; y, m, d = map(int, sys.argv[1].split(".")); x = datetime.date(y, m, d); print(f"{x.year}.{x.month}.{x.day}")' "$base" 2>/dev/null || true)
+            if [[ "$normalized" != "$base" ]]; then
               echo "eligible=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi

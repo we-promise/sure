@@ -12,16 +12,45 @@ en:
     edit:
       edit: Edit %{account}
     form:
+      after_intro_apr: Rate after the intro
+      after_intro_apr_placeholder: '24.9'
       annual_fee: Annual fee
       annual_fee_placeholder: '99'
       apr: APR
       apr_placeholder: '15.99'
       available_credit: Available credit
       available_credit_placeholder: '10000'
+      credit_limit: Credit limit
+      credit_limit_placeholder: '10000'
+      day_count_convention: Interest basis
+      day_count_convention_actual_360: Actual/360
+      day_count_convention_actual_365: Actual/365
+      day_count_convention_hint: How your card issuer turns the APR into a daily rate.
       due_day: Payment due day
+      due_days_after_close: Days from close to due date
+      due_days_after_close_hint: For a card due a set number of days after each
+        statement closes. When set, it replaces the payment due day. Uploaded
+        statements give the real close date each month.
       expiration_date: Expiration date
+      intro_apr: Intro rate
+      intro_apr_description: For an introductory rate, enter the APR above as
+        the intro rate, the day it ends and the rate after it. Interest is
+        worked out at the intro rate until that day and at the rate after from
+        it. Clear the end date to make the rate after the intro your APR.
+      intro_apr_expires_on: Intro rate ends on
       minimum_payment: Minimum payment
       minimum_payment_placeholder: '100'
+      minimum_payment_floor: Minimum payment floor
+      minimum_payment_floor_placeholder: '20'
+      minimum_payment_percent: Minimum payment %
+      minimum_payment_percent_placeholder: '2'
+      minimum_payment_rule_description: If your card's minimum is a share of each
+        statement, enter the percentage and the smallest amount it can be. The
+        minimum is then worked out from each statement balance, cut to the cent,
+        and replaces the fixed minimum above. A floor on its own does nothing; it
+        applies only with a percentage. On a card linked through Plaid, the
+        minimum your bank reports takes precedence. Amounts over the limit or
+        unpaid from earlier statements are not included.
       statement_close_day: Statement closes on
       statement_cycle_description: The day of the month your statement closes and
         the day the payment is due. With these set, the Overview tab shows what
@@ -49,18 +78,39 @@ en:
         bank, or from the Available credit field if your bank does not provide
         one.
       treat_balance_as_available_credit_label: Balance is available credit
+      treat_balance_as_available_credit_limit_note: 'If your bank does not
+        report a limit, enter the card''s total limit in Available credit: the
+        debt is worked out from it. Credit limit does not change the debt; it
+        only sets how much of the limit is shown as used.'
+      treat_balance_as_available_credit_lunchflow_limit_note: 'Enter the card''s
+        total limit in Available credit: the debt is worked out from it. Credit
+        limit does not change the debt; it only sets how much of the limit is
+        shown as used.'
     tabs:
       overview:
         above_minimum: This statement came to %{balance}, above the %{minimum} minimum.
           Paying only the minimum leaves the balance on the card at this APR.
+        unpaid_after_due_date: "%{remaining} of this statement is still unpaid and is charged interest at this APR."
+        earlier_unpaid_after_due_date: "%{remaining} of the earlier statement due %{date} is still unpaid and is charged interest at this APR."
+        unpaid_after_payment: "%{remaining} of this statement is still unpaid. Interest is charged on it at this APR if it is not paid in full by the due date."
         annual_percentage_rate: Annual Percentage Rate
         apr: APR
         balance_carried_label: Balance carried
         balance_updates: Balance updates
+        bank_minimum_label: Bank's minimum
         charges: Charges
         estimated_interest_label: Estimated interest
-        monthly_rate_label: Monthly rate
-        per_month: "%{amount}/month"
+        interest_awaiting_sync: "Interest is unknown until your balances are updated."
+        interest_if_not_paid_by: "%{amount} if not paid in full by %{date}"
+        interest_not_paid_by: "%{amount}, not paid in full by %{date}"
+        interest_if_not_paid: "%{amount} if the statement is not paid in full"
+        grace_line: Pay %{amount} by %{date} and the purchases since owe no interest
+        intro_apr_until:
+          one: Until %{date} (1 day), then %{rate}
+          other: Until %{date} (%{count} days), then %{rate}
+        minimum_label: Minimum
+        interest_residual: "%{amount}, residual interest from an earlier statement not paid in full"
+        daily_rate_label: Daily rate
         closes_on_days:
           zero: Statement closes %{date} (today)
           one: Statement closes %{date} (1 day)
@@ -72,12 +122,19 @@ en:
           zero: Due %{date} (today)
           one: Due %{date} (1 day)
           other: Due %{date} (%{count} days)
+        credit_limit: Credit Limit
         credit_toward_next: Credit toward the next statement
+        earlier_bill_remaining: "%{amount} from an earlier statement is due by then"
+        earlier_bill_unknown: "An unknown amount from an earlier statement is due by then"
         edit_card_details: Edit card details
+        next_statement_forecast: Next statement about %{amount} if nothing more is
+          paid or charged, due %{date}
         payments_applied: Payments applied
         scheduled_payment: Scheduled payment %{amount} on %{date}
         since_last_statement: Since Last Statement
         statement_balance: Statement Balance
+        statement_gap: Not in your account's records
+        statement_gap_on_records: On your records, not on the statement
         status_paid: Paid
         status_partial: Partially paid
         multi_currency_unavailable: This statement adds up entries recorded in more
@@ -89,6 +146,7 @@ en:
           you.
         no_cycle_title: No statement cycle set
         unknown: Unknown
+        utilization: Using %{percent} of limit
     new:
       title: Enter credit card details
     update:
