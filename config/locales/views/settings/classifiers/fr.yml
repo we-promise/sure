@@ -24,6 +24,8 @@ fr:
         skip_self_labels: Ne pas apprendre des suppositions de Bayes tant qu'elles ne sont pas confirmées ou n'ont pas atteint ce nombre de jours
         skip_self_labels_hint: Confirmée signifie que vous l'avez modifiée ou verrouillée. Une mauvaise supposition n'est pas réinjectée ni renforcée ; une supposition laissée telle quelle aussi longtemps est considérée comme acceptée.
       classifier:
+        min_category_examples_hint: "Une catégorie n'est choisie que lorsqu'au moins ce nombre de vos transactions la portent (1 à 100). Sinon, une catégorie avec très peu d'exemples remporte les transactions inconnues avec un score élevé."
+        min_category_examples: "Exemples minimum par catégorie"
         apply: Appliquer
         lock_results: Verrouiller les catégories définies par le classifieur
         lock_results_hint: Empêche les règles de modifier les choix de Bayes, sauf si vous cliquez sur Appliquer dans une règle. L'IA ne modifie jamais les choix de Bayes, verrouillés ou non.

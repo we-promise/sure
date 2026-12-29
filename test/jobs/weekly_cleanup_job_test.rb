@@ -33,6 +33,17 @@ class WeeklyCleanupJobTest < ActiveJob::TestCase
     assert_equal 1, WeeklyCleanupRun.where(family: @family, user: @admin).count
   end
 
+  test "uses the enabled default language for a family with a disabled language" do
+    @family.update_column(:locale, "fr")
+    InterfaceLocales.stubs(:available).returns(%i[en])
+    expected_title = I18n.with_locale(:en) { WeeklyCleanup::Report.new(family: @family, findings: []).title }
+
+    WeeklyCleanupJob.perform_now(family_id: @family.id)
+
+    assert_equal expected_title, @admin.chats.ordered.first.title
+    assert_equal "fr", @family.reload.locale
+  end
+
   test "skips families without preview features" do
     @admin.update!(preferences: @admin.preferences.merge("preview_features_enabled" => false))
 

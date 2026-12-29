@@ -1,6 +1,9 @@
 require "test_helper"
 
 class Portfolio::XRayTest < ActiveSupport::TestCase
+  # The rules that can judge a portfolio of nothing but account cash.
+  CASH_ONLY_RULES = %w[account_concentration currency_concentration asset_class_range liquidity].freeze
+
   setup do
     @family = families(:empty)
     @user = users(:empty)
@@ -160,7 +163,7 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
     create_account(balance: 0, currency: "EUR")
 
     assert_empty statement.unconvertible_currencies
-    xray.results.each { |result| assert_not_equal :no_data, result.verdict, result.key }
+    CASH_ONLY_RULES.each { |key| assert_not_equal :no_data, verdict(key), key }
   end
 
   test "a currency used only by a sold position, with no rate, does not stop the rules" do
@@ -173,6 +176,145 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
     assert_includes @family.currencies_without_exchange_rate, "EUR"
     assert_empty statement.unconvertible_currencies
     assert_equal :fail, verdict(:account_concentration)
+  end
+
+  # --- Emergency fund --------------------------------------------------------
+
+  test "a funded reserve passes" do
+    reserve = create_reserve(balance: 1000, target: 1000)
+    choose reserve
+
+    result = result_for(:emergency_fund)
+    assert_equal :pass, result.verdict
+    assert_equal reserve.name, result.detail
+  end
+
+  test "a reserve one cent short fails" do
+    choose create_reserve(balance: 999.99, target: 1000)
+
+    assert_equal :fail, verdict(:emergency_fund)
+  end
+
+  test "a one-off goal is never chosen" do
+    choose create_reserve(balance: 1000, target: 1000, kind: "one_off")
+
+    assert_equal :no_data, verdict(:emergency_fund)
+  end
+
+  test "no maintained goal is no data" do
+    create_reserve(balance: 1000, target: 1000, kind: "one_off")
+
+    assert_equal :no_data, verdict(:emergency_fund)
+  end
+
+  test "with no goal chosen the months reserve is read, not a fixed one" do
+    create_reserve(balance: 1000, target: 1000)
+    assert_equal :no_data, verdict(:emergency_fund)
+
+    months = create_reserve(balance: 500, target: 1000, target_mode: "months_of_expenses", target_months: 6)
+
+    result = result_for(:emergency_fund)
+    assert_equal :fail, result.verdict
+    assert_equal months.name, result.detail
+  end
+
+  test "a chosen goal is read before the months reserve" do
+    create_reserve(balance: 500, target: 1000, target_mode: "months_of_expenses", target_months: 6)
+    choose create_reserve(balance: 1000, target: 1000)
+
+    assert_equal :pass, verdict(:emergency_fund)
+  end
+
+  test "a paused months reserve is not read unless chosen" do
+    reserve = create_reserve(balance: 1000, target: 1000, target_mode: "months_of_expenses", target_months: 6)
+    reserve.pause!
+    assert_equal :no_data, verdict(:emergency_fund)
+
+    choose reserve
+    assert_equal :pass, verdict(:emergency_fund)
+  end
+
+  test "two months reserves with neither chosen is not enough data" do
+    funded = create_reserve(balance: 1000, target: 1000, target_mode: "months_of_expenses", target_months: 6)
+    create_reserve(balance: 500, target: 1000, target_mode: "months_of_expenses", target_months: 3)
+    assert_equal :no_data, verdict(:emergency_fund)
+
+    choose funded
+    assert_equal :pass, verdict(:emergency_fund)
+  end
+
+  test "another family's goal id is not enough data" do
+    choose create_reserve(balance: 1000, target: 1000, family: families(:dylan_family))
+
+    assert_equal :no_data, verdict(:emergency_fund)
+  end
+
+  test "a deleted reserve is not enough data" do
+    reserve = create_reserve(balance: 1000, target: 1000)
+    choose reserve
+    reserve.destroy!
+
+    assert_equal :no_data, verdict(:emergency_fund)
+  end
+
+  test "a chosen goal that is gone counts as none chosen" do
+    reserve = create_reserve(balance: 1000, target: 1000)
+    choose reserve
+    reserve.destroy!
+    months = create_reserve(balance: 500, target: 1000, target_mode: "months_of_expenses", target_months: 6)
+
+    assert_equal months.name, result_for(:emergency_fund).detail
+  end
+
+  test "an archived reserve is not enough data" do
+    reserve = create_reserve(balance: 1000, target: 1000)
+    choose reserve
+    assert_equal :pass, verdict(:emergency_fund)
+
+    reserve.archive!
+    assert_equal :no_data, verdict(:emergency_fund)
+  end
+
+  test "a months reserve with no spending history reads the stored target" do
+    reserve = create_reserve(balance: 1000, target: 1000, target_mode: "months_of_expenses", target_months: 6)
+    choose reserve
+
+    assert_not reserve.months_target_derivable?
+    assert_equal :funded, Goal.find(reserve.id).status
+    assert_equal :pass, verdict(:emergency_fund)
+  end
+
+  # The balance left out for want of a rate is why the goal reads as short.
+  test "a short reserve with a balance in an unrated currency is not enough data" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    reserve = create_reserve(balance: 1000, target: 1000, currency: "EUR")
+    choose reserve
+    assert_equal :depleted, Goal.find(reserve.id).status
+    assert_equal :no_data, verdict(:emergency_fund)
+
+    rate_eur
+    assert_equal :pass, verdict(:emergency_fund)
+
+    reserve.linked_accounts.first.update!(balance: 999.99)
+    assert_equal :fail, verdict(:emergency_fund)
+  end
+
+  test "a reserve its rated accounts already fill passes beside an unrated one" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    reserve = create_reserve(balance: 1000, target: 1000)
+    link_unrated_account(reserve, balance: 500)
+    choose reserve
+
+    assert_equal :pass, verdict(:emergency_fund)
+  end
+
+  test "an empty account in an unrated currency does not hide a short reserve" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    reserve = create_reserve(balance: 500, target: 1000)
+    link_unrated_account(reserve, balance: 0)
+    choose reserve
+
+    assert_equal :fail, verdict(:emergency_fund)
   end
 
   # --- Settings and the rule set ---------------------------------------------
@@ -202,6 +344,22 @@ class Portfolio::XRayTest < ActiveSupport::TestCase
   end
 
   private
+    def create_reserve(balance:, target:, kind: "maintained", family: @family, currency: "USD", **attributes)
+      account = family.accounts.create!(name: "Pot #{SecureRandom.hex(3)}", balance: balance, currency: currency, accountable: Depository.new)
+      family.goals.create!(name: "Reserve #{SecureRandom.hex(3)}", target_amount: target, currency: "USD", kind: kind, **attributes) do |goal|
+        goal.goal_accounts.build(account: account)
+      end
+    end
+
+    def link_unrated_account(goal, balance:)
+      account = goal.family.accounts.create!(name: "Pot #{SecureRandom.hex(3)}", balance: balance, currency: "EUR", accountable: Depository.new)
+      goal.goal_accounts.create!(account: account)
+    end
+
+    def choose(goal)
+      Portfolio::XRay::Settings.new(@user).update!("emergency_fund" => { "goal_id" => goal.id })
+    end
+
     def statement
       InvestmentStatement.new(@family, user: @user)
     end
