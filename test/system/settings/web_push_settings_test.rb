@@ -25,7 +25,7 @@ class Settings::WebPushSettingsTest < ApplicationSystemTestCase
     visit settings_hosting_path
 
     click_on I18n.t("settings.hostings.web_push_settings.generate_button")
-    assert_text I18n.t("settings.hostings.generate_web_push_keys.success")
+    assert_button I18n.t("settings.hostings.web_push_settings.regenerate_button")
     original_public = Setting.web_push_vapid_public_key
     original_private = Setting.web_push_vapid_private_key
     assert WebPush::Client.configured?
@@ -34,7 +34,7 @@ class Settings::WebPushSettingsTest < ApplicationSystemTestCase
     fill_in I18n.t("settings.hostings.web_push_settings.subject_label"), with: "mailto:ops@example.test"
     click_on I18n.t("settings.hostings.web_push_settings.save_keys")
     assert_no_selector "dialog#confirm-dialog[open]"
-    assert_text I18n.t("settings.hostings.update.success")
+    assert_rendered_setting :web_push_vapid_subject, "mailto:ops@example.test"
     assert_equal "mailto:ops@example.test", Setting.web_push_vapid_subject
 
     # An invalid contact URI is rejected with an inline alert and preserved input.
@@ -62,7 +62,7 @@ class Settings::WebPushSettingsTest < ApplicationSystemTestCase
     click_on I18n.t("settings.hostings.web_push_settings.save_keys")
     assert_selector "dialog#confirm-dialog[open]"
     within("dialog#confirm-dialog") { click_on I18n.t("settings.hostings.web_push_settings.replace_button") }
-    assert_text I18n.t("settings.hostings.update.success")
+    assert_rendered_setting :web_push_vapid_public_key, replacement.public_key
     assert_equal replacement.public_key, Setting.web_push_vapid_public_key
     assert_equal replacement.private_key, Setting.web_push_vapid_private_key
     assert WebPush::Client.configured?
@@ -73,6 +73,12 @@ class Settings::WebPushSettingsTest < ApplicationSystemTestCase
   end
 
   private
+    # The success notice removes itself after a few seconds, so wait for the
+    # stored value the form carries once the page has rendered after the save.
+    def assert_rendered_setting(key, value)
+      assert_selector "input[name='setting[#{key}_rendered]'][value='#{value}']", visible: :hidden
+    end
+
     def reset_web_push_settings
       %i[web_push_vapid_public_key web_push_vapid_private_key web_push_vapid_subject].each do |key|
         Setting.public_send("#{key}=", nil)
