@@ -16,3 +16,9 @@ id:
           attributes:
             raw_file_str:
               invalid_csv_format: bukan format CSV yang valid
+        import/row:
+          attributes:
+            amount:
+              required_for_trade_activity: "diperlukan untuk baris Dividend, Interest, dan Fee"
+            entity_type:
+              unsupported_trade_activity: "harus berupa Buy, Sell, Dividend, Interest, atau Fee"

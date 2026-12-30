@@ -15,6 +15,9 @@ class EntrySearch
   attribute :categories, array: true
   attribute :tags, array: true
   attribute :merchants, array: true
+  attribute :ai_status, array: true
+
+  SEARCH_COLUMNS = %w[entries.name entries.notes].freeze
 
   attr_reader :family
 
@@ -28,14 +31,13 @@ class EntrySearch
   end
 
   class << self
-    def apply_search_filter(scope, search)
+    # Matches the term literally ("%" and "_" included) in any of `columns`.
+    def apply_search_filter(scope, search, columns: SEARCH_COLUMNS)
       return scope if search.blank?
 
-      query = scope
-      query = query.where("entries.name ILIKE :search OR entries.notes ILIKE :search",
+      scope.where(columns.map { |column| "#{column} ILIKE :search" }.join(" OR "),
         search: "%#{ActiveRecord::Base.sanitize_sql_like(search)}%"
       )
-      query
     end
 
     def apply_date_filters(scope, start_date, end_date)
@@ -115,6 +117,11 @@ class EntrySearch
     query = self.class.apply_amount_filter(query, amount, amount_operator)
     query = self.class.apply_accounts_filter(query, accounts, account_ids)
     query = self.class.apply_status_filter(query, status)
+
+    if (Array(ai_status) & Transaction::Search::AI_STATUSES).present?
+      matches = Transaction::Search.new(family, filters: { ai_status: ai_status, active_accounts_only: false })
+      query = query.where(id: matches.transactions_scope.select("entries.id"))
+    end
 
     if transaction_specific_filters?
       # Only Transaction entries have a category/merchant/type/tags, so this

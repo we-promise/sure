@@ -62,6 +62,29 @@ class RecurringAllocationsControllerTest < ActionDispatch::IntegrationTest
     assert RecurringAllocation.exists?(suggestion.id)
   end
 
+  test "unlinking a payment records a rejection for that transaction and bill" do
+    entry = accounts(:credit_card).entries.create!(
+      date: Date.current, amount: 95, currency: "USD", name: "ANNUAL FEE",
+      entryable: Transaction.new
+    )
+    allocation = RecurringTransaction::Allocator.new(@occurrence).allocate!(entry: entry)
+
+    delete recurring_allocation_url(allocation)
+
+    assert_redirected_to bills_path
+    assert_not RecurringAllocation.exists?(allocation.id)
+    assert RecurringMatchRejection.exists?(recurring_transaction: @series, entry: entry)
+  end
+
+  test "unlinking a payment recorded without a transaction records no rejection" do
+    allocation = RecurringTransaction::Allocator.new(@occurrence).allocate!(amount: "5.00")
+
+    assert_no_difference "RecurringMatchRejection.count" do
+      delete recurring_allocation_url(allocation)
+    end
+    assert_not RecurringAllocation.exists?(allocation.id)
+  end
+
   test "the account owner records the same payment" do
     post recurring_occurrence_allocations_url(@occurrence), params: { amount: "5.00" }
 
