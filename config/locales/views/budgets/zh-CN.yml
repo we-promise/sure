@@ -65,6 +65,8 @@ zh-CN:
       tabs:
         actual: 实际
         budgeted: 预算
+      goals_hint_html: "您还可以设置储蓄目标。它们属于预览功能：在%{link}中开启预览功能即可使用。"
+      goals_hint_link: 您的偏好设置
     copy_previous_prompt:
       title: 设置您的预算
       description: 您可以复制 %{source_name} 的预算，或从头开始。

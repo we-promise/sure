@@ -152,7 +152,7 @@ class Provider::BinancePublic < Provider
 
   def fetch_security_info(symbol:, exchange_operating_mic:)
     with_provider_response do
-      parsed = parse_ticker(symbol)
+      parsed = parse_listed_ticker(symbol)
       raise Error, "Unsupported Binance ticker: #{symbol}" if parsed.nil?
 
       # logo_url is intentionally nil — crypto logos are set at save time by
@@ -190,7 +190,7 @@ class Provider::BinancePublic < Provider
 
   def fetch_security_prices(symbol:, exchange_operating_mic:, start_date:, end_date:)
     with_provider_response do
-      parsed = parse_ticker(symbol)
+      parsed = parse_listed_ticker(symbol)
       raise InvalidSecurityPriceError, "Unsupported Binance ticker: #{symbol}" if parsed.nil?
 
       if parsed[:stablecoin]
@@ -307,6 +307,26 @@ class Provider::BinancePublic < Provider
     def parse_ticker(ticker)
       self.class.parse_ticker(ticker)
     end
+
+    # A prefixed ticker names one coin, but a coin whose symbol ends like a quote
+    # currency (AEUR, an asset of its own) parses as a pair ("A" quoted in EUR).
+    # It is read as the coin when Binance lists that coin against USDT, which a
+    # stored pair such as "CRYPTO:BTCUSD" never is. Telling them apart needs the
+    # listing, so only the market-data calls do it; parse_ticker stays offline.
+    def parse_listed_ticker(ticker)
+      parsed = parse_ticker(ticker)
+      raw = ticker.to_s.upcase
+      return parsed unless parsed && raw.start_with?(CRYPTO_PREFIX) && !parsed[:stablecoin]
+
+      asset = raw.delete_prefix(CRYPTO_PREFIX)
+      return parsed if parsed[:base] == asset
+
+      asset_pair = "#{asset}USDT"
+      return parsed unless exchange_info_listings.any? { |s| s["symbol"].to_s.upcase == asset_pair }
+
+      { binance_pair: asset_pair, base: asset, display_currency: "USD" }
+    end
+
     # Synthetic search hit for a USD-pegged stablecoin. Binance has no self-pair
     # (USDTUSDT etc. don't exist), so we manufacture a result instead of letting
     # the resolver fall back to an offline CRYPTO:* row. The downstream price
@@ -365,14 +385,21 @@ class Provider::BinancePublic < Provider
     end
 
 
-    # Cached for 24h — exchangeInfo returns the full symbol universe (thousands
-    # of rows, weight 10) and rarely changes.
+    # Pairs open for trading, the only ones search offers.
     def exchange_info_symbols
-      Rails.cache.fetch("binance_public:exchange_info", expires_in: 24.hours) do
+      exchange_info_listings.select { |s| s["status"] == "TRADING" }
+    end
+
+    # Every listed pair, whatever its status: a pair in a trading break still
+    # names its coin, and keeps its price history. Cached for 24h, since
+    # exchangeInfo returns the full symbol universe (thousands of rows,
+    # weight 10) and rarely changes; only the fields read here are kept.
+    def exchange_info_listings
+      Rails.cache.fetch("binance_public:exchange_info_listings", expires_in: 24.hours) do
         throttle_request
         response = client.get("#{base_url}/api/v3/exchangeInfo")
         parsed = JSON.parse(response.body)
-        (parsed["symbols"] || []).select { |s| s["status"] == "TRADING" }
+        (parsed["symbols"] || []).map { |s| s.slice("symbol", "baseAsset", "quoteAsset", "status") }
       end
     end
 

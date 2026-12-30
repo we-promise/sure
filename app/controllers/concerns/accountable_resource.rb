@@ -44,9 +44,12 @@ module AccountableResource
       # A new account has no sales to restate, so it starts on the default method.
       @account = Current.family.accounts.create_and_sync(
         account_params.except(:return_to, :opening_balance_date, :cost_basis_method).merge(owner: Current.user, logo_chosen: logo_chosen?),
-        opening_balance_date: opening_balance_date
+        opening_balance_date: opening_balance_date,
+        skip_initial_sync: true
       )
-      @account.lock_saved_attributes!
+      # `sync_later` reloads the account it is called on, which would drop an
+      # uploaded logo: the file is only stored once this transaction commits.
+      Account.find(@account.id).sync_later
     end
     apply_logo_choice
 
@@ -64,11 +67,10 @@ module AccountableResource
     # with the error and what they typed, not as the generic 422 page. The
     # transaction above has already rolled back. The record on the exception is
     # usually the unsaved account with its nested accountable still attached --
-    # but the opening valuation's `entries.create!` or `lock_saved_attributes!`
-    # can raise too, and then it is an Entry or the accountable, neither of
-    # which the form can render. Recover the account through it, or rebuild
-    # it from what was submitted so the form comes back filled in rather
-    # than blank.
+    # but the opening valuation's `entries.create!` can raise too, and then it
+    # is an Entry, which the form cannot render. Recover the account through
+    # it, or rebuild it from what was submitted so the form comes back filled
+    # in rather than blank.
     @account = if e.record.is_a?(Account)
       e.record
     else
@@ -100,38 +102,48 @@ module AccountableResource
     # account's cached balance; before this, a validation failing on the
     # attributes (a half-filled loan rate change, say) returned 422 with the
     # balance half of the rejected form already committed.
-    saved = Account.transaction do
-      # Handle balance update if the value actually changed
-      if account_params[:balance].present? && account_params[:balance].to_d != @account.balance
-        result = @account.set_current_balance(account_params[:balance].to_d)
-        unless result.success?
-          @account.assign_attributes(update_params)
-          @error_message = result.error
+    saved = with_account_update_lock do
+      # Loan updates already hold a row-lock transaction. Use a savepoint so
+      # Rollback undoes these writes without being swallowed by that outer scope.
+      Account.transaction(requires_new: true) do
+        # Handle balance update if the value actually changed
+        if account_params[:balance].present? && account_params[:balance].to_d != @account.balance
+          result = @account.set_current_balance(account_params[:balance].to_d)
+          unless result.success?
+            @account.assign_attributes(update_params)
+            @error_message = result.error
+            raise ActiveRecord::Rollback
+          end
+        end
+
+        # Update remaining account attributes. Note: currency is intentionally allowed
+        # here so all account types (depositories, credit cards, loans, etc.) can
+        # have their currency changed via this shared update path.
+        # One save: lock_saved_attributes! below locks what this save changed,
+        # and a second save would leave it nothing to lock.
+        @account.assign_attributes(update_params)
+        @account.cost_basis_method = cost_basis_method if cost_basis_method && @account.supports_trades?
+        # Saving the accountable touches the account through another instance
+        # of it, and Rails runs after_commit only on the last instance saved in
+        # the transaction: the logo upload and the domain's logo fetch would
+        # run on that copy and do nothing. Hold those touches back and touch
+        # this instance instead.
+        unless Account.no_touching { @account.save }
+          @error_message = @account.errors.full_messages.join(", ")
           raise ActiveRecord::Rollback
         end
-      end
 
-      # Update remaining account attributes. Note: currency is intentionally allowed
-      # here so all account types (depositories, credit cards, loans, etc.) can
-      # have their currency changed via this shared update path.
-      # One save: lock_saved_attributes! below locks what this save changed,
-      # and a second save would leave it nothing to lock.
-      @account.assign_attributes(update_params)
-      @account.cost_basis_method = cost_basis_method if cost_basis_method && @account.supports_trades?
-      unless @account.save
-        @error_message = @account.errors.full_messages.join(", ")
+        # Inside the transaction, as `create` does: the locks are saved with
+        # `update!`, and a raise there after the commit left the balance and the
+        # attributes above in place behind a failed request.
+        Account.no_touching { @account.lock_saved_attributes! }
+        @account.touch
+
+        true
+      rescue ActiveRecord::RecordInvalid => e
+        @error_message = e.record.errors.full_messages.join(", ").presence || e.message
         raise ActiveRecord::Rollback
       end
-
-      # Inside the transaction, as `create` does: the locks are saved with
-      # `update!`, and a raise there after the commit left the balance and the
-      # attributes above in place behind a failed request.
-      @account.lock_saved_attributes!
-
-      true
-    rescue ActiveRecord::RecordInvalid => e
-      @error_message = e.record.errors.full_messages.join(", ").presence || e.message
-      raise ActiveRecord::Rollback
     end
 
     unless saved
@@ -160,6 +172,12 @@ module AccountableResource
   end
 
   private
+    # Hook for subclasses to serialize persistence. The default takes no lock;
+    # loans override it, leaving rendering and redirects outside the lock.
+    def with_account_update_lock
+      yield
+    end
+
     # Whether `update` saved the account, for controllers that save more after it.
     def account_updated?
       @account_updated.present?

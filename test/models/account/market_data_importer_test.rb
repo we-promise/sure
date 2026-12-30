@@ -16,7 +16,7 @@ class Account::MarketDataImporterTest < ActiveSupport::TestCase
     Security.delete_all
     Entry.delete_all
 
-    @provider = mock("provider")
+    @provider = capable_provider("provider")
     Provider::Registry.any_instance
                       .stubs(:get_provider)
                       .with(:twelve_data)
@@ -91,10 +91,11 @@ class Account::MarketDataImporterTest < ActiveSupport::TestCase
     )
     account.entries.create!(date: 10.days.ago.to_date, amount: 10, currency: "GBP", name: "Card payment", entryable: Transaction.new)
 
-    [ %w[GBP CAD], %w[GBP USD], %w[CAD USD] ].each do |from, to|
+    # GBP/CAD comes back empty, so GBP/USD is fetched again as its first USD leg.
+    { %w[GBP CAD] => 1, %w[GBP USD] => 2, %w[CAD USD] => 1 }.each do |(from, to), calls|
       @provider.expects(:fetch_exchange_rates)
                .with(from: from, to: to, start_date: anything, end_date: anything)
-               .once
+               .times(calls)
                .returns(provider_success_response([]))
     end
 
@@ -146,6 +147,21 @@ class Account::MarketDataImporterTest < ActiveSupport::TestCase
     Account::MarketDataImporter.new(account).import_all
 
     assert ExchangeRate.where(from_currency: "USD", to_currency: "EUR", date: trade_date).exists?
+  end
+
+  test "needs rates from a saved lot cost's currency into the account's, from the day the lot was acquired" do
+    family = Family.create!(name: "Costed", currency: "GBP")
+    account = family.accounts.create!(name: "Broker", currency: "GBP", balance: 100, accountable: Investment.new)
+    security = Security.create!(ticker: "LOTCOST", exchange_operating_mic: "XLON")
+    entry = account.entries.create!(name: "Buy", date: 40.days.ago.to_date, amount: 100, currency: "GBP",
+                                    entryable: Trade.new(security: security, qty: 10, price: 10, currency: "GBP"))
+    HoldingLot.create!(account: account, security: security, source_entry: entry, qty: 10, currency: "GBP",
+                       acquired_on: entry.date, manual_total_cost: 500, manual_total_cost_currency: "USD")
+
+    importer = Account::MarketDataImporter.new(account)
+
+    assert_equal({ %w[USD GBP] => 40.days.ago.to_date }, importer.exchange_rate_pair_dates)
+    assert importer.send(:needs_exchange_rates?), "the import must not be skipped as a one-currency account's"
   end
 
   test "ignores price currencies that only occur before the account needs prices" do
@@ -269,6 +285,29 @@ class Account::MarketDataImporterTest < ActiveSupport::TestCase
     Account::MarketDataImporter.new(account).import_security_prices
 
     assert_equal %i[price price details details], calls
+  end
+
+  # Pins the keyword rather than the behaviour it enables. Nothing else does:
+  # the tests above stub `fetch_security_info` and never look at how
+  # `import_provider_details` was called, so a change dropping this keyword
+  # would silently switch off classification backfill with every test green.
+  test "asks for classification when importing security details" do
+    Security.any_instance.stubs(:import_provider_prices)
+    Security.any_instance
+            .expects(:import_provider_details)
+            .with(has_entry(include_classification: true))
+            .at_least_once
+
+    family = Family.create!(name: "Smith", currency: "USD")
+    account = family.accounts.create!(name: "Brokerage", currency: "USD", balance: 0, accountable: Investment.new)
+    security = Security.create!(ticker: "AAPL", exchange_operating_mic: "XNAS")
+    account.entries.create!(
+      name: "Buy AAPL", date: 10.days.ago.to_date, amount: 100, currency: "USD",
+      entryable: Trade.new(security: security, qty: 1, price: 100, currency: "USD",
+                           investment_activity_label: "Buy")
+    )
+
+    Account::MarketDataImporter.new(account).import_security_prices
   end
 
   test "caps a sold security at its closing trade despite later zero holdings" do

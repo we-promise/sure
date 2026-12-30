@@ -22,7 +22,6 @@ zh-CN:
       account_sync_schedule_failed: 无法安排 Akahu 账户同步
       pending_transactions_failed: 无法获取 Akahu 待处理交易
       transactions_failed: 无法获取 Akahu 交易
-      sync_failed: 无法同步 Akahu 连接
     sync_status:
       no_accounts: 未找到账户
       all_synced:
@@ -36,8 +35,64 @@ zh-CN:
         one: 1 个机构
         other: "%{count} 个机构"
   akahu_items:
+    default_connection_name: Akahu 连接
+    api_error:
+      common_issues: "常见问题："
+      expired_credentials: 请在 Akahu 中创建新的用户令牌。
+      expired_credentials_label: "令牌已吊销："
+      heading: 无法连接到 Akahu
+      invalid_token: 请在提供商设置中检查您的 Akahu App 令牌和用户令牌。
+      invalid_token_label: "令牌无效："
+      network: 请检查您的互联网连接。
+      network_label: "网络问题："
+      permissions: 请确保该用户令牌属于您要关联的 Akahu 账户。
+      permissions_label: "账户不匹配："
+      service: Akahu API 可能暂时不可用。
+      service_label: "服务不可用："
+      settings_link: 检查提供商设置
+      title: Akahu 连接错误
+    setup_required:
+      description: 在关联 Akahu 账户之前，您需要先添加您的 Akahu App 令牌和用户令牌。
+      heading: 未配置 Akahu 令牌
+      settings_link: 前往提供商设置
+      setup_steps: "设置步骤："
+      steps:
+        enter_token: 输入您的 Akahu App 令牌和用户令牌
+        find_section_html: 找到 <strong>Akahu</strong> 区块
+        open_settings_html: 前往 <strong>设置 > 提供商</strong>
+        return_to_link: 返回此处关联您的账户
+      title: 需要设置 Akahu
+    subtype_select:
+      placeholder:
+        subtype: 选择子类型
+        type: 选择类型
+    errors:
+      unexpected_error: 发生意外错误，请稍后再试。
+    syncer:
+      account_processing_failed:
+        one: "%{count} 个 Akahu 账户处理失败。"
+        other: "%{count} 个 Akahu 账户处理失败。"
+      account_sync_failed:
+        one: "%{count} 个 Akahu 账户同步无法安排。"
+        other: "%{count} 个 Akahu 账户同步无法安排。"
+      accounts_failed:
+        one: "Akahu 导入：%{count} 个账户更新失败"
+        other: "Akahu 导入：%{count} 个账户更新失败"
+      accounts_need_setup:
+        one: "%{count} 个账户需要设置..."
+        other: "%{count} 个账户需要设置..."
+      balances_failed: "无法刷新余额的账户数：%{count}"
+      calculating_balances: 正在计算余额...
+      checking_account_configuration: 正在检查账户配置...
+      failed: 无法同步 Akahu 连接
+      import_failed: Akahu 导入失败。
+      import_failed_with_error: "Akahu 导入：%{error}"
+      importing_accounts: 正在从 Akahu 导入账户...
+      processing_transactions: 正在处理交易...
+      transactions_failed:
+        one: "Akahu 导入：%{count} 个账户的交易获取失败"
+        other: "Akahu 导入：%{count} 个账户的交易获取失败"
     provider_panel:
-      default_connection_name: Akahu 连接
       add_connection: 添加 Akahu 连接
       update_connection: 更新 连接
       connection_name_label: 连接名称
@@ -52,6 +107,7 @@ zh-CN:
       syncing: 正在同步...
       sync: 同步
       disconnect: 断开连接
+      disconnect_label: "断开 %{name}"
       disconnect_confirm: 确定要断开 %{name}？
     create:
       success: Akahu 连接已保存。
@@ -59,44 +115,70 @@ zh-CN:
       success: Akahu 连接已更新。
     destroy:
       success: 已安排删除 Akahu 连接。
-      unlink_failed: 无法断开 Akahu 连接
     select_accounts:
       title: 关联 Akahu 账户
       description: 选择要添加的 Akahu 账户。
       no_accounts_found: 未找到未关联的 Akahu 账户。
+      no_api_token: 未配置 Akahu 令牌。请在设置中进行配置。
       no_credentials_configured: 请先在提供商设置中配置 Akahu。
+      no_name_placeholder: （无名称）
+      configure_name_in_akahu: 无法导入 - 请在 Akahu 中为此账户命名
+      select_connection: 请在提供商设置中选择一个 Akahu 连接。
+      unexpected_error: 发生意外错误，请稍后再试。
       cancel: 取消
       link_accounts: 链接 账户
     link_accounts:
+      all_already_linked:
+        one: 选定账户（%{names}）已关联
+        other: 所有 %{count} 个选定账户均已关联：%{names}
+      api_error: "API 错误：%{message}"
+      invalid_account_names:
+        one: 无法关联空名称账户
+        other: 无法关联 %{count} 个空名称账户
+      partial_invalid: "成功关联 %{created_count} 个账户，%{already_linked_count} 个已关联，%{invalid_count} 个账户名称无效"
+      partial_success: "成功关联 %{created_count} 个账户。%{already_linked_count} 个账户已关联：%{already_linked_names}"
+      select_connection: 在关联账户之前请选择一个 Akahu 连接。
       success:
         one: 已关联 1 个 Akahu 账户。
         other: 已关联 %{count} 个 Akahu 账户。
       no_accounts_selected: 请选择至少一个账户。
-      no_credentials_configured: 请先在提供商设置中配置 Akahu。
-      unsupported_account_type: Akahu 不支持该账户类型。
+      no_api_token: 请先在提供商设置中配置 Akahu。
+      invalid_account_type: Akahu 不支持该账户类型。
       link_failed: 没有账户被关联。
     select_existing_account:
       title: 将 Akahu 账户关联到 %{account_name}
       description: 选择一个未关联的 Akahu 账户连接到此账户。
-      no_accounts_found: 未找到未关联的 Akahu 账户。
+      all_accounts_already_linked: 未找到未关联的 Akahu 账户。
+      no_account_specified: 未指定账户
+      no_api_token: 未配置 Akahu 令牌。请在设置中进行配置。
       no_credentials_configured: 请先在提供商设置中配置 Akahu。
+      no_name_placeholder: （无名称）
+      configure_name_in_akahu: 无法导入 - 请在 Akahu 中为此账户命名
+      select_connection: 请在提供商设置中选择一个 Akahu 连接。
+      unexpected_error: 发生意外错误，请稍后再试。
       account_already_linked: 此账户已关联到提供商。
       cancel: 取消
       link_account: 链接 账户
     link_existing_account:
+      api_error: "API 错误：%{message}"
+      invalid_account_name: 无法关联名称为空的 Akahu 账户。
+      missing_parameters: 请选择要关联的 Akahu 账户。
+      no_account_specified: 未指定账户
+      no_api_token: 未找到 Akahu 令牌。请在提供商设置中配置。
+      provider_account_not_found: 未找到 Akahu 账户
+      select_connection: 在关联账户之前请选择一个 Akahu 连接。
       success: 已将 Akahu 账户关联到 %{account_name}。
       account_already_linked: 此账户已关联到提供商。
-      akahu_account_already_linked: 此 Akahu 账户已关联。
+      provider_account_already_linked: 此 Akahu 账户已关联。
     setup_accounts:
       title: 设置 Akahu 账户
       subtitle: 选择每个 Akahu 账户在 Sure 中的显示方式。
-      no_credentials: 请先配置 Akahu 凭据。
+      no_api_token: 请先配置 Akahu 凭据。
       api_error: 无法获取 Akahu 账户。
       fetch_failed: 无法获取账户
       no_accounts_to_setup: 没有需要设置的账户
       all_accounts_linked: 所有 Akahu 账户都已关联。
       choose_account_type: 选择账户类型
-      choose_account_type_description: 跳过不想跟踪的账户。
       account_type_label: 账户类型
       account_types:
         skip: 跳过
@@ -104,7 +186,15 @@ zh-CN:
         credit_card: 信用卡
         investment: 投资
         loan: 贷款
+      subtype_labels:
+        depository: "账户子类型："
+        credit_card: ""
+        investment: "投资类型："
+        loan: "贷款类型："
+      subtype_messages:
+        credit_card: 信用卡将自动设置为信用卡账户。
       create_accounts: 创建账户
+      creating_accounts: 正在创建账户...
       cancel: 取消
     complete_account_setup:
       success:
@@ -113,10 +203,17 @@ zh-CN:
       all_skipped: 没有创建 Akahu 账户。
       no_accounts: 没有选择 Akahu 账户。
       creation_failed: 无法创建 Akahu 账户。
+      creation_failed_count: "%{count} 个账户创建失败。"
+      partial_skipped: "已成功创建 %{created_count} 个账户；已跳过 %{skipped_count} 个账户。"
+      partial_success: "已成功创建 %{created_count} 个账户，但 %{failed_count} 个账户失败。"
+      unexpected_error: 发生意外错误
     akahu_item:
       deletion_in_progress: 正在删除
       syncing: 正在同步
       error: 错误
+      requires_update: 连接需要更新
+      update_credentials: 更新令牌
+      status: "%{timestamp} 前已同步"
       status_with_summary: "%{timestamp} 前已同步 · %{summary}"
       status_never: 从未同步
       delete: 删除

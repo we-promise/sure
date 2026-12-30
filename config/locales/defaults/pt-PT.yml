@@ -9,6 +9,7 @@ pt-PT:
     expand: "Expandir"
   mcp:
     errors:
+      insufficient_scope: "Remova e volte a adicionar este conector para restaurar o acesso ao MCP. Se já suportar mcp:read_write, pode optar por voltar a autorizá-lo com esse âmbito."
       invalid_session_id: "ID de sessão MCP inválido"
       unsupported_protocol_version: "Versão de protocolo MCP não suportada: %{version}"
   activerecord:
