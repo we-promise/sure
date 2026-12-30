@@ -47,6 +47,9 @@ module AccountableResource
         opening_balance_date: opening_balance_date,
         skip_initial_sync: true
       )
+      # A limit typed on the create form is a manual limit too, so a later
+      # provider sync must not overwrite it.
+      @account.accountable.lock_attr!(:credit_limit) if @account.credit_card? && @account.accountable.credit_limit
       # `sync_later` reloads the account it is called on, which would drop an
       # uploaded logo: the file is only stored once this transaction commits.
       Account.find(@account.id).sync_later

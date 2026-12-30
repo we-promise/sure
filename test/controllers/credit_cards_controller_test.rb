@@ -52,6 +52,38 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: SyncJob)
   end
 
+  test "a credit limit entered while creating the card is locked against provider syncs" do
+    post credit_cards_path, params: {
+      account: {
+        name: "New Credit Card",
+        balance: 1000,
+        currency: "USD",
+        accountable_type: "CreditCard",
+        accountable_attributes: { credit_limit: 5000 }
+      }
+    }
+
+    card = Account.order(:created_at).last.credit_card
+    assert_equal 5000, card.credit_limit
+    assert card.locked?(:credit_limit), "a limit typed on create is kept from provider syncs"
+  end
+
+  test "creating a card without a credit limit leaves the limit open to provider syncs" do
+    post credit_cards_path, params: {
+      account: {
+        name: "New Credit Card",
+        balance: 1000,
+        currency: "USD",
+        accountable_type: "CreditCard",
+        accountable_attributes: {}
+      }
+    }
+
+    card = Account.order(:created_at).last.credit_card
+    assert_nil card.credit_limit
+    assert_not card.locked?(:credit_limit)
+  end
+
   test "updates with credit card details" do
     assert_no_difference [ "Account.count", "CreditCard.count" ] do
       patch credit_card_path(@account), params: {
