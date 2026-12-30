@@ -35,7 +35,9 @@ class Family::DataImporter
   PROPERTY_DETAIL_ATTRIBUTES = %w[year_built area_value area_unit].freeze
   PROPERTY_ADDRESS_ATTRIBUTES = %w[line1 line2 locality region county postal_code country].freeze
   EQUITY_GRANT_ATTRIBUTES = %w[grant_identifier ticker grant_type grant_date total_units strike_price forfeited_on notes].freeze
-  SECURITY_ATTRIBUTES = %w[name exchange_operating_mic exchange_mic exchange_acronym country_code country_source kind website_url offline offline_reason price_provider].freeze
+  # On every record that names a security, as the first one restored creates it.
+  SECURITY_PRICING_ATTRIBUTES = %w[offline offline_reason price_provider].freeze
+  SECURITY_ATTRIBUTES = (%w[name exchange_operating_mic exchange_mic exchange_acronym country_code country_source kind website_url] + SECURITY_PRICING_ATTRIBUTES).freeze
   OFFLINE_REASONS = %w[provider_disabled health_check_failed resolution_pending].freeze
   EQUITY_VEST_ATTRIBUTES = %w[vest_date units units_withheld net_proceeds currency].freeze
   VEHICLE_DETAIL_ATTRIBUTES = %w[make model year mileage_value mileage_unit].freeze
@@ -1401,7 +1403,8 @@ class Family::DataImporter
           data["currency"],
           old_security_id: data["security_id"],
           name: data["security_name"],
-          exchange_operating_mic: data["exchange_operating_mic"]
+          exchange_operating_mic: data["exchange_operating_mic"],
+          **data.slice(*SECURITY_PRICING_ATTRIBUTES).symbolize_keys
         )
 
         entry = session_imported_entry(account, "Trade", old_id)
@@ -1592,7 +1595,8 @@ class Family::DataImporter
           country_code: data["country_code"],
           country_source: data["country_source"],
           kind: data["kind"],
-          website_url: data["website_url"]
+          website_url: data["website_url"],
+          **data.slice(*SECURITY_PRICING_ATTRIBUTES).symbolize_keys
         )
 
         holding_date = Date.parse(data["date"].to_s)

@@ -5177,6 +5177,39 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal [ "GRNT", "XNAS", true ], imported.security.then { |restored| [ restored.ticker, restored.exchange_operating_mic, restored.offline ] }
   end
 
+  test "a security shared by a trade, a holding and a grant keeps its pricing, whichever is restored first" do
+    source_account, grant = stock_plan_grant
+    stored = { offline: true, offline_reason: "health_check_failed", price_provider: "tiingo" }
+    grant.security.update!(stored)
+    source_account.entries.create!(name: "Buy", date: Date.current, amount: 100, currency: "USD", entryable: Trade.new(security: grant.security, qty: 1, price: 100, currency: "USD"))
+    source_account.holdings.create!(security: grant.security, date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD")
+    records = full_export_ndjson(source_account.family).split("\n").map { |line| JSON.parse(line) }
+    source_account.family.destroy!
+
+    [ %w[Trade], %w[Holding], %w[EquityGrant], %w[Trade Holding EquityGrant] ].each do |types|
+      Security.where(ticker: "GRNT").destroy_all
+      family = Family.create!(name: "Restored", currency: "USD")
+      Family::DataImporter.new(family, records.select { |record| [ "Account", *types ].include?(record["type"]) }.map(&:to_json).join("\n")).import!
+
+      assert_equal stored, Security.find_by!(ticker: "GRNT").slice(*stored.keys).symbolize_keys, types.inspect
+      family.destroy!
+    end
+  end
+
+  test "restoring a trade, a holding and a grant leaves the pricing of a security already here" do
+    source_account, grant = stock_plan_grant
+    grant.security.update!(offline: true, offline_reason: "health_check_failed", price_provider: "tiingo")
+    source_account.entries.create!(name: "Buy", date: Date.current, amount: 100, currency: "USD", entryable: Trade.new(security: grant.security, qty: 1, price: 100, currency: "USD"))
+    source_account.holdings.create!(security: grant.security, date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD")
+    ndjson = full_export_ndjson(source_account.family)
+    kept = { offline: false, offline_reason: nil, price_provider: "twelve_data" }
+    grant.security.update!(kept)
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_equal kept, grant.security.reload.slice(*kept.keys).symbolize_keys
+  end
+
   test "a grant's security whose provider was turned off comes back with that provider" do
     source_account, grant = stock_plan_grant
     grant.security.update!(price_provider: "tiingo", offline: true, offline_reason: "provider_disabled")
