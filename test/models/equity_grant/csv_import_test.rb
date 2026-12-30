@@ -257,6 +257,72 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     assert_equal 60, @account.equity_grants.sole.vests.sole.units
   end
 
+  test "a type only on a row that isn't imported doesn't choose a grant, whatever stops that row" do
+    grants = %w[rsu option].map { |type| @account.equity_grants.create!(ticker: "ACME", grant_type: type, grant_date: Date.new(2025, 3, 1)) }
+    grants.each { |grant| grant.vests.create!(vest_date: Date.new(2026, 3, 15), units: 10, units_withheld: 5) }
+    blank = "ACME,,2025-03-01,2026-03-15,70\n"
+
+    # No ID or date, fewer units than the saved vest has withheld, and another day's option.
+    { "ACME,option,,2027-03-15,5\n" => 0, "ACME,option,2025-03-01,2026-03-15,4\n" => 0, "ACME,option,2025-04-01,2027-03-15,5\n" => 1 }.each do |other, imported|
+      [ blank + other, other + blank ].each do |rows|
+        result = import("ticker,grant_type,grant_date,vest_date,units\n#{rows}")
+        assert_equal imported, result.imported, rows
+        assert_match(/More than one grant/, result.errors.join, rows)
+      end
+    end
+    assert_equal [ [ 10 ], [ 10 ] ], grants.map { |grant| grant.vests.reload.map(&:units) }
+  end
+
+  test "an ID's rows share the grant date one of them gives, so none is saved next to the same grant without an ID" do
+    import("ticker,grant_date,vest_date,units\nACME,2025-03-01,2026-03-15,60\n")
+    march = "RS1,ACME,,2026-03-15,60\n"
+
+    # The last one has no vest, so it's skipped and not reported.
+    { "RS1,ACME,2025-03-01,2026-06-15,55\n" => 2, "RS1,ACME,2025-03-01,2026-06-15,abc\n" => 2, "RS1,ACME,2025-03-01,,\n" => 1 }.each do |other, reported|
+      [ march + other, other + march ].each do |rows|
+        2.times do
+          result = import("grant_id,ticker,grant_date,vest_date,units\n#{rows}")
+          assert_equal [ 0, reported ], [ result.imported, result.errors.size ], rows
+        end
+        assert_equal [ 60 ], @account.equity_grants.reload.sole.vests.map(&:units)
+      end
+    end
+  end
+
+  test "a row that gives an ID another ticker or grant date than its other rows is reported" do
+    result = import("grant_id,ticker,grant_date,vest_date,units\nRS1,ACME,2025-03-01,2026-03-15,60\nRS1,acme,2025-04-01,2026-06-15,55\nRS1,WXYZ,,2026-09-15,50\nRS1,,,2026-12-15,45\n")
+
+    assert_equal [ 2, 2 ], [ result.imported, result.errors.size ]
+    assert_match "Row 3: Another row gives this grant ID another ticker, type or grant date.", result.errors.first
+    assert_equal [ "ACME", Date.new(2025, 3, 1), [ 60, 45 ] ], [ grant("RS1").ticker, grant("RS1").grant_date, grant("RS1").vests.map(&:units) ]
+  end
+
+  test "a corrected ticker or type is reported when a grant without an ID already has them that day" do
+    [ { ticker: "ACMX" }, { grant_type: "option" } ].each do |mistake|
+      @account.equity_grants.destroy_all
+      @account.equity_grants.create!(ticker: "ACME", grant_date: Date.new(2025, 3, 1))
+      saved = @account.equity_grants.create!(grant_identifier: "RS1", ticker: "ACME", grant_date: Date.new(2025, 3, 1), **mistake)
+
+      [ "2025-03-01", "" ].each do |date|
+        assert_match "without an ID", import("grant_id,ticker,grant_type,grant_date,vest_date,units\nRS1,ACME,rsu,#{date},2026-03-15,60\n").errors.sole
+      end
+      assert_equal mistake.values, saved.reload.slice(*mistake.keys).values
+    end
+  end
+
+  test "a row without an ID that could be a grant with one or a grant without is reported" do
+    @account.equity_grants.create!(ticker: "ACME", grant_date: Date.new(2025, 3, 1))
+    @account.equity_grants.create!(grant_identifier: "OP1", ticker: "ACME", grant_type: "option", grant_date: Date.new(2025, 3, 1))
+    row = "ACME,2025-03-01,2026-03-15,60\n"
+
+    assert_match "More than one grant", import("ticker,grant_date,vest_date,units\n#{row}").errors.sole
+    assert_equal 0, EquityVest.where(equity_grant: @account.equity_grants).count
+
+    # The file's own row for OP1 says this one is the other.
+    2.times { assert_equal [ 2, [] ], import("grant_id,ticker,grant_date,vest_date,units\nOP1,ACME,2025-03-01,2026-03-15,25\n,#{row}").then { |result| [ result.imported, result.errors ] } }
+    assert_equal({ "OP1" => [ 25 ], nil => [ 60 ] }, @account.equity_grants.reload.to_h { |grant| [ grant.grant_identifier, grant.vests.map(&:units) ] })
+  end
+
   test "a row with a NUL character is reported, and the others import" do
     result = import("grant_id,ticker,vest_date,units\nRS1,ACME,2026-03-15,60\nRS2,AC\0ME,2026-03-15,40\n")
 
@@ -318,7 +384,7 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
   end
 
   test "a row with no vest is skipped, and one that names no grant or ticker is reported" do
-    result = import("grant_id,ticker,grant_date,vest_date,units\nTotal,,,,60\nRS1,ACME,,2026-03-15,0\n,ACME,,2026-03-15,60\nRS1,,,2026-03-15,60\n")
+    result = import("grant_id,ticker,grant_date,vest_date,units\nTotal,,,,60\nRS1,ACME,,2026-03-15,0\n,ACME,,2026-03-15,60\nRS2,,,2026-03-15,60\n")
 
     assert_equal [ 0, 2 ], [ result.imported, result.skipped ]
     assert_equal [ "Row 4: A grant ID or a grant date is needed to tell grants apart.",

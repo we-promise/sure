@@ -8,10 +8,18 @@ require "csv"
 # Importing a file again updates the same grants and vests: a value in the file
 # replaces what is there, and an empty one leaves it. A row that can't be read
 # is reported and changes nothing, and the other rows still import.
+#
+# Only rows that import say what the file has on a day, which tells its grants
+# apart. So when some fail, the import starts over without counting those.
 class EquityGrant::CsvImport
   # What the person can fix in the file, in their words.
   Error = Class.new(StandardError)
   Result = Data.define(:imported, :skipped, :errors)
+  # What a row gives, by our names, and what is wrong with it.
+  Row = Struct.new(:values, :error) do
+    # False for a row with nothing vesting, such as a total at the end.
+    def vests? = values[:vest_date].present? && values[:units].present? && !values[:units].zero?
+  end
 
   MAX_ROWS = 5_000
 
@@ -28,6 +36,8 @@ class EquityGrant::CsvImport
     net_proceeds: %w[net_proceeds proceeds net_cash]
   }.freeze
   DATES = %i[grant_date vest_date].freeze
+  # What tells grants apart, besides their ID.
+  IDENTITY = %i[ticker grant_type grant_date].freeze
   NUMBERS = %i[total_units strike_price units units_withheld net_proceeds].freeze
 
   # Unambiguous formats, tried after ISO dates and the family's own format.
@@ -41,47 +51,35 @@ class EquityGrant::CsvImport
     @account = account
     @content = content
     @default_ticker = default_ticker.to_s.strip.upcase.presence
-    @imported_vests = Set.new
   end
 
   def import!
-    rows = parse_rows
+    parsed = parse_rows
     # A type that can't be read says nothing about the rows without one.
-    @types_given = rows.any? { |row| HEADERS[:grant_type].any? { |header| grant_type_in(row[header].to_s.strip) } }
-    readings = rows.map do |row|
-      read(row)
-    rescue Error => e
-      e
-    end
-    vesting = readings.grep(Hash).select { |values| vests?(values) }
-    @types_imported = vesting.any? { |values| values[:grant_type] }
-    @types_by_day = vesting.group_by { |values| day_of(values) }.transform_values { |same_day| same_day.map { |values| type_of(values) } }
-    @tickers_by_identifier = vesting.select { |values| values[:ticker] && values[:grant_identifier] }.reverse.to_h { |values| [ values[:grant_identifier], values[:ticker].upcase ] }
-    # Whatever the ID, unlike @types_by_day.
-    @types_on_date = vesting.each_with_object(Hash.new { |types, day| types[day] = Set.new }) do |values, types|
-      ticker = values[:ticker]&.upcase || @tickers_by_identifier[values[:grant_identifier]] || default_ticker
-      types[[ ticker, values[:grant_date] ]] << type_of(values)
-    end
-    imported = 0
-    errors = []
+    @types_given = parsed.any? { |row| HEADERS[:grant_type].any? { |header| grant_type_in(row[header].to_s.strip) } }
+    rows = parsed.map { |row| read(row) }
+    share_identities(rows)
+    errors = rows.each_with_index.filter_map { |row, index| [ index, row.error.message ] if row.error }.to_h
+    vesting = rows.each_with_index.select { |row, index| row.vests? && !errors.key?(index) }
 
     # Locked, so the same file sent twice updates what the first one added.
     account.with_lock do
-      readings.each_with_index do |values, index|
-        raise values if values.is_a?(Error)
+      counted = vesting
+      loop do
+        failed = import_rows(vesting, counted)
+        break errors.merge!(failed) if counted.none? { |_, index| failed.key?(index) }
 
-        # Its own transaction, so a grant isn't left behind by a vest that fails.
-        EquityGrant.transaction(requires_new: true) { imported += 1 if import_vest(values) }
-      rescue Error, ActiveRecord::RecordInvalid => e
-        errors << t(:row_error, row: index + 2, message: e.message)
+        counted = counted.reject { |_, index| failed.key?(index) }
       end
     end
 
-    Result.new(imported: imported, skipped: rows.size - imported - errors.size, errors: errors)
+    imported = vesting.count { |_, index| !errors.key?(index) }
+    Result.new(imported: imported, skipped: rows.size - imported - errors.size,
+               errors: errors.sort.map { |index, message| t(:row_error, row: index + 2, message: message) })
   end
 
   private
-    attr_reader :account, :content, :default_ticker, :imported_vests
+    attr_reader :account, :content, :default_ticker
 
     def t(key, **values)
       I18n.t(key, scope: "equity_grants.csv_import", **values)
@@ -107,124 +105,147 @@ class EquityGrant::CsvImport
       header.to_s.strip.downcase.gsub(/[^a-z0-9]+/, "_").delete_suffix("_")
     end
 
-    # The row's values by our names, dates and numbers read, without the empty ones.
     def read(row)
       # The database refuses a NUL character, which would stop the whole import.
-      raise Error, t(:invalid_text) if row.fields.any? { |cell| cell.to_s.include?("\0") }
+      return Row.new({}, Error.new(t(:invalid_text))) if row.fields.any? { |cell| cell.to_s.include?("\0") }
       # An unquoted "1,000" is two cells, and would be read as 1 unit.
-      raise Error, t(:too_many_cells) if row.size > @columns
+      return Row.new({}, Error.new(t(:too_many_cells))) if row.size > @columns
 
-      values = HEADERS.filter_map do |name, headers|
+      result = Row.new({})
+      HEADERS.each do |name, headers|
         text = headers.lazy.map { |header| row[header].to_s.strip }.find(&:present?)
-        next unless text
-
-        check_currency(text) if name == :net_proceeds
-        [ name, DATES.include?(name) ? read_date(text) : NUMBERS.include?(name) ? read_number(text) : text ]
-      end.to_h
-      values[:grant_type] = read_grant_type(values[:grant_type]) if values[:grant_type] && vests?(values)
-      check_usable(values) if vests?(values)
-      values
-    end
-
-    # Reported before any row is saved, so a row that can't be saved doesn't
-    # count when the others are matched to their grants.
-    def check_usable(values)
-      grant = EquityGrant.new(account: account, **values.slice(:ticker, :total_units, :strike_price))
-      vest = EquityVest.new(values.slice(:vest_date, :units, :units_withheld, :net_proceeds))
-      messages = [ grant, vest ].flat_map do |record|
-        record.validate
-        record.errors.select { |error| values.key?(error.attribute) }.map(&:full_message)
+        result.values[name] = read_cell(name, text) if text
+      rescue Error => e
+        result.error ||= e
       end
-      raise Error, messages.to_sentence if messages.any?
+      type = result.values[:grant_type]
+      result.values[:grant_type] = type && grant_type_in(type)
+      result.error ||= Error.new(t(:grant_type_unreadable, value: type.truncate(40))) if type && result.values[:grant_type].nil? && result.vests?
+      result.values.compact!
+      result
     end
 
-    # False for a row with nothing vesting, such as a total at the end.
-    def vests?(values) = values[:vest_date].present? && values[:units].present? && !values[:units].zero?
+    def read_cell(name, text)
+      check_currency(text) if name == :net_proceeds
+      return read_date(text) if DATES.include?(name)
+      return read_number(text) if NUMBERS.include?(name)
+
+      name == :ticker ? text.upcase : text
+    end
+
+    # The rows of a grant ID are one grant, so one without a ticker, type or date
+    # takes what another gives, even one that isn't imported: the date shows that
+    # the grant is already saved without its ID.
+    def share_identities(rows)
+      identities = Hash.new { |all, id| all[id] = {} }
+      rows.partition { |row| row.error.nil? && row.vests? }.flatten(1).each do |row|
+        next unless (id = row.values[:grant_identifier])
+
+        given = row.values.slice(*IDENTITY)
+        if given.any? { |name, value| identities[id].fetch(name, value) != value }
+          row.error ||= Error.new(t(:identity_differs)) if row.vests?
+        else
+          identities[id].merge!(given)
+        end
+      end
+      rows.each { |row| row.values.reverse_merge!(identities.fetch(row.values[:grant_identifier], {})) }
+    end
+
+    # The messages of the rows that failed, by index. Nothing is saved if one of
+    # them was counted, as another row could have been matched because of it.
+    def import_rows(rows, counted)
+      values = counted.map { |row, _| row.values }
+      @ids_given = values.filter_map { |row| row[:grant_identifier] }.to_set
+      @types_by_day = values.group_by { |row| [ ticker_of(row), row[:grant_date] ] }
+                            .transform_values { |same_day| { given: same_day.filter_map { |row| row[:grant_type] }.uniq, all: same_day.map { |row| type_of(row) }.uniq } }
+      @types_by_day.default = { given: [], all: [] }
+      @imported_vests = Set.new
+      failed = {}
+
+      EquityGrant.transaction(requires_new: true) do
+        rows.each do |row, index|
+          # Its own transaction, so a grant isn't left behind by a vest that fails.
+          EquityGrant.transaction(requires_new: true) { import_vest(row.values) }
+        rescue Error => e
+          failed[index] = e.message
+        rescue ActiveRecord::RecordInvalid => e
+          failed[index] = e.record.errors.full_messages.to_sentence
+        end
+        raise ActiveRecord::Rollback if counted.any? { |_, index| failed.key?(index) }
+      end
+      failed
+    end
 
     def import_vest(values)
-      return false unless vests?(values)
-
       grant = find_or_build_grant(values)
-      grant.assign_attributes(values.slice(:ticker, :grant_date, :total_units, :strike_price, :grant_type))
       grant.save!
 
       vest = grant.vests.find_or_initialize_by(vest_date: values[:vest_date])
       # It would never count or show, as in the Add vests form.
       raise Error, t(:after_forfeiture, date: I18n.l(grant.forfeited_on, format: :long)) if vest.new_record? && vest.forfeited?
       # A second row for the date would replace the first one's units.
-      raise Error, t(:vest_repeated, date: I18n.l(vest.vest_date, format: :long)) if imported_vests.include?(vest.id)
+      raise Error, t(:vest_repeated, date: I18n.l(vest.vest_date, format: :long)) if @imported_vests.include?(vest.id)
 
       # The proceeds are in the account's currency now, which can have changed
       # since the vest was saved.
       vest.currency = account.currency if values[:net_proceeds]
       vest.update!(values.slice(:units, :units_withheld, :net_proceeds))
-      imported_vests << vest.id
+      @imported_vests << vest.id
     end
 
-    # The ticker typed beside the file is for new grants, so it can't replace
-    # one a grant already has. A row without a ticker takes the one another row
-    # gives its grant ID, so importing again reads the same rows.
+    # With the row's values, not saved yet. The ticker typed beside the file is
+    # for new grants, so it can't replace one a grant already has.
     def find_or_build_grant(values)
-      grant = if values[:grant_identifier]
-        account.equity_grants.find_or_initialize_by(grant_identifier: values[:grant_identifier]).tap do |found|
-          found.ticker ||= values[:ticker] || @tickers_by_identifier[values[:grant_identifier]]
-        end
-      elsif values[:grant_date]
-        find_or_build_same_day_grant(values)
-      else
-        raise Error, t(:grant_key_missing)
-      end
+      raise Error, t(:grant_key_missing) unless values[:grant_identifier] || values[:grant_date]
 
-      grant.ticker ||= ticker_of(values)
+      grant = if values[:grant_identifier]
+        EquityGrant.where(account: account).find_or_initialize_by(grant_identifier: values[:grant_identifier])
+      else
+        same_day_grant(values) || EquityGrant.new(account: account)
+      end
+      grant.assign_attributes(values.slice(*IDENTITY, :total_units, :strike_price))
+      grant.ticker ||= default_ticker
       raise Error, t(:ticker_missing) if grant.ticker.blank?
-      # A grant given its date later can turn out to be one saved by date.
-      check_not_saved_already(grant, values) if grant.new_record? || grant.grant_date != values[:grant_date]
+
+      # One of the two having an ID doesn't make them different grants, and a
+      # second copy would count its units twice. Two that both have one are.
+      identity_changed = grant.new_record? || IDENTITY.any? { |name| grant.attribute_changed?(name) }
+      raise Error, t(:saved_without_id) if grant.grant_identifier && identity_changed && saved_alike(grant, values).any? { |saved| saved.grant_identifier.nil? }
+
       grant
     end
 
-    # One of the two having an ID doesn't make them different grants, and a
-    # second copy would count its units twice. Two that both have one are. As for
-    # rows without IDs, one saved as a type the file doesn't give could be this one.
-    def check_not_saved_already(grant, values)
-      return unless values[:grant_date]
+    # The saved grant that a row without an ID is about, or nil for a new one.
+    def same_day_grant(values)
+      alike = saved_alike(EquityGrant.new(ticker: ticker_of(values), grant_date: values[:grant_date]), values)
+      # One that the file names by its ID is another grant, if there is another.
+      alike = alike.reject { |saved| @ids_given.include?(saved.grant_identifier) }.presence || alike
+      raise Error, t(:several_grants_match) if alike.many?
+      return unless (saved = alike.first)
+      raise Error, t(:saved_with_id, id: saved.grant_identifier) if saved.grant_identifier
+      raise Error, t(:grant_type_differs) if type_of(values) && saved.grant_type != type_of(values)
 
-      day = [ grant.ticker.upcase, values[:grant_date] ]
-      other_types = @types_on_date[day].to_a.compact - [ type_of(values) ]
-      alike = account.equity_grants.where(ticker: day.first, grant_date: day.last).where.not(grant_type: other_types)
-      if grant.grant_identifier
-        raise Error, t(:saved_without_id) if alike.exists?(grant_identifier: nil)
-      elsif (saved_id = alike.where.not(grant_identifier: nil).pick(:grant_identifier))
-        raise Error, t(:saved_with_id, id: saved_id)
-      end
+      saved
     end
+
+    # The saved grants of the grant's ticker and date that the row could be about:
+    # those of its type or, without any, those of a type the file doesn't give
+    # that day. All of them when the row's type is a guess.
+    def saved_alike(grant, values)
+      return [] unless grant.grant_date
+
+      saved = EquityGrant.where(account: account, ticker: grant.ticker, grant_date: grant.grant_date).where.not(id: grant.id).to_a
+      types = @types_by_day[[ grant.ticker, grant.grant_date ]]
+      return saved unless values[:grant_type] || types[:given].any?
+
+      saved.select { |other| other.grant_type == type_of(values) }.presence || saved.reject { |other| types[:all].include?(other.grant_type) }
+    end
+
+    def ticker_of(values) = values[:ticker] || default_ticker
 
     # RSUs and options granted on one day are told apart by type. An empty type
     # means RSUs in a file that gives types, and any grant in one that doesn't.
-    def find_or_build_same_day_grant(values)
-      new_grant = { ticker: ticker_of(values), grant_date: values[:grant_date], grant_type: type_of(values) }.compact
-      same_day = account.equity_grants.where(grant_identifier: nil, ticker: ticker_of(values), grant_date: values[:grant_date])
-      matches = same_day.where(new_grant.slice(:grant_type)).to_a
-      # When only rows that aren't imported give types, "RSUs" is a guess.
-      alike = values[:grant_type] || @types_imported ? matches : same_day
-      raise Error, t(:several_grants_match) if alike.many?
-
-      # One saved as a type the file doesn't give that day could be this grant
-      # or a second one.
-      raise Error, t(:grant_type_differs) if matches.empty? && same_day.where.not(grant_type: @types_by_day[day_of(values)]).exists?
-
-      matches.first || account.equity_grants.new(new_grant)
-    end
-
-    def ticker_of(values) = values[:ticker]&.upcase || default_ticker
-
     def type_of(values) = values[:grant_type] || ("rsu" if @types_given)
-
-    # What tells grants without an ID apart, besides their type.
-    def day_of(values) = [ ticker_of(values), values[:grant_date], values[:grant_identifier] ]
-
-    def read_grant_type(text)
-      grant_type_in(text) || raise(Error, t(:grant_type_unreadable, value: text.truncate(40)))
-    end
 
     def grant_type_in(text) = text.downcase.delete_suffix("s").presence_in(EquityGrant::GRANT_TYPES)
 

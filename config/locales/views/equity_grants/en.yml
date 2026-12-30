@@ -20,6 +20,7 @@ en:
       grant_key_missing: A grant ID or a grant date is needed to tell grants apart.
       grant_type_differs: This grant date already has a grant of the other type. Edit its type if it's the same grant, or give both grants an ID.
       grant_type_unreadable: "Couldn't read the grant type \"%{value}\". Use rsu or option."
+      identity_differs: Another row gives this grant ID another ticker, type or grant date.
       invalid_text: This row has a character that can't be saved. Type its cells again.
       malformed: "The CSV couldn't be read: %{message}"
       not_utf8: "The file has characters that couldn't be read. Save it as \"CSV UTF-8\" and try again."
