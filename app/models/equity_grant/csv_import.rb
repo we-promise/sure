@@ -55,7 +55,7 @@ class EquityGrant::CsvImport
     end
     vesting = readings.grep(Hash).select { |values| vests?(values) }
     @types_by_day = vesting.group_by { |values| day_of(values) }.transform_values { |same_day| same_day.map { |values| type_of(values) } }
-    @tickers_by_identifier = vesting.select { |values| values[:ticker] }.reverse.to_h { |values| [ values[:grant_identifier], values[:ticker].upcase ] }
+    @tickers_by_identifier = vesting.select { |values| values[:ticker] && values[:grant_identifier] }.reverse.to_h { |values| [ values[:grant_identifier], values[:ticker].upcase ] }
     # Whatever the ID, unlike @types_by_day.
     @types_on_date = vesting.each_with_object(Hash.new { |types, day| types[day] = Set.new }) do |values, types|
       ticker = values[:ticker]&.upcase || @tickers_by_identifier[values[:grant_identifier]] || default_ticker

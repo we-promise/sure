@@ -207,6 +207,13 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     end
   end
 
+  test "a row without an ID or ticker is of the typed ticker, whatever other rows name" do
+    result = import("grant_id,ticker,grant_type,grant_date,vest_date,units\n,WXYZ,rsu,2025-03-01,2026-03-15,5\n,,rsu,2025-03-01,2026-03-15,60\nOP1,ACME,option,2025-03-01,2026-03-15,25\n", default_ticker: "ACME")
+
+    assert_equal [ 3, [] ], [ result.imported, result.errors ]
+    assert_equal [ %w[ACME option], %w[ACME rsu], %w[WXYZ rsu] ], @account.equity_grants.pluck(:ticker, :grant_type).sort
+  end
+
   test "RSUs and options of one day that both have an ID are two grants" do
     @account.equity_grants.create!(grant_identifier: "OP1", ticker: "ACME", grant_type: "option", grant_date: Date.new(2025, 3, 1))
 
