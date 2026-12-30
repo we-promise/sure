@@ -139,6 +139,43 @@ class CoinbaseAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("-0.004"), sell.entryable.qty
   end
 
+  test "labelling an existing buy or sell gives its amount the side's sign" do
+    CoinbaseAccount::HoldingsProcessor.any_instance.stubs(:process).returns(nil)
+    legacy = { "status" => "completed", "created_at" => "2026-01-05T00:00:00Z", "amount" => { "amount" => "0.01", "currency" => "BTC" },
+               "unit_price" => { "amount" => "50000" }, "total" => { "amount" => "500", "currency" => "USD" } }
+    @coinbase_account.update!(raw_transactions_payload: {
+      "transactions" => [
+        coinbase_txn(id: "buy", type: "buy", btc_amount: "0.01", native_amount: "500.00"),
+        coinbase_txn(id: "sell", type: "sell", btc_amount: "-0.01", native_amount: "-500.00"),
+        coinbase_txn(id: "right", type: "buy", btc_amount: "0.01", native_amount: "500.00"),
+        coinbase_txn(id: "edited", type: "buy", btc_amount: "0.01", native_amount: "500.00")
+      ],
+      "buys" => [ legacy.merge("id" => "old") ],
+      "sells" => [ legacy.merge("id" => "old") ]
+    })
+    unlabelled = {
+      "coinbase_txn_buy" => [ 0.01, -500 ], "coinbase_txn_sell" => [ -0.01, 500 ], "coinbase_txn_right" => [ 0.01, 500 ],
+      "coinbase_txn_edited" => [ 0.01, -500 ], "coinbase_buy_old" => [ 0.01, -500 ], "coinbase_sell_old" => [ -0.01, 500 ]
+    }
+    unlabelled.each do |external_id, (qty, amount)|
+      @account.entries.create!(
+        date: Date.new(2026, 1, 5), name: "Trade", amount: amount, currency: "USD", source: "coinbase", external_id: external_id,
+        user_modified: external_id == "coinbase_txn_edited",
+        entryable: Trade.new(security: @security, qty: qty, price: 50_000, currency: "USD")
+      )
+    end
+
+    assert_no_difference -> { @account.entries.count } do
+      2.times { CoinbaseAccount::Processor.new(@coinbase_account).process }
+    end
+
+    stored = @account.entries.where(external_id: unlabelled.keys).to_h { |entry| [ entry.external_id, [ entry.trade.investment_activity_label, entry.amount.to_i ] ] }
+    assert_equal({
+      "coinbase_txn_buy" => [ "Buy", 500 ], "coinbase_txn_sell" => [ "Sell", -500 ], "coinbase_txn_right" => [ "Buy", 500 ],
+      "coinbase_txn_edited" => [ "Buy", -500 ], "coinbase_buy_old" => [ "Buy", 500 ], "coinbase_sell_old" => [ "Sell", -500 ]
+    }, stored)
+  end
+
   test "maps an ambiguous send to Transfer instead of a cost-basis-affecting Other" do
     CoinbaseAccount::HoldingsProcessor.any_instance.stubs(:process).returns(nil)
     @coinbase_account.update!(raw_transactions_payload: {

@@ -4,15 +4,21 @@
 # already have, so a resync never revisits the rows they wrote before.
 #
 # The trade's quantity already carried the right sign, so it decides: a Buy or
-# Sell entry whose amount disagrees with its trade's quantity is flipped. Other
+# Sell entry whose amount disagrees with its trade's quantity is flipped. So is
+# one with no label, as buys and sells were first stored without one. Other
 # Coinbase activity (staking rewards, transfers) shares the coinbase_txn_
-# prefix but is signed on purpose, so only Buy and Sell trades are touched. A
-# row that already agrees is left alone, which makes the migration safe to run
-# more than once, and an entry the user edited is left for them.
+# prefix but is signed on purpose, and always labelled when imported. A row
+# that already agrees is left alone, which makes the migration safe to run more
+# than once, and an entry the user edited is left for them.
 #
-# As with FixKrakenTradeEntrySigns, the balance series is rebuilt on each
-# account's next sync; nothing is queued from here.
+# The balance series was derived from the inverted flows, so each corrected
+# account gets a sync of its own. The next provider sync is not enough: it
+# stops before the balances when the connection is broken.
 class FixBinanceAndCoinbaseTradeEntrySigns < ActiveRecord::Migration[8.1]
+  # The update commits before any sync is queued, so a worker reads the
+  # corrected rows, and a queue that is down cannot undo them.
+  disable_ddl_transaction!
+
   def up
     flipped = execute(<<~'SQL').to_a
       UPDATE entries
@@ -27,7 +33,7 @@ class FixBinanceAndCoinbaseTradeEntrySigns < ActiveRecord::Migration[8.1]
         AND EXISTS (
           SELECT 1 FROM trades
           WHERE trades.id = entries.entryable_id
-            AND trades.investment_activity_label IN ('Buy', 'Sell')
+            AND COALESCE(trades.investment_activity_label, '') IN ('Buy', 'Sell', '')
             AND trades.qty <> 0
             AND SIGN(trades.qty) <> SIGN(entries.amount)
         )
@@ -36,9 +42,9 @@ class FixBinanceAndCoinbaseTradeEntrySigns < ActiveRecord::Migration[8.1]
 
     return say "No inverted Binance or Coinbase trade entries found" if flipped.empty?
 
-    accounts = flipped.map { |row| row["account_id"] }.uniq
-    say "Flipped #{flipped.size} Binance and Coinbase trade entries across #{accounts.size} accounts; " \
-        "their balance series are rebuilt on their next sync"
+    account_ids = flipped.map { |row| row["account_id"] }.uniq
+    say "Flipped #{flipped.size} Binance and Coinbase trade entries across #{account_ids.size} accounts"
+    account_ids.each { |account_id| rebuild_balances(account_id) }
   end
 
   # The rows that were flipped cannot be told apart afterwards from rows that
@@ -46,4 +52,13 @@ class FixBinanceAndCoinbaseTradeEntrySigns < ActiveRecord::Migration[8.1]
   def down
     raise ActiveRecord::IrreversibleMigration
   end
+
+  private
+    # sync_later joins a sync that is already running, which may have read the
+    # inverted rows, so that one is asked to run again when it finishes.
+    def rebuild_balances(account_id)
+      Account.find(account_id).sync_later.request_full_resync_while_running
+    rescue => e
+      say "Could not schedule a sync for account #{account_id} (#{e.message}); its balances are rebuilt on its next sync"
+    end
 end

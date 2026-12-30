@@ -110,8 +110,8 @@ class BinanceAccount::ProcessorTest < ActiveSupport::TestCase
 
     BinanceAccount::Processor.new(@ba).process
 
-    assert_equal(-110, @account.entries.find_by!(external_id: "binance_spot_BTCEUR_7").amount)
-    assert_equal(-100, @account.entries.find_by!(external_id: "binance_spot_BTCUSDC_8").amount)
+    assert_equal 110, @account.entries.find_by!(external_id: "binance_spot_BTCEUR_7").amount
+    assert_equal 100, @account.entries.find_by!(external_id: "binance_spot_BTCUSDC_8").amount
   end
 
   test "retries an unconverted trade from its ID after its window has passed" do
@@ -148,7 +148,7 @@ class BinanceAccount::ProcessorTest < ActiveSupport::TestCase
 
     BinanceAccount::Processor.new(@ba).process
 
-    assert_equal(-110, @account.entries.find_by!(external_id: "binance_spot_BTCEUR_7").amount)
+    assert_equal 110, @account.entries.find_by!(external_id: "binance_spot_BTCEUR_7").amount
     payload = @ba.reload.raw_transactions_payload
     assert_equal [ 7 ], payload.dig("spot", "BTCEUR").map { |trade| trade["id"] }
     assert_empty payload.dig("retry_from_ids", "spot")

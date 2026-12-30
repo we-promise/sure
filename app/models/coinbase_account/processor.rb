@@ -432,12 +432,7 @@ class CoinbaseAccount::Processor
       external_id = "coinbase_txn_#{txn_data['id']}"
       existing = account.entries.find_by(external_id: external_id)
       if existing.present?
-        # Update activity label if missing (fixes existing trades from before this was added)
-        if existing.entryable.is_a?(Trade) && existing.entryable.investment_activity_label.blank?
-          expected_label = txn_type == "buy" ? "Buy" : "Sell"
-          existing.entryable.update!(investment_activity_label: expected_label)
-          Rails.logger.info("CoinbaseAccount::Processor - Updated activity label to #{expected_label} for existing trade #{existing.id}")
-        end
+        backfill_trade_side(existing, txn_type == "buy" ? "Buy" : "Sell")
         return
       end
 
@@ -507,10 +502,7 @@ class CoinbaseAccount::Processor
       external_id = "coinbase_buy_#{buy_data['id']}"
       existing = account.entries.find_by(external_id: external_id)
       if existing.present?
-        # Update activity label if missing
-        if existing.entryable.is_a?(Trade) && existing.entryable.investment_activity_label.blank?
-          existing.entryable.update!(investment_activity_label: "Buy")
-        end
+        backfill_trade_side(existing, "Buy")
         return
       end
 
@@ -552,10 +544,7 @@ class CoinbaseAccount::Processor
       external_id = "coinbase_sell_#{sell_data['id']}"
       existing = account.entries.find_by(external_id: external_id)
       if existing.present?
-        # Update activity label if missing
-        if existing.entryable.is_a?(Trade) && existing.entryable.investment_activity_label.blank?
-          existing.entryable.update!(investment_activity_label: "Sell")
-        end
+        backfill_trade_side(existing, "Sell")
         return
       end
 
@@ -576,6 +565,20 @@ class CoinbaseAccount::Processor
       )
     rescue => e
       Rails.logger.error "CoinbaseAccount::Processor - Failed to process legacy sell: #{e.message}"
+    end
+
+    # Labels a trade stored before labels were written. Such a row can also
+    # hold its cash flow inverted, so its amount takes the sign the label
+    # implies, unless the user edited the entry.
+    def backfill_trade_side(entry, label)
+      trade = entry.entryable
+      return unless trade.is_a?(Trade) && trade.investment_activity_label.blank?
+
+      Entry.transaction do
+        trade.update!(investment_activity_label: label)
+        entry.update!(amount: label == "Buy" ? entry.amount.abs : -entry.amount.abs) unless entry.user_modified?
+      end
+      Rails.logger.info("CoinbaseAccount::Processor - Updated activity label to #{label} for existing trade #{entry.id}")
     end
 
     def find_or_create_security(transaction_data)
