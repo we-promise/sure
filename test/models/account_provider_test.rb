@@ -1,6 +1,7 @@
 require "test_helper"
 
 class AccountProviderTest < ActiveSupport::TestCase
+  include BondPositionsTestHelper
   setup do
     @account = accounts(:depository)
     @family = families(:dylan_family)
@@ -191,5 +192,15 @@ class AccountProviderTest < ActiveSupport::TestCase
     AccountProvider.create!(account: @account, provider: indexa_account)
 
     assert_not indexa_account.reload.ignored?
+  end
+
+  test "an account holding bonds can't be linked" do
+    investment = accounts(:investment)
+    create_bond_position(account: investment)
+
+    link = AccountProvider.new(account: investment, provider: indexa_capital_accounts(:pension_plan))
+
+    assert_not link.valid?
+    assert link.errors.of_kind?(:account, :holds_bond_positions)
   end
 end

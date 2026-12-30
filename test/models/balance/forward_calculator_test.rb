@@ -2,6 +2,7 @@ require "test_helper"
 
 # The "forward calculator" is used for all **manual** accounts where balance tracking is done through entries and NOT from an external data provider.
 class Balance::ForwardCalculatorTest < ActiveSupport::TestCase
+  include BondPositionsTestHelper
   include LedgerTestingHelper
 
   # ------------------------------------------------------------------------------------------------
@@ -1224,6 +1225,49 @@ class Balance::ForwardCalculatorTest < ActiveSupport::TestCase
 
     assert_equal BigDecimal("10933.81"), row.balance
     assert_equal BigDecimal("1066.19"), row.non_cash_inflows
+  end
+
+  test "a bond purchase moves cash into a non-cash bond value that accrues through today" do
+    account = create_account_with_ledger(
+      account: { type: Investment, currency: "USD" },
+      entries: [ { type: "opening_anchor", date: 5.days.ago.to_date, balance: 5000 } ]
+    )
+    bond = create_bond_position(account: account, purchased_on: 3.days.ago.to_date, amount: 1000, interest_rate: 5)
+
+    calculated = Balance::ForwardCalculator.new(account).calculate.index_by(&:date)
+
+    purchase_day = calculated.fetch(3.days.ago.to_date)
+    assert_equal 4000, purchase_day.cash_balance
+    assert_equal 5000, purchase_day.balance, "buying the bond leaves the account's value unchanged"
+
+    today = calculated.fetch(Date.current)
+    value_today = bond.estimated_current_value(on: Date.current)
+    assert_operator value_today, :>, 1000
+    assert_equal 4000, today.cash_balance
+    assert_equal 4000 + value_today, today.balance
+  end
+
+  test "a settled bond moves its maturity value back into cash on the maturity date" do
+    account = create_account_with_ledger(
+      account: { type: Investment, currency: "USD" },
+      entries: [ { type: "opening_anchor", date: Date.new(2025, 12, 1), balance: 5000 } ]
+    )
+    bond = create_bond_position(account: account, purchased_on: Date.new(2026, 1, 1), amount: 1000,
+                                interest_rate: 4, term_months: 6, coupon_frequency: "semi_annual")
+
+    assert bond.settled?
+    maturity_value = bond.estimated_current_value(on: Date.new(2026, 7, 1))
+    assert_equal BigDecimal("1020"), maturity_value.round(4)
+
+    calculated = Balance::ForwardCalculator.new(account).calculate.index_by(&:date)
+
+    day_before = calculated.fetch(Date.new(2026, 6, 30))
+    assert_equal 4000, day_before.cash_balance
+    assert_operator day_before.balance, :>, 5000
+
+    maturity_day = calculated.fetch(Date.new(2026, 7, 1))
+    assert_equal BigDecimal("5020"), maturity_day.cash_balance, "the maturity value is paid into cash"
+    assert_equal BigDecimal("5020"), maturity_day.balance, "the bond no longer counts toward holdings"
   end
 
   private

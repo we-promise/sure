@@ -1,0 +1,10 @@
+---
+en:
+  activerecord:
+    errors:
+      models:
+        bond_position:
+          attributes:
+            base:
+              unsupported_account: Bonds can only be added to manual investment accounts.
+              settled: This bond has settled and can no longer be changed.

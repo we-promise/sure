@@ -55,6 +55,7 @@ class Family < ApplicationRecord
   has_many :rule_groups, dependent: :destroy
   has_many :trades, through: :accounts
   has_many :holdings, through: :accounts
+  has_many :bond_positions, through: :accounts
   has_many :benchmarks, class_name: "FamilyBenchmark", dependent: :destroy
   has_many :watchlist_items, dependent: :destroy
 

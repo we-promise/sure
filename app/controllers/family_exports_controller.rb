@@ -5,7 +5,8 @@ class FamilyExportsController < ApplicationController
   before_action :set_export, only: [ :download, :destroy, :cancel ]
 
   def new
-    # Modal view for initiating export
+    # Bonds aren't exported yet; the dialog says so to families that hold some.
+    @bond_positions_excluded = Current.family.bond_positions.exists?
   end
 
   def create

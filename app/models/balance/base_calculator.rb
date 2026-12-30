@@ -146,6 +146,12 @@ class Balance::BaseCalculator
       income_inflow_sum = income_trades.select { |e| e.amount < 0 }.sum(&:amount)
       income_outflow_sum = income_trades.select { |e| e.amount >= 0 }.sum(&:amount)
 
+      # A bond purchase moves value from cash into the bond, so like a trade it
+      # is also a non-cash flow.
+      bond_entries = entries.select { |e| e.transaction? && e.entryable.bond_position_movement? }
+      bond_cash_inflow_sum = bond_entries.select { |e| e.amount < 0 }.sum(&:amount)
+      bond_cash_outflow_sum = bond_entries.select { |e| e.amount >= 0 }.sum(&:amount)
+
       if account.balance_type == :non_cash && account.accountable_type == "Loan"
         if (change = loan_principal_change(date))
           non_cash_inflows = change.principal_paid
@@ -159,8 +165,8 @@ class Balance::BaseCalculator
         cash_outflows = txn_outflow_sum + trade_cash_outflow_sum + income_outflow_sum
 
         # Trades are inverse (a "buy" is outflow of cash, but "inflow" of non-cash, aka "holdings")
-        non_cash_outflows = trade_cash_inflow_sum.abs
-        non_cash_inflows = trade_cash_outflow_sum
+        non_cash_outflows = trade_cash_inflow_sum.abs + bond_cash_inflow_sum.abs
+        non_cash_inflows = trade_cash_outflow_sum + bond_cash_outflow_sum
       end
 
       {

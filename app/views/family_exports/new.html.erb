@@ -22,6 +22,12 @@
             <%= icon "check", class: "shrink-0 mt-0.5 text-positive" %>
             <span><%= t(".categories_tags_rules") %></span>
           </li>
+          <% if @bond_positions_excluded %>
+            <li class="flex items-start gap-2">
+              <%= icon "minus", class: "shrink-0 mt-0.5 text-secondary" %>
+              <span><%= t(".bond_positions_excluded") %></span>
+            </li>
+          <% end %>
         </ul>
       </div>
 

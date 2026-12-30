@@ -1,6 +1,7 @@
 require "test_helper"
 
 class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
+  include BondPositionsTestHelper
   include PortfolioReturnsTestHelper
   include ActiveJob::TestHelper
 
@@ -56,6 +57,19 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
 
     assert_equal BigDecimal("0"), second.external_flow
     assert_equal BigDecimal("0"), second.unexplained
+    assert_in_delta 0.0, daily_returns.returns.last.last.to_f, 0.000001
+  end
+
+  # A bond purchase turns cash into a bond in the same account, so the
+  # account's value is flat and the day has no flow and no return.
+  test "a bond purchase is not an external flow" do
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    create_bond_position(account: @account, purchased_on: @day_two, amount: 500)
+
+    second = daily_returns.rows.last
+
+    assert_equal BigDecimal("0"), second.external_flow
     assert_in_delta 0.0, daily_returns.returns.last.last.to_f, 0.000001
   end
 

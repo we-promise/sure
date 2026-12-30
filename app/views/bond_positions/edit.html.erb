@@ -1,0 +1,8 @@
+<%= render DS::Dialog.new do |dialog| %>
+  <% dialog.with_header(title: t(".title", account: @account.name)) do %>
+    <%= render DS::Pill.new(label: t("shared.preview")) %>
+  <% end %>
+  <% dialog.with_body do %>
+    <%= render "form", account: @account, bond_position: @bond_position, url: bond_position_path(@bond_position) %>
+  <% end %>
+<% end %>
