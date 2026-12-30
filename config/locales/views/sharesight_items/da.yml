@@ -144,7 +144,7 @@ da:
       title: Tilknyt Sharesight-portefølje
       no_accounts_available: Der er endnu ingen ikke-tilknyttede Sharesight-porteføljer
         tilgængelige.
-      run_sync_hint: Udfør en synkronisering under Indstillinger >; Udbydere, når
+      run_sync_hint: Udfør en synkronisering under Indstillinger > Udbydere, når
         du har gemt din API-klient.
       wait_for_sync: Vent, indtil synkroniseringen af porteføljeoplysningerne er afsluttet.
       balance: Saldo

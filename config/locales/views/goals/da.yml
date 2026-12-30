@@ -23,8 +23,8 @@ da:
         næste synkronisering.
       kpi:
         contributed_label: Indbetalt · inden for de sidste 30 dage
-        velocity_delta_up: ↑ %{percent} %% i forhold til de seneste 30 dage
-        velocity_delta_down: ↓ %{percent} %% i forhold til de seneste 30 dage
+        velocity_delta_up: ↑ %{percent} %% i forhold til de foregående 30 dage
+        velocity_delta_down: ↓ %{percent} %% i forhold til de foregående 30 dage
         velocity_delta_flat: i forhold til de foregående 30 dage
         velocity_delta_zero_base: De første 30 dage af aktiviteten
         needs_this_month_label: Behov i denne måned
@@ -142,7 +142,7 @@ da:
       heading: Der blev trukket penge fra disse konti
       body: Hvis noget af dette beløb er blevet brugt på %{goal}, skal du sige til,
         så tæller det ikke længere med i målet.
-      attribute: Så var det slut
+      attribute: Tilknyt til mål
     show:
       edit: Rediger
       consume: Jeg brugte en del af disse penge

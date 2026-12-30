@@ -141,9 +141,7 @@ da:
           og bliver ignoreret. Jo højere tal, jo flere tages med.
           Det indstilles også af autotune.
         similar_min_neighbours: Forhandlere, der tilslutter sig
-        similar_min_neighbours_hint: Hvor mange næsten-dubletter skal forhandleren
-          have, uden at nogen af dem findes hos en anden? 1 kopierer fra en enkelt transaktion,
-          også fejl.
+        similar_min_neighbours_hint: Antal næsten identiske transaktioner, der skal have samme forhandler uden modstridende forhandlere.
         similar_min_neighbours_option:
           one: 1 forhandler
           other: '%{count} forhandlere'
@@ -235,7 +233,7 @@ da:
           en bestemt kategoris andel skal ligge over en ligelig fordeling.
         word_split: Ord består af
         word_split_ascii: a–z og 0–9
-        word_split_hint: Alle øvrige tegn. Bogstaver i alle skriftsystemer
+        word_split_hint: Alle øvrige tegn splitter ord. Bogstaver i alle skriftsystemer
           holder ord som »Geschäft« eller »Кофейня« sammen; ved indre symboler forbliver
           bogstaver, der er forbundet med ét symbol, også ét ord, f.eks. »mcdonald's«,
           »s/o« og »m&s« (et symbol i hver ende, som i *netflix, fjernes stadig).

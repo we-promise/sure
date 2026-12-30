@@ -186,7 +186,7 @@ da:
         step1_html: Gå til <a href="https://pro.kraken.com/app/settings/api" target="_blank"
           rel="noopener noreferrer" class="underline">Kraken API-indstillinger</a>
         step2: Opret en API-nøgle, der udelukkende giver adgang til »Query Funds«
-          og »Query Closed Orders &; Trades«.
+          og »Query Closed Orders & Trades«.
         step3: Indsæt API-nøglen og den private nøgle nedenfor.
         read_only_title: Kun skrivebeskyttet synkronisering af børs
         read_only_body: Du må ikke tildele tilladelser til handel, annullering, udbetaling,
@@ -323,7 +323,7 @@ da:
           du vil holde styr på.
       fio_panel:
         step_1_html: Log ind på %{link}-netbanken, og åbn Indstillinger → API.
-        step_2: Opret et token med skrivebeskyttet adgang (»Kontoovervågning«). Det
+        step_2: Opret et token med skrivebeskyttet adgang ("Sledování účtu"). Det
           kræver stærk godkendelse og er gyldigt i op til 180 dage.
         step_3: Indsæt tokenet nedenfor, og gem. Ét token gælder for én konto, så
           du skal oprette en forbindelse for hver Fio-konto.
@@ -351,7 +351,7 @@ da:
         disconnect_confirm_named: Afbryd %{name}?
         setup_accounts: Opret konti
         steps:
-          step_1: Gå til »Performance &; Reports« >; »Flex Queries« i din IBKR-kundeportal.
+          step_1: Gå til »Performance & Reports« > »Flex Queries« i din IBKR-kundeportal.
           step_2: Klik på »+«-ikonet i afsnittet »Activity Flex Query« for at oprette
             en ny forespørgsel.
           step_3: Giv din forespørgsel et navn (f.eks. »Sure Sync«), gennemgå derefter

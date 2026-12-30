@@ -11,8 +11,8 @@ da:
       chart_title: Samlet værdi
     subtypes:
       brokerage:
-        short: Mæglervirksomhed
-        long: Mæglervirksomhed
+        short: AKT
+        long: Aktiekonto
       cash_management:
         short: CMA
         long: Kasseføringskonto

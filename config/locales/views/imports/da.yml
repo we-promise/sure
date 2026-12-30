@@ -66,7 +66,7 @@ da:
         error_rows: Fejlrækker
     configurations:
       update:
-        success: Importen er gennemført.
+        success: Importen er konfigureret
         monarch_success: Kontoindstillingerne er gemt.
       monarch:
         title: Tjek hver enkelt Monarch-konto
@@ -84,7 +84,7 @@ da:
           de aktuelle saldi, men forbliver i din formuehistorik. Konti, der er markeret
           som inaktive, har ikke haft nogen aktivitet i de sidste %{days} dage, hvilket
           ikke altid betyder, at de er lukket.
-        help_transactions: Udelad transaktionsfilen, hvis du kun vil importere saldohistorik.
+        help_transactions: Slå transaktioner fra for den relevante konto, hvis du ikke vil importere dem.
         help_balance: Dagens saldo starter med den seneste saldo fra Monarch. Rediger
           den, hvis den er forældet, og den registreres som dagens saldo. Indtast
           skyldige beløb på kort og lån som positive tal.
@@ -268,7 +268,7 @@ da:
       mappings:
         create_account: Opret konto
         csv_mapping_label: '%{mapping} i CSV'
-        sure_mapping_label: '%{mapping} ud af %{product_name}'
+        sure_mapping_label: '%{mapping} i %{product_name}'
         no_accounts: Du har endnu ingen konti. Opret venligst en konto, som vi kan
           bruge til de (ikke-tildelte) rækker i din CSV-fil, eller gå tilbage til
           trinnet »Rens« og angiv et kontonavn, som vi kan bruge.
@@ -771,8 +771,7 @@ da:
           no_text_layer: Denne PDF-fil er en scanning uden tekst, så den kan ikke
             læses som tekst. Læs den som »Auto«, »Billeder« eller »OCR«, hvis en model,
             der er konfigureret her, kan læse scannede sider.
-          needs_documents: Den AI-model, der er opsat her, kan ikke selv læse en PDF-fil.
-            Den læser den i stedet som tekst eller billeder.
+          needs_documents: Prøv at læse PDF'en som tekst eller billeder i stedet.
           needs_vision: Den AI-model, der er opsat her, kan ikke læse billeder af
             sider. Læs det i stedet som tekst.
           needs_ocr_route: Der er ikke konfigureret nogen OCR-model på denne instans.
@@ -829,8 +828,8 @@ da:
         confirm_button: Udgiv alligevel
       ready_for_review_title: Klar til gennemgang
       ready_for_review_description:
-        one: Transaktionen på %{count} fra dit kontoudtog er endnu ikke registreret
-          på denne konto. Gennemgå den og offentliggør den for at tilføje den.
+        one: '%{count} transaktion fra dit kontoudtog er endnu ikke registreret
+          på denne konto. Gennemgå den og offentliggør den for at tilføje den.'
         other: '%{count} transaktioner fra dit kontoudtog er endnu ikke overført til
           denne konto. Gennemgå dem og offentliggør dem for at tilføje dem.'
       transactions_extracted: Udtrukne transaktioner

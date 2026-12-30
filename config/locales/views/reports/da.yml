@@ -57,7 +57,7 @@ da:
       budget_performance: Budgetopfyldelse
       vs_previous: i forhold til den foregående periode
       income_minus_expenses: Indtægter minus udgifter
-      of_budget_used: af det anvendte budget
+      of_budget_used: af budgettet brugt
       no_budget_data: Der foreligger ingen budgetoplysninger for denne periode
     budget_performance:
       title: Budgetopfyldelse

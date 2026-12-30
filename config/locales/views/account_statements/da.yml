@@ -37,9 +37,7 @@ da:
       files_hint: PDF, CSV eller XLSX. Højst %{max_size} MB pr. fil.
       files_label: Rapportfiler
       inbox_upload: Upload
-      period_hint: Sure henter datoen fra PDF-filen, hvis der er angivet en, eller
-        fra en dato i filnavnet (f.eks. 2026-04). Du kan også indstille den i selve
-        dokumentet.
+      period_hint: Sure henter datoen fra PDF-filen, hvis der er angivet en, eller fra en dato i filnavnet (f.eks. 2026-04). Du kan også indstille den på detaljesiden for kontoudtoget.
     index:
       account_label: Konto
       confidence: '%{confidence} match'

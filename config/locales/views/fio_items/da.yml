@@ -15,13 +15,9 @@ da:
         forbindelse.
       account_sync_schedule_failed: Det var ikke muligt at planlægge synkroniseringen
         af Fio-kontoen
-      statement_too_large: Kontoudtoget indeholder flere transaktioner, end Fio kan
-        behandle i én forespørgsel. Flyt synkroniseringsstartdatoen frem, og synkroniser
-        igen.
+      statement_too_large: Kontoudtoget indeholder flere transaktioner, end Fio kan behandle i én forespørgsel. Vælg en senere startdato for synkroniseringen, og synkroniser igen.
       statement_fetch_failed: Det var ikke muligt at hente kontoudtoget fra Fio
-      history_locked: Fio har afvist denne afregningsperiode. Få adgang til kontoens
-        fulde historik i netbanken under Indstillinger → API, og synkroniser derefter
-        igen inden for 10 minutter.
+      history_locked: Fio har afvist denne afregningsperiode. Få adgang til kontoens fulde historik i netbanken under Indstillinger → API, og synkroniser derefter igen inden for 10 minutter.
       sync_failed: Det var ikke muligt at synkronisere Fio-forbindelsen
     sync:
       status:

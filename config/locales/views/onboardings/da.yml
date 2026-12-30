@@ -104,7 +104,7 @@ da:
               at app-assistenten kører, så den vil ikke svare, før en administrator
               ændrer dem.
           external:
-            title: Kontakt din agent, når du er klar.
+            title: Tilslut din agent, når du er klar.
             body: Dette sikrer, at AI forbliver aktiveret på din konto. Når din husstand
               er konfigureret til ekstern chat, bruger samtalerne din konfigurerede
               eksterne assistent i stedet for %{product_name}s indbyggede assistent

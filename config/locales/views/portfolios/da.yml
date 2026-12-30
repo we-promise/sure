@@ -183,10 +183,7 @@ da:
       explainer: Indekset er omregnet til 100 ved periodens start, idet effekten af
         de beløb, du har indbetalt eller hævet, er fjernet. Et niveau på 121 svarer
         til et afkast på 21 %.
-      explainer_value_return: Indekset er omregnet til 100 ved periodens start. Nogle
-        konti har ingen optegnelser over ind- eller udbetalinger, hvorfor disse beløb
-        ikke medregnes og dermed påvirker denne linje. Et niveau på 121 betyder, at
-        værdien er steget med 21 %.
+      explainer_value_return: Indekset er omregnet til 100 ved periodens start. Nogle konti har ingen optegnelser over ind- eller udbetalinger, så effekten af disse beløb fjernes ikke og indgår derfor stadig i indekset. Et niveau på 121 betyder, at værdien er steget med 21 %.
     kpi_row:
       as_of: Pr. %{date}
       day_change: Daglig ændring
@@ -226,10 +223,7 @@ da:
       mwr_ambiguous_hint: De indbetalte og udbetalte beløb skifter retning mere end
         én gang, så der kan være flere forskellige rentesatser, der passer til disse
         pengestrømme. Dette er en af dem.
-      mwr_hint: mwr_hint: Pengevægtet afkast over perioden. Det tager højde for, hvornår pengene
-  blev investeret, så hvert indskud medregnes fra sin faktiske dato, mens det
-  samlede afkast udtrykkes for hele perioden — og derfor kan dette afvige fra en
-  mæglers tal for besiddelsesperioden.
+      mwr_hint: Pengevægtet afkast over perioden. Det tager højde for, hvornår pengene blev investeret, så hvert indskud medregnes fra sin faktiske dato, mens det samlede afkast udtrykkes for hele perioden — og derfor kan dette afvige fra en mæglers tal for besiddelsesperioden.
       rate_missing: Der manglede en valutakurs for en del af denne periode, og derfor
         er de berørte tal udeladt i stedet for at blive omregnet til paritetskursen.
       risk_adjusted_flows_unknown: Vises ikke, så længe der ikke findes oplysninger

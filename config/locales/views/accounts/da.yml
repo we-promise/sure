@@ -213,8 +213,8 @@ da:
         confirm_title: Skal kontoen slettes?
         delete_account: Slet konto
         edit: Rediger
-        import: Importtransaktioner
-        import_trades: Importtransaktioner
+        import: Importer
+        import_trades: Importer handler
         import_transactions: Importtransaktioner
         manage: Administrer konti
         reconcile_all:

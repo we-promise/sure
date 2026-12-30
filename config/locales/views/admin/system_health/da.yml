@@ -566,7 +566,7 @@ da:
             scaffolded: Med støtte
             missing: Ikke konfigureret
           failure_codes:
-            model_not_available: Modellen er ufuldstændig og endnu ikke klar til brug.
+            model_not_available: Udbyderen returnerede ikke den konfigurerede model.
             no_tool_call: Modellen svarede uden at kalde sundhedstjekværktøjet
             tools_refused: Tjenesten behandlede den samme anmodning uden værktøjer
               og afviste den, når værktøjerne blev brugt

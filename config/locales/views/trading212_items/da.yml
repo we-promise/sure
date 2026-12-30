@@ -80,7 +80,7 @@ da:
       title: Tilknyt Trading 212-konto
       no_accounts_available: Der er endnu ingen ikke-tilknyttede Trading 212-konti
         tilgængelige.
-      run_sync_hint: Udfør en synkronisering via Indstillinger >; Udbydere, når
+      run_sync_hint: Udfør en synkronisering via Indstillinger > Udbydere, når
         du har gemt din API-nøgle.
       wait_for_sync: Vent, indtil synkroniseringen af kontooplysningerne er afsluttet.
       balance: Saldo
@@ -100,7 +100,7 @@ da:
         212.
       already_linked: Denne Trading 212-konto er allerede tilknyttet.
       success: Kontoen er nu tilknyttet Trading 212-kontoen.
-      failed: Det lykkedes ikke at oprette forbindelse til Trading 212-kontoen.
+      failed: Det lykkedes ikke at tilknytte Trading 212-kontoen.
     complete_account_setup:
       success:
         one: '%{count} Trading 212-konto er oprettet.'
