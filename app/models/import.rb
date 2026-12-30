@@ -101,6 +101,7 @@ class Import < ApplicationRecord
   before_validation :set_default_number_format
   before_validation :ensure_utf8_encoding
   before_save :ensure_utf8_encoding
+  before_save :strip_null_bytes_from_raw_file_str
   # A claim's kind lasts only as long as the claim: every write that leaves `importing` ends it.
   before_save { self.claim = nil unless importing? }
   normalizes :client_chunk_id, with: ->(value) { value.strip.presence }
@@ -538,6 +539,23 @@ class Import < ApplicationRecord
     end
   end
 
+  # Narrows sync_mappings' account matches for an import that can publish
+  # without a review step. A name is kept only when it matches exactly one
+  # account the user can see. A duplicate, hidden, or unknown name is left
+  # unassigned, so all three look the same and none creates an account.
+  def match_accounts_visible_to(user)
+    account_mappings = mappings.accounts.to_a
+    visible = family.accounts.accessible_by(user).where(name: account_mappings.map(&:key)).group_by(&:name)
+
+    account_mappings.each do |mapping|
+      matches = visible.fetch(mapping.key, [])
+      mapping.mappable = matches.one? ? matches.first : nil
+      mapping.create_when_empty = false
+      mapping.save(validate: false)
+    end
+    mappings.reset
+  end
+
   def mapping_steps
     []
   end
@@ -674,6 +692,32 @@ class Import < ApplicationRecord
     )
   end
 
+  # What an ImportProfile saves from this import: the settings a template
+  # copies, and how the amount column is read, which a template leaves alone.
+  def profile_settings
+    template_attributes(self).merge(
+      attributes.slice("amount_type_strategy", "amount_type_identifier_value", "amount_type_inflow_value")
+    )
+  end
+
+  # Rows read with the old settings are dropped, since their amounts, signs and
+  # dates would be read back with the new ones: the import cannot be published
+  # until the configuration step builds them again. Checked under the row lock
+  # #publish_later claims with, so settings never change under a running job.
+  def apply_profile!(profile)
+    unless profile.family_id == family_id && profile.import_type == type
+      raise ArgumentError, "Profile must belong to the import's family and be for its type"
+    end
+
+    with_lock do
+      raise AlreadyClaimedError, "Import can no longer be configured" unless pending? || failed?
+
+      rows.destroy_all
+      update!(settings_from_profile(profile))
+      forget_parsed_csv
+    end
+  end
+
   # Returns date formats that can successfully parse the file's date samples,
   # filtered to dates within reasonable_date_range.
   # Result: array of { label:, format:, preview: } hashes.
@@ -717,6 +761,19 @@ class Import < ApplicationRecord
   end
 
   private
+    def settings_from_profile(profile)
+      profile.settings
+    end
+
+    # rows_to_skip decides which line holds the headers, so a changed one makes
+    # everything read from the file out of date, and a reload keeps instance
+    # variables.
+    def forget_parsed_csv
+      %i[@parsed_csv @csv_rows @csv_sample @normalized_csv_headers].each do |name|
+        remove_instance_variable(name) if instance_variable_defined?(name)
+      end
+    end
+
     # Only give the claim back if this attempt still owns it. A reread or a
     # later publish that took over in the meantime keeps its own claim.
     def release_publish_claim!(previous_status, token)
@@ -969,6 +1026,18 @@ class Import < ApplicationRecord
         # Handle encoding errors by falling back to common encodings
         try_common_encodings
       end
+    end
+
+    # PostgreSQL text columns cannot store NUL bytes. Strip them after the
+    # encoding has been normalized, since UTF-16 input legitimately contains
+    # NULs until it is converted to UTF-8.
+    def strip_null_bytes_from_raw_file_str
+      return if raw_file_str.nil?
+
+      bytes = raw_file_str.b
+      return unless bytes.include?("\x00")
+
+      self.raw_file_str = bytes.delete("\x00").force_encoding(raw_file_str.encoding)
     end
 
     def try_common_encodings

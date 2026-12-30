@@ -326,6 +326,27 @@ class AccountTest < ActiveSupport::TestCase
     assert_equal 500, account.balance
   end
 
+  test "create_and_sync can leave the opening anchor out" do
+    account = Account.create_and_sync(
+      {
+        family: @family,
+        owner: @admin,
+        name: "Imported Account",
+        balance: 500,
+        currency: "EUR",
+        accountable_type: "Depository",
+        accountable_attributes: {}
+      },
+      skip_initial_sync: true,
+      anchor_opening_balance: false
+    )
+
+    assert account.persisted?
+    assert_equal 500, account.balance
+    assert_not account.has_opening_anchor?
+    assert_equal 0, account.entries.count
+  end
+
   test "create_and_sync creates opening anchor with correct currency" do
     Account.any_instance.stubs(:sync_later)
 
@@ -634,7 +655,7 @@ class AccountTest < ActiveSupport::TestCase
   test "accountable display names expose singular and group contexts" do
     assert_equal "Investment", Investment.singular_display_name
     assert_equal "Investments", Investment.display_name
-    assert_equal "Cash", Depository.singular_display_name
+    assert_equal "Bank account", Depository.singular_display_name
     assert_equal "Cash", Depository.display_name
   end
 

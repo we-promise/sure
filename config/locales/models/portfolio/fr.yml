@@ -1,0 +1,16 @@
+---
+fr:
+  activemodel:
+    errors:
+      models:
+        portfolio/rebalance_plan:
+          attributes:
+            base:
+              no_targets: "Définissez d'abord des allocations cibles totalisant 100 %"
+              missing_rates: "Aucun taux de change n'est disponible pour %{currencies}, le plan ignorerait donc des positions"
+        portfolio/allocation_targets:
+          attributes:
+            weights:
+              unknown_class: "désignent une classe d'actifs inconnue, %{class_name}"
+              total: "doivent totaliser 100, et non %{total}"
+              out_of_range: "de %{class_name} doit être un nombre compris entre 0 et 100"

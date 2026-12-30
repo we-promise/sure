@@ -4,7 +4,8 @@
 #
 # - an empty environment, so the worker's API keys and database URL never reach poppler;
 # - its own process group, killed and reaped with every child after `timeout` seconds;
-# - CPU and address-space limits;
+# - CPU and address-space limits (the address space only where the OS enforces it: macOS
+#   refuses that limit, and the child wouldn't start);
 # - only the requested pages, so a batch that skips a page never renders it (no page limit);
 # - each page's size checked before rendering, from its MediaBox (a page-size bomb would
 #   allocate gigabytes), and after: a page poppler can't allocate comes back as a 1x1 PNG with
@@ -88,7 +89,7 @@ module DocumentFile::PageImages
     pid = begin
       Process.spawn({}, executable, "-png", "-r", DPI.to_s, "-f", first.to_s, "-l", last.to_s, input, prefix,
                     unsetenv_others: true, pgroup: true, chdir: File.dirname(prefix), in: File::NULL, out: File::NULL, err: File::NULL,
-                    rlimit_cpu: LIMITS[:cpu_seconds], rlimit_as: LIMITS[:memory])
+                    **rlimits)
     rescue SystemCallError => error
       raise Error.new("could not start pdftoppm: #{error.message}", code: :failed)
     end
@@ -107,6 +108,13 @@ module DocumentFile::PageImages
     Dir[File.join(File.dirname(prefix), "#{File.basename(prefix)}-*.png")].to_h do |path|
       [ path[/-(\d+)\.png\z/, 1].to_i, File.binread(path) ]
     end
+  end
+
+  # macOS has no address-space limit: its setrlimit rejects RLIMIT_AS with EINVAL. There the
+  # CPU limit and the timeout still bound the child.
+  def rlimits(platform = RUBY_PLATFORM)
+    limits = { rlimit_cpu: LIMITS[:cpu_seconds] }
+    platform.include?("darwin") ? limits : limits.merge(rlimit_as: LIMITS[:memory])
   end
 
   # From the pages' MediaBox, read by pdf-reader, which already parses every upload in process

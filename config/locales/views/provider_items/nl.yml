@@ -1,0 +1,7 @@
+---
+nl:
+  provider_items:
+    destroy:
+      unlink_failed:
+        one: Kan %{count} account niet ontkoppelen. Probeer het opnieuw.
+        other: Kan %{count} accounts niet ontkoppelen. Probeer het opnieuw.
