@@ -18,7 +18,7 @@ en:
       currency_differs: "\"%{value}\" isn't in this account's currency, %{currency}."
       date_unreadable: "Couldn't read the date \"%{value}\". Use YYYY-MM-DD."
       grant_key_missing: A grant ID or a grant date is needed to tell grants apart.
-      grant_type_differs: This grant date already has a grant of the other type. Edit its type if it's the same grant, or give this one a grant ID.
+      grant_type_differs: This grant date already has a grant of the other type. Edit its type if it's the same grant, or give both grants an ID.
       grant_type_unreadable: "Couldn't read the grant type \"%{value}\". Use rsu or option."
       invalid_text: This row has a character that can't be saved. Type its cells again.
       malformed: "The CSV couldn't be read: %{message}"

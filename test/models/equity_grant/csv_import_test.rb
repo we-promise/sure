@@ -182,8 +182,21 @@ class EquityGrant::CsvImportTest < ActiveSupport::TestCase
     assert_equal 1, import(with_id).imported
   end
 
-  test "an ID tells a grant apart from ones of another type, date or ID" do
-    @account.equity_grants.create!(ticker: "ACME", grant_type: "option", grant_date: Date.new(2025, 3, 1))
+  test "a grant saved before its type was given isn't added again when only one copy has an ID" do
+    untyped = [ "grant_id,ticker,grant_date,vest_date,units\nRS1,ACME,2025-03-01,2026-03-15,60\n", "ticker,grant_date,vest_date,units\nACME,2025-03-01,2026-03-15,60\n" ]
+    typed = [ "ticker,grant_type,grant_date,vest_date,units\nACME,option,2025-03-01,2026-03-15,60\n", "grant_id,ticker,grant_type,grant_date,vest_date,units\nRS1,ACME,option,2025-03-01,2026-03-15,60\n" ]
+
+    untyped.zip(typed).each do |first, second|
+      @account.equity_grants.destroy_all
+      import(first)
+
+      assert_match "This grant date already has a grant with", import(second).errors.sole
+      assert_equal 1, @account.equity_grants.count
+    end
+  end
+
+  test "RSUs and options of one day that both have an ID are two grants" do
+    @account.equity_grants.create!(grant_identifier: "OP1", ticker: "ACME", grant_type: "option", grant_date: Date.new(2025, 3, 1))
 
     result = import("grant_id,ticker,grant_type,grant_date,vest_date,units\nRS1,ACME,rsu,2025-03-01,2026-03-15,60\nRS2,ACME,rsu,2025-03-01,2026-03-15,40\n,ACME,rsu,2025-04-01,2026-03-15,20\n")
 

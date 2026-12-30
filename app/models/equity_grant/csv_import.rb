@@ -163,11 +163,13 @@ class EquityGrant::CsvImport
     end
 
     # One of the two having an ID doesn't make them different grants, and a
-    # second copy would count its units twice. Two that both have one are.
+    # second copy would count its units twice. Two that both have one are. As for
+    # rows without IDs, one saved as a type the file doesn't give could be this one.
     def check_not_saved_already(grant, values)
       return unless values[:grant_date]
 
-      alike = account.equity_grants.where({ ticker: grant.ticker.upcase, grant_date: values[:grant_date], grant_type: type_of(values) }.compact)
+      other_types = @types_by_day[day_of(values)].compact - [ type_of(values) ]
+      alike = account.equity_grants.where(ticker: grant.ticker.upcase, grant_date: values[:grant_date]).where.not(grant_type: other_types)
       if grant.grant_identifier
         raise Error, t(:saved_without_id) if alike.exists?(grant_identifier: nil)
       elsif (saved_id = alike.where.not(grant_identifier: nil).pick(:grant_identifier))
