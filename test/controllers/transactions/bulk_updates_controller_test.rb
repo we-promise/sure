@@ -500,6 +500,7 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
     assert_equal Category.second, transaction_entry.transaction.category
     # Tags should be preserved since tag_ids was not in the request
     assert_equal original_tags.map(&:id).sort, transaction_entry.transaction.tag_ids.sort
+    assert_not transaction_entry.transaction.locked?(:tag_ids)
   end
 
   test "bulk update clears tags when tag_ids is blank string array (web multi-select None)" do
@@ -544,6 +545,23 @@ class Transactions::BulkUpdatesControllerTest < ActionDispatch::IntegrationTest
     transaction_entry.reload
     assert_equal Category.second, transaction_entry.transaction.category
     assert_empty transaction_entry.transaction.tags
+  end
+
+  test "bulk update clearing every tag keeps a rule from adding them back" do
+    transaction = @user.family.entries.transactions.first.transaction
+    transaction.update!(tag_ids: [ tags(:one).id ], locked_attributes: {})
+
+    post transactions_bulk_update_url, params: {
+      bulk_update: { entry_ids: [ transaction.entry.id ], tag_ids: [ "" ] }
+    }
+
+    assert_redirected_to transactions_url
+    assert transaction.reload.locked?(:tag_ids)
+
+    Rule::Action.new(rule: rules(:one), action_type: "set_transaction_tags", value: tags(:one).id)
+      .apply(Transaction.where(id: transaction.id))
+
+    assert_empty transaction.reload.tag_ids
   end
 
   test "bulk update replaces tags when tag_ids explicitly provided" do

@@ -171,9 +171,12 @@ class Api::V1::TransactionsController < Api::V1::BaseController
         # Handle tags separately - only when explicitly provided in the request
         # This allows clearing tags with tag_ids: [] while preserving tags when not specified
         if tags_provided?
+          had_tags = @entry.transaction.tags.any?
           @entry.transaction.tag_ids = requested_tag_ids
           @entry.transaction.save!
-          @entry.transaction.lock_attr!(:tag_ids) if @entry.transaction.tags.any?
+          # The mobile app sends tag_ids on every edit, so an empty list only
+          # counts as a tag edit when it removed something.
+          @entry.transaction.lock_attr!(:tag_ids) if had_tags || @entry.transaction.tags.any?
         end
 
         @entry.sync_account_later if sync_needed

@@ -1488,6 +1488,7 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Updated Name Only", @transaction.entry.name
     # Tags should be preserved since tag_ids was not in the request
     assert_equal original_tags.map(&:id).sort, @transaction.tag_ids.sort
+    assert_not @transaction.locked?(:tag_ids)
   end
 
   # Tags belong to a family: another family's tag id is never linked.
@@ -2008,6 +2009,36 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     @transaction.reload
     # Tags should be cleared since tag_ids was explicitly provided as empty
     assert_empty @transaction.tags
+  end
+
+  test "clearing every tag in update keeps a rule from adding them back" do
+    tag = @family.tags.first
+    @transaction.update!(tag_ids: [ tag.id ], locked_attributes: {})
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { tag_ids: [] } },
+        headers: api_headers(@api_key),
+        as: :json
+
+    assert_response :success
+    assert @transaction.reload.locked?(:tag_ids)
+
+    Rule::Action.new(rule: rules(:one), action_type: "set_transaction_tags", value: tag.id)
+      .apply(Transaction.where(id: @transaction.id))
+
+    assert_empty @transaction.reload.tag_ids
+  end
+
+  test "an empty tag list in update leaves an untagged transaction open to rules" do
+    @transaction.update!(tag_ids: [], locked_attributes: {})
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { name: "Updated Name", tag_ids: [] } },
+        headers: api_headers(@api_key),
+        as: :json
+
+    assert_response :success
+    assert_not @transaction.reload.locked?(:tag_ids)
   end
 
   test "should update tags when tag_ids explicitly provided in update" do
