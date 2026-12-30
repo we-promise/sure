@@ -70,11 +70,8 @@ class Financekit::Downstream
   end
 
   private
-    # The earliest entry date these batches touched, by financekit account.
-    # Matching from there on covers what the batches changed, as the import never
-    # removes or changes a transfer's leg. An older pair that only becomes
-    # matchable later, such as when an exchange rate arrives, is left to the next
-    # family sync.
+    # An older pair that only becomes matchable later, such as when an exchange
+    # rate arrives, is left to the next family sync.
     def earliest_changed_dates(batch_ids)
       FinancekitTransaction
         .joins(:entry, financekit_account: { financekit_item: :financekit_batches })
@@ -85,14 +82,10 @@ class Financekit::Downstream
         .minimum("entries.date")
     end
 
-    # The date limits the sync's transfer matching only. Its balances are rebuilt
-    # in full, as the account may be unlinked before the sync runs, and an
-    # unlinked account's balances would otherwise start from a stored balance
-    # this import may have made stale. A running sync may have read the account
-    # before this import, so it is asked for a full resync instead.
+    # A sync that was already queued may have been asked to match older transfers.
     def schedule_account_sync(account, date)
-      sync = account.sync_later(window_start_date: date)
-      sync.request_full_balances! unless sync.request_full_resync_while_running
+      sync = account.sync_later
+      sync.update!(data: { "match_transfers_from" => date }) if sync.previously_new_record?
     end
 
     # Same metadata keys Financekit::Diagnostics derives from a single batch, so

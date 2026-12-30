@@ -248,7 +248,8 @@ class Financekit::InboxTest < ActiveSupport::TestCase
 
     FinancekitInboxJob.perform_now(@item.id)
 
-    assert_equal Date.new(2026, 9, 1), account.syncs.reload.sole.window_start_date
+    assert_equal Date.new(2026, 9, 1), account.syncs.reload.sole.match_transfers_from
+    assert_nil account.syncs.sole.window_start_date, "balances are rebuilt in full"
   end
 
   test "each account syncs from its own earliest date and the family matches from the first" do
@@ -266,7 +267,7 @@ class Financekit::InboxTest < ActiveSupport::TestCase
     FinancekitInboxJob.perform_now(@item.id)
 
     assert_equal [ Date.new(2026, 9, 1), Date.new(2026, 9, 5) ],
-      uploaded_accounts.map { |account| account.syncs.reload.sole.window_start_date }
+      uploaded_accounts.map { |account| account.syncs.reload.sole.match_transfers_from }
   end
 
   test "an uploaded transaction matches one a few days before the earliest date" do
@@ -293,7 +294,7 @@ class Financekit::InboxTest < ActiveSupport::TestCase
 
     FinancekitInboxJob.perform_now(@item.id)
 
-    assert_equal Date.new(2026, 9, 5), account.syncs.reload.sole.window_start_date
+    assert_equal Date.new(2026, 9, 5), account.syncs.reload.sole.match_transfers_from
   end
 
   test "a capture without transactions still syncs the account's balance" do
@@ -305,19 +306,19 @@ class Financekit::InboxTest < ActiveSupport::TestCase
 
     FinancekitInboxJob.perform_now(@item.id)
 
-    assert_equal Date.current, account.syncs.reload.sole.window_start_date
+    assert_equal Date.current, account.syncs.reload.sole.match_transfers_from
   end
 
-  test "a capture landing while its account syncs asks that sync for a full resync" do
+  test "a capture joining a sync that is already queued leaves it matching every transfer" do
     account = @source.account
     account.syncs.destroy_all
-    running = account.syncs.create!(status: "syncing")
+    queued = account.sync_later
     accept_batch
 
     FinancekitInboxJob.perform_now(@item.id)
 
-    assert running.reload.full_resync_requested?
-    assert_equal [ running ], account.syncs.reload.to_a
+    assert_equal queued, account.syncs.reload.sole
+    assert_nil queued.reload.match_transfers_from
   end
 
   test "overlapping downstream workers fan out once" do

@@ -13,16 +13,16 @@ class Account::Syncer
     end
     Rails.logger.info("Processing balances (#{account.linked? ? 'reverse' : 'forward'})")
     import_market_data
-    materialize_balances(window_start_date: sync.full_balances? ? nil : sync.window_start_date)
+    materialize_balances(window_start_date: sync.window_start_date)
     apply_provider_balance_overrides
     report_anchor_dated_away_from_holdings
   end
 
   # A sync from a date on (an entry saved or edited) only changed entries from
   # that date on, so transfer matching only looks at pairs from then; a full
-  # sync matches across the account's whole history.
+  # sync given no date matches across the account's whole history.
   def perform_post_sync(sync = nil)
-    account.family.auto_match_transfers!(account: account, on_or_after: sync&.window_start_date)
+    account.family.auto_match_transfers!(account: account, on_or_after: sync&.match_transfers_from)
     restate_if_cost_basis_method_changed
   end
 

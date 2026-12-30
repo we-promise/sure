@@ -29,13 +29,12 @@ class Account::SyncerTest < ActiveSupport::TestCase
     sync.perform
   end
 
-  test "a sync asked for full balances rebuilds them all and still matches from its window" do
+  test "a full sync matches transfers from its own date when it has one" do
     account = accounts(:depository)
-    sync = account.syncs.create!(window_start_date: Date.new(2026, 3, 10))
-    sync.request_full_balances!
+    sync = account.syncs.create!(data: { "match_transfers_from" => Date.new(2026, 3, 10) })
     Account::MarketDataImporter.any_instance.stubs(:import_all)
-    Balance::Materializer.expects(:new).with(account, strategy: :forward, window_start_date: nil)
-      .returns(stub(materialize_balances: true)).once
+    Balance::Materializer.any_instance.stubs(:materialize_balances)
+
     Family.any_instance.expects(:auto_match_transfers!).with(account: account, on_or_after: Date.new(2026, 3, 10)).once
 
     sync.perform

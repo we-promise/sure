@@ -381,6 +381,9 @@ class Sync < ApplicationRecord
       current = Sync.where(id: id, status: %w[pending syncing]).lock("FOR UPDATE SKIP LOCKED").first
       next false unless current
 
+      # The new request may need older transfers matched too.
+      current.update_columns(data: current.data.except("match_transfers_from")) if current.data&.key?("match_transfers_from")
+
       if current.pending?
         current.expand_window_if_needed(new_window_start_date, new_window_end_date)
         true
@@ -390,6 +393,11 @@ class Sync < ApplicationRecord
     end
     reload if taken
     taken
+  end
+
+  # Can be set apart from the window, so a full sync matches only recent transfers.
+  def match_transfers_from
+    data&.dig("match_transfers_from")&.to_date || window_start_date
   end
 
   # If a sync is pending, we can adjust the window if new syncs are created with a wider window.
@@ -456,17 +464,6 @@ class Sync < ApplicationRecord
   # sync and be lost.
   def request_full_resync_while_running
     while_running { update_columns(full_resync_requested: true) }
-  end
-
-  # Has an account's sync rebuild its whole balance history, leaving its window
-  # to limit only the transfer matching. Call it on a pending sync, in the
-  # transaction that requested it, so the sync cannot start without it.
-  def request_full_balances!
-    update!(data: (data || {}).merge("full_balances" => true))
-  end
-
-  def full_balances?
-    data&.dig("full_balances") == true
   end
 
   protected
@@ -536,14 +533,12 @@ class Sync < ApplicationRecord
     # drop the loaded syncable.
     def start_with_current_window!
       Sync.transaction do
-        status, start_date, end_date, current_data = Sync.where(id: id).lock
-          .pick(:status, :window_start_date, :window_end_date, :data)
+        status, start_date, end_date = Sync.where(id: id).lock.pick(:status, :window_start_date, :window_end_date)
         next false unless status == "pending"
 
         self.window_start_date = start_date
         self.window_end_date = end_date
-        self.data = current_data
-        clear_attribute_changes(%i[window_start_date window_end_date data])
+        clear_attribute_changes(%i[window_start_date window_end_date])
         start!
         true
       end

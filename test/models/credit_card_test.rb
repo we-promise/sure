@@ -2048,48 +2048,6 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("3.06"), card.cycle_interest(last_close: last_close, as_of: as_of).first.amount
   end
 
-  # A sync asked for full balances rebuilds every day, whatever its window.
-  test "a completed sync with full balances clears an older one its window does not reach" do
-    card = interest_card(close_day: 10, due_day: 26)
-    charge(card.account, Date.new(2026, 9, 20), 1000)
-    charge(card.account, Date.new(2026, 10, 15), 100)
-    last_close = Date.new(2026, 10, 10)
-    as_of = Date.new(2026, 10, 16)
-
-    failed = card.account.syncs.create!(window_start_date: Date.new(2026, 10, 1))
-    failed.update_columns(status: "failed", created_at: 10.minutes.ago)
-    newer = card.account.syncs.create!(window_start_date: Date.new(2026, 10, 15))
-    newer.update_columns(status: "completed", created_at: 5.minutes.ago)
-    assert_nil card.cycle_interest(last_close: last_close, as_of: as_of)
-
-    newer.request_full_balances!
-    assert_equal BigDecimal("3.06"), card.cycle_interest(last_close: last_close, as_of: as_of).first.amount
-  end
-
-  test "cycle interest is unknown while a sync with full balances has not completed, whatever its window" do
-    card = interest_card(close_day: 10, due_day: 26)
-    charge(card.account, Date.new(2026, 9, 20), 1000)
-    charge(card.account, Date.new(2026, 10, 15), 100)
-    last_close = Date.new(2026, 10, 10)
-    as_of = Date.new(2026, 10, 16)
-
-    sync = card.account.syncs.create!(window_start_date: Date.new(2026, 10, 17), created_at: 10.minutes.ago)
-    assert_equal BigDecimal("3.06"), card.cycle_interest(last_close: last_close, as_of: as_of).first.amount
-
-    sync.request_full_balances!
-    %w[pending failed].each do |status|
-      sync.update_columns(status: status)
-      assert_nil card.cycle_interest(last_close: last_close, as_of: as_of), status
-    end
-
-    # Only another full rebuild covers it
-    newer = card.account.syncs.create!(window_start_date: Date.new(2026, 9, 25))
-    newer.update_columns(status: "completed", created_at: 5.minutes.ago)
-    assert_nil card.cycle_interest(last_close: last_close, as_of: as_of)
-    newer.request_full_balances!
-    assert_equal BigDecimal("3.06"), card.cycle_interest(last_close: last_close, as_of: as_of).first.amount
-  end
-
   # A linked account's balances are rebuilt from the provider's balance on
   # every sync, whatever the window, so any newer completed sync clears an
   # older one.

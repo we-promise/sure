@@ -33,29 +33,6 @@ class Financekit::DisconnectTest < ActiveSupport::TestCase
     assert_equal 112.66.to_d, account.reload.balance
   end
 
-  test "an import's sync rebuilds all balances when the account is unlinked before it runs" do
-    first = accept_and_apply
-    account = @source.account
-    account.entries.create!(name: "Opening balance", amount: 100, currency: "USD", date: Date.new(2026, 8, 1),
-      entryable: Valuation.new(kind: "opening_anchor"))
-    account.entries.create!(name: "Coffee", amount: 5, currency: "USD", date: Date.current,
-      entryable: Transaction.new)
-    Balance::Materializer.new(Account.find(account.id), strategy: :forward).materialize_balances
-    assert_equal 87.66.to_d, account.balances.find_by!(date: Date.yesterday, currency: "USD").balance
-
-    account.entries.find_by!(source: "financekit").destroy!
-    account.syncs.destroy_all
-    accept_and_apply(financekit_payload(sequence: 2, predecessor_digest: first.payload_digest,
-      events: financekit_events.first(2)))
-    sync = account.syncs.reload.sole
-    assert_equal Date.current, sync.window_start_date
-
-    @item.disconnect!
-    Account::Syncer.new(Account.find(account.id)).perform_sync(sync)
-
-    assert_equal 100.to_d, account.balances.find_by!(date: Date.yesterday, currency: "USD").balance
-  end
-
   test "a discard records the request and hands the deletion to a job" do
     accept_and_apply
 
