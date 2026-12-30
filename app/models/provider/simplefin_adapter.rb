@@ -40,9 +40,9 @@ class Provider::SimplefinAdapter < Provider::Base
 
   # An empty list is a report of nothing held; nil means holdings were not fetched.
   def self.links_reporting_no_holdings(links)
-    links.where(provider_type: "SimplefinAccount").includes(:provider).select do |link|
-      link.provider.raw_holdings_payload == []
-    end
+    own = links.select { |link| link.provider_type == "SimplefinAccount" }
+    ActiveRecord::Associations::Preloader.new(records: own, associations: :provider).call
+    own.select { |link| link.provider.raw_holdings_payload == [] }
   end
 
   def provider_name

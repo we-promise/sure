@@ -159,7 +159,7 @@ class Provider::Base
   # so their rows must not stand for the account's current snapshot. Empty when
   # the provider has no such report, or records it on its holdings instead.
   # Answered for many links at once, in Ruby: provider payloads can be encrypted.
-  # @param links [ActiveRecord::Relation<AccountProvider>]
+  # @param links [Array<AccountProvider>] Links of any provider
   # @return [Array<AccountProvider>]
   def self.links_reporting_no_holdings(links)
     []
