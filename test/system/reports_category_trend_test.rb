@@ -23,9 +23,7 @@ class ReportsCategoryTrendTest < ApplicationSystemTestCase
     assert_selector "h3", text: I18n.t("reports.trends.category_trend.title")
     assert_current_path(/trend_category_ids/)
 
-    click_link I18n.t("reports.trends.category_trend.year")
-
-    assert_current_path(/trend_granularity=year/)
+    open_year_view
     assert_selector "[data-controller='multi-series-chart'] svg"
   end
 
@@ -107,13 +105,18 @@ class ReportsCategoryTrendTest < ApplicationSystemTestCase
 
     assert_selector "[data-controller='multi-series-chart'] svg", minimum: 1
     assert_current_path(/trend_category_ids/)
-    click_link I18n.t("reports.trends.category_trend.year")
-
-    assert_current_path(/trend_granularity=year/)
+    open_year_view
     assert_selector "[data-controller='multi-series-chart'] svg circle", minimum: 1
   end
 
   private
+    # Turbo changes the URL only once the response arrives, and a report over
+    # several years can take longer than the default wait on a busy machine.
+    def open_year_view
+      click_link I18n.t("reports.trends.category_trend.year")
+      assert_current_path(/trend_granularity=year/, wait: 20)
+    end
+
     # At a phone height the popover floats over the fixed bottom navigation.
     # A pointer click can land on the navigation's Transactions link instead of
     # the picker's button, a label or Apply, so open it, set the checkboxes and
