@@ -465,22 +465,17 @@ class Sync < ApplicationRecord
       starts_inside && ends_inside
     end
 
+    # Walks the whole tree, one query per level. A finished sync can still have
+    # pending ones under it: SimpleFIN's completes right after it queues its
+    # accounts, and one that raises after queueing them is failed.
     def cancel_pending_descendants!
-      # Load all descendant IDs in a single recursive CTE query to avoid N+1.
-      quoted_id = self.class.connection.quote(id)
-      descendant_ids = self.class.connection.select_values(<<~SQL.squish)
-        WITH RECURSIVE descendants AS (
-          SELECT id FROM syncs WHERE parent_id = #{quoted_id}
-          UNION ALL
-          SELECT s.id FROM syncs s INNER JOIN descendants d ON s.parent_id = d.id
-        )
-        SELECT id FROM descendants
-      SQL
+      level = children.to_a
 
-      return if descendant_ids.empty?
-
-      Sync.where(id: descendant_ids).incomplete.find_each do |descendant|
-        descendant.with_lock { descendant.mark_stale! if descendant.pending? }
+      while level.any?
+        level.select(&:pending?).each do |sync|
+          sync.with_lock { sync.mark_stale! if sync.pending? }
+        end
+        level = Sync.where(parent_id: level.map(&:id)).to_a
       end
     end
 
