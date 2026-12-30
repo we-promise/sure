@@ -25,6 +25,7 @@ id:
       moniker_group: Sekelompok orang (perusahaan, klub, organisasi, jenis lainnya)
       country: Negara
       submit: Lanjutkan
+      skip: "Lewati, gunakan default"
     preferences:
       title: Atur preferensi Anda
       subtitle: Mari konfigurasikan preferensi Anda.
@@ -109,3 +110,5 @@ id:
       in_40_days_description: Kami akan memberi tahu Anda agar tidak lupa mengekspor data Anda.
       in_45_days: Dalam 45 hari (%{date})
       in_45_days_description: Kami akan menghapus data Anda — berkontribusilah untuk terus menggunakan Sure di sini!
+    skip:
+      success: "Pengaturan dilewati. Mata uang utama Anda adalah %{currency}."

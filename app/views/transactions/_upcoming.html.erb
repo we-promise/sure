@@ -10,7 +10,7 @@
         <div id="upcoming-group-<%= date %>" class="bg-container-inset rounded-xl p-1 w-full">
           <div class="py-2 px-4 flex items-center justify-between font-medium text-xs text-secondary">
             <p class="uppercase space-x-1.5">
-              <%= tag.span I18n.l(date, format: :long) %>
+              <%= tag.span format_date(date) %>
               <span>&middot;</span>
               <%= tag.span transactions.size %>
             </p>
