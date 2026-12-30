@@ -55,6 +55,7 @@ en:
       actions: Actions
       add_vests: "Add vests to %{grant}"
       delete: "Delete %{grant}"
+      delete_confirm_body: All its vests are deleted with it, including the units withheld and proceeds recorded on them. This can't be undone.
       edit: "Edit %{grant}"
       forfeit: "Forfeit the rest of %{grant}"
       forfeit_confirm: Forfeit

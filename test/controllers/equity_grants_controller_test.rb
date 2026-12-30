@@ -171,6 +171,20 @@ class EquityGrantsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the button that deletes a grant says its vests go too" do
+    get account_equity_grants_url(@account)
+
+    assert_includes response.body, "All its vests are deleted with it"
+  end
+
+  test "an account whose subtype was changed can still add to its grants" do
+    @account.investment.update!(subtype: "brokerage")
+
+    get account_equity_grants_url(@account)
+    assert_select "a[href='#{new_account_equity_grant_path(@account)}']"
+    assert_difference("@account.equity_grants.count", 1) { post account_equity_grants_url(@account), params: { equity_grant: { ticker: "WXYZ" } } }
+  end
+
   test "an update without the grant's fields is a bad request" do
     grant = @account.equity_grants.create!(ticker: "ACME")
 

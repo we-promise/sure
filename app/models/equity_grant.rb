@@ -1,6 +1,6 @@
 # A stock award (RSUs or options) with its vesting schedule, on an Investment
-# account. New ones are entered on the "stock_plan" subtype, and a grant stays
-# valid if its account's subtype is changed later.
+# account. The Grants tab is on "stock_plan" accounts, and stays on one whose
+# subtype is changed later while it has grants, which can still be added to.
 #
 # Grants are tracked alongside the account, not as holdings: vests don't create
 # lots, so they don't change the account's balance or net worth.

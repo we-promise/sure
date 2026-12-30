@@ -33,7 +33,7 @@
           <% end %>
           <%= render DS::Button.new(variant: :icon, size: :sm, icon: "trash-2", href: equity_grant_path(grant), method: :delete, frame: "_top",
                                     aria: { label: t(".delete", grant: labels[grant.id]) },
-                                    confirm: CustomConfirm.for_resource_deletion(labels[grant.id])) %>
+                                    confirm: CustomConfirm.for_resource_deletion(labels[grant.id], body: t(".delete_confirm_body"))) %>
         </div>
       <% end %>
     <% end %>

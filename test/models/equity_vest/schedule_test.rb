@@ -74,6 +74,15 @@ class EquityVest::ScheduleTest < ActiveSupport::TestCase
     assert_empty @grant.vests.reload
   end
 
+  test "refuses them when the grant was deleted while the schedule was being saved" do
+    schedule = build(vest_date: "2026-03-15", units: "20")
+    assert schedule.valid?
+    EquityGrant.find(@grant.id).destroy!
+
+    assert_not schedule.save
+    assert_equal [ :grant ], schedule.errors.attribute_names
+  end
+
   private
     def build(**attributes)
       EquityVest::Schedule.new(account: @account, equity_grant_id: @grant.id, **attributes)
