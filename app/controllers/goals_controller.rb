@@ -30,7 +30,7 @@ class GoalsController < ApplicationController
     @grid_goals = @active_goals + @completed_goals
 
     @viewer_account_ids = Current.user.accessible_accounts.pluck(:id).to_set
-    @linkable_account_count = Current.user.accessible_accounts.where(accountable_type: FUNDABLE_TYPES).visible.count
+    @linkable_account_count = linkable_accounts_scope.count
     @kpi = kpi_payload(@active_goals)
     @any_pending_pledge = @active_goals.any? do |goal|
       goal.open_pledges.any? { |pledge| @viewer_account_ids.include?(pledge.account_id) }
@@ -220,22 +220,22 @@ class GoalsController < ApplicationController
       return [] if ids.blank?
 
       ids = Array(ids).reject(&:blank?)
-      Current.user.accessible_accounts.where(accountable_type: FUNDABLE_TYPES).visible.where(id: ids).to_a
+      linkable_accounts_scope.where(id: ids).to_a
     end
 
     def linkable_accounts_for_new
-      Current.user.accessible_accounts.where(accountable_type: FUNDABLE_TYPES).visible.alphabetically.to_a
+      linkable_accounts_scope.alphabetically.to_a
+    end
+
+    def linkable_accounts_scope
+      Current.user.accessible_accounts.where(accountable_type: FUNDABLE_TYPES).visible
     end
 
     def sync_linked_accounts!(goal, accounts, allocations = {})
       desired_ids = accounts.map(&:id).to_set
-      current_ids = goal.goal_accounts.pluck(:account_id).to_set
-
-      # Only unlink accounts the current user can actually see in the picker.
-      # A family goal may be linked to another member's private account, which
-      # never renders as a checkbox — so its absence from the submitted set is
-      # not an intentional removal and must not destroy the link.
-      removable_ids = Current.user.accessible_accounts.where(id: current_ids.to_a).pluck(:id).to_set
+      # The picker omits disabled accounts and accounts private to other members.
+      # Keep those links when the form submits only the accounts it displays.
+      removable_ids = linkable_accounts_scope.where(id: goal.goal_accounts.select(:account_id)).pluck(:id).to_set
 
       goal.unlink_accounts!((removable_ids - desired_ids).to_a)
       goal.goal_accounts.reload

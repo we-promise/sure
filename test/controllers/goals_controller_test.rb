@@ -374,6 +374,26 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ kept ], @goal.reload.open_pledges.to_a
   end
 
+  test "renaming a goal preserves a disabled account's link, earmark, and open pledge" do
+    link = goal_accounts(:vacation_italy_connected)
+    link.update!(allocated_amount: 500)
+    pledge = @goal.goal_pledges.create!(account: @connected, amount: 50)
+    @connected.disable!
+
+    get edit_goal_url(@goal)
+    assert_response :success
+    assert_select "#goal_account_ids_#{@depository.id}[checked]", 1
+    assert_select "#goal_account_ids_#{@connected.id}", 0
+
+    patch goal_url(@goal), params: { goal: { name: "Italy Fund", account_ids: [ @depository.id ] } }
+
+    assert_redirected_to goal_path(@goal)
+    assert_equal "Italy Fund", @goal.reload.name
+    assert_equal link.id, @goal.goal_accounts.find_by!(account: @connected).id
+    assert_equal 500, link.reload.allocated_amount
+    assert pledge.reload.status_open?
+  end
+
   test "a rejected account replacement rolls back both unlinking and pledge cancellation" do
     patch goal_url(@goal), params: { goal: { kind: "maintained", account_ids: [ accounts(:vehicle).id ] } }
 
