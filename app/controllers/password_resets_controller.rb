@@ -75,7 +75,8 @@ class PasswordResetsController < ApplicationController
     end
 
     def set_user_by_token
-      @user = User.find_by_token_for(:password_reset, params[:token])
+      token = params[:token]
+      @user = User.find_by_token_for(:password_reset, token) if token.is_a?(String)
       redirect_to new_password_reset_path, alert: t("password_resets.update.invalid_token") unless @user.present?
     end
 
