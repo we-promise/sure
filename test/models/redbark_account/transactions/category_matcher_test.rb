@@ -73,6 +73,14 @@ class RedbarkAccount::Transactions::CategoryMatcherTest < ActiveSupport::TestCas
     assert_equal ukrainian, matcher.match("FOOD_AND_DRINK")&.name
   end
 
+  # "Transport" is the French and German default name for the same group.
+  test "prefers the default in the family's locale to a name from another locale" do
+    categories = [ "Transport", "Transportation" ].each_with_index.map { |name, index| Struct.new(:id, :name).new(index, name) }
+    matcher = RedbarkAccount::Transactions::CategoryMatcher.new(categories, locale: "en")
+
+    assert_equal "Transportation", matcher.match("TRANSPORTATION")&.name
+  end
+
   test "falls back to merchant_category_code when category is blank" do
     assert_equal "Groceries", @matcher.match(nil, 5411)&.name
     assert_equal "Travel", @matcher.match("", 7011)&.name
