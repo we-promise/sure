@@ -26,12 +26,11 @@ class SimplefinAccount::Transactions::Processor
     error_count = 0
 
     # Use a shared adapter to accumulate skipped entries across all transactions
-    adapter = Account::ProviderImportAdapter.new(acct) if acct
+    adapter = Account::ProviderImportAdapter.new(acct, listed_external_ids: listed_external_ids) if acct
 
     # Each entry is processed inside a transaction, but to avoid locking up the DB when
     # there are hundreds or thousands of transactions, we process them individually.
     transactions.each do |transaction_data|
-      adapter&.still_pending_external_ids = still_pending_external_ids(transaction_data)
       SimplefinEntry::Processor.new(
         transaction_data,
         simplefin_account: simplefin_account,
@@ -53,14 +52,10 @@ class SimplefinAccount::Transactions::Processor
 
   private
 
-    # The rows the last response lists as pending, except any that reads the same
-    # as the incoming row, which may be its booked copy. The stored rows can't tell:
-    # they keep a pending row after its booked copy came under another id.
-    def still_pending_external_ids(incoming)
-      @still_pending ||= simplefin_account.raw_payload.to_h.with_indifferent_access[:transactions].to_a
-        .select { |row| SimplefinEntry::Processor.pending?(row) }
-      content = ->(row) { row.with_indifferent_access.values_at(:amount, :description, :payee) }
-      @still_pending.reject { |row| content.(row) == content.(incoming) }.map { |row| "simplefin_#{row[:id]}" }
+    # From the last response, as the stored rows keep a pending row after its
+    # booked copy came under another id.
+    def listed_external_ids
+      simplefin_account.raw_payload.to_h.with_indifferent_access[:transactions].to_a.map { |row| "simplefin_#{row[:id]}" }
     end
 
     # TODO: When SimpleFIN category matching is wired up (SimplefinAccount::Transactions::CategoryMatcher

@@ -26,10 +26,11 @@ class LunchflowEntry::Processor
 
   # lunchflow_transaction is the raw hash fetched from Lunchflow API and converted to JSONB
   # Transaction structure: { id, accountId, amount, currency, date, merchant, description, isPending }
-  def initialize(lunchflow_transaction, lunchflow_account:, occurrence: 0)
+  def initialize(lunchflow_transaction, lunchflow_account:, occurrence: 0, import_adapter: nil)
     @lunchflow_transaction = lunchflow_transaction
     @lunchflow_account = lunchflow_account
     @occurrence = occurrence
+    @import_adapter = import_adapter
   end
 
   def process
