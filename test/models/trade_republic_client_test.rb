@@ -741,7 +741,7 @@ class TradeRepublicClientTest < ActiveSupport::TestCase
 
   test "sync reports an expired session when the switch is unauthorized" do
     session = stub_subject_session
-    session.expects(:post).returns(Net::HTTPUnauthorized.new("1.1", "401", "Unauthorized"))
+    session.expects(:post).returns(Net::HTTPUnauthorized.new("1.1", "401", "Unauthorized").tap { |r| r.stubs(:body).returns("{}") })
 
     result = @client.sync(session_txt: "session", subject_id: "CUSTOMER-JOINT")
 

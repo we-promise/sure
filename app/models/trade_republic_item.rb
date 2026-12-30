@@ -320,7 +320,8 @@ class TradeRepublicItem < ApplicationRecord
   def reconciliation_summary
     trade_republic_accounts.filter_map do |provider_account|
       account = provider_account.current_account
-      next if account.blank?
+      # Without a reading there is nothing to reconcile against.
+      next if account.blank? || provider_account.current_balance.nil?
 
       expected = provider_account.account_balance.to_d
       actual = account.balance.to_d

@@ -32,5 +32,7 @@ class TradeRepublicAccountProcessorTest < ActiveSupport::TestCase
 
     assert_equal BigDecimal("1234"), account.reload.balance.to_d
     assert_not account.has_current_anchor?
+    summary = provider_account.trade_republic_item.reconciliation_summary
+    assert_not_includes summary.map { |row| row[:account_id] }, account.id
   end
 end

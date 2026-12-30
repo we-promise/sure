@@ -880,8 +880,9 @@ class Provider::TradeRepublicClient
     def parse_json(response)
       JSON.parse(response.body.to_s)
     rescue JSON::ParserError
-      # The parser message quotes the response, which ends up in logs.
-      raise MalformedResponse, "Trade Republic returned invalid JSON"
+      # The parser error quotes the response, so it must not reach logs, not
+      # even as the cause.
+      raise MalformedResponse, "Trade Republic returned invalid JSON", cause: nil
     end
 
     def raise_http_error(response, login: false)
@@ -1076,8 +1077,8 @@ class Provider::TradeRepublicClient
 
     def parse_payload(payload)
       JSON.parse(payload.presence || "{}")
-    rescue JSON::ParserError => e
-      raise MalformedResponse, "Trade Republic WebSocket payload is invalid: #{e.message}"
+    rescue JSON::ParserError
+      raise MalformedResponse, "Trade Republic WebSocket payload is invalid", cause: nil
     end
 
     def apply_delta(previous, delta)
