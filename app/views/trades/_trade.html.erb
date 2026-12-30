@@ -6,10 +6,10 @@
 
 <%= turbo_frame_tag dom_id(entry) do %>
   <%= turbo_frame_tag dom_id(trade) do %>
-    <div class="group grid grid-cols-12 items-center [html[data-layout-animating]_&:not(:has([aria-expanded=true])):not(:has([role=tooltip]:not(.hidden)))]:[content-visibility:auto] [contain-intrinsic-size:auto_--spacing(18)] <%= entry.excluded ? "text-secondary bg-surface-inset" : "text-primary" %> text-sm font-medium p-4"
+    <div class="group flex lg:grid lg:grid-cols-12 items-center [html[data-layout-animating]_&:not(:has([aria-expanded=true])):not(:has([role=tooltip]:not(.hidden)))]:[content-visibility:auto] [contain-intrinsic-size:auto_--spacing(18)] <%= entry.excluded ? "text-secondary bg-surface-inset" : "text-primary" %> text-sm font-medium p-4"
          data-controller="clickable-row"
          data-action="click->clickable-row#open">
-      <div class="col-span-8 flex items-center gap-4">
+      <div class="pr-4 col-span-7 flex flex-1 items-center gap-4 min-w-0">
         <%= check_box_tag dom_id(entry, "selection"),
                         class: "checkbox checkbox--light hidden lg:block",
                         data: {
@@ -68,7 +68,7 @@
         <%= render "investment_activity/quick_edit_badge", entry: entry, entryable: trade, view_ctx: view_ctx, is_filtered: is_filtered %>
       </div>
 
-      <div class="shrink-0 col-span-4 lg:col-span-2 ml-auto flex items-center justify-end gap-2">
+      <div class="shrink-0 col-span-3 ml-auto lg:ml-0 flex items-center justify-end gap-2">
         <%# Protection indicator - shows on hover when entry is protected from sync %>
         <% if entry.protected_from_sync? && !entry.excluded? %>
           <%= link_to entry_path(entry, drawer_params),
@@ -81,7 +81,7 @@
 
         <%= content_tag :p,
                     format_money(-entry.amount_money),
-                    class: ["privacy-sensitive", "text-green-600": entry.amount.negative?] %>
+                    class: ["privacy-sensitive whitespace-nowrap", "text-green-600": entry.amount.negative?] %>
       </div>
     </div>
   <% end %>
