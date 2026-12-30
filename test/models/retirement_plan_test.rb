@@ -593,6 +593,53 @@ class RetirementPlanTest < ActiveSupport::TestCase
     end
   end
 
+  # Nothing here has a rate into the loan's euros. In pounds alone, 100 repaid
+  # and 300 credited leave 600 of the 1,000 charged. Beside a charge in euros,
+  # or a repayment in euros or yen, the payments cover what they can't be
+  # compared with, and a principal-only transfer pays none of it.
+  test "a repayment covers no more than it paid of charges in its own currency" do
+    { [ [ [ -100, "GBP" ] ], [ [ 1_000, "GBP" ], [ -300, "GBP" ] ] ] => 2_700,
+      [ [ [ -100, "GBP" ] ], [ [ 1_000, "GBP" ] ] ] => 3_000,
+      [ [ [ -60, "GBP" ], [ -40, "GBP" ] ], [ [ 1_000, "GBP" ] ] ] => 3_000,
+      [ [ [ -1_000, "GBP" ] ], [ [ 1_000, "GBP" ] ] ] => 3_000,
+      [ [ [ -1_200, "GBP" ] ], [ [ 1_000, "GBP" ] ] ] => 3_200,
+      [ [ [ -100, "GBP" ] ], [ [ 1_000, "GBP" ], [ 500, "EUR" ] ] ] => 3_000,
+      [ [ [ -100, "GBP" ], [ -100, "EUR" ] ], [ [ 1_000, "GBP" ] ] ] => 2_200,
+      [ [ [ -100, "GBP" ], [ -100, "JPY" ] ], [ [ 1_000, "GBP" ] ] ] => 2_200 }.each do |(repaid, rows), expenses|
+      mine = own_account(owner: @member, amount: 1_000)
+      loan = own_account(owner: @member, amount: 200_000, currency: "EUR", accountable: amortising_loan)
+      %w[EUR GBP JPY].each { |currency| ExchangeRate.find_or_create_by!(from_currency: currency, to_currency: "USD", date: AS_OF - 1.month) { |rate| rate.rate = 1 } }
+      [ -5_000, 2_000 ].each { |amount| create_transaction(account: mine, date: AS_OF - 1.month, amount: amount) }
+      repaid.each { |amount, currency| create_transaction(account: loan, date: AS_OF - 1.month, amount: amount, currency: currency, kind: "loan_payment") }
+      rows.each { |amount, currency| create_transaction(account: loan, date: AS_OF - 1.month, amount: amount, currency: currency) }
+
+      projection = RetirementPlan.for(@member).projection(as_of: AS_OF)
+
+      assert_equal [ 5_000, expenses, 5_000 - expenses ].map { |amount| amount * 12 },
+                   [ projection.annual_income, projection.annual_expenses, projection.annual_contribution ].map { |amount| amount.round(2) }, "#{repaid} against #{rows}"
+      [ mine, loan ].each(&:destroy!)
+    end
+  end
+
+  # The 100 repaid covers 100 of the 1,000 charged, with or without 900 of
+  # principal moved beside it.
+  test "a principal-only transfer pays no charges in a currency with no rate into the loan's" do
+    [ true, false ].each do |transferred|
+      mine = own_account(owner: @member, amount: 1_000)
+      loan = own_account(owner: @member, amount: 200_000, currency: "EUR", accountable: amortising_loan)
+      loan.loan.update!(principal_only_transfers: true)
+      %w[EUR GBP].each { |currency| ExchangeRate.find_or_create_by!(from_currency: currency, to_currency: "USD", date: AS_OF - 1.month) { |rate| rate.rate = 1 } }
+      create_transaction(account: mine, date: AS_OF - 1.month, amount: 2_000)
+      create_transfer(from_account: mine, to_account: loan, amount: 900, date: AS_OF - 1.month).outflow_transaction.update!(kind: "loan_payment") if transferred
+      create_transaction(account: loan, date: AS_OF - 1.month, amount: -100, currency: "GBP", kind: "loan_payment")
+      create_transaction(account: loan, date: AS_OF - 1.month, amount: 1_000, currency: "GBP")
+
+      expected = 2_000 + 100 + 900 + (transferred ? 900 : 0)
+      assert_equal expected * 12, RetirementPlan.for(@member).projection(as_of: AS_OF).annual_expenses.round(2), "transferred: #{transferred}"
+      [ mine, loan ].each(&:destroy!)
+    end
+  end
+
   # The payment counts through its rate into dollars, so the interest would be
   # counted beside it.
   test "a repayment that cannot be compared with the loan's charges covers them" do
@@ -674,6 +721,28 @@ class RetirementPlanTest < ActiveSupport::TestCase
 
       assert_equal (2_000 + kept) * 12, RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs, "#{amount} on the #{day}th beside #{interest.first(6).map(&:last)}"
       [ mine, loan ].each(&:destroy!)
+    end
+  end
+
+  # The lender posts weekends after them and a holiday ahead of it, or the other
+  # way round, or both after. With no premium, all 560 is interest.
+  test "a premium on a weekend stays in living costs whichever way a holiday is posted" do
+    weekdays = (Date.new(2026, 2, 1)..Date.new(2026, 2, 28)).select(&:on_weekday?)
+    holiday_ahead = weekdays.reject { |date| date.day == 12 }.map { |date| [ date, date.monday? ? 60 : (date.day == 11 ? 40 : 20) ] }
+    holiday_after = weekdays.reject { |date| date.day == 11 }.map { |date| [ date, date.friday? ? 60 : (date.day == 12 ? 40 : 20) ] }
+
+    both_after = weekdays.reject { |date| date.day == 11 }.map { |date| [ date, date.monday? ? 60 : (date.day == 12 ? 40 : 20) ] }
+
+    [ holiday_ahead, holiday_after, both_after ].each do |interest|
+      { 7 => 43, 8 => 43, 14 => 37, 21 => 43, nil => 0 }.each do |day, kept|
+        mine, loan = loan_charged([])
+        loan.loan.update!(interest_rate: BigDecimal("3.65"), day_count_convention: "actual_365")
+        interest.each { |date, posted| create_transaction(account: loan, date: date, amount: posted) }
+        create_transaction(account: loan, date: Date.new(2026, 2, day), amount: kept) if day
+
+        assert_equal (2_000 + kept) * 12, RetirementPlan.for(@member).projection(as_of: AS_OF).annual_living_costs, "#{kept} on the #{day}th beside #{interest.first(9).map(&:last)}"
+        [ mine, loan ].each(&:destroy!)
+      end
     end
   end
 

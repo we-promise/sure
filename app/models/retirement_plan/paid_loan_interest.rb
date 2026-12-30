@@ -55,9 +55,10 @@ class RetirementPlan::PaidLoanInterest
   # `amount` and `paid`, what the month's payments could pay of its charges, are
   # in the loan's currency, and nil with no rate into it. `credit` is the lender
   # paying some back, known without a rate, as is `posted`, the amount in the row's
-  # own `currency`. `transfer_fee` is a fee recorded with a transfer into the loan,
-  # which is known not to be interest.
-  Charge = Data.define(:entry_id, :loan_id, :date, :amount, :paid, :transfer_fee, :credit, :posted, :currency) do
+  # own `currency`. Where the payments are all in one currency, `paid_currency`,
+  # `paid_posted` is what they come to in it. `transfer_fee` is a fee recorded with
+  # a transfer into the loan, which is known not to be interest.
+  Charge = Data.define(:entry_id, :loan_id, :date, :amount, :paid, :paid_posted, :paid_currency, :transfer_fee, :credit, :posted, :currency) do
     def month = date.beginning_of_month
   end
   private_constant :Charge
@@ -72,25 +73,20 @@ class RetirementPlan::PaidLoanInterest
   # How much of each charge the month's payments cover, by entry id, 1 for the
   # whole. What the lender credits back pays for charges too, before the
   # payments do, and how much of it does is given the same way: that part is not
-  # income as well. Where a rate into the loan's currency is missing, a credit
-  # still pays for charges in its own currency, and what is left of it is income.
-  # There is no telling what the payment covers of the rest, so it is taken to
-  # cover all of it.
+  # income as well. Rows with no rate into the loan's currency are compared in
+  # their own: a credit pays for charges in it, and what is left of it is income,
+  # and so do the payments when they are all in it. There is no telling what a
+  # payment covers of charges it can't be compared with, so it is taken to cover
+  # all of them.
   def covered_shares
     @covered_shares ||= charges.group_by { |charge| [ charge.loan_id, charge.month ] }.values.each_with_object({}) do |month_charges, shares|
-      paid = month_charges.first.paid || Float::INFINITY
-      next unless paid.positive?
+      payments = month_charges.first
+      next unless payments.paid.nil? || payments.paid.positive?
 
       converted, unconverted = month_charges.partition(&:amount)
-      shares.merge!(credit_shares(converted, &:amount))
-      unconverted.group_by(&:currency).each_value { |rows| shares.merge!(credit_shares(rows, &:posted)) }
-
-      credits, owed = month_charges.partition(&:credit)
-      left = paid - credits.sum { |credit| credit.amount || 0 }
-      owed.each do |charge|
-        covered = [ charge.amount || 0, left ].min
-        shares[charge.entry_id] = covered == charge.amount.to_d ? 1 : covered / charge.amount
-        left -= covered
+      shares.merge!(shares_among(converted, payments.paid, &:amount))
+      unconverted.group_by(&:currency).each do |currency, rows|
+        shares.merge!(shares_among(rows, (payments.paid_posted if currency == payments.paid_currency), &:posted))
       end
     end
   end
@@ -113,15 +109,24 @@ class RetirementPlan::PaidLoanInterest
   end
 
   private
-    # How much of each credit among `rows` pays for the charges beside it, by
-    # entry id. The block gives a row's amount, in one currency for them all.
-    def credit_shares(rows, &amount)
+    # How much of each credit among `rows` pays for the charges beside it, and how
+    # much of each charge the credits and what was `paid` cover, by entry id. The
+    # block gives a row's amount, in one currency for them all and `paid`, which is
+    # nil when it can't be compared with them.
+    def shares_among(rows, paid)
       credits, owed = rows.partition(&:credit)
-      credited = -credits.sum(&amount)
-      used = [ credited, owed.sum(&amount) ].min
-      return {} unless used.positive?
+      credited = -credits.sum { |credit| yield credit }
+      used = [ credited, owed.sum { |charge| yield charge } ].min
+      shares = used.positive? ? credits.to_h { |credit| [ credit.entry_id, used == credited ? 1 : used / credited ] } : {}
 
-      credits.to_h { |credit| [ credit.entry_id, used == credited ? 1 : used / credited ] }
+      left = (paid || Float::INFINITY) + credited
+      owed.each do |charge|
+        amount = yield charge
+        covered = [ amount, left ].min
+        shares[charge.entry_id] = covered == amount ? 1 : covered / amount
+        left -= covered
+      end
+      shares
     end
 
     # The charges that make up each month's interest. The payment pays for the
@@ -194,7 +199,8 @@ class RetirementPlan::PaidLoanInterest
     # the days before and after it have postings of their own, it is a premium, not
     # interest. Days in another month could have none, but interest posted together
     # comes on the same weekdays, so there it is one on a weekday of its own. So is
-    # one for days the others already have interest for (#days_covered?).
+    # one for days the others already have interest for (#days_covered?), with all
+    # of them posted one way, or if that finds none, a holiday the other way.
     # Otherwise, where the single days alone come nearer to the month, all the
     # longer ones are. Interest whose daily amount changes in the month is left
     # with the others.
@@ -208,17 +214,19 @@ class RetirementPlan::PaidLoanInterest
       off = ->(set) { (set.sum(&:amount) - month).abs }
       all = days_posted.values.flatten
       weekdays = days_posted.except(1).values.flatten.map { |charge| charge.date.wday }.tally
-      premiums = days_posted.except(1).flat_map do |days, longer|
-        longer.select do |charge|
-          gaps = (all - [ charge ]).map { |other| (other.date - charge.date).to_i }
-          own_weekday = weekdays[charge.date.wday] == 1
-          posted_before = gaps.any? { |gap| gap.between?(1 - days, 0) } || (own_weekday && dates.exclude?(charge.date - (days - 1)))
-          posted_after = gaps.any? { |gap| gap.between?(0, days - 1) } || (own_weekday && dates.exclude?(charge.date + (days - 1)))
-          (posted_before && posted_after) || days_covered?(charge, days, days_posted)
+      [ false, true ].each do |mixed|
+        premiums = days_posted.except(1).flat_map do |days, longer|
+          longer.select do |charge|
+            gaps = (all - [ charge ]).map { |other| (other.date - charge.date).to_i }
+            own_weekday = weekdays[charge.date.wday] == 1
+            posted_before = gaps.any? { |gap| gap.between?(1 - days, 0) } || (own_weekday && dates.exclude?(charge.date - (days - 1)))
+            posted_after = gaps.any? { |gap| gap.between?(0, days - 1) } || (own_weekday && dates.exclude?(charge.date + (days - 1)))
+            (posted_before && posted_after) || days_covered?(charge, days, days_posted, mixed: mixed)
+          end
         end
+        without_one = premiums.map { |charge| all - [ charge ] }.min_by(&off)
+        return without_one if without_one && off.call(without_one) < day / 2
       end
-      without_one = premiums.map { |charge| all - [ charge ] }.min_by(&off)
-      return without_one if without_one && off.call(without_one) < day / 2
 
       [ days_posted.fetch(1), all ].min_by(&off)
     end
@@ -226,13 +234,17 @@ class RetirementPlan::PaidLoanInterest
     # Whether the other postings have interest for each of the `days` that
     # `charge` would be for. A lender posts several days' together either after
     # them or ahead, and which one it is shows in no day having interest twice.
-    def days_covered?(charge, days, days_posted)
+    # `mixed` has those on the weekday most of them are on go one way, and the
+    # rest, holidays, the other.
+    def days_covered?(charge, days, days_posted, mixed:)
       others = days_posted.flat_map { |count, posted| (posted - [ charge ]).map { |other| [ other.date, count ] } }
         .group_by(&:first).transform_values { |posted| posted.sum(&:last) }
+      usual = others.select { |_, count| count > 1 }.keys.map(&:wday).tally.max_by(&:last)&.first
+      after, ahead = ->(date, count) { (date - (count - 1)..date).to_a }, ->(date, count) { (date..date + (count - 1)).to_a }
 
-      [ ->(date, count) { (date - (count - 1)..date).to_a }, ->(date, count) { (date..date + (count - 1)).to_a } ].any? do |span|
-        covered = others.flat_map { |date, count| span.call(date, count) }
-        covered.uniq.size == covered.size && (span.call(charge.date, days) - covered).empty?
+      (mixed ? [ [ after, ahead ], [ ahead, after ] ] : [ [ after, after ], [ ahead, ahead ] ]).any? do |weekend, holiday|
+        covered = others.flat_map { |date, count| (date.wday == usual ? weekend : holiday).call(date, count) }
+        covered.uniq.size == covered.size && [ weekend, holiday ].any? { |span| (span.call(charge.date, days) - covered).empty? }
       end
     end
 
@@ -263,14 +275,14 @@ class RetirementPlan::PaidLoanInterest
       <<~SQL
         WITH paid_months AS (
           SELECT COALESCE(inflows.account_id, ae.account_id) AS loan_id, date_trunc('month', ae.date) AS month,
-                 #{paid_sql("inflows.id IS NULL AND NOT EXISTS (SELECT 1 FROM transfers WHERE inflow_transaction_id = t.id AND status = 'confirmed')")} AS on_loan,
-                 #{paid_sql("inflows.id IS NOT NULL")} AS by_transfer
+                 #{paid_sql}
           FROM transactions t
           #{entries_join_sql("t")}
           #{accounts_join_sql}
           LEFT JOIN transfers tr ON tr.outflow_transaction_id = t.id AND tr.status = 'confirmed'
           LEFT JOIN entries inflows ON inflows.entryable_id = tr.inflow_transaction_id AND inflows.entryable_type = 'Transaction'
           LEFT JOIN accounts loan_accounts ON loan_accounts.id = COALESCE(inflows.account_id, ae.account_id)
+          LEFT JOIN loans ON loans.id = loan_accounts.accountable_id AND loan_accounts.accountable_type = 'Loan'
           WHERE t.kind = 'loan_payment'
             AND (inflows.id IS NOT NULL OR ae.amount < 0)
             AND a.family_id = :family_id
@@ -286,7 +298,7 @@ class RetirementPlan::PaidLoanInterest
         )
         SELECT ie.id, ie.account_id, ie.date,
                ie.amount * #{ExchangeRate.rate_sql(from: "ie.currency", to: "la.currency", on: "ie.date")},
-               p.on_loan + CASE WHEN l.principal_only_transfers THEN 0 ELSE p.by_transfer END,
+               p.paid, p.paid_posted, p.paid_currency,
                it.transfer_id IS NOT NULL,
                ie.amount < 0, ie.amount, ie.currency
         FROM entries ie
@@ -304,12 +316,24 @@ class RetirementPlan::PaidLoanInterest
       SQL
     end
 
-    # What the payments that meet `condition` came to on the loan, in its
-    # currency, or NULL when one of them has no rate into it.
-    def paid_sql(condition)
-      currency, date = "COALESCE(inflows.currency, ae.currency)", "COALESCE(inflows.date, ae.date)"
-      amount = "-COALESCE(inflows.amount, ae.amount) * #{ExchangeRate.rate_sql(from: currency, to: "loan_accounts.currency", on: date)}"
-      "CASE WHEN BOOL_OR((#{condition}) AND (#{amount}) IS NULL) THEN NULL ELSE COALESCE(SUM(#{amount}) FILTER (WHERE #{condition}), 0) END"
+    # What the payments that pay charges came to on the loan: in its currency, or
+    # NULL when one of them has no rate into it, and as posted, where all are in
+    # one currency. Those are the ones recorded on the loan, and the transfers into
+    # it unless they are of principal only.
+    def paid_sql
+      currency, date, posted = %w[currency date amount].map { |column| "COALESCE(inflows.#{column}, ae.#{column})" }
+      amount = "-#{posted} * #{ExchangeRate.rate_sql(from: currency, to: "loan_accounts.currency", on: date)}"
+      pays = <<~SQL.squish
+        CASE WHEN inflows.id IS NULL
+          THEN NOT EXISTS (SELECT 1 FROM transfers WHERE inflow_transaction_id = t.id AND status = 'confirmed')
+          ELSE loans.principal_only_transfers IS NOT TRUE END
+      SQL
+
+      <<~SQL
+        CASE WHEN BOOL_OR((#{pays}) AND (#{amount}) IS NULL) THEN NULL ELSE COALESCE(SUM(#{amount}) FILTER (WHERE #{pays}), 0) END AS paid,
+        CASE WHEN COUNT(DISTINCT #{currency}) FILTER (WHERE #{pays}) = 1 THEN -SUM(#{posted}) FILTER (WHERE #{pays}) END AS paid_posted,
+        MIN(#{currency}) FILTER (WHERE #{pays}) AS paid_currency
+      SQL
     end
 
     def owed_sql
