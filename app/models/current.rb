@@ -2,6 +2,9 @@ class Current < ActiveSupport::CurrentAttributes
   attribute :user_agent, :ip_address
 
   attribute :session
+  # Set while a page renders that must not wait on the rate provider
+  # (DefersExchangeRates, ExchangeRate::Provided#find_or_fetch_rate).
+  attribute :defer_exchange_rates
   attribute :latest_sync_by_syncable, :latest_completed_sync_by_syncable, :syncing_by_syncable
 
   delegate :family, to: :user, allow_nil: true
@@ -45,9 +48,14 @@ class Current < ActiveSupport::CurrentAttributes
   # and projected recurring list, which are scoped to accessible accounts).
   # Changes whenever an AccountShare granting/revoking the user's access is
   # created, updated, or destroyed.
+  #
+  # Includes the row count as well as `max(updated_at)`, because deleting a
+  # share that is not the most recent one would not move `max(updated_at)`.
+  # Both come from a single query.
   def account_share_version
     return "0-" unless user
-    shares = AccountShare.where(user: user)
-    "#{shares.count}-#{shares.maximum(:updated_at)&.to_f}"
+    count, max_updated_at = AccountShare.where(user: user)
+      .pick(Arel.sql("count(*)"), Arel.sql("extract(epoch from max(updated_at))"))
+    "#{count}-#{max_updated_at&.to_f}"
   end
 end

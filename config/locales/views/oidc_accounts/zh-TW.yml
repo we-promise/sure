@@ -40,3 +40,4 @@ zh-TW:
       no_pending_oidc: 找不到待處理的 OIDC 驗證
       account_creation_disabled: SSO 帳號建立功能已停用，請聯絡管理員。
       account_created: 歡迎！您的帳號已建立完成。
+      duplicate_account: 已存在具有這些資訊的帳號或登入身分
