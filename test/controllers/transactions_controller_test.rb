@@ -3688,17 +3688,25 @@ end
       { name: "Part 2", amount: 40, category_id: nil }
     ])
 
-    get transaction_path(parent)
-    assert_select "a[href=?]", edit_transaction_split_path(parent)
+    child = parent.child_entries.first
+
+    [ parent, child ].each do |entry|
+      get transaction_path(entry)
+      assert_select "a[href=?]", edit_transaction_split_path(parent)
+      assert_select "form[action=?]", transaction_split_path(parent)
+    end
 
     account_shares(:credit_card_shared_with_member).update!(permission: "read_write")
     user = users(:family_member)
     user.update!(role: :super_admin)
     sign_in user
 
-    get transaction_path(parent)
-    assert_response :success
-    assert_select "a[href=?]", edit_transaction_split_path(parent), count: 0
+    [ parent, child ].each do |entry|
+      get transaction_path(entry)
+      assert_response :success
+      assert_select "a[href=?]", edit_transaction_split_path(parent), count: 0
+      assert_select "form[action=?]", transaction_split_path(parent), count: 0
+    end
   end
 
   private
