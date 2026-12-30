@@ -87,7 +87,9 @@ class OpenfeedAccount::Transactions::Processor
     def clear_posted_pending_flags(rows)
       posted_ids = rows.filter_map { |row| external_id(row) unless pending_row?(row) }
 
-      pending_entries.where(external_id: posted_ids).includes(:entryable).find_each { |entry| clear_pending_flag(entry) }
+      pending_entries.where(external_id: posted_ids).find_each do |entry|
+        with_locked_pending_entry(entry) { clear_pending_flag(entry) }
+      end
     end
 
     def prune_stale_pending_entries(rows)
@@ -98,15 +100,8 @@ class OpenfeedAccount::Transactions::Processor
       outcomes.fetch(:deleted, 0)
     end
 
-    # Decides under both row locks, so a change saved since the entry was selected counts.
-    # A row locked elsewhere is left for the next sync: attaching a file and analyzing it
-    # lock the two rows in opposite orders, so waiting here could deadlock with one of them.
     def settle_stale_entry(entry)
-      Entry.transaction do
-        Transaction.lock("FOR UPDATE SKIP LOCKED").find(entry.entryable_id)
-        entry.lock!("FOR UPDATE SKIP LOCKED")
-        next unless entry.transaction.pending?
-
+      with_locked_pending_entry(entry) do
         if !holds_user_work?(entry)
           entry.destroy!
           :deleted
@@ -115,6 +110,17 @@ class OpenfeedAccount::Transactions::Processor
           clear_pending_flag(entry)
           :kept
         end
+      end
+    end
+
+    # Yields under both row locks, so a change saved since the entry was selected counts.
+    # A row locked elsewhere is left for the next sync: attaching a file and analyzing it
+    # lock the two rows in opposite orders, so waiting here could deadlock with one of them.
+    def with_locked_pending_entry(entry)
+      Entry.transaction do
+        Transaction.lock("FOR UPDATE SKIP LOCKED").find(entry.entryable_id)
+        entry.lock!("FOR UPDATE SKIP LOCKED")
+        yield if entry.transaction.pending?
       end
     rescue ActiveRecord::RecordNotFound
       nil # Locked elsewhere, or deleted since it was selected

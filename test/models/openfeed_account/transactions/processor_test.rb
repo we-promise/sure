@@ -297,6 +297,31 @@ class OpenfeedAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
+  test "an exchange rate saved as an excluded pending posts under the same id is kept" do
+    process(row("t1", "status" => "PENDING"))
+    entry("t1").update!(excluded: true)
+
+    before_first_lock_or_delete(-> { entry("t1").transaction.update!(exchange_rate: 1.5) }) { process(row("t1")) }
+
+    assert_equal 1.5, entry("t1").transaction.exchange_rate
+    assert_not entry("t1").transaction.pending?
+  end
+
+  test "an excluded pending that was locked when it posted is settled by the next sync" do
+    process(row("t1", "status" => "PENDING", "transactionDate" => "2026-03-01"))
+    entry("t1").update!(excluded: true)
+
+    Transaction.stubs(:lock).returns(Transaction.none)
+    process(row("t1", "transactionDate" => "2026-03-01"), row("newer", "transactionDate" => "2026-03-20"))
+    assert entry("t1").transaction.pending?
+    assert_equal %w[newer], stored_ids
+
+    Transaction.unstub(:lock)
+    process(row("newer", "transactionDate" => "2026-03-20"))
+    assert entry("t1").excluded?
+    assert_not entry("t1").transaction.pending?
+  end
+
   test "a pending is kept while its posted version fails to import, and resolved once it succeeds" do
     category = @family.categories.create!(name: "Coffee runs")
     process(row("p", "status" => "PENDING"))
