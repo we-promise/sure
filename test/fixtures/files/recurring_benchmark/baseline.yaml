@@ -1,0 +1,272 @@
+# Written by RECURRING_BENCHMARK=update, see detection_benchmark_test.rb.
+---
+streaming:
+  histories: 20
+  correct: 20
+  found: 20
+  missed: 0
+  wrong: 0
+rent:
+  histories: 20
+  correct: 20
+  found: 20
+  missed: 0
+  wrong: 0
+month_end_loan:
+  histories: 20
+  correct: 20
+  found: 20
+  missed: 0
+  wrong: 0
+cleaner_weekly:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
+vegetable_box_biweekly:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
+gym_four_weekly:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
+public_fees_quarterly:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
+insurance_semiannual:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
+membership_annual:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
+insurance_annual_rising:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
+subscription_price_increase:
+  histories: 20
+  correct: 15
+  found: 15
+  missed: 5
+  wrong: 0
+electricity_varying:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
+mobile_usage_varying:
+  histories: 20
+  correct: 5
+  found: 5
+  missed: 15
+  wrong: 0
+gas_by_season:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
+credit_card_bill:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
+monthly_one_late_payment:
+  histories: 20
+  correct: 13
+  found: 13
+  missed: 7
+  wrong: 0
+monthly_one_skipped:
+  histories: 20
+  correct: 15
+  found: 15
+  missed: 5
+  wrong: 0
+two_contracts_same_price:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 40
+  wrong: 0
+monthly_and_annual_contract:
+  histories: 20
+  correct: 0
+  found: 20
+  missed: 20
+  wrong: 0
+subscription_among_purchases:
+  histories: 20
+  correct: 19
+  found: 19
+  missed: 1
+  wrong: 0
+annual_among_purchases:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
+stable_bank_text:
+  histories: 20
+  correct: 20
+  found: 20
+  missed: 0
+  wrong: 0
+changing_bank_text:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
+salary_month_end:
+  histories: 20
+  correct: 20
+  found: 20
+  missed: 0
+  wrong: 0
+salary_semimonthly:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
+wages_biweekly_varying:
+  histories: 20
+  correct: 0
+  found: 0
+  missed: 20
+  wrong: 0
+supermarket:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+supermarket_every_saturday:
+  histories: 20
+  correct: 19
+  found: 0
+  missed: 0
+  wrong: 1
+bulk_shop_monthly:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+bulk_shop_monthly_same_day:
+  histories: 20
+  correct: 18
+  found: 0
+  missed: 0
+  wrong: 2
+hairdresser_same_price:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+hairdresser_different_prices:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+bakery_same_price:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+canteen:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+fuel:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+parking_same_price:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+train_ticket_same_price:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+cash_machine:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+pharmacy:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+restaurant:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+online_shop:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+yearly_gift_same_price:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+hotel_stay_similar_price:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+tyre_change_same_price:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
+cancelled_subscription:
+  histories: 20
+  correct: 20
+  found: 0
+  missed: 0
+  wrong: 0
