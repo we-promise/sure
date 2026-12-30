@@ -139,6 +139,12 @@ class EnableBankingAccount::Transactions::Processor
           next
         end
 
+        # Without an identifier, the importer numbered the row as a different movement
+        # than its pending twins. With one, it may be the booking of a twin whose
+        # own import failed, so it must not take over an earlier booked row either.
+        pending_twin_ids = pending_twin_ids_for(transaction_data)
+        identifierless = EnableBankingEntry::Processor.identifierless?(transaction_data)
+
         result = EnableBankingEntry::Processor.new(
           transaction_data,
           enable_banking_account: enable_banking_account,
@@ -149,8 +155,8 @@ class EnableBankingAccount::Transactions::Processor
           external_id: ext_id,
           pending_external_ids: pending_external_ids,
           content_settled_pending_id: content_settlements[index],
-          paired_with_pending: content_settlements.key?(index),
-          pending_twin_ids: pending_twin_ids_for(transaction_data)
+          paired_with_pending: content_settlements.key?(index) || pending_twin_ids.any? { |id| excluded_ids.exclude?(id) },
+          pending_twin_ids: identifierless ? pending_twin_ids : []
         ).process
 
         if result.nil?
@@ -234,8 +240,8 @@ class EnableBankingAccount::Transactions::Processor
                  .to_set
     end
 
-    # External ids of the pending rows that share a booked row's content when none of
-    # them has an identifier. The importer numbered them as different movements.
+    # External ids of the stored pending rows without an identifier that share a
+    # booked row's content.
     #
     # @return [Array<String>]
     def pending_twin_ids_for(transaction_data)
@@ -244,7 +250,7 @@ class EnableBankingAccount::Transactions::Processor
         .select { |row, _index| processor.identifierless?(row) && processor.pending_payload?(row) }
         .group_by { |row, _index| processor.content_external_id(row) }
         .transform_values { |twins| twins.map { |_row, index| external_ids[index] } }
-      return [] if @pending_twin_ids.empty? || !processor.identifierless?(transaction_data) || processor.pending_payload?(transaction_data)
+      return [] if @pending_twin_ids.empty? || processor.pending_payload?(transaction_data)
 
       @pending_twin_ids.fetch(processor.content_external_id(transaction_data), [])
     end

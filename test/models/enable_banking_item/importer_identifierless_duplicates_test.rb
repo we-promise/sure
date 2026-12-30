@@ -594,6 +594,43 @@ class EnableBankingItem::ImporterIdentifierlessDuplicatesTest < ActiveSupport::T
     assert_equal 1, imported_entries.count
   end
 
+  test "a booking leaves the earlier booked twin alone when its pending row failed to import" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, late = timed_twins
+    stub_booked(early)
+    import_and_process
+    early_entry = entry_at(early)
+    early_id = early_entry.external_id
+
+    stub_booked(early, late.merge(status: "PDNG"))
+    assert @importer.import[:success]
+    assert_equal 1, imported_entries.count
+
+    stub_booked(early, late.merge(transaction_id: "late-transaction"))
+    import_and_process
+
+    assert_equal early_id, early_entry.reload.external_id
+    assert_equal [ early_id, "enable_banking_late-transaction" ].sort, imported_entries.pluck(:external_id).sort
+    assert imported_entries.none? { |entry| entry.transaction.pending? }
+  end
+
+  test "one booking uses up one of two identical pending rows" do
+    @importer.stubs(:include_pending?).returns(true)
+    raw = identifierless_top_up
+    stub_booked
+    stub_pending(raw.merge(status: "PDNG"), raw.merge(status: "PDNG"))
+    import_and_process
+
+    stub_booked(raw.merge(transaction_id: "first-transaction"))
+    [ "Changed", "Changed again" ].each do |note|
+      stub_pending(raw.merge(status: "PDNG", note: note))
+      import_and_process
+
+      assert_equal 2, imported_entries.count
+      assert_equal 1, imported_entries.count { |entry| entry.transaction.pending? }
+    end
+  end
+
   test "keeps identical pending payments apart when both endpoints return them" do
     @importer.stubs(:include_pending?).returns(true)
     pending = identifierless_top_up.merge(status: "PDNG")

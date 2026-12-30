@@ -1355,9 +1355,11 @@ class EnableBankingItem::Importer
         build_transaction_content_key(row.with_indifferent_access) if EnableBankingEntry::Processor.identifierless?(row)
       end
       stored_by_key = stored_rows.group_by(&identifierless_key)
-      # Bookings that came with an identifier settle their pending row in this sync.
+      # New bookings with an identifier each settle one pending row in this sync.
+      stored_ids = stored_rows.to_set { |row| EnableBankingEntry::Processor.compute_external_id(row) }
       settling = open_pending.empty? ? {} : transactions
         .reject { |row| EnableBankingEntry::Processor.identifierless?(row) || pending_row?(row) }
+        .reject { |row| stored_ids.include?(EnableBankingEntry::Processor.compute_external_id(row)) }
         .group_by { |row| content_key(row)&.last }
       open_pending = Set.new.compare_by_identity.merge(open_pending)
 
@@ -1371,12 +1373,13 @@ class EnableBankingItem::Importer
           stored = stored_by_key.fetch(key, [])
           taken = stored.to_set { |row| row.with_indifferent_access[:_content_occurrence].to_i }
 
-          available = stored.select do |row|
-            next true unless pending_row?(row)
-
-            open_pending.include?(row) && settling.fetch(content_key(row)&.last, [])
-              .none? { |booked| EnableBankingEntry::MovementMatcher.same_movement?(row, booked) }
-          end
+          stored_booked, stored_pending = stored.partition { |row| !pending_row?(row) }
+          unsettled = stored_pending.select { |row| open_pending.include?(row) }
+          bookings = unsettled.empty? ? [] : settling.fetch(content_key(unsettled.first)&.last, [])
+          settled_now = EnableBankingEntry::MovementMatcher.pairs(unsettled, bookings)
+            .select { |row, booking| EnableBankingEntry::MovementMatcher.same_movement?(row, booking) }
+            .each_with_object(Set.new.compare_by_identity) { |(row, _booking), rows| rows << row }
+          available = stored_booked + unsettled.reject { |row| settled_now.include?(row) }
 
           pair_with_stored(stored, index_by_row.keys, available).each do |stored_row, row|
             number = stored_row.with_indifferent_access[:_content_occurrence].to_i
