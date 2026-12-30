@@ -21,6 +21,9 @@ class Transaction < ApplicationRecord
     attachable.variant :thumbnail, resize_to_limit: [ 150, 150 ]
   end
 
+  # Receipts kept elsewhere, attached by address instead of by file
+  has_many :attachment_links, class_name: "Transaction::AttachmentLink", dependent: :delete_all
+
   # Attachment validation constants
   MAX_ATTACHMENTS_PER_TRANSACTION = 10
   MAX_ATTACHMENT_SIZE = 10.megabytes
@@ -34,6 +37,28 @@ class Transaction < ApplicationRecord
   def purge_attachment(attachment)
     # Active Storage schedules the dependent blob purge after destroy commits.
     with_lock { attachments_attachments.find(attachment.id).destroy! }
+  end
+
+  # Attaching the same address again returns the existing link, so a client can retry.
+  def attach_link(url:, title: nil)
+    link = Transaction::AttachmentLink.new(linked_transaction: self, url: url, title: title)
+    link.validate!
+
+    with_lock do
+      existing = attachment_links.find_by(url: link.url)
+      next existing if existing
+
+      limit = Transaction::AttachmentLink::MAX_PER_TRANSACTION
+      if attachment_links.count >= limit
+        raise Transaction::AttachmentLink::LimitReached, I18n.t("transactions.attachments.too_many_links", count: limit)
+      end
+
+      link.tap(&:save!)
+    end
+  end
+
+  def attachments_or_links?
+    attachments.attached? || attachment_links.exists?
   end
 
   accepts_nested_attributes_for :taggings, allow_destroy: true
@@ -896,7 +921,7 @@ class Transaction < ApplicationRecord
     end
 
     # Moves the pending transaction's attachments (the attachment rows themselves, so the
-    # blobs are not purged with the pending entry) and adds its tags to the posted one.
+    # blobs are not purged with the pending entry) and links, and adds its tags to the posted one.
     def carry_over_user_additions(from:, to:)
       if from.attachments.attached?
         # A blob already attached to the posted transaction would collide with the
@@ -904,6 +929,10 @@ class Transaction < ApplicationRecord
         from.attachments_attachments.where(blob_id: to.attachments_attachments.select(:blob_id)).delete_all
         from.attachments_attachments.update_all(record_id: to.id)
       end
+
+      # The same address may be on both; the unique index allows one.
+      from.attachment_links.where(url: to.attachment_links.select(:url)).delete_all
+      from.attachment_links.update_all(transaction_id: to.id)
 
       new_tags = from.tags.where.not(id: to.tags.select(:id))
       to.tags << new_tags if new_tags.any?

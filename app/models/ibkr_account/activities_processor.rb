@@ -196,7 +196,7 @@ class IbkrAccount::ActivitiesProcessor
       return true if entry.protected_from_sync? || entry.locked_attributes.present?
 
       transaction = entry.entryable
-      transaction.is_a?(Transaction) && (transaction.attachments.attached? || transaction.locked?(:tag_ids))
+      transaction.is_a?(Transaction) && (transaction.attachments_or_links? || transaction.locked?(:tag_ids))
     end
 
     # The fee of an existing trade the user edited, nil for any other.

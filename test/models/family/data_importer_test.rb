@@ -217,6 +217,36 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal BigDecimal("99999999.99"), @family.accounts.find_by!(name: "Top Minimum").accountable.minimum_payment
   end
 
+  test "round trips attachment links through full export, on split lines too" do
+    source_family = Family.create!(name: "Source Link Family", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    account = source_family.accounts.create!(name: "Checking", balance: 100, currency: "USD", accountable: Depository.new)
+    entry = create_transaction(account: account, name: "Hardware store", amount: 30)
+    entry.transaction.attach_link(url: "https://docs.example.com/1", title: "Invoice")
+    line = entry.split!([ { name: "Tools", amount: 10 }, { name: "Paint", amount: 20 } ]).first
+    line.transaction.attach_link(url: "https://docs.example.com/2")
+
+    Family::DataImporter.new(@family, full_export_ndjson(source_family)).import!
+
+    links = ->(name) { @family.entries.find_by!(name: name).transaction.attachment_links.pluck(:url, :title) }
+    assert_equal [ [ "https://docs.example.com/1", "Invoice" ] ], links.call("Hardware store")
+    assert_equal [ [ "https://docs.example.com/2", nil ] ], links.call("Tools")
+    assert_empty links.call("Paint")
+  end
+
+  test "leaves out attachment links Sure would not accept" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "acc", name: "Checking", balance: "0", currency: "USD", accountable_type: "Depository" } },
+      { type: "Transaction", data: {
+        id: "tx", account_id: "acc", date: "2026-01-02", amount: "5", currency: "USD", name: "Lunch",
+        attachment_links: [ { url: "javascript:alert(1)" }, "text", { url: "https://docs.example.com/1" }, { url: "https://docs.example.com/1" } ]
+      } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_equal [ "https://docs.example.com/1" ], @family.entries.find_by!(name: "Lunch").transaction.attachment_links.pluck(:url)
+  end
+
   test "round trips credit card details through full export" do
     source_family = Family.create!(name: "Source Card Family", currency: "EUR", locale: "en", date_format: "%Y-%m-%d")
     source_family.accounts.create!(

@@ -99,6 +99,13 @@ json.tags transaction.tags do |tag|
   json.color tag.color
 end
 
+# Receipts kept elsewhere, attached by address
+json.attachment_links transaction.attachment_links.sort_by { |link| [ link.created_at, link.id ] } do |link|
+  json.id link.id
+  json.url link.url
+  json.title link.title
+end
+
 # Transfer information (if this transaction is part of a transfer)
 transfer = transaction.transfer
 if transfer.present?

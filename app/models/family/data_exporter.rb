@@ -442,9 +442,10 @@ class Family::DataExporter
         :category,
         :merchant,
         :tags,
+        :attachment_links,
         entry: [
           :account,
-          { child_entries: [ :account, { entryable: :tags } ] }
+          { child_entries: [ :account, { entryable: [ :tags, :attachment_links ] } ] }
         ]
       ).find_each do |transaction|
         transaction_data = {
@@ -460,6 +461,7 @@ class Family::DataExporter
           category_id: transaction.category_id,
           merchant_id: transaction.merchant_id,
           tag_ids: transaction.tag_ids,
+          attachment_links: attachment_links_for_export(transaction),
           kind: transaction.kind,
           # Safe reads of what importers keep in extra; the payload itself is
           # not exported.
@@ -668,6 +670,7 @@ class Family::DataExporter
           category_id: transaction.category_id,
           merchant_id: transaction.merchant_id,
           tag_ids: transaction.tag_ids,
+          attachment_links: attachment_links_for_export(transaction),
           kind: transaction.kind,
           investment_activity_label: transaction.investment_activity_label,
           provider_type: transaction.provider_type,
@@ -678,6 +681,10 @@ class Family::DataExporter
           updated_at: transaction.updated_at
         }
       end
+    end
+
+    def attachment_links_for_export(transaction)
+      transaction.attachment_links.sort_by { |link| [ link.created_at, link.id ] }.map { |link| { url: link.url, title: link.title } }
     end
 
     def split_child_entries_for_export(parent_entry)

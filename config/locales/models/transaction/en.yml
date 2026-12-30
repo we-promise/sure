@@ -1,8 +1,16 @@
 ---
 en:
   activerecord:
+    attributes:
+      transaction/attachment_link:
+        title: Title
+        url: URL
     errors:
       models:
+        transaction/attachment_link:
+          attributes:
+            url:
+              invalid_link: "must be a full http or https address"
         transaction:
           attributes:
             attachments:

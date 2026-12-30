@@ -210,6 +210,15 @@ class IbkrAccountProcessorTest < ActiveSupport::TestCase
     assert_equal 0, @account.entries.find_by(external_id: "ibkr_trade_1001").entryable.fee
   end
 
+  test "a separate commission with a receipt linked is left alone" do
+    legacy = import_legacy_commission("1001", "1.25")
+    legacy.entryable.attach_link(url: "https://docs.example.com/1")
+
+    IbkrAccount::Processor.new(@ibkr_account).process
+
+    assert_equal 1, legacy.reload.entryable.attachment_links.count
+  end
+
   # An API edit without the user-modified flag still locks what it changed.
   test "a separate commission edited through the API is left alone" do
     legacy = import_legacy_commission("1001", "1.25")

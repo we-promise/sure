@@ -120,7 +120,7 @@ class Api::V1::SplitsController < Api::V1::BaseController
         .where(entries: { parent_entry_id: @entry.id })
         .preload(
           { entry: :account },
-          :category, :merchant, :tags,
+          :category, :merchant, :tags, :attachment_links,
           transfer_as_outflow: { inflow_transaction: { entry: :account } },
           transfer_as_inflow: { outflow_transaction: { entry: :account } }
         )

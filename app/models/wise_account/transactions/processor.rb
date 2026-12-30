@@ -338,7 +338,7 @@ class WiseAccount::Transactions::Processor
       transaction = entry.entryable
       entry.user_modified? || entry.import_locked? || entry.reconciled_at.present? ||
         entry.locked_attributes.present? || transaction.locked_attributes.present? ||
-        entry.notes.present? || transaction.taggings.exists? || transaction.attachments.attached? ||
+        entry.notes.present? || transaction.taggings.exists? || transaction.attachments_or_links? ||
         entry.split_parent? || person_transfer?(transaction)
     end
 

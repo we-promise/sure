@@ -1071,9 +1071,18 @@ RSpec.configure do |config|
               byte_size: { type: :integer, minimum: 1 }
             }
           },
+          TransactionAttachmentLink: {
+            type: :object,
+            required: %w[id url title],
+            properties: {
+              id: { type: :string, format: :uuid },
+              url: { type: :string, format: :uri, maxLength: 2048 },
+              title: { type: :string, maxLength: 255, nullable: true }
+            }
+          },
           Transaction: {
             type: :object,
-            required: %w[id entry_id date amount amount_decimal currency name classification kind excluded split_parent account tags created_at updated_at],
+            required: %w[id entry_id date amount amount_decimal currency name classification kind excluded split_parent account tags attachment_links created_at updated_at],
             properties: {
               id: { type: :string, format: :uuid },
               entry_id: {
@@ -1135,6 +1144,11 @@ RSpec.configure do |config|
               tags: {
                 type: :array,
                 items: { '$ref' => '#/components/schemas/Tag' }
+              },
+              attachment_links: {
+                type: :array,
+                description: 'Links to receipts kept outside Sure, oldest first',
+                items: { '$ref' => '#/components/schemas/TransactionAttachmentLink' }
               },
               transfer: { '$ref' => '#/components/schemas/Transfer', nullable: true },
               created_at: { type: :string, format: :'date-time' },

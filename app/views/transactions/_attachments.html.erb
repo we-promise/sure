@@ -66,62 +66,98 @@
     </div>
   <% end %>
 
+  <% links = transaction.attachment_links.order(:created_at, :id).to_a %>
+  <% if can_upload && links.size < Transaction::AttachmentLink::MAX_PER_TRANSACTION %>
+    <%= render DS::Disclosure.new(title: t(".add_link"), align: :left, class: "mb-4") do %>
+      <%= styled_form_with url: transaction_attachment_links_path(transaction), method: :post, class: "space-y-3" do |form| %>
+        <%= form.url_field :url,
+              label: t(".link_url"),
+              placeholder: "https://",
+              pattern: "[Hh][Tt][Tt][Pp][Ss]?://.+",
+              maxlength: Transaction::AttachmentLink::MAX_URL_LENGTH,
+              required: true %>
+        <%= form.text_field :title,
+              label: t(".link_title"),
+              maxlength: Transaction::AttachmentLink::MAX_TITLE_LENGTH %>
+        <%= form.submit t(".save_link") %>
+      <% end %>
+    <% end %>
+  <% end %>
+
   <!-- Attachments List -->
   <% if transaction.attachments.any? %>
     <div class="space-y-2">
       <h4 class="text-sm font-medium text-primary"><%= t(".files", count: transaction.attachments.count) %></h4>
       <div class="space-y-2">
         <% transaction.attachments.each do |attachment| %>
-          <div class="flex items-center justify-between p-3 border border-primary rounded-lg bg-container">
-            <div class="flex items-center gap-3">
-              <div class="flex-shrink-0">
-                <% if attachment.image? %>
-                  <%= icon "image", size: "sm", color: "secondary" %>
-                <% else %>
-                  <%= icon "file", size: "sm", color: "secondary" %>
-                <% end %>
-              </div>
-              <div class="min-w-0 flex-1">
-                <p class="text-sm font-medium text-primary truncate"><%= attachment.filename %></p>
-                <p class="text-xs text-secondary"><%= number_to_human_size(attachment.byte_size) %></p>
-              </div>
-            </div>
+          <%= render layout: "transactions/attachment_row", locals: {
+                icon_name: attachment.image? ? "image" : "file",
+                title: attachment.filename,
+                subtitle: number_to_human_size(attachment.byte_size)
+              } do %>
+            <%= render DS::Link.new(
+                  href: transaction_attachment_path(transaction, attachment, disposition: :inline),
+                  variant: :outline,
+                  size: :sm,
+                  icon: "eye",
+                  text: "",
+                  target: "_blank"
+                ) %>
 
-            <div class="flex items-center gap-2">
-              <%= render DS::Link.new(
-                    href: transaction_attachment_path(transaction, attachment, disposition: :inline),
-                    variant: :outline,
+            <%= render DS::Link.new(
+                  href: transaction_attachment_path(transaction, attachment, disposition: :attachment),
+                  variant: :outline,
+                  size: :sm,
+                  icon: "download",
+                  text: "",
+                  data: { turbo: false }
+                ) %>
+
+            <% if can_delete %>
+              <%= render DS::Button.new(
+                    href: transaction_attachment_path(transaction, attachment),
+                    method: :delete,
+                    variant: :outline_destructive,
                     size: :sm,
-                    icon: "eye",
-                    text: "",
-                    target: "_blank"
+                    icon: "trash-2",
+                    confirm: CustomConfirm.for_noun_deletion("attachment")
                   ) %>
-
-              <%= render DS::Link.new(
-                    href: transaction_attachment_path(transaction, attachment, disposition: :attachment),
-                    variant: :outline,
-                    size: :sm,
-                    icon: "download",
-                    text: "",
-                    data: { turbo: false }
-                  ) %>
-
-              <% if can_delete %>
-                <%= render DS::Button.new(
-                      href: transaction_attachment_path(transaction, attachment),
-                      method: :delete,
-                      variant: :outline_destructive,
-                      size: :sm,
-                      icon: "trash-2",
-                      confirm: CustomConfirm.for_noun_deletion("attachment")
-                    ) %>
-              <% end %>
-            </div>
-          </div>
+            <% end %>
+          <% end %>
         <% end %>
       </div>
     </div>
-  <% else %>
+  <% elsif links.empty? %>
     <p class="text-sm text-secondary"><%= t(".no_attachments") %></p>
+  <% end %>
+
+  <% if links.any? %>
+    <div class="space-y-2 <%= "mt-4" if transaction.attachments.any? %>">
+      <h4 class="text-sm font-medium text-primary"><%= t(".links", count: links.size) %></h4>
+      <% links.each do |link| %>
+        <%= render layout: "transactions/attachment_row", locals: { icon_name: "link", title: link.label, subtitle: link.host } do %>
+          <%= render DS::Link.new(
+                href: link.url,
+                variant: :outline,
+                size: :sm,
+                icon: "external-link",
+                text: "",
+                target: "_blank",
+                aria: { label: t("transactions.attachments.open_link", name: link.label) }
+              ) %>
+
+          <% if can_delete %>
+            <%= render DS::Button.new(
+                  href: transaction_attachment_link_path(transaction, link),
+                  method: :delete,
+                  variant: :outline_destructive,
+                  size: :sm,
+                  icon: "trash-2",
+                  confirm: CustomConfirm.for_noun_deletion("link")
+                ) %>
+          <% end %>
+        <% end %>
+      <% end %>
+    </div>
   <% end %>
 </div>

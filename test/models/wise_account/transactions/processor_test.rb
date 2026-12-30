@@ -67,6 +67,7 @@ class WiseAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
       "with a receipt" => ->(entry) {
         entry.entryable.attachments.attach(io: StringIO.new("%PDF-1.4"), filename: "receipt.pdf", content_type: "application/pdf")
       },
+      "with a linked receipt" => ->(entry) { entry.entryable.attach_link(url: "https://docs.example.com/1") },
       "reconciled" => ->(entry) { entry.update!(reconciled_at: Time.current) },
       "in a transfer the person confirmed with another bank" => ->(entry) {
         credit = bank.entries.create!(amount: -10, currency: "EUR", date: entry.date, name: "From Wise", entryable: Transaction.new)
