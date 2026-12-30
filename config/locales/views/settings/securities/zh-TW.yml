@@ -35,6 +35,9 @@ zh-TW:
           - ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
           - ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
           generate: 用這個指令產生一組：bin/rails db:encryption:init
+        disable_mfa_password_label: 輸入密碼以確認
+        disable_mfa_password_placeholder: 輸入您的密碼
+        mfa_sso_only: 雙重驗證由您的身分提供者管理。
         sso_title: 已連結的帳號
         sso_subtitle: 管理您的單一登入帳號連結
         sso_disconnect: 中斷連線
@@ -47,6 +50,11 @@ zh-TW:
         sso_confirm_body: 確定要中斷您的 %{provider} 帳號連結嗎？之後再用該供應商登入就能重新連結。
         sso_confirm_button: 中斷連線
         sso_warning_message: 這是您唯一的登入方式。中斷連結前，建議先在安全性設定中設定密碼，否則您可能會無法登入自己的帳號。
+        compromised_secret_warning:
+          title: 加密金鑰其實並非機密
+          intro: 此安裝的加密金鑰是由一個公開已知的 SECRET_KEY_BASE 值（本專案範例檔案或代管指南中的預設值或預留值）自動衍生而來。任何知道這個值的人都能算出相同的加密金鑰，因此這些資料實際上並未受到保護。
+          generate: 請「不要」只設定新的 SECRET_KEY_BASE 然後執行回填工作：如果已有資料是用遭洩漏的金鑰加密的，回填工作無法分辨那些密文與真正的明文，會在其上再加密一次，導致資料無法復原。請改為在應用程式停止時安全地輪替金鑰：用 bin/rails db:encryption:init 產生新金鑰，並設為 ACTIVE_RECORD_ENCRYPTION_* 變數，接著執行 bin/rails "security:backfill_encryption[100,0]"，並僅針對該指令把目前這個 SECRET_KEY_BASE 設在 ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE 環境變數中，讓現有資料仍能解密並移轉到新金鑰。請參閱 Docker 代管指南。
+          settings_secrets: 儲存在設定中的 API 金鑰與權杖，是用由 SECRET_KEY_BASE 本身衍生的金鑰加密，不在前述方案的涵蓋範圍內。變更 SECRET_KEY_BASE 後，請執行 bin/rails "security:rotate_setting_secrets[0]" 重新加密，並把舊值放在 OLD_SECRET_KEY_BASE 環境變數中傳入（請參閱 Docker 代管指南）。若有金鑰被回報為無法解密，請重新輸入。
   webauthn_credentials:
     code_already_used: 此代碼已被使用。請等待驗證器應用程式產生下一個代碼。
     invalid_code: 此代碼無效。請輸入驗證器應用程式中的目前代碼或未使用的備援代碼。

@@ -48,3 +48,8 @@ id:
       choose: "Unggah foto"
       choose_label: "(opsional)"
       change: "Ganti foto"
+    settings_search:
+      aria_label: "Cari pengaturan"
+      no_results: "Tidak ada pengaturan yang cocok dengan pencarian Anda."
+      placeholder: "Cari pengaturan"
+      results_label: "Pengaturan yang cocok"

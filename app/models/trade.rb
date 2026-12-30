@@ -36,12 +36,43 @@ class Trade < ApplicationRecord
   # same ownership-preserving rule.
   TRANSFER_LABEL = "Transfer".freeze
 
+  # The activity badge's "None" sends an empty string.
+  normalizes :investment_activity_label, with: ->(label) { label.presence }
+
   validates :qty, presence: true
   validates :price, :currency, presence: true
   validates :investment_activity_label, inclusion: { in: ACTIVITY_LABELS }, allow_nil: true
 
   def exchange_rate
     extra&.dig("exchange_rate")
+  end
+
+  # The stored exchange rate as a number, read the way Money#exchange_to reads
+  # it (to_d), or nil when the app would not use it. The app applies it on two
+  # paths: the cost basis (Holding::TradeCalculatorHelpers) converts price and
+  # fee from trade.currency, and the cash balance (Balance::SyncCache) converts
+  # entry.amount_money from entry.currency. The two currencies are the same
+  # unless the web form or PATCH /api/v1/trades/:id changed entry.currency,
+  # which leaves trade.currency as it was. So the rate is returned when either
+  # currency differs from the account's, and is nil when none is stored, it is
+  # not a positive number that survives the conversion to Float, or both are
+  # the account's currency. The API and the data export read this, so a
+  # malformed value written straight into extra, or an extra that is not a
+  # hash, cannot break them.
+  def numeric_exchange_rate
+    return nil unless extra.is_a?(Hash)
+
+    value = extra["exchange_rate"]
+    return nil unless value.is_a?(Numeric) || value.is_a?(String)
+
+    account_currency = entry&.account&.currency.to_s.upcase
+    return nil if account_currency.blank?
+
+    foreign = [ currency, entry&.currency ].compact_blank.map(&:upcase)
+    return nil unless foreign.any? { |code| code != account_currency }
+
+    rate = value.to_d.to_f
+    rate if rate.finite? && rate.positive?
   end
 
   def exchange_rate=(value)
@@ -113,7 +144,7 @@ class Trade < ApplicationRecord
 
   def unrealized_gain_loss
     return nil unless qty.positive?
-    current_price = security.current_price
+    current_price = security.current_price_in(currency)
     return nil if current_price.nil?
 
     current_value = current_price * qty.abs
@@ -124,8 +155,9 @@ class Trade < ApplicationRecord
 
   # Set by callers that list many sales: what this sale took from each lot, as
   # HoldingLotDisposal.readable_by_sale gives it, or nil where there is no
-  # readable record and the basis comes from the holding snapshot. Clears the
-  # memo, so a sale measured before the preload does not keep its old figure.
+  # readable record: the basis then comes from the holding snapshot, or under
+  # fifo is unknown. Clears the memo, so a sale measured before the preload
+  # does not keep its old figure.
   def preloaded_lot_disposals=(value)
     @preloaded_lot_disposals = value
     remove_instance_variable(:@realized_gain_loss) if defined?(@realized_gain_loss)
@@ -135,6 +167,7 @@ class Trade < ApplicationRecord
   # reads one preloaded set instead of a query per foreign disposal. Keyed
   # `[from, to, date]`.
   #
+  # A key present with nil means the rate was looked for and does not exist.
   # NOT authoritative when a key is absent, unlike preloaded_holdings: a caller
   # that preloads rates without preloading holdings leaves the basis side
   # unknowable without a query, so the preload keys it on the account's
@@ -186,6 +219,8 @@ class Trade < ApplicationRecord
       )
       .to_h { |rate| [ [ rate.from_currency, rate.to_currency, rate.date ], rate.rate ] }
 
+    wanted.each { |key| rates[key] = nil unless rates.key?(key) }
+
     trades.each { |trade| trade.preloaded_exchange_rates = rates }
   end
 
@@ -194,6 +229,7 @@ class Trade < ApplicationRecord
   # to measure against, not that one should be looked up.
   def preloaded_holdings=(value)
     @preloaded_holdings = value
+    remove_instance_variable(:@preloaded_cost_before_sale) if defined?(@preloaded_cost_before_sale)
     remove_instance_variable(:@realized_gain_loss) if defined?(@realized_gain_loss)
   end
 
@@ -223,19 +259,57 @@ class Trade < ApplicationRecord
       ) AS basis
     SQL
 
-    # A sale is measured against its holding's average cost, which for a
-    # position without a stored basis is two or more queries each.
-    Holding.preload_avg_costs(holdings)
-
     by_entry = holdings.index_by { |holding| holding["basis_for_entry_id"] }
     trades.each { |trade| trade.preloaded_holdings = Array(by_entry[trade.entry.id]) }
   end
 
+  # What #realized_gain_loss reads, for a whole set of sales: each sale's
+  # basis snapshot, the lots each fifo sale consumed, and the proceeds-to-basis
+  # rates, and for a sale whose snapshot stores no cost, the position's average
+  # cost just before it. The count of queries is fixed, however many sales
+  # there are. Snapshots go first, because the rate preload keys on the
+  # currency the position is carried in, and lots before costs, because a sale
+  # they price needs no replay.
+  def self.preload_realized_gains(trades)
+    return if trades.empty?
+
+    preload_basis_holdings(trades)
+    lot_disposals = HoldingLotDisposal.readable_by_sale(trades)
+    trades.each { |trade| trade.preloaded_lot_disposals = lot_disposals[trade.entry.id] }
+    preload_costs_before_sale(trades)
+    preload_exchange_rates(trades)
+  end
+
+  # Holding.avg_costs_before for the sales that would replay their trades.
+  def self.preload_costs_before_sale(trades)
+    pending = trades.map { |trade| [ trade.replayed_basis_holding, trade.entry ] }.select(&:first)
+    costs = Holding.avg_costs_before(pending)
+    trades.each { |trade| trade.preloaded_cost_before_sale = costs[trade.entry.id] if costs.key?(trade.entry.id) }
+  end
+  private_class_method :preload_costs_before_sale
+
+  # Set by .preload_realized_gains: the position's average cost just before
+  # this sale, nil when it is unknown.
+  def preloaded_cost_before_sale=(value)
+    @preloaded_cost_before_sale = value
+    remove_instance_variable(:@realized_gain_loss) if defined?(@realized_gain_loss)
+  end
+
+  # The holding #snapshot_cost would replay this sale's cost from, or nil when
+  # it is priced another way.
+  def replayed_basis_holding
+    return if !disposal? || entry.account.cost_basis_fifo? || disposed_lots_cost
+
+    holding = basis_holding
+    holding if holding && holding.stored_avg_cost.nil?
+  end
+
   # The currency this disposal's basis is carried in, where it can be answered
-  # without a query. `Holding#avg_cost` is Money in the HOLDING's own currency,
-  # which is not always the account's, and that is what the proceeds are
-  # converted into. nil when holdings were not preloaded: the preloader above
-  # must not issue the queries it exists to avoid.
+  # without a query. The basis (`Holding#stored_avg_cost` or
+  # `Holding#avg_cost_before`) is Money in the HOLDING's own currency, which is
+  # not always the account's, and that is what the proceeds are converted into.
+  # nil when holdings were not preloaded: the preloader above must not issue
+  # the queries it exists to avoid.
   def preloaded_basis_currency
     return nil unless defined?(@preloaded_holdings)
 
@@ -379,10 +453,24 @@ class Trade < ApplicationRecord
       Money.new(disposals.sum(BigDecimal("0")) { |disposal| disposal.qty * disposal.unit_cost }, disposals.first.currency)
     end
 
-    # The position's average on the sale's day, applied to the units sold.
+    # The position's average cost just before the sale, applied to the units
+    # sold. A sale that closes the position leaves a snapshot with nothing held
+    # and no basis, so the cost has to come from the trades before the sale.
+    # Average cost does not move on a sale, so where the snapshot has a figure
+    # it is the same one. Where it has none, the replay up to the sale is the
+    # figure, and also the right one when trades fall between the snapshot's
+    # date and the sale, so the history is replayed once rather than through
+    # the snapshot's date first.
     def snapshot_cost
       holding = basis_holding
-      holding.avg_cost * qty.abs if holding&.avg_cost
+      return unless holding
+
+      avg_cost = holding.stored_avg_cost || cost_before_sale(holding)
+      avg_cost * qty.abs if avg_cost
+    end
+
+    def cost_before_sale(holding)
+      defined?(@preloaded_cost_before_sale) ? @preloaded_cost_before_sale : holding.avg_cost_before(entry)
     end
 
     def calculate_realized_gain_loss
@@ -431,28 +519,25 @@ class Trade < ApplicationRecord
     # the rate, and its absence is a fact to report rather than a 1.0 nobody
     # can see.
     #
-    # A rate that is present but not positive is absent for this purpose.
-    # `ExchangeRate` validates presence only -- neither the model nor the
-    # column requires a positive number -- so a provider or an import can leave
-    # a 0 behind, and multiplying by it books the disposal as a total loss the
-    # user never made. A negative one is worse: it flips the sign. Both are the
-    # missing-rate case wearing a number, and reporting no figure is the whole
-    # point of the paragraph above.
+    # A rate that is present but not positive is absent for this purpose. The
+    # table refuses one, but a preloaded map is handed in. Multiplying by 0
+    # books the disposal as a total loss the user never made, and a negative
+    # flips the sign.
     def converted_to_basis_currency(proceeds, basis_currency)
       from = proceeds.currency.iso_code
       to = basis_currency.iso_code
       return proceeds if from == to
 
-      rate = preloaded_rate(from, to) ||
-             ExchangeRate.find_by(from_currency: from, to_currency: to, date: entry.date)&.rate
+      rate = exchange_rate_on_entry_date(from, to)
       return nil unless rate.to_d.positive?
 
       Money.new(proceeds.amount * rate, to)
     end
 
-    def preloaded_rate(from, to)
-      return nil unless defined?(@preloaded_exchange_rates)
+    def exchange_rate_on_entry_date(from, to)
+      key = [ from, to, entry.date ]
+      return @preloaded_exchange_rates[key] if @preloaded_exchange_rates&.key?(key)
 
-      (@preloaded_exchange_rates || {})[[ from, to, entry.date ]]
+      ExchangeRate.find_by(from_currency: from, to_currency: to, date: entry.date)&.rate
     end
 end

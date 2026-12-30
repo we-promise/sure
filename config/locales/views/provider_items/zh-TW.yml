@@ -1,0 +1,7 @@
+---
+zh-TW:
+  provider_items:
+    destroy:
+      unlink_failed:
+        one: 無法取消連結 %{count} 個帳戶。請再試一次。
+        other: 無法取消連結 %{count} 個帳戶。請再試一次。

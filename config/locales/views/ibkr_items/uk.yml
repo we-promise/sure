@@ -17,6 +17,7 @@ uk:
       requires_update: "Облікові дані потребують уваги"
       error: "Помилка"
       synced: "Синхронізовано %{time} тому. %{summary}."
+      synced_without_summary: "Синхронізовано %{time} тому."
       never_synced: "Ніколи не синхронізовано."
       setup_accounts: "Налаштувати рахунки"
       delete: "Видалити"
