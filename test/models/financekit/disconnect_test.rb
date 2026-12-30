@@ -22,6 +22,35 @@ class Financekit::DisconnectTest < ActiveSupport::TestCase
     assert_not @source.financekit_account_lineage.reload.discarded?
   end
 
+  test "a retain disconnect rebuilds balances a pending date-limited sync would have kept" do
+    accept_and_apply
+    account = @source.account
+    account.entries.create!(name: "Opening balance", amount: 100, currency: "USD", date: Date.new(2026, 8, 1),
+      entryable: Valuation.new(kind: "opening_anchor"))
+    account.entries.create!(name: "Coffee", amount: 5, currency: "USD", date: Date.current,
+      entryable: Transaction.new)
+    Balance::Materializer.new(Account.find(account.id), strategy: :forward).materialize_balances
+    yesterday = account.balances.find_by!(date: Date.yesterday, currency: "USD")
+    assert_equal 87.66.to_d, yesterday.balance
+
+    account.syncs.destroy_all
+    account.entries.find_by!(source: "financekit").destroy!
+    sync = account.sync_later(window_start_date: Date.current)
+
+    @item.disconnect!
+
+    assert_nil sync.reload.window_start_date
+    Account::Syncer.new(Account.find(account.id)).perform_sync(sync)
+    assert_equal 100.to_d, account.balances.find_by!(date: Date.yesterday, currency: "USD").balance
+  end
+
+  test "a discard leaves syncing the account to its purge" do
+    accept_and_apply
+    Account.any_instance.expects(:sync_later).never
+
+    @item.disconnect!(disposition: "discard")
+  end
+
   test "a discard records the request and hands the deletion to a job" do
     accept_and_apply
 

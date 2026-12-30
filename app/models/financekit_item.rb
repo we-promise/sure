@@ -130,7 +130,8 @@ class FinancekitItem < ApplicationRecord
   def disconnect!(disposition: ProviderDisconnectable::DEFAULT_DISPOSITION)
     discard = discarding?(disposition)
     family.with_lock do
-      revoke!(release_lineages_except: [])
+      # A discard's purge syncs the accounts it leaves standing.
+      revoke!(release_lineages_except: [], sync_released_accounts: !discard)
       # Recorded inside the revoke so the intent is durable before any job
       # exists. A deletion the family asked for must not be lost to a queue that
       # happened to be unreachable a moment later.
@@ -143,12 +144,17 @@ class FinancekitItem < ApplicationRecord
     purge_requested_at.present? && purge_completed_at.nil?
   end
 
-  def revoke!(release_lineages_except: [])
+  # A released account's balances are calculated forward from its entries, and a
+  # sync limited to a date (Financekit::Downstream) would start that from a
+  # balance the import may have changed since. The full sync asked for here
+  # widens one that is still pending and follows one that is running.
+  def revoke!(release_lineages_except: [], sync_released_accounts: true)
     lock!
     revoke_pending_batches!("connection_revoked")
     update!(status: "revoked", credential_digest: nil)
     financekit_account_lineages.distinct.where.not(id: release_lineages_except).find_each do |lineage|
-      release_lineage_link!(lineage)
+      released_link = release_lineage_link!(lineage)
+      released_link.account.sync_later if released_link && sync_released_accounts
     end
   end
 
