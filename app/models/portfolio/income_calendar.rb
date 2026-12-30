@@ -38,6 +38,9 @@ class Portfolio::IncomeCalendar
   # the two can be converted at different days' rates. Tax takes far less.
   REVERSAL_MARGIN = BigDecimal("0.05")
 
+  # How far each amount can be from what it was before rounding to the cent.
+  ROUNDING = BigDecimal("0.005")
+
   # More credits than this around one reversal are not searched for the parts it
   # took back: the sets to try double with each.
   MAX_PARTS = 10
@@ -99,38 +102,82 @@ class Portfolio::IncomeCalendar
 
   # The events without each reversal and what it took back: a credit, or a
   # payment's parts in one sum. Those from that day or before go first, since the
-  # same amount can be paid again after it. Then, where a provider dates the
-  # reversal first, later ones.
+  # same amount can be paid again after it: parts that come to it, then a credit
+  # near it, then parts again among what is left. Then, where a provider dates
+  # the reversal first, later ones.
   def self.without_reversed(events)
     before = ->(credit, reversal) { credit.date <= reversal.date }
-    left = without_reversed_parts(events - taken_back(events, &before), &before)
+    left = without_surer_parts(events, &before)
+    left = without_reversed_parts(left - taken_back(left, &before), &before)
     left -= taken_back(left) { |_, reversal| parts_of(reversal, left, &before).empty? }
     without_reversed_parts(left) { true }
   end
   private_class_method :without_reversed
 
-  # Without the parts, and their reversal, where only one set comes to it.
+  # Without the parts of each reversal, setting aside those that one credit comes
+  # to and what they took back, unless another reversal could have taken one of
+  # the parts, alone or as a part.
+  def self.without_surer_parts(events, &allowed)
+    whole = taken_back(events) { |credit, reversal| allowed.call(credit, reversal) && comes_to?(reversal, [ credit ]) }
+    (events - whole).select { |event| event.amount.negative? }.reduce(events) do |left, reversal|
+      open = left - whole
+      sets = parts_of(reversal, open, &allowed)
+      next left unless sets.one?
+
+      parts = sets.first
+      others = open.select do |event|
+        event.amount.negative? && event != reversal && parts.any? { |part| (event.date - part.date).abs <= SAME_PAYMENT_DAYS }
+      end
+      spoken_for = others.any? do |other|
+        parts.any? { |part| could_take?(other, part) } || parts_of(other, open) { true }.flatten.intersect?(parts)
+      end
+      spoken_for ? left : left - parts - [ reversal ]
+    end
+  end
+  private_class_method :without_surer_parts
+
+  # Without the parts, and their reversal, where only one set comes to it. Those
+  # that come to it exactly go first, for every reversal.
   def self.without_reversed_parts(events, &allowed)
-    events.select { |event| event.amount.negative? }.reduce(events) do |left, reversal|
-      sets = parts_of(reversal, left, &allowed)
-      sets.one? ? left - sets.first - [ reversal ] : left
+    [ true, false ].reduce(events) do |remaining, exact|
+      remaining.select { |event| event.amount.negative? }.reduce(remaining) do |left, reversal|
+        sets = parts_of(reversal, left, exact: exact, &allowed)
+        sets.one? ? left - sets.first - [ reversal ] : left
+      end
     end
   end
   private_class_method :without_reversed_parts
 
   # Each set of credits near a reversal, among those the block allows, that
-  # comes to exactly it. Within a margin, credits that have nothing to do with it
-  # often would.
-  def self.parts_of(reversal, events)
+  # comes to it: exactly, or if none does, but for rounding. Within a margin,
+  # credits that have nothing to do with it often would.
+  def self.parts_of(reversal, events, exact: false)
     near = events.select do |event|
       event.amount.positive? && (event.date - reversal.date).abs <= SAME_PAYMENT_DAYS && yield(event, reversal)
     end
     return [] if near.size > MAX_PARTS
 
-    (2..near.size).flat_map { |size| near.combination(size).to_a }
-      .select { |parts| (parts.sum(&:amount) + reversal.amount).round(2).zero? }
+    sets = (2..near.size).flat_map { |size| near.combination(size).to_a }.select { |parts| comes_to?(reversal, parts) }
+    exactly = sets.select { |parts| (parts.sum(&:amount) + reversal.amount).round(2).zero? }
+    exact || exactly.any? ? exactly : sets
   end
   private_class_method :parts_of
+
+  # Whether the credits come to the reversal but for rounding, which in a payment
+  # of a few cents can be more than a reversal differs by.
+  def self.comes_to?(reversal, credits)
+    paid = credits.sum(&:amount)
+    (paid + reversal.amount).abs <= [ ROUNDING * (credits.size + 1), paid * REVERSAL_MARGIN ].min
+  end
+  private_class_method :comes_to?
+
+  # Whether a credit is near enough to a reversal, in days and in amount, to be
+  # what it took back. A group can go on for weeks, one entry close to the next.
+  def self.could_take?(reversal, credit)
+    credit.amount.positive? && (reversal.date - credit.date).abs <= SAME_PAYMENT_DAYS &&
+      (credit.amount + reversal.amount).abs <= credit.amount * REVERSAL_MARGIN
+  end
+  private_class_method :could_take?
 
   # The reversals and credits that go together among those the block allows: as
   # many as can be, then the nearest amounts, then the earliest credits. One
@@ -141,11 +188,7 @@ class Portfolio::IncomeCalendar
     reversals = events.select { |event| event.amount.negative? }
     costs = reversals.index_with do |reversal|
       credits.filter_map do |credit|
-        # A group can go on for weeks, one entry close to the next.
-        next if (reversal.date - credit.date).abs > SAME_PAYMENT_DAYS
-
-        difference = (credit.amount + reversal.amount).abs
-        [ credit, [ difference, credit.date.jd ] ] if difference <= credit.amount * REVERSAL_MARGIN && yield(credit, reversal)
+        [ credit, [ (credit.amount + reversal.amount).abs, credit.date.jd ] ] if could_take?(reversal, credit) && yield(credit, reversal)
       end.to_h
     end
 
@@ -211,31 +254,34 @@ class Portfolio::IncomeCalendar
       )
     end
 
-    # Drift settles a special paid within tolerance of the real payment.
+    # Drift settles a special paid within tolerance of the real payment. A step
+    # back can go to the payment nearest it, or to whichever near it makes the
+    # longest run: a special can be nearer than the regular payment and lead
+    # nowhere, and the longest can pass over too many payments to be a run.
     def run_of(payments)
-      CADENCES.flat_map { |cadence| runs_on(cadence, payments) }
+      CADENCES.product([ 1, payments.size ]).flat_map { |cadence, choices| runs_on(cadence, payments, choices) }
         .min_by { |run| [ -run.payments.size, run.drift ] }
     end
 
-    # Runs that end at neighbouring payments share most of their steps, so each
-    # payment's step back is looked up once.
-    def runs_on(cadence, payments)
-      previous = Hash.new do |found, payment|
-        found[payment] = payment_near(payment.date << cadence.months, cadence, payments)
+    # Runs that end at neighbouring payments share most of their steps, so the
+    # way back from each payment, newest first, and its drift are found once.
+    # Each step is to one of the `choices` payments nearest it.
+    def runs_on(cadence, payments, choices)
+      back = Hash.new do |found, payment|
+        date = payment.date << cadence.months
+        ways = payments_near(date, cadence, payments).first(choices).map do |earlier|
+          on_run, drift = found[earlier]
+          [ [ payment, *on_run ], drift + days_apart(earlier.date, date) ]
+        end
+        found[payment] = ways.min_by { |on_run, drift| [ -on_run.size, drift ] } || [ [ payment ], 0 ]
       end.compare_by_identity
 
-      payments.filter_map { |last| run_ending(last, cadence, payments, previous) }
+      payments.filter_map { |last| run_ending(cadence, payments, *back[last]) }
     end
 
-    # The run that ends at `last`, newest first, or nil when there is none, or
-    # when its next payment came early or is so late that the payer has stopped.
-    def run_ending(last, cadence, payments, previous)
-      on_run, drift = [ last ], 0
-      while (payment = previous[on_run.last])
-        drift += days_apart(payment.date, on_run.last.date << cadence.months)
-        on_run << payment
-      end
-
+    # The run of these payments, or nil when they are not one, or when its next
+    # payment came early or is so late that the payer has stopped.
+    def run_ending(cadence, payments, on_run, drift)
       run = Run.new(cadence: cadence, payments: on_run, drift: drift)
       run if run.latest_date >= @as_of && on_run.size >= cadence.min_payments && specials_allowed?(on_run, payments) && !paid_early?(run, payments)
     end
@@ -251,12 +297,13 @@ class Portfolio::IncomeCalendar
       specials.size * SPECIALS_PER <= on_run.size && (payments.last(SPECIALS_PER) & specials).size <= 1
     end
 
-    # `payments` are in date order, and `date` is a step back from one of them,
-    # so there is always one on or after it.
-    def payment_near(date, cadence, payments)
-      following = payments.bsearch_index { |payment| payment.date >= date }
-      nearest = payments[[ following - 1, 0 ].max..following].min_by { |payment| days_apart(payment.date, date) }
-      nearest if days_apart(nearest.date, date) <= cadence.tolerance_days
+    # The payments within the tolerance of `date`, nearest first, and the earlier
+    # of two as near. `payments` are in date order, and `date` is a step back from
+    # one of them, so there is always one on or after it.
+    def payments_near(date, cadence, payments)
+      first = payments.bsearch_index { |payment| payment.date >= date - cadence.tolerance_days }
+      payments[first..].take_while { |payment| payment.date <= date + cadence.tolerance_days }
+        .sort_by { |payment| [ days_apart(payment.date, date), payment.date ] }
     end
 
     def days_apart(one, other)
