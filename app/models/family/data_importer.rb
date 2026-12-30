@@ -2147,7 +2147,7 @@ class Family::DataImporter
 
     def find_security_by_identity(ticker, exchange_operating_mic)
       if exchange_operating_mic.present?
-        return Security.find_or_initialize_by(ticker: ticker, exchange_operating_mic: exchange_operating_mic)
+        return Security.find_or_initialize_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: exchange_operating_mic)
       end
 
       # Without an exchange MIC, matching by ticker is a best-effort restore path and can merge same-ticker securities from different venues.
