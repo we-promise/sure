@@ -32,4 +32,4 @@ zh-CN:
         show_notes_title: 显示备注
         show_notes_description: 在交易列表中同时显示每笔交易的备注：标准列表中显示为额外一行，紧凑表格中显示为一列。关闭后，备注仅在交易详情中显示。
         per_page_title: 每页交易数
-        per_page_description: 两个页面默认每页显示的交易条数。您仍可在任一页面上临时更改。
+        per_page_description: 两个页面默认每页显示的交易条数。您仍可在任一页面上更改。

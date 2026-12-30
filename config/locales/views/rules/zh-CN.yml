@@ -48,7 +48,7 @@ zh-CN:
     similar_rules:
       title:
         one: 已存在相似规则
-        other: 已存在多条相似规则
+        other: 已存在相似规则
       shared:
         one: 两条规则在您可见的账户中共同匹配了 1 笔交易。
         other: "两条规则在您可见的账户中共同匹配了 %{count} 笔交易。"
