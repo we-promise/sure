@@ -1,0 +1,164 @@
+---
+zh-CN:
+  retirement_plans:
+    edit:
+      heading: 财务自由设置
+    form:
+      safe_withdrawal_rate: 安全提取率（%）
+      safe_withdrawal_rate_hint: 您计划每年从投资组合中提取用于生活的比例。4% 是常见的经验法则。
+      expected_annual_return: 预期年化回报率（%）
+      savings_rate: 储蓄率（%）
+      savings_rate_placeholder: 根据您的收入和支出计算
+      savings_rate_hint: "留空则按您过去 12 个完整月的月度收入与支出中位数计算实际储蓄率。该比率应用于您已记录的 %{income}/年 收入。"
+      savings_rate_zero: 您记录的支出等于或高于记录的收入，因此推导出的储蓄率为 0%，计划不会从您的收入中追加储蓄。请手动设置储蓄率以进行规划。
+      no_tracked_income: 过去 12 个完整月内没有记录到收入，因此无论储蓄率设为多少，计划都不会从收入中追加储蓄。系统仅统计进入您账户的收入。
+      retirement_date: 退休日期
+      retirement_date_hint: 按退休日期退休时，计划会在当天停止储蓄并开始提取资金。按资金允许的最早时间退休时，计划会在测算出的当年 1 月 1 日退休。
+      save: 保存
+      planner_heading: 逐年规划器
+      mode: 规划方式
+      modes:
+        traditional: 按我的退休日期退休
+        fire: 在资金允许时尽早退休
+      birth_year: 出生年份
+      end_age: 规划至年龄
+      inflation_rate: 通胀率（%）
+      returns_hint: 预期回报率是指扣除通胀前的年复利回报率。各项数字均为税前。
+      return_volatility: 回报波动率（%）
+      return_volatility_hint: 每年实际回报通常偏离预期回报的幅度。均衡型投资组合约为 12%；纯股票组合波动更大。
+      funding_accounts: 计划资金来源账户
+      funding_accounts_hint: 勾选计划使用的账户。若均未勾选，则使用您全部的现金、投资和加密资产账户。
+      success_target: 置信度目标（%）
+    update:
+      success: 财务自由设置已保存
+    summary:
+      fi_number: 财务自由目标金额
+      fi_number_explainer: "按 %{rate} 的提取率，支持每年 %{expenses} 的生活开支"
+      assets: "现金与投资共计 %{amount}"
+      progress: "已完成 %{percent}%"
+      independent: "已实现财务自由 · %{percent}%"
+      progress_aria: 距离财务自由目标金额的进度
+      savings_rate: 储蓄率
+      of_income: "占每年 %{income} 收入"
+      derived: 根据您的收入和支出推导
+      savings_rate_zero: 您记录的支出等于或高于记录的收入，因此推导出的储蓄率为 0%，计划不会从您的收入中追加储蓄。请在设置中手动指定储蓄率以进行规划。
+      no_tracked_income: 过去 12 个完整月内没有记录到收入，因此无论储蓄率设为多少，计划都不会从收入中追加储蓄。系统仅统计进入您账户的收入。
+      no_expenses: 添加部分支出记录后即可查看您的财务自由目标金额。它根据过去 12 个完整月的月支出中位数计算，不包含贷款还款和投资支出。
+      unconverted:
+        one: 有 1 个账户因缺少今日汇率而未计入。
+        other: "有 %{count} 个账户因缺少今日汇率而未计入。"
+      edit: 设置
+      planner: 逐年规划器
+    show:
+      title: 退休规划器
+      subtitle: 您逐年的投资组合变化，直至您规划的年龄。
+      settings: 设置
+      unconverted_streams:
+        one: 有 1 条支出或收入项目因缺少今日汇率而未计入计划。
+        other: "有 %{count} 条支出或收入项目因缺少今日汇率而未计入计划。"
+      unconverted_accounts:
+        one: 有 1 个账户因缺少今日汇率而未计入计划。
+        other: "有 %{count} 个账户因缺少今日汇率而未计入计划。"
+      monte_carlo: 成功概率
+      monte_carlo_loading: "正在对您的计划运行 %{paths} 次模拟。"
+      streams: 支出与收入
+      add_stream: 添加
+      streams_explainer: 这些项目驱动您的逐年规划。您的财务自由目标金额是根据过去 12 个月的支出计算的，因此修改此处的项目会影响计划，但不会改变该目标金额。
+      no_streams: 尚未添加任何项目。首次保存设置时，系统会自动添加您的生活开支和贷款还款。
+      columns:
+        name: 名称
+        kind: 类型
+        years: 年份
+        amount: 金额
+      stream_kinds:
+        expense: 支出
+        income: 收入
+        one_off: 一次性
+      stream_years: "每年，%{from} 至 %{to}"
+      stream_once: "一次性，%{year}"
+      now: 现在
+      end_age: 规划结束
+      fixed: 固定金额
+      edit: 编辑
+      delete: 删除
+      confirm_delete: "确定删除 %{name} 吗？"
+    planner:
+      add_spending: 添加支出
+      settings: 设置
+      needs:
+        birth_year: 请在设置中添加出生年份，以查看逐年规划。
+        retirement_date: 请在设置中添加退休日期，或切换为“在资金允许时尽早退休”。
+        retirement_spending: 请添加退休期间需要覆盖的支出，以测算资金能维持多久。若没有任何支出，任意年份都能维持。
+        spending_unconverted: 您的退休支出正在等待换算为您本币的汇率，因此暂时无法生成规划。
+        years: 当前设置没有可规划的年份。请检查您的出生年份、规划至年龄和退休日期。
+      outcome:
+        fire: "按预期回报计算，您可以在 %{year} 年（%{age} 岁）退休，且资金可维持至规划结束。"
+        fire_unreachable: "按预期回报计算，没有任何退休年份可维持至 %{end_age} 岁。若在有支出的最后一年退休，资金会在 %{age} 岁时耗尽。"
+        lasts: "按预期回报计算，资金可维持至 %{end_age} 岁。"
+        runs_out: "按预期回报计算，资金将在 %{age} 岁时耗尽。"
+      assumptions: 基于预期回报计算，并非收益预测。数值均为税前，所有资金来源账户采用统一的年增长率。
+      chart: 每年年末的投资组合价值（按今日购买力）
+      table_label: 您的逐年规划
+      columns:
+        year: 年份
+        age: 年龄
+        contribution: 投入
+        withdrawal: 提取
+        growth: 增长
+        end_value: 年末余额
+        end_value_real: 按今日购买力
+      milestones:
+        title: 里程碑（按今日购买力）
+        names:
+          fi_25: 财务自由目标的 25%
+          fi_50: 财务自由目标的 50%
+          fi_75: 财务自由目标的 75%
+          fi_100: 实现财务自由
+          coast: 滑行财务自由（Coast FI）
+        reached: 已达成
+        in_year: "%{year} 年，%{age} 岁"
+        not_reached: 不在规划期内
+        coast_hint: "滑行财务自由（Coast FI）是指无需再追加任何储蓄，仅靠现有储蓄本身就能在 %{date} 前增长至您的财务自由目标金额。"
+        fire_before_fi_number: "您的财务自由目标金额是年支出的 %{multiple} 倍（%{rate} 法则）。在 %{year} 年退休只需让资金维持到 %{end_age} 岁（含养老金等收入），因此可能在达到该金额之前就已满足退休条件。"
+    streams:
+      seeded:
+        living_costs: 生活开支
+      form:
+        kind: 类型
+        kinds:
+          expense: 支出
+          income: 收入（如养老金）
+          one_off: 一次性金额
+        name: 名称
+        annual_amount: 金额
+        annual_amount_hint: 支出或收入填写每年金额。一次性项目仅在起始年份发生一次。
+        start_year: 起始年份
+        start_year_placeholder: 现在
+        end_year: 结束年份
+        end_year_placeholder: 规划结束
+        end_year_hint: 一次性项目请留空。
+        indexed: 随通胀上涨
+        indexed_hint: 对于贷款还款等固定金额，请关闭此项。
+        save: 保存
+      new:
+        heading: 添加支出或收入
+      edit:
+        heading: 编辑支出或收入
+      create:
+        success: 已添加
+      update:
+        success: 已保存
+      destroy:
+        success: 已删除
+    monte_carlo:
+      unavailable: 无法模拟此计划。请检查您的出生年份、规划至年龄和退休日期。
+      success_rate: 资金维持至终点的概率
+      success_rate_hint: "在 %{paths} 次模拟市场行情中，于 %{year} 年退休且资金能维持到规划结束的比例。"
+      stress: 若最差年份先到来
+      stress_hint: 使用相同的回报序列，但将每次模拟中最差的年份移至退休初期。
+      confident_year: "达到 %{target} 置信度的最早退休年份"
+      at_age: "%{age} 岁"
+      no_confident_year: "在 %{end_age} 岁之前没有任何退休年份达到目标置信度。"
+      heatmap: 按预期回报（行）与储蓄率（列）分布的成功概率
+      heatmap_axes: 回报率 / 储蓄率
+      assumptions: "每年回报围绕预期回报以 %{volatility} 波动率独立波动。数值为税前。"

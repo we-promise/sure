@@ -67,6 +67,9 @@ class MarketDataImporter
       held = current_ids.include?(security.id)
       security.import_provider_details(clear_cache: clear_cache, include_classification: held, include_constituents: held)
     end
+
+    # Last, so their searches don't use up the allowance the prices need.
+    EquityGrant.resolve_missing_securities_later
   end
 
   def import_exchange_rates
