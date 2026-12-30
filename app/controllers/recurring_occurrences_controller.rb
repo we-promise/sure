@@ -65,15 +65,8 @@ class RecurringOccurrencesController < ApplicationController
                            .find(params[:id])
     end
 
-    # Reading a shared bill is fine; changing its payment state is not. Sharing
-    # is per account, so a read-only account share must not mutate. Accountless
-    # series carry no account gate.
     def ensure_series_writable
-      series = @occurrence.recurring_transaction
-      return if series.account_id.nil?
-      return if Account.writable_by(Current.user).where(id: series.account_id).exists?
-
-      raise ActiveRecord::RecordNotFound
+      require_series_permission!(@occurrence.recurring_transaction)
     end
 
     def allocator
