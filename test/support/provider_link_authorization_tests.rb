@@ -236,6 +236,34 @@ module ProviderLinkAuthorizationTests
         refute moved_to.reload.pending_deletion?
       end
 
+      # The same window for the account receiving the link: the admin's share is
+      # lowered, or the account goes to another owner, after the first check and
+      # while the relink waits for the lock.
+      { "their share was lowered" => [ "full_control", ->(target) { AccountShare.where(account: target).update_all(permission: "read_write") } ],
+        "it changed owner" => [ :owner, ->(target) { Account.where(id: target.id).update_all(owner_id: users(:family_member).id) } ] }.each do |label, (access, change)|
+        test "link_existing_account refuses a relink when the admin lost the target before the lock because #{label}" do
+          holder = provider_link_admin_account
+          provider_record = provider_link_new_provider_account
+          AccountProvider.create!(account: holder, provider: provider_record)
+          target_account = access == :owner ? provider_link_admin_account : provider_link_member_account(access)
+
+          ApplicationController.any_instance.stubs(:require_relinkable_provider_account!).with do |*|
+            instance_exec(target_account, &change)
+            true
+          end.returns(true)
+
+          assert_no_enqueued_jobs(only: DestroyJob) do
+            assert_no_difference "AccountProvider.count" do
+              post provider_link_url(:link_url), params: provider_link_link_params(target_account, provider_record)
+            end
+          end
+
+          assert_provider_link_refused(:link_existing_account)
+          assert_equal holder, provider_record.reload.account_provider.account
+          refute holder.reload.pending_deletion?
+        end
+      end
+
       { "owns" => :owner, "holds full_control on" => "full_control" }.each do |label, access|
         test "link_existing_account moves a link off an account the admin #{label}" do
           holder = access == :owner ? provider_link_admin_account : provider_link_member_account(access)

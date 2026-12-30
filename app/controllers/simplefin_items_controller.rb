@@ -651,7 +651,12 @@ class SimplefinItemsController < ApplicationController
         # the row lock relinking takes, and it is held until they are destroyed.
         moved_to = nil
         SimplefinAccount.transaction do
-          sfa.lock!
+          begin
+            sfa.lock!
+          rescue ActiveRecord::RecordNotFound
+            # An overlapping submission removed it first.
+            next
+          end
 
           account = sfa.current_account
           next unless account

@@ -45,9 +45,11 @@ module ProviderAccountLinking
     # pre-lock answer is about an account that is no longer the one at risk.
     #
     # Inside the lock the mapping is read again and the holders it actually
-    # names are authorized again. A refusal raises, so the transaction rolls
-    # back: nothing is moved, nothing is queued for deletion, and the redirect
-    # #require_account_permission! has already set is what the user gets.
+    # names are authorized again. So is the account receiving the link, which
+    # the user can lose write access to during the same wait. A refusal raises,
+    # so the transaction rolls back: nothing is moved, nothing is queued for
+    # deletion, and the redirect #require_account_permission! has already set
+    # is what the user gets.
     #
     # Returns true when the block ran, false when the relink was refused. Every
     # relinking path goes through it, so a new provider cannot reintroduce the
@@ -61,8 +63,9 @@ module ProviderAccountLinking
         # lock! reloads, which clears the association cache, so the holders
         # read below come from inside the lock rather than from before it.
         provider_account.lock!
+        target_account.reload
 
-        unless relink_holders_authorized?(provider_account, target_account)
+        unless require_linkable_account!(target_account) && relink_holders_authorized?(provider_account, target_account)
           refused = true
           raise ActiveRecord::Rollback
         end

@@ -978,6 +978,29 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert_empty AccountProvider.where(provider: sfa_new)
   end
 
+  # The account being replaced keeps its own link when the relink is refused.
+  test "link_existing_account keeps both links when write access to the target was lost before the lock" do
+    account = provider_link_member_account("full_control")
+    holder = provider_link_admin_account
+    sfa_old, sfa_new = %w[old new].map do |label|
+      @simplefin_item.simplefin_accounts.create!(name: "SF #{label}", account_id: "sf_downgraded_#{label}", currency: "USD",
+                                                 account_type: "depository", current_balance: 0)
+    end
+    AccountProvider.create!(account: account, provider: sfa_old)
+    AccountProvider.create!(account: holder, provider: sfa_new)
+    ApplicationController.any_instance.stubs(:require_relinkable_provider_account!).with do |*|
+      AccountShare.where(account: account).update_all(permission: "read_write")
+      true
+    end.returns(true)
+
+    post link_existing_account_simplefin_items_path, params: { account_id: account.id, simplefin_account_id: sfa_new.id }
+
+    assert_redirected_to accounts_path
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    assert_equal [ account.id ], AccountProvider.where(provider: sfa_old).pluck(:account_id)
+    assert_equal [ holder.id ], AccountProvider.where(provider: sfa_new).pluck(:account_id)
+  end
+
   # relinking runs inside the transaction that holds the SimpleFIN locks. A
   # relink it refuses under the lock must still roll back its own work.
   test "link_existing_account rolls back a relink refused under the lock" do
@@ -1564,6 +1587,35 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
       assert_equal stale_account.id, entry.reload.account_id
       assert_equal I18n.t("simplefin_items.complete_account_setup.stale_accounts_errors", count: 1), flash[:alert]
     end
+  end
+
+  # Two setup submissions can overlap. The first removes the SimpleFIN account
+  # after the second has read it and before the second locks it: that action is
+  # skipped, and the ones after it still run.
+  test "complete_account_setup skips a stale account removed while it waits for the lock" do
+    removed_sfa, removed_account = stale_owned_link(account_id: "stale_removed_first")
+    kept_sfa, kept_account = stale_owned_link(account_id: "stale_after_removed")
+    removed = false
+    remove_after_read = lambda do |*, payload|
+      next if removed || !payload[:sql].match?(/FROM "simplefin_accounts" WHERE .*"id" = .* LIMIT/)
+
+      removed = true
+      Account.where(id: removed_account.id).update_all(simplefin_account_id: nil)
+      SimplefinAccount.where(id: removed_sfa.id).delete_all
+    end
+
+    ActiveSupport::Notifications.subscribed(remove_after_read, "sql.active_record") do
+      post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
+        stale_account_actions: { removed_sfa.id => { action: "delete" }, kept_sfa.id => { action: "delete" } }
+      }
+    end
+
+    assert removed, "the SimpleFIN account is never read"
+    assert_redirected_to accounts_path
+    assert Account.exists?(removed_account.id)
+    refute Account.exists?(kept_account.id)
+    refute SimplefinAccount.exists?(kept_sfa.id)
+    assert_nil flash[:alert]
   end
 
   # The row lock is held until the SimpleFIN account is gone, so no relink can
