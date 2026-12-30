@@ -123,6 +123,23 @@ class GoalPledgeTest < ActiveSupport::TestCase
     assert @pledge.status_cancelled?
   end
 
+  test "stale pledge actions respect cancellation during unlinking" do
+    cancellation = GoalPledge.find(@pledge.id)
+    expiry = GoalPledge.find(@pledge.id)
+    @goal.unlink_accounts!([ @account.id ])
+
+    assert_raises(GoalPledge::NotOpenError) { @pledge.extend! }
+    assert_raises(GoalPledge::NotOpenError) { cancellation.cancel! }
+    expiry.expire!
+    assert @pledge.reload.status_cancelled?
+  end
+
+  test "a stale expiry does not overwrite an extension" do
+    GoalPledge.find(@pledge.id).extend!
+    @pledge.expire!
+    assert @pledge.reload.status_open?
+  end
+
   test "expire! transitions open to expired" do
     @pledge.expire!
     assert @pledge.status_expired?

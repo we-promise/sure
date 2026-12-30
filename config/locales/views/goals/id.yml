@@ -149,6 +149,7 @@ id:
       pledge_just_saved: Catat uang yang Anda sisihkan
       funding_accounts_heading: Rekening pendanaan
       funding_accounts:
+        visible_shares: "Persentase pendanaan dari rekening yang terlihat"
         earmarked_of: "%{earmarked} dialokasikan dari %{balance}"
         converted: "≈ %{amount}"
         rate_unavailable: Nilai tukar belum tersedia, sehingga rekening ini belum dihitung.

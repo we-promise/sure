@@ -108,6 +108,7 @@ it:
       pledge_just_saved: Registra denaro messo da parte
       funding_accounts_heading: Conti di finanziamento
       funding_accounts:
+        visible_shares: "Quote del finanziamento proveniente dai conti visibili"
         earmarked_of: "%{earmarked} accantonati di %{balance}"
         empty:
           heading: Nessun conto di finanziamento collegato

@@ -101,17 +101,6 @@ class GoalsController < ApplicationController
 
   def update
     account_ids = params.dig(:goal, :account_ids)
-    accounts_supplied = !account_ids.nil?
-    accounts = accounts_supplied ? lookup_accounts(account_ids) : []
-
-    if accounts_supplied && accounts.empty?
-      @goal.errors.add(:base, :at_least_one_linked_account_required)
-      @linkable_accounts = linkable_accounts_for_new
-      @pooled_allocations = Goal.pooled_allocations_for(Current.family)
-      @currently_linked_account_ids = @goal.goal_accounts.pluck(:account_id).map(&:to_s)
-      render :edit, status: :unprocessable_entity
-      return
-    end
 
     # Assign first, sync the links, then persist once. Saving the attributes
     # up front ran `must_have_at_least_one_linked_account` against the goal's
@@ -124,11 +113,17 @@ class GoalsController < ApplicationController
       Goal.lock_edit!(@goal.id)
       @goal.reload
       @goal.assign_attributes(goal_update_params)
-      if accounts_supplied
+      unless account_ids.nil?
+        # A share may have been revoked while this edit waited for the lock.
+        accounts = lookup_accounts(account_ids)
+        if accounts.empty?
+          @goal.errors.add(:base, :at_least_one_linked_account_required)
+          raise ActiveRecord::RecordInvalid.new(@goal)
+        end
+
         sync_linked_accounts!(@goal, accounts, submitted_allocations)
-      else
-        @goal.save!
       end
+      @goal.save!
     end
 
     flash[:notice] = t(".success")
@@ -242,9 +237,7 @@ class GoalsController < ApplicationController
       # not an intentional removal and must not destroy the link.
       removable_ids = Current.user.accessible_accounts.where(id: current_ids.to_a).pluck(:id).to_set
 
-      ((current_ids & removable_ids) - desired_ids).each do |id|
-        goal.goal_accounts.where(account_id: id).destroy_all
-      end
+      goal.unlink_accounts!((removable_ids - desired_ids).to_a)
       goal.goal_accounts.reload
 
       # Add new links and refresh the earmark on kept links. Only touch the
@@ -260,7 +253,6 @@ class GoalsController < ApplicationController
           goal.goal_accounts.build(account: account, allocated_amount: allocations[account.id.to_s])
         end
       end
-      goal.save!
     end
 
     # { account_id_string => amount_string_or_nil } from goal[allocations].

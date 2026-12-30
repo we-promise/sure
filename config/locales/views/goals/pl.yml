@@ -290,6 +290,7 @@ pl:
           synchronizacji. Lub zaktualizuj saldo ręcznego konta.
         heading: Brak wpłat
       funding_accounts:
+        visible_shares: "Udziały w finansowaniu z widocznych kont"
         earmarked_of: "%{earmarked} przeznaczone z %{balance}"
         empty:
           body: Edytuj cel, aby powiązać konta depozytowe, na które oszczędzasz.

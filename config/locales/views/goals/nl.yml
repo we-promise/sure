@@ -146,6 +146,7 @@ nl:
       pledge_just_saved: "Opzijgezet geld registreren"
       funding_accounts_heading: "Financierende accounts"
       funding_accounts:
+        visible_shares: "Aandelen in de financiering vanuit zichtbare rekeningen"
         earmarked_of: "%{earmarked} gereserveerd van %{balance}"
         converted: "≈ %{amount}"
         rate_unavailable: "Nog geen wisselkoers, dus dit account wordt niet meegeteld."

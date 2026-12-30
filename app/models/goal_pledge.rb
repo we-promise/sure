@@ -29,6 +29,12 @@ class GoalPledge < ApplicationRecord
   # Newest first. Used by the show page to render pending-pledge banners in
   # "most-recent on top" order. Not actually chronological; kept for clarity.
   scope :reverse_chronological, -> { order(created_at: :desc) }
+  # Older edits could leave an open pledge behind after removing its link.
+  # Correlate both IDs so the same account on another goal cannot qualify it.
+  scope :pending, -> {
+    status_open.where("expires_at >= ?", Time.current)
+               .where(account_id: GoalAccount.where("goal_accounts.goal_id = goal_pledges.goal_id").select(:account_id))
+  }
   scope :open_and_expired_now, -> {
     where(status: "open").where("expires_at < ?", Time.current)
   }
@@ -166,21 +172,28 @@ class GoalPledge < ApplicationRecord
   class AlreadyClaimedError < StandardError; end
 
   def extend!(days: EXTEND_DAYS)
-    raise NotOpenError, "Only open pledges can be extended" unless status_open?
+    with_lock do
+      raise NotOpenError, "Only open pledges can be extended" unless status_open?
 
-    update!(expires_at: expires_at + days.days)
+      update!(expires_at: expires_at + days.days)
+    end
   end
 
   def cancel!
-    raise NotOpenError, "Only open pledges can be cancelled" unless status_open?
+    with_lock do
+      raise NotOpenError, "Only open pledges can be cancelled" unless status_open?
 
-    update!(status: "cancelled")
+      update!(status: "cancelled")
+    end
   end
 
   def expire!
-    return unless status_open?
+    deadline = expires_at
+    with_lock do
+      next unless status_open? && expires_at == deadline
 
-    update!(status: "expired")
+      update!(status: "expired")
+    end
   end
 
   def days_left
@@ -200,6 +213,9 @@ class GoalPledge < ApplicationRecord
 
     def account_must_be_linked_to_goal
       return if goal.nil? || account.nil?
+      # A detached pledge must still be able to age out in the sweep.
+      return if will_save_change_to_status?(from: "open", to: "expired") &&
+                !will_save_change_to_goal_id? && !will_save_change_to_account_id?
       return if goal.goal_accounts.where(account_id: account_id).exists?
 
       errors.add(:account, :must_be_linked_to_goal)

@@ -27,9 +27,7 @@ class Goal < ApplicationRecord
   has_many :goal_accounts, dependent: :destroy, autosave: true
   has_many :linked_accounts, through: :goal_accounts, source: :account
   has_many :goal_pledges, dependent: :destroy
-  has_many :open_pledges,
-           -> { where(status: "open").where("expires_at >= ?", Time.current) },
-           class_name: "GoalPledge"
+  has_many :open_pledges, -> { pending }, class_name: "GoalPledge"
 
   validates :name, presence: true, length: { maximum: 255 }
   validates :target_amount, presence: true, numericality: { greater_than: 0 }
@@ -620,11 +618,20 @@ class Goal < ApplicationRecord
       .sum { |account| convert_money(Money.new(account_amount_for(account), account.currency), to: currency).amount }
   end
 
+  # Called under the goal edit lock. Keep open pledges only on links that
+  # survive the edit. This also clears old detached pledges before a new link
+  # to the same account could bring them back into the projection.
+  def unlink_accounts!(account_ids)
+    links = goal_accounts.where(account_id: account_ids).order(:id).lock.to_a
+    retained = goal_accounts.where.not(account_id: account_ids).select(:account_id)
+    goal_pledges.status_open.where.not(account_id: retained).update_all(status: "cancelled", updated_at: Time.current)
+    links.each(&:destroy!)
+  end
+
   # Progress belongs to the family. Account details and actions are limited
   # to the viewer's own and shared accounts, even on an existing goal.
   def linked_accounts_for(user)
-    ids = user.accessible_accounts.where(id: linked_accounts.map(&:id)).pluck(:id).to_set
-    linked_accounts.select { |account| ids.include?(account.id) }
+    user.accessible_accounts.where(id: goal_accounts.select(:account_id)).includes(:account_providers).to_a
   end
 
   # Whether this reader can record a spend against this goal. Two doors lead to

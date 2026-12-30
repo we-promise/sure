@@ -113,7 +113,8 @@ A goal is shared by the family. Its progress includes the earmarked share
 of a private account. Account names, balances, inflows, pledge choices and
 actions are scoped to the viewer on each request. Use
 `Goal#linked_accounts_for(user)` for details and the preloaded set of
-accessible account IDs on the index. Keep the full association for goal math.
+accessible account IDs on the index. The funding breakdown percentages
+use only the visible rows. Keep the full association for goal math.
 
 The goal's *progress* is computed live from its linked accounts. There is
 no ledger of contributions. `Goal#current_balance` sums, over the linked
@@ -294,8 +295,14 @@ The upper-bound date widens when `extend!` pushes `expires_at` forward.
 Without that widening, "Extend 7 days" would push the expiry forward but
 the actual match window would stay anchored at creation.
 
-The reconciler picks pledges by `(account_id, status: "open", kind:
-expected_kind, expires_at >= NOW())`. `expected_kind` is `"manual_save"`
+Goal edits and pledge creation take the same transaction-scoped edit lock
+before checking account access. Removing a link cancels its open pledges in
+that transaction. `GoalPledge.pending` also requires a current link for the
+same goal and account, so older detached pledges do not affect counts,
+catch-up amounts or matching. Reattaching the account cancels any such
+pledges before the link is restored.
+
+The reconciler picks pending pledges by account and expected kind. `expected_kind` is `"manual_save"`
 for valuation entries and `"transfer"` for transactions.
 
 When a pledge resolves on a transaction, the reconciler stamps

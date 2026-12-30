@@ -1,6 +1,7 @@
 class GoalPledgesController < ApplicationController
   before_action :require_preview_features!
   before_action :set_goal
+  before_action :set_pledge_accounts, except: :create
   before_action :set_pledge, only: %i[renew destroy]
   rescue_from ActiveRecord::RecordNotFound, with: :record_not_found
 
@@ -21,12 +22,19 @@ class GoalPledgesController < ApplicationController
   end
 
   def create
-    @pledge = @goal.goal_pledges.new(pledge_params)
-    @pledge.account = lookup_account(params.dig(:goal_pledge, :account_id))
-    @pledge.kind = @pledge.account&.default_pledge_kind || "transfer"
-    @pledge.currency = @goal.currency
+    # Serialize the link check and insert with edits that cancel pledges
+    # before removing the link.
+    saved = Goal.transaction do
+      Goal.lock_edit!(@goal.id)
+      set_pledge_accounts
+      @pledge = @goal.goal_pledges.new(pledge_params)
+      @pledge.account = lookup_account(params.dig(:goal_pledge, :account_id))
+      @pledge.kind = @pledge.account&.default_pledge_kind || "transfer"
+      @pledge.currency = @goal.currency
+      @pledge.save
+    end
 
-    if @pledge.save
+    if saved
       flash[:notice] = t(".success")
       respond_to do |format|
         format.html { redirect_to goal_path(@goal) }
@@ -55,9 +63,10 @@ class GoalPledgesController < ApplicationController
 
   private
     def set_goal
-      @goal = Current.family.goals
-                            .includes(:open_pledges, linked_accounts: :account_providers)
-                            .find(params[:goal_id])
+      @goal = Current.family.goals.find(params[:goal_id])
+    end
+
+    def set_pledge_accounts
       @pledge_accounts = @goal.linked_accounts_for(Current.user)
     end
 

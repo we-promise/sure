@@ -31,13 +31,13 @@ class Goals::FundingAccountsBreakdownComponent < ApplicationComponent
     end
   end
 
-  def total
-    @total ||= rows.sum { |r| r[:backing].to_d }
+  def show_distribution?
+    rows.size > 1 && visible_backing_total.positive?
   end
 
   def percent_for(backing)
-    return 0 if total.zero?
-    ((backing.to_d / total) * 100).round
+    return 0 if visible_backing_total.zero?
+    ((backing.to_d / visible_backing_total) * 100).round
   end
 
   # Pull from the goal's per-goal account color map so the colors here
@@ -48,6 +48,10 @@ class Goals::FundingAccountsBreakdownComponent < ApplicationComponent
   end
 
   private
+    def visible_backing_total
+      @visible_backing_total ||= rows.sum { |row| row[:backing] }
+    end
+
     def goal_account_by_id
       @goal_account_by_id ||= goal.goal_accounts.index_by(&:account_id)
     end

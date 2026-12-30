@@ -138,6 +138,7 @@ ca:
       pledge_just_saved: Registra diners que has apartat
       funding_accounts_heading: Comptes de finançament
       funding_accounts:
+        visible_shares: "Percentatges del finançament dels comptes visibles"
         earmarked_of: '%{earmarked} reservats de %{balance}'
         empty:
           heading: Encara no hi ha comptes de finançament enllaçats

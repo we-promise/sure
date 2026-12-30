@@ -105,6 +105,22 @@ class GoalPledgesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to goal_path(@goal)
   end
 
+  test "a pledge waiting for a goal edit cannot be created on the removed link" do
+    unlink = lambda do |event|
+      @goal.unlink_accounts!([ @account.id ]) if event.payload[:name] == "Goal Edit Lock"
+    end
+
+    assert_no_difference "GoalPledge.count" do
+      ActiveSupport::Notifications.subscribed(unlink, "sql.active_record") do
+        post goal_pledges_url(@goal), params: { goal_pledge: { amount: "150", account_id: @account.id } }
+      end
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "option[value=?]", @account.id, count: 0
+    assert_select "option[value=?]", accounts(:connected).id
+  end
+
   test "create rejects amount <= 0" do
     assert_no_difference "GoalPledge.count" do
       post goal_pledges_url(@goal), params: {

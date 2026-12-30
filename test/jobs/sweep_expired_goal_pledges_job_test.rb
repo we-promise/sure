@@ -10,6 +10,16 @@ class SweepExpiredGoalPledgesJobTest < ActiveJob::TestCase
     assert pledge.reload.status_expired?
   end
 
+  test "expires an old pledge whose account has been unlinked" do
+    pledge = goal_pledges(:open_transfer)
+    goal_accounts(:vacation_italy_depository).delete
+    pledge.update_columns(expires_at: 1.day.ago)
+
+    SweepExpiredGoalPledgesJob.perform_now
+
+    assert pledge.reload.status_expired?
+  end
+
   test "leaves open pledges still inside window alone" do
     pledge = goal_pledges(:open_transfer)
     assert pledge.expires_at > Time.current

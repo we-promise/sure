@@ -18,6 +18,16 @@ class GoalPledge::ReconcilerTest < ActiveSupport::TestCase
     assert_equal entry.transaction.id, @pledge.matched_transaction_id
   end
 
+  test "an old detached pledge cannot claim a matching transaction" do
+    goal_accounts(:vacation_italy_depository).delete
+    entry = create_transaction_entry(amount: -200, date: @pledge.created_at.to_date)
+
+    GoalPledge::Reconciler.new(entry).run
+
+    assert_nil entry.transaction.reload.extra.dig("goal", "pledge_id")
+    assert_not @pledge.reload.status_matched?
+  end
+
   test "skips entries already stamped with a pledge_id" do
     entry = create_transaction_entry(amount: -200, date: @pledge.created_at.to_date)
     entry.transaction.update!(extra: { "goal" => { "pledge_id" => "abc" } })

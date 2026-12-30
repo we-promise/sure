@@ -228,6 +228,25 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match(/Private Spend/, response.body)
   end
 
+  test "funding percentages show each share of the visible accounts' backing" do
+    first = unclaimed_account("Holiday Savings")
+    second = unclaimed_account("Travel Savings")
+    private_account = unclaimed_account("Private Savings")
+    private_account.update!(owner: users(:family_member))
+    goal = @user.family.goals.create!(name: "Trip", target_amount: 3_000, currency: "USD") do |g|
+      g.goal_accounts.build(account: first, allocated_amount: 100)
+      g.goal_accounts.build(account: second, allocated_amount: 100)
+      g.goal_accounts.build(account: private_account, allocated_amount: 800)
+    end
+
+    get goal_url(goal)
+
+    assert_response :success
+    assert_select "p", text: I18n.t!("goals.show.funding_accounts.visible_shares")
+    assert_select "p.privacy-sensitive", text: "50%", count: 2
+    assert_not_includes response.body, private_account.name
+  end
+
   test "private property contributes only its earmark and reveals details only while shared" do
     home = accounts(:property)
     home.update!(owner: users(:family_member))
@@ -319,6 +338,77 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     patch goal_url(@goal), params: { goal: { account_ids: [ @connected.id ] } }
     assert_redirected_to goal_path(@goal)
     assert_equal [ @connected.id ], @goal.reload.goal_accounts.pluck(:account_id)
+  end
+
+  test "an edit cannot change an earmark when the share is revoked while waiting for the lock" do
+    home = accounts(:property)
+    home.update!(owner: users(:family_member))
+    home.share_with!(@user)
+    link = @goal.goal_accounts.create!(account: home, allocated_amount: 10_000)
+
+    revoke_share = lambda do |event|
+      home.unshare_with!(@user) if event.payload[:name] == "Goal Edit Lock"
+    end
+
+    ActiveSupport::Notifications.subscribed(revoke_share, "sql.active_record") do
+      patch goal_url(@goal), params: { goal: {
+        account_ids: [ @depository.id, @connected.id, home.id ],
+        allocations: { home.id => "1000", @connected.id => "250" }
+      } }
+    end
+
+    assert_redirected_to goal_path(@goal)
+    assert_not @user.accessible_accounts.exists?(home.id)
+    assert_equal 10_000, link.reload.allocated_amount
+    assert_equal 250, @goal.goal_accounts.find_by!(account: @connected).allocated_amount
+  end
+
+  test "replacing a funding account cancels its open pledges and preserves history" do
+    kept = @goal.goal_pledges.create!(account: @connected, amount: 50)
+    history = @goal.goal_pledges.create!(account: @depository, amount: 75, status: "matched")
+    patch goal_url(@goal), params: { goal: { account_ids: [ @connected.id, accounts(:vehicle).id ] } }
+
+    assert_redirected_to goal_path(@goal)
+    assert goal_pledges(:open_transfer).reload.status_cancelled?
+    assert history.reload.status_matched?
+    assert_equal [ kept ], @goal.reload.open_pledges.to_a
+  end
+
+  test "a rejected account replacement rolls back both unlinking and pledge cancellation" do
+    patch goal_url(@goal), params: { goal: { kind: "maintained", account_ids: [ accounts(:vehicle).id ] } }
+
+    assert_response :unprocessable_entity
+    assert @goal.goal_accounts.exists?(account_id: @depository.id)
+    assert goal_pledges(:open_transfer).reload.status_open?
+  end
+
+  test "an old detached pledge cannot cover the gap or return when its account is relinked" do
+    # Simulate a pre-existing detached pledge. The account is still linked to
+    # other goals, so filtering by account ID alone would keep counting it.
+    goal_accounts(:vacation_italy_depository).delete
+    goal_accounts(:vacation_italy_connected).delete
+    @goal.goal_accounts.create!(account: accounts(:vehicle), allocated_amount: 1_000)
+    @goal.update!(target_amount: 1_100, target_date: 30.days.from_now.to_date)
+    pledge = goal_pledges(:open_transfer)
+
+    assert pledge.reload.status_open?
+    assert_equal 100, @goal.reload.catch_up_delta_money.amount
+    assert_equal 0, Goal.summary_for(Goal.active_prepared_for(@user.family), currency: "USD")[:pending_count]
+
+    get goals_url
+    assert_response :success
+    assert_not_includes response.body, I18n.t("goals.index.pending_pledges_callout")
+    assert_not_includes response.body, I18n.t("goals.goal_card.pending_count", count: 1)
+
+    get goal_url(@goal)
+    assert_response :success
+    assert_not_includes response.body, pledge.id
+    assert_includes response.body, I18n.t("goals.show.status_callout.behind", amount: Money.new(100, "USD").format(precision: 0))
+
+    patch goal_url(@goal), params: { goal: { account_ids: [ @depository.id ] } }
+    assert_redirected_to goal_path(@goal)
+    assert pledge.reload.status_cancelled?
+    assert_empty @goal.reload.open_pledges
   end
 
   test "a vehicle edit uses the kind saved by an overlapping reserve conversion" do

@@ -246,6 +246,7 @@ ru:
         body: Пополните счёт — данные появятся после синхронизации.
         heading: Пока нет пополнений
       funding_accounts:
+        visible_shares: "Проценты рассчитаны только по доступным вам счетам."
         earmarked_of: "%{earmarked} из %{balance}"
         empty:
           body: Добавьте счета для накоплений.
