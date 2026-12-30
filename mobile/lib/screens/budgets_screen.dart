@@ -82,11 +82,12 @@ class BudgetsScreenState extends State<BudgetsScreen> {
     await _provider.loadMonth(accessToken: token, forceRefresh: forceRefresh);
   }
 
-  /// Re-fetches the current month's budget from the server and drops other
-  /// cached months. The shell keeps this screen resident, so a transaction
-  /// category edit made elsewhere is not reflected in the server-calculated
-  /// totals until it reloads; invalidating other months means switching back
-  /// to them refetches too. Preserves the selected month and filter. The shell
+  /// Re-fetches the current month's budget from the server and marks other
+  /// cached months stale. The shell keeps this screen resident, so a
+  /// transaction category edit made elsewhere is not reflected in the
+  /// server-calculated totals until it reloads; marking other months stale
+  /// means switching back to them reloads too (while keeping their data as an
+  /// offline fallback). Preserves the selected month and filter. The shell
   /// calls this on reactivation.
   Future<void> refreshOnActivation() {
     _provider.invalidateMonthsExceptCurrent();

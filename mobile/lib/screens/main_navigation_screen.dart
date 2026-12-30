@@ -357,7 +357,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 () => _dashboardKey.currentState?.reloadPreferences();
           } else if (screen is RecentTransactionsScreen) {
             _activationHandlers[i] =
-                () => _recentTransactionsKey.currentState?.restoreUnfilteredScope();
+                () => _recentTransactionsKey.currentState?.refreshOnActivation();
           } else if (screen is CalendarScreen) {
             _activationHandlers[i] =
                 () => _calendarKey.currentState?.refreshOnActivation();

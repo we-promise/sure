@@ -208,9 +208,10 @@ class TransactionsProvider with ChangeNotifier {
   /// shared published list, generation or loading state. Calendar uses this so
   /// its per-account view can never narrow the all-account scope other
   /// destinations rely on, and so a slow load can't republish after the user
-  /// has moved on. Returns the account's snapshot, or an empty list if a
-  /// required sync fails.
-  Future<List<Transaction>> loadAccountTransactions({
+  /// has moved on. Returns the account's snapshot. A failed sync still returns
+  /// the local snapshot; only an outright read failure returns null, so the
+  /// caller can keep what it was showing instead of blanking it.
+  Future<List<Transaction>?> loadAccountTransactions({
     required String accessToken,
     required String accountId,
     bool forceSync = false,
@@ -237,7 +238,7 @@ class TransactionsProvider with ChangeNotifier {
         'TransactionsProvider',
         'loadAccountTransactions failed with ${e.runtimeType}',
       );
-      return const [];
+      return null;
     }
   }
 

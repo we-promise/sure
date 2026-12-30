@@ -65,18 +65,19 @@ class RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadInitialData());
   }
 
-  /// Re-asserts the all-account scope this screen shows. The shell shares one
-  /// [TransactionsProvider] across destinations, so Calendar can narrow the
-  /// published list to a single account while this screen stays resident. The
-  /// shell calls this when the destination is reactivated so the list spans
-  /// every account again.
-  Future<void> restoreUnfilteredScope() async {
-    final transactionsProvider = context.read<TransactionsProvider>();
-    if (transactionsProvider.currentAccountId == null) return;
+  /// Reloads the all-account snapshot this screen shows. The shell keeps it
+  /// resident and shares one [TransactionsProvider], so the published list may
+  /// have been narrowed by a write elsewhere, and another destination's sync
+  /// (e.g. Calendar loading an account) may have written rows to storage that
+  /// the published list does not include yet. Reloading unfiltered restores
+  /// the scope and picks up those rows. The shell calls this on reactivation.
+  Future<void> refreshOnActivation() async {
     final accessToken =
         await context.read<AuthProvider>().getValidAccessToken();
-    if (accessToken == null) return;
-    await transactionsProvider.fetchTransactions(accessToken: accessToken);
+    if (!mounted || accessToken == null) return;
+    await context
+        .read<TransactionsProvider>()
+        .fetchTransactions(accessToken: accessToken);
   }
 
   /// Gets the access token once for both loads: the server rotates refresh

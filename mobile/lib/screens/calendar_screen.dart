@@ -97,11 +97,30 @@ class CalendarScreenState extends State<CalendarScreen> {
   Future<void> refreshOnActivation() => _loadTransactionsForAccount();
 
   Future<void> _loadTransactionsForAccount() async {
-    final account = _selectedAccount;
-    if (account == null) return;
-
-    final requestedAccountId = account.id;
+    // Advance first, even when nothing is selected, so switching to an account
+    // type with no accounts supersedes any load still running for the previous
+    // one (which would otherwise store its rows under the empty selection).
     final generation = ++_loadGeneration;
+
+    // Resolve the retained selection against the current accounts: if it was
+    // removed by an accounts reload, drop it (and its stale data) rather than
+    // loading a dead account id.
+    final account = _resolveSelectedAccount(
+      _getFilteredAccounts(context.read<AccountsProvider>().accounts),
+    );
+    if (account == null) {
+      setState(() {
+        _selectedAccount = null;
+        _isLoading = false;
+        _dailyChanges = {};
+        _transactions = [];
+        _selectedDate = null;
+      });
+      return;
+    }
+    // Keep the retained field pointing at a live instance.
+    _selectedAccount = account;
+    final requestedAccountId = account.id;
 
     setState(() {
       _isLoading = true;
@@ -127,17 +146,21 @@ class CalendarScreenState extends State<CalendarScreen> {
       // current one.
       if (!mounted || generation != _loadGeneration) return;
 
-      _log.info(
-        'CalendarScreen',
-        'Loaded ${transactions.length} transactions for selected account',
-      );
+      // A null result is a read failure, not an empty account: keep the
+      // snapshot already shown rather than blanking every daily change.
+      if (transactions != null) {
+        _log.info(
+          'CalendarScreen',
+          'Loaded ${transactions.length} transactions for selected account',
+        );
 
-      // Store transactions for date filtering
-      _transactions = List.from(transactions);
+        // Store transactions for date filtering
+        _transactions = List.from(transactions);
 
-      _calculateDailyChanges(transactions);
-      _log.info('CalendarScreen',
-          'Calculated ${_dailyChanges.length} days with changes');
+        _calculateDailyChanges(transactions);
+        _log.info('CalendarScreen',
+            'Calculated ${_dailyChanges.length} days with changes');
+      }
     }
 
     if (!mounted || generation != _loadGeneration) return;
@@ -422,9 +445,10 @@ class CalendarScreenState extends State<CalendarScreen> {
                     _selectedDate =
                         null; // Clear selection when changing account type
                   });
-                  if (_selectedAccount != null) {
-                    _loadTransactionsForAccount();
-                  }
+                  // Always reload, even with no account of the new type, so the
+                  // load generation advances and supersedes any in-flight load
+                  // for the previous account.
+                  _loadTransactionsForAccount();
                 },
               ),
             ],

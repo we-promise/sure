@@ -237,8 +237,8 @@ void main() {
   });
 
   group('loadAccountTransactions', () {
-    Set<String> idsOf(List<dynamic> transactions) =>
-        {for (final t in transactions) t.id as String};
+    Set<String> idsOf(List<dynamic>? transactions) =>
+        {for (final t in transactions!) t.id as String};
 
     test('returns the account snapshot without touching the shared scope',
         () async {
@@ -269,6 +269,17 @@ void main() {
 
       expect(idsOf(result), {'coffee'});
       expect(shownIds(), {'rent', 'coffee'});
+    });
+
+    test('a read failure returns null rather than an empty snapshot', () async {
+      storage.failReads = true;
+
+      final result = await provider.loadAccountTransactions(
+        accessToken: 't',
+        accountId: 'card',
+      );
+
+      expect(result, isNull);
     });
 
     test('a delayed account load never narrows the shared all-accounts scope',
