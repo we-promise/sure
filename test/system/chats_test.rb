@@ -45,6 +45,107 @@ class ChatsTest < ApplicationSystemTestCase
     end
   end
 
+  test "the message box shows three lines before it scrolls" do
+    with_env_overrides OPENAI_ACCESS_TOKEN: "test-token" do
+      chat = @user.chats.first
+      @user.update!(ai_enabled: true, last_viewed_chat: chat)
+
+      visit root_url
+
+      within "#chat-container" do
+        input = find("#chat-form textarea")
+        input.send_keys("One")
+        one_line = input.evaluate_script("this.clientHeight")
+        input.send_keys([ :shift, :enter ], "Two", [ :shift, :enter ], "Three")
+        assert_equal "hidden", input.evaluate_script("getComputedStyle(this).overflowY")
+        assert_equal input.evaluate_script("this.scrollHeight"), input.evaluate_script("this.clientHeight")
+
+        three_lines = input.evaluate_script("this.clientHeight")
+        assert_operator three_lines, :>, one_line, "the box grows with its lines rather than starting at the cap"
+        input.send_keys([ :shift, :enter ], "Four")
+        assert_equal "auto", input.evaluate_script("getComputedStyle(this).overflowY")
+        assert_equal three_lines, input.evaluate_script("this.clientHeight")
+        assert_operator input.evaluate_script("this.scrollHeight"), :>, input.evaluate_script("this.clientHeight")
+      end
+    end
+  end
+
+  test "the message box sizes its three lines from its own line height" do
+    with_env_overrides OPENAI_ACCESS_TOKEN: "test-token" do
+      chat = @user.chats.first
+      @user.update!(ai_enabled: true, last_viewed_chat: chat)
+
+      visit root_url
+
+      within "#chat-container" do
+        input = find("#chat-form textarea")
+        input.execute_script("this.style.lineHeight = '30px'")
+        input.send_keys("One")
+        one_line = input.evaluate_script("this.clientHeight")
+        input.send_keys([ :shift, :enter ], "Two", [ :shift, :enter ], "Three")
+        assert_equal "hidden", input.evaluate_script("getComputedStyle(this).overflowY")
+        assert_equal input.evaluate_script("this.scrollHeight"), input.evaluate_script("this.clientHeight")
+
+        three_lines = input.evaluate_script("this.clientHeight")
+        assert_operator three_lines, :>, one_line
+        input.send_keys([ :shift, :enter ], "Four")
+        assert_equal three_lines, input.evaluate_script("this.clientHeight")
+        assert_operator input.evaluate_script("this.scrollHeight"), :>, input.evaluate_script("this.clientHeight")
+      end
+    end
+  end
+
+  test "the message box counts its own padding toward the three-line height" do
+    with_env_overrides OPENAI_ACCESS_TOKEN: "test-token" do
+      chat = @user.chats.first
+      @user.update!(ai_enabled: true, last_viewed_chat: chat)
+
+      visit root_url
+
+      within "#chat-container" do
+        input = find("#chat-form textarea")
+        input.execute_script("this.style.paddingTop = '20px'; this.style.paddingBottom = '20px'")
+        input.send_keys("One", [ :shift, :enter ], "Two", [ :shift, :enter ], "Three")
+        assert_equal "hidden", input.evaluate_script("getComputedStyle(this).overflowY")
+        assert_equal input.evaluate_script("this.scrollHeight"), input.evaluate_script("this.clientHeight")
+
+        three_lines = input.evaluate_script("this.clientHeight")
+        input.send_keys([ :shift, :enter ], "Four")
+        assert_equal three_lines, input.evaluate_script("this.clientHeight")
+        assert_operator input.evaluate_script("this.scrollHeight"), :>, input.evaluate_script("this.clientHeight")
+      end
+    end
+  end
+
+  test "chat follows the latest message on navigation unless the reader scrolled up" do
+    with_env_overrides OPENAI_ACCESS_TOKEN: "test-token" do
+      chat = @user.chats.first
+      10.times do |i|
+        chat.messages.create!(type: "AssistantMessage", content: "Answer #{i} #{'details ' * 40}", ai_model: "gpt-4.1")
+      end
+      @user.update!(ai_enabled: true, last_viewed_chat: chat)
+
+      visit root_url
+      messages = find("#chat-container [data-chat-target='messages']")
+      gap = "this.scrollHeight - this.clientHeight - this.scrollTop"
+      wait_until { messages.evaluate_script(gap) <= 1 }
+      assert_in_delta 0, messages.evaluate_script(gap), 1
+      assert_operator messages.evaluate_script("this.scrollTop"), :>, 300
+
+      messages.execute_script("this.scrollTop = 150")
+      click_on "Transactions"
+      assert_current_path transactions_path
+      assert_selector "h1", text: "Transactions"
+      assert_in_delta 150, messages.evaluate_script("this.scrollTop"), 1
+
+      messages.execute_script("this.scrollTop = this.scrollHeight - this.clientHeight - 50")
+      click_link "Home", href: root_path, match: :first
+      assert_current_path root_path
+      wait_until { messages.evaluate_script(gap) <= 1 }
+      assert_in_delta 0, messages.evaluate_script(gap), 1
+    end
+  end
+
   test "sidebar shows last viewed chat" do
     with_env_overrides OPENAI_ACCESS_TOKEN: "test-token" do
       chat = @user.chats.first
