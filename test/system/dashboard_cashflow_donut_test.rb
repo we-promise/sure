@@ -12,6 +12,7 @@ class DashboardCashflowDonutTest < ApplicationSystemTestCase
 
   test "draws inflows and outflows as two concentric rings with unspent income closing the inner ring" do
     sign_in @user
+    visit root_path
 
     within "#cashflow-donut-section" do
       rings = all("g.ring", visible: :all)

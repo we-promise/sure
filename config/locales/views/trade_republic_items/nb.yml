@@ -18,6 +18,7 @@ nb:
       session_expires_in: Påloggingen utløper om %{time} (%{at}).
       error: Feil
       synced: Synkronisert for %{time} siden. %{summary}.
+      synced_without_summary: Synkronisert for %{time} siden.
       setup_accounts: Konfigurer kontoer
       delete: Slett
       accounts_need_setup: Konto må konfigureres

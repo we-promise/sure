@@ -156,6 +156,7 @@ zh-CN:
           heading: 尚未关联资金账户
           body: 编辑目标以关联用于储蓄的存款账户。
       notes: 备注
+      milestone: "%{percent}% · %{date}"
       funding_last_30d: 最近 30 天
       funding_last_90d: 最近 90 天
       status_callout:
@@ -207,6 +208,8 @@ zh-CN:
         no_target_date: 尚未设置目标日期。设置后可预测完成时间。
         no_pace: 还没有存入资金。向关联账户存钱后即可开始预测。
         pace_unknown: 这些账户尚无足够的历史记录来衡量进度，因此暂无预测。
+        pace_never_reaches: 按此回报率，你当前的进度无法达成目标。
+        assumed_return: "假设年化回报率为 %{rate}。"
         behind: 按当前进度会低于目标。
         on_track_html: 按当前进度，你大约会在 <strong class="text-primary whitespace-nowrap">%{date}</strong> 达成此目标。
         aria_label: "%{name} 的预测图表"
@@ -214,6 +217,8 @@ zh-CN:
         tooltip_projected: 预计：%{amount}
         tooltip_saved: 已存：%{amount}
         tooltip_target_relation: 目标 %{target} 的 %{percent}%
+        target_label: "目标 · %{amount}"
+        shortfall_label: "还差 %{amount}"
       catch_up:
         title: 每月多存 %{amount} 以赶上进度
         body: 当前进度 %{avg}/月 · 达成目标需要 %{required}/月。
@@ -363,6 +368,10 @@ zh-CN:
         earmark_for: 为「%{account}」预留的金额
         earmark_hint: 留空则使用该账户的全部余额。
         progress_basis: 此目标计入什么
+        expected_annual_return: 预期年化回报率（%）
+        expected_annual_return_placeholder: '0'
+        expected_annual_return_balance_trend: 关联账户的余额趋势已包含增长。
+        expected_annual_return_hint: 可选。假设关联账户每年的回报率，按月复利计算。现金账户请留空。当仅计入你投入的资金时不适用。
         currency_conversion_hint: "账户可以使用不同货币。总额将转换为 %{currency}；账户预留仍以各账户的原货币保留。"
       subtypes:
         checking: 支票账户
