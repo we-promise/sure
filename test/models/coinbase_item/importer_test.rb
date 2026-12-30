@@ -15,12 +15,26 @@ class CoinbaseItem::ImporterTest < ActiveSupport::TestCase
   test "persists an eighteen-decimal Coinbase asset balance after reload" do
     provider = mock("coinbase provider")
     provider.expects(:get_accounts).returns([ btc_account_payload ])
-    provider.expects(:get_transactions).with("cb_btc_123", limit: CoinbaseItem::Importer::FULL_HISTORY_LIMIT).returns([])
+    provider.expects(:get_transactions).with("cb_btc_123").returns([])
 
     CoinbaseItem::Importer.new(@item, coinbase_provider: provider).import
 
     coinbase_account = @item.coinbase_accounts.find_by!(account_id: "cb_btc_123")
     assert_equal BigDecimal("0.000000000000000148"), coinbase_account.current_balance
+  end
+
+  test "fails the import and records it when the wallet list comes back incomplete" do
+    provider = mock("coinbase provider")
+    provider.expects(:get_accounts)
+      .raises(Provider::Coinbase::PartialResultError.new("Coinbase repeated a pagination cursor", [ btc_account_payload ]))
+    provider.expects(:get_transactions).never
+
+    assert_difference -> { DebugLogEntry.where(provider_key: "coinbase", category: "provider_sync_error").count }, 1 do
+      assert_raises(Provider::Coinbase::PartialResultError) do
+        CoinbaseItem::Importer.new(@item, coinbase_provider: provider).import
+      end
+    end
+    assert_empty @item.coinbase_accounts
   end
 
   test "still saves the fetched balance when the transactions fetch is rate limited" do
@@ -31,7 +45,7 @@ class CoinbaseItem::ImporterTest < ActiveSupport::TestCase
     # coinbase_account.save!, silently skipping this account's balance update
     # for the whole sync even though the balance above was fetched correctly.
     provider.expects(:get_transactions)
-      .with("cb_btc_123", limit: CoinbaseItem::Importer::FULL_HISTORY_LIMIT)
+      .with("cb_btc_123")
       .raises(Provider::Coinbase::RateLimitError, "Rate limit exceeded")
 
     result = CoinbaseItem::Importer.new(@item, coinbase_provider: provider).import
@@ -48,7 +62,7 @@ class CoinbaseItem::ImporterTest < ActiveSupport::TestCase
     # but still needs its history fetched to reconstruct realized gains --
     # a zero balance here says nothing about whether that history exists.
     provider.expects(:get_transactions)
-      .with("cb_eth_zero", limit: CoinbaseItem::Importer::FULL_HISTORY_LIMIT)
+      .with("cb_eth_zero")
       .returns([ { "id" => "txn_1" } ])
 
     CoinbaseItem::Importer.new(@item, coinbase_provider: provider).import
@@ -62,7 +76,7 @@ class CoinbaseItem::ImporterTest < ActiveSupport::TestCase
     provider.expects(:get_accounts).returns([ btc_account_payload ])
     partial = [ { "id" => "txn_a" }, { "id" => "txn_b" } ]
     provider.expects(:get_transactions)
-      .with("cb_btc_123", limit: CoinbaseItem::Importer::FULL_HISTORY_LIMIT)
+      .with("cb_btc_123")
       .raises(Provider::Coinbase::PartialResultError.new("Rate limit exceeded", partial))
 
     CoinbaseItem::Importer.new(@item, coinbase_provider: provider).import
@@ -84,7 +98,7 @@ class CoinbaseItem::ImporterTest < ActiveSupport::TestCase
     provider = mock("coinbase provider")
     provider.expects(:get_accounts).returns([ btc_account_payload ])
     provider.expects(:get_transactions)
-      .with("cb_btc_123", limit: CoinbaseItem::Importer::FULL_HISTORY_LIMIT)
+      .with("cb_btc_123")
       .raises(Provider::Coinbase::PartialResultError.new("Rate limit exceeded", [ { "id" => "txn_a" } ]))
 
     CoinbaseItem::Importer.new(@item, coinbase_provider: provider).import
@@ -109,7 +123,7 @@ class CoinbaseItem::ImporterTest < ActiveSupport::TestCase
     # containing a genuinely new transaction the stored history doesn't have.
     # Comparing sizes to decide whether to keep it would lose txn_new here.
     provider.expects(:get_transactions)
-      .with("cb_btc_123", limit: CoinbaseItem::Importer::FULL_HISTORY_LIMIT)
+      .with("cb_btc_123")
       .raises(Provider::Coinbase::PartialResultError.new("Rate limit exceeded", [ { "id" => "txn_new" } ]))
 
     CoinbaseItem::Importer.new(@item, coinbase_provider: provider).import
@@ -137,7 +151,7 @@ class CoinbaseItem::ImporterTest < ActiveSupport::TestCase
     provider = mock("coinbase provider")
     provider.expects(:get_accounts).returns([ btc_account_payload ])
     provider.expects(:get_transactions)
-      .with("cb_btc_123", limit: CoinbaseItem::Importer::FULL_HISTORY_LIMIT)
+      .with("cb_btc_123")
       .raises(Provider::Coinbase::RateLimitError, "Rate limit exceeded")
 
     CoinbaseItem::Importer.new(@item, coinbase_provider: provider).import

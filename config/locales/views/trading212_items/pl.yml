@@ -110,6 +110,7 @@ pl:
       requires_update: Klucz API wymaga uwagi
       setup_accounts: Skonfiguruj konta
       synced: Zsynchronizowano %{time} temu. %{summary}.
+      synced_without_summary: Zsynchronizowano %{time} temu.
       syncing: Synchronizacja
     update:
       success: Pomyślnie zaktualizowano konfigurację Trading 212.
