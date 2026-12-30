@@ -95,6 +95,15 @@ module EntriesHelper
     ].join(" • ")
   end
 
+  # Where manual reconciliation applies, the row's hand-set badge is the status
+  # the user maintains. The panel only knows statement evidence, so without a
+  # statement match it would contradict that badge.
+  def show_entry_reconciliation_panel?(entry)
+    return true if entry.statement_reconciled?
+
+    !(Current.family&.manual_reconciliation? && entry.account.manual?)
+  end
+
   def entry_reconciliation_icon(state)
     case state.to_sym
     when :reconciled then "circle-check"

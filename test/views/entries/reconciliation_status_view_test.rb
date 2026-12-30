@@ -149,6 +149,30 @@ module Entries
       assert_not_includes html, I18n.t("transactions.transaction.reconciled_tooltip")
     end
 
+    test "panel is hidden on a manual account under manual reconciliation without a statement match" do
+      @account.family.update!(manual_reconciliation: true)
+      entry = create_transaction(account: @account)
+      entry.update!(reconciled_status: :reconciled)
+
+      assert @account.manual?
+      assert_not show_entry_reconciliation_panel?(entry)
+    end
+
+    test "panel stays when manual reconciliation is off" do
+      @account.family.update!(manual_reconciliation: false)
+      entry = create_transaction(account: @account)
+
+      assert show_entry_reconciliation_panel?(entry)
+    end
+
+    test "panel stays for a statement-matched entry under manual reconciliation" do
+      @account.family.update!(manual_reconciliation: true)
+      entry = create_transaction(account: @account)
+      entry.mark_reconciled!(statement: create_statement)
+
+      assert show_entry_reconciliation_panel?(entry.reload)
+    end
+
     private
       def create_statement(account: @account, filename: "statement.pdf")
         AccountStatement.create_from_upload!(
