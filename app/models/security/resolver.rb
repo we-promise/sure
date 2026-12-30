@@ -21,6 +21,14 @@ class Security::Resolver
       offline_security(reason: provider_search_technical_failure? ? "resolution_pending" : nil)
   end
 
+  # True when at least one enabled provider's search request errored/timed
+  # out rather than answering with zero results. Only meaningful after
+  # provider_search_result has run (close_match_from_provider always calls
+  # it before resolve reaches the offline_security fallback).
+  def provider_search_technical_failure?
+    provider_search_technical_failure_keys.any?
+  end
+
   private
     attr_reader :symbol, :exchange_operating_mic, :country_code, :price_provider
 
@@ -51,10 +59,14 @@ class Security::Resolver
         exchange_operating_mic: exchange_operating_mic
       )
 
-      security.assign_attributes(
-        country_code: country_code,
-        offline: true # This tells us that we shouldn't try to fetch prices later
-      )
+      # The same listing, online under another country than the caller's. A
+      # search that missed it is no reason to stop its prices for everyone.
+      return use_db_match(security) if security.persisted? && !security.offline?
+
+      security.offline = true # This tells us that we shouldn't try to fetch prices later
+      # The caller's country is the family's, a search hint rather than the
+      # listing, so it never replaces a country the row already trusts.
+      security.assign_country(country_code, source: "user_hint") unless trusted_country?(security)
       # Don't clobber a more specific existing reason (e.g. "provider_disabled",
       # "health_check_failed") with "resolution_pending" — only write a new
       # reason when the record doesn't already have a more specific one.
@@ -203,7 +215,9 @@ class Security::Resolver
       )
       security = settle_pending_placeholder(security, match)
 
-      security.country_code = match.country_code
+      # A result with no country (crypto, or a provider that leaves it out)
+      # says nothing about the listing, so the row keeps its own.
+      security.assign_country(match.country_code, source: "provider") if match.country_code.present?
 
       # Backfill the name straight from the search result — it's already
       # available here and doesn't depend on a later, separate
@@ -231,6 +245,10 @@ class Security::Resolver
       reactivate_if_provider_available!(security)
 
       security
+    end
+
+    def trusted_country?(security)
+      security.country_code.present? && !security.country_hint?
     end
 
     # A search that fails technically for a ticker without an exchange leaves
@@ -311,14 +329,6 @@ class Security::Resolver
         technical_failure: ->(provider) { (@provider_search_technical_failure_keys ||= []) << provider.class.name.demodulize.underscore },
         **params
       )
-    end
-
-    # True when at least one enabled provider's search request errored/timed
-    # out rather than answering with zero results. Only meaningful after
-    # provider_search_result has run (close_match_from_provider always calls
-    # it before resolve reaches the offline_security fallback).
-    def provider_search_technical_failure?
-      provider_search_technical_failure_keys.any?
     end
 
     def provider_search_technical_failure_keys

@@ -45,6 +45,28 @@ class Provider::TwelveDataTest < ActiveSupport::TestCase
     assert_instance_of Provider::TwelveData::Error, result.error
   end
 
+  test "usage succeeds without a daily limit" do
+    [ { "plan_daily_limit" => nil }, {} ].each do |figures|
+      stub_usage({ "current_usage" => 1, "plan_limit" => 55, "plan_category" => "grow" }.merge(figures))
+
+      result = @provider.usage
+
+      assert result.success?
+      assert_equal "grow", result.data.plan
+      assert_nil result.data.limit
+      assert_nil result.data.utilization
+    end
+  end
+
+  test "usage fails when the answer names no plan and has no daily limit" do
+    stub_usage("code" => 401, "message" => "Invalid API key", "status" => "error")
+
+    result = @provider.usage
+
+    assert_not result.success?
+    assert_instance_of Provider::TwelveData::Error, result.error
+  end
+
   test "usage fails when daily_usage is missing or not a number" do
     [ {}, { "daily_usage" => "abc" } ].each do |figures|
       stub_usage({ "plan_category" => "basic", "plan_daily_limit" => 800 }.merge(figures))
@@ -427,5 +449,51 @@ class Provider::TwelveDataTest < ActiveSupport::TestCase
     assert_requested :get, %r{\Ahttps://api\.twelvedata\.com/time_series/cross}, times: 1
     # prices, the EUR pair, the ZZZ pair and its cross fallback, then search
     assert_equal [ 60, 60, 60, 60, 20 ], timeouts
+  end
+
+  test "an invalid TWELVE_DATA_MAX_REQUESTS_PER_MINUTE falls back to the default and logs the variable" do
+    Provider::EnvTuning::WARNED.clear
+    Rails.logger.expects(:warn).with(regexp_matches(/\ATWELVE_DATA_MAX_REQUESTS_PER_MINUTE must be a positive whole number, got "abc"/))
+
+    with_env_overrides("TWELVE_DATA_MAX_REQUESTS_PER_MINUTE" => "abc") do
+      assert_equal 7, @provider.send(:max_requests_per_minute)
+    end
+  end
+
+  test "a valid TWELVE_DATA_MAX_REQUESTS_PER_MINUTE is honoured and a blank one is treated as unset" do
+    Rails.logger.expects(:warn).never
+
+    with_env_overrides("TWELVE_DATA_MAX_REQUESTS_PER_MINUTE" => "30") do
+      assert_equal 30, @provider.send(:max_requests_per_minute)
+    end
+
+    with_env_overrides("TWELVE_DATA_MAX_REQUESTS_PER_MINUTE" => "") do
+      assert_equal 7, @provider.send(:max_requests_per_minute)
+    end
+  end
+
+  test "an invalid TWELVE_DATA_MIN_REQUEST_INTERVAL falls back to 1.0 and logs the variable" do
+    Provider::EnvTuning::WARNED.clear
+    Rails.logger.expects(:warn).with(regexp_matches(/\ATWELVE_DATA_MIN_REQUEST_INTERVAL must be a number of seconds, 0 or more, got "abc"/))
+
+    with_env_overrides("TWELVE_DATA_MIN_REQUEST_INTERVAL" => "abc") do
+      assert_equal Provider::TwelveData::MIN_REQUEST_INTERVAL, @provider.send(:min_request_interval)
+    end
+  end
+
+  test "a valid TWELVE_DATA_MIN_REQUEST_INTERVAL is honoured, 0 turns pacing off, and a blank one is treated as unset" do
+    Rails.logger.expects(:warn).never
+
+    with_env_overrides("TWELVE_DATA_MIN_REQUEST_INTERVAL" => "2.5") do
+      assert_equal 2.5, @provider.send(:min_request_interval)
+    end
+
+    with_env_overrides("TWELVE_DATA_MIN_REQUEST_INTERVAL" => "0") do
+      assert_equal 0.0, @provider.send(:min_request_interval)
+    end
+
+    with_env_overrides("TWELVE_DATA_MIN_REQUEST_INTERVAL" => "") do
+      assert_equal Provider::TwelveData::MIN_REQUEST_INTERVAL, @provider.send(:min_request_interval)
+    end
   end
 end

@@ -112,6 +112,7 @@ id:
       setup_description: "%{linked} dari %{total} rekening tertaut. Pilih jenis rekening untuk rekening IndexaCapital yang baru diimpor."
       setup_needed: "Rekening baru siap diatur"
       status: "Disinkronkan %{timestamp} lalu — %{summary}"
+      status_without_summary: "Disinkronkan %{timestamp} lalu"
       status_never: "Belum pernah disinkronkan"
       syncing: "Menyinkronkan..."
       total: "Total"

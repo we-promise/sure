@@ -31,6 +31,39 @@ class Api::V1::ProviderConnectionsControllerTest < ActionDispatch::IntegrationTe
     redis.del("api_rate_limit:#{@read_write_key.id}")
   end
 
+  test "returns only owned or shared linked account IDs while keeping connection counts" do
+    @api_key.update!(user: users(:family_member))
+    owned = accounts(:other_asset)
+    owned.update!(owner: users(:family_member))
+    visible = [ owned, accounts(:credit_card) ]
+    hidden = accounts(:investment)
+    (visible + [ hidden ]).each_with_index do |account, index|
+      provider_account = @mercury_item.mercury_accounts.create!(account_id: "visibility-#{index}", name: "Bank account", currency: "USD")
+      AccountProvider.create!(account: account, provider: provider_account)
+    end
+
+    get api_v1_provider_connections_url, headers: api_headers(@api_key)
+    assert_response :success
+    connection = JSON.parse(response.body)["data"].find { |row| row["provider"] == "mercury" && row["id"] == @mercury_item.id }
+    assert_equal visible.map(&:id).sort, connection.dig("accounts", "linked_account_ids")
+    assert_equal 3, connection.dig("accounts", "linked_count")
+    refute_includes connection.dig("accounts", "linked_account_ids"), hidden.id
+  end
+
+  test "includes accessible legacy links and excludes inaccessible legacy links" do
+    get api_v1_provider_connections_url, headers: api_headers(@api_key)
+    assert_response :success
+    connection = JSON.parse(response.body)["data"].find { |row| row["provider"] == "plaid" && row["id"] == plaid_items(:one).id }
+    assert_equal [ accounts(:connected).id ], connection.dig("accounts", "linked_account_ids")
+    assert_equal 1, connection.dig("accounts", "linked_count")
+
+    @api_key.update!(user: users(:family_member))
+    get api_v1_provider_connections_url, headers: api_headers(@api_key)
+    assert_response :success
+    connection = JSON.parse(response.body)["data"].find { |row| row["provider"] == "plaid" && row["id"] == plaid_items(:one).id }
+    assert_equal [], connection.dig("accounts", "linked_account_ids")
+  end
+
   test "lists provider connection status for current family" do
     failed_sync = @mercury_item.syncs.create!(
       status: "failed",
@@ -218,7 +251,7 @@ class Api::V1::ProviderConnectionsControllerTest < ActionDispatch::IntegrationTe
   end
 
   test "does not leak internal provider status errors" do
-    ProviderConnectionStatus.stub(:for_family, ->(_family) { raise StandardError, "secret provider failure" }) do
+    ProviderConnectionStatus.stub(:for_family, ->(_family, **_options) { raise StandardError, "secret provider failure" }) do
       get api_v1_provider_connections_url, headers: api_headers(@api_key)
     end
 

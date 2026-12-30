@@ -46,6 +46,10 @@ ro:
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance oferă acces gratuit la prețurile acțiunilor, ratele de schimb și date financiare fără a necesita o cheie API.
+        status_healthy: Graficul public pentru AAPL este disponibil. Verifică separat cotațiile care necesită autentificare.
+        status_unavailable: Verificarea graficului public pentru AAPL a eșuat.
+        unavailable_title: Alte solicitări pot funcționa în continuare.
+        unavailable_message: Verifică separat cotația, prețul sau cursul de schimb în cauză.
         status_active: Yahoo Finance este activ și funcționează
         status_inactive: Conexiunea Yahoo Finance a eșuat
         connection_failed: Nu se poate conecta la Yahoo Finance

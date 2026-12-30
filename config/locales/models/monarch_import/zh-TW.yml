@@ -1,0 +1,20 @@
+zh-TW:
+  activerecord:
+    errors:
+      models:
+        monarch_import:
+          missing_columns: "「%{file}」檔案缺少這些欄位：%{columns}。這是正確的 Monarch 匯出檔嗎？"
+          malformed_csv: "「%{file}」檔案不是可讀取的 CSV：%{error}"
+          invalid_number: "%{value} 不是數字"
+          invalid_date: "%{value} 不是 2024-01-31 這種格式的日期"
+          date_out_of_range: "%{value} 超出 Sure 可匯入的日期範圍（%{from} 至 %{to}）"
+          blank_account: "有一筆資料列沒有帳戶名稱。請確認這個檔案是 Monarch 的匯出檔。"
+          blank_transaction_id: "有一筆交易沒有 Id。請確認這個檔案是 Monarch 的交易匯出檔。"
+          opening_balance_changed: "匯入期間 %{account} 的期初餘額有變動。請檢查這次匯入後再發布一次。"
+          target_not_supported: "Sure 已無法再匯入到 %{accounts}。匯入目標必須是沒有持股或投資交易的手動帳戶。請選擇其他目標後再發布一次。"
+          no_accounts: "匯出檔裡沒有任何帳戶。請確認從 Monarch 匯出的是正確的檔案。"
+          files:
+            balances: 餘額
+            transactions: 交易
+        import/monarch_account_mapping:
+          target_taken: "%{account} 已經是另一個 Monarch 帳戶的匯入目標。請為 %{monarch} 選擇其他帳戶，或將它匯入為新帳戶。"

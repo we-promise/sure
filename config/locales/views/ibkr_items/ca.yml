@@ -28,6 +28,7 @@ ca:
       requires_update: Les credencials necessiten atenció
       setup_accounts: Configura comptes
       synced: Sincronitzat fa %{time}. %{summary}.
+      synced_without_summary: Sincronitzat fa %{time}.
       syncing: Sincronitzant
     link_existing_account:
       already_linked: Aquest compte d'Interactive Brokers ja està enllaçat.
