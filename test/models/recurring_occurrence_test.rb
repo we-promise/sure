@@ -152,6 +152,29 @@ class RecurringOccurrenceTest < ActiveSupport::TestCase
     assert_equal 15.99, create_occurrence.resolved_expected_amount
   end
 
+  test "preload_last_paid_totals resolves each occurrence as last_paid_total does, in two queries" do
+    @series.update!(amount_strategy: "last")
+    pay = ->(occurrence, amount) {
+      occurrence.allocations.create!(allocated_amount: amount, currency: "USD", state: "confirmed", source: "user_created")
+      occurrence.close!("paid", source: "auto")
+    }
+    pay.(create_occurrence(due_on: Date.current - 60, original: Date.current - 60), 16.50)
+    between = create_occurrence(due_on: Date.current - 45, original: Date.current - 45)
+    pay.(create_occurrence(due_on: Date.current - 30, original: Date.current - 30), 17.25)
+    upcoming = create_occurrence
+    overridden = create_occurrence(due_on: Date.current + 40, original: Date.current + 40)
+    overridden.update!(expected_amount: 20)
+
+    occurrences = RecurringOccurrence.where(id: [ between, upcoming, overridden ].map(&:id)).includes(:recurring_transaction).order(:due_on).to_a
+    assert_queries_count(2) { RecurringOccurrence.preload_last_paid_totals(occurrences) }
+
+    assert_no_queries do
+      assert_equal [ 16.50, 17.25, 20 ], occurrences.map(&:resolved_expected_amount),
+        "each uses the latest paid cycle before its own due date; an own amount wins"
+    end
+    assert_equal [ 16.50, 17.25, 20 ], occurrences.map { |occurrence| occurrence.reload.resolved_expected_amount }, "same as unbatched"
+  end
+
   test "the system never sets missed" do
     occurrence = create_occurrence(due_on: 3.months.ago.to_date, original: 3.months.ago.to_date)
     assert_equal :overdue, occurrence.derived_state

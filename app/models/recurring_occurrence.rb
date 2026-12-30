@@ -134,6 +134,42 @@ class RecurringOccurrence < ApplicationRecord
     occurrences.each { |occurrence| occurrence.cached_confirmed_allocated = sums.fetch(occurrence.id, 0) }
   end
 
+  # last_paid_total for many occurrences in two queries rather than two per
+  # occurrence: each one that resolves its amount from it (no own amount,
+  # series on the "last" strategy) gets the confirmed total of its series'
+  # latest paid occurrence due before it.
+  def self.preload_last_paid_totals(occurrences)
+    needing = occurrences.select { |occurrence| occurrence.expected_amount.blank? && occurrence.recurring_transaction.amount_last? }
+    return if needing.empty?
+
+    previous_ids = connection.select_rows(sanitize_sql_array([ <<~SQL, statuses[:paid], needing.map(&:id) ])).to_h
+      SELECT occurrence.id, previous.id
+      FROM recurring_occurrences occurrence
+      CROSS JOIN LATERAL (
+        SELECT paid.id
+        FROM recurring_occurrences paid
+        WHERE paid.recurring_transaction_id = occurrence.recurring_transaction_id
+          AND paid.status = ? AND paid.due_on < occurrence.due_on
+        ORDER BY paid.due_on DESC
+        LIMIT 1
+      ) previous
+      WHERE occurrence.id IN (?)
+    SQL
+    sums = RecurringAllocation.confirmed
+                              .where(recurring_occurrence_id: previous_ids.values)
+                              .group(:recurring_occurrence_id)
+                              .sum(:allocated_amount)
+
+    needing.each do |occurrence|
+      total = sums[previous_ids[occurrence.id]]
+      occurrence.preloaded_last_paid_total = total&.positive? ? total : nil
+    end
+  end
+
+  def preloaded_last_paid_total=(total)
+    @last_paid_total = total
+  end
+
   def confirmed_allocated
     @cached_confirmed_allocated || allocations.confirmed.sum(:allocated_amount)
   end
