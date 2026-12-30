@@ -54,6 +54,8 @@ class ProviderAccount < ApplicationRecord
       # done. If they are saving it right now, theirs goes first and this fails.
       entry&.lock!("FOR NO KEY UPDATE NOWAIT")
       next if entry && !payments_complete
+      # A sync that read the balance on a later day finished first: its stays.
+      next if entry && entry.date > date
 
       # Not this provider's, or changed by the user since: it stays on its day.
       if entry && (entry.source != provider_key || entry.user_modified?)

@@ -344,6 +344,25 @@ module ProviderBalanceHistoryTests
       assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
     end
 
+    test "a balance read on an earlier day does not replace a later one" do
+      account = link
+      sync
+      travel 1.day
+      @bank.balance = 11_500
+      @bank.payments += payments({ "2026-12-27" => -500 })
+      sync
+      later = recorded(account)
+      assert_equal [ "current_anchor", "2026-12-27", 11_500 ], later.last
+
+      late = ProviderItem::BalanceReading.new(date: Date.new(2026, 12, 26), balance: provider_account.current_balance, payments_fetched: true)
+      assert_no_difference "DebugLogEntry.count" do
+        provider_account.record_current_balance(12_000, late, { success: true })
+      end
+
+      assert_equal later, recorded(account)
+      assert_equal 11_500, account.reload.balance
+    end
+
     test "a balance the user changes while the sync records its own stays" do
       account = link
       sync
