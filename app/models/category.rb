@@ -41,6 +41,7 @@ class Category < ApplicationRecord
   scope :recently_used, -> { where.not(last_used_at: nil).order(last_used_at: :desc) }
   scope :alphabetically_by_hierarchy, -> {
     left_joins(:parent)
+      .preload(:parent)
       .order(Arel.sql("COALESCE(parents_categories.name, categories.name)"))
       .order(Arel.sql("parents_categories.name IS NOT NULL"))
       .order(:name, :id)

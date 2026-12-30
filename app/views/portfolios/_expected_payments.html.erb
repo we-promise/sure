@@ -1,0 +1,32 @@
+<%# locals: (expected:, as_of:, currency:) %>
+
+<%# The next payment of each held security that pays on a cadence
+    (Portfolio::IncomeCalendar). Every date is inferred, so the block says so
+    in its heading and each row says what from. The amount is the last one paid. %>
+<div id="portfolio-expected-payments" class="space-y-3">
+  <div class="px-4 space-y-1">
+    <div class="flex items-center gap-2">
+      <h3 class="text-sm font-medium text-primary"><%= t("portfolios.income.expected.title") %></h3>
+      <%= render DS::Pill.new(label: t("portfolios.income.expected.inferred"), tone: :neutral, marker: false) %>
+    </div>
+    <p class="text-xs text-secondary"><%= t("portfolios.income.expected.explainer") %></p>
+  </div>
+
+  <%= render DS::Table.new(
+        rows: expected,
+        inset: true,
+        class: "@container",
+        label: t("portfolios.income.expected.title"),
+        row_opts: ->(entry) { { data: { portfolio_expected_payment: entry.security.ticker } } }
+      ) do |table| %>
+    <% date = ->(entry) { t("portfolios.income.expected.#{entry.date < as_of ? "late" : "around"}", date: l(entry.date, format: :long)) } %>
+    <% table.with_column(t("portfolios.income.securities.columns.security"), row_header: true) do |entry| %>
+      <p><%= entry.security.ticker %></p>
+      <%# The date's column drops out of a table this narrow. %>
+      <p class="@sm:hidden text-xs font-normal"><%= date.call(entry) %></p>
+      <p class="text-xs text-secondary font-normal"><%= t("portfolios.income.expected.basis.#{entry.cadence}", payments: entry.payments) %></p>
+    <% end %>
+    <% table.with_column(t("portfolios.income.expected.columns.expected"), hide_below: :sm) { |entry| date.call(entry) } %>
+    <% table.with_column(t("portfolios.income.expected.columns.last_payment"), numeric: true, class: "privacy-sensitive") { |entry| format_money(Money.new(entry.amount, currency)) } %>
+  <% end %>
+</div>

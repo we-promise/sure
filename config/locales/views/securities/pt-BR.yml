@@ -1,9 +1,6 @@
 ---
 pt-BR:
   securities:
-    combobox:
-      display: "%{symbol} - %{name} (%{exchange})"
-      exchange_label: "%{symbol} (%{exchange})"
     providers:
       twelve_data: Twelve Data
       yahoo_finance: Yahoo Finance
@@ -13,3 +10,4 @@ pt-BR:
       mfapi: MFAPI.in
       binance_public: Binance
       moex_public: MOEX
+      mansa: Mansa

@@ -12,6 +12,9 @@ module Account::Logoable
     # "brandfetch" shows the Brandfetch logo over a stored one, which is kept
     # to switch back to.
     enum :logo_selection, { automatic: "automatic", brandfetch: "brandfetch" }, default: :automatic, prefix: :logo
+    # Everything #logo_url reads (stored logo, then the provider's institution
+    # domain and logo), so lists rendering logos don't query per account.
+    scope :with_logo_data, -> { with_attached_logo.includes(:plaid_account, :simplefin_account, account_providers: :provider) }
     # Only new uploads: logos stored before this check must not block saves.
     validate :logo_is_small_raster_image, if: -> { attachment_changes.key?("logo") && logo.attached? }
     # The account sidebar is cached by the accounts' updated_at, which an
@@ -37,14 +40,46 @@ module Account::Logoable
     end
   end
 
+  # Names what #logo_url shows with a value that stays the same from one
+  # render to the next. A stored logo's URL carries an expiry when
+  # config.active_storage.urls_expire_in is set (as in production); that
+  # expiry is rounded to the end of the day, so the URL stays the same through
+  # the day and changes at the daily rollover, while its blob doesn't. The same image uploaded
+  # again is a new blob, and the old one is purged, so the blob's id names it
+  # rather than its checksum.
+  #
+  # Where stored URLs expire, the day is part of it too: a logo kept across
+  # visits keeps the URL it was rendered with, so one that hasn't loaded yet
+  # (in a closed group) must not be kept past its URL's expiry.
+  def logo_identity
+    if logo_brandfetch? && brandfetch_logo_url
+      brandfetch_logo_url
+    elsif logo.attached? && logo.blob.persisted?
+      [ "blob:#{logo.blob.id}", (Time.current.to_date if ActiveStorage.urls_expire_in) ].compact.join(":")
+    else
+      fallback_logo_url
+    end
+  end
+
   # What shows without a stored logo, and so what removing it brings back.
   def fallback_logo_url
     brandfetch_logo_url || provider&.logo_url.presence
   end
 
   # A rejected upload re-rendered in the form is attached but unsaved and has no URL yet.
+  #
+  # With config.active_storage.urls_expire_in set, a blob URL carries its
+  # expiry, to the millisecond by default, so each render made a new URL and
+  # the browser fetched the logo again on every page, showing the initials
+  # until it arrived. The expiry is rounded to the end of that day instead:
+  # the URL stays the same all day, so the browser's cache serves it, and it
+  # still expires no sooner than configured (at most a day later). It changes
+  # on the same day boundary as #logo_identity.
   def stored_logo_url
-    Rails.application.routes.url_helpers.rails_blob_path(logo, only_path: true) if logo.attached? && logo.blob.persisted?
+    return unless logo.attached? && logo.blob.persisted?
+
+    expiry = ActiveStorage.urls_expire_in && { expires_in: nil, expires_at: (Time.current + ActiveStorage.urls_expire_in).end_of_day }
+    Rails.application.routes.url_helpers.rails_blob_path(logo, only_path: true, **expiry.to_h)
   end
 
   def brandfetch_logo_url

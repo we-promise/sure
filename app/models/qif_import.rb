@@ -16,6 +16,7 @@ class QifImport < Import
 
   def qif_date_format=(fmt)
     self.column_mappings = (column_mappings || {}).merge("qif_date_format" => fmt)
+    reset_parsed_transactions
   end
 
   # Parses the stored QIF content and creates Import::Row records.
@@ -27,11 +28,20 @@ class QifImport < Import
     detect_and_set_qif_date_format! unless column_mappings&.key?("qif_date_format")
 
     rows.destroy_all
+    self.column_mappings = (column_mappings || {}).merge("qif_rows_generated_on" => Date.current.iso8601)
 
-    generate_transaction_rows
-    generate_investment_rows
+    skipped_count = generate_transaction_rows + generate_investment_rows
 
-    update_column(:rows_count, rows.count)
+    update_columns(
+      rows_count: rows.count,
+      column_mappings: column_mappings.merge("qif_skipped_future_entries" => skipped_count)
+    )
+  end
+
+  # How many of the file's entries were left out because they are dated after
+  # the day the rows were generated (e.g. scheduled bills or share vests).
+  def skipped_future_entries_count
+    column_mappings&.dig("qif_skipped_future_entries").to_i
   end
 
   def import!
@@ -100,6 +110,12 @@ class QifImport < Import
     @qif_account_type = raw_file_str.present? ? QifParser.account_type(raw_file_str) : nil
   end
 
+  # Account types in the file that are not standard QIF account types and are
+  # imported like a bank account (e.g. "Oth T").
+  def unknown_qif_account_types
+    raw_file_str.present? ? QifParser.unknown_account_types(raw_file_str) : []
+  end
+
   def qif_accounts
     @qif_accounts ||= raw_file_str.present? ? QifParser.parse_accounts(raw_file_str) : []
   end
@@ -126,7 +142,7 @@ class QifImport < Import
   # Returns true if the QIF file contains any split transactions.
   def has_split_transactions?
     return @has_split_transactions if defined?(@has_split_transactions)
-    @has_split_transactions = parsed_transactions_with_splits.any?(&:split)
+    @has_split_transactions = importable_transactions_with_splits.any?(&:split)
   end
 
   # Categories that appear on split transactions in the QIF file.
@@ -171,16 +187,36 @@ class QifImport < Import
       @parsed_transactions_with_splits ||= QifParser.parse(raw_file_str, date_format: qif_date_format)
     end
 
+    def importable_transactions_with_splits
+      parsed_transactions_with_splits.reject { |trn| future_dated?(trn) }
+    end
+
+    # Import::Row rejects dates after today, which would block the whole import.
+    # Compared with the day the rows were generated, so an entry that was left out
+    # stays left out when its date passes.
+    def future_dated?(trn)
+      generated_on = column_mappings&.dig("qif_rows_generated_on")
+      Date.iso8601(trn.date) > (generated_on ? Date.iso8601(generated_on) : Date.current)
+    end
+
+    # The parsed transactions depend on the date format; forget them when it changes.
+    def reset_parsed_transactions
+      remove_instance_variable(:@parsed_transactions_with_splits) if defined?(@parsed_transactions_with_splits)
+      remove_instance_variable(:@parsed_transaction_by_source_row_number) if defined?(@parsed_transaction_by_source_row_number)
+      remove_instance_variable(:@has_split_transactions) if defined?(@has_split_transactions)
+      remove_instance_variable(:@split_categories) if defined?(@split_categories)
+    end
+
     def parsed_transaction_by_source_row_number
       @parsed_transaction_by_source_row_number ||= parsed_transactions_with_splits.each.with_index(1).to_h { |trn, index| [ index, trn ] }
     end
 
     def parsed_split_categories
-      parsed_transactions_with_splits.flat_map { |trn| trn.split_lines.to_a.map(&:category) }.reject(&:blank?).uniq.sort
+      importable_transactions_with_splits.flat_map { |trn| trn.split_lines.to_a.map(&:category) }.reject(&:blank?).uniq.sort
     end
 
     def parsed_split_tags
-      parsed_transactions_with_splits.flat_map { |trn| trn.split_lines.to_a.flat_map(&:tags) }
+      importable_transactions_with_splits.flat_map { |trn| trn.split_lines.to_a.flat_map(&:tags) }
     end
 
     def selected_split_categories
@@ -205,10 +241,13 @@ class QifImport < Import
     # Row generation
     # ------------------------------------------------------------------
 
+    # Returns how many future-dated entries were left out. Rows keep the number
+    # of their entry in the file, which import! uses to find an entry's splits.
     def generate_transaction_rows
       transactions = QifParser.parse(raw_file_str, date_format: qif_date_format)
+      skipped, kept = transactions.each.with_index(1).partition { |trn, _| future_dated?(trn) }
 
-      mapped_rows = transactions.map.with_index(1) do |trn, index|
+      mapped_rows = kept.map do |trn, index|
         {
           source_row_number:       index,
           date:                   trn.date.to_s,
@@ -232,13 +271,17 @@ class QifImport < Import
         rows.insert_all!(mapped_rows)
         rows.reset
       end
+
+      skipped.size
     end
 
+    # Returns how many future-dated entries were left out.
     def generate_investment_rows
-      inv_transactions = QifParser.parse_investment_transactions(raw_file_str, date_format: qif_date_format)
+      skipped, kept = QifParser.parse_investment_transactions(raw_file_str, date_format: qif_date_format)
+                               .partition { |trn| future_dated?(trn) }
       source_row_offset = rows.maximum(:source_row_number).to_i
 
-      mapped_rows = inv_transactions.map.with_index(1) do |trn, index|
+      mapped_rows = kept.flat_map { |trn| QifParser.split_transfer(trn) }.map.with_index(1) do |trn, index|
         source_row_number = source_row_offset + index
 
         if QifParser::TRADE_ACTIONS.include?(trn.action)
@@ -286,6 +329,8 @@ class QifImport < Import
         rows.insert_all!(mapped_rows)
         rows.reset
       end
+
+      skipped.size
     end
 
     # ------------------------------------------------------------------
@@ -374,7 +419,7 @@ class QifImport < Import
       children = entry.split!(split_rows)
       children.zip(split_rows).each do |child, row|
         child.update!(notes: row[:notes]) if row[:notes].present?
-        row[:tags].uniq.each { |tag| child.entryable.taggings.create!(tag: tag) }
+        child.entryable.tags = row[:tags]
       end
     end
 
@@ -461,7 +506,7 @@ class QifImport < Import
           next unless target_account
 
           Account::OpeningBalanceManager.new(target_account).set_opening_balance(
-            balance: opening_balance[:amount],
+            balance: opening_balance_amount(target_account, opening_balance[:amount]),
             date:    opening_balance[:date]
           )
         end
@@ -473,12 +518,19 @@ class QifImport < Import
         end
       elsif (opening_balance = opening_balances.first)
         Account::OpeningBalanceManager.new(account).set_opening_balance(
-          balance: opening_balance[:amount],
+          balance: opening_balance_amount(account, opening_balance[:amount]),
           date:    opening_balance[:date]
         )
       else
         adjust_opening_anchor_if_needed!(account, earliest_row_date)
       end
+    end
+
+    # A QIF opening balance carries the same sign as the file's transactions
+    # (money owed on a credit card or loan is negative), while a liability's
+    # balance in Sure is the amount owed.
+    def opening_balance_amount(target_account, amount)
+      target_account.liability? ? -amount : amount
     end
 
     def adjust_opening_anchor_if_needed!(target_account, earliest)
@@ -613,10 +665,13 @@ class QifImport < Import
       case trn.action
       when "Div"     then payee || (security ? "Dividend: #{security}" : "Dividend")
       when "IntInc"  then payee || (security ? "Interest: #{security}" : "Interest")
-      when "XIn"     then payee || "Cash Transfer In"
-      when "XOut"    then payee || "Cash Transfer Out"
+      when "XIn", "ContribX"  then payee || "Cash Transfer In"
+      when "XOut", "WithdrwX" then payee || "Cash Transfer Out"
       when "CGLong"  then payee || (security ? "Capital Gain (Long): #{security}" : "Capital Gain (Long)")
       when "CGShort" then payee || (security ? "Capital Gain (Short): #{security}" : "Capital Gain (Short)")
+      when "CGMid"   then payee || (security ? "Capital Gain (Mid): #{security}" : "Capital Gain (Mid)")
+      when "MargInt" then payee || (security ? "Margin Interest: #{security}" : "Margin Interest")
+      when "RtrnCap" then payee || (security ? "Return of Capital: #{security}" : "Return of Capital")
       when "MiscInc" then payee || trn.memo.presence || "Miscellaneous Income"
       when "MiscExp" then payee || trn.memo.presence || "Miscellaneous Expense"
       else                payee || trn.action
