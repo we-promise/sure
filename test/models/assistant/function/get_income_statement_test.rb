@@ -160,6 +160,20 @@ class Assistant::Function::GetIncomeStatementTest < ActiveSupport::TestCase
       result[:monthly_series].first[:expenses_by_category]
   end
 
+  test "a month's categories leave out a currency without a rate, as its expenses do" do
+    account = accounts(:depository)
+    create_transaction(account: account, name: "Dinner", date: Date.new(2019, 1, 20), amount: 40, category: categories(:food_and_drink))
+    create_transaction(account: account, name: "Seoul dinner", date: Date.new(2019, 1, 21), amount: 90_000, currency: "KRW", category: categories(:food_and_drink))
+    create_transaction(account: account, name: "Seoul rent", date: Date.new(2019, 1, 22), amount: 900_000, currency: "KRW", category: categories(:income))
+
+    result = @fn.call("start_date" => "2019-01-01", "end_date" => "2019-01-31", "group_by" => "month")
+    january = result[:monthly_series].sole
+
+    assert_equal "$40.00", january[:expenses]
+    assert_equal [ { name: "Food & Drink", total: "$40.00", subcategory_totals: [] } ], january[:expenses_by_category]
+    assert_equal [ "KRW" ], result.dig(:missing_exchange_rates, :currencies)
+  end
+
   test "description says each month lists subcategory totals" do
     assert_includes Assistant::Function::GetIncomeStatement.description, "subcategory_totals"
   end
