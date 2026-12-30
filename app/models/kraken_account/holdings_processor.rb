@@ -3,6 +3,11 @@
 class KrakenAccount::HoldingsProcessor
   include KrakenAccount::UsdConverter
 
+  # Ledger types whose crypto rows are imported as trades that change how much
+  # of an asset the account holds. Staking rewards and wallet transfers are left
+  # out: they arrive every day, and are too small or net to zero.
+  QUANTITY_MOVING_LEDGER_TYPES = %w[spend receive deposit withdrawal].freeze
+
   def initialize(kraken_account)
     @kraken_account = kraken_account
   end
@@ -10,15 +15,86 @@ class KrakenAccount::HoldingsProcessor
   def process
     return unless account&.accountable_type == "Crypto"
 
-    raw_assets.each { |asset| process_asset(asset) }
+    positions.each { |asset| process_asset(asset) }
   rescue StandardError => e
     Rails.logger.error "KrakenAccount::HoldingsProcessor - error: #{e.message}"
+    nil
+  end
+
+  # A snapshot is dated the day it is taken and shadows that day's calculated
+  # holdings. Once the day is over it is never rewritten, so a trade made later
+  # that day would be missing from it for good, while the cash the trade moved
+  # is not: the day shows the cash gone and nothing bought. Such a snapshot row
+  # is dropped, and the day is calculated from the trades instead.
+  #
+  # Only the row of the security that moved goes, and only once the move is in
+  # the account as a trade: run after the trades and the ledger are imported.
+  def discard_overtaken_snapshots
+    return unless account&.accountable_type == "Crypto" && kraken_account.account_provider
+
+    snapshots = snapshot_holdings.where(date: ...Date.current).to_a
+    return if snapshots.empty?
+
+    last_move = last_move_by_security_and_date(snapshots.map(&:date).uniq)
+    overtaken_ids = snapshots.filter_map do |holding|
+      moved_at = last_move[[ holding.security_id, holding.date ]]
+      holding.id if moved_at && holding.updated_at < moved_at
+    end
+    return if overtaken_ids.empty?
+
+    # The guards are applied again: a row locked since it was read is kept.
+    discarded = snapshot_holdings.where(id: overtaken_ids).delete_all
+    Rails.logger.info "KrakenAccount::HoldingsProcessor - discarded #{discarded} snapshot holdings taken before a later trade that day"
+  rescue StandardError => e
+    Rails.logger.error "KrakenAccount::HoldingsProcessor - snapshot cleanup failed: #{e.message}"
     nil
   end
 
   private
 
     attr_reader :kraken_account
+
+    def snapshot_holdings
+      account.holdings
+        .where(account_provider_id: kraken_account.account_provider&.id)
+        .where(cost_basis_locked: false, security_locked: false)
+        .where("external_id LIKE ?", "kraken\\_%")
+    end
+
+    # The latest time each security's quantity moved on each of the dates,
+    # counting only the moves already imported as trade entries.
+    def last_move_by_security_and_date(dates)
+      move_times = quantity_move_times_by_external_id.select { |_, time| dates.include?(time.to_date) }
+      return {} if move_times.empty?
+
+      account.entries
+        .where(source: "kraken", entryable_type: "Trade", external_id: move_times.keys)
+        .joins("INNER JOIN trades ON trades.id = entries.entryable_id")
+        .pluck(:external_id, "trades.security_id")
+        .each_with_object({}) do |(external_id, security_id), last_move|
+          time = move_times[external_id]
+          key = [ security_id, time.to_date ]
+          last_move[key] = [ last_move[key], time ].compact.max
+        end
+    end
+
+    # The time of each trade and quantity-moving ledger row, keyed by the
+    # external_id its entry is imported under.
+    def quantity_move_times_by_external_id
+      payload = kraken_account.raw_transactions_payload || {}
+      times = {}
+
+      (payload["trades"] || {}).each do |txid, trade|
+        times["kraken_trade_#{txid}"] = Time.zone.at(trade["time"].to_d) if trade["time"].present?
+      end
+      (payload["ledgers"] || {}).each do |ledger_id, ledger|
+        next unless QUANTITY_MOVING_LEDGER_TYPES.include?(ledger["type"].to_s.downcase)
+
+        times["kraken_ledger_#{ledger_id}"] = Time.zone.at(ledger["time"].to_d) if ledger["time"].present?
+      end
+
+      times
+    end
 
     def target_currency
       kraken_account.kraken_item&.family&.currency
@@ -32,6 +108,32 @@ class KrakenAccount::HoldingsProcessor
       kraken_account.raw_payload&.dig("assets") || []
     end
 
+    def positions
+      priced = raw_assets.select { |asset| (asset["price_usd"] || asset[:price_usd]).present? }
+
+      priced.group_by { |asset| KrakenAccount::SecurityResolver.canonical_asset(asset["symbol"] || asset[:symbol]) }.map do |canonical, assets|
+        next assets.first if assets.one?
+
+        balance = assets.sum { |asset| balance_of(asset) }
+        value = assets.sum { |asset| balance_of(asset) * price_of(asset) }
+
+        {
+          "symbol" => canonical,
+          "balance" => balance.to_s("F"),
+          "price_usd" => (balance.zero? ? price_of(assets.first) : value / balance).to_s("F"),
+          "source" => "spot"
+        }
+      end
+    end
+
+    def balance_of(asset)
+      (asset["balance"] || asset[:balance] || 0).to_d
+    end
+
+    def price_of(asset)
+      (asset["price_usd"] || asset[:price_usd]).to_d
+    end
+
     def process_asset(asset)
       symbol = asset["symbol"] || asset[:symbol]
       price_symbol = asset["price_symbol"] || asset[:price_symbol] || symbol
@@ -40,6 +142,13 @@ class KrakenAccount::HoldingsProcessor
       source = asset["source"] || asset[:source] || "spot"
 
       return if symbol.blank? || total.zero? || price_usd.blank?
+
+      # Fiat at the exchange is cash, not a position. Held as a holding it is
+      # valued twice -- once here and once as the cash the ledger already moved --
+      # and it can never be reversed into history, because no trade ever moves it.
+      return if KrakenAccount::FIAT_CURRENCIES.include?(
+        KrakenAccount::SecurityResolver.canonical_asset(symbol)
+      )
 
       security = resolve_security(symbol)
       return unless security
@@ -72,8 +181,7 @@ class KrakenAccount::HoldingsProcessor
     end
 
     def resolve_security(symbol)
-      ticker = symbol.to_s.include?(":") ? symbol.to_s : "CRYPTO:#{symbol}"
-      KrakenAccount::SecurityResolver.resolve(ticker, symbol)
+      KrakenAccount::SecurityResolver.resolve(symbol)
     end
 
     def log_stale_rate(symbol, field, rate_date)

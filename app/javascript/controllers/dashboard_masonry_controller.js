@@ -6,7 +6,7 @@ import { Controller } from "@hotwired/stimulus";
 // single-column mode it clears the spans and normal block flow takes over.
 //
 // The DOM stays a single flat list of <section data-section-key> children, so
-// the dashboard-sortable controller (drag / keyboard reorder) is unaffected —
+// the sortable-list controller (drag / keyboard reorder) is unaffected —
 // reordering just moves a node and the CSS re-packs.
 export default class extends Controller {
   connect() {
@@ -38,6 +38,17 @@ export default class extends Controller {
     return Array.from(
       this.element.querySelectorAll(":scope > [data-section-key]"),
     );
+  }
+
+  // Runs on turbo:morph. A morph refresh resets each card's attributes to the
+  // server-rendered version, which has no spans, and keeps this controller
+  // connected. Card sizes usually don't change, so the ResizeObserver doesn't
+  // fire either. The morph may also have added or replaced cards, so observe
+  // the current set.
+  refresh() {
+    this._resizeObserver.disconnect();
+    this._cards().forEach((card) => this._resizeObserver.observe(card));
+    this._scheduleLayout();
   }
 
   _scheduleLayout() {

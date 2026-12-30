@@ -1,5 +1,8 @@
 ---
 hu:
+  mcp:
+    errors:
+      insufficient_scope: "Az MCP-hozzáférés visszaállításához távolítsd el, majd add hozzá újra ezt a csatlakozót. Ha már támogatja az mcp:read_write jogosultságot, ehelyett újra engedélyezheted ezzel a jogosultsággal."
   activerecord:
     errors:
       messages:
@@ -39,6 +42,7 @@ hu:
       default: "%Y.%m.%d."
       long: "%Y. %B %e."
       short: "%b %e."
+      short_with_year: '%Y. %b %d.'
     month_names:
     -
     - január

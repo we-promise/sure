@@ -17,6 +17,15 @@ module Assistant::Function::BillsSupport
     "ended" => %w[ended]
   }.freeze
 
+  BANK_REFERENCE_DESCRIPTION = "A stable token from the bank's payment note (Verwendungszweck) for this bill, " \
+                               "e.g. a contract or customer number. A payment on the bill's account whose note " \
+                               "contains it matches this bill, whatever the amount or date, unless the bill is bound " \
+                               "to a merchant and the payment carries a different one. Needs an account; not for " \
+                               "income. Use something distinctive, at least 3 characters."
+
+  REFERENCE_ONLY_DESCRIPTION = "With a bank_reference set: match payments by that reference alone and ignore " \
+                               "the bill's name and merchant. Default false; has no effect without a reference."
+
   private
     def recurring_disabled?
       family.recurring_transactions_disabled?
@@ -82,7 +91,9 @@ module Assistant::Function::BillsSupport
         status: display_status(series),
         amount: series.amount_money.abs.format,
         currency: series.currency,
-        frequency: detection.key || "custom",
+        # The tools' frequency enum is PRESETS; an every-N cadence outside it
+        # reads as custom there, as it did before the picker could set one.
+        frequency: detection.key.presence_in(RecurringTransaction::FrequencyPreset::PRESETS) || "custom",
         next_due_date: series.next_due_date&.iso8601,
         autopay: series.autopay,
         detected_automatically: !series.manual,
@@ -90,7 +101,9 @@ module Assistant::Function::BillsSupport
         account: account_ref(series.account),
         destination_account: account_ref(series.destination_account),
         monthly_equivalent: series.monthly_equivalent_amount&.abs&.format,
-        payment_url: series.payment_url
+        payment_url: series.payment_url,
+        bank_reference: series.bank_reference,
+        reference_only: series.reference_only?
       }.compact
     end
 
@@ -102,10 +115,19 @@ module Assistant::Function::BillsSupport
       expected = occurrence.resolved_expected_amount
       paid = occurrence.confirmed_allocated
 
+      # Nobody is paying a bill that isn't active, so its leftover reports the
+      # pause, not a schedule state that calls it overdue.
+      series = occurrence.recurring_transaction
+      state = if occurrence.scheduled? && !series.active?
+        display_status(series)
+      else
+        occurrence.derived_state.to_s
+      end
+
       {
         due_on: occurrence.due_on.iso8601,
         effective_due_on: occurrence.effective_due_on.iso8601,
-        state: occurrence.derived_state.to_s,
+        state: state,
         expected: Money.new(expected, occurrence.currency).format,
         paid: Money.new(paid, occurrence.currency).format,
         remaining: Money.new([ expected - paid, 0 ].max, occurrence.currency).format,

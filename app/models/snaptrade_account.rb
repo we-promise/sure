@@ -9,6 +9,9 @@ class SnaptradeAccount < ApplicationRecord
     encrypts :raw_holdings_payload
     encrypts :raw_activities_payload
     encrypts :raw_balances_payload
+    # Not deterministic: never looked up by value, and a brokerage account
+    # number is exactly the kind of field worth keeping opaque at rest.
+    encrypts :account_number
   end
 
   belongs_to :snaptrade_item
@@ -28,7 +31,7 @@ class SnaptradeAccount < ApplicationRecord
     linked_account
   end
 
-  # SnapTrade normalizes provider-specific account types into three categories.
+  # SnapTrade normalizes provider-specific account types into a few categories.
   # Keep this derived from the raw API payload so existing records immediately
   # receive a sensible setup default without a data migration.
   def suggested_account_type
@@ -40,6 +43,8 @@ class SnaptradeAccount < ApplicationRecord
       "Depository"
     when "LOC"
       raw_type.to_s.gsub(/[^a-z]/i, "").downcase.include?("card") ? "CreditCard" : "Loan"
+    when "MORTGAGE"
+      "Loan"
     else
       # SnapTrade documents INVESTMENT and an unknown category as investment
       # accounts. The user may still select a more appropriate Sure type.
@@ -100,12 +105,15 @@ class SnaptradeAccount < ApplicationRecord
     balance_data = (data[:balance] || {}).with_indifferent_access
     total_balance = (balance_data[:total] || {}).with_indifferent_access
 
-    # Institution name can be at top level or in meta
-    institution_name = data[:institution_name] || meta_data[:institution_name]
+    # Institution name can be at top level or in meta. A listing without one
+    # (GET /accounts/all when the connection lookup failed) keeps the stored name.
+    institution_name = data[:institution_name] || meta_data[:institution_name] || brokerage_name
 
     # brokerage_authorization is just a string ID, not an object
     auth_id = data[:brokerage_authorization]
     auth_id = auth_id[:id] if auth_id.is_a?(Hash) # handle both formats
+
+    listed_currency = extract_currency_code(total_balance[:currency])
 
     update!(
       snaptrade_account_id: data[:id],
@@ -113,14 +121,20 @@ class SnaptradeAccount < ApplicationRecord
       account_number: data[:number],
       name: data[:name] || "#{institution_name} Account",
       brokerage_name: institution_name,
-      currency: extract_currency_code(total_balance[:currency]) || "USD",
+      # Without a balance currency, keep the known one: the cash balance is
+      # stored against it, so defaulting to USD would relabel a CAD balance.
+      currency: listed_currency || currency.presence || "USD",
       account_type: meta_data[:type] || data[:raw_type],
       account_status: data[:status],
-      current_balance: total_balance[:amount],
+      # A listing without a valuation keeps the last known total; an explicit
+      # zero is still applied.
+      current_balance: total_balance[:amount].nil? ? current_balance : total_balance[:amount],
       institution_metadata: {
         name: institution_name,
         sync_status: data[:sync_status],
-        portfolio_group: data[:portfolio_group]
+        portfolio_group: data[:portfolio_group],
+        # USD above is a guess until a listing or a balance names the currency.
+        currency_assumed: (true if listed_currency.nil? && (currency.blank? || currency_assumed?))
       }.compact,
       raw_payload: data
     )
@@ -152,6 +166,14 @@ class SnaptradeAccount < ApplicationRecord
 
     Rails.logger.info "SnaptradeAccount##{id} upsert_balances! - raw data: #{data.inspect}"
 
+    # Balances in a single currency identify an assumed one. A known currency is
+    # kept: a USD account can hold only CAD cash.
+    balance_currencies = data.filter_map { |entry| extract_currency_code(entry[:currency]) }.uniq
+    if currency_assumed? && balance_currencies.one?
+      self.currency = balance_currencies.first
+      self.institution_metadata = institution_metadata.except("currency_assumed")
+    end
+
     # The primary entry (account currency → USD → first) stays in cash_balance;
     # the full set is persisted so the processor can surface non-primary-currency
     # cash as holdings (issue #1809).
@@ -162,6 +184,19 @@ class SnaptradeAccount < ApplicationRecord
 
     # Only update cash_balance, preserve current_balance (total account value)
     update!(cash_balance: cash_value, raw_balances_payload: data)
+  end
+
+  # The last listing had no valuation, so current_balance may be from an earlier one.
+  def total_omitted?
+    raw_payload.present? && raw_payload.dig("balance", "total", "amount").nil?
+  end
+
+  # Without holdings, cash stands in for a valuation the listing omitted. Call it
+  # once this sync has stored both balances and holdings: with holdings or cash
+  # in another currency, this cash is not the whole total, and the previous one
+  # stays.
+  def take_total_from_cash!
+    update!(current_balance: cash_balance) if cash_is_total?
   end
 
   # Cash entries from the last balances snapshot that are NOT the one stored in
@@ -212,7 +247,9 @@ class SnaptradeAccount < ApplicationRecord
       units = parse_decimal(data[:units]) || BigDecimal("0")
       price = parse_decimal(data[:price]) || BigDecimal("0")
 
-      units * price
+      # Valued as the holding is (Processor#calculate_holdings_value), so a
+      # flagged option cancels at contract value.
+      units * price * contract_multiplier(extract_symbol_data(data))
     end
   end
 
@@ -222,6 +259,45 @@ class SnaptradeAccount < ApplicationRecord
   end
 
   private
+
+    # The currency is the USD default, not one SnapTrade reported.
+    def currency_assumed?
+      institution_metadata.to_h["currency_assumed"] == true
+    end
+
+    def cash_is_total?
+      cash_entry = primary_cash_entry(normalized_balance_entries)
+
+      total_omitted? &&
+        cash_entry.present? && !cash_entry[:cash].nil? &&
+        cash_can_be_total?(raw_payload["account_category"]) &&
+        primary_cash_currency == currency &&
+        raw_holdings_payload.blank? && !open_positions? &&
+        non_primary_cash_entries.none? { |entry| parse_decimal(entry[:amount])&.nonzero? }
+    end
+
+    # SnapTrade defines a deposit's net value as its cash balance, but a mortgage's
+    # as the principal owed and an annuity's as its contract value. Any other
+    # account must be linked, as only then are its holdings fetched, and its zero
+    # cash may mean SnapTrade can't read the account.
+    def cash_can_be_total?(category)
+      case category
+      when "DEPOSIT" then true
+      when "MORTGAGE", "ANNUITY" then false
+      else account_provider.present? && !cash_balance.zero?
+      end
+    end
+
+    # An empty list from an account with open positions may be a bad response.
+    # HoldingsProcessor compares it with the total, so the total must not come
+    # from cash alone until it has written a closed position's zero row.
+    # Synthetic cash holdings have an external_id.
+    def open_positions?
+      return false unless account_provider
+
+      positions = current_account.holdings.where(account_provider_id: account_provider.id, external_id: nil)
+      positions.where(date: positions.maximum(:date)).where.not(qty: 0).exists?
+    end
 
     def normalized_balance_entries
       Array(raw_balances_payload).map do |entry|

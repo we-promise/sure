@@ -1,0 +1,13 @@
+---
+en:
+  activerecord:
+    errors:
+      models:
+        equity_grant:
+          attributes:
+            account:
+              not_an_investment: must be an investment account
+        equity_vest:
+          attributes:
+            units_withheld:
+              exceeds_units: can't be more than the units that vest

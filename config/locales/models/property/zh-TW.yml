@@ -1,0 +1,11 @@
+zh-TW:
+  activerecord:
+    attributes:
+      property:
+        cost_tag: 成本標籤
+    errors:
+      models:
+        property:
+          attributes:
+            cost_tag:
+              other_family: 必須是你自己的標籤

@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import '../models/offline_transaction.dart';
 import '../models/transaction.dart';
 import 'offline_storage_service.dart';
 import 'transactions_service.dart';
@@ -11,8 +10,14 @@ import 'telemetry_service.dart';
 
 class SyncService with ChangeNotifier {
   final OfflineStorageService _offlineStorage = OfflineStorageService();
-  final TransactionsService _transactionsService = TransactionsService();
-  final AccountsService _accountsService = AccountsService();
+  SyncService(
+      {TransactionsService? transactionsService,
+      AccountsService? accountsService})
+      : _transactionsService = transactionsService ?? TransactionsService(),
+        _accountsService = accountsService ?? AccountsService();
+
+  final TransactionsService _transactionsService;
+  final AccountsService _accountsService;
   final LogService _log = LogService.instance;
 
   bool _isSyncing = false;
@@ -62,19 +67,17 @@ class SyncService with ChangeNotifier {
               transactionId: transaction.id!,
             );
 
-            if (result['success'] == true) {
+            // A previous DELETE can succeed even if its response never arrived.
+            final alreadyGone =
+                result['statusCode'] == 404 && result['error'] == 'not_found';
+            if (result['success'] == true || alreadyGone) {
               _log.info(
                   'SyncService', 'Delete success! Removing from local storage');
               // Delete from local storage completely
               await _offlineStorage.deleteTransaction(transaction.localId);
               successCount++;
             } else {
-              // Mark as failed but keep it as pending delete for retry
               _log.error('SyncService', 'Delete failed: ${result['error']}');
-              await _offlineStorage.updateTransactionSyncStatus(
-                localId: transaction.localId,
-                syncStatus: SyncStatus.failed,
-              );
               failureCount++;
               lastError = result['error'] as String?;
             }
@@ -88,14 +91,9 @@ class SyncService with ChangeNotifier {
             successCount++;
           }
         } catch (e) {
-          // Mark as failed
           _log.error(
             'SyncService',
             'Delete failed with ${e.runtimeType}',
-          );
-          await _offlineStorage.updateTransactionSyncStatus(
-            localId: transaction.localId,
-            syncStatus: SyncStatus.failed,
           );
           failureCount++;
           lastError = e.toString();
@@ -188,31 +186,20 @@ class SyncService with ChangeNotifier {
             final serverTransaction = result['transaction'] as Transaction;
             _log.info('SyncService',
                 'Upload success; local transaction marked synced');
-            await _offlineStorage.updateTransactionSyncStatus(
+            await _offlineStorage.acknowledgeUpload(
               localId: transaction.localId,
-              syncStatus: SyncStatus.synced,
-              serverId: serverTransaction.id,
+              serverId: serverTransaction.id!,
             );
             successCount++;
           } else {
-            // Mark as failed
             _log.error('SyncService', 'Upload failed: ${result['error']}');
-            await _offlineStorage.updateTransactionSyncStatus(
-              localId: transaction.localId,
-              syncStatus: SyncStatus.failed,
-            );
             failureCount++;
             lastError = result['error'] as String?;
           }
         } catch (e) {
-          // Mark as failed
           _log.error(
             'SyncService',
             'Upload failed with ${e.runtimeType}',
-          );
-          await _offlineStorage.updateTransactionSyncStatus(
-            localId: transaction.localId,
-            syncStatus: SyncStatus.failed,
           );
           failureCount++;
           lastError = e.toString();
@@ -494,7 +481,7 @@ class SyncService with ChangeNotifier {
   Future<SyncResult> syncAccounts(String accessToken) async {
     try {
       final result =
-          await _accountsService.getAccounts(accessToken: accessToken);
+          await _accountsService.getAllAccounts(accessToken: accessToken);
 
       if (result['success'] == true) {
         final accountsList = result['accounts'] as List<dynamic>? ?? [];

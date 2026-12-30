@@ -9,6 +9,34 @@ class PlaidItemTest < ActiveSupport::TestCase
     Provider::Registry.stubs(:plaid_provider_for_region).returns(@plaid_provider)
   end
 
+  test "supports products granted through additional_consented_products" do
+    # Plaid reports products consented to at Link time -- but not yet billed --
+    # in consented_products, which is neither available_products nor
+    # billed_products. A credit-card item looks exactly like this: `liabilities`
+    # is billed, while `transactions` is only consented.
+    @plaid_item.update!(
+      available_products: [ "balance" ],
+      billed_products: [ "liabilities" ],
+      raw_payload: { "consented_products" => [ "transactions", "liabilities", "investments" ] }
+    )
+
+    assert @plaid_item.supports_product?("transactions")
+    assert @plaid_item.supports_product?("liabilities")
+    assert @plaid_item.supports_product?("balance")
+    assert_not @plaid_item.supports_product?("assets")
+  end
+
+  test "supported products tolerate a missing or non-hash raw payload" do
+    @plaid_item.update!(
+      available_products: [ "balance" ],
+      billed_products: [ "transactions" ],
+      raw_payload: nil
+    )
+
+    assert @plaid_item.supports_product?("transactions")
+    assert_not @plaid_item.supports_product?("liabilities")
+  end
+
   test "removes plaid item when destroyed" do
     @plaid_provider.expects(:remove_item).with(@plaid_item.access_token).once
 
@@ -115,6 +143,7 @@ class PlaidItemTest < ActiveSupport::TestCase
   end
 
   test "user sync requests a provider refresh when cooldown lease is acquired" do
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(true)
     @plaid_item.stubs(:shared_transactions_refresh_cache?).returns(true)
     Rails.cache.expects(:write).with(
       "plaid_item:#{@plaid_item.id}:transactions_refresh_requested",
@@ -155,7 +184,16 @@ class PlaidItemTest < ActiveSupport::TestCase
     end
   end
 
+  # The test env's null store runs the real check. Naming MemCacheStore there
+  # autoloads it, and that raises LoadError without the dalli gem.
+  test "user sync skips provider refresh on an unshared cache without loading dalli" do
+    assert_no_enqueued_jobs only: PlaidTransactionsRefreshJob do
+      @plaid_item.request_transactions_refresh_later
+    end
+  end
+
   test "user sync releases cooldown lease when refresh job is not enqueued" do
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(true)
     @plaid_item.stubs(:shared_transactions_refresh_cache?).returns(true)
     Rails.cache.stubs(:write).returns(true)
     PlaidTransactionsRefreshJob.stubs(:perform_later).returns(false)
@@ -165,6 +203,7 @@ class PlaidItemTest < ActiveSupport::TestCase
   end
 
   test "user sync releases cooldown lease when refresh job enqueue raises" do
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(true)
     @plaid_item.stubs(:shared_transactions_refresh_cache?).returns(true)
     Rails.cache.stubs(:write).returns(true)
     PlaidTransactionsRefreshJob.stubs(:perform_later).raises(RedisClient::Error, "Redis unavailable")
@@ -172,6 +211,16 @@ class PlaidItemTest < ActiveSupport::TestCase
 
     assert_raises RedisClient::Error do
       @plaid_item.request_transactions_refresh_later
+    end
+  end
+
+  test "user sync skips provider refresh when refresh mode is never" do
+    Setting.stubs(:plaid_manual_refresh_transactions_enabled?).returns(false)
+    @plaid_item.stubs(:shared_transactions_refresh_cache?).returns(true)
+    @plaid_item.expects(:sync_later_with_follow_up).once
+
+    assert_no_enqueued_jobs only: PlaidTransactionsRefreshJob do
+      @plaid_item.sync_later_with_provider_refresh
     end
   end
 

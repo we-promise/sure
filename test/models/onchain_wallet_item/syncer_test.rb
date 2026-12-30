@@ -97,6 +97,55 @@ class OnchainWalletItem::SyncerTest < ActiveSupport::TestCase
     assert_equal "Trade", @account.entries.find_by!(external_id: "onchain_#{@onchain_account.id}_tx1").entryable_type
   end
 
+  test "post sync revalues an asset that did not move on chain" do
+    stub_wallet(quantity: "2")
+    security = Onchain::SecurityResolver.resolve(symbol: @onchain_account.symbol, name: @onchain_account.name)
+    Security::Price.create!(security: security, date: 1.day.ago.to_date, price: 100, currency: "USD")
+    OnchainWalletItem::Syncer.new(@item).perform_sync(@sync)
+    assert_equal 200, @account.reload.balance
+
+    Security::Price.create!(security: security, date: Date.current, price: 150, currency: "USD")
+    OnchainWalletItem::Syncer.new(@item).perform_sync(@item.syncs.create!)
+    OnchainWalletItem::Syncer.new(@item).perform_post_sync
+
+    assert_equal 300, @account.reload.balance
+  end
+
+  test "post sync still revalues when the movement repair fails" do
+    OnchainWalletAccount::Processor.any_instance.stubs(:repair_display_only_movements).raises(StandardError)
+    OnchainWalletAccount::Processor.any_instance.expects(:revalue).once
+
+    assert_difference "DebugLogEntry.count", 1 do
+      OnchainWalletItem::Syncer.new(@item).perform_post_sync
+    end
+  end
+
+  test "post sync revalues an indexer-priced asset when only its price moved" do
+    stub_wallet(assets: [ fake_native_asset(quantity: "2").with(usd_price: BigDecimal("10")) ])
+    OnchainWalletItem::Syncer.new(@item).perform_sync(@sync)
+    assert_equal 20, @account.reload.balance
+
+    travel 1.day do
+      stub_wallet(assets: [ fake_native_asset(quantity: "2").with(usd_price: BigDecimal("12")) ])
+      OnchainWalletItem::Syncer.new(@item).perform_sync(@item.syncs.create!)
+      OnchainWalletItem::Syncer.new(@item).perform_post_sync
+
+      assert_equal 24, @account.reload.balance
+    end
+  end
+
+  test "an idle indexer-priced asset whose price did not move is neither reprocessed nor rewritten" do
+    stub_wallet(assets: [ fake_native_asset(quantity: "2").with(usd_price: BigDecimal("10")) ])
+    OnchainWalletItem::Syncer.new(@item).perform_sync(@sync)
+
+    OnchainWalletAccount::Processor.any_instance.expects(:process).never
+    Account.any_instance.expects(:sync_later).never
+    OnchainWalletItem::Syncer.new(@item).perform_sync(@item.syncs.create!)
+    OnchainWalletItem::Syncer.new(@item).perform_post_sync
+
+    assert_equal 20, @account.reload.balance
+  end
+
   private
     def stub_wallet(quantity: "1", assets: nil)
       stub_fake_snapshot(
