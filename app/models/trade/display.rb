@@ -14,9 +14,11 @@ class Trade::Display
     ticker = security.ticker.to_s
     return entry.name if ticker.blank?
 
-    # Replace the ticker wherever it appears as a standalone word (not only as
-    # a trailing suffix); a name without the ticker is returned unchanged.
-    symbol_pattern = /(?<!\w)#{Regexp.escape(ticker)}(?!\w)/
+    # Replace the ticker wherever it appears as a standalone token (not only as
+    # a trailing suffix), but skip the quantity in generated labels such as
+    # "Buy 10 shares of 10" and avoid matching part of a larger number. A name
+    # without the ticker is returned unchanged.
+    symbol_pattern = /(?<!\w)(?<!\d\.)#{Regexp.escape(ticker)}(?!\w)(?!\.\d)(?!\s+(?:shares|units)\b)/
     entry.name.to_s.gsub(symbol_pattern) { security.name }
   end
 

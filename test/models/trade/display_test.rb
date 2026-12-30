@@ -56,6 +56,39 @@ class Trade::DisplayTest < ActiveSupport::TestCase
                  Trade::Display.new(entry).display_name
   end
 
+  test "display_name preserves quantity when a numeric ticker matches it" do
+    entry = build_entry(
+      name: "Buy 10 shares of 10",
+      security: build_mutual_fund(ticker: "10", name: "Vanguard Total Stock Market Index Fund"),
+      account: build_account
+    )
+
+    assert_equal "Buy 10 shares of Vanguard Total Stock Market Index Fund",
+                 Trade::Display.new(entry).display_name
+  end
+
+  test "display_name preserves generated quantity when a numeric ticker matches it" do
+    entry = build_entry(
+      name: Trade.build_name("buy", 10, "10"),
+      security: build_mutual_fund(ticker: "10", name: "Vanguard Total Stock Market Index Fund"),
+      account: build_account
+    )
+
+    assert_equal "Buy 10.0 shares of Vanguard Total Stock Market Index Fund",
+                 Trade::Display.new(entry).display_name
+  end
+
+  test "display_name preserves decimal quantity when the ticker matches it" do
+    entry = build_entry(
+      name: "Sell 2.5 shares of 2.5",
+      security: build_mutual_fund(ticker: "2.5", name: "Vanguard Total Stock Market Index Fund"),
+      account: build_account
+    )
+
+    assert_equal "Sell 2.5 shares of Vanguard Total Stock Market Index Fund",
+                 Trade::Display.new(entry).display_name
+  end
+
   test "display_name falls back to unchanged name when name has no ticker match" do
     entry = build_entry(
       name: "Acme Capital Fund purchase",
