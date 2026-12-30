@@ -8,24 +8,14 @@ class ApiRateLimiter
 
   DEFAULT_TIER = :standard
 
-  # Seconds between two reports of a failing Redis, per process: an outage
-  # fails every API-key request, and one report says as much as thousands.
-  UNAVAILABLE_REPORT_INTERVAL = 60
-  UNAVAILABLE_REPORT_LOCK = Mutex.new
-  private_constant :UNAVAILABLE_REPORT_LOCK
-
   def initialize(api_key)
     @api_key = api_key
     @redis = Redis.new(url: self.class.redis_url)
   end
 
-  # Check if the API key has exceeded its rate limit. A refusal keeps the count
-  # it was based on, so usage_info can describe it without reading Redis again.
-  def rate_limit_exceeded?
-    count = current_count
-    exceeded = count >= rate_limit
-    @refused_count = exceeded ? count : nil
-    exceeded
+  # Check if the API key has exceeded its rate limit
+  def rate_limit_exceeded?(count = current_count)
+    count >= rate_limit
   end
 
   # Increment the request count for this API key
@@ -66,7 +56,7 @@ class ApiRateLimiter
 
   # Get detailed usage information
   def usage_info
-    count = @refused_count || current_count
+    count = current_count
 
     {
       current_count: count,
@@ -90,21 +80,6 @@ class ApiRateLimiter
     else
       new(api_key)
     end
-  end
-
-  # Reports that requests are going through uncounted because Redis failed.
-  def self.report_unavailable(error)
-    now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    due = UNAVAILABLE_REPORT_LOCK.synchronize do
-      next false if @unavailable_reported_at && now - @unavailable_reported_at < UNAVAILABLE_REPORT_INTERVAL
-
-      @unavailable_reported_at = now
-      true
-    end
-    return unless due
-
-    Rails.logger.warn("API rate limit not enforced, Redis failed: #{error.class}")
-    Rails.error.report(error, handled: true, severity: :warning, context: { component: "api_rate_limiter" })
   end
 
   def self.redis_url

@@ -143,20 +143,6 @@ class ApiRateLimiterTest < ActiveSupport::TestCase
     end
   end
 
-  test "reports a failing Redis once per interval" do
-    ApiRateLimiter.instance_variable_set(:@unavailable_reported_at, nil)
-    error = Redis::CommandError.new("OOM command not allowed")
-    Rails.error.expects(:report).with(error, has_entries(handled: true, severity: :warning)).twice
-
-    3.times { ApiRateLimiter.report_unavailable(error) }
-
-    last_report = ApiRateLimiter.instance_variable_get(:@unavailable_reported_at)
-    ApiRateLimiter.instance_variable_set(:@unavailable_reported_at, last_report - ApiRateLimiter::UNAVAILABLE_REPORT_INTERVAL)
-    ApiRateLimiter.report_unavailable(error)
-  ensure
-    ApiRateLimiter.instance_variable_set(:@unavailable_reported_at, nil)
-  end
-
   private
 
     def clear_rate_limit_data(api_key)

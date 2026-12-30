@@ -498,7 +498,7 @@ class Api::V1::BaseControllerTest < ActionDispatch::IntegrationTest
   test "an API key request succeeds without rate limit headers when Redis refuses the write" do
     ApiRateLimiter.any_instance.stubs(:increment_request_count!)
       .raises(Redis::CommandError.new("OOM command not allowed when used memory > 'maxmemory'."))
-    ApiRateLimiter.expects(:report_unavailable).with(instance_of(Redis::CommandError))
+    Rails.error.expects(:report).with(instance_of(Redis::CommandError), has_entries(handled: true, severity: :warning))
 
     get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
 
@@ -510,7 +510,7 @@ class Api::V1::BaseControllerTest < ActionDispatch::IntegrationTest
 
   test "an API key request succeeds when Redis is unreachable" do
     ApiRateLimiter.any_instance.stubs(:current_count).raises(Redis::CannotConnectError)
-    ApiRateLimiter.expects(:report_unavailable).with(instance_of(Redis::CannotConnectError))
+    Rails.error.expects(:report).with(instance_of(Redis::CannotConnectError), has_entries(handled: true, severity: :warning))
 
     get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
 
@@ -529,7 +529,7 @@ class Api::V1::BaseControllerTest < ActionDispatch::IntegrationTest
 
   test "an exhausted key is still refused when Redis fails right after the limit check" do
     ApiRateLimiter.any_instance.stubs(:current_count).returns(100).then.raises(Redis::CannotConnectError)
-    ApiRateLimiter.expects(:report_unavailable).never
+    Rails.error.expects(:report).never
 
     get "/api/v1/test", headers: { "X-Api-Key" => @plain_api_key }
 
