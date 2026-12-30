@@ -56,6 +56,7 @@
               <span class="text-sm font-medium text-destructive"><%= t(".disable_mfa") %></span>
             <% end %>
             <%= styled_form_with url: disable_mfa_path, method: :delete, class: "mt-3 space-y-3", data: { turbo: false } do |f| %>
+              <%= f.hidden_field :otp_fingerprint, value: Current.user.otp_fingerprint %>
               <%= f.password_field :password,
                 required: true,
                 autocomplete: "current-password",

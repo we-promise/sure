@@ -41,7 +41,7 @@ class PortfoliosIncomeTest < ActionDispatch::IntegrationTest
     assert_equal({ "TSTINC" => "$30.00", "unattributed" => "$7.50", "total" => "$37.50" }, rows)
     assert_select "[data-portfolio-income-row=TSTINC] th", text: /Test Income Fund/
     assert_select "[data-portfolio-income-row=unattributed] th", text: /#{I18n.t("portfolios.income.securities.unattributed_hint")}/
-    assert_select "#portfolio-income-securities td:not(.privacy-sensitive)", count: 0
+    assert_select "[data-portfolio-income-row] td:not(.privacy-sensitive)", count: 0
   end
 
   test "the table has no unattributed row when every payment names a security" do
@@ -139,7 +139,59 @@ class PortfoliosIncomeTest < ActionDispatch::IntegrationTest
 
     yields = css_select("[data-portfolio-income-row]").to_h { |row| [ row["data-portfolio-income-row"], row.css("td").last.text.squish ] }
     assert_equal({ "TSTINC" => "7.50%", "SOLDX" => "—", "unattributed" => "", "total" => "" }, yields)
+    assert_select "[data-portfolio-income-row=TSTINC] th p.privacy-sensitive", text: "Yield on cost: 7.50%", message: "a phone drops the column"
+    assert_select "[data-portfolio-income-row] th p.privacy-sensitive", count: 1
     assert_select "[data-portfolio-income-row=SOLDX] span[title=?]", I18n.t("portfolios.income.securities.yield_unavailable")
+  end
+
+  test "each row opens on its payments, newest first" do
+    older = pay 10, on: Date.new(2026, 9, 2)
+    newer = pay 12, on: Date.new(2026, 9, 5)
+    unnamed = income_transaction account: @account, date: Date.new(2026, 9, 6), amount: 7.5
+
+    get portfolio_path(period: "last_30_days")
+
+    assert_equal({ newer.id => "$12.00", older.id => "$10.00" }, payments("TSTINC"))
+    assert_equal [ newer.id, older.id ], payments("TSTINC").keys
+    assert_equal({ unnamed.id => "$7.50" }, payments("unattributed"))
+    assert_select "[data-portfolio-income-row=total] button", count: 0
+    assert_select "[data-portfolio-income-payment] td:last-child:not(.privacy-sensitive)", count: 0
+  end
+
+  test "a row says how much of it was reinvested" do
+    pay 30, on: Date.new(2026, 9, 5)
+    reinvest 18, security: @payer
+
+    get portfolio_path(period: "last_30_days")
+
+    sentence = "#portfolio-income-securities-detail-0 p.privacy-sensitive"
+    assert_select sentence, text: I18n.t("portfolios.income.payments.reinvested", amount: "$18.00", total: "$30.00")
+
+    # More was spent than the income found for it, so no amount is stated.
+    reinvest 13, security: @payer
+    get portfolio_path(period: "last_30_days")
+    assert_select sentence, count: 0
+  end
+
+  test "an opened row gives the last twelve months beside the twelve before" do
+    { Date.new(2026, 9, 5) => 30, Date.new(2026, 3, 5) => 12, Date.new(2025, 8, 5) => 20, Date.new(2024, 9, 1) => 90 }.each { |date, amount| pay amount, on: date }
+
+    get portfolio_path(period: "last_30_days")
+
+    assert_select "#portfolio-income-securities-detail-0 p.privacy-sensitive",
+                  text: I18n.t("portfolios.income.payments.two_years", current: "$42.00", previous: "$20.00"), count: 1
+  end
+
+  test "the cash row lists every account's interest newest first" do
+    second = create_portfolio_account(family: @user.family, name: "Second broker")
+    second.update!(owner: @user)
+    entries = [ [ @account, 2, 9 ], [ second, 5, 1 ], [ @account, 8, 9 ] ].map do |account, day, amount|
+      income_trade account: account, date: Date.new(2026, 9, day), amount: amount, label: "Interest", security: Security.cash_for(account)
+    end
+
+    get portfolio_path(period: "last_30_days")
+
+    assert_equal entries.reverse.map(&:id), payments("cash").keys
   end
 
   test "a month of net reversals is drawn on the second bar and named" do
@@ -249,6 +301,34 @@ class PortfoliosIncomeTest < ActionDispatch::IntegrationTest
     assert_equal({ "trailing_total" => "$9.00" }, figures)
   end
 
+  # Also in a period that paid nothing: what comes next does not depend on it.
+  test "the next payment of a security that pays every quarter is listed as inferred" do
+    { Date.new(2026, 8, 6) => 36.4, Date.new(2026, 5, 6) => 30, Date.new(2026, 2, 6) => 30, Date.new(2025, 11, 6) => 30 }.each { |date, amount| pay amount, on: date }
+    holding_snapshot account: @account, date: Date.current, qty: 40, price: 50, cost_basis: 40, security: @payer
+
+    get portfolio_path(period: "last_30_days")
+
+    assert_select "#portfolio-income p", text: I18n.t("portfolios.income.no_income")
+    assert_select "#portfolio-expected-payments span", text: I18n.t("portfolios.income.expected.inferred")
+    assert_equal [ "TSTINC Around November 06, 2026 From 4 quarterly payments", "Around November 06, 2026", "$36.40" ], expected("TSTINC")
+    assert_select "[data-portfolio-expected-payment] td.privacy-sensitive", text: "$36.40"
+
+    travel_to Date.new(2026, 11, 10)
+    holding_snapshot account: @account, date: Date.current, qty: 40, price: 50, cost_basis: 40, security: @payer
+    get portfolio_path(period: "last_30_days")
+    assert_equal "Around November 06, 2026, not recorded yet", expected("TSTINC").second
+  end
+
+  test "nothing is expected of a security that follows no cadence" do
+    [ Date.new(2026, 9, 5), Date.new(2026, 6, 7), Date.new(2026, 5, 8), Date.new(2025, 8, 1) ].each { |date| pay 10, on: date }
+    holding_snapshot account: @account, date: Date.current, qty: 40, price: 50, cost_basis: 40, security: @payer
+
+    get portfolio_path(period: "last_30_days")
+
+    assert_select "#portfolio-income-securities"
+    assert_select "#portfolio-expected-payments", count: 0
+  end
+
   test "the number of queries does not grow with the securities that paid" do
     pay 30, on: Date.new(2026, 9, 5)
     one = capture_sql_queries { get portfolio_path(period: "last_30_days") }
@@ -277,6 +357,16 @@ class PortfoliosIncomeTest < ActionDispatch::IntegrationTest
 
     def rows
       css_select("[data-portfolio-income-row]").to_h { |row| [ row["data-portfolio-income-row"], row.at_css("td").text.squish ] }
+    end
+
+    # The payments in a row's detail, { entry id => amount }.
+    def payments(key)
+      detail = css_select("[data-portfolio-income-row=#{key}] button").sole["aria-controls"]
+      css_select("tr##{detail}[hidden] [data-portfolio-income-payment]").to_h { |row| [ row["data-portfolio-income-payment"], row.css("td").last.text.squish ] }
+    end
+
+    def expected(ticker)
+      css_select("[data-portfolio-expected-payment=#{ticker}]").sole.css("th, td").map { |cell| cell.text.squish }
     end
 
     def fees

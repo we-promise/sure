@@ -918,11 +918,10 @@ class RecurringTransaction < ApplicationRecord
     end
   end
 
-  # Deliberately strict -- same name ignoring case and spacing, same amount AND
-  # same expected day -- so concurrent subscription tiers to one merchant are
-  # never flagged as duplicates of each other.
+  # Compare amounts only within a currency. Currency codes are case-insensitive,
+  # just as they are in Money::Currency.
   def duplicate_key
-    [ display_name.to_s.downcase.gsub(/\s+/, " ").strip, amount, expected_day_of_month ]
+    [ display_name.to_s.downcase.gsub(/\s+/, " ").strip, currency.to_s.upcase, amount, expected_day_of_month ]
   end
 
   # How many whole cycles have elapsed since this was due, using the series'

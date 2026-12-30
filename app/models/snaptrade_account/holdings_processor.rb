@@ -81,13 +81,14 @@ class SnaptradeAccount::HoldingsProcessor
       Rails.logger.warn("SnapTrade: kept positions for account #{account.id}: the positions list is empty but the account total still reports holdings")
     end
 
-    # Non-cash value in the account total (or no total) means positions exist --
+    # Non-cash value in the account total (or no total today) means positions exist --
     # for a few days only: value SnapTrade can't list (filtered futures,
     # unsupported assets, cash in other currencies) must not pin a sold position.
     def positions_in_total?
       return true if @snaptrade_account.institution_metadata&.dig("sync_status", "holdings", "holdings_unavailable")
       last = account.holdings.where(account_provider_id: @snaptrade_account.account_provider&.id, external_id: nil).maximum(:date)
       return false if last && last < 3.days.ago.to_date
+      return true if @snaptrade_account.total_omitted?
       total = @snaptrade_account.current_balance or return true
       (total - @snaptrade_account.cash_balance.to_d).abs >= 0.01
     end

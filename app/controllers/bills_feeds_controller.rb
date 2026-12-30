@@ -36,7 +36,7 @@ class BillsFeedsController < ApplicationController
                         .includes(:recurring_transaction)
                         .order(:due_on)
 
-    I18n.with_locale(family.locale.presence || I18n.default_locale) do
+    I18n.with_locale(InterfaceLocales.resolve(family.locale)) do
       render plain: to_ical(occurrences), content_type: "text/calendar"
     end
   rescue ActiveRecord::RecordNotFound

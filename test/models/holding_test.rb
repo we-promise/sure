@@ -856,7 +856,29 @@ class HoldingTest < ActiveSupport::TestCase
                                    entryable: Trade.new(security: @amzn.security, qty: -1, price: 100, currency: "USD"))
 
     assert_empty Holding.avg_costs_before([ [ @amzn, unsaved ] ])
+    assert_empty Holding.avg_costs_before([ [ @amzn, unsaved ], [ @amzn, unsaved.dup ] ])
     assert_empty Holding.avg_costs_before([])
+  end
+
+  test "the batch refuses one sale with two holdings" do
+    security = create_security("TWOH", prices: [ 9, 8 ].map { |days| { date: days.days.ago.to_date, price: 100 } })
+    create_trade(security, account: @account, qty: 10, price: 100, date: 10.days.ago.to_date)
+    holdings = [ 9, 8 ].map { |days| create_holding(security, days.days.ago.to_date, 10) }
+    sale = create_trade(security, account: @account, qty: -5, price: 150, date: 7.days.ago.to_date)
+
+    error = assert_raises(ArgumentError) { Holding.avg_costs_before(holdings.map { |holding| [ holding, sale ] }) }
+    assert_includes error.message, sale.id
+  end
+
+  test "a trade with no quantity is priced as a buy is, alone and in the batch" do
+    security = create_security("NOQT", prices: [ { date: 9.days.ago.to_date, price: 100 } ])
+    create_trade(security, account: @account, qty: 10, price: 100, date: 10.days.ago.to_date)
+    holding = create_holding(security, 9.days.ago.to_date, 10)
+    entry = create_trade(security, account: @account, qty: 5, price: 150, date: 7.days.ago.to_date)
+    entry.entryable.qty = nil
+
+    assert_equal Money.new(100, "USD"), holding.avg_cost_before(entry)
+    assert_equal({ entry.id => Money.new(100, "USD") }, Holding.avg_costs_before([ [ holding, entry ] ]))
   end
 
   # The report still shows the date it loaded, so the cost has to be that day's.

@@ -23,6 +23,7 @@ zh-TW:
       bill_configuration: 帳單目前的設定
       category_names: 您的分類名稱
       chat_messages: 您的對話訊息
+      depends_on_vector_store: 您上傳的文件，會以完整檔案傳送到向量儲存庫，或以文字區塊傳送到嵌入模型
       looked_up_financial_data: 助手為了回答而查詢的財務資料
       merchant_names: 商家名稱
       search_query: 您的搜尋文字
@@ -30,4 +31,6 @@ zh-TW:
       transaction_amounts: 交易金額
       transaction_dates: 交易日期
       transaction_names: 交易名稱
+      transaction_notes: 交易備註
+      transaction_types: 每筆交易是收入還是支出
       uploaded_document: 您上傳的文件

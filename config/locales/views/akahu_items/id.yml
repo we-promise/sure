@@ -38,6 +38,28 @@ id:
     default_connection_name: Koneksi Akahu
     syncer:
       failed: Tidak dapat menyinkronkan koneksi Akahu
+      account_processing_failed:
+        one: "%{count} rekening Akahu gagal saat diproses."
+        other: "%{count} rekening Akahu gagal saat diproses."
+      account_sync_failed:
+        one: "%{count} sinkronisasi rekening Akahu tidak dapat dijadwalkan."
+        other: "%{count} sinkronisasi rekening Akahu tidak dapat dijadwalkan."
+      accounts_failed:
+        one: "Impor Akahu: %{count} rekening gagal diperbarui"
+        other: "Impor Akahu: %{count} rekening gagal diperbarui"
+      accounts_need_setup:
+        one: "%{count} rekening perlu pengaturan..."
+        other: "%{count} rekening perlu pengaturan..."
+      balances_failed: "Jumlah rekening yang saldonya gagal diperbarui: %{count}"
+      calculating_balances: "Menghitung saldo..."
+      checking_account_configuration: "Memeriksa konfigurasi rekening..."
+      import_failed: "Impor Akahu gagal."
+      import_failed_with_error: "Impor Akahu: %{error}"
+      importing_accounts: "Mengimpor rekening dari Akahu..."
+      processing_transactions: "Memproses transaksi..."
+      transactions_failed:
+        one: "Impor Akahu: pengambilan transaksi gagal untuk %{count} rekening"
+        other: "Impor Akahu: pengambilan transaksi gagal untuk %{count} rekening"
     provider_panel:
       add_connection: Tambah koneksi Akahu
       update_connection: Perbarui koneksi
@@ -54,6 +76,7 @@ id:
       sync: Sinkronkan
       disconnect: Putuskan koneksi
       disconnect_confirm: "Apakah Anda yakin ingin memutuskan koneksi %{name}?"
+      disconnect_label: "Putuskan koneksi %{name}"
     create:
       success: Koneksi Akahu disimpan.
     update:
@@ -67,6 +90,11 @@ id:
       no_credentials_configured: Konfigurasikan Akahu di pengaturan penyedia terlebih dahulu.
       cancel: Batal
       link_accounts: Tautkan rekening
+      configure_name_in_akahu: "Tidak dapat mengimpor - silakan beri nama rekening ini di Akahu"
+      no_api_token: "Token Akahu belum dikonfigurasi. Silakan konfigurasikan di Pengaturan."
+      no_name_placeholder: "(Tanpa nama)"
+      select_connection: "Pilih koneksi Akahu di Pengaturan Penyedia."
+      unexpected_error: "Terjadi kesalahan yang tidak terduga. Silakan coba lagi nanti."
     link_accounts:
       success:
         one: Menautkan 1 rekening Akahu.
@@ -75,6 +103,16 @@ id:
       no_api_token: Konfigurasikan Akahu di pengaturan penyedia terlebih dahulu.
       invalid_account_type: Akahu tidak mendukung jenis rekening tersebut.
       link_failed: Tidak ada rekening yang ditautkan.
+      all_already_linked:
+        one: "Rekening yang dipilih (%{names}) sudah tertaut"
+        other: "Semua %{count} rekening yang dipilih sudah tertaut: %{names}"
+      api_error: "Kesalahan API: %{message}"
+      invalid_account_names:
+        one: "Tidak dapat menautkan rekening dengan nama kosong"
+        other: "Tidak dapat menautkan %{count} rekening dengan nama kosong"
+      partial_invalid: "Berhasil menautkan %{created_count} rekening, %{already_linked_count} sudah tertaut, %{invalid_count} rekening memiliki nama tidak valid"
+      partial_success: "Berhasil menautkan %{created_count} rekening. %{already_linked_count} rekening sudah tertaut: %{already_linked_names}"
+      select_connection: "Pilih koneksi Akahu sebelum menautkan rekening."
     select_existing_account:
       title: "Tautkan rekening Akahu ke %{account_name}"
       description: Pilih rekening Akahu yang belum tertaut untuk dihubungkan ke rekening ini.
@@ -83,10 +121,23 @@ id:
       account_already_linked: Rekening ini sudah ditautkan ke penyedia lain.
       cancel: Batal
       link_account: Tautkan rekening
+      configure_name_in_akahu: "Tidak dapat mengimpor - silakan beri nama rekening ini di Akahu"
+      no_account_specified: "Tidak ada rekening yang ditentukan"
+      no_api_token: "Token Akahu belum dikonfigurasi. Silakan konfigurasikan di Pengaturan."
+      no_name_placeholder: "(Tanpa nama)"
+      select_connection: "Pilih koneksi Akahu di Pengaturan Penyedia."
+      unexpected_error: "Terjadi kesalahan yang tidak terduga. Silakan coba lagi nanti."
     link_existing_account:
       success: "Menautkan rekening Akahu ke %{account_name}."
       account_already_linked: Rekening ini sudah ditautkan ke penyedia lain.
       provider_account_already_linked: Rekening Akahu ini sudah tertaut.
+      api_error: "Kesalahan API: %{message}"
+      invalid_account_name: "Tidak dapat menautkan rekening Akahu dengan nama kosong."
+      missing_parameters: "Pilih rekening Akahu untuk ditautkan."
+      no_account_specified: "Tidak ada rekening yang ditentukan"
+      no_api_token: "Token Akahu tidak ditemukan. Silakan konfigurasikan di Pengaturan Penyedia."
+      provider_account_not_found: "Rekening Akahu tidak ditemukan"
+      select_connection: "Pilih koneksi Akahu sebelum menautkan rekening."
     setup_accounts:
       title: Atur Rekening Akahu
       subtitle: Pilih bagaimana setiap rekening Akahu harus tampil di Sure.
@@ -105,6 +156,14 @@ id:
         loan: Pinjaman
       create_accounts: Buat rekening
       cancel: Batal
+      creating_accounts: "Membuat rekening..."
+      subtype_labels:
+        credit_card: ""
+        depository: "Subjenis Rekening:"
+        investment: "Jenis Investasi:"
+        loan: "Jenis Pinjaman:"
+      subtype_messages:
+        credit_card: "Kartu kredit akan diatur secara otomatis sebagai rekening kartu kredit."
     complete_account_setup:
       success:
         one: Membuat 1 rekening Akahu.
@@ -112,6 +171,10 @@ id:
       all_skipped: Tidak ada rekening Akahu yang dibuat.
       no_accounts: Tidak ada rekening Akahu yang dipilih.
       creation_failed: Tidak dapat membuat rekening Akahu.
+      creation_failed_count: "Gagal membuat %{count} rekening."
+      partial_skipped: "Berhasil membuat %{created_count} rekening; %{skipped_count} rekening dilewati."
+      partial_success: "Berhasil membuat %{created_count} rekening, tetapi %{failed_count} rekening gagal."
+      unexpected_error: "Terjadi kesalahan yang tidak terduga"
     akahu_item:
       deletion_in_progress: Penghapusan sedang berlangsung
       syncing: Menyinkronkan
@@ -125,3 +188,37 @@ id:
       setup_action: Atur rekening
       no_accounts_title: Belum ada rekening diimpor
       no_accounts_description: Ambil rekening Akahu lalu pilih mana yang ingin ditautkan.
+      requires_update: "Koneksi perlu diperbarui"
+      update_credentials: "Perbarui token"
+    api_error:
+      common_issues: "Masalah umum:"
+      expired_credentials: "Buat token pengguna baru di Akahu."
+      expired_credentials_label: "Token dicabut:"
+      heading: "Tidak dapat terhubung ke Akahu"
+      invalid_token: "Periksa token aplikasi dan token pengguna Akahu Anda di Pengaturan Penyedia."
+      invalid_token_label: "Token tidak valid:"
+      network: "Periksa koneksi internet Anda."
+      network_label: "Masalah jaringan:"
+      permissions: "Pastikan token pengguna milik akun Akahu yang ingin Anda tautkan."
+      permissions_label: "Akun salah:"
+      service: "API Akahu mungkin sedang tidak tersedia sementara."
+      service_label: "Layanan terganggu:"
+      settings_link: "Periksa Pengaturan Penyedia"
+      title: "Kesalahan Koneksi Akahu"
+    errors:
+      unexpected_error: "Terjadi kesalahan yang tidak terduga. Silakan coba lagi nanti."
+    setup_required:
+      description: "Sebelum dapat menautkan rekening Akahu, Anda perlu menambahkan token aplikasi dan token pengguna Akahu Anda."
+      heading: "Token Akahu Belum Dikonfigurasi"
+      settings_link: "Buka Pengaturan Penyedia"
+      setup_steps: "Langkah pengaturan:"
+      steps:
+        enter_token: "Masukkan token aplikasi dan token pengguna Akahu Anda"
+        find_section_html: "Temukan bagian <strong>Akahu</strong>"
+        open_settings_html: "Buka <strong>Pengaturan > Penyedia</strong>"
+        return_to_link: "Kembali ke sini untuk menautkan rekening Anda"
+      title: "Pengaturan Akahu Diperlukan"
+    subtype_select:
+      placeholder:
+        subtype: "Pilih subjenis"
+        type: "Pilih jenis"
