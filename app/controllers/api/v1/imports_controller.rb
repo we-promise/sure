@@ -128,15 +128,19 @@ class Api::V1::ImportsController < Api::V1::BaseController
       # Generate rows if file content was provided
       if @import.uploaded?
         begin
-          @import.generate_rows_from_csv
-          @import.reload
-          @import.sync_mappings
+          # All or nothing: rows kept without their mappings could still be
+          # published from the web app, without categories or tags.
+          Import.transaction do
+            @import.generate_rows_from_csv
+            @import.reload
+            @import.sync_mappings
+          end
         rescue StandardError => e
           Rails.logger.error "Row generation or mapping sync failed for import #{@import.id}: #{e.message}"
           message = "Import was uploaded but could not be processed."
           # The API returns `error` when the import is read, so it gets the same
           # general message and the exception's own text stays in the log.
-          @import.update!(status: :failed, error: message)
+          @import.reload.update!(status: :failed, error: message)
           render json: {
             error: "processing_failed",
             message: message,

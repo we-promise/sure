@@ -559,7 +559,10 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal "failed", import.status
     assert_equal "Import was uploaded but could not be processed.", import.error
-    assert_equal 1, import.rows_count
+    # Without rows, the web app's "Try again" can't import it uncategorized.
+    assert_equal 0, import.rows_count
+    assert_empty import.rows
+    assert_not import.publishable?
   end
 
   test "should return error response and not auto publish when API import row generation fails" do
