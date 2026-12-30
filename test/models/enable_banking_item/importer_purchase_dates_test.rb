@@ -123,8 +123,7 @@ class EnableBankingItem::ImporterPurchaseDatesTest < ActiveSupport::TestCase
     assert_not pending_entry.reload.transaction.pending?
   end
 
-  test "moves an entry to an id that another entry is leaving" do
-    # Dated by value_date, the second purchase's new id is the first one's old id.
+  test "moves an entry to a date that another entry is leaving" do
     chain = [
       purchase("9.0", "2026-09-01", value_date: "2026-10-01"),
       purchase("9.0", "2026-10-01", value_date: "2026-11-01")
@@ -144,7 +143,84 @@ class EnableBankingItem::ImporterPurchaseDatesTest < ActiveSupport::TestCase
     end
   end
 
-  test "moves two entries that take each other's id" do
+  test "keeps equal purchases of the same day apart when their value_date differs" do
+    [ nil, "tx-" ].each do |prefix|
+      first, second = %w[2026-10-07 2026-10-08].map.with_index do |value_date, index|
+        purchase("12.5", "2026-10-06", value_date: value_date).merge(transaction_id: prefix && "#{prefix}#{index}")
+      end
+
+      [ [ first, second ], [ second, first ] ].each do |rows|
+        entries.destroy_all
+        @card.update!(raw_transactions_payload: nil)
+
+        2.times { rows.each { |row| sync([ row ]) } }
+
+        assert_equal [ [ "2026-10-06", 12.5 ], [ "2026-10-06", 12.5 ] ], imported
+      end
+    end
+  end
+
+  test "moves an entry whose purchase was also stored as a pending row that was never imported" do
+    @item.update!(sync_start_date: Date.new(2026, 10, 5))
+    pending = purchase("12.5", "2026-10-06", status: "PDNG").merge(_pending: true)
+    booked = purchase("12.5", "2026-10-06", value_date: "2026-10-08")
+    store_as_before([ pending, booked ])
+    entry = entries.sole
+
+    sync([ booked ])
+
+    assert_equal [ entry ], entries.to_a
+    assert_equal Date.new(2026, 10, 6), entry.reload.date
+  end
+
+  test "settles a pending purchase that turns out to be from before the start date" do
+    @item.update!(sync_start_date: Date.new(2026, 10, 1))
+    sync([], pending: [ purchase("9.0", "2026-09-28", status: "PDNG") ])
+    entry = entries.sole
+
+    sync([ purchase("9.0", "2026-09-28"), purchase("7.0", "2026-09-27") ], pending: [])
+
+    assert_equal [ entry ], entries.to_a
+    assert_equal Date.new(2026, 9, 28), entry.reload.date
+    assert_not entry.transaction.reload.pending?
+  end
+
+  test "locks the entries before checking that their date can change" do
+    store_as_before([ @purchases.first.merge(transaction_id: "tx-1") ])
+    queries = []
+    subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") { |*, payload| queries << payload[:sql] }
+
+    sync([])
+
+    update = queries.index { |sql| sql.match?(/UPDATE "entries" SET "date"/) }
+    assert update
+    assert queries.first(update).reverse.find { |sql| sql.match?(/SELECT "entries"\.\* FROM "entries"/) }.end_with?("FOR UPDATE")
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscriber)
+  end
+
+  test "leaves everything to the next sync when another one replaced the stored rows" do
+    store_as_before(@purchases.first(2))
+    before = entries.pluck(:id, :external_id, :date).sort
+    replaced = @purchases.first(2) + [ purchase("5.0", "2026-10-15") ]
+
+    sync(@purchases) { EnableBankingAccount.find(@card.id).update!(raw_transactions_payload: replaced) }
+
+    assert_equal before, entries.where.not(amount: 5).pluck(:id, :external_id, :date).sort
+    assert stored_rows.none? { |tx| tx.key?("_purchase_dated") }
+
+    sync(@purchases)
+
+    assert_equal [ [ "2026-10-06", 12.5 ], [ "2026-10-09", 48.07 ], [ "2026-10-14", 12.5 ], [ "2026-10-15", 5.0 ] ], imported
+  end
+
+  test "falls back to value_date when the purchase date is not a real date" do
+    sync([ @purchases.first, purchase("9.0", "2026-02-30") ])
+
+    assert_equal [ [ "2026-10-01", 9.0 ], [ "2026-10-06", 12.5 ] ], imported
+  end
+
+  test "moves two entries dated on each other's purchase date" do
     rows = [ purchase("9.0", "2026-10-06", value_date: "2026-10-01"), purchase("9.0", "2026-10-01", value_date: "2026-10-06") ]
     store_as_before(rows)
     first = entries.find_by!(date: "2026-10-01")
@@ -260,14 +336,17 @@ class EnableBankingItem::ImporterPurchaseDatesTest < ActiveSupport::TestCase
       EnableBankingItem::Importer.new(@item, enable_banking_provider: mock())
     end
 
-    def sync(booked, pending: nil)
+    # @yield while the bank is being asked, after the stored rows were read
+    def sync(booked, pending: nil, &during_fetch)
       importer.tap do |importer|
         importer.stubs(:include_pending?).returns(!pending.nil?)
         importer.stubs(:fetch_paginated_transactions)
           .with(anything, has_entries(transaction_status: "BOOK")).returns([ booked.map(&:deep_dup), false ])
         importer.stubs(:fetch_paginated_transactions)
           .with(anything, has_entries(transaction_status: "PDNG")).returns([ pending.to_a.map(&:deep_dup), false ])
-        result = importer.send(:fetch_and_store_transactions, @card.reload)
+        @card.reload.raw_transactions_payload
+        during_fetch&.call
+        result = importer.send(:fetch_and_store_transactions, @card)
         assert result[:success], result.inspect
       end
       process

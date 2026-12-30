@@ -70,7 +70,7 @@ class EnableBankingEntry::Processor
     # in PSD2). Generate a deterministic content-based ID so these transactions
     # can still be imported idempotently. Uses the same fields as the importer's
     # dedup key so the two strategies stay in sync.
-    date = raw_date_value(data)
+    date = content_date(data)
     amount = data.dig(:transaction_amount, :amount).presence || data[:amount]
     currency = data.dig(:transaction_amount, :currency).presence || data[:currency]
     direction = data[:credit_debit_indicator]
@@ -197,6 +197,14 @@ class EnableBankingEntry::Processor
     end
 
     data[:booking_date].presence || data[:value_date].presence || data[:transaction_date]
+  end
+
+  # The date part of a row's content key. Purchase-dated rows keep value_date in
+  # it, so purchases it told apart before the row was tagged stay apart.
+  def self.content_date(raw_transaction_data)
+    data = raw_transaction_data.with_indifferent_access
+    date = raw_date_value(data)
+    data[:_purchase_dated] && data[:booking_date].blank? ? "#{date}|#{data[:value_date]}" : date
   end
 
   # Dated by raw_date_value. Timestamps are read in the family's timezone.

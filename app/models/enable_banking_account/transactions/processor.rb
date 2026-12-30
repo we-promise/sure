@@ -127,7 +127,8 @@ class EnableBankingAccount::Transactions::Processor
           next
         end
 
-        if sync_start_date && EnableBankingEntry::Processor.transaction_date(transaction_data, timezone) < sync_start_date
+        if sync_start_date && EnableBankingEntry::Processor.transaction_date(transaction_data, timezone) < sync_start_date &&
+           !updates_imported_purchase?(transaction_data, ext_id, pending_external_ids)
           skipped_count += 1
           next
         end
@@ -199,6 +200,28 @@ class EnableBankingAccount::Transactions::Processor
       @external_ids ||= EnableBankingEntry::Processor.external_ids_for(
         enable_banking_account.raw_transactions_payload, account: enable_banking_account.current_account
       )
+    end
+
+    # A purchase imported under its value_date can turn out to be from before
+    # sync_start_date once its card is recognised. Its row still updates that
+    # entry, for example to settle it. Without an entry, it is skipped like any
+    # other row from before the start date.
+    def updates_imported_purchase?(transaction_data, external_id, pending_external_ids)
+      return false unless transaction_data.with_indifferent_access[:_purchase_dated]
+
+      imported_purchase_ids.include?(external_id) ||
+        EnableBankingEntry::Processor.settled_pending_external_id(
+          transaction_data, pending_external_ids, external_id: external_id
+        ).present?
+    end
+
+    def imported_purchase_ids
+      @imported_purchase_ids ||= begin
+        rows = enable_banking_account.raw_transactions_payload
+        ids = rows.zip(external_ids).filter_map { |row, id| id if row.with_indifferent_access[:_purchase_dated] }
+        account = enable_banking_account.current_account
+        account ? account.entries.where(source: "enable_banking", external_id: ids).pluck(:external_id).to_set : Set.new
+      end
     end
 
     # Rows keeping their plain id go first, so a pending entry under a shared
