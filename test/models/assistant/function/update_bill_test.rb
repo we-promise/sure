@@ -245,6 +245,29 @@ class Assistant::Function::UpdateBillTest < ActiveSupport::TestCase
     assert RecurringAllocation.where(entry_id: entry.id, state: "confirmed").exists?
   end
 
+  # Payments are linked on the dates the bill was detected with, and a new
+  # start hides every date before it, so the start can only move afterwards.
+  test "a detected bill is re-anchored only once confirmed, so its past payments stay linked" do
+    paid_on = Date.current.beginning_of_month + 8.days - 2.months
+    anchor = (paid_on + 3.months).iso8601
+    series = create_series(name: "CITY WATER", amount: 80, status: "suggested", manual: false,
+                           anchor_date: nil, expected_day_of_month: 9, last_occurrence_date: paid_on)
+    entry = accounts(:depository).entries.create!(
+      date: paid_on, amount: 80, currency: "USD", name: "CITY WATER", entryable: Transaction.new
+    )
+
+    [ { "anchor_date" => anchor }, { "status" => "active", "anchor_date" => anchor } ].each do |params|
+      assert_match(/still a suggestion/, call_tool(series.id, params)[:error])
+      assert series.reload.suggested?
+    end
+
+    assert call_tool(series.id, "status" => "active")[:updated]
+    assert call_tool(series.id, "anchor_date" => anchor)[:updated]
+
+    assert_equal Date.iso8601(anchor), series.reload.anchor_date
+    assert RecurringAllocation.where(entry_id: entry.id, state: "confirmed").exists?
+  end
+
   test "resuming a paused bill does not reconstruct its history" do
     paid_on = Date.current.beginning_of_month + 8.days - 2.months
     series = create_series(name: "CITY WATER", amount: 80, status: "inactive", manual: false,
@@ -472,6 +495,22 @@ class Assistant::Function::UpdateBillTest < ActiveSupport::TestCase
     assert_match(/plan of 6 payments/, result[:error])
     assert_equal 6, series.reload.end_after_count
     assert_equal rows_before, series.recurring_occurrences.pluck(:id, :due_on, :status)
+  end
+
+  # The type is assigned first, and an installment never reads as a one-off.
+  test "typing a paid one-off as an installment does not let anchor_date move it" do
+    travel_to Date.new(2026, 11, 23) do
+      created = Assistant::Function::CreateBill.new(@user).call(
+        "name" => "Registration", "amount" => 80, "first_due_on" => "2026-12-05", "frequency" => "once"
+      )
+      series = @family.recurring_transactions.find(created[:bill][:id])
+      RecurringTransaction::Allocator.new(series.recurring_occurrences.sole).mark_paid!
+
+      result = call_tool(series.id, "bill_type" => "installment", "anchor_date" => "2026-12-20")
+
+      assert_match(/already recorded/, result[:error])
+      assert_empty open_due_dates(series)
+    end
   end
 
   test "a bill re-anchored beyond the generation horizon reports and shows its new start" do

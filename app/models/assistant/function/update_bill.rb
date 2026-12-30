@@ -34,7 +34,8 @@ class Assistant::Function::UpdateBill < Assistant::Function
           Paid and partially paid occurrences and their payments never change, and
           past ones change only as skip_open_before_anchor below allows.
           anchor_date cannot fall before the last occurrence with a payment, and
-          installment plans and semimonthly bills cannot be re-anchored here.
+          installment plans and semimonthly bills cannot be re-anchored here. A
+          suggested bill has to be confirmed first (status active, in its own call).
         - Open occurrences already past and due before the new anchor stay owed and are
           listed in occurrences.left_open_before_anchor. skip_open_before_anchor true
           marks the ones without any payment skipped instead (never paid).
@@ -352,6 +353,17 @@ class Assistant::Function::UpdateBill < Assistant::Function
       anchor = strict_date(params["anchor_date"])
       return { error: "anchor_date is not a valid date", hint: "Use YYYY-MM-DD." } if anchor.nil?
 
+      # Confirming a suggestion links the payments it was detected from, on the
+      # dates it was detected with. A new start would hide those dates from
+      # that backfill and every later one, so it has to wait for another call.
+      if series.attribute_in_database("status") == "suggested"
+        return {
+          error: "#{series.display_name} is still a suggestion, so its start cannot move yet",
+          hint: "Confirm it first: call update_bill with status active and no anchor_date, which links its past " \
+                "payments. Then call again with anchor_date."
+        }
+      end
+
       # A counted plan's payments run from its anchor, so moving it would
       # restart the plan. Read before anything below changes the series:
       # frequency once rewrites the count to one, which would wave the plan
@@ -438,9 +450,12 @@ class Assistant::Function::UpdateBill < Assistant::Function
 
     # The bill's cadence as this tool's frequency and interval, for an anchor
     # passed alone. A shape the tool cannot express (an nth weekday, or two
-    # rules) has nothing it could re-apply from the new date.
+    # rules) has nothing it could re-apply from the new date. Read from the
+    # stored row, like the count above: under the type this call may have just
+    # assigned, a paid one-off typed as an installment would pass for a yearly
+    # bill and escape the lock on its date.
     def current_cadence(series)
-      detection = RecurringTransaction::FrequencyPreset.detect(series)
+      detection = RecurringTransaction::FrequencyPreset.detect(family.recurring_transactions.find(series.id))
 
       case detection.key
       when RecurringTransaction::FrequencyPreset::INTERVAL
