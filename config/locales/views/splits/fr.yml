@@ -12,6 +12,7 @@ fr:
     destroy:
       success: Division de la transaction annulée avec succès
     edit:
+      part_transferred: "Une partie de cette ventilation est liée à un virement. Supprimez ce virement avant de modifier ou d'annuler la ventilation."
       description: Modifiez les entrées de division de cette transaction.
       not_split: Cette transaction n'est pas divisée.
       submit: Mettre à jour la division

@@ -3,6 +3,7 @@ empty:
 
 dylan_family:
   name: The Dylan Family
+  auto_sync_on_login: false # otherwise a run that crosses midnight syncs on the first request
 
 inactive_trial:
   name: Inactive Trial Family

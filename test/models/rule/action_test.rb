@@ -54,6 +54,50 @@ class Rule::ActionTest < ActiveSupport::TestCase
     assert_equal @grocery_category.id, @txn1.reload.category_id
   end
 
+  test "exclude_transaction overriding an un-exclude lock is not taken for a user exclusion" do
+    @txn1.entry.lock_attr!(:excluded) # the user excluded it, then included it again
+    scope = @rule_scope.with_entry.includes(:entry).load
+    @rule_scope.stubs(:with_entry).returns(scope)
+    Entry.find(@txn1.entry.id).lock_attr!(:name) # saved after the rule loaded the entry
+
+    Rule::Action.new(rule: @transaction_rule, action_type: "exclude_transaction")
+      .apply(@rule_scope, ignore_attribute_locks: true)
+
+    entry = @txn1.entry.reload
+    assert entry.excluded?
+    assert_not entry.user_excluded?
+    assert entry.locked?(:name)
+  end
+
+  test "exclude_transaction keeps a user exclusion saved after the rule loaded the entry" do
+    scope = @rule_scope.with_entry.includes(:entry).load
+    @rule_scope.stubs(:with_entry).returns(scope)
+    entry = Entry.find(@txn1.entry.id)
+    entry.update!(excluded: true)
+    entry.lock_saved_attributes!
+
+    Rule::Action.new(rule: @transaction_rule, action_type: "exclude_transaction")
+      .apply(@rule_scope, ignore_attribute_locks: true)
+
+    assert Entry.find(entry.id).user_excluded?
+  end
+
+  test "exclude_transaction skips a transaction deleted since it was loaded" do
+    { "entry preloaded" => [ @txn1, true ], "entry not loaded" => [ @txn2, false ] }.each do |label, (deleted, preload)|
+      scope = @rule_scope.with_entry.order(Arel.sql("transactions.id = '#{deleted.id}' DESC"))
+      scope = scope.includes(:entry) if preload
+      rule_scope = @rule_scope.spawn
+      rule_scope.stubs(:with_entry).returns(scope.load)
+      Entry.find(deleted.entry.id).destroy!
+      @txn3.entry.reload.update!(excluded: false)
+
+      Rule::Action.new(rule: @transaction_rule, action_type: "exclude_transaction")
+        .apply(rule_scope, ignore_attribute_locks: true)
+
+      assert @txn3.entry.reload.excluded?, label
+    end
+  end
+
   test "set_transaction_tags" do
     tag = @family.tags.create!(name: "Rule test tag")
 
@@ -443,6 +487,168 @@ class Rule::ActionTest < ActiveSupport::TestCase
 
     assert_equal 0, result
     assert_nil @txn1.reload.investment_activity_label
+  end
+
+  test "set_transaction_notes replaces the notes" do
+    @txn1.entry.lock_attr!(:notes)
+    @txn2.entry.update!(notes: "Old note")
+
+    action = Rule::Action.new(
+      rule: @transaction_rule,
+      action_type: "set_transaction_notes",
+      value: "Reimbursable"
+    )
+
+    assert_equal 2, action.apply(@rule_scope)
+
+    assert_nil @txn1.reload.entry.notes
+    assert_equal "Reimbursable", @txn2.reload.entry.notes
+    assert_equal "Reimbursable", @txn3.reload.entry.notes
+  end
+
+  test "set_transaction_notes overrides locked notes when ignore_attribute_locks" do
+    @txn1.entry.lock_attr!(:notes)
+
+    action = Rule::Action.new(
+      rule: @transaction_rule,
+      action_type: "set_transaction_notes",
+      value: "Reimbursable"
+    )
+
+    action.apply(@rule_scope, ignore_attribute_locks: true)
+
+    assert_equal "Reimbursable", @txn1.reload.entry.notes
+  end
+
+  test "set_transaction_notes does nothing for a blank value" do
+    @txn1.entry.update!(notes: "Keep me")
+
+    action = Rule::Action.new(rule: @transaction_rule, action_type: "set_transaction_notes", value: " ")
+
+    assert_equal 0, action.apply(@rule_scope)
+    assert_equal "Keep me", @txn1.reload.entry.notes
+  end
+
+  test "append_transaction_notes adds the text as a new line" do
+    @txn1.entry.lock_attr!(:notes)
+    @txn2.entry.update!(notes: "Paid by card\n")
+
+    action = Rule::Action.new(
+      rule: @transaction_rule,
+      action_type: "append_transaction_notes",
+      value: "Reimbursable"
+    )
+
+    assert_equal 2, action.apply(@rule_scope)
+
+    assert_nil @txn1.reload.entry.notes
+    assert_equal "Paid by card\nReimbursable", @txn2.reload.entry.notes
+    assert_equal "Reimbursable", @txn3.reload.entry.notes
+  end
+
+  test "append_transaction_notes builds on notes saved after the entry was loaded" do
+    @txn2.entry.update!(notes: "Paid by card")
+    stale_entry = Entry.find(@txn2.entry.id)
+    Entry.where(id: stale_entry.id).update_all(notes: "Edited by hand")
+    Transaction.any_instance.stubs(:entry).returns(stale_entry)
+
+    action = Rule::Action.new(
+      rule: @transaction_rule,
+      action_type: "append_transaction_notes",
+      value: "Reimbursable"
+    )
+
+    action.apply(Transaction.where(id: @txn2.id))
+
+    assert_equal "Edited by hand\nReimbursable", Entry.find(stale_entry.id).notes
+  end
+
+  test "append_transaction_notes skips a transaction deleted while the rule runs" do
+    @txn2.entry.update!(notes: "Paid by card")
+    stale_entry = Entry.find(@txn2.entry.id)
+    Transaction.any_instance.stubs(:entry).returns(stale_entry)
+    stale_entry.stubs(:lock!).raises(ActiveRecord::RecordNotFound)
+
+    action = Rule::Action.new(
+      rule: @transaction_rule,
+      action_type: "append_transaction_notes",
+      value: "Reimbursable"
+    )
+
+    assert_equal 0, action.apply(Transaction.where(id: @txn2.id))
+  end
+
+  test "append_transaction_notes skips a transaction whose entry is gone when it loads" do
+    Transaction.any_instance.stubs(:entry).returns(nil)
+
+    action = Rule::Action.new(
+      rule: @transaction_rule,
+      action_type: "append_transaction_notes",
+      value: "Reimbursable"
+    )
+
+    assert_equal 0, action.apply(Transaction.where(id: @txn2.id))
+  end
+
+  test "append_transaction_notes does not add the same text twice" do
+    @txn2.entry.update!(notes: "Reimbursable\nPaid by card")
+
+    action = Rule::Action.new(
+      rule: @transaction_rule,
+      action_type: "append_transaction_notes",
+      value: "Reimbursable"
+    )
+
+    action.apply(@rule_scope)
+    assert_equal 0, action.apply(@rule_scope)
+
+    assert_equal "Reimbursable\nPaid by card", @txn2.reload.entry.notes
+    assert_equal "Reimbursable", @txn3.reload.entry.notes
+  end
+
+  test "append_transaction_notes only skips exact lines, not longer text" do
+    @txn2.entry.update!(notes: "Reimbursable by employer")
+
+    action = Rule::Action.new(
+      rule: @transaction_rule,
+      action_type: "append_transaction_notes",
+      value: "Reimbursable"
+    )
+
+    action.apply(@rule_scope)
+
+    assert_equal "Reimbursable by employer\nReimbursable", @txn2.reload.entry.notes
+  end
+
+  test "append_transaction_notes adds only the missing lines of a multi-line value" do
+    @txn2.entry.update!(notes: "Check receipt")
+
+    action = Rule::Action.new(
+      rule: @transaction_rule,
+      action_type: "append_transaction_notes",
+      value: "Check receipt\r\nReimbursable\n"
+    )
+
+    action.apply(@rule_scope)
+    assert_equal 0, action.apply(@rule_scope)
+
+    assert_equal "Check receipt\nReimbursable", @txn2.reload.entry.notes
+    assert_equal "Check receipt\nReimbursable", @txn3.reload.entry.notes
+  end
+
+  test "append_transaction_notes overrides locked notes when ignore_attribute_locks" do
+    @txn1.entry.update!(notes: "Mine")
+    @txn1.entry.lock_attr!(:notes)
+
+    action = Rule::Action.new(
+      rule: @transaction_rule,
+      action_type: "append_transaction_notes",
+      value: "Reimbursable"
+    )
+
+    action.apply(@rule_scope, ignore_attribute_locks: true)
+
+    assert_equal "Mine\nReimbursable", @txn1.reload.entry.notes
   end
 
   test "set as transfer into a pledged account resolves the pledge" do

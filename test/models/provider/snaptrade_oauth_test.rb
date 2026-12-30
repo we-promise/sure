@@ -177,6 +177,140 @@ class Provider::SnaptradeOauthTest < ActiveSupport::TestCase
     assert_equal [ { "id" => "acct-1" } ], accounts
   end
 
+  test "list_accounts falls back to /accounts/all when /accounts is gone" do
+    configure_oauth!
+    provider = Provider::Snaptrade.new(fake_item)
+
+    request = OpenStruct.new(headers: {}, params: {})
+    all_accounts_body = {
+      results: [
+        {
+          kind: "investment",
+          id: "acct-1",
+          connection_id: "conn-1",
+          status: "open",
+          display_name: "Robinhood Individual",
+          masked_account_number: "****8443",
+          raw_type: "Margin",
+          sync_status: { transactions: { first_transaction_date: "2024-01-02" } },
+          net_value: { amount: 84213.55, currency: "USD" }
+        },
+        { kind: "deposit", id: "acct-2", connection_id: "conn-1", display_name: "Spending", net_value: nil },
+        nil
+      ]
+    }.to_json
+
+    connection = mock("faraday")
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/accounts").yields(request)
+      .returns(faraday_response(status: 410, body: { detail: "Gone" }.to_json))
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/accounts/all").yields(request)
+      .returns(faraday_response(status: 200, body: all_accounts_body))
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/authorizations").yields(request)
+      .returns(faraday_response(status: 200, body: [ { id: "conn-1", brokerage: { name: "Robinhood" } } ].to_json))
+    provider.stubs(:api_connection).returns(connection)
+
+    accounts = provider.list_accounts
+    investment, deposit = accounts
+
+    assert_equal 3, accounts.size, "a malformed row is left for the importer to record, not dropped"
+    assert_nil accounts.last
+
+    assert_equal "acct-1", investment["id"]
+    assert_equal "Robinhood Individual", investment["name"]
+    assert_equal "****8443", investment["number"]
+    assert_equal "conn-1", investment["brokerage_authorization"]
+    assert_equal "Robinhood", investment["institution_name"]
+    assert_equal "INVESTMENT", investment["account_category"]
+    assert_equal({ "amount" => 84213.55, "currency" => "USD" }, investment.dig("balance", "total"))
+    assert_equal "2024-01-02", investment.dig("sync_status", "transactions", "first_transaction_date")
+
+    assert_equal "DEPOSIT", deposit["account_category"]
+    assert_equal({}, deposit["balance"])
+  end
+
+  test "list_accounts keeps the /accounts/all accounts when the connections lookup fails" do
+    configure_oauth!
+    provider = Provider::Snaptrade.new(fake_item)
+
+    request = OpenStruct.new(headers: {}, params: {})
+    connection = mock("faraday")
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/accounts").yields(request)
+      .returns(faraday_response(status: 410, body: "{}"))
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/accounts/all").yields(request)
+      .returns(faraday_response(status: 200, body: { results: [ { kind: "investment", id: "acct-1", connection_id: "conn-1" } ] }.to_json))
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/authorizations").yields(request)
+      .returns(faraday_response(status: 500, body: "{}"))
+    provider.stubs(:api_connection).returns(connection)
+
+    accounts = nil
+    assert_difference -> { DebugLogEntry.where(provider_key: "snaptrade", level: "warn").count }, 1 do
+      accounts = provider.list_accounts
+    end
+
+    assert_equal [ "acct-1" ], accounts.map { |account| account["id"] }
+    assert_nil accounts.first["institution_name"]
+  end
+
+  test "list_accounts skips a malformed brokerage entry in the connections lookup" do
+    configure_oauth!
+    provider = Provider::Snaptrade.new(fake_item)
+
+    request = OpenStruct.new(headers: {}, params: {})
+    all_accounts_body = {
+      results: [
+        { kind: "investment", id: "acct-1", connection_id: "conn-1" },
+        { kind: "investment", id: "acct-2", connection_id: "conn-2" }
+      ]
+    }.to_json
+    connections_body = [ { id: "conn-1", brokerage: [] }, { id: "conn-2", brokerage: { name: "Fidelity" } } ].to_json
+
+    connection = mock("faraday")
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/accounts").yields(request)
+      .returns(faraday_response(status: 410, body: "{}"))
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/accounts/all").yields(request)
+      .returns(faraday_response(status: 200, body: all_accounts_body))
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/authorizations").yields(request)
+      .returns(faraday_response(status: 200, body: connections_body))
+    provider.stubs(:api_connection).returns(connection)
+
+    first, second = provider.list_accounts
+
+    assert_nil first["institution_name"]
+    assert_equal "Fidelity", second["institution_name"]
+  end
+
+  test "list_accounts raises other /accounts errors without trying /accounts/all" do
+    configure_oauth!
+    provider = Provider::Snaptrade.new(fake_item)
+
+    connection = mock("faraday")
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/accounts")
+      .yields(OpenStruct.new(headers: {}, params: {}))
+      .returns(faraday_response(status: 404, body: { detail: "Not found" }.to_json))
+    provider.stubs(:api_connection).returns(connection)
+
+    error = assert_raises(Provider::Snaptrade::ApiError) { provider.list_accounts }
+    assert_equal 404, error.status_code
+  end
+
+  test "list_accounts raises rather than reporting no accounts when /accounts/all has no results" do
+    configure_oauth!
+    provider = Provider::Snaptrade.new(fake_item)
+
+    request = OpenStruct.new(headers: {}, params: {})
+    connection = mock("faraday")
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/accounts").yields(request)
+      .returns(faraday_response(status: 410, body: "{}"))
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/accounts/all").yields(request)
+      .returns(faraday_response(status: 200, body: { detail: "partial" }.to_json))
+    provider.stubs(:api_connection).returns(connection)
+
+    assert_difference -> { DebugLogEntry.where(provider_key: "snaptrade", level: "error").count }, 1 do
+      error = assert_raises(Provider::Snaptrade::ApiError) { provider.list_accounts }
+      assert_match "no results array", error.message
+    end
+  end
+
   test "get_positions calls /positions/all and unwraps results" do
     configure_oauth!
     provider = Provider::Snaptrade.new(fake_item)

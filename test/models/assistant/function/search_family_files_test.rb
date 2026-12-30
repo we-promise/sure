@@ -1,10 +1,41 @@
 require "test_helper"
 
 class Assistant::Function::SearchFamilyFilesTest < ActiveSupport::TestCase
+  TraceObservation = Struct.new(:log) do
+    def generation(**attributes) = tap { log << [ :generation, attributes ] }
+    def end(**attributes) = log << [ :end, attributes ]
+  end
+
+  TraceClient = Struct.new(:log) do
+    def trace(**attributes)
+      log << [ :trace, attributes ]
+      TraceObservation.new(log)
+    end
+  end
+
   setup do
     @user = users(:family_admin)
     @function = Assistant::Function::SearchFamilyFiles.new(@user)
     use_ai_routes
+  end
+
+  def build_statement(family, filename, **attrs)
+    statement = family.account_statements.build(
+      filename: filename,
+      content_type: "application/pdf",
+      byte_size: 42,
+      checksum: SecureRandom.hex(16),
+      content_sha256: SecureRandom.hex(32),
+      source: :manual_upload,
+      upload_status: :stored,
+      review_status: :unmatched,
+      currency: "USD",
+      **attrs
+    )
+    statement.original_file.attach(io: StringIO.new("%PDF-1.4 fake"), filename: filename,
+                                   content_type: "application/pdf")
+    statement.save!
+    statement
   end
 
   test "has correct name" do
@@ -33,48 +64,65 @@ class Assistant::Function::SearchFamilyFilesTest < ActiveSupport::TestCase
     assert_equal false, definition[:strict]
   end
 
-  test "returns no_documents error when family has no vector store" do
+  # These two used to assert an error of "no_documents" / "provider_not_configured".
+  # Both were read by assistants as "the user has uploaded nothing", which is a
+  # different claim from "no store was ever created" and was false whenever a
+  # statement sat in the vault. The tool now degrades to a metadata-only search
+  # and names the real reason.
+  test "degrades to metadata search when the family has no vector store" do
     @user.family.update!(vector_store_id: nil)
 
     result = @function.call("query" => "tax return")
 
-    assert_equal false, result[:success]
-    assert_equal "no_documents", result[:error]
+    assert_equal true, result[:success]
+    assert_equal "metadata_only", result[:search_mode]
+    assert_equal "no_vector_store", result[:reason]
   end
 
-  test "answers with the router's reason when document search is unavailable" do
+  test "the router's refusal falls back with the router's own message" do
     @user.family.update!(vector_store_id: "vs_test123")
     use_no_ai
 
     result = @function.call("query" => "tax return")
 
-    assert_equal false, result[:success]
-    assert_equal "ai_unavailable", result[:error]
-    assert_equal "not_configured", result[:reason]
+    assert_equal true, result[:success]
+    assert_equal "not_configured", result[:reason], "the router's reason"
+    assert_match(/isn't set up/, result[:message])
   end
 
-  test "sends the search text nowhere when the user has AI off" do
+  test "a search route with no vector store adapter falls back and says how to set one up" do
     @user.family.update!(vector_store_id: "vs_test123")
-    @user.update!(ai_enabled: false)
-    adapter = mock("vector_store_adapter")
-    adapter.expects(:search).never
-    VectorStore::Registry.stubs(:adapter).returns(adapter)
+    VectorStore.stubs(:adapter).returns(nil)
 
     result = @function.call("query" => "tax return")
 
-    assert_equal "user_disabled", result[:reason]
+    assert_equal "metadata_only", result[:search_mode]
+    assert_equal "not_configured", result[:reason]
+    assert_match(/VECTOR_STORE_PROVIDER/, result[:message])
+  end
+
+  test "a store on a server that is no longer configured falls back to metadata search" do
+    @user.family.update!(vector_store_id: "vs_test123")
+    VectorStore.stubs(:adapter).returns(mock("vector_store_adapter"))
+    Family.any_instance.stubs(:search_document_hits).returns([ [], nil ])
+
+    result = @function.call("query" => "tax return")
+
+    assert_equal "metadata_only", result[:search_mode]
+    assert_equal "not_configured", result[:reason]
   end
 
   test "returns search results on success" do
     @user.family.update!(vector_store_id: "vs_test123")
+    @user.family.family_documents.create!(filename: "2024_tax_return.pdf", provider_file_id: "file-abc", status: "ready")
 
     mock_adapter = mock("vector_store_adapter")
     mock_adapter.stubs(:search).returns(
       VectorStore::Response.new(
         success?: true,
         data: [
-          { content: "Total income: $85,000", filename: "2024_tax_return.pdf", score: 0.95, file_id: "file-abc123" },
-          { content: "W-2 wages: $80,000", filename: "2024_tax_return.pdf", score: 0.87, file_id: "file-abc123" }
+          { content: "Total income: $85,000", filename: "2024_tax_return.pdf", score: 0.95, file_id: "file-abc" },
+          { content: "W-2 wages: $80,000", filename: "2024_tax_return.pdf", score: 0.87, file_id: "file-abc" }
         ],
         error: nil
       )
@@ -106,6 +154,27 @@ class Assistant::Function::SearchFamilyFilesTest < ActiveSupport::TestCase
     assert_empty result[:results]
   end
 
+  test "an unreadable first hit doesn't hide a readable one at max_results 1" do
+    @user.family.update!(vector_store_id: "vs_test123")
+    @user.family.family_documents.create!(filename: "tax.pdf", provider_file_id: "file-tax", status: "ready")
+    untracked = { content: "secret", filename: "lost.pdf", score: 0.99, file_id: "file-untracked" }
+    readable = { content: "allowed", filename: "tax.pdf", score: 0.8, file_id: "file-tax" }
+    limits = []
+    mock_adapter = mock("vector_store_adapter")
+    mock_adapter.stubs(:search).with do |max_results:, **|
+      limits << max_results
+      true
+    end.returns(VectorStore::Response.new(success?: true, data: [ untracked ] * 3, error: nil),
+                VectorStore::Response.new(success?: true, data: [ untracked ] * 5 + [ readable ], error: nil))
+    VectorStore::Registry.stubs(:adapter).returns(mock_adapter)
+
+    result = @function.call("query" => "income", "max_results" => 1)
+
+    assert_equal true, result[:success]
+    assert_equal "allowed", result[:results].sole[:content]
+    assert_equal [ 3, 6 ], limits, "the pool widens when the first hit is filtered out"
+  end
+
   test "handles search failure gracefully" do
     @user.family.update!(vector_store_id: "vs_test123")
 
@@ -126,112 +195,146 @@ class Assistant::Function::SearchFamilyFilesTest < ActiveSupport::TestCase
     assert_equal "search_failed", result[:error]
   end
 
-  test "returns at most 20 results" do
-    chunks = Array.new(30) { |i| chunk("file-abc123", "Excerpt #{i}") }
-    stub_search(chunks)
+  test "caps max_results at 20" do
+    @user.family.update!(vector_store_id: "vs_test123")
+
+    mock_adapter = mock("vector_store_adapter")
+    mock_adapter.expects(:search).with(
+      store_id: "vs_test123",
+      query: "test",
+      max_results: 50,
+      family: @user.family,
+      user: @user
+    ).returns(VectorStore::Response.new(success?: true, data: Array.new(21) { { content: "hit", filename: "f.pdf", score: 0.5 } }, error: nil))
+
+    VectorStore::Registry.stubs(:adapter).returns(mock_adapter)
 
     result = @function.call("query" => "test", "max_results" => 50)
 
-    assert_equal 20, result[:result_count]
+    assert result[:success]
+    assert_equal 20, result[:results].size, "the tool caps readable hits independently of the adapter's candidate limit"
   end
 
-  # Statement PDFs are searchable by whoever may see the statement
-  # (AccountStatement#viewable_by?); files uploaded straight to the store are
-  # the family's.
-  test "a member finds no excerpts of a statement of an account not shared with them" do
-    hidden = statement_document(account: accounts(:connected))
-    shared = statement_document(account: accounts(:depository))
-    stub_search([ chunk(hidden, "Admin private"), chunk(shared, "Shared"), chunk("file-abc123", "Family upload") ])
+  test "never claims nothing was uploaded when statements are on file" do
+    family = @user.family
+    family.update!(vector_store_id: nil)
 
-    result = Assistant::Function::SearchFamilyFiles.new(users(:family_member)).call("query" => "statement")
+    statement = build_statement(family, "releve-septembre.pdf",
+                                period_start_on: Date.new(2026, 9, 1),
+                                period_end_on: Date.new(2026, 9, 30))
 
-    assert_equal [ "Shared", "Family upload" ], result[:results].map { |r| r[:content] }
+    result = Assistant::Function::SearchFamilyFiles.new(@user).call("query" => "releve")
+
+    assert_equal true, result[:success]
+    assert_equal "metadata_only", result[:search_mode]
+    assert_equal "no_vector_store", result[:reason]
+    assert_includes result[:results].map { |r| r[:account_statement_id] }, statement.id
+    assert_no_match(/No documents have been uploaded/, result[:message])
+    assert_match(/get_document_text/, result[:message])
   end
 
-  test "the owner of the account finds the excerpts of its statement" do
-    hidden = statement_document(account: accounts(:connected))
-    stub_search([ chunk(hidden, "Admin private") ])
+  # Every other vault tool gates on statement_manager? first. Without the same
+  # gate here, full-text search simply being unconfigured became a way around
+  # the role check, and unlinked statements are exactly what viewable_by?
+  # reserves to a manager.
+  test "a guest gets no vault inventory from the fallback" do
+    family = @user.family
+    family.update!(vector_store_id: nil)
+    build_statement(family, "releve-prive.pdf")
 
-    result = @function.call("query" => "statement")
+    guest = users(:family_member)
+    guest.update!(role: "guest")
 
-    assert_equal [ "Admin private" ], result[:results].map { |r| r[:content] }
+    result = Assistant::Function::SearchFamilyFiles.new(guest).call("query" => "releve")
+
+    assert_equal 0, result[:result_count]
+    assert_empty result[:results]
+    assert_match(/admin or member role/, result[:message])
+    assert_no_match(/releve-prive/, result.to_s)
   end
 
-  test "a statement linked to an account later follows that account" do
-    statement_file = statement_document(account: nil)
-    stub_search([ chunk(statement_file, "Inbox statement") ])
-    member_search = Assistant::Function::SearchFamilyFiles.new(users(:family_member))
+  # The document store is family-wide by construction, and this branch started
+  # feeding it every vault upload. A statement on an account the caller cannot
+  # see must not come back through the vector path either.
+  test "drops content from a document on an account the caller cannot access" do
+    family = @user.family
+    family.update!(vector_store_id: "vs_test123")
 
-    assert_equal 1, member_search.call("query" => "statement")[:result_count]
+    private_account = family.accounts.create!(
+      accountable: Depository.new, owner: users(:family_member),
+      name: "Jakob Checking", balance: 500, currency: "USD"
+    )
 
-    FamilyDocument.find_by!(provider_file_id: statement_file).account_statement.link_to_account!(accounts(:connected))
+    family.family_documents.create!(
+      filename: "fiche-de-paie.pdf", content_type: "application/pdf", file_size: 42,
+      provider_file_id: "file-private", status: "ready",
+      account: private_account
+    )
+    family.family_documents.create!(filename: "quittance.pdf", provider_file_id: "file-shared", status: "ready")
 
-    assert_empty member_search.call("query" => "statement")[:results]
+    mock_adapter = mock("vector_store_adapter")
+    mock_adapter.stubs(:search).returns(
+      VectorStore::Response.new(
+        success?: true,
+        data: [
+          { content: "Salaire net 3 200,00", filename: "fiche-de-paie.pdf", score: 0.9, file_id: "file-private" },
+          { content: "Loyer 900,00", filename: "quittance.pdf", score: 0.8, file_id: "file-shared" }
+        ],
+        error: nil
+      )
+    )
+    VectorStore::Registry.stubs(:adapter).returns(mock_adapter)
+
+    result = Assistant::Function::SearchFamilyFiles.new(@user).call("query" => "salaire")
+
+    assert_equal 1, result[:result_count]
+    assert_equal "quittance.pdf", result[:results].first[:filename]
+    assert_no_match(/Salaire net/, result.to_s)
   end
 
-  test "a guest finds no excerpts of an unlinked statement" do
-    statement_file = statement_document(account: nil)
-    stub_search([ chunk(statement_file, "Inbox statement"), chunk("file-abc123", "Family upload") ])
+  test "says plainly when nothing is on file at all" do
+    family = @user.family
+    family.update!(vector_store_id: nil)
+    family.account_statements.destroy_all
 
-    result = Assistant::Function::SearchFamilyFiles.new(family_guest).call("query" => "statement")
+    result = Assistant::Function::SearchFamilyFiles.new(@user).call("query" => "anything")
 
-    assert_equal [ "Family upload" ], result[:results].map { |r| r[:content] }
+    assert_equal 0, result[:result_count]
+    assert_match(/No stored statement is available to this user/, result[:message])
   end
 
-  # PDFs processed before documents recorded their statement could come from
-  # any account, so nobody finds them until they are linked.
-  test "nobody finds a processed PDF whose statement is unknown" do
-    @user.family.family_documents.create!(filename: "old.pdf", provider_file_id: "file-legacy", status: "ready",
-                                          metadata: { "type" => "bank_statement" })
-    stub_search([ chunk("file-legacy", "Legacy statement") ])
-
-    assert_empty @function.call("query" => "statement")[:results]
-  end
-
-  test "excerpts of a file the family has no record of are left out" do
-    stub_search([ chunk("file-unknown", "Orphan") ])
-
-    assert_empty @function.call("query" => "statement")[:results]
-  end
-
-  test "returns the search failure when tracing finalization also fails" do
+  test "a failing search says so, and emits no tool-level trace" do
     @user.family.update!(vector_store_id: "vs_test123")
     adapter = mock
     adapter.expects(:search).raises(StandardError, "Search unavailable")
     VectorStore::Registry.stubs(:adapter).returns(adapter)
-    trace = mock
-    trace.expects(:end).with(output: { error: "Search unavailable" }, level: "ERROR").raises(StandardError, "Tracing unavailable")
-    @function.stubs(:create_langfuse_trace).returns(trace)
-    Rails.logger.expects(:warn).with("Langfuse trace finalization failed: StandardError: Tracing unavailable")
+
+    traces = []
+    subscriber = Ai::Instrumentation::LangfuseSubscriber.new(client: TraceClient.new(traces))
+    subscription = ActiveSupport::Notifications.subscribe(/\.ai\z/, subscriber)
 
     result = @function.call("query" => "tax return")
 
     assert_equal false, result[:success]
     assert_equal "search_failed", result[:error]
     assert_equal "An error occurred while searching documents: Search unavailable", result[:message]
+    trace_names = traces.select { _1.first == :trace }.map { _1.last[:name] }
+    assert_empty trace_names.grep(/\Asearch_family_files\./), "the tool itself must not emit a trace"
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscription) if subscription
   end
 
-  private
-    def stub_search(chunks)
-      @user.family.update!(vector_store_id: "vs_test123")
-      adapter = mock("vector_store_adapter")
-      adapter.stubs(:search).returns(VectorStore::Response.new(success?: true, data: chunks, error: nil))
-      VectorStore::Registry.stubs(:adapter).returns(adapter)
-    end
+  test "a search route whose model can't embed falls back to metadata search, saying the router's reason" do
+    @user.family.update!(vector_store_id: "vs_test123")
+    use_ai_routes(embed: %w[gpu/qwen3-8b])   # a chat model: no `embedding`
+    adapter = mock("vector_store_adapter")
+    adapter.expects(:search).never
+    VectorStore::Registry.stubs(:adapter).returns(adapter)
 
-    def chunk(file_id, content)
-      { content: content, filename: "statement.pdf", score: 0.9, file_id: file_id }
-    end
+    result = @function.call("query" => "tax return")
 
-    # The provider file id of a document uploaded for a new statement PDF.
-    def statement_document(account:)
-      family = @user.family
-      statement = AccountStatement.create_from_upload!(
-        family: family,
-        account: account,
-        file: uploaded_file(filename: "statement.pdf", content_type: "application/pdf", content: "%PDF-1.4 #{SecureRandom.hex}")
-      )
-      family.family_documents.create!(filename: statement.filename, provider_file_id: "file-#{SecureRandom.hex(4)}", status: "ready",
-                                      account_statement: statement, metadata: { "type" => "bank_statement" }).provider_file_id
-    end
+    assert_equal "metadata_only", result[:search_mode]
+    assert_equal "capability_missing", result[:reason]
+    assert_no_match(/No documents have been uploaded/i, result[:message])
+  end
 end

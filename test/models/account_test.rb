@@ -326,6 +326,27 @@ class AccountTest < ActiveSupport::TestCase
     assert_equal 500, account.balance
   end
 
+  test "create_and_sync can leave the opening anchor out" do
+    account = Account.create_and_sync(
+      {
+        family: @family,
+        owner: @admin,
+        name: "Imported Account",
+        balance: 500,
+        currency: "EUR",
+        accountable_type: "Depository",
+        accountable_attributes: {}
+      },
+      skip_initial_sync: true,
+      anchor_opening_balance: false
+    )
+
+    assert account.persisted?
+    assert_equal 500, account.balance
+    assert_not account.has_opening_anchor?
+    assert_equal 0, account.entries.count
+  end
+
   test "create_and_sync creates opening anchor with correct currency" do
     Account.any_instance.stubs(:sync_later)
 
@@ -634,7 +655,7 @@ class AccountTest < ActiveSupport::TestCase
   test "accountable display names expose singular and group contexts" do
     assert_equal "Investment", Investment.singular_display_name
     assert_equal "Investments", Investment.display_name
-    assert_equal "Cash", Depository.singular_display_name
+    assert_equal "Bank account", Depository.singular_display_name
     assert_equal "Cash", Depository.display_name
   end
 
@@ -795,6 +816,20 @@ class AccountTest < ActiveSupport::TestCase
     assert_nil statement.account_id
     assert_equal "unmatched", statement.review_status
     assert_nil statement.match_confidence
+  end
+
+  test "destroying an account keeps a statement an import carries, and the import keeps it" do
+    statement = AccountStatement.create_from_upload!(
+      family: @family,
+      account: @account,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n")
+    )
+    import = TransactionImport.create!(family: @family, account: @account, account_statement: statement)
+
+    @account.destroy!
+
+    assert_nil statement.reload.account_id
+    assert_equal statement.id, import.reload.account_statement_id
   end
 
   test "rolled back account destroy keeps linked statements unchanged" do

@@ -55,10 +55,9 @@ json.amount_currency transaction.entry.currency
 
 # Excluded entries are left out of budget and report totals, and splitting
 # marks the parent excluded. A split parent's amount is carried by its
-# children, so a client summing a list should skip the parent. entries.excluded
-# is nullable, so the predicate keeps the field a boolean. Callers that render
-# many rows pass split_parent_ids (the set of entry ids with children) so
-# split_parent costs no query per row; a single row falls back to an EXISTS.
+# children, so a client summing a list should skip the parent. Callers that
+# render many rows pass split_parent_ids (the set of entry ids with children)
+# so split_parent costs no query per row; a single row falls back to an EXISTS.
 json.excluded transaction.entry.excluded?
 split_parent_ids = local_assigns[:split_parent_ids]
 json.split_parent split_parent_ids ? split_parent_ids.include?(transaction.entry.id) : transaction.entry.split_parent?
@@ -87,6 +86,7 @@ if transaction.merchant.present?
   json.merchant do
     json.id transaction.merchant.id
     json.name transaction.merchant.name
+    json.logo_url api_merchant_logo_url(transaction.merchant)
   end
 else
   json.merchant nil
@@ -115,15 +115,24 @@ if transfer.present?
       other_transaction = inflow_transaction
     end
 
-    json.amount inflow_transaction.entry.amount_money.abs.format
-    json.currency inflow_transaction.entry.currency
+    # The other leg can sit on an account this user cannot open, as in the web
+    # transaction list. Its account is then null, and the amount comes from this
+    # leg, so the other account's currency does not show either.
+    other_account = other_transaction&.entry&.account
+    other_account = nil unless other_account && api_accessible_account?(other_account)
+    amount_entry = (other_account ? inflow_transaction : transaction).entry
 
-    if other_transaction.present?
+    json.amount amount_entry.amount_money.abs.format
+    json.currency amount_entry.currency
+
+    if other_account
       json.other_account do
-        json.id other_transaction.entry.account.id
-        json.name other_transaction.entry.account.name
-        json.account_type other_transaction.entry.account.accountable_type.underscore
+        json.id other_account.id
+        json.name other_account.name
+        json.account_type other_account.accountable_type.underscore
       end
+    else
+      json.other_account nil
     end
   end
 else
