@@ -168,6 +168,22 @@ class RecurringTransaction::OccurrenceGeneratorTest < ActiveSupport::TestCase
     end
   end
 
+  test "a re-anchored one-payment installment moved later keeps its paid row standing in too" do
+    travel_to Date.new(2026, 8, 13) do
+      @series.bill_type = "installment"
+      @series.restart_schedule_on(Date.new(2026, 8, 20))
+      RecurringTransaction::FrequencyPreset.apply(@series, preset: "once", once_on: Date.new(2026, 8, 20))
+      @series.save!
+      paid = @series.recurring_occurrences.reload.find_by!(due_on: Date.new(2026, 8, 20))
+      RecurringTransaction::Allocator.new(paid).mark_paid!
+
+      RecurringTransaction::FrequencyPreset.apply(@series, preset: "once", once_on: Date.new(2026, 9, 5))
+      @series.save!
+
+      assert_empty @series.recurring_occurrences.reload.open_status.pluck(:due_on)
+    end
+  end
+
   test "pausing an overdue one-off keeps its row" do
     travel_to Date.new(2026, 11, 13) do
       due = Date.new(2026, 11, 1)
