@@ -153,7 +153,7 @@ es:
       pledge_just_saved: Registra dinero que has apartado
       funding_accounts_heading: Cuentas de financiación
       funding_accounts:
-        visible_shares: "Porcentajes de financiación de las cuentas visibles"
+        visible_shares: "Los porcentajes se calculan solo con las cuentas que puedes ver."
         earmarked_of: '%{earmarked} reservados de %{balance}'
         converted: "≈ %{amount}"
         rate_unavailable: Aún no hay tipo de cambio, así que esta cuenta no se cuenta.

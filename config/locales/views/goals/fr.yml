@@ -269,7 +269,7 @@ fr:
         body: Effectuez un virement sur votre compte lié. Sure le détectera lors de la prochaine synchronisation. Ou mettez à jour manuellement le solde du compte.
         heading: Aucun dépôt pour l'instant
       funding_accounts:
-        visible_shares: "Parts du financement provenant des comptes visibles"
+        visible_shares: "Les pourcentages sont calculés uniquement sur la base des comptes que vous pouvez voir."
         converted: "≈ %{amount}"
         earmarked_of: "%{earmarked} affectés sur %{balance}"
         empty:

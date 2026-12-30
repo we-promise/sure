@@ -240,7 +240,7 @@ de:
         body: Überweis Geld auf dein verknüpftes Konto. Sure erkennt es beim nächsten Sync. Oder aktualisier den Saldo deines manuellen Kontos.
         heading: Noch keine Einzahlungen
       funding_accounts:
-        visible_shares: "Anteile an der Finanzierung durch sichtbare Konten"
+        visible_shares: "Die Prozentangaben beziehen sich nur auf die für dich sichtbaren Konten."
         earmarked_of: "%{earmarked} von %{balance} vorgemerkt"
         empty:
           body: Bearbeite das Ziel, um die Bankkonten zu verknüpfen, auf die du sparst.

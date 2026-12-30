@@ -138,7 +138,7 @@ pt-PT:
       pledge_just_saved: Registar dinheiro que reservou
       funding_accounts_heading: Contas de financiamento
       funding_accounts:
-        visible_shares: "Percentagens do financiamento das contas visíveis"
+        visible_shares: "As percentagens são calculadas apenas com base nas contas que pode ver."
         earmarked_of: "%{earmarked} reservados de %{balance}"
         empty:
           heading: Ainda não há contas de financiamento associadas
