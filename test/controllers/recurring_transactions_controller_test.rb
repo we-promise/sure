@@ -666,9 +666,13 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 3.months.ago.to_date, @recurring_transaction.reload.started_on
   end
 
-  test "clearing started_on removes open history without regenerating arrears" do
+  test "clearing started_on removes open history before the previous start without regenerating arrears" do
     @recurring_transaction.update_column(:started_on, 2.months.ago.to_date)
-    historical = @recurring_transaction.recurring_occurrences.create!(
+    excluded = @recurring_transaction.recurring_occurrences.create!(
+      family: @family, original_due_on: 3.months.ago.to_date, due_on: 3.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: true
+    )
+    in_window = @recurring_transaction.recurring_occurrences.create!(
       family: @family, original_due_on: 2.months.ago.to_date, due_on: 2.months.ago.to_date,
       currency: "USD", status: "scheduled", historical: true
     )
@@ -680,7 +684,8 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_nil @recurring_transaction.reload.started_on
-    assert_not RecurringOccurrence.exists?(historical.id)
+    assert_not RecurringOccurrence.exists?(excluded.id)
+    assert RecurringOccurrence.exists?(in_window.id), "history inside the declared window remains"
   end
 
   test "an unreadable started_on is refused instead of silently clearing the field" do
