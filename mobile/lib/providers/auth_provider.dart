@@ -568,7 +568,19 @@ class AuthProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> _refreshToken() async {
+  /// A single in-flight token renewal shared by all callers. The server
+  /// rotates refresh tokens, so two concurrent renewals would each send the
+  /// same refresh token and the server would reject the second, logging the
+  /// user out. Coalescing them keeps one renewal for everyone.
+  Future<bool>? _refreshInFlight;
+
+  Future<bool> _refreshToken() {
+    return _refreshInFlight ??= _refreshTokenOnce().whenComplete(() {
+      _refreshInFlight = null;
+    });
+  }
+
+  Future<bool> _refreshTokenOnce() async {
     if (_tokens == null) return false;
 
     try {
