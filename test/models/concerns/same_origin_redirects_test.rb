@@ -37,6 +37,10 @@ class SameOriginRedirectsTest < ActiveSupport::TestCase
     [
       "https://evil.example/collect",
       "//evil.example/collect",
+      "////evil.example/collect",
+      "/.//evil.example/collect",
+      "..//evil.example/collect",
+      "/a/..//evil.example/collect",
       "http://api.example.com/v1/accounts",
       "https://api.example.com:8443/v1/accounts",
       "https://api.example.com@evil.example/collect",
@@ -64,6 +68,32 @@ class SameOriginRedirectsTest < ActiveSupport::TestCase
 
       assert_equal 200, Client.get(URL, headers: SECRETS).code, location
       assert_requested followed
+    end
+  end
+
+  test "follows a redirect from a host to its own www, with the login" do
+    stub_request(:get, "https://example.com/v1").to_return(status: 308, headers: { "Location" => "https://www.example.com/v1" })
+    followed = stub_request(:get, "https://www.example.com/v1").with(headers: { "X-Token" => "secret" }).to_return(status: 200, body: "{}")
+
+    assert_equal 200, Client.get("https://example.com/v1", headers: SECRETS).code
+    assert_requested followed
+  end
+
+  test "allows nothing else that resembles the www redirect" do
+    {
+      "https://example.com/v1" => %w[
+        http://www.example.com/v1 https://www.example.com:8443/v1 https://www.evil.example/v1
+        https://www.example.com.evil.example/v1 https://api.example.com/v1 https://wwwexample.com/v1
+        https://www.example.com//evil.example/v1
+      ],
+      "https://www.example.com/v1" => %w[https://example.com/v1]
+    }.each do |url, locations|
+      locations.each do |location|
+        WebMock.reset!
+        stub_request(:get, url).to_return(status: 307, headers: { "Location" => location })
+
+        assert_equal 307, Client.get(url, headers: SECRETS).code, location
+      end
     end
   end
 
