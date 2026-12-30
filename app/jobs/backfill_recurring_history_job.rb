@@ -11,7 +11,7 @@ class BackfillRecurringHistoryJob < ApplicationJob
 
   # as_of is the day the bill was activated or declared. Jobs queued before it
   # was passed run for today.
-  def perform(series_id, as_of = nil, prune: nil, trim_only: false)
+  def perform(series_id, as_of = nil, prune: nil, trim_only: false, trim_before: nil)
     series = RecurringTransaction.find_by(id: series_id)
     return unless series
 
@@ -21,7 +21,9 @@ class BackfillRecurringHistoryJob < ApplicationJob
     # history, so that part runs without touching payments.
     if !series.active? || trim_only
       acquired = RecurringTransaction::Pipeline.with_family_lock(series.family_id) do
-        RecurringTransaction.find_by(id: series.id)&.trim_unallocated_history_before_started_on!
+        latest = RecurringTransaction.find_by(id: series.id)
+        before = trim_before.presence || latest&.started_on
+        latest&.trim_unallocated_history_before_started_on!(before: before)
       end
       raise FamilyLockHeld unless acquired
 

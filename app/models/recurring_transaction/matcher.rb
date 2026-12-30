@@ -729,9 +729,10 @@ class RecurringTransaction
 
       # The occurrence's date window, snooze-aware and clamped so adjacent
       # occurrences of one series can never both claim the same entry: each
-      # side caps at just under half the cycle length. Overdue occurrences
-      # additionally stay matchable to today -- a late payment is exactly the
-      # case the overdue workflow exists for.
+      # side caps at just under half the cycle length. The current overdue
+      # occurrence additionally stays matchable to today -- a late payment is
+      # exactly the case the overdue workflow exists for. Historical rows keep
+      # the clamped window so a backdated cycle cannot steal a current payment.
       def window_for(occurrence)
         @windows ||= {}
         @windows[occurrence.id] ||= begin
@@ -744,7 +745,7 @@ class RecurringTransaction
 
           window_start = occurrence.effective_due_on - early
           window_end = occurrence.effective_due_on + late
-          if occurrence.derived_state.in?([ :overdue, :historical ])
+          if occurrence.derived_state == :overdue
             window_end = [ window_end, Date.current ].max
           end
 

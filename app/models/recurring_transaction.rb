@@ -331,6 +331,11 @@ class RecurringTransaction < ApplicationRecord
       from ||= latest.started_on
       series_scope = family.recurring_transactions.where(id: id)
 
+      # A started_on backfill (prune:false) can outlive a clear. Without the
+      # old start boundary trimming would be unsafe and generation would invent
+      # ordinary past debt; the clear path owns trimming.
+      return true if prune == false && latest.started_on.blank?
+
       latest.trim_unallocated_history_before_started_on!
 
       # The current cycle and the upcoming occurrences first, as Pipeline#run!
@@ -363,8 +368,12 @@ class RecurringTransaction < ApplicationRecord
   # months the user has explicitly excluded. Rows with a real payment stay put,
   # and so does a closed row the user acted on; an open historical row with no
   # confirmed payment is safe to remove because it represented no money.
-  def trim_unallocated_history_before_started_on!
-    cutoff = started_on
+  #
+  # When clearing started_on, pass the previous start as `before:` so only
+  # history that was before that start is trimmed; genuine arrears on or after
+  # it remain.
+  def trim_unallocated_history_before_started_on!(before: started_on)
+    cutoff = before
     scope = recurring_occurrences.where(historical: true)
     scope = scope.where("due_on < ?", cutoff) if cutoff.present?
 
@@ -434,7 +443,8 @@ class RecurringTransaction < ApplicationRecord
 
   def backfill_history_from_started_on
     if started_on.blank?
-      trim_history_only_after_started_on_clear
+      old_started_on = saved_change_to_started_on&.first
+      trim_history_only_after_started_on_clear(old_started_on)
       return
     end
 
@@ -446,19 +456,19 @@ class RecurringTransaction < ApplicationRecord
     reconstruct_declared_history_now(prune: prune)
   end
 
-  def trim_history_only_after_started_on_clear
+  def trim_history_only_after_started_on_clear(old_started_on)
     acquired = Pipeline.with_family_lock(family_id) do
       latest = self.class.find_by(id: id)
-      latest&.trim_unallocated_history_before_started_on!
+      latest&.trim_unallocated_history_before_started_on!(before: old_started_on)
       true
     end
     return if acquired
 
-    BackfillRecurringHistoryJob.perform_later(id, Date.current, prune: false, trim_only: true)
+    BackfillRecurringHistoryJob.perform_later(id, Date.current, prune: false, trim_only: true, trim_before: old_started_on)
   rescue StandardError => e
     Rails.error.report(e, handled: true, context: { recurring_transaction_id: id })
     begin
-      BackfillRecurringHistoryJob.perform_later(id, Date.current, prune: false, trim_only: true)
+      BackfillRecurringHistoryJob.perform_later(id, Date.current, prune: false, trim_only: true, trim_before: old_started_on)
     rescue StandardError => enqueue_error
       Rails.error.report(enqueue_error, handled: true, context: { recurring_transaction_id: id })
     end

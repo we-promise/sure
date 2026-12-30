@@ -597,6 +597,27 @@ class RecurringTransactionTest < ActiveSupport::TestCase
     assert_not RecurringOccurrence.exists?(generated_history.id), "generated historical rows should still be trimmed"
   end
 
+  test "stale started_on job after clear does not invent past debt" do
+    series = @family.recurring_transactions.create!(
+      account: @account, name: "Stale clear job", amount: 80, currency: "USD",
+      expected_day_of_month: 15, anchor_date: 6.months.ago.to_date,
+      last_occurrence_date: Date.current, next_expected_date: Date.current.next_month,
+      status: "active", manual: true, started_on: 2.months.ago.to_date
+    )
+    arrear = series.recurring_occurrences.create!(
+      family: @family, original_due_on: 5.months.ago.to_date, due_on: 5.months.ago.to_date,
+      currency: "USD", status: "scheduled", historical: false
+    )
+
+    series.update_column(:started_on, nil)
+    BackfillRecurringHistoryJob.perform_now(series.id, Date.current, prune: false)
+
+    assert RecurringOccurrence.exists?(arrear.id), "genuine arrear must survive stale replay"
+    invented = series.recurring_occurrences.where("original_due_on < ?", series.current_cycle_start || Date.current)
+                                           .where.not(id: arrear.id)
+    assert_empty invented, "stale started_on job must not generate ordinary past debt after clear"
+  end
+
   test "clearing the start date on a paused bill only trims history when the queue is down" do
     series = @family.recurring_transactions.create!(
       account: @account, name: "Paused rent", amount: 80, currency: "USD",
