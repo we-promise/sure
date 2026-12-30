@@ -60,6 +60,7 @@ class Assistant::Function::SplitTransaction < Assistant::Function
             additionalProperties: false,
             required: [ "amount" ],
             properties: {
+              id: { type: "string", description: "When replacing parts: transaction ID of the part this one continues, so its attachment links stay with it." },
               name: { type: "string", description: "Name of this part. Defaults to the transaction's name." },
               amount: { type: "string", description: "Positive amount of this part as a decimal string, e.g. \"295.00\"." },
               notes: { type: [ "string", "null" ], description: "Optional notes for this part." },

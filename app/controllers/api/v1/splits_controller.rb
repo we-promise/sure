@@ -56,7 +56,8 @@ class Api::V1::SplitsController < Api::V1::BaseController
   #
   # Replaces the existing children. They are destroyed and recreated, exactly as
   # the web UI does it, so anything set on a child afterwards -- a category, an
-  # exclusion -- is NOT carried over. Send the full set you want.
+  # exclusion -- is NOT carried over. Send the full set you want. Attachment
+  # links are kept: with the child whose `id` is sent back, else on the parent.
   def update
     return render_not_split unless @entry.split_parent?
 

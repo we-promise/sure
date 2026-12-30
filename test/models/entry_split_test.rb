@@ -342,6 +342,43 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert @entry.excluded?
   end
 
+  test "resplit! keeps the links of a line that is sent back with its id" do
+    tools, paint = @entry.split!([ { name: "Tools", amount: 60 }, { name: "Paint", amount: 40 } ]).map(&:transaction)
+    receipt = tools.attach_link(url: "https://docs.example.com/1", title: "Tools")
+    # One invoice can cover both lines and the whole purchase.
+    [ @entry.transaction, tools, paint ].each { |transaction| transaction.attach_link(url: "https://docs.example.com/all") }
+
+    assert @entry.resplit!([ { id: paint.id, name: "Wall paint", amount: 40 }, { id: tools.id, name: "Tools", amount: 60 } ])
+
+    lines = @entry.child_entries.reload.index_by(&:name)
+    assert_equal %w[https://docs.example.com/1 https://docs.example.com/all], lines["Tools"].transaction.attachment_links.order(:url).pluck(:url)
+    assert_equal [ "https://docs.example.com/all" ], lines["Wall paint"].transaction.attachment_links.pluck(:url)
+    assert_equal [ "https://docs.example.com/all" ], @entry.transaction.attachment_links.pluck(:url)
+    assert_equal lines["Tools"].transaction, receipt.reload.linked_transaction
+    assert_equal "Tools", receipt.title
+  end
+
+  test "resplit! moves the links of a line that is gone to the parent" do
+    tools, paint = @entry.split!([ { name: "Tools", amount: 60 }, { name: "Paint", amount: 40 } ]).map(&:transaction)
+    receipt = tools.attach_link(url: "https://docs.example.com/1")
+    [ @entry.transaction, tools ].each { |transaction| transaction.attach_link(url: "https://docs.example.com/all") }
+
+    assert @entry.resplit!([ { id: paint.id, name: "Paint", amount: 40 }, { name: "Other", amount: 60 } ])
+
+    assert_equal @entry.transaction, receipt.reload.linked_transaction
+    assert_equal %w[https://docs.example.com/1 https://docs.example.com/all], @entry.transaction.attachment_links.order(:url).pluck(:url)
+  end
+
+  test "unsplit_once! moves the links of the lines to the restored transaction" do
+    tools, paint = @entry.split!([ { name: "Tools", amount: 60 }, { name: "Paint", amount: 40 } ]).map(&:transaction)
+    tools.attach_link(url: "https://docs.example.com/1")
+    [ tools, paint ].each { |transaction| transaction.attach_link(url: "https://docs.example.com/all") }
+
+    assert @entry.unsplit_once!
+
+    assert_equal %w[https://docs.example.com/1 https://docs.example.com/all], @entry.transaction.attachment_links.order(:url).pluck(:url)
+  end
+
   test "resplit! does not resurrect a split another caller removed" do
     @entry.split!([ { name: "A", amount: 60 }, { name: "B", amount: 40 } ])
     stale = Entry.find(@entry.id)

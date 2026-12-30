@@ -79,6 +79,7 @@ class Entry::SplitParts
       raise Invalid.new(:unknown_reference, "Unknown #{kind}: #{id}", position:, kind:, id:) if kind
 
       {
+        id: part[:id],
         name: parse_name(part[:name]),
         amount: parse_amount(part[:amount], position),
         notes: parse_notes(part[:notes], position),

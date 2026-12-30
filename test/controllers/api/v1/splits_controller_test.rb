@@ -194,6 +194,19 @@ class Api::V1::SplitsControllerTest < ActionDispatch::IntegrationTest
     assert_equal @entry.amount, @entry.child_entries.sum(:amount)
   end
 
+  test "keeps the links of a child that is sent back with its id" do
+    child = @entry.split!([ { name: "A", amount: @entry.amount / 2 }, { name: "B", amount: @entry.amount / 2 } ]).first.transaction
+    child.attach_link(url: "https://docs.example.com/1")
+    params = halves
+    params[:split][:splits].first[:id] = child.id
+
+    patch api_v1_transaction_split_url(@transaction), params: params, headers: api_headers(@api_key), as: :json
+
+    assert_response :success
+    links = response.parsed_body.fetch("children").to_h { |line| [ line["name"], line["attachment_links"].pluck("url") ] }
+    assert_equal({ "First half" => [ "https://docs.example.com/1" ], "Second half" => [] }, links)
+  end
+
   test "returns 404 updating a transaction that is not split" do
     patch api_v1_transaction_split_url(@transaction), params: halves, headers: api_headers(@api_key), as: :json
     assert_response :not_found

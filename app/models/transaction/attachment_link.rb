@@ -1,6 +1,8 @@
 # A receipt or invoice kept in another system, such as a document archive.
 # Sure stores the address only and never requests it.
 class Transaction::AttachmentLink < ApplicationRecord
+  # Applies to adding a link. Merging, importing and changing a split keep every
+  # link a transaction already had, even when that makes more than this.
   MAX_PER_TRANSACTION = 10
   MAX_URL_LENGTH = 2048
   MAX_TITLE_LENGTH = 255

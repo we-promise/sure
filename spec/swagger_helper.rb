@@ -102,6 +102,7 @@ RSpec.configure do |config|
                       type: :object,
                       required: %w[amount],
                       properties: {
+                        id: { type: :string, nullable: true, description: 'When replacing a split: transaction ID of the child this one continues, which keeps its attachment links' },
                         name: { type: :string, nullable: true, description: 'Defaults to the parent name when omitted' },
                         amount: { type: :string, description: 'Same sign convention as the transaction amount' },
                         notes: { type: :string, nullable: true, description: 'Optional notes for this child transaction' },

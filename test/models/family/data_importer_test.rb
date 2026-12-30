@@ -233,6 +233,21 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_empty links.call("Paint")
   end
 
+  test "restores more attachment links than can be added by hand" do
+    urls = Array.new(Transaction::AttachmentLink::MAX_PER_TRANSACTION + 1) { |i| "https://docs.example.com/#{i}" }
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "acc", name: "Checking", balance: "0", currency: "USD", accountable_type: "Depository" } },
+      { type: "Transaction", data: {
+        id: "tx", account_id: "acc", date: "2026-01-02", amount: "5", currency: "USD", name: "Lunch",
+        attachment_links: urls.map { |url| { url: url } }
+      } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_equal urls.sort, @family.entries.find_by!(name: "Lunch").transaction.attachment_links.pluck(:url).sort
+  end
+
   test "leaves out attachment links Sure would not accept" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "acc", name: "Checking", balance: "0", currency: "USD", accountable_type: "Depository" } },

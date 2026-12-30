@@ -293,6 +293,24 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 3, @entry.child_entries.count
   end
 
+  test "renaming one line keeps the link attached to another" do
+    tools, = @entry.split!([ { name: "Tools", amount: 60 }, { name: "Paint", amount: 40 } ])
+    tools.transaction.attach_link(url: "https://docs.example.com/1")
+
+    get edit_transaction_split_path(@entry)
+    ids = css_select("input[type=hidden][name^='split[splits]'][name$='[id]']").map { |input| input["value"] }
+    assert_equal @entry.child_entries.in_split_order.map(&:entryable_id), ids
+
+    patch transaction_split_path(@entry), params: { split: { splits: [
+      { id: ids.first, name: "Tools", amount: "-60" },
+      { id: ids.second, name: "Wall paint", amount: "-40" }
+    ] } }
+
+    assert_equal I18n.t("splits.update.success"), flash[:notice]
+    line = @entry.child_entries.find_by!(name: "Tools")
+    assert_equal [ "https://docs.example.com/1" ], line.transaction.attachment_links.pluck(:url)
+  end
+
   test "update with mismatched amounts rejects" do
     @entry.split!([
       { name: "Part 1", amount: 60, category_id: nil },

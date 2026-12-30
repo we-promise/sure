@@ -66,6 +66,11 @@ components:
                 required:
                 - amount
                 properties:
+                  id:
+                    type: string
+                    nullable: true
+                    description: 'When replacing a split: transaction ID of the child
+                      this one continues, which keeps its attachment links'
                   name:
                     type: string
                     nullable: true
@@ -10568,10 +10573,11 @@ paths:
       - Transactions
       security:
       - apiKeyAuth: []
-      description: Replaces the children of an existing split. The previous children
+      description: 'Replaces the children of an existing split. The previous children
         are destroyed, so anything set on them afterwards is not carried over. Send
         each child in full, including its notes, merchant_id and tag_ids. A child
-        without a merchant_id takes the parent's merchant.
+        without a merchant_id takes the parent''s merchant. Attachment links are kept:
+        with the child whose id is sent back, otherwise on the parent.'
       parameters: []
       responses:
         '200':
