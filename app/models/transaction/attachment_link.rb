@@ -15,7 +15,8 @@ class Transaction::AttachmentLink < ApplicationRecord
   normalizes :title, with: ->(title) { title.strip.presence }
 
   validates :url, presence: true, length: { maximum: MAX_URL_LENGTH }
-  validates :title, length: { maximum: MAX_TITLE_LENGTH }
+  # PostgreSQL cannot store a NUL character.
+  validates :title, length: { maximum: MAX_TITLE_LENGTH }, format: { without: /\0/ }
   validate :url_is_http, if: -> { url.present? }
 
   def host

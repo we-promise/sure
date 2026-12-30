@@ -16,7 +16,7 @@ class TransactionAttachmentLinksController < ApplicationController
   def destroy
     return deny_access unless @can_delete
 
-    @transaction.attachment_links.find(params[:id]).destroy!
+    @transaction.remove_link(params[:id])
     respond_with_attachments(notice: t("transactions.attachments.link_removed"))
   end
 
@@ -39,12 +39,12 @@ class TransactionAttachmentLinksController < ApplicationController
     end
 
     def deny_access
-      redirect_back_or_to transaction_path(@transaction), alert: t("accounts.not_authorized")
+      redirect_back_or_to transaction_path(@transaction.entry), alert: t("accounts.not_authorized")
     end
 
     def respond_with_attachments(message)
       respond_to do |format|
-        format.html { redirect_back_or_to transaction_path(@transaction), **message }
+        format.html { redirect_back_or_to transaction_path(@transaction.entry), **message }
         format.turbo_stream do
           flash.now[message.keys.first] = message.values.first
           render "transaction_attachments/create"

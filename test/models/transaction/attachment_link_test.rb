@@ -30,6 +30,22 @@ class Transaction::AttachmentLinkTest < ActiveSupport::TestCase
     assert_empty @transaction.attachment_links.reload
   end
 
+  test "refuses a title the database cannot store" do
+    assert_raises(ActiveRecord::RecordInvalid) { @transaction.attach_link(url: "https://docs.example.com/1", title: "Re\0ceipt") }
+  end
+
+  # A merge locks the transactions first, so removing a link must not start with the link.
+  test "removing a link locks the transaction before the link" do
+    link = @transaction.attach_link(url: "https://docs.example.com/1")
+
+    queries = capture_sql_queries { @transaction.remove_link(link.id) }
+
+    lock = queries.index { |sql| sql.match?(/FROM "transactions".*FOR UPDATE/m) }
+    delete = queries.index { |sql| sql.start_with?('DELETE FROM "transaction_attachment_links"') }
+    assert_operator lock, :<, delete
+    assert_empty @transaction.attachment_links.reload
+  end
+
   test "attaching the same address again returns the first link" do
     first = @transaction.attach_link(url: "https://docs.example.com/1", title: "Receipt")
 
@@ -64,5 +80,13 @@ class Transaction::AttachmentLinkTest < ActiveSupport::TestCase
     detector = -> { WeeklyCleanup::Detectors::MissingContext.new(@entry.account.family).generate&.count.to_i }
 
     assert_difference(detector, -1) { @transaction.attach_link(url: "https://docs.example.com/1") }
+  end
+
+  test "counts as context for the lines of a split transaction" do
+    entry = create_transaction(account: accounts(:depository), name: "Furniture", amount: 300)
+    entry.split!([ { name: "Desk", amount: 150 }, { name: "Chair", amount: 150 } ])
+    detector = -> { WeeklyCleanup::Detectors::MissingContext.new(entry.account.family).generate&.count.to_i }
+
+    assert_difference(detector, -2) { entry.transaction.attach_link(url: "https://docs.example.com/1") }
   end
 end

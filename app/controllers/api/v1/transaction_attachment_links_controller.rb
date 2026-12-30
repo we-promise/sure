@@ -20,10 +20,9 @@ class Api::V1::TransactionAttachmentLinksController < Api::V1::BaseController
   def destroy
     return unless require_api_account_permission!(@entry.account, :write, resource: "attachment link")
 
-    link = @transaction.attachment_links.find_by(id: params[:id]) if valid_uuid?(params[:id])
-    return render_json({ error: "not_found", message: "Attachment link not found" }, status: :not_found) unless link
-
-    link.destroy!
+    @transaction.remove_link(params[:id])
     head :no_content
+  rescue ActiveRecord::RecordNotFound
+    render_json({ error: "not_found", message: "Attachment link not found" }, status: :not_found)
   end
 end

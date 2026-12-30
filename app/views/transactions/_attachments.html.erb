@@ -153,7 +153,8 @@
                   variant: :outline_destructive,
                   size: :sm,
                   icon: "trash-2",
-                  confirm: CustomConfirm.for_noun_deletion("link")
+                  confirm: CustomConfirm.for_noun_deletion("link"),
+                  aria: { label: t("transactions.attachments.remove_link", name: link.label) }
                 ) %>
           <% end %>
         <% end %>

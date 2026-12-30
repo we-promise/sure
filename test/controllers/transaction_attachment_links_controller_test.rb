@@ -9,14 +9,15 @@ class TransactionAttachmentLinksControllerTest < ActionDispatch::IntegrationTest
 
   test "adds a link and lists it in the drawer" do
     post transaction_attachment_links_path(@transaction), params: { url: @url, title: "Invoice 42" }
-    assert_redirected_to transaction_path(@transaction)
+    assert_redirected_to transaction_path(@transaction.entry)
     assert_equal "Link added", flash[:notice]
 
-    get transaction_path(@transaction.entry)
+    follow_redirect!
     assert_select "#transaction_attachments_#{@transaction.id}" do
       assert_select "p", text: "Invoice 42"
       assert_select "p", text: "docs.example.com"
       assert_select "a[href='#{@url}'][target=_blank][rel='noopener noreferrer'][aria-label='Open Invoice 42 (opens in new tab)']"
+      assert_select "[aria-label='Remove Invoice 42']"
       assert_select "p", text: "No attachments yet", count: 0
     end
   end
@@ -65,6 +66,7 @@ class TransactionAttachmentLinksControllerTest < ActionDispatch::IntegrationTest
     share.update!(permission: "read_only")
     assert_no_difference "Transaction::AttachmentLink.count" do
       post transaction_attachment_links_path(@transaction), params: { url: "#{@url}/2" }
+      assert_redirected_to transaction_path(@transaction.entry)
       delete transaction_attachment_link_path(@transaction, link)
     end
 

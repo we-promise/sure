@@ -356,6 +356,7 @@ de:
       no_attachments: Noch keine Anhänge
       no_files_selected: Keine Dateien ausgewählt
       open_link: "%{name} öffnen (in neuem Tab)"
+      remove_link: "%{name} entfernen"
       save_link: Link hinzufügen
       select_up_to: Bis zu %{count} Dateien wählen (Bilder oder PDFs, je max. %{size} MB) • %{used} von %{count} genutzt
       too_many_links: Maximal %{count} Links pro Transaktion

@@ -482,6 +482,7 @@ en:
       link_added: "Link added"
       link_removed: "Link removed"
       open_link: "Open %{name} (opens in new tab)"
+      remove_link: "Remove %{name}"
       too_many_links: "Cannot exceed %{count} links per transaction"
       links:
         one: "Link (1)"

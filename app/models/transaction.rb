@@ -57,6 +57,11 @@ class Transaction < ApplicationRecord
     end
   end
 
+  # Locks the transaction before the link, in the order merge_with_duplicate! does.
+  def remove_link(id)
+    with_lock { attachment_links.find(id).destroy! }
+  end
+
   def attachments_or_links?
     attachments.attached? || attachment_links.exists?
   end
