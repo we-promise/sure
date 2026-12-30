@@ -476,6 +476,27 @@ module ProviderBalanceHistoryTests
             assert_balances HISTORY.merge("2026-12-25" => 12_000, "2026-12-26" => 11_800, "2026-12-27" => 11_800), account
           end
 
+          # Borrowed 16,000 with 4,000 down, and repaid to 12,000 before it was linked.
+          test "Loan: the first balance of a partly repaid loan is not recorded as its principal" do
+            @bank.type = type
+            account = link
+            account.loan.update!(down_payment: 4_000)
+            sync
+
+            assert_origination 12_000, "2026-12-26", account
+            loan = Account.find(account.id).loan
+            assert_nil loan.initial_balance
+            assert_nil loan.start_date
+            assert_nil loan.loan_to_value_percentage
+
+            loan.update!(initial_balance: 16_000, start_date: Date.new(2020, 1, 15))
+            travel 1.day
+            sync
+
+            assert_origination 16_000, "2020-01-15", account
+            assert_equal 60, Account.find(account.id).loan.loan_to_value_percentage
+          end
+
           test "Loan: a principal and start date it already has are kept" do
             @bank.type = type
             account = link

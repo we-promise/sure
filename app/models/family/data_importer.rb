@@ -41,11 +41,13 @@ class Family::DataImporter
     "CreditCard" => CreditCard, "Loan" => Loan, "OtherLiability" => OtherLiability
   }.freeze
 
-  # What the loan and credit card forms edit, restored on import. The loan's
-  # rate schedule is restored separately (see assign_liability_details).
+  # What the loan and credit card forms edit, restored on import, and the first
+  # balance a provider read for the loan. The loan's rate schedule is restored
+  # separately (see assign_liability_details).
   LOAN_DETAIL_ATTRIBUTES = %w[
     interest_rate rate_type term_months start_date down_payment initial_balance
     insurance_rate insurance_rate_type day_count_convention principal_only_transfers
+    first_synced_balance first_synced_on
   ].freeze
   TRADE_FEE_LIMIT = BigDecimal("1e15") # trades.fee is decimal(19, 4)
   # Holding's cost basis ignores a stored rate this large or larger.

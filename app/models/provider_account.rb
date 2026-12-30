@@ -67,7 +67,7 @@ class ProviderAccount < ApplicationRecord
       release_current_balance_entry(account, entry, date, taken: taken) if entry && entry.date < date
       next if taken
 
-      record_loan_origination(account, balance, date) unless account.entries.valuations.exists?
+      record_first_loan_balance(account, balance, date) unless account.entries.valuations.exists?
 
       result = account.set_current_balance(balance, date: date, schedule_sync: false, reuse_explained_anchor: false)
       raise ActiveRecord::RecordNotSaved, result.error unless result.success?
@@ -126,18 +126,12 @@ class ProviderAccount < ApplicationRecord
       end
     end
 
-    # A loan without a recorded principal or start date takes them from its first
-    # valuation (Loan#original_balance, Loan#origination_date), and that entry
-    # moves with each sync. So the first balance and its day are recorded on the
-    # loan itself, unless it has its own.
-    def record_loan_origination(account, balance, date)
-      return unless account.loan?
-
-      loan = account.loan
-      origination = {}
-      origination[:initial_balance] = balance if balance.positive? && !loan.initial_balance&.positive?
-      origination[:start_date] = date if loan.start_date.nil?
-      loan.enrich_attributes(origination, source: provider_key) if origination.any?
+    # A loan without a recorded principal or start date estimates them from its
+    # first balance (Loan#original_balance, Loan#origination_date), and that entry
+    # moves with each sync. So the balance and its day are kept on the loan, apart
+    # from its terms: it may have been partly repaid before it was linked.
+    def record_first_loan_balance(account, balance, date)
+      account.loan.update_columns(first_synced_balance: balance, first_synced_on: date) if account.loan?
     end
 
     # An entry stays where nothing else marks the account's start, as no entry is
