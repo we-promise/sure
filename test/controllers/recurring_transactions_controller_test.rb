@@ -999,7 +999,7 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     anchor = Date.new(2026, 7, 9)
     given = { "frequency_interval" => "4", "frequency_day_of_month" => "12",
               "frequency_second_day_of_month" => "27", "frequency_weekday" => "2",
-              "frequency_month_of_year" => "2" }
+              "frequency_month_of_year" => "2", "frequency_once_on" => "2027-03-20" }
 
     cases = RecurringTransaction::FrequencyPreset::PRESETS.map { |preset| [ preset, nil ] } +
             RecurringTransaction::FrequencyPreset::INTERVAL_UNITS.map { |unit| [ "interval", unit ] }
@@ -1007,7 +1007,8 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     cases.each do |preset, unit|
       label = [ preset, unit ].compact.join(" ")
       @recurring_transaction.recurrence_rules.destroy_all
-      @recurring_transaction.update_columns(expected_day_of_month: 5, anchor_date: anchor)
+      @recurring_transaction.update_columns(expected_day_of_month: 5, anchor_date: anchor,
+                                             end_mode: "never", end_after_count: nil)
 
       shown = groups.select { |group| group[:presets].include?(preset) || (unit && group[:units].include?(unit)) }
                     .flat_map { |group| group[:fields] }
@@ -1019,8 +1020,11 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
       assert_redirected_to recurring_transactions_url, "#{label} did not save from the fields shown for it"
       detected = RecurringTransaction::FrequencyPreset.detect(@recurring_transaction.reload)
       assert_equal [ preset, unit ], [ detected.key, detected.interval_unit ]
-      detected.to_h.except(:key, :interval_unit).compact.each do |attribute, value|
-        assert_equal given.fetch("frequency_#{attribute}").to_i, value, "#{label} lost its #{attribute}"
+      kept = detected.to_h.except(:key, :interval_unit).compact
+      # A one-off's day and month are its date's, not fields of their own.
+      kept = kept.slice(:once_on) if preset == "once"
+      kept.each do |attribute, value|
+        assert_equal given.fetch("frequency_#{attribute}"), value.to_s, "#{label} lost its #{attribute}"
       end
     end
   end
