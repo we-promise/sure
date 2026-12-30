@@ -138,6 +138,243 @@ class TradeImportTest < ActiveSupport::TestCase
     assert_equal "Sell", sell_trade.investment_activity_label, "Sell trade should have 'Sell' activity label"
   end
 
+  test "mapping_steps includes Import::SecurityMapping for trade imports" do
+    assert_includes @import.mapping_steps, Import::SecurityMapping
+  end
+
+  test "mapping_steps excludes Import::SecurityMapping for non-trade imports" do
+    transaction_import = imports(:transaction)
+    assert_not_includes transaction_import.mapping_steps, Import::SecurityMapping
+  end
+
+  test "clean-ticker CSV publishes trades with all securities auto-matched" do
+    aapl = securities(:aapl)
+
+    import = <<~CSV
+      date,ticker,qty,price,currency,name
+      01/01/2024,AAPL,10,150.00,USD,Apple Buy
+    CSV
+
+    @import.update!(
+      account: accounts(:depository),
+      raw_file_str: import,
+      date_col_label: "date",
+      ticker_col_label: "ticker",
+      qty_col_label: "qty",
+      price_col_label: "price",
+      date_format: "%m/%d/%Y",
+      signage_convention: "inflows_positive"
+    )
+
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+    @import.reload
+
+    security_mapping = @import.mappings.securities.find_by(key: "AAPL")
+    assert_equal aapl, security_mapping.mappable, "clean ticker should be auto-matched with no user action"
+
+    # An auto-matched mapping must survive publication without re-resolving:
+    # import! runs create_mappable! over every mapping, which must be a no-op
+    # for an untouched (blank-value) auto-match.
+    Security::Resolver.expects(:new).never
+
+    assert_difference -> { Trade.count } => 1 do
+      @import.publish
+    end
+
+    assert_equal "complete", @import.status
+    trade = Trade.joins(:entry).find_by(entries: { import_id: @import.id })
+    assert_equal aapl, trade.security
+  end
+
+  test "descriptive-label CSV publishes a trade referencing the user-mapped security" do
+    bnd = Security.create!(ticker: "BND", exchange_operating_mic: "XNAS", name: "Vanguard Total Bond ETF")
+
+    import = <<~CSV
+      date,ticker,qty,price,currency,name
+      01/01/2024,VANGUARD TOTAL BOND ETF MARKET,10,80.00,USD,Bond Buy
+    CSV
+
+    @import.update!(
+      account: accounts(:depository),
+      raw_file_str: import,
+      date_col_label: "date",
+      ticker_col_label: "ticker",
+      qty_col_label: "qty",
+      price_col_label: "price",
+      date_format: "%m/%d/%Y",
+      signage_convention: "inflows_positive"
+    )
+
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+    @import.reload
+
+    mapping = @import.mappings.securities.find_by(key: "VANGUARD TOTAL BOND ETF MARKET")
+    assert_nil mapping.mappable, "descriptive label should not auto-match"
+
+    # The user maps the label to BND via the combobox.
+    assert mapping.select!("BND|XNAS|")
+
+    assert_difference -> { Trade.count } => 1 do
+      @import.publish
+    end
+
+    trade = Trade.joins(:entry).find_by(entries: { import_id: @import.id })
+    assert_equal bnd, trade.security
+    assert_not trade.security.offline?, "mapped security should not be marked offline for a descriptive label"
+  end
+
+  test "import is not publishable while a descriptive label is unresolved" do
+    @import.update!(
+      account: accounts(:depository),
+      raw_file_str: "date,ticker,qty,price,currency,name\n01/01/2024,VANGUARD TOTAL BOND ETF MARKET,10,80.00,USD,Bond Buy\n",
+      date_col_label: "date",
+      ticker_col_label: "ticker",
+      qty_col_label: "qty",
+      price_col_label: "price",
+      date_format: "%m/%d/%Y",
+      signage_convention: "inflows_positive"
+    )
+
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+    @import.reload
+
+    mapping = @import.mappings.securities.find_by(key: "VANGUARD TOTAL BOND ETF MARKET")
+    assert_nil mapping.mappable
+    assert_not mapping.valid?
+    assert_not @import.publishable?, "an unresolved security label must block publishing"
+  end
+
+  test "a new ticker absent from the local DB must be mapped once before publishing" do
+    @import.update!(
+      account: accounts(:depository),
+      raw_file_str: "date,ticker,qty,price,currency,name\n01/01/2024,TSLA,2,700.00,USD,Tesla Buy\n",
+      date_col_label: "date",
+      ticker_col_label: "ticker",
+      qty_col_label: "qty",
+      price_col_label: "price",
+      date_format: "%m/%d/%Y",
+      signage_convention: "inflows_positive"
+    )
+
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+    @import.reload
+
+    mapping = @import.mappings.securities.find_by(key: "TSLA")
+    assert_nil mapping.mappable, "a ticker absent from the local DB is not auto-matched"
+    assert_not @import.publishable?, "an unresolved security must block publishing (hard gate)"
+
+    # The user picks the provider's listing, which creates the security once
+    # the provider confirms it.
+    Security.stubs(:providers).returns([ :provider ])
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "TSLA", exchange_operating_mic: "XNAS", name: "Tesla", price_provider: "twelve_data")
+    ])
+    assert mapping.select!("TSLA|XNAS|twelve_data")
+    tsla = mapping.reload.mappable
+    assert_equal [ "TSLA", "XNAS", "twelve_data" ], [ tsla.ticker, tsla.exchange_operating_mic, tsla.price_provider ]
+    @import.reload
+
+    assert @import.publishable?, "once mapped, the import is publishable"
+
+    assert_difference -> { Trade.count } => 1 do
+      @import.publish
+    end
+
+    assert_equal "complete", @import.status
+    trade = Trade.joins(:entry).find_by(entries: { import_id: @import.id })
+    assert_equal tsla, trade.security
+  end
+
+  test "publishing brings an offline listing the provider confirmed back online" do
+    tsla = Security.create!(ticker: "TSLA", exchange_operating_mic: "XNAS", name: "Tesla", offline: true, offline_reason: "health_check_failed")
+    @import.update!(
+      account: accounts(:depository),
+      raw_file_str: "date,ticker,qty,price,currency,name\n01/01/2024,TESLA INC,2,700.00,USD,Tesla Buy\n",
+      date_col_label: "date",
+      ticker_col_label: "ticker",
+      qty_col_label: "qty",
+      price_col_label: "price",
+      date_format: "%m/%d/%Y",
+      signage_convention: "inflows_positive"
+    )
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+    Security.stubs(:providers).returns([ :provider ])
+    Security.stubs(:search_provider).returns([
+      Security.new(ticker: "TSLA", exchange_operating_mic: "XNAS", price_provider: "twelve_data")
+    ])
+
+    assert @import.mappings.securities.find_by!(key: "TESLA INC").select!("TSLA|XNAS|twelve_data")
+    assert tsla.reload.offline?
+
+    @import.reload.publish
+
+    assert_equal tsla, Trade.joins(:entry).find_by!(entries: { import_id: @import.id }).security
+    assert_not tsla.reload.offline?
+  end
+
+  test "a security mapping cleared after queueing fails the import instead of guessing a ticker" do
+    tsla = Security.create!(ticker: "TSLA", exchange_operating_mic: "XNAS", name: "Tesla")
+    @import.update!(
+      account: accounts(:depository),
+      raw_file_str: "date,ticker,qty,price,currency,name\n01/01/2024,TESLA INC,2,700.00,USD,Tesla Buy\n",
+      date_col_label: "date",
+      ticker_col_label: "ticker",
+      qty_col_label: "qty",
+      price_col_label: "price",
+      date_format: "%m/%d/%Y",
+      signage_convention: "inflows_positive"
+    )
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+    mapping = @import.mappings.securities.find_by!(key: "TESLA INC")
+    assert mapping.select!("TSLA|XNAS|")
+    assert_equal tsla, mapping.reload.mappable
+    @import.reload.update!(status: :importing)
+
+    mapping.clear_selection!
+
+    assert_no_difference [ "Security.count", "Trade.count" ] do
+      @import.reload.publish
+    end
+    assert_equal "failed", @import.reload.status
+    assert_equal "These securities aren't mapped: TESLA INC. Map them and publish again.", @import.error
+  end
+
+  test "publishing takes the same number of queries however many securities are mapped" do
+    assert_equal publish_query_count(securities: 2), publish_query_count(securities: 5)
+  end
+
+  test "editing a row doesn't restore an auto-match the user failed to replace" do
+    @import.update!(
+      account: accounts(:depository),
+      raw_file_str: "date,ticker,qty,price,currency,name\n01/01/2024,AAPL,2,180.00,USD,Apple Buy\n",
+      date_col_label: "date",
+      ticker_col_label: "ticker",
+      qty_col_label: "qty",
+      price_col_label: "price",
+      date_format: "%m/%d/%Y",
+      signage_convention: "inflows_positive"
+    )
+    @import.generate_rows_from_csv
+    @import.sync_mappings
+    mapping = @import.mappings.securities.find_by!(key: "AAPL")
+    assert_equal securities(:aapl), mapping.mappable
+    Security.stubs(:providers).returns([ :provider ])
+    Security.stubs(:search_provider).returns([])
+
+    assert_not mapping.select!("AAPX|XNAS|twelve_data")
+    @import.rows.first.update!(name: "Apple Buy, edited")
+    @import.reload.sync_mappings
+
+    assert_nil mapping.reload.mappable
+    assert_not @import.reload.publishable?
+  end
+
   test "a dividend row imports as an income trade with its amount" do
     import_income_csv(<<~CSV)
       date,ticker,qty,price,amount,activity,name
@@ -426,5 +663,43 @@ class TradeImportTest < ActiveSupport::TestCase
 
     def imported_trades
       Trade.joins(:entry).where(entries: { import_id: @import.id }).to_a
+    end
+
+  private
+    # Publishes an import with one row per security, each under a descriptive
+    # label the user mapped, across two accounts, and counts its queries.
+    def publish_query_count(securities:)
+      import = @import.family.imports.create!(type: "TradeImport")
+      lines = Array.new(securities) do |i|
+        Security.find_or_create_by!(ticker: "QC#{i}", exchange_operating_mic: "XNAS") { |security| security.name = "Company #{i}" }
+        "2024-01-01,COMPANY #{i} INC,1,10.00,USD,#{i.even? ? "Brokerage" : "Second"}"
+      end
+      import.update!(
+        raw_file_str: "date,ticker,qty,price,currency,account\n#{lines.join("\n")}\n",
+        date_col_label: "date",
+        ticker_col_label: "ticker",
+        qty_col_label: "qty",
+        price_col_label: "price",
+        account_col_label: "account",
+        date_format: "%Y-%m-%d",
+        signage_convention: "inflows_positive"
+      )
+      import.generate_rows_from_csv
+      import.sync_mappings
+      import.mappings.accounts.each { |mapping| mapping.update!(mappable: accounts(:investment)) }
+      securities.times { |i| assert import.mappings.securities.find_by!(key: "COMPANY #{i} INC").select!("QC#{i}|XNAS|") }
+
+      # The family sync it queues dedupes against earlier ones, which isn't
+      # this import's work.
+      Family.any_instance.stubs(:sync_later)
+      count = 0
+      counter = ->(*, payload) { count += 1 unless payload[:name].in?([ "SCHEMA", "TRANSACTION" ]) || payload[:cached] }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+        assert_difference -> { Trade.count } => securities do
+          import.reload.publish
+        end
+      end
+      assert_equal "complete", import.reload.status
+      count
     end
 end

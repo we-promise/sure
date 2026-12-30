@@ -13,20 +13,34 @@ class TradeImport < Import
 
   def import!
     transaction do
-      mappings.each(&:create_mappable!)
+      # Every mapping is loaded once, with what it maps to, and reused below:
+      # per-mapping or per-row lookups would grow with the import (which can
+      # carry thousands of rows) inside this transaction.
+      all_mappings = mappings.includes(:mappable).to_a
+      all_mappings.each(&:create_mappable!)
+
+      security_mappings = all_mappings.grep(Import::SecurityMapping)
+      ensure_securities_mapped!(security_mappings)
+      security_mappings.each(&:bring_selection_online!)
+
+      securities_by_key = security_mappings.index_by(&:key)
+      accounts_by_key = all_mappings.grep(Import::AccountMapping).index_by(&:key)
 
       trades = rows.map do |row|
-        mapped_account = if account
-          account
-        else
-          mappings.accounts.mappable_for(row.account)
-        end
+        mapped_account = account || accounts_by_key[row.account]&.mappable
 
-        # Try to find or create security with ticker only
-        security = find_or_create_security(
+        # Prefer the security from this row's (ticker, MIC) mapping; fall back
+        # to direct resolution so auto-matched/edge rows (and the API flow,
+        # which adds no mapping step) still resolve.
+        mapping_key = Import::SecurityMapping.key_for(
           ticker: row.ticker,
           exchange_operating_mic: row.exchange_operating_mic
         )
+        security = securities_by_key[mapping_key]&.mappable ||
+          find_or_create_security(
+            ticker: row.ticker,
+            exchange_operating_mic: row.exchange_operating_mic
+          )
 
         values = trade_values_for(row)
 
@@ -52,9 +66,17 @@ class TradeImport < Import
     end
   end
 
+  # Memoized for the life of this object, so the security mapping step counts
+  # the rows once however many mappings it renders. Its mappings must share
+  # this object, so the step loads them through the mappings association.
+  def security_row_counts
+    @security_row_counts ||= Import::SecurityMapping.row_counts_by_key(self)
+  end
+
   def mapping_steps
     base = []
     base << Import::AccountMapping if account.nil?
+    base << Import::SecurityMapping
     base
   end
 
@@ -93,6 +115,18 @@ class TradeImport < Import
   end
 
   private
+    # Publishing uses only what the mapping step left. If a security mapping
+    # was cleared or broken after the import was queued, the import fails
+    # rather than treating the CSV label as a ticker.
+    def ensure_securities_mapped!(security_mappings)
+      unmapped = security_mappings.reject(&:publishable?)
+      return if unmapped.empty?
+
+      message = I18n.t("imports.errors.unmapped_securities", keys: unmapped.map(&:display_key).to_sentence)
+      errors.add(:base, message)
+      raise Import::MappingError, message
+    end
+
     # Amount and activity come only from their mapped columns: a running
     # balance or a security "type" column would otherwise be read as a value.
     def csv_fallback_headers(field, *headers)

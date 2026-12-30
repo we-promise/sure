@@ -52,6 +52,17 @@ class Security::MergerTest < ActiveSupport::TestCase
     assert_equal [ tags(:one).id, tags(:two).id ].sort, Tagging.where(taggable: @listed).pluck(:tag_id).sort
   end
 
+  test "repoints import security mappings onto the target" do
+    import = imports(:trade)
+    mapping = import.mappings.create!(type: "Import::SecurityMapping", key: "MRGX", mappable: @placeholder)
+    other = import.mappings.create!(type: "Import::SecurityMapping", key: "MSFT", mappable: securities(:msft))
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!(sync: false)
+
+    assert_equal @listed, mapping.reload.mappable
+    assert_equal securities(:msft), other.reload.mappable
+  end
+
   test "repoints provider securities and drops remaps onto the security itself" do
     other = Security.create!(ticker: "MRGY", exchange_operating_mic: "XNAS")
     remapped_to_listed = create_holding(@listed, date: Date.current, qty: 1, provider_security: @placeholder, security_locked: true)

@@ -528,8 +528,8 @@ class Import < ApplicationRecord
 
         updated_mappings = mappables_by_key.map do |key, mappable|
           mapping = mappings.find_or_initialize_by(key: key, import: self, type: mapping_class.name)
-          mapping.mappable = mappable
-          mapping.create_when_empty = key.present? && mappable.nil?
+          mapping.mappable = mapping.mappable_for_sync(mappable)
+          mapping.create_when_empty = key.present? && mapping.mappable.nil?
           mapping
         end
 
@@ -592,6 +592,12 @@ class Import < ApplicationRecord
   # someone who may edit the import. Subclasses that need this override it.
   def configuration_locked?
     false
+  end
+
+  # Publishing has claimed or finished the import, so the wizard can no longer
+  # change what the job will publish.
+  def publish_claimed?
+    importing? || reverting? || complete?
   end
 
   def family_config?

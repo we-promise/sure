@@ -6,19 +6,43 @@ class Import::MappingsController < ApplicationController
   before_action :require_import_editable!
 
   def update
-    @mapping = @import.mappings.find(params[:id])
+    # Under the row lock publishing takes, so a change can't land after the
+    # import was validated and queued.
+    locked = @import.with_lock do
+      next true if @import.publish_claimed?
 
-    @mapping.update! \
-      create_when_empty: create_when_empty,
-      mappable: mappable,
-      value: mapping_params[:value]
+      update_mapping
+      false
+    end
+    return redirect_to(import_path(@import), alert: t("imports.publish_locked")) if locked
 
     redirect_back_or_to import_confirm_path(@import)
   end
 
   private
+    def update_mapping
+      @mapping = @import.mappings.find(params[:id])
+
+      if @mapping.is_a?(Import::SecurityMapping)
+        # Security selections arrive as a combobox id in :value with no
+        # mappable_id. A blank submission is an explicit clear; otherwise
+        # resolve it now so the confirm screen reflects the matched state
+        # immediately, or says why it couldn't be matched.
+        if mapping_params[:value].blank?
+          @mapping.clear_selection!
+        elsif !@mapping.select!(mapping_params[:value], exchange_operating_mic: mapping_params[:exchange_operating_mic])
+          flash[:alert] = @mapping.errors.full_messages.to_sentence
+        end
+      else
+        @mapping.update! \
+          create_when_empty: create_when_empty,
+          mappable: mappable,
+          value: mapping_params[:value]
+      end
+    end
+
     def mapping_params
-      params.require(:import_mapping).permit(:key, :mappable_id, :value)
+      params.require(:import_mapping).permit(:key, :mappable_id, :value, :exchange_operating_mic)
     end
 
     def set_import

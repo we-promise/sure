@@ -6,8 +6,10 @@ class ImportsTest < ApplicationSystemTestCase
   setup do
     sign_in @user = users(:family_admin)
 
-    # Trade securities will be imported as "offline" tickers
+    # Trade securities will be imported as "offline" tickers, and the security
+    # mapping step offers a plain ticker field instead of a provider search.
     Security.stubs(:provider).returns(nil)
+    Security.stubs(:providers).returns([])
   end
 
   test "transaction import" do
@@ -86,6 +88,35 @@ class ImportsTest < ApplicationSystemTestCase
 
     assert_selector "h1", text: "Assign your accounts"
     click_on "Next"
+
+    # AAPL and MSFT match fixture securities; every other ticker has to be mapped.
+    assert_selector "h1", text: "Assign your securities"
+
+    %w[AMZN GOOGL META].each do |ticker|
+      form = find(:xpath, "//form[.//span[normalize-space()='#{ticker}']]")
+      form.fill_in "import_mapping[value]", with: ticker
+      form.find_field("import_mapping[value]").send_keys(:tab)
+      assert_selector :xpath, "//form[.//span[normalize-space()='#{ticker}']]//input[@name='import_mapping[value]'][@value='#{ticker}']"
+    end
+
+    # A save that fails keeps the step, and can be retried.
+    page.execute_script(<<~JS)
+      document.addEventListener("turbo:before-fetch-request", (event) => {
+        event.detail.url = new URL("http://127.0.0.1:1/");
+      }, { once: true });
+    JS
+    find(:xpath, "//form[.//span[normalize-space()='NVDA']]").fill_in "import_mapping[value]", with: "NVDA"
+    click_on "Next"
+    assert_text "A change couldn't be saved"
+    assert_selector "h1", text: "Assign your securities"
+    page.execute_script("document.body.dataset.beforeRetry = ''")
+    click_on "Try again"
+    assert_no_selector "body[data-before-retry]"
+
+    # The last one goes straight to the header's Confirm step, which waits for
+    # the save.
+    find(:xpath, "//form[.//span[normalize-space()='TSLA']]").fill_in "import_mapping[value]", with: "TSLA"
+    within("header") { click_link "Confirm" }
 
     click_on "Publish import"
 
