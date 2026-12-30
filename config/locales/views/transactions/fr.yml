@@ -1,6 +1,26 @@
 ---
 fr:
   transactions:
+    category_provenance:
+      title: "Catégorisation automatique"
+      sources:
+        bayes: "le classificateur bayésien local"
+        ai: "l'IA"
+      labels:
+        bayes:
+          history: "Historique Bayes"
+          current: "Bayes"
+        ai:
+          history: "Historique IA"
+          current: "IA"
+      deleted_category: "une catégorie qui n'existe plus"
+      changed_afterwards: "La catégorie a été modifiée ensuite."
+      assigned: "« %{category} » attribuée par %{source} il y a %{time_ago}."
+    bulk_deletions:
+      create:
+        part_transferred:
+          other: "%{count} transactions ventilées n'ont pas été supprimées : une partie de chacune est liée à un virement. Supprimez d'abord ces virements."
+          one: "%{count} transaction ventilée n'a pas été supprimée : une partie est liée à un virement. Supprimez d'abord ce virement."
     activity_labels:
       buy: Achat
       contribution: Contribution
@@ -16,6 +36,7 @@ fr:
       transfer: Transfert
       withdrawal: Retrait
     attachments:
+      too_many_parts: "Envoyez au maximum %{count} fichiers par requête"
       attachment_deleted: Pièce jointe supprimée avec succès
       browse_to_add: Parcourir pour ajouter des fichiers
       cannot_exceed: Ne peut dépasser %{count} pièces jointes par transaction
@@ -44,13 +65,17 @@ fr:
         merchant_prompt: Sélectionnez un commerçant
         name_label: Nom
         name_placeholder: Entrez un nom qui sera appliqué aux transactions sélectionnées
+        no_change: "(aucun changement)"
         none: "(aucun)"
         notes_label: Remarques
         notes_placeholder: Saisissez une note qui sera appliquée aux transactions sélectionnées
         overview: Aperçu
+        reconciled_status_hint: S'applique uniquement aux comptes saisis manuellement (sans synchronisation bancaire).
+        reconciled_status_label: Statut de réconciliation
         save: Enregistrer
         tags_label: Balises
         transactions_section: Opérations
+        transfer_fields_hint: Pour les transferts, la date et le marchand restent inchangés. La catégorie ne s'applique qu'aux sorties de transfert qui l'acceptent.
     categorizes:
       create:
         categorized:
@@ -162,6 +187,7 @@ fr:
       submit: Ajouter la transaction
       tag_search_placeholder: Rechercher ou créer une étiquette
       tags_label: Étiquettes
+      tags_save_error: Les étiquettes n'ont pas pu être enregistrées. Modifiez-les à nouveau pour réessayer, ou rechargez la page.
       transfer: Virement
       no_matching_categories: Aucune catégorie correspondante
     header:
@@ -208,8 +234,22 @@ fr:
       review_recommended_short: Vérif
     potential_duplicate_description: Cette transaction en attente peut être identique à la transaction validée ci-dessous. Si c'est le cas, fusionnez-les pour éviter le double comptage.
     potential_duplicate_title: Doublon possible détecté
+    reconcile:
+      success: Statut passé à « %{status} »
+      failure: Impossible de mettre à jour le statut de réconciliation
+      unavailable: La réconciliation n'est pas activée pour cette famille
+      not_manual_account: Le statut de réconciliation ne s'applique qu'aux comptes saisis manuellement (sans synchronisation bancaire)
+      statuses:
+        unreconciled: Non réconciliée
+        cleared: Pointée
+        reconciled: Réconciliée
+      badge:
+        unreconciled_tooltip: Pas encore vérifiée par rapport à un relevé. Cliquez pour la marquer comme pointée.
+        cleared_tooltip: Confirmée sur un relevé, pas encore entièrement réconciliée. Cliquez pour la marquer comme réconciliée.
+        reconciled_tooltip: Période du relevé entièrement réconciliée. Cliquez pour revenir à non réconciliée.
     search:
       filters:
+        balance_updates: Soldes
         account: Compte
         ai: IA
         amount: Montant
@@ -218,10 +258,17 @@ fr:
         date: Date
         merchant: Marchand
         status: Statut
+        reconcile_status: Réconciliation
+        reconcile_status_hint: Seuls les comptes manuels sont inclus.
         tag: Étiquette
         type: Type
     searches:
       filters:
+        balance_updates_filter:
+          always_shown: Toujours affichées, comme réglé dans les
+          hint: Pour cet affichage seulement. Pour toujours les afficher, activez-les dans les
+          preferences_link: Préférences
+          show: Afficher les mises à jour de solde synchronisées
         account_filter:
           filter_accounts: Filtrer les comptes
         ai_filter:
@@ -238,6 +285,8 @@ fr:
           with: Avec pièce jointe
           without: Sans pièce jointe
         badge:
+          budget: "Budget : %{name}"
+          balance_updates: Soldes synchronisés
           ai_current: IA
           ai_history: Historique IA
           attachment_with: Avec pièce jointe
@@ -277,7 +326,9 @@ fr:
         category_filter: Catégorie
         clear_filters: Effacer les filtres
         date_filter: Date
+        loading: Chargement des filtres...
         merchant_filter: Marchand
+        reconcile_status_filter: Réconciliation
         status_filter: Statut
         tag_filter: Étiquette
         type_filter: Type
@@ -288,8 +339,18 @@ fr:
     selection_bar:
       duplicate: Dupliquer
       edit: Modifier
+      reconcile: Réconcilier
       selected: sélectionné
     show:
+      transfer_tooltip_account_only: "%{type} : %{account}"
+      transfer_tooltip: "%{type} : %{from_account} %{arrow} %{to_account}"
+      notes: "Notes"
+      labels: "Étiquettes"
+      create_rule_title: "Créer une règle"
+      create_rule_subtitle: "Automatisez les futures transactions semblables à celle-ci."
+      create_rule: "Créer une règle"
+      balance_unavailable: "Solde pas encore disponible"
+      account: "Compte"
       account_label: Compte
       activity_type: Type d'activité
       activity_type_description: Type d'activité d'investissement (Achat, Vente, Dividende, etc.). Détecté automatiquement ou défini manuellement.
@@ -379,6 +440,8 @@ fr:
       total_transactions: Total des transactions
     toggle_recurring_section: Afficher/masquer les transactions récurrentes à venir
     transaction:
+      one_time_income_tooltip: "Revenu exceptionnel (exclu des moyennes)"
+      one_time_expense_tooltip: "Dépense exceptionnelle (exclue des moyennes)"
       activity_type_tooltip: Type d'activité d'investissement
       linked_with_provider: Lié avec %{provider}
       pending: En attente
@@ -392,11 +455,17 @@ fr:
       split: Fractionner
       split_child_tooltip: Partie d'une transaction fractionnée
       split_tooltip: Cette transaction a été fractionnée en plusieurs entrées
+      transfer_hint: Transfert ?
+      transfer_hint_dismiss: Pas un transfert
+      transfer_hint_tooltip: 'Une transaction correspondante sur un autre compte semble être l''autre côté d''un transfert : cliquez pour les rapprocher'
+      view_merchant: Voir le marchand
     transaction_category:
       set_on_outflow: La catégorie appartient au côté sortant de ce transfert et ne peut être modifiée que là
     transfer_match:
       auto_matched: Correspondance automatique
       auto_matched_short: C/A
+      auto_matched_tooltip_hidden: Une transaction sur un compte auquel vous n'avez pas accès.
+      auto_matched_tooltip_html: "%{amount} sur %{account} le %{date}. Cliquez pour vérifier."
       confirm_match: Confirmer la correspondance
       payment_confirmed: Le paiement est confirmé
       reject_match: Rejeter la correspondance

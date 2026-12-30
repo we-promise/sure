@@ -1,6 +1,6 @@
 <%# locals: (account:, url:) %>
 
-<%= render "accounts/form", account: account, url: url, logo: false do |form| %>
+<%= render "accounts/form", account: account, url: url, logo: false, turbo: false do |form| %>
   <%= form.select :subtype,
                  Property.subtype_options_for_select,
                  { label: true, prompt: t("properties.form.subtype_prompt"), include_blank: t("properties.form.none") } %>
@@ -24,7 +24,7 @@
                                        min: 0 %>
         <%= property_form.select :area_unit,
                                  [[t("properties.overview_fields.square_feet"), "sqft"], [t("properties.overview_fields.square_meters"), "sqm"]],
-                                 { label: t("properties.form.area_unit") } %>
+                                 { label: t("properties.form.area_unit"), selected: property_form.object.area_value ? property_form.object.area_unit : Current.family.default_area_unit } %>
       </div>
 
       <%= property_form.fields_for :address do |address_form| %>

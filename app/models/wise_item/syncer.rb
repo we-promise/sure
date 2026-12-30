@@ -45,6 +45,7 @@ class WiseItem::Syncer
       collect_wise_prune_stats(sync, process_results)
 
       wise_item.link_jar_transfers!
+      categorize_card_refunds(process_results)
 
       # Phase 4: Schedule balance calculations
       update_status(sync, :calculating_balances)
@@ -70,7 +71,8 @@ class WiseItem::Syncer
     Rails.logger.error Array(e.backtrace).first(10).join("\n")
     Sentry.capture_exception(e) { |s| s.set_tags(wise_item_id: wise_item.id) }
     collect_health_stats(sync, errors: [ { message: safe_message, category: "sync_error" } ])
-    raise SafeSyncError, safe_message
+    # cause: nil keeps the raw error, already reported above, off Sync's own report.
+    raise SafeSyncError.new(safe_message), cause: nil
   end
 
   def perform_post_sync
@@ -78,6 +80,14 @@ class WiseItem::Syncer
   end
 
   private
+
+    # Only on the balances that booked every row (WiseItem.fully_booked?);
+    # the others wait for the next sync. Balance calculations run either way.
+    def categorize_card_refunds(process_results)
+      booked_ids = Array(process_results).select { |r| r[:success] && WiseItem.fully_booked?(r[:result]) }.map { |r| r[:wise_account_id] }
+      accounts = wise_item.wise_accounts.where(id: booked_ids).filter_map(&:current_account)
+      wise_item.categorize_card_refunds!(accounts: accounts) if accounts.any?
+    end
 
     def update_status(sync, key, **options)
       return unless sync.respond_to?(:status_text)

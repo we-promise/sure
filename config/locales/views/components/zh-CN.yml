@@ -102,6 +102,11 @@ zh-CN:
           projection_basis: 将今天记录的余额与同一天的计划余额进行比较。在计划日期之前入账的付款在该日期前显示为提前；之后入账的显示为落后。
           legend: 图表系列
           since_start: 自贷款开始以来
+        net_contributions:
+          difference: 差额
+          incomplete: 净投入可能不完整：有一笔存入或取出无法估值。
+          label: 净投入
+          legend: 图表系列
       activity_date:
         balance_tooltip: 当日结束余额，已包含所有交易和调整
         no_balance_data: 此日期没有余额数据
@@ -171,6 +176,7 @@ zh-CN:
       rate_limited: "%{time_ago} 前触发限流"
       recently: 最近
       errors: 错误：%{count}
+      sync_failed: 上次同步失败
       pending_reconciled:
         one: 已核对 %{count} 笔重复待处理交易
         other: 已核对 %{count} 笔重复待处理交易

@@ -1,0 +1,7 @@
+---
+zh-TW:
+  pdf_imports:
+    ai_processings:
+      destroy:
+        stopped: 已停止。模型可能仍會完成這次請求。
+        not_processing: 這次匯入已不在處理中。

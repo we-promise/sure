@@ -1,14 +1,327 @@
 ---
 zh-CN:
   portfolios:
+    account_filter:
+      all: 全部账户
+      aria_label: "显示的账户：%{account}"
+    allocation:
+      asset_classes:
+        alternative_investment: 另类投资
+        commodity: 大宗商品
+        equity: 股票权益
+        fixed_income: 固定收益
+        liquidity: 流动性资产
+        real_estate: 房地产
+    comparison:
+      explainer: 将您最大的几个账户与整体投资组合进行对比。每条曲线在首次持有资产当日从 100 起算，并剔除了您投入或提取资金的影响，因此反映的是账户表现，而非账户规模。
+      explainer_value_return: 将您最大的几个账户与整体投资组合进行对比。每条曲线在首次持有资产当日从 100 起算，反映的是账户的变化幅度，而非账户规模。部分账户没有资金投入或提取记录，因此这些资金变动会影响其曲线。
+      whole_portfolio: 整体投资组合
+    drivers:
+      columns:
+        amount: 金额
+        component: 构成项
+      composition: 新增或移除的账户
+      external_net: 投入与提取
+      fees: 费用
+      flows_unknown: 部分账户没有资金投入或提取记录，因此这部分资金计入“重估”项下。
+      fx_effect: 汇率变动
+      income: 分红与利息
+      incomplete_title: 部分金额可能不完整
+      market: 市场波动
+      rate_missing: 该周期内部分时间缺少汇率，因此该币种的金额可能被排除或未经换算即计入。
+      revaluations: 重估
+      unexplained: 未解释差额
+      unreconciled_body: 上述各项之和不等于价值变化。系统如实计量而非强行抹平该差额，以提示本页尚无法解释的数据。
+      unreconciled_title: 这些数据未能完全对平
+      unvalued_journal_days:
+        one: 有 1 天受到无价格或无汇率的份额转入/转出影响。其价值计入市场波动。
+        other: "有 %{count} 天受到无价格或无汇率的份额转入/转出影响。其价值计入市场波动。"
+      value_close: 期末价值
+      value_open: 期初价值
+    edit_allocation_targets:
+      band: 容忍区间（百分点）
+      cancel: 取消
+      preset: 从预设开始
+      preset_placeholder: 选择预设
+      presets:
+        balanced: 均衡型（60% 股票权益，40% 固定收益）
+        growth: 成长型（80% 股票权益，20% 固定收益）
+      save: 保存目标
+      subtitle: 为整体投资组合中的每个资产类别设置目标占比。各项占比之和必须为 100。不打算持有的类别请留空。
+      title: 资产配置目标
+      weight: "%{asset_class}（%）"
+    edit_x_ray_settings:
+      cancel: 取消
+      goal: 应急基金目标
+      goal_automatic: 自动选择
+      invalid: 每项限制必须是 0 到 100 之间的数字，且下限不能高于上限。
+      limits:
+        account_concentration:
+          max_share: 上限（%）
+        asset_class_range:
+          equity_max: 股票权益上限（%）
+          equity_min: 股票权益下限（%）
+          fixed_income_max: 固定收益上限（%）
+          fixed_income_min: 固定收益下限（%）
+        currency_concentration:
+          max_other_share: 任一其他币种上限（%）
+          min_family_share: 主币种下限（%）
+        liquidity:
+          min_share: 下限（%）
+      no_goals: 您尚未设置可用于检查的储备金目标。
+      save: 保存检查项
+      subtitle: 关闭某项检查，或调整其限制。限制均按整体投资组合占比计算。
+      title: 组合体检检查项
     empty_state:
       add_account: 添加投资账户
       description: 您计入财务与报表中的券商、退休和加密货币账户及其余额会在此列出。
       title: 暂无可显示的投资账户
+    holdings:
+      columns:
+        account: 账户
+        accounts: 账户
+        avg_cost: 平均成本
+        cost_basis_per_share: 每股成本基础
+        day_change: 当日涨跌
+        qty: 数量
+        security: 证券
+        unrealized: 未实现盈亏
+        value: 市值
+        weight: 占比
+      day_change_partial: "涵盖 %{covered} / %{total} 个持仓"
+      label: 持仓
+      missing_cost_basis: 无成本基础
+      missing_cost_basis_hint: 至少有一个持仓缺少已知成本基础。平均成本和回报仅涵盖有成本基础的持仓。
+      no_cost_basis: 无成本基础
+      open_position: 打开
+      position_missing_cost_basis_hint: 此持仓缺少已知成本基础，因此没有平均成本，且未计入该行的回报。
+      positions_caption: "按账户列出的 %{ticker} 持仓"
+      toggle_positions: "显示 %{ticker} 的持仓"
+    income:
+      card_note_html: "概览中的“收益”卡片显示为 %{amount}。它排除了您标记排除的记录和已关闭的账户，计入了券商背后的现金账户，且可能使用不同日期的汇率。"
+      cash_received: 以现金收取
+      chart_label: 分红与利息
+      expected:
+        around: "大约 %{date}"
+        basis:
+          annual: "基于 %{payments} 次年度派息"
+          half_yearly: "基于 %{payments} 次半年度派息"
+          monthly: "基于 %{payments} 次月度派息"
+          quarterly: "基于 %{payments} 次季度派息"
+        columns:
+          expected: 下次派息
+          last_payment: 上次派息
+        explainer: 根据您各持仓的历史派息日期推算。这些派息尚未正式公告，实际金额可能有所不同。
+        inferred: 推算
+        late: "大约 %{date}，尚未记录"
+        title: 预期派息
+      fee_ratio: "占平均市值的 %{ratio}"
+      fee_ratio_hint: 本周期内收取的费用占周期平均市值的比例（未年化）。
+      fees: 本期费用
+      no_income: 此周期内没有分红或利息入账。
+      payers:
+        one: "来自 %{count} 只证券"
+        other: "来自 %{count} 只证券"
+      payments:
+        columns:
+          amount: 金额
+          date: 派息日期
+        label: "%{security} 的派息记录"
+        reinvested: "在 %{total} 中有 %{amount} 已再投资。"
+        two_years: "已记录：近 12 个月 %{current}，前 12 个月 %{previous}。"
+      period_total: 本期分红与利息
+      rate_missing_body: "部分日期缺少换算为 %{currency} 的汇率，因此该币种的收益和费用未计入下方数据，结果可能偏低。"
+      rate_missing_title: 部分收益可能缺失
+      reinvested: 已再投资
+      reversals: 冲销/退款
+      securities:
+        cash: 现金
+        columns:
+          income: 收益
+          security: 证券
+          yield_on_cost: 成本收益率
+        label: 按证券统计收益
+        toggle_payments: "显示或隐藏 %{security} 的派息记录"
+        total: 总计
+        unattributed: 未关联证券
+        unattributed_hint: 未指定证券的收益记录。
+        yield_unavailable: 仅在您仍持有该证券、其所有持仓成本均已知、无缺失汇率，且过去 12 个月入账至其账户的每笔分红均标明证券时显示。
+      trailing_total: 最近 12 个月
+    index_chart:
+      explainer: 以期初为 100 基准，已剔除您投入或提取资金的影响。数值 121 表示 21% 的回报。
+      explainer_value_return: 以期初为 100 基准。部分账户没有资金投入或提取记录，因此这些资金未被剔除并会影响该曲线。数值 121 表示价值上涨了 21%。
+    kpi_row:
+      as_of: "截至 %{date}"
+      day_change: 当日涨跌
+      day_change_partial: "涵盖 %{covered} / %{total} 个持仓"
+      income: 收益
+      income_hint: 分红与利息
+      net_contributions: 净投入
+      no_data: 数据不足
+      period_return: 期间回报
+      unconvertible_accounts:
+        one: 已排除 1 个缺少汇率的账户
+        other: "已排除 %{count} 个缺少汇率的账户"
+      unpriced_journal_accounts:
+        one: 已排除 1 个包含未定价转出记录的账户
+        other: "已排除 %{count} 个包含未定价转出记录的账户"
+      unrealized_missing_cost_basis:
+        one: 已排除 1 个缺少成本基础的持仓
+        other: "已排除 %{count} 个缺少成本基础的持仓"
+      unrealized_unconvertible:
+        one: 已排除 1 个缺少汇率的持仓
+        other: "已排除 %{count} 个缺少汇率的持仓"
+      unrealized_pnl: 未实现盈亏
+      value: 市值
+    month_bars:
+      quarter: "%{year} 年第 %{quarter} 季度"
+    performance:
+      annualized_hint: 按自然日推算至全年；少于一年的周期不显示。
+      annualized_mwr: 年化资金加权回报率
+      annualized_twr: 年化时间加权回报率
+      annualized_value_return: 年化价值回报率
+      incomplete_title: 部分数据无法计算
+      max_drawdown: 最大回撤
+      max_drawdown_hint: 该周期内从峰值到谷底的最大跌幅。
+      mwr: 资金加权回报率（周期）
+      mwr_ambiguous_hint: 资金的投入与提取方向多次变化，因此可能有多个回报率符合这些资金流。此处显示其中之一。
+      mwr_hint: 周期内的资金加权回报率。它反映资金实际投入的时间，因此中途投入的资金会按整个周期折算 —— 这也是它可能与券商持有期收益率不同的原因。
+      rate_missing: 该周期内部分时间缺少汇率，因此受影响的数据未予显示，而不会按 1:1 换算。
+      risk_adjusted_flows_unknown: 只要有账户没有转入或转出资金的记录，就不显示。其回报包含这些资金，因此无法衡量风险调整后的回报。
+      risk_free_rate_link: 设置无风险利率
+      risk_free_rate_prompt: 夏普比率和索提诺比率将你的回报与无风险可获得的收益进行比较。设置无风险利率即可查看。
+      risk_free_rate_prompt_member: 夏普比率和索提诺比率将你的回报与无风险可获得的收益进行比较。管理员设置无风险利率后即会显示。
+      sharpe: 夏普比率
+      sharpe_hint: 每单位波动率所获得的超过无风险利率的回报。未持有任何资产的日子不计入。持有满 365 天按年化计算；不足则按持有天数计算。
+      sortino: 索提诺比率
+      sortino_hint: 与夏普比率相同，但只以低于无风险利率的下跌来衡量。未持有任何资产的日子不计入。持有满 365 天按年化计算；不足则按持有天数计算。
+      suppressed_days:
+        one: 有 1 天因无法计量而按零回报计入。
+        other: "有 %{count} 天因无法计量而按零回报计入。"
+      suppressed_days_ratios: 夏普比率和索提诺比率不计入其中未持有任何资产的日子。
+      twr: 时间加权回报率
+      twr_hint: 剔除您投入资金影响后的投资本身表现。按日计算、扣除费用，每笔投入自当日初起计入。
+      value_return: 价值回报率
+      value_return_hint: 扣除费用后的价值变化。部分账户没有资金投入或提取记录，因此这些资金未被剔除，会一并计入回报。
+      volatility: 波动率
+      volatility_hint: 按自然日（而非交易日）计算的日回报率年化标准差。
+    realized_gains:
+      excluded:
+        gain_unknown:
+          one: 有 1 笔卖出缺少已知成本基础或自身币种间汇率，已排除。
+          other: "有 %{count} 笔卖出缺少已知成本基础或自身币种间汇率，已排除。"
+        missing_exchange_rate:
+          one: 有 1 笔卖出缺少交易当日的汇率，已排除。
+          other: "有 %{count} 笔卖出缺少交易当日的汇率，已排除。"
+      excluded_title: 部分卖出未计入
+      gains: 盈利
+      losses: 亏损
+      no_sales: 此周期内没有卖出交易。
+      summary:
+        one: 来自本期 1 笔卖出
+        other: "来自本期 %{count} 笔卖出"
+    rebalance_plan:
+      actions:
+        buy: 买入
+        deploy: 投入现金
+        keep: 保留为现金
+        sell: 卖出
+      cash: 计划新增投入的现金
+      columns:
+        action: 操作
+        amount: 金额
+      copied: 已复制
+      copy: 复制为文本
+      explainer: 按资产类别列出使整体投资组合向目标靠拢的金额。未分类的持仓保持不变，且未计入税费与手续费。
+      no_cash: 没有可供投资的现金。请输入新增现金金额以查看建议配置方向。
+      on_target: 您的投资组合已符合配置目标，无需买入或卖出。
+      strategies:
+        cash_flow: 仅买入
+        hybrid: 买入并卖出
+      strategy: 如何达到目标
+      title: 再平衡计划
+      update: 更新计划
     sections:
       accounts: 账户
+      comparison: 账户对比
+      drivers: 价值变动原因
+      holdings: 持仓
+      income: 收益
+      index_chart: 回报指数
+      kpis: 概览
+      performance: 表现
+      realized_gains: 已实现盈亏
+      targets: 资产配置目标
+      value_chart: 投资组合价值
+      x_ray: 组合体检
     show:
       section_aria: "%{title} 分区。按 Enter 或空格键抓取以重新排序，然后使用方向键移动。"
       sections_aria: 投资组合分区
-      subtitle: 您的投资账户及各自价值。
+      subtitle: 您在各投资账户中的持仓，以及每个账户的价值。
       title: 投资组合
+    targets:
+      columns:
+        actual: 实际
+        asset_class: 资产类别
+        gap: 偏差
+        target: 目标
+      edit: 编辑目标
+      explainer: "当资产类别与目标的偏差在 %{band} 个百分点以内时，视为处于区间内。"
+      missing_rates_body: "缺少从 %{currencies} 到 %{currency} 的汇率。缺少汇率会遗漏部分持仓，因此暂不与您的目标进行对比。"
+      missing_rates_title: 暂无法对比您的持仓
+      nothing_classified: 您目前没有任何已知资产类别的持仓，因此无法与目标进行对比。
+      plan: 规划再平衡
+      points: "%{points} 个百分点"
+      prompt: 设置投资组合在各资产类别间的目标配比，在此查看当前偏离程度。
+      set: 设置目标
+      statuses:
+        in_band: 在区间内
+        overweight: 超配
+        underweight: 低配
+      target: "目标 %{weight}"
+      unclassified_html: "%{figures} 未分类，未计入"
+      whole_portfolio: 此分区涵盖您的整体投资组合，而不仅限于所选账户。
+    update_allocation_targets:
+      success: 资产配置目标已保存。
+    update_x_ray_settings:
+      success: 组合体检检查项已保存。
+    value_chart:
+      as_of: "截至 %{date}"
+      no_data: 数据不足，无法绘制此周期的图表。
+    x_ray:
+      all_off: 所有检查项均已关闭。
+      columns:
+        check: 检查项
+        result: 结果
+      edit: 修改检查项
+      explainer: 对整体投资组合分布情况的简单检查，仅与常见限额对比，不构成投资建议。
+      just_over: "略高于 %{share}"
+      just_under: "略低于 %{share}"
+      missing:
+        asset_classes: 部分持仓没有资产类别，因此该比例可能不准确。
+        holdings: 您目前尚未持有任何投资。
+        rates: "缺少从 %{currencies} 到 %{currency} 的汇率，因此部分资金会被排除。"
+      rules:
+        account_concentration:
+          measured_html: "您最大的账户 %{subject} 占总投资的 %{share}。上限为 %{limit}。"
+          name: 最大单一账户
+        asset_class_range:
+          measured_html: "%{subject} 占您总投资的 %{share}。合理范围为 %{limit} 至 %{maximum}。"
+          name: 资产类别配比
+        currency_concentration:
+          measured_html: "您的主币种 %{subject} 占总投资的 %{share}。下限为 %{limit}。"
+          name: 币种分布
+          other_currency_html: "%{subject} 占您总投资的 %{share}。单一外币的上限为 %{limit}。"
+        emergency_fund:
+          fail: "您的目标 %{goal} 低于设定金额。"
+          name: 应急基金
+          no_data: 未找到可作为应急基金的目标。您可以在“修改检查项”中指定目标。
+          no_rate: "您的目标 %{goal} 包含缺少汇率的货币，因此无法与目标金额对比。"
+          pass: "您的目标 %{goal} 已足额储备。"
+        liquidity:
+          measured_html: "现金占您总投资的 %{share}。下限为 %{limit}。"
+          name: 现金
+      verdicts:
+        fail: 未通过
+        no_data: 数据不足
+        pass: 通过

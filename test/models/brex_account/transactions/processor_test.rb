@@ -31,6 +31,7 @@ class BrexAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal 0, result[:failed]
     assert_equal "No linked account", result[:skipped_transactions].first[:reason]
     assert_empty result[:errors]
+    assert_equal [ nil ], processed_flags
   end
 
   test "imports linked transactions successfully" do
@@ -45,6 +46,7 @@ class BrexAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal 0, result[:failed]
     assert_empty result[:skipped_transactions]
     assert_empty result[:errors]
+    assert_equal [ true ], processed_flags
   end
 
   test "aggregates partial transaction failures" do
@@ -76,9 +78,28 @@ class BrexAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_empty result[:skipped_transactions]
     assert_equal "tx_failure", result[:errors].first[:transaction_id]
     assert_match(/Unable to parse transaction date/, result[:errors].first[:error])
+    assert_equal [ true, nil ], processed_flags
+  end
+
+  test "keeps transactions that another sync stored while this one was processing" do
+    link_brex_account!
+    corrected = @brex_account.raw_transactions_payload.first.merge("amount" => { "amount" => 2_00, "currency" => "USD" })
+    added = corrected.merge("id" => "tx_added")
+    stale_copy = BrexAccount.find(@brex_account.id)
+    stale_copy.raw_transactions_payload
+    @brex_account.update!(raw_transactions_payload: [ corrected, added ])
+
+    result = BrexAccount::Transactions::Processor.new(stale_copy).process
+
+    assert result[:success]
+    assert_equal [ corrected, added ], @brex_account.reload.raw_transactions_payload
   end
 
   private
+
+    def processed_flags
+      @brex_account.reload.raw_transactions_payload.pluck("_processed")
+    end
 
     def link_brex_account!
       account = @brex_item.family.accounts.create!(

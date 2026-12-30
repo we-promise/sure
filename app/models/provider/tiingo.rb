@@ -53,7 +53,7 @@ class Provider::Tiingo < Provider
   def usage
     with_provider_response do
       count_key = "tiingo:symbol_count:#{Date.current.strftime('%Y-%m')}"
-      symbols_used = Rails.cache.read(count_key).to_i
+      symbols_used = Rails.cache.read(count_key, raw: true).to_i
 
       UsageData.new(
         used: symbols_used,
@@ -123,7 +123,7 @@ class Provider::Tiingo < Provider
           name: security["name"],
           logo_url: nil,
           exchange_operating_mic: map_exchange_to_mic(security["exchange"]),
-          country_code: security["countryCode"].presence || country_code,
+          country_code: security["countryCode"].presence,
           currency: currency
         )
       end
@@ -217,6 +217,9 @@ class Provider::Tiingo < Provider
 
     def client
       @client ||= Faraday.new(url: base_url, ssl: self.class.faraday_ssl_options) do |faraday|
+        faraday.options.open_timeout = 5
+        faraday.options.timeout      = 20
+
         faraday.request(:retry, {
           max: 3,
           interval: 1.0,
@@ -270,7 +273,7 @@ class Provider::Tiingo < Provider
     # min_request_interval provided by RateLimitable
 
     def max_requests_per_hour
-      ENV.fetch("TIINGO_MAX_REQUESTS_PER_HOUR", MAX_REQUESTS_PER_HOUR).to_i
+      env_positive_integer("TIINGO_MAX_REQUESTS_PER_HOUR", MAX_REQUESTS_PER_HOUR)
     end
 
     # Fetches the price currency for a symbol via the search endpoint.

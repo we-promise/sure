@@ -10,8 +10,181 @@ zh-TW:
       one: 預計 %{count} 天後
       other: 預計 %{count} 天後
     day_of_month: 每月第 %{day} 天
+    frequency_presets:
+      once: 一次
+      monthly: 每月
+      weekly: 每週
+      biweekly: 每 2 週
+      semimonthly: 每月兩次
+      quarterly: 每季
+      semiannual: 每 6 個月
+      annual: 每年
+      custom: 自訂週期
+      interval: 自訂間隔
+    frequency_interval_units:
+      weekly: 週
+      monthly: 個月
+      yearly: 年
+    frequency:
+      monthly: 每月 %{day}
+      weekly: 每週%{weekday}
+      biweekly: 每 2 週的%{weekday}
+      semimonthly: 每月兩次，%{first} 和 %{second}
+      quarterly: 每季 %{day}
+      semiannual: 每 6 個月的 %{day}
+      annual: 每年%{month} %{day}
+      once: 一次
+      once_on: 僅一次，於 %{date}
+      every_n_weeks: 每 %{interval} 週的%{weekday}
+      every_n_months: 每 %{interval} 個月的 %{day}
+      every_n_years: 每 %{interval} 年的%{month} %{day}
+      custom: 自訂週期
+      last_day: 最後一天
     identify_patterns: 辨識規律
     cleanup_stale: 清理失效交易
+    actions:
+      edit_payment_link: 編輯付款連結
+      pause: 暫停
+      resume: 恢復
+      delete: 移除
+    pay_action:
+      pay: 付款
+      pay_aria: 支付 %{name}（在新分頁中開啟）
+      add_link: 新增連結
+      add_link_aria: 為 %{name} 新增付款連結
+      autopay: 自動扣款
+      autopay_aria: '%{name} 為自動扣款，在新分頁中開啟其網站'
+    new:
+      title: 新增帳單
+      income_title: 新增收入
+      start_from_title: 從我們找到的定期扣款開始
+      start_from_income_title: 從我們找到的定期入帳開始
+      start_from_hint: 選填。選擇一筆只會自動填入表單，您仍可修改任何內容。
+      candidate_meta: '%{count} 次 · 上次 %{date}'
+      search_all_prompt: 沒看到您要找的嗎？
+      search_all_cta: 搜尋您所有的交易
+      pick_different: 改從其他交易開始
+      smart_fill: 用 AI 智慧填入
+      smart_fill_applied: AI 已依據扣款紀錄建議這些值。儲存前請先檢查。
+      covered_title: 這筆交易已屬於某筆帳單
+      covered_body: '%{name} 已在追蹤這筆付款，新增帳單會重複計算。'
+      covered_open: 開啟帳單
+      covered_suggested_title: Sure 已為這筆付款建議了一筆帳單
+      covered_suggested_body: '%{name} 正在您的建議中等待確認。確認後即可開始追蹤，新帳單就不會重複計算這筆付款。相符的付款會自動連結，您也可以從帳單中連結這一筆。'
+      covered_confirm: 確認帳單
+      covered_create_anyway: 仍要另外建立帳單
+      covered_income_title: 這筆入帳已屬於某筆收入
+      covered_income_body: '%{name} 已在追蹤這筆入帳，再次新增會重複計算。'
+      covered_income_open: 開啟收入
+      covered_income_suggested_title: Sure 已建議過這筆收入
+      covered_income_suggested_body: '%{name} 正在您的建議中等待確認。新增後即可開始追蹤，這筆入帳就不會被重複計算。相符的入帳會自動連結，您也可以從收入中連結這一筆。'
+      covered_income_confirm: 新增收入
+      covered_income_create_anyway: 仍要另外新增收入
+    smart_fills:
+      stop: 停止
+      create:
+        failed: 目前無法分析扣款紀錄。表單已保留交易本身的值。
+        waiting: 正在讀取這筆扣款的紀錄，以建議帳單的詳細資料。
+        worker_unhealthy: 負責 AI 作業的背景工作可能已停止或積壓。
+      result:
+        failed: 目前無法分析這筆扣款的紀錄。交易本身的值仍保留在這裡。
+        stopped: 已停止。模型可能仍會完成這次請求，但這裡不會有任何變更。
+        no_changes: 分析已完成，沒有對這筆扣款提出任何變更。
+        access_revoked: 這筆交易已無法存取，因此無法顯示它的建議。
+    pick_entry:
+      title: 尋找要作為起點的交易
+      income_title: 尋找要作為起點的入帳
+      hint: 選擇一筆只會自動填入表單，您仍可修改任何內容。
+      search_placeholder: 依名稱、備註或商家搜尋
+      back: 返回表單
+      showing_recent: 顯示您最近的 %{count} 筆。搜尋以縮小範圍。
+      no_results: 沒有符合「%{query}」的項目。請試著減少關鍵字，或返回自行填寫表單。
+    picker_row:
+      claimed: 屬於 %{name}
+    create:
+      success: 已新增帳單
+      success_income: 已新增收入
+      due_date_required: 請輸入帳單的下次到期日
+      amount_invalid: 請以純數字輸入金額
+      amount_too_precise: 最多只能有 4 位小數
+      account_invalid: 請選擇可新增帳單的帳戶，或留空
+      category_invalid: 請選擇您的其中一個分類，或留空
+      already_exists: 此帳單已存在
+    edit:
+      trigger_label: 編輯帳單
+      title: 編輯 %{name}
+      income_title: 編輯收入 · %{name}
+    form:
+      payment_url_label: 付款連結
+      payment_url_placeholder: bank.example.com/pay
+      payment_url_hint: 您支付這筆帳單的網址。可從定期與即將到來的清單中，在新分頁開啟。
+      bank_reference_label: 銀行參考編號
+      bank_reference_placeholder: 合約或客戶編號
+      reference_only_label: 僅依參考編號比對
+      reference_only_hint: 忽略帳單名稱與收款人；只有備註中含有參考編號的付款才會相符。需要填寫銀行參考編號。
+      bank_reference_hint: 付款備註（Verwendungszweck）中固定不變的識別字串。此帳戶中備註含有該字串的付款，不論金額或日期都會與這筆帳單相符；但若帳單綁定了商家，而付款帶有不同的商家則除外。請使用具辨識度的內容，至少 3 個字元。
+      autopay_label: 自動扣款
+      autopay_hint: 保留在您的帳單清單中，但不再將它視為待辦事項。
+      more_options: 更多選項
+      notes_label: 備註
+      notes_placeholder: 帳號 4821，以 Amex 扣款
+      notes_hint: 付款時想看到的任何資訊。會顯示在帳單上。
+      apply_to_siblings:
+        one: 另一筆 %{name} 帳單也使用此連結
+        other: 其他 %{count} 筆 %{name} 帳單也使用此連結
+      submit: 儲存帳單
+      submit_income: 儲存收入
+      income_name_label: 來源
+      income_name_placeholder: 雇主、客戶、副業
+      income_amount_label: 每次發薪金額
+      income_due_on_label: 下次發薪日
+      income_account_label: 入帳至
+      income_frequency_hint: 您多久領一次薪水。請選擇日期細節以符合您的發薪日。
+      income_frequency_label: 發薪頻率
+      income_frequency_new_hint: 發薪日細節取自上方的日期。儲存後可再調整週期。
+      income_notes_placeholder: 薪資直接入帳，分配到兩個帳戶
+      income_notes_hint: 關於這筆收入值得記下的任何事。
+      name_label: 名稱
+      name_placeholder: 房租、PG&E、Netflix
+      amount_label: 金額
+      first_due_on_label: 下次到期
+      account_label: 付款帳戶
+      account_blank: 任何帳戶
+      bill_type_label: 類型
+      installment_count_label: 付款期數
+      installment_count_hint: 付完這麼多期後即結束，在此之前會顯示進度。
+      renews_on_label: 續訂日
+      trial_ends_on_label: 試用期結束
+      amount_edit_hint: 適用於今後到期的帳單。已到期的帳單會維持原本的金額。
+      income_amount_edit_hint: 適用於今後的發薪日。已到期的項目會維持原本的金額。
+      cancelled_on_label: 已取消
+      cancelled_on_hint: 記錄日期僅供您自己參考。若要停止之後的帳單出現，請暫停這筆帳單。
+      category_blank: 無分類
+      frequency_new_hint: 日期細節取自上方的到期日。儲存後可再調整週期。
+      frequency_label: 頻率
+      frequency_hint: 這筆帳單多久到期一次。請選擇日期細節以符合您的帳單明細。
+      once_on_label: 到期日
+      income_once_on_label: 日期
+      once_hint: 只在這個日期到期一次，不會重複。將這筆交易標記為一次性，就不會計入平均值。
+      income_once_hint: 只在這個日期入帳一次，不會重複。將這筆交易標記為一次性，就不會計入平均值。
+      once_new_hint: 只在上方的日期到期一次，不會重複。將這筆交易標記為一次性，就不會計入平均值。
+      income_once_new_hint: 只在上方的日期入帳一次，不會重複。將這筆交易標記為一次性，就不會計入平均值。
+      frequency_day_label: 日期
+      frequency_interval_label: 重複間隔
+      frequency_interval_unit_label: 單位
+      frequency_second_day_label: 第二個日期
+      frequency_weekday_label: 星期
+      frequency_month_label: 月份
+    update:
+      success: 帳單已更新
+      once_date_locked: 這筆付款已有紀錄，因此無法變更日期。
+      success_with_siblings:
+        one: 帳單已更新，付款連結也已複製到另外 1 筆帳單
+        other: 帳單已更新，付款連結也已複製到另外 %{count} 筆帳單
+    manage:
+      title: 您的帳單都在「帳單」頁面
+      description: 在那裡新增、編輯、暫停及支付所有帳單。此頁面用於控制偵測。
+      cta: 開啟所有帳單
     settings:
       enable_label: 啟用定期交易
       enable_description: 自動偵測定期交易規律，並顯示即將發生的預估交易。
@@ -24,13 +197,17 @@ zh-TW:
       - CSV 匯入完成（包含交易、證券交易、帳戶等）
       - 任何供應商同步完成（如 Plaid, SimpleFIN 等）
     identified: 已辨識出 %{count} 個定期交易規律
+    identify_already_running: 偵測正在執行中，請稍後再回來查看。
     cleaned_up: 已清理 %{count} 個失效的定期交易
-    marked_inactive: 定期交易已標記為停用
-    marked_active: 定期交易已標記為啟用
-    deleted: 定期交易已刪除
-    confirm_delete: 您確定要刪除此定期交易嗎？
+    marked_inactive: 已暫停。在您恢復之前，它不會再出現。
+    marked_active: 已恢復。
+    deleted: 已移除帳單。您的交易並未變更。
+    deleted_income: 已移除收入。您的交易並未變更。
+    confirm_delete: 要將 %{name} 從帳單中移除嗎？您的交易會完全維持原樣，這只會移除這筆帳單及其付款週期。
+    confirm_delete_income: 要移除收入 %{name} 嗎？您的交易會完全維持原樣，這只會移除這筆收入及其週期。
     marked_as_recurring: 交易已標記為定期交易
     already_exists: 此規律已存在手動建立的定期交易
+    already_covered: 這筆交易已與某筆定期交易相符
     creation_failed: 建立定期交易失敗。請檢查交易詳情並再試一次。
     unexpected_error: 建立定期交易時發生預期之外的錯誤
     amount_range: 範圍：%{min} 至 %{max}
@@ -40,18 +217,35 @@ zh-TW:
     table:
       merchant: 名稱
       amount: 金額
-      expected_day: 預計日期
+      frequency: 頻率
       next_date: 下次交易日
       last_occurrence: 最近一次發生
       status: 狀態
       actions: 操作
     status:
       active: 啟用中
-      inactive: 已停用
+      inactive: 已暫停
+      suggested: 可能的帳單
+      paused: 已暫停
+      ended: 已忽略
+    suggested:
+      title: 可能的新帳單
+      seen_count:
+        one: 出現過 1 次
+        other: 出現過 %{count} 次
+      collapsed_hint: 點一下以檢查
+      confirm: 新增帳單
+      dismiss: 不是帳單
+    suggested_income:
+      title: 可能的新收入
+      confirm: 新增收入
+      dismiss: 不是收入
+    confirmed: 帳單已新增至您的定期交易
+    confirmed_income: 收入已新增至您的定期交易
+    dismissed: 已忽略。之後不會再建議這個規律。
     badges:
       manual: 手動
     transfer_marked_as_recurring: 轉帳已標記為定期
     transfer_already_exists: 這組帳戶之間已經有一筆定期轉帳了
     transfer_creation_failed: 建立定期轉帳失敗，請檢查轉帳內容後再試一次。
     transfer_feature_disabled: 這個家庭已停用定期交易
-    expected_on: 預計於 %{date}
