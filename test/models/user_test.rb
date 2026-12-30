@@ -2133,22 +2133,34 @@ class UserTest < ActiveSupport::TestCase
     assert_equal 5, @user.reload.preferences["reports_biggest_expenses_limit"]
   end
 
-  test "bottom_bar_hidden_keys is empty until the user hides an entry" do
+  test "bottom_bar_hidden_keys is Portfolio alone until the user changes the bar" do
     @user.update!(preferences: {})
 
-    assert_equal [], @user.bottom_bar_hidden_keys
+    assert_equal %w[portfolio], @user.bottom_bar_hidden_keys
+  end
+
+  # It holds the default, so a form that does not offer Portfolio must not add
+  # it to the bar.
+  test "update_bottom_bar keeps Portfolio hidden until it is shown" do
+    @user.update!(preferences: {})
+
+    @user.update_bottom_bar(hidden: %w[bills])
+    assert_equal %w[bills portfolio], @user.reload.bottom_bar_hidden_keys
+
+    @user.update_bottom_bar(hidden: [], shown: %w[bills portfolio])
+    assert_equal [], @user.reload.bottom_bar_hidden_keys
   end
 
   test "update_bottom_bar keeps only known entry keys" do
     @user.update_bottom_bar(hidden: %w[bills reports settings ../admin])
 
-    assert_equal %w[bills reports], @user.reload.bottom_bar_hidden_keys
+    assert_equal %w[bills reports portfolio], @user.reload.bottom_bar_hidden_keys
   end
 
   test "update_bottom_bar never hides home" do
     @user.update_bottom_bar(hidden: %w[home bills])
 
-    assert_equal %w[bills], @user.reload.bottom_bar_hidden_keys
+    assert_equal %w[bills portfolio], @user.reload.bottom_bar_hidden_keys
   end
 
   # An entry the form did not offer (Portfolio while preview is off) is in
@@ -2161,13 +2173,13 @@ class UserTest < ActiveSupport::TestCase
     assert_equal %w[reports portfolio], @user.reload.bottom_bar_hidden_keys
   end
 
-  test "update_bottom_bar clears the preference once nothing is hidden" do
+  test "update_bottom_bar clears the preference once the bar is back to the default" do
     @user.update_bottom_bar(hidden: %w[bills])
 
     @user.update_bottom_bar(hidden: [], shown: %w[bills])
 
     assert_not @user.reload.preferences.key?("bottom_bar_hidden")
-    assert_equal [], @user.bottom_bar_hidden_keys
+    assert_equal %w[portfolio], @user.bottom_bar_hidden_keys
   end
 
   test "update_bottom_bar leaves every other preference unchanged" do
@@ -2181,7 +2193,7 @@ class UserTest < ActiveSupport::TestCase
     @user.update_bottom_bar(hidden: %w[bills])
 
     @user.reload
-    assert_equal %w[bills], @user.bottom_bar_hidden_keys
+    assert_equal %w[bills portfolio], @user.bottom_bar_hidden_keys
     assert_equal others, @user.preferences.except("bottom_bar_hidden")
   end
 
@@ -2196,6 +2208,6 @@ class UserTest < ActiveSupport::TestCase
 
     @user.reload
     assert @user.show_balance_updates?
-    assert_equal %w[bills], @user.bottom_bar_hidden_keys
+    assert_equal %w[bills portfolio], @user.bottom_bar_hidden_keys
   end
 end

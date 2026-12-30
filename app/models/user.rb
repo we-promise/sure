@@ -918,11 +918,14 @@ class User < ApplicationRecord
   # The `key:` of each main nav entry (ApplicationHelper#main_nav_items).
   BOTTOM_BAR_KEYS = %w[home transactions bills reports plan portfolio assistant].freeze
 
-  # Nav entries the user has taken off the phone bottom bar in Settings >
+  # Off the bar until the user chooses it.
+  BOTTOM_BAR_HIDDEN_BY_DEFAULT = %w[portfolio].freeze
+
+  # Nav entries left off the phone bottom bar, as chosen in Settings >
   # Appearance. The desktop sidebar ignores it.
   def bottom_bar_hidden_keys
     keys = preferences&.dig("bottom_bar_hidden")
-    keys.is_a?(Array) ? keys : []
+    keys.is_a?(Array) ? keys : BOTTOM_BAR_HIDDEN_BY_DEFAULT
   end
 
   # Hides the `hidden` entries and shows the `shown` ones; an entry in neither
@@ -932,8 +935,8 @@ class User < ApplicationRecord
     hideable = BOTTOM_BAR_KEYS - [ "home" ]
 
     with_locked_preferences do |prefs|
-      keys = hideable & (Array(prefs["bottom_bar_hidden"]) - Array(shown).map(&:to_s) + Array(hidden).map(&:to_s))
-      keys.empty? ? prefs.delete("bottom_bar_hidden") : prefs["bottom_bar_hidden"] = keys
+      keys = hideable & (prefs.fetch("bottom_bar_hidden", BOTTOM_BAR_HIDDEN_BY_DEFAULT) - Array(shown).map(&:to_s) + Array(hidden).map(&:to_s))
+      keys == BOTTOM_BAR_HIDDEN_BY_DEFAULT ? prefs.delete("bottom_bar_hidden") : prefs["bottom_bar_hidden"] = keys
     end
   end
 

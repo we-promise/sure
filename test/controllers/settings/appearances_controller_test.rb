@@ -141,18 +141,18 @@ class Settings::AppearancesControllerTest < ActionDispatch::IntegrationTest
     user = users(:family_admin)
     sign_in user
 
-    patch settings_appearance_path, params: { user: { bottom_bar: bar_params(bills: "0", reports: "0") } }
+    patch settings_appearance_path, params: { user: { bottom_bar: bar_params(bills: "0", reports: "0", portfolio: "0") } }
 
     assert_redirected_to settings_appearance_path
-    assert_equal %w[bills reports], user.reload.bottom_bar_hidden_keys
+    assert_equal %w[bills reports portfolio], user.reload.bottom_bar_hidden_keys
   end
 
-  test "saving the bottom bar with every entry checked clears the preference" do
+  test "saving the bottom bar with everything but Portfolio checked clears the preference" do
     user = users(:family_admin)
     user.update_bottom_bar(hidden: %w[bills reports])
     sign_in user
 
-    patch settings_appearance_path, params: { user: { bottom_bar: bar_params } }
+    patch settings_appearance_path, params: { user: { bottom_bar: bar_params(portfolio: "0") } }
 
     assert_redirected_to settings_appearance_path
     assert_not user.reload.preferences.key?("bottom_bar_hidden")
@@ -183,7 +183,7 @@ class Settings::AppearancesControllerTest < ActionDispatch::IntegrationTest
 
     patch settings_appearance_path, params: { user: { dashboard_two_column: "1" } }
 
-    assert_equal %w[reports], user.reload.bottom_bar_hidden_keys
+    assert_equal %w[reports portfolio], user.reload.bottom_bar_hidden_keys
   end
 
   test "a hidden entry leaves the bottom bar but stays in the sidebar" do
@@ -209,7 +209,7 @@ class Settings::AppearancesControllerTest < ActionDispatch::IntegrationTest
     user = users(:family_admin)
     user.family.update!(recurring_transactions_disabled: true)
     set_preview(user, true)
-    user.update_bottom_bar(hidden: %w[reports])
+    user.update_bottom_bar(hidden: %w[reports], shown: %w[portfolio])
     sign_in user
 
     get root_path
@@ -221,6 +221,54 @@ class Settings::AppearancesControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes bottom_bar_hrefs, bills_path
     assert_not_includes bottom_bar_hrefs, portfolio_path
     assert_not_includes sidebar_hrefs, portfolio_path
+  end
+
+  test "Portfolio can only be added to a full bar once another entry is taken off" do
+    user = users(:family_admin)
+    set_preview(user, true)
+    user.family.update!(assistant_type: "builtin")
+    sign_in user
+
+    get root_path
+    assert_equal ApplicationHelper::BOTTOM_BAR_LIMIT, bottom_bar_hrefs.size
+    get settings_appearance_path
+    assert_select "input[type=checkbox][name=?][disabled]:not([checked])", "user[bottom_bar][portfolio]", count: 1
+    assert_select "input[type=checkbox][name=?][checked]:not([disabled])", "user[bottom_bar][reports]", count: 1
+
+    patch settings_appearance_path, params: { user: { bottom_bar: bar_params(reports: "0", portfolio: "0") } }
+    get settings_appearance_path
+    assert_select "input[type=checkbox][name=?]:not([disabled]):not([checked])", "user[bottom_bar][portfolio]", count: 1
+
+    patch settings_appearance_path, params: { user: { bottom_bar: bar_params(reports: "0") } }
+    get root_path
+    assert_equal ApplicationHelper::BOTTOM_BAR_LIMIT, bottom_bar_hrefs.size
+    assert_includes bottom_bar_hrefs, portfolio_path
+    get settings_appearance_path
+    assert_select "input[type=checkbox][name=?][disabled]:not([checked])", "user[bottom_bar][reports]", count: 1
+  end
+
+  # A form sent from an old page, or an entry that becomes available later (the
+  # assistant switched on), can leave seven chosen.
+  test "Portfolio gives way when more entries are chosen than the bar holds" do
+    user = users(:family_admin)
+    set_preview(user, true)
+    user.family.update!(assistant_type: "builtin")
+    sign_in user
+
+    patch settings_appearance_path, params: { user: { bottom_bar: bar_params } }
+    get root_path
+    assert_equal ApplicationHelper::BOTTOM_BAR_LIMIT, bottom_bar_hrefs.size
+    assert_not_includes bottom_bar_hrefs, portfolio_path
+    assert_includes bottom_bar_hrefs, chats_path
+
+    get settings_appearance_path
+    assert_select "input[type=checkbox][name=?][disabled]:not([checked])", "user[bottom_bar][portfolio]", count: 1
+    # Locked, so it posts nothing: the choice is kept for when there is room.
+    assert_select "input[type=hidden][name=?]", "user[bottom_bar][portfolio]", count: 0
+
+    patch settings_appearance_path, params: { user: { bottom_bar: bar_params(reports: "0").except("portfolio") } }
+    get root_path
+    assert_includes bottom_bar_hrefs, portfolio_path
   end
 
   private

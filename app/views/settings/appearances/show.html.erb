@@ -81,26 +81,28 @@
 <% end %>
 
 <% unless Current.user.ui_layout_intro? %>
-  <%= settings_section title: t(".bottom_bar_title"), subtitle: t(".bottom_bar_subtitle") do %>
+  <%= settings_section title: t(".bottom_bar_title"), subtitle: t(".bottom_bar_subtitle", limit: ApplicationHelper::BOTTOM_BAR_LIMIT) do %>
     <div>
       <%= form_with url: settings_appearance_path, method: :patch,
             class: "p-3",
             data: { controller: "auto-submit-form" } do |f| %>
         <div class="grid gap-2 sm:grid-cols-2">
-          <% hidden_keys = @user.bottom_bar_hidden_keys %>
+          <% bar_keys = bottom_bar_items(main_nav_items).pluck(:key) %>
           <% main_nav_items.each do |item| %>
             <% key = item[:key] %>
             <% home = key == "home" %>
-            <label class="<%= class_names("flex items-center gap-2.5 rounded-lg px-3 py-2 transition-colors", home ? "cursor-not-allowed" : "cursor-pointer hover:bg-surface-inset") %>"
+            <% on_bar = bar_keys.include?(key) %>
+            <% locked = home || (!on_bar && bar_keys.size >= ApplicationHelper::BOTTOM_BAR_LIMIT) %>
+            <label class="<%= class_names("flex items-center gap-2.5 rounded-lg px-3 py-2 transition-colors", locked ? "cursor-not-allowed" : "cursor-pointer hover:bg-surface-inset") %>"
                    for="user_bottom_bar_<%= key %>">
-              <%# Home is always on the bar, so it posts nothing. %>
-              <%= hidden_field_tag "user[bottom_bar][#{key}]", "0", id: nil unless home %>
-              <%= check_box_tag "user[bottom_bar][#{key}]", "1", home || hidden_keys.exclude?(key),
+              <%# A locked entry posts nothing, so it keeps the state it has. %>
+              <%= hidden_field_tag "user[bottom_bar][#{key}]", "0", id: nil unless locked %>
+              <%= check_box_tag "user[bottom_bar][#{key}]", "1", on_bar,
                     id: "user_bottom_bar_#{key}",
-                    disabled: home,
+                    disabled: locked,
                     class: "checkbox checkbox--light mt-0.5",
                     data: { auto_submit_form_target: "auto" } %>
-              <span class="text-sm text-primary"><%= item[:name] %></span>
+              <span class="<%= class_names("text-sm", locked && !home ? "text-subdued" : "text-primary") %>"><%= item[:name] %></span>
             </label>
           <% end %>
         </div>
