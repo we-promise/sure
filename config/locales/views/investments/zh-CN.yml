@@ -98,6 +98,15 @@ zh-CN:
       riester:
         short: Riester
         long: Riester 养老金
+      ike:
+        short: IKE
+        long: 个人退休账户（IKE）
+      ikze:
+        short: IKZE
+        long: 个人退休保障账户（IKZE）
+      stock_plan:
+        short: 股权计划
+        long: 员工股权计划（RSU、期权）
       nps:
         short: NPS
         long: 国家养老金系统
@@ -191,5 +200,7 @@ zh-CN:
     value_tooltip:
       cash: 现金
       holdings: 持仓
+      projected: 预计余额
+      scheduled: 已计划
       total: 投资组合余额
       total_value_tooltip: 投资组合总余额是券商现金（可用于交易）与当前持仓市值之和。

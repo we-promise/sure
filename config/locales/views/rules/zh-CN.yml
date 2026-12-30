@@ -3,6 +3,63 @@ zh-CN:
   rules:
     no_action: 无操作
     no_condition: 无条件
+    unsupported_action: 不支持的操作
+    health:
+      page_title: 规则健康检查
+      description: 规则按从上到下的顺序运行。此报告检查重复、冲突和无效的规则，且仅统计您可见账户中的匹配项。
+      loading: 正在检查您的规则…
+      no_findings: 未发现重复、冲突或被遮蔽的规则。
+      rule_label: "#%{position} %{name}"
+      inactive: "（已停用）"
+      attributes:
+        category_id: 分类
+        notes: 备注
+        merchant_id: 商户
+        name: 名称
+        excluded: 已排除
+        transfer: 转账或付款
+        investment_activity_label: 活动标签
+      duplicates:
+        title: 重复规则
+        entry_html: "%{rules} 具有相同的条件、起始日期和操作。"
+      conflicts:
+        title: 冲突规则
+        entry_html: "%{rules} 具有相同的条件，但对%{attribute}设置了不同的值。"
+        wins_order_html: "%{rule} 生效：它排在最前。"
+        wins_stop_html: "%{rule} 生效：它排在最前，并会停止其下方的规则。"
+        no_winner: 这些规则均未启用，因此同步时都不会运行。
+        uncertain: 匹配的交易存在不确定性，因此生效的规则可能不同。
+        blocked_html: "此组中没有规则生效。更靠前的规则优先（%{rules}）。"
+      shadowed:
+        title: 被遮蔽规则
+        stopped_html: "%{rule} 不会产生任何更改：%{by} 在其全部 %{count} 笔匹配交易上停止了后续处理。"
+        claimed_html: "%{rule} 不会产生任何更改：其全部 %{count} 笔匹配交易的%{attributes}已被 %{by} 设置。"
+      overlaps:
+        title: 重叠规则
+        entry_html: "%{rule} 与排在前面的 %{other} 都会设置%{attributes}。"
+        shared:
+          one: "在其 %{total} 笔匹配中，有 %{count} 笔也被上方规则匹配。"
+          other: "在其 %{total} 笔匹配中，有 %{count} 笔也被上方规则匹配。"
+        same_text: 它们的条件指定了相同或包含关系的文本。
+      match_nothing:
+        title: 当前无任何匹配
+      failed:
+        title: 无法检查
+    similar_rules:
+      title:
+        one: 已存在相似规则
+        other: 已存在相似规则
+      shared:
+        one: 两条规则在您可见的账户中共同匹配了 1 笔交易。
+        other: "两条规则在您可见的账户中共同匹配了 %{count} 笔交易。"
+      wins: 它排在此规则之前运行，因此在两者共同匹配的交易上，该规则会优先生效。
+      cancel: 取消
+      save_anyway: 仍然保存
+    ai_unavailable:
+      title: "以下功能不会运行 AI：%{features}"
+    action_executors:
+      append_transaction_notes: 向交易备注追加一行
+      set_transaction_notes: 设置交易备注
     notification_baseline_timed_out: 此规则仍处于关闭状态。检查它已匹配的历史交易耗时过长，若不进行检查，将会就所有这些匹配交易发送通知邮件。请简化其条件，然后重新开启。
     category_rule_cta:
       close: 关闭
@@ -70,6 +127,8 @@ zh-CN:
       on_or_after: "%{resource} 在 %{date} 当日或之后"
       stop_processing: 停止
       stop_processing_hint: 列表靠后的规则不会更改此规则匹配的交易。
+      apply_immediately: 立即
+      apply_immediately_hint: 在手动创建或编辑交易、批量编辑、分类页面、通过 API 或由助手操作后，连同其上方处于激活状态的规则一起立即运行。
     form:
       rule_name_label: 规则名称（可选）
       rule_name_placeholder: 为此规则输入名称
@@ -81,14 +140,18 @@ zh-CN:
       then: 然后
       stop_processing_label: 停止处理后续规则
       stop_processing_description: 列表中靠后的规则不会更改此规则匹配的交易。
+      apply_immediately_label: 立即应用于新增和更改的交易
+      apply_immediately_description: 在手动创建或编辑交易、批量编辑、分类页面、通过 API 或由助手操作后立即运行，并仍会在夜间运行。
       group_label: 分组（可选）
       group_select_label: 分组
       no_group: 无分组
       new_group_label: 或新分组
       new_group_placeholder: 新分组的名称
       group_hint: 分组仅用于整理列表。分组中的规则在其分组所在位置依次运行。
+      unavailable_selection: 所选项已不再可用
     index:
       page_title: 规则
+      rule_health: 规则健康检查
       delete_all_rules: 删除所有规则
       new_rule: 新建规则
       ai_cost_warning: 启用 AI 的规则操作会产生费用。请务必尽可能精确地筛选，以避免不必要的成本。
@@ -173,6 +236,7 @@ zh-CN:
       execution_types:
         manual: 手动
         scheduled: 定时
+        immediate: 立即
       statuses:
         pending: 待处理
         success: 成功
@@ -184,6 +248,8 @@ zh-CN:
       confirm_button: 重置缓存
       success: AI 缓存正在清除，这可能需要一点时间。
     condition_filters:
+      transaction_additional_detail:
+        label: 其他详情（键=值）
       transaction_type:
         income: 收入
         expense: 支出
