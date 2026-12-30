@@ -7,7 +7,7 @@ class ImportsController < ApplicationController
   before_action :require_statement_import_permission!, only: %i[update publish destroy revert apply_template cancel reread]
   before_action :require_writable_import_accounts!, only: %i[publish revert destroy reread]
   before_action :reject_guest_family_config_import!, except: %i[index new show summary]
-  before_action :require_guest_writable_created_accounts!, only: %i[revert destroy]
+  before_action :require_writable_created_accounts!, only: %i[revert destroy]
   before_action :reject_guest_new_categories_or_tags!, only: :publish
 
   requires_ai :extract_pdf, only: :reread
@@ -233,11 +233,9 @@ class ImportsController < ApplicationController
     end
 
     # Reverting or deleting an import also destroys the accounts it created,
-    # which require_writable_import_accounts! leaves out. Guests are read-only
-    # by design, so they may only do that to accounts they can write.
-    def require_guest_writable_created_accounts!
-      return unless Current.user.guest?
-
+    # which require_writable_import_accounts! leaves out. They may be private
+    # to whoever published, so only someone who can write to them may do that.
+    def require_writable_created_accounts!
       created_ids = @import.accounts.pluck(:id)
       writable_ids = Current.family.accounts.writable_by(Current.user).where(id: created_ids).pluck(:id)
       return if (created_ids - writable_ids).empty?

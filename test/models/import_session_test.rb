@@ -178,6 +178,47 @@ class ImportSessionTest < ActiveSupport::TestCase
     end
   end
 
+  test "only the owner of a session's accounts can resume it" do
+    family = families(:dylan_family)
+    publisher = users(:family_member)
+    session = session_failed_after_accounts(family, publisher)
+
+    error = assert_raises(ImportSession::ConflictError) { session.publish_later(user: users(:family_admin)) }
+    assert_match "Only the person who started", error.message
+    assert session.reload.failed?
+
+    assert_no_difference "session.imports.count" do
+      assert_raises(ImportSession::ConflictError) do
+        attach_chunk(session, 3, transaction_records, user: users(:family_admin))
+      end
+    end
+
+    # The job checks too, in case the accounts changed hands while it waited.
+    assert_no_difference([ "Account.count", "Entry.count" ]) do
+      ImportSessionJob.perform_now(session, publisher_id: users(:family_admin).id)
+    end
+    assert session.reload.failed?
+
+    session.publish_later(user: publisher)
+    perform_enqueued_jobs(only: ImportSessionJob)
+
+    assert session.reload.complete?, session.error_details.to_s
+    owners = family.accounts.where(name: [ "Session Checking", "Session Savings" ]).map(&:owner)
+    assert_equal [ publisher, publisher ], owners
+  end
+
+  test "a session that failed before creating accounts can be published by someone else" do
+    family = families(:dylan_family)
+    session = family.import_sessions.create!(status: :failed)
+    attach_chunk(session, 1, entity_records)
+
+    session.publish_later(user: users(:family_member))
+    perform_enqueued_jobs(only: ImportSessionJob)
+
+    assert session.reload.complete?, session.error_details.to_s
+    assert_equal users(:family_member), family.accounts.find_by!(name: "Session Checking").owner
+  end
+
   test "republishing failed session skips complete chunks and retries failed chunks" do
     session = @family.import_sessions.create!(expected_chunks: 2)
     session.attach_chunk!(
@@ -840,6 +881,23 @@ class ImportSessionTest < ActiveSupport::TestCase
   end
 
   private
+    def attach_chunk(session, sequence, records, user: nil)
+      session.attach_chunk!(sequence: sequence, content: build_ndjson(records),
+        filename: "chunk-#{sequence}.ndjson", content_type: "application/x-ndjson", user: user)
+    end
+
+    # The state a lost worker leaves: the first chunk created "Session Checking",
+    # and the second, which adds "Session Savings", never ran.
+    def session_failed_after_accounts(family, publisher)
+      session = family.import_sessions.create!
+      attach_chunk(session, 1, entity_records)
+      session.publish(publisher_id: publisher.id)
+      session.update!(status: :failed)
+      savings = entity_records.first.deep_merge(data: { id: "acct-2", name: "Session Savings" })
+      attach_chunk(session, 2, [ savings, *transaction_records ])
+      session
+    end
+
     def entity_records
       [
         {

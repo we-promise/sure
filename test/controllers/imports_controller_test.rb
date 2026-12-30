@@ -836,6 +836,36 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
   end
 
+  test "only someone who can write to the accounts an import created can revert or delete it" do
+    creator = users(:family_member)
+    other = users(:family_admin)
+    families(:dylan_family).update!(default_account_sharing: "private")
+    sign_in creator
+    import = qif_import_with_embedded_account("Creator's private savings")
+    publish_as_job(import)
+    account = import.reload.accounts.sole
+    assert_equal creator, account.owner
+    assert_not account.shared_with?(other)
+
+    sign_in other
+    assert_no_difference([ "Import.count", "Account.count", "Entry.count" ]) do
+      perform_enqueued_jobs(only: RevertImportJob) { put revert_import_url(import) }
+      assert_redirected_to imports_path
+      assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+
+      delete import_url(import)
+      assert_redirected_to imports_path
+      assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    end
+    assert import.reload.complete?
+
+    sign_in creator
+    assert_difference("Account.count", -1) do
+      perform_enqueued_jobs(only: RevertImportJob) { put revert_import_url(import) }
+    end
+    assert import.reload.pending?
+  end
+
   test "member cannot publish QIF import whose embedded account matches a read only shared account" do
     import = qif_import_with_embedded_account(accounts(:credit_card).name)
     QifImport.any_instance.expects(:publish_later).never
@@ -919,6 +949,23 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an import stops when its publisher leaves the family before it creates accounts" do
+    member = users(:family_member)
+    sign_in member
+
+    [ :qif_import_with_embedded_account, :csv_import_with_account ].each do |build|
+      import = send(build, "Left behind #{build}", user: member)
+      post publish_import_url(import)
+      job = enqueued_jobs.reverse.find { |enqueued| enqueued["job_class"] == "ImportJob" }
+
+      assert_no_difference([ "Account.count", "Entry.count" ]) do
+        ImportJob.perform_now(import.reload, publish_token: job["arguments"].last["publish_token"], publisher_id: SecureRandom.uuid)
+      end
+      assert import.reload.failed?
+      assert_match "no longer in the family", import.error
+    end
+  end
+
   test "a QIF account name is matched to the account the publisher can write to" do
     accounts(:investment).update!(name: accounts(:depository).name)
     import = qif_import_with_embedded_account(accounts(:depository).name)
@@ -963,6 +1010,25 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
       assert_equal "complete", import.reload.status, import.error
       assert account.entries.exists?(import: import)
     end
+  end
+
+  test "publishing a QIF file takes the same account queries however many accounts it names" do
+    counts = [ 1, 6 ].map do |size|
+      import = qif_import_with_embedded_account("New QIF account")
+      extra = Array.new(size - 1) { |index| "!Account\nNExtra account #{index}\nTBank\n^\n" }.join
+      import.update_columns(raw_file_str: extra + import.raw_file_str)
+      import = QifImport.find(import.id)
+      assert_equal size, import.qif_accounts.size
+
+      queries = 0
+      counter = ->(*, payload) { queries += 1 if payload[:sql].include?('FROM "accounts"') }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+        import.publish_later(user: users(:family_member))
+      end
+      queries
+    end
+
+    assert_equal counts.first, counts.second
   end
 
   test "a QIF account name that two writable accounts have stops the import" do

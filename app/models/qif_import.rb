@@ -125,10 +125,10 @@ class QifImport < Import
   end
 
   # Embedded QIF accounts and per-row account names are matched to accounts by
-  # name when the import runs, in the publisher's view (see account_named).
+  # name when the import runs, in the publisher's view (see accounts_for_names).
   # Checked here first, so that a name nobody can resolve is refused right away.
   def publish_later(user: Current.user)
-    qif_account_names.each { |name| account_named(name, user) } if user
+    accounts_for_names(qif_account_names, user) if user
     super
   end
 
@@ -201,18 +201,27 @@ class QifImport < Import
       user ? visible - accounts_named(names, family.accounts.writable_by(user)).pluck(:name) : visible
     end
 
-    # The one account with this name the user can write to, or nil when they
+    # For each name, the one account the user can write to, or nil when they
     # can see none, which imports into a new account. A name that only a hidden
     # account has is therefore treated like any unknown name.
-    def account_named(name, user)
-      writable = accounts_named(name, family.accounts.writable_by(user)).limit(2).to_a
-      return writable.first if writable.one?
+    def accounts_for_names(names, user)
+      writable = accounts_named(names, family.accounts.writable_by(user)).group_by(&:name)
+      read_only = accounts_named(names - writable.keys, matchable_accounts(user)).pluck(:name).to_set
 
-      if writable.many?
-        raise Import::MappingError, "You have more than one account named '#{name}'. Rename one of them so the import knows which to use."
-      elsif accounts_named(name, matchable_accounts(user)).exists?
-        raise Import::MappingError, "You do not have write access to the account '#{name}'."
+      names.index_with do |name|
+        matches = writable.fetch(name, [])
+        if matches.many?
+          raise Import::MappingError, "You have more than one account named '#{name}'. Rename one of them so the import knows which to use."
+        elsif read_only.include?(name)
+          raise Import::MappingError, "You do not have write access to the account '#{name}'."
+        end
+
+        matches.first
       end
+    end
+
+    def account_named(name, user)
+      accounts_for_names([ name ], user)[name]
     end
 
     def parsed_transactions_with_splits
@@ -597,7 +606,7 @@ class QifImport < Import
       # Queued before the job was told who published, and checked by name then.
       return family.accounts.find_by(name: name) unless publisher_id
 
-      user = publisher || raise(Import::MappingError, "The person who published this import is no longer in the family.")
+      user = publisher
       account_named(name, user) || begin
         # Another import of theirs may be creating this account right now.
         # Creating one holds this lock until it commits, so look again after it.

@@ -544,9 +544,13 @@ class Import < ApplicationRecord
   end
 
   # Owns the accounts an import creates from the names in a file, so that the
-  # publisher's next import matches them. nil leaves the default owner.
+  # publisher's next import matches them. nil, for a job queued without a
+  # publisher, leaves the default owner; a publisher who left stops the import.
   def publisher
-    family.users.find_by(id: publisher_id) if publisher_id
+    return unless publisher_id
+
+    family.users.find_by(id: publisher_id) ||
+      raise(MappingError, "The person who published this import is no longer in the family.")
   end
 
   # The accounts a name in the file may be matched to: a match, or a refusal
