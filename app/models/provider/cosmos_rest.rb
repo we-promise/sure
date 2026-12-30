@@ -4,7 +4,7 @@
 # endpoint. Each chain passes its own node; Onchain::Chains::COSMOS_SDK names the
 # default and the environment variable self-hosters override it with.
 class Provider::CosmosRest
-  include HTTParty
+  include ProxiedHttparty
   include Provider::HttpTransport
   include Provider::RateLimitable
   extend SslConfigurable

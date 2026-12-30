@@ -5,7 +5,7 @@
 # Tokens are identified by chain and contract rather than by symbol, which is
 # what lets this price assets a ticker-based market data provider does not list.
 class Provider::DefiLlama
-  include HTTParty
+  include ProxiedHttparty
   include Provider::HttpTransport
   extend SslConfigurable
 
