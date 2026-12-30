@@ -23,6 +23,10 @@ class Provider::Coinbase
   # CDP API base URL
   API_BASE_URL = "https://api.coinbase.com".freeze
 
+  # Coinbase's maximum page size (the default is 25); next_uri carries it
+  # forward to later pages.
+  PAGE_SIZE = 100
+
   base_uri API_BASE_URL
   default_options.merge!({ timeout: 30 }.merge(httparty_ssl_options))
 
@@ -38,9 +42,11 @@ class Provider::Coinbase
     get("/v2/user")["data"]
   end
 
-  # Get all accounts (wallets)
+  # Get all accounts (wallets). Coinbase keeps a wallet for every asset a user
+  # has ever touched, often several hundred, and lists them in no balance
+  # order, so any cap here can drop wallets that hold money.
   def get_accounts
-    paginated_get("/v2/accounts")
+    paginated_get("/v2/accounts?limit=#{PAGE_SIZE}", limit: nil)
   end
 
   # Get single account details
@@ -49,8 +55,11 @@ class Provider::Coinbase
   end
 
   # Get transactions for an account
-  def get_transactions(account_id, limit: 100)
-    paginated_get("/v2/accounts/#{account_id}/transactions", limit: limit)
+  # Returns the wallet's whole history by default: Coinbase lists it
+  # newest-first, so any cap drops the oldest transactions, which are the
+  # ones realized gains depend on.
+  def get_transactions(account_id, limit: nil)
+    paginated_get("/v2/accounts/#{account_id}/transactions?limit=#{PAGE_SIZE}", limit: limit)
   end
 
   # Get buy transactions for an account
@@ -110,9 +119,14 @@ class Provider::Coinbase
       handle_response(response)
     end
 
+    # Follows Coinbase's next_uri cursor. limit: nil fetches every page. A page
+    # can be empty and still point to a next one (Coinbase filters pages by
+    # permissions), so only a cursor already followed ends the walk early, and
+    # it does so as a partial result: the list is incomplete, never complete.
     def paginated_get(path, limit: 100)
       results = []
       next_uri = nil
+      seen_uris = Set.new
       fetched = 0
 
       loop do
@@ -132,23 +146,28 @@ class Provider::Coinbase
         )
 
         data = handle_response(response)
-        results.concat(data["data"] || [])
-        fetched += (data["data"] || []).size
+        page = data["data"] || []
+        results.concat(page)
+        fetched += page.size
 
-        break if fetched >= limit
-        break unless data.dig("pagination", "next_uri")
+        break if limit && fetched >= limit
 
         next_uri = data.dig("pagination", "next_uri")
+        break if next_uri.blank?
+
+        unless seen_uris.add?(next_uri)
+          raise PartialResultError.new("Coinbase repeated a pagination cursor (#{next_uri})", results.first(limit || results.size))
+        end
       end
 
-      results.first(limit)
+      results.first(limit || results.size)
     rescue RateLimitError => e
       # Earlier pages already fetched are real data -- raising RateLimitError
       # here as before would discard them along with the pages never reached,
       # forcing every later sync to restart this backfill from page one.
       # Nothing to preserve on a first-page limit, so that case still raises
       # RateLimitError exactly as before.
-      raise PartialResultError.new(e.message, results.first(limit)) if results.any?
+      raise PartialResultError.new(e.message, results.first(limit || results.size)) if results.any?
       raise
     end
 

@@ -1,0 +1,13 @@
+---
+zh-CN:
+  activerecord:
+    errors:
+      models:
+        equity_grant:
+          attributes:
+            account:
+              not_an_investment: 必须是投资账户
+        equity_vest:
+          attributes:
+            units_withheld:
+              exceeds_units: 不能超过归属的份额数量

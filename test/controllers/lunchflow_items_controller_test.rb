@@ -53,13 +53,25 @@ class LunchflowItemsControllerTest < ActionDispatch::IntegrationTest
     item.update!(api_key: "lf-stored-key-5c1e")
 
     patch lunchflow_item_url(item),
-          params: { lunchflow_item: { name: "Renamed Lunch Flow", api_key: "", base_url: "https://lunchflow.app/api/v2" } },
+          params: { lunchflow_item: { name: "Renamed Lunch Flow", api_key: "" } },
           as: :turbo_stream
 
     item.reload
     assert_equal "Renamed Lunch Flow", item.name
-    assert_equal "https://lunchflow.app/api/v2", item.base_url
     assert_equal "lf-stored-key-5c1e", item.api_key
+  end
+
+  test "update ignores a base URL, which the client never uses" do
+    item = lunchflow_items(:one)
+    item.update_columns(base_url: nil)
+
+    patch lunchflow_item_url(item),
+          params: { lunchflow_item: { name: "Renamed Lunch Flow", base_url: "https://lunchflow.app/api/v2" } },
+          as: :turbo_stream
+
+    item.reload
+    assert_equal "Renamed Lunch Flow", item.name
+    assert_nil item.base_url
   end
 
   test "an edit with a whitespace-only API key keeps the stored one" do
@@ -201,7 +213,7 @@ class LunchflowItemsControllerTest < ActionDispatch::IntegrationTest
     refute_includes response.body, "An unexpected error occurred. Please try again later."
   end
 
-  test "account selection preserves provider error details" do
+  test "account selection tells a provider error from an unexpected one in German" do
     @user.update!(locale: "de")
     LunchflowItem.any_instance.stubs(:lunchflow_provider).raises(
       Provider::Lunchflow::LunchflowError,
@@ -211,7 +223,8 @@ class LunchflowItemsControllerTest < ActionDispatch::IntegrationTest
     get select_accounts_lunchflow_items_url
 
     assert_response :success
-    assert_includes response.body, "Provider-specific failure"
+    assert_includes response.body, I18n.t("provider_items.provider_errors.unavailable", locale: :de)
+    refute_includes response.body, "Provider-specific failure"
     refute_includes response.body, "Ein unerwarteter Fehler ist aufgetreten. Versuch es später noch einmal."
   end
 

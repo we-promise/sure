@@ -1,0 +1,12 @@
+---
+id:
+  provider_items:
+    destroy:
+      unlink_failed:
+        one: Tidak dapat melepas tautan %{count} rekening. Silakan coba lagi.
+        other: Tidak dapat melepas tautan %{count} rekening. Silakan coba lagi.
+    provider_errors:
+      access_forbidden: "Kredensial tersimpan tidak dapat membaca rekening ini. Periksa izin dan paket Anda di penyedia."
+      rate_limited: "Penyedia sedang membatasi permintaan. Tunggu beberapa menit, lalu coba lagi."
+      unauthorized: "Penyedia menolak kredensial tersimpan. Perbarui di Pengaturan Penyedia."
+      unavailable: "Tidak dapat memuat rekening dari penyedia. Silakan coba lagi nanti."

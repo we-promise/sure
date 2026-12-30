@@ -1,16 +1,6 @@
 # Imports wallet/account data from Coinbase API.
 # Fetches accounts, balances, and transaction history.
 class CoinbaseItem::Importer
-  # Coinbase's /v2/accounts/{id}/transactions endpoint returns newest-first,
-  # so a low limit silently drops older history for any wallet with more
-  # lifetime transactions than that (e.g. one funded by frequent staking
-  # rewards) - it's never even fetched, let alone processed by
-  # CoinbaseAccount::Processor. 5000 comfortably covers even a multi-year
-  # daily-staking-reward history without risking an unbounded loop against
-  # Coinbase's API; Provider::Coinbase#get_transactions already paginates up
-  # to whatever limit it's given, following Coinbase's next_uri cursor.
-  FULL_HISTORY_LIMIT = 5000
-
   attr_reader :coinbase_item, :coinbase_provider
 
   # @param coinbase_item [CoinbaseItem] Item containing accounts to import
@@ -27,7 +17,7 @@ class CoinbaseItem::Importer
     Rails.logger.info "CoinbaseItem::Importer - Starting import for item #{coinbase_item.id}"
 
     # Fetch all accounts (wallets) from Coinbase
-    accounts_data = coinbase_provider.get_accounts
+    accounts_data = fetch_accounts
 
     if accounts_data.blank?
       Rails.logger.info "CoinbaseItem::Importer - No accounts found for item #{coinbase_item.id}"
@@ -58,6 +48,23 @@ class CoinbaseItem::Importer
   end
 
   private
+
+    # A partial wallet list is never taken as the whole list: wallets missing
+    # from it would look like they don't exist. Record why and fail the sync.
+    def fetch_accounts
+      coinbase_provider.get_accounts
+    rescue Provider::Coinbase::PartialResultError => e
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "warn",
+        message: "Incomplete Coinbase wallet list (#{e.partial_results.size} fetched): #{e.message}",
+        source: self.class.name,
+        provider_key: "coinbase",
+        family: coinbase_item.family,
+        metadata: { coinbase_item_id: coinbase_item.id }
+      )
+      raise
+    end
 
     def import_account(account_data)
       balance = account_data.dig("balance", "amount").to_d
@@ -100,7 +107,7 @@ class CoinbaseItem::Importer
     def fetch_and_store_transactions(coinbase_account, account_id)
       # Fetch transactions for this account (includes buys, sells, sends, receives)
       # This endpoint returns better data than separate buys/sells endpoints
-      transactions = coinbase_provider.get_transactions(account_id, limit: FULL_HISTORY_LIMIT)
+      transactions = coinbase_provider.get_transactions(account_id)
       store_transactions(coinbase_account, transactions)
     rescue Provider::Coinbase::PartialResultError => e
       # A rate limit hit a later page after earlier ones already succeeded;

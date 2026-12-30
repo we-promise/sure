@@ -1,5 +1,5 @@
 class Provider::TwelveData < Provider
-  include ExchangeRateConcept, SecurityConcept
+  include ExchangeRateConcept, SecurityConcept, EnvTuning
   extend SslConfigurable
 
   # Subclass so errors caught in this provider are raised as Provider::TwelveData::Error
@@ -51,6 +51,10 @@ class Provider::TwelveData < Provider
 
       limit = parsed.dig("plan_daily_limit")
       used = parsed.dig("daily_usage")
+      plan = parsed.dig("plan_category")
+
+      # Only the Basic plan has a daily limit.
+      next UsageData.new(used: used, limit: nil, utilization: nil, plan: plan) if limit.nil? && plan.present?
 
       unless used.is_a?(Numeric) && limit.is_a?(Numeric) && limit.positive?
         raise Error, "Twelve Data returned no usable usage figures"
@@ -60,7 +64,7 @@ class Provider::TwelveData < Provider
         used: used,
         limit: limit,
         utilization: (used.to_f / limit * 100).round(1),
-        plan: parsed.dig("plan_category"),
+        plan: plan,
       )
     end
   end
@@ -338,11 +342,11 @@ class Provider::TwelveData < Provider
     end
 
     def min_request_interval
-      ENV.fetch("TWELVE_DATA_MIN_REQUEST_INTERVAL", MIN_REQUEST_INTERVAL).to_f
+      env_interval("TWELVE_DATA_MIN_REQUEST_INTERVAL", MIN_REQUEST_INTERVAL)
     end
 
     def max_requests_per_minute
-      ENV.fetch("TWELVE_DATA_MAX_REQUESTS_PER_MINUTE", 7).to_i
+      env_positive_integer("TWELVE_DATA_MAX_REQUESTS_PER_MINUTE", 7)
     end
 
     def check_api_error!(parsed)

@@ -41,6 +41,26 @@ class Import::UploadsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "CSV uploaded successfully.", flash[:notice]
   end
 
+  test "uploads a csv file containing null bytes" do
+    csv = file_fixture("imports/valid.csv").read.sub(",", ",\u0000")
+    file = Tempfile.new([ "null_bytes", ".csv" ])
+    file.binmode
+    file.write(csv)
+    file.rewind
+
+    patch import_upload_url(@import), params: {
+      import: {
+        import_file: Rack::Test::UploadedFile.new(file.path, "text/csv"),
+        col_sep: ","
+      }
+    }
+
+    assert_redirected_to import_configuration_url(@import, template_hint: true)
+    assert_not_includes @import.reload.raw_file_str, "\u0000"
+  ensure
+    file&.close!
+  end
+
   test "uploads valid csv by file" do
     patch import_upload_url(@import), params: {
       import: {

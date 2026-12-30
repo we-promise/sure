@@ -25,16 +25,6 @@ id:
       account_processing_failed: Tidak dapat menyinkronkan rekening Monobank
       account_sync_schedule_failed: Tidak dapat menjadwalkan sinkronisasi rekening Monobank
       transactions_failed: Tidak dapat mengambil laporan Monobank
-      sync_failed: Tidak dapat menyinkronkan koneksi Monobank
-    sync:
-      status:
-        importing: Mengimpor rekening dari Monobank...
-        checking_setup: Memeriksa konfigurasi rekening...
-        needs_setup:
-          one: 1 rekening perlu pengaturan...
-          other: "%{count} rekening perlu pengaturan..."
-        processing: Memproses transaksi...
-        calculating: Menghitung saldo...
     sync_status:
       no_accounts: Tidak ada rekening ditemukan
       all_synced:
@@ -48,8 +38,32 @@ id:
         one: 1 institusi
         other: "%{count} institusi"
   monobank_items:
+    default_connection_name: Koneksi Monobank
+    syncer:
+      failed: Tidak dapat menyinkronkan koneksi Monobank
+      importing_accounts: Mengimpor rekening dari Monobank...
+      checking_account_configuration: Memeriksa konfigurasi rekening...
+      accounts_need_setup:
+        one: 1 rekening perlu pengaturan...
+        other: "%{count} rekening perlu pengaturan..."
+      processing_transactions: Memproses transaksi...
+      calculating_balances: Menghitung saldo...
+      account_processing_failed:
+        one: "%{count} rekening Monobank gagal saat diproses."
+        other: "%{count} rekening Monobank gagal saat diproses."
+      account_sync_failed:
+        one: "%{count} sinkronisasi rekening Monobank tidak dapat dijadwalkan."
+        other: "%{count} sinkronisasi rekening Monobank tidak dapat dijadwalkan."
+      accounts_failed:
+        one: "Impor Monobank: %{count} rekening gagal diperbarui"
+        other: "Impor Monobank: %{count} rekening gagal diperbarui"
+      balances_failed: "Jumlah rekening yang saldonya gagal diperbarui: %{count}"
+      import_failed: "Impor Monobank gagal."
+      import_failed_with_error: "Impor Monobank: %{error}"
+      transactions_failed:
+        one: "Impor Monobank: pengambilan transaksi gagal untuk %{count} rekening"
+        other: "Impor Monobank: pengambilan transaksi gagal untuk %{count} rekening"
     provider_panel:
-      default_connection_name: Koneksi Monobank
       add_connection: Tambah koneksi Monobank
       update_connection: Perbarui koneksi
       connection_name_label: Nama koneksi
@@ -63,13 +77,13 @@ id:
       disconnect: Putuskan koneksi
       disconnect_confirm: "Apakah Anda yakin ingin memutuskan koneksi %{name}?"
       rate_limit_notice: Monobank mengizinkan satu permintaan per menit, sehingga sinkronisasi mengambil beberapa rekening sekaligus dan riwayat lama masuk secara bertahap dalam beberapa kali sinkronisasi.
+      disconnect_label: "Putuskan koneksi %{name}"
     create:
       success: Koneksi Monobank disimpan.
     update:
       success: Koneksi Monobank diperbarui.
     destroy:
       success: Koneksi Monobank dijadwalkan untuk dihapus.
-      unlink_failed: Tidak dapat memutuskan koneksi Monobank
     select_accounts:
       title: Tautkan rekening Monobank
       description: Pilih kartu atau jar Monobank untuk ditambahkan.
@@ -77,42 +91,72 @@ id:
       no_credentials_configured: Konfigurasikan Monobank di pengaturan penyedia terlebih dahulu.
       cancel: Batal
       link_accounts: Tautkan rekening
+      configure_name_in_monobank: "Tidak dapat mengimpor - silakan beri nama rekening ini di Monobank"
+      no_api_token: "Token Monobank belum dikonfigurasi. Silakan konfigurasikan di Pengaturan."
+      no_name_placeholder: "(Tanpa nama)"
+      select_connection: "Pilih koneksi Monobank di Pengaturan Penyedia."
+      unexpected_error: "Terjadi kesalahan yang tidak terduga. Silakan coba lagi nanti."
     link_accounts:
       success:
         one: Menautkan 1 rekening Monobank.
         other: "Menautkan %{count} rekening Monobank."
       no_accounts_selected: Pilih setidaknya satu rekening.
-      no_credentials_configured: Konfigurasikan Monobank di pengaturan penyedia terlebih dahulu.
-      unsupported_account_type: Monobank tidak mendukung jenis rekening tersebut.
+      no_api_token: Konfigurasikan Monobank di pengaturan penyedia terlebih dahulu.
+      invalid_account_type: Monobank tidak mendukung jenis rekening tersebut.
       link_failed: Tidak ada rekening yang ditautkan.
+      all_already_linked:
+        one: "Rekening yang dipilih (%{names}) sudah tertaut"
+        other: "Semua %{count} rekening yang dipilih sudah tertaut: %{names}"
+      api_error: "Kesalahan API: %{message}"
+      invalid_account_names:
+        one: "Tidak dapat menautkan rekening dengan nama kosong"
+        other: "Tidak dapat menautkan %{count} rekening dengan nama kosong"
+      partial_invalid: "Berhasil menautkan %{created_count} rekening, %{already_linked_count} sudah tertaut, %{invalid_count} rekening memiliki nama tidak valid"
+      partial_success: "Berhasil menautkan %{created_count} rekening. %{already_linked_count} rekening sudah tertaut: %{already_linked_names}"
+      select_connection: "Pilih koneksi Monobank sebelum menautkan rekening."
     select_existing_account:
       title: "Tautkan rekening Monobank ke %{account_name}"
       description: Pilih rekening Monobank yang belum tertaut untuk dihubungkan ke rekening ini.
-      no_accounts_found: Tidak ada rekening Monobank yang belum tertaut ditemukan.
+      all_accounts_already_linked: Tidak ada rekening Monobank yang belum tertaut ditemukan.
       no_credentials_configured: Konfigurasikan Monobank di pengaturan penyedia terlebih dahulu.
       account_already_linked: Rekening ini sudah ditautkan ke penyedia lain.
       cancel: Batal
       link_account: Tautkan rekening
+      configure_name_in_monobank: "Tidak dapat mengimpor - silakan beri nama rekening ini di Monobank"
+      no_account_specified: "Tidak ada rekening yang ditentukan"
+      no_api_token: "Token Monobank belum dikonfigurasi. Silakan konfigurasikan di Pengaturan."
+      no_name_placeholder: "(Tanpa nama)"
+      select_connection: "Pilih koneksi Monobank di Pengaturan Penyedia."
+      unexpected_error: "Terjadi kesalahan yang tidak terduga. Silakan coba lagi nanti."
     link_existing_account:
       success: "Menautkan rekening Monobank ke %{account_name}."
       account_already_linked: Rekening ini sudah ditautkan ke penyedia lain.
-      monobank_account_already_linked: Rekening Monobank ini sudah tertaut.
-      no_account_selected: Pilih rekening Monobank untuk ditautkan.
+      provider_account_already_linked: Rekening Monobank ini sudah tertaut.
+      missing_parameters: Pilih rekening Monobank untuk ditautkan.
+      api_error: "Kesalahan API: %{message}"
+      invalid_account_name: "Tidak dapat menautkan rekening Monobank dengan nama kosong."
+      no_account_specified: "Tidak ada rekening yang ditentukan"
+      no_api_token: "Token Monobank tidak ditemukan. Silakan konfigurasikan di Pengaturan Penyedia."
+      provider_account_not_found: "Rekening Monobank tidak ditemukan"
+      select_connection: "Pilih koneksi Monobank sebelum menautkan rekening."
     setup_accounts:
       title: Tautkan Rekening Monobank
       subtitle: Pilih bagaimana setiap kartu atau jar Monobank harus tampil di Sure.
-      no_credentials: Konfigurasikan kredensial Monobank terlebih dahulu.
+      no_api_token: Konfigurasikan kredensial Monobank terlebih dahulu.
       api_error: Tidak dapat menyegarkan rekening dari Monobank, sehingga rekening yang disimpan pada sinkronisasi terakhir yang ditampilkan.
       no_accounts_to_setup: Tidak ada rekening untuk diatur
       all_accounts_linked: Semua rekening Monobank sudah tertaut.
       choose_account_type: Pilih jenis rekening
-      choose_account_type_description: Lewati rekening yang tidak ingin Anda lacak.
       account_type_label: Jenis rekening
       account_types:
         skip: Lewati
         depository: Kas
       create_accounts: Buat rekening
       cancel: Batal
+      creating_accounts: "Membuat rekening..."
+      fetch_failed: "Tidak dapat menyegarkan rekening"
+      subtype_labels:
+        depository: "Subjenis Rekening:"
     complete_account_setup:
       success:
         one: Membuat 1 rekening Monobank.
@@ -120,10 +164,15 @@ id:
       all_skipped: Tidak ada rekening Monobank yang dibuat.
       no_accounts: Tidak ada rekening Monobank yang dipilih.
       creation_failed: Tidak dapat membuat rekening Monobank.
+      creation_failed_count: "Gagal membuat %{count} rekening."
+      partial_skipped: "Berhasil membuat %{created_count} rekening; %{skipped_count} rekening dilewati."
+      partial_success: "Berhasil membuat %{created_count} rekening, tetapi %{failed_count} rekening gagal."
+      unexpected_error: "Terjadi kesalahan yang tidak terduga"
     monobank_item:
       deletion_in_progress: Penghapusan sedang berlangsung
       syncing: Menyinkronkan
       error: Kesalahan
+      status: "Disinkronkan %{timestamp} lalu"
       status_with_summary: "Disinkronkan %{timestamp} lalu · %{summary}"
       status_never: Belum pernah disinkronkan
       delete: Hapus
@@ -132,3 +181,37 @@ id:
       setup_action: Atur rekening
       no_accounts_title: Belum ada rekening diimpor
       no_accounts_description: Ambil rekening Monobank lalu pilih mana yang ingin ditautkan.
+      requires_update: "Koneksi perlu diperbarui"
+      update_credentials: "Perbarui token"
+    api_error:
+      common_issues: "Masalah umum:"
+      expired_credentials: "Buat token pribadi baru di api.monobank.ua."
+      expired_credentials_label: "Token dicabut:"
+      heading: "Tidak dapat terhubung ke Monobank"
+      invalid_token: "Periksa token pribadi Monobank Anda di Pengaturan Penyedia."
+      invalid_token_label: "Token tidak valid:"
+      network: "Periksa koneksi internet Anda."
+      network_label: "Masalah jaringan:"
+      permissions: "Pastikan token milik akun Monobank yang ingin Anda tautkan."
+      permissions_label: "Akun salah:"
+      service: "Monobank hanya mengizinkan satu permintaan per menit; tunggu satu menit lalu coba lagi."
+      service_label: "Sibuk atau terganggu:"
+      settings_link: "Periksa Pengaturan Penyedia"
+      title: "Kesalahan Koneksi Monobank"
+    errors:
+      unexpected_error: "Terjadi kesalahan yang tidak terduga. Silakan coba lagi nanti."
+    setup_required:
+      description: "Sebelum dapat menautkan rekening Monobank, Anda perlu menambahkan token pribadi Monobank Anda."
+      heading: "Token Pribadi Belum Dikonfigurasi"
+      settings_link: "Buka Pengaturan Penyedia"
+      setup_steps: "Langkah pengaturan:"
+      steps:
+        enter_token: "Masukkan token pribadi Monobank Anda"
+        find_section_html: "Temukan bagian <strong>Monobank</strong>"
+        open_settings_html: "Buka <strong>Pengaturan > Penyedia</strong>"
+        return_to_link: "Kembali ke sini untuk menautkan rekening Anda"
+      title: "Pengaturan Monobank Diperlukan"
+    subtype_select:
+      placeholder:
+        subtype: "Pilih subjenis"
+        type: "Pilih jenis"

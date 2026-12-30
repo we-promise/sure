@@ -1,0 +1,5 @@
+<%# locals: (entry:) %>
+<% note = transaction_row_note(entry) if Current.user&.transactions_show_notes? %>
+<% if note.present? %>
+  <p class="truncate text-secondary text-xs font-normal privacy-sensitive" title="<%= note %>"><%= note %></p>
+<% end %>

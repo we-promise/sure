@@ -375,7 +375,332 @@ class Api::V1::AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "updates an account's name and institution" do
+    account = accounts(:depository)
+
+    patch "/api/v1/accounts/#{account.id}",
+          params: { account: { name: "Main", institution_name: "ZKB", institution_domain: "https://www.zkb.ch/" } },
+          headers: api_headers(read_write_key),
+          as: :json
+
+    assert_response :success
+    body = JSON.parse(response.body)
+    assert_equal account.id, body["id"]
+    assert_equal "Main", body["name"]
+    assert_equal "ZKB", body["institution_name"]
+    assert_equal "zkb.ch", body["institution_domain"]
+
+    account.reload
+    assert_equal "Main", account.name
+    assert_equal "ZKB", account.institution_name
+    assert account.locked?(:name), "an API edit must survive provider syncs"
+  end
+
+  test "keeps a lock added after the account was loaded" do
+    account = accounts(:depository)
+    # Stands in for another request committing between the lookup and the save.
+    Api::V1::AccountsController.any_instance.stubs(:require_api_account_permission!).with do |loaded|
+      Account.find(loaded.id).lock_attr!(:name)
+      true
+    end.returns(true)
+
+    patch "/api/v1/accounts/#{account.id}",
+          params: { account: { institution_name: "ZKB" } },
+          headers: api_headers(read_write_key),
+          as: :json
+
+    assert_response :success
+    account.reload
+    assert account.locked?(:name)
+    assert account.locked?(:institution_name)
+  end
+
+  test "a new institution domain fetches the account's icon" do
+    account = accounts(:depository)
+
+    assert_enqueued_with(job: AccountLogoFetchJob) do
+      patch "/api/v1/accounts/#{account.id}",
+            params: { account: { institution_domain: "zkb.ch" } },
+            headers: api_headers(read_write_key),
+            as: :json
+    end
+
+    assert_response :success
+  end
+
+  test "updates exclude_from_reports" do
+    account = accounts(:depository)
+
+    patch "/api/v1/accounts/#{account.id}",
+          params: { account: { exclude_from_reports: true } },
+          headers: api_headers(read_write_key),
+          as: :json
+
+    assert_response :success
+    assert JSON.parse(response.body)["exclude_from_reports"]
+    assert account.reload.exclude_from_reports?
+  end
+
+  test "uploads a logo" do
+    account = accounts(:depository)
+
+    patch "/api/v1/accounts/#{account.id}",
+          params: { account: { logo: fixture_file_upload("square-placeholder.png", "image/png") } },
+          headers: api_headers(read_write_key)
+
+    assert_response :success
+    account.reload
+    assert account.logo.attached?
+    assert account.logo_automatic?
+  end
+
+  test "an uploaded logo is not replaced by the fetch for a new domain" do
+    account = accounts(:depository)
+
+    assert_no_enqueued_jobs only: AccountLogoFetchJob do
+      patch "/api/v1/accounts/#{account.id}",
+            params: { account: { institution_domain: "zkb.ch", logo: fixture_file_upload("square-placeholder.png", "image/png") } },
+            headers: api_headers(read_write_key)
+    end
+
+    assert_response :success
+    assert account.reload.logo.attached?
+  end
+
+  test "rejects a logo that is not an uploaded file" do
+    account = accounts(:depository)
+
+    patch "/api/v1/accounts/#{account.id}",
+          params: { account: { logo: "https://example.com/logo.png" } },
+          headers: api_headers(read_write_key),
+          as: :json
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    assert_not account.reload.logo.attached?
+  end
+
+  test "rejects a logo that is not a file even when it is blank" do
+    account = accounts(:depository)
+    original_name = account.name
+
+    [ nil, false, "" ].each do |value|
+      patch "/api/v1/accounts/#{account.id}",
+            params: { account: { name: "Main", logo: value } },
+            headers: api_headers(read_write_key),
+            as: :json
+
+      assert_response :unprocessable_entity, "logo=#{value.inspect}"
+      assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    end
+    assert_equal original_name, account.reload.name
+  end
+
+  test "rejects an invalid update without saving any of it" do
+    account = accounts(:depository)
+    original_name = account.name
+
+    patch "/api/v1/accounts/#{account.id}",
+          params: { account: { name: "", institution_name: "ZKB" } },
+          headers: api_headers(read_write_key),
+          as: :json
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    account.reload
+    assert_equal original_name, account.name
+    assert_not_equal "ZKB", account.institution_name
+  end
+
+  test "rejects a blank exclude_from_reports" do
+    account = accounts(:depository)
+
+    [ nil, "" ].each do |value|
+      patch "/api/v1/accounts/#{account.id}",
+            params: { account: { exclude_from_reports: value } },
+            headers: api_headers(read_write_key),
+            as: :json
+
+      assert_response :unprocessable_entity, "exclude_from_reports=#{value.inspect}"
+      assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    end
+    assert_not account.reload.exclude_from_reports?
+  end
+
+  test "rejects an exclude_from_reports that is not a boolean" do
+    account = accounts(:depository)
+
+    [ "no", "banana", "", "  " ].each do |value|
+      patch "/api/v1/accounts/#{account.id}",
+            params: { account: { exclude_from_reports: value } },
+            headers: api_headers(read_write_key),
+            as: :json
+
+      assert_response :unprocessable_entity, "exclude_from_reports=#{value.inspect}"
+      assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    end
+    assert_not account.reload.exclude_from_reports?
+  end
+
+  test "rejects a list or object field without saving a rename sent with it" do
+    account = accounts(:depository)
+    original_name = account.name
+
+    [ :exclude_from_reports, :logo, :institution_name ].product([ [ "false" ], [], { value: false }, {} ]).each do |field, value|
+      patch "/api/v1/accounts/#{account.id}",
+            params: { account: { name: "Main", field => value } },
+            headers: api_headers(read_write_key),
+            as: :json
+
+      assert_response :unprocessable_entity, "#{field}=#{value.inspect}"
+      assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    end
+    assert_equal original_name, account.reload.name
+  end
+
+  test "reads exclude_from_reports as the boolean it spells" do
+    account = accounts(:depository)
+    account.update!(exclude_from_reports: true)
+
+    [ "false ", "FALSE", "0", 0 ].each do |value|
+      patch "/api/v1/accounts/#{account.id}",
+            params: { account: { exclude_from_reports: value } },
+            headers: api_headers(read_write_key),
+            as: :json
+
+      assert_response :success, "exclude_from_reports=#{value.inspect}"
+      assert_not account.reload.exclude_from_reports?, "exclude_from_reports=#{value.inspect}"
+      account.update!(exclude_from_reports: true)
+    end
+  end
+
+  test "rejects an account param that is not an object with editable fields" do
+    account = accounts(:depository)
+
+    [ "invalid", [ { name: "Main" } ], { balance: 1 } ].each do |value|
+      patch "/api/v1/accounts/#{account.id}",
+            params: { account: value },
+            headers: api_headers(read_write_key),
+            as: :json
+
+      assert_response :bad_request, "account=#{value.inspect}"
+    end
+    assert_not_equal "Main", account.reload.name
+  end
+
+  test "ignores fields the endpoint does not edit" do
+    account = accounts(:depository)
+    original_balance = account.balance
+    original_currency = account.currency
+
+    patch "/api/v1/accounts/#{account.id}",
+          params: { account: { name: "Renamed", balance: 1, currency: "EUR" } },
+          headers: api_headers(read_write_key),
+          as: :json
+
+    assert_response :success
+    account.reload
+    assert_equal "Renamed", account.name
+    assert_equal original_balance, account.balance
+    assert_equal original_currency, account.currency
+  end
+
+  test "accepts JSON fields without the account wrapper" do
+    account = accounts(:depository)
+
+    patch "/api/v1/accounts/#{account.id}",
+          params: { name: "Main" },
+          headers: api_headers(read_write_key),
+          as: :json
+
+    assert_response :success
+    assert_equal "Main", account.reload.name
+  end
+
+  test "requires the account params in a form body" do
+    patch "/api/v1/accounts/#{accounts(:depository).id}",
+          params: { name: "Main" },
+          headers: api_headers(read_write_key)
+
+    assert_response :bad_request
+  end
+
+  test "update requires the read_write scope" do
+    account = accounts(:depository)
+
+    patch "/api/v1/accounts/#{account.id}",
+          params: { account: { name: "Main" } },
+          headers: api_headers(@api_key),
+          as: :json
+
+    assert_response :forbidden
+    assert_equal "insufficient_scope", JSON.parse(response.body)["error"]
+    assert_not_equal "Main", account.reload.name
+  end
+
+  test "update requires authentication" do
+    patch "/api/v1/accounts/#{accounts(:depository).id}", params: { account: { name: "Main" } }, as: :json
+
+    assert_response :unauthorized
+  end
+
+  test "update returns 404 for unknown, malformed and other families' accounts" do
+    other_account = families(:empty).accounts.create!(name: "Other", accountable: Depository.new, balance: 0, currency: "USD")
+
+    [ SecureRandom.uuid, "not-a-uuid", other_account.id ].each do |id|
+      patch "/api/v1/accounts/#{id}",
+            params: { account: { name: "Main" } },
+            headers: api_headers(read_write_key),
+            as: :json
+
+      assert_response :not_found, "id #{id}"
+      assert_equal "not_found", JSON.parse(response.body)["error"]
+    end
+    assert_equal "Other", other_account.reload.name
+  end
+
+  test "update needs write access to the account, not just a share" do
+    member = @other_family_user
+    member.update!(family: families(:dylan_family)) # setup moved them out
+    key = read_write_key(member)
+
+    read_only = accounts(:credit_card)
+    patch "/api/v1/accounts/#{read_only.id}",
+          params: { account: { name: "Mine now" } },
+          headers: api_headers(key),
+          as: :json
+    assert_response :forbidden
+    assert_equal "forbidden", JSON.parse(response.body)["error"]
+    assert_not_equal "Mine now", read_only.reload.name
+
+    full_control = accounts(:depository)
+    patch "/api/v1/accounts/#{full_control.id}",
+          params: { account: { institution_name: "ZKB" } },
+          headers: api_headers(key),
+          as: :json
+    assert_response :success
+    assert_equal "ZKB", full_control.reload.institution_name
+
+    unshared = accounts(:investment)
+    patch "/api/v1/accounts/#{unshared.id}",
+          params: { account: { name: "Mine now" } },
+          headers: api_headers(key),
+          as: :json
+    assert_response :not_found
+  end
+
   private
+
+    def read_write_key(user = @user)
+      user.api_keys.active.destroy_all
+      ApiKey.create!(
+        user: user,
+        name: "Test Read Write Key",
+        scopes: [ "read_write" ],
+        source: "web",
+        display_key: "test_rw_#{SecureRandom.hex(8)}"
+      )
+    end
 
     def assert_invalid_include_disabled(value)
       assert_response :unprocessable_entity, "include_disabled=#{value.inspect}"
