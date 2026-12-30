@@ -1,4 +1,6 @@
 class UI::Account::Chart < ApplicationComponent
+  include UI::Account::HiddenParamFields
+
   attr_reader :account, :loan_chart
 
   # `loan_chart` is a Loan::PayoffChart payload, built by the controller for a
@@ -12,8 +14,13 @@ class UI::Account::Chart < ApplicationComponent
   # repayments tab's Loan::ExtraRepayment, which the period picker keeps.
   # `activity_filters` are the activity feed's `q` params: the feed follows a
   # range dragged on this chart, and a period picked here keeps its filters.
-  def initialize(account:, period: nil, view: nil, loan_chart: nil, extra_repayment: nil, activity_filters: nil)
+  #
+  # `net_contributions` is false when the request only wants a frame the chart
+  # is not in (an activity feed page): Turbo discards the chart, so its
+  # comparison line is not built.
+  def initialize(account:, period: nil, view: nil, loan_chart: nil, extra_repayment: nil, activity_filters: nil, net_contributions: true)
     @account = account
+    @net_contributions = net_contributions
     @period = period
     @view = view
     @loan_chart = loan_chart
@@ -72,6 +79,67 @@ class UI::Account::Chart < ApplicationComponent
     "border-color: #{colour}; #{fill}"
   end
 
+  # The share of a card's credit limit from which the chart tints the band
+  # between it and the limit line.
+  CARD_LIMIT_ALERT_SHARE = BigDecimal("0.8")
+
+  # The colour of the limit line and its band. Warning, not destructive: the
+  # balance line itself turns red as debt grows, and the two must stay apart.
+  CARD_LIMIT_TOKEN = "--color-warning".freeze
+
+  # How strongly the band is tinted, on the chart and in its legend swatch.
+  CARD_LIMIT_BAND_OPACITY = 0.12
+
+  # One legend entry for a line: a short stroke in its colour, dashed for a
+  # forecast, beside its label.
+  def legend_line_item(label, colour:, dashed: false)
+    tag.li(class: "flex items-center gap-1.5") do
+      tag.span(class: [ "inline-block w-4 h-0 border-t-2", ("border-dashed" if dashed) ], style: "border-color: #{colour};", aria: { hidden: true }) + label
+    end
+  end
+
+  # One legend entry for a shaded area: a square swatch styled like the area.
+  def legend_swatch_item(label, style:)
+    tag.li(class: "flex items-center gap-1.5") do
+      tag.span(class: "inline-block w-3 h-3 rounded-sm border", style: style, aria: { hidden: true }) + label
+    end
+  end
+
+  # Bordered like the limit line, filled like the band.
+  def card_limit_band_swatch_style
+    colour = "var(#{CARD_LIMIT_TOKEN})"
+    "border-color: #{colour}; background: color-mix(in srgb, #{colour} #{(CARD_LIMIT_BAND_OPACITY * 100).round}%, transparent);"
+  end
+
+  def card_limit_alert_percentage
+    number_to_percentage(CARD_LIMIT_ALERT_SHARE * 100, precision: 0)
+  end
+
+  # What the time-series chart draws: the balance series and, on a card with a
+  # positive credit limit, the limit as a reference line. Every other account,
+  # and a card without a limit, gets the series exactly as before.
+  def chart_data
+    card_limit_reference ? series.as_json.merge(reference_line: card_limit_reference) : series.as_json
+  end
+
+  def card_limit_reference
+    return @card_limit_reference if defined?(@card_limit_reference)
+
+    limit = account.credit_card&.credit_limit if account.accountable_type == "CreditCard"
+    @card_limit_reference = if limit&.positive?
+      threshold = limit * CARD_LIMIT_ALERT_SHARE
+      # The plotted point is the display amount, so 4799.999 draws at 4800.00.
+      last_balance = series.values.last&.value&.for_display&.amount
+      {
+        value: limit.to_f,
+        threshold: threshold.to_f,
+        tinted: last_balance.present? && last_balance >= threshold,
+        token: CARD_LIMIT_TOKEN,
+        band_opacity: CARD_LIMIT_BAND_OPACITY
+      }
+    end
+  end
+
   def loan_projected_payoff_date
     loan_chart[:projected_payoff_date] && Date.iso8601(loan_chart[:projected_payoff_date])
   end
@@ -108,8 +176,8 @@ class UI::Account::Chart < ApplicationComponent
   def period
     @effective_period ||= begin
       p = @period || Period.last_30_days
-      acc_start = account.history_start_date
-      if p.key == "all_time" && acc_start.present? && acc_start > p.start_date
+      acc_start = account.history_start_date if p.key == "all_time"
+      if acc_start.present? && acc_start > p.start_date
         Period.new(key: "all_time", start_date: acc_start, end_date: p.end_date)
       else
         p
@@ -203,6 +271,61 @@ class UI::Account::Chart < ApplicationComponent
     @series ||= account.balance_series(period: period, view: view)
   end
 
+  # The Total value view of an account that holds trades draws a second line:
+  # what has been put in, net of what was taken out. Not for a period whose
+  # value line starts before the line can count (see
+  # Account::Chartable#net_contributions_comparable?).
+  def show_net_contributions?
+    return @show_net_contributions if defined?(@show_net_contributions)
+
+    @show_net_contributions = @net_contributions && view == "balance" && account.supports_trades? &&
+      account.net_contributions_comparable?(value_dates: series.values.map(&:date))
+  end
+
+  # The second line for the chart controller: each point's net contributions
+  # and its difference from total value on the same date, signed, with the
+  # difference as a percentage of net contributions. Rounded as the value
+  # line's own points are, so the tooltip's three figures agree.
+  def net_contributions_comparison
+    @net_contributions_comparison ||= build_net_contributions_comparison
+  end
+
+  # The legend names a dashed line, so it shows only when there is one to
+  # draw: the chart controller draws lines only from two points. Comparison
+  # points sit on the value series' dates, so two of them means two values.
+  def show_net_contributions_legend?
+    show_net_contributions? && series.any? && net_contributions_comparison[:values].size >= 2
+  end
+
+  # A flow the line counts could not be valued (no exchange rate, or a
+  # journalled position with no price that day), so the line leaves it out:
+  # too low for a deposit, too high for a withdrawal, and the gap is off by
+  # the same amount. Said under the legend rather than hidden.
+  def net_contributions_incomplete?
+    account.net_contributions_incomplete?(period: period, value_dates: series.values.map(&:date))
+  end
+
+  # The chart's data. With the comparison line, the tooltip sets the value
+  # line's percentage beside the difference's, so both are written in the
+  # page's locale (#localized_percent).
+  def chart_data_json
+    data = chart_data
+    return data.to_json unless show_net_contributions?
+
+    data.merge(values: data[:values].map { |value| value.merge(trend: localized_trend(value[:trend])) }).to_json
+  end
+
+  # The legend under the chart names both lines. The value line takes its
+  # trend colour from the series, so its swatch does too; the contributions
+  # swatch is dashed in text-secondary, the colour the controller draws that
+  # line in. Style as well as hue tells them apart, as on the loan legend.
+  def net_contributions_legend
+    [
+      { label: I18n.t("UI.account.chart.views.total_value"), swatch_class: "border-solid", color: series.trend&.color },
+      { label: I18n.t("UI.account.chart.net_contributions.label"), swatch_class: "border-dashed border-current text-secondary", color: nil }
+    ]
+  end
+
   # Current total unrealized gains, taken from the series so the main indicator
   # always matches the last point of the chart (there is no stored gains column).
   def gains_money
@@ -279,6 +402,55 @@ class UI::Account::Chart < ApplicationComponent
   end
 
   private
+    def build_net_contributions_comparison
+      values_by_date = series.values.index_by(&:date)
+
+      points = account.balance_series(period: period, view: :net_contributions, value_series: series).values.filter_map do |point|
+        value_point = values_by_date[point.date]
+        next unless value_point
+
+        contributions = point.value.for_display
+        {
+          date: point.date,
+          value: contributions,
+          difference: comparison_difference(Trend.new(current: value_point.value.for_display, previous: contributions))
+        }
+      end
+
+      {
+        label: I18n.t("UI.account.chart.net_contributions.label"),
+        difference_label: I18n.t("UI.account.chart.net_contributions.difference"),
+        values: points
+      }
+    end
+
+    # The Trend as the tooltip reads it, with its percentage signed and in the
+    # page's locale. Zero over zero has no ratio, so no percentage, where
+    # Trend#percent says 0.0, and neither has a negative base (more taken out
+    # than put in), which Trend would divide by its magnitude. A zero base
+    # under a non-zero value stays infinite: `percent` serializes as null and
+    # the formatted text says so.
+    def comparison_difference(trend)
+      json = trend.as_json
+      return json.merge(percent: nil, percent_formatted: nil) if trend.previous.negative? || (trend.previous.zero? && trend.current.zero?)
+      return json unless trend.percent.finite?
+
+      formatted = localized_percent(trend.percent)
+      json.merge(percent_formatted: trend.percent.positive? ? "+#{formatted}" : formatted)
+    end
+
+    # The value line's point trend with its percentage in the page's locale,
+    # unsigned as the tooltip has always shown it.
+    def localized_trend(trend)
+      return trend unless trend.respond_to?(:percent) && trend.percent.finite?
+
+      trend.as_json.merge(percent_formatted: localized_percent(trend.percent))
+    end
+
+    def localized_percent(percent)
+      ActiveSupport::NumberHelper.number_to_percentage(percent, precision: 1, locale: I18n.locale)
+    end
+
     def chart_params
       return { chart_view: view } if account.supports_trades?
       return {} unless @extra_repayment&.applied?
@@ -296,17 +468,6 @@ class UI::Account::Chart < ApplicationComponent
       @activity_filters.reject do |key, value|
         (key == "start_date" && value == period.start_date.iso8601) ||
           (key == "end_date" && value == period.end_date.iso8601)
-      end
-    end
-
-    def flatten_params(value, prefix = nil)
-      case value
-      when Hash
-        value.flat_map { |key, nested| flatten_params(nested, prefix ? "#{prefix}[#{key}]" : key.to_s) }
-      when Array
-        value.flat_map { |nested| flatten_params(nested, "#{prefix}[]") }
-      else
-        [ [ prefix, value.to_s ] ]
       end
     end
 

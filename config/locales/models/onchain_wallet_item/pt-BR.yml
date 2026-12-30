@@ -1,0 +1,25 @@
+---
+pt-BR:
+  onchain:
+    chains:
+      arbitrum: Arbitrum
+      avalanche: Avalanche
+      base: Base
+      bitcoin: Bitcoin
+      celestia: Celestia
+      cosmos: Cosmos Hub
+      dydx: dYdX
+      ethereum: Ethereum
+      gnosis: Gnosis
+      injective: Injective
+      neutron: Neutron
+      optimism: Optimism
+      osmosis: Osmosis
+      polkadot: Polkadot
+      polygon: Polygon
+      solana: Solana
+    institution_name: Carteiras de autocustódia
+  onchain_wallet_item:
+    movement:
+      received: Recebido %{quantity} %{symbol}
+      sent: Enviado %{quantity} %{symbol}

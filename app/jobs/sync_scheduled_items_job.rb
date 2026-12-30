@@ -39,17 +39,17 @@ class SyncScheduledItemsJob < ApplicationJob
     # schedule back, so the next tick tries this run again instead of a
     # long schedule skipping a whole interval.
     #
-    # Plaid only hands over transactions it has pulled from the bank on its
-    # own cadence unless asked to refresh, as every other sync entry point
-    # does. A refresh is billed per request and, once queued, ends in a sync
-    # of its own, so a run whose refresh was queued is not put back even if
-    # the sync after it could not be started: retrying would pay for a
+    # Only call Plaid's billable `/transactions/refresh` endpoint on scheduled
+    # syncs when explicitly opted in; otherwise rely on cursor-based
+    # `/transactions/sync` via `sync_later`. A refresh, once queued, ends in a
+    # sync of its own, so a run whose refresh was queued is not put back even
+    # if the sync after it could not be started: retrying would pay for a
     # second refresh.
     def dispatch(schedule, item, due_at)
       refresh_queued = false
 
-      if item.respond_to?(:request_transactions_refresh_later)
-        refresh_queued = item.request_transactions_refresh_later.present?
+      if item.respond_to?(:request_transactions_refresh_later) && Setting.plaid_auto_refresh_transactions_enabled?
+        refresh_queued = item.request_transactions_refresh_later(automatic: true).present?
         item.sync_later_with_follow_up
       else
         item.sync_later

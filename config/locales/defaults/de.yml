@@ -244,3 +244,8 @@ de:
       long: "%A, %d. %B %Y, %H:%M Uhr"
       short: "%d. %b, %H:%M Uhr"
     pm: nachmittags
+  mcp:
+    errors:
+      insufficient_scope: "Entferne diesen Konnektor und füge ihn erneut hinzu, um den MCP-Zugriff wiederherzustellen. Unterstützt er bereits mcp:read_write, kannst du ihn stattdessen mit diesem Umfang erneut autorisieren."
+      invalid_session_id: "Ungültige MCP-Session-ID"
+      unsupported_protocol_version: "Nicht unterstützte MCP-Protokollversion: %{version}"

@@ -17,9 +17,20 @@ class SyncScheduledItemsJobTest < ActiveJob::TestCase
     assert_operator schedule.reload.next_run_at, :>, Time.current
   end
 
-  test "a Plaid connection is asked to refresh, as every other sync entry point does" do
+  test "a Plaid connection uses regular sync without provider refresh by default" do
+    with_env_overrides("PLAID_TRANSACTIONS_REFRESH_MODE" => nil) do
+      due_schedule(@plaid_item)
+      PlaidItem.any_instance.expects(:sync_later_with_provider_refresh).never
+      PlaidItem.any_instance.expects(:sync_later).once
+
+      SyncScheduledItemsJob.perform_now
+    end
+  end
+
+  test "a Plaid connection is asked to refresh when opted in" do
+    Setting.stubs(:plaid_auto_refresh_transactions_enabled?).returns(true)
     due_schedule(@plaid_item)
-    PlaidItem.any_instance.expects(:request_transactions_refresh_later).once
+    PlaidItem.any_instance.expects(:request_transactions_refresh_later).with(automatic: true).once
     PlaidItem.any_instance.expects(:sync_later_with_follow_up).once
 
     SyncScheduledItemsJob.perform_now
@@ -78,7 +89,7 @@ class SyncScheduledItemsJobTest < ActiveJob::TestCase
   test "keeps going when one connection fails to sync, and records the failure for support" do
     due_schedule(@plaid_item)
     due_schedule(@wise_item)
-    PlaidItem.any_instance.stubs(:sync_later_with_follow_up).raises(StandardError, "boom")
+    PlaidItem.any_instance.stubs(:sync_later).raises(StandardError, "boom")
 
     assert_difference -> { @wise_item.syncs.count }, 1 do
       assert_nothing_raised { SyncScheduledItemsJob.perform_now }
@@ -95,8 +106,7 @@ class SyncScheduledItemsJobTest < ActiveJob::TestCase
     schedule.update!(interval_minutes: 20160)
     due_at = 1.minute.ago.change(usec: 0)
     schedule.update_column(:next_run_at, due_at)
-    PlaidItem.any_instance.stubs(:request_transactions_refresh_later).returns(nil)
-    PlaidItem.any_instance.stubs(:sync_later_with_follow_up).raises(RedisClient::CannotConnectError, "queue down")
+    PlaidItem.any_instance.stubs(:sync_later).raises(RedisClient::CannotConnectError, "queue down")
 
     assert_nothing_raised { SyncScheduledItemsJob.perform_now }
 
@@ -104,9 +114,24 @@ class SyncScheduledItemsJobTest < ActiveJob::TestCase
     assert_includes SyncSchedule.due, schedule
   end
 
+  test "a run whose Plaid refresh was not queued stays due when its sync could not be started" do
+    Setting.stubs(:plaid_auto_refresh_transactions_enabled?).returns(true)
+    schedule = due_schedule(@plaid_item)
+    schedule.update!(interval_minutes: 20160)
+    due_at = 1.minute.ago.change(usec: 0)
+    schedule.update_column(:next_run_at, due_at)
+    PlaidItem.any_instance.stubs(:request_transactions_refresh_later).returns(nil)
+    PlaidItem.any_instance.stubs(:sync_later_with_follow_up).raises(RedisClient::CannotConnectError, "queue down")
+
+    assert_nothing_raised { SyncScheduledItemsJob.perform_now }
+
+    assert_equal due_at, schedule.reload.next_run_at
+  end
+
   # The queued refresh ends in a sync of its own; retrying the run would
   # pay Plaid for a second refresh.
   test "a run whose Plaid refresh was queued is not retried when its sync could not be started" do
+    Setting.stubs(:plaid_auto_refresh_transactions_enabled?).returns(true)
     schedule = due_schedule(@plaid_item)
     schedule.update!(interval_minutes: 20160)
     schedule.update_column(:next_run_at, 1.minute.ago)

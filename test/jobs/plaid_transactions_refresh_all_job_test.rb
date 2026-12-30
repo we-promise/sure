@@ -4,13 +4,13 @@ class PlaidTransactionsRefreshAllJobTest < ActiveJob::TestCase
   test "requests transaction refreshes for syncable Plaid items" do
     family = families(:dylan_family)
 
-    PlaidItem.any_instance.expects(:request_transactions_refresh_later).once
+    PlaidItem.any_instance.expects(:request_transactions_refresh_later).with(automatic: false).once
 
     PlaidTransactionsRefreshAllJob.perform_now(family, source: "TestSync")
   end
 
   # A refresh is billed per call, and an item on its own schedule of a day or
-  # longer requests one when that schedule runs.
+  # longer is handled when that schedule runs.
   test "skips Plaid items whose own schedule is a day or longer" do
     family = families(:dylan_family)
     family.plaid_items.syncable.each { |item| item.create_sync_schedule!(interval_minutes: 10080) }
@@ -27,6 +27,15 @@ class PlaidTransactionsRefreshAllJobTest < ActiveJob::TestCase
     PlaidItem.any_instance.expects(:request_transactions_refresh_later).times(family.plaid_items.syncable.count)
 
     PlaidTransactionsRefreshAllJob.perform_now(family, source: "TestSync")
+  end
+
+  test "skips queued automatic refreshes when refresh mode is manual" do
+    family = families(:dylan_family)
+    Setting.stubs(:plaid_auto_refresh_transactions_enabled?).returns(false)
+
+    PlaidItem.any_instance.expects(:request_transactions_refresh_later).never
+
+    PlaidTransactionsRefreshAllJob.perform_now(family, source: "SyncAllJob", automatic: true)
   end
 
   test "contains per-item refresh failures and records a sanitized diagnostic" do

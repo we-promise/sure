@@ -7,6 +7,7 @@ zh-TW:
       advanced_section_title: 進階設定
       ai_prompts_label: AI 提示詞
       auto_matches_label: 自動配對
+      classifier_label: 分類器
       background_jobs_label: 背景工作
       api_key_label: API 金鑰
       payment_label: 付款
@@ -30,6 +31,7 @@ zh-TW:
       self_hosting_label: 自行代管
       sso_providers_label: SSO 供應商
       statement_vault_label: 對帳單管理
+      system_health_label: 系統狀態
       tags_label: 標籤
       transactions_section_title: 交易
       users_label: 使用者
@@ -38,6 +40,11 @@ zh-TW:
       appearance_label: 外觀
       bank_sync_label: 銀行同步
       debug_label: 偵錯
+    settings_search:
+      aria_label: 搜尋設定
+      no_results: 沒有符合搜尋條件的設定。
+      placeholder: 搜尋設定
+      results_label: 符合的設定
     settings_nav_link_large:
       next: 下一步
       previous: 返回

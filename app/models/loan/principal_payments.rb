@@ -27,9 +27,14 @@ class Loan
       end
     end
 
+    # The part of the open period's charge one payment paid before its due
+    # date.
+    EarlyInterest = Data.define(:date, :amount, :principal_only)
+
     # The replay walks scheduled dates and entry dates in one ordered stream.
     # `period_interest` is nil until the open period has been charged; a nil
-    # amount is different from a genuine zero-rate charge.
+    # amount is different from a genuine zero-rate charge. `early_interest`
+    # lists what payments before the due date paid of that charge.
     State = Struct.new(
       :principal,
       :carried_interest,
@@ -37,17 +42,23 @@ class Loan
       :period_start,
       :period_principal,
       :payment_index,
+      :early_interest,
       keyword_init: true
     )
 
     def self.for(loan, entries:)
-      account = loan&.account
-      return nil unless loan&.amortizable? && account&.manual?
-      return nil unless account.has_opening_anchor? && account.opening_anchor_balance.to_d.positive?
-      return nil unless loan.initial_balance.present? && loan.initial_balance.to_d.positive?
-      return nil unless anchor_matches_origination?(loan, account)
+      new(loan, entries: entries) if applies_to?(loan)
+    end
 
-      new(loan, entries: entries)
+    # Whether the loan's ledger is replayed at all. The replay starts from the
+    # origination, so a caller that only has later entries must not build one.
+    def self.applies_to?(loan)
+      account = loan&.account
+      return false unless loan&.amortizable? && account&.manual?
+      return false unless account.has_opening_anchor? && account.opening_anchor_balance.to_d.positive?
+      return false unless loan.initial_balance.present? && loan.initial_balance.to_d.positive?
+
+      anchor_matches_origination?(loan, account)
     end
 
     def self.anchor_matches_origination?(loan, account)
@@ -87,7 +98,8 @@ class Loan
           period_interest: nil,
           period_start: anchor_date,
           period_principal: opening_balance,
-          payment_index: 0
+          payment_index: 0,
+          early_interest: []
         )
 
         changes = {}
@@ -99,16 +111,14 @@ class Loan
           charge_period(state) if charge_period_for_date?(state, date)
 
           transactions = transactions_on(date)
-          change = process_transactions(state, date, transactions) if transactions.any?
+          changes[date] = process_transactions(state, date, transactions) if transactions.any?
 
           if (valuation = valuation_on(date))
-            apply_valuation(state, valuation)
+            apply_valuation(state, valuation, changes)
             # A valuation-only day still needs an entry so callers can see the
             # reset. A payment on the same day keeps its own change: the
             # valuation resets the balance, but the payment still happened.
-            changes[date] = change || zero_change
-          elsif change
-            changes[date] = change
+            changes[date] ||= zero_change
           end
 
           close_period(state, date) if due_date?(state, date)
@@ -166,6 +176,7 @@ class Loan
 
         state.carried_interest += period_interest(state)
         state.period_interest = nil
+        state.early_interest = []
         state.period_start = date
         state.period_principal = state.principal
         state.payment_index += 1
@@ -202,13 +213,17 @@ class Loan
 
           # The borrower records the instalment's interest separately. Count
           # it once; it never reduces principal again.
-          interest_paid += principal_only_interest(state)
+          interest_paid += track_early_interest(state, date, principal_only: true) do
+            principal_only_interest(state)
+          end
         end
 
         full_amount = (full_linked + unlinked_negative).sum(BigDecimal("0")) { |entry| -entry.amount }.round(precision)
 
         if full_amount.positive?
-          paid_interest = apply_interest(state, full_amount)
+          paid_interest = track_early_interest(state, date, principal_only: false) do
+            apply_interest(state, full_amount)
+          end
 
           remaining = full_amount - paid_interest
           remaining = apply_premium(remaining, payment)
@@ -305,10 +320,28 @@ class Loan
         paid
       end
 
-      def apply_valuation(state, valuation)
+      # Notes how much of the open period's charge a payment between due
+      # dates paid, so a valuation later in that period can give back the days
+      # after it.
+      def track_early_interest(state, date, principal_only:)
+        before = state.period_interest
+        paid = yield
+        return paid if before.nil? || due_date?(state, date)
+
+        amount = before - state.period_interest
+        if amount.positive?
+          state.early_interest << EarlyInterest.new(date: date, amount: amount, principal_only: principal_only)
+        end
+        paid
+      end
+
+      def apply_valuation(state, valuation, changes)
+        release_early_interest(state, valuation.date, changes)
+
         state.principal = valuation.amount.to_d.round(precision)
         state.carried_interest = BigDecimal("0")
         state.period_interest = nil
+        state.early_interest = []
         state.period_start = valuation.date
         state.period_principal = state.principal
 
@@ -316,6 +349,39 @@ class Loan
         # reset; the next period starts from the valuation.
         while (payment = schedule.payments[state.payment_index]) && payment.date <= valuation.date
           state.payment_index += 1
+        end
+      end
+
+      # A payment between due dates paid the open period's charge up to its
+      # due date. A valuation inside that period opens a new charge from its
+      # own date, so those payments keep only the interest for the days before
+      # it. What they paid beyond that comes off their interest, latest first,
+      # and becomes principal unless the payment was a principal-only
+      # transfer. The valuation resets the balance, so balances from its date
+      # on do not change.
+      def release_early_interest(state, date, changes)
+        payment = schedule.payments[state.payment_index]
+        return if state.early_interest.empty? || payment.nil? || payment.date <= date
+
+        factor = AmortizationMath.accrual_factor(
+          annual_percentage: rate_resolver.accrual_rate_for(state.period_start),
+          period_start: state.period_start,
+          period_end: date,
+          day_count_convention: day_count_convention,
+          full_period: false
+        )
+        excess = state.early_interest.sum(BigDecimal("0"), &:amount) - (state.period_principal * factor).round(precision)
+
+        state.early_interest.reverse_each do |early|
+          break unless excess.positive?
+
+          amount = [ excess, early.amount ].min
+          excess -= amount
+          change = changes[early.date]
+          # A principal-only transfer paid its interest separately; only the
+          # interest it counted changes.
+          principal_paid = early.principal_only ? change.principal_paid : change.principal_paid + amount
+          changes[early.date] = change.with(interest_paid: change.interest_paid - amount, principal_paid: principal_paid)
         end
       end
 

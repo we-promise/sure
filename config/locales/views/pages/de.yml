@@ -13,6 +13,7 @@ de:
       placeholder: Der Inhalt der Nutzungsbedingungen wird hier angezeigt.
     dashboard:
       welcome: "Willkommen zurück, %{name}"
+      welcome_no_name: Willkommen zurück
       subtitle: "Hier siehst du, was in deinen Finanzen passiert."
       new: "Neu"
       toggle_section: "Sichtbarkeit des Bereichs umschalten"

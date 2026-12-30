@@ -16,6 +16,8 @@ module Account::Anchorable
   end
 
   def opening_anchor_date
+    return @preloaded_opening_date if defined?(@preloaded_opening_date)
+
     opening_balance_manager.opening_date
   end
 
