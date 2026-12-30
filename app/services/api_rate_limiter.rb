@@ -8,9 +8,14 @@ class ApiRateLimiter
 
   DEFAULT_TIER = :standard
 
+  # Every API-key request waits on Redis here, so a Redis that stops answering
+  # must fail fast: the client's defaults (1 second and a retry) hold each web
+  # thread for about 2 seconds.
+  REDIS_TIMEOUT = 0.25
+
   def initialize(api_key)
     @api_key = api_key
-    @redis = Redis.new(url: self.class.redis_url)
+    @redis = Redis.new(url: self.class.redis_url, timeout: REDIS_TIMEOUT, reconnect_attempts: 0)
   end
 
   # Check if the API key has exceeded its rate limit

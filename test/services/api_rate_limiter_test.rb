@@ -143,6 +143,20 @@ class ApiRateLimiterTest < ActiveSupport::TestCase
     end
   end
 
+  test "gives up quickly on a Redis that accepts connections but never answers" do
+    server = TCPServer.new("127.0.0.1", 0)
+
+    with_env_overrides("REDIS_URL" => "redis://127.0.0.1:#{server.addr[1]}/0") do
+      started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+      assert_raises(Redis::BaseError) { ApiRateLimiter.new(@api_key).current_count }
+
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at, :<, 1
+    end
+  ensure
+    server&.close
+  end
+
   private
 
     def clear_rate_limit_data(api_key)
