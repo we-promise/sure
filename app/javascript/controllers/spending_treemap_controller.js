@@ -72,11 +72,12 @@ export default class extends Controller {
 
   #resizeObserver = null;
   #tooltip = null;
+  #drawnSize = null;
 
   connect() {
     this.#draw();
     this.#drawLegend();
-    this.#resizeObserver = new ResizeObserver(() => this.#draw());
+    this.#resizeObserver = new ResizeObserver(() => this.#redrawIfResized());
     this.#resizeObserver.observe(this.chartTarget);
   }
 
@@ -98,11 +99,25 @@ export default class extends Controller {
     );
   }
 
+  // An observer also fires when it starts observing. Redrawing at the same size
+  // would replace a box that already has keyboard focus and drop the focus.
+  #redrawIfResized() {
+    const { clientWidth, clientHeight } = this.chartTarget;
+    if (
+      clientWidth === this.#drawnSize?.width &&
+      clientHeight === this.#drawnSize?.height
+    )
+      return;
+
+    this.#draw();
+  }
+
   #draw() {
     const width = this.chartTarget.clientWidth;
     const height = this.chartTarget.clientHeight;
     if (!width || !height) return;
 
+    this.#drawnSize = { width, height };
     d3.select(this.chartTarget).selectAll("*").remove();
 
     const root = d3
