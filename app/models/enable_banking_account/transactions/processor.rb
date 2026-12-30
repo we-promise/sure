@@ -230,9 +230,9 @@ class EnableBankingAccount::Transactions::Processor
     # through ProviderImportAdapter's amount-based pending match, which would
     # move the pending entry's notes and edits onto the wrong operation.
     #
-    # An identifierless booked copy of a settling row still goes ahead of it, so
-    # the settling row claims that copy's entry as its predecessor instead of
-    # the copy importing as a second entry.
+    # An identifierless copy of a settling row, booked or pending, still goes
+    # ahead of it, so the settling row claims that copy's entry instead of the
+    # copy importing as a second entry.
     #
     # A settling row whose content key raises is left out of that match:
     # processing it raises again inside its own rescue, which records the
@@ -260,7 +260,6 @@ class EnableBankingAccount::Transactions::Processor
 
       predecessors, others = others.partition do |transaction_data, _index|
         EnableBankingEntry::Processor.identifierless?(transaction_data) &&
-          !EnableBankingEntry::Processor.pending_payload?(transaction_data) &&
           settling_content_ids.include?(EnableBankingEntry::Processor.content_external_id(transaction_data))
       end
       predecessors + settling + others

@@ -973,8 +973,22 @@ class EnableBankingItem::Importer
         .map { |tx| tx.with_indifferent_access[:entry_reference].presence }
         .compact.to_set
 
+      # A bank can return the same PDNG row from both endpoints. Keep the BOOK
+      # copy, but only up to its multiplicity: identical real pending movements
+      # within one response must still survive.
+      book_pending_counts = all_transactions.each_with_object(Hash.new(0)) do |tx, counts|
+        tx = tx.with_indifferent_access
+        counts[build_transaction_content_key(tx)] += 1 if tx[:_pending]
+      end
+
       pending_transactions.reject! do |tx|
         tx_ia = tx.with_indifferent_access
+        key = build_transaction_content_key(tx_ia)
+        if book_pending_counts[key].positive?
+          book_pending_counts[key] -= 1
+          next true
+        end
+
         fp = EnableBankingEntry::Processor.compute_external_id(tx_ia)
         entry_ref = tx_ia[:entry_reference].presence
         (fp.present? && book_fingerprints.include?(fp)) ||
@@ -1107,10 +1121,21 @@ class EnableBankingItem::Importer
       end
 
       seen = {}
-      occurrences = Hash.new(0)
+      occurrences = transactions.each_with_index.group_by do |tx, _index|
+        tx = tx.with_indifferent_access
+        build_transaction_content_key(tx) if tx[:transaction_id].blank? && tx[:entry_reference].blank?
+      end.each_with_object({}) do |(key, indexed_rows), indexes|
+        next unless key
+
+        # Booked rows are numbered first, so a pending copy never takes their id.
+        ordered = indexed_rows.sort_by do |tx, index|
+          [ EnableBankingEntry::Processor.pending_payload?(tx) ? 1 : 0, stable_row_key(tx), index ]
+        end
+        ordered.each_with_index { |(_tx, index), occurrence| indexes[index] = occurrence }
+      end
       duplicates_removed = 0
 
-      result = transactions.each_with_object([]) do |original, rows|
+      result = transactions.each_with_index.each_with_object([]) do |(original, row_index), rows|
         tx = original.with_indifferent_access
         key = build_transaction_content_key(tx)
 
@@ -1128,10 +1153,9 @@ class EnableBankingItem::Importer
           # the response so both survive dedup; the index is folded into the
           # processor's content-based external id, and a stable order keeps the
           # same rows identical on later syncs.
-          index = occurrences[key]
-          occurrences[key] += 1
-          key = [ key, index ]
-          original = original.merge(_content_occurrence: index)
+          occurrence = occurrences.fetch(row_index)
+          key = [ key, occurrence ]
+          original = original.merge(_content_occurrence: occurrence)
         end
 
         if seen[key]
@@ -1154,6 +1178,24 @@ class EnableBankingItem::Importer
 
     def distinct_booked_reference?(tx)
       tx[:entry_reference].present? && !EnableBankingEntry::Processor.pending_payload?(tx)
+    end
+
+    # Use the complete provider row to order otherwise identical content, so
+    # fields such as a precise transaction timestamp keep their occurrence when
+    # the bank reorders a later response.
+    def stable_row_key(transaction)
+      canonical_row_value(transaction.with_indifferent_access.except(:_content_occurrence)).to_json
+    end
+
+    def canonical_row_value(value)
+      case value
+      when Hash
+        value.keys.sort_by(&:to_s).to_h { |key| [ key.to_s, canonical_row_value(value[key]) ] }
+      when Array
+        value.map { |item| canonical_row_value(item) }
+      else
+        value
+      end
     end
 
     # Build the content key for deduplication. Different entry_reference values
@@ -1316,7 +1358,8 @@ class EnableBankingItem::Importer
 
     # Pairs stored rows with fetched rows describing the same movement. A row that
     # kept its id pairs with itself first, so a reordered response cannot hand one
-    # movement's id to another; the rest pair by position, keeping multiplicity.
+    # movement's id to another; the rest pair closest first (fewest differing
+    # fields), then in occurrence and stored order, keeping multiplicity.
     def content_pairs(stored_rows, fetched_rows, stored_ids, fetched_ids)
       fetched_by_content = fetched_rows.group_by { |row| content_key(row) }
 
@@ -1333,8 +1376,47 @@ class EnableBankingItem::Importer
           index ? unchanged << [ old_row, unpaired_new.delete_at(index) ] : rotated << old_row
         end
 
-        unchanged + rotated.zip(unpaired_new).select { |_old_row, new_row| new_row }
+        # Scoring every pair is quadratic, so large groups skip it.
+        next unchanged + large_group_pairs(rotated, unpaired_new) if rotated.size * unpaired_new.size > 2_500
+
+        # Identical rows have nothing but their order to go by, so their new
+        # identifiers are ordered canonically: the response order can change.
+        if rotated.all? { |row| row.with_indifferent_access[:_content_occurrence].present? }
+          unpaired_new.sort_by! { |row| stable_row_key(row) }
+        end
+
+        candidates = rotated.each_with_index.to_a.product(unpaired_new.each_with_index.to_a)
+        candidates.sort_by! do |(old_row, old_index), (new_row, new_index)|
+          [ differing_field_count(old_row, new_row), old_row.with_indifferent_access[:_content_occurrence].to_i, old_index, new_index ]
+        end
+        paired = Set.new.compare_by_identity
+        closest = candidates.filter_map do |(old_row, _), (new_row, _)|
+          next if paired.include?(old_row) || paired.include?(new_row)
+
+          paired << old_row << new_row
+          [ old_row, new_row ]
+        end
+
+        unchanged + closest
       end
+    end
+
+    # Pairs unchanged movements first and the rest in stored order with the
+    # fetched rows in canonical order, so the response order does not matter.
+    def large_group_pairs(stored_rows, fetched_rows)
+      available = fetched_rows.sort_by { |row| stable_row_key(row) }.group_by { |row| movement_fields(row) }
+      ordered = stored_rows.sort_by.with_index { |row, index| [ row.with_indifferent_access[:_content_occurrence].to_i, index ] }
+      identical, changed = ordered.map { |row| [ row, available[movement_fields(row)]&.shift ] }.partition(&:last)
+      identical + changed.map(&:first).zip(available.values.flatten(1)).select(&:last)
+    end
+
+    def differing_field_count(stored_row, fetched_row)
+      stored, fetched = movement_fields(stored_row), movement_fields(fetched_row)
+      (stored.keys | fetched.keys).count { |key| stored[key] != fetched[key] }
+    end
+
+    def movement_fields(row)
+      canonical_row_value(row.with_indifferent_access.except(:transaction_id, :entry_reference, :_content_occurrence, :_pending, :status))
     end
 
     def content_key(transaction)
