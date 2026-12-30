@@ -646,6 +646,9 @@ class Sync < ApplicationRecord
 
       family = syncable.try(:family)
       return unless family
+      # Checked first: without such a rule there is nothing to run, and finding the
+      # changed transactions reads through the synced accounts' history.
+      return unless family.rules.applied_immediately.exists?
 
       Rule.apply_immediately_later(family, transaction_ids_changed_by_child_account_syncs(family))
     rescue => e
