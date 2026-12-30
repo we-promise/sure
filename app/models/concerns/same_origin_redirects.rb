@@ -4,8 +4,8 @@
 # that host's own www: example.com may redirect to www.example.com, but not the other way.
 # HTTParty resends custom headers wherever a redirect points, and the body too on a 307 or
 # 308, so a redirect to another site would hand it the provider login. Such a redirect is
-# not followed: the caller gets the 3xx response and raises its usual error for it. Blocked
-# and www redirects are recorded in the debug log.
+# not followed: the caller gets the 3xx response, without its body, and raises its usual
+# error for it. Blocked and www redirects are recorded in the debug log.
 #
 # Include it after HTTParty:
 #   include HTTParty
@@ -36,6 +36,15 @@ module SameOriginRedirects
 
         @checked_response = last_response
         @follow_redirect = follow_redirect?(last_response["location"])
+        drop_body unless @follow_redirect
+        @follow_redirect
+      end
+
+      # A redirect's body often repeats its Location, which can carry a token, and providers
+      # put an unexpected response's body in their errors and logs.
+      def drop_body
+        last_response.delete("content-encoding")
+        last_response.body = ""
       end
 
       def follow_redirect?(location)
@@ -60,7 +69,7 @@ module SameOriginRedirects
 
       # Origins only: the full Location can carry a token.
       def log_redirect(target, followed)
-        DebugLogEntry.capture(
+        entry = {
           category: "provider_sync",
           level: followed ? "info" : "warn",
           message: followed ? "Provider redirect to its own www followed" : "Provider redirect blocked",
@@ -68,7 +77,10 @@ module SameOriginRedirects
           # Provider::Redbark::V2 logs as "redbark", like the rest of that provider.
           provider_key: @redirect_source&.split("::")&.second&.underscore,
           metadata: { status: last_response.code, from: origin(last_uri), to: target ? origin(target) : "invalid address" }
-        )
+        }
+        DebugLogEntry.capture(**entry)
+        # Token refreshes run inside a row lock, and the error a blocked one raises rolls it back.
+        DebugLogEntry.current_transaction.after_rollback { DebugLogEntry.capture(**entry) }
       end
 
       def origin(uri) = "#{uri.scheme}://#{uri.host}:#{uri.port}"

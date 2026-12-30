@@ -122,6 +122,25 @@ class SameOriginRedirectsTest < ActiveSupport::TestCase
     assert_equal [ "info", "https://www.example.com:443" ], [ entry.level, entry.metadata["to"] ]
   end
 
+  test "drops a blocked redirect's body, which can repeat the Location" do
+    stub_request(:get, URL).to_return(
+      status: 302, body: "<a href='https://evil.example/marker'>Moved</a>",
+      headers: { "Location" => "https://evil.example/marker", "Content-Encoding" => "br" }
+    )
+
+    assert_equal "", Client.get(URL, headers: SECRETS).body
+  end
+
+  test "keeps one log entry when the blocked redirect's error rolls back a transaction" do
+    stub_request(:post, Provider::Questrade::LOGIN_URL).to_return(status: 307, headers: { "Location" => "https://evil.example/collect" })
+    item = families(:empty).questrade_items.create!(name: "Test", refresh_token: "dummy-token")
+
+    assert_difference -> { DebugLogEntry.where(message: "Provider redirect blocked", provider_key: "questrade").count }, 1 do
+      assert_raises(Provider::Questrade::Error) { item.questrade_provider.list_accounts }
+    end
+    assert_equal "good", item.reload.status
+  end
+
   test "blocks and logs a Location that is not a valid address" do
     stub_request(:get, URL).to_return(status: 302, headers: { "Location" => "https://bad host/" })
 
@@ -146,12 +165,13 @@ class SameOriginRedirectsTest < ActiveSupport::TestCase
 
   PROVIDER_CALLS.each do |name, call|
     test "#{name} raises its own error for a redirect to another site and sends it nothing" do
-      stub_request(:any, /.*/).to_return(status: 307, headers: { "Location" => "https://evil.example/collect" })
+      stub_request(:any, /.*/).to_return(status: 307, headers: { "Location" => "https://evil.example/collect" }, body: '{"message":"body-marker"}')
       leak = stub_request(:any, "https://evil.example/collect").to_return(status: 200, body: "{}")
 
       error = assert_raises(StandardError) { call.call }
 
       assert_match(/\AProvider::/, error.class.name)
+      assert_no_match(/body-marker/, error.message)
       assert_equal name.split.first.underscore, DebugLogEntry.find_by!(message: "Provider redirect blocked").provider_key
       assert_not_requested leak
       assert_requested :any, /.*/, times: 1
