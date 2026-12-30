@@ -323,8 +323,9 @@ class Sync < ApplicationRecord
   end
 
   # True while the family sync this sync belongs to, directly or through a
-  # provider connection, is still to run its post-sync. A cancelled or finished
-  # family sync won't run it for this sync any more.
+  # provider connection, is still to run its post-sync. A cancelled one skips it.
+  # One that has already failed may still run it when its last child ends, so
+  # answering false there only costs an extra match.
   def awaiting_family_post_sync?
     root = self
     root = root.parent while root.parent
