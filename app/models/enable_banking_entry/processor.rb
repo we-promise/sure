@@ -781,6 +781,8 @@ class EnableBankingEntry::Processor
     def claim_identifierless_predecessor!
       return if account.blank?
       return if self.class.identifierless?(data)
+      # Paired with a pending entry: a booked row of the same content is a twin.
+      return if @content_settled_pending_id
       # A pending row can carry a real transaction_id/entry_reference (unlike a
       # BOOK row without one, which is the case this method exists for) and
       # Enable Banking's own pending->booked reconciliation in

@@ -9,8 +9,8 @@ module EnableBankingEntry::MovementMatcher
   NON_MOVEMENT_FIELDS = %i[transaction_id entry_reference _content_occurrence _pending status].freeze
 
   class << self
-    # Pairs the closest rows first (fewest differing fields), then in occurrence
-    # and stored order. Each row is used at most once.
+    # Pairs the closest rows first (fewest differing fields), then booked before
+    # pending, in occurrence and stored order. Each row is used at most once.
     #
     # @return [Array<Array(Hash, Hash)>] the given row objects, as [ stored, fetched ]
     def pairs(stored_rows, fetched_rows)
@@ -24,7 +24,7 @@ module EnableBankingEntry::MovementMatcher
 
       candidates = stored_rows.each_with_index.to_a.product(fetched_rows.each_with_index.to_a)
       candidates.sort_by! do |(stored, stored_index), (fetched, fetched_index)|
-        [ differing_field_count(stored, fetched), occurrence(stored), stored_index, fetched_index ]
+        [ differing_field_count(stored, fetched), *stored_order(stored), stored_index, fetched_index ]
       end
 
       paired = Set.new.compare_by_identity
@@ -34,6 +34,11 @@ module EnableBankingEntry::MovementMatcher
         paired << stored << fetched
         [ stored, fetched ]
       end
+    end
+
+    # True when nothing but identifiers and booking status tells the rows apart.
+    def same_movement?(row, other)
+      movement_fields(row) == movement_fields(other)
     end
 
     # The complete provider row in a canonical order, to sort otherwise identical
@@ -48,7 +53,7 @@ module EnableBankingEntry::MovementMatcher
       # fetched rows in canonical order, so the response order does not matter.
       def large_group_pairs(stored_rows, fetched_rows)
         available = fetched_rows.sort_by { |row| stable_row_key(row) }.group_by { |row| movement_fields(row) }
-        ordered = stored_rows.sort_by.with_index { |row, index| [ occurrence(row), index ] }
+        ordered = stored_rows.sort_by.with_index { |row, index| [ *stored_order(row), index ] }
         identical, changed = ordered.map { |row| [ row, available[movement_fields(row)]&.shift ] }.partition(&:last)
         identical + changed.map(&:first).zip(available.values.flatten(1)).select(&:last)
       end
@@ -62,8 +67,8 @@ module EnableBankingEntry::MovementMatcher
         canonical_value(row.with_indifferent_access.except(*NON_MOVEMENT_FIELDS))
       end
 
-      def occurrence(row)
-        row.with_indifferent_access[:_content_occurrence].to_i
+      def stored_order(row)
+        [ EnableBankingEntry::Processor.pending_payload?(row) ? 1 : 0, row.with_indifferent_access[:_content_occurrence].to_i ]
       end
 
       def canonical_value(value)

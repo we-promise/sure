@@ -1122,21 +1122,19 @@ class EnableBankingItem::Importer
         .compact.to_set
 
       # A bank can return the same PDNG row from both endpoints. Keep the BOOK
-      # copy, but only up to its multiplicity: identical real pending movements
-      # within one response must still survive.
-      book_pending_counts = all_transactions.each_with_object(Hash.new(0)) do |tx, counts|
-        tx = tx.with_indifferent_access
-        counts[build_transaction_content_key(tx)] += 1 if tx[:_pending]
+      # copy, but drop only as many PDNG rows, closest first: identical real
+      # pending movements within one response must still survive.
+      content_group = ->(tx) { build_transaction_content_key(tx.with_indifferent_access) }
+      book_pending = all_transactions.select { |tx| tx.with_indifferent_access[:_pending] }.group_by(&content_group)
+      repeated_pending = Set.new.compare_by_identity
+      pending_transactions.group_by(&content_group).each do |key, rows|
+        repeated_pending.merge(EnableBankingEntry::MovementMatcher.pairs(book_pending.fetch(key, []), rows).map(&:last))
       end
 
       pending_transactions.reject! do |tx|
-        tx_ia = tx.with_indifferent_access
-        key = build_transaction_content_key(tx_ia)
-        if book_pending_counts[key].positive?
-          book_pending_counts[key] -= 1
-          next true
-        end
+        next true if repeated_pending.include?(tx)
 
+        tx_ia = tx.with_indifferent_access
         fp = EnableBankingEntry::Processor.compute_external_id(tx_ia)
         entry_ref = tx_ia[:entry_reference].presence
         (fp.present? && book_fingerprints.include?(fp)) ||
@@ -1148,7 +1146,9 @@ class EnableBankingItem::Importer
       # Deduplicate API response: Enable Banking sometimes returns the same logical
       # transaction with different entry_reference IDs in the same response.
       # Remove content-level duplicates before storing. (Issue #954)
-      all_transactions = deduplicate_api_transactions(all_transactions)
+      all_transactions = deduplicate_api_transactions(
+        all_transactions, stored_rows: enable_banking_account.raw_transactions_payload.to_a
+      )
 
       # The pending rows the bank reports right now, which pending_balance_adjustment
       # adds back to a pending-inclusive balance. Taken before the date filter:
@@ -1218,7 +1218,10 @@ class EnableBankingItem::Importer
         # a stored one. A row the response left out may lie outside the window the
         # ASPSP served, or on a page that was never fetched.
         ids_by_row = external_ids_by_row(existing_transactions + all_transactions)
-        superseded_rows = content_pairs(existing_transactions, all_transactions, ids_by_row, ids_by_row).map(&:first)
+        superseded_rows = content_pairs(
+          existing_transactions, all_transactions, ids_by_row, ids_by_row,
+          pending_rows: existing_transactions.select { |row| pending_row?(row) }
+        ).map(&:first)
         superseded_set = Set.new.compare_by_identity.merge(superseded_rows)
         stored_by_id = existing_transactions.group_by { |row| ids_by_row[row] }
         fetched_by_id = all_transactions.group_by { |row| ids_by_row[row] }
@@ -1282,27 +1285,14 @@ class EnableBankingItem::Importer
     # identifier of a booked entry. Booked rows with distinct references
     # therefore stay apart, while pending and reference-less copies of the same
     # content still collapse into them.
-    def deduplicate_api_transactions(transactions)
+    def deduplicate_api_transactions(transactions, stored_rows: [])
       reference_groups = transactions.each_with_object(Set.new) do |tx, groups|
         tx = tx.with_indifferent_access
         groups.add(build_transaction_content_key(tx)) if distinct_booked_reference?(tx)
       end
 
       seen = {}
-      occurrences = transactions.each_with_index.group_by do |tx, _index|
-        tx = tx.with_indifferent_access
-        build_transaction_content_key(tx) if tx[:transaction_id].blank? && tx[:entry_reference].blank?
-      end.each_with_object({}) do |(key, indexed_rows), indexes|
-        next unless key
-
-        # Booked rows are numbered first, so a pending copy never takes their id.
-        # The rest of the row (a precise timestamp, for example) then decides, so
-        # a reordered response keeps the numbers.
-        ordered = indexed_rows.sort_by do |tx, index|
-          [ EnableBankingEntry::Processor.pending_payload?(tx) ? 1 : 0, EnableBankingEntry::MovementMatcher.stable_row_key(tx), index ]
-        end
-        ordered.each_with_index { |(_tx, index), occurrence| indexes[index] = occurrence }
-      end
+      occurrences = content_occurrences(transactions, stored_rows)
       duplicates_removed = 0
 
       result = transactions.each_with_index.each_with_object([]) do |(original, row_index), rows|
@@ -1319,10 +1309,9 @@ class EnableBankingItem::Importer
           key = [ key, tx[:entry_reference] ]
         elsif tx[:transaction_id].blank? && tx[:entry_reference].blank?
           # Two real movements can have no identifier at all and identical content
-          # (Revolut's twice-daily €200 top-ups, for example). Count occurrences in
-          # the response so both survive dedup; the index is folded into the
-          # processor's content-based external id, and a stable order keeps the
-          # same rows identical on later syncs.
+          # (Revolut's twice-daily €200 top-ups, for example). Number them so both
+          # survive dedup; the number is folded into the processor's content-based
+          # external id.
           occurrence = occurrences.fetch(row_index)
           key = [ key, occurrence ]
           original = original.merge(_content_occurrence: occurrence)
@@ -1344,6 +1333,55 @@ class EnableBankingItem::Importer
       end
 
       result
+    end
+
+    # Numbers rows that have no identifier among those sharing their content. A row
+    # already stored keeps its number, so its entry stays with it when a twin is
+    # new, missing from the response or returned in another order. New rows take
+    # numbers no stored row has: booked ones first, then in canonical order.
+    #
+    # @return [Hash{Integer=>Integer}] number by index in transactions
+    def content_occurrences(transactions, stored_rows)
+      identifierless_key = lambda do |row|
+        build_transaction_content_key(row.with_indifferent_access) if EnableBankingEntry::Processor.identifierless?(row)
+      end
+      stored_by_key = stored_rows.group_by(&identifierless_key)
+
+      transactions.each_index.group_by { |index| identifierless_key.call(transactions[index]) }
+        .each_with_object({}) do |(key, indexes), occurrences|
+          next unless key
+
+          # Copies, so that every row is a distinct object to the matcher.
+          index_by_row = {}.compare_by_identity
+          indexes.each { |index| index_by_row[transactions[index].dup] = index }
+          stored = stored_by_key.fetch(key, [])
+          taken = stored.to_set { |row| row.with_indifferent_access[:_content_occurrence].to_i }
+
+          pair_with_stored(stored, index_by_row.keys).each do |stored_row, row|
+            number = stored_row.with_indifferent_access[:_content_occurrence].to_i
+            occurrences[index_by_row[row]] = number unless occurrences.values_at(*indexes).include?(number)
+          end
+
+          free_numbers = (0..).lazy.reject { |number| taken.include?(number) }
+          unnumbered = index_by_row.reject { |_row, index| occurrences.key?(index) }.sort_by do |row, index|
+            [ pending_row?(row) ? 1 : 0, EnableBankingEntry::MovementMatcher.stable_row_key(row), index ]
+          end
+          unnumbered.zip(free_numbers.first(unnumbered.size)) { |(_row, index), number| occurrences[index] = number }
+        end
+    end
+
+    # Unchanged rows pair first, then the closest. A pending row never takes the
+    # place of a stored booked one.
+    def pair_with_stored(stored_rows, fetched_rows)
+      pending, booked = fetched_rows.partition { |row| pending_row?(row) }
+      paired = Set.new.compare_by_identity
+
+      [ [ booked, true ], [ pending, true ], [ booked, false ], [ pending, false ] ].flat_map do |rows, unchanged_only|
+        candidates = stored_rows.reject { |row| paired.include?(row) || (rows.equal?(pending) && !pending_row?(row)) }
+        pairs = EnableBankingEntry::MovementMatcher.pairs(candidates, rows.reject { |row| paired.include?(row) })
+        pairs = pairs.select { |stored, fetched| EnableBankingEntry::MovementMatcher.same_movement?(stored, fetched) } if unchanged_only
+        pairs.each { |pair| paired.merge(pair) }
+      end
     end
 
     def distinct_booked_reference?(tx)
@@ -1519,10 +1557,15 @@ class EnableBankingItem::Importer
 
     # Pairs stored rows with fetched rows describing the same movement. A row that
     # kept its id pairs with itself first, so a reordered response cannot hand one
-    # movement's id to another; the rest pair closest first (fewest differing
-    # fields), then in occurrence and stored order, keeping multiplicity.
-    def content_pairs(stored_rows, fetched_rows, stored_ids, fetched_ids)
+    # movement's id to another; the rest pair closest first (see MovementMatcher).
+    #
+    # pending_rows: the stored pending rows. A booking closer to one of them than
+    # to any booked row settles it (EnableBankingAccount::Transactions::Processor),
+    # so it is left unpaired here.
+    def content_pairs(stored_rows, fetched_rows, stored_ids, fetched_ids, pending_rows:)
       fetched_by_content = fetched_rows.group_by { |row| content_key(row) }
+      pending_by_content = pending_rows.group_by { |row| content_key(row)&.last }
+      identifierless = EnableBankingEntry::Processor.method(:identifierless?)
 
       stored_rows.group_by { |row| content_key(row) }.flat_map do |key, old_rows|
         new_rows = key && fetched_by_content[key]
@@ -1537,7 +1580,16 @@ class EnableBankingItem::Importer
           index ? unchanged << [ old_row, unpaired_new.delete_at(index) ] : rotated << old_row
         end
 
-        unchanged + EnableBankingEntry::MovementMatcher.pairs(rotated, unpaired_new)
+        # Rows without an identifier were matched when they were numbered, so two
+        # with different numbers are different movements (see content_occurrences).
+        new_numbered, new_identified = unpaired_new.partition(&identifierless)
+        rivals = key.first ? [] : pending_by_content.fetch(key.last, [])
+        identified = EnableBankingEntry::MovementMatcher.pairs(rotated + rivals, new_identified)
+          .reject { |old_row, _new_row| rivals.any? { |row| row.equal?(old_row) } }
+        paired_old = Set.new.compare_by_identity.merge(identified.map(&:first))
+        old_identified = rotated.reject { |row| paired_old.include?(row) || identifierless.call(row) }
+
+        unchanged + identified + EnableBankingEntry::MovementMatcher.pairs(old_identified, new_numbered)
       end
     end
 
@@ -1559,7 +1611,9 @@ class EnableBankingItem::Importer
       old_ids = existing_transactions.zip(processor.external_ids_for(existing_transactions, account: account)).to_h
       new_ids = next_snapshot.zip(processor.external_ids_for(next_snapshot, account: account)).to_h
 
-      renames = content_pairs(superseded_rows, fetched_rows, old_ids, new_ids).filter_map do |old_row, new_row|
+      pending_rows = existing_transactions.select { |row| pending_row?(row) }
+      pairs = content_pairs(superseded_rows, fetched_rows, old_ids, new_ids, pending_rows: pending_rows)
+      renames = pairs.filter_map do |old_row, new_row|
         old_id = old_ids[old_row]
         new_id = new_ids[new_row]
         [ old_id, new_id, new_row ] if old_id.present? && new_id.present? && old_id != new_id

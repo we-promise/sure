@@ -316,6 +316,143 @@ class EnableBankingItem::ImporterIdentifierlessDuplicatesTest < ActiveSupport::T
     assert_equal 2, imported_entries.count
   end
 
+  test "a different booking does not settle into a pending entry the user excluded" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, late = timed_twins
+    stub_booked
+    stub_pending(early.merge(status: "PDNG"))
+    import_and_process
+    excluded = imported_entries.sole
+    excluded.update!(excluded: true)
+
+    stub_booked(late.merge(transaction_id: "late-transaction"))
+    import_and_process
+
+    assert excluded.reload.excluded?
+    assert excluded.transaction.pending?
+    assert_not imported_entries.find_by!(external_id: "enable_banking_late-transaction").excluded?
+  end
+
+  test "the booking of a pending entry the user excluded stays excluded" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, _late = timed_twins
+    stub_booked
+    stub_pending(early.merge(status: "PDNG"))
+    import_and_process
+    imported_entries.sole.update!(excluded: true)
+
+    stub_booked(early.merge(transaction_id: "early-transaction"))
+    stub_pending
+    import_and_process
+
+    assert_equal "enable_banking_early-transaction", imported_entries.sole.external_id
+    assert imported_entries.sole.excluded?
+  end
+
+  test "drops the matching copy, not its twin, when only one pending twin is in both endpoints" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, late = timed_twins.map { |row| row.merge(status: "PDNG") }
+    stub_booked(early)
+    stub_pending(late, early.deep_dup)
+
+    import_and_process
+
+    assert_equal [ early[:transaction_date], late[:transaction_date] ],
+      @provider_account.reload.raw_transactions_payload.map { |tx| tx["transaction_date"] }.sort
+    assert_equal 2, imported_entries.count
+  end
+
+  test "a new twin that sorts first does not take the stored row's entry" do
+    early, late = timed_twins
+    stub_booked(late)
+    import_and_process
+    late_entry = imported_entries.sole
+    late_entry.update!(notes: "Late movement")
+    late_entry.mark_user_modified!
+
+    stub_booked(early, late)
+    import_and_process
+
+    assert_equal 2, imported_entries.count
+    assert_equal late_entry.id, entry_at(late).id
+    assert_not_equal late_entry.id, entry_at(early).id
+  end
+
+  test "twins keep their entries when one is missing from a response" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, late = timed_twins
+    stub_booked
+    stub_pending(early.merge(status: "PDNG"), late.merge(status: "PDNG"))
+    import_and_process
+    early_entry, late_entry = entry_at(early), entry_at(late)
+
+    stub_pending(late.merge(status: "PDNG"))
+    import_and_process
+    assert_equal [ early_entry.id, late_entry.id ], [ entry_at(early).id, entry_at(late).id ]
+
+    stub_pending
+    stub_booked(early.merge(entry_reference: "early-reference"), late.merge(entry_reference: "late-reference"))
+    import_and_process
+
+    assert_equal "enable_banking_early-reference", early_entry.reload.external_id
+    assert_equal "enable_banking_late-reference", late_entry.reload.external_id
+  end
+
+  test "a pending twin that books without an identifier settles its own entry" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, late = timed_twins
+    stub_booked
+    stub_pending(early.merge(status: "PDNG"), late.merge(status: "PDNG"))
+    import_and_process
+    early_entry, late_entry = entry_at(early), entry_at(late)
+
+    stub_booked(late)
+    stub_pending
+    import_and_process
+
+    assert_not late_entry.reload.transaction.pending?
+    assert early_entry.reload.transaction.pending?
+    assert_equal 2, imported_entries.count
+  end
+
+  test "a booking settles its pending twin instead of renaming an earlier booked one" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, late = timed_twins
+    stub_booked(early)
+    import_and_process
+    stub_booked(early, late.merge(status: "PDNG"))
+    import_and_process
+    early_entry, late_entry = entry_at(early), entry_at(late)
+    assert late_entry.transaction.pending?
+    early_id = early_entry.external_id
+
+    stub_booked(late.merge(entry_reference: "late-reference"))
+    import_and_process
+
+    assert_equal early_id, early_entry.reload.external_id
+    assert_equal "enable_banking_late-reference", late_entry.reload.external_id
+    assert_not late_entry.transaction.pending?
+    assert_equal early_entry.id, entry_at(early).id
+    assert_equal 2, imported_entries.count
+  end
+
+  test "a booked twin without an identifier leaves the earlier booked row stored" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, late = timed_twins
+    stub_booked(early)
+    import_and_process
+    stub_booked(early, late.merge(status: "PDNG"))
+    import_and_process
+    early_entry, late_entry = entry_at(early), entry_at(late)
+
+    stub_booked(late)
+    import_and_process
+
+    assert_equal [ early_entry.id, late_entry.id ], [ entry_at(early).id, entry_at(late).id ]
+    assert imported_entries.none? { |entry| entry.transaction.pending? }
+    assert_equal 2, imported_entries.count
+  end
+
   test "keeps identical pending payments apart when both endpoints return them" do
     @importer.stubs(:include_pending?).returns(true)
     pending = identifierless_top_up.merge(status: "PDNG")

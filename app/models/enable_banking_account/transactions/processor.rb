@@ -255,9 +255,10 @@ class EnableBankingAccount::Transactions::Processor
       end.slice(*pending_by_content.keys)
 
       # A row imported earlier has its entry already and settles nothing.
-      imported_ids = enable_banking_account.current_account.entries
-        .where(source: "enable_banking", external_id: booked_by_content.values.flatten.map { |index| external_ids[index] })
+      entries = enable_banking_account.current_account.entries.where(source: "enable_banking")
+      imported_ids = entries.where(external_id: booked_by_content.values.flatten.map { |index| external_ids[index] })
         .pluck(:external_id).to_set
+      excluded_pending_ids = entries.where(external_id: pending_external_ids.to_a, excluded: true).pluck(:external_id).to_set
 
       index_by_row = {}.compare_by_identity
       rows.each_with_index { |row, index| index_by_row[row] = index }
@@ -267,7 +268,13 @@ class EnableBankingAccount::Transactions::Processor
         pending_rows = rows.values_at(*pending_by_content[content_id])
 
         EnableBankingEntry::MovementMatcher.pairs(pending_rows, new_rows).each do |pending_row, booked_row|
-          settlements[index_by_row[booked_row]] = external_ids[index_by_row[pending_row]]
+          pending_id = external_ids[index_by_row[pending_row]]
+          # An exclusion carries over to the booking, so a different payment must
+          # not take it: it would be hidden.
+          next if excluded_pending_ids.include?(pending_id) &&
+            !EnableBankingEntry::MovementMatcher.same_movement?(pending_row, booked_row)
+
+          settlements[index_by_row[booked_row]] = pending_id
         end
       end
     end
