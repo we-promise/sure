@@ -275,26 +275,35 @@ class SimplefinItemsController < ApplicationController
         next
       end
 
-      # Skip if already linked (race condition protection)
-      if simplefin_account.account.present?
-        Rails.logger.info("SimpleFIN account #{simplefin_account_id} already linked, skipping")
-        next
-      end
-
       selected_subtype = account_subtypes[simplefin_account_id]
 
       # Default subtype for CreditCard since it only has one option
       selected_subtype = "credit_card" if selected_type == "CreditCard" && selected_subtype.blank?
 
-      # Create account with user-selected type and subtype
-      account = Account.create_from_simplefin_account(
-        simplefin_account,
-        selected_type,
-        selected_subtype
-      )
-      simplefin_account.update!(account: account)
-      # Also create AccountProvider for consistency with the new linking system
-      simplefin_account.ensure_account_provider!
+      # Create account with user-selected type and subtype, unless it is already
+      # linked, either way. That is read under the row lock, so an overlapping
+      # submission waits here and then finds the account this one created, or no
+      # row at all if this one removed it.
+      account = SimplefinAccount.transaction do
+        simplefin_account = @simplefin_item.simplefin_accounts.lock.find_by(id: simplefin_account_id)
+        next if simplefin_account.nil? || simplefin_account.current_account.present?
+
+        Account.create_from_simplefin_account(
+          simplefin_account,
+          selected_type,
+          selected_subtype
+        ).tap do |created|
+          simplefin_account.update!(account: created)
+          # Also create AccountProvider for consistency with the new linking
+          # system, before a relink waiting for the lock can link it elsewhere.
+          simplefin_account.ensure_account_provider!
+        end
+      end
+      unless account
+        Rails.logger.info("SimpleFIN account #{simplefin_account_id} already linked or removed, skipping")
+        next
+      end
+
       created_accounts << account
     end
 
@@ -657,6 +666,8 @@ class SimplefinItemsController < ApplicationController
             # An overlapping submission removed it first.
             next
           end
+          # An earlier action may have loaded these before this one's wait.
+          @writable_account_ids = nil
 
           account = sfa.current_account
           next unless account

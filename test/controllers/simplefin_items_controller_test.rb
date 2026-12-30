@@ -1618,6 +1618,123 @@ class SimplefinItemsControllerTest < ActionDispatch::IntegrationTest
     assert_nil flash[:alert]
   end
 
+  # Write access is read again for each action, under its own lock: here the
+  # target's owner lowers the admin's share while the second one waits.
+  test "complete_account_setup does not move a stale account onto a target that stopped being writable after an earlier action" do
+    first_sfa, _first_account = stale_owned_link(account_id: "stale_first")
+    second_sfa, second_account = stale_owned_link(account_id: "stale_second")
+    _target_sfa, target = stale_member_link(:full_control, account_id: "active_downgraded", stale: false)
+    entry = stale_link_entry(second_account)
+    locks = 0
+    SimplefinAccount.any_instance.stubs(:lock!).with do |*|
+      locks += 1
+      AccountShare.where(account: target).update_all(permission: "read_write") if locks == 2
+      true
+    end.returns(true)
+
+    post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
+      stale_account_actions: { first_sfa.id => { action: "delete" }, second_sfa.id => { action: "move", target_account_id: target.id } }
+    }
+
+    assert_equal 2, locks
+    assert_equal second_account.id, entry.reload.account_id
+    assert SimplefinAccount.exists?(second_sfa.id)
+    assert_equal I18n.t("simplefin_items.complete_account_setup.stale_accounts_errors", count: 1), flash[:alert]
+  end
+
+  # Two overlapping submissions must not both create an account for the same
+  # SimpleFIN account, so whether it is linked is read under its row lock, and
+  # the lock is still held when the account is created.
+  test "complete_account_setup creates an account under the SimpleFIN row lock" do
+    sfa = @simplefin_item.simplefin_accounts.create!(name: "New", account_id: "sf_setup_locked", currency: "USD",
+                                                     account_type: "depository", current_balance: 10)
+    connection = ActiveRecord::Base.lease_connection
+    test_transaction = connection.current_transaction
+    lock_transaction = nil
+    steps = []
+    watch = lambda do |*, payload|
+      case payload[:sql]
+      when /FROM "simplefin_accounts" .*FOR UPDATE/
+        lock_transaction = connection.current_transaction
+        steps << :lock
+      when /FROM "accounts" WHERE "accounts"\."simplefin_account_id" =/ then steps << :linked
+      when /\AINSERT INTO "accounts"/ then steps << (lock_transaction&.open? ? :create : :create_unlocked)
+      when /\AINSERT INTO "account_providers"/ then steps << (lock_transaction&.open? ? :link : :link_unlocked)
+      end
+    end
+
+    ActiveSupport::Notifications.subscribed(watch, "sql.active_record") do
+      post complete_account_setup_simplefin_item_url(@simplefin_item), params: { account_types: { sfa.id => "Depository" } }
+    end
+
+    assert_equal %i[lock linked create], steps.first(3)
+    # Outside it, a relink that waited for the lock would be overwritten here.
+    assert_equal :link, steps.last
+    refute_same test_transaction, lock_transaction, "the lock is not taken in a transaction of the request"
+    assert_equal 1, Account.where(simplefin_account_id: sfa.id).count
+    assert_equal sfa.reload.account, sfa.account_provider.account
+  end
+
+  # A sync can link the SimpleFIN account without taking the row lock.
+  test "complete_account_setup keeps the account it created when its provider link cannot be saved" do
+    sfa = @simplefin_item.simplefin_accounts.create!(name: "Raced", account_id: "sf_setup_raced", currency: "USD",
+                                                     account_type: "depository", current_balance: 10)
+    raced = false
+    link_after_check = lambda do |*, payload|
+      next if raced || !payload[:sql].match?(/\ASELECT 1 AS one FROM "account_providers" .*"provider_id" =/)
+
+      raced = true
+      AccountProvider.insert!({ account_id: accounts(:depository).id, provider_type: "SimplefinAccount", provider_id: sfa.id })
+    end
+
+    assert_difference "Account.count", 1 do
+      ActiveSupport::Notifications.subscribed(link_after_check, "sql.active_record") do
+        post complete_account_setup_simplefin_item_url(@simplefin_item), params: { account_types: { sfa.id => "Depository" } }
+      end
+    end
+
+    assert raced, "the provider link is never checked"
+    assert_redirected_to accounts_path
+  end
+
+  test "complete_account_setup creates no account for one linked since the form was opened" do
+    linked_sfa = @simplefin_item.simplefin_accounts.create!(name: "linked", account_id: "sf_setup_linked", currency: "USD",
+                                                            account_type: "depository", current_balance: 10)
+    AccountProvider.create!(account: accounts(:depository), provider: linked_sfa)
+
+    assert_no_difference "Account.count" do
+      post complete_account_setup_simplefin_item_url(@simplefin_item), params: { account_types: { linked_sfa.id => "Depository" } }
+    end
+
+    assert_equal accounts(:depository), linked_sfa.reload.current_account
+  end
+
+  test "complete_account_setup skips a new account removed while it waits for the lock" do
+    removed_sfa, kept_sfa = %w[removed kept].map do |label|
+      @simplefin_item.simplefin_accounts.create!(name: label, account_id: "sf_setup_#{label}", currency: "USD",
+                                                 account_type: "depository", current_balance: 10)
+    end
+    removed = false
+    remove_after_read = lambda do |*, payload|
+      next if removed || !payload[:sql].match?(/FROM "simplefin_accounts" WHERE .*"id" = .* LIMIT/)
+
+      removed = true
+      SimplefinAccount.where(id: removed_sfa.id).delete_all
+    end
+
+    assert_difference "Account.count", 1 do
+      ActiveSupport::Notifications.subscribed(remove_after_read, "sql.active_record") do
+        post complete_account_setup_simplefin_item_url(@simplefin_item), params: {
+          account_types: { removed_sfa.id => "Depository", kept_sfa.id => "Depository" }
+        }
+      end
+    end
+
+    assert removed, "the SimpleFIN account is never read"
+    assert_redirected_to accounts_path
+    assert_equal 1, Account.where(simplefin_account_id: kept_sfa.id).count
+  end
+
   # The row lock is held until the SimpleFIN account is gone, so no relink can
   # land between the check and the delete: the transaction that took the lock
   # is the request's own, and it is still open when the account is destroyed.
