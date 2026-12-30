@@ -139,7 +139,10 @@ module AccountableResource
         # Inside the transaction, as `create` does: the locks are saved with
         # `update!`, and a raise there after the commit left the balance and the
         # attributes above in place behind a failed request.
-        Account.no_touching { @account.lock_saved_attributes! }
+        Account.no_touching do
+          @account.lock_saved_attributes!
+          @account.accountable.lock_saved_attributes! if @account.accountable&.respond_to?(:lock_saved_attributes?)
+        end
         @account.touch
 
         true
