@@ -151,9 +151,8 @@
            data-goal-earmark-headroom-value="<%= t("goals.form.earmark.headroom") %>"
            data-goal-earmark-converted-value="<%= t("goals.form.earmark.converted") %>">
         <% linked_allocation_by_account = goal.goal_accounts.index_by(&:account_id) %>
-        <% grouped = linkable_accounts.group_by { |a| a.subtype.presence || a.accountable_type.underscore } %>
-        <% grouped.each_with_index do |(type, accts), group_idx| %>
-          <% type_label = t("goals.form.subtypes.#{type}", default: [ :"accounts.types.#{type}", type.titleize ]) %>
+        <% grouped = linkable_accounts.group_by { |account| goal_funding_account_type_label(account) } %>
+        <% grouped.each_with_index do |(type_label, accts), group_idx| %>
           <div class="px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-secondary"><%= type_label %></div>
           <div class="bg-container rounded-md <%= "mb-1" if group_idx < grouped.size - 1 %>">
             <% accts.each_with_index do |account, idx| %>

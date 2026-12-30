@@ -36,6 +36,39 @@ class GoalPledgesControllerTest < ActionDispatch::IntegrationTest
     assert_select "option", text: @account.name
   end
 
+  test "revoking property access removes the choice and blocks stale pledge requests" do
+    home = accounts(:property)
+    home.update!(owner: users(:family_member))
+    @goal.goal_accounts.create!(account: home, allocated_amount: 10_000)
+    home.share_with!(@user)
+    get new_goal_pledge_url(@goal, account_id: home.id), headers: { "Turbo-Frame" => "modal" }
+    assert_select "option[value=?][selected]", home.id, text: home.name
+
+    post goal_pledges_url(@goal), params: { goal_pledge: { account_id: home.id, amount: 100 } }
+    assert_redirected_to goal_path(@goal)
+    pledge = @goal.goal_pledges.find_by!(account: home)
+    expiry = pledge.expires_at
+
+    home.unshare_with!(@user)
+    get new_goal_pledge_url(@goal, account_id: home.id), headers: { "Turbo-Frame" => "modal" }
+    assert_select "option[value=?]", @account.id
+    assert_select "option[value=?]", home.id, count: 0
+
+    assert_no_difference "GoalPledge.count" do
+      post goal_pledges_url(@goal), params: { goal_pledge: { account_id: home.id, amount: 200 } }
+    end
+    assert_response :unprocessable_entity
+    assert_not_includes response.body, home.name
+    assert_select "option[value=?]", home.id, count: 0
+
+    patch renew_goal_pledge_url(@goal, pledge)
+    assert_redirected_to goals_path
+    assert_equal expiry, pledge.reload.expires_at
+    delete goal_pledge_url(@goal, pledge)
+    assert_redirected_to goals_path
+    assert pledge.reload.status_open?
+  end
+
   test "new redirects to the goal show page on a non-frame GET" do
     get new_goal_pledge_url(@goal)
     assert_redirected_to goal_path(@goal)

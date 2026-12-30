@@ -109,6 +109,12 @@ holds one becomes a reserve: a reserve is money to spend at short notice. A
 property or vehicle counts at its full value; a loan against it is not
 deducted. To count only the equity, earmark that amount.
 
+A goal is shared by the family. Its progress includes the earmarked share
+of a private account. Account names, balances, inflows, pledge choices and
+actions are scoped to the viewer on each request. Use
+`Goal#linked_accounts_for(user)` for details and the preloaded set of
+accessible account IDs on the index. Keep the full association for goal math.
+
 The goal's *progress* is computed live from its linked accounts. There is
 no ledger of contributions. `Goal#current_balance` sums, over the linked
 accounts, this goal's share of each one: its earmark

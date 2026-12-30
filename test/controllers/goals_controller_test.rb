@@ -228,6 +228,57 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match(/Private Spend/, response.body)
   end
 
+  test "private property contributes only its earmark and reveals details only while shared" do
+    home = accounts(:property)
+    home.update!(owner: users(:family_member))
+    goal = @user.family.goals.create!(name: "Future", target_amount: 20_000, currency: "USD") do |g|
+      g.goal_accounts.build(account: home, allocated_amount: 10_000)
+    end
+    pledge = goal.goal_pledges.create!(account: home, amount: 100)
+    valuation = home.balance_money.format(precision: 0)
+
+    get goal_url(goal)
+    assert_response :success
+    assert_includes response.body, Money.new(10_000, "USD").format(precision: 0)
+    assert_not_includes response.body, home.name
+    assert_not_includes response.body, valuation
+    assert_select "a[href^='#{new_goal_pledge_path(goal)}']", count: 0
+
+    home.share_with!(@user)
+    get goal_url(goal)
+    assert_includes response.body, home.name
+    assert_includes response.body, valuation
+    assert_includes response.body, renew_goal_pledge_path(goal, pledge)
+
+    home.unshare_with!(@user)
+    get goal_url(goal)
+    assert_response :success
+    assert_not_includes response.body, home.name
+    assert_not_includes response.body, valuation
+    assert_not_includes response.body, pledge.id
+    get goals_url
+    assert_response :success
+    assert_not_includes response.body, home.name
+  end
+
+  test "a restore conflict does not reveal the name of a private vehicle" do
+    vehicle = accounts(:vehicle)
+    vehicle.update!(owner: users(:family_member))
+    goal = @user.family.goals.create!(name: "Away", target_amount: 30_000, currency: "USD") do |g|
+      g.goal_accounts.build(account: vehicle)
+    end
+    goal.archive!
+    @user.family.goals.create!(name: "Replacement", target_amount: 40_000, currency: "USD") do |g|
+      g.goal_accounts.build(account: vehicle)
+    end
+
+    patch unarchive_goal_url(goal)
+
+    assert_redirected_to goal_path(goal)
+    assert_includes flash[:alert], "Replacement"
+    assert_not_includes flash[:alert], vehicle.name
+  end
+
   test "create rejects a same-family account not shared with the current user" do
     private_account = Account.create!(
       family: @user.family,
@@ -268,6 +319,28 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
     patch goal_url(@goal), params: { goal: { account_ids: [ @connected.id ] } }
     assert_redirected_to goal_path(@goal)
     assert_equal [ @connected.id ], @goal.reload.goal_accounts.pluck(:account_id)
+  end
+
+  test "a vehicle edit uses the kind saved by an overlapping reserve conversion" do
+    vehicle = accounts(:vehicle)
+    linked_account_ids = @goal.goal_accounts.pluck(:account_id).sort
+    converted = false
+
+    # Save the conversion after the edit has loaded its own copy of the goal.
+    convert_to_reserve = lambda do |event|
+      next if converted || event.payload[:class_name] != "Goal"
+
+      converted = true
+      @goal.update!(kind: "maintained")
+    end
+
+    ActiveSupport::Notifications.subscribed(convert_to_reserve, "instantiation.active_record") do
+      patch goal_url(@goal), params: { goal: { account_ids: linked_account_ids + [ vehicle.id ] } }
+    end
+
+    assert_response :unprocessable_entity
+    assert @goal.reload.maintained?
+    assert_equal linked_account_ids, @goal.goal_accounts.pluck(:account_id).sort
   end
 
   test "update preserves a linked account the current user cannot access" do
@@ -890,6 +963,17 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "#goal_account_ids_#{accounts(:property).id}"
     assert_select "label", text: /#{Regexp.escape(accounts(:vehicle).name)}.*Vehicle ·/m
+  end
+
+  test "the form translates the property subtype in the group heading and account row" do
+    property = accounts(:property)
+    property.accountable.update!(subtype: "single_family_home")
+
+    get new_goal_url(locale: "fr")
+
+    assert_response :success
+    assert_select "[data-controller='goal-earmark'] > div.uppercase", text: "Maison"
+    assert_select "label:has(#goal_account_ids_#{property.id}) p", text: /\AMaison ·/
   end
 
   test "create links a property to a one-off goal" do

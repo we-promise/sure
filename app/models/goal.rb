@@ -279,6 +279,17 @@ class Goal < ApplicationRecord
   # it is a read. Callers take this first so the read and the write that
   # follows are one step as far as any other request is concerned.
   def self.lock_whole_account_claims!(account_id)
+    transaction_lock!("goal_accounts:whole_account:#{account_id}", "Goal Whole-Account Claim Lock")
+  end
+
+  # Kind and links can change independently in the same form. Serialize edits
+  # before reading either, without taking a goal row lock ahead of the account
+  # locks that other writers acquire during validation.
+  def self.lock_edit!(goal_id)
+    transaction_lock!("goals:edit:#{goal_id}", "Goal Edit Lock")
+  end
+
+  def self.transaction_lock!(key, name)
     # Bound rather than interpolated. The key is a digest of an id and could
     # not carry a payload, but a hand-built SQL string in a model is the shape
     # a reader has to stop and verify — and Brakeman flags it, correctly.
@@ -287,16 +298,13 @@ class Goal < ApplicationRecord
     # logs a warning about on every acquisition.
     connection.exec_query(
       "SELECT 1 FROM (SELECT pg_advisory_xact_lock($1)) locked",
-      "Goal Whole-Account Claim Lock",
+      name,
       [ ActiveRecord::Relation::QueryAttribute.new(
-          "key", whole_account_claim_lock_key(account_id), ActiveRecord::Type::BigInteger.new
+          "key", Digest::SHA1.hexdigest(key).to_i(16) % (2**63), ActiveRecord::Type::BigInteger.new
         ) ]
     )
   end
-
-  def self.whole_account_claim_lock_key(account_id)
-    Digest::SHA1.hexdigest("goal_accounts:whole_account:#{account_id}").to_i(16) % (2**63)
-  end
+  private_class_method :transaction_lock!
 
   def whole_account_conflicts_on(account_ids, excluding_link_id: nil)
     ids = Array(account_ids).compact
@@ -610,6 +618,13 @@ class Goal < ApplicationRecord
     linked_accounts
       .select { |account| ids.include?(account.id) }
       .sum { |account| convert_money(Money.new(account_amount_for(account), account.currency), to: currency).amount }
+  end
+
+  # Progress belongs to the family. Account details and actions are limited
+  # to the viewer's own and shared accounts, even on an existing goal.
+  def linked_accounts_for(user)
+    ids = user.accessible_accounts.where(id: linked_accounts.map(&:id)).pluck(:id).to_set
+    linked_accounts.select { |account| ids.include?(account.id) }
   end
 
   # Whether this reader can record a spend against this goal. Two doors lead to
@@ -1267,12 +1282,12 @@ class Goal < ApplicationRecord
   # saved" only for manual cash accounts. Keyed off default_pledge_kind so the
   # copy matches the kind actually saved — a manual brokerage uses transfer, not
   # manual_save, so it must not show the "update your manual balance" path.
-  def pledge_action_label_key
-    pledges_use_transfer? ? "goals.show.pledge_just_transferred" : "goals.show.pledge_just_saved"
+  def pledge_action_label_key(accounts = linked_accounts)
+    pledges_use_transfer?(accounts) ? "goals.show.pledge_just_transferred" : "goals.show.pledge_just_saved"
   end
 
-  def pledges_use_transfer?
-    linked_accounts.any? { |a| a.default_pledge_kind == "transfer" }
+  def pledges_use_transfer?(accounts = linked_accounts)
+    accounts.any? { |a| a.default_pledge_kind == "transfer" }
   end
 
   # { account_id => palette_hex } for this goal's linked accounts. Stable
@@ -1902,7 +1917,7 @@ class Goal < ApplicationRecord
         :base,
         :whole_account_conflict_on_restore,
         goal_name: conflict.goal.name,
-        account_name: conflict.account.name
+        account_name: Current.user&.accessible_accounts&.where(id: conflict.account_id)&.pick(:name) || Account.model_name.human
       )
     end
 

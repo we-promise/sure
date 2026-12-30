@@ -29,15 +29,18 @@ class GoalsController < ApplicationController
     # entirely (rendered with filterable: false).
     @grid_goals = @active_goals + @completed_goals
 
+    @viewer_account_ids = Current.user.accessible_accounts.pluck(:id).to_set
     @linkable_account_count = Current.user.accessible_accounts.where(accountable_type: FUNDABLE_TYPES).visible.count
     @kpi = kpi_payload(@active_goals)
-    @any_pending_pledge = @active_goals.any? { |g| g.open_pledges.any? }
+    @any_pending_pledge = @active_goals.any? do |goal|
+      goal.open_pledges.any? { |pledge| @viewer_account_ids.include?(pledge.account_id) }
+    end
     @show_search = @grid_goals.size > 6
     @breadcrumbs = plan_breadcrumb_prefix + [ [ t("goals.index.title"), nil ] ]
   end
 
   def show
-    @open_pledges = @goal.open_pledges.reverse_chronological.to_a
+    @open_pledges = @goal.open_pledges.where(account_id: viewer_accounts.map(&:id)).includes(:account).reverse_chronological
     @unattributed_outflows = withdrawal_detector.unattributed_outflows.to_a
     @breadcrumbs = plan_breadcrumb_prefix + [
       [ t("goals.index.title"), goals_path ],
@@ -118,6 +121,8 @@ class GoalsController < ApplicationController
     # One save over the fully-assembled goal validates what the user actually
     # submitted.
     Goal.transaction do
+      Goal.lock_edit!(@goal.id)
+      @goal.reload
       @goal.assign_attributes(goal_update_params)
       if accounts_supplied
         sync_linked_accounts!(@goal, accounts, submitted_allocations)
@@ -173,7 +178,7 @@ class GoalsController < ApplicationController
 
   # Renders the dialog. The write lives in its own action below.
   def consume
-    @consumption_accounts = eligible_consumption_accounts
+    @consumption_accounts = viewer_accounts
   end
 
   def record_consumption
@@ -195,7 +200,7 @@ class GoalsController < ApplicationController
     perform_transition!(:reopen)
   end
 
-  helper_method :eligible_consumption_accounts
+  helper_method :viewer_accounts
 
   private
     def set_goal
@@ -371,20 +376,16 @@ class GoalsController < ApplicationController
     # dialog would name an account the reader is not allowed to know exists,
     # the outflow panel would list its transactions, and a POST would reduce
     # its earmark — the figures moving afterwards saying how much was in it.
-    def eligible_consumption_accounts
-      @eligible_consumption_accounts ||= begin
-        linked = @goal.linked_accounts
-        visible_ids = Current.user.accessible_accounts.where(id: linked.map(&:id)).pluck(:id).to_set
-        linked.select { |account| visible_ids.include?(account.id) }
-      end
+    def viewer_accounts
+      @viewer_accounts ||= @goal.linked_accounts_for(Current.user)
     end
 
     def withdrawal_detector
-      Goal::WithdrawalDetector.new(@goal, accounts: eligible_consumption_accounts)
+      Goal::WithdrawalDetector.new(@goal, accounts: viewer_accounts)
     end
 
     def consumption_account(txn = nil)
-      eligible = eligible_consumption_accounts
+      eligible = viewer_accounts
       raise Goal::ConsumptionRefused.new(:account_not_linked) if eligible.empty?
 
       # An attributed outflow names its own account; a typed spend names one

@@ -9,11 +9,11 @@ class GoalPledgesController < ApplicationController
     # gone stale) lands the user back on the goal show page with the
     # modal auto-opened via the catch-up CTA params, rather than
     # rendering a freestanding DS::Dialog over an empty page.
-    unless turbo_frame_request?
+    if !turbo_frame_request? || @pledge_accounts.empty?
       redirect_to goal_path(@goal) and return
     end
 
-    account = preselected_account
+    account = lookup_account(params[:account_id]) || @pledge_accounts.first
     @pledge = @goal.goal_pledges.new(
       currency: @goal.currency,
       account: account,
@@ -57,16 +57,14 @@ class GoalPledgesController < ApplicationController
 
   private
     def set_goal
-      # Preload linked accounts + their providers so any_connected_account?
-      # and the new-pledge form's per-account helpers don't trigger N+1
-      # queries on account_providers.
       @goal = Current.family.goals
                             .includes(:open_pledges, linked_accounts: :account_providers)
                             .find(params[:goal_id])
+      @pledge_accounts = @goal.linked_accounts_for(Current.user)
     end
 
     def set_pledge
-      @pledge = @goal.goal_pledges.find(params[:id])
+      @pledge = @goal.goal_pledges.where(account_id: @pledge_accounts.map(&:id)).find(params[:id])
     end
 
     def pledge_params
@@ -75,12 +73,7 @@ class GoalPledgesController < ApplicationController
 
     def lookup_account(id)
       return nil if id.blank?
-      @goal.linked_accounts.find_by(id: id)
-    end
-
-    def preselected_account
-      requested = params[:account_id].presence && @goal.linked_accounts.find_by(id: params[:account_id])
-      requested || @goal.linked_accounts.first
+      @pledge_accounts.find { |account| account.id == id }
     end
 
     def record_not_found

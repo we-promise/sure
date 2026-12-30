@@ -198,7 +198,7 @@ class Goal::CurrencyConversionTest < ActiveSupport::TestCase
     rate("EUR", "USD", 1.1, date: past)
     rate("EUR", "USD", 1.2)
     eur.entries.create!(name: "Deposit", date: past, amount: -100, currency: "EUR", entryable: Transaction.new)
-    row = Goals::FundingAccountsBreakdownComponent.new(goal: goal).rows.first
+    row = Goals::FundingAccountsBreakdownComponent.new(goal: goal, accounts: goal.linked_accounts).rows.first
 
     assert_equal 480, row[:backing_money].amount
     assert_equal "USD", row[:backing_money].currency.iso_code
@@ -212,7 +212,7 @@ class Goal::CurrencyConversionTest < ActiveSupport::TestCase
     funded = cash("EUR", 1_000)
     empty = cash("EUR", 0)
     goal = goal_on("USD", [ [ funded, 400 ], [ empty, nil ] ])
-    flags = Goals::FundingAccountsBreakdownComponent.new(goal: goal).rows.to_h { |row| [ row[:account], row[:rate_missing] ] }
+    flags = Goals::FundingAccountsBreakdownComponent.new(goal: goal, accounts: goal.linked_accounts).rows.to_h { |row| [ row[:account], row[:rate_missing] ] }
 
     assert flags[funded]
     assert_not flags[empty]

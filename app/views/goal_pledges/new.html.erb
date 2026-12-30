@@ -1,12 +1,12 @@
 <%= render DS::Dialog.new do |dialog| %>
-  <% dialog.with_header(title: t(@goal.pledge_action_label_key)) %>
+  <% dialog.with_header(title: t(@goal.pledge_action_label_key(@pledge_accounts))) %>
   <% dialog.with_body do %>
     <% if @pledge.errors.any? %>
       <%= render "shared/form_errors", model: @pledge %>
     <% end %>
 
     <%
-      account_options = @goal.linked_accounts.map do |a|
+      account_options = @pledge_accounts.map do |a|
         # `manual` drives the "update your manual balance" helper copy. Key it
         # off the pledge kind actually saved (default_pledge_kind), so a manual
         # investment account — which pledges via transfer — shows the transfer
