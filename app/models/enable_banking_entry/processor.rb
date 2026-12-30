@@ -341,14 +341,16 @@ class EnableBankingEntry::Processor
   # which can differ from compute_external_id when rows share a transaction_id.
   #
   # content_settled_pending_id: external id of the identifierless pending entry the
-  # batch processor paired this row with by content.
+  # batch processor paired this row with by content. paired_with_pending is also true
+  # when the pair was refused, so the row is not an earlier booked row re-issued.
   #
   # pending_twin_ids: external ids of pending rows with the same content that are
   # different movements, so this row must not claim their entries by amount.
   def initialize(enable_banking_transaction, enable_banking_account:, import_adapter: nil, known_merchant_names: nil,
                  identifierless_external_ids: nil, excluded_external_ids: nil, external_id: nil, pending_external_ids: nil,
-                 content_settled_pending_id: nil, pending_twin_ids: [])
+                 content_settled_pending_id: nil, paired_with_pending: false, pending_twin_ids: [])
     @enable_banking_transaction = enable_banking_transaction
+    @paired_with_pending = paired_with_pending
     @pending_twin_ids = pending_twin_ids
     @external_id = external_id
     @content_settled_pending_id = content_settled_pending_id
@@ -796,7 +798,7 @@ class EnableBankingEntry::Processor
       return if account.blank?
       return if self.class.identifierless?(data)
       # Paired with a pending entry: a booked row of the same content is a twin.
-      return if @content_settled_pending_id
+      return if @paired_with_pending
       # A pending row can carry a real transaction_id/entry_reference (unlike a
       # BOOK row without one, which is the case this method exists for) and
       # Enable Banking's own pending->booked reconciliation in

@@ -532,6 +532,68 @@ class EnableBankingItem::ImporterIdentifierlessDuplicatesTest < ActiveSupport::T
     assert imported_entries.none? { |entry| entry.transaction.pending? }
   end
 
+  test "a booking refused by an excluded pending twin leaves the earlier booked twin alone" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, late = timed_twins
+    stub_booked(early, late.merge(status: "PDNG"))
+    import_and_process
+    early_entry, late_entry = entry_at(early), entry_at(late)
+    late_entry.update!(excluded: true)
+
+    stub_booked(early, late.merge(transaction_id: "late-transaction", note: "Settled"))
+    import_and_process
+
+    assert_equal early_entry.id, entry_at(early).id
+    assert_not early_entry.reload.excluded?
+    assert late_entry.reload.excluded?
+    assert_not imported_entries.find_by!(external_id: "enable_banking_late-transaction").excluded?
+    assert_equal 3, imported_entries.count
+  end
+
+  test "a changed booking settles the pending twin the cleanup had excluded" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, late = timed_twins
+    stub_booked(early, late.merge(status: "PDNG"))
+    import_and_process
+    early_entry, late_entry = entry_at(early), entry_at(late)
+    assert late_entry.exclude_reconciled_pending!
+
+    stub_booked(early, late.merge(transaction_id: "late-transaction", note: "Settled"))
+    import_and_process
+
+    assert_equal early_entry.id, entry_at(early).id
+    assert_equal "enable_banking_late-transaction", late_entry.reload.external_id
+    assert_not late_entry.excluded?
+    assert_equal 2, imported_entries.count
+  end
+
+  test "counts a stored pending payment in the balance when its twin books" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, late = timed_twins.map { |row| row.merge(credit_debit_indicator: "DBIT") }
+    stub_available_balance("100.00")
+    stub_booked(late.merge(status: "PDNG"))
+    import_and_process
+
+    stub_booked(early, late.merge(status: "PDNG"))
+    import_and_process
+
+    assert_equal BigDecimal("300.00"), @provider_account.reload.current_balance
+  end
+
+  test "a pending row stored by a sync that failed to process is not imported twice" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, _late = timed_twins
+    stub_booked
+    stub_pending(early.merge(status: "PDNG"))
+    assert @importer.import[:success]
+    assert_equal 0, imported_entries.count
+
+    stub_pending(early.merge(status: "PDNG", note: "Changed"))
+    import_and_process
+
+    assert_equal 1, imported_entries.count
+  end
+
   test "keeps identical pending payments apart when both endpoints return them" do
     @importer.stubs(:include_pending?).returns(true)
     pending = identifierless_top_up.merge(status: "PDNG")

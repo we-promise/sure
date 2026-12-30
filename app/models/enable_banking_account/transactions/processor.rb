@@ -5,6 +5,76 @@ class EnableBankingAccount::Transactions::Processor
     @enable_banking_account = enable_banking_account
   end
 
+  # External ids that must not be re-imported: another entry has taken them over,
+  # while the stored raw payload can still hold their rows.
+  # One query per category per sync; O(1) Set lookup per transaction — avoids N+1.
+  #
+  # @return [Set<String>]
+  def self.consumed_external_ids_for(account)
+    return Set.new if account.blank?
+
+    account_id = account.id
+
+    # 1. Manually merged: pending entries the user explicitly merged into a posted transaction.
+    #    Uses a lateral join to extract merged_from_external_id from the manual_merge JSON
+    #    (handles both Array current format and legacy Hash format via jsonb_typeof).
+    manually_merged_ids = Transaction.joins(:entry)
+                                     .where(entries: { account_id: account_id })
+                                     .where("transactions.extra ? 'manual_merge'")
+                                     .joins(
+                                       Arel.sql(<<~SQL.squish)
+                                         CROSS JOIN LATERAL jsonb_array_elements(
+                                           CASE jsonb_typeof(transactions.extra->'manual_merge')
+                                           WHEN 'array'  THEN transactions.extra->'manual_merge'
+                                           WHEN 'object' THEN jsonb_build_array(transactions.extra->'manual_merge')
+                                           ELSE '[]'::jsonb
+                                           END
+                                         ) AS merge_elem
+                                       SQL
+                                     )
+                                     .pluck(Arel.sql("merge_elem->>'merged_from_external_id'"))
+                                     .compact
+                                     .to_set
+
+    # 2. Auto-claimed: pending entries that were automatically matched to a booked transaction
+    #    by the amount/date heuristic. Their old external_ids are stored in
+    #    extra["auto_claimed_pending_ids"] so they are not re-imported as new pending entries
+    #    on subsequent syncs (the stored raw payload still contains the old pending data).
+    auto_claimed_ids = Transaction.joins(:entry)
+                                  .where(entries: { account_id: account_id })
+                                  .where("transactions.extra ? 'auto_claimed_pending_ids'")
+                                  .joins(
+                                    Arel.sql(<<~SQL.squish)
+                                      CROSS JOIN LATERAL jsonb_array_elements_text(
+                                        transactions.extra->'auto_claimed_pending_ids'
+                                      ) AS claimed_id
+                                    SQL
+                                  )
+                                  .pluck(Arel.sql("claimed_id"))
+                                  .compact
+                                  .to_set
+
+    # 3. Superseded: rows whose synthesised external_id was claimed by the same
+    #    movement arriving later with an identifier the ASPSP had not yet
+    #    assigned. The stored raw payload still holds the identifierless row, so
+    #    without this it would be reimported as a separate transaction.
+    superseded_ids = Transaction.joins(:entry)
+                                .where(entries: { account_id: account_id })
+                                .where("transactions.extra ? 'superseded_external_ids'")
+                                .joins(
+                                  Arel.sql(<<~SQL.squish)
+                                    CROSS JOIN LATERAL jsonb_array_elements_text(
+                                      transactions.extra->'superseded_external_ids'
+                                    ) AS superseded_id
+                                  SQL
+                                )
+                                .pluck(Arel.sql("superseded_id"))
+                                .compact
+                                .to_set
+
+    manually_merged_ids | auto_claimed_ids | superseded_ids
+  end
+
   def process
     # Once the account is linked, rows stored by an early fetch are kept even
     # if it is unlinked later (see EnableBankingItem::Importer).
@@ -48,72 +118,7 @@ class EnableBankingAccount::Transactions::Processor
     shared_identifierless_external_ids =
       EnableBankingEntry::Processor.identifierless_external_ids_for(enable_banking_account.current_account)
 
-    # Pre-fetch external_ids that must not be re-imported.
-    # One query per category per sync; O(1) Set lookup per transaction — avoids N+1.
-    excluded_ids = if enable_banking_account.current_account
-      account_id = enable_banking_account.current_account.id
-
-      # 1. Manually merged: pending entries the user explicitly merged into a posted transaction.
-      #    Uses a lateral join to extract merged_from_external_id from the manual_merge JSON
-      #    (handles both Array current format and legacy Hash format via jsonb_typeof).
-      manually_merged_ids = Transaction.joins(:entry)
-                                       .where(entries: { account_id: account_id })
-                                       .where("transactions.extra ? 'manual_merge'")
-                                       .joins(
-                                         Arel.sql(<<~SQL.squish)
-                                           CROSS JOIN LATERAL jsonb_array_elements(
-                                             CASE jsonb_typeof(transactions.extra->'manual_merge')
-                                             WHEN 'array'  THEN transactions.extra->'manual_merge'
-                                             WHEN 'object' THEN jsonb_build_array(transactions.extra->'manual_merge')
-                                             ELSE '[]'::jsonb
-                                             END
-                                           ) AS merge_elem
-                                         SQL
-                                       )
-                                       .pluck(Arel.sql("merge_elem->>'merged_from_external_id'"))
-                                       .compact
-                                       .to_set
-
-      # 2. Auto-claimed: pending entries that were automatically matched to a booked transaction
-      #    by the amount/date heuristic. Their old external_ids are stored in
-      #    extra["auto_claimed_pending_ids"] so they are not re-imported as new pending entries
-      #    on subsequent syncs (the stored raw payload still contains the old pending data).
-      auto_claimed_ids = Transaction.joins(:entry)
-                                    .where(entries: { account_id: account_id })
-                                    .where("transactions.extra ? 'auto_claimed_pending_ids'")
-                                    .joins(
-                                      Arel.sql(<<~SQL.squish)
-                                        CROSS JOIN LATERAL jsonb_array_elements_text(
-                                          transactions.extra->'auto_claimed_pending_ids'
-                                        ) AS claimed_id
-                                      SQL
-                                    )
-                                    .pluck(Arel.sql("claimed_id"))
-                                    .compact
-                                    .to_set
-
-      # 3. Superseded: rows whose synthesised external_id was claimed by the same
-      #    movement arriving later with an identifier the ASPSP had not yet
-      #    assigned. The stored raw payload still holds the identifierless row, so
-      #    without this it would be reimported as a separate transaction.
-      superseded_ids = Transaction.joins(:entry)
-                                  .where(entries: { account_id: account_id })
-                                  .where("transactions.extra ? 'superseded_external_ids'")
-                                  .joins(
-                                    Arel.sql(<<~SQL.squish)
-                                      CROSS JOIN LATERAL jsonb_array_elements_text(
-                                        transactions.extra->'superseded_external_ids'
-                                      ) AS superseded_id
-                                    SQL
-                                  )
-                                  .pluck(Arel.sql("superseded_id"))
-                                  .compact
-                                  .to_set
-
-      manually_merged_ids | auto_claimed_ids | superseded_ids
-    else
-      Set.new
-    end
+    excluded_ids = self.class.consumed_external_ids_for(enable_banking_account.current_account)
 
     pending_external_ids = open_pending_external_ids
 
@@ -144,6 +149,7 @@ class EnableBankingAccount::Transactions::Processor
           external_id: ext_id,
           pending_external_ids: pending_external_ids,
           content_settled_pending_id: content_settlements[index],
+          paired_with_pending: content_settlements.key?(index),
           pending_twin_ids: pending_twin_ids_for(transaction_data)
         ).process
 
@@ -248,7 +254,8 @@ class EnableBankingAccount::Transactions::Processor
     # whole payload, so twins that differ in another field each settle into their
     # own entry whatever order the rows come in.
     #
-    # @return [Hash{Integer=>String}] pending external_id by booked row index
+    # @return [Hash{Integer=>String, nil}] pending external_id by booked row index;
+    #   nil when the booking must import as an entry of its own
     def content_settlements_for(pending_external_ids, excluded_ids)
       return {} if pending_external_ids.empty?
 
@@ -274,7 +281,9 @@ class EnableBankingAccount::Transactions::Processor
       entries = enable_banking_account.current_account.entries.where(source: "enable_banking")
       imported_ids = entries.where(external_id: booked_by_content.values.flatten.map { |index| external_ids[index] })
         .pluck(:external_id).to_set
-      excluded_pending_ids = entries.where(external_id: pending_external_ids.to_a, excluded: true).pluck(:external_id).to_set
+      # Exclusions the pending cleanup made are lifted when a booking claims the entry.
+      kept_excluded_ids = entries.where(external_id: pending_external_ids.to_a, excluded: true).includes(:entryable)
+        .reject(&:auto_excluded_pending?).to_set(&:external_id)
 
       index_by_row = {}.compare_by_identity
       rows.each_with_index { |row, index| index_by_row[row] = index }
@@ -287,10 +296,10 @@ class EnableBankingAccount::Transactions::Processor
           pending_id = external_ids[index_by_row[pending_row]]
           # An exclusion carries over to the booking, so a different payment must
           # not take it: it would be hidden.
-          next if excluded_pending_ids.include?(pending_id) &&
+          refused = kept_excluded_ids.include?(pending_id) &&
             !EnableBankingEntry::MovementMatcher.same_movement?(pending_row, booked_row)
 
-          settlements[index_by_row[booked_row]] = pending_id
+          settlements[index_by_row[booked_row]] = refused ? nil : pending_id
         end
       end
     end

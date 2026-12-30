@@ -1158,13 +1158,17 @@ class EnableBankingItem::Importer
       # whose booked row came back under the same identifier has settled, as for
       # the PDNG rows above. Without an identifier it counts as another movement.
       # Recorded below, once the transactions are stored.
+      numbered_book_fingerprints = all_transactions
+        .reject { |tx| tx.with_indifferent_access[:_pending] }
+        .map { |tx| EnableBankingEntry::Processor.compute_external_id(tx) }
+        .compact.to_set
       pending_rows =
         all_transactions.map(&:with_indifferent_access).select do |tx|
           next false unless tx[:_pending]
 
           fp = EnableBankingEntry::Processor.compute_external_id(tx)
           entry_ref = tx[:entry_reference].presence
-          !((fp.present? && book_fingerprints.include?(fp)) || (entry_ref.present? && book_entry_refs.include?(entry_ref)))
+          !((fp.present? && numbered_book_fingerprints.include?(fp)) || (entry_ref.present? && book_entry_refs.include?(entry_ref)))
         end
 
       # Post-fetch safety filter: some ASPSPs ignore date_from or return extra transactions
@@ -1611,17 +1615,14 @@ class EnableBankingItem::Importer
       end
     end
 
-    # The stored pending rows whose entry is still pending. One that settled into a
-    # booking with an identifier stays in the payload but has no open entry left.
+    # The stored pending rows that have not settled. One that settled into a booking
+    # with an identifier stays in the payload, but the booking has consumed its id.
     def open_pending_rows(enable_banking_account, rows)
       pending = rows.select { |row| pending_row?(row) }
-      account = enable_banking_account.current_account
-      return pending if account.blank? || pending.empty?
+      return pending if pending.empty?
 
-      ids = pending.to_h { |row| [ row, EnableBankingEntry::Processor.compute_external_id(row) ] }.compare_by_identity
-      open_ids = account.entries.where(source: "enable_banking", external_id: ids.values.compact).includes(:entryable)
-        .select { |entry| entry.entryable.try(:pending?) }.to_set(&:external_id)
-      pending.select { |row| open_ids.include?(ids[row]) }
+      consumed_ids = EnableBankingAccount::Transactions::Processor.consumed_external_ids_for(enable_banking_account.current_account)
+      pending.reject { |row| consumed_ids.include?(EnableBankingEntry::Processor.compute_external_id(row)) }
     end
 
     def content_key(transaction)
