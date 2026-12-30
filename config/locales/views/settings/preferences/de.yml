@@ -63,6 +63,10 @@ de:
         budget_subtitle: Lege fest, wie sich deine Budgets verhalten
         household_budget_enabled: Haushaltsbudget
         household_budget_enabled_hint: Neben den persönlichen Budgets ein gemeinsames Haushaltsbudget führen. Schalte es aus, um nur persönliche Budgets zu nutzen.
+        investments_title: Anlagen
+        investments_subtitle: Einstellungen, an denen die Portfolioseite misst
+        risk_free_rate_percent: Risikofreier Zinssatz (% pro Jahr)
+        risk_free_rate_percent_hint: Die Rendite, die du ohne Risiko erzielen könntest, etwa ein Tagesgeldzins oder der Zins kurzfristiger Staatsanleihen. Sharpe- und Sortino-Ratio messen dein Portfolio daran. Leer lassen, um sie auszublenden.
         personal_budgets: Persönliche Budgets
         personal_budgets_hint: Eigene Budgets für jedes Familienmitglied aktivieren.
         budget_sharing_title: Budgets teilen

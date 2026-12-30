@@ -14,6 +14,10 @@ require "concurrent"
 class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::TestCase
   self.use_transactional_tests = false
 
+  # A full-suite worker can wait this long for a connection before the other
+  # thread even runs. Short probes made these tests flaky under that load.
+  PROBE_TIMEOUT = 30
+
   setup do
     @item = EnableBankingItem.create!(
       family: families(:dylan_family),
@@ -48,7 +52,7 @@ class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::Te
         next unless attributes.key?(:session_id)
 
         session_saved.count_down
-        raise "the other connection never took the item lock" unless locked.wait(5)
+        raise "the other connection never took the item lock" unless locked.wait(PROBE_TIMEOUT)
       end
     end
 
@@ -62,12 +66,12 @@ class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::Te
     # creates its sync only once the authorization is blocked on that lock.
     other = Thread.new do
       ActiveRecord::Base.connection_pool.with_connection do
-        raise "the authorization never stored the session" unless session_saved.wait(5)
+        raise "the authorization never stored the session" unless session_saved.wait(PROBE_TIMEOUT)
 
         Sync.transaction do
           EnableBankingItem.find(@item.id).lock!
           locked.count_down
-          wait_until_blocked(authorization_pid.value(5))
+          wait_until_blocked(thread_pid(authorization_pid, "the authorization never reported its pid"))
           @item.syncs.create!(status: "syncing")
         end
       end
@@ -101,7 +105,13 @@ class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::Te
       super(accounts).tap do
         first_imported.count_down
         wait_until.call("the second authorization neither finished nor waited") do
-          second_done.count.zero? || blocked.call(second_pid.value(5))
+          # Reading a pending IVar blocks, so check the completion latch first.
+          # If the second worker failed before publishing its PID, it has
+          # already finished and its error is reported by thread_errors.
+          second_done.count.zero? || begin
+            pid = second_pid.value(0)
+            pid && blocked.call(pid)
+          end
         end
       end
     end
@@ -114,7 +124,7 @@ class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::Te
     two = Thread.new do
       ActiveRecord::Base.connection_pool.with_connection do
         second_pid.set(ActiveRecord::Base.connection.select_value("SELECT pg_backend_pid()"))
-        raise "the first authorization never imported its account" unless first_imported.wait(5)
+        raise "the first authorization never imported its account" unless first_imported.wait(PROBE_TIMEOUT)
 
         second.complete_authorization(code: "code")
       ensure
@@ -133,6 +143,7 @@ class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::Te
     second = authorizing_with(uid: "acct_second")
     second_pid = Concurrent::IVar.new
     wait_until_blocked = method(:wait_until_blocked)
+    thread_pid = method(:thread_pid)
     first_locked = Concurrent::CountDownLatch.new(1)
     first_requested_at = Concurrent::IVar.new
     # The first authorization pauses with the item lock held, just before it
@@ -141,7 +152,7 @@ class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::Te
       if attributes.key?(:full_history_fetch_requested_at)
         first_requested_at.set(attributes[:full_history_fetch_requested_at])
         first_locked.count_down
-        wait_until_blocked.call(second_pid.value(5))
+        wait_until_blocked.call(thread_pid.call(second_pid, "the second authorization never reported its pid"))
       end
       super(attributes)
     end
@@ -154,7 +165,7 @@ class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::Te
     two = Thread.new do
       ActiveRecord::Base.connection_pool.with_connection do
         second_pid.set(ActiveRecord::Base.connection.select_value("SELECT pg_backend_pid()"))
-        raise "the first authorization never took the item lock" unless first_locked.wait(5)
+        raise "the first authorization never took the item lock" unless first_locked.wait(PROBE_TIMEOUT)
 
         second.complete_authorization(code: "code")
       end
@@ -169,13 +180,14 @@ class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::Te
     authorizing = authorizing_with(uid: "acct_new")
     other_pid = Concurrent::IVar.new
     wait_until_blocked = method(:wait_until_blocked)
+    thread_pid = method(:thread_pid)
     imported = Concurrent::CountDownLatch.new(1)
     # The authorization pauses after inserting the account, until sync_later's
     # FOR UPDATE waits on its KEY SHARE lock, then takes the item lock itself.
     authorizing.define_singleton_method(:import_accounts_from_session) do |accounts|
       super(accounts).tap do
         imported.count_down
-        wait_until_blocked.call(other_pid.value(5))
+        wait_until_blocked.call(thread_pid.call(other_pid, "sync_later never reported its pid"))
       end
     end
 
@@ -187,7 +199,7 @@ class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::Te
     other = Thread.new do
       ActiveRecord::Base.connection_pool.with_connection do
         other_pid.set(ActiveRecord::Base.connection.select_value("SELECT pg_backend_pid()"))
-        raise "the authorization never imported its account" unless imported.wait(5)
+        raise "the authorization never imported its account" unless imported.wait(PROBE_TIMEOUT)
 
         EnableBankingItem.find(@item.id).sync_later
       end
@@ -203,14 +215,22 @@ class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::Te
     authorizing = authorizing_with(uid: "acct_stored")
     deleting = EnableBankingItem.find(@item.id)
     authorization_pid = Concurrent::IVar.new
-    wait_until_blocked = method(:wait_until_blocked)
+    authorization_done = Concurrent::CountDownLatch.new(1)
+    wait_until = method(:wait_until)
+    blocked = method(:blocked?)
     accounts_deleted = Concurrent::CountDownLatch.new(1)
     # The delete removes the item's account rows first (dependent: :destroy),
     # then pauses before deleting the item row until the authorization waits
-    # on it.
+    # on it. If the authorization already finished, there is nothing to wait
+    # for and no deadlock to detect.
     deleting.define_singleton_method(:destroy_row) do
       accounts_deleted.count_down
-      wait_until_blocked.call(authorization_pid.value(5))
+      wait_until.call("the authorization neither waited on a lock nor finished") do
+        authorization_done.count.zero? || begin
+          pid = authorization_pid.value(0)
+          pid && blocked.call(pid)
+        end
+      end
       super()
     end
 
@@ -223,9 +243,13 @@ class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::Te
       Thread.current.report_on_exception = false
       ActiveRecord::Base.connection_pool.with_connection do
         authorization_pid.set(ActiveRecord::Base.connection.select_value("SELECT pg_backend_pid()"))
-        raise "the delete never removed the accounts" unless accounts_deleted.wait(5)
+        raise "the delete never removed the accounts" unless accounts_deleted.wait(PROBE_TIMEOUT)
 
+        # Only a normal return releases the delete: an authorization that fails
+        # before waiting on a lock must leave the probe waiting, not let the
+        # test pass without exercising the overlap.
         authorizing.complete_authorization(code: "code")
+        authorization_done.count_down
       end
     end
 
@@ -260,12 +284,17 @@ class EnableBankingItem::AuthorizationRequestConcurrencyTest < ActiveSupport::Te
       ActiveRecord::Base.connection.select_value("SELECT cardinality(pg_blocking_pids(#{Integer(pid)}))").to_i.positive?
     end
 
-    def wait_until(message)
-      deadline = 5.seconds.from_now
+    def wait_until(message, timeout: PROBE_TIMEOUT)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
       until yield
-        raise message if Time.current > deadline
+        raise message if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
         sleep 0.01
       end
+    end
+
+    def thread_pid(ivar, message)
+      # IVar#wait returns self even on timeout; value(timeout) returns nil.
+      ivar.value(PROBE_TIMEOUT) || raise(message)
     end
 
     def wait_until_blocked(pid)

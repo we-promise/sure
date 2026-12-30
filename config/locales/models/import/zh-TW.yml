@@ -16,3 +16,9 @@ zh-TW:
           attributes:
             raw_file_str:
               invalid_csv_format: 格式無效，不是合法的 CSV 格式
+        import/row:
+          attributes:
+            entity_type:
+              unsupported_trade_activity: 必須是 Buy（買入）、Sell（賣出）、Dividend（股息）、Interest（利息）或 Fee（手續費）
+            amount:
+              required_for_trade_activity: Dividend（股息）、Interest（利息）與 Fee（手續費）列必須填寫

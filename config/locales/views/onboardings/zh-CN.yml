@@ -25,6 +25,9 @@ zh-CN:
       moniker_group: 一群人（公司、俱乐部、协会或其他任何类型）
       country: 国家/地区
       submit: 继续
+      skip: 跳过，使用默认设置
+    skip:
+      success: "已跳过设置。您的主货币为 %{currency}。"
     preferences:
       title: 配置您的偏好设置
       subtitle: 让我们来配置您的偏好。
@@ -49,6 +52,20 @@ zh-CN:
         other_placeholder: 其他工具（可选）
         hint: 可多选。这有助于我们为您推荐起点，并不代表支持从这些工具导入。
         tools:
+          actual_budget: Actual Budget
+          banktivity: Banktivity
+          copilot_money: Copilot Money
+          firefly_iii: Firefly III
+          gnucash: GnuCash
+          lunch_money: Lunch Money
+          maybe: Maybe
+          monarch_money: Monarch Money
+          money_manager_ex: Money Manager Ex
+          moneywiz: MoneyWiz
+          pocketsmith: PocketSmith
+          quicken_classic: Quicken Classic
+          quicken_simplifi: Quicken Simplifi
+          ynab: YNAB
           nothing_yet: 还没用过
           other: 其他
       ai:
