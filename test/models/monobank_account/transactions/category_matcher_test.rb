@@ -61,14 +61,15 @@ class MonobankAccount::Transactions::CategoryMatcherTest < ActiveSupport::TestCa
     assert_equal french, matcher.match(5411)&.name
   end
 
-  # `id` is an available locale accepted by Family/User validations but omitted from
-  # SUPPORTED_LOCALES, so a default persisted in it must still be matched.
+  # Family and User accept any available locale, so a default persisted in one that is
+  # not in SUPPORTED_LOCALES must still be matched.
   test "matches a default category persisted in a locale outside the supported list" do
     indonesian = I18n.t("models.category.defaults.groceries", locale: :id)
-    assert_not_includes LanguagesHelper::SUPPORTED_LOCALES, "id"
-    matcher = build_matcher([ indonesian ], locale: "id")
 
-    assert_equal indonesian, matcher.match(5411)&.name
+    stub_const(LanguagesHelper, :SUPPORTED_LOCALES, LanguagesHelper::SUPPORTED_LOCALES - [ "id" ]) do
+      assert_equal indonesian, build_matcher([ indonesian ], locale: "id").match(5411)&.name
+      assert_nil build_matcher([ indonesian ], locale: "en").match(5411)
+    end
   end
 
   test "ignores case, punctuation and the and conjunction" do

@@ -303,7 +303,7 @@ class Category < ApplicationRecord
     # persists the name in the member's locale, which need not match the family's (or
     # the default locale) and survives later locale changes, so callers comparing a
     # persisted name must check all supported locales. Callers can pass extra locales
-    # for labels persisted under an available locale outside SUPPORTED_LOCALES (e.g. id).
+    # for labels persisted under an available locale outside SUPPORTED_LOCALES.
     def localized_default_names_for(i18n_key, additional_locales = [])
       locales = (LanguagesHelper::SUPPORTED_LOCALES + additional_locales.compact.map(&:to_s)).uniq
 

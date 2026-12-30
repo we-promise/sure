@@ -23,7 +23,7 @@ module Transactions::LocaleAwareCategoryMatching
     # Sure's own names for the default category behind this group, in every supported
     # locale plus the family and default locales. Defaults can be persisted under a
     # member's locale rather than the family's (CategoriesController#bootstrap uses
-    # Current.user.locale), and available locales such as `id` are not in SUPPORTED_LOCALES.
+    # Current.user.locale), and a family can keep an available locale outside SUPPORTED_LOCALES.
     def default_category_names(key)
       return [] if key.blank?
 
