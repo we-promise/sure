@@ -11,6 +11,8 @@
 <% currency_override = Family.normalize_currency_code(params[:currency]) %>
 <% saved_currency = @user.family.primary_currency_code if @user.set_onboarding_preferences_at? %>
 <% selected_currency = currency_override || saved_currency || @user.family.default_currency_for_country %>
+<% saved_date_format = @user.family.date_format if @user.set_onboarding_preferences_at? %>
+<% selected_date_format = params[:date_format] || saved_date_format || @user.family.default_date_format_for_country %>
 
 <div class="grow max-w-lg w-full mx-auto bg-surface flex flex-col justify-center md:py-0 py-6 px-4 md:px-0"
   data-controller="onboarding"
@@ -31,7 +33,7 @@
           <p class="text-sm">
             <span class="text-green-500 font-medium">+<%= format_money(Money.new(78.90, selected_currency)) %></span>
             <span class="text-green-500 font-medium">(+<%= format_money(Money.new(6.39, selected_currency)) %>)</span>
-            <span class="text-secondary">as of <%= format_date(Date.parse("2024-10-23"), :default, format_code: params[:date_format] || @user.family.date_format) %></span>
+            <span class="text-secondary">as of <%= format_date(Date.parse("2024-10-23"), :default, format_code: selected_date_format) %></span>
           </p>
         </div>
 
@@ -73,7 +75,7 @@
 
     <%= styled_form_with model: @user, data: { turbo: false } do |form| %>
       <%= form.hidden_field :set_onboarding_preferences_at, value: Time.current %>
-      <%= form.hidden_field :redirect_to, value: "goals" %>
+      <%= form.hidden_field :redirect_to, value: "tools" %>
 
       <div class="mb-4">
         <%= form.select :theme, [[t(".theme_system"), "system"], [t(".theme_light"), "light"], [t(".theme_dark"), "dark"]], { label: t(".color_theme") }, data: { action: "onboarding#setTheme" } %>
@@ -83,8 +85,8 @@
         <%= form.fields_for :family do |family_form| %>
 
           <%= family_form.select :locale,
-                                 language_options,
-                                 { label: t(".locale"), required: true, selected: params[:locale] || @user.locale || I18n.locale },
+                                 language_options(saved: family_form.object.locale),
+                                 { label: t(".locale"), required: true, selected: onboarding_selected_locale(family_form.object.locale) },
                                  { data: { action: "onboarding#setLocale" } } %>
 
           <%= family_form.select :currency,
@@ -94,7 +96,7 @@
 
           <%= family_form.select :date_format,
                                  Family::DATE_FORMATS,
-                                 { label: t(".date_format"), required: true, selected: params[:date_format] || @user.family.date_format },
+                                 { label: t(".date_format"), required: true, selected: selected_date_format },
                                  { data: { action: "onboarding#setDateFormat" } } %>
 
         <% end %>

@@ -235,13 +235,11 @@ tr:
       show:
         ai_assistant: Yapay Zeka Asistanı
         clear_cache: Veri önbelleğini temizle
-        clear_cache_warning: Veri önbelleğini temizlemek tüm döviz kurları, menkul
-          kıymet fiyatları, hesap bakiyeleri ve diğer verileri kaldıracaktır. Bu işlem
-          hesapları, işlemleri, kategorileri veya diğer kullanıcıya ait verileri silmez.
+        clear_cache_warning: "Veri önbelleğini temizlemek, ailenizin hesaplarındaki bakiyeleri ve pozisyonları yeniden hesaplar ve bunların kullandığı döviz kurlarını ve menkul kıymet fiyatlarını yeniden yükler. Yalnızca ailenizin bakiyeleri ve pozisyonları silinir; döviz kurları ve menkul kıymet fiyatları bu sunucudaki diğer ailelerle ortaktır ve onlar için de güncellenir. Bu işlem hesapları, işlemleri, kategorileri veya kullanıcıya ait diğer verileri silmez."
+        clear_cache_warning_without_provider: "Veri önbelleğini temizlemek, ailenizin hesaplarındaki bakiyeleri ve pozisyonları yeniden hesaplar. Döviz kuru veya menkul kıymet fiyatı sağlayıcısı yapılandırılmadığı için kayıtlı döviz kurları ve fiyatlar korunur. Bu işlem hesapları, işlemleri, kategorileri veya kullanıcıya ait diğer verileri silmez."
         confirm_clear_cache:
-          body: Veri önbelleğini temizlemek istediğinizden emin misiniz? Bu işlem
-            tüm döviz kurları, menkul kıymet fiyatları, hesap bakiyeleri ve diğer
-            verileri kaldıracaktır. Bu işlem geri alınamaz.
+          body: "Veri önbelleğini temizlemek istediğinizden emin misiniz? Ailenizin hesaplarındaki bakiyeler ve pozisyonlar yeniden hesaplanacak, bunların kullandığı döviz kurları ve menkul kıymet fiyatları yeniden yüklenecek. Yalnızca ailenizin bakiyeleri ve pozisyonları silinir; döviz kurları ve menkul kıymet fiyatları bu sunucudaki diğer ailelerle ortaktır ve onlar için de güncellenir. Bu işlem geri alınamaz."
+          body_without_provider: "Veri önbelleğini temizlemek istediğinizden emin misiniz? Ailenizin hesaplarındaki bakiyeler ve pozisyonlar yeniden hesaplanacak. Döviz kuru veya menkul kıymet fiyatı sağlayıcısı yapılandırılmadığı için kayıtlı döviz kurları ve fiyatlar korunur. Bu işlem geri alınamaz."
           title: Veri önbelleği temizlensin mi?
         danger_zone: Tehlikeli Bölge
         financial_data_providers: Finansal Veri Sağlayıcıları
@@ -348,13 +346,13 @@ tr:
         title: Yahoo Finance
         troubleshooting: İnternet bağlantınızı ve güvenlik duvarı ayarlarınızı kontrol
           edin. Yahoo Finance geçici olarak kullanılamayabilir.
-        status_healthy: Yahoo Finance etkin ve çalışıyor.
+        status_healthy: Herkese açık AAPL grafiğine erişilebiliyor. Kimlik doğrulaması gerektiren fiyatları ayrıca kontrol edin.
         status_rate_limited: Yahoo Finance istekleri geçici olarak sınırlıyor.
         rate_limited_title: Yahoo Finance istek sınırına ulaşıldı.
         rate_limited_message: Herhangi bir işlem yapmanız gerekmez. Sure 30 dakika boyunca ek durum kontrollerinden kaçınacak. Fiyat ve döviz kuru işlemleri bundan bağımsız olarak devam eder.
-        status_unavailable: Yahoo Finance şu anda kullanılamıyor.
-        unavailable_title: Yahoo Finance doğrulanamadı.
-        unavailable_message: Yahoo Finance'e ulaşılamadı veya beklenmeyen bir yanıt döndü. İnternet bağlantınızı kontrol edip daha sonra tekrar deneyin.
+        status_unavailable: Herkese açık AAPL grafiği doğrulanamadı.
+        unavailable_title: Diğer istekler hâlâ çalışabilir.
+        unavailable_message: İlgili kotasyonu, fiyatı veya döviz kurunu ayrı olarak kontrol edin.
         status_unknown: Yahoo Finance durumu kontrol ediliyor.
       rentcast_settings:
         title: RentCast

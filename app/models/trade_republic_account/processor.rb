@@ -10,10 +10,24 @@ class TradeRepublicAccount::Processor
 
     exchange_securities = TradeRepublicAccount::SecurityPrefetcher.new(trade_republic_account).prefetch
 
+    # Capture the reading's date before the import can cross midnight.
+    date = Date.current
+
     ActiveRecord::Base.transaction do
-      update_account_balance!
+      total_balance = update_account_balance!
       TradeRepublicAccount::HoldingsProcessor.new(trade_republic_account, exchange_securities: exchange_securities).process
-      TradeRepublicAccount::ActivitiesProcessor.new(trade_republic_account, exchange_securities: exchange_securities).process
+      activities = TradeRepublicAccount::ActivitiesProcessor.new(
+        trade_republic_account,
+        exchange_securities: exchange_securities
+      ).process
+
+      # TradeRepublicItem schedules account syncs after every account is processed.
+      account.set_current_balance(
+        total_balance,
+        date: date,
+        schedule_sync: false,
+        reuse_explained_anchor: activities[:failed].zero?
+      )
     end
 
     account.broadcast_sync_complete
@@ -31,13 +45,11 @@ class TradeRepublicAccount::Processor
 
       account.assign_attributes(
         balance: total_balance,
-        cash_balance: trade_republic_account.cash? ? cash_balance : 0,
+        cash_balance: trade_republic_account.holds_cash? ? cash_balance : 0,
         currency: trade_republic_account.currency
       )
       account.save!
-      # TradeRepublicItem#schedule_account_syncs syncs the account once every
-      # Trade Republic account has been processed. A sync started here would
-      # run before the other accounts book their settlements, and then again.
-      account.set_current_balance(total_balance, schedule_sync: false)
+
+      total_balance
     end
 end

@@ -39,8 +39,28 @@ zh-CN:
       placeholder: 服务条款内容将显示在这里。
     dashboard:
       welcome: 欢迎回来，%{name}
+      welcome_no_name: 欢迎回来
       subtitle: 以下是您的财务状况概览
       new: 新建
+      cashflow_donut:
+        title: 现金流环形图
+        date_range: "%{start_date} 至 %{end_date}"
+        month_picker_aria_label: 选择月份
+        filter_accounts: 筛选账户 (%{count})
+        filter_accounts_all: 所有账户
+        period_scope_hint: 显示您在此处选择的月份 — 独立于仪表盘顶部的时间周期。
+        search_accounts: 搜索账户
+        apply: 应用
+        no_data: 本月暂无现金流
+        spent: 已支出
+        of_income: 共 %{amount} 收入
+        left_amount: 剩余 %{amount}
+        over_amount: 超出 %{amount}
+        left: 剩余可用
+        over: 超出收入
+        inflows: 流入
+        outflows: 流出
+        weight: 占比
       sections_aria_label: 仪表盘分区
       toggle_section: 切换模块可见性
       customize:
@@ -81,6 +101,13 @@ zh-CN:
         value: 金额
         expand_all: 全部展开
         collapse_all: 全部折叠
+        net_cash: 净现金
+        net_cash_hint: 您所选账户中的现金减去其负债
+        net_cash_accounts:
+          one: 1 个账户
+          other: "%{count} 个账户"
+        search_accounts: 搜索账户
+        apply: 应用
         classifications:
           asset: 资产
           liability: 负债
@@ -122,10 +149,16 @@ zh-CN:
         no_data_title: 此时间段内没有现金流数据
         no_data_description: 添加交易以显示现金流数据，或扩大时间范围
         add_transaction: 添加交易
+        show_all_labels: 标注所有分类
+        compact_labels: 紧凑视图
       no_accounts:
         title: 暂无账户
         description: 添加账户以显示净资产数据
         add_account: 添加账户
+        import: 从其他工具导入
+        connect_bank: 连接银行
+        sample_data: 使用示例数据体验
+        guide: 阅读入门指南
       outflows_donut:
         title: 支出
         total_outflows: 总支出
@@ -134,6 +167,7 @@ zh-CN:
         weight: 占比
       investment_summary:
         title: 投资
+        top_holdings_label: 主要持仓
         total_return: 总回报
         holding: 持仓
         weight: 占比
@@ -171,3 +205,7 @@ zh-CN:
         period_scope_hint: 显示您在此处选择的月份 — 独立于顶部仪表盘的时间范围。
         no_data: 本月暂无支出数据
         previous_comparison_days: "(1-%{end_day}日)"
+        compare_picker_aria_label: 选择要对比的月份
+        compare_months:
+          one: 对比上个月
+          other: 对比最近 %{count} 个月

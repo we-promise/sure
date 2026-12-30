@@ -11,7 +11,8 @@ class LinkComponentPreview < ViewComponent::Preview
   # @param icon select ["", "plus", "arrow-right"]
   # @param icon_position select ["left", "right"]
   # @param full_width toggle
-  def default(variant: "default", size: "md", icon: "plus", icon_position: "left", full_width: false)
+  # @param wrap toggle "Let long text wrap instead of staying on one line"
+  def default(variant: "default", size: "md", icon: "plus", icon_position: "left", full_width: false, wrap: false)
     render DS::Link.new(
       href: "#",
       text: "Preview link",
@@ -19,7 +20,8 @@ class LinkComponentPreview < ViewComponent::Preview
       size: size,
       icon: icon,
       icon_position: icon_position,
-      full_width: full_width
+      full_width: full_width,
+      wrap: wrap
     )
   end
 end
