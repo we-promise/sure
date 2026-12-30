@@ -159,7 +159,7 @@ class OpenfeedItem < ProviderItem
   end
 
   def linked_openfeed_accounts
-    openfeed_accounts.joins(:account_provider)
+    openfeed_accounts.joins(:account).merge(Account.visible)
   end
 
   def sync_status_summary

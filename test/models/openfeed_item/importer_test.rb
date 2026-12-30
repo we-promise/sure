@@ -608,6 +608,42 @@ class OpenfeedItem::ImporterTest < ActiveSupport::TestCase
                  @home_loan.values_at(:current_balance, :raw_transactions_payload, :raw_account_details_payload)
   end
 
+  test "a disabled account is left alone" do
+    link(@everyday, :depository)
+    link(@home_loan, :loan)
+    @everyday.update!(raw_transactions_payload: [ dated_row("t1", "2026-06-19") ])
+    linked = [ accounts(:depository), accounts(:loan) ]
+    linked.each(&:disable!)
+    @provider.expects(:get_balance).never
+    @provider.expects(:get_transactions).never
+    @provider.expects(:get_account_detail).never
+
+    [ %w[acc_everyday acc_loan], %w[acc_everyday] ].each do |listing|
+      @provider.stubs(:list_accounts).returns(listing.map { |id| listed(id) })
+      sync_record = Sync.create!(syncable: @item)
+
+      assert_no_changes -> { linked.map { |account| [ account.reload.attributes, account.entries.count ] } } do
+        assert import(sync: sync_record)[:success]
+        assert_empty @item.process_accounts
+      end
+      assert_equal 0, sync_record.reload.sync_stats["accounts_not_listed"], listing.inspect
+    end
+  end
+
+  test "an account enabled again is read from a week before its newest stored transaction" do
+    store_rows(dated_row("t1", "2026-06-19"))
+    accounts(:depository).disable!
+    @item.stubs(:last_synced_at).returns(Time.utc(2026, 12, 20, 12))
+    @provider.stubs(:get_transactions).returns([ dated_row("too_early", "2026-12-20") ])
+    sync
+    accounts(:depository).enable!
+
+    expect_transactions_since(Date.new(2026, 6, 12), returns: [ dated_row("missed", "2026-07-01") ])
+    sync
+
+    assert_equal %w[openfeed_imported openfeed_missed openfeed_t1], imported_ids(:depository)
+  end
+
   test "counts a failed transaction fetch" do
     link(@everyday, :depository)
     @provider.stubs(:get_transactions).raises(Provider::Openfeed::Error.new("boom"))

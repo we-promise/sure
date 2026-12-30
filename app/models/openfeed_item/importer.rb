@@ -95,7 +95,8 @@ class OpenfeedItem::Importer
     end
 
     def import_balance(openfeed_account)
-      return if openfeed_account.ignored? && openfeed_account.account_provider.nil?
+      account = openfeed_account.account_provider&.account
+      return unless account ? account.status.in?(Account::VISIBLE_STATUSES) : !openfeed_account.ignored?
 
       count_failure("balances_failed", "Failed to fetch an openfeed balance", openfeed_account) do
         openfeed_account.upsert_balance!(openfeed_provider.get_balance(openfeed_account.account_id), fetched_at: fetched_at)
