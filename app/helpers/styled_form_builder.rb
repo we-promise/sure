@@ -64,7 +64,8 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
   private :styled_date_field
 
   def date_field(method, options = {})
-    styled_date_field(method, { max: DATE_FIELD_MAX }.merge(options))
+    options = options.merge(max: DATE_FIELD_MAX) unless options.key?(:max)
+    styled_date_field(method, options)
   end
 
   def select(method, choices, options = {}, html_options = {})
