@@ -96,7 +96,6 @@ class Budget::RolloverCalculatorTest < ActiveSupport::TestCase
     assert_equal 220, second.budget_categories.find_by!(category: shared).available_to_spend
   end
 
-
   test "zero contribution funds stay in their household and personal chains" do
     @family.update!(personal_budgets: true)
     josh = users(:josh)
