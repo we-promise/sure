@@ -2193,6 +2193,46 @@ class GoalTest < ActiveSupport::TestCase
     end
   end
 
+  test "property and vehicle transactions leave only cash savings in the pace and projection" do
+    cash = Account.create!(family: @family, accountable: Depository.new, name: "Savings",
+                           currency: "USD", balance: 900)
+    home = accounts(:property)
+    car = accounts(:vehicle)
+    goal = goal_on([ cash, home, car ], target_amount: 573_700, target_date: Date.current + 360)
+    before = @family.savings_inflow_windows[:current]
+    create_transaction(account: cash, amount: -900)
+    create_transaction(account: home, amount: -900)
+    create_transaction(account: car, amount: -600)
+
+    assert_equal before + 900, @family.savings_inflow_windows[:current]
+    prepared = Goal.prepared_for(@family).find { |candidate| candidate.id == goal.id }
+    [ goal, prepared ].each do |record|
+      assert record.pace_measurable?
+      assert_equal 300, record.pace
+      assert_equal :behind, record.status
+      assert_in_delta record.current_balance + 300 * 360 / 30.44, record.projection_end_amount(as_of: Date.current), 0.01
+    end
+  end
+
+  test "the contribution total and funding rows ignore property and vehicle transactions" do
+    home = accounts(:property)
+    car = accounts(:vehicle)
+    goal = goal_on([ home, car ], target_amount: 600_000)
+    before = @family.savings_inflow_windows
+    create_transaction(account: home, amount: -900)
+    create_transaction(account: car, amount: -600, date: 45.days.ago.to_date)
+
+    assert_equal before, @family.savings_inflow_windows
+    assert goal.pace_measurable?
+    assert_equal 0, goal.pace
+    rows = Goals::FundingAccountsBreakdownComponent.new(goal: goal, accounts: goal.linked_accounts).rows
+    assert_equal 2, rows.size
+    rows.each do |row|
+      assert_equal 0, row[:last_30_money].amount
+      assert_equal 0, row[:last_90_money].amount
+    end
+  end
+
   test "a property never revalued keeps the pace of the cash beside it" do
     cash = Account.create!(family: @family, accountable: Depository.new, name: "Paid savings",
                            currency: "USD", balance: 900)

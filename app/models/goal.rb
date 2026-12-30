@@ -353,6 +353,16 @@ class Goal < ApplicationRecord
 
   attr_writer :market_flows
 
+  # Transactions on property and vehicle accounts do not change their value.
+  # Count the same eligible entries for pace, the goals index and funding rows.
+  def self.savings_entries(account_ids:, range:)
+    accounts = Account.where(id: account_ids).where.not(accountable_type: ILLIQUID_ACCOUNT_TYPES)
+    Entry
+      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
+      .where(account_id: accounts.select(:id), date: range, excluded: false)
+      .merge(Transaction.excluding_pending)
+  end
+
   # Family-wide map of each linked account's net inflow over the trailing
   # 90 days, per entry currency (account_id => { currency => net Entry#amount
   # sum }) — the same aggregate #pace computes per goal. Injected alongside
@@ -363,11 +373,7 @@ class Goal < ApplicationRecord
   def self.pace_for(family, account_ids: linked_account_ids_for(family))
     return {} if account_ids.empty?
 
-    Entry
-      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
-      .where(account_id: account_ids, date: 90.days.ago.to_date..Date.current)
-      .where(excluded: false)
-      .merge(Transaction.excluding_pending)
+    savings_entries(account_ids: account_ids, range: 90.days.ago.to_date..Date.current)
       .group(:account_id, :currency)
       .sum(:amount)
       .each_with_object({}) do |((account_id, currency), amount), totals|
@@ -995,13 +1001,10 @@ class Goal < ApplicationRecord
     end
   end
 
-  # 90-day rolling monthly pace: net inflow into linked accounts divided by
-  # three months. Transfers between linked accounts net to zero (both sides
-  # land inside this account set). Transfers from outside (e.g. checking
-  # into linked savings) net positive, which is the behaviour we want: the
-  # user records a pledge, the transfer arrives, balance goes up, pace
-  # goes up, status flips off "behind". Excludes user-flagged-excluded
-  # entries. Entry amount sign convention in Sure: inflow is negative.
+  # 90-day rolling monthly pace: net inflow into eligible linked accounts
+  # divided by three months. Property and vehicles always contribute zero.
+  # Transfers within the eligible set net to zero. Transfers into the set
+  # increase pace. Entry amounts are negative for inflows.
   #
   # An account with no counted transaction in that window is measured from its
   # balance instead: the change over the last year, divided by twelve (see

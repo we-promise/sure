@@ -114,7 +114,9 @@ of a private account. Account names, balances, inflows, pledge choices and
 actions are scoped to the viewer on each request. Use
 `Goal#linked_accounts_for(user)` for details and the preloaded set of
 accessible account IDs on the index. The funding breakdown percentages
-use only the visible rows. Keep the full association for goal math.
+use only the visible rows. Keep the full association for goal math. Editing
+the goal can remove only links offered in the picker. Disabled accounts
+retain their links, earmarks and open pledges.
 
 The goal's *progress* is computed live from its linked accounts. There is
 no ledger of contributions. `Goal#current_balance` sums, over the linked
@@ -207,8 +209,11 @@ claimed. No account, balance, entry or transaction is removed. Reuse
 `Goal#deletion_confirm` rather than building a second `CustomConfirm` at
 a new call site.
 
-`Goal#pace` is the rolling 90-day net inflow into the linked accounts,
-divided by three. The query joins `entries` with `transactions`
+`Goal#pace` uses the rolling 90-day net inflow into linked cash, investment
+and crypto accounts divided by three. `Goal.savings_entries` excludes property
+and vehicle transactions from pace, the index contribution total and the
+funding rows because those transactions do not change the asset's value.
+The query joins `entries` with `transactions`
 (valuations excluded by join shape), drops excluded entries, and drops
 pending provider transactions via `Transaction.excluding_pending`. This
 last filter matters: a pending Plaid deposit that later reverses would
@@ -235,8 +240,8 @@ this order:
 3. **Dormant.** Otherwise, any transaction that is neither excluded nor
    pending, at any date: a measured zero.
    A savings account nobody has paid into lately is honestly behind.
-   A property or vehicle with no recent transactions always lands here: a
-   revaluation is not saving, so it moves progress but never the pace.
+   Property and vehicles always land here, even with recent transactions.
+   A revaluation moves progress but never the pace.
 4. **Unmeasured.** Anything else (an opening balance and nothing since,
    or valuations all older than a year).
 
@@ -428,8 +433,8 @@ Accounts can fund multiple goals using fixed native-currency allocations.
 Whole-account links are exclusive while their goal remains active or paused;
 completed and archived goals release their reservation.
 
-`Goal#pace` includes paychecks, rent, debit-card spend — anything on
-the linked account. For a goal linked to primary checking, the metric
+`Goal#pace` includes paychecks, rent and debit-card spending on accounts
+eligible for transaction pace. For a goal linked to primary checking, the metric
 matches "net change in balance," not "intentional savings." A user
 living paycheck-to-paycheck shows near-zero pace even when they
 consciously transfer money in. Isolating intentional savings would need
