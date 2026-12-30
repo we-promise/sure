@@ -169,7 +169,7 @@ class Api::V1::BaseController < ApplicationController
 
       # Add rate limit headers to response
       add_rate_limit_headers(@rate_limiter.usage_info)
-    rescue Redis::BaseError => error
+    rescue Redis::BaseError, ConnectionPool::TimeoutError => error
       Rails.error.report(error, handled: true, severity: :warning, context: { component: "api_rate_limiter" })
     end
 
