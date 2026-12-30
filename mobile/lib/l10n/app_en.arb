@@ -878,6 +878,12 @@
 
   "transactionsListEditTooltip": "Edit transaction",
   "@transactionsListEditTooltip": { "description": "Tooltip for the edit button on a transaction row." },
+  "transactionsCategoryUncategorized": "Uncategorized",
+  "@transactionsCategoryUncategorized": { "description": "Category pill on a transaction row with no category." },
+  "transactionsCategoryTransfer": "Transfer",
+  "@transactionsCategoryTransfer": { "description": "Category pill on an uncategorized transfer between accounts." },
+  "transactionsCategoryPayment": "Payment",
+  "@transactionsCategoryPayment": { "description": "Category pill on an uncategorized credit card or loan payment." },
 
   "connectivitySignInToSync": "Please sign in to sync transactions",
   "@connectivitySignInToSync": { "description": "Snackbar shown when trying to sync without being signed in." },

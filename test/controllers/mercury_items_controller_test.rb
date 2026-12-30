@@ -332,6 +332,7 @@ class MercuryItemsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "setup_accounts includes CreditCard option and complete_account_setup links a CreditCard" do
+    Provider::Mercury.any_instance.stubs(:get_accounts).returns(accounts: [])
     mercury_credit = @second_item.mercury_accounts.create!(
       account_id: "cred_setup_1",
       name: "Mercury Credit",
@@ -361,6 +362,7 @@ class MercuryItemsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "setup_accounts omits CreditCard for checking and complete_account_setup rejects mismatched types" do
+    Provider::Mercury.any_instance.stubs(:get_accounts).returns(accounts: [])
     mercury_checking = @second_item.mercury_accounts.create!(
       account_id: "dep_setup_1",
       name: "Mercury Checking",

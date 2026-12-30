@@ -53,6 +53,8 @@ class Api::V1::BaseController < ApplicationController
   before_action :check_api_key_rate_limit
   before_action :log_api_access
 
+  helper_method :api_accessible_account?
+
   # Override Doorkeeper's default behavior to return JSON instead of redirecting
   def doorkeeper_unauthorized_render_options(error: nil)
     { json: { error: "unauthorized", message: "Access token is invalid, expired, or missing" } }
@@ -150,12 +152,14 @@ class Api::V1::BaseController < ApplicationController
       true
     end
 
-    # Check rate limits for API key authentication
+    # Check rate limits for API key authentication. When Redis is full or
+    # unreachable, the request goes through without the headers: the caller is
+    # already authenticated, and most endpoints don't need Redis.
     def check_api_key_rate_limit
       return unless @authentication_method == :api_key && @rate_limiter
 
-      if @rate_limiter.rate_limit_exceeded?
-        usage_info = @rate_limiter.usage_info
+      usage_info = @rate_limiter.usage_info
+      if @rate_limiter.rate_limit_exceeded?(usage_info[:current_count])
         render_rate_limit_exceeded(usage_info)
         return false
       end
@@ -165,6 +169,8 @@ class Api::V1::BaseController < ApplicationController
 
       # Add rate limit headers to response
       add_rate_limit_headers(@rate_limiter.usage_info)
+    rescue Redis::BaseError, ConnectionPool::TimeoutError => error
+      Rails.error.report(error, handled: true, severity: :warning, context: { component: "api_rate_limiter" })
     end
 
     # Render rate limit exceeded response
@@ -202,6 +208,13 @@ class Api::V1::BaseController < ApplicationController
     # Returns the user that owns the access token or API key
     def current_resource_owner
       @current_user
+    end
+
+    # Whether the caller can open an account the response would otherwise name,
+    # such as the one on a transfer's other leg. One query per request.
+    def api_accessible_account?(account)
+      @api_accessible_account_ids ||= Account.accessible_by(current_resource_owner).pluck(:id).to_set
+      @api_accessible_account_ids.include?(account.id)
     end
 
     # Get current scopes from either authentication method

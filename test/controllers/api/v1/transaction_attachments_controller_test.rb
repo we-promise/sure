@@ -116,7 +116,7 @@ class Api::V1::TransactionAttachmentsControllerTest < ActionDispatch::Integratio
     sign_in users(:family_admin)
     travel 1.second do
       post transaction_attachments_path(@transaction), params: { attachment: pdf("receipt", "web.pdf") }
-      assert_redirected_to transaction_path(@transaction)
+      assert_redirected_to transaction_path(@transaction.entry)
     end
     assert_equal 2, @transaction.attachments.count
 

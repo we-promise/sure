@@ -40,6 +40,19 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
     assert_empty @wise_item.syncs, "the connection's own sync is left alone"
   end
 
+  test "gives the booked card refunds of this balance only the category of their purchase" do
+    WiseItem.any_instance.expects(:categorize_card_refunds!).with(accounts: [ @gbp.current_account ]).once
+
+    WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+  end
+
+  test "leaves the card refunds alone when a row of the balance failed to book" do
+    WiseAccount::Processor.any_instance.stubs(:process).returns(success: false, failed: 1)
+    WiseItem.any_instance.expects(:categorize_card_refunds!).never
+
+    WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+  end
+
   # The balance's processing lock keeps the job from interleaving with the
   # connection's sync processing the same balance.
   test "books nothing outside the balance's processing lock" do

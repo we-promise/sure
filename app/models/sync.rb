@@ -322,6 +322,17 @@ class Sync < ApplicationRecord
     true
   end
 
+  # True while the family sync this sync belongs to, directly or through a
+  # provider connection, is still to run its post-sync. A cancelled one skips it.
+  # One that has already failed may still run it when its last child ends, so
+  # answering false there only costs an extra match.
+  def awaiting_family_post_sync?
+    root = self
+    root = root.parent while root.parent
+
+    root != self && root.syncable_type == "Family" && root.in_progress? && root.cancel_requested_at.nil?
+  end
+
   # Fresh DB read — cancellation is requested from the web process while this
   # sync's job holds a stale in-memory copy of the record.
   def cancel_requested?
@@ -355,8 +366,9 @@ class Sync < ApplicationRecord
 
       # If we make it here, the sync is finalized.  Run post-sync, regardless of failure/success —
       # unless the sync was terminalized externally (marked stale by SyncCleanerJob while its job
-      # was still running). A stale sync's job has been written off: re-running transfer matching,
-      # rules, and broadcasts for it would apply side effects for work the system already abandoned.
+      # was still running). A stale sync's job has been written off: running rules and broadcasts
+      # for it would apply side effects for work the system already abandoned. Only the transfer
+      # matching its finished accounts left to it is still queued (handle_stale_transition).
       perform_post_sync unless stale?
     end
 
@@ -610,6 +622,7 @@ class Sync < ApplicationRecord
     def perform_post_sync
       Rails.logger.info("Performing post-sync for #{syncable_type} (#{syncable.id})")
       syncable.perform_post_sync(self)
+      apply_rules_after_standalone_provider_sync
       syncable.broadcast_sync_complete
     rescue => e
       Rails.logger.error("Error performing post-sync for #{syncable_type} (#{syncable.id}): #{e.message}")
@@ -617,6 +630,40 @@ class Sync < ApplicationRecord
     ensure
       # A resync request outlives a post-sync failure.
       queue_full_resync
+    end
+
+    # The family sync applies the rules once its children are done (see
+    # Family::Syncer#perform_post_sync), but a provider connection also syncs on
+    # its own: on its schedule, hourly, or from its Sync button. Such a sync
+    # hands only the transactions it created or changed to the rules set to
+    # "Apply immediately", as edits and the API do; the other rules wait for the
+    # nightly run. Only for a completed top-level provider sync: a child of a
+    # family sync is covered by the family, and an account sync follows every
+    # manual edit.
+    def apply_rules_after_standalone_provider_sync
+      return if parent_id.present? || !completed?
+      return if syncable.is_a?(Family) || syncable.is_a?(Account)
+
+      family = syncable.try(:family)
+      return unless family
+
+      Rule.apply_immediately_later(family, transaction_ids_changed_by_child_account_syncs(family))
+    rescue => e
+      # The sync itself is done: a failure here must not skip the completion
+      # broadcast. The nightly run still applies the rules.
+      Rails.logger.error("Error applying rules after sync for #{syncable_type} (#{syncable_id}): #{e.message}")
+      report_error(e)
+    end
+
+    def transaction_ids_changed_by_child_account_syncs(family)
+      return [] unless syncing_at
+
+      account_ids = family.accounts.where(id: children.where(syncable_type: "Account").select(:syncable_id)).select(:id)
+
+      Transaction.joins(:entry)
+                 .where(entries: { account_id: account_ids })
+                 .where("entries.updated_at >= :since OR transactions.updated_at >= :since", since: syncing_at)
+                 .pluck(:id)
     end
 
     # A loan input can change while this sync runs. The running sync cannot
@@ -670,6 +717,19 @@ class Sync < ApplicationRecord
     # A stale sync skips post-sync, so a resync request must be processed here.
     def handle_stale_transition
       queue_full_resync
+      queue_transfer_matching_left_to_family
+    end
+
+    # Accounts that finished inside this family sync left their transfer
+    # matching to its post-sync (awaiting_family_post_sync?), which a stale sync
+    # skips.
+    def queue_transfer_matching_left_to_family
+      return unless syncable.is_a?(Family) && children.exists?
+
+      AutoMatchTransfersJob.perform_later(syncable)
+    rescue => e
+      Rails.logger.error("Error queueing transfer matching for #{syncable_type} (#{syncable_id}): #{e.message}")
+      report_error(e)
     end
 
     def window_valid

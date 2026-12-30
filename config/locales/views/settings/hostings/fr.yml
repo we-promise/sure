@@ -2,6 +2,33 @@
 fr:
   settings:
     hostings:
+      web_push_settings:
+        title: "Notifications du navigateur"
+        subject_placeholder: "mailto:vous@exemple.com ou https://sure.exemple.com"
+        subject_label: "URI de contact"
+        save_keys: "Enregistrer les réglages de notification du navigateur"
+        rotation_warning: "La régénération remplace la paire actuelle. Les appareils ayant activé les notifications avec l'ancienne paire ne les recevront plus tant qu'ils n'auront pas utilisé à nouveau « Activer cet appareil » dans les Préférences."
+        replace_button: "Remplacer la paire de clés"
+        regenerate_button: "Régénérer la paire de clés"
+        public_key_placeholder: "Clé publique en Base64 compatible URL"
+        public_key_label: "Clé publique"
+        private_key_placeholder: "Clé privée en Base64 compatible URL"
+        private_key_label: "Clé privée"
+        generate_label: "Générer une paire de clés"
+        generate_description: "Crée une nouvelle paire de clés sur ce serveur. Une URI de contact existante est conservée ; sinon, elle reçoit l'URL de votre instance, ou votre adresse e-mail si cette page est servie en HTTP. Aucune ligne de commande nécessaire."
+        generate_button: "Générer une paire de clés"
+        env_configured_message: "Les notifications du navigateur sont configurées par les variables d'environnement WEB_PUSH_VAPID_PUBLIC_KEY, WEB_PUSH_VAPID_PRIVATE_KEY et WEB_PUSH_VAPID_SUBJECT."
+        description: "Les notifications push du navigateur nécessitent une paire de clés VAPID et une URI de contact. Générez une paire ici ou collez la vôtre. Les variables d'environnement, si elles sont définies, sont prioritaires."
+        confirm_regenerate:
+          title: "Remplacer la paire de clés ?"
+          body: "Les appareils ayant activé les notifications avec la paire actuelle ne les recevront plus tant qu'ils ne les auront pas réactivées."
+      generate_web_push_keys:
+        success: "Clés de notification du navigateur générées. Ouvrez les Préférences, activez les fonctionnalités en préversion si nécessaire, puis choisissez « Activer cet appareil » pour recevoir les notifications."
+        env_configured: "Les clés de notification du navigateur sont définies par des variables d'environnement. Supprimez-les pour générer les clés ici."
+      ai_local_chat_first_settings:
+        title: "Modèle local, un seul foyer"
+        env_configured_message: "Défini par la variable d'environnement AI_LOCAL_CHAT_FIRST."
+        description: "Pour un seul foyer faisant tourner un modèle local sur son propre matériel, avec un seul processus worker. Lit les PDF importés et indexe les documents avant de catégoriser les transactions ou détecter les commerçants, et laisse la discussion et les autres demandes en attente les interrompre sur le modèle local ; écrire dans la zone de discussion suspend ce travail pendant une minute. Laissez désactivé si de nombreuses familles ou utilisateurs partagent l'IA, pour que le travail de fond continue d'avancer."
       alpha_vantage_settings:
         description: Saisissez la clé API d'Alpha Vantage. Prend en charge les ETF de l'UE sur la Bourse de Londres, XETRA et d'autres places boursières.
         env_configured_message: Configuré avec succès via la variable d'environnement ALPHA_VANTAGE_API_KEY.
@@ -292,6 +319,19 @@ fr:
       sync_auto_sync_scheduler!:
         scheduler_sync_failed: Paramètres enregistrés, mais échec de la mise à jour de la planification de synchronisation. Veuillez réessayer ou vérifier les journaux du serveur.
       sync_settings:
+        plaid_transactions_refresh_modes:
+          never: "Jamais"
+          manual: "Synchronisations manuelles uniquement"
+          all: "Synchronisations manuelles et automatiques"
+        plaid_transactions_refresh_mode_label: "Actualisation à la demande des transactions Plaid"
+        plaid_transactions_refresh_mode_description: "Détermine quand Sure appelle le point d'accès payant /transactions/refresh de Plaid (facturé à la requête). La synchronisation habituelle /transactions/sync s'exécute toujours sans coût par appel."
+        plaid_refresh_mode_env_configured_message: "Ce réglage est désactivé car la variable d'environnement PLAID_TRANSACTIONS_REFRESH_MODE est définie. Supprimez-la pour gérer ce réglage ici."
+        page_cache_max_mb_label: "Taille maximale du cache (Mo)"
+        page_cache_max_mb_description: "La taille maximale de l'ensemble des pages en cache. Quand une nouvelle page la dépasserait, les pages ouvertes il y a le plus longtemps sont supprimées en premier ; une page plus grande que la limite entière est affichée mais pas conservée. %{used} utilisés sur %{limit}. Par défaut : %{default_mb}. PAGE_CACHE_MAX_MB remplace ce champ."
+        page_cache_days_label: "Conserver les pages en cache pendant (jours)"
+        page_cache_days_description: "Les rapports sont construits à l'avance après chaque synchronisation et conservés ce nombre de jours si personne ne les ouvre. Par défaut : %{default_days}. PAGE_CACHE_DAYS remplace ce champ."
+        page_cache_cooldown_minutes_label: "Reconstruire les pages en cache au plus toutes les (minutes)"
+        page_cache_cooldown_minutes_description: "Quand les données d'une page en cache changent, l'ancienne page reste affichée pendant qu'une nouvelle est construite en arrière-plan, au plus une fois dans ce nombre de minutes. Le bouton « Actualiser » de la page la reconstruit immédiatement. 0 reconstruit après chaque changement. Par défaut : %{default_minutes}. PAGE_CACHE_COOLDOWN_MINUTES remplace ce champ."
         auto_sync_description: Lorsque cette option est activée, tous les comptes seront automatiquement synchronisés quotidiennement à l'heure spécifiée.
         auto_sync_label: Activer la synchronisation automatique
         auto_sync_time_description: Spécifiez l'heure à laquelle la synchronisation automatique doit se produire.
@@ -348,6 +388,13 @@ fr:
         title: Twelve Data
         view_pricing: Voir les tarifs Twelve Data
       update:
+        web_push_subject_invalid: "L'URI de contact push doit être une adresse e-mail mailto: ou une URL https://."
+        web_push_private_key_invalid: "La clé privée push du navigateur n'est pas valide. Collez la clé privée en Base64 compatible URL d'une paire de clés VAPID."
+        web_push_key_mismatch: "Les clés push du navigateur ne forment pas une paire. Collez les deux clés d'une même paire."
+        invalid_plaid_refresh_mode: "Mode d'actualisation des transactions Plaid non valide."
+        invalid_page_cache_max_mb: "La taille maximale du cache doit être un nombre entier de mégaoctets compris entre %{minimum} et %{maximum}."
+        invalid_page_cache_days: "La durée de conservation des pages en cache doit être un nombre entier de jours compris entre %{minimum} et %{maximum}."
+        invalid_page_cache_cooldown_minutes: "Le nombre de minutes entre deux reconstructions doit être un entier compris entre %{minimum} et %{maximum}."
         anthropic_model_required_for_base_url: Le modèle Anthropic est requis lorsqu'une URL de base personnalisée est définie.
         failure: Valeur de paramètre invalide
         invalid_anthropic_base_url: L'URL de base d'Anthropic doit être une URL http(s).
@@ -367,12 +414,12 @@ fr:
         rate_limited_message: Aucune action n'est requise. Sure évitera toute vérification supplémentaire pendant 30 minutes. Les opérations sur les cours et les taux de change se poursuivent indépendamment.
         rate_limited_title: Limite de débit Yahoo Finance atteinte.
         status_active: Yahoo Finance est actif et fonctionne
-        status_healthy: Yahoo Finance est actif et fonctionne.
+        status_healthy: Le graphique public d’AAPL est disponible. Vérifiez séparément les cotations qui nécessitent une authentification.
         status_inactive: La connexion à Yahoo Finance a échoué
         status_rate_limited: Yahoo Finance limite temporairement le débit des requêtes.
-        status_unavailable: Yahoo Finance est actuellement indisponible.
+        status_unavailable: La vérification du graphique public d’AAPL a échoué.
         status_unknown: Le statut de Yahoo Finance est en cours de vérification.
         title: Yahoo Finance
         troubleshooting: Vérifiez votre connexion Internet et les paramètres de votre pare-feu. Yahoo Finance peut être temporairement indisponible.
-        unavailable_message: Yahoo Finance est injoignable ou a renvoyé une réponse inattendue. Vérifiez votre connexion Internet et réessayez plus tard.
-        unavailable_title: Impossible de vérifier Yahoo Finance.
+        unavailable_message: Vérifiez séparément la cotation, le prix ou le taux de change concerné.
+        unavailable_title: Les autres requêtes peuvent encore aboutir.
