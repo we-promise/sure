@@ -392,10 +392,11 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
       file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n")
     )
     statement.update!(suggested_account: @account, match_confidence: 0.9)
-    picker = "form[action='#{link_account_statement_path(statement)}'] input[type=hidden][name='account_id'][value='#{@account.id}']"
+    picker = "form[action='#{link_account_statement_path(statement)}'] input[data-form-dropdown-target='input'][name='account_id']"
 
     get account_statement_url(statement)
-    assert_select "#{picker}[data-form-dropdown-target='input']", 1
+    assert_select picker, 1
+    assert_select "#{picker}[value]", 0
 
     statement.link_to_account!(@account)
     get account_statement_url(statement)
@@ -433,6 +434,21 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
     statement.reload
     assert_nil statement.account
     assert statement.unmatched?
+  end
+
+  test "link does not fall back to the suggestion when no account is chosen" do
+    statement = AccountStatement.create_from_upload!(
+      family: @account.family,
+      account: nil,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n")
+    )
+    statement.update!(suggested_account: @account, match_confidence: 0.9)
+
+    patch link_account_statement_url(statement), params: { account_id: "" }
+
+    assert_redirected_to account_statement_url(statement)
+    assert_equal I18n.t("account_statements.link.no_account"), flash[:alert]
+    assert_nil statement.reload.account
   end
 
   test "unlinks statement back to inbox" do

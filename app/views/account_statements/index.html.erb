@@ -95,8 +95,10 @@
                           <%= account_statement_action_icon("x", t("account_statements.table.reject"), color: "text-secondary") %>
                         <% end %>
                       <% else %>
-                        <%= link_to account_statement_path(statement), aria: { label: t("account_statements.show.link_account") } do %>
-                          <%= account_statement_action_icon("link", t("account_statements.show.link_account")) %>
+                        <%= render DS::Tooltip.new(text: t("account_statements.show.link_account")) do |tooltip| %>
+                          <% tooltip.with_trigger do %>
+                            <%= render DS::Link.new(variant: :icon, icon: "link", href: account_statement_path(statement), aria: { label: t("account_statements.show.link_account") }) %>
+                          <% end %>
                         <% end %>
                       <% end %>
                       <%= link_to account_statement_path(statement), aria: { label: t("account_statements.table.view") } do %>

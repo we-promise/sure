@@ -90,7 +90,7 @@ class AccountStatementsController < ApplicationController
   def link
     return if @statement.account && !require_account_permission!(@statement.account)
 
-    account_id = params[:account_id].presence || @statement.suggested_account_id
+    account_id = params[:account_id].presence
     if account_id.blank?
       redirect_to account_statement_path(@statement), alert: t("account_statements.link.no_account")
       return

@@ -138,14 +138,12 @@
           <% end %>
 
           <% if @statement.account.nil? && @can_manage_statement %>
-            <%# A suggestion starts out selected: #link falls back to it when no
-                account is sent, so it should be the one the picker shows. %>
             <%= styled_form_with url: link_account_statement_path(@statement), method: :patch, class: "mt-4 space-y-3" do |form| %>
               <%= form.collection_select :account_id,
                                          @accounts,
                                          :id,
                                          :name,
-                                         { label: t(".account_label"), selected: @statement.suggested_account_id, searchable: true } %>
+                                         { label: t(".account_label"), searchable: true } %>
               <%= form.submit t(".link_account") %>
             <% end %>
           <% end %>
