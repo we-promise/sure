@@ -12,7 +12,7 @@
                           } %>
 
           <p class="uppercase space-x-1.5">
-            <%= tag.span I18n.l(date, format: :long) %>
+            <%= tag.span helpers.format_date(date) %>
             <span>&middot;</span>
             <%= tag.span entries.size %>
           </p>
