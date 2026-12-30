@@ -90,6 +90,7 @@
           <label class="text-sm font-medium text-secondary"><%= t("reports.index.date_range.from") %></label>
           <%= f.date_field :start_date,
                            value: @start_date.strftime("%Y-%m-%d"),
+                           max: StyledFormBuilder::DATE_FIELD_MAX,
                            data: { auto_submit_form_target: "auto" },
                            autocomplete: "off",
                            class: "px-3 py-1.5 border border-primary rounded-lg text-sm bg-container-inset text-primary" %>
@@ -99,6 +100,7 @@
           <label class="text-sm font-medium text-secondary"><%= t("reports.index.date_range.to") %></label>
           <%= f.date_field :end_date,
                            value: @end_date.strftime("%Y-%m-%d"),
+                           max: StyledFormBuilder::DATE_FIELD_MAX,
                            data: { auto_submit_form_target: "auto" },
                            autocomplete: "off",
                            class: "px-3 py-1.5 border border-primary rounded-lg text-sm bg-container-inset text-primary" %>
