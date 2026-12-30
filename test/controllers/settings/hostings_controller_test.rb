@@ -156,6 +156,19 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a blank BRAND_FETCH_CLIENT_ID leaves the saved client id in the field" do
+    with_self_hosting do
+      with_env_overrides("BRAND_FETCH_CLIENT_ID" => "") do
+        Setting.brand_fetch_client_id = "saved-id"
+        get settings_hosting_url
+
+        assert_select "input[name='setting[brand_fetch_client_id]'][value=?]", "saved-id"
+      end
+    end
+  ensure
+    Setting.brand_fetch_client_id = nil
+  end
+
   test "should get edit when self hosting is enabled" do
     @provider.expects(:usage).returns(@usage_response)
 

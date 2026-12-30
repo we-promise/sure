@@ -121,8 +121,7 @@ while the certificate is issued; the log shows `got cert` when it is done.
   `worker`; see [Sending email (SMTP)](docker.md#sending-email-smtp). Emails
   are built outside a web request, so with the SSL settings above their links
   use `http://`, and this setup only answers on `https://`. Set
-  `APP_PROTOCOL=https` in `.env` and pass it the same way, with
-  `APP_PROTOCOL: ${APP_PROTOCOL}` in the `x-rails-env` anchor, so they use
+  `APP_PROTOCOL=https` in `.env` as well, passed the same way, so they use
   `https://`.
 - **Passkeys**: a passkey works only on the one domain it was registered for.
   When `WEBAUTHN_RP_ID` is not set, Sure uses the RP ID from Rails
@@ -131,9 +130,9 @@ while the certificate is issued; the log shows `got cert` when it is done.
   name, and passkeys already registered on `localhost` stop working, even on
   `localhost`.
 
-  To choose explicitly, first make `compose.yml` pass the settings to the
-  containers by adding them to the `x-rails-env` anchor (the example file
-  doesn't):
+  To choose explicitly, first make sure the settings reach the containers. If
+  `web` and `worker` in your `compose.yml` have no `env_file`, add these to the
+  `x-rails-env` anchor:
 
   ```yaml
   WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}

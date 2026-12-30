@@ -126,6 +126,9 @@ services:
         required: false
     environment:
       <<: *rails_env
+      # PORT in .env picks the host port above. Inside the container the app
+      # stays on 3000, the port that mapping points at.
+      PORT: 3000
       # BINDING: "::"  # Uncomment for IPv6 dual-stack inside the container
     depends_on:
       db:
