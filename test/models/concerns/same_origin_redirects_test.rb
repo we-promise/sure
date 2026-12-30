@@ -98,7 +98,7 @@ class SameOriginRedirectsTest < ActiveSupport::TestCase
   end
 
   test "logs a blocked redirect once, without the path or query" do
-    stub_request(:get, URL).to_return(status: 302, headers: { "Location" => "https://evil.example/collect?token=secret" })
+    stub_request(:get, URL).to_return(status: 302, headers: { "Location" => "https://evil.example/collect?page=2" })
 
     assert_difference -> { DebugLogEntry.count }, 1 do
       Client.get(URL, headers: SECRETS)
@@ -152,6 +152,7 @@ class SameOriginRedirectsTest < ActiveSupport::TestCase
       error = assert_raises(StandardError) { call.call }
 
       assert_match(/\AProvider::/, error.class.name)
+      assert_equal name.split.first.underscore, DebugLogEntry.find_by!(message: "Provider redirect blocked").provider_key
       assert_not_requested leak
       assert_requested :any, /.*/, times: 1
     end

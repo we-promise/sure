@@ -158,6 +158,9 @@ class Provider::Questrade
         self.class.post(LOGIN_URL, body: { grant_type: "refresh_token", refresh_token: @refresh_token })
       end
 
+      # A refused redirect says nothing about the token, so don't ask the user to re-authorize.
+      raise Error.new("Questrade token exchange was redirected (#{response.code})", :unknown) if response.code.between?(300, 399)
+
       unless response.code == 200
         # 400/401 here usually means the refresh token expired (>7 days) or was
         # already used. The connection must be re-authorized by the user.

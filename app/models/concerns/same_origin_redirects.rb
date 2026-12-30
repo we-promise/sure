@@ -65,6 +65,8 @@ module SameOriginRedirects
           level: followed ? "info" : "warn",
           message: followed ? "Provider redirect to its own www followed" : "Provider redirect blocked",
           source: @redirect_source || "SameOriginRedirects",
+          # Provider::Redbark::V2 logs as "redbark", like the rest of that provider.
+          provider_key: @redirect_source&.split("::")&.second&.underscore,
           metadata: { status: last_response.code, from: origin(last_uri), to: target ? origin(target) : "invalid address" }
         )
       end
