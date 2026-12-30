@@ -28,7 +28,7 @@ class SimplefinAccount::Liabilities::CreditProcessor
 
       if available_balance.present?
         remaining_credit = parse_decimal(available_balance)
-        if remaining_credit >= 0
+        if remaining_credit && remaining_credit >= 0
           attributes = { available_credit: remaining_credit }
 
           import_adapter.update_accountable_attributes(
@@ -40,7 +40,7 @@ class SimplefinAccount::Liabilities::CreditProcessor
     end
 
     def parse_decimal(value)
-      return 0 unless value.present?
+      return nil unless value.present?
 
       case value
       when String
@@ -48,10 +48,10 @@ class SimplefinAccount::Liabilities::CreditProcessor
       when Numeric
         BigDecimal(value.to_s)
       else
-        BigDecimal("0")
+        nil
       end
     rescue ArgumentError => e
       Rails.logger.error "Failed to parse SimpleFin credit value #{value}: #{e.message}"
-      BigDecimal("0")
+      nil
     end
 end

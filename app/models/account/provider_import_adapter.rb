@@ -819,7 +819,21 @@ class Account::ProviderImportAdapter
       accountable.enrich_attributes(valid_attributes, source: source)
     end
     if accountable.errors.any?
-      Rails.logger.error("Failed to update #{account.accountable_type} attributes from #{source}: #{accountable.errors.full_messages.join(', ')}")
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "warn",
+        message: "Failed to update #{account.accountable_type} attributes from #{source}",
+        source: self.class.name,
+        provider_key: source,
+        family: account.family,
+        account: account,
+        metadata: {
+          account_id: account.id,
+          accountable_type: account.accountable_type,
+          source: source,
+          errors: accountable.errors.full_messages
+        }
+      )
       return false
     end
     true

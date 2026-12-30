@@ -40,4 +40,15 @@ class SimplefinAccount::Liabilities::CreditProcessorTest < ActiveSupport::TestCa
 
     assert_equal 1_234, account.accountable.reload.available_credit
   end
+
+  test "does not overwrite available credit when provider amount is malformed" do
+    account = accounts(:credit_card)
+    account.accountable.update!(available_credit: 5_000)
+    simplefin_account = SimplefinAccount.new(available_balance: "not-a-number")
+    simplefin_account.stubs(:current_account).returns(account)
+
+    SimplefinAccount::Liabilities::CreditProcessor.new(simplefin_account).process
+
+    assert_equal 5_000, account.accountable.reload.available_credit
+  end
 end
