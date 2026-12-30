@@ -26,6 +26,9 @@ class RecurringTransaction
     # and the other side already pays a bill. Both sides are the same money.
     class SplitCounterpartAllocatedError < OverAllocationError; end
     class MissingRateError < StandardError; end
+    # The person rejected the entry for this series after the matcher read its
+    # rejections.
+    class RejectedPairError < StandardError; end
 
     # Postgres keeps single-key and two-key advisory locks in separate spaces,
     # so this cannot collide with the single-key family locks the jobs take.
@@ -148,9 +151,13 @@ class RecurringTransaction
       end
     end
 
-    def unallocate!(allocation)
+    # reject: true is the user taking a payment off the bill. The pair is
+    # recorded like a dismissed suggestion, so the next match run does not link
+    # it again. The matcher's own releases leave it false.
+    def unallocate!(allocation, reject: false)
       occurrence.with_lock do
         with_entry_lock(allocation.entry) do
+          record_rejection!(allocation.entry) if reject
           allocation.destroy!
           refresh_close_state!
         end
@@ -162,6 +169,13 @@ class RecurringTransaction
     def allocate_matched!(entry:, state:, confidence:, signals:)
       occurrence.with_lock do
         with_entry_lock(entry) do
+          # The matcher reads rejections before it takes these locks; an Unlink
+          # or "Not this one" committed since then takes the same entry lock,
+          # so it is visible here.
+          if RecurringMatchRejection.exists?(recurring_transaction_id: occurrence.recurring_transaction_id, entry_id: entry.id)
+            raise RejectedPairError
+          end
+
           # A payment the series' bank reference identified is the bill's own
           # whatever it amounted to, so it is recorded at what was really paid
           # instead of being capped at what the cycle still needed.
@@ -238,13 +252,7 @@ class RecurringTransaction
     def reject_suggestion!(allocation)
       occurrence.with_lock do
         with_entry_lock(allocation.entry) do
-          if allocation.entry
-            RecurringMatchRejection.find_or_create_by!(
-              recurring_transaction: occurrence.recurring_transaction,
-              entry: allocation.entry
-            )
-          end
-
+          record_rejection!(allocation.entry)
           allocation.destroy!
         end
       end
@@ -295,6 +303,12 @@ class RecurringTransaction
 
         self.class.lock_entry!(entry)
         yield
+      end
+
+      def record_rejection!(entry)
+        return unless entry
+
+        RecurringMatchRejection.find_or_create_by!(recurring_transaction: occurrence.recurring_transaction, entry: entry)
       end
 
       # A confirmed payment pins the obligation it was made against. Open rows

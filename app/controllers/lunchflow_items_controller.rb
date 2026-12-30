@@ -6,4 +6,8 @@ class LunchflowItemsController < ProviderItemsController
       permitted.delete(:api_key) if @lunchflow_item&.persisted? && permitted[:api_key].blank?
       permitted
     end
+
+    def setup_requires_successful_fetch?
+      true
+    end
 end

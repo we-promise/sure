@@ -343,6 +343,19 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal "health_check_failed", resolved.offline_reason
   end
 
+  test "a search that fails or finds nothing leaves a listing online that is stored under another country" do
+    Setting.stubs(:enabled_securities_providers).returns([ "yahoo_finance" ])
+    listing = Security.create!(ticker: "XMAW5", exchange_operating_mic: "XNAS", country_code: "US", country_source: "provider")
+
+    [ ->(failure) { failure.call(stub(class: Provider::YahooFinance)) }, ->(_failure) { } ].each do |answer|
+      Security.stubs(:search_provider).with { |_symbol, technical_failure:, **| answer.call(technical_failure) || true }.returns([])
+
+      assert_equal listing, Security::Resolver.new("XMAW5", exchange_operating_mic: "XNAS", country_code: "GB", price_provider: "yahoo_finance").resolve
+      assert_equal "yahoo_finance", listing.reload.price_provider
+      assert_equal [ false, nil, "US" ], listing.reload.then { |row| [ row.offline, row.offline_reason, row.country_code ] }
+    end
+  end
+
   test "bypasses the DB fast path and retries the provider for a resolution_pending security" do
     db_security = Security.create!(
       ticker: "XMAW4",

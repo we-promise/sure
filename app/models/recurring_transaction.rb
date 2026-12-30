@@ -166,8 +166,23 @@ class RecurringTransaction < ApplicationRecord
   # series' names are compared, so the matcher and the covering check below
   # cannot drift apart.
   def known_names
-    ([ name, matcher_name ] + Array(matcher_hints["name_aliases"]))
-      .compact.map { |known| RecurringTransaction::Matcher.normalize_name(known) }.to_set
+    own_names | Array(matcher_hints["name_aliases"]).compact.map { |known| RecurringTransaction::Matcher.normalize_name(known) }
+  end
+
+  # The names it was given, as opposed to the bank texts it learned.
+  def own_names
+    [ name, matcher_name ].compact.map { |own| RecurringTransaction::Matcher.normalize_name(own) }.to_set
+  end
+
+  # The other side of that comparison. An entry's bank text may be any known
+  # name. Its merchant's name may only be an own name, which is what the
+  # add-bill dialog gives a bill declared from it: a learned alias is bank
+  # text, and a merchant is shared by charges that text never described.
+  def named_on?(entry, known: known_names, own: own_names)
+    merchant_name = entry.entryable.try(:merchant)&.name
+
+    known.include?(RecurringTransaction::Matcher.normalize_name(entry.name)) ||
+      (merchant_name.present? && own.include?(RecurringTransaction::Matcher.normalize_name(merchant_name)))
   end
 
   # The name the detector matched on, kept apart from the user-facing name
@@ -583,8 +598,13 @@ class RecurringTransaction < ApplicationRecord
   end
 
   def current_occurrence
-    recurring_occurrences.open_status.order(:due_on).first ||
-      recurring_occurrences.order(due_on: :desc).first
+    if recurring_occurrences.loaded?
+      recurring_occurrences.select(&:scheduled?).min_by(&:due_on) ||
+        recurring_occurrences.max_by(&:due_on)
+    else
+      recurring_occurrences.open_status.order(:due_on).first ||
+        recurring_occurrences.order(due_on: :desc).first
+    end
   end
 
   # The occurrences are the schedule. They are what the app materializes,
@@ -652,11 +672,10 @@ class RecurringTransaction < ApplicationRecord
     end
   end
 
-  # Deliberately strict -- same name ignoring case and spacing, same amount AND
-  # same expected day -- so concurrent subscription tiers to one merchant are
-  # never flagged as duplicates of each other.
+  # Compare amounts only within a currency. Currency codes are case-insensitive,
+  # just as they are in Money::Currency.
   def duplicate_key
-    [ display_name.to_s.downcase.gsub(/\s+/, " ").strip, amount, expected_day_of_month ]
+    [ display_name.to_s.downcase.gsub(/\s+/, " ").strip, currency.to_s.upcase, amount, expected_day_of_month ]
   end
 
   # How many whole cycles have elapsed since this was due, using the series'
@@ -840,7 +859,6 @@ class RecurringTransaction < ApplicationRecord
     return if entry.entryable.try(:transfer?)
 
     merchant = entry.entryable.try(:merchant)
-    names = [ entry.name, merchant&.name ].compact_blank.map { |name| Matcher.normalize_name(name) }
 
     scope.where(currency: entry.currency, account_id: [ entry.account_id, nil ], destination_account_id: nil)
          .where.not(id: RecurringMatchRejection.where(entry_id: entry.id).select(:recurring_transaction_id))
@@ -862,7 +880,7 @@ class RecurringTransaction < ApplicationRecord
            if series.merchant_id.present?
              series.merchant_id == merchant&.id
            else
-             series.known_names.intersect?(names)
+             series.named_on?(entry)
            end
          end
   end

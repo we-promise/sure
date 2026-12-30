@@ -1,4 +1,8 @@
 <%# locals: (balance_sheet:, **args) %>
+<%
+  net_cash_accounts = balance_sheet.net_cash_accounts(account_ids: Current.user.net_cash_account_ids)
+  net_cash_account_ids = net_cash_accounts.map(&:id)
+%>
 
 <div class="space-y-6" id="balance-sheet"
      data-always-expanded="<%= Current.user.always_expanded_account_groups.to_json %>">
@@ -130,6 +134,38 @@
       <% end %>
     </div>
   <% end %>
+
+  <div id="net-cash" class="px-4 flex items-center justify-between gap-4">
+    <h2 class="text-lg font-medium inline-flex items-center gap-1.5">
+      <%= t(".net_cash") %>
+      <span class="text-secondary">&middot;</span>
+      <span class="text-secondary font-medium text-lg privacy-sensitive"><%= format_money(balance_sheet.net_cash(net_cash_accounts), precision: 0) %></span>
+      <%= render DS::Tooltip.new(text: t(".net_cash_hint")) %>
+    </h2>
+
+    <%# The blank id lets unchecking every account save an empty selection
+        instead of submitting no preference at all. %>
+    <%= render layout: "pages/dashboard/filter_popover", locals: {
+          button_text: t(".net_cash_accounts", count: net_cash_accounts.size),
+          search_label: t(".search_accounts"),
+          apply_text: t(".apply"),
+          hidden_fields: { "preferences[net_cash_account_ids]" => [ "" ] },
+          url: dashboard_preferences_path,
+          method: :patch,
+          form_data: { turbo_frame: "dashboard_sections" }
+        } do %>
+      <% balance_sheet.net_cash_account_choices.each do |account| %>
+        <%= render layout: "pages/dashboard/filter_popover_option", locals: {
+              name: "preferences[net_cash_account_ids][]",
+              value: account.id,
+              checked: net_cash_account_ids.include?(account.id),
+              filter_name: account.name
+            } do %>
+          <span class="text-sm text-primary truncate"><%= account.name %></span>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
 </div>
 
 <%# Custom style for hiding ruler when details are open %>

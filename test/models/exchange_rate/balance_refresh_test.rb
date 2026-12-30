@@ -129,6 +129,26 @@ class ExchangeRate::BalanceRefreshTest < ActiveSupport::TestCase
     assert_equal [ trade_date ], @account.syncs.pluck(:window_start_date)
   end
 
+  # A cost the user saved for a lot keeps its currency when the account changes
+  # its own. Everything else here is in dollars, so only the lot shows it.
+  test "an account with a lot cost saved in the changed currency is synced" do
+    lot_date = @date + 2.days
+    free = usd_account
+    { @account => 500, free => 0 }.each do |account, cost|
+      security = Security.create!(ticker: "LOTR#{SecureRandom.hex(3)}", name: "Lot")
+      buy = account.entries.create!(name: "Buy", date: lot_date, amount: 450, currency: "USD",
+                                    entryable: Trade.new(security: security, qty: 10, price: 45, currency: "USD"))
+      HoldingLot.create!(account: account, security: security, source_entry: buy, qty: 10, currency: "USD",
+                         acquired_on: lot_date, manual_total_cost: cost, manual_total_cost_currency: "EUR")
+    end
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @date, rate: 1.1)
+
+    ExchangeRate::BalanceRefresh.schedule([ { from: "EUR", to: "USD", date: @date, stored_at: Time.current } ])
+
+    assert_equal [ lot_date ], @account.syncs.pluck(:window_start_date)
+    assert_empty free.syncs, "nothing is nothing in any currency"
+  end
+
   # A trade with no shares (interest, a dividend) prices nothing: the holdings
   # skip it, so a rate for its currency changes nothing it fed.
   test "a zero-quantity trade in the changed currency does not sync its account" do
