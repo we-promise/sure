@@ -149,7 +149,9 @@ class TransactionAttachmentsControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference "@transaction.attachments.count" do
       post transaction_attachments_path(@transaction), params: { attachment: fixture_file_upload("profile_image.png", "image/png") }
       assert_redirected_to transaction_path(@entry)
+    end
 
+    assert_no_difference "@transaction.attachments.count" do
       delete transaction_attachment_path(@transaction, @transaction.attachments.first)
       assert_redirected_to transaction_path(@entry)
     end
