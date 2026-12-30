@@ -57,16 +57,11 @@ class Oauth::TokensController < Doorkeeper::TokensController
       token = Doorkeeper::AccessToken.by_refresh_token(params[:refresh_token])
       return if token.nil? || token.revoked?
 
-      application = token.application
-      return unless application && !application.confidential? && application.scopes.to_s == "mcp:read_write"
-      return unless token.scopes.to_s == "read_write"
+      return unless Oauth::LegacyMcpScope.restricted_refresh?(token)
 
-      # Doorkeeper validates explicit scopes against the old token, not
-      # the migrated application. Do not renew broad access past cutover.
-      if Time.current >= McpController::LEGACY_READ_WRITE_SCOPE_DEADLINE
-        if params[:scope].present? || params[:scopes].present?
-          render json: { error: "invalid_scope" }, status: :bad_request
-        end
+      # Never issue a broad or unusable empty token after the cutoff.
+      unless Oauth::LegacyMcpScope.active?
+        render json: { error: "invalid_scope" }, status: :bad_request
         return
       end
       return if params[:scope].present? || params[:scopes].present?

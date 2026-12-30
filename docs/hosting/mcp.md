@@ -106,25 +106,23 @@ Bearer token. Dynamically registered clients are assigned the MCP-only `mcp:read
 scope so their tokens can authenticate to MCP without granting global JSON API
 write access.
 
-On upgrade, a data migration changes public applications whose scope is exactly
-`read_write` to `mcp:read_write`. Client IDs and redirect URIs stay the same, so existing
-connectors can reauthorize with `mcp:read_write` without registering again. Clients that
-omit the scope receive `mcp:read_write` automatically; clients that explicitly request
-`read_write` must request `mcp:read_write` when reauthorizing.
+**Reconnect within 90 days of upgrading.** The upgrade migration records its
+first run in the installation database. Restarts and migration retries do not
+extend this window. Fresh schema loads without the marker have no legacy window.
 
-Existing tokens are not changed by the migration. `/mcp` accepts tokens with
-only the legacy `read_write` scope until **January 20, 2027 at 00:00 UTC**.
-At that instant and afterward, they receive HTTP 403 `insufficient_scope`;
-reauthorize the existing connector with `mcp:read_write` to restore access. Tokens with
-`mcp:read_write` continue to work, including tokens that also contain `read_write`.
+Older public OAuth registrations do not identify whether they were created for
+MCP or the JSON API. Sure leaves their scopes, tokens and grants untouched.
+Reauthorize with `mcp:read_write`. If your registration only supports
+`read_write`, remove and re-add the connector to register a new client.
+Clients can omit the scope on the new registration or request `mcp:read_write`
+explicitly. Revoke obsolete authorizations separately to retire broad credentials.
 
-Existing `read_write` tokens retain their JSON API permissions until expiry or
-revocation. For migrated applications, refresh can preserve that scope only
-before the deadline. At or after the deadline, an implicit refresh returns
-an unscoped token, and an explicit request for `read_write` returns
-`invalid_scope`. Reauthorize with `mcp:read_write` instead. To remove those permissions, revoke the existing
-tokens or authorizations and reauthorize with `mcp:read_write`. The MCP cutoff does not
-revoke tokens or change JSON API authorization.
+Before the cutoff, valid legacy `read_write` tokens can still access MCP. At
+the cutoff and afterward, `/mcp` returns HTTP 403 `insufficient_scope` for
+tokens without MCP access. Neither OAuth nor API refresh will renew a legacy
+`read_write` token for an MCP-only public application after the window closes.
+The deadline does not extend token lifetimes, revoke JSON API permissions,
+or change refresh behavior for ordinary API applications or Sure Mobile.
 
 For self-hosted deployments or clients without OAuth support, requests may use
 the legacy `MCP_API_TOKEN` as a Bearer token:

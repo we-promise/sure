@@ -1,6 +1,5 @@
 require "test_helper"
 require Rails.root.join("db/migrate/20261209100000_remove_legacy_mobile_oauth_applications")
-require Rails.root.join("db/migrate/20261229183000_migrate_public_oauth_applications_to_mcp_scope")
 
 class McpControllerTest < ActionDispatch::IntegrationTest
   include EntriesTestHelper
@@ -8,6 +7,9 @@ class McpControllerTest < ActionDispatch::IntegrationTest
   MCP_PROTOCOL_VERSION = "2025-06-18"
 
   setup do
+    started_at = Time.current.utc.change(usec: 0)
+    Setting.create!(var: "mcp_legacy_scope_transition", value: true, created_at: started_at)
+    @deadline = started_at + 90.days
     @user = users(:family_admin)
     @token = "test-mcp-token-#{SecureRandom.hex(8)}"
     MobileDevice.instance_variable_set(:@shared_oauth_application, nil)
@@ -35,7 +37,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "authenticates via legacy Doorkeeper bearer token before the deadline" do
-    travel_to McpController::LEGACY_READ_WRITE_SCOPE_DEADLINE - 1.second do
+    travel_to @deadline - 1.second do
       app = Doorkeeper::Application.create!(
         name: "Test MCP Client #{SecureRandom.hex(4)}",
         redirect_uri: "https://claude.ai/callback",
@@ -80,19 +82,22 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     assert_equal "unauthorized", JSON.parse(response.body)["error"]
   end
 
-  test "migrated MCP registration can reauthorize after the deadline without registering again" do
+  test "an unchanged API registration can reauthorize but cannot regain MCP access at the cutoff" do
     app = Doorkeeper::Application.create!(
-      name: "Legacy MCP Client",
-      redirect_uri: "https://claude.ai/callback",
-      confidential: false,
-      scopes: "read_write"
+      name: "Public API client", redirect_uri: "https://example.com/callback",
+      confidential: false, scopes: "read_write"
     )
-    client_id = app.uid
-    ActiveRecord::Migration.suppress_messages { MigratePublicOauthApplicationsToMcpScope.new.up }
-    assert_equal "mcp:read_write", app.reload.scopes.to_s
-    assert_equal client_id, app.uid
+    travel_to @deadline do
+      token = authorize_mcp_client(app, expected_scope: "read_write")
+      post "/mcp", params: jsonrpc_request("initialize").to_json, headers: mcp_headers(token)
+      assert_response :forbidden
+      assert_equal "insufficient_scope", response.parsed_body["error"]
+    end
+  end
 
-    travel_to McpController::LEGACY_READ_WRITE_SCOPE_DEADLINE do
+  test "a legacy connector can re-register and authorize at the cutoff" do
+    travel_to @deadline do
+      app = register_mcp_client
       token = authorize_mcp_client(app, expected_scope: "mcp:read_write")
 
       post "/mcp", params: jsonrpc_request("initialize").to_json,
@@ -107,8 +112,8 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "migrated clients can refresh legacy tokens during the deprecation window" do
-    travel_to McpController::LEGACY_READ_WRITE_SCOPE_DEADLINE - 1.day do
+  test "unchanged public clients can refresh legacy tokens during the deprecation window" do
+    travel_to @deadline - 1.day do
       app = Doorkeeper::Application.create!(
         name: "Legacy MCP Client",
         redirect_uri: "https://claude.ai/callback",
@@ -122,7 +127,6 @@ class McpControllerTest < ActionDispatch::IntegrationTest
         expires_in: 1.year,
         use_refresh_token: true
       )
-      ActiveRecord::Migration.suppress_messages { MigratePublicOauthApplicationsToMcpScope.new.up }
 
       post "/oauth/token", params: {
         grant_type: "refresh_token",
@@ -150,7 +154,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
       scopes: "mcp:read_write"
     )
 
-    [ McpController::LEGACY_READ_WRITE_SCOPE_DEADLINE, McpController::LEGACY_READ_WRITE_SCOPE_DEADLINE + 1.second ].each do |time|
+    [ @deadline, @deadline + 1.second ].each do |time|
       travel_to time do
         token = Doorkeeper::AccessToken.create!( # pipelock:ignore
           application: app,
@@ -172,7 +176,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
   test "tokens containing the MCP scope remain valid after the legacy scope deadline" do
     app = register_mcp_client
 
-    travel_to McpController::LEGACY_READ_WRITE_SCOPE_DEADLINE + 1.day do
+    travel_to @deadline + 1.day do
       [ "mcp:read_write", "mcp:read_write read_write" ].each do |scope|
         token = Doorkeeper::AccessToken.create!( # pipelock:ignore
           application: app,
@@ -322,7 +326,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "env-var token still works after the legacy OAuth scope deadline" do
-    travel_to McpController::LEGACY_READ_WRITE_SCOPE_DEADLINE + 1.day do
+    travel_to @deadline + 1.day do
       with_mcp_env do
         post "/mcp", params: jsonrpc_request("initialize").to_json,
              headers: mcp_headers(@token)

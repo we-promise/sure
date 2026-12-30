@@ -1,20 +1,25 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require Rails.root.join("db/migrate/20261229183000_migrate_public_oauth_applications_to_mcp_scope")
+require Rails.root.join("db/migrate/20261229183000_start_legacy_mcp_transition")
 
-class MigratePublicOauthApplicationsToMcpScopeMigrationTest < ActiveSupport::TestCase
+class StartLegacyMcpTransitionMigrationTest < ActiveSupport::TestCase
   setup do
     @legacy_app = create_application(scopes: "read_write", confidential: false)
   end
 
-  test "moves a public read_write application to mcp without replacing its registration" do
-    registration = @legacy_app.attributes.except("scopes", "updated_at")
-
+  test "starts a single 90 day window without reclassifying ambiguous registrations" do
+    registration = @legacy_app.attributes
+    assert_not Oauth::LegacyMcpScope.active?
     run_migration
-
-    assert_equal "mcp:read_write", @legacy_app.reload.scopes.to_s
-    assert_equal registration, @legacy_app.attributes.except("scopes", "updated_at")
+    assert_equal registration, @legacy_app.reload.attributes
+    start = Setting.find_by!(var: "mcp_legacy_scope_transition").created_at.utc
+    travel_to(start + 90.days - 1.second, with_usec: true) { assert Oauth::LegacyMcpScope.active? }
+    travel_to(start + 90.days, with_usec: true) { assert_not Oauth::LegacyMcpScope.active? }
+    travel_to(start + 91.days) do
+      run_migration
+      assert_not Oauth::LegacyMcpScope.active?
+    end
   end
 
   test "leaves the first-party mobile registration unchanged" do
@@ -65,7 +70,7 @@ class MigratePublicOauthApplicationsToMcpScopeMigrationTest < ActiveSupport::Tes
     assert_equal grant_attributes, grant.reload.attributes
   end
 
-  test "can be run again without changing an already migrated application" do
+  test "retries leave the original registration intact" do
     run_migration
     migrated_attributes = @legacy_app.reload.attributes
 
@@ -74,9 +79,9 @@ class MigratePublicOauthApplicationsToMcpScopeMigrationTest < ActiveSupport::Tes
     assert_equal migrated_attributes, @legacy_app.reload.attributes
   end
 
-  test "refuses to restore broad API scopes on rollback" do
+  test "refuses to reset the cutoff on rollback" do
     assert_raises ActiveRecord::IrreversibleMigration do
-      ActiveRecord::Migration.suppress_messages { MigratePublicOauthApplicationsToMcpScope.new.down }
+      ActiveRecord::Migration.suppress_messages { StartLegacyMcpTransition.new.down }
     end
   end
 
@@ -92,6 +97,6 @@ class MigratePublicOauthApplicationsToMcpScopeMigrationTest < ActiveSupport::Tes
     end
 
     def run_migration
-      ActiveRecord::Migration.suppress_messages { MigratePublicOauthApplicationsToMcpScope.new.up }
+      ActiveRecord::Migration.suppress_messages { StartLegacyMcpTransition.new.up }
     end
 end

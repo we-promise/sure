@@ -179,6 +179,9 @@ require "test_helper"
 
 class Oauth::LegacyMcpTokensControllerTest < ActionDispatch::IntegrationTest
   setup do
+    started_at = Time.current.utc.change(usec: 0)
+    Setting.create!(var: "mcp_legacy_scope_transition", value: true, created_at: started_at)
+    @deadline = started_at + 90.days
     @oauth_application = Doorkeeper::Application.create!(
       name: "Migrated MCP Client",
       redirect_uri: "https://claude.ai/callback",
@@ -189,7 +192,7 @@ class Oauth::LegacyMcpTokensControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "expired access tokens retain their scope when refreshed after application migration" do
-    travel_to McpController::LEGACY_READ_WRITE_SCOPE_DEADLINE - 1.day
+    travel_to @deadline - 1.day
     @token.update!(created_at: 2.years.ago)
     assert @token.expired?
 
@@ -205,16 +208,40 @@ class Oauth::LegacyMcpTokensControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "an implicit refresh cannot retain legacy API access at the cutoff" do
-    travel_to McpController::LEGACY_READ_WRITE_SCOPE_DEADLINE
-    refresh
+    travel_to @deadline
+    assert_no_difference "Doorkeeper::AccessToken.count" do
+      refresh
+    end
+    assert_response :bad_request
+    assert_equal "invalid_scope", response.parsed_body["error"]
+  end
 
+  test "API refresh enforces the same legacy window as OAuth" do
+    [ -1, 0, 1 ].each do |offset|
+      travel_to(@deadline + offset.seconds) do
+        token = create_token(scopes: "read_write")
+        post "/api/v1/auth/refresh", params: { refresh_token: token.plaintext_refresh_token }
+        if offset.negative?
+          assert_response :success
+          assert_equal "read_write", Doorkeeper::AccessToken.by_token(response.parsed_body.fetch("access_token")).scopes.to_s
+        else
+          assert_response :unauthorized
+          assert_not token.reload.revoked?
+        end
+      end
+    end
+  end
+
+  test "unrelated public API applications can still refresh after the cutoff" do
+    @oauth_application.update!(scopes: "read_write")
+    travel_to @deadline + 1.day
+    refresh
     assert_response :ok
-    token = Doorkeeper::AccessToken.by_token(response.parsed_body.fetch("access_token"))
-    assert_empty token.scopes.to_a
+    assert_equal "read_write", response.parsed_body["scope"]
   end
 
   test "an explicit refresh cannot retain legacy API access after the cutoff" do
-    travel_to McpController::LEGACY_READ_WRITE_SCOPE_DEADLINE + 1.second
+    travel_to @deadline + 1.second
     assert_no_difference "Doorkeeper::AccessToken.count" do
       refresh(scope: "read_write")
     end
