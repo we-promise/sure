@@ -7,19 +7,18 @@ class Transaction::Grouper
     Transaction::Grouper::ByMerchantOrName
   end
 
-  # A missing transaction-date rate makes the whole group total unavailable.
+  # The entries' amounts, ignoring sign, added up in `currency` at the same rates as the
+  # transaction list's totals (ExchangeRate.rate_sql). nil when a currency has no stored
+  # rate at all: a partial sum would read as the whole group's.
   def self.total_in(entries, currency:)
     currency = Money::Currency.new(currency).iso_code
-    native, foreign = entries.partition { |entry| entry.currency.upcase == currency }
-    total = Money.new(native.sum { |entry| entry.amount.abs }, currency)
-    foreign_currencies = foreign.map { |entry| entry.currency.upcase }.uniq
-    rates = ExchangeRate.where(to_currency: currency, from_currency: foreign_currencies, date: foreign.pluck(:date).uniq)
-                        .index_by { |rate| [ rate.from_currency, rate.date ] }
+    rate = ExchangeRate.rate_sql(from: "UPPER(entries.currency)", to: Entry.connection.quote(currency), on: "entries.date")
+    total, unconverted = Entry.where(id: entries.map(&:id)).pick(
+      Arel.sql("COALESCE(SUM(ABS(entries.amount * #{rate})), 0)"),
+      Arel.sql("COUNT(*) FILTER (WHERE #{rate} IS NULL)")
+    )
 
-    foreign.sum(total) do |entry|
-      rate = rates.fetch([ entry.currency.upcase, entry.date ]) { return nil }
-      entry.amount_money.exchange_to(currency, custom_rate: rate.rate).abs
-    end
+    Money.new(total, currency) if unconverted.zero?
   end
 
   # @param entries [ActiveRecord::Relation] pre-scoped entries to group (caller controls authorization)

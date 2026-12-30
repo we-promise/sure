@@ -52,8 +52,19 @@ class Transactions::CategorizesControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-stream[action=replace][target=categorize_group_summary] .privacy-sensitive", text: "$28.00"
   end
 
+  test "group summary uses the nearest stored rate when the transaction date has none" do
+    saturday = Date.new(2024, 6, 8)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: saturday - 1.day, rate: 1.2)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: saturday + 2.days, rate: 1.5)
+    create_transaction(amount: 10, currency: "USD", date: saturday)
+    create_transaction(amount: 10, currency: "EUR", date: saturday)
+
+    get transactions_categorize_url
+    assert_response :success
+    assert_select "#categorize_group_summary .privacy-sensitive", text: "$22.00"
+  end
+
   test "group summary shows when a missing rate prevents a complete total" do
-    ExchangeRate.create!(from_currency: "HUF", to_currency: "USD", date: Date.yesterday, rate: 0.003)
     create_transaction(amount: 10, currency: "USD")
     create_transaction(amount: 1000, currency: "HUF")
 
