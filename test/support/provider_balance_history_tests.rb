@@ -455,11 +455,36 @@ module ProviderBalanceHistoryTests
               sync
             end
 
-            assert_equal [ [ "reconciliation", "2026-12-25", 12_000 ], [ "current_anchor", "2026-12-26", 11_700 ] ], recorded(account)
-            assert_equal 12_000, Account.find(account.id).loan.original_balance.amount
+            assert_equal [ [ "current_anchor", "2026-12-26", 11_700 ] ], recorded(account)
+            assert_origination 12_000, "2026-12-26", account
             assert_balances HISTORY.merge("2026-12-25" => 12_000, "2026-12-26" => 11_700), account
             disconnect(account)
             assert_equal 11_700, account.reload.balance
+          end
+
+          test "Loan: a payment made on the day it was linked is on that day when only the next day syncs" do
+            @bank.type = type
+            account = link
+            sync
+            @bank.balance = 11_800
+            @bank.payments += payments({ "2026-12-26" => -200 })
+            travel 1.day
+            sync
+
+            assert_equal [ [ "current_anchor", "2026-12-27", 11_800 ] ], recorded(account)
+            assert_origination 12_000, "2026-12-26", account
+            assert_balances HISTORY.merge("2026-12-25" => 12_000, "2026-12-26" => 11_800, "2026-12-27" => 11_800), account
+          end
+
+          test "Loan: a principal and start date it already has are kept" do
+            @bank.type = type
+            account = link
+            account.entries.valuations.destroy_all
+            account.loan.update!(initial_balance: 50_000, start_date: Date.new(2020, 1, 15))
+            sync
+
+            assert_equal [ [ "current_anchor", "2026-12-26", 12_000 ] ], recorded(account)
+            assert_origination 50_000, "2020-01-15", account
           end
         end
 
@@ -478,11 +503,6 @@ module ProviderBalanceHistoryTests
           @bank.type = type
           account = link
           sync
-          # A loan's first balance stays, as it dates the loan.
-          if type == "Loan"
-            travel 1.day
-            sync
-          end
           first_day = Date.current
           2.times do
             @bank.balance -= 200
@@ -537,6 +557,12 @@ module ProviderBalanceHistoryTests
 
     def recorded(account)
       Account.find(account.id).valuations.includes(:entry).map { |valuation| [ valuation.kind, valuation.entry.date.iso8601, valuation.entry.amount ] }.sort_by(&:second)
+    end
+
+    def assert_origination(balance, date, account)
+      loan = Account.find(account.id).loan
+      assert_equal balance, loan.original_balance.amount
+      assert_equal Date.iso8601(date), loan.origination_date
     end
 
     def assert_balances(expected, account)

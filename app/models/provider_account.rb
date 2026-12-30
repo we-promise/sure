@@ -64,12 +64,10 @@ class ProviderAccount < ApplicationRecord
       end
 
       taken = account.entries.valuations.where(date: date).where.not(id: entry&.id).exists?
-      if entry && entry.date < date
-        release_current_balance_entry(account, entry, date, taken: taken)
-      elsif entry && entry.date == date && entry.amount != balance
-        keep_first_loan_balance(account, entry)
-      end
+      release_current_balance_entry(account, entry, date, taken: taken) if entry && entry.date < date
       next if taken
+
+      record_loan_origination(account, balance, date) unless account.entries.valuations.exists?
 
       result = account.set_current_balance(balance, date: date, schedule_sync: false, reuse_explained_anchor: false)
       raise ActiveRecord::RecordNotSaved, result.error unless result.success?
@@ -128,30 +126,26 @@ class ProviderAccount < ApplicationRecord
       end
     end
 
-    # A loan without a recorded principal takes it from its first balance
-    # (Loan#original_balance). When its balance changes again on that day, the
-    # first one is kept as the balance of the day before.
-    def keep_first_loan_balance(account, entry)
-      return unless account.balance_type == :non_cash && stays_behind?(account, entry)
+    # A loan without a recorded principal or start date takes them from its first
+    # valuation (Loan#original_balance, Loan#origination_date), and that entry
+    # moves with each sync. So the first balance and its day are recorded on the
+    # loan itself, unless it has its own.
+    def record_loan_origination(account, balance, date)
+      return unless account.loan?
 
-      account.entries.create!(
-        date: entry.date.prev_day,
-        name: Valuation.build_reconciliation_name(account.accountable_type),
-        amount: entry.amount,
-        currency: entry.currency,
-        entryable: Valuation.new(kind: "reconciliation")
-      )
+      loan = account.loan
+      origination = {}
+      origination[:initial_balance] = balance if balance.positive? && !loan.initial_balance&.positive?
+      origination[:start_date] = date if loan.start_date.nil?
+      loan.enrich_attributes(origination, source: provider_key) if origination.any?
     end
 
-    # An entry stays where nothing else marks the account's start: a cash account
-    # without earlier entries, or a loan without an earlier balance, whose first
-    # one is its origination date. An investment keeps one for each day, as its
-    # payments don't explain its value.
+    # An entry stays where nothing else marks the account's start, as no entry is
+    # earlier. An investment keeps one for each day, as its payments don't explain
+    # its value.
     def stays_behind?(account, entry)
       return true if account.balance_type == :investment
 
-      earlier = account.entries.excluding_pending.where(date: ..entry.date).where.not(id: entry.id)
-      earlier = earlier.valuations if account.balance_type == :non_cash
-      !earlier.exists?
+      !account.entries.excluding_pending.where(date: ..entry.date).where.not(id: entry.id).exists?
     end
 end
