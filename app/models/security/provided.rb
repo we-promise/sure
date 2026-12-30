@@ -556,19 +556,28 @@ module Security::Provided
     return unless provider
 
     provider_key = self.class.provider_key_for(provider)
-    return if !clear_cache && brand_logo_fetched_at.present? && brand_logo_fetched_from == provider_key
+    lookup_name = name.presence if fund_scheme_identifier?
+    # Key the stamp by the attempted name too: a ticker-only miss before the
+    # name was known must not suppress the later name fallback.
+    attempt_key = [ provider_key, lookup_name ].compact.join(":")
+    return if !clear_cache && brand_logo_fetched_at.present? && brand_logo_fetched_from == attempt_key
 
     failed = false
     # A ticker-shaped identifier does not always resolve — mutual-fund scheme
     # codes such as "0P0000YWL1" are not real tickers — so try the instrument's
     # name before giving up, and keep the first real logo the provider returns.
-    [ ticker, (name if fund_scheme_identifier?) ].compact.uniq.each do |symbol|
+    lookups = [ [ ticker, false ] ]
+    lookups << [ lookup_name, true ] if lookup_name.present? && lookup_name != ticker
+    lookups.each do |symbol, by_name|
       response = provider.fetch_security_info(symbol: symbol, exchange_operating_mic: exchange_operating_mic)
       unless response.success?
         # An unknown instrument is an answer; any other failure is retried.
         failed = true unless response.error.is_a?(Provider::TinkoffInvest::UnknownInstrumentError)
         next
       end
+      # A name lookup is a fuzzy search, so only accept the answer when the
+      # provider returned the same instrument rather than another fund.
+      next if by_name && !brand_logo_name_matches?(response.data, symbol)
 
       if response.data.logo_url.present?
         update(logo_url: response.data.logo_url)
@@ -577,7 +586,7 @@ module Security::Provided
     end
 
     # Asked the provider and got nothing useful — stamp to avoid repeating on every sync.
-    update_columns(brand_logo_fetched_at: Time.current, brand_logo_fetched_from: provider_key) unless failed
+    update_columns(brand_logo_fetched_at: Time.current, brand_logo_fetched_from: attempt_key) unless failed
   rescue => e
     DebugLogEntry.capture(
       category: "security_metadata_fetch",
@@ -588,6 +597,20 @@ module Security::Provided
       metadata: { security_id: self.id, ticker: ticker, provider_error: e.message }
     )
   end
+
+  # A fuzzy provider search can return a different instrument whose name only
+  # resembles the query. Require the returned name to match after normalizing
+  # case, punctuation and spacing before trusting its logo.
+  def brand_logo_name_matches?(info, expected_name)
+    return false if info&.name.blank?
+
+    normalize_brand_logo_name(info.name) == normalize_brand_logo_name(expected_name)
+  end
+
+  def normalize_brand_logo_name(value)
+    value.to_s.downcase.gsub(/[^[:alnum:]]+/, " ").strip
+  end
+  private :brand_logo_name_matches?, :normalize_brand_logo_name
 
   # A Brandfetch URL written by the ticker-based fallback carries
   # `/icon/fallback/lettermark/`, which is also how Brandfetch serves a real

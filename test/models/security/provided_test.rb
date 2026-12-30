@@ -836,6 +836,56 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_equal "https://example.com/fund.png", security.logo_url
   end
 
+  test "import_brand_logo rejects a fuzzy name match for another instrument" do
+    logo = "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test"
+    security = Security.create!(
+      ticker: "0P0000YWL1",
+      name: "Nippon India Small Cap Fund",
+      logo_url: logo
+    )
+    provider = mock("brand_logo_provider")
+    provider.stubs(:class).returns(Provider::TinkoffInvest)
+    provider.expects(:fetch_security_info).with(symbol: "0P0000YWL1", exchange_operating_mic: nil).returns(
+      provider_error_response(Provider::TinkoffInvest::UnknownInstrumentError.new("Unknown T-Invest instrument: 0P0000YWL1"))
+    )
+    provider.expects(:fetch_security_info).with(symbol: "Nippon India Small Cap Fund", exchange_operating_mic: nil).returns(
+      provider_success_response(Provider::SecurityConcept::SecurityInfo.new(
+        symbol: "AIR", name: "Air India", links: nil, logo_url: "https://example.com/air-india.png",
+        description: nil, kind: "stock", exchange_operating_mic: nil
+      ))
+    )
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+
+    assert_equal logo, security.reload.logo_url
+  end
+
+  test "import_brand_logo retries the name after metadata supplies it" do
+    logo = "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test"
+    security = Security.create!(ticker: "0P0000YWL1", logo_url: logo)
+    provider = mock("brand_logo_provider")
+    provider.stubs(:class).returns(Provider::TinkoffInvest)
+    provider.stubs(:fetch_security_info).with(symbol: "0P0000YWL1", exchange_operating_mic: nil).returns(
+      provider_error_response(Provider::TinkoffInvest::UnknownInstrumentError.new("Unknown T-Invest instrument: 0P0000YWL1"))
+    )
+    provider.expects(:fetch_security_info).with(symbol: "Fund Scheme Name", exchange_operating_mic: nil).returns(
+      provider_success_response(Provider::SecurityConcept::SecurityInfo.new(
+        symbol: "FUND", name: "Fund Scheme Name", links: nil, logo_url: "https://example.com/fund.png",
+        description: nil, kind: "mutual fund", exchange_operating_mic: nil
+      ))
+    )
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+    assert_equal "tinkoff_invest", security.reload.brand_logo_fetched_from
+
+    security.update!(name: "Fund Scheme Name")
+    security.import_brand_logo
+
+    assert_equal "https://example.com/fund.png", security.reload.logo_url
+  end
+
   test "import_brand_logo stamps when T-Invest knows neither ticker nor name" do
     security = Security.create!(
       ticker: "0P0000YWL1",
@@ -856,7 +906,7 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     security.import_brand_logo
 
     assert security.reload.brand_logo_fetched_at.present?
-    assert_equal "tinkoff_invest", security.brand_logo_fetched_from
+    assert_equal "tinkoff_invest:Unknown Fund Scheme", security.brand_logo_fetched_from
   end
 
   test "import_brand_logo does not stamp after a transient failure" do
