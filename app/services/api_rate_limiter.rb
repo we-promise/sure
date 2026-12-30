@@ -8,6 +8,12 @@ class ApiRateLimiter
 
   DEFAULT_TIER = :standard
 
+  # Seconds between two reports of a failing Redis, per process: an outage
+  # fails every API-key request, and one report says as much as thousands.
+  UNAVAILABLE_REPORT_INTERVAL = 60
+  UNAVAILABLE_REPORT_LOCK = Mutex.new
+  private_constant :UNAVAILABLE_REPORT_LOCK
+
   def initialize(api_key)
     @api_key = api_key
     @redis = Redis.new(url: self.class.redis_url)
@@ -78,6 +84,21 @@ class ApiRateLimiter
     else
       new(api_key)
     end
+  end
+
+  # Reports that requests are going through uncounted because Redis failed.
+  def self.report_unavailable(error)
+    now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    due = UNAVAILABLE_REPORT_LOCK.synchronize do
+      next false if @unavailable_reported_at && now - @unavailable_reported_at < UNAVAILABLE_REPORT_INTERVAL
+
+      @unavailable_reported_at = now
+      true
+    end
+    return unless due
+
+    Rails.logger.warn("API rate limit not enforced, Redis failed: #{error.class}")
+    Rails.error.report(error, handled: true, severity: :warning, context: { component: "api_rate_limiter" })
   end
 
   def self.redis_url
