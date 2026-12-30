@@ -207,6 +207,11 @@ class SureImport < Import
     update! status: :failed, error: error.message
   end
 
+  # A retry imports the file again, so a new one is not ignored.
+  def configuration_locked?
+    false
+  end
+
   def uploaded?
     return false unless ndjson_file.attached?
 
