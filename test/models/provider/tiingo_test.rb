@@ -88,6 +88,22 @@ class Provider::TiingoTest < ActiveSupport::TestCase
     assert_equal "USD", security.currency
   end
 
+  # The country searched with is the caller's, not the listing's: a result
+  # with no countryCode has no country rather than the caller's.
+  test "search_securities gives no country for a result without one" do
+    stub_client_get([ { "name" => "No Country Fund", "ticker" => "NOCTRY", "countryCode" => nil } ].to_json)
+
+    security = @provider.search_securities("NOCTRY", country_code: "GB").data.first
+
+    assert_nil security.country_code
+  end
+
+  test "search_securities keeps a result's own country" do
+    stub_client_get(vfv_search_body)
+
+    assert_equal "CA", @provider.search_securities("VFV", country_code: "GB").data.first.country_code
+  end
+
   test "search_securities resolves CAD for a Canadian security via countryCode (VFV)" do
     stub_client_get(vfv_search_body)
 
@@ -287,6 +303,26 @@ class Provider::TiingoTest < ActiveSupport::TestCase
     %w[AAPL MSFT].each { |symbol| store&.delete("tiingo:symbol:#{month}:#{symbol}") }
   end
 
+  test "taking a symbol back at the monthly limit leaves the counter's 35-day expiry in place" do
+    store = ActiveSupport::Cache::RedisCacheStore.new(
+      url: ENV.fetch("REDIS_URL", "redis://localhost:6379"),
+      namespace: "test:tiingo:#{SecureRandom.hex(8)}",
+      expires_in: 2.days
+    )
+    Rails.stubs(:cache).returns(store)
+    count_key = "tiingo:symbol_count:#{Date.current.strftime('%Y-%m')}"
+    store.increment(count_key, Provider::Tiingo::MAX_SYMBOLS_PER_MONTH - 1, expires_in: 35.days)
+
+    provider = Provider::Tiingo.new("test_api_key")
+    assert_raises(Provider::Tiingo::RateLimitError) { provider.send(:track_symbol, "AAPL") }
+
+    assert_equal Provider::Tiingo::MAX_SYMBOLS_PER_MONTH - 1, store.read(count_key, raw: true).to_i
+    ttl = store.redis.then { |redis| redis.ttl("#{store.options[:namespace]}:#{count_key}") }
+    assert_in_delta 35.days.to_i, ttl, 60
+  ensure
+    store&.delete(count_key) if count_key
+  end
+
   test "client sets explicit open and read timeouts" do
     options = @provider.send(:client).options
 
@@ -319,5 +355,26 @@ class Provider::TiingoTest < ActiveSupport::TestCase
     assert_instance_of Provider::Tiingo::Error, response.error
     assert_requested search, times: 4
     assert_kind_of Faraday::TimeoutError, errors.last
+  end
+
+  test "an invalid TIINGO_MAX_REQUESTS_PER_HOUR falls back to the default and logs the variable" do
+    Provider::EnvTuning::WARNED.clear
+    Rails.logger.expects(:warn).with(regexp_matches(/\ATIINGO_MAX_REQUESTS_PER_HOUR must be a positive whole number, got "abc"/))
+
+    with_env_overrides("TIINGO_MAX_REQUESTS_PER_HOUR" => "abc") do
+      assert_equal Provider::Tiingo::MAX_REQUESTS_PER_HOUR, @provider.send(:max_requests_per_hour)
+    end
+  end
+
+  test "a valid TIINGO_MAX_REQUESTS_PER_HOUR is honoured and a blank one is treated as unset" do
+    Rails.logger.expects(:warn).never
+
+    with_env_overrides("TIINGO_MAX_REQUESTS_PER_HOUR" => "5000") do
+      assert_equal 5000, @provider.send(:max_requests_per_hour)
+    end
+
+    with_env_overrides("TIINGO_MAX_REQUESTS_PER_HOUR" => "") do
+      assert_equal Provider::Tiingo::MAX_REQUESTS_PER_HOUR, @provider.send(:max_requests_per_hour)
+    end
   end
 end

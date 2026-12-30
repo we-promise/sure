@@ -14,6 +14,11 @@ class Provider::SolanaRpc
   class Error < StandardError; end
   class RateLimitError < Error; end
   class ApiError < Error; end
+  # The node does not serve this query at all, as opposed to failing it this
+  # time: the method is disabled, or it lacks the account index it needs.
+  class UnsupportedMethodError < ApiError; end
+
+  UNSUPPORTED_METHOD_CODES = [ -32601, -32010 ].freeze
 
   DEFAULT_URL = "https://api.mainnet-beta.solana.com"
 
@@ -23,6 +28,19 @@ class Provider::SolanaRpc
     "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
     "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
   ].freeze
+
+  # Natively staked SOL leaves the wallet for stake accounts owned by the stake
+  # program. They are found by their withdraw authority — whoever can take the
+  # SOL out — which sits at a fixed offset in every 200-byte stake account,
+  # after the 4-byte state tag, the 8-byte rent reserve and the 32-byte staker.
+  STAKE_PROGRAM_ID = "Stake11111111111111111111111111111111111111"
+  STAKE_ACCOUNT_SIZE = 200
+  STAKE_WITHDRAWER_OFFSET = 44
+
+  # The newest transaction format this client reads. The node refuses to return
+  # a transaction newer than what the caller declares, so this has to follow
+  # the network; versions 0 and 1 share the jsonParsed shape the adapter reads.
+  MAX_TRANSACTION_VERSION = 1
 
   MIN_REQUEST_INTERVAL = 0.2
   MAX_RETRIES = 3
@@ -69,6 +87,26 @@ class Provider::SolanaRpc
     end
   end
 
+  # Stake accounts the address can withdraw from, whatever their state:
+  # activating, active, deactivating or inactive SOL is still the holder's.
+  # @return [Array<Hash>] { pubkey:, lamports: }
+  def get_stake_accounts(withdrawer)
+    filters = [
+      { dataSize: STAKE_ACCOUNT_SIZE },
+      { memcmp: { offset: STAKE_WITHDRAWER_OFFSET, bytes: withdrawer } }
+    ]
+    result = rpc("getProgramAccounts", [ STAKE_PROGRAM_ID, { encoding: "base64", dataSlice: { offset: 0, length: 0 }, filters: filters } ])
+
+    Array(result).filter_map do |account|
+      next unless account.is_a?(Hash)
+
+      lamports = account.dig("account", "lamports")
+      raise ApiError, "Solana RPC returned a malformed stake account" unless lamports.is_a?(Integer)
+
+      { pubkey: account["pubkey"], lamports: lamports }
+    end
+  end
+
   # @return [Array<Hash>] { signature:, block_time: }
   def get_signatures(pubkey, limit:)
     Array(rpc("getSignaturesForAddress", [ pubkey, { limit: limit } ])).map do |entry|
@@ -77,7 +115,7 @@ class Provider::SolanaRpc
   end
 
   def get_transaction(signature)
-    rpc("getTransaction", [ signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: 0 } ])
+    rpc("getTransaction", [ signature, { encoding: "jsonParsed", maxSupportedTransactionVersion: MAX_TRANSACTION_VERSION } ])
   end
 
   private
@@ -117,8 +155,15 @@ class Provider::SolanaRpc
 
       payload = response.parsed_response
       raise ApiError, "Unexpected Solana RPC response" unless payload.is_a?(Hash)
-      raise ApiError, "Solana RPC error: #{payload.dig("error", "message")}" if payload["error"]
+      raise_rpc_error(payload["error"]) if payload["error"]
 
       payload["result"]
+    end
+
+    def raise_rpc_error(error)
+      code, message = error.is_a?(Hash) ? [ error["code"], error["message"] ] : [ nil, error ]
+      raise UnsupportedMethodError, "Solana RPC error: #{message}" if UNSUPPORTED_METHOD_CODES.include?(code)
+
+      raise ApiError, "Solana RPC error: #{message}"
     end
 end

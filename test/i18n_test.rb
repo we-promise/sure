@@ -42,6 +42,26 @@ class I18nTest < ActiveSupport::TestCase
     end
   end
 
+  # The sign-up form lists the password rules in every locale it ships, so the
+  # password change and reset must name a broken rule in that locale too
+  # instead of falling back to English.
+  def test_password_rule_errors_exist_wherever_sign_up_lists_the_rules
+    rule_locales = Dir.glob(Rails.root.join("config/locales/views/registrations/*.yml")).filter_map do |path|
+      locale, data = YAML.load_file(path, aliases: true).first
+      locale if data.dig("registrations", "new", "password_requirements", "special").present?
+    end
+    assert_includes rule_locales, "en"
+
+    rule_locales.each do |locale|
+      path = Rails.root.join("config/locales/models/user/#{locale}.yml")
+      password_errors = YAML.load_file(path, aliases: true).dig(locale, "activerecord", "errors", "models", "user", "attributes", "password") || {}
+
+      %w[missing_case missing_number missing_special too_long].each do |key|
+        assert password_errors[key].present?, "#{path.relative_path_from(Rails.root)} is missing password.#{key}"
+      end
+    end
+  end
+
   # The insights page, the card's "Dig in with AI" button and the push
   # notification all read this tree, so a gap shows Spanish users English
   # copy, and for the dig-in prompt, an English message in their chat box.
@@ -179,6 +199,78 @@ class I18nTest < ActiveSupport::TestCase
     end
   end
 
+  # The card Overview's interest and daily rate lines. Fallbacks would show
+  # English beside the translated label, so each locale that translates the
+  # label carries every form, with the placeholders English passes.
+  def test_card_interest_lines_exist_beside_the_interest_label
+    keys = %w[interest_if_not_paid_by interest_not_paid_by interest_if_not_paid interest_residual daily_rate_label interest_awaiting_sync].map { |key| "credit_cards.tabs.overview.#{key}" }
+    locales = I18n.available_locales.select do |locale|
+      I18n.t("credit_cards.tabs.overview.estimated_interest_label", locale: locale, fallback: false, default: nil)
+    end
+    assert_includes locales, :de
+
+    offenses = locales.flat_map do |locale|
+      keys.filter_map do |key|
+        value = I18n.t(key, locale: locale, fallback: false, default: nil)
+        next "#{locale}: #{key} is missing" if value.nil?
+
+        english = I18n.t(key, locale: :en, fallback: false, default: nil).to_s
+        "#{locale}: #{key} placeholders differ" if value.scan(/%\{\w+\}/).sort != english.scan(/%\{\w+\}/).sort
+      end
+    end
+
+    assert_empty offenses, offenses.join("\n")
+  end
+
+  # The card's credit limit and its usage. Fallbacks would show English beside
+  # the translated neighbouring field, toggle and Overview cards, so each
+  # locale that translates the neighbour carries these, with English's
+  # placeholders.
+  def test_card_credit_limit_keys_exist_beside_their_siblings
+    {
+      "credit_cards.form.available_credit" => %w[credit_cards.form.credit_limit credit_cards.form.credit_limit_placeholder],
+      "credit_cards.form.treat_balance_as_available_credit_description" => %w[credit_cards.form.treat_balance_as_available_credit_limit_note credit_cards.form.treat_balance_as_available_credit_lunchflow_limit_note],
+      "credit_cards.tabs.overview.statement_balance" => %w[credit_cards.tabs.overview.credit_limit credit_cards.tabs.overview.utilization]
+    }.each do |sibling, keys|
+      locales = I18n.available_locales.select { |locale| I18n.t(sibling, locale: locale, fallback: false, default: nil) }
+      assert_includes locales, :de
+
+      offenses = locales.flat_map do |locale|
+        keys.filter_map do |key|
+          value = I18n.t(key, locale: locale, fallback: false, default: nil)
+          next "#{locale}: #{key} is missing" if value.nil?
+
+          english = I18n.t(key, locale: :en, fallback: false, default: nil).to_s
+          "#{locale}: #{key} placeholders differ" if value.scan(/%\{\w+\}/).sort != english.scan(/%\{\w+\}/).sort
+        end
+      end
+
+      assert_empty offenses, offenses.join("\n")
+    end
+  end
+
+  # The card Overview's minimum warnings after a partial payment, before and
+  # after the due date, and when an earlier statement is the one past due.
+  # Each locale that translates the full-statement warning carries all three,
+  # with English's placeholders.
+  def test_card_unpaid_warning_exists_beside_the_minimum_warning
+    keys = %w[unpaid_after_payment unpaid_after_due_date earlier_unpaid_after_due_date].map { |key| "credit_cards.tabs.overview.#{key}" }
+    locales = I18n.available_locales.select do |locale|
+      I18n.t("credit_cards.tabs.overview.above_minimum", locale: locale, fallback: false, default: nil)
+    end
+    assert_includes locales, :de
+
+    offenses = keys.product(locales).filter_map do |key, locale|
+      english = I18n.t(key, locale: :en, fallback: false, default: nil).to_s
+      value = I18n.t(key, locale: locale, fallback: false, default: nil)
+      next "#{locale}: #{key} is missing" if value.nil?
+
+      "#{locale}: #{key} placeholders differ" if value.scan(/%\{\w+\}/).sort != english.scan(/%\{\w+\}/).sort
+    end
+
+    assert_empty offenses, offenses.join("\n")
+  end
+
   # The All bills default status option. Every bills locale must translate it,
   # or the default filter falls back to English.
   def test_bills_current_bills_label_exists_for_each_bills_locale
@@ -258,7 +350,59 @@ class I18nTest < ActiveSupport::TestCase
     end
   end
 
+  # Each settings page keeps its strings in views/settings/<page>/<locale>.yml.
+  # The shared views/settings/<locale>.yml holds only what spans pages (the nav,
+  # search, avatar field), the same sections as en.yml, so a page's strings in
+  # one locale can't end up where its other locales aren't.
+  def test_shared_settings_locale_files_hold_only_shared_sections
+    settings_dir = File.expand_path("../config/locales/views/settings", __dir__)
+    shared_sections = YAML.load_file(File.join(settings_dir, "en.yml")).dig("en", "settings").keys
+
+    Dir[File.join(settings_dir, "*.yml")].sort.each do |file|
+      locale = File.basename(file, ".yml")
+      translations = YAML.load_file(file, aliases: true).fetch(locale)
+
+      assert_equal [ "settings" ], translations.keys, "#{file} must hold only settings.*"
+      assert_empty translations["settings"].keys - shared_sections,
+                   "#{file} holds page sections; move them to views/settings/<page>/#{locale}.yml"
+    end
+  end
+
+  # A provider card shows the plain "Synced ... ago" status when it has no
+  # summary to add. Fallbacks would show that line in English on a card whose
+  # summary line is translated, so a locale that translates one translates both.
+  def test_provider_card_status_exists_beside_status_with_summary
+    missing = []
+
+    Dir[File.expand_path("../config/locales/views/*_items/en.yml", __dir__)].sort.each do |en_file|
+      en_tree = YAML.load_file(en_file, aliases: true).fetch("en")
+      card_paths = hash_paths(en_tree).select { |path| en_tree.dig(*path).key?("status") && en_tree.dig(*path).key?("status_with_summary") }
+      next if card_paths.empty?
+
+      Dir[File.join(File.dirname(en_file), "*.yml")].sort.each do |file|
+        locale = File.basename(file, ".yml")
+        tree = YAML.load_file(file, aliases: true)&.fetch(locale, nil) || {}
+
+        card_paths.each do |path|
+          card = tree.dig(*path)
+          next unless card.is_a?(Hash) && card.key?("status_with_summary")
+
+          missing << "#{file}: #{path.join(".")}.status" unless card.key?("status")
+        end
+      end
+    end
+
+    assert_empty missing, "status_with_summary is translated but status is not:\n#{missing.join("\n")}"
+  end
+
   private
+    # Key paths of every nested hash in a locale tree.
+    def hash_paths(tree, prefix = [])
+      tree.flat_map do |key, value|
+        value.is_a?(Hash) ? [ prefix + [ key ] ] + hash_paths(value, prefix + [ key ]) : []
+      end
+    end
+
     # { "months_saved.one" => "...", ... } for UI.account.chart.loan in one locale.
     def loan_chart_leaves(locale)
       view_leaves("components", locale, "UI", "account", "chart", "loan")
