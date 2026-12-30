@@ -19,6 +19,12 @@ Complete the following steps:
 docker run hello-world
 ```
 
+4. Check that Docker Compose is 2.24.0 or newer. Older versions can't load `compose.yml`, because it marks `.env` as an optional `env_file`:
+
+```bash
+docker compose version
+```
+
 ### Step 2: Configure your Docker Compose file and environment
 
 #### Create a directory for your app to run
