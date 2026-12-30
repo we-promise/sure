@@ -235,8 +235,8 @@ class RetirementPlan::PaidLoanInterest
     # `charge` would be for. A lender posts several days' together either after
     # them or ahead, and which one it is shows in no day having interest twice.
     # `mixed` has those on the weekday most of them are on go one way, and the
-    # rest, holidays, the other. `charge` goes the way its weekday does, or where
-    # that runs into another month, whose postings are not here, either way.
+    # rest, holidays, the other. That fits more months by chance, so it also
+    # needs every day between the first and the last to have interest.
     def days_covered?(charge, days, days_posted, mixed:)
       others = days_posted.flat_map { |count, posted| (posted - [ charge ]).map { |other| [ other.date, count ] } }
         .group_by(&:first).transform_values { |posted| posted.sum(&:last) }
@@ -244,11 +244,10 @@ class RetirementPlan::PaidLoanInterest
       after, ahead = ->(date, count) { (date - (count - 1)..date).to_a }, ->(date, count) { (date..date + (count - 1)).to_a }
 
       (mixed ? [ [ after, ahead ], [ ahead, after ] ] : [ [ after, after ], [ ahead, ahead ] ]).any? do |weekend, holiday|
-        span = ->(date, count) { (date.wday == usual ? weekend : holiday).call(date, count) }
-        covered = others.flat_map { |date, count| span.call(date, count) }
-        own = span.call(charge.date, days)
-        ways = own.all?(charge.date.all_month) ? [ own ] : [ weekend, holiday ].map { |way| way.call(charge.date, days) }
-        covered.uniq.size == covered.size && ways.any? { |posted| (posted - covered).empty? }
+        covered = others.flat_map { |date, count| (date.wday == usual ? weekend : holiday).call(date, count) }
+        next if covered.uniq.size != covered.size || (mixed && covered.size != (covered.min..covered.max).count)
+
+        [ weekend, holiday ].any? { |span| (span.call(charge.date, days) - covered).empty? }
       end
     end
 
