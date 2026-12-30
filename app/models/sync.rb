@@ -322,6 +322,16 @@ class Sync < ApplicationRecord
     true
   end
 
+  # True while the family sync this sync belongs to, directly or through a
+  # provider connection, is still to run its post-sync. A cancelled or finished
+  # family sync won't run it for this sync any more.
+  def awaiting_family_post_sync?
+    root = self
+    root = root.parent while root.parent
+
+    root != self && root.syncable_type == "Family" && root.in_progress? && root.cancel_requested_at.nil?
+  end
+
   # Fresh DB read — cancellation is requested from the web process while this
   # sync's job holds a stale in-memory copy of the record.
   def cancel_requested?
@@ -355,8 +365,9 @@ class Sync < ApplicationRecord
 
       # If we make it here, the sync is finalized.  Run post-sync, regardless of failure/success —
       # unless the sync was terminalized externally (marked stale by SyncCleanerJob while its job
-      # was still running). A stale sync's job has been written off: re-running transfer matching,
-      # rules, and broadcasts for it would apply side effects for work the system already abandoned.
+      # was still running). A stale sync's job has been written off: running rules and broadcasts
+      # for it would apply side effects for work the system already abandoned. Only the transfer
+      # matching its finished accounts left to it is still queued (handle_stale_transition).
       perform_post_sync unless stale?
     end
 
@@ -705,6 +716,19 @@ class Sync < ApplicationRecord
     # A stale sync skips post-sync, so a resync request must be processed here.
     def handle_stale_transition
       queue_full_resync
+      queue_transfer_matching_left_to_family
+    end
+
+    # Accounts that finished inside this family sync left their transfer
+    # matching to its post-sync (awaiting_family_post_sync?), which a stale sync
+    # skips.
+    def queue_transfer_matching_left_to_family
+      return unless syncable.is_a?(Family) && children.exists?
+
+      AutoMatchTransfersJob.perform_later(syncable)
+    rescue => e
+      Rails.logger.error("Error queueing transfer matching for #{syncable_type} (#{syncable_id}): #{e.message}")
+      report_error(e)
     end
 
     def window_valid

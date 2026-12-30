@@ -409,6 +409,43 @@ class SyncTest < ActiveSupport::TestCase
     assert_equal "completed", parent.reload.status
   end
 
+  test "a family sync matches transfers once for all of its accounts" do
+    family = families(:dylan_family)
+    family_sync = Sync.create!(syncable: family, status: :syncing)
+    syncs = [ accounts(:depository), accounts(:credit_card) ].map do |account|
+      Sync.create!(syncable: account, parent: family_sync, status: :syncing)
+    end
+
+    Family.any_instance.expects(:auto_match_transfers!).with().once
+
+    syncs.each(&:finalize_if_all_children_finalized)
+
+    assert_equal "completed", family_sync.reload.status
+  end
+
+  test "a family sync cancelled after an account finished still matches transfers" do
+    family = families(:dylan_family)
+    family_sync = Sync.create!(syncable: family, status: :syncing)
+    finished = Sync.create!(syncable: accounts(:depository), parent: family_sync, status: :syncing)
+    Sync.create!(syncable: accounts(:credit_card), parent: family_sync, status: :pending)
+
+    Family.any_instance.expects(:auto_match_transfers!).never
+    finished.finalize_if_all_children_finalized
+
+    assert_enqueued_with(job: AutoMatchTransfersJob, args: [ family ]) do
+      assert family_sync.request_cancel!
+    end
+    assert_equal "stale", family_sync.reload.status
+  end
+
+  test "a stale family sync that synced nothing queues no transfer matching" do
+    family_sync = Sync.create!(syncable: families(:dylan_family), status: :pending)
+
+    assert_no_enqueued_jobs(only: AutoMatchTransfersJob) do
+      assert family_sync.request_cancel!
+    end
+  end
+
   test "a late provider complete! cannot resurrect a cancelled sync" do
     item = SimplefinItem.create!(family: families(:dylan_family), name: "SF Conn", access_url: "https://example.com/access")
     sync = Sync.create!(syncable: item, status: :syncing)
