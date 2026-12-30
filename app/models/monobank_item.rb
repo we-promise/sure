@@ -1,5 +1,5 @@
-class MonobankItem < ApplicationRecord
-  include Syncable, Provided, Unlinking, Encryptable
+class MonobankItem < ProviderItem
+  include Provided, Encryptable, DestroyableLater
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
@@ -26,12 +26,7 @@ class MonobankItem < ApplicationRecord
   scope :syncable, -> { active }
   scope :ordered, -> { order(created_at: :desc) }
   scope :needs_update, -> { where(status: :requires_update) }
-
-  # Mark the item for deletion and enqueue the background destroy job.
-  def destroy_later
-    update!(scheduled_for_deletion: true)
-    DestroyJob.perform_later(self)
-  end
+  scope :with_credentials, -> { where.not(access_token: [ nil, "" ]) }
 
   # Run the importer to fetch the latest accounts/transactions from Monobank.
   def import_latest_monobank_data
@@ -64,11 +59,11 @@ class MonobankItem < ApplicationRecord
   end
 
   # Process each linked, visible Monobank account, returning a per-account result array.
-  def process_accounts
+  def process_accounts(synced_at: nil)
     return [] if monobank_accounts.empty?
 
     monobank_accounts.joins(:account).merge(Account.visible).map do |monobank_account|
-      result = MonobankAccount::Processor.new(monobank_account).process
+      result = MonobankAccount::Processor.new(monobank_account, synced_at: synced_at).process
       if result.is_a?(Hash) && result.with_indifferent_access[:success] == false
         { monobank_account_id: monobank_account.id, success: false, error: I18n.t("monobank_item.errors.account_processing_failed") }
       else
@@ -190,6 +185,11 @@ class MonobankItem < ApplicationRecord
     else
       I18n.t("monobank_item.institution_summary.count", count: institutions.count)
     end
+  end
+
+  # Monobank rejected the token: the card asks for a new one.
+  def credentials_update_required?
+    requires_update?
   end
 
   # True when an access token is present and the item can call the Monobank API.

@@ -131,7 +131,7 @@ class Assistant::Function::UpdateBudget < Assistant::Function
       month: budget.to_param,
       totals: {
         budgeted_spending: format_money(budget.budgeted_spending),
-        expected_income: format_money(budget.expected_income),
+        expected_income: (format_money(budget.expected_income) if budget.expects_income?),
         allocated_spending: format_money(budget.allocated_spending),
         available_to_allocate: format_money(budget.available_to_allocate)
       },

@@ -1,28 +1,118 @@
 ---
 fr:
   credit_cards:
+    due:
+      in_days:
+        one: À payer demain
+        other: À payer dans %{count} jours
+        zero: À payer aujourd'hui
+      overdue:
+        one: Était à payer hier
+        other: "%{count} jours de retard"
     edit:
       edit: Éditer %{account}
     form:
+      minimum_payment_rule_description: "Si le minimum de votre carte correspond à une part de chaque relevé, saisissez le pourcentage et le montant minimal possible. Le minimum est alors calculé à partir du solde de chaque relevé, tronqué au centime, et remplace le minimum fixe ci-dessus. Un plancher seul n'a aucun effet : il ne s'applique qu'avec un pourcentage. Pour une carte liée via Plaid, le minimum communiqué par votre banque est prioritaire. Les montants dépassant le plafond ou impayés sur les relevés précédents ne sont pas inclus."
+      minimum_payment_percent_placeholder: "2"
+      minimum_payment_percent: "Paiement minimum en %"
+      minimum_payment_floor_placeholder: "20"
+      minimum_payment_floor: "Plancher du paiement minimum"
+      intro_apr_expires_on: "Fin du taux d'introduction"
+      intro_apr_description: "Pour un taux promotionnel, saisissez comme taux d'introduction le TAEG ci-dessus, sa date de fin et le taux applicable ensuite. Les intérêts sont calculés au taux d'introduction jusqu'à cette date, puis au taux suivant. Effacez la date de fin pour que ce taux devienne votre TAEG."
+      intro_apr: "Taux d'introduction"
+      due_days_after_close_hint: "Pour une carte dont l'échéance tombe un nombre fixe de jours après la clôture de chaque relevé. S'il est renseigné, il remplace le jour d'échéance du paiement. Les relevés importés donnent la date de clôture réelle chaque mois."
+      due_days_after_close: "Jours entre la clôture et l'échéance"
+      day_count_convention_hint: "La façon dont l'émetteur de votre carte convertit le TAEG en taux journalier."
+      day_count_convention_actual_365: "Exact/365"
+      day_count_convention_actual_360: "Exact/360"
+      day_count_convention: "Base de calcul des intérêts"
+      after_intro_apr_placeholder: "24.9"
+      after_intro_apr: "Taux après la période d'introduction"
       annual_fee: Frais annuels
       annual_fee_placeholder: '99'
       apr: TAEG
       apr_placeholder: '15.99'
       available_credit: Crédit disponible
       available_credit_placeholder: '10000'
+      credit_limit: "Limite de crédit"
+      credit_limit_placeholder: '10000'
+      due_day: Jour d'échéance du paiement
       expiration_date: Date d'expiration
       minimum_payment: Paiement minimum
       minimum_payment_placeholder: '100'
+      simplefin_balance_sign_auto: Automatique
+      simplefin_balance_sign_credit: Crédit (la banque vous doit de l'argent)
+      simplefin_balance_sign_debt: Dette (vous devez de l'argent à la banque)
+      simplefin_balance_sign_description: Ne forcez la valeur que lorsque SimpleFIN renvoie un signe ambigu. Automatique continue d'utiliser l'historique des transactions et le solde du fournisseur.
+      simplefin_balance_sign_label: Signification du solde SimpleFIN
+      sophtron_balance_sign_auto: Automatique
+      sophtron_balance_sign_credit: Crédit (la banque vous doit de l'argent)
+      sophtron_balance_sign_debt: Dette (vous devez de l'argent à la banque)
+      sophtron_balance_sign_description: Ne forcez la valeur que lorsque Sophtron renvoie un signe ambigu. Automatique continue d'inverser le signe des soldes de carte de crédit.
+      sophtron_balance_sign_label: Signification du solde Sophtron
+      statement_close_day: Date d'arrêté du relevé
+      statement_cycle_description: Le jour du mois où votre relevé est arrêté et le jour où le paiement est dû. Une fois ces jours renseignés, l'onglet Aperçu indique le montant de votre dernier relevé et ce qui s'accumule pour le prochain. Une carte liée les renseigne automatiquement et conserve ce que vous avez saisi à la main.
       treat_balance_as_available_credit_description: Activez cette option si votre banque communique le solde de cette carte sous forme de crédit disponible restant plutôt que de montant dû. La dette est alors déduite de la limite de crédit communiquée par votre banque, ou du champ Crédit disponible si votre banque n'en fournit pas.
       treat_balance_as_available_credit_label: Le solde correspond au crédit disponible
+      treat_balance_as_available_credit_limit_note: "Si votre banque ne communique pas de limite, saisissez la limite totale de la carte dans le champ Crédit disponible : la dette en est déduite. Le champ Limite de crédit ne modifie pas la dette ; il indique seulement la part de la limite affichée comme utilisée."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Saisissez la limite totale de la carte dans le champ Crédit disponible : la dette en est déduite. Le champ Limite de crédit ne modifie pas la dette ; il indique seulement la part de la limite affichée comme utilisée."
     new:
       title: Saisir les détails de la carte de crédit
-    overview:
-      amount_owed: Montant dû
-      annual_fee: Frais annuels
-      apr: TAEG
-      available_credit: Crédit disponible
-      edit_account_details: Modifier les détails du compte
-      expiration_date: Date d'expiration
-      minimum_payment: Paiement minimum
-      unknown: Inconnu
+    tabs:
+      overview:
+        statement_gap_on_records: "Présent dans vos écritures, absent du relevé"
+        statement_gap: "Absent des écritures de votre compte"
+        next_statement_forecast: "Prochain relevé d'environ %{amount} si rien d'autre n'est payé ni débité, dû le %{date}"
+        minimum_label: "Minimum"
+        intro_apr_until:
+          other: "Jusqu'au %{date} (%{count} jours), puis %{rate}"
+          one: "Jusqu'au %{date} (%{count} jour), puis %{rate}"
+        grace_line: "Payez %{amount} avant le %{date} et les achats effectués depuis ne produisent pas d'intérêts"
+        earlier_bill_unknown: "Un montant inconnu d'un relevé précédent est dû d'ici là"
+        earlier_bill_remaining: "%{amount} d'un relevé précédent sont dus d'ici là"
+        bank_minimum_label: "Minimum de la banque"
+        above_minimum: Ce relevé s'élevait à %{balance}, au-dessus du minimum de %{minimum}. Ne payer que le minimum laisse le solde sur la carte à ce TAEG.
+        unpaid_after_due_date: "%{remaining} de ce relevé reste impayé et porte intérêt à ce TAEG."
+        earlier_unpaid_after_due_date: "%{remaining} du relevé antérieur, échu le %{date}, reste impayé et porte intérêt à ce TAEG."
+        unpaid_after_payment: "%{remaining} de ce relevé reste impayé. S'il n'est pas réglé intégralement au plus tard à la date d'échéance, il porte intérêt à ce TAEG."
+        annual_percentage_rate: Taux annuel effectif global
+        apr: TAEG
+        balance_carried_label: Solde reporté
+        balance_updates: Mises à jour du solde
+        charges: Dépenses
+        closes_on: Prochain relevé arrêté le %{date}
+        closes_on_days:
+          zero: Relevé arrêté le %{date} (aujourd'hui)
+          one: Relevé arrêté le %{date} (dans %{count} jour)
+          other: Relevé arrêté le %{date} (dans %{count} jours)
+        credit_toward_next: Crédit pour le prochain relevé
+        due_on: À payer le %{date}
+        due_on_days:
+          zero: Échéance le %{date} (aujourd'hui)
+          one: Échéance le %{date} (dans %{count} jour)
+          other: Échéance le %{date} (dans %{count} jours)
+        due_overdue_days:
+          one: Échéance le %{date} (%{count} jour de retard)
+          other: Échéance le %{date} (%{count} jours de retard)
+        edit_card_details: Modifier les détails de la carte
+        estimated_interest_label: Intérêts estimés
+        interest_awaiting_sync: "Les intérêts sont inconnus tant que vos soldes ne sont pas mis à jour."
+        interest_if_not_paid_by: "%{amount} si non réglé intégralement au plus tard le %{date}"
+        interest_not_paid_by: "%{amount}, non réglé intégralement au plus tard le %{date}"
+        interest_if_not_paid: "%{amount} si le relevé n'est pas réglé intégralement"
+        interest_residual: "%{amount}, intérêts résiduels d'un relevé précédent non réglé intégralement"
+        daily_rate_label: Taux journalier
+        multi_currency_unavailable: Ce relevé additionne des opérations enregistrées dans plusieurs devises, qui ne peuvent pas être totalisées ici sans un taux pour chacune d'elles. Les soldes sont laissés vides plutôt qu'estimés.
+        no_cycle_description: 'Indiquez le jour où votre relevé est arrêté et le jour où le paiement est dû : cet onglet affichera alors le montant de votre dernier relevé et ce qui s''accumule pour le prochain. Une carte liée les renseigne généralement pour vous.'
+        no_cycle_title: Aucun cycle de relevé défini
+        payments_applied: Paiements imputés
+        scheduled_payment: Paiement prévu de %{amount} le %{date}
+        since_last_statement: Depuis le dernier relevé
+        statement_balance: Solde du relevé
+        credit_limit: "Limite de crédit"
+        utilization: "%{percent} de la limite utilisée"
+        status_paid: Payée
+        status_partial: Partiellement payée
+        unknown: Inconnu
+    update:
+      sophtron_balance_sign_error: Impossible d'appliquer la signification du solde Sophtron. Votre réglage précédent a été conservé. Veuillez réessayer.

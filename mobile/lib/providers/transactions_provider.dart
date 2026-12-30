@@ -9,9 +9,15 @@ import '../services/connectivity_service.dart';
 import '../services/log_service.dart';
 
 class TransactionsProvider with ChangeNotifier {
+  TransactionsProvider({
+    OfflineStorageService? offlineStorage,
+    SyncService? syncService,
+  })  : _offlineStorage = offlineStorage ?? OfflineStorageService(),
+        _syncService = syncService ?? SyncService();
+
   final TransactionsService _transactionsService = TransactionsService();
-  final OfflineStorageService _offlineStorage = OfflineStorageService();
-  final SyncService _syncService = SyncService();
+  final OfflineStorageService _offlineStorage;
+  final SyncService _syncService;
   final LogService _log = LogService.instance;
 
   List<OfflineTransaction> _transactions = [];
@@ -20,9 +26,26 @@ class TransactionsProvider with ChangeNotifier {
   ConnectivityService? _connectivityService;
   String? _lastAccessToken;
   String? _currentAccountId; // Track current account for filtering
+
+  /// Bumped by every [fetchTransactions] call. Only the latest fetch publishes
+  /// its list, so a slower fetch for another scope cannot replace it.
+  int _fetchGeneration = 0;
   bool _isAutoSyncing = false;
   bool _isListenerAttached = false;
   bool _isDisposed = false;
+
+  /// Split children the server destroyed (by a split replace or unsplit) in
+  /// this session. Account sync only upserts and a sync that started before
+  /// the split change can still return them, so they are dropped again after
+  /// every sync. Server ids are never reused, so keeping them is safe.
+  final Set<String> _destroyedSplitChildIds = {};
+
+  /// Accounts whose post-split refresh has not completed (offline or failed);
+  /// the next fetch for them syncs even when not forced.
+  final Set<String> _accountsNeedingResync = {};
+
+  /// Tail of the post-split refresh chain, so refreshes run one at a time.
+  Future<void> _splitRefreshTail = Future<void>.value();
 
   List<Transaction> get transactions =>
       UnmodifiableListView(_transactions.map((t) => t.toTransaction()));
@@ -95,6 +118,8 @@ class TransactionsProvider with ChangeNotifier {
   }) async {
     _lastAccessToken = accessToken; // Store for auto-sync
     _currentAccountId = accountId; // Track current account
+    final generation = ++_fetchGeneration;
+    bool isCurrent() => generation == _fetchGeneration;
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -104,6 +129,7 @@ class TransactionsProvider with ChangeNotifier {
       final localTransactions = await _offlineStorage.getTransactions(
         accountId: accountId,
       );
+      if (!isCurrent()) return;
 
       _log.debug(
         'TransactionsProvider',
@@ -118,7 +144,10 @@ class TransactionsProvider with ChangeNotifier {
       _log.debug('TransactionsProvider',
           'Online: $isOnline, ForceSync: $forceSync, LocalEmpty: ${localTransactions.isEmpty}');
 
-      if (isOnline && (forceSync || localTransactions.isEmpty)) {
+      final needsResync = accountId == null
+          ? _accountsNeedingResync.isNotEmpty
+          : _accountsNeedingResync.contains(accountId);
+      if (isOnline && (forceSync || needsResync || localTransactions.isEmpty)) {
         _log.debug(
           'TransactionsProvider',
           'Syncing transactions from server${accountId != null ? " with account filter" : ""}',
@@ -131,15 +160,27 @@ class TransactionsProvider with ChangeNotifier {
         if (result.success) {
           _log.info('TransactionsProvider',
               'Sync successful, synced ${result.syncedCount} transactions');
+          await _dropDestroyedSplitChildren();
+          if (accountId == null) {
+            _accountsNeedingResync.clear();
+          } else {
+            _accountsNeedingResync.remove(accountId);
+          }
           // Reload from local storage after sync
           final updatedTransactions = await _offlineStorage.getTransactions(
             accountId: accountId,
           );
+          if (!isCurrent()) {
+            // A newer fetch already published its list; give it the synced
+            // data without publishing this fetch's scope.
+            await _reloadCurrentScope();
+            return;
+          }
           _log.debug('TransactionsProvider',
               'After sync, loaded ${updatedTransactions.length} transactions from local storage');
           _transactions = updatedTransactions;
           _error = null;
-        } else {
+        } else if (isCurrent()) {
           _log.error('TransactionsProvider', 'Sync failed: ${result.error}');
           _error = result.error;
         }
@@ -149,11 +190,26 @@ class TransactionsProvider with ChangeNotifier {
         'TransactionsProvider',
         'fetchTransactions failed with ${e.runtimeType}',
       );
-      _error = 'Something went wrong. Please try again.';
+      if (isCurrent()) _error = 'Something went wrong. Please try again.';
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (isCurrent()) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
+  }
+
+  /// Republishes the list for the scope the screen currently shows. Every
+  /// scope change goes through [fetchTransactions], so a newer fetch
+  /// (generation) means the result is stale and is dropped.
+  Future<void> _reloadCurrentScope() async {
+    final generation = _fetchGeneration;
+    final transactions = await _offlineStorage.getTransactions(
+      accountId: _currentAccountId,
+    );
+    if (_isDisposed || generation != _fetchGeneration) return;
+    _transactions = transactions;
+    notifyListeners();
   }
 
   /// Create a new transaction (offline-first)
@@ -236,10 +292,9 @@ class TransactionsProvider with ChangeNotifier {
                 'TransactionsProvider', 'Transaction uploaded successfully');
             final serverTransaction = result['transaction'] as Transaction;
             // Update local transaction with server ID and mark as synced
-            await _offlineStorage.updateTransactionSyncStatus(
+            await _offlineStorage.acknowledgeUpload(
               localId: localTransaction.localId,
-              syncStatus: SyncStatus.synced,
-              serverId: serverTransaction.id,
+              serverId: serverTransaction.id!,
             );
             // Reload to update UI
             await fetchTransactions(
@@ -287,7 +342,6 @@ class TransactionsProvider with ChangeNotifier {
     List<String>? tagIds,
   }) async {
     _lastAccessToken = accessToken;
-    _currentAccountId = transaction.accountId;
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -339,10 +393,9 @@ class TransactionsProvider with ChangeNotifier {
           transactionToCache,
           accountId: transaction.accountId,
         );
-        final updatedTransactions = await _offlineStorage.getTransactions(
-          accountId: transaction.accountId,
-        );
-        _transactions = updatedTransactions;
+        // Reload the list the screen is showing (one account or all of
+        // them), not just the edited transaction's account.
+        await _reloadCurrentScope();
         _error = null;
         return true;
       }
@@ -359,6 +412,88 @@ class TransactionsProvider with ChangeNotifier {
     } finally {
       _isLoading = false;
       notifyListeners();
+    }
+  }
+
+  /// Refresh the cache after a split was created, replaced or removed on the
+  /// server. Children the server destroyed are dropped locally (now and after
+  /// every later sync), because an account-scoped sync only upserts and would
+  /// leave them behind. Refreshes are serialized, and an account whose
+  /// refresh could not sync is synced again on its next fetch.
+  Future<void> refreshAfterSplitChange({
+    required String accessToken,
+    required String accountId,
+    List<String> removedChildIds = const [],
+  }) {
+    _destroyedSplitChildIds.addAll(removedChildIds);
+    _accountsNeedingResync.add(accountId);
+    final run = _splitRefreshTail.catchError((Object _) {}).then(
+          (_) => _refreshAfterSplitChange(
+            accessToken: accessToken,
+            accountId: accountId,
+          ),
+        );
+    _splitRefreshTail = run;
+    return run;
+  }
+
+  Future<void> _refreshAfterSplitChange({
+    required String accessToken,
+    required String accountId,
+  }) async {
+    if (_isDisposed) return;
+    _lastAccessToken = accessToken;
+    final generation = _fetchGeneration;
+    await _dropDestroyedSplitChildren();
+    try {
+      // Sync only the changed account, but keep showing whatever list the
+      // screen asked for: Recent transactions spans every account.
+      final result = (_connectivityService?.isOnline ?? true)
+          ? await _syncService.syncFromServer(
+              accessToken: accessToken,
+              accountId: accountId,
+            )
+          : null;
+      if (result != null && result.success) {
+        await _dropDestroyedSplitChildren();
+        _accountsNeedingResync.remove(accountId);
+      }
+      if (_isDisposed) return;
+      // A fetch that started meanwhile owns the error, but synced changes
+      // still need to reach whatever list is showing now.
+      final isLatest = generation == _fetchGeneration;
+      final synced = result?.success ?? false;
+      if (isLatest && result != null && !synced) _error = result.error;
+      if (isLatest || synced) await _reloadCurrentScope();
+      // Clear an earlier error only once the reload has succeeded too.
+      if (synced && generation == _fetchGeneration && !_isDisposed) {
+        _error = null;
+        notifyListeners();
+      }
+    } catch (e) {
+      _log.error(
+        'TransactionsProvider',
+        'Split refresh failed with ${e.runtimeType}',
+      );
+      if (generation == _fetchGeneration) {
+        _error = 'Something went wrong. Please try again.';
+      }
+      if (!_isDisposed) notifyListeners();
+    }
+  }
+
+  /// Removes every known-destroyed split child from local storage. Each id is
+  /// handled on its own, so one failure does not leave the rest behind.
+  Future<void> _dropDestroyedSplitChildren() async {
+    for (final id in _destroyedSplitChildIds.toList()) {
+      try {
+        await _offlineStorage.deleteTransactionByServerId(id);
+      } catch (e) {
+        _log.error(
+          'TransactionsProvider',
+          'Failed to drop a removed split child with ${e.runtimeType}',
+        );
+      }
     }
   }
 
@@ -545,6 +680,7 @@ class TransactionsProvider with ChangeNotifier {
 
   void clearTransactions() {
     _transactions = [];
+    _accountsNeedingResync.clear();
     _error = null;
     notifyListeners();
   }

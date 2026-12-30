@@ -28,6 +28,7 @@ fr:
     new:
       title: Nouveau transfert
     show:
+      transaction: "Transaction"
       amount: Montant
       category: Catégorie
       date: Date
@@ -54,5 +55,9 @@ fr:
       total: Total
       transfer_amount: Montant du transfert
       uncategorized: Non classé
+      investment_contribution_subtitle: Compter ce transfert comme une dépense dans les budgets et les rapports. Désactivez cette option lorsque le compte de courtage ou crypto ne fait que convertir l'argent dans une autre devise.
+      investment_contribution_title: Versement d'investissement
     update:
+      removed: "Ce virement a été remplacé ou supprimé, vos modifications n'ont donc pas été enregistrées."
+      busy: "Ce virement est en cours de modification ailleurs, rien n'a donc été enregistré. Veuillez réessayer."
       success: Transfert mis à jour

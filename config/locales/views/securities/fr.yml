@@ -1,9 +1,6 @@
 ---
 fr:
   securities:
-    combobox:
-      display: "%{symbol} - %{name} (%{exchange})"
-      exchange_label: "%{symbol} (%{exchange})"
     providers:
       alpha_vantage: Alpha Vantage
       binance_public: Binance
@@ -13,3 +10,4 @@ fr:
       twelve_data: Twelve Data
       yahoo_finance: Yahoo Finance
       moex_public: MOEX
+      mansa: Mansa

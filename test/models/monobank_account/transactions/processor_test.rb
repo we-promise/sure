@@ -92,6 +92,26 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_empty pending_entries
   end
 
+  # The importer stores a hold that outlived the statement window as posted under the
+  # same id (MonobankItem::Importer#settle_aged_hold). Its pending entry must become a
+  # posted one, not be pruned as a hold that went away.
+  test "turns the pending entry of an aged-out hold into a posted one" do
+    @monobank_account.update!(raw_transactions_payload: [ transaction(id: "tx_bolt", hold: true) ])
+    MonobankAccount::Transactions::Processor.new(@monobank_account).process
+
+    entry = @account.entries.find_by(external_id: "monobank_tx_bolt")
+    assert_equal 1, pending_entries.count
+
+    aged_out = transaction(id: "tx_bolt", hold: false).merge("sure_hold_aged_out" => true)
+    @monobank_account.update!(raw_transactions_payload: [ aged_out ])
+    result = MonobankAccount::Transactions::Processor.new(@monobank_account).process
+
+    assert_equal 0, result[:pruned_pending]
+    assert Entry.exists?(entry.id), "the charge keeps its entry"
+    assert_empty pending_entries
+    assert_equal 1, @account.entries.count
+  end
+
   # Destroying an entry the user has taken over would take its splits (child entries)
   # and any transfer it belongs to with it, so a stale hold only loses its pending flag.
   test "keeps user-owned pending entries and clears their pending flag instead" do
@@ -111,7 +131,32 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_empty pending_entries, "it is no longer held, so the pending flag is gone"
   end
 
+  # The prune decides pending the way Transaction#pending? does. A flag PostgreSQL
+  # cannot cast to boolean ("maybe") must neither abort the prune nor survive it,
+  # and a false value ActiveModel recognises ("off") must not be pruned as pending.
+  test "prunes malformed pending rows but keeps false and current rows" do
+    malformed = create_pending_entry("monobank_malformed", "maybe")
+    false_flag = create_pending_entry("monobank_false", "off")
+    current = create_pending_entry("monobank_current", "maybe")
+
+    result = MonobankAccount::Transactions::Processor.new(@monobank_account)
+      .send(:prune_stale_pending_entries, [ current.external_id ])
+
+    assert_equal({ pruned: 1, protected: 0 }, result)
+    assert_not Entry.exists?(malformed.id)
+    assert Entry.exists?(false_flag.id)
+    assert Entry.exists?(current.id)
+  end
+
   private
+
+    def create_pending_entry(external_id, pending)
+      @account.entries.create!(
+        name: external_id, date: 10.days.ago.to_date, amount: 10, currency: "UAH",
+        source: "monobank", external_id: external_id,
+        entryable: Transaction.new(extra: { "monobank" => { "pending" => pending } })
+      )
+    end
 
     def transaction(id:, mcc: 5411, hold: false, amount: -4_000)
       {
@@ -137,6 +182,6 @@ class MonobankAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
       @account.entries
         .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
         .where(source: "monobank")
-        .where("(transactions.extra -> 'monobank' ->> 'pending')::boolean = true")
+        .where(Transaction.pending_sql("transactions", providers: [ "monobank" ]))
     end
 end

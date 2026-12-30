@@ -1,6 +1,8 @@
 ---
 pl:
   mfa:
+    back: Wstecz
+    rate_limited: Ustawienia uwierzytelniania dwuskładnikowego są tymczasowo niedostępne. Czas do kolejnej próby to %{wait}.
     backup_codes:
       backup_codes_description: Każdy kod można użyć tylko raz. Przechowuj je bezpiecznie.
       backup_codes_title: Twoje kody zapasowe
@@ -10,8 +12,11 @@ pl:
       page_title: Kody zapasowe
       title: Zapisz swoje kody zapasowe
     create:
+      code_already_used: Ten kod został już użyty. Wprowadź następny kod z aplikacji uwierzytelniającej.
       invalid_code: Nieprawidłowy kod weryfikacyjny. Spróbuj ponownie.
+      setup_failed: Coś poszło nie tak podczas włączania uwierzytelniania dwuskładnikowego. Spróbuj ponownie.
     disable:
+      failure: Coś poszło nie tak podczas wyłączania uwierzytelniania dwuskładnikowego. Spróbuj ponownie.
       success: Uwierzytelnianie dwuskładnikowe zostało wyłączone
     new:
       code_label: Kod weryfikacyjny
