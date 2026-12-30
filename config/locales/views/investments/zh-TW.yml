@@ -16,7 +16,7 @@ zh-TW:
         long: 證券帳戶
       cash_management:
         short: CMA
-        long: 現金管理帳戶 (CMA)
+        long: 現金管理帳戶
       401k:
         short: 401(k)
         long: 401(k)
@@ -198,6 +198,6 @@ zh-TW:
       cash: 現金
       holdings: 持股
       projected: 預估餘額
-      scheduled: 已排定
+      scheduled: 已排程
       total: 投資組合餘額
       total_value_tooltip: 總投資組合餘額等於經紀帳戶現金（可用於交易）與持股目前市值的總和。

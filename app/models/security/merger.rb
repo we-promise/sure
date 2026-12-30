@@ -1,7 +1,8 @@
 # Folds one security row into another that stands for the same instrument and
 # deletes it, moving everything that references it: holdings, trades, lots,
 # prices, splits, tags, classification proposals, constituents, family
-# benchmarks and watchlist items, and a classification a person asserted. Rows
+# benchmarks, watchlist items and stock plan grants, and a classification a
+# person asserted. Rows
 # the target already has for the same key win, except holdings, where the
 # most recently written row for an (account, date, currency) is kept, and
 # splits, where a manual row outranks a provider's (Security::Split.move!).
@@ -89,6 +90,7 @@ class Security::Merger
         move_classification_proposals!
         move_benchmarks!
         move_unless_target_has(WatchlistItem, :family_id)
+        @counts[:references] += EquityGrant.where(security_id: from.id).update_all(security_id: into.id, updated_at: now)
         move_taggings!
         kept = classification_from(source, target).merge(move_constituents!(source, target, now))
         source.reload.destroy!

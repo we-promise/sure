@@ -343,6 +343,19 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal "health_check_failed", resolved.offline_reason
   end
 
+  test "a search that fails or finds nothing leaves a listing online that is stored under another country" do
+    Setting.stubs(:enabled_securities_providers).returns([ "yahoo_finance" ])
+    listing = Security.create!(ticker: "XMAW5", exchange_operating_mic: "XNAS", country_code: "US", country_source: "provider")
+
+    [ ->(failure) { failure.call(stub(class: Provider::YahooFinance)) }, ->(_failure) { } ].each do |answer|
+      Security.stubs(:search_provider).with { |_symbol, technical_failure:, **| answer.call(technical_failure) || true }.returns([])
+
+      assert_equal listing, Security::Resolver.new("XMAW5", exchange_operating_mic: "XNAS", country_code: "GB", price_provider: "yahoo_finance").resolve
+      assert_equal "yahoo_finance", listing.reload.price_provider
+      assert_equal [ false, nil, "US" ], listing.reload.then { |row| [ row.offline, row.offline_reason, row.country_code ] }
+    end
+  end
+
   test "bypasses the DB fast path and retries the provider for a resolution_pending security" do
     db_security = Security.create!(
       ticker: "XMAW4",
@@ -604,6 +617,20 @@ class Security::ResolverTest < ActiveSupport::TestCase
 
     assert_not Security.exists?(placeholder.id)
     assert_equal listed.id, holding.reload.security_id
+  end
+
+  test "a settlement that could not be queued is queued again by the next lookup" do
+    placeholder = Security.create!(ticker: "PNDQ", offline: true, offline_reason: "resolution_pending")
+    listed = Security.create!(ticker: "PNDQ", exchange_operating_mic: "XNAS", country_code: "US", price_provider: "yahoo_finance")
+    stub_listed_search("PNDQ")
+
+    SecurityPlaceholderSettlementJob.queue_adapter.stubs(:enqueue).raises(StandardError, "queue unavailable")
+    assert_equal listed, Security::Resolver.new("PNDQ").resolve
+    SecurityPlaceholderSettlementJob.queue_adapter.unstub(:enqueue)
+
+    assert_enqueued_with(job: SecurityPlaceholderSettlementJob, args: [ placeholder.id, listed.id ]) do
+      assert_equal listed, Security::Resolver.new("PNDQ").resolve
+    end
   end
 
   test "keeps the exact ticker held back for a placeholder when the search offers only other tickers" do
