@@ -92,6 +92,18 @@ class Provider::CoinstatsTest < ActiveSupport::TestCase
     assert_equal [ { id: "tx-1" } ], result.data[:data]
   end
 
+  test "sends an exchange connection once when it fails for anything but the rate limit" do
+    args = { connection_id: "binance", connection_fields: { apiKey: "key" } }
+    @provider.expects(:sleep).never
+
+    Provider::Coinstats.expects(:post).once.returns(coinstats_response(500, {}))
+    assert_not @provider.connect_portfolio_exchange(**args).success?
+
+    # CoinStats may have connected the exchange before the answer got lost.
+    Provider::Coinstats.expects(:post).once.raises(Net::ReadTimeout)
+    assert_not @provider.connect_portfolio_exchange(**args).success?
+  end
+
   test "maps CoinStats credit limit responses without retrying" do
     response = Struct.new(:code, :body, :headers)
     credit_limited_response = response.new(
