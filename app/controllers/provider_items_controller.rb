@@ -32,7 +32,12 @@ class ProviderItemsController < ApplicationController
   end
 
   def update
-    if account_flow_class.update_item_with_cache_expiration(@item, family: Current.family, attributes: item_params)
+    attributes = item_params
+    new_credentials = resync_on_new_credentials? && account_flow_class.cache_sensitive_params.any? { |param| attributes[param].present? }
+    attributes = attributes.merge(status: :good) if new_credentials
+
+    if account_flow_class.update_item_with_cache_expiration(@item, family: Current.family, attributes: attributes)
+      @item.sync_later if new_credentials && !@item.syncing?
       render_provider_panel(provider_key, notice: t(".success"), fallback_path: accounts_path,
                             "#{provider_key}_items": family_items.active.ordered.includes(:syncs, declaration[:accounts]))
     else
@@ -41,7 +46,14 @@ class ProviderItemsController < ApplicationController
   end
 
   def destroy
-    @item.unlink_all!(dry_run: false)
+    # A connection whose accounts could not all be unlinked stays, so no
+    # holding or provider link is left pointing at a deleted connection.
+    failed_count = @item.unlink_all!(dry_run: false).count { |result| result[:error].present? }
+    if failed_count.positive?
+      redirect_to accounts_path, alert: t("provider_items.destroy.unlink_failed", count: failed_count), status: :see_other
+      return
+    end
+
     @item.destroy_later
     redirect_to accounts_path, notice: t(".success")
   end
@@ -74,9 +86,11 @@ class ProviderItemsController < ApplicationController
   end
 
   def link_accounts
+    account_ids = Array(params[:account_ids]).map(&:to_s)
     result = account_flow.link_new_accounts_result(
-      account_ids: params[:account_ids] || [],
-      accountable_type: params[:accountable_type] || "Depository"
+      account_ids: account_ids,
+      accountable_type: params[:accountable_type] || "Depository",
+      account_extras: permitted_account_extras(account_ids)
     )
 
     redirect_with_navigation(result, return_to: safe_return_to_path)
@@ -115,7 +129,11 @@ class ProviderItemsController < ApplicationController
 
   def setup_accounts
     @api_error = account_flow.import_accounts_with_user_facing_error
-    provider_accounts = account_flow.unlinked_provider_accounts
+    provider_accounts = if @api_error.present? && setup_requires_successful_fetch?
+      []
+    else
+      account_flow.unlinked_provider_accounts
+    end
     instance_variable_set(:"@#{provider_key}_accounts", provider_accounts)
     @account_type_options = account_flow.account_type_options
     @account_type_options_by_account = account_flow.account_type_options_by_account(provider_accounts)
@@ -128,7 +146,8 @@ class ProviderItemsController < ApplicationController
   def complete_account_setup
     result = account_flow.complete_setup_result(
       account_types: sanitized_account_types,
-      account_subtypes: sanitized_account_subtypes
+      account_subtypes: sanitized_account_subtypes,
+      account_extras: sanitized_account_extras
     )
 
     unless result.success?
@@ -150,6 +169,17 @@ class ProviderItemsController < ApplicationController
     # The provider's permitted connection params.
     def item_params
       raise NotImplementedError, "#{self.class.name} must define #item_params"
+    end
+
+    # Whether new credentials mark the connection good again and sync it. A
+    # provider that marks a connection as needing new credentials opts in.
+    def resync_on_new_credentials?
+      false
+    end
+
+    # Some providers allow setup from stored accounts when a refresh fails.
+    def setup_requires_successful_fetch?
+      false
     end
 
     def declaration
@@ -188,7 +218,7 @@ class ProviderItemsController < ApplicationController
     def handle_selection_result(result, empty_path:, api_return_path:)
       case result.status
       when :empty, :account_already_linked
-        redirect_to empty_path, alert: result.message
+        frame_redirect_to empty_path, alert: result.message
       when :no_api_token, :select_connection
         redirect_to settings_providers_path, alert: result.message
       when :setup_required
@@ -251,7 +281,8 @@ class ProviderItemsController < ApplicationController
         next unless allowed_account_ids.include?(account_id.to_s)
 
         normalized_type = selected_type.to_s
-        sanitized[account_id.to_s] = supported_types.include?(normalized_type) ? normalized_type : "skip"
+        # An unsupported type is left blank: skipped, but not remembered as the user's skip.
+        sanitized[account_id.to_s] = normalized_type == "skip" || supported_types.include?(normalized_type) ? normalized_type : ""
       end
     end
 
@@ -265,6 +296,26 @@ class ProviderItemsController < ApplicationController
         next unless allowed_subtypes.include?(selected_subtype.to_s)
 
         sanitized[account_id.to_s] = selected_subtype.to_s
+      end
+    end
+
+    # The provider's declared extra fields for each of the connection's
+    # accounts, leaving out blanks so a stored value stays.
+    def sanitized_account_extras
+      permitted_account_extras(allowed_account_ids)
+    end
+
+    def permitted_account_extras(account_ids)
+      fields = account_flow_class.setup_extra_fields
+      raw_params = params[:account_extras]
+      return {} if fields.empty? || !raw_params.is_a?(ActionController::Parameters)
+
+      account_ids.each_with_object({}) do |account_id, sanitized|
+        extras = raw_params[account_id]
+        next unless extras.is_a?(ActionController::Parameters)
+
+        values = extras.permit(*fields).to_h.compact_blank
+        sanitized[account_id] = values if values.any?
       end
     end
 

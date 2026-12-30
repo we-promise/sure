@@ -22,7 +22,6 @@ pt-BR:
       account_sync_schedule_failed: Não foi possível agendar a sincronização da conta Akahu
       pending_transactions_failed: Não foi possível obter as transações pendentes da Akahu
       transactions_failed: Não foi possível obter as transações da Akahu
-      sync_failed: Não foi possível sincronizar a conexão Akahu
     sync_status:
       no_accounts: Nenhuma conta encontrada
       all_synced:
@@ -36,8 +35,10 @@ pt-BR:
         one: "%{count} instituição"
         other: "%{count} instituições"
   akahu_items:
+    default_connection_name: Conexão Akahu
+    syncer:
+      failed: Não foi possível sincronizar a conexão Akahu
     provider_panel:
-      default_connection_name: Conexão Akahu
       add_connection: Adicionar conexão Akahu
       update_connection: Atualizar conexão
       connection_name_label: Nome da conexão
@@ -59,7 +60,6 @@ pt-BR:
       success: Conexão Akahu atualizada.
     destroy:
       success: Conexão Akahu agendada para exclusão.
-      unlink_failed: Não foi possível desconectar a conexão Akahu
     select_accounts:
       title: Vincular contas Akahu
       description: Escolha as contas Akahu que deseja adicionar.
@@ -72,13 +72,13 @@ pt-BR:
         one: "%{count} conta Akahu vinculada."
         other: "%{count} contas Akahu vinculadas."
       no_accounts_selected: Selecione pelo menos uma conta.
-      no_credentials_configured: Configure a Akahu nas configurações de provedores primeiro.
-      unsupported_account_type: A Akahu não oferece suporte a esse tipo de conta.
+      no_api_token: Configure a Akahu nas configurações de provedores primeiro.
+      invalid_account_type: A Akahu não oferece suporte a esse tipo de conta.
       link_failed: Nenhuma conta foi vinculada.
     select_existing_account:
       title: Vincular conta Akahu a %{account_name}
       description: Escolha uma conta Akahu não vinculada para conectar a esta conta.
-      no_accounts_found: Nenhuma conta Akahu não vinculada foi encontrada.
+      all_accounts_already_linked: Nenhuma conta Akahu não vinculada foi encontrada.
       no_credentials_configured: Configure a Akahu nas configurações de provedores primeiro.
       account_already_linked: Esta conta já está vinculada a um provedor.
       cancel: Cancelar
@@ -86,17 +86,16 @@ pt-BR:
     link_existing_account:
       success: Conta Akahu vinculada a %{account_name}.
       account_already_linked: Esta conta já está vinculada a um provedor.
-      akahu_account_already_linked: Esta conta Akahu já está vinculada.
+      provider_account_already_linked: Esta conta Akahu já está vinculada.
     setup_accounts:
       title: Configurar contas Akahu
       subtitle: Escolha como cada conta Akahu deve aparecer no Sure.
-      no_credentials: Configure as credenciais da Akahu primeiro.
+      no_api_token: Configure as credenciais da Akahu primeiro.
       api_error: Não foi possível obter as contas da Akahu.
       fetch_failed: Não foi possível obter as contas
       no_accounts_to_setup: Nenhuma conta para configurar
       all_accounts_linked: Todas as contas Akahu já estão vinculadas.
       choose_account_type: Escolha um tipo de conta
-      choose_account_type_description: Ignore as contas que você não quer acompanhar.
       account_type_label: Tipo de conta
       account_types:
         skip: Ignorar
