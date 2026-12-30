@@ -104,6 +104,9 @@ zh-CN:
       ikze:
         short: IKZE
         long: 个人退休保障账户（IKZE）
+      stock_plan:
+        short: 股权计划
+        long: 员工股权计划（RSU、期权）
       nps:
         short: NPS
         long: 国家养老金系统
