@@ -38,7 +38,6 @@ da:
     - Fre
     - Lør
     abbr_month_names:
-    - 
     - jan
     - feb
     - mar
@@ -60,14 +59,13 @@ da:
     - fredag
     - lørdag
     formats:
-      default: '%Y-%m-%d'
+      default: '%d.%m.%Y'
       long: '%e. %B %Y'
-      short: '%e. %b'
+      short: '%e. %b %Y'
       month_year: '%B %Y'
       short_month_year: '%b %Y'
-      short_with_year: '%e. %B %Y'
+      short_with_year: '%-d. %b %Y'
     month_names:
-    - 
     - januar
     - februar
     - marts
@@ -81,9 +79,9 @@ da:
     - november
     - december
     order:
-    - :year
-    - :month
     - :day
+    - :month
+    - :year
   datetime:
     distance_in_words:
       about_x_hours:
@@ -207,7 +205,7 @@ da:
           trillion:
             one: billion
             other: billioner
-          unit: ''
+          unit: DKK
       format:
         delimiter: ''
         precision: 3
@@ -240,7 +238,7 @@ da:
   time:
     am: am
     formats:
-      default: '%a, %d %b %Y %H:%M:%S %z'
-      long: '%e. %B %Y %H:%M'
+      default: '%e. %B %Y, %H:%M'
+      long: '%A d. %e. %B %Y, %H:%M'
       short: '%e. %b %H:%M'
     pm: pm
