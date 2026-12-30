@@ -5,8 +5,8 @@ class AccountsController < ApplicationController
   # Sparkline frames load lazily from the sidebar on every page and render no
   # layout: skip layout-only setup and never start an auto-sync from them.
   skip_before_action :sync_family, :set_default_chat, :restore_active_tabs, :detect_os, only: :sparkline
-  before_action :set_account, only: %i[show activity_filters sparkline sync set_default remove_default clear_filter]
-  before_action :set_manageable_account, only: %i[logo_options toggle_active toggle_exclude_from_reports reconcile_all destroy unlink confirm_unlink select_provider]
+  before_action :set_account, only: %i[show activity_filters sparkline sync set_default remove_default clear_filter toggle_sidebar_hidden]
+  before_action :set_manageable_account, only: %i[logo_options toggle_active toggle_exclude_from_reports toggle_archived reconcile_all destroy unlink confirm_unlink select_provider]
   before_action :ensure_linked_account, only: %i[confirm_unlink unlink]
   include Periodable
 
@@ -286,6 +286,50 @@ class AccountsController < ApplicationController
     end
   end
 
+  # Sort order of the account sidebar, picked from the sidebar settings menu.
+  def sidebar_order
+    order = params[:order].to_s
+    if AccountOrder::ORDERS.key?(order) && Current.user.update(default_account_order: order)
+      respond_to do |format|
+        format.html { redirect_back_or_to root_path, status: :see_other }
+        format.json { head :ok }
+      end
+    else
+      head :unprocessable_entity
+    end
+  end
+
+  # Dialog listing every account with a "show in sidebar" checkbox.
+  def sidebar_visibility
+    @sidebar_accounts = Current.user.sidebar_accounts
+      .includes(:accountable)
+      .order(:name)
+      .group_by(&:accountable_type)
+    @hidden_account_ids = Current.user.sidebar_hidden_account_ids.to_set
+  end
+
+  def update_sidebar_visibility
+    initial_visibility = params.fetch(:initial_sidebar_visibility, ActionController::Parameters.new)
+    return head :unprocessable_entity unless initial_visibility.is_a?(ActionController::Parameters)
+
+    shown_ids = Array(params[:shown_account_ids]).to_set
+    eligible_ids = Current.user.sidebar_accounts.where(id: initial_visibility.keys).pluck(:id).map(&:to_s)
+    # Apply only changes made in this dialog, even if another tab changed a
+    # different account or a sync added an account since the dialog opened.
+    hide_ids = eligible_ids.select { |id| initial_visibility[id] == "shown" && !shown_ids.include?(id) }
+    show_ids = eligible_ids.select { |id| initial_visibility[id] == "hidden" && shown_ids.include?(id) }
+    return head :unprocessable_entity unless Current.user.change_sidebar_hidden_accounts(hide: hide_ids, show: show_ids)
+
+    redirect_back_or_to root_path, status: :see_other
+  end
+
+  # Hides or shows one account in the current user's sidebar, from the
+  # account menu on the accounts page.
+  def toggle_sidebar_hidden
+    Current.user.toggle_sidebar_hidden_account(@account.id)
+    redirect_to accounts_path
+  end
+
   def toggle_active
     if @account.active?
       @account.disable!
@@ -301,6 +345,14 @@ class AccountsController < ApplicationController
   def toggle_exclude_from_reports
     @account.update!(exclude_from_reports: !@account.exclude_from_reports?)
     redirect_to accounts_path
+  end
+
+  # Toggles the archived flag for the whole family. An archived account keeps
+  # syncing and counting in reports; it is only left out of the sidebar and
+  # the account pickers.
+  def toggle_archived
+    @account.update!(archived: !@account.archived?)
+    redirect_back_or_to accounts_path
   end
 
   # Sets one reconciliation status for every transaction on a manually entered

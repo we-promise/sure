@@ -3581,6 +3581,62 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to account_url(accounts(:credit_card))
   end
 
+  test "toggle_archived toggles the flag without excluding the account from reports" do
+    patch toggle_archived_account_url(@account)
+    assert_redirected_to accounts_path
+    assert @account.reload.archived?
+    assert_not @account.exclude_from_reports?
+
+    patch toggle_archived_account_url(@account)
+    assert_redirected_to accounts_path
+    assert_not @account.reload.archived?
+  end
+
+  test "toggle_archived requires write permission" do
+    sign_in users(:family_member)
+
+    patch toggle_archived_account_url(accounts(:credit_card))
+    assert_redirected_to account_url(accounts(:credit_card))
+    assert_not accounts(:credit_card).reload.archived?
+  end
+
+  test "sidebar leaves out archived accounts but the accounts page still lists them" do
+    @account.update!(archived: true)
+
+    get root_url
+
+    assert_response :success
+    assert_select "#account-sidebar-tabs a[href=?]", account_path(accounts(:credit_card))
+    assert_select "#account-sidebar-tabs a[href=?]", account_path(@account), count: 0
+    assert_select "#account-sidebar-tabs a[href=?]", accounts_path, text: I18n.t("accounts.sidebar.archived_accounts", count: 1)
+
+    get accounts_url
+
+    assert_response :success
+    assert_select "a[href=?]", account_path(@account), text: @account.name
+  end
+
+  test "an archived default account does not say it is the default" do
+    @user.update!(default_account: @account)
+    label = I18n.t("accounts.account.default_label")
+
+    get accounts_url
+    assert_select "##{dom_id(@account)} p", text: label
+
+    @account.update!(archived: true)
+    get accounts_url
+    assert_select "##{dom_id(@account)} p", text: label, count: 0
+  end
+
+  test "an archived account's page says it is archived" do
+    get account_url(@account)
+    assert_select "header [role=tooltip]", text: I18n.t("accounts.account.archived_indicator"), count: 0
+
+    @account.update!(archived: true)
+    get account_url(@account)
+    assert_select "header [role=tooltip]", text: I18n.t("accounts.account.archived_indicator")
+  end
+
   test "logo_options shows the icons found and Brandfetch inside the logo frame without saving" do
     Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
     @account.update!(institution_domain: "krungsri.com")
@@ -3875,14 +3931,109 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_nil @user.reload.manual_account_order["not_a_type"]
   end
 
-  test "sidebar shows drag handles only with the manual account order" do
-    get account_url(@account)
-    assert_select "[data-controller~='sortable-list']", count: 0
+  # Any order can switch to the custom order in place, so the drag markup is
+  # always rendered and its handles stay hidden until sort mode starts.
+  test "sidebar renders hidden drag handles with every account order" do
+    %w[name_asc manual].each do |order|
+      @user.update!(default_account_order: order)
+      get account_url(@account)
 
-    @user.update!(default_account_order: "manual")
+      assert_select "[data-controller~='sortable-list'][data-sortable-list-url-value=?]", reorder_accounts_path(group: "depository")
+      assert_select "[data-sortable-list-target='item'][data-sortable-list-id=?][data-sort-name=?]", @account.id, @account.name.downcase
+      assert_select "[data-account-sort-mode-target='handle'][style*='display:none']"
+    end
+  end
+
+  test "sidebar rows carry the key the server sorts names by" do
+    @account.update!(name: "Épargne")
+
     get account_url(@account)
-    assert_select "[data-controller~='sortable-list'][data-sortable-list-url-value=?]", reorder_accounts_path(group: "depository")
-    assert_select "[data-sortable-list-target='item'][data-sortable-list-id=?]", @account.id
+
+    assert_select "[data-sortable-list-id=?][data-sort-name=?]", @account.id, "epargne"
+  end
+
+  test "saving the sidebar visibility dialog keeps hidden accounts it doesn't list" do
+    disabled = accounts(:credit_card)
+    @user.change_sidebar_hidden_accounts(hide: [ disabled.id ])
+    disabled.disable!
+
+    patch update_sidebar_visibility_accounts_url, params: {
+      initial_sidebar_visibility: { @account.id => "shown" },
+      shown_account_ids: [ "" ]
+    }
+
+    assert_response :see_other
+    assert_equal [ disabled.id, @account.id ].sort, @user.reload.sidebar_hidden_account_ids.sort
+  end
+
+  test "saving an open sidebar dialog preserves newer changes to untouched accounts" do
+    other = accounts(:connected)
+    new_account = create_manual_account
+    @user.toggle_sidebar_hidden_account(other.id)
+
+    patch update_sidebar_visibility_accounts_url, params: {
+      initial_sidebar_visibility: { @account.id => "shown", other.id => "shown" },
+      shown_account_ids: [ other.id ]
+    }
+
+    assert_response :see_other
+    assert_equal [ @account.id, other.id ].sort, @user.reload.sidebar_hidden_account_ids.sort
+    assert_not_includes @user.sidebar_hidden_account_ids, new_account.id
+
+    get account_url(@account)
+    assert_select "[data-testid='account-sidebar-tabs'] a[href=?]", account_path(@account), count: 0
+    assert @account.reload.active?
+    assert @user.finance_accounts.exists?(@account.id)
+  end
+
+  test "toggle_sidebar_hidden hides and shows an account in the user's sidebar" do
+    patch toggle_sidebar_hidden_account_url(@account)
+    assert_redirected_to accounts_path
+    assert_includes @user.reload.sidebar_hidden_account_ids, @account.id
+
+    patch toggle_sidebar_hidden_account_url(@account)
+    assert_redirected_to accounts_path
+    assert_not_includes @user.reload.sidebar_hidden_account_ids, @account.id
+  end
+
+  test "archiving takes over from hiding an account in the user's sidebar" do
+    archived = accounts(:connected)
+    @user.change_sidebar_hidden_accounts(hide: [ @account.id, archived.id ])
+    archived.update!(archived: true)
+
+    get root_url
+
+    assert_select "#account-sidebar-tabs a[href=?]", account_path(archived), count: 0
+    assert_select "#account-sidebar-tabs a[href=?]", accounts_path, text: I18n.t("accounts.sidebar.archived_accounts", count: 1)
+    assert_select "#account-sidebar-tabs", text: /#{Regexp.escape(I18n.t("accounts.sidebar.settings.hide_accounts_count", count: 1))}/
+
+    get accounts_url
+
+    assert_select "form[action=?]", toggle_sidebar_hidden_account_path(@account)
+    assert_select "form[action=?]", toggle_sidebar_hidden_account_path(archived), count: 0
+    assert_select "form[action=?]", toggle_archived_account_path(archived), text: /#{I18n.t("accounts.account.unarchive_description")}/
+
+    get sidebar_visibility_accounts_url
+
+    assert_select "input[name='shown_account_ids[]'][value=?]", @account.id
+    assert_select "input[name='shown_account_ids[]'][value=?]", archived.id, count: 0
+  end
+
+  test "a disabled account can still be archived from the accounts page" do
+    @account.disable!
+
+    get accounts_url
+
+    assert_select "form[action=?]", toggle_archived_account_path(@account)
+    assert_select "form[action=?]", toggle_sidebar_hidden_account_path(@account), count: 0
+  end
+
+  test "accounts page explains the account options and confirms disabling" do
+    get accounts_url
+
+    assert_select "button", text: /#{I18n.t("accounts.account.hide_from_sidebar")}/
+    assert_select "span", text: I18n.t("accounts.account.disable_description")
+    assert_select "form[action=?] button[data-turbo-confirm]", toggle_active_account_path(@account)
   end
 
   private

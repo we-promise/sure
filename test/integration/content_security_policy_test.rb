@@ -29,7 +29,7 @@ class ContentSecurityPolicyTest < ActionDispatch::IntegrationTest
     assert_select "script:not([src])[nonce=?]", nonce, count: inline_scripts.size
   end
 
-  test "the cached account sidebar still runs its script in a new session" do
+  test "cached sidebar controls work without session-specific inline scripts" do
     store = ActiveSupport::Cache::MemoryStore.new
     original = [ ActionController::Base.perform_caching, ActionController::Base.cache_store ]
     ActionController::Base.perform_caching = true
@@ -41,9 +41,12 @@ class ContentSecurityPolicyTest < ActionDispatch::IntegrationTest
       get root_path
 
       nonce = response.headers["Content-Security-Policy"][/'nonce-([0-9a-f]+)'/, 1]
-      sidebar_script = css_select("script").find { |script| script.text.include?("__sidebarExpandAllBound") }
-      assert sidebar_script, "the account sidebar script is rendered"
-      assert_equal nonce, sidebar_script["nonce"]
+      assert nonce.present?
+      assert_select "#account-sidebar-tabs" do
+        assert_select "button[data-action*='account-sort-mode#setGroupsOpen']"
+        assert_select "script", count: 0
+      end
+      assert_select "script:not([src]):not([nonce=?])", nonce, count: 0
       nonce
     end
 

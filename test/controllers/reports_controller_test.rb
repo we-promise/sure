@@ -415,7 +415,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
       get reports_path(period_type: :ytd)
 
       assert_response :ok
-      assert_select "[data-sortable-list-target=item]"
+      assert_select "section[data-section-key][data-sortable-list-target=item]"
     end
   end
 
@@ -444,7 +444,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
           get reports_path(period_type: :ytd)
         end
         assert_response :ok
-        assert_select "[data-sortable-list-target=item]"
+        assert_select "section[data-section-key][data-sortable-list-target=item]"
         assert_select "[data-testid=report-built-at]", text: /#{I18n.t("reports.index.updating")}/
 
         assert_no_enqueued_jobs(only: RebuildReportJob) { get reports_path(period_type: :ytd) }
@@ -516,7 +516,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
       ReportsController.any_instance.expects(:render_report_body).never
       get reports_path(period_type: :ytd)
 
-      keys = css_select("[data-sortable-list-target=item]").map { |node| node["data-section-key"] }
+      keys = css_select("section[data-section-key][data-sortable-list-target=item]").map { |node| node["data-section-key"] }
       assert_equal %w[transactions_breakdown trends_insights], keys.first(2)
       assert_select "section[data-section-key=trends_insights] details:not([open])"
     end
