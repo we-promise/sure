@@ -59,10 +59,13 @@ class FixBinanceAndCoinbaseTradeEntrySigns < ActiveRecord::Migration[8.1]
   end
 
   private
-    # sync_later joins a sync that is already running, which may have read the
-    # inverted rows, so that one is asked to run again when it finishes.
+    # A sync that is already running may have read the inverted rows, so it is
+    # asked to run again when it finishes. It is asked before sync_later, which
+    # would join it; one that has just finished refuses, and a new sync is queued.
     def rebuild_balances(account_id)
-      Account.find(account_id).sync_later.request_full_resync_while_running
+      account = Account.find(account_id)
+      running = account.syncs.visible.where(status: "syncing").first
+      account.sync_later unless running&.request_full_resync_while_running
     rescue => e
       say "Could not schedule a sync for account #{account_id} (#{e.message}); its balances are rebuilt on its next sync"
     end

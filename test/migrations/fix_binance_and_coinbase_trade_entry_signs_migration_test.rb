@@ -89,6 +89,18 @@ class FixBinanceAndCoinbaseTradeEntrySignsMigrationTest < ActiveSupport::TestCas
     assert running.reload.full_resync_requested
   end
 
+  test "a running sync that finishes before it can be asked to run again is followed by a new one" do
+    trade_entry("coinbase", "coinbase_txn_a", qty: 0.01, amount: -500)
+    running = @account.syncs.create!(status: "syncing", syncing_at: Time.current)
+    Sync.any_instance.stubs(:request_full_resync_while_running)
+      .with { running.update_columns(status: "completed") }.returns(false)
+
+    assert_difference -> { @account.syncs.count }, 1 do
+      run_migration
+    end
+    assert @account.syncs.ordered.first.pending?
+  end
+
   test "keeps the correction when no sync can be queued" do
     buy = trade_entry("coinbase", "coinbase_txn_a", qty: 0.01, amount: -500)
     Account.any_instance.stubs(:sync_later).raises(RedisClient::CannotConnectError)
