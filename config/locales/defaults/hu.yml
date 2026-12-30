@@ -2,7 +2,7 @@
 hu:
   mcp:
     errors:
-      insufficient_scope: "Ez a token nem biztosít MCP-hozzáférést. Engedélyezd újra az mcp:read_write hatókörrel, vagy add hozzá újra ezt a csatlakozót."
+      insufficient_scope: "Az MCP-hozzáférés visszaállításához távolítsd el, majd add hozzá újra ezt a csatlakozót. Ha már támogatja az mcp:read_write jogosultságot, ehelyett újra engedélyezheted ezzel a jogosultsággal."
   activerecord:
     errors:
       messages:

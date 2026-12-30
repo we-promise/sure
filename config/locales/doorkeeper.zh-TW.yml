@@ -2,7 +2,7 @@
 zh-TW:
   mcp:
     errors:
-      insufficient_scope: "此權杖沒有 MCP 存取權限。請使用 mcp:read_write 權限範圍重新授權，或重新新增此連接器。"
+      insufficient_scope: "移除此連接器並重新新增，以恢復 MCP 存取權限。如果已支援 mcp:read_write，也可以使用該權限範圍重新授權。"
   activerecord:
     attributes:
       doorkeeper/application:

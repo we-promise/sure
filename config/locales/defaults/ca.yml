@@ -232,7 +232,7 @@ ca:
     pm: pm
   mcp:
     errors:
-      insufficient_scope: "Aquest token no té accés a MCP. Torna a autoritzar amb el permís mcp:read_write o torna a afegir aquest connector."
+      insufficient_scope: "Elimina aquest connector i torna’l a afegir per recuperar l’accés a MCP. Si ja admet mcp:read_write, pots tornar-lo a autoritzar amb aquest abast."
       invalid_session_id: ID de sessió MCP no vàlid
       unsupported_protocol_version: 'Versió del protocol MCP no compatible: %{version}'
   oauth:

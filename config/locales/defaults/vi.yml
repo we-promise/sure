@@ -2,7 +2,7 @@
 vi:
   mcp:
     errors:
-      insufficient_scope: "Mã thông báo này không cấp quyền truy cập MCP. Hãy cấp quyền lại với phạm vi mcp:read_write hoặc thêm lại trình kết nối này."
+      insufficient_scope: "Xóa rồi thêm lại trình kết nối này để khôi phục quyền truy cập MCP. Nếu trình kết nối đã hỗ trợ mcp:read_write, bạn có thể cấp quyền lại với phạm vi đó."
   activerecord:
     errors:
       messages:

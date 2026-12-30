@@ -252,7 +252,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     body = JSON.parse(response.body)
     assert_equal "insufficient_scope", body["error"]
     assert_equal "mcp:read_write", body["scope"]
-    assert_equal "This token lacks MCP access. Reauthorize with the mcp:read_write scope, or re-add this connector.", body["error_description"]
+    assert_equal "Remove and re-add this connector to restore MCP access. If it already supports mcp:read_write, you can reauthorize it with that scope instead.", body["error_description"]
     challenge = response.headers["WWW-Authenticate"]
     assert_includes challenge, 'error="insufficient_scope"'
     assert_includes challenge, 'scope="mcp:read_write"'

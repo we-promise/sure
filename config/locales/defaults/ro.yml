@@ -2,7 +2,7 @@
 ro:
   mcp:
     errors:
-      insufficient_scope: "Acest token nu permite accesul la MCP. Autorizează din nou cu domeniul mcp:read_write sau adaugă din nou acest conector."
+      insufficient_scope: "Elimină și adaugă din nou acest conector pentru a restabili accesul la MCP. Dacă acceptă deja mcp:read_write, îl poți reautoriza cu acest domeniu de acces."
   activerecord:
     errors:
       messages:

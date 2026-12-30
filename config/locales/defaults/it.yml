@@ -9,7 +9,7 @@ it:
     expand: "Espandi"
   mcp:
     errors:
-      insufficient_scope: "Questo token non consente l’accesso a MCP. Autorizza nuovamente con l’ambito mcp:read_write oppure aggiungi di nuovo questo connettore."
+      insufficient_scope: "Rimuovi e aggiungi di nuovo questo connettore per ripristinare l’accesso a MCP. Se supporta già mcp:read_write, puoi invece autorizzarlo di nuovo con tale ambito."
   activerecord:
     errors:
       messages:
