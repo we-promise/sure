@@ -65,7 +65,7 @@ id:
       minimum_payment_floor_placeholder: "20"
       minimum_payment_percent: "Pembayaran minimum %"
       minimum_payment_percent_placeholder: "2"
-      minimum_payment_rule_description: "Jika pembayaran minimum kartu Anda berupa persentase dari setiap tagihan, masukkan persentase dan jumlah terkecilnya. Minimum akan dihitung dari setiap saldo tagihan, dibulatkan hingga sen, dan menggantikan minimum tetap di atas. Batas bawah saja tidak berpengaruh; hanya berlaku bersama persentase. Pada kartu yang ditautkan melalui Plaid, minimum yang dilaporkan bank Anda yang diprioritaskan. Jumlah melebihi limit atau yang belum dibayar dari tagihan sebelumnya tidak disertakan."
+      minimum_payment_rule_description: "Jika pembayaran minimum kartu Anda berupa persentase dari setiap tagihan, masukkan persentase dan jumlah terkecilnya. Minimum akan dihitung dari setiap saldo tagihan, dipotong hingga sen, dan menggantikan minimum tetap di atas. Batas bawah saja tidak berpengaruh; hanya berlaku bersama persentase. Pada kartu yang ditautkan melalui Plaid, minimum yang dilaporkan bank Anda yang diprioritaskan. Jumlah melebihi limit atau yang belum dibayar dari tagihan sebelumnya tidak disertakan."
     tabs:
       overview:
         above_minimum: "Tagihan ini berjumlah %{balance}, di atas minimum %{minimum}.
@@ -118,7 +118,7 @@ id:
         bank_minimum_label: "Minimum dari bank"
         earlier_bill_remaining: "%{amount} dari tagihan sebelumnya jatuh tempo pada tanggal tersebut"
         earlier_bill_unknown: "Jumlah yang tidak diketahui dari tagihan sebelumnya jatuh tempo pada tanggal tersebut"
-        grace_line: "Bayar %{amount} paling lambat %{date} agar pembelian sejak itu tidak dikenai bunga"
+        grace_line: "Bayar %{amount} paling lambat %{date} agar pembelian sejak tagihan ditutup tidak dikenai bunga"
         intro_apr_until:
           one: "Hingga %{date} (1 hari), lalu %{rate}"
           other: "Hingga %{date} (%{count} hari), lalu %{rate}"

@@ -268,7 +268,7 @@ id:
       title:
         one: "Aturan serupa sudah ada"
         other: "Aturan serupa sudah ada"
-      wins: "Aturan ini berjalan sebelum aturan ini, sehingga pada transaksi yang sama-sama cocok, aturan tersebut yang menang."
+      wins: "Aturan tersebut berjalan lebih dulu daripada aturan ini, sehingga pada transaksi yang sama-sama cocok, aturan tersebut yang menang."
     unsupported_action: "Tindakan tidak didukung"
   rule:
     conditions:

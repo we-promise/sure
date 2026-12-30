@@ -64,7 +64,7 @@ id:
       cost_basis_methods:
         average: "Biaya rata-rata"
         fifo: "Masuk pertama, keluar pertama (FIFO)"
-      opening_balance_date_hint: "Masukkan saldo pada akhir hari ini. Hanya transaksi setelah tanggal tersebut yang mengubah saldo: pilih hari ini untuk saldo saat ini, atau sehari sebelum transaksi pertama yang akan Anda tambahkan."
+      opening_balance_date_hint: "Masukkan saldo pada akhir tanggal tersebut. Hanya transaksi setelah tanggal tersebut yang mengubah saldo: pilih hari ini untuk saldo saat ini, atau sehari sebelum transaksi pertama yang akan Anda tambahkan."
     index:
       accounts: Rekening
       financekit_accounts:
