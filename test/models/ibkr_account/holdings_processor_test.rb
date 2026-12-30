@@ -242,6 +242,101 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal [ "AAPL" ], @account.current_holdings.map(&:ticker)
   end
 
+  # The unchanged row keeps the timestamp of the day before.
+  test "a corrected statement imported a day later keeps the rows it does not change" do
+    travel_to Time.zone.local(2026, 5, 9, 12) do
+      sync_positions([ stock_position, crypto_position ], on: Date.new(2026, 5, 8))
+    end
+    travel_to Time.zone.local(2026, 5, 10, 12) do
+      sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    end
+
+    assert_equal [ "AAPL" ], @account.current_holdings.map(&:ticker)
+    assert_equal [ "AAPL" ], dashboard_tickers
+  end
+
+  test "a complete report closes positions a later incomplete one only carried" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    sync_positions([ unidentified_position ], on: Date.new(2026, 5, 11))
+    assert_equal [ "AAPL" ], @account.current_holdings.map(&:ticker)
+
+    sync_positions([], on: Date.new(2026, 5, 10))
+
+    assert_empty @account.current_holdings
+    assert_empty dashboard_tickers
+    assert_empty Holding::PortfolioSnapshot.new(@account).to_h.reject { |_, qty| qty.zero? }
+  end
+
+  test "a complete report updates what a later incomplete one carried and keeps what that one confirmed" do
+    sync_positions([ stock_position, crypto_position ], on: Date.new(2026, 5, 8))
+    sync_positions([ crypto_position.merge("report_date" => "2026-05-11", "position" => "2"), unidentified_position ], on: Date.new(2026, 5, 11))
+
+    sync_positions([ stock_position, crypto_position, metal_position ].map { |row| row.merge("report_date" => "2026-05-10", "position" => "4") }, on: Date.new(2026, 5, 10))
+
+    assert_equal({ "AAPL" => 4, "CRYPTO:BTC" => 2, "CMDTY:USGOLD" => 4 }, @account.current_holdings.to_h { |row| [ row.ticker, row.qty ] })
+    assert_equal [ "AAPL", "CMDTY:USGOLD", "CRYPTO:BTC" ], dashboard_tickers
+
+    sync_positions([], on: Date.new(2026, 5, 9))
+    assert_equal 3, @account.current_holdings.size, "a report behind the complete one is ignored"
+
+    sync_positions([], on: Date.new(2026, 5, 12))
+    assert_empty @account.current_holdings
+  end
+
+  # Its row names it and says it is held, though without a price to import it at.
+  test "a complete report does not close a position a later incomplete one confirmed" do
+    sync_positions([ stock_position, crypto_position ], on: Date.new(2026, 5, 8))
+    sync_positions([ stock_position.merge("report_date" => "2026-05-11", "mark_price" => ""), unidentified_position ], on: Date.new(2026, 5, 11))
+
+    sync_positions([], on: Date.new(2026, 5, 10))
+
+    assert_equal [ "AAPL" ], @account.current_holdings.map(&:ticker)
+  end
+
+  test "an incomplete report that carried nothing does not outrank a complete one before it" do
+    sync_positions([ crypto_position.merge("report_date" => "2026-05-11"), unidentified_position ], on: Date.new(2026, 5, 11))
+    sync_positions([ stock_position.merge("report_date" => "2026-05-10") ], on: Date.new(2026, 5, 10))
+
+    assert_equal [ "AAPL", "CRYPTO:BTC" ], @account.current_holdings.map(&:ticker).sort
+    assert_equal [ "AAPL", "CRYPTO:BTC" ], dashboard_tickers
+  end
+
+  test "a cost basis the user set on a carried position survives the complete report behind it" do
+    sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
+    sync_positions([ unidentified_position ], on: Date.new(2026, 5, 11))
+    @account.current_holdings.first.set_manual_cost_basis!(120)
+
+    sync_positions([ stock_position.merge("report_date" => "2026-05-10") ], on: Date.new(2026, 5, 10))
+
+    carried = @account.current_holdings.first
+    assert_equal [ Date.new(2026, 5, 11), 120, true ], [ carried.date, carried.cost_basis, carried.cost_basis_locked? ]
+  end
+
+  # Each worker loads the account before the other one saves.
+  test "a worker holding an older statement does not undo a newer one" do
+    @ibkr_account.update!(raw_holdings_payload: [ stock_position ], report_date: Date.new(2026, 5, 8))
+    stale = IbkrAccount.find(@ibkr_account.id)
+    sync_positions([], on: Date.new(2026, 5, 13))
+
+    IbkrAccount::HoldingsProcessor.new(stale).process
+
+    assert_equal "2026-05-13", @ibkr_account.reload.institution_metadata["holdings_snapshot_date"]
+    assert_empty @account.holdings
+  end
+
+  test "a statement saved from a stale copy of the account keeps the snapshot date" do
+    stale = IbkrAccount.find(@ibkr_account.id)
+    sync_positions([], on: Date.new(2026, 5, 13))
+
+    stale.upsert_from_ibkr_statement!(
+      ibkr_account_id: "U1234567", name: "Main", currency: "USD", report_date: Date.new(2026, 5, 12), open_positions: [ stock_position ]
+    )
+    IbkrAccount::HoldingsProcessor.new(stale).process
+
+    assert_equal "2026-05-13", stale.reload.institution_metadata["holdings_snapshot_date"]
+    assert_empty @account.holdings
+  end
+
   test "the same report date can be imported again" do
     sync_positions([ stock_position ], on: Date.new(2026, 5, 8))
     sync_positions([ stock_position.merge("position" => "12") ], on: Date.new(2026, 5, 8))
@@ -566,6 +661,14 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
 
     def holdings_by_ticker
       @account.holdings.includes(:security).index_by { |holding| holding.security.ticker }
+    end
+
+    def dashboard_tickers
+      Holding::CurrentForInvestmentAccounts.new([ @account.id ]).relation.includes(:security).map { |holding| holding.security.ticker }.sort
+    end
+
+    def unidentified_position
+      stock_position.merge("conid" => "", "report_date" => "2026-05-11")
     end
 
     def stock_position

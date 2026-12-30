@@ -146,6 +146,22 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
     assert_equal [ kept.id ], described_query.pluck(:id)
   end
 
+  # An edit, or an import that changes only one row, gives that row alone a new
+  # timestamp. The others are still part of the same snapshot.
+  test "a row changed on a later day does not drop the rest of its snapshot" do
+    coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    account_provider = AccountProvider.create!(account: @account, provider: coinstats_item.coinstats_accounts.create!(name: "Brokerage", currency: "USD"))
+    edited = create_holding("AAPL", date: 2.days.ago.to_date, account_provider: account_provider)
+    unchanged = create_holding("MSFT", date: 2.days.ago.to_date, account_provider: account_provider)
+    sold = create_holding("SOLD", date: 5.days.ago.to_date, account_provider: account_provider)
+    [ edited, unchanged ].each { |holding| holding.update_columns(updated_at: 2.days.ago) }
+    sold.update_columns(updated_at: 5.days.ago)
+
+    edited.set_manual_cost_basis!(90)
+
+    assert_equal [ edited.id, unchanged.id ].sort, described_query.pluck(:id).sort
+  end
+
   test "a closed row in one currency does not hide the live row in another" do
     coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
     account_provider = AccountProvider.create!(account: @account, provider: coinstats_item.coinstats_accounts.create!(name: "Brokerage", currency: "USD"))

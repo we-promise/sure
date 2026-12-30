@@ -175,6 +175,8 @@ class IbkrItem::Importer
     end
 
     def save_history_state(ibkr_account, state)
-      ibkr_account.update!(institution_metadata: ibkr_account.institution_metadata.to_h.merge("history" => state))
+      ibkr_account.with_lock do
+        ibkr_account.update!(institution_metadata: ibkr_account.institution_metadata.to_h.merge("history" => state))
+      end
     end
 end

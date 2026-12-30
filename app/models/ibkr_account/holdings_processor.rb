@@ -31,20 +31,39 @@ class IbkrAccount::HoldingsProcessor
   # statement whose positions were applied in full
   SNAPSHOT_DATE_KEY = "holdings_snapshot_date".freeze
 
+  # Where it keeps what statements after that one, not complete themselves, left
+  # unconfirmed: the date of the first of them, the date of the last, and the ids
+  # of the rows that one only carried forward
+  UNCONFIRMED_KEY = "unconfirmed_holdings".freeze
+  METADATA_KEYS = [ SNAPSHOT_DATE_KEY, UNCONFIRMED_KEY ].freeze
+
+  CLOSED = { qty: 0, amount: 0, price: 0 }.freeze
+
   def initialize(ibkr_account)
     @ibkr_account = ibkr_account
   end
 
   def process
     return unless account.present?
-    return capture_kept_positions("IBKR statement is older than the snapshot already applied, so it was ignored") if superseded_statement?
 
     @skipped_positions = Hash.new(0)
     @imported = Set.new
     @imported_keys = Set.new
+    @carried = []
     # All or nothing: a new row left behind by a failed run would hide the
-    # positions still to be closed from the next one
-    Account.transaction do
+    # positions still to be closed from the next one. The lock reloads the
+    # account, so a run beside this one cannot apply an older statement after a
+    # newer one, or save its own copy of the snapshot date over it.
+    superseded = @ibkr_account.with_lock { superseded_statement?.tap { |older| apply_statement unless older } }
+    return capture_kept_positions("IBKR statement is older than the snapshot already applied, so it was ignored") if superseded
+
+    capture_skipped_positions
+    capture_bond_unit_disagreements
+  end
+
+  private
+
+    def apply_statement
       # Read before importing, which adds rows on the report date
       previous = previous_positions
 
@@ -52,13 +71,13 @@ class IbkrAccount::HoldingsProcessor
         process_group(group, report_date)
       end
       close_vanished_positions(previous)
-      record_snapshot_date
+      if complete_statement?
+        update_carried_positions
+        record_snapshot_date
+      elsif @ibkr_account.raw_holdings_payload && @ibkr_account.report_date
+        record_unconfirmed_holdings
+      end
     end
-    capture_skipped_positions
-    capture_bond_unit_disagreements
-  end
-
-  private
 
     def account
       @ibkr_account.current_account
@@ -133,7 +152,52 @@ class IbkrAccount::HoldingsProcessor
       applied = parse_date(@ibkr_account.institution_metadata.to_h[SNAPSHOT_DATE_KEY])
       return true if applied && applied > date
 
-      account.holdings.where(account_provider_id: provider.id).where("holdings.date > ?", date).exists?
+      later = account.holdings.where(account_provider_id: provider.id).where("holdings.date > ?", date)
+      # Statements that were not complete do not outrank this one if it is
+      later = later.where("holdings.date < ?", unconfirmed["since"]) if unconfirmed && complete_statement?
+      later.exists?
+    end
+
+    def unconfirmed
+      @ibkr_account.institution_metadata.to_h[UNCONFIRMED_KEY]
+    end
+
+    def record_unconfirmed_holdings
+      date = @ibkr_account.report_date.iso8601
+      since = [ unconfirmed&.dig("since"), date ].compact.min
+      update_metadata(UNCONFIRMED_KEY => { "since" => since, "date" => date, "carried_ids" => @carried.map(&:id) })
+    end
+
+    # A later statement that was not complete carried positions forward from an
+    # older one than this. They follow this one instead, or are closed if it no
+    # longer holds them. What that statement did report stays as it is.
+    def update_carried_positions
+      later = unconfirmed && parse_date(unconfirmed["date"])
+      return unless later && @ibkr_account.report_date && later > @ibkr_account.report_date
+
+      rows = account.holdings.where(account_provider_id: @ibkr_account.account_provider.id)
+      carried = rows.where(id: unconfirmed["carried_ids"], date: later).index_by { |row| [ row.security_id, row.currency ] }
+      reported = rows.where(date: later).where.not(id: carried.values).to_a
+      reported_keys = reported.map { |row| [ position_key_of(row), row.currency ] }
+      reported_positions = reported.map { |row| [ row.security_id, row.currency ] }
+
+      @carried = []
+      rows.where(date: @ibkr_account.report_date).where.not(qty: 0).each do |holding|
+        key = position_key_of(holding)
+        position = [ holding.security_id, holding.currency ]
+        next if key.nil? || reported_positions.include?(position) || reported_keys.include?([ key, holding.currency ])
+
+        carried.delete(position)
+        row = write_on_date(later, holding, key, {})
+        @carried << row if row
+      end
+      carried.each_value { |row| write_on_date(later, row, position_key_of(row), CLOSED) }
+
+      update_metadata(UNCONFIRMED_KEY => unconfirmed.merge("carried_ids" => @carried.map(&:id)))
+    end
+
+    def update_metadata(changes)
+      @ibkr_account.update!(institution_metadata: @ibkr_account.institution_metadata.to_h.merge(changes))
     end
 
     # Only a statement that lists its positions in full moves the date on. One
@@ -141,13 +205,10 @@ class IbkrAccount::HoldingsProcessor
     # does not tell what is held.
     def record_snapshot_date
       date = @ibkr_account.report_date
-      return unless date && complete_statement?
+      return unless date
 
-      metadata = @ibkr_account.institution_metadata.to_h
-      applied = parse_date(metadata[SNAPSHOT_DATE_KEY])
-      return if applied && applied >= date
-
-      @ibkr_account.update!(institution_metadata: metadata.merge(SNAPSHOT_DATE_KEY => date.iso8601))
+      caught_up = unconfirmed && parse_date(unconfirmed["date"]) <= date
+      update_metadata(SNAPSHOT_DATE_KEY => date.iso8601, UNCONFIRMED_KEY => (unconfirmed unless caught_up))
     end
 
     def complete_statement?
@@ -192,8 +253,9 @@ class IbkrAccount::HoldingsProcessor
         next if @imported_keys.include?([ key, holding.currency ])
 
         # A held position that could not be imported keeps its last figures
-        still_held = unidentified || held.include?([ key, holding.currency ]) || held.include?([ key, nil ])
-        write_on_report_date(holding, key, still_held ? {} : { qty: 0, amount: 0, price: 0 })
+        still_held = held.include?([ key, holding.currency ]) || held.include?([ key, nil ])
+        row = write_on_date(@ibkr_account.report_date, holding, key, still_held || unidentified ? {} : CLOSED)
+        @carried << row if row && unidentified && !still_held
       end
     end
 
@@ -218,8 +280,8 @@ class IbkrAccount::HoldingsProcessor
       holding.external_id.to_s[/\Aibkr_#{Regexp.escape(@ibkr_account.ibkr_account_id)}_(.+)_\d{4}-\d{2}-\d{2}_[A-Z]{3}\z/, 1]
     end
 
-    def write_on_report_date(holding, key, changes)
-      date = @ibkr_account.report_date
+    # The row written, or nil where another provider's is in its place
+    def write_on_date(date, holding, key, changes)
       same_day = account.holdings.find_by(security_id: holding.security_id, currency: holding.currency, date: date)
       # Another provider's row is left alone
       return if same_day&.account_provider_id && same_day.account_provider_id != holding.account_provider_id
@@ -242,12 +304,15 @@ class IbkrAccount::HoldingsProcessor
         return adopt_corrected_row(same_day, holding, attributes) if user_corrected?(same_day)
 
         same_day.destroy!
+      elsif same_day && same_day != holding
+        return adopt_corrected_row(same_day, holding, attributes)
       end
 
       row = holding.date == date ? holding : holding.dup
       # A copy of the user's lock, not a new statement of theirs
       row.assign_attributes(cost_basis_carried: true, **Holding::RELEASED_LOCK) if row.new_record? && row.cost_basis_locked?
       row.update!(attributes)
+      row
     end
 
     def split_adjusted_figures(holding, date)
@@ -294,6 +359,7 @@ class IbkrAccount::HoldingsProcessor
         price_at_parity: false,
         **attributes
       )
+      row
     end
 
     def capture_kept_positions(message)

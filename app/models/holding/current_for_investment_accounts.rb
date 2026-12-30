@@ -7,10 +7,11 @@ class Holding::CurrentForInvestmentAccounts
   # provider explicitly reported no holdings cannot win: the zero rows it wrote
   # would hide what the account's other links still hold.
   #
-  # Within a winning link, the rows of its latest import day are current. That
-  # day, not the date, is what keeps securities whose prices are dated earlier
-  # than the import in the snapshot. A link can import several dates in one
-  # day, so each security and currency keeps only its latest row.
+  # Within a winning link, the rows of the latest holding date are current, and
+  # so are those of its latest import day, which keeps securities whose prices
+  # are dated earlier than the import. The day alone would lose the rows a
+  # later import or edit left unchanged. A link can import several dates in
+  # one day, so each security and currency keeps only its latest row.
   #
   # Each requested account's winners are computed once, grouped by account,
   # rather than as a subquery correlated to every row. Correlated, it rescans
@@ -39,12 +40,21 @@ class Holding::CurrentForInvestmentAccounts
               GROUP BY dated_holdings.account_id
             )
         )
-        AND (candidates.account_provider_id, candidates.updated_at::date) IN (
-          SELECT provider_holdings.account_provider_id, MAX(provider_holdings.updated_at::date)
-          FROM holdings provider_holdings
-          WHERE provider_holdings.account_id IN (:account_ids)
-            AND provider_holdings.account_provider_id IS NOT NULL
-          GROUP BY provider_holdings.account_provider_id
+        AND (
+          (candidates.account_provider_id, candidates.updated_at::date) IN (
+            SELECT provider_holdings.account_provider_id, MAX(provider_holdings.updated_at::date)
+            FROM holdings provider_holdings
+            WHERE provider_holdings.account_id IN (:account_ids)
+              AND provider_holdings.account_provider_id IS NOT NULL
+            GROUP BY provider_holdings.account_provider_id
+          )
+          OR (candidates.account_provider_id, candidates.date) IN (
+            SELECT latest_dates.account_provider_id, MAX(latest_dates.date)
+            FROM holdings latest_dates
+            WHERE latest_dates.account_id IN (:account_ids)
+              AND latest_dates.account_provider_id IS NOT NULL
+            GROUP BY latest_dates.account_provider_id
+          )
         )
       ORDER BY candidates.account_id, candidates.security_id, candidates.currency, candidates.date DESC, candidates.updated_at DESC, candidates.id DESC
     )
