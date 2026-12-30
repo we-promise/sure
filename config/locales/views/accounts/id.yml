@@ -64,6 +64,7 @@ id:
       cost_basis_methods:
         average: "Biaya rata-rata"
         fifo: "Masuk pertama, keluar pertama (FIFO)"
+      opening_balance_date_hint: "Masukkan saldo pada akhir hari ini. Hanya transaksi setelah tanggal tersebut yang mengubah saldo: pilih hari ini untuk saldo saat ini, atau sehari sebelum transaksi pertama yang akan Anda tambahkan."
     index:
       accounts: Rekening
       financekit_accounts:
@@ -92,6 +93,7 @@ id:
         manual_entry: Masukkan saldo rekening
         title: Bagaimana Anda ingin menambahkannya?
       title: Apa yang ingin Anda tambahkan?
+      bank_account_hint: "Giro, tabungan, atau tunai"
     health_status:
       negative_positions:
         detail: "%{name} (%{ticker}): di bawah nol sejak %{date}, terendah %{qty}"
