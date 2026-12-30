@@ -110,6 +110,22 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Local account creation is disabled. Please use SSO.", JSON.parse(response.body)["error"]
   end
 
+  test "a valid invite code does not get around disabled local signup" do
+    AuthConfig.stubs(:local_login_enabled?).returns(false)
+    invite_code = InviteCode.create!
+
+    assert_no_difference("User.count") do
+      post "/api/v1/auth/signup", params: {
+        user: { email: "sso-only@example.com", password: "Password1!", password_confirmation: "Password1!" },
+        device: @device_info,
+        invite_code: invite_code.token
+      }
+    end
+
+    assert_response :forbidden
+    assert InviteCode.exists?(invite_code.id)
+  end
+
   test "should not signup without device info" do
     assert_no_difference("User.count") do
       post "/api/v1/auth/signup", params: {
@@ -174,7 +190,25 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_entity
     response_data = JSON.parse(response.body)
-    assert response_data["errors"].include?("Password must be at least 8 characters")
+    assert_includes response_data["errors"], "Password is too short (minimum is 8 characters)"
+    assert_includes response_data["errors"], "Password must include both uppercase and lowercase letters"
+  end
+
+  test "should not signup with a password longer than 72 bytes" do
+    assert_no_difference("User.count") do
+      post "/api/v1/auth/signup", params: {
+        user: {
+          email: "newuser@example.com",
+          password: "Aa1!" + "a" * 69,
+          first_name: "New",
+          last_name: "User"
+        },
+        device: @device_info
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_match(/maximum is 72 bytes/, JSON.parse(response.body)["errors"].to_sentence)
   end
 
   test "should not signup with duplicate email" do
@@ -317,6 +351,18 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
     device = user.mobile_devices.where(device_id: @device_info[:device_id]).first
     assert device.present?
     assert device.active?
+  end
+
+  test "ambiguous email does not issue an API token" do
+    skip "Encryption not configured" unless User.encryption_ready?
+
+    email = store_legacy_plaintext_email(users(:empty), users(:family_admin).email)
+    assert_no_difference "Doorkeeper::AccessToken.count" do
+      post "/api/v1/auth/login", params: {
+        email: email, password: user_password_test, device: @device_info
+      }
+    end
+    assert_response :unauthorized
   end
 
   test "should login a user whose email row is still legacy plaintext" do

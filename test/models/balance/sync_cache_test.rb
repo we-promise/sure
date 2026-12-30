@@ -241,6 +241,7 @@ class Balance::SyncCacheTest < ActiveSupport::TestCase
       currency: "EUR",
       entryable: Transaction.new(extra: {})
     )
+
     Setting.stubs(:exchange_rate_provider).returns("twelve_data")
     Setting.stubs(:twelve_data_api_key).returns(nil)
     ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
@@ -250,6 +251,23 @@ class Balance::SyncCacheTest < ActiveSupport::TestCase
     end
 
     assert_equal "frankfurter", DebugLogEntry.order(:created_at).last.provider_key
+  end
+
+  test "does not record a debug log entry when reporting is disabled" do
+    @account.entries.create!(
+      date: Date.current,
+      name: "EUR Transaction",
+      amount: 100,
+      currency: "EUR",
+      entryable: Transaction.new(extra: {})
+    )
+
+    assert_no_difference "DebugLogEntry.count" do
+      sync_cache = Balance::SyncCache.new(@account, report_missing_rates: false)
+      sync_cache.entries
+
+      assert_equal 1, sync_cache.unconvertible_entry_count
+    end
   end
 
   test "records no debug log entry when every entry converts" do
@@ -331,6 +349,50 @@ class Balance::SyncCacheTest < ActiveSupport::TestCase
     assert_equal @account, log.account
     assert_equal 1, log.metadata["unconvertible_holding_count"]
     assert_equal [ "EUR->USD" ], log.metadata["missing_rate_pairs"]
+  end
+
+  test "says which dates valued a holding at 1:1" do
+    security = Security.create!(ticker: "TST", name: "Test")
+    @account.holdings.create!(security: security, date: 1.day.ago.to_date, qty: 1, price: 100, amount: 100, currency: "USD")
+    @account.holdings.create!(security: security, date: Date.current, qty: 1, price: 100, amount: 100, currency: "EUR")
+
+    sync_cache = Balance::SyncCache.new(@account)
+
+    refute sync_cache.holdings_valued_at_parity?(1.day.ago.to_date), "a holding in the account's currency needs no rate"
+    assert sync_cache.holdings_valued_at_parity?(Date.current)
+  end
+
+  # The holdings calculator stores a price it kept at 1:1 in the account's
+  # currency, so the pair is gone; the count still tells support why returns
+  # are withheld.
+  test "reports a holding the calculator priced at 1:1" do
+    security = Security.create!(ticker: "TST", name: "Test")
+    @account.holdings.create!(security: security, date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD", price_at_parity: true)
+
+    sync_cache = Balance::SyncCache.new(@account)
+
+    assert_difference "DebugLogEntry.count", 1 do
+      assert sync_cache.holdings_valued_at_parity?(Date.current)
+    end
+
+    log = DebugLogEntry.order(:created_at).last
+    assert_equal 1, log.metadata["priced_at_parity_holding_count"]
+    assert_equal 0, log.metadata["unconvertible_holding_count"]
+  end
+
+  # A position of nothing is worth nothing at any rate, so a zero-amount row
+  # cannot misstate the balance, whichever way it was kept at 1:1.
+  test "a zero-amount holding at 1:1 marks no date" do
+    security = Security.create!(ticker: "TST", name: "Test")
+    @account.holdings.create!(security: security, date: 2.days.ago.to_date, qty: 0, price: 100, amount: 0, currency: "USD", price_at_parity: true)
+    @account.holdings.create!(security: security, date: 1.day.ago.to_date, qty: 0, price: 100, amount: 0, currency: "EUR")
+    @account.holdings.create!(security: security, date: Date.current, qty: 1, price: 100, amount: 100, currency: "USD", price_at_parity: true)
+
+    sync_cache = Balance::SyncCache.new(@account)
+
+    refute sync_cache.holdings_valued_at_parity?(2.days.ago.to_date), "priced at 1:1 by the calculator"
+    refute sync_cache.holdings_valued_at_parity?(1.day.ago.to_date), "converted at 1:1 here"
+    assert sync_cache.holdings_valued_at_parity?(Date.current)
   end
 
   test "records no holding diagnostic when every holding converts" do
