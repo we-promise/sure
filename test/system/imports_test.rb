@@ -225,4 +225,84 @@ class ImportsTest < ApplicationSystemTestCase
 
     click_on "Back to dashboard"
   end
+
+  test "ynab import" do
+    visit new_import_path
+
+    # Pending CSV-style imports default the dialog to the Raw Data tab; YNAB lives under Financial Tools.
+    click_on "Financial Tools"
+    click_on "Import from YNAB"
+
+    within_testid("import-tabs") do
+      click_on "Copy & Paste"
+    end
+
+    fill_in "import[raw_file_str]", with: file_fixture("imports/ynab.csv").read
+
+    find_field("import[raw_file_str]").find(:xpath, "./ancestor::form").click_button("Upload CSV")
+
+    click_on "Apply configuration"
+
+    click_on "Next step"
+
+    assert_selector "h1", text: "Assign your categories"
+    click_on "Next"
+
+    assert_selector "h1", text: "Assign your accounts"
+    click_on "Next"
+
+    click_on "Publish import"
+
+    assert_text "Import in progress"
+
+    perform_enqueued_jobs
+
+    click_on "Check status"
+
+    assert_text "Import successful"
+
+    click_on "Back to dashboard"
+  end
+
+  test "monarch import" do
+    visit new_import_path
+
+    click_on "Financial Tools"
+    click_on "Import from Monarch"
+
+    attach_file "import[balances_file]", file_fixture("imports/monarch_balances.csv")
+    attach_file "import[transactions_file]", file_fixture("imports/monarch_transactions.csv")
+    click_on "Upload exports"
+
+    assert_selector "h1", text: "Check each Monarch account"
+    find("select[aria-label='Type of Card']").select("Loan")
+    click_toggle "Old Savings is open"
+    assert_selector "td", text: "Closed"
+    click_toggle "Transactions for every account"
+    assert_no_selector "input[type=checkbox][data-checkbox-group=transactions]:checked", visible: :all
+    click_on "Review import"
+
+    # The account choices form opts out of Turbo, so this is a full page load.
+    # Wait for the new URL before reading any text: Chrome can fail to read the
+    # outgoing page's h1 with an error Capybara does not retry.
+    assert_current_path import_path(MonarchImport.where(family: @user.family).sole)
+    assert_selector "h1", text: "Confirm your import data"
+    click_on "Publish import"
+
+    assert_text "Import in progress"
+    perform_enqueued_jobs
+    click_on "Check status"
+    assert_text "Import successful"
+
+    accounts = @user.family.accounts
+    assert_equal "Loan", accounts.find_by!(name: "Card").accountable_type
+    assert accounts.find_by!(name: "Old Savings").disabled?
+    assert_equal 0, accounts.where(name: %w[Checking Card]).joins(:entries).where(entries: { entryable_type: "Transaction" }).count
+  end
+
+  private
+    # DS::Toggle hides its checkbox; people click the switch, its label.
+    def click_toggle(aria_label)
+      find("input[aria-label='#{aria_label}']", visible: :all).find(:xpath, "following-sibling::label").click
+    end
 end

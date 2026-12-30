@@ -3,6 +3,12 @@
 class CoinstatsItem::Importer
   include CoinstatsTransactionIdentifiable
 
+  FETCH_FAILED = Object.new.freeze
+  DEFI_UNSUPPORTED_BLOCKCHAINS = %w[
+    bitcoin btc litecoin ltc dogecoin doge ripple xrp stellar xlm
+    cardano ada polkadot dot cosmos atom
+  ].freeze
+
   attr_reader :coinstats_item, :coinstats_provider
 
   # @param coinstats_item [CoinstatsItem] Item containing accounts to import
@@ -22,9 +28,13 @@ class CoinstatsItem::Importer
     sync_exchange_accounts!
 
     # Get all linked coinstats accounts (ones with account_provider associations)
+    # Disabled (or pending deletion) accounts are skipped: they are hidden from the
+    # balance sheet, so fetching them only burns CoinStats credits.
     linked_accounts = coinstats_item.coinstats_accounts
                                     .joins(:account_provider)
+                                    .joins(:account).merge(Account.visible)
                                     .includes(:account)
+                                    .order(:created_at, :id)
 
     if linked_accounts.empty?
       Rails.logger.info "CoinstatsItem::Importer - No linked accounts to sync for item #{coinstats_item.id}"
@@ -39,10 +49,28 @@ class CoinstatsItem::Importer
     exchange_accounts = linked_accounts.select(&:exchange_source?)
 
     failed_defi_wallet_keys = sync_defi_for_wallets!(wallet_accounts)
-    accounts_failed += failed_defi_wallet_keys.size
+    defi_sync_failed = fetch_failed?(failed_defi_wallet_keys)
+    # When wallet discovery itself failed, the affected wallets are unknown:
+    # count the DeFi refresh as a single failure.
+    accounts_failed += defi_sync_failed ? 1 : failed_defi_wallet_keys.size
 
     bulk_balance_data = fetch_balances_for_accounts(wallet_accounts)
     bulk_transactions_data = fetch_transactions_for_accounts(wallet_accounts)
+
+    if fetch_failed?(bulk_balance_data) || fetch_failed?(bulk_transactions_data)
+      accounts_failed += wallet_accounts.size
+      Rails.logger.warn "CoinstatsItem::Importer - Wallet bulk fetch failed; preserving existing wallet snapshots for item #{coinstats_item.id}"
+
+      return {
+        success: false,
+        accounts_updated: 0,
+        accounts_failed: accounts_failed,
+        transactions_imported: 0,
+        wallet_fetch_failed: true,
+        **defi_failure_report(failed_defi_wallet_keys)
+      }
+    end
+
     portfolio_coins_data = fetch_portfolio_coins_for_exchange(exchange_accounts)
     portfolio_transactions_data = fetch_portfolio_transactions_for_exchange(exchange_accounts)
 
@@ -60,7 +88,7 @@ class CoinstatsItem::Importer
             # Mark as failed if the wallet sync for this account's address didn't succeed.
             raw = coinstats_account.raw_payload.to_h.with_indifferent_access
             wallet_key = "#{raw[:blockchain]}:#{raw[:address]}".downcase
-            { success: !failed_defi_wallet_keys.include?(wallet_key), transactions_count: 0 }
+            { success: !defi_sync_failed && !failed_defi_wallet_keys.include?(wallet_key), transactions_count: 0 }
           else
             update_wallet_account(
               coinstats_account,
@@ -82,7 +110,8 @@ class CoinstatsItem::Importer
       success: accounts_failed == 0,
       accounts_updated: accounts_updated,
       accounts_failed: accounts_failed,
-      transactions_imported: transactions_imported
+      transactions_imported: transactions_imported,
+      **defi_failure_report(failed_defi_wallet_keys)
     }
   end
 
@@ -110,7 +139,7 @@ class CoinstatsItem::Importer
 
     # Fetch balance data for all linked accounts using the bulk endpoint
     # @param linked_accounts [Array<CoinstatsAccount>] Accounts to fetch balances for
-    # @return [Array<Hash>, nil] Bulk balance data, or nil on error
+    # @return [Array<Hash>, Object] Bulk balance data, or FETCH_FAILED on error
     def fetch_balances_for_accounts(linked_accounts)
       # Extract unique wallet addresses and blockchains
       wallets = linked_accounts.filter_map do |account|
@@ -122,15 +151,29 @@ class CoinstatsItem::Importer
         { address: address, blockchain: blockchain }
       end.uniq { |w| [ w[:address].downcase, w[:blockchain].downcase ] }
 
-      return nil if wallets.empty?
+      return [] if wallets.empty?
 
       Rails.logger.info "CoinstatsItem::Importer - Fetching balances for #{wallets.size} wallet(s) via bulk endpoint"
-      # Build comma-separated string in format "blockchain:address"
-      wallets_param = wallets.map { |w| "#{w[:blockchain]}:#{w[:address]}" }.join(",")
+      # Build comma-separated string in format "blockchain:address". Sort for a
+      # deterministic batch order so the request is stable regardless of the
+      # account query order (otherwise the bulk-endpoint param varies run to run).
+      wallets_param = wallets
+        .sort_by { |w| "#{w[:blockchain]}:#{w[:address]}".downcase }
+        .map { |w| "#{w[:blockchain]}:#{w[:address]}" }
+        .join(",")
       response = coinstats_provider.get_wallet_balances(wallets_param)
-      response.success? ? response.data : nil
+      response.success? ? response.data : bulk_fetch_failed("balance", wallets, response.error)
     rescue => e
-      Rails.logger.warn "CoinstatsItem::Importer - Bulk balance fetch failed: #{e.message}"
+      log_debug_event(
+        level: "warn",
+        message: "CoinStats bulk balance fetch failed",
+        metadata: {
+          coinstats_item_id: coinstats_item.id,
+          wallets: wallets.map { |wallet| "#{wallet[:blockchain]}:#{wallet[:address]}" },
+          error_class: e.class.name,
+          error_message: e.message
+        }
+      )
       nil
     end
 
@@ -148,7 +191,7 @@ class CoinstatsItem::Importer
 
     # Fetch transaction data for all linked accounts using the bulk endpoint
     # @param linked_accounts [Array<CoinstatsAccount>] Accounts to fetch transactions for
-    # @return [Array<Hash>, nil] Bulk transaction data, or nil on error
+    # @return [Array<Hash>, Object] Bulk transaction data, or FETCH_FAILED on error
     def fetch_transactions_for_accounts(linked_accounts)
       # Extract unique wallet addresses and blockchains
       wallets = linked_accounts.filter_map do |account|
@@ -160,16 +203,37 @@ class CoinstatsItem::Importer
         { address: address, blockchain: blockchain }
       end.uniq { |w| [ w[:address].downcase, w[:blockchain].downcase ] }
 
-      return nil if wallets.empty?
+      return [] if wallets.empty?
 
       Rails.logger.info "CoinstatsItem::Importer - Fetching transactions for #{wallets.size} wallet(s) via bulk endpoint"
-      # Build comma-separated string in format "blockchain:address"
-      wallets_param = wallets.map { |w| "#{w[:blockchain]}:#{w[:address]}" }.join(",")
+      # Build comma-separated string in format "blockchain:address". Sort for a
+      # deterministic batch order so the request is stable regardless of the
+      # account query order (otherwise the bulk-endpoint param varies run to run).
+      wallets_param = wallets
+        .sort_by { |w| "#{w[:blockchain]}:#{w[:address]}".downcase }
+        .map { |w| "#{w[:blockchain]}:#{w[:address]}" }
+        .join(",")
       response = coinstats_provider.get_wallet_transactions(wallets_param)
-      response.success? ? response.data : nil
+      response.success? ? response.data : bulk_fetch_failed("transaction", wallets, response.error)
     rescue => e
-      Rails.logger.warn "CoinstatsItem::Importer - Bulk transaction fetch failed: #{e.message}"
-      nil
+      bulk_fetch_failed("transaction", wallets, e)
+    end
+
+    # Records a failed wallet bulk request (e.g. 406 credits limit) in the debug
+    # log; the caller then preserves every existing wallet snapshot.
+    def bulk_fetch_failed(kind, wallets, error)
+      Rails.logger.warn "CoinstatsItem::Importer - Bulk #{kind} fetch failed: #{error&.message}"
+      log_debug_event(
+        level: "warn",
+        message: "CoinStats bulk #{kind} fetch failed; existing wallet snapshots preserved",
+        metadata: {
+          coinstats_item_id: coinstats_item.id,
+          wallets: masked_wallet_keys(Array(wallets).map { |wallet| "#{wallet[:blockchain]}:#{wallet[:address]}" }),
+          error_class: error&.class&.name,
+          error_message: error&.message
+        }
+      )
+      FETCH_FAILED
     end
 
     def fetch_portfolio_transactions_for_exchange(linked_accounts)
@@ -225,20 +289,67 @@ class CoinstatsItem::Importer
         return { success: false, error: "Missing address or blockchain" }
       end
 
-      # Extract balance data for this specific wallet from the bulk response
-      balance_data = if bulk_balance_data.present?
-        coinstats_provider.extract_wallet_balance(bulk_balance_data, address, blockchain)
+      if bulk_balance_data.nil?
+        log_debug_event(
+          level: "warn",
+          message: "CoinStats wallet balance sync preserved existing snapshot after bulk fetch failure",
+          account_provider: coinstats_account.account_provider,
+          metadata: {
+            coinstats_item_id: coinstats_item.id,
+            coinstats_account_id: coinstats_account.id,
+            wallet_address: address,
+            blockchain: blockchain,
+            reason: "bulk_balance_data_missing"
+          }
+        )
+      elsif wallet_missing_from_bulk_balance_data?(bulk_balance_data, address, blockchain)
+        log_debug_event(
+          level: "warn",
+          message: "CoinStats wallet balance sync preserved existing snapshot because wallet was missing from bulk response",
+          account_provider: coinstats_account.account_provider,
+          metadata: {
+            coinstats_item_id: coinstats_item.id,
+            coinstats_account_id: coinstats_account.id,
+            wallet_address: address,
+            blockchain: blockchain,
+            reason: "wallet_missing_from_bulk_response"
+          }
+        )
       else
-        []
-      end
+        balance_data = coinstats_provider.extract_wallet_balance(bulk_balance_data, address, blockchain)
 
-      # Update the coinstats account with new balance data
-      coinstats_account.upsert_coinstats_snapshot!(normalize_balance_data(balance_data, coinstats_account))
+        # Update the coinstats account with new balance data
+        coinstats_account.upsert_coinstats_snapshot!(normalize_balance_data(balance_data, coinstats_account))
+      end
 
       # Extract and merge transactions from bulk response
       transactions_count = fetch_and_merge_transactions(coinstats_account, address, blockchain, bulk_transactions_data)
 
       { success: true, transactions_count: transactions_count }
+    end
+
+    def wallet_missing_from_bulk_balance_data?(bulk_balance_data, address, blockchain)
+      return true unless bulk_balance_data.is_a?(Array)
+
+      bulk_balance_data.none? do |entry|
+        entry = entry.with_indifferent_access
+        entry[:address]&.downcase == address&.downcase &&
+          (entry[:connectionId]&.downcase == blockchain&.downcase ||
+           entry[:blockchain]&.downcase == blockchain&.downcase)
+      end
+    end
+
+    def log_debug_event(level:, message:, metadata:, account_provider: nil)
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: level,
+        message: message,
+        source: self.class.name,
+        provider_key: "coinstats",
+        family: coinstats_item.family,
+        account_provider: account_provider,
+        metadata: metadata
+      )
     end
 
     def update_exchange_account(coinstats_account, portfolio_coins_data:, portfolio_transactions_data:)
@@ -472,6 +583,10 @@ class CoinstatsItem::Importer
       end
     end
 
+    def fetch_failed?(data)
+      data.equal?(FETCH_FAILED)
+    end
+
     def find_matching_portfolio_coin(balance_data, coinstats_account)
       Array(balance_data).map(&:with_indifferent_access).find do |coin_data|
         coin = coin_data[:coin].to_h.with_indifferent_access
@@ -589,15 +704,19 @@ class CoinstatsItem::Importer
     # Syncs DeFi/staking positions for all unique wallet addresses by delegating
     # to DefiAccountManager, which owns discovery, upsert, and zero-out logic.
     # Returns a Set of "blockchain:address" keys for wallets that failed to sync,
-    # so the caller can accurately mark individual DeFi accounts as failed.
+    # so the caller can accurately mark individual DeFi accounts as failed, or
+    # FETCH_FAILED when the wallets to sync could not even be determined.
     def sync_defi_for_wallets!(wallet_accounts)
       # Include existing DeFi accounts as address sources so staking positions stay
       # current even if the parent wallet account has been removed.
-      defi_accounts = coinstats_item.coinstats_accounts.joins(:account_provider).select(&:defi_source?)
+      defi_accounts = coinstats_item.coinstats_accounts.joins(:account_provider)
+                                    .joins(:account).merge(Account.visible)
+                                    .select(&:defi_source?)
 
       unique_wallets = (wallet_accounts + defi_accounts).uniq(&:id).filter_map do |account|
         raw = account.raw_payload.to_h.with_indifferent_access
         next unless raw[:address].present? && raw[:blockchain].present?
+        next unless defi_supported_blockchain?(raw[:blockchain])
 
         { address: raw[:address], blockchain: raw[:blockchain] }
       end.uniq { |w| [ w[:address].downcase, w[:blockchain].downcase ] }
@@ -609,12 +728,61 @@ class CoinstatsItem::Importer
 
       unique_wallets.each do |wallet|
         result = manager.sync_wallet!(address: wallet[:address], blockchain: wallet[:blockchain], provider: coinstats_provider)
-        failed_wallet_keys << "#{wallet[:blockchain]}:#{wallet[:address]}".downcase unless result
+        next if result
+
+        failed_wallet_keys << "#{wallet[:blockchain]}:#{wallet[:address]}".downcase
+        log_debug_event(
+          level: "warn",
+          message: "CoinStats DeFi positions could not be fully refreshed; some positions may be out of date",
+          metadata: {
+            coinstats_item_id: coinstats_item.id,
+            wallet: masked_wallet_keys([ "#{wallet[:blockchain]}:#{wallet[:address]}" ]).first
+          }
+        )
       end
 
       failed_wallet_keys
     rescue => e
-      Rails.logger.warn "CoinstatsItem::Importer - DeFi sync failed: #{e.message}"
-      Set.new
+      wallet_keys = unique_wallets&.map { |wallet| "#{wallet[:blockchain]}:#{wallet[:address]}".downcase }
+
+      log_debug_event(
+        level: "error",
+        message: "CoinStats DeFi sync failed unexpectedly",
+        metadata: {
+          coinstats_item_id: coinstats_item.id,
+          stage: wallet_keys.nil? ? "wallet_discovery" : "wallet_sync",
+          wallets: wallet_keys && masked_wallet_keys(wallet_keys),
+          error_class: e.class.name,
+          error_message: e.message
+        }
+      )
+
+      # Never report an unexpected crash as a successful DeFi refresh: every
+      # wallet in scope is failed, and an unknown scope fails the whole refresh.
+      wallet_keys.nil? ? FETCH_FAILED : (failed_wallet_keys || Set.new).merge(wallet_keys)
+    end
+
+    # When wallet discovery itself failed, the wallets are unknown: the whole
+    # DeFi refresh is reported as failed rather than any one wallet.
+    def defi_failure_report(failed_defi_wallet_keys)
+      if fetch_failed?(failed_defi_wallet_keys)
+        { defi_refresh_failed: true, defi_failed_wallets: [] }
+      else
+        { defi_failed_wallets: masked_wallet_keys(failed_defi_wallet_keys) }
+      end
+    end
+
+    # "ethereum:0x1234...abcd" - wallet keys are reported to the UI and logs
+    # without the full address.
+    def masked_wallet_keys(keys)
+      Array(keys).map do |key|
+        blockchain, address = key.to_s.split(":", 2)
+        address = "#{address[0, 6]}...#{address[-4, 4]}" if address.to_s.length > 10
+        "#{blockchain}:#{address}"
+      end.sort
+    end
+
+    def defi_supported_blockchain?(blockchain)
+      blockchain.present? && !DEFI_UNSUPPORTED_BLOCKCHAINS.include?(blockchain.to_s.downcase)
     end
 end

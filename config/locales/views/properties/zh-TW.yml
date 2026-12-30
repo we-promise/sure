@@ -3,11 +3,12 @@ zh-TW:
   properties:
     edit:
       edit: 編輯 %{account}
+      title: 手動輸入不動產資料
     form:
       address_line1: 街道地址
       address_line1_placeholder: 例如：忠孝東路一段 123 號
       area: 居住面積
-      area_placeholder: '30'
+      area_placeholder: '2000'
       area_unit: 面積單位
       country: 國家
       country_placeholder: TW
@@ -21,8 +22,80 @@ zh-TW:
       subtype_prompt: 選擇不動產類型
       year_built: 建築年份
       year_built_placeholder: '2000'
+    avm_providers:
+      rentcast: RentCast
+      realie: Realie
+      chimnie: Chimnie
+      terrascoutx: TerraScoutX
     new:
-      title: 輸入不動產詳情
+      title: 手動輸入不動產資料
+      next: 下一步
+      avm_option: 透過 %{provider} 新增
+      avm_title: 透過 %{provider} 新增房產
+      avm_description: 輸入房產名稱與地址，%{provider} 會為您查詢房產細節與估計市值。
+      avm_us_only: '%{provider} 僅支援位於美國的房產。'
+      avm_uk_only: '%{provider} 僅支援位於英國的住宅房產。'
+      avm_uprn_label: UPRN
+      avm_uprn_placeholder: '100023336956'
+      avm_uprn_help: UPRN（房產唯一識別碼，最多 12 位數）是英國每個地址專屬的編號。您可以在 GeoPlace 的 findmyaddress.co.uk 查詢，或向當地議會詢問。%{provider} 會用它免費估算房產價值。
+      avm_county_label: 郡（選填）
+      avm_town_label: 城鎮
+      avm_postcode_label: 郵遞區號
+      avm_submit: 查詢房產
+      avm_preview_title: 確認房產資訊
+      avm_preview_description: 以下是 %{provider} 查到的資料。新增前請先確認，目前尚未建立任何項目。
+      avm_descriptions:
+        terrascoutx: 輸入房產名稱與地址，%{provider} 會查詢房產資料，以及郡政府最新稅籍資料中的評定價值。這並不是目前的市場估價。
+      avm_roll_value_notes:
+        terrascoutx: '%{provider} 提供的是郡政府最新稅籍資料中的評定價值，不是目前的市場估價，因此可能與實際售價不同。'
+      avm_preview_no_record: '%{provider} 在這個地址找不到房產紀錄，因此顯示的價值是根據周邊區域推估的。繼續前請再次確認地址。'
+      avm_preview_back: 返回
+      avm_preview_uprn: UPRN
+      avm_preview_range: 估價範圍
+      avm_preview_confidence: 可信度
+      avm_confidence:
+        high: 高
+        medium: 中
+        low: 低
+      avm_attribution_chimnie: 估價資料來自 Chimnie。包含 OS 資料 © Crown copyright and database right、Royal Mail 資料 © Royal Mail copyright and database right，以及 HM Land Registry 資料 © Crown copyright and database right，依 Open Government Licence v3.0 授權使用。
+      avm_preview_confirm: 新增房產
+    address:
+      title: 手動輸入不動產資料
+      address_line1_label: 地址列 1
+      address_line1_placeholder: 123 Main Street
+      city_label: 城市
+      city_placeholder: San Francisco
+      state_region_label: 州／地區
+      state_region_placeholder: CA
+      postal_code_label: 郵遞區號
+      postal_code_placeholder: '12345'
+      country_label: 國家
+      country_placeholder: USA
+      save: 儲存
+    balances:
+      title: 手動輸入不動產資料
+      market_value_label: 估計市值
+      market_value_tooltip: 您房地產的估計市值。這個數字通常可以在 Zillow 或 Redfin 之類的網站上查到，而且從來都不是精確的數字。
+      purchase_date_label: 買入日期
+      save: 儲存
+      next: 下一步
+    overview_fields:
+      notes_label: 備註
+      notes_placeholder: 建號、地號、權狀字號、代書等
+      name_label: 名稱
+      name_placeholder: 度假屋
+      subtype_prompt: 選擇類型
+      property_type_label: 不動產類型
+      year_built_label: 建築年份（選填）
+      year_built_placeholder: '1990'
+      area_label: 面積（選填）
+      area_placeholder: '1200'
+      square_feet: 平方英尺
+      square_meters: 平方公尺
+      area_unit_label: 面積單位
+      cost_tag_label: 成本標籤（選填）
+      cost_tag_prompt: 無
+      cost_tag_hint: 有這個標籤的交易（例如代書費與稅金）會計入房產的成本基礎。
     overview:
       living_area: 居住面積
       market_value: 市場價值
@@ -30,3 +103,59 @@ zh-TW:
       trend: 趨勢
       unknown: 未知
       year_built: 建築年份
+    tabs:
+      overview:
+        living_area: 居住面積
+        market_value: 市場價值
+        purchase_price: 買入價格
+        trend: 趨勢
+        trend_in_currency: 趨勢（%{currency}）
+        rate_unavailable: 無法取得匯率
+        purchase_costs: 購置費用
+        purchase_costs_in_currency: 購置費用（%{currency}）
+        cost_transactions:
+          one: 1 筆標記為「%{tag}」的交易
+          other: '%{count} 筆標記為「%{tag}」的交易'
+        cost_basis: 成本基礎
+        cost_basis_in_currency: 成本基礎（%{currency}）
+        gain_after_costs: 扣除費用後的獲利
+        gain_after_costs_in_currency: 扣除費用後的獲利（%{currency}）
+        unknown: 未知
+        year_built: 建築年份
+        edit_account_details: 編輯帳戶詳細資料
+        refresh_valuation: 更新估價
+        valuation_source: 由 %{provider} 估價，上次更新於 %{date}
+        link_valuation: 透過 %{provider} 自動更新價值
+        link_valuation_description: 這筆房產的價值目前只能手動更新。
+    update_balances:
+      invalid_currency: 請從清單中選擇幣別。
+      invalid_purchase_date: 請輸入買入日期，不能是未來的日期，也不能早於 30 年前。
+    refresh_valuation:
+      queued: 已開始更新估價，新的價值很快就會顯示。
+      not_linked: 這筆房產沒有連結估價供應商。
+      not_configured: 尚未設定 %{provider}。請到「設定 → 自行代管」新增它的 API 金鑰，才能更新這筆估價。
+    link_valuation:
+      linked: 已連結 %{provider}，並更新了房產價值。
+      link_failed: '%{provider} 無法為這筆房產估價，因此沒有連結。請確認地址正確，然後再試一次。'
+      not_linkable: 這筆房產無法連結到該供應商。請確認地址完整且位於支援的國家，並且帳戶幣別與供應商相符。
+    subtypes:
+      apartment:
+        short: 公寓
+        long: 公寓
+      plot:
+        short: 土地
+        long: 建地／土地
+      commercial:
+        short: 商用
+        long: 商用不動產
+      rented:
+        short: 出租
+        long: 出租物件
+      agri_land:
+        short: 農地
+        long: 農業用地
+    form_tabs:
+      address: 地址
+      aria_label: 房產詳細資料
+      overview: 概覽
+      value: 價值

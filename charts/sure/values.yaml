@@ -68,6 +68,19 @@ rails:
     #   name: external-assistant-secret
     #   key: token
 
+# Email delivery configuration.
+# SMTP_PASSWORD is sensitive. If the chart creates the app Secret, a non-empty
+# rails.secret.values.SMTP_PASSWORD is injected automatically; otherwise provide
+# SMTP_PASSWORD through rails.extraEnvVars with valueFrom.secretKeyRef.
+email:
+  sender: ""
+  appDomain: ""
+  smtpAddress: ""
+  smtpPort: ""
+  smtpUsername: ""
+  smtpTlsEnabled: ""
+  smtpTlsSkipVerify: ""
+
 # Database: CloudNativePG (operator chart dependency) and a Cluster CR (optional)
 cloudnative-pg:
   config:
@@ -79,6 +92,10 @@ cnpg:
     enabled: true  # create a CNPG Cluster custom resource for an in-cluster Postgres
     name: "sure-db"
     instances: 1   # set to 3+ for HA
+    # PostgreSQL image for the Cluster. Empty: the CNPG operator's default (PostgreSQL 18 with the
+    # operator this chart installs). Set it to pin a version, e.g. ghcr.io/cloudnative-pg/postgresql:18.1-system-trixie.
+    # Changing the major version of an existing cluster is a major upgrade: read CNPG's upgrade docs and take a backup first.
+    imageName: ""
     storage:
       size: 10Gi
       storageClassName: ""
@@ -490,17 +507,22 @@ hpa:
     targetCPUUtilizationPercentage: 70
 
 # Pipelock: AI agent security proxy (optional)
-# Provides forward proxy (outbound HTTPS scanning) and MCP reverse proxy
+# Provides forward proxy (outbound HTTPS tunnel controls) and MCP reverse proxy
 # (inbound MCP traffic scanning for prompt injection, DLP, tool poisoning).
-# More info: https://github.com/luckyPipewrench/pipelock
+# More info: https://github.com/pipelab-org/pipelock
 pipelock:
   enabled: false
   image:
-    repository: ghcr.io/luckypipewrench/pipelock
-    tag: "2.2.0"
+    repository: ghcr.io/pipelab-org/pipelock
+    # Stable release pinned to its multi-architecture manifest digest.
+    tag: "3.8.0@sha256:9ac2bdf26ca104a5b2f5dfe4e90f0396ec9feb554152d50aac42f75ec268197f"
     pullPolicy: IfNotPresent
     imagePullSecrets: []
   replicas: 1
+  # Time Pipelock gets to close its signed receipt chain on shutdown. Closing
+  # takes longer as recorded history grows; a pod killed first keeps its
+  # receipts but leaves the run unsealed. Pipelock 3.7+ uses 10 minutes.
+  terminationGracePeriodSeconds: 600
   # Pipelock run mode: strict, balanced, audit
   mode: balanced
   # Trusted domains: allow internal services whose public DNS resolves to private IPs.
@@ -516,6 +538,12 @@ pipelock:
     port: 8889
     # Auto-computed when empty: http://<fullname>:<service.port>/mcp
     upstream: ""
+    # Listener auth Pipelock requires; the Secret wins if both are set.
+    # See docs/hosting/pipelock.md.
+    authTokenSecret:
+      name: ""
+      key: token
+    allowUnauthenticated: true
   # WebSocket proxy: bidirectional frame scanning for ws/wss connections.
   # Runs on the same listener as the forward proxy at /ws?url=<ws-url>.
   websocketProxy:
@@ -530,8 +558,17 @@ pipelock:
     originPolicy: rewrite          # rewrite, forward, or strip
   # MCP tool policy: pre-execution rules for tool calls (shell obfuscation, etc.)
   mcpToolPolicy:
-    enabled: true
+    # Enable only when at least one rule is configured; pipelock rejects an
+    # enabled mcp_tool_policy with no rules.
+    enabled: false
     action: warn
+    # Example:
+    #   rules:
+    #     - name: redirect-fetch
+    #       toolPattern: "^(fetch|web_fetch)$"
+    #       action: redirect
+    #       redirectProfile: safe-fetch
+    rules: []
     # Redirect profiles: route matched tool calls to audited handler programs instead
     # of blocking. The handler returns a synthetic MCP response. Fail-closed on error.
     # Example:
@@ -550,6 +587,35 @@ pipelock:
     action: warn
     windowSize: 20
     maxGap: 3
+  # Request body scanning: detects prompt-injection payloads in cleartext HTTP,
+  # reverse-proxy, and WebSocket bodies. It cannot inspect encrypted HTTPS tunnel
+  # bodies unless TLS interception is separately configured and its CA trusted.
+  # In enforce mode, prompt-injection findings hard-block non-provider
+  # destinations even when action is "warn"; trusted provider hosts (OpenAI,
+  # Anthropic, etc.) remain exempt via the response_scanning exemption list.
+  requestBodyScanning:
+    enabled: true
+    action: warn               # warn or block
+    maxBodyBytes: 5242880      # 5 MB; fail-closed above this
+    scanHeaders: true          # scan request headers for DLP
+    headerMode: sensitive      # "sensitive" or "all"
+  # Health watchdog (pipelock 2.4+): /health returns 503 when any subsystem
+  # heartbeat goes stale. Enabled by default in pipelock; exposed here so
+  # operators can opt into per-subsystem detail in the health payload.
+  healthWatchdog:
+    enabled: true
+    intervalSeconds: 2
+    exposeSubsystems: false    # include per-subsystem map in /health response
+  # Flight recorder: signed, hash-chained action receipts. Enabled by default in
+  # Pipelock, but inert until both dir and signingKeyPath are set and mounted.
+  # Use extraVolumes/extraVolumeMounts below to mount persistent storage and a
+  # Secret containing the signing key.
+  flightRecorder:
+    enabled: true
+    requireReceipts: false      # true = fail closed if allow-path receipt cannot be emitted
+    redact: true                # redact DLP-shaped content before writing receipts
+    dir: ""                     # e.g. /var/lib/pipelock/evidence
+    signingKeyPath: ""          # e.g. /run/secrets/pipelock/flight-recorder-signing.key
   service:
     type: ClusterIP
   resources:
@@ -563,14 +629,23 @@ pipelock:
   tolerations: []
   affinity: {}
   topologySpreadConstraints: []
+  extraVolumes: []
+  extraVolumeMounts: []
 
-  # Prometheus Operator ServiceMonitor for /metrics on the proxy port
+  # Dedicated listener for /metrics and /stats. Pipelock 3.8+ no longer serves
+  # them on the proxy port. It has no authentication, so it stays off unless
+  # enabled here or by serviceMonitor.enabled; restrict who can reach it.
+  metrics:
+    enabled: false
+    port: 9091
+
+  # Prometheus Operator ServiceMonitor for /metrics on the metrics port.
+  # Enabling it also enables the metrics listener above.
   serviceMonitor:
     enabled: false
     interval: 30s
     scrapeTimeout: 10s
     path: /metrics
-    portName: proxy      # matches Service port name "proxy" (8888)
     additionalLabels: {}
 
   # Ingress for MCP reverse proxy (port 8889) — external AI assistants need this in k8s
@@ -601,8 +676,10 @@ pipelock:
     includeBlocked: true
 
   # Escape hatch: ADDITIONAL config sections appended to pipelock.yaml.
-  # Use for sections not covered by structured values above (session_profiling,
-  # data_budget, adaptive_enforcement, kill_switch, sandbox, reverse_proxy, etc.)
+  # Use for sections not covered by structured values above. Examples:
+  # session_profiling, data_budget, adaptive_enforcement, kill_switch, sandbox,
+  # reverse_proxy, redaction, browser_shield, mediation_envelope, learn,
+  # media_policy, a2a_scanning, emit (OTel agent.threat.detection attributes).
   # Do NOT duplicate keys already rendered above - behavior is parser-dependent.
   extraConfig: {}
 
@@ -610,4 +687,5 @@ pipelock:
   # NOTE: This only guards the rails.externalAssistant path. Direct MCP access
   # (/mcp endpoint with MCP_API_TOKEN) is not detectable from Helm values.
   # For full coverage, also ensure pipelock is enabled whenever MCP_API_TOKEN is set.
-  requireForExternalAssistant: false
+  # Set false only when you deliberately accept direct external-assistant traffic.
+  requireForExternalAssistant: true

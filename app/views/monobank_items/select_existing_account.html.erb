@@ -1,0 +1,6 @@
+<%= render ProviderItem::AccountSelectionComponent.new(
+      item: @monobank_item,
+      options: monobank_account_options(@available_accounts),
+      return_to: @return_to,
+      account: @account
+    ) %>

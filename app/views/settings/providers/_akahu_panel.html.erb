@@ -1,0 +1,14 @@
+<%= render ProviderItem::PanelComponent.new(
+      items: local_assigns[:akahu_items] || @akahu_items || Current.family.akahu_items.active.ordered,
+      new_item: Current.family.akahu_items.build(name: t("akahu_items.default_connection_name")),
+      error_message: local_assigns[:error_message] || @error_message
+    ) do |panel| %>
+  <% panel.with_setup_steps do %>
+    <%= render "settings/providers/setup_steps",
+               steps: [
+                 t("settings.providers.akahu_panel.step_1_html", link: link_to(t("providers.akahu.name"), "https://my.akahu.nz/developers", target: "_blank", rel: "noopener noreferrer", class: "text-link underline")),
+                 t("settings.providers.akahu_panel.step_2"),
+                 t("settings.providers.akahu_panel.step_3")
+               ] %>
+  <% end %>
+<% end %>

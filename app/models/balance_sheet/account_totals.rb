@@ -16,9 +16,12 @@ class BalanceSheet::AccountTotals
   private
     attr_reader :family, :user, :sync_status_monitor
 
-    AccountRow = Data.define(:account, :converted_balance, :is_syncing, :included_in_finances) do
+    AccountRow = Data.define(:account, :converted_balance, :is_syncing, :included_in_finances, :exclude_from_reports) do
       def syncing? = is_syncing
       def included_in_finances? = included_in_finances
+      # Whether this account is excluded from financial reports, dashboards,
+      # and exports.
+      def exclude_from_reports? = exclude_from_reports
 
       # Allows Rails path helpers to generate URLs from the wrapper
       def to_param = account.to_param
@@ -55,7 +58,8 @@ class BalanceSheet::AccountTotals
           account: account,
           converted_balance: converted_balance_for(account),
           is_syncing: sync_status_monitor.account_syncing?(account),
-          included_in_finances: finance_account_ids.nil? || finance_account_ids.include?(account.id)
+          included_in_finances: finance_account_ids.nil? || finance_account_ids.include?(account.id),
+          exclude_from_reports: account.exclude_from_reports?
         )
       end
     end
@@ -95,11 +99,14 @@ class BalanceSheet::AccountTotals
     end
 
     # Converts an account's balance to the family's currency using pre-fetched exchange rates.
+    # An account in a currency with no rate at all converts to 0, so it is
+    # left out of every total rather than counted at 1; its row still
+    # shows its own balance, and the page says the currency is missing.
     # @return [BigDecimal] balance in the family's currency
     def converted_balance_for(account)
       return account.balance if account.currency == family.currency
 
       rate = exchange_rates[account.currency]
-      account.balance * rate
+      rate ? account.balance * rate : BigDecimal(0)
     end
 end

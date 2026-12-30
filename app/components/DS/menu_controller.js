@@ -2,10 +2,12 @@ import {
   autoUpdate,
   computePosition,
   flip,
+  limitShift,
   offset,
   shift,
 } from "@floating-ui/dom";
 import { Controller } from "@hotwired/stimulus";
+import { floatingStrategy } from "utils/floating_strategy";
 
 /**
  * Strict action-list menu. Container is `role="menu"`, items are
@@ -24,10 +26,21 @@ export default class extends Controller {
   };
 
   connect() {
-    this.show = this.showValue;
     this.boundUpdate = this.update.bind(this);
     this.addEventListeners();
-    this.startAutoUpdate();
+    // Every menu renders closed, so one that connects open is a copy Turbo
+    // cached while it was open, brought back by Back.
+    this.close();
+  }
+
+  // Derived from the content element's own class rather than tracked as
+  // separate state. A Turbo morph (e.g. the same-page refresh after this
+  // menu's own "disable account" action) re-renders the content element
+  // closed without going through toggle()/close(), which would otherwise
+  // leave a plain instance property out of sync with the DOM — swallowing
+  // the next click because toggle() would think it still needs to close.
+  get show() {
+    return !this.contentTarget.classList.contains("hidden");
   }
 
   disconnect() {
@@ -103,23 +116,36 @@ export default class extends Controller {
   };
 
   toggle = () => {
-    this.show = !this.show;
-    this.contentTarget.classList.toggle("hidden", !this.show);
-    this.buttonTarget.setAttribute("aria-expanded", this.show.toString());
-    if (this.show) {
+    const nextShow = !this.show;
+    this.contentTarget.classList.toggle("hidden", !nextShow);
+    this.buttonTarget.setAttribute("aria-expanded", nextShow.toString());
+    if (nextShow) {
+      // Resolve the positioning mode once, as the panel opens. The layout
+      // around the trigger is stable for the life of the open panel.
+      this.positionStrategy = floatingStrategy(this.element);
       this.update();
+      this.startAutoUpdate();
       this.#focusFirstMenuItem();
+    } else {
+      this.stopAutoUpdate();
     }
   };
 
   close() {
-    this.show = false;
     this.contentTarget.classList.add("hidden");
     this.buttonTarget.setAttribute("aria-expanded", "false");
+    this.stopAutoUpdate();
   }
 
   #menuItems() {
-    return Array.from(this.contentTarget.querySelectorAll('[role="menuitem"]'));
+    // Include selectable roles (menuitemradio/menuitemcheckbox) so roving focus
+    // and keyboard handling work for single/multi-select menus, not just plain
+    // action items.
+    return Array.from(
+      this.contentTarget.querySelectorAll(
+        '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]',
+      ),
+    );
   }
 
   #focusFirstMenuItem() {
@@ -151,22 +177,37 @@ export default class extends Controller {
 
     const isSmallScreen = !window.matchMedia("(min-width: 768px)").matches;
     const useMobileFullwidth = isSmallScreen && this.mobileFullwidthValue;
+    const strategy = this.positionStrategy || floatingStrategy(this.element);
+    // Commit the positioning mode before measuring so Floating UI resolves
+    // the offset parent under the same mode the coordinates are applied in.
+    this.contentTarget.style.position = strategy;
 
     computePosition(this.buttonTarget, this.contentTarget, {
       placement: useMobileFullwidth ? "bottom" : this.placementValue,
-      middleware: [offset(this.offsetValue), flip({ padding: 5 }), shift({ padding: 5 })],
-      strategy: "fixed",
+      middleware: [
+        offset(this.offsetValue),
+        flip({ padding: 5 }),
+        // A panel that fits neither above nor below slides over its trigger
+        // rather than off the screen. The limiter keeps it touching the
+        // trigger, so it still scrolls away with it.
+        shift({
+          padding: 5,
+          crossAxis: true,
+          limiter: limitShift({ mainAxis: false }),
+        }),
+      ],
+      strategy,
     }).then(({ x, y }) => {
       if (useMobileFullwidth) {
         Object.assign(this.contentTarget.style, {
-          position: "fixed",
+          position: strategy,
           left: "0px",
           width: "100vw",
           top: `${y}px`,
         });
       } else {
         Object.assign(this.contentTarget.style, {
-          position: "fixed",
+          position: strategy,
           left: `${x}px`,
           top: `${y}px`,
           width: "",

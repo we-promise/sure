@@ -10,16 +10,19 @@ tr:
       apr_placeholder: '15.99'
       available_credit: Kullanılabilir kredi
       available_credit_placeholder: '10000'
+      credit_limit: "Kredi limiti"
+      credit_limit_placeholder: '10000'
       expiration_date: Son kullanma tarihi
       minimum_payment: Asgari ödeme
       minimum_payment_placeholder: '100'
+      simplefin_balance_sign_auto: Otomatik
+      simplefin_balance_sign_credit: Alacak (banka size borçlu)
+      simplefin_balance_sign_debt: Borç (bankaya borçlusunuz)
+      simplefin_balance_sign_description: Geçersiz kılmayı yalnızca SimpleFIN belirsiz bir işaret bildirdiğinde kullanın. Otomatik seçeneği işlem geçmişini ve sağlayıcı bakiyesini kullanmaya devam eder.
+      simplefin_balance_sign_label: SimpleFIN bakiyesinin anlamı
+      treat_balance_as_available_credit_description: Bankanız bu kartın bakiyesini borç tutarı yerine kalan kullanılabilir kredi olarak bildiriyorsa etkinleştirin. Bu durumda borç, bankanızın bildirdiği kredi limitinden veya bankanız limit bildirmiyorsa Kullanılabilir kredi alanından hesaplanır.
+      treat_balance_as_available_credit_label: Bakiye kullanılabilir kredidir
+      treat_balance_as_available_credit_limit_note: "Bankanız bir limit bildirmiyorsa, kartın toplam limitini Kullanılabilir kredi alanına girin: borç bu değerden hesaplanır. Kredi limiti alanı borcu değiştirmez; yalnızca limitin ne kadarının kullanılmış olarak gösterileceğini belirler."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Kartın toplam limitini Kullanılabilir kredi alanına girin: borç bu değerden hesaplanır. Kredi limiti alanı borcu değiştirmez; yalnızca limitin ne kadarının kullanılmış olarak gösterileceğini belirler."
     new:
       title: Kredi kartı bilgilerini girin
-    overview:
-      amount_owed: Borç Tutarı
-      annual_fee: Yıllık Ücret
-      apr: Yıllık Faiz Oranı (APR)
-      available_credit: Kullanılabilir Kredi
-      expiration_date: Son Kullanma Tarihi
-      minimum_payment: Asgari Ödeme
-      unknown: Bilinmiyor

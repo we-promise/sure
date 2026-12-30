@@ -26,7 +26,7 @@
             </ul>
             <p class="text-xs text-warning mt-2">
               <%= icon "alert-triangle", size: "xs", class: "inline-block mr-1" %>
-              <%= t("snaptrade_items.setup_accounts.free_tier_note", default: "SnapTrade free tier allows 5 brokerage connections. Check your SnapTrade dashboard for current usage.") %>
+              <%= t("snaptrade_items.setup_accounts.free_tier_note", default: "SnapTrade free tier allows 20 brokerage connections.") %>
             </p>
           </div>
         </div>
@@ -70,11 +70,27 @@
           </p>
         </div>
         <div class="flex gap-3 justify-center">
+          <%
+            brokerage_connect_href = if @snaptrade_item.credentials_configured?
+              connect_snaptrade_item_path(
+                @snaptrade_item,
+                return_to: "setup_accounts",
+                accountable_type: params[:accountable_type]
+              )
+            else
+              snaptrade_authorize_path(
+                item_id: @snaptrade_item.id,
+                accountable_type: params[:accountable_type],
+                return_to: params[:return_to]
+              )
+            end
+            brokerage_connect_frame = @snaptrade_item.credentials_configured? ? "_top" : snaptrade_authorize_frame
+          %>
           <%= render DS::Link.new(
             text: t("snaptrade_items.setup_accounts.try_again", default: "Connect Brokerage"),
             variant: "primary",
-            href: connect_snaptrade_item_path(@snaptrade_item),
-            frame: "_top"
+            href: brokerage_connect_href,
+            frame: brokerage_connect_frame
           ) %>
           <%= render DS::Link.new(
             text: t("snaptrade_items.setup_accounts.back_to_settings", default: "Back to Settings"),
@@ -119,11 +135,18 @@
                         <%= number_to_currency(snaptrade_account.current_balance || 0, unit: Money::Currency.new(snaptrade_account.currency || "USD").symbol) %>
                       </p>
                       <% if snaptrade_account.account_number.present? %>
-                        <p class="text-xs text-secondary"><%= t("snaptrade_items.setup_accounts.account_number", default: "Account:") %> •••<%= snaptrade_account.account_number.last(4) %></p>
+                        <p class="text-xs text-secondary"><%= t("snaptrade_items.setup_accounts.account_number", default: "Account:") %> <%= mask_last4(snaptrade_account.account_number) %></p>
                       <% end %>
                     </label>
                   </div>
-                  <div class="mt-3 pl-7" onclick="event.stopPropagation();">
+                  <div class="mt-3 pl-7" data-controller="stop-propagation" data-action="click->stop-propagation#stop">
+                    <%= render DS::Select.new(
+                      form: form,
+                      method: "account_types[#{snaptrade_account.id}]",
+                      items: @account_type_options.map { |label, value| { label: label, value: value } },
+                      selected: snaptrade_account.suggested_account_type,
+                      label: t("snaptrade_items.setup_accounts.account_type_label")
+                    ) %>
                     <label for="sync_start_<%= snaptrade_account.id %>" class="block text-xs text-secondary mb-1">
                       <%= t("snaptrade_items.setup_accounts.sync_start_date_label", default: "Import transactions from:") %>
                     </label>
@@ -131,7 +154,7 @@
                            id="sync_start_<%= snaptrade_account.id %>"
                            name="sync_start_dates[<%= snaptrade_account.id %>]"
                            value="<%= snaptrade_account.sync_start_date %>"
-                           onclick="event.stopPropagation();"
+                           data-action="click->stop-propagation#stop"
                            autocomplete="off"
                            class="bg-container border border-primary rounded px-2 py-1 text-sm text-primary">
                     <p class="text-xs text-secondary mt-1">

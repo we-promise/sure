@@ -54,6 +54,10 @@ module Accountable
       subtype_label_for(subtype, format: :long)
     end
 
+    def subtype_options_for_select
+      self::SUBTYPES.keys.map { |subtype| [ long_subtype_label_for(subtype), subtype ] }
+    end
+
     def favorable_direction
       classification == "asset" ? "up" : "down"
     end
@@ -95,7 +99,9 @@ module Accountable
         if account.currency == family.currency
           account.balance
         else
-          account.balance * (rates[account.currency] || 1)
+          # No rate at all: left out, not counted at 1.
+          rate = rates[account.currency]
+          rate ? account.balance * rate : 0
         end
       }
     end

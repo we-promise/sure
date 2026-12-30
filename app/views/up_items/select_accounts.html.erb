@@ -1,0 +1,6 @@
+<%= render ProviderItem::AccountSelectionComponent.new(
+      item: @up_item,
+      options: up_account_options(@available_accounts),
+      return_to: @return_to,
+      accountable_type: @accountable_type
+    ) %>

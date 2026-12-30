@@ -1,0 +1,48 @@
+---
+zh-TW:
+  activerecord:
+    attributes:
+      rule:
+        new_rule_group_name: 新群組
+        rule_group: 群組
+    errors:
+      models:
+        rule:
+          min_actions: 至少須有一個動作
+          conflicting_note_actions: "規則不能同時設定並附加交易備註"
+          duplicate_actions: 規則不能有重複的動作 %{types}
+          nested_conditions: 複合條件不能巢狀使用
+          split_not_alone: 拆分規則不能包含其他動作
+        rule/action:
+          attributes:
+            value:
+              invalid_config: 必須是有效的拆分設定
+              invalid_split_count: 必須有 %{min} 到 %{max} 筆拆分
+              split_name_required: 第 %{index} 筆拆分缺少名稱
+              split_name_too_long: 第 %{index} 筆拆分的名稱過長（最多 255 個字元）
+              split_name_invalid: 第 %{index} 筆拆分的名稱含有無效字元
+              split_type_invalid: 第 %{index} 筆拆分的方式必須是固定金額或百分比
+              split_share_invalid: 第 %{index} 筆拆分的數值必須是正數
+              split_category_invalid: 第 %{index} 筆拆分的分類不屬於這個家庭
+              split_merchant_invalid: 第 %{index} 筆拆分的商家不屬於這個家庭
+              split_tags_invalid: 第 %{index} 筆拆分含有不屬於這個家庭的標籤
+              percentages_must_total_100: 百分比總和必須為 100（目前為 %{total}）
+              fixed_requires_exact_amount_condition: 使用固定金額拆分時，規則必須包含一個比對確切交易金額的條件（例如：金額 = 42.00），否則無法確保拆分總和等於每筆符合交易的總額
+              fixed_shares_must_equal_condition_amount: 拆分金額的總和必須等於 %{amount}，也就是這條規則的條件所要求的確切金額
+        rule/condition:
+          attributes:
+            value:
+              regex_invalid: 不是有效的正規表示式
+              regex_too_complex: 過於複雜，無法安全執行
+              regex_too_long: 過長（最多 %{count} 個字元）
+              regex_backreference: 不能使用反向參照（\1 到 \9）
+    models:
+      rule: 規則
+  rule:
+    actions:
+      set_transaction_merchant:
+        not_accessible: 商家屬於您無法存取的帳戶
+        unassigned: '%{name}（已不再指派）'
+        unavailable: 商家已無法使用
+    conditions:
+      unsupported_label: 不支援（%{type}）

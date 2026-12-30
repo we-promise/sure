@@ -1,0 +1,172 @@
+---
+ca:
+  redbark_items:
+    default_name: Connexió de Redbark
+    default_connection_name: Connexió de Redbark
+    sync_status:
+      no_accounts: No s'han trobat comptes
+      synced:
+        one: '%{count} compte sincronitzat'
+        other: '%{count} comptes sincronitzats'
+      synced_with_setup: '%{linked} sincronitzats, %{unlinked} pendents de configurar'
+    institution_summary:
+      none: No hi ha entitats connectades
+      count:
+        one: '%{count} entitat'
+        other: '%{count} entitats'
+    errors:
+      provider_not_configured: El proveïdor Redbark no està configurat
+    syncer:
+      accounts_need_setup: "%{count} comptes necessiten configuració..."
+      calculating_balances: Calculant els saldos...
+      checking_account_configuration: Comprovant la configuració dels comptes...
+      importing_accounts: Important comptes des de Redbark...
+      processing_transactions: Processant les transaccions...
+    sync:
+      success: Sincronització iniciada
+    panel:
+      save_and_connect: Desa la configuració
+      update_connection: Actualitza la configuració
+      step_1: Crea una clau API a app.redbark.com, a l'apartat Settings
+      step_2: Introdueix la teva clau API a continuació i fes clic al botó Desa
+      step_3: Un cop connectat correctament, ves a la pestanya Comptes per configurar els comptes nous
+      optional: (Opcional)
+      optional_with_default: (opcional, per defecte %{default_value})
+      fields:
+        api_key:
+          label: Clau API
+          placeholder_new: rbk_live_...
+          placeholder_update: Introdueix una clau API nova per actualitzar-la
+    create:
+      success: Connexió de Redbark creada correctament
+    update:
+      success: Connexió de Redbark actualitzada
+    destroy:
+      success: Connexió de Redbark eliminada
+    index:
+      title: Connexions de Redbark
+    loading:
+      loading_message: Carregant els comptes de Redbark...
+      loading_title: Carregant
+    redbark_item:
+      accounts_need_setup: Els comptes necessiten configuració
+      delete: Elimina la connexió
+      deletion_in_progress: eliminació en curs...
+      error: Error
+      no_accounts_description: Aquesta connexió encara no té cap compte enllaçat.
+      no_accounts_title: Sense comptes
+      requires_update: La connexió necessita actualització
+      setup_action: Configura els comptes nous
+      setup_description: '%{linked} de %{total} comptes enllaçats. Tria els tipus de compte per als comptes de Redbark que acabes d''importar.'
+      setup_needed: Comptes nous a punt per configurar
+      status: Sincronitzat fa %{timestamp}
+      status_never: Mai sincronitzat
+      status_with_summary: Darrera sincronització fa %{timestamp} - %{summary}
+      syncing: Sincronitzant...
+      total: Total
+      unlinked: Sense enllaçar
+      update_credentials: Actualitza les credencials
+    select_accounts:
+      accounts_selected: comptes seleccionats
+      api_error: 'Error de l''API: %{message}'
+      cancel: Cancel·la
+      configure_name_in_redbark: 'No es pot importar: configura el nom del compte a Redbark'
+      description: Selecciona els comptes que vols enllaçar al teu compte de %{product_name}.
+      link_accounts: Enllaça els comptes seleccionats
+      no_accounts_found: No s'han trobat comptes. Comprova la configuració de la clau API.
+      no_api_token: La clau API de Redbark no està configurada. Configura-la a Configuració.
+      no_credentials_configured: Configura primer les credencials de Redbark a la configuració de proveïdors.
+      no_name_placeholder: (Sense nom)
+      title: Selecciona comptes de Redbark
+    select_existing_account:
+      account_already_linked: Aquest compte ja està enllaçat a un proveïdor
+      all_accounts_already_linked: Tots els comptes de Redbark ja estan enllaçats
+      api_error: 'Error de l''API: %{message}'
+      cancel: Cancel·la
+      configure_name_in_redbark: 'No es pot importar: configura el nom del compte a Redbark'
+      description: Selecciona un compte de Redbark per enllaçar-lo amb aquest compte. Les transaccions se sincronitzaran i es deduplicaran automàticament.
+      link_account: Enllaça el compte
+      no_account_specified: No s'ha especificat cap compte
+      no_accounts_found: No s'han trobat comptes de Redbark. Comprova la configuració de la clau API.
+      no_api_token: La clau API de Redbark no està configurada. Configura-la a Configuració.
+      no_credentials_configured: Configura primer les credencials de Redbark a la configuració de proveïdors.
+      no_name_placeholder: (Sense nom)
+      title: Enllaça %{account_name} amb Redbark
+    link_accounts:
+      no_api_token: "La clau API de Redbark no està configurada. Configura-la a Configuració."
+    link_existing_account:
+      no_api_token: No s'ha trobat la clau API de Redbark. Configura-la a la configuració de proveïdors.
+      account_already_linked: Aquest compte ja està enllaçat a un proveïdor
+      api_error: 'Error de l''API: %{message}'
+      invalid_account_name: No es pot enllaçar un compte sense nom
+      provider_account_already_linked: Aquest compte de Redbark ja està enllaçat a un altre compte
+      provider_account_not_found: No s'ha trobat el compte de Redbark
+      missing_parameters: Falten paràmetres obligatoris
+      success: '%{account_name} s''ha enllaçat correctament amb Redbark'
+    setup_accounts:
+      no_api_token: La clau API de Redbark no està configurada. Comprova la configuració de la connexió.
+      account_type_label: 'Tipus de compte:'
+      accounts_count:
+        one: '%{count} compte disponible'
+        other: '%{count} comptes disponibles'
+      all_accounts_linked: Tots els teus comptes de Redbark ja estan configurats.
+      api_error: 'Error de l''API: %{message}'
+      creating: Creant comptes...
+      fetch_failed: No s'han pogut obtenir els comptes
+      import_selected: Importa els comptes seleccionats
+      instructions: Selecciona els comptes que vols importar de Redbark. Pots triar-ne diversos.
+      no_accounts: No s'han trobat comptes sense enllaçar en aquesta connexió de Redbark.
+      no_accounts_to_setup: No hi ha comptes per configurar
+      select_all: Selecciona-ho tot
+      account_types:
+        skip: Omet aquest compte
+        depository: Compte corrent o d'estalvis
+        credit_card: Targeta de crèdit
+        loan: Préstec o hipoteca
+        other_asset: Altre actiu
+      subtype_labels:
+        depository: 'Subtipus de compte:'
+        credit_card: ''
+        loan: 'Tipus de préstec:'
+        other_asset: ''
+      subtype_messages:
+        credit_card: Les targetes de crèdit es configuraran automàticament com a comptes de targeta de crèdit.
+        other_asset: No calen opcions addicionals per a altres actius.
+      subtypes:
+        depository:
+          checking: Compte corrent
+          savings: Estalvis
+          hsa: Compte d'estalvi per a salut
+          cd: Dipòsit a termini
+          money_market: Mercat monetari
+        loan:
+          mortgage: Hipoteca
+          student: Préstec d'estudis
+          auto: Préstec d'automòbil
+          other: Altre préstec
+      balance: Saldo
+      cancel: Cancel·la
+      choose_account_type: 'Tria el tipus de compte correcte per a cada compte de Redbark:'
+      create_accounts: Crea els comptes
+      creating_accounts: Creant comptes...
+      historical_data_range: 'Període de dades històriques:'
+      subtitle: Tria els tipus de compte correctes per als comptes importats
+      sync_start_date_help: Selecciona fins a quina data vols sincronitzar l'historial de transaccions.
+      sync_start_date_label: 'Comença a sincronitzar transaccions des de:'
+      title: Configura els teus comptes de Redbark
+    setup_required:
+      setup_steps: "Passos de configuració:"
+      setup_step_1_html: "Ves a <strong>Configuració → Proveïdors</strong>"
+      setup_step_2_html: "Localitza la secció <strong>Redbark</strong>"
+      setup_step_3: "Introdueix la teva clau API de Redbark"
+      setup_step_4: "Torna aquí per enllaçar els teus comptes"
+      title: Connecta primer Redbark
+      not_configured_title: Redbark encara no està connectat
+      not_configured_description: Afegeix la teva clau API de Redbark a la configuració de proveïdors i torna aquí per enllaçar comptes.
+      go_to_provider_settings: Ves a la configuració de proveïdors
+    complete_account_setup:
+      all_skipped: S'han omès tots els comptes. No s'ha creat cap compte.
+      creation_failed: 'No s''han pogut crear els comptes: %{error}'
+      creation_failed_count: "No s'han pogut crear %{count} compte(s)."
+      no_accounts: No hi ha comptes per configurar.
+      success: S'han creat correctament %{count} compte(s).

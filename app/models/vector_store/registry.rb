@@ -6,9 +6,9 @@ class VectorStore::Registry
   }.freeze
 
   class << self
-    # Returns the configured adapter instance.
-    # Reads from VECTOR_STORE_PROVIDER env var, falling back to :openai
-    # when OpenAI credentials are present.
+    # Returns the configured adapter instance. Which store is used comes from
+    # Ai::Config (Ai::LegacyEnvConfig keeps the rule: VECTOR_STORE_PROVIDER,
+    # else pgvector on Anthropic installs, else OpenAI's store when the key is for OpenAI itself).
     def adapter
       name = adapter_name
       return nil unless name
@@ -21,11 +21,17 @@ class VectorStore::Registry
     end
 
     def adapter_name
-      explicit = ENV["VECTOR_STORE_PROVIDER"].presence
-      return explicit.to_sym if explicit && ADAPTERS.key?(explicit.to_sym)
+      Ai::Config.current.vector_store_backend
+    end
 
-      # Default: use OpenAI when credentials are available
-      :openai if openai_access_token.present?
+    # True when pgvector is the effective vector store — whether set explicitly
+    # via VECTOR_STORE_PROVIDER or selected by the Anthropic default above.
+    # Single source of truth shared with the migration that provisions
+    # `vector_store_chunks`, so the table is created exactly when pgvector is in
+    # use (an Anthropic-default install would otherwise skip it and fail on the
+    # missing table).
+    def pgvector_effective?
+      adapter_name == :pgvector
     end
 
     private
@@ -42,17 +48,21 @@ class VectorStore::Registry
         end
       end
 
+      # The `embed` route's vector store endpoint.
       def build_openai
-        token = openai_access_token
-        return nil unless token.present?
+        endpoint = Ai::Config.current.routes_for(:embed).map(&:endpoint).find(&:vector_store?)
+        return nil unless endpoint&.api_key
 
-        VectorStore::Openai.new(
-          access_token: token,
-          uri_base: ENV["OPENAI_URI_BASE"].presence || Setting.openai_uri_base
-        )
+        VectorStore::Openai.new(endpoint:)
       end
 
       def build_pgvector
+        # Gate on availability (extension present, or table already created)
+        # so an Anthropic-default install on a Postgres without pgvector
+        # degrades to the assistant's "provider_not_configured" message
+        # instead of raising raw PG errors mid-chat.
+        return nil unless VectorStore::Pgvector.available?
+
         VectorStore::Pgvector.new
       end
 
@@ -61,10 +71,6 @@ class VectorStore::Registry
         api_key = ENV["QDRANT_API_KEY"].presence
 
         VectorStore::Qdrant.new(url: url, api_key: api_key)
-      end
-
-      def openai_access_token
-        ENV["OPENAI_ACCESS_TOKEN"].presence || Setting.openai_access_token
       end
   end
 end

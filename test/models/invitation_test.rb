@@ -7,59 +7,11 @@ class InvitationTest < ActiveSupport::TestCase
     @inviter = @invitation.inviter
   end
 
-  test "accept_for adds user to family when email matches" do
-    user = users(:empty)
-    user.update_columns(family_id: families(:empty).id, role: "admin")
-    assert user.family_id != @family.id
+  test "cannot invite the inviter's own email" do
+    invitation = @family.invitations.build(email: @inviter.email.upcase, role: "member", inviter: @inviter)
 
-    invitation = @family.invitations.create!(email: user.email, role: "member", inviter: @inviter)
-    assert invitation.pending?
-    result = invitation.accept_for(user)
-
-    assert result
-    user.reload
-    assert_equal @family.id, user.family_id
-    assert_equal "member", user.role
-    invitation.reload
-    assert invitation.accepted_at.present?
-  end
-
-  test "accept_for returns false when user email does not match" do
-    user = users(:family_member)
-    assert user.email != @invitation.email
-
-    result = @invitation.accept_for(user)
-
-    assert_not result
-    user.reload
-    assert_equal families(:dylan_family).id, user.family_id
-    @invitation.reload
-    assert_nil @invitation.accepted_at
-  end
-
-  test "accept_for updates role when user already in family" do
-    user = users(:family_member)
-    user.update!(family_id: @family.id, role: "member")
-    invitation = @family.invitations.create!(email: user.email, role: "admin", inviter: @inviter)
-    original_family_id = user.family_id
-
-    result = invitation.accept_for(user)
-
-    assert result
-    user.reload
-    assert_equal original_family_id, user.family_id
-    assert_equal "admin", user.role
-    invitation.reload
-    assert invitation.accepted_at.present?
-  end
-
-  test "accept_for returns false when invitation not pending" do
-    @invitation.update!(accepted_at: 1.hour.ago)
-    user = users(:empty)
-
-    result = @invitation.accept_for(user)
-
-    assert_not result
+    assert_not invitation.valid?
+    assert invitation.errors.of_kind?(:email, :own_email)
   end
 
   test "cannot create invitation when email has pending invitation from another family" do
@@ -110,6 +62,32 @@ class InvitationTest < ActiveSupport::TestCase
     assert invitation.valid?
   end
 
+  test "re-inviting an email with an expired unaccepted invitation replaces it without raising" do
+    email = "expired-reinvite@example.com"
+
+    expired = @family.invitations.create!(email: email, role: "member", inviter: @inviter)
+    expired.update_column(:expires_at, 1.day.ago)
+
+    invitation = nil
+    assert_nothing_raised do
+      invitation = @family.invitations.create!(email: email, role: "admin", inviter: @inviter)
+    end
+
+    assert invitation.pending?
+    assert_not Invitation.exists?(expired.id), "stale expired invitation should be removed"
+    assert_equal 1, @family.invitations.where(email: email).count
+  end
+
+  test "re-invite does not remove a still-pending duplicate (validation blocks first)" do
+    email = "still-pending@example.com"
+    pending = @family.invitations.create!(email: email, role: "member", inviter: @inviter)
+
+    duplicate = @family.invitations.build(email: email, role: "admin", inviter: @inviter)
+    assert_not duplicate.valid?
+
+    assert Invitation.exists?(pending.id), "an unexpired pending invitation must be preserved"
+  end
+
   test "can create invitation in same family (uniqueness scoped to family)" do
     email = "same-family-test@example.com"
 
@@ -122,26 +100,35 @@ class InvitationTest < ActiveSupport::TestCase
     assert_includes invitation.errors[:email], "has already been invited to this family"
   end
 
-  test "accept_for applies guest role defaults" do
-    user = users(:family_member)
-    user.update!(
-      family_id: @family.id,
-      role: "member",
-      ui_layout: "dashboard",
-      show_sidebar: true,
-      show_ai_sidebar: true,
-      ai_enabled: false
-    )
-    invitation = @family.invitations.create!(email: user.email, role: "guest", inviter: @inviter)
+  test "an email that already belongs to an account can be invited like any other" do
+    invitation = @family.invitations.build(email: users(:empty).email, role: "member", inviter: @inviter)
 
-    result = invitation.accept_for(user)
-
-    assert result
-    user.reload
-    assert_equal "guest", user.role
-    assert user.ui_layout_intro?
-    assert_not user.show_sidebar?
-    assert_not user.show_ai_sidebar?
-    assert user.ai_enabled?
+    assert invitation.valid?
   end
+
+  test "emailable? is true when managed without checking SMTP" do
+    ConfigurationHealth.expects(:new).never
+
+    assert Invitation.emailable?(self_hosted: false)
+  end
+
+  test "emailable? is true when self-hosted with SMTP configured" do
+    stub_smtp_status(:configured)
+
+    assert Invitation.emailable?(self_hosted: true)
+  end
+
+  test "emailable? is false when self-hosted without fully configured SMTP" do
+    %i[not_configured incomplete not_checked disabled].each do |status|
+      stub_smtp_status(status)
+
+      assert_not Invitation.emailable?(self_hosted: true), "expected #{status} not to send"
+    end
+  end
+
+  private
+
+    def stub_smtp_status(status)
+      ConfigurationHealth.any_instance.stubs(:smtp).returns(stub(status: status))
+    end
 end

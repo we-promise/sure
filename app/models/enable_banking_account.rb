@@ -1,10 +1,13 @@
 class EnableBankingAccount < ApplicationRecord
-  include CurrencyNormalizable, Encryptable
+  include CurrencyNormalizable, Encryptable, IgnorableProviderAccount
 
   # Encrypt raw payloads if ActiveRecord encryption is configured
   if encryption_ready?
     encrypts :raw_payload
     encrypts :raw_transactions_payload
+    # Not deterministic: the IBAN is never looked up by value, so equal IBANs
+    # need not share a ciphertext.
+    encrypts :iban
   end
 
   belongs_to :enable_banking_item
@@ -105,7 +108,12 @@ class EnableBankingAccount < ApplicationRecord
 
     update!(
       current_balance: nil,
-      currency: parse_currency(snapshot[:currency]) || "EUR",
+      # Preserve an established currency when the snapshot omits or mangles it
+      # (normalized, so blank/invalid stored values still fall through) —
+      # EUR only for records that never had a valid currency. Mirrors the
+      # equivalent Lunch Flow fix; PSD2 payloads usually carry currency, so
+      # this is parity/safety rather than an observed failure.
+      currency: parse_currency(snapshot[:currency]) || parse_currency(currency) || "EUR",
       name: build_account_name(snapshot),
       account_id: snapshot[:uid],
       uid: snapshot[:identification_hash] || snapshot[:uid],
@@ -126,6 +134,13 @@ class EnableBankingAccount < ApplicationRecord
     )
   end
 
+  # Keeps the session-scoped identifiers current without storing anything else,
+  # so an ignored account can still sync once the user links it.
+  def refresh_session_identifiers!(account_snapshot)
+    snapshot = account_snapshot.with_indifferent_access
+    update!(account_id: snapshot[:uid], identification_hashes: snapshot[:identification_hashes] || identification_hashes)
+  end
+
   def upsert_enable_banking_transactions_snapshot!(transactions_snapshot)
     assign_attributes(
       raw_transactions_payload: transactions_snapshot
@@ -134,7 +149,13 @@ class EnableBankingAccount < ApplicationRecord
     save!
   end
 
+  writes_unless_ignored :upsert_enable_banking_snapshot!, :upsert_enable_banking_transactions_snapshot!
+
   private
+
+    def ignored_snapshot_reset
+      { current_balance: nil, raw_payload: nil, raw_transactions_payload: nil }
+    end
 
     def build_account_name(snapshot)
       # Try to build a meaningful name from the account data

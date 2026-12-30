@@ -20,8 +20,15 @@ class BalanceSheet::ClassificationGroup
     classification == "asset" ? "plus" : "minus"
   end
 
+  # Accounts that count towards totals: included in the viewer's finances and
+  # not excluded from reports. Account groups use the same rule.
+  def self.counted_accounts(accounts)
+    accounts.select { |a| a.respond_to?(:included_in_finances?) ? a.included_in_finances? : true }
+            .reject { |a| a.respond_to?(:exclude_from_reports?) && a.exclude_from_reports? }
+  end
+
   def total
-    accounts.select { |a| a.respond_to?(:included_in_finances?) ? a.included_in_finances? : true }.sum(&:converted_balance)
+    self.class.counted_accounts(accounts).sum(&:converted_balance)
   end
 
   def syncing?

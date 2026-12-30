@@ -1,0 +1,14 @@
+<%= render ProviderItem::PanelComponent.new(
+      item: Current.family.redbark_items.first_or_initialize(name: t("redbark_items.default_connection_name")),
+      error_message: local_assigns[:error_message] || @error_message,
+      i18n_scope: "redbark_items.panel"
+    ) do |panel| %>
+  <% panel.with_setup_steps do %>
+    <%= render "settings/providers/setup_steps",
+               steps: [
+                 t("redbark_items.panel.step_1"),
+                 t("redbark_items.panel.step_2"),
+                 t("redbark_items.panel.step_3")
+               ] %>
+  <% end %>
+<% end %>

@@ -4,6 +4,9 @@ class Provider::SnaptradeAdapter < Provider::Base
 
   # Register this adapter with the factory
   Provider::Factory.register("SnaptradeAccount", self)
+  declares_connection key: "snaptrade", name: "SnapTrade", linked_accounts: :linked_accounts, panel: { auto_open: "manage" },
+                      metadata: { region: "US / CA", kinds: %w[Investment], maturity: :beta, logo_text: "ST", logo_color: "#16a34a", domain: "snaptrade.com" },
+                      lists: { settings_page: %i[ordered], settings_panel: ->(items) { items.includes(:snaptrade_accounts).ordered } }
 
   # Define which account types this provider supports
   # SnapTrade specializes in investment/brokerage accounts
@@ -38,20 +41,20 @@ class Provider::SnaptradeAdapter < Provider::Base
     "snaptrade"
   end
 
-  # Build a SnapTrade provider instance with family-specific credentials
-  # @param family [Family] The family to get credentials for (required)
-  # @return [Provider::Snaptrade, nil] Returns nil if credentials are not configured
+  # Build a SnapTrade provider instance for a family's authorized item
+  # @param family [Family] The family to get an authorized item for (required)
+  # @return [Provider::Snaptrade, nil] Returns nil if the family has no authorized item
   def self.build_provider(family: nil)
     return nil unless family.present?
 
-    # Get family-specific credentials
-    snaptrade_item = family.snaptrade_items.where.not(client_id: nil).first
-    return nil unless snaptrade_item&.credentials_configured?
+    # Without an OAuth app an OAuth token cannot be refreshed, so only a
+    # Personal-key item can be used.
+    items = family.snaptrade_items.syncable
+    items = items.where(oauth_token_type: SnaptradeItem::PERSONAL_KEY_TOKEN_TYPE) unless Provider::Snaptrade.oauth_configured?
+    snaptrade_item = items.ordered.first
+    return nil unless snaptrade_item
 
-    Provider::Snaptrade.new(
-      client_id: snaptrade_item.client_id,
-      consumer_key: snaptrade_item.consumer_key
-    )
+    Provider::Snaptrade.new(snaptrade_item)
   end
 
   def sync_path

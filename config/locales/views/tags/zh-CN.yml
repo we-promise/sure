@@ -14,10 +14,18 @@ zh-CN:
       empty: 暂无标签
       new: 新建标签
       tags: 标签管理
+      delete_all: 删除全部
+    menu:
+      label: 编辑标签
     new:
       new: 新建标签
+    summary:
+      add: 添加标签
+      title: "标签：%{names}"
     tag:
       delete: 删除
       edit: 编辑
     update:
       updated: 标签已更新
+    destroy_all:
+      all_deleted: 所有标签已删除

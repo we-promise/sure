@@ -1,0 +1,14 @@
+<%= render ProviderItem::PanelComponent.new(
+      items: local_assigns[:up_items] || @up_items || Current.family.up_items.active.ordered,
+      new_item: Current.family.up_items.build(name: t("up_items.default_connection_name")),
+      error_message: local_assigns[:error_message] || @error_message
+    ) do |panel| %>
+  <% panel.with_setup_steps do %>
+    <%= render "settings/providers/setup_steps",
+               steps: [
+                 t("settings.providers.up_panel.step_1_html", link: link_to(t("providers.up.name"), "https://api.up.com.au", target: "_blank", rel: "noopener noreferrer", class: "text-link underline")),
+                 t("settings.providers.up_panel.step_2"),
+                 t("settings.providers.up_panel.step_3")
+               ] %>
+  <% end %>
+<% end %>

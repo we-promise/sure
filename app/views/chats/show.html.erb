@@ -1,4 +1,4 @@
-<div data-controller="chat hotkey">
+<div data-controller="chat hotkey" data-chat-response-timeout-value="<%= Chat.response_timeout_ms %>">
   <%= turbo_frame_tag chat_frame do %>
     <%= turbo_stream_from @chat %>
 
@@ -7,6 +7,10 @@
     <div class="flex flex-col h-full">
       <div class="md:p-4">
         <%= render "chats/chat_nav", chat: @chat %>
+
+        <% if Current.user.ai_enabled? %>
+          <%= render "shared/ai_worker_health_warning", message: t("chats.worker_unhealthy_warning") %>
+        <% end %>
 
         <% if show_demo_warning? %>
           <%= render "shared/demo_warning",
@@ -33,7 +37,7 @@
 
       <%# DESKTOP - Chat form %>
       <div class="px-4 pt-4 lg:pt-0 lg:mt-auto sticky lg:static left-0 bottom-0 w-full bg-surface">
-        <%= render "messages/chat_form", chat: @chat %>
+        <%= render "chats/chat_composer", chat: @chat %>
       </div>
     </div>
   <% end %>

@@ -16,38 +16,27 @@ class Invitation < ApplicationRecord
   validate :no_duplicate_pending_invitation_in_family
   validate :inviter_is_admin
   validate :no_other_pending_invitation, on: :create
+  validate :not_inviting_self, on: :create
 
   before_validation :normalize_email
   before_validation :generate_token, on: :create
+  before_create :remove_expired_duplicates_in_family
   before_create :set_expiration
 
   scope :pending, -> { where(accepted_at: nil).where("expires_at > ?", Time.current) }
   scope :accepted, -> { where.not(accepted_at: nil) }
 
+  # Self-hosted installs email invitations only when SMTP is fully configured;
+  # otherwise the admin shares the invitation link by hand.
+  def self.emailable?(self_hosted:)
+    !self_hosted || ConfigurationHealth.new.smtp.status == :configured
+  end
+
   def pending?
     accepted_at.nil? && expires_at > Time.current
   end
 
-  def accept_for(user)
-    return false if user.blank?
-    return false unless pending?
-    return false unless emails_match?(user)
-
-    transaction do
-      user.update!(family_id: family_id, role: role.to_s)
-      update!(accepted_at: Time.current)
-      auto_share_existing_accounts(user) if family.share_all_by_default?
-    end
-    true
-  end
-
   private
-
-    def emails_match?(user)
-      inv_email = email.to_s.strip.downcase
-      usr_email = user.email.to_s.strip.downcase
-      inv_email.present? && usr_email.present? && inv_email == usr_email
-    end
 
     def generate_token
       loop do
@@ -58,6 +47,29 @@ class Invitation < ApplicationRecord
 
     def set_expiration
       self.expires_at = 3.days.from_now
+    end
+
+    # An expired, never-accepted invitation still occupies the partial unique
+    # index `index_invitations_on_email_and_family_id_pending` (predicate
+    # `accepted_at IS NULL`), but the `pending` scope treats it as gone because
+    # of the `expires_at > now` clause. The duplicate-guard validation therefore
+    # passes, and the INSERT collides with the index, raising RecordNotUnique.
+    # Removing the stale row inside the create transaction frees the slot so the
+    # re-invite can proceed. It runs only after validations pass, so a still
+    # pending (non-expired) invitation can never be removed here.
+    def remove_expired_duplicates_in_family
+      return if email.blank?
+
+      scope = self.class.where(family_id: family_id, accepted_at: nil)
+                        .where("expires_at <= ?", Time.current)
+
+      scope = if self.class.encryption_ready?
+        scope.where(email: email)
+      else
+        scope.where("LOWER(email) = ?", email.to_s.strip.downcase)
+      end
+
+      scope.delete_all
     end
 
     def normalize_email
@@ -93,16 +105,14 @@ class Invitation < ApplicationRecord
       errors.add(:email, "has already been invited to this family") if exists
     end
 
-    def inviter_is_admin
-      inviter.admin?
+    # The inviter already has an account, and an invitation never moves one.
+    def not_inviting_self
+      return if email.blank? || inviter.nil?
+
+      errors.add(:email, :own_email) if email == inviter.email.to_s.strip.downcase
     end
 
-    def auto_share_existing_accounts(user)
-      records = family.accounts.where.not(owner_id: user.id).pluck(:id).map do |account_id|
-        { account_id: account_id, user_id: user.id, permission: "read_write",
-          include_in_finances: true, created_at: Time.current, updated_at: Time.current }
-      end
-
-      AccountShare.insert_all(records, unique_by: %i[account_id user_id]) if records.any?
+    def inviter_is_admin
+      inviter.admin?
     end
 end
