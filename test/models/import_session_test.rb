@@ -1,6 +1,8 @@
 require "test_helper"
 
 class ImportSessionTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   setup do
     @family = families(:empty)
   end
@@ -56,6 +58,24 @@ class ImportSessionTest < ActiveSupport::TestCase
     assert_source_mapping session, "Merchant", "merchant-1", transaction.merchant
     assert_source_mapping session, "Tag", "tag-1", transaction.tags.first
     assert_source_mapping session, "Transaction", "txn-1", transaction
+  end
+
+  test "accounts an import session creates belong to the publisher" do
+    family = families(:dylan_family)
+    session = family.import_sessions.create!(expected_chunks: 1)
+    session.attach_chunk!(
+      sequence: 1,
+      client_chunk_id: "entities",
+      content: build_ndjson(entity_records),
+      filename: "entities.ndjson",
+      content_type: "application/x-ndjson"
+    )
+
+    session.publish_later(user: users(:family_member))
+    perform_enqueued_jobs(only: ImportSessionJob)
+
+    assert session.reload.complete?, session.error_details.to_s
+    assert_equal users(:family_member), family.accounts.find_by!(name: "Session Checking").owner
   end
 
   test "links a property to its cost tag when the tag arrives in a later chunk" do
@@ -295,7 +315,7 @@ class ImportSessionTest < ActiveSupport::TestCase
       content_type: "application/x-ndjson"
     )
 
-    ImportSessionJob.stub(:perform_later, ->(_import_session) { raise StandardError, "queue offline" }) do
+    ImportSessionJob.stub(:perform_later, ->(*) { raise StandardError, "queue offline" }) do
       error = assert_raises(ImportSession::EnqueueError) do
         session.publish_later
       end

@@ -882,13 +882,7 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
       { "QIF" => :qif_import_with_embedded_account, "CSV" => :csv_import_with_account }.each do |kind, build|
         name = "#{sharing} #{kind} savings"
         imports = 2.times.map do
-          send(build, name, user: member).tap do |import|
-            post publish_import_url(import)
-            # The job runs outside the request, without a current user.
-            Current.reset
-            perform_enqueued_jobs(only: ImportJob)
-            assert_equal "complete", import.reload.status, import.error
-          end
+          send(build, name, user: member).tap { |import| publish_as_job(import) }
         end
 
         account = families(:dylan_family).accounts.where(name: name).sole
@@ -896,6 +890,32 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
         assert_equal imports.map(&:id).sort, account.entries.where(entryable_type: "Transaction").pluck(:import_id).sort
         assert_equal sharing == "shared", users(:family_admin).accessible_accounts.exists?(account.id)
       end
+    end
+  end
+
+  test "a member's transactions import uses the accounts their accounts import created" do
+    member = users(:family_member)
+    sign_in member
+
+    %w[private shared].each do |sharing|
+      families(:dylan_family).update!(default_account_sharing: sharing)
+      name = "#{sharing} imported checking"
+      accounts_import = families(:dylan_family).imports.create!(
+        type: "AccountImport", raw_file_str: "type,name,balance,currency\ndepository,#{name},100.00,USD",
+        entity_type_col_label: "type", name_col_label: "name", amount_col_label: "balance", currency_col_label: "currency", date_format: "%Y-%m-%d"
+      )
+      accounts_import.generate_rows_from_csv
+      accounts_import.reload.sync_mappings
+      accounts_import.mappings.account_types.sole.update!(value: "Depository")
+
+      publish_as_job(accounts_import)
+      transactions_import = csv_import_with_account(name, user: member)
+      publish_as_job(transactions_import)
+
+      account = families(:dylan_family).accounts.where(name: name).sole
+      assert_equal member, account.owner
+      assert account.entries.exists?(import: transactions_import)
+      assert_equal sharing == "shared", users(:family_admin).accessible_accounts.exists?(account.id)
     end
   end
 
@@ -911,6 +931,21 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert accounts(:depository).entries.exists?(import: import)
+  end
+
+  test "a QIF import is not published with matches made for someone else meanwhile" do
+    member = users(:family_member)
+    import = qif_import_with_embedded_account(accounts(:investment).name)
+    import.match_accounts_visible_to(member)
+    QifImport.find(import.id).match_accounts_visible_to(users(:family_admin))
+
+    assert_no_enqueued_jobs(only: ImportJob) do
+      assert_raises(Import::AlreadyClaimedError) { import.publish_later(user: member) }
+    end
+    assert import.reload.pending?
+
+    import.match_accounts_visible_to(member)
+    assert_enqueued_with(job: ImportJob) { import.publish_later(user: member) }
   end
 
   test "a published QIF import can be deleted after one of its accounts is gone" do
@@ -1149,6 +1184,14 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # The job runs outside the request, without a current user.
+    def publish_as_job(import)
+      post publish_import_url(import)
+      Current.reset
+      perform_enqueued_jobs(only: ImportJob)
+      assert_equal "complete", import.reload.status, import.error
+    end
+
     def csv_import_with_account(name, user:)
       import = families(:dylan_family).imports.create!(
         type: "TransactionImport", raw_file_str: "date,amount,name,account\n2024-01-01,-10.00,Test #{SecureRandom.hex(4)},#{name}",

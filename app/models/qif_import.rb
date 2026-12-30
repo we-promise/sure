@@ -135,8 +135,15 @@ class QifImport < Import
 
       visible = matchable_accounts(user).where(name: qif_account_names)
       matches = visible.pluck(:name, :id).to_h.merge(visible.where(id: Account.writable_by(user).select(:id)).pluck(:name, :id).to_h)
-      update_column(:column_mappings, (column_mappings || {}).merge("qif_account_ids" => matches))
+      update_column(:column_mappings, (column_mappings || {}).merge("qif_account_ids" => matches, "qif_accounts_matched_for" => user.id))
     end
+  end
+
+  # Someone else publishing or deleting this import at the same moment may have
+  # replaced the matches that were checked for this user.
+  def accounts_matched_for?(user)
+    matched_for = column_mappings&.dig("qif_accounts_matched_for")
+    user.nil? || matched_for.nil? || matched_for == user.id
   end
 
   def preexisting_target_account_ids

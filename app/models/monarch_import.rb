@@ -257,9 +257,7 @@ class MonarchImport < Import
       targets = included_target_mappings.to_h { |mapping| [ MonarchImport::Converter.source_id(mapping.key), mapping.target ] }
       imported = Family::DataImporter.new(family, ndjson(result.records), import: self, account_targets: targets).import!
 
-      created = family.accounts.where(id: imported[:account_ids])
-      created.update_all({ import_id: id, owner_id: publisher&.id }.compact)
-      created.each(&:auto_share_with_family!) if family.share_all_by_default?
+      Account.where(id: imported[:account_ids]).update_all(import_id: id)
       Entry.where(id: imported[:entry_ids]).update_all(import_id: id)
       update!(summary: summary.merge("records" => imported[:summary]))
     end

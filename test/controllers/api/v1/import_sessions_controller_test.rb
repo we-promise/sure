@@ -220,7 +220,7 @@ class Api::V1::ImportSessionsControllerTest < ActionDispatch::IntegrationTest
       content_type: "application/x-ndjson"
     )
 
-    ImportSessionJob.stub(:perform_later, ->(_import_session) { raise StandardError, "redis://secret.local/0" }) do
+    ImportSessionJob.stub(:perform_later, ->(*) { raise StandardError, "redis://secret.local/0" }) do
       post publish_api_v1_import_session_url(session), headers: api_headers(@api_key)
     end
 

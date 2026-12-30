@@ -304,6 +304,7 @@ class Import < ApplicationRecord
       # complete means a competing request finished publishing between the
       # controller's check and this claim; importing means another job owns it.
       raise AlreadyClaimedError, "Import is already claimed" if importing? || reverting? || complete?
+      raise AlreadyClaimedError, "Import was matched for someone else" unless accounts_matched_for?(user)
       raise InvalidRowDataError, self.class.blank_date_error_message if blank_dates?
       raise "Import is not publishable" unless publishable?
 
@@ -571,6 +572,12 @@ class Import < ApplicationRecord
       mapping.save(validate: false)
     end
     mappings.reset
+  end
+
+  # Whether any stored account matches were made in this user's view. Checked
+  # under the lock that claims the import. Subclasses that store them override it.
+  def accounts_matched_for?(user)
+    true
   end
 
   def mapping_steps

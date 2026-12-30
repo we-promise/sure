@@ -227,7 +227,7 @@ class ImportSession < ApplicationRecord
   end
   private :create_chunk!
 
-  def publish_later
+  def publish_later(user: Current.user)
     previous_status = nil
     should_enqueue = false
 
@@ -246,7 +246,7 @@ class ImportSession < ApplicationRecord
     return unless should_enqueue
 
     begin
-      ImportSessionJob.perform_later(self)
+      ImportSessionJob.perform_later(self, publisher_id: user&.id)
     rescue => error
       with_lock do
         reload
@@ -259,7 +259,7 @@ class ImportSession < ApplicationRecord
     end
   end
 
-  def publish
+  def publish(publisher_id: nil)
     return unless prepare_for_publish!
 
     Rails.logger.info("ImportSession publish started import_session_id=#{id}")
@@ -267,6 +267,7 @@ class ImportSession < ApplicationRecord
     # Loaded once, so the link pass below reuses each chunk's downloaded file.
     chunks = imports.ordered_by_sequence.to_a
     chunks.each do |import|
+      import.publisher_id = publisher_id
       process_chunk!(import)
     end
     # A property and its cost tag can arrive in different chunks, so the links
