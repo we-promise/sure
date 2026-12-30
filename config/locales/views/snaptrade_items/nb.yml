@@ -65,6 +65,7 @@ nb:
       success: Koblet til SnapTrade-kontoen.
       failed: 'Kunne ikke koble til kontoen: %{message}'
       not_found: Fant ikke kontoen.
+      provider_account_already_linked: "Denne SnapTrade-kontoen er allerede koblet til en annen konto"
     connections:
       unknown_brokerage: Ukjent megler
     delete_connection:
@@ -121,6 +122,7 @@ nb:
       requires_update: Tilkoblingen må oppdateres
       error: Synkroniseringsfeil
       status: Sist synkronisert for %{timestamp} siden – %{summary}
+      status_without_summary: Sist synkronisert for %{timestamp} siden
       status_never: Aldri synkronisert
       reconnect: Koble til på nytt
       connect_brokerage: Koble til megler

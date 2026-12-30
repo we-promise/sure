@@ -9,8 +9,8 @@ RSpec.describe 'API V1 Account Statements', type: :request do
   let(:user) do
     family.users.create!(
       email: 'api-user@example.com',
-      password: 'password123',
-      password_confirmation: 'password123',
+      password: 'Password123!',
+      password_confirmation: 'Password123!',
       role: 'admin'
     )
   end
@@ -28,8 +28,8 @@ RSpec.describe 'API V1 Account Statements', type: :request do
   let(:guest) do
     family.users.create!(
       email: 'api-guest@example.com',
-      password: 'password123',
-      password_confirmation: 'password123',
+      password: 'Password123!',
+      password_confirmation: 'Password123!',
       role: 'guest'
     )
   end
@@ -77,7 +77,7 @@ RSpec.describe 'API V1 Account Statements', type: :request do
       parameter name: :end_date, in: :query, type: :string, format: :date, required: false,
                 description: 'Only statements whose period starts on or before this date'
       parameter name: :page, in: :query, type: :integer, required: false, description: 'Page number (default: 1)'
-      parameter name: :per_page, in: :query, type: :integer, required: false, description: 'Items per page (default: 25, max: 100)'
+      parameter name: :per_page, in: :query, type: :integer, required: false, description: API_PER_PAGE_DESCRIPTION
 
       response '200', 'statements listed' do
         schema '$ref' => '#/components/schemas/AccountStatementCollection'
@@ -168,8 +168,8 @@ RSpec.describe 'API V1 Account Statements', type: :request do
         let(:member) do
           family.users.create!(
             email: 'api-member@example.com',
-            password: 'password123',
-            password_confirmation: 'password123',
+            password: 'Password123!',
+            password_confirmation: 'Password123!',
             role: 'member'
           )
         end

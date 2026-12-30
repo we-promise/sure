@@ -46,6 +46,10 @@ id:
       budget_at_risk: Anggaran
       budget_on_track: Anggaran
       maintained_goal_depleted: Dana cadangan
+      bill_not_covered: "Tagihan"
+      loan_payment_change: "Pembayaran pinjaman"
+      bank_fees: "Biaya"
+      fixed_commitments_ratio: "Komitmen tetap"
     meta:
       next_n_days:
         one: Hari berikutnya
@@ -66,6 +70,11 @@ id:
       idle_days:
         one: menganggur %{count} hari
         other: menganggur %{count} hari
+      of_income: "dari pendapatan"
+      short_on: "kurang pada %{date}"
+      fee_charges:
+        one: "%{count} biaya"
+        other: "%{count} biaya"
     actions:
       spending_anomaly: Lihat transaksi %{category}
       cash_flow_warning: Tinjau transaksi berulang
@@ -75,6 +84,10 @@ id:
       idle_cash: Buka rekening
       budget: Lihat anggaran
       maintained_goal_depleted: Lihat dana cadangan
+      bill_not_covered: "Buka rekening"
+      loan_payment_change: "Lihat pinjaman"
+      bank_fees: "Lihat biaya"
+      fixed_commitments_ratio: "Tinjau transaksi berulang"
     titles:
       spending_anomaly:
         above: "Pengeluaran %{category} cenderung meningkat"
@@ -93,6 +106,14 @@ id:
         one: Satu kategori perlu perhatian dalam anggaran Anda
         other: "%{count} kategori perlu perhatian dalam anggaran Anda"
       budget_on_track: Anggaran Anda berjalan sesuai rencana
+      bill_not_covered: "%{account} mungkin tidak mencukupi untuk %{name}"
+      loan_payment_change:
+        up: "Pembayaran %{account} akan naik"
+        down: "Pembayaran %{account} akan turun"
+      bank_fees: "Biaya pada %{account}"
+      fixed_commitments_ratio:
+        up: "Komitmen tetap mengambil porsi lebih besar dari pendapatan Anda"
+        over_half: "Komitmen tetap kini mengambil setengah atau lebih dari pendapatan Anda"
     templates:
       spending_anomaly:
         above: Anda diperkirakan akan menghabiskan %{projected_spend} untuk %{category} bulan ini, sekitar %{deviation_pct}% lebih banyak dari rata-rata bulanan terbaru sebesar %{baseline_spend}.
@@ -112,3 +133,17 @@ id:
         over: "%{categories} melebihi anggaran bulan ini. Anda telah menggunakan %{budget_spent_pct}% dari total anggaran sejauh ini."
         near: "%{categories} mendekati batas anggaran bulan ini. Anda telah menggunakan %{budget_spent_pct}% dari total anggaran sejauh ini."
       budget_on_track: Anda telah membelanjakan %{spent} dari anggaran %{budgeted} (%{budget_spent_pct}%) dan semuanya masih dalam batas yang ditentukan.
+      bill_not_covered: "%{name} sebesar %{amount} jatuh tempo pada %{due_on} dari %{account}. Dengan memperhitungkan tagihan dan pendapatan lain yang terjadwal di rekening tersebut hingga saat itu, saldonya akan kurang sekitar %{shortfall}."
+      loan_payment_change:
+        up: "Pembayaran %{account} Anda berubah dari %{previous_payment} menjadi %{new_payment} pada %{effective_on}, lebih tinggi %{change_pct}%, sesuai jadwal pinjaman dan suku bunga yang tercatat."
+        down: "Pembayaran %{account} Anda berubah dari %{previous_payment} menjadi %{new_payment} pada %{effective_on}, lebih rendah %{change_pct}%, sesuai jadwal pinjaman dan suku bunga yang tercatat."
+      bank_fees:
+        recurring: "%{account} dikenakan biaya sebesar %{amount} selama %{days} hari terakhir."
+        new: "%{account} dikenakan biaya sebesar %{amount} selama %{days} hari terakhir, setelah tidak ada biaya dalam %{days} hari sebelumnya."
+      fixed_commitments_ratio: "Komitmen berulang sebesar %{commitments} per bulan mengambil %{current_ratio}% dari pendapatan bulanan tipikal Anda sebesar %{income}, naik dari %{previous_ratio}% enam bulan lalu. %{explanation}"
+    fixed_commitments_ratio:
+      contributors: "Perubahan utama: %{list}."
+      contributor:
+        new: "%{name} (baru, %{amount} per bulan)"
+        raised: "%{name} (lebih tinggi %{amount} per bulan)"
+      income_fell: "Pendapatan bulanan tipikal Anda turun dari %{previous_income} menjadi %{current_income}."

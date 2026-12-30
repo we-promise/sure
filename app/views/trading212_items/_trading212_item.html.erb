@@ -1,5 +1,9 @@
 <%# locals: (trading212_item:, visible_accounts:) %>
 
+<% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(trading212_item, visible_accounts) %>
+
+<% sync_error = ProviderItem::CardComponent.visible_sync_error(trading212_item, visible_accounts) %>
+
 <%= tag.div id: dom_id(trading212_item) do %>
   <% unlinked_count = trading212_item.unlinked_accounts_count %>
 
@@ -29,15 +33,17 @@
                 <%= icon "alert-triangle", size: "sm", color: "warning" %>
                 <%= tag.span t(".requires_update") %>
               </div>
-            <% elsif trading212_item.sync_error.present? %>
+            <% elsif sync_error.present? %>
               <div class="text-secondary flex items-center gap-1">
-                <%= render DS::Tooltip.new(text: trading212_item.sync_error, icon: "alert-circle", size: "sm", color: "destructive", as: :span) %>
+                <%= render DS::Tooltip.new(text: sync_error, icon: "alert-circle", size: "sm", color: "destructive", as: :span) %>
                 <%= tag.span t(".error"), class: "text-destructive" %>
               </div>
             <% else %>
               <p class="text-secondary">
-                <% if trading212_item.last_synced_at %>
+                <% if trading212_item.last_synced_at && whole_connection_visible %>
                   <%= t(".synced", time: time_ago_in_words(trading212_item.last_synced_at), summary: trading212_item.sync_status_summary) %>
+                <% elsif trading212_item.last_synced_at %>
+                  <%= t(".synced_without_summary", time: time_ago_in_words(trading212_item.last_synced_at)) %>
                 <% else %>
                   <%= t(".never_synced") %>
                 <% end %>
@@ -87,7 +93,7 @@
         <% end %>
 
         <% stats = trading212_item.syncs.ordered.first&.sync_stats || {} %>
-        <%= render ProviderSyncSummary.new(stats: stats, provider_item: trading212_item, show_account_details: visible_accounts.size == trading212_item.accounts.size) %>
+        <%= render ProviderSyncSummary.new(stats: stats, provider_item: trading212_item, show_account_details: whole_connection_visible, show_account_counts: whole_connection_visible) %>
 
         <% if Current.user&.admin? %>
           <% if unlinked_count > 0 && trading212_item.accounts.empty? %>

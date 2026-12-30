@@ -20,6 +20,13 @@ class EnableBankingEntry::Processor
   # assigned to it, and the real payee is never read.
   WALLET_PREFIX = /\A(?:apple|google|samsung)\s+pay\s*:\s*/i
 
+  # Wise sends card payments without a counterparty, as two remittance lines: a
+  # CARD-<digits> id, then "Card transaction of 9.34 EUR issued by <merchant>".
+  # The id is skipped as a technical line and the wording before the merchant is
+  # removed, so the entry is named after the merchant.
+  CARD_REMITTANCE_ID = /\ACARD-\d+\z/i
+  CARD_TRANSACTION_PREFIX = /\ACard transaction of\s+[\d.,]+\s+[A-Z]{3}\s+issued by\s+/i
+
   # Guard against spurious matches from very short known merchant names (e.g. a
   # 2-letter FamilyMerchant name matching inside unrelated text, like "IT" would
   # inside "NAME IT" -- a real chain name observed in this issue's own data).
@@ -175,7 +182,8 @@ class EnableBankingEntry::Processor
   # "01.07.") is still recognized as technical.
   def self.technical_remittance_line?(value)
     line = value.to_s.strip
-    line.match?(/\A(POS|ATM)\s+\d+[.,]\d{2}\b.*\d{1,2}[.\/]\d{1,2}\.?\s+\d{2}:\d{2}\z/i)
+    line.match?(CARD_REMITTANCE_ID) ||
+      line.match?(/\A(POS|ATM)\s+\d+[.,]\d{2}\b.*\d{1,2}[.\/]\d{1,2}\.?\s+\d{2}:\d{2}\z/i)
   end
 
   # Prefer booking_date, fall back to value_date, then transaction_date.
@@ -627,7 +635,8 @@ class EnableBankingEntry::Processor
     end
 
     # The remittance lines describing who was paid, one per element, with any
-    # payment-wallet prefix removed and blank lines dropped.
+    # payment-wallet prefix and Wise's card-transaction wording removed and blank
+    # lines dropped.
     #
     # Stripping WALLET_PREFIX here rather than at each call site keeps every
     # consumer -- the known-merchant match, the merchant candidate and the entry
@@ -635,11 +644,11 @@ class EnableBankingEntry::Processor
     # reads data[:remittance_information] directly, so the wallet used to pay is
     # still recorded on the transaction.
     #
-    # @return [Array<String>] non-blank remittance lines, wallet prefix removed
+    # @return [Array<String>] non-blank remittance lines, wallet prefix and card wording removed
     def remittance_information_lines
       remittance = data[:remittance_information]
       Array.wrap(remittance)
-        .map { |value| value.to_s.strip.sub(WALLET_PREFIX, "").strip.presence }
+        .map { |value| value.to_s.strip.sub(WALLET_PREFIX, "").strip.sub(CARD_TRANSACTION_PREFIX, "").strip.presence }
         .compact
     end
 

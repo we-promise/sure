@@ -117,16 +117,16 @@ Overpayment Example:
 
 For this example we'll add a **Savings Account**.<br />
 
-> **Tip:** If you're adding a **credit card**, **loan**, or any other **debt**, be sure to select a **Credit Card** or **Liability** account type instead of **Cash**. This will ensure balances update correctly and match what your bank shows.
+> **Tip:** If you're adding a **credit card**, **loan**, or any other **debt**, be sure to select a **Credit Card** or **Liability** account type instead of **Bank account**. This will ensure balances update correctly and match what your bank shows.
 
-Most bank accounts (checking, savings, money market) are **Cash Accounts**
-1. Click **Add account** (on the dashboard) or **New account** (on the Accounts page), then choose **Cash**
+Checking, savings and money market accounts, and cash you keep, are all a **Bank account**.
+1. Click **Add account** (on the dashboard) or **New account** (on the Accounts page), then choose **Bank account**
 2. Choose **Enter account balance** to add the account manually. (If bank sync is configured, admins also see **Link with ...** provider options here.)
 3. Fill in the details:
    - **Account name**
    - **Balance on date** (the balance as of the **Opening balance date** below - that date defaults to two years ago, so set it to today if you're entering your current balance)
    - **Opening balance date**
-   - **Subtype** (this is where you specify checking, savings, or another type)
+   - **Subtype** (checking unless you change it to savings or another type)
 4. Click **Create Account** when you are ready to proceed.
 
 <img width="570" height="455" alt="Cash Account creation menu" src="assets/guide-account-modal.png" />
@@ -135,7 +135,7 @@ Most bank accounts (checking, savings, money market) are **Cash Accounts**
 
 Once created, you'll return to the **Home** screen.<br />
 You'll now see:
-- Your new cash account in the **Accounts** list (left side)
+- Your new account under **Cash** in the **Accounts** list (left side)
 - An overview of your accounts in the center, under the net worth bar.
 
 To get this bar moving let's add some transactions!

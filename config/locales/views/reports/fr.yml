@@ -41,6 +41,9 @@ fr:
       then_use: Ensuite, utilisez l'URL complète avec =IMPORTDATA() dans Google Sheets.
       title_no_key: "Clé API requise"
     index:
+      updating: "mise à jour en arrière-plan"
+      refresh: "Actualiser"
+      built_at: "Mis à jour il y a %{time}"
       date_range:
         from: Du
         to: Au
@@ -49,6 +52,7 @@ fr:
       next_period: Période suivante
       next_year: L'année prochaine
       period_label:
+        last_12_months: "%{start} – %{end}"
         all_time: "%{start} – %{end}"
         last_6_months: "%{start} – %{end}"
         past_year: "%{year}"
@@ -58,6 +62,7 @@ fr:
         quarter: Q%{quarter} %{year}
         ytd: Depuis le début de l'année %{year}
       periods:
+        last_12_months: "12 derniers mois"
         all_time: Tout le temps
         custom: Plage personnalisée
         last_6_months: 6 derniers mois
@@ -274,6 +279,25 @@ fr:
         uncategorized: Non catégorisé
       title: Répartition des activités
     trends:
+      category_trend:
+        year: "Année"
+        title: "Tendances par catégorie"
+        subtitle: "Totaux mensuels ou annuels des catégories sélectionnées, nets des remboursements."
+        selected:
+          other: "%{count} catégories"
+          one: "%{count} catégorie"
+        select: "Sélectionner des catégories"
+        search: "Rechercher des catégories"
+        prompt: "Sélectionnez des catégories pour voir leur tendance."
+        no_data: "Choisissez une période plus longue pour voir une tendance."
+        month: "Mois"
+        granularity_aria: "Granularité de la tendance"
+        filtered_by_tags: "Filtré par étiquettes"
+        data_table_period: "Période"
+        data_table_caption: "Valeurs de la tendance par période"
+        data_table: "Afficher le tableau de données"
+        clear: "Effacer"
+        apply: "Appliquer"
       avg_monthly_expenses: Dépenses mensuelles moyennes
       avg_monthly_income: Revenu mensuel moyen
       avg_monthly_savings: Épargne mensuelle moyenne
