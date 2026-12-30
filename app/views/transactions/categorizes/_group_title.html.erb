@@ -1,6 +1,6 @@
-<%= turbo_frame_tag "categorize_group_title" do %>
-  <div class="flex items-center gap-2">
-    <h2 class="text-lg font-semibold text-primary"><%= display_name %></h2>
+<%= turbo_frame_tag "categorize_group_title", class: "min-w-0 max-w-full" do %>
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="text-lg font-semibold text-primary min-w-0 wrap-anywhere"><%= display_name %></h2>
     <% if transaction_type == "income" %>
       <%= render DS::Pill.new(label: t("transactions.categorizes.show.type_income"), tone: :success, marker: false) %>
     <% elsif transaction_type == "expense" %>
