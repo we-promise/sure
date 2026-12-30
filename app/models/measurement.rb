@@ -4,6 +4,7 @@ class Measurement
   attr_reader :value, :unit
 
   VALID_UNITS = %w[sqft sqm mi km]
+  UNIT_SYMBOLS = { "sqm" => "m²" }.freeze
 
   validates :unit, inclusion: { in: VALID_UNITS }
   validates :value, presence: true
@@ -15,6 +16,6 @@ class Measurement
   end
 
   def to_s
-    "#{@value.to_i} #{@unit}"
+    "#{@value.to_i} #{UNIT_SYMBOLS.fetch(@unit, @unit)}"
   end
 end

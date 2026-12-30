@@ -1,0 +1,173 @@
+---
+id:
+  retirement_plans:
+    edit:
+      heading: Pengaturan kemandirian finansial
+    form:
+      safe_withdrawal_rate: Tingkat penarikan aman (%)
+      safe_withdrawal_rate_hint: Persentase portofolio yang Anda rencanakan untuk membiayai hidup setiap tahun. 4% adalah patokan umum.
+      expected_annual_return: Imbal hasil tahunan yang diharapkan (%)
+      savings_rate: Tingkat tabungan (%)
+      savings_rate_placeholder: Dihitung dari pemasukan dan pengeluaran Anda
+      savings_rate_hint: "Biarkan kosong untuk menggunakan tabungan aktual Anda, berdasarkan median pemasukan dan pengeluaran bulanan selama 12 bulan penuh terakhir. Tingkat ini diterapkan pada pemasukan terlacak Anda sebesar %{income} per tahun."
+      savings_rate_zero: Pengeluaran terlacak Anda sama dengan atau melebihi pemasukan terlacak Anda, sehingga tingkat tabungan turunan adalah 0% dan rencana tidak menambahkan apa pun dari pemasukan Anda. Tetapkan tingkat tabungan untuk merencanakan dengannya.
+      no_tracked_income: Tidak ada pemasukan yang terlacak dalam 12 bulan penuh terakhir, sehingga rencana tidak menambahkan apa pun dari pemasukan Anda, berapa pun tingkat tabungannya. Perhitungan ini mencakup pemasukan yang masuk ke rekening Anda.
+      retirement_date: Tanggal pensiun
+      retirement_date_hint: Jika pensiun pada tanggal pensiun Anda, rencana berhenti menabung dan mulai menarik dana pada hari tersebut. Jika pensiun sedini mungkin sesuai kecukupan dana, pensiun dimulai pada 1 Januari tahun yang ditemukan.
+      save: Simpan
+      planner_heading: Perencana tahun ke tahun
+      mode: Rencana untuk
+      modes:
+        traditional: Pensiun pada tanggal pensiun saya
+        fire: Pensiun sedini mungkin sesuai kecukupan dana
+      birth_year: Tahun lahir
+      end_age: Rencanakan hingga usia
+      inflation_rate: Inflasi (%)
+      returns_hint: Imbal hasil yang diharapkan adalah imbal hasil majemuk tahunan Anda sebelum inflasi. Angka-angka ini sebelum pajak.
+      return_volatility: Volatilitas imbal hasil (%)
+      return_volatility_hint: Seberapa jauh imbal hasil tahunan biasanya menyimpang dari yang diharapkan. 12% kurang lebih setara portofolio seimbang; saham saja berfluktuasi lebih besar.
+      funding_accounts: Danai rencana dari
+      funding_accounts_hint: Centang rekening yang menjadi sumber dana rencana Anda. Jika tidak ada yang dicentang, rencana menggunakan semua rekening tunai, investasi, dan kripto Anda.
+      success_target: Target keyakinan (%)
+    update:
+      success: Pengaturan kemandirian finansial disimpan
+    summary:
+      fi_number: Angka kemandirian finansial
+      fi_number_explainer: "%{expenses} biaya hidup per tahun dengan tingkat penarikan %{rate}"
+      assets: "%{amount} dalam tunai dan investasi"
+      progress: "%{percent}% tercapai"
+      independent: "Mandiri secara finansial · %{percent}%"
+      progress_aria: Progres menuju angka kemandirian finansial Anda
+      savings_rate: Tingkat tabungan
+      of_income: "dari %{income} per tahun"
+      derived: dari pemasukan dan pengeluaran Anda
+      savings_rate_zero: Pengeluaran terlacak Anda sama dengan atau melebihi pemasukan terlacak Anda, sehingga rencana tidak menambahkan apa pun dari pemasukan Anda. Tetapkan tingkat tabungan di pengaturan untuk merencanakan dengannya.
+      no_tracked_income: Tidak ada pemasukan yang terlacak dalam 12 bulan penuh terakhir, sehingga rencana tidak menambahkan apa pun dari pemasukan Anda, berapa pun tingkat tabungannya. Perhitungan ini mencakup pemasukan yang masuk ke rekening Anda.
+      no_expenses: Tambahkan pengeluaran untuk melihat angka kemandirian finansial Anda. Angka ini dihitung dari median pengeluaran bulanan selama 12 bulan penuh terakhir, tidak termasuk cicilan pinjaman, bunga yang dibayarkan, dan dana yang Anda investasikan.
+      unconverted:
+        one: 1 rekening tidak dihitung karena tidak memiliki nilai tukar untuk hari ini.
+        other: "%{count} rekening tidak dihitung karena tidak memiliki nilai tukar untuk hari ini."
+      edit: Pengaturan
+      planner: Perencana tahun ke tahun
+    show:
+      title: Perencana pensiun
+      subtitle: Portofolio Anda dari tahun ke tahun, hingga usia yang Anda rencanakan.
+      settings: Pengaturan
+      unconverted_streams:
+        one: 1 baris pengeluaran atau pemasukan tidak disertakan dalam rencana karena tidak memiliki nilai tukar untuk hari ini.
+        other: "%{count} baris pengeluaran atau pemasukan tidak disertakan dalam rencana karena tidak memiliki nilai tukar untuk hari ini."
+      unconverted_accounts:
+        one: 1 rekening tidak disertakan dalam rencana karena tidak memiliki nilai tukar untuk hari ini.
+        other: "%{count} rekening tidak disertakan dalam rencana karena tidak memiliki nilai tukar untuk hari ini."
+      monte_carlo: Peluang keberhasilan
+      monte_carlo_loading: Menjalankan %{paths} simulasi rencana Anda.
+      streams: Pengeluaran dan pemasukan
+      add_stream: Tambah
+      streams_explainer: Baris-baris ini menggerakkan rencana Anda dari tahun ke tahun.
+      living_costs_source:
+        line: "Angka kemandirian finansial Anda dihitung dari pengeluaran Anda selama 12 bulan terakhir hingga Anda menetapkan jumlah pada baris %{name}."
+        no_rate: "Angka kemandirian finansial Anda dihitung dari pengeluaran Anda selama 12 bulan terakhir, karena belum ada nilai tukar untuk mata uang baris %{name}. Setelah tersedia, perhitungan akan menggunakan jumlah baris tersebut."
+        spending: Angka kemandirian finansial Anda dihitung dari pengeluaran Anda selama 12 bulan terakhir. Baris-baris ini tidak mengubahnya.
+      living_costs_year:
+        with_date: "Sejak saat itu, rencana menggunakan jumlah tersebut jika baris mencakup %{year}, yaitu tahun tanggal pensiun yang Anda simpan."
+        date_passed: "Sejak saat itu, rencana menggunakan jumlah tersebut jika baris mencakup %{year}. Tanggal pensiun yang Anda simpan telah lewat, sehingga rencana memeriksa tahun ini."
+        fire_without_date: "Sejak saat itu, rencana menggunakan jumlah tersebut jika baris mencakup %{year}. Anda belum menyimpan tanggal pensiun, sehingga rencana memeriksa tahun ini, bukan tahun pensiun yang dihitungnya."
+        without_date: Sejak saat itu, rencana menggunakan jumlah tersebut jika baris mencakup tahun tanggal pensiun yang Anda simpan. Anda belum menyimpannya, sehingga tetap menggunakan pengeluaran Anda.
+      no_streams: Belum ada yang ditambahkan. Biaya hidup dan cicilan pinjaman Anda akan ditambahkan saat pertama kali Anda menyimpan pengaturan.
+      columns:
+        name: Nama
+        kind: Jenis
+        years: Tahun
+        amount: Jumlah
+      stream_kinds:
+        expense: Pengeluaran
+        income: Pemasukan
+        one_off: Satu kali
+      stream_years: "setiap tahun, %{from} hingga %{to}"
+      stream_once: "satu kali, %{year}"
+      now: sekarang
+      end_age: akhir rencana
+      fixed: jumlah tetap
+      edit: Edit
+      delete: Hapus
+      confirm_delete: Hapus %{name}?
+    planner:
+      add_spending: Tambah pengeluaran
+      settings: Pengaturan
+      needs:
+        birth_year: Tambahkan tahun lahir Anda di pengaturan untuk melihat rencana tahun ke tahun.
+        retirement_date: Tambahkan tanggal pensiun di pengaturan, atau beralih ke pensiun sedini mungkin sesuai kecukupan dana.
+        retirement_spending: Tambahkan pengeluaran yang perlu dibiayai saat pensiun untuk melihat seberapa lama dana bertahan. Tanpa pengeluaran, tahun mana pun akan mencukupi.
+        spending_unconverted: Pengeluaran pensiun Anda sedang menunggu nilai tukar ke mata uang Anda, sehingga belum ada yang dapat direncanakan.
+        years: Pengaturan Anda tidak menyisakan tahun untuk direncanakan. Periksa tahun lahir, usia target rencana, dan tanggal pensiun Anda.
+      outcome:
+        fire: "Berdasarkan imbal hasil yang diharapkan, Anda dapat pensiun pada %{year}, di usia %{age}, dan dana bertahan hingga akhir rencana."
+        fire_unreachable: "Berdasarkan imbal hasil yang diharapkan, tidak ada tahun pensiun yang bertahan hingga usia %{end_age}. Jika pensiun pada tahun terakhir dengan pengeluaran yang perlu didanai, dana habis di usia %{age}."
+        lasts: "Berdasarkan imbal hasil yang diharapkan, dana bertahan hingga usia %{end_age}."
+        runs_out: "Berdasarkan imbal hasil yang diharapkan, dana habis di usia %{age}."
+      assumptions: Imbal hasil yang diharapkan, bukan prakiraan. Sebelum pajak. Pertumbuhan menggunakan satu tingkat tahunan di seluruh rekening pendanaan Anda.
+      chart: Portofolio pada setiap akhir tahun, dalam nilai uang hari ini
+      table_label: Rencana Anda dari tahun ke tahun
+      columns:
+        year: Tahun
+        age: Usia
+        contribution: Disetor
+        withdrawal: Ditarik
+        growth: Pertumbuhan
+        end_value: Akhir tahun
+        end_value_real: Dalam nilai uang hari ini
+      milestones:
+        title: Tonggak pencapaian, dalam nilai uang hari ini
+        names:
+          fi_25: 25% dari angka FI Anda
+          fi_50: 50% dari angka FI Anda
+          fi_75: 75% dari angka FI Anda
+          fi_100: Kemandirian finansial
+          coast: Coast FI
+        reached: Tercapai
+        in_year: "%{year}, di usia %{age}"
+        not_reached: Tidak dalam rencana
+        coast_hint: "Coast FI adalah saat tabungan Anda saja, tanpa setoran tambahan apa pun, akan tumbuh mencapai angka FI Anda pada %{date}."
+        fire_before_fi_number: "Angka FI Anda adalah %{multiple} kali pengeluaran tahunan, sesuai aturan %{rate}. Pensiun pada %{year} hanya membutuhkan dana bertahan hingga usia %{end_age}, termasuk pemasukan seperti dana pensiun, sehingga bisa tercapai sebelum angka tersebut."
+    streams:
+      seeded:
+        living_costs: Biaya hidup
+      form:
+        kind: Jenis
+        kinds:
+          expense: Pengeluaran
+          income: Pemasukan, seperti dana pensiun
+          one_off: Jumlah satu kali
+        name: Nama
+        annual_amount: Jumlah
+        annual_amount_hint: Setiap tahun untuk pengeluaran atau pemasukan. Jumlah satu kali dibayarkan sekali, pada tahun Mulai.
+        start_year: Dari tahun
+        start_year_placeholder: Sekarang
+        end_year: Hingga tahun
+        end_year_placeholder: Akhir rencana
+        end_year_hint: Biarkan kosong untuk satu kali.
+        indexed: Naik mengikuti inflasi
+        indexed_hint: Nonaktifkan untuk jumlah tetap, seperti cicilan pinjaman.
+        save: Simpan
+      new:
+        heading: Tambah pengeluaran atau pemasukan
+      edit:
+        heading: Edit pengeluaran atau pemasukan
+      create:
+        success: Ditambahkan
+      update:
+        success: Disimpan
+      destroy:
+        success: Dihapus
+    monte_carlo:
+      unavailable: Rencana ini tidak dapat disimulasikan. Periksa tahun lahir, usia target rencana, dan tanggal pensiun Anda.
+      success_rate: Peluang dana bertahan
+      success_rate_hint: "Persentase dari %{paths} simulasi pasar di mana dana bertahan hingga akhir rencana jika pensiun pada %{year}."
+      stress: Jika tahun-tahun terburuk datang lebih dulu
+      stress_hint: Imbal hasil yang sama, dengan tahun-tahun terburuk dari setiap simulasi ditempatkan di awal masa pensiun.
+      confident_year: "Pensiun paling awal pada keyakinan %{target}"
+      at_age: "di usia %{age}"
+      no_confident_year: "Tidak ada tahun pensiun yang mencapai target sebelum usia %{end_age}."
+      heatmap: Peluang keberhasilan menurut imbal hasil yang diharapkan (baris) dan tingkat tabungan (kolom)
+      heatmap_axes: Imbal hasil / tabungan
+      assumptions: "Imbal hasil tahunan bervariasi di sekitar imbal hasil yang diharapkan dengan volatilitas %{volatility}, secara independen setiap tahun. Sebelum pajak."

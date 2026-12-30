@@ -25,6 +25,9 @@ zh-CN:
       moniker_group: 一群人（公司、俱乐部、协会或其他任何类型）
       country: 国家/地区
       submit: 继续
+      skip: 跳过，使用默认设置
+    skip:
+      success: "已跳过设置。您的主货币为 %{currency}。"
     preferences:
       title: 配置您的偏好设置
       subtitle: 让我们来配置您的偏好。
