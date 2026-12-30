@@ -2272,20 +2272,18 @@ class Family::DataImporter
 
     # The provider the prices came from, and why they stopped. A listing whose
     # provider is off here keeps both only if it was offline already: turning the
-    # provider on brings its prices back. One that was online is left to the
-    # providers that are on, or it would lose its prices by moving.
+    # provider on brings its prices back. One that's online keeps a provider that
+    # works here, with a key if it needs one, and is left to the others without it.
     def restore_price_source(security, attributes)
       provider = attributes[:price_provider].presence_in(Security.valid_price_providers)
-      enabled = Setting.enabled_securities_providers.include?(provider)
-      security.price_provider = provider if enabled || security.offline?
-      return unless security.offline?
-
-      reason = attributes[:offline_reason].presence_in(OFFLINE_REASONS)
+      reason = attributes[:offline_reason].presence_in(OFFLINE_REASONS) if security.offline?
       if reason == "provider_disabled"
-        security.offline = !enabled
-        reason = nil if enabled || provider.nil?
+        security.offline = Setting.enabled_securities_providers.exclude?(provider)
+        reason = nil unless security.offline? && provider
       end
+
       security.offline_reason = reason
+      security.price_provider = provider if security.offline? || Security.provider_for(provider)
     end
 
     def assign_if_blank(record, attribute, value)

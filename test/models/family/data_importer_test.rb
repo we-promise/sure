@@ -5185,6 +5185,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
 
     { [ "twelve_data" ] => [ "tiingo", true, "provider_disabled" ], [ "tiingo" ] => [ "tiingo", false, nil ] }.each do |enabled, expected|
       Setting.stubs(:enabled_securities_providers).returns(enabled)
+      Setting.stubs(:tiingo_api_key).returns("key")
       Security.where(ticker: "GRNT").destroy_all
       family = Family.create!(name: "Restored", currency: "USD")
       Family::DataImporter.new(family, ndjson).import!
@@ -5201,6 +5202,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     data = records.find { |record| record["type"] == "EquityGrant" }["data"]["security"]
     source_account.family.destroy!
     Setting.stubs(:enabled_securities_providers).returns([ "twelve_data" ])
+    Setting.stubs(:twelve_data_api_key).returns("key")
 
     { [ "twelve_data", false, nil ] => [ "twelve_data", false, nil ],
       [ "tiingo", false, nil ] => [ nil, false, nil ],
@@ -5216,6 +5218,24 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       security = family.accounts.sole.equity_grants.sole.security
       assert_equal expected, [ security.price_provider, security.offline, security.offline_reason ], stored.inspect
       family.destroy!
+    end
+  end
+
+  test "a grant's security whose provider has no key here is priced by the one that stands in" do
+    source_account, grant = stock_plan_grant
+    grant.security.update!(price_provider: "twelve_data")
+    ndjson = full_export_ndjson(source_account.family)
+    source_account.family.destroy!
+    Security.where(ticker: "GRNT").destroy_all
+    Setting.stubs(:enabled_securities_providers).returns([ "twelve_data" ])
+    Setting.stubs(:twelve_data_api_key).returns(nil)
+
+    ClimateControl.modify(TWELVE_DATA_API_KEY: nil) do
+      Family::DataImporter.new(@family, ndjson).import!
+
+      security = @family.accounts.find_by!(name: "Stock plan").equity_grants.sole.security
+      assert_nil security.price_provider
+      assert_kind_of Provider::YahooFinance, security.price_data_provider
     end
   end
 
