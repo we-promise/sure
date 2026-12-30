@@ -1174,7 +1174,7 @@ class EnableBankingItem::Importer
       newly_tagged = {}
       if purchase_dated_card
         stored_rows = existing_transactions
-        existing_transactions = tag_as_purchase_dated(stored_rows)
+        existing_transactions = tag_as_purchase_dated(complete_purchase_dates(stored_rows, all_transactions))
         newly_tagged = stored_rows.zip(existing_transactions).reject { |stored, tagged| stored.as_json == tagged.as_json }.to_h
       end
 
@@ -1655,12 +1655,42 @@ class EnableBankingItem::Importer
 
     def purchase_date_only?(transaction)
       tx = transaction.with_indifferent_access
-      tx[:booking_date].blank? && tx[:value_date].present? && parse_reference_date(tx[:transaction_date]).present?
+      tx[:booking_date].blank? && tx[:value_date].present? && tx[:transaction_date].present? &&
+        row_date(tx.merge(_purchase_dated: true)).present?
     end
 
     def tag_as_purchase_dated(transactions)
       transactions.map do |tx|
         purchase_date_only?(tx) ? tx.with_indifferent_access.merge(_purchase_dated: true) : tx
+      end
+    end
+
+    # The bank can first send a purchase with only one of its two dates. The
+    # stored row takes the missing one from the fetched row that has the same
+    # content and the same known date, so that both share an id. Fetched rows
+    # already stored with both dates are other purchases.
+    def complete_purchase_dates(stored_rows, fetched_rows)
+      content_id = ->(row) { EnableBankingEntry::Processor.content_external_id(row) }
+      complete_ids = tag_as_purchase_dated(stored_rows).select { |row| row[:_purchase_dated] }.map(&content_id).to_set
+
+      candidates = fetched_rows.select { |row| row[:_purchase_dated] && !complete_ids.include?(content_id.call(row)) }
+      by_known_date = [ :value_date, :transaction_date ].index_with do |known_date|
+        missing_date = known_date == :value_date ? :transaction_date : :value_date
+        candidates.group_by { |row| content_id.call(row.with_indifferent_access.except(missing_date, :_purchase_dated)) }
+      end
+
+      used = Set.new.compare_by_identity
+      stored_rows.map do |stored_row|
+        row = stored_row.with_indifferent_access
+        known_dates = [ :value_date, :transaction_date ].select { |key| row[key].present? }
+        next stored_row if row[:booking_date].present? || known_dates.size != 1
+
+        match = by_known_date[known_dates.first][content_id.call(row)].to_a
+          .find { |candidate| !used.include?(candidate) && (pending_row?(row) || !pending_row?(candidate)) }
+        next stored_row unless match
+
+        used << match
+        row.merge(match.with_indifferent_access.slice(:value_date, :transaction_date))
       end
     end
 

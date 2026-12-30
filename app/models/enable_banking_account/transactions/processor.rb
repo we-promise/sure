@@ -127,13 +127,7 @@ class EnableBankingAccount::Transactions::Processor
           next
         end
 
-        if sync_start_date && EnableBankingEntry::Processor.transaction_date(transaction_data, timezone) < sync_start_date &&
-           !updates_imported_purchase?(transaction_data, ext_id, pending_external_ids)
-          skipped_count += 1
-          next
-        end
-
-        result = EnableBankingEntry::Processor.new(
+        entry_processor = EnableBankingEntry::Processor.new(
           transaction_data,
           enable_banking_account: enable_banking_account,
           import_adapter: shared_adapter,
@@ -142,7 +136,15 @@ class EnableBankingAccount::Transactions::Processor
           excluded_external_ids: excluded_ids,
           external_id: ext_id,
           pending_external_ids: pending_external_ids
-        ).process
+        )
+
+        if sync_start_date && EnableBankingEntry::Processor.transaction_date(transaction_data, timezone) < sync_start_date &&
+           !updates_imported_purchase?(transaction_data, ext_id, entry_processor)
+          skipped_count += 1
+          next
+        end
+
+        result = entry_processor.process
 
         if result.nil?
           failed_count += 1
@@ -206,13 +208,10 @@ class EnableBankingAccount::Transactions::Processor
     # sync_start_date once its card is recognised. Its row still updates that
     # entry, for example to settle it. Without an entry, it is skipped like any
     # other row from before the start date.
-    def updates_imported_purchase?(transaction_data, external_id, pending_external_ids)
+    def updates_imported_purchase?(transaction_data, external_id, entry_processor)
       return false unless transaction_data.with_indifferent_access[:_purchase_dated]
 
-      imported_purchase_ids.include?(external_id) ||
-        EnableBankingEntry::Processor.settled_pending_external_id(
-          transaction_data, pending_external_ids, external_id: external_id
-        ).present?
+      imported_purchase_ids.include?(external_id) || entry_processor.settles_pending_entry?
     end
 
     def imported_purchase_ids

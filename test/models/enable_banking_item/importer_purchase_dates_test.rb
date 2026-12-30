@@ -185,6 +185,64 @@ class EnableBankingItem::ImporterPurchaseDatesTest < ActiveSupport::TestCase
     assert_not entry.transaction.reload.pending?
   end
 
+  test "settles a purchase from before the start date when booking gives it an id" do
+    @item.update!(sync_start_date: Date.new(2026, 10, 1))
+    sync([], pending: [ purchase("9.0", "2026-09-28", status: "PDNG") ])
+    entry = entries.sole
+    booked = [ purchase("9.0", "2026-09-28").merge(transaction_id: "tx-1"),
+               purchase("7.0", "2026-09-27").merge(transaction_id: "tx-2") ]
+
+    2.times do
+      sync(booked, pending: [])
+
+      assert_equal [ entry ], entries.to_a
+      assert_equal "enable_banking_tx-1", entry.reload.external_id
+      assert_not entry.transaction.reload.pending?
+    end
+  end
+
+  test "settles a pending purchase when booking adds a purchase date before the start date" do
+    @item.update!(sync_start_date: Date.new(2026, 10, 1))
+
+    [ nil, "tx-1" ].each do |transaction_id|
+      entries.destroy_all
+      @card.update!(raw_transactions_payload: nil)
+      sync([], pending: [ purchase("9.0", nil, status: "PDNG") ])
+      entry = entries.sole
+      assert_equal Date.new(2026, 10, 1), entry.date
+
+      2.times { sync([ purchase("9.0", "2026-09-28").merge(transaction_id: transaction_id) ], pending: []) }
+
+      assert_equal [ entry ], entries.to_a
+      assert_equal Date.new(2026, 9, 28), entry.reload.date
+      assert_not entry.transaction.reload.pending?
+    end
+  end
+
+  test "updates a stored purchase when the bank adds one of its dates" do
+    { transaction_date: "2026-10-01", value_date: "2026-10-06" }.each do |missing_date, first_date|
+      entries.destroy_all
+      @card.update!(raw_transactions_payload: nil)
+      sync([ @purchases.first.except(missing_date) ])
+      entry = entries.sole
+      assert_equal Date.parse(first_date), entry.date
+
+      2.times { sync(@purchases) }
+
+      assert_equal [ [ "2026-10-06", 12.5 ], [ "2026-10-09", 48.07 ], [ "2026-10-14", 12.5 ] ], imported
+      assert_equal Date.new(2026, 10, 6), entry.reload.date
+    end
+  end
+
+  test "does not complete a stored purchase from one that is already stored" do
+    sync([ @purchases.last ])
+    sync([ @purchases.first.except(:transaction_date), @purchases.last ])
+
+    2.times { sync([ @purchases.last ]) }
+
+    assert_equal [ [ "2026-10-01", 12.5 ], [ "2026-10-14", 12.5 ] ], imported
+  end
+
   test "locks the entries before checking that their date can change" do
     store_as_before([ @purchases.first.merge(transaction_id: "tx-1") ])
     queries = []
@@ -215,9 +273,12 @@ class EnableBankingItem::ImporterPurchaseDatesTest < ActiveSupport::TestCase
   end
 
   test "falls back to value_date when the purchase date is not a real date" do
-    sync([ @purchases.first, purchase("9.0", "2026-02-30") ])
+    invalid = [ purchase("8.0", "2026-10-06T99:99:99Z"), purchase("9.0", "2026-02-30") ]
+    store_as_before(invalid)
 
-    assert_equal [ [ "2026-10-01", 9.0 ], [ "2026-10-06", 12.5 ] ], imported
+    sync([ @purchases.first, *invalid ])
+
+    assert_equal [ [ "2026-10-01", 8.0 ], [ "2026-10-01", 9.0 ], [ "2026-10-06", 12.5 ] ], imported
   end
 
   test "moves two entries dated on each other's purchase date" do

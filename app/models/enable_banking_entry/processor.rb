@@ -420,6 +420,19 @@ class EnableBankingEntry::Processor
     entry
   end
 
+  # True when importing this booked row settles a pending entry already imported:
+  # one the ASPSP identifies, or the only one the adapter would match by amount
+  # and date.
+  def settles_pending_entry?
+    return false if account.blank? || pending_external_ids.blank? || pending_payload?
+    return true if self.class.settled_pending_external_id(data, pending_external_ids, external_id: @external_id)
+
+    !plain_sibling_pending_match? &&
+      import_adapter.find_pending_transaction(date: date, amount: amount, currency: currency, source: "enable_banking").present?
+  rescue ArgumentError, TypeError
+    false
+  end
+
   private
 
     attr_reader :enable_banking_transaction, :enable_banking_account
