@@ -22,7 +22,7 @@ class Transaction::AttachmentLinkTest < ActiveSupport::TestCase
   end
 
   test "refuses anything that is not a full http or https address" do
-    [ "", "receipt", "/documents/42", "https://", "javascript:alert(1)", "data:text/html,x",
+    [ "", "receipt", "/documents/42", "https://", "javascript:alert(1)", "data:text/html,x", "mailto:foo",
       "file:///etc/passwd", "https://example.com/a b", "https://example.com/\njavascript:alert(1)",
       "https://example.com/\0a" ].each do |url|
       assert_raises(ActiveRecord::RecordInvalid, "accepted #{url.inspect}") { @transaction.attach_link(url: url) }

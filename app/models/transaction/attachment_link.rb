@@ -32,7 +32,7 @@ class Transaction::AttachmentLink < ApplicationRecord
     def url_is_http
       uri = URI.parse(url)
       errors.add(:url, :invalid_link) unless uri.is_a?(URI::HTTP) && uri.host.present?
-    rescue URI::InvalidURIError
+    rescue URI::Error
       errors.add(:url, :invalid_link)
     end
 end
