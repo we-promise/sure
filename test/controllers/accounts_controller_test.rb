@@ -3784,7 +3784,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     # Keep every other key component identical so only the version invalidates it.
     cache.clear
     fragment_keys.uniq.each do |key|
-      legacy_key = key.sub(/account_sidebar_tabs_v\d+/, "account_sidebar_tabs_v12")
+      legacy_key = key.sub(/account_sidebar_tabs_v\d+/, "account_sidebar_tabs_v13")
       cache.write(legacy_key, '<div data-testid="legacy-sidebar">old sidebar</div>', expires_in: 12.hours)
     end
 
