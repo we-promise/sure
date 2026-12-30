@@ -33,7 +33,7 @@ da:
           never: Aldrig
           role: Rolle
           family: Familie / Gruppe
-          keep_current_family: Hold familien/gruppen opdateret
+          keep_current_family: Behold nuværende familie/gruppe
           create_new_family_option: + Opret ny familie/gruppe
           new_family_name: Nyt familie-/gruppenavn
           new_family_name_placeholder: Indtast et navn for at oprette en ny familie/gruppe

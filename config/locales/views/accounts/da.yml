@@ -161,7 +161,7 @@ da:
         hint: Der mangler sandsynligvis et køb eller en overførsel. Tilføj det, eller
           ret de handler, der har medført, at positionen ligger under nul.
         link: Gennemgå beholdninger
-        message: Nogle kurser faldt til under nul
+        message: Beholdningen faldt under nul
       sync_failed:
         message: Den seneste synkronisering mislykkedes
       sync_hint: Tallene her er muligvis forældede. Synkroniser igen for at opdatere

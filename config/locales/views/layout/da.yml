@@ -36,9 +36,9 @@ da:
         download_complete: Download fuldført
         download_failed: Download mislykkedes. Prøv venligst igen.
         download_location: Filen ligger i mappen »Overførsler«.
-        order_save_failed: Det var ikke muligt at bekræfte, at den nye ordre blev
+        order_save_failed: Det var ikke muligt at bekræfte, at den nye rækkefølge blev
           gemt. Kontroller din internetforbindelse, og opdater siden for at se den
-          gemte ordre.
+          gemte rækkefølge.
     trial:
       open_demo: Åbn demo
       data_deleted_in_days: Data slettes om %{days} dage

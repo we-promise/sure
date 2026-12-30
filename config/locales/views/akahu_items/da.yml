@@ -77,7 +77,7 @@ da:
         one: '%{count}. Det var ikke muligt at planlægge synkroniseringen af Akahu-kontoen.'
         other: Det var ikke muligt at planlægge %{count} synkroniseringer af Akahu-konti.
       accounts_failed:
-        one: 'Akahu-import: Det lykkedes ikke at opdatere konto %{count}'
+        one: 'Akahu-import: Det lykkedes ikke at opdatere %{count} konto'
         other: 'Akahu-import: %{count} konti kunne ikke opdateres'
       accounts_need_setup:
         one: '%{count}-kontoen skal oprettes...'

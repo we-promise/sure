@@ -43,7 +43,7 @@ da:
         all_time: '%{start} – %{end}'
       period_picker:
         quarter: '%{quarter}. kvartal %{year}'
-        ytd: År til dato %{year}'
+        ytd: 'År til dato %{year}'
       previous_year: Forrige år
       next_year: Næste år
       previous_decade: Forrige årti
@@ -267,7 +267,7 @@ da:
       step1: Gå til Indstillinger → API-nøgler
       step2: Opret en ny API-nøgle med »læse«-rettighed
       step3: Kopier API-nøglen
-      step4: 'Føj den til denne URL som: &amp;api_key=DIN_NØGLE'
+      step4: 'Føj den til denne URL som: &api_key=DIN_NØGLE'
       example: Eksempel
       then_use: Brug derefter den fulde URL sammen med =IMPORTDATA() i Google Sheets.
       go_to_api_keys: Gå til API-nøgler

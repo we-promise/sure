@@ -2,8 +2,8 @@ da:
   number:
     currency:
       format:
-        delimiter: ','
-        format: '%u%n'
+        delimiter: '.'
+        format: '%n %u'
         precision: 2
-        separator: .
-        unit: $
+        separator: ','
+        unit: DKK

@@ -135,11 +135,11 @@ da:
           udfyldninger og jo flere fejl. Autotune indstiller den også.
       matcher_tuning:
         similar_common_share: Grænseværdi
-        similar_common_share_hint: Et ord eller et 3-bogstavsord, der forekommer i
-          mere end denne andel af de transaktioner, det kopierer fra (0,01–1), og
-          i mindst 50 af dem, er for almindeligt til, at man kan skelne dem fra hinanden,
-          f.eks. »kort« eller »betaling«, og bliver derfor ignoreret. Jo højere tal,
-          jo flere af dem medtages. Autotune indstiller det også.
+        similar_common_share_hint: Et ord eller en bid tekst på 3 tegn (f.eks. »kor« eller »bet«),
+          der går igen i mere end denne andel af transaktionerne (0,01–1) og
+          mindst 50 gange, er for almindeligt til at skelne dem fra hinanden
+          og bliver ignoreret. Jo højere tal, jo flere tages med.
+          Det indstilles også af autotune.
         similar_min_neighbours: Forhandlere, der tilslutter sig
         similar_min_neighbours_hint: Hvor mange næsten-dubletter skal forhandleren
           have, uden at nogen af dem findes hos en anden? 1 kopierer fra en enkelt transaktion,
@@ -217,7 +217,7 @@ da:
           og dem med en forhandler, som matcheren kopierer fra.'
       words:
         bigrams: Medtag ordpar
-        bigrams_hint: Ord, der står tæt på hinanden, tæller også sammen, f.eks. »kortbetaling«.
+        bigrams_hint: Ord, der står tæt på hinanden, tæller også sammen, f.eks. »kort betaling«.
         binary: Udelad gentagne ord
         binary_hint: Hvert ord tæller én gang pr. transaktion.
         drop_codes: Udelad referencenumre
@@ -235,9 +235,9 @@ da:
           en bestemt kategoris andel skal ligge over en ligelig fordeling.
         word_split: Ord består af
         word_split_ascii: a–z og 0–9
-        word_split_hint: Hvert andet tegn deler ord. Bogstaver i alle skriftsystemer
+        word_split_hint: Alle øvrige tegn. Bogstaver i alle skriftsystemer
           holder ord som »Geschäft« eller »Кофейня« sammen; ved indre symboler forbliver
           bogstaver, der er forbundet med ét symbol, også ét ord, f.eks. »mcdonald's«,
-          »s/o« og »m&amp;s« (et symbol i hver ende, som i *netflix, fjernes stadig).
+          »s/o« og »m&s« (et symbol i hver ende, som i *netflix, fjernes stadig).
         word_split_symbols: Bogstaver, tal, tegn
         word_split_unicode: Bogstaver og tal, alle skrifttyper

@@ -131,7 +131,7 @@ da:
         mcp_only_help: App-assistenten er slået fra for alle i denne husstand. AI-genveje
           til regninger og »Dyk ned med AI«-indsigt fungerer heller ikke længere.
           MCP og baggrundskategorisering er stadig tilgængelige; du kan tilslutte
-          eksterne agenter under Indstillinger &gt; MCP.
+          eksterne agenter under Indstillinger >; MCP.
         external_status: Eksternt assistentendepunkt
         external_configured: Konfigureret
         external_not_configured: Ikke konfigureret. Indtast URL-adressen og tokenet

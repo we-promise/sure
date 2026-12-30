@@ -94,7 +94,7 @@ da:
         copy_token_html: Kopier <strong>hele tokenet</strong> (inklusive præfikset
           <code>secret-token:</code>) og tilføj det som en navngivet forbindelse nedenfor
         create_token: Opret et nyt API-token med »Read Only«-adgang
-        open_tokens: Gå til Indstillinger &gt; Udvikler &gt; API-tokens
+        open_tokens: Gå til Indstillinger >; Udvikler >; API-tokens
         sign_in_html: Gå til %{link} og log ind på den konto, du vil oprette forbindelse
           til
         whitelist_ip_html: <strong>Vigtigt:</strong> Føj din servers IP-adresse til

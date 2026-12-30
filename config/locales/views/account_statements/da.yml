@@ -42,7 +42,7 @@ da:
         dokumentet.
     index:
       account_label: Konto
-      confidence: '%{confidence}e resultater'
+      confidence: '%{confidence} match'
       empty_linked: Der er endnu ingen tilknyttede kontoudtog.
       empty_unmatched: Indbakken med kontoudtog er tom.
       leave_unmatched: Lad det stå umatchet

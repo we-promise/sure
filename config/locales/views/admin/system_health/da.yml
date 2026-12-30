@@ -353,7 +353,7 @@ da:
           unhealthy: Nedbrudt
           time_ago: '%{time_ago} siden'
           never: Aldrig
-          seconds: '%{seconds}''erne'
+          seconds: '%{seconds}''sek.'
           no_queues: Der er ikke registreret nogen køer. Arbejderen kører muligvis
             ikke.
         ai:
@@ -463,9 +463,7 @@ da:
                 i Rails.logger.
             qdrant:
               title: Understøttelse af Qdrant er endnu ikke implementeret
-              message: Qdrant-adapteren er klar til brug, men upload af dokumenter
-                og søgefunktioner fungerer ikke i øjeblikket. Vælg OpenAI eller pgvector
-                til dokumentsøgning.
+              message: Qdrant-adapteren er ufuldstændig og endnu ikke klar til brug.
             missing_vector_store:
               title: Der er ikke konfigureret nogen vektorlager
               message: Uploaded dokumenter kan ikke indekseres eller søges i, før
@@ -568,7 +566,7 @@ da:
             scaffolded: Med støtte
             missing: Ikke konfigureret
           failure_codes:
-            model_not_available: Den konfigurerede model blev ikke returneret af udbyderen
+            model_not_available: Modellen er ufuldstændig og endnu ikke klar til brug.
             no_tool_call: Modellen svarede uden at kalde sundhedstjekværktøjet
             tools_refused: Tjenesten behandlede den samme anmodning uden værktøjer
               og afviste den, når værktøjerne blev brugt
@@ -609,7 +607,7 @@ da:
               checked_at: Markeret
               configuration: Konfiguration
             configuration_statuses:
-              match: Matches-webstedet
+              match: Matcher webprocessen
               mismatch: Adskiller sig fra webversionen
             statuses:
               passing: Bestået

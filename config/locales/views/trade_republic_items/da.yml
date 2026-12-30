@@ -102,7 +102,7 @@ da:
       errors:
         phone_number_missing: Trade Republics telefonnummer mangler.
         reauthentication_required: Trade Republic-sessionen mangler eller er udløbet.
-          Opret forbindelse igen via Indstillinger &gt; Udbydere.
+          Opret forbindelse igen via Indstillinger >; Udbydere.
       status:
         checking_credentials: Kontrollerer Trade Republic-loginoplysninger...
         importing_account: Importerer Trade Republic-konto...
@@ -124,7 +124,7 @@ da:
       title: Tilknyt Trade Republic-konto
       no_accounts_available: Der er endnu ingen ikke-tilknyttede Trade Republic-konti
         tilgængelige.
-      run_sync_hint: Log ind, og kør en synkronisering under Indstillinger &gt; Udbydere.
+      run_sync_hint: Log ind, og kør en synkronisering under Indstillinger >; Udbydere.
       wait_for_sync: Vent, indtil synkroniseringen af kontooplysningerne er afsluttet.
       balance: Saldo
       link: Tilknyt

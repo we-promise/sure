@@ -67,7 +67,7 @@ da:
         %{description} den %{date}.
       unsettled_credit: Der er endnu ingen kreditering på %{amount} i %{account} for
         %{description} den %{date}.
-      units_drift: '%{account}: Sharesight viser %{held}%{ticker}, men handlerne udgør
+      units_drift: '%{account}: Sharesight viser %{held} %{ticker}, men handlerne udgør
         i alt %{traded}.'
   sharesight_items:
     defaults:
@@ -144,7 +144,7 @@ da:
       title: Tilknyt Sharesight-portefølje
       no_accounts_available: Der er endnu ingen ikke-tilknyttede Sharesight-porteføljer
         tilgængelige.
-      run_sync_hint: Udfør en synkronisering under Indstillinger &gt; Udbydere, når
+      run_sync_hint: Udfør en synkronisering under Indstillinger >; Udbydere, når
         du har gemt din API-klient.
       wait_for_sync: Vent, indtil synkroniseringen af porteføljeoplysningerne er afsluttet.
       balance: Saldo

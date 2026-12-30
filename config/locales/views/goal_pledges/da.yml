@@ -7,7 +7,7 @@ da:
       helper_manual: Det vil Sure notere ved din næste manuelle saldojustering og
         bekræfte beløbet.
       amount_label: Beløb
-      account_label: Medregnet
+      account_label: Til konto
       submit: Registrer tilsagn
       preview_zero: Der er i øjeblikket {current} af {target} gemt.
       preview_nonzero: Når {percent} %, {newTotal} af {target}.

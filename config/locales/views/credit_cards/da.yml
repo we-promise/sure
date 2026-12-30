@@ -50,7 +50,7 @@ da:
       minimum_payment_rule_description: Hvis minimumsbeløbet for dit kort udgør en
         procentdel af hvert kontoudtog, skal du indtaste procentdelen og det mindste
         beløb, det kan udgøre. Minimumsbeløbet beregnes derefter ud fra saldoen på
-        hvert kontoudtog, afrundet til nærmeste cent, og erstatter det faste minimumsbeløb
+        hvert kontoudtog, afrundet til nærmeste øre, og erstatter det faste minimumsbeløb
         ovenfor. En nedre grænse i sig selv har ingen virkning; den gælder kun sammen
         med en procentdel. På et kort, der er tilknyttet via Plaid, har det minimumsbeløb,
         som din bank rapporterer, forrang. Beløb, der overstiger grænsen, eller som
@@ -107,15 +107,15 @@ da:
         balance_carried_label: Overført saldo
         balance_updates: Opdateringer af saldoen
         bank_minimum_label: Bankens minimumsbeløb
-        charges: Gebyrer
+        charges: Opkrævninger
         estimated_interest_label: Anslået rente
         interest_awaiting_sync: Renten er ukendt, indtil dine saldoer er opdateret.
         interest_if_not_paid_by: '%{amount}, hvis beløbet ikke er betalt fuldt ud
           senest den %{date}'
         interest_not_paid_by: '%{amount}, ikke fuldt betalt senest den %{date}'
         interest_if_not_paid: '%{amount}, hvis regningen ikke er betalt fuldt ud'
-        grace_line: Betal %{amount} pr. %{date}, og der påløber ingen renter på de
-          hidtidige køb
+        grace_line: Betal %{amount} senest den %{date}, og der påløber ingen renter på de
+          nye køb i den nuværende periode
         intro_apr_until:
           one: Indtil %{date} (1 dag), derefter %{rate}
           other: Indtil %{date} (%{count} dage), derefter %{rate}

@@ -17,8 +17,8 @@ da:
       last_name_placeholder: Efternavn
       group_name: Gruppens navn
       group_name_placeholder: Gruppens navn
-      household_name: Et navn, som alle kender
-      household_name_placeholder: Et navn, som alle kender
+      household_name: Husholdningens navn
+      household_name_placeholder: Husholdningens navn
       moniker_prompt: Vil bruge %{product_name} sammen med ...
       moniker_family: Familiemedlemmer (kun dig selv eller sammen med partner, teenagere
         osv.)

@@ -12,7 +12,7 @@ da:
           change_in_brokerage_cash: Ændring i mæglerkontantbeholdningen
           change_in_holdings_market: Ændring i beholdninger (udvikling i markedspriser)
           change_in_holdings_trades: Ændringer i beholdninger (køb/salg)
-          charges: Gebyrer
+          charges: Opkrævninger
           end_balance: Slutsaldo
           end_principal: Sluthovedstol
           end_value: Slutværdi

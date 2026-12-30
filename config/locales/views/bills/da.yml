@@ -62,8 +62,8 @@ da:
         regning, uanset beløb eller dato
       rule_reference_only: Kun betalinger med »%{reference}« i bemærkningen stemmer
         overens med denne regning, uanset beløb eller dato
-      rule_aliases: Der er også %{names} resultater
-      rule_detected: Der blev fundet %{name} transaktioner
+      rule_aliases: Matcher også %{names}
+      rule_detected: Matcher %{name}
       rule_learned_tolerance: Beløb, der ligger inden for %{percent} af det sædvanlige
         beløb, stemmer overens med denne regning
       history_title: De seneste 12 måneder
@@ -139,7 +139,7 @@ da:
         one: 1 dag for sent
         other: '%{count} dages forsinkelse'
     paid_label: Betalt
-    paid_over_short: Betalt, slut
+    paid_over_short: Betalt mere end forventet
     installment_progress: Betaling %{done_plus_one} af %{total}
     partial_progress: '%{paid} ud af %{expected} er betalt'
     cancelled_still_scheduled: Du har markeret dette som annulleret den %{date}, men
@@ -197,16 +197,16 @@ da:
         description: Der er ingen regninger, der forfalder mellem nu og %{date}, så
           der er ikke noget planlagt i den periode.
       safe_after_bills: I sikkerhed efter regningerne
-      short_after_bills: Kort efter regningerne
+      short_after_bills: Underskud efter regningerne
       period_source: ' · %{source}'
       period_source_multiple: ' · %{count} indtægtskilder'
       before_next_paycheck: Før %{date}
       no_income_arriving: Der kommer ingen indtægter
       income_amount: '%{amount} indkomst'
       due_this_period: Forfalder i denne periode
-      reserved_ahead: Forudbestilt
+      reserved_ahead: Reserveret
       safe_short: Sikker
-      short_short: Kort
+      short_short: Underskud
       reserved_footer:
         one: Forudbestilt til 1 senere regning
         other: Der er reserveret beløb til %{count} senere regninger
@@ -227,7 +227,7 @@ da:
       bridge_allocation_aria: Af de %{cash} på dine konti skal %{due} betales inden
         din næste lønudbetaling, og der er %{left} tilbage.
       item_overdue: Forfaldet
-      shortfall_label: Lidt før din næste lønningsdag
+      shortfall_label: Underskud inden din næste lønningsdag
       shortfall_amount: · %{amount}
       shortfall_split: '%{obligations} skal betales inden %{date}, og der står %{cash}
         på dine konti.'

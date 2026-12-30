@@ -144,7 +144,7 @@ da:
         long: Fast indskud
       rd:
         short: RD
-        long: Fast indskud
+        long: Løbende indskud
       pomis:
         short: POMIS
         long: Postvæsenets ordning for månedlig indkomst

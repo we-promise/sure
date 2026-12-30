@@ -177,8 +177,7 @@ da:
       import_selected: Importer udvalgte konti
       instructions: Vælg de konti, du vil importere fra IndexaCapital. Du kan vælge
         flere konti.
-      skip_notice: 'Ikke-bekræftede konti springes over: Sure holder op med at hente
-        dem, indtil du knytter dem til en konto.'
+      skip_notice: 'Konti uden markering springes over: Sure holder op med at hente dem, indtil du knytter dem til en konto.'
       no_accounts: Der blev ikke fundet nogen ikke-forbundne konti i forbindelse med
         denne IndexaCapital-forbindelse.
       no_accounts_to_setup: Der skal ikke oprettes nogen konti

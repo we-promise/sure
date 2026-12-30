@@ -57,10 +57,7 @@ da:
         For ældre oplysninger skal du låse kontoens fulde historik op i netbanken
         under Indstillinger → API (hængelås-ikonet) — det åbner et 10-minutters vindue
         — og synkronisere inden for dette tidsrum.
-      one_account_notice: Et token gælder for én Fio-konto, så du skal oprette en
-        forbindelse for hver konto, du vil overvåge. Et token kan bruges én gang hvert
-        30. sekund; en synkronisering, der ankommer før det, overtages af det næste
-        token.
+      one_account_notice: Et token gælder for én Fio-konto, så du skal oprette en forbindelse for hver konto, du vil overvåge. Et token kan bruges én gang hvert 30. sekund; en synkronisering, der ankommer før det, overtages af den næste synkronisering.
       connected_account: Tilknyttet konto
       no_account_yet: Der er endnu ingen konto — den første synkronisering finder
         den konto, som dette token når frem til.

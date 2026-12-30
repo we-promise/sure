@@ -19,8 +19,8 @@ da:
         import/row:
           attributes:
             entity_type:
-              unsupported_trade_activity: skal være »Køb«, »Salg«, »Udbytte«, »Rente«
-                eller »Gebyr«
+              unsupported_trade_activity: skal være »buy«, »sell«, »dividend«, »interest«
+                eller »fee«
             amount:
-              required_for_trade_activity: er obligatorisk for rækkerne »Udbytte«,
-                »Renter« og »Gebyrer«
+              required_for_trade_activity: er obligatorisk for rækkerne »dividend«,
+                »interest« og »fee«

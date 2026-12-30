@@ -6,28 +6,28 @@ da:
       investeringstransaktioner.
     enable_banking_history_truncated:
       one: 'Enable Banking: Det var ikke muligt at hente den fulde transaktionshistorik
-        for konto nr. %{count}, så ældre transaktioner kan mangle'
+        for %{count} konto, så ældre transaktioner kan mangle'
       other: 'Enable Banking: Det var ikke muligt at hente den fulde transaktionshistorik
         for %{count} konti, så ældre transaktioner kan mangle'
     truelayer_accounts_failed:
       one: 'TrueLayer-import: Det lykkedes ikke at opdatere %{count}-konto'
       other: 'TrueLayer-import: Det lykkedes ikke at opdatere %{count} konti'
     truelayer_transactions_failed:
-      one: 'TrueLayer-import: Hentning af transaktion mislykkedes for konto %{count}'
+      one: 'TrueLayer-import: Hentning af transaktion mislykkedes for %{count} konto'
       other: 'TrueLayer-import: Hentning af transaktioner mislykkedes for %{count}
         konti'
     truelayer_balances_failed:
-      one: 'TrueLayer-import: Hentning af saldo mislykkedes for konto %{count}'
+      one: 'TrueLayer-import: Hentning af saldo mislykkedes for %{count} konto'
       other: 'TrueLayer-import: Hentning af saldo mislykkedes for %{count} konti'
     truelayer_processing_failed:
-      one: 'TrueLayer-import: Konto %{count} kunne ikke behandles'
+      one: 'TrueLayer-import: %{count} konto kunne ikke behandles'
       other: 'TrueLayer-import: Det var ikke muligt at behandle %{count} konti'
     truelayer_entries_failed:
-      one: 'TrueLayer-import: Transaktion %{count} kunne ikke importeres'
+      one: 'TrueLayer-import: %{count} transaktion kunne ikke importeres'
       other: 'TrueLayer-import: Det var ikke muligt at importere %{count} transaktioner'
     truelayer_scheduling_failed:
       one: 'TrueLayer-import: Det var ikke muligt at planlægge en saldoopdatering
-        for konto %{count}'
+        for %{count} konto'
       other: 'TrueLayer-import: Det var ikke muligt at planlægge en saldoopdatering
         for %{count} konti'
     coinstats_wallet_refresh_failed: Saldoerne i tegnebøgerne kunne ikke opdateres

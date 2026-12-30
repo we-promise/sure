@@ -67,9 +67,7 @@ da:
       delete_subtitle: Denne handling kan ikke fortrydes
       delete_title: Slet handel
       details: Detaljer
-      provider_disabled_warning: Prisopdateringer er sat på pause — udbyderen %{provider}
-        er deaktiveret. Du kan genaktivere den under Indstillinger eller tildele kontoen
-        til en anden udbyder.
+      provider_disabled_warning: Prisopdateringer er sat på pause — udbyderen %{provider} er deaktiveret. Du kan genaktivere den under Indstillinger eller gentilknytte beholdningens værdipapir til en anden udbyder.
       exclude_subtitle: Denne handel vil ikke indgå i rapporter og beregninger
       exclude_title: Udelad fra analyse
       no_category: Ingen kategori

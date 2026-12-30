@@ -66,7 +66,7 @@ da:
         så planen medtager ikke noget fra din indtægt, uanset hvor høj din opsparingsprocent
         er. Den tæller kun de indtægter med, der indgår på dine konti.
       no_expenses: Indtast nogle udgifter for at se dit tal for økonomisk uafhængighed.
-        Det beregnes ud fra dine gennemsnitlige månedlige udgifter over de seneste
+        Det beregnes ud fra dine medianmånedlige udgifter over de seneste
         12 hele måneder, idet afdrag på lån, renter på disse samt penge, du investerer,
         ikke medregnes.
       unconverted:
@@ -110,9 +110,7 @@ da:
         fire_without_date: Fra da af anvendes dette beløb, hvis linjen indeholder
           værdien %{year}. Du har ikke angivet en pensionsdato, så planen tager
           udgangspunkt i dette år og ikke i det pensionsår, den beregner.
-        without_date: Fra da af anvendes dette beløb, hvis linjen dækker det år, hvor
-          du har planlagt at gå på pension. Da du ikke har angivet et sådant år, forbliver
-          beløbet en del af dine udgifter.
+        without_date: Fra da af anvendes dette beløb, hvis linjen dækker det år, hvor du har planlagt at gå på pension. Da du ikke har angivet et sådant år, fortsætter beregningen med at bruge dine registrerede udgifter.
       no_streams: Der er endnu ikke tilføjet noget. Dine leveomkostninger og afdrag
         på lån tilføjes, første gang du gemmer dine indstillinger.
       columns:
@@ -158,7 +156,7 @@ da:
         runs_out: Med det forventede afkast løber pengene tør ved alder %{age}.
       assumptions: Forventede afkast, ikke en prognose. Før skat. Væksten angives
         som en samlet årlig sats for alle dine konti.
-      chart: Porteføljen ved hvert regnskabsårs afslutning, i nutidskroner
+      chart: Porteføljen ved hvert regnskabsårs afslutning, i nutidsværdi
       table_label: Din plan år for år
       columns:
         year: År
@@ -167,9 +165,9 @@ da:
         withdrawal: Hævet
         growth: Vækst
         end_value: Årets afslutning
-        end_value_real: I nutidskroner
+        end_value_real: I nutidsværdi
       milestones:
-        title: Milepæle, omregnet til nutidskroner
+        title: Milepæle, omregnet til nutidsværdi
         names:
           fi_25: 25 % af dit FI-tal
           fi_50: 50 % af dit FI-tal

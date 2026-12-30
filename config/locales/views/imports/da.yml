@@ -84,8 +84,7 @@ da:
           de aktuelle saldi, men forbliver i din formuehistorik. Konti, der er markeret
           som inaktive, har ikke haft nogen aktivitet i de sidste %{days} dage, hvilket
           ikke altid betyder, at de er lukket.
-        help_transactions: Deaktiver transaktioner for kun at importere en kontos
-          saldohistorik.
+        help_transactions: Udelad transaktionsfilen, hvis du kun vil importere saldohistorik.
         help_balance: Dagens saldo starter med den seneste saldo fra Monarch. Rediger
           den, hvis den er forældet, og den registreres som dagens saldo. Indtast
           skyldige beløb på kort og lån som positive tal.
@@ -101,7 +100,7 @@ da:
         transactions_column: Transaktioner
         balance_column: Saldo i dag
         import_label: Import %{name}
-        destination_label: Hvor skal der importeres fra? %{name}
+        destination_label: Hvor skal der importeres til? %{name}
         name_label: Navn i Sure for %{name}
         monarch_name: 'I Monarch: %{name}'
         type_label: Type %{name}
@@ -319,8 +318,7 @@ da:
         monarch_export_help_link: dens hjælpeartikel
         monarch_balances_label: Eksport af saldi
         monarch_transactions_label: Eksport af transaktioner
-        monarch_transactions_hint: Begræns eksporten af transaktioner til kun at omfatte
-          import af saldohistorik.
+        monarch_transactions_hint: Udelad transaktionsfilen, hvis du kun vil importere saldohistorik.
         monarch_upload_button: Upload eksportfiler
         csv_invalid: Filen skal være en gyldig CSV-fil med overskrifter og mindst
           én datarække
@@ -444,7 +442,7 @@ da:
         Tilknyt dem til eksisterende kategorier eller tags, eller lad felterne stå
         tomme.
     revert:
-      started: Importen gendannes i baggrunden.
+      started: Importen tilbageføres i baggrunden.
     cancel:
       cancelled: Importen er markeret som mislykket. Du kan prøve igen fra importsiden.
       not_cancellable: Denne import kan ikke markeres som mislykket lige nu — opgaven
@@ -483,7 +481,7 @@ da:
       check_status: Tjek status
       back_to_dashboard: Tilbage til oversigtssiden
     revert_failure:
-      title: Gendannelse af import mislykkedes
+      title: Tilbageføres af import mislykkedes
       description: Prøv venligst igen
       try_again: Prøv igen
     date_format:

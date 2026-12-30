@@ -408,9 +408,8 @@ da:
         whole_balance_alone: Dette mål vil bruge hele saldoen på denne konto.
       fields:
         target_mode: Sådan fastsættes målsaldoen
-        target_months: Udgifter pr. måned
-        target_months_hint: Beregnes på ny den 1. i hver måned ud fra dit gennemsnitlige
-          månedlige forbrug.
+        target_months: Antal måneders udgifter
+        target_months_hint: Beregnes på ny den 1. i hver måned ud fra dit mediane månedlige forbrug.
         name: Navn
         name_placeholder: Nødfond, udbetaling til huskøb…
         target_amount: Målbeløb
@@ -436,7 +435,7 @@ da:
           del) på disse konti.
         whole_balance: 'Tomt felt: samlet saldo'
         earmark_for: Bevillingsbeløb for %{account}
-        earmark_hint: Lad feltet for beløbet stå tomt, hvis du vil donere hele saldoen
+        earmark_hint: Lad feltet for beløbet stå tomt, hvis du vil øremærke hele saldoen
           på den pågældende konto.
         currency_conversion_hint: Konti kan anvende forskellige valutaer. Samletotalerne
           omregnes til %{currency}, mens kontoreserverne forbliver i den enkelte kontos

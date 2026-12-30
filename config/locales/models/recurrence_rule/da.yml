@@ -5,7 +5,7 @@ da:
         frequency: Frekvens
         interval: Interval
         day_of_month: Dato i måneden
-        weekday: Hverdage
+        weekday: Ugedag
         weekday_ordinal: Uge i måneden
         month_of_year: Måned
       recurring_transaction/recurrence_rules:
@@ -13,7 +13,7 @@ da:
         frequency: Frekvens
         interval: Interval
         day_of_month: Dato i måneden
-        weekday: Hverdage
+        weekday: Ugedag
         weekday_ordinal: Uge i måneden
         month_of_year: Måned
     errors:

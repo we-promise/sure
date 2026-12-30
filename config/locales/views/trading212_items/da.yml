@@ -80,7 +80,7 @@ da:
       title: Tilknyt Trading 212-konto
       no_accounts_available: Der er endnu ingen ikke-tilknyttede Trading 212-konti
         tilgængelige.
-      run_sync_hint: Udfør en synkronisering via Indstillinger &gt; Udbydere, når
+      run_sync_hint: Udfør en synkronisering via Indstillinger >; Udbydere, når
         du har gemt din API-nøgle.
       wait_for_sync: Vent, indtil synkroniseringen af kontooplysningerne er afsluttet.
       balance: Saldo

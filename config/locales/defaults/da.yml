@@ -38,7 +38,7 @@ da:
     - Fre
     - Lør
     abbr_month_names:
-    - null
+    - 
     - jan
     - feb
     - mar
@@ -61,13 +61,13 @@ da:
     - lørdag
     formats:
       default: '%Y-%m-%d'
-      long: '%B %d, %Y'
-      short: '%b %d'
+      long: '%e. %B %Y'
+      short: '%e. %b'
       month_year: '%B %Y'
       short_month_year: '%b %Y'
-      short_with_year: '%b %d, %Y'
+      short_with_year: '%e. %B %Y'
     month_names:
-    - null
+    - 
     - januar
     - februar
     - marts
@@ -87,41 +87,41 @@ da:
   datetime:
     distance_in_words:
       about_x_hours:
-        one: ca. %{count} time
-        other: ca. %{count} timer
+        one: 'ca. %{count} time'
+        other: 'ca. %{count} timer'
       about_x_months:
-        one: ca. %{count} måned
-        other: ca. %{count} måneder
+        one: 'ca. %{count} måned'
+        other: 'ca. %{count} måneder'
       about_x_years:
-        one: ca. %{count} år
-        other: ca. %{count} år
+        one: 'ca. %{count} år'
+        other: 'ca. %{count} år'
       almost_x_years:
-        one: næsten %{count} år
-        other: næsten %{count} år
+        one: 'næsten %{count} år'
+        other: 'næsten %{count} år'
       half_a_minute: et halvt minut
       less_than_x_minutes:
         one: mindre end et minut
-        other: mindre end %{count} minutter
+        other: 'mindre end %{count} minutter'
       less_than_x_seconds:
-        one: mindre end %{count} sekund
-        other: mindre end %{count} sekunder
+        one: 'mindre end %{count} sekund'
+        other: 'mindre end %{count} sekunder'
       over_x_years:
-        one: over %{count} år
-        other: over %{count} år
+        one: 'over %{count} år'
+        other: 'over %{count} å'
       x_days:
-        one: '%{count}. dag'
+        one: '%{count} dag'
         other: '%{count} dage'
       x_minutes:
-        one: '%{count}. minut'
+        one: '%{count} minut'
         other: '%{count} minutter'
       x_months:
-        one: '%{count}. måned'
+        one: '%{count} måned'
         other: '%{count} måneder'
       x_seconds:
-        one: '%{count}. sekund'
+        one: '%{count} sekund'
         other: '%{count} sekunder'
       x_years:
-        one: '%{count}. år'
+        one: '%{count} år'
         other: '%{count} år'
     prompts:
       day: Dag
@@ -194,15 +194,19 @@ da:
       decimal_units:
         format: '%n %u'
         units:
-          billion: Milliard
+          billion: 
+            one: milliard
+            other: milliarder
           million:
-            one: Million
-            other: Million
-          quadrillion: Kvadrillion
-          thousand: Tusind
+            one: million
+            other: millioner
+          quadrillion:
+            one: billiard
+            other: billiarder
+          thousand: tusind
           trillion:
-            one: Trillion
-            other: Trillion
+            one: billion
+            other: billioner
           unit: ''
       format:
         delimiter: ''
@@ -237,6 +241,6 @@ da:
     am: am
     formats:
       default: '%a, %d %b %Y %H:%M:%S %z'
-      long: '%B %d, %Y %H:%M'
-      short: '%d %b %H:%M'
+      long: '%e. %B %Y %H:%M'
+      short: '%e. %b %H:%M'
     pm: pm

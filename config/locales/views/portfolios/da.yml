@@ -226,9 +226,10 @@ da:
       mwr_ambiguous_hint: De indbetalte og udbetalte beløb skifter retning mere end
         én gang, så der kan være flere forskellige rentesatser, der passer til disse
         pengestrømme. Dette er en af dem.
-      mwr_hint: Pengevægtet over perioden. Det afspejler, hvornår pengene blev investeret,
-        så penge, der blev indsat undervejs, medregnes for hele perioden — og derfor
-        kan dette afvige fra en mæglers tal for besiddelsesperioden.
+      mwr_hint: mwr_hint: Pengevægtet afkast over perioden. Det tager højde for, hvornår pengene
+  blev investeret, så hvert indskud medregnes fra sin faktiske dato, mens det
+  samlede afkast udtrykkes for hele perioden — og derfor kan dette afvige fra en
+  mæglers tal for besiddelsesperioden.
       rate_missing: Der manglede en valutakurs for en del af denne periode, og derfor
         er de berørte tal udeladt i stedet for at blive omregnet til paritetskursen.
       risk_adjusted_flows_unknown: Vises ikke, så længe der ikke findes oplysninger
