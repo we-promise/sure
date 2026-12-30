@@ -17,11 +17,14 @@ class AkahuAccount::Transactions::Processor
     failed_count = 0
     errors = []
     current_pending_external_ids = pending_external_ids
+    account = akahu_account.current_account
+    adapter = Account::ProviderImportAdapter.new(account, listed_external_ids: listed_external_ids) if account
 
     akahu_account.raw_transactions_payload.each_with_index do |transaction_data, index|
       result = AkahuEntry::Processor.new(
         transaction_data,
-        akahu_account: akahu_account
+        akahu_account: akahu_account,
+        import_adapter: adapter
       ).process
 
       if result.nil?
@@ -60,6 +63,11 @@ class AkahuAccount::Transactions::Processor
         transaction_data.try(:[], :id) ||
         transaction_data.try(:[], "id") ||
         "unknown"
+    end
+
+    # The stored pending rows are the ones Akahu listed last.
+    def listed_external_ids
+      akahu_account.raw_transactions_payload.grep(Hash).map { |row| AkahuEntry::Processor.canonical_external_id(row) }
     end
 
     def pending_external_ids
