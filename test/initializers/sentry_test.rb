@@ -1,7 +1,7 @@
 require "test_helper"
 
 class SentryTest < ActiveSupport::TestCase
-  test "errors reported through Rails.error go to Sentry" do
+  test "sends what Rails.error reports and limits Redis errors" do
     config = Sentry::Configuration.new
     Sentry.stubs(:init).yields(config)
 
@@ -10,5 +10,6 @@ class SentryTest < ActiveSupport::TestCase
     end
 
     assert config.rails.register_error_subscriber
+    assert_instance_of SentryRedisThrottle, config.before_send
   end
 end
