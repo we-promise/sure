@@ -56,6 +56,8 @@ openfeed charges in credits. See [openfeed's pricing](https://openfeed.au/pricin
 - **Balances:** read from your bank on every sync. If a bank has no live balance for an account, Sure keeps the last one. A new account without one starts at 0.
 - **Loans:** the interest rate, start date, original amount and term, when the bank gives them and the field is empty. On a variable loan, Sure also records later rate changes.
 
+Sure doesn't update an account while it's disabled.
+
 Sure keeps rereading the last week of activity on each account, counted back from its newest posted transaction. This catches transactions the bank posted late. If a pending transaction is older than that, Sure rereads from its date instead, but never from before the start date you chose. If you delete a transaction from the days Sure rereads, the next sync can bring it back, even if the account has been quiet for months.
 
 ### Pending transactions
@@ -99,7 +101,7 @@ Sure keeps that account's last week of transactions, up to its newest posted one
 If you skipped the account during setup, add it with **New account** on the Accounts page, or use **Link with provider** in an existing account's menu.
 
 **Disconnecting**
-On the **Accounts** page, open the openfeed connection's menu and choose **Delete connection**. The accounts and their transactions stay in Sure. Sure also ends its own access at openfeed. The sharing itself stays active there, so end it in your openfeed dashboard too.
+On the **Accounts** page, open the openfeed connection's menu and choose **Delete connection**. The accounts and their transactions stay in Sure. Sure also ends its own access at openfeed. The sharing itself stays active there and keeps using credits until you end it in your openfeed dashboard.
 
 **Sync errors**
 Sync failures are recorded in Sure's debug log (super admin: **Settings > Debug**).
