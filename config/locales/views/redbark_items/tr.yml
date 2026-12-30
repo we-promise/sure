@@ -1,0 +1,172 @@
+---
+tr:
+  redbark_items:
+    default_name: Redbark Bağlantısı
+    default_connection_name: Redbark Bağlantısı
+    sync_status:
+      no_accounts: Hesap bulunamadı
+      synced:
+        one: '%{count} hesap senkronize edildi'
+        other: '%{count} hesap senkronize edildi'
+      synced_with_setup: '%{linked} senkronize edildi, %{unlinked} kurulum gerektiriyor'
+    institution_summary:
+      none: Bağlı kurum yok
+      count:
+        one: '%{count} kurum'
+        other: '%{count} kurum'
+    errors:
+      provider_not_configured: Redbark sağlayıcısı yapılandırılmamış
+    syncer:
+      accounts_need_setup: "%{count} hesap kurulum gerektiriyor..."
+      calculating_balances: Bakiyeler hesaplanıyor...
+      checking_account_configuration: Hesap yapılandırması kontrol ediliyor...
+      importing_accounts: Hesaplar Redbark'tan içe aktarılıyor...
+      processing_transactions: İşlemler işleniyor...
+    sync:
+      success: Senkronizasyon başlatıldı
+    panel:
+      save_and_connect: Yapılandırmayı Kaydet
+      update_connection: Yapılandırmayı Güncelle
+      step_1: app.redbark.com adresinde Settings altında bir API anahtarı oluşturun
+      step_2: API anahtarınızı aşağıya girin ve Kaydet düğmesine tıklayın
+      step_3: Bağlantı başarılı olduktan sonra yeni hesapları ayarlamak için Hesaplar sekmesine gidin
+      optional: (İsteğe bağlı)
+      optional_with_default: '(isteğe bağlı, varsayılan: %{default_value})'
+      fields:
+        api_key:
+          label: API Anahtarı
+          placeholder_new: rbk_live_...
+          placeholder_update: Güncellemek için yeni API anahtarını girin
+    create:
+      success: Redbark bağlantısı başarıyla oluşturuldu
+    update:
+      success: Redbark bağlantısı güncellendi
+    destroy:
+      success: Redbark bağlantısı kaldırıldı
+    index:
+      title: Redbark Bağlantıları
+    loading:
+      loading_message: Redbark hesapları yükleniyor...
+      loading_title: Yükleniyor
+    redbark_item:
+      accounts_need_setup: Hesaplar kurulum gerektiriyor
+      delete: Bağlantıyı sil
+      deletion_in_progress: siliniyor...
+      error: Hata
+      no_accounts_description: Bu bağlantının henüz bağlı hesabı yok.
+      no_accounts_title: Hesap yok
+      requires_update: Bağlantının güncellenmesi gerekiyor
+      setup_action: Yeni Hesapları Ayarla
+      setup_description: '%{linked} / %{total} hesap bağlandı. Yeni içe aktarılan Redbark hesaplarınız için hesap türlerini seçin.'
+      setup_needed: Yeni hesaplar kuruluma hazır
+      status: '%{timestamp} önce senkronize edildi'
+      status_never: Hiç senkronize edilmedi
+      status_with_summary: Son senkronizasyon %{timestamp} önce - %{summary}
+      syncing: Senkronize ediliyor...
+      total: Toplam
+      unlinked: Bağlı değil
+      update_credentials: Kimlik bilgilerini güncelle
+    select_accounts:
+      accounts_selected: hesap seçildi
+      api_error: 'API hatası: %{message}'
+      cancel: İptal
+      configure_name_in_redbark: İçe aktarılamıyor - lütfen hesap adını Redbark'ta yapılandırın
+      description: '%{product_name} hesabınıza bağlamak istediğiniz hesapları seçin.'
+      link_accounts: Seçili hesapları bağla
+      no_accounts_found: Hesap bulunamadı. Lütfen API anahtarı yapılandırmanızı kontrol edin.
+      no_api_token: Redbark API anahtarı yapılandırılmamış. Lütfen Ayarlar'dan yapılandırın.
+      no_credentials_configured: Lütfen önce Sağlayıcı Ayarları'ndan Redbark kimlik bilgilerinizi yapılandırın.
+      no_name_placeholder: (Adsız)
+      title: Redbark Hesaplarını Seçin
+    select_existing_account:
+      account_already_linked: Bu hesap zaten bir sağlayıcıya bağlı
+      all_accounts_already_linked: Tüm Redbark hesapları zaten bağlı
+      api_error: 'API hatası: %{message}'
+      cancel: İptal
+      configure_name_in_redbark: İçe aktarılamıyor - lütfen hesap adını Redbark'ta yapılandırın
+      description: Bu hesapla bağlamak için bir Redbark hesabı seçin. İşlemler otomatik olarak senkronize edilir ve yinelenenler ayıklanır.
+      link_account: Hesabı bağla
+      no_account_specified: Hesap belirtilmedi
+      no_accounts_found: Redbark hesabı bulunamadı. Lütfen API anahtarı yapılandırmanızı kontrol edin.
+      no_api_token: Redbark API anahtarı yapılandırılmamış. Lütfen Ayarlar'dan yapılandırın.
+      no_credentials_configured: Lütfen önce Sağlayıcı Ayarları'ndan Redbark kimlik bilgilerinizi yapılandırın.
+      no_name_placeholder: (Adsız)
+      title: '%{account_name} hesabını Redbark ile bağla'
+    link_accounts:
+      no_api_token: "Redbark API anahtarı yapılandırılmamış. Lütfen Ayarlar'dan yapılandırın."
+    link_existing_account:
+      no_api_token: Redbark API anahtarı bulunamadı. Lütfen Sağlayıcı Ayarları'ndan yapılandırın.
+      account_already_linked: Bu hesap zaten bir sağlayıcıya bağlı
+      api_error: 'API hatası: %{message}'
+      invalid_account_name: Adı boş olan bir hesap bağlanamaz
+      provider_account_already_linked: Bu Redbark hesabı zaten başka bir hesaba bağlı
+      provider_account_not_found: Redbark hesabı bulunamadı
+      missing_parameters: Gerekli parametreler eksik
+      success: '%{account_name} hesabı Redbark ile başarıyla bağlandı'
+    setup_accounts:
+      no_api_token: Redbark API anahtarı yapılandırılmamış. Lütfen bağlantı ayarlarınızı kontrol edin.
+      account_type_label: 'Hesap Türü:'
+      accounts_count:
+        one: '%{count} hesap mevcut'
+        other: '%{count} hesap mevcut'
+      all_accounts_linked: Tüm Redbark hesaplarınız zaten ayarlandı.
+      api_error: 'API hatası: %{message}'
+      creating: Hesaplar oluşturuluyor...
+      fetch_failed: Hesaplar Alınamadı
+      import_selected: Seçili hesapları içe aktar
+      instructions: Redbark'tan içe aktarmak istediğiniz hesapları seçin. Birden fazla hesap seçebilirsiniz.
+      no_accounts: Bu Redbark bağlantısında bağlanmamış hesap bulunamadı.
+      no_accounts_to_setup: Ayarlanacak Hesap Yok
+      select_all: Tümünü seç
+      account_types:
+        skip: Bu hesabı atla
+        depository: Vadesiz veya Tasarruf Hesabı
+        credit_card: Kredi Kartı
+        loan: Kredi veya Konut Kredisi
+        other_asset: Diğer Varlık
+      subtype_labels:
+        depository: 'Hesap Alt Türü:'
+        credit_card: ''
+        loan: 'Kredi Türü:'
+        other_asset: ''
+      subtype_messages:
+        credit_card: Kredi kartları otomatik olarak kredi kartı hesabı olarak ayarlanır.
+        other_asset: Diğer Varlıklar için ek seçenek gerekmez.
+      subtypes:
+        depository:
+          checking: Vadesiz
+          savings: Tasarruf
+          hsa: Sağlık Tasarruf Hesabı
+          cd: Vadeli Mevduat
+          money_market: Para Piyasası
+        loan:
+          mortgage: Konut Kredisi
+          student: Öğrenim Kredisi
+          auto: Taşıt Kredisi
+          other: Diğer Kredi
+      balance: Bakiye
+      cancel: İptal
+      choose_account_type: 'Her Redbark hesabı için doğru hesap türünü seçin:'
+      create_accounts: Hesapları Oluştur
+      creating_accounts: Hesaplar Oluşturuluyor...
+      historical_data_range: 'Geçmiş Veri Aralığı:'
+      subtitle: İçe aktarılan hesaplarınız için doğru hesap türlerini seçin
+      sync_start_date_help: İşlem geçmişinin ne kadar geriye kadar senkronize edileceğini seçin.
+      sync_start_date_label: 'İşlemleri şu tarihten itibaren senkronize et:'
+      title: Redbark Hesaplarınızı Ayarlayın
+    setup_required:
+      setup_steps: "Kurulum Adımları:"
+      setup_step_1_html: "<strong>Ayarlar → Sağlayıcılar</strong> bölümüne gidin"
+      setup_step_2_html: "<strong>Redbark</strong> bölümünü bulun"
+      setup_step_3: "Redbark API anahtarınızı girin"
+      setup_step_4: "Hesaplarınızı bağlamak için buraya geri dönün"
+      title: Önce Redbark'ı bağlayın
+      not_configured_title: Redbark henüz bağlı değil
+      not_configured_description: Redbark API anahtarınızı Sağlayıcı ayarları altında ekleyin, ardından hesapları bağlamak için buraya dönün.
+      go_to_provider_settings: Sağlayıcı ayarlarına git
+    complete_account_setup:
+      all_skipped: Tüm hesaplar atlandı. Hiçbir hesap oluşturulmadı.
+      creation_failed: 'Hesaplar oluşturulamadı: %{error}'
+      creation_failed_count: "%{count} hesap oluşturulamadı."
+      no_accounts: Ayarlanacak hesap yok.
+      success: '%{count} hesap başarıyla oluşturuldu.'

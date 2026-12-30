@@ -1,5 +1,6 @@
 class Assistant::Function::GetBudget < Assistant::Function
   include ActiveSupport::NumberHelper
+  include Assistant::Function::MonthResolvable
 
   MAX_PRIOR_MONTHS = 11
 
@@ -34,6 +35,14 @@ class Assistant::Function::GetBudget < Assistant::Function
         ```
         get_budget({ month: "#{Date.current.strftime('%Y-%m')}", prior_months: 2 })
         ```
+
+        Rollover: a category or subcategory line has `rollover_enabled: true` when
+        its unspent money carries into the next month, and `rolled_over_amount` when
+        money was carried in from earlier months; `available` already includes it.
+        Both keys are absent otherwise. A parent's `rolled_over_amount` includes what
+        its subcategories with their own budget carried, and a subcategory with
+        `inherits_parent_budget: true` shows its parent's, so don't add the amounts
+        of different lines together.
       INSTRUCTIONS
     end
   end
@@ -86,8 +95,7 @@ class Assistant::Function::GetBudget < Assistant::Function
       budget = if bootstrap
         Budget.find_or_bootstrap(family, start_date: start_date, user: user)
       else
-        budget_start, budget_end = Budget.period_for(start_date, family: family)
-        family.budgets.find_by(start_date: budget_start, end_date: budget_end)
+        Budget.find_existing(family, start_date: start_date, user: user)
       end
       return nil unless budget
 
@@ -111,12 +119,12 @@ class Assistant::Function::GetBudget < Assistant::Function
           overage_percent: format_percent(budget.overage_percent)
         },
         income: {
-          expected_income: format_money(budget.expected_income),
+          expected_income: (format_money(budget.expected_income) if budget.expects_income?),
           actual_income: format_money(budget.actual_income),
-          remaining_expected_income: format_money((budget.expected_income || 0) - budget.actual_income)
+          remaining_expected_income: (format_money(budget.expected_income - budget.actual_income) if budget.expects_income?)
         },
         categories: groups.map { |group| serialize_group(group, include_daily_suggestion: budget.current?) }
-      }
+      }.merge(missing_exchange_rates(budget.reportable_transactions.joins(:entry).where.not(entries: { amount: 0 }).distinct.pluck("entries.currency")))
     end
 
     def serialize_group(group, include_daily_suggestion:)
@@ -141,6 +149,12 @@ class Assistant::Function::GetBudget < Assistant::Function
         status: category_status(bc)
       }
 
+      # Sparse: most lines don't roll over, and the keys would otherwise repeat
+      # on every line of every month returned.
+      payload[:rollover_enabled] = true if bc.rollover_enabled?
+      rolled_over = bc.display_rolled_over_amount
+      payload[:rolled_over_amount] = format_money(rolled_over) unless rolled_over.zero?
+
       if include_daily_suggestion
         suggestion = bc.suggested_daily_spending
         payload[:suggested_daily_spending] = suggestion[:amount].format if suggestion
@@ -155,30 +169,6 @@ class Assistant::Function::GetBudget < Assistant::Function
       return "near_limit" if bc.budgeted? && bc.near_limit?
       return "on_track" if bc.on_track?
       "no_activity"
-    end
-
-    def resolve_month_start(raw)
-      base = parse_month(raw)
-      return (base || Date.current).beginning_of_month unless family.uses_custom_month_start?
-
-      # Match Budget.param_to_date for explicit slugs so the input round-trips with the response.
-      base ? Date.new(base.year, base.month, family.month_start_day) : family.custom_month_start_for(Date.current)
-    end
-
-    def parse_month(raw)
-      return nil if raw.blank?
-
-      # Date.strptime ignores trailing characters, so guard with strict anchors first.
-      fmt = case raw
-      when /\A\d{4}-\d{2}\z/         then "%Y-%m"
-      when /\A[A-Za-z]{3}-\d{4}\z/   then "%b-%Y"
-      end
-
-      raise Assistant::Error, "Invalid month: #{raw}. Use YYYY-MM or MMM-YYYY." if fmt.nil?
-
-      Date.strptime(raw, fmt)
-    rescue ArgumentError
-      raise Assistant::Error, "Invalid month: #{raw}. Use YYYY-MM or MMM-YYYY."
     end
 
     def shift_months(date, n)

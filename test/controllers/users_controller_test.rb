@@ -5,6 +5,41 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     sign_in @user = users(:family_admin)
   end
 
+  test "admin can set and clear the family's risk-free rate" do
+    patch user_url(@user), params: {
+      user: { redirect_to: "preferences", family_attributes: { id: @user.family.id, risk_free_rate_percent: "4.35" } }
+    }
+
+    assert_redirected_to settings_preferences_url
+    assert_equal BigDecimal("4.35"), @user.family.reload.risk_free_rate_percent
+
+    patch user_url(@user), params: {
+      user: { redirect_to: "preferences", family_attributes: { id: @user.family.id, risk_free_rate_percent: "" } }
+    }
+
+    assert_nil @user.family.reload.risk_free_rate_percent, "a cleared field unsets the rate"
+  end
+
+  test "an out-of-range risk-free rate is not saved" do
+    @user.family.update!(risk_free_rate_percent: 3)
+
+    patch user_url(@user), params: {
+      user: { redirect_to: "preferences", family_attributes: { id: @user.family.id, risk_free_rate_percent: "101" } }
+    }
+
+    assert_equal BigDecimal(3), @user.family.reload.risk_free_rate_percent
+  end
+
+  test "non-admin cannot change the family's risk-free rate" do
+    sign_in @member = users(:family_member)
+
+    patch user_url(@member), params: {
+      user: { redirect_to: "preferences", family_attributes: { id: @member.family.id, risk_free_rate_percent: "4" } }
+    }
+
+    assert_nil @member.family.reload.risk_free_rate_percent
+  end
+
   test "can supply custom redirect after update" do
     patch user_url(@user), params: { user: { redirect_to: "home" } }
     assert_redirected_to root_url
@@ -47,6 +82,21 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "USD", "SGD" ], @user.family.reload.enabled_currency_codes
   end
 
+  test "rejects an unknown family currency" do
+    patch user_url(@user), params: {
+      user: {
+        family_attributes: {
+          id: @user.family.id,
+          currency: "XYZ"
+        }
+      }
+    }
+
+    assert_redirected_to settings_profile_url
+    assert_match "Family currency is invalid", flash[:alert]
+    assert_equal "USD", @user.family.reload.currency
+  end
+
   test "non-admin cannot update enabled family currencies" do
     sign_in @member = users(:family_member)
     original_codes = @member.family.enabled_currency_codes
@@ -64,6 +114,81 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to settings_profile_url
     assert_equal I18n.t("users.reset.unauthorized"), flash[:alert]
     assert_equal original_codes, @member.family.reload.enabled_currency_codes
+  end
+
+  test "admin can stop counting investing as spending" do
+    patch user_url(@user), params: {
+      user: {
+        redirect_to: "preferences",
+        family_attributes: { id: @user.family.id, investment_contributions_as_spending: "0" }
+      }
+    }
+
+    assert_redirected_to settings_preferences_url
+    assert_not @user.family.reload.investment_contributions_as_spending?
+  end
+
+  test "non-admin cannot change whether investing counts as spending" do
+    sign_in @member = users(:family_member)
+
+    patch user_url(@member), params: {
+      user: {
+        redirect_to: "preferences",
+        family_attributes: { id: @member.family.id, investment_contributions_as_spending: "0" }
+      }
+    }
+
+    assert_redirected_to settings_profile_url
+    assert @member.family.reload.investment_contributions_as_spending?
+  end
+
+  test "admin can enable manual reconciliation" do
+    patch user_url(@user), params: {
+      user: {
+        redirect_to: "preferences",
+        family_attributes: { id: @user.family.id, manual_reconciliation: "1" }
+      }
+    }
+
+    assert_redirected_to settings_preferences_url
+    assert @user.family.reload.manual_reconciliation?
+  end
+
+  test "any member can turn synced balance updates on and off for themselves" do
+    sign_in @member = users(:family_member)
+
+    patch user_url(@member), params: { user: { redirect_to: "preferences", show_balance_updates: "true" } }
+
+    assert_redirected_to settings_preferences_url
+    assert @member.reload.show_balance_updates?
+    assert_not @user.reload.show_balance_updates?
+
+    patch user_url(@member), params: { user: { redirect_to: "preferences", show_balance_updates: "false" } }
+
+    assert_not @member.reload.show_balance_updates?
+  end
+
+  test "turning on synced balance updates keeps the other preferences" do
+    @user.update!(preferences: (@user.preferences || {}).merge("section_order" => [ "net_worth" ]))
+
+    patch user_url(@user), params: { user: { redirect_to: "preferences", show_balance_updates: "true" } }
+
+    assert @user.reload.show_balance_updates?
+    assert_equal [ "net_worth" ], @user.preferences["section_order"]
+  end
+
+  test "non-admin cannot enable manual reconciliation" do
+    sign_in @member = users(:family_member)
+
+    patch user_url(@member), params: {
+      user: {
+        redirect_to: "preferences",
+        family_attributes: { id: @member.family.id, manual_reconciliation: "1" }
+      }
+    }
+
+    assert_redirected_to settings_profile_url
+    assert_not @member.family.reload.manual_reconciliation?
   end
 
   test "admin can reset family data" do

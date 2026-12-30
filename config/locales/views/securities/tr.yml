@@ -1,9 +1,6 @@
 ---
 tr:
   securities:
-    combobox:
-      display: "%{symbol} - %{name} (%{exchange})"
-      exchange_label: "%{symbol} (%{exchange})"
     providers:
       alpha_vantage: Alpha Vantage
       binance_public: Binance
@@ -13,3 +10,4 @@ tr:
       tiingo: Tiingo
       twelve_data: Twelve Data
       yahoo_finance: Yahoo Finance
+      mansa: Mansa

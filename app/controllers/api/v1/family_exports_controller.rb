@@ -2,6 +2,9 @@
 
 class Api::V1::FamilyExportsController < Api::V1::BaseController
   include Pagy::Backend
+  include ActiveStorage::Streaming
+
+  wrap_parameters false
 
   before_action :ensure_read_scope, only: [ :index, :show, :download ]
   before_action :ensure_write_scope, only: [ :create ]
@@ -68,10 +71,14 @@ class Api::V1::FamilyExportsController < Api::V1::BaseController
       return
     end
 
-    redirect_to rails_blob_url(@family_export.export_file, disposition: "attachment"), allow_other_host: true
+    # API keys carry no session, which the blob routes require, so the file is sent here.
+    send_blob_stream @family_export.export_file.blob, disposition: :attachment
   rescue StandardError => e
     Rails.logger.error "FamilyExportsController#download error: #{e.message}"
     Rails.logger.error e.backtrace.join("\n")
+    # send_blob_stream has already answered with a bare 500; rendering JSON on
+    # top of it would raise DoubleRenderError.
+    return if performed?
 
     render json: {
       error: "internal_server_error",
@@ -85,10 +92,6 @@ class Api::V1::FamilyExportsController < Api::V1::BaseController
       raise ActiveRecord::RecordNotFound unless valid_uuid?(params[:id])
 
       @family_export = current_resource_owner.family.family_exports.find(params[:id])
-    end
-
-    def ensure_read_scope
-      authorize_scope!(:read)
     end
 
     def ensure_write_scope
@@ -106,21 +109,5 @@ class Api::V1::FamilyExportsController < Api::V1::BaseController
 
     def unsupported_create_params?
       params.except(:controller, :action, :format).present?
-    end
-
-    def safe_page_param
-      page = params[:page].to_i
-      page > 0 ? page : 1
-    end
-
-    def safe_per_page_param
-      per_page = params[:per_page].to_i
-
-      case per_page
-      when 1..100
-        per_page
-      else
-        25
-      end
     end
 end

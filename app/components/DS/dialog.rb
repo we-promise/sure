@@ -40,11 +40,23 @@ class DS::Dialog < DesignSystemComponent
   attr_reader :variant, :auto_open, :reload_on_close, :width, :disable_frame, :content_class, :disable_click_outside, :opts, :responsive, :scrollable, :heading_level, :title_id
 
   VARIANTS = %w[modal drawer].freeze
+  # `expanded` is the "give this cramped thing the whole screen" shape used by
+  # expand-on-hover affordances (the dashboard cashflow chart, the debug log
+  # table). It keeps a sliver of viewport margin — unlike `full` — and caps out
+  # so wide tables and charts don't stretch unreadably on ultrawide displays.
+  #
+  # The 96vw only applies from `lg`, where `dialog_inner_classes` drops the
+  # `mx-3` gutter. Below that, a viewport-relative width is the wrong tool:
+  # `vw` counts the scrollbar but the dialog's own box does not, so 96vw + the
+  # 24px gutter overflows a phone by ~11px per side (measured 320–390px), and
+  # flex-shrink cannot absorb it once nowrap content raises the panel's
+  # min-content width. Below `lg` the base `w-full` + `mx-3` already fits.
   WIDTHS = {
     sm: "lg:max-w-[300px]",
     md: "lg:max-w-[550px]",
     lg: "lg:max-w-[700px]",
-    full: "lg:max-w-full"
+    full: "lg:max-w-full",
+    expanded: "lg:!w-[96vw] max-w-[1650px]"
   }.freeze
   VALID_HEADING_LEVELS = (1..6).freeze
 
@@ -127,8 +139,15 @@ class DS::Dialog < DesignSystemComponent
     data[:DS__dialog_auto_open_value] = auto_open
     data[:DS__dialog_reload_on_close_value] = reload_on_close
     data[:DS__dialog_disable_click_outside_value] = disable_click_outside
-    data[:action] = [ "click->DS--dialog#clickOutside", data[:action] ].compact.join(" ")
+    data[:action] = [ "pointerdown->DS--dialog#trackPress pointercancel->DS--dialog#clearPress click->DS--dialog#clickOutside", data[:action] ].compact.join(" ")
     data[:hotkey] = "esc:DS--dialog#close"
+    # Fetched into a frame over the page, the dialog is left out of Turbo's
+    # cached copy of that page, or Back brings it back: stray if it was still
+    # open, opened again if it was closed. Visited directly, it is the page and
+    # stays. Turbo also caches the live page right after any frame visit with
+    # data-turbo-action renders, and that removes these dialogs, so don't open
+    # one that way or make such a visit while one is open.
+    data[:turbo_temporary] = true if helpers.turbo_frame_request_id == frame.to_s
     merged_opts[:data] = data
 
     merged_opts
@@ -142,12 +161,14 @@ class DS::Dialog < DesignSystemComponent
     @responsive
   end
 
+  # Shown at every width: responsive dialogs use it as their only close
+  # control on phones too. shrink-0 keeps its square beside a long title in a
+  # custom header.
   def close_button
-    classes = responsive? ? "ml-auto hidden lg:flex" : "ml-auto"
     render DS::Button.new(
       variant: "icon",
       size: :sm,
-      class: classes,
+      class: "ml-auto shrink-0",
       icon: "x",
       title: I18n.t("ds.dialog.close"),
       aria_label: I18n.t("ds.dialog.close"),

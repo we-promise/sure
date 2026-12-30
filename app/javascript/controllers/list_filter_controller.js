@@ -1,27 +1,72 @@
 import { Controller } from "@hotwired/stimulus";
+import { normalizeSearch } from "utils/normalize_search";
 
 // Basic functionality to filter a list based on a provided text attribute.
 export default class extends Controller {
-  static targets = ["input", "list", "emptyMessage"];
+  static targets = ["input", "list", "emptyMessage", "recentSection"];
 
   connect() {
     this.inputTarget.focus();
     this.highlightedIndex = -1;
     this.updateAriaActiveDescendant();
+
+    this.hostDetails = this.element.closest("details");
+    if (this.hostDetails) {
+      this._onHostToggle = () => {
+        if (this.hostDetails.open) {
+          this.inputTarget.focus();
+        } else {
+          this.reset();
+        }
+      };
+      this.hostDetails.addEventListener("toggle", this._onHostToggle);
+    }
+  }
+
+  disconnect() {
+    if (this.hostDetails) {
+      this.hostDetails.removeEventListener("toggle", this._onHostToggle);
+    }
+  }
+
+  reset() {
+    this.inputTarget.value = "";
+    this.filter();
   }
 
   filter() {
-    const filterValue = this.inputTarget.value.toLowerCase();
+    // Trimmed, so the space in a pasted "Rent " doesn't hide "Rent".
+    // Only a genuinely empty query means "show everything". A non-empty
+    // query that normalizes away to "" (e.g. a lone combining mark) must
+    // still match nothing — "".includes("") is true, so without this split
+    // it would show every row instead of filtering.
+    const rawFilterValue = this.inputTarget.value.trim();
+    const filterValue = normalizeSearch(rawFilterValue);
     const items = this.listTarget.querySelectorAll(".filterable-item");
     let noMatchFound = true;
+
+    // "Recent" is a pre-search shortcut only — once the user is actively
+    // searching, show canonical filtered results, not a duplicate row. Its
+    // items are hidden outright (not text-matched) so the now-ancestor-hidden
+    // section can't leave a row with display:"" that arrow-key nav would
+    // still treat as visible.
+    const recentItems = this.hasRecentSectionTarget
+      ? new Set(this.recentSectionTarget.querySelectorAll(".filterable-item"))
+      : new Set();
+
+    if (this.hasRecentSectionTarget) {
+      this.recentSectionTarget.classList.toggle("hidden", filterValue.length > 0);
+    }
 
     if (this.hasEmptyMessageTarget) {
       this.emptyMessageTarget.classList.add("hidden");
     }
 
     items.forEach((item) => {
-      const text = item.getAttribute("data-filter-name").toLowerCase();
-      const shouldDisplay = text.includes(filterValue);
+      const text = normalizeSearch(item.getAttribute("data-filter-name"));
+      const shouldDisplay =
+        rawFilterValue.length === 0 ||
+        (filterValue.length > 0 && text.includes(filterValue));
       item.style.display = shouldDisplay ? "" : "none";
 
       if (shouldDisplay) {
@@ -56,7 +101,10 @@ export default class extends Controller {
     if (items.length === 0) return;
 
     this.clearHighlights();
-    this.highlightedIndex = Math.min(this.highlightedIndex + 1, items.length - 1);
+    this.highlightedIndex = Math.min(
+      this.highlightedIndex + 1,
+      items.length - 1,
+    );
     this.highlightItem(items[this.highlightedIndex]);
     this.updateAriaActiveDescendant();
   }
@@ -80,13 +128,16 @@ export default class extends Controller {
   clearHighlights() {
     this.listTarget.querySelectorAll(".filterable-item").forEach((item) => {
       item.classList.remove("bg-container-inset-hover");
-      item.setAttribute("aria-selected", "false");
+      if (item.hasAttribute("aria-selected")) {
+        item.setAttribute("aria-selected", "false");
+      }
     });
   }
 
   selectHighlighted() {
     const items = this.visibleItems;
-    if (this.highlightedIndex < 0 || this.highlightedIndex >= items.length) return;
+    if (this.highlightedIndex < 0 || this.highlightedIndex >= items.length)
+      return;
 
     const item = items[this.highlightedIndex];
     const form = item.querySelector("form");
@@ -106,8 +157,8 @@ export default class extends Controller {
   }
 
   get visibleItems() {
-    return Array.from(this.listTarget.querySelectorAll(".filterable-item")).filter(
-      (item) => item.style.display !== "none"
-    );
+    return Array.from(
+      this.listTarget.querySelectorAll(".filterable-item"),
+    ).filter((item) => item.style.display !== "none");
   }
 }

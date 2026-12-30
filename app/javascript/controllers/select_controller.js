@@ -1,5 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 import { autoUpdate } from "@floating-ui/dom"
+import { updateChildRowNames } from "utils/child_row_names"
+import { normalizeSearch } from "utils/normalize_search"
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -9,6 +11,11 @@ const FOCUSABLE_SELECTOR = [
   "select:not([disabled])",
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ")
+
+// Same accents, whichever way Unicode spells them.
+const asTyped = name => name.normalize("NFC").toLowerCase()
+// The name after a country's flag or a time zone's offset, as in "(+07:00) ".
+const withoutPrefix = name => name.replace(/^(\p{RI}{2}|\([+-]\d\d:\d\d\)) /u, "")
 
 export default class extends Controller {
   static targets = ["button", "menu", "input", "content", "option"]
@@ -109,6 +116,7 @@ export default class extends Controller {
     this.buttonTarget.setAttribute("aria-expanded", "true")
     this.startAutoUpdate()
     this.clearSearch()
+    this.updateRowNames()
     requestAnimationFrame(() => {
       this.menuTarget.classList.remove("opacity-0", "-translate-y-1", "pointer-events-none")
       this.menuTarget.classList.add("opacity-100", "translate-y-0")
@@ -128,29 +136,42 @@ export default class extends Controller {
     setTimeout(() => { if (!this.isOpen && this.hasMenuTarget) this.menuTarget.classList.add("hidden") }, 150)
   }
 
+  // Mirrors the closed trigger markup in select.html.erb: options of the :logo
+  // variant carry a [data-select-logo] element that is shown next to the label.
+  renderTrigger(selectedElement, label) {
+    const logo = selectedElement.querySelector("[data-select-logo]")
+    if (!logo) {
+      this.buttonTarget.textContent = label
+      return
+    }
+
+    const wrapper = document.createElement("span")
+    wrapper.className = "flex items-center gap-2 min-w-0"
+    const text = document.createElement("span")
+    text.className = "truncate"
+    text.textContent = label
+    wrapper.append(logo.cloneNode(true), text)
+    this.buttonTarget.replaceChildren(wrapper)
+  }
+
   select(event) {
     const selectedElement = event.currentTarget
     const value = selectedElement.dataset.value
     const label = selectedElement.dataset.filterName || selectedElement.textContent.trim()
 
-    this.buttonTarget.textContent = label
+    this.renderTrigger(selectedElement, label)
     if (this.hasInputTarget) {
       this.inputTarget.value = value
       this.inputTarget.dispatchEvent(new Event("change", { bubbles: true }))
     }
 
-    const previousSelected = this.menuTarget.querySelector("[aria-selected='true']")
-    if (previousSelected) {
-      previousSelected.setAttribute("aria-selected", "false")
-      previousSelected.classList.remove("bg-container-inset")
-      const prevIcon = previousSelected.querySelector(".check-icon")
-      if (prevIcon) prevIcon.classList.add("hidden")
-    }
-
-    selectedElement.setAttribute("aria-selected", "true")
-    selectedElement.classList.add("bg-container-inset")
-    const selectedIcon = selectedElement.querySelector(".check-icon")
-    if (selectedIcon) selectedIcon.classList.remove("hidden")
+    // Every option, since list-filter clears aria-selected when the menu opens
+    this.optionTargets.forEach(option => {
+      const isSelected = option === selectedElement
+      option.setAttribute("aria-selected", isSelected ? "true" : "false")
+      option.classList.toggle("bg-container-inset", isSelected)
+      option.querySelector(".check-icon")?.classList.toggle("invisible", !isSelected)
+    })
 
     this.element.dispatchEvent(new CustomEvent("dropdown:select", {
       detail: { value, label },
@@ -161,8 +182,12 @@ export default class extends Controller {
     this.close()
   }
 
+  get searchInput() {
+    return this.menuTarget.querySelector('input[type="search"]')
+  }
+
   focusSearch() {
-    const input = this.menuTarget.querySelector('input[type="search"]')
+    const input = this.searchInput
     if (input) { input.focus({ preventScroll: true }); return true }
     return false
   }
@@ -174,7 +199,7 @@ export default class extends Controller {
   }
 
   scrollToSelected() {
-    const selected = this.menuTarget.querySelector(".bg-container-inset")
+    const selected = this.topMatch || this.menuTarget.querySelector(".bg-container-inset")
     if (!selected) return
 
     const container = this.hasContentTarget ? this.contentTarget : this.menuTarget
@@ -208,6 +233,13 @@ export default class extends Controller {
   }
 
   handleKeydown(event) {
+    if (event.target === this.buttonTarget && this.searchInput && this.isTypedCharacter(event)) {
+      if (!this.isOpen) this.openMenu()
+      // The browser then types the character into the newly focused search box.
+      this.focusSearch()
+      return
+    }
+
     if (!this.isOpen && event.target === this.buttonTarget) {
       if (["ArrowDown", "ArrowUp", " ", "Enter"].includes(event.key)) {
         event.preventDefault()
@@ -238,7 +270,7 @@ export default class extends Controller {
       this.close()
       return
     }
-    if (event.key === "Enter" && event.target.dataset.value) { event.preventDefault(); event.target.click(); return }
+    if (event.key === "Enter" && event.target.hasAttribute("data-value")) { event.preventDefault(); event.target.click(); return }
 
     // WAI-ARIA APG listbox keyboard pattern: ArrowUp/Down moves focus
     // between options, Home/End jump to first/last. Options stay at
@@ -250,6 +282,13 @@ export default class extends Controller {
     const visibleOptions = this.visibleOptions()
 
     if (fromSearch) {
+      // Safari marks the Enter that ends an IME composition only by key code 229.
+      if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
+        // Never falls through to submit the surrounding form.
+        event.preventDefault()
+        this.topMatch?.click()
+        return
+      }
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
       if (visibleOptions.length === 0) return
       event.preventDefault()
@@ -277,8 +316,47 @@ export default class extends Controller {
     this.focusOption(visibleOptions[nextIndex])
   }
 
+  isTypedCharacter(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return false
+    return /^[\p{L}\p{N}]$/u.test(event.key)
+  }
+
+  // Highlights the option Enter picks from the search box.
+  highlightTopMatch(event) {
+    const query = event.target.value.trim()
+    const visible = this.visibleOptions()
+    const named = (normalize, part = name => name) => visible.find(option =>
+      this.namesOf(option).some(name => normalize(part(name)) === normalize(query)))
+    // As typed first, so "Café" still finds itself next to a "Cafe", and whole
+    // names first, so "Travel" does next to a "🇫🇷 Travel".
+    const exact = named(asTyped) || named(normalizeSearch) ||
+      named(asTyped, withoutPrefix) || named(normalizeSearch, withoutPrefix)
+    this.setTopMatch(query ? exact || visible[0] : null)
+  }
+
+  // A child option goes by its full label and by its own name.
+  namesOf(option) {
+    return [option.dataset.filterName, option.querySelector("[data-own-name]")?.textContent]
+      .filter(Boolean)
+      .map(name => name.trim())
+  }
+
+  setTopMatch(option) {
+    this.topMatch?.classList.remove("bg-container-inset-hover")
+    this.topMatch = option
+    this.topMatch?.classList.add("bg-container-inset-hover")
+    this.topMatch?.scrollIntoView({ block: "nearest" })
+    // Focus stays in the search box, so this is how a screen reader learns of it.
+    if (option) {
+      this.searchInput?.setAttribute("aria-activedescendant", option.id)
+    } else {
+      this.searchInput?.removeAttribute("aria-activedescendant")
+    }
+  }
+
   focusOption(option) {
     if (!option) return
+    this.setTopMatch(null)
     option.focus({ preventScroll: true })
     option.scrollIntoView({ block: "nearest" })
   }
@@ -295,6 +373,10 @@ export default class extends Controller {
     } else {
       this.menuTarget.removeAttribute("inert")
     }
+  }
+
+  updateRowNames() {
+    updateChildRowNames(this.optionTargets, option => option.style.display !== "none")
   }
 
   // Options the user can currently see — list-filter hides non-matches
@@ -322,7 +404,7 @@ export default class extends Controller {
   handleTurboLoad() { if (this.isOpen) this.close() }
 
   clearSearch() {
-    const input = this.menuTarget.querySelector('input[type="search"]')
+    const input = this.searchInput
     if (!input) return
     input.value = ""
     input.dispatchEvent(new Event("input", { bubbles: true }))
@@ -370,7 +452,7 @@ export default class extends Controller {
     const shouldOpenUp = placement === "up" || (placement === "auto" && spaceBelow < menuHeight && spaceAbove > spaceBelow)
 
     this.menuTarget.style.left = "0"
-    this.menuTarget.style.width = "100%"
+    this.menuTarget.style.right = ""
     this.menuTarget.style.top = ""
     this.menuTarget.style.bottom = ""
     this.menuTarget.style.overflowY = "auto"
@@ -381,6 +463,15 @@ export default class extends Controller {
     } else {
       this.menuTarget.style.top = "100%"
       this.menuTarget.style.maxHeight = `${Math.max(0, spaceBelow - this.offsetValue)}px`
+    }
+
+    // A menu wider than its anchor (e.g. the split dialog's category select)
+    // can spill past the scroll container's right edge and force a horizontal
+    // scrollbar; anchor it to the right edge of the button instead.
+    const menuRect = this.menuTarget.getBoundingClientRect()
+    if (menuRect.right > containerRect.right) {
+      this.menuTarget.style.left = "auto"
+      this.menuTarget.style.right = "0"
     }
   }
 }

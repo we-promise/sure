@@ -1,6 +1,8 @@
 ---
 ca:
   mfa:
+    back: Enrere
+    rate_limited: La configuració de l’autenticació de dos factors no està disponible temporalment. Torna-ho a provar d’aquí a %{wait}.
     backup_codes:
       backup_codes_description: Cada codi només es pot utilitzar una vegada. Guarda
         aquests codis de manera segura.
@@ -11,8 +13,11 @@ ca:
       page_title: Codis de recuperació
       title: Desa els teus codis de recuperació
     create:
+      code_already_used: Aquest codi ja s'ha utilitzat. Introdueix el codi següent de la teva aplicació d'autenticació.
       invalid_code: Codi de verificació invàlid. Torna-ho a provar.
+      setup_failed: S'ha produït un error en activar l'autenticació de dos factors. Torna-ho a provar.
     disable:
+      failure: S'ha produït un error en desactivar l'autenticació de dos factors. Torna-ho a provar.
       success: L'autenticació de dos factors s'ha desactivat
     new:
       code_label: Codi de verificació

@@ -29,10 +29,18 @@ class Assistant::Builtin < Assistant::Base
       message: message,
       instructions: instructions,
       function_tool_caller: function_tool_caller,
-      llm: llm_provider
+      llm: llm_provider,
+      reply: assistant_message.gate_id
     )
 
     latest_response_id = chat.latest_assistant_response_id
+
+    responder.on(:request) do |waited|
+      next unless assistant_message.pending?
+
+      assistant_message.waited!(waited)
+      chat.broadcast_pending_status(assistant_message, I18n.t("chats.thinking"))
+    end
 
     responder.on(:output_text) do |text|
       if assistant_message.content.blank?
@@ -47,7 +55,7 @@ class Assistant::Builtin < Assistant::Base
 
     responder.on(:response) do |data|
       if data[:function_tool_calls].present?
-        assistant_message.tool_calls = data[:function_tool_calls]
+        assistant_message.tool_calls.concat(data[:function_tool_calls])
         latest_response_id = data[:id]
       else
         chat.update_latest_response!(data[:id])

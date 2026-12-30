@@ -91,6 +91,14 @@ class DS::PillTest < ViewComponent::TestCase
     assert_no_selector "span.inline-block.rounded-full"
   end
 
+  test "wrap: true lets the pill shrink and breaks the label onto more lines" do
+    render_inline(DS::Pill.new(label: "A very long category name", marker: false, wrap: true))
+
+    assert_selector "span.max-w-full.min-w-0 > span.min-w-0.whitespace-normal.wrap-break-word", text: "A very long category name"
+    assert_no_selector "span.truncate"
+    assert_no_selector "span.whitespace-nowrap"
+  end
+
   test "truncate: true lets the pill shrink and ellipsizes the label" do
     render_inline(DS::Pill.new(label: "A very long category name", marker: false, truncate: true))
 
@@ -122,5 +130,12 @@ class DS::PillTest < ViewComponent::TestCase
 
     # sm maps to w-4 h-4 in the icon helper's size table.
     assert_selector "svg.w-4.h-4"
+  end
+
+  test "mono: true applies font-mono for technical labels" do
+    render_inline(DS::Pill.new(label: "default: 3 · 0.1s latency", tone: :neutral, marker: false, mono: true))
+
+    pill = page.find("span", text: "default: 3 · 0.1s latency")
+    assert_includes pill[:class], "font-mono"
   end
 end

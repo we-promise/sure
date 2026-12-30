@@ -1,14 +1,38 @@
 ---
 es:
+  account_order:
+    balance_asc:
+      label: Saldo (de menor a mayor)
+      label_short: Saldo ↑
+    balance_desc:
+      label: Saldo (de mayor a menor)
+      label_short: Saldo ↓
+    manual:
+      label: Manual (arrastra para reordenar)
+      label_short: Manual
+    name_asc:
+      label: Nombre (A-Z)
+      label_short: Nombre ↑
+    name_desc:
+      label: Nombre (Z-A)
+      label_short: Nombre ↓
   activerecord:
     attributes:
       account:
         balance: Saldo
         currency: Moneda
-        family: Familia
-        family_id: Familia
+        family: '%{moniker}'
+        family_id: '%{moniker}'
+        logo: Logotipo
         name: Nombre
         subtype: Subtipo
+    errors:
+      models:
+        account:
+          attributes:
+            logo:
+              invalid_content_type: debe ser una imagen PNG, JPEG, GIF, WebP o ICO
+              too_large: debe ocupar menos de %{max_size} MB
     models:
       account: Cuenta
       account/credit: Tarjeta de crédito

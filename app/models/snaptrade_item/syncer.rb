@@ -11,7 +11,7 @@ class SnaptradeItem::Syncer
     Rails.logger.info "SnaptradeItem::Syncer - Starting sync for item #{snaptrade_item.id}"
 
     # Verify the item is authorized
-    unless snaptrade_item.oauth_configured?
+    unless snaptrade_item.credentials_configured?
       raise StandardError, "SnapTrade is not authorized"
     end
 
@@ -45,13 +45,14 @@ class SnaptradeItem::Syncer
     end
 
     # Mark sync health
-    collect_health_stats(sync, errors: nil)
+    snaptrade_item.update!(status: :good) if snaptrade_item.requires_update?
+    collect_health_with_import_errors(sync)
   rescue Provider::Snaptrade::AuthenticationError => e
     snaptrade_item.update!(status: :requires_update)
-    collect_health_stats(sync, errors: [ { message: e.message, category: "auth_error" } ])
+    collect_health_with_import_errors(sync, failure: { message: e.message, category: "auth_error" })
     raise
   rescue => e
-    collect_health_stats(sync, errors: [ { message: e.message, category: "sync_error" } ])
+    collect_health_with_import_errors(sync, failure: { message: e.message, category: "sync_error" })
     raise
   end
 
@@ -61,6 +62,17 @@ class SnaptradeItem::Syncer
   end
 
   private
+
+    # The importer skips an account row it cannot import and records why; keep
+    # those errors whether the sync finishes or fails later. It lists only the
+    # last few but counts them all.
+    def collect_health_with_import_errors(sync, failure: nil)
+      import_stats = sync.sync_stats.to_h
+      failures = [ failure ].compact
+
+      collect_health_stats(sync, errors: Array(import_stats["errors"]) + failures)
+      merge_sync_stats(sync, "total_errors" => import_stats["total_errors"].to_i + failures.size)
+    end
 
     def count_holdings
       snaptrade_item.snaptrade_accounts.sum { |sa| Array(sa.raw_holdings_payload).size }

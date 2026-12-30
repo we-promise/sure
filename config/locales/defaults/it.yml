@@ -7,6 +7,9 @@ it:
       close: "Chiudi"
   global:
     expand: "Espandi"
+  mcp:
+    errors:
+      insufficient_scope: "Rimuovi e aggiungi di nuovo questo connettore per ripristinare l’accesso a MCP. Se supporta già mcp:read_write, puoi invece autorizzarlo di nuovo con tale ambito."
   activerecord:
     errors:
       messages:
@@ -53,6 +56,7 @@ it:
       short: "%d %b"
       month_year: "%B %Y"
       short_month_year: "%b %Y"
+      short_with_year: '%d %b %Y'
     month_names:
     -
     - gennaio

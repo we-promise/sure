@@ -12,6 +12,7 @@ fr:
     destroy:
       success: Division de la transaction annulée avec succès
     edit:
+      part_transferred: "Une partie de cette ventilation est liée à un virement. Supprimez ce virement avant de modifier ou d'annuler la ventilation."
       description: Modifiez les entrées de division de cette transaction.
       not_split: Cette transaction n'est pas divisée.
       submit: Mettre à jour la division
@@ -25,8 +26,10 @@ fr:
       category_label: Catégorie
       description: Divisez cette transaction en plusieurs entrées avec différentes
         catégories et montants.
+      merchant_label: Marchand
       name_label: Nom
       name_placeholder: Nom de la division
+      no_merchant: "(marchand de la transaction)"
       original_amount: Montant
       original_date: 'Date :'
       original_name: 'Nom :'
@@ -34,6 +37,7 @@ fr:
       remove_row: Retirer
       split_number: Division n°%{number}
       submit: Diviser la transaction
+      tags_label: Étiquettes
       title: Diviser la transaction
       uncategorized: "(sans catégorie)"
     show:

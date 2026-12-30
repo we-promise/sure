@@ -8,6 +8,7 @@ en:
     api_keys:
       create:
         success: "Your API key has been created successfully"
+        creation_failed: "Couldn't create your API key. Please try again."
       destroy:
         revoked_successfully: "API key has been revoked successfully"
         revoke_failed: "Failed to revoke API key"
@@ -26,6 +27,8 @@ en:
         empty_description: "Create an API key to access your data programmatically."
         revoke_key: "Revoke"
         revoke_confirmation: "Are you sure you want to revoke \"%{name}\"? This will immediately disable any application using this key."
+      key_reveal:
+        copied: "Copied!"
       show:
         title: "API Key Management"
         newly_created:
