@@ -105,7 +105,7 @@ module AccountsHelper
       .pluck(:from_currency, Arel.sql("MAX(date) FILTER (WHERE date <= #{today})"), Arel.sql("MIN(date) FILTER (WHERE date > #{today})"))
 
     [
-      family.build_cache_key("account_sidebar_tabs_v13", invalidate_on_data_updates: true),
+      family.build_cache_key("account_sidebar_tabs_v14", invalidate_on_data_updates: true),
       Current.user&.id,
       Current.account_share_version,
       providers_version,

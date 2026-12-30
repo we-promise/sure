@@ -49,6 +49,6 @@ class Family::Syncer
         family.public_send(association).syncable
       end
 
-      provider_items + family.accounts.manual
+      provider_items + family.accounts.manual.where.not(id: family.accounts.settled.select(:id))
     end
 end

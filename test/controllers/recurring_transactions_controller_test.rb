@@ -42,6 +42,19 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_match I18n.t("recurring_transactions.form.once_new_hint"), body
   end
 
+  test "editing a bill keeps offering an archived account it already uses" do
+    account = @recurring_transaction.account
+    account.update!(archived: true)
+
+    get new_recurring_transaction_url, headers: { "Turbo-Frame" => "modal" }
+    assert_response :success
+    assert_no_match account.id, response.body
+
+    get edit_recurring_transaction_url(@recurring_transaction), headers: { "Turbo-Frame" => "modal" }
+    assert_select "input[type=hidden][name=?][value=?]", "recurring_transaction[account_id]", account.id
+    assert_select "[role=option][data-value=?]", account.id
+  end
+
   # The amount is the money field every other form uses. On a new bill its
   # currency is picked there, defaulting to the family's, or the transaction's
   # when the dialog starts from one. On an existing bill it shows and stays.
