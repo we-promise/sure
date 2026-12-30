@@ -70,7 +70,7 @@ class EnableBankingEntry::Processor
     # in PSD2). Generate a deterministic content-based ID so these transactions
     # can still be imported idempotently. Uses the same fields as the importer's
     # dedup key so the two strategies stay in sync.
-    date = data[:booking_date].presence || data[:value_date].presence || data[:transaction_date]
+    date = raw_date_value(data)
     amount = data.dig(:transaction_amount, :amount).presence || data[:amount]
     currency = data.dig(:transaction_amount, :currency).presence || data[:currency]
     direction = data[:credit_debit_indicator]
@@ -186,11 +186,22 @@ class EnableBankingEntry::Processor
       line.match?(/\A(POS|ATM)\s+\d+[.,]\d{2}\b.*\d{1,2}[.\/]\d{1,2}\.?\s+\d{2}:\d{2}\z/i)
   end
 
-  # Prefer booking_date, fall back to value_date, then transaction_date.
-  # Timestamps are read in the family's timezone.
-  def self.transaction_date(raw_transaction_data, timezone)
+  # The raw date a row is dated by: booking_date, else value_date, else
+  # transaction_date. On a card that books its purchases without a booking_date,
+  # value_date is shared by a whole month of purchases, so the rows that
+  # EnableBankingItem::Importer tagged _purchase_dated use transaction_date.
+  def self.raw_date_value(raw_transaction_data)
     data = raw_transaction_data.with_indifferent_access
-    date_value = data[:booking_date] || data[:value_date] || data[:transaction_date]
+    if data[:_purchase_dated] && data[:booking_date].blank? && data[:transaction_date].present?
+      return data[:transaction_date]
+    end
+
+    data[:booking_date].presence || data[:value_date].presence || data[:transaction_date]
+  end
+
+  # Dated by raw_date_value. Timestamps are read in the family's timezone.
+  def self.transaction_date(raw_transaction_data, timezone)
+    date_value = raw_date_value(raw_transaction_data)
 
     case date_value
     when String
@@ -875,7 +886,7 @@ class EnableBankingEntry::Processor
     def date
       self.class.transaction_date(data, account&.family&.timezone)
     rescue ArgumentError, TypeError => e
-      date_value = data[:booking_date] || data[:value_date] || data[:transaction_date]
+      date_value = self.class.raw_date_value(data)
       Rails.logger.error("Failed to parse Enable Banking transaction date '#{date_value}': #{e.message}")
       raise ArgumentError, "Unable to parse transaction date: #{date_value.inspect}"
     end
