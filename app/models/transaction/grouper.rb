@@ -12,11 +12,12 @@ class Transaction::Grouper
   # rate at all: a partial sum would read as the whole group's.
   def self.total_in(entries, currency:)
     currency = Money::Currency.new(currency).iso_code
-    rate = ExchangeRate.rate_sql(from: "UPPER(entries.currency)", to: Entry.connection.quote(currency), on: "entries.date")
-    total, unconverted = Entry.where(id: entries.map(&:id)).pick(
-      Arel.sql("COALESCE(SUM(ABS(entries.amount * #{rate})), 0)"),
-      Arel.sql("COUNT(*) FILTER (WHERE #{rate} IS NULL)")
-    )
+    rate = ExchangeRate.rate_sql(from: "UPPER(entries.currency)", to: ":currency", on: "entries.date")
+    totals = Entry.sanitize_sql_array([
+      "COALESCE(SUM(ABS(entries.amount * #{rate})), 0), COUNT(*) FILTER (WHERE (#{rate}) IS NULL)",
+      { currency: currency }
+    ])
+    total, unconverted = Entry.where(id: entries.map(&:id)).pick(Arel.sql(totals))
 
     Money.new(total, currency) if unconverted.zero?
   end
