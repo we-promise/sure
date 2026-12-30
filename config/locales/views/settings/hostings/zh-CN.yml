@@ -161,7 +161,7 @@ zh-CN:
         invalid_plaid_refresh_mode: Plaid 交易刷新模式无效。
         web_push_key_mismatch: 浏览器推送密钥不匹配。请粘贴来自同一对密钥的公钥和私钥。
         web_push_private_key_invalid: 浏览器推送私钥无效。请粘贴 VAPID 密钥对中 URL 安全的 Base64 私钥。
-        web_push_subject_invalid: 浏览器推送联系 URI 必须是 mailto: 邮箱地址或 https:// URL。
+        web_push_subject_invalid: "浏览器推送联系 URI 必须是 mailto: 邮箱地址或 https:// URL。"
         scheduler_sync_failed: 设置已保存，但同步计划更新失败。请重试或检查服务器日志。
         unsupported_jev_endpoint: Jev 端点必须是 http 或 https URL，且以 /v1/systemone（TypeSafe 或兼容其协议的服务器）或 /alpha/decisions（通过 OpenRouter 使用 Jev）结尾。
       yahoo_finance_settings:
