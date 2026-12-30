@@ -111,6 +111,34 @@ class Security::ResolverTest < ActiveSupport::TestCase
     assert_equal "eodhd", resolved.price_provider
   end
 
+  test "an automatic lookup keeps a stored security's price provider, and a user's pick replaces it" do
+    stored = Security.create!(ticker: "BRK-B", exchange_operating_mic: "XNYS", country_code: "US", price_provider: "yahoo_finance", first_provider_price_on: Date.new(2020, 1, 2))
+    match = Security.new(ticker: "BRK-B", exchange_operating_mic: "XNYS", country_code: "US", price_provider: "twelve_data")
+    Security.stubs(:search_provider).returns([ match ])
+
+    # Also while the stored one is turned off.
+    [ %w[yahoo_finance twelve_data], %w[twelve_data] ].each do |enabled|
+      Setting.stubs(:enabled_securities_providers).returns(enabled)
+
+      assert_equal stored, Security::Resolver.new("BRK.B").resolve
+      assert_equal [ "yahoo_finance", Date.new(2020, 1, 2) ], stored.reload.values_at(:price_provider, :first_provider_price_on)
+    end
+
+    Security::Resolver.new("BRK.B", price_provider: "twelve_data").resolve
+    assert_equal "twelve_data", stored.reload.price_provider
+  end
+
+  test "an automatic lookup gives a security without a price provider the match's" do
+    stored = Security.create!(ticker: "BRK-B", exchange_operating_mic: "XNYS", country_code: "US")
+    matches = %w[BRK-B NEWCO].map { |ticker| Security.new(ticker: ticker, exchange_operating_mic: "XNYS", country_code: "US", price_provider: "twelve_data") }
+
+    [ "BRK.B", "NEW.CO" ].zip(matches) do |symbol, match|
+      Security.stubs(:search_provider).returns([ match ])
+      assert_equal "twelve_data", Security::Resolver.new(symbol).resolve.price_provider
+    end
+    assert_equal "twelve_data", stored.reload.price_provider
+  end
+
   test "rejects unknown price_provider" do
     db_security = Security.create!(ticker: "AAPL2", exchange_operating_mic: "XNAS", country_code: "US")
 

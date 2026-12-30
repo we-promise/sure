@@ -218,15 +218,11 @@ class Security::Resolver
       # those paths is unaffected.
       security.name = match.name if match.name.present? && security.name.blank?
 
-      # Set provider when explicitly provided (user selection) or when the
-      # record is new / has no provider yet. Automated syncs pass nil and
-      # will not overwrite an existing choice.
-      effective_provider = price_provider.presence ||
-        (match.respond_to?(:price_provider) ? match.price_provider.presence : nil)
-
-      if effective_provider.present?
-        security.price_provider = effective_provider
-      end
+      # The provider the user picked wins. Without a pick, as in automated
+      # syncs, the match's fills only a blank one: everyone holding the security
+      # is priced from it. One that is turned off is kept too, so turning it on
+      # again brings the prices back.
+      security.price_provider = price_provider || security.price_provider.presence || match.price_provider.presence
 
       security.save!
 
