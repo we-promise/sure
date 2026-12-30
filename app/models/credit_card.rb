@@ -796,19 +796,22 @@ class CreditCard < ApplicationRecord
     # and rebuilt its days.
     #
     # A manual account's balances are rebuilt forward from the window's start,
-    # so only a sync starting on or before `last_day`, or with no window (a
-    # full rebuild), changes the records the cycle reads, and a newer sync
-    # rebuilt an older one's days only when its window has no start or starts
-    # on or before the older one's. A sync asked for a full resync is covered
-    # only by a full rebuild. A linked account's are calculated back from the
-    # provider's balance on every sync, whatever the window, so any such sync
-    # changes them, any newer completed sync rebuilt them, and the figure is
-    # unknown for the length of each of its syncs.
+    # so only a sync starting on or before `last_day`, or a full rebuild (no
+    # window, or Sync#full_balances? whatever its window), changes the records
+    # the cycle reads, and a newer sync rebuilt an older one's days only when it
+    # is a full rebuild or starts on or before the older one. A full rebuild, or
+    # a sync asked for a full resync, is covered only by a full rebuild. A
+    # linked account's are calculated back from the provider's balance on every
+    # sync, whatever the window, so any such sync changes them, any newer
+    # completed sync rebuilt them, and the figure is unknown for the length of
+    # each of its syncs.
     def balance_records_awaiting_sync?(last_day)
       syncs = account.syncs.where.not(status: "completed").or(account.syncs.where(full_resync_requested: true))
+      full = "COALESCE((syncs.data ->> 'full_balances')::boolean, false)"
+      done_full = "COALESCE((done.data ->> 'full_balances')::boolean, false)"
       covers = account.linked? ? "TRUE" : <<~SQL.squish
-        (done.window_start_date IS NULL
-          OR (syncs.window_start_date IS NOT NULL AND NOT syncs.full_resync_requested
+        (done.window_start_date IS NULL OR #{done_full}
+          OR (syncs.window_start_date IS NOT NULL AND NOT #{full} AND NOT syncs.full_resync_requested
             AND done.window_start_date <= syncs.window_start_date))
       SQL
       syncs = syncs.where(<<~SQL.squish)
@@ -821,7 +824,7 @@ class CreditCard < ApplicationRecord
       SQL
       return syncs.exists? if account.linked?
 
-      syncs.where("syncs.full_resync_requested OR syncs.window_start_date IS NULL OR syncs.window_start_date <= ?", last_day).exists?
+      syncs.where("syncs.full_resync_requested OR #{full} OR syncs.window_start_date IS NULL OR syncs.window_start_date <= ?", last_day).exists?
     end
 
     # Why the cycle's interest cannot be read from its records up to
