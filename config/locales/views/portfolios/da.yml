@@ -1,0 +1,413 @@
+da:
+  portfolios:
+    account_filter:
+      all: Alle konti
+      aria_label: 'Viste konti: %{account}'
+    allocation:
+      asset_classes:
+        alternative_investment: Alternativ
+        commodity: Råvare
+        equity: Aktier
+        fixed_income: Obligationer / Rente
+        liquidity: Likviditet
+        real_estate: Ejendomme
+    comparison:
+      explainer: Dine største konti i forhold til den samlede portefølje. Hver linje
+        starter på 100 den første dag, hvor der var noget på kontoen, idet indskud
+        og udbetalinger er fratrukket, så den viser, hvor godt en konto har klaret
+        sig, ikke hvor stor den er.
+      explainer_value_return: Dine største konti i forhold til den samlede portefølje.
+        Hver linje starter på 100 den første dag, hvor der var penge på kontoen, så
+        den viser, hvor meget en konto har ændret sig, ikke hvor stor den er. For
+        nogle konti findes der ingen optegnelser over ind- eller udbetalinger, så
+        disse penge påvirker linjerne.
+      whole_portfolio: Hele porteføljen
+    drivers:
+      columns:
+        amount: Beløb
+        component: Komponent
+      composition: Tilføjede eller fjernede konti
+      external_net: Indbetalinger og udbetalinger
+      fees: Gebyrer
+      flows_unknown: Nogle konti indeholder ingen optegnelser over indbetalinger eller
+        udbetalinger, hvorfor disse beløb opføres under »Værdireguleringer«.
+      fx_effect: Valutakursudvikling
+      income: Udbytte og renter
+      incomplete_title: Nogle af disse beløb kan være ufuldstændige
+      market: Markedsudvikling
+      rate_missing: Der manglede en valutakurs for en del af denne periode, så beløb
+        i den pågældende valuta kan være udeladt eller medregnet uden at være omregnet.
+      revaluations: Værdireguleringer
+      unexplained: Uforklarligt
+      unreconciled_body: Ovenstående komponenter summerer ikke op til den samlede værdiændring.
+        Forskellen er målt og ikke blot antaget, og den peger derfor på data, som
+        denne side ikke kan redegøre for.
+      unreconciled_title: Disse tal stemmer ikke overens
+      unvalued_journal_days:
+        one: En dag påvirkes af enheder, der overføres uden pris eller valutakurs
+          til at værdiansætte dem. Deres værdi medregnes som markedsbevægelse.
+        other: '%{count} dage er påvirket af overførte enheder, hvor der ikke er angivet
+          nogen pris eller valutakurs til at værdiansætte dem. Deres værdi medregnes
+          som markedsbevægelse.'
+      value_close: Slutværdi
+      value_open: Startværdi
+    edit_allocation_targets:
+      band: Toleranceinterval (procentpoint)
+      cancel: Annuller
+      preset: Start med en forudindstilling
+      preset_placeholder: Vælg en forudindstilling
+      presets:
+        balanced: Afbalanceret (60 % aktier, 40 % obligationer)
+        growth: Vækst (80 % aktier, 20 % obligationer)
+      save: Gem mål
+      subtitle: Tildel hver aktivklasse sin vægt i din samlede portefølje. Vægtene
+        skal tilsammen udgøre 100. Lad en klasse stå tom, hvis du ikke ønsker at have
+        den i din portefølje.
+      title: Allokeringsmål
+      weight: '%{asset_class} (%)'
+    edit_x_ray_settings:
+      cancel: Annuller
+      goal: Mål for nødfond
+      goal_automatic: Vælg automatisk
+      invalid: Hver grænseværdi skal være et tal mellem 0 og 100, og minimumsværdien
+        må ikke være højere end maksimumsværdien.
+      limits:
+        account_concentration:
+          max_share: Grænse (%)
+        asset_class_range:
+          equity_max: Aktier, maksimalt (%)
+          equity_min: Aktier, minimum (%)
+          fixed_income_max: Obligationer / Rente, maksimalt (%)
+          fixed_income_min: Obligationer / Rente, minimum (%)
+        currency_concentration:
+          max_other_share: Enhver anden valuta, maksimalt (%)
+          min_family_share: Hovedvaluta, minimum (%)
+        liquidity:
+          min_share: Minimum (%)
+      no_goals: Du har endnu ingen reservemål at tjekke.
+      save: Gem tjek
+      subtitle: Deaktiver et tjek, eller ændr grænsen for det. Grænserne udgør
+        en andel af din samlede portefølje.
+      title: Porteføljetjek (X-Ray)
+    empty_state:
+      add_account: Opret en investeringskonto
+      description: Mægler-, pensions- og kryptokonti, som du medtager i din økonomi
+        og dine rapporter, vises her sammen med deres saldo.
+      title: Der er ingen investeringskonti at vise
+    holdings:
+      columns:
+        account: Konto
+        accounts: Konti
+        avg_cost: Gennemsnitlig pris
+        cost_basis_per_share: Anskaffelsesværdi pr. aktie
+        day_change: Dag
+        qty: Antal
+        security: Værdipapir
+        unrealized: Urealiseret resultat
+        value: Værdi
+        weight: Vægt
+      day_change_partial: '%{covered} ud af %{total} positioner'
+      label: Beholdninger
+      missing_cost_basis: Ingen anskaffelsesværdi
+      missing_cost_basis_hint: Der er mindst én position, hvor anskaffelsesværdien
+        ikke er kendt. Den gennemsnitlige anskaffelsesværdi og det gennemsnitlige
+        afkast omfatter kun de positioner, hvor disse oplysninger foreligger.
+      no_cost_basis: ingen anskaffelsesværdi
+      open_position: Åben
+      position_missing_cost_basis_hint: Der er ingen kendt anskaffelsespris for denne
+        position, så den har ingen gennemsnitspris og medtages derfor ikke i rækkens
+        afkast.
+      positions_caption: Positioner i %{ticker}, opdelt efter konto
+      toggle_positions: Vis positioner i %{ticker}
+    income:
+      card_note_html: Indtægtskortet i oversigten viser %{amount}. Det udelader de
+        poster, du har udelukket, og de konti, du har lukket, medregner kontantkontiene
+        hos dine mæglere og kan anvende en valutakurs fra en anden dag.
+      cash_received: Modtaget som kontanter
+      chart_label: Udbytte og renter
+      expected:
+        around: Omkring %{date}
+        basis:
+          annual: Fra %{payments} årlige betalinger
+          half_yearly: Fra %{payments} halvårlige betalinger
+          monthly: Fra %{payments} månedlige betalinger
+          quarterly: Fra %{payments} kvartalsvise betalinger
+        columns:
+          expected: Næste betaling
+          last_payment: Sidste udbetaling
+        explainer: Beregnet ud fra de datoer, hvor der er foretaget udbetalinger på
+          dine beholdninger. Ingen har offentliggjort disse udbetalinger, og beløbene
+          kan variere.
+        inferred: Udledt
+        late: Omkring %{date}, endnu ikke registreret
+        title: Forventede betalinger
+      fee_ratio: '%{ratio} af gennemsnitsværdien'
+      fee_ratio_hint: Gebyrer opkrævet i perioden udtrykt som en andel af den gennemsnitlige
+        værdi i perioden. Ikke omregnet til årsbasis.
+      fees: Gebyrer i denne periode
+      no_income: Der blev ikke udbetalt udbytte eller renter i denne periode.
+      payers:
+        one: Fra %{count} værdipapir
+        other: Fra %{count} værdipapirer
+      payments:
+        columns:
+          amount: Beløb
+          date: Betalt den
+        label: Betalinger fra %{security}
+        reinvested: '%{amount} af de %{total} blev geninvesteret.'
+        two_years: 'Registreret: %{current} i de seneste 12 måneder, %{previous} i
+          de foregående 12 måneder.'
+      period_total: Udbytte og renter i denne periode
+      rate_missing_body: På nogle dage manglede valutakursen i forhold til %{currency},
+        så indtægter og gebyrer i denne valuta er udeladt fra nedenstående tal. De
+        kan derfor være for lave.
+      rate_missing_title: Der kan mangle nogle indtægter
+      reinvested: Geninvesteret
+      reversals: Tilbageførsler
+      securities:
+        cash: Kontanter
+        columns:
+          income: Indkomst
+          security: Værdipapir
+          yield_on_cost: Direkte afkast (YoC)
+        label: Indtægter pr. værdipapir
+        toggle_payments: Vis eller skjul betalinger fra %{security}
+        total: I alt
+        unattributed: Ikke knyttet til et værdipapir
+        unattributed_hint: Indtægter bogført uden værdipapir.
+        yield_unavailable: Vises for et værdipapir, som du stadig besidder, når omkostningerne
+          for hver position i det er kendt, ingen valutakurser mangler, og hvert udbytte,
+          der er indbetalt på dets konti i de seneste 12 måneder, angiver et værdipapir.
+      trailing_total: De seneste 12 måneder
+    index_chart:
+      explainer: Indekset er omregnet til 100 ved periodens start, idet effekten af
+        de beløb, du har indbetalt eller hævet, er fjernet. Et niveau på 121 svarer
+        til et afkast på 21 %.
+      explainer_value_return: Indekset er omregnet til 100 ved periodens start. Nogle
+        konti har ingen optegnelser over ind- eller udbetalinger, hvorfor disse beløb
+        ikke medregnes og dermed påvirker denne linje. Et niveau på 121 betyder, at
+        værdien er steget med 21 %.
+    kpi_row:
+      as_of: Pr. %{date}
+      day_change: Daglig ændring
+      day_change_partial: '%{covered} ud af %{total} positioner'
+      income: Indkomst
+      income_hint: Udbytte og renter
+      net_contributions: Nettoindskud
+      no_data: Der er ikke nok data
+      period_return: Periodens afkast
+      unconvertible_accounts:
+        one: ekskluderer 1 konto uden valutakurs
+        other: ekskluderer %{count} konti uden valutakurs
+      unpriced_journal_accounts:
+        one: ekskluderer 1 konto med en udgående overførsel uden angivet pris
+        other: ekskluderer %{count} konti med en udgående overførsel uden angivet
+          pris
+      unrealized_missing_cost_basis:
+        one: ekskluderer 1 position uden anskaffelsesværdi
+        other: ekskluderer %{count} positioner uden anskaffelsesværdi
+      unrealized_unconvertible:
+        one: ekskluderer 1 position uden valutakurs
+        other: ekskluderer %{count} positioner uden valutakurs
+      unrealized_pnl: Urealiseret resultat
+      value: Værdi
+    month_bars:
+      quarter: '%{quarter}. kvartal %{year}'
+    performance:
+      annualized_hint: Ekstrapoleret til et helt år, baseret på kalenderdage; vises
+        ikke for perioder på under et år.
+      annualized_mwr: Årligt, pengevægtet
+      annualized_twr: Årligt, tidsvægtet
+      annualized_value_return: Afkast på årsbasis
+      incomplete_title: Nogle tal kunne ikke beregnes
+      max_drawdown: Maksimalt fald (Drawdown)
+      max_drawdown_hint: Det største fald fra højdepunkt til lavpunkt i perioden.
+      mwr: Pengevægtet afkast (periode)
+      mwr_ambiguous_hint: De indbetalte og udbetalte beløb skifter retning mere end
+        én gang, så der kan være flere forskellige rentesatser, der passer til disse
+        pengestrømme. Dette er en af dem.
+      mwr_hint: Pengevægtet over perioden. Det afspejler, hvornår pengene blev investeret,
+        så penge, der blev indsat undervejs, medregnes for hele perioden — og derfor
+        kan dette afvige fra en mæglers tal for besiddelsesperioden.
+      rate_missing: Der manglede en valutakurs for en del af denne periode, og derfor
+        er de berørte tal udeladt i stedet for at blive omregnet til paritetskursen.
+      risk_adjusted_flows_unknown: Vises ikke, så længe der ikke findes oplysninger
+        om ind- eller udbetalinger på kontoen. Afkastet omfatter disse beløb, og derfor
+        giver det ikke et billede af afkastet i forhold til risikoen.
+      risk_free_rate_link: Fastlæg en risikofri rente
+      risk_free_rate_prompt: Sharpe- og Sortino-nøgletallene sammenligner dit afkast
+        med det, du kunne have opnået uden risiko. Indtast en risikofri rente for
+        at se dem.
+      risk_free_rate_prompt_member: Sharpe- og Sortino-nøgletallene sammenligner dit
+        afkast med det, du kunne have opnået uden risiko. De vises, så snart en administrator
+        har fastsat en risikofri rente.
+      sharpe: Sharpe-ratio
+      sharpe_hint: Afkast ud over den risikofrie rente pr. volatilitetsenhed. Dage,
+        hvor der ikke blev holdt nogen positioner, er udeladt. Omregnet til årligt
+        afkast baseret på 365 dage med positioner; for kortere perioder beregnes
+        afkastet forholdsmæssigt.
+      sortino: Sortino-ratio
+      sortino_hint: Som Sharpe-ratio, men kun beregnet i forhold til fald under den
+        risikofrie rente. Dage, hvor der ikke blev holdt nogen positioner, medtages
+        ikke. Omregnet til årligt afkast baseret på 365 dage med positioner; for
+        kortere perioder beregnes afkastet forholdsmæssigt.
+      suppressed_days:
+        one: En dag blev registreret som et afkast på nul, da det ikke kunne måles.
+        other: '%{count} dage blev regnet som et afkast på nul, da de ikke kunne måles.'
+      suppressed_days_ratios: Sharpe og Sortino udelader de dage, hvor der ikke var
+        nogen aktivitet.
+      twr: Tidsvægtet afkast
+      twr_hint: Hvordan investeringerne udviklede sig, når effekten af dine indskud
+        er fjernet. Dagligt, efter fradrag af gebyrer, hvor hvert indskud tæller fra
+        begyndelsen af den pågældende dag.
+      value_return: Afkast
+      value_return_hint: Værdiændringen, fratrukket gebyrer. På nogle konti findes
+        der ingen optegnelser over de beløb, der er indbetalt eller hævet, hvorfor
+        disse beløb ikke fratrækkes og derfor regnes som afkast.
+      volatility: Volatilitet
+      volatility_hint: Standardafvigelsen for de daglige afkast på årsbasis, beregnet
+        ud fra kalenderdage frem for handelsdage.
+    realized_gains:
+      excluded:
+        gain_unknown:
+          one: 1 salg har ingen kendt anskaffelsesværdi eller ingen valutakurs mellem
+            de involverede valutaer og udelades derfor.
+          other: '%{count} salg har ingen kendt anskaffelsesværdi eller ingen valutakurs
+            mellem de pågældende valutaer og udelades derfor.'
+        missing_exchange_rate:
+          one: 1 salg har ingen valutakurs for handelsdatoen og udelades derfor.
+          other: '%{count} salg har ingen valutakurs for handelsdatoen og udelades.'
+      excluded_title: Nogle salg tæller ikke med
+      gains: Gevinster
+      losses: Tab
+      no_sales: Der blev ikke solgt noget i denne periode.
+      summary:
+        one: Fra 1 salg i denne periode
+        other: Fra %{count} salg i denne periode
+    rebalance_plan:
+      actions:
+        buy: Køb
+        deploy: Invester kontanter
+        keep: Behold som kontanter
+        sell: Sælg
+      cash: Nye midler til investering
+      columns:
+        action: Handling
+        amount: Beløb
+      copied: Kopieret
+      copy: Kopier som tekst
+      explainer: Beløb fordelt på aktivklasser, der bringer hele din portefølje tættere
+        på dens mål. Beholdninger, der ikke er klassificeret, forbliver uændrede,
+        og skatter og gebyrer medregnes ikke.
+      no_cash: Der er ingen kontanter til investering. Indtast et beløb i nye kontanter
+        for at se, hvor det bør placeres.
+      on_target: Din portefølje har allerede nået sine mål, så der er ikke noget at
+        købe eller sælge.
+      strategies:
+        cash_flow: Kun køb
+        hybrid: Køb og salg
+      strategy: Sådan nås målene
+      title: Plan for rebalancering
+      update: Opdater plan
+    sections:
+      accounts: Konti
+      comparison: Kontosammenligning
+      drivers: Hvad påvirkede værdien?
+      holdings: Beholdninger
+      income: Indkomst
+      index_chart: Indekseret afkast
+      kpis: Oversigt
+      performance: Afkast
+      realized_gains: Realiseret resultat
+      targets: Allokeringsmål
+      value_chart: Porteføljeværdi
+      x_ray: Porteføljetjek
+    show:
+      section_aria: Afsnit %{title}. Tryk på Enter eller mellemrumstasten for at markere
+        og ændre rækkefølgen, og brug derefter piletasterne til at flytte.
+      sections_aria: Porteføljeafsnit
+      subtitle: Hvad du har på dine forskellige investeringskonti, og hvad hver enkelt
+        konto er værd.
+      title: Portefølje
+    targets:
+      columns:
+        actual: Faktisk
+        asset_class: Aktivklasse
+        gap: Afvigelse
+        target: Mål
+      edit: Rediger mål
+      explainer: En klasse er inden for målet, så længe den befinder sig inden for %{band}
+        procentpoint af sit mål.
+      missing_rates_body: Der er ingen valutakurs fra %{currencies} til %{currency}.
+        Uden den ville nogle beholdninger blive udeladt, så der kan ikke foretages
+        nogen sammenligning med dine mål.
+      missing_rates_title: Dine beholdninger kan endnu ikke sammenlignes
+      nothing_classified: Ingen af de aktiver, du ejer, er endnu klassificeret i en
+        bestemt aktivklasse, så der er intet at sammenligne med dine mål.
+      plan: Planlæg rebalancering
+      points: '%{points} point'
+      prompt: Vælg, hvordan din portefølje skal fordeles mellem de forskellige aktivklasser,
+        og se her, hvor meget den har afveget fra denne fordeling.
+      set: Fastlæg mål
+      statuses:
+        in_band: Inden for mål
+        overweight: Overvægt
+        underweight: Undervægt
+      target: Mål %{weight}
+      unclassified_html: '%{figures} ikke klassificeret, ikke medregnet'
+      whole_portfolio: Dette afsnit omhandler hele din portefølje, ikke kun den konto,
+        du har valgt.
+    update_allocation_targets:
+      success: Allokeringsmålene er gemt.
+    update_x_ray_settings:
+      success: Porteføljetjek gemt.
+    value_chart:
+      as_of: Pr. %{date}
+      no_data: Der er ikke nok data til at udarbejde et diagram for denne periode.
+    x_ray:
+      all_off: Alle tjek er slået fra.
+      columns:
+        check: Tjek
+        result: Resultat
+      edit: Rediger tjek
+      explainer: Enkle tjek af, hvordan din samlede portefølje er fordelt. De sammenligner
+        den med almindelige grænseværdier og udgør ikke rådgivning.
+      just_over: lidt over %{share}
+      just_under: lidt under %{share}
+      missing:
+        asset_classes: Nogle af dine beholdninger har ingen aktivklasse, så denne
+          andel kan være forkert.
+        holdings: Du har endnu ingen investeringer.
+        rates: Der er ingen valutakurs fra %{currencies} til %{currency}, så en del
+          af dine penge mangler.
+      rules:
+        account_concentration:
+          measured_html: Din største konto, %{subject}, indeholder %{share} af dine
+            investeringer. Grænsen er %{limit}.
+          name: Største konto
+        asset_class_range:
+          measured_html: '%{subject} udgør %{share} af dine investeringer. Intervallet
+            er %{limit} til %{maximum}.'
+          name: Sammensætning af aktivklasser
+        currency_concentration:
+          measured_html: '%{subject}, din hovedvaluta, udgør %{share} af dine investeringer.
+            Minimum er %{limit}.'
+          name: Valutaer
+          other_currency_html: '%{subject} udgør %{share} af dine investeringer. Grænsen
+            for én udenlandsk valuta er %{limit}.'
+        emergency_fund:
+          fail: Dit mål %{goal} ligger under målværdien.
+          name: Nødfond
+          no_data: Intet mål er markeret som din nødfond. Du kan vælge målet under
+            »Rediger mål«.
+          no_rate: Dit mål %{goal} indeholder penge i en valuta uden valutakurs og
+            kan derfor ikke sammenlignes med målet.
+          pass: Dit mål %{goal} er fuldt finansieret.
+        liquidity:
+          measured_html: Kontanter udgør %{share} af dine investeringer. Minimum
+            er %{limit}.
+          name: Kontanter
+      verdicts:
+        fail: Fejl
+        no_data: Der er ikke nok data
+        pass: Bestået

@@ -1,0 +1,9 @@
+da:
+  email_confirmation_mailer:
+    confirmation_email:
+      body: Du har for nylig anmodet om at få ændret din e-mailadresse. Klik på knappen
+        nedenfor for at bekræfte denne ændring.
+      cta: Bekræft ændring af e-mailadresse
+      expiry_notice: Dette link udløber om %{hours} timer.
+      greeting: Hej!
+      subject: '%{product_name}: Bekræft ændringen af din e-mailadresse'

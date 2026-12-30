@@ -1,0 +1,273 @@
+da:
+  mercury_items:
+    default_connection_name: Mercury-forbindelse
+    api_error:
+      title: Fejl i forbindelse med Mercury
+      unable_to_connect: Det er ikke muligt at oprette forbindelse til Mercury
+      common_issues: 'Almindelige problemer:'
+      invalid_api_token_label: Ugyldigt API-token
+      invalid_api_token_desc: Tjek dit API-token under »Udbyderindstillinger«
+      expired_credentials_label: Udløbne legitimationsoplysninger
+      expired_credentials_desc: Opret et nyt API-token i Mercury
+      insufficient_permissions_label: Utilstrækkelige rettigheder
+      insufficient_permissions_desc: Sørg for, at dit token kun har læseadgang
+      network_issue_label: Netværksproblem
+      network_issue_desc: Kontroller din internetforbindelse
+      service_down_label: Tjenesten er nede
+      service_down_desc: Mercury API kan være midlertidigt utilgængeligt
+      check_provider_settings: Kontroller udbyderindstillingerne
+    errors:
+      ip_not_allowed: Mercury tillader ikke denne servers IP-adresse (%{ip}). Føj
+        den til API-tokenets tilladelsesliste (whitelist) i Mercury-kontrolpanelet.
+      malformed_token: Mercury genkender ikke dette token. Sørg for, at det indeholder
+        præfikset »secret-token:«.
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+    setup_required:
+      title: Opsætning af Mercury påkrævet
+      api_token_not_configured: API-token er ikke konfigureret
+      api_token_description: Inden du kan sammenkæde Mercury-konti, skal du konfigurere
+        dit Mercury API-token.
+      setup_steps_title: 'Trin til opsætning:'
+      setup_step_1_html: Gå til <strong>Indstillinger &gt; Udbydere</strong>
+      setup_step_2_html: Find afsnittet om <strong>Mercury</strong>
+      setup_step_3: Indtast dit Mercury API-token
+      setup_step_4: Gå tilbage hertil for at sammenkæde dine konti
+      go_to_provider_settings: Gå til udbyderindstillinger
+    create:
+      success: Mercury-forbindelsen er oprettet
+    destroy:
+      success: Forbindelsen til Mercury er fjernet
+    index:
+      title: Mercury-forbindelser
+    loading:
+      loading_message: Indlæser Mercury-konti...
+      loading_title: Indlæser
+    link_accounts:
+      all_already_linked:
+        one: Den valgte konto (%{names}) er allerede tilknyttet
+        other: 'Alle %{count} valgte konti er allerede tilknyttet: %{names}'
+      api_error: 'API-fejl: %{message}'
+      invalid_account_names:
+        one: Det er ikke muligt at knytte en konto med et tomt navn
+        other: '%{count} konti med tomme navne kan ikke knyttes sammen'
+      invalid_account_type: Ikke-understøttet Mercury-kontotype
+      link_failed: Det lykkedes ikke at sammenkæde konti
+      no_accounts_selected: Vælg venligst mindst én konto
+      no_api_token: Mercury API-token blev ikke fundet. Konfigurer det venligst under
+        »Udbyderindstillinger«.
+      partial_invalid: '%{created_count} konto/konti er nu tilknyttet; %{already_linked_count}
+        var allerede tilknyttet; %{invalid_count} konto/konti havde ugyldige navne'
+      partial_success: '%{created_count} konto/konti er nu tilknyttet. %{already_linked_count}
+        konto/konti var allerede tilknyttet: %{already_linked_names}'
+      select_connection: Vælg en Mercury-forbindelse, inden du sammenkæder konti.
+      success:
+        one: '%{count} konto er nu tilknyttet'
+        other: '%{count} konti er nu tilknyttet'
+    mercury_item:
+      accounts_need_setup: Konti skal konfigureres
+      delete: Slet forbindelse
+      deletion_in_progress: Sletning i gang...
+      error: Fejl
+      no_accounts_description: Denne forbindelse har endnu ingen tilknyttede konti.
+      no_accounts_title: Ingen konti
+      setup_action: Konfigurer nye konti
+      setup_description: '%{linked} ud af %{total} konti er tilknyttet. Vælg kontotyper
+        til dine nyligt importerede Mercury-konti.'
+      setup_needed: Nye konti er klar til konfiguration
+      status: Synkroniseret for %{timestamp} siden
+      status_never: Aldrig synkroniseret
+      status_with_summary: Sidst synkroniseret for %{timestamp} siden – %{summary}
+      syncing: Synkroniserer...
+      total: I alt
+      unlinked: Ikke tilknyttet
+    provider_panel:
+      add_connection: Tilføj Mercury-forbindelse
+      base_url_label: Basis-URL (valgfri)
+      base_url_placeholder: https://api.mercury.com/api/v1 (standard)
+      connection_name_label: Forbindelsesnavn
+      connection_name_placeholder: Erhvervskonto
+      default_connection_name: Mercury-forbindelse
+      disconnect: Afbryd forbindelsen
+      disconnect_confirm: Afbryd %{name}?
+      disconnect_label: Afbryd %{name}
+      instructions:
+        copy_token_html: Kopier <strong>hele tokenet</strong> (inklusive præfikset
+          <code>secret-token:</code>) og tilføj det som en navngivet forbindelse nedenfor
+        create_token: Opret et nyt API-token med »Read Only«-adgang
+        open_tokens: Gå til Indstillinger &gt; Udvikler &gt; API-tokens
+        sign_in_html: Gå til %{link} og log ind på den konto, du vil oprette forbindelse
+          til
+        whitelist_ip_html: <strong>Vigtigt:</strong> Føj din servers IP-adresse til
+          tokenets tilladelsesliste
+      keep_token_placeholder: Lad feltet stå tomt for at beholde det nuværende token
+      sandbox_note_html: Brug en separat navngivet forbindelse for hvert Mercury-login/API-token,
+        du ønsker at synkronisere. Til test i sandkassen skal du bruge <code>https://api-sandbox.mercury.com/api/v1</code>
+        som basis-URL. Mercury kræver, at IP-adresser er på tilladelseslisten – sørg for
+        at tilføje din IP-adresse i Mercury-kontrolpanelet.
+      setup_accounts: Opret konti
+      setup_title: 'Opsætningsvejledning:'
+      sync: Synkroniser
+      token_label: Token
+      token_placeholder: Indsæt token her
+      update_connection: Opdater forbindelse
+    provider_connection:
+      default_description: Opret forbindelse til din bank via Mercury
+      default_name: Mercury
+      description: Opret forbindelse ved hjælp af %{name}
+      name: Mercury – %{name}
+    select_accounts:
+      accounts_selected: valgte konti
+      api_error: 'API-fejl: %{message}'
+      cancel: Annuller
+      configure_name_in_mercury: Kan ikke importere – konfigurer venligst kontonavnet
+        i Mercury
+      credit_accounts_temporarily_unavailable: Mercury-kreditkonti er midlertidigt
+        utilgængelige. Prøv venligst igen.
+      description: Vælg de konti, du vil knytte til din %{product_name}-konto.
+      link_accounts: Tilknyt valgte konti
+      no_accounts_found: Der blev ikke fundet nogen konti. Kontroller venligst konfigurationen
+        af dit API-token.
+      no_api_token: Mercury API-token er ikke konfigureret. Konfigurer det venligst
+        under Indstillinger.
+      no_credentials_configured: Du bedes først konfigurere dit Mercury API-token
+        under »Udbyderindstillinger«.
+      no_name_placeholder: (Intet navn)
+      select_connection: Vælg en Mercury-forbindelse under »Udbyderindstillinger«.
+      title: Vælg Mercury-konti
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+    select_existing_account:
+      account_already_linked: Denne konto er allerede knyttet til en udbyder
+      all_accounts_already_linked: Alle Mercury-konti er allerede sammenkædet
+      api_error: 'API-fejl: %{message}'
+      cancel: Annuller
+      configure_name_in_mercury: Kan ikke importere – konfigurer venligst kontonavnet
+        i Mercury
+      description: Vælg en Mercury-konto, der skal knyttes til denne konto. Transaktionerne
+        synkroniseres og renses automatisk for dubletter.
+      link_account: Tilknyt konto
+      no_account_specified: Der er ikke angivet nogen konto
+      no_api_token: Mercury API-token er ikke konfigureret. Konfigurer det venligst
+        under Indstillinger.
+      no_credentials_configured: Du bedes først konfigurere dit Mercury API-token
+        under »Udbyderindstillinger«.
+      no_name_placeholder: (Intet navn)
+      select_connection: Vælg en Mercury-forbindelse under »Udbyderindstillinger«.
+      title: Tilknyt %{account_name} til Mercury
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+    link_existing_account:
+      account_already_linked: Denne konto er allerede knyttet til en udbyder
+      api_error: 'API-fejl: %{message}'
+      invalid_account_name: Det er ikke muligt at knytte en konto med et tomt navn
+      missing_parameters: Der mangler obligatoriske parametre
+      no_account_specified: Der er ikke angivet nogen konto
+      no_api_token: Mercury API-token blev ikke fundet. Konfigurer det venligst under
+        Udbyderindstillinger.
+      provider_account_already_linked: Denne Mercury-konto er allerede knyttet til
+        en anden konto
+      provider_account_not_found: Mercury-kontoen blev ikke fundet
+      select_connection: Vælg en Mercury-forbindelse, inden du sammenkæder konti.
+      success: '%{account_name} er nu knyttet til Mercury'
+    setup_accounts:
+      account_type_label: 'Kontotype:'
+      all_accounts_linked: Alle dine Mercury-konti er allerede oprettet.
+      api_error: 'API-fejl: %{message}'
+      fetch_failed: Det lykkedes ikke at hente konti
+      no_accounts_to_setup: Der er ingen konti, der skal konfigureres
+      no_api_token: Mercury API-token er ikke konfigureret. Kontroller venligst dine
+        forbindelsesindstillinger.
+      account_types:
+        skip: Spring denne konto over
+        depository: Lønkonto eller opsparingskonto
+        credit_card: Kreditkort
+        investment: Investeringskonto
+        loan: Lån eller realkreditlån
+        other_asset: Andre aktiver
+      subtype_labels:
+        depository: 'Kontotype:'
+        credit_card: ''
+        investment: 'Investeringstype:'
+        loan: 'Lånetype:'
+        other_asset: ''
+      subtype_messages:
+        credit_card: Kreditkort oprettes automatisk som kreditkortkonti.
+        other_asset: Der kræves ingen yderligere indstillinger for »Andre aktiver«.
+      subtypes:
+        depository:
+          checking: Lønkonto
+          savings: Opsparing
+          hsa: Sundhedsopsparing (HSA)
+          cd: Indskudsbevis
+          money_market: Pengemarkedskonto
+        investment:
+          brokerage: Mæglerkonto
+          pension: Pension
+          retirement: Pensionering
+          401k: 401(k)
+          roth_401k: Roth 401(k)
+          403b: 403(b)
+          tsp: Opsparingsordning (TSP)
+          529_plan: 529-plan
+          hsa: Sundhedsopsparing (HSA)
+          mutual_fund: Investeringsfond
+          ira: Traditionel IRA
+          roth_ira: Roth IRA
+          angel: Angel-investering
+        loan:
+          mortgage: Realkreditlån
+          student: Studielån
+          auto: Billån
+          other: Andet lån
+      balance: Saldo
+      cancel: Annuller
+      choose_account_type: 'Vælg den rigtige kontotype for hver Mercury-konto:'
+      create_accounts: Opret konti
+      creating_accounts: Opretter konti...
+      historical_data_range: 'Historisk dataperiode:'
+      subtitle: Vælg de rigtige kontotyper til dine importerede konti
+      sync_start_date_help: Vælg, hvor langt tilbage du vil synkronisere transaktionshistorikken.
+        Der er adgang til op til 3 års historik.
+      sync_start_date_label: 'Start synkroniseringen af transaktioner fra:'
+      title: Opret dine Mercury-konti
+    complete_account_setup:
+      all_skipped: Alle konti blev sprunget over. Der blev ikke oprettet nogen konti.
+      creation_failed: 'Det lykkedes ikke at oprette konti: %{error}'
+      creation_failed_count: Det lykkedes ikke at oprette %{count} konto/konti.
+      no_accounts: Der er ingen konti, der skal oprettes.
+      partial_skipped: '%{created_count} konto/konti oprettet; %{skipped_count} konto/konti
+        sprunget over.'
+      partial_success: '%{created_count} konto/konti oprettet, men %{failed_count}
+        konto/konti kunne ikke oprettes.'
+      success: '%{count} konto/konti er oprettet.'
+      unexpected_error: Der opstod en uventet fejl
+    subtype_select:
+      placeholder:
+        subtype: Vælg undertype
+        type: Vælg type
+    sync:
+      success: Synkroniseringen er startet
+    syncer:
+      account_processing_failed:
+        one: '%{count} Mercury-konto kunne ikke behandles.'
+        other: '%{count} Mercury-konti kunne ikke behandles.'
+      account_sync_failed:
+        one: '%{count} synkronisering af Mercury-konto kunne ikke planlægges.'
+        other: '%{count} synkroniseringer af Mercury-konti kunne ikke planlægges.'
+      accounts_failed:
+        one: '%{count} Mercury-konto kunne ikke importeres.'
+        other: '%{count} Mercury-konti kunne ikke importeres.'
+      accounts_need_setup:
+        one: '%{count} konto skal konfigureres...'
+        other: '%{count} konti skal konfigureres...'
+      calculating_balances: Beregner saldi...
+      checking_account_configuration: Konfigurationen af kontoen kontrolleres...
+      credentials_invalid: Ugyldigt Mercury API-token eller ugyldige kontotilladelser
+      failed: Synkroniseringen mislykkedes. Prøv igen, eller kontakt supporten.
+      import_failed: Importen fra Mercury mislykkedes.
+      import_failed_with_error: 'Import fra Mercury mislykkedes: %{error}'
+      importing_accounts: Importerer konti fra Mercury...
+      processing_transactions: Behandler transaktioner...
+      transactions_failed:
+        one: '%{count} Mercury-konto oplevede fejl ved import af transaktioner.'
+        other: '%{count} Mercury-konti oplevede fejl ved import af transaktioner.'
+    update:
+      success: Forbindelsen til Mercury er opdateret

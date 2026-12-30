@@ -1,0 +1,31 @@
+da:
+  users:
+    destroy:
+      success: Din konto er blevet slettet.
+    update:
+      email_change_failed: Det lykkedes ikke at ændre e-mailadressen.
+      email_change_initiated: Tjek venligst din nye e-mailadresse for at se, hvordan
+        du bekræfter ændringen.
+      success: Din profil er blevet opdateret.
+    resend_confirmation_email:
+      success: Der er en ny bekræftelses-e-mail i kø til afsendelse.
+      no_pending_change: Der er i øjeblikket ingen ventende ændringer af e-mailadressen!
+    reset:
+      success: Din konto er blevet nulstillet. Dataene vil blive slettet i baggrunden
+        om et øjeblik.
+      unauthorized: Du har ikke tilladelse til at udføre denne handling
+    reset_with_sample_data:
+      success: Din konto er blevet nulstillet, og der forberedes eksempeldata. Du
+        vil snart kunne se demodata.
+    roles:
+      admin: Admin
+      member: Medlem
+      super_admin: Superadministrator
+    user_menu:
+      aria_label: Åbn kontomenuen
+      version: Version
+      settings: Indstillinger
+      changelog: Ændringslog
+      feedback: Feedback
+      contact: Kontakt
+      log_out: Log ud

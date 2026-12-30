@@ -1,0 +1,9 @@
+da:
+  holding_lots:
+    provider_cost: Din udbyder angiver prisen for denne position, så der kan ikke
+      fastsættes en pris pr. enhed.
+    update:
+      success: Prisen pr. parti er blevet opdateret.
+      error: Indtast det samlede beløb for partiet – nul eller mere.
+    unlock:
+      success: Manuelle omkostninger er ryddet.

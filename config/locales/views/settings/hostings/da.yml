@@ -1,0 +1,681 @@
+da:
+  settings:
+    hostings:
+      invite_code_settings:
+        description: Styr, hvordan nye brugere tilmelder sig din instans af %{product}.
+        email_confirmation_description: Når denne funktion er aktiveret, skal brugerne
+          bekræfte deres e-mailadresse, når de ændrer den.
+        email_confirmation_title: Kræv bekræftelse via e-mail
+        default_family_title: Standardfamilie for nye brugere
+        default_family_description: Føj kun nye brugere til denne familie/gruppe,
+          hvis de ikke har modtaget en invitation.
+        default_family_none: Ingen (opret ny familie)
+        generate_tokens: Generer ny kode
+        generated_tokens: Genererede koder
+        title: Tilmelding
+        states:
+          open: Åben
+          closed: Lukket
+          invite_only: Kun for inviterede
+      demo_refresh_settings:
+        description: Opdater kun den valgte demo-familie automatisk. Alle dens data
+          og loginoplysninger vil blive slettet. Andre familier forbliver uændrede.
+          Kræver en kørende worker med mindst 2 GiB RAM. Opret først en engangs-demo-familie
+          ved hjælp af demo-generatoren, og vælg den derefter her. Vælg ikke en rigtig
+          brugers familie.
+        none: Der er ikke valgt nogen demo-familie
+        family_label: Engangs-demofamilie
+        save_family: Gem demo-familien
+        enabled_label: Aktivér daglig opdatering af demo-familien
+      show:
+        demo_refresh: Opdatering af demo-data
+        general: Generelle indstillinger
+        ai_assistant: AI-assistent
+        financial_data_providers: Udbydere af finansielle data
+        property_valuation_providers: Udbydere af ejendomsvurderinger
+        sync_settings: Synkroniseringsindstillinger
+        invites: Invitationskoder
+        title: Selvhosting
+        danger_zone: Farezone
+        instance_settings_restricted: Udbyderoplysningerne, den delte AI-forbindelse
+          og synkroniseringsindstillingerne gælder for alle familier på denne instans,
+          så kun en superadministrator kan ændre dem. Hvilken assistent din familie
+          bruger, indstilles stadig for hver enkelt familie. En person med adgang
+          til serveren kan forfremme en bruger til superadministrator; Docker-vejledningen
+          til selvhosting viser kommandoen i opgraderingsnoterne.
+        clear_cache: Ryd datacachen
+        clear_cache_warning: Når du rydder datacachen, genberegnes din families kontosaldoer
+          og beholdninger, og de valutakurser og værdipapirskurser, som de bruger,
+          indlæses på ny. Det er kun din families kontosaldoer og beholdninger, der
+          slettes; valutakurser og værdipapirskurser deles med de andre familier på
+          denne instans og opdateres også for dem. Dette vil ikke slette konti, transaktioner,
+          kategorier eller andre brugerdefinerede data.
+        clear_cache_warning_without_provider: Når du rydder datacachen, genberegnes
+          din families kontosaldoer og beholdninger. Der er ikke konfigureret nogen
+          udbyder af valutakurser eller værdipapirskurser, så de gemte valutakurser
+          og værdipapirskurser bevares. Dette vil ikke slette konti, transaktioner,
+          kategorier eller andre brugerdefinerede data.
+        confirm_clear_cache:
+          title: Skal datacachen ryddes?
+          body: Er du sikker på, at du vil rydde datacachen? Din families kontosaldoer
+            og beholdninger vil blive genberegnet, og de valutakurser og værdipapirskurser,
+            der anvendes, vil blive indlæst på ny. Det er kun din families saldi
+            og beholdninger, der slettes; valutakurser og værdipapirskurser deles
+            med de andre familier på denne instans og opdateres også for dem. Denne
+            handling kan ikke fortrydes.
+          body_without_provider: Er du sikker på, at du vil rydde datacachen? Din
+            families kontosaldoer og beholdninger vil blive genberegnet. Der er ikke
+            konfigureret nogen udbyder af valutakurser eller værdipapirskurser, så
+            de gemte valutakurser og værdipapirskurser bevares. Denne handling kan
+            ikke fortrydes.
+        reset_market_data: Nulstil markedsdata for alle familier
+        reset_market_data_warning: Sletter de valutakurser og værdipapirpriser, som
+          dine udbydere kan indlæse igen, importerer dem på ny og synkroniserer derefter
+          alle konti. Totalsummer i fremmedvaluta vises muligvis som uomregnede, indtil
+          importen er afsluttet.
+        confirm_reset_market_data:
+          title: Skal markedsdataene for alle familier nulstilles?
+          body: Dette sletter de valutakurser og værdipapirpriser, som dine udbydere
+            kan indlæse igen, for hver familie i denne instans, og importerer dem
+            på ny. Indtil importen er afsluttet, kan beløb i fremmedvaluta blive vist
+            uden at være omregnet. Denne handling kan ikke fortrydes.
+      provider_selection:
+        exchange_rate_title: Udbyder af valutakurser
+        exchange_rate_description: Vælg én udbyder til hentning af valutakurser.
+        exchange_rate_provider_label: Udbyder af valutakurser
+        securities_title: Værdipapirudbydere
+        securities_description: Aktivér en eller flere udbydere til hentning af kurser
+          på aktier, ETF’er og investeringsforeninger. Ved søgning forespørges alle
+          aktiverede udbydere, og resultaterne samles.
+        env_configured_message: Valg af udbyder er deaktiveret, fordi der er angivet
+          miljøvariabler. For at aktivere valget her skal du fjerne disse miljøvariabler
+          fra din konfiguration.
+        twelve_data_hint: kræver API-nøgle, 800 kreditter om dagen
+        yahoo_finance_hint: gratis, ingen API-nøgle kræves
+        requires_api_key: kræver en API-nøgle
+        requires_api_key_eodhd: kræver API-nøgle, begrænsning på 20 opkald om dagen
+        requires_api_key_alpha_vantage: kræver API-nøgle, begrænsning på 25 opkald
+          om dagen
+        mfapi_hint: gratis, ingen API-nøgle – kun indiske investeringsfonde
+        binance_public_hint: gratis, ingen API-nøgle – kun kryptovaluta (BTC, ETH
+          osv.)
+        moex_public_hint: gratis, ingen API-nøgle – russiske aktier, fonde og obligationer
+          (MOEX), inkl. RUB-valutakurser
+        tinkoff_invest_hint: kræver et skrivebeskyttet token – kurser på russiske
+          aktier, fonde og obligationer samt brandlogoer
+        requires_api_key_mansa: kræver API-nøgle, gratis adgang med 100 opkald om
+          dagen – afrikanske børser (NGX, JSE, NSE, GSE, BRVM og flere)
+        providers:
+          twelve_data: Twelve Data
+          yahoo_finance: Yahoo Finance
+          tiingo: Tiingo
+          eodhd: EODHD
+          alpha_vantage: Alpha Vantage
+          mfapi: MFAPI.in
+          binance_public: Binance
+          moex_public: MOEX
+          tinkoff_invest: T-Invest (T-Bank)
+          frankfurter: Frankfurter
+          mansa: Mansa
+      assistant_settings:
+        title: AI-assistent
+        description: Vælg, hvordan chatassistenten skal svare. »Indbygget« bruger
+          direkte den LLM-udbyder, du har konfigureret. »Ekstern« videresender henvendelsen
+          til en ekstern AI-agent, der kan kalde tilbage til Sures finansielle værktøjer
+          via MCP. »Ingen i appen« fjerner chatfunktionen i appen og holder MCP tilgængelig
+          for dine egne agenter.
+        type_label: Assistenttype
+        type_builtin: Indbygget (direkte LLM)
+        type_external: Ekstern (fjernagent)
+        type_mcp_only: Ingen i appen (tilslut din egen agent via MCP)
+        mcp_only_help: App-assistenten er slået fra for alle i denne husstand. AI-genveje
+          til regninger og »Dyk ned med AI«-indsigt fungerer heller ikke længere.
+          MCP og baggrundskategorisering er stadig tilgængelige; du kan tilslutte
+          eksterne agenter under Indstillinger &gt; MCP.
+        external_status: Eksternt assistentendepunkt
+        external_configured: Konfigureret
+        external_not_configured: Ikke konfigureret. Indtast URL-adressen og tokenet
+          nedenfor, eller indstil miljøvariablerne EXTERNAL_ASSISTANT_URL og EXTERNAL_ASSISTANT_TOKEN.
+        env_notice: Assistenttypen er låst til »%{type}« via miljøvariablen ASSISTANT_TYPE.
+        env_configured_external: Konfigurationen er gennemført via miljøvariabler.
+        url_label: Endpoint-URL
+        url_placeholder: https://your-agent-host/v1/chat
+        url_help: Den fulde URL til din agents API-endpoint. Du får denne oplyst af
+          din agentudbyder.
+        token_label: API-token
+        token_placeholder: Indtast tokenet fra din agentudbyder
+        token_help: Det godkendelsestoken, som din eksterne agent har udstedt. Dette
+          sendes som et »Bearer«-token sammen med hver anmodning.
+        agent_id_label: Agent (påkrævet)
+        agent_id_placeholder: main (standard)
+        agent_id_help: Sure henter denne liste fra endpointets /v1/models-svar. Den
+          valgte agent styrer routingen; dens underliggende model administreres af
+          den eksterne tjeneste.
+        agent_discovery_configure_first: Gem en gyldig endpoint-URL og et API-token
+          for at hente de tilgængelige agenter.
+        external_agent_required: Vælg en ekstern agent, inden du gemmer.
+        external_agent_invalid: Vælg en agent, der returneres af det konfigurerede
+          endpoint.
+        external_agent_reselect: Endpointet er ændret, og den tidligere valgte agent
+          er ikke tilgængelig der. Vælg en agent fra det nye endpoint.
+        agent_discovery_error: 'Det var ikke muligt at indlæse agenter: %{error}'
+        external_info:
+          title: Ekstern AI-konfiguration
+          items:
+          - Indtast den fulde OpenAI-kompatible endpoint-URL, der slutter på /v1/chat/completions.
+          - Sure finder de tilgængelige agenter fra /v1/models, når endpointet og
+            tokenet er gemt.
+          - Den eksterne tjeneste vælger den model, der ligger til grund for hver
+            agent; Sure vælger kun agentruten.
+          - Den eksterne tjeneste returnerer fejl vedrørende godkendelse, endpoint
+            eller agent. Tjek dens logfiler, når en anmodning mislykkes.
+        disconnect_title: Ekstern forbindelse
+        disconnect_description: Fjern forbindelsen til den eksterne assistent, og
+          skift tilbage til den indbyggede assistent.
+        disconnect_button: Afbryd forbindelsen
+        confirm_disconnect:
+          title: Skal den eksterne assistent afbrydes?
+          body: Dette vil slette den gemte URL, token og agent-ID og skifte til den
+            indbyggede assistent. Du kan oprette forbindelse igen senere ved at indtaste
+            nye loginoplysninger.
+      ai_local_chat_first_settings:
+        title: Lokal model, én husstand
+        description: Gælder for en husstand, der kører en lokal model på sin egen
+          hardware med én arbejdsproces. Den læser uploadede PDF-filer og indekserer
+          dokumenter, inden den kategoriserer transaktioner eller identificerer forhandlere,
+          og tillader, at chat og andre ventende anmodninger afbryder arbejdet på
+          den lokale model; hvis man skriver i chatfeltet, sættes arbejdet på pause
+          i et minut. Lad funktionen være slået fra, når mange familier eller brugere
+          deler AI'en, så baggrundsarbejdet fortsætter uafbrudt.
+        env_configured_message: Indstilles via miljøvariablen AI_LOCAL_CHAT_FIRST.
+      brand_fetch_settings:
+        description: Indtast det klient-ID, du har modtaget fra Brandfetch
+        env_configured_message: Du har nu konfigureret dit Brandfetch-klient-ID via
+          miljøvariablen BRAND_FETCH_CLIENT_ID.
+        show_details: (vis detaljer)
+        setup_step_1_html: Besøg <a href="https://brandfetch.com/developers" target="_blank"
+          rel="noopener noreferrer" class="underline">brandfetch.com</a> og opret
+          en gratis Brandfetch-udviklerkonto.
+        setup_step_2_html: Gå til siden om <a href="https://developers.brandfetch.com/dashboard/logo-api"
+          target="_blank" rel="noopener noreferrer" class="underline">Logo API</a>.
+        setup_step_3: Tryk på øjeikonet under afsnittet »Dit klient-ID« for at få
+          vist dit klient-ID, og indsæt det nedenfor.
+        label: Klient-ID
+        placeholder: Indtast dit klient-ID her
+        title: Brandfetch-indstillinger
+        high_res_label: Aktivér logoer i høj opløsning
+        high_res_description: Når denne funktion er aktiveret, hentes logoer i en
+          opløsning på 120x120 i stedet for 40x40. Dette giver skarpere billeder på
+          skærme med høj DPI.
+      web_push_settings:
+        title: Meddelelser i browseren
+        description: Push-meddelelser i browseren kræver et VAPID-nøglepar og en kontakt-URI.
+          Generer et par her, eller indsæt dit eget. Miljøvariabler har forrang, hvis
+          de er angivet.
+        env_configured_message: Du har nu konfigureret browsermeddelelser via miljøvariablerne
+          WEB_PUSH_VAPID_PUBLIC_KEY, WEB_PUSH_VAPID_PRIVATE_KEY og WEB_PUSH_VAPID_SUBJECT.
+        generate_label: Opret et nøglepar
+        generate_description: Opretter et nyt nøglepar på denne server. En eksisterende
+          kontakt-URI bevares; ellers indstilles den til din instans-URL eller til
+          din e-mailadresse, når denne side vises via almindeligt HTTP. Der kræves
+          ingen kommandolinje.
+        generate_button: Generer nøglepar
+        regenerate_button: Gendan nøglepar
+        replace_button: Udskift nøglepar
+        rotation_warning: Ved genoprettelse erstattes det nuværende par. Enheder,
+          hvor notifikationer var aktiveret med det gamle par, modtager ikke længere
+          notifikationer, indtil brugeren igen vælger »Aktivér denne enhed« under
+          Indstillinger.
+        confirm_regenerate:
+          title: Skal nøgleparret udskiftes?
+          body: Enheder, der har aktiveret notifikationer med det nuværende par, vil
+            ikke længere modtage dem, indtil hver enkelt enhed igen aktiverer notifikationerne.
+        public_key_label: Offentlig nøgle
+        public_key_placeholder: URL-sikker Base64-offentlig nøgle
+        private_key_label: Privatnøgle
+        private_key_placeholder: URL-sikker Base64-privatnøgle
+        save_keys: Gem indstillinger for browsermeddelelser
+        subject_label: Kontakt-URI
+        subject_placeholder: mailto:you@example.com eller https://sure.example.com
+      llm_provider_selector:
+        title: AI-udbyder
+        description: Vælg, hvilken LLM der skal drive AI-chat, registrering af forhandlere
+          og PDF-behandling. Kategorisering af transaktioner konfigureres separat
+          nedenfor.
+        env_configured_message: Konfigurationen er gennemført via miljøvariablen LLM_PROVIDER.
+        provider_label: Aktiv LLM-udbyder
+        provider_openai: OpenAI
+        provider_anthropic: Anthropic (Claude)
+        provider_help: Skiftet af udbyder træder i kraft ved den næste chat. Indtast
+          den aktive udbyders loginoplysninger nedenfor.
+        not_configured_hint: Indtast en %{provider}-API-nøgle nedenfor for at aktivere
+          den.
+        data_retention_heading: Databehandling
+        data_retention: API-inddata bruges som standard ikke til at træne modeller;
+          udbydernes hostede API’er opbevarer data i ca. 30 dage af hensyn til tillid
+          og sikkerhed. Brugerdefinerede eller selvhostede endpoints følger din
+          egen politik.
+        max_items_per_call_label: Maks. antal elementer pr. batch (valgfrit)
+        max_items_per_call_help: 'Øvre grænse for batcher til automatisk kategorisering/identifikation
+          af forhandlere. Standard: 25. Hos OpenAI-kompatible udbydere opdeles større
+          batcher automatisk, så de passer til kontekstvinduet.'
+      anthropic_settings:
+        title: Anthropic (Claude)
+        description: Indtast din Anthropic API-nøgle. Du kan eventuelt angive AWS
+          Bedrock eller GCP Vertex som basis-URL.
+        env_configured_message: Konfigurationen er gennemført via miljøvariabler.
+        access_token_label: API-nøgle
+        access_token_placeholder: Indtast din Anthropic API-nøgle
+        base_url_label: Basis-URL (valgfri)
+        base_url_placeholder: https://api.anthropic.com (standard)
+        model_label: Standardmodel (valgfri)
+        model_placeholder: claude-sonnet-4-6 (standard)
+        model_help: Anvendes til chat og PDF-behandling. Batch-operationer (kategorisering,
+          identifikation af forhandlere) udføres som standard i Haiku af omkostningsmæssige
+          årsager.
+      categorization_provider_selector:
+        title: Kategorisering af transaktioner
+        preview_pill: Forhåndsvisning
+        description: Vælg, hvilken udbyder der skal kategorisere transaktioner for
+          hver familie i denne instans. Dette er uafhængigt af ovenstående AI-udbyder,
+          som varetager chat og PDF-behandling.
+        env_notice: Indstilles til %{type} via miljøvariabler.
+        provider_label: Kategoriseringsudbyder
+        provider_llm: AI-udbyder (OpenAI eller Anthropic)
+        provider_jev: Jev (TypeSafe)
+        provider_help: AI-udbyderen læser en række transaktioner og returnerer kategorinavne.
+          Jev vælger fra din kategoriliste og returnerer en kalibreret sikkerhedsvurdering
+          for hver transaktion.
+        jev_configured: Jev API-nøgle er konfigureret.
+        jev_not_configured: Jev er valgt, men der er ikke konfigureret nogen API-nøgle.
+          Kategoriseringen fortsætter med at bruge AI-udbyderen, indtil du tilføjer
+          en nedenfor.
+        data_retention_heading: Deling af data
+        data_retention_direct: Transaktionsbeskrivelser, beløb og dine kategorinavne
+          sendes til TypeSafe med henblik på kategorisering. Gennemgå deres opbevaringspolitik,
+          inden du aktiverer denne funktion på reelle data.
+        data_retention_proxied: Transaktionsbeskrivelser, beløb og dine kategorinavne
+          sendes til %{host}. Om disse oplysninger videresendes, og til hvem, afhænger
+          af den, der driver tjenesten — gennemgå den pågældende operatørs opbevaringspolitik,
+          inden du aktiverer denne funktion på reelle data.
+        confidence_threshold_label: Minimal sikkerhed (0–1)
+        confidence_threshold_help: Hvis sikkerhedsniveauet ligger under denne værdi,
+          anvendes kategorien ikke, og transaktionen forbliver ukategoriseret, så
+          en senere kørsel kan forsøge igen. Intet kasseres. Indstil til 0 for at
+          anvende alle svar.
+        confidence_threshold_env_notice: Låst af miljøvariablen CATEGORIZATION_CONFIDENCE_THRESHOLD.
+        shadow_rate_label: Skyggesammenligningssats (0–1)
+        shadow_rate_help: Kører den udbyder, du IKKE valgte, sideløbende med den,
+          du valgte, og registrerer, hvor de er uenige, uden at ændre nogen kategori.
+          Dette fordobler API-forbruget ved hver kategorisering, der udtages stikprøver
+          fra. Indstil til 0 for at deaktivere funktionen.
+        shadow_rate_env_notice: Låst af miljøvariablen CATEGORIZATION_SHADOW_RATE.
+        unsupported_env_endpoint: Dette Jev-endpoint understøttes ikke og ignoreres
+          (det skal slutte på /v1/systemone eller /alpha/decisions). Kategoriseringen
+          fortsætter med at bruge AI-udbyderen, indtil du retter fejlen.
+      categorization_shadow_results:
+        shadow_results_heading: Skyggesammenligning
+        shadow_results_empty: Der er endnu ikke registreret nogen sammenligninger.
+          Indstil en skyggesammenligningshastighed til over 0, og kør kategoriseringen
+          for at indsamle nogle.
+        shadow_results_summary: '%{agreement} %% overensstemmelse blandt %{count}
+          udvalgte transaktioner.'
+        shadow_disagreements_heading: De seneste uenigheder
+        shadow_disagreement_row: '%{applied_provider} valgte %{applied_category};
+          %{shadow_provider} valgte %{shadow_category}.'
+        shadow_disagreement_confidence: (sikkerhed %{confidence})
+        shadow_no_disagreements: De to udbydere var enige om alle de undersøgte transaktioner.
+        shadow_no_category: ingen kategori
+      jev_settings:
+        env_configured_message: Konfigurationen er gennemført via miljøvariabler.
+        api_key_label: API-nøgle
+        api_key_placeholder: Indtast din TypeSafe API-nøgle
+        endpoint_label: Endpoint (valgfrit)
+        endpoint_placeholder: https://api.typesafe.ai/v1/systemone (standard)
+        model_label: Model (valgfrit)
+        model_placeholder: jev-latest (standard)
+        model_help: Der oprettes som standard en direkte forbindelse til TypeSafe.
+          En selvhostet server fungerer også, hvis dens URL slutter på /v1/systemone.
+          Jev via OpenRouter fungerer på https://openrouter.ai/api/alpha/decisions,
+          med din OpenRouter-nøgle og modellen ~typesafe/jev-latest.
+      openai_settings:
+        description: Indtast adgangstokenet, og konfigurer eventuelt en brugerdefineret
+          OpenAI-kompatibel udbyder
+        env_configured_message: Konfigurationen er gennemført via miljøvariabler.
+        access_token_label: Adgangstoken
+        access_token_placeholder: Indtast dit adgangstoken her
+        uri_base_label: API-basis-URL (valgfri)
+        uri_base_placeholder: https://api.openai.com/v1 (standard)
+        uri_base_local_help: Hvis modellen kører på din egen maskine, skal du indtaste
+          dens OpenAI-kompatible endpoint, f.eks. Ollama på http://localhost:11434/v1,
+          eller http://ollama:11434/v1, når Sure og Ollama kører som Docker Compose-tjenester.
+        model_label: Model (valgfrit)
+        model_placeholder: gpt-4.1 (standard)
+        model_function_calling_help: AI-assistenten læser dine data via funktionskald,
+          så vælg en model, som din udbyder angiver understøtter værktøjer/funktionskald.
+          Modeller uden denne funktion fejler i chatten med en uklar udbyderfejl.
+        model_function_calling_link: Kontroller den konfigurerede model
+        model_required_help: 'Dette er påkrævet, når du angiver en API-basis-URL:
+          Indtast det modelnavn, som din server bruger, f.eks. llama3.1 for Ollama.'
+        json_mode_label: JSON-tilstand
+        json_mode_auto: Auto (anbefales)
+        json_mode_strict: Streng (bedst til tænkende modeller)
+        json_mode_none: Ingen (bedst egnet til standardmodeller)
+        json_mode_json_object: JSON-objekt
+        json_mode_help: Strict-tilstand fungerer bedst med tænkende modeller (qwen-thinking,
+          deepseek-reasoner). None-tilstand fungerer bedst med standardmodeller (llama,
+          mistral, gpt-oss).
+        budget_heading: Token-budget
+        budget_description: Gælder for OpenAI-kompatible opkald (chat, automatisk
+          kategorisering, identifikation af forhandlere og PDF-behandling). Standardindstillingerne
+          er konservative for lokale modeller med lille kontekst. Hæv værdien for
+          cloud-modeller med større kontekstvinduer.
+        context_window_label: Kontekstvindue (valgfrit)
+        context_window_help: 'Det samlede antal tokens, som modellen accepterer. Standard:
+          2048 — øg til 8192+ ved brug af OpenAI i skyen eller lokale modeller med
+          stor kontekst.'
+        max_response_tokens_label: Maks. antal respons-tokens (valgfrit)
+        max_response_tokens_help: 'Tokens, der er reserveret til modellens svar. Standardværdi:
+          512. Sænk værdien for at frigøre plads til en længere historik.'
+        timeout_heading: Timeouts
+        timeout_description: Bestemmer, hvor længe OpenAI-kompatible modelkald må
+          køre, før Sure giver op. Sæt disse værdier højere, hvis du kører en lokal
+          model på langsom hardware.
+        openai_request_timeout_label: Timeout for anmodning i sekunder (valgfrit)
+        openai_request_timeout_help: 'Standardværdi: 60. Gælder for alle OpenAI-kompatible
+          HTTP-anmodninger, herunder automatisk kategorisering, registrering af forhandlere,
+          chat, PDF-behandling og opkald til vektorlageret. OPENAI_REQUEST_TIMEOUT
+          tilsidesætter dette felt.'
+        ai_response_timeout_label: Timeout for svar i sekunder (valgfrit)
+        ai_response_timeout_help: 'Standard: 90. Gælder kun for chat-funktionens »whole-turn
+          watchdog«, så beregn størrelsen som summen af: (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS)
+          × anmodningstimeout plus værktøjets udførelsestid. Tællingen starter fra
+          det tidspunkt, hvor svaret begynder. AI_RESPONSE_TIMEOUT tilsidesætter dette
+          felt.'
+        ai_health_probe_timeout_label: Timeout for sundhedstjek i sekunder (valgfrit)
+        ai_health_probe_timeout_help: 'Standard: 5. Gælder kun for de løbende AI-kontroller
+          under Indstillinger → Systemtilstand, aldrig for egentlige AI-opkald. Hæv
+          værdien, hvis PDF-kontrollerne rapporterer en timeout med en cloud-model.
+          AI_HEALTH_PROBE_TIMEOUT tilsidesætter dette felt.'
+        title: OpenAI
+      yahoo_finance_settings:
+        title: Yahoo Finance
+        description: Yahoo Finance giver gratis adgang til aktiekurser, valutakurser
+          og finansielle data uden at kræve en API-nøgle.
+        status_healthy: Det offentlige AAPL-diagram er tilgængeligt. Kontroller de
+          godkendte kurser separat.
+        status_rate_limited: Yahoo Finance har midlertidigt indført en begrænsning
+          på antallet af forespørgsler.
+        rate_limited_title: Grænsen for antallet af forespørgsler til Yahoo Finance
+          er nået.
+        rate_limited_message: Der kræves ingen handling. Systemet vil helt sikkert
+          undgå yderligere sundhedstjek i 30 minutter. Pris- og valutakursberegninger
+          fortsætter uafhængigt.
+        status_unavailable: Den offentlige gennemgang af AAPL-diagrammet mislykkedes.
+        unavailable_title: Andre anmodninger kan muligvis stadig fungere.
+        unavailable_message: Kontroller det pågældende tilbud, den pågældende pris
+          eller den pågældende valutakurs hver for sig.
+        status_unknown: Yahoo Finance-status kontrolleres i øjeblikket.
+      rentcast_settings:
+        title: RentCast
+        description: Indtast din RentCast API-nøgle for at slå ejendomsoplysninger
+          og værdiansættelser i USA op, når du tilføjer en ejendom. Det gratis abonnement
+          er begrænset til 50 API-anmodninger om måneden, som fordeles mellem ejendomssøgninger
+          og daglige opdateringer af værdiansættelser. På et betalt abonnement kan
+          du hæve loftet ved hjælp af miljøvariablen RENTCAST_MAX_REQUESTS_PER_MONTH.
+        env_configured_message: Konfigurationen er gennemført via miljøvariablen RENTCAST_API_KEY.
+        label: API-nøgle
+        placeholder: Indtast din RentCast API-nøgle her
+        usage: '%{used} af %{limit} månedlige forespørgsler er brugt'
+      realie_settings:
+        title: Realie
+        description: Indtast din Realie-API-nøgle for at slå ejendomsoplysninger og
+          værdiansættelser i USA op, når du tilføjer en ejendom. Det gratis abonnement
+          er begrænset til 25 API-anmodninger om måneden, som fordeles mellem ejendomssøgninger
+          og daglige opdateringer af værdiansættelser. På et betalt abonnement kan
+          du hæve loftet ved hjælp af miljøvariablen REALIE_MAX_REQUESTS_PER_MONTH.
+        env_configured_message: Konfigurationen er gennemført via miljøvariablen REALIE_API_KEY.
+        label: API-nøgle
+        placeholder: Indtast din Realie API-nøgle her
+        usage: '%{used} af %{limit} månedlige forespørgsler er brugt'
+      chimnie_settings:
+        title: Chimnie
+        description: Indtast din Chimnie API-nøgle for at vurdere boligejendomme i
+          Storbritannien ud fra deres UPRN. Opret en gratis nøgle på dashboard.chimnie.com
+          (tilmelding kræver en e-mailadresse tilhørende en virksomhed eller et brugerdefineret
+          domæne; Gmail, Outlook og lignende adresser accepteres ikke). UPRN-værdiansættelser
+          er gratis og opdateres hver måned; Sure sætter et loft på 1.000 forespørgsler
+          om måneden, hvilket du kan ændre med miljøvariablen CHIMNIE_MAX_REQUESTS_PER_MONTH.
+        env_configured_message: Konfigurationen er gennemført via miljøvariablen CHIMNIE_API_KEY.
+        label: API-nøgle
+        placeholder: Indtast din Chimnie-API-nøgle her
+      terrascoutx_settings:
+        title: TerraScoutX
+        description: Indtast din TerraScoutX API-nøgle for at slå ejendomsoplysninger
+          og -værdier i USA op, når du tilføjer en ejendom. Værdien er den værdiansættelse,
+          som amtsvurderingsmanden har fastsat i den seneste skattefortegnelse, som
+          TerraScoutX har til rådighed – det er ikke et automatiseret markedsestimat.
+          Værdien ligger derfor bagud i forhold til markedet og kan være betydeligt
+          lavere end markedsværdien i stater, der sætter et loft over værdiansættelserne,
+          såsom Californien. Dækningen varierer fra amt til amt. Nøglerne er gratis
+          og begrænset til 2.000 API-anmodninger om måneden, fordelt mellem ejendomssøgninger
+          og daglige opdateringer af vurderingsværdier. Hvis din nøgle tillader flere,
+          kan du hæve loftet med miljøvariablen TERRASCOUTX_MAX_REQUESTS_PER_MONTH.
+        env_configured_message: Konfigurationen er gennemført via miljøvariablen TERRASCOUTX_API_KEY.
+        label: API-nøgle
+        placeholder: Indtast din TerraScoutX API-nøgle her
+        usage: '%{used} af %{limit} månedlige forespørgsler er brugt'
+      tiingo_settings:
+        title: Tiingo
+        description: Indtast det API-token, du har modtaget fra Tiingo. Gratisabonnementet
+          omfatter 50 unikke symboler i timen samt historiske data fra mere end 30
+          år.
+        env_configured_message: Konfigurationen er gennemført via miljøvariablen TIINGO_API_KEY.
+        label: API-token
+        placeholder: Indtast dit Tiingo API-token her
+        show_details: (vis detaljer)
+        step_1_html: Besøg <a href="https://www.tiingo.com" target="_blank" rel="noopener
+          noreferrer" class="underline">tiingo.com</a> og opret en gratis konto.
+        step_2_html: Gå til siden <a href="https://www.tiingo.com/account/api/token"
+          target="_blank" rel="noopener noreferrer" class="underline">API-token</a>.
+        step_3: Kopier dit API-token og indsæt det nedenfor.
+      tinkoff_invest_settings:
+        title: T-Invest (T-Bank)
+        description: Indtast et skrivebeskyttet T-Invest API-token. Anvendes til at
+          hente mærkelogoer for værdipapirer (herunder fonde og obligationer, selv
+          når MOEX fastsætter kurserne) samt – hvis denne funktion er aktiveret ovenfor
+          – kurser for russiske instrumenter.
+        moex_only_notice: Ikke aktiveret for priser over — T-Invest bruges til at
+          hente mærkelogoer for alle dine værdipapirer, når der konfigureres et token,
+          uafhængigt af afkrydsningsfeltet ovenfor.
+        env_configured_message: Konfigureret korrekt via miljøvariablen TINKOFF_INVEST_API_KEY.
+        label: API-token
+        placeholder: Indtast dit T-Invest API-token her
+        show_details: (vis detaljer)
+        step_1: Åbn »T-Bank-investeringer«, derefter »Indstillinger« og derefter »API-tokens«
+          (kræver en åben T-Bank-mæglerkonto).
+        step_2: Opret et token med skrivebeskyttet adgang.
+        step_3: Kopier tokenet og indsæt det nedenfor.
+      eodhd_settings:
+        title: EODHD
+        description: Indtast det API-token, du har modtaget fra EODHD. Understøtter
+          EU-ETF’er på LSE, XETRA og andre internationale børser.
+        env_configured_message: Konfigurationen er gennemført via miljøvariablen EODHD_API_KEY.
+        label: API-token
+        placeholder: Indtast dit EODHD API-token her
+        show_details: (vis detaljer)
+        step_1_html: Besøg <a href="https://eodhd.com/register" target="_blank" rel="noopener
+          noreferrer" class="underline">eodhd.com</a> og opret en gratis konto.
+        step_2_html: Gå til dit <a href="https://eodhd.com/cp/dashboard" target="_blank"
+          rel="noopener noreferrer" class="underline">kontrolpanel</a> for at finde
+          dit API-token.
+        step_3: Kopier dit API-token og indsæt det nedenfor.
+        rate_limit_warning: 'EODHD’s gratis abonnement er begrænset til 20 API-kald
+          om dagen og 1 års historik. Kun for betalte abonnementer: Indstil EODHD_MAX_REQUESTS_PER_DAY
+          til dit abonnements daglige grænseværdi; dette ophæver også begrænsningen
+          på historikken.'
+      mansa_settings:
+        title: Mansa
+        description: Indtast API-nøglen fra Mansa API. Understøtter 20 afrikanske
+          børser, herunder NGX (Nigerian Exchange), JSE, NSE (Kenya), GSE (Ghana)
+          og BRVM – hvoraf flere ikke dækkes af nogen anden udbyder her.
+        env_configured_message: Konfigurationen er gennemført via miljøvariablen MANSA_API_KEY.
+        label: API-nøgle
+        placeholder: Indtast din Mansa API-nøgle her
+        show_details: (vis detaljer)
+        step_1_html: Besøg <a href="https://mansaapi.com" target="_blank" rel="noopener
+          noreferrer" class="underline">mansaapi.com</a> og hent din gratis API-nøgle
+          – der kræves ikke noget kreditkort.
+        step_2: Kopier din API-nøgle og indsæt den nedenfor.
+        rate_limit_warning: Mansas gratisabonnement er begrænset til 100 API-kald
+          om dagen og viser kun aktuelle kurser – for at se historiske kurser skal
+          man have et betalt abonnement.
+      alpha_vantage_settings:
+        title: Alpha Vantage
+        description: Indtast API-nøglen fra Alpha Vantage. Understøtter EU-ETF’er
+          på London Stock Exchange, XETRA og andre børser.
+        env_configured_message: Konfigurationen er gennemført via miljøvariablen ALPHA_VANTAGE_API_KEY.
+        label: API-nøgle
+        placeholder: Indtast din Alpha Vantage API-nøgle her
+        show_details: (vis detaljer)
+        step_1_html: Besøg <a href="https://www.alphavantage.co/support/#api-key"
+          target="_blank" rel="noopener noreferrer" class="underline">alphavantage.co</a>
+          og hent din gratis API-nøgle.
+        step_2: Kopier API-nøglen og indsæt den nedenfor.
+        rate_limit_warning: Alpha Vantages gratis abonnement er begrænset til 25 API-kald
+          om dagen. Anvendes bedst som en supplerende udbyder af EU-ETF’er, der ikke
+          er tilgængelige hos andre udbydere.
+        no_health_check_note: Det er ikke muligt at foretage en tilstandskontrol af
+          forbindelsen for denne udbyder på grund af den strenge hastighedsbegrænsning.
+      twelve_data_settings:
+        api_calls_used: '%{used} / %{limit} anvendte daglige API-kald (%{percentage})'
+        description: Indtast den API-nøgle, du har modtaget fra Twelve Data
+        env_configured_message: Konfigurationen er gennemført via miljøvariablen TWELVE_DATA_API_KEY.
+        label: API-nøgle
+        placeholder: Indtast din API-nøgle her
+        show_details: (vis detaljer)
+        step_1_html: Besøg <a href="https://twelvedata.com/register" target="_blank"
+          rel="noopener noreferrer" class="underline">twelvedata.com</a> og opret
+          en gratis Twelve Data Developer-konto.
+        step_2_html: Gå til siden <a href="https://twelvedata.com/account/api-keys"
+          target="_blank" rel="noopener noreferrer" class="underline">API-nøgler</a>.
+        step_3: Indtast din hemmelige nøgle og indsæt den nedenfor.
+        plan: '%{plan}-abonnement'
+        plan_upgrade_warning_title: Nogle tickere kræver et betalt abonnement
+        plan_upgrade_warning_description: Følgende tickere i din portefølje kan ikke
+          synkronisere kurser med dit nuværende Twelve Data-abonnement.
+        requires_plan: kræver et %{plan}-abonnement
+        view_pricing: Se priserne på Twelve Data
+        title: Twelve Data
+      update:
+        invalid_demo_family: Den udvalgte familie skal være indehaver af den konfigurerede
+          demo-e-mailadresse.
+        select_demo_family: Vælg først en engangs-demofamilie.
+        failure: Ugyldig indstillingsværdi
+        success: Indstillingerne er opdateret
+        invalid_onboarding_state: Ugyldig onboarding-status
+        invalid_sync_time: Ugyldigt format for synkroniseringstidspunktet. Brug venligst
+          formatet HH:MM (f.eks. 02:30).
+        invalid_plaid_refresh_mode: Ugyldig opdateringstilstand for Plaid-transaktion.
+        invalid_llm_budget: '%{field} skal være et heltal ≥ %{minimum}.'
+        invalid_page_cache_days: Antallet af dage, hvor siderne skal opbevares i cachen,
+          skal være et heltal mellem %{minimum} og %{maximum}.
+        invalid_page_cache_max_mb: Den maksimale cache-størrelse skal være et helt
+          tal i megabyte mellem %{minimum} og %{maximum}.
+        invalid_page_cache_cooldown_minutes: Antallet af minutter mellem genopbygninger
+          skal være et heltal mellem %{minimum} og %{maximum}.
+        invalid_anthropic_base_url: Anthropic-basis-URL’en skal være en http(s)-URL.
+        anthropic_model_required_for_base_url: Der kræves en Anthropic-model, når
+          der er angivet en brugerdefineret basis-URL.
+        invalid_jev_endpoint: Jev-endpointet skal være en http- eller https-URL. Brug
+          kun http til en server på dit eget netværk.
+        unsupported_jev_endpoint: Jev-endpointet skal være en http(s)-URL, der slutter
+          på /v1/systemone (TypeSafe eller en server, der understøtter denne protokol)
+          eller /alpha/decisions (Jev via OpenRouter).
+        invalid_categorization_rate: '%{field} skal være et tal mellem 0 og 1.'
+        web_push_key_mismatch: Browserens push-nøgler udgør ikke et matchende par.
+          Indsæt begge nøgler fra et enkelt par.
+        web_push_private_key_invalid: Den private nøgle, der er indtastet via browseren,
+          er ugyldig. Indsæt en URL-sikker Base64-privatnøgle fra et VAPID-nøglepar.
+        web_push_subject_invalid: Browserens push-kontakt-URI skal være en e-mailadresse
+          i formatet »mailto:« eller en URL i formatet »https://«.
+        scheduler_sync_failed: Indstillingerne er gemt, men det lykkedes ikke at opdatere
+          synkroniseringsplanen. Prøv igen, eller tjek serverlogfilerne.
+      generate_web_push_keys:
+        success: Der er genereret nøgler til browsermeddelelser. Åbn Indstillinger,
+          aktiver forhåndsvisningsfunktionerne, hvis det er nødvendigt, og vælg »Aktivér
+          denne enhed« for at slå meddelelser til.
+        env_configured: Nøglerne til browsermeddelelser indstilles via miljøvariabler.
+          Fjern dem for at generere nøgler her.
+      disconnect_external_assistant:
+        external_assistant_disconnected: Ekstern assistent er afbrudt
+      clear_cache:
+        cache_cleared: Datacachen er blevet ryddet. Det kan tage et øjeblik, før processen
+          er færdig.
+      reset_market_data:
+        market_data_reset: Nulstilling af markedsdata er sat i kø. Kurser og priser
+          vil blive importeret på ny, hvorefter alle konti vil blive synkroniseret.
+        market_data_reset_already_queued: En nulstilling af markedsdata er allerede
+          sat i kø eller er i gang.
+        market_data_reset_failed: Nulstillingen af markedsdata kunne ikke sættes i
+          kø. Der blev ikke slettet noget; prøv venligst igen.
+      not_authorized: Du har ikke tilladelse til at udføre denne handling
+      ensure_admin:
+        not_authorized: Du har ikke tilladelse til at udføre denne handling
+      ensure_super_admin_for_onboarding:
+        not_authorized: Du har ikke tilladelse til at udføre denne handling
+      sync_auto_sync_scheduler!:
+        scheduler_sync_failed: Indstillingerne er gemt, men det lykkedes ikke at opdatere
+          synkroniseringsplanen. Prøv igen, eller tjek serverlogfilerne.
+      sync_settings:
+        auto_sync_label: Aktivér automatisk synkronisering
+        auto_sync_description: Når denne funktion er aktiveret, synkroniseres alle
+          konti automatisk hver dag på det angivne tidspunkt.
+        auto_sync_time_label: Synkroniseringstid (TT:MM)
+        auto_sync_time_description: Angiv det tidspunkt på dagen, hvor den automatiske
+          synkronisering skal finde sted.
+        market_data_sync_label: Aktivér daglig import af markedsdata
+        market_data_sync_description: Når denne funktion er aktiveret, importeres
+          kurserne automatisk én gang om dagen (mandag–fredag) på det angivne tidspunkt.
+        market_data_sync_time_label: Importtidspunkt for markedsdata (TT:MM)
+        market_data_sync_time_description: Angiv det tidspunkt på dagen, hvor den
+          daglige import af kursdata skal finde sted — f.eks. kort efter, at din primære
+          børs har lukket.
+        page_cache_days_label: Gem sider i cachen i (dage)
+        page_cache_days_description: 'Rapporter genereres på forhånd efter hver synkronisering
+          og opbevares i dette antal dage, hvis ingen åbner dem. Standard: %{default_days}.
+          PAGE_CACHE_DAYS tilsidesætter dette felt.'
+        page_cache_cooldown_minutes_label: Genopbyg cachelagrede sider højst hver
+          (minutter)
+        page_cache_cooldown_minutes_description: 'Når dataene bag en cachelagret side
+          ændres, vises den side, du havde, stadig, mens en ny side opbygges i baggrunden
+          – højst én gang pr. dette antal minutter. Hvis du opdaterer siden, genopbygges
+          den med det samme. 0 genopbygger efter hver ændring. Standard: %{default_minutes}.
+          PAGE_CACHE_COOLDOWN_MINUTES tilsidesætter dette felt.'
+        page_cache_max_mb_label: Maksimal cache-størrelse (MB)
+        page_cache_max_mb_description: 'De sider, der er gemt længst i cachen, kan
+          optage plads samlet. Når en ny side skal ind i cachen, fjernes de sider,
+          der er åbnet længst tid siden, først; en side, der er større end den samlede
+          grænse, vises, men gemmes ikke. Bruger %{used} ud af %{limit}. Standard:
+          %{default_mb}. PAGE_CACHE_MAX_MB tilsidesætter dette felt.'
+        include_pending_label: Medtag afventende transaktioner
+        include_pending_description: Når denne funktion er aktiveret, importeres ventende
+          (ikke-afstemte) transaktioner og afstemmes automatisk, når de bogføres.
+          Deaktiver funktionen, hvis din bank leverer upålidelige data om ventende
+          transaktioner.
+        env_configured_message: Denne indstilling er deaktiveret, fordi en miljøvariabel
+          fra udbyderen (SIMPLEFIN_INCLUDE_PENDING eller PLAID_INCLUDE_PENDING) er
+          angivet. Fjern den for at aktivere denne indstilling.
+        plaid_transactions_refresh_mode_label: Opdatering af transaktioner efter behov
+          for Plaid
+        plaid_transactions_refresh_mode_description: Bestemmer, hvornår Sure kalder
+          Plaids fakturerbare /transactions/refresh-endpoint (faktureres pr. anmodning).
+          Den almindelige /transactions/sync-anmodning udføres altid uden omkostninger
+          pr. opkald.
+        plaid_transactions_refresh_modes:
+          never: Aldrig
+          manual: Kun manuel synkronisering
+          all: Manuel og automatisk synkronisering
+        plaid_refresh_mode_env_configured_message: Denne indstilling er deaktiveret,
+          fordi miljøvariablen PLAID_TRANSACTIONS_REFRESH_MODE er angivet. Fjern den
+          for at kunne administrere denne indstilling her.

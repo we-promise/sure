@@ -1,0 +1,35 @@
+da:
+  activerecord:
+    attributes:
+      user:
+        email: E-mail
+        family: '%{moniker}'
+        family_id: '%{moniker}'
+        first_name: Fornavn
+        last_name: Efternavn
+        password: Adgangskode
+        password_confirmation: Bekræftelse af adgangskode
+        password_challenge: Nuværende adgangskode
+    errors:
+      models:
+        user:
+          attributes:
+            base:
+              cannot_deactivate_admin_with_other_users: Administratoren kan ikke slette
+                en konto, mens der er andre brugere til stede. Slet venligst alle
+                medlemmer først.
+              provider_item_has_other_accounts: Brugeren ejer konti, der er knyttet
+                til en udbyderforbindelse, som også omfatter konti, der ejes af en
+                anden bruger. Flyt eller fjern tilknytningen til disse konti, inden
+                du ændrer familie-/gruppemedlemskabet.
+              cannot_remove_last_super_admin: Den seneste aktive superadministrator
+                kan ikke fjernes. Du skal først forfremme en anden bruger til superadministrator.
+            password:
+              missing_case: skal indeholde både store og små bogstaver
+              missing_number: skal indeholde mindst ét tal
+              missing_special: skal indeholde mindst ét specialtegn
+              too_long: er for lang (maksimalt %{count} byte; bogstaver med accenter
+                og emoji fylder mere end én byte)
+            profile_image:
+              invalid_file_size: Filstørrelsen skal være mindre end %{max_megabytes}
+                MB

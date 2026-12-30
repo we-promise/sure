@@ -1,0 +1,18 @@
+da:
+  category:
+    dropdowns:
+      row:
+        delete: Slet kategori
+        edit: Rediger kategori
+      show:
+        assign_error: Kategorien er oprettet, men det var ikke muligt at tildele den.
+          Vælg »Opret« igen for at prøve igen.
+        back: Tilbage
+        choose_parent: 'Opret »%{name}« under:'
+        clear: Ryd kategori
+        create: Opret »%{name}«
+        create_as_subcategory: Tilføj som underkategori…
+        create_error: Det var ikke muligt at oprette den kategori. Prøv venligst igen.
+        no_categories: Der blev ikke fundet nogen kategorier
+        recent: Seneste
+        search_placeholder: Søg

@@ -1,0 +1,44 @@
+da:
+  providers:
+    truelayer:
+      description: Opret forbindelse til din britiske bank via TrueLayer
+    property_valuation:
+      not_configured: Denne dataleverandør er ikke konfigureret.
+      missing_fields: Angiv venligst et navn og en fuldstændig adresse i USA (gade,
+        by, delstat og postnummer).
+      missing_fields_gb: Angiv venligst et navn, gadenavn og postnummer samt ejendommens
+        UPRN.
+      preview_expired: Denne ejendomsvisning er udløbet — prøv venligst at søge på
+        adressen igen.
+      entry_name: '%{provider}-værdiansættelse'
+    rentcast:
+      errors:
+        no_valuation: RentCast kunne ikke give et værdianslag for denne adresse.
+        not_found: RentCast kunne ikke finde en bolig, der svarer til denne adresse.
+    realie:
+      errors:
+        no_property: Realie fandt ingen ejendom til denne adresse.
+        no_valuation: Realie har ikke afgivet en vurdering af denne ejendom.
+        not_found: Realie kunne ikke finde en ejendom, der svarede til denne adresse.
+        location_mismatch: Realie har fundet en ejendom i en anden by eller et andet
+          postnummer. Kontroller venligst adressen igen.
+    chimnie:
+      errors:
+        invalid_uprn: Et UPRN-nummer består af op til 12 cifre. Kontroller venligst
+          UPRN-nummeret, og prøv igen.
+        no_estimate: Chimnie har ikke et værdianslag for denne ejendom.
+        not_found: Chimnie kunne ikke finde en ejendom med dette UPRN-nummer.
+        unsupported_property: Chimnie vurderer udelukkende boligejendomme; dette UPRN-nummer
+          tilhører en erhvervsejendom eller en ejendom med blandet anvendelse.
+        unauthorized: Chimnie har afvist API-nøglen. Kontroller nøglen under Indstillinger
+          → Selvhosting.
+        insufficient_balance: Din saldo på din Chimnie-konto er for lav til denne
+          anmodning.
+    terrascoutx:
+      errors:
+        no_property: TerraScoutX kunne ikke finde en ejendom, der svarer til denne
+          adresse.
+        no_valuation: TerraScoutX returnerede ikke en værdi for denne ejendom.
+        location_mismatch: TerraScoutX har fundet en ejendom med et andet husnummer
+          eller postnummer. Kontroller venligst adressen igen.
+        insecure_url: TERRASCOUTX_URL skal indeholde https://.

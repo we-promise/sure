@@ -1,0 +1,198 @@
+da:
+  wise_items:
+    profile_types:
+      personal: Privat
+      business: Erhverv
+    entries:
+      default_name: Wise-transaktion
+      fee_name: Wise-gebyr
+      refund_name: Wise-refusion
+    activities:
+      jar_deposit: Overførsel til opsparingskrukke
+      jar_withdrawal: Overførsel fra opsparingskrukke
+      transfer_to_jar: Overførsel til %{jar}
+      transfer_from_jar: Overførsel fra %{jar}
+      interest: Wise-renter
+      asset_fee: Gebyr for Wise Assets
+      default_name: Wise-aktivitet
+    sync_status:
+      no_accounts: Der blev ikke fundet nogen konti
+      all_synced:
+        one: '%{count} konto synkroniseret'
+        other: '%{count} synkroniserede konti'
+      partial_setup: '%{synced} synkroniseret, %{pending} skal konfigureres'
+    create:
+      no_profiles_found: Der blev ikke fundet nogen Wise-profiler. Kontroller venligst
+        dit API-token.
+      invalid_token: Ugyldigt API-token. Kontroller venligst, og prøv igen.
+      connection_failed: Det var ikke muligt at oprette forbindelse til Wise. Prøv
+        venligst igen senere.
+    destroy:
+      success: Wise-forbindelse fjernet
+    update:
+      success: Wise-forbindelsen er opdateret
+    sync:
+      success: Synkroniseringen er startet
+    syncer:
+      importing_accounts: Importerer konti fra Wise...
+      checking_account_configuration: Kontrollerer kontoens konfiguration...
+      accounts_need_setup:
+        one: '%{count} konto skal opsættes...'
+        other: '%{count} konti skal opsættes...'
+      processing_transactions: Behandler transaktioner...
+      calculating_balances: Beregner saldi...
+      credentials_invalid: Ugyldigt Wise API-token eller utilstrækkelige tilladelser
+      failed: Synkroniseringen mislykkedes. Prøv igen, eller kontakt supporten.
+      import_failed: Importen af Wise mislykkedes.
+      accounts_failed:
+        one: '%{count} saldo kunne ikke importeres.'
+        other: '%{count} saldi kunne ikke importeres.'
+      transactions_failed:
+        one: Der opstod fejl ved import af transaktioner for %{count} saldo.
+        other: Der opstod fejl ved import af transaktioner for %{count} saldi.
+      account_processing_failed:
+        one: '%{count} Wise-konto kunne ikke behandles.'
+        other: '%{count} Wise-konti kunne ikke behandles.'
+      account_sync_failed:
+        one: '%{count} synkronisering af Wise-konto kunne ikke planlægges.'
+        other: '%{count} synkroniseringer af Wise-konti kunne ikke planlægges.'
+      fetch_failed:
+        one: '%{count} anmodning mislykkedes. Den næste synkronisering vil forsøge
+          igen.'
+        other: '%{count} anmodninger mislykkedes. De vil blive forsøgt igen ved den
+          næste synkronisering.'
+    provider_panel:
+      add_connection: Tilføj Wise-forbindelse
+      token_label: API-token
+      token_placeholder: Indsæt dit personlige Wise API-token
+      keep_token_placeholder: Lad feltet stå tomt for at beholde det nuværende token
+      connection_name_label: Forbindelsesnavn
+      connection_name_placeholder: Wise Privat
+      sync_start_date_label: Importer transaktioner fra
+      sync_start_date_help: Wise-oplysninger importeres fra denne dato og fremover.
+        Behold standardindstillingen for op til et års historik.
+      import_all_history_label: Importer hele transaktionshistorikken
+      import_all_history_help: Importer hele Wise-historikken (overførsler, aktiviteter
+        og kontoudtog) i stedet for kun det seneste år. Hver saldo starter så på 0
+        den dag, Wise åbnede den.
+      connect: Forbind Wise
+      update_connection: Opdater forbindelse
+      setup_accounts: Opsæt konti
+      sync: Synkroniser
+      disconnect: Afbryd forbindelsen
+      disconnect_label: Afbryd %{name}
+      disconnect_confirm: Er du sikker på, at du vil afbryde forbindelsen til %{name}?
+        Dette vil slette alle synkroniserede kontodata.
+      sandbox_note_html: Brug sandkasse-basis-URL’en <code>https://api.wise-sandbox.com</code>
+        til testformål. Indstil <code>WISE_BASE_URL</code> i dit miljø.
+      encryption_warning:
+        title: Databasekryptering er ikke konfigureret
+        message: Konfigurer Active Record-krypteringsnøgler, inden du tilføjer Wise-tokens
+          i produktionsmiljøet. Uden kryptering gemmes tokens i klartekst.
+      instructions:
+        sign_in_html: Gå til %{link}, og log ind på din konto
+        open_tokens: Gå til Indstillinger → Tilslut og administrer apps → Udviklerværktøjer
+          → API-tokens
+        create_token: Opret et nyt personligt API-token med skrivebeskyttet adgang
+        copy_token_html: Kopier tokenet, og indsæt det nedenfor. Sure bruger det udelukkende
+          til at synkronisere dine saldi og transaktioner.
+      sca:
+        title: Stærk kundeautentificering (SCA)
+        description: Wise kræver en underskrevet engangskode for at kunne læse fuldstændige
+          transaktionsoversigter, herunder indgående betalinger. Generer et nøglepar
+          her, og registrer den offentlige nøgle hos Wise for at aktivere denne funktion.
+        public_key_label: Offentlig nøgle (PEM)
+        registered_help_html: 'Registrer denne nøgle hos Wise: Indstillinger → Tilslut
+          og administrer apps → Udviklerværktøjer → Offentlige nøgler → Tilføj offentlig
+          nøgle.'
+        copy: Kopier
+        copied: Kopieret!
+        generate: Generer nøglepar
+        regenerate: Gendan nøglepar
+        regenerate_confirm: Dette genererer et nyt nøglepar. Wise vil fortsat acceptere
+          den tidligere offentlige nøgle, indtil du selv fjerner den fra din Wise-konto
+          — Sure har ingen mulighed for at tilbagekalde den eksternt. Du skal registrere
+          den nye offentlige nøgle hos Wise, før kontoudtogene igen kan synkroniseres.
+          Vil du fortsætte?
+    provider_connection:
+      default_name: Wise
+      default_description: Tilslut din Wise-konto med flere valutaer
+      name: Wise — %{name}
+      description: Opret forbindelse ved hjælp af %{name}
+    link_profiles:
+      session_expired: Sessionen er udløbet. Prøv at oprette forbindelse igen.
+      no_profiles_selected: Vælg venligst mindst én profil.
+      already_connected: Alle de valgte profiler er allerede forbundet.
+      success:
+        one: '%{count} Wise-profil er nu tilknyttet'
+        other: '%{count} Wise-profiler er nu tilknyttet'
+    select_profiles:
+      session_expired: Sessionen er udløbet. Prøv at oprette forbindelse igen.
+      title: Vælg Wise-profiler
+      subtitle: Vælg, hvilke profiler der skal forbindes
+      description: Din Wise-konto har flere profiler. Vælg dem, du vil synkronisere
+        med Sure.
+      unnamed_profile: (Anonym profil)
+      already_connected_label: Allerede tilknyttet
+      connect: Forbind de valgte profiler
+      cancel: Annuller
+    wise_item:
+      deletion_in_progress: Sletning i gang...
+      syncing: Synkroniserer...
+      error: Synkroniseringsfejl
+      status: Synkroniseret for %{timestamp} siden
+      status_never: Aldrig synkroniseret
+      status_with_summary: Sidst synkroniseret for %{timestamp} siden — %{summary}
+      delete: Afbryd forbindelsen
+      setup_needed: Nye konti, der er klar til opsætning
+      setup_description: '%{linked} ud af %{total} konti er tilknyttet. Opret Sure-konti
+        til dine Wise-valutasaldi.'
+      setup_action: Opsæt konti
+      no_accounts_title: Der er endnu ikke tilknyttet nogen konti
+      no_accounts_description: Udfør en synkronisering for at hente dine Wise-saldi,
+        og knyt dem derefter til Sure-konti.
+    setup_accounts:
+      title: Opsæt Wise-konti
+      subtitle: Tilknyt dine Wise-valutasaldi
+      description: Opret en Sure-konto for hver Wise-valutasaldo, du vil holde styr
+        på. Hver valuta får sin egen konto.
+      no_accounts_to_setup: Alle konti er oprettet
+      all_accounts_linked: Alle dine Wise-valutasaldi er nu knyttet til Sure-konti.
+      create_account: Opret konto
+      done: Færdig
+    select_accounts:
+      title: Vælg Wise-saldo
+      description: Vælg den Wise-valutasaldo, du vil knytte til din %{product_name}-konto.
+      no_accounts_found: Alle Wise-konti er allerede knyttet til Sure-konti.
+      no_connection: Der blev ikke fundet nogen Wise-forbindelse. Du skal først oprette
+        forbindelse til Wise under »Udbyderindstillinger«.
+      link_account: Tilknyt saldo
+      cancel: Annuller
+    select_existing_account:
+      not_found: Konto eller Wise-saldo blev ikke fundet.
+      title: Tilknyt %{account_name} med Wise
+      description: Vælg den Wise-valutasaldo, der skal knyttes til denne konto. Transaktionerne
+        synkroniseres automatisk.
+      no_accounts_found: Der blev ikke fundet nogen ikke-tilknyttede Wise-saldi.
+      link_account: Tilknyt saldo
+      cancel: Annuller
+    link_accounts:
+      not_found: Der blev ikke fundet en passende saldo.
+      success: Wise-saldoen er nu knyttet til kontoen.
+      failed: Det lykkedes ikke at forbinde Wise-saldoen. Prøv venligst igen.
+    link_existing_account:
+      not_found: Konto eller Wise-saldo blev ikke fundet.
+      account_already_linked: Denne konto er allerede knyttet til en udbyder.
+      unsupported_account_type: Wise-saldi kan kun knyttes til kontantkonti.
+      currency_mismatch: Saldoen på denne Wise-konto er %{balance_currency}, men saldoen
+        på kontoen er %{account_currency}. Vælg en saldo i kontoens valuta.
+      success: '%{account_name} er nu knyttet til Wise'
+      failed: Det lykkedes ikke at forbinde kontoen. Prøv venligst igen.
+    complete_account_setup:
+      not_found: Der blev ikke fundet en passende saldo.
+      success: Kontoen er oprettet og tilknyttet.
+      failed: Det lykkedes ikke at oprette en konto. Prøv venligst igen.
+    generate_sca_keypair:
+      success: Der er genereret et nyt SCA-nøglepar. Registrer den offentlige nøgle
+        hos Wise for at færdiggøre aktiveringen.
+      failed: Det lykkedes ikke at generere et nyt SCA-nøglepar. Prøv venligst igen.

@@ -1,0 +1,21 @@
+da:
+  activerecord:
+    attributes:
+      goal_pledge:
+        amount: Beløb
+        currency: Valuta
+        account: Konto
+        kind: Type
+        status: Status
+        expires_at: Udløber den
+    errors:
+      models:
+        goal_pledge:
+          attributes:
+            account:
+              must_be_linked_to_goal: Vælg en af de konti, der er knyttet til målet.
+            currency:
+              must_match_goal: Valutaen for bidraget skal svare til målvalutaen.
+          duplicate_open_pledge: Du har allerede en åben forpligtelse på dette beløb
+            på denne konto. Annuller eller forlæng den eksisterende, før du opretter
+            en ny.

@@ -1,0 +1,87 @@
+da:
+  binance_items:
+    create:
+      default_name: Binance
+      success: Der er oprettet forbindelse til Binance! Din konto synkroniseres i
+        øjeblikket.
+    update:
+      success: Binance-konfigurationen er blevet opdateret.
+    destroy:
+      success: Binance-forbindelsen er sat til sletning.
+    select_accounts:
+      connection_unavailable: Den pågældende Binance-forbindelse er ikke tilgængelig.
+        Vælg en i udbyderindstillingerne.
+      no_credentials_configured: Tilslut Binance i udbyderindstillingerne, før du
+        tilføjer konti derfra.
+      select_connection: Vælg en Binance-forbindelse under »Udbyderindstillinger«.
+    setup_accounts:
+      title: Importer Binance-konto
+      historical_import: Historisk import
+      subtitle: Vælg, hvilke porteføljer der skal følges
+      instructions: Vælg de Binance-porteføljer, du vil importere. Der vises kun porteføljer
+        med saldo.
+      no_accounts: Alle konti er blevet importeret.
+      accounts_count:
+        one: Der er %{count} konto til rådighed
+        other: Der er %{count} tilgængelige konti
+      select_all: Vælg alt
+      import_selected: Importer det valgte
+      cancel: Annuller
+      creating: Importerer...
+    complete_account_setup:
+      invalid_sync_start_date: Synkroniseringsstartdatoen skal være en gyldig dato
+        i fortiden.
+      success:
+        one: '%{count} konto importeret'
+        other: '%{count} konti er importeret'
+      none_selected: Der er ikke valgt nogen konti
+      no_accounts: Der er ingen konti, der skal importeres
+    binance_item:
+      provider_name: Binance
+      syncing: Synkroniserer...
+      reconnect: Adgangsoplysninger skal opdateres
+      deletion_in_progress: Sletter...
+      sync_status:
+        no_accounts: Der blev ikke fundet nogen konti
+        all_synced:
+          one: '%{count} konto synkroniseret'
+          other: '%{count} synkroniserede konti'
+        partial_sync: '%{linked_count} synkroniseret, %{unlinked_count} skal konfigureres'
+      status: Sidst synkroniseret for %{timestamp} siden
+      status_with_summary: Sidst synkroniseret for %{timestamp} – %{summary}
+      status_never: Aldrig synkroniseret
+      update_credentials: Opdater adgangsoplysninger
+      delete: Slet
+      no_accounts_title: Der blev ikke fundet nogen konti
+      no_accounts_message: Din Binance-portefølje vises her efter synkroniseringen.
+      setup_needed: Kontoen er klar til import
+      setup_description: Vælg de Binance-porteføljer, du vil følge.
+      setup_action: Importer konto
+      import_accounts_menu: Importer konto
+      stale_rate_warning: Saldoen er omtrentlig — den nøjagtige valutakurs for %{date}
+        var ikke tilgængelig. Opdateres ved næste synkronisering.
+    select_existing_account:
+      title: Kobl Binance-konto til
+      no_accounts_found: Der blev ikke fundet nogen Binance-konti.
+      wait_for_sync: Vent, indtil Binance er færdig med at synkronisere
+      check_provider_health: Kontroller, at dine Binance API-loginoplysninger er gyldige
+      currently_linked_to: 'I øjeblikket knyttet til: %{account_name}'
+      link: Link
+      cancel: Annuller
+    link_existing_account:
+      success: Der er oprettet forbindelse til Binance-kontoen
+      errors:
+        only_manual: Kun manuelle konti kan knyttes til Binance
+        invalid_binance_account: Ugyldig Binance-konto
+  binance_item:
+    syncer:
+      checking_credentials: Kontrollerer legitimationsoplysninger...
+      credentials_invalid: Ugyldige API-adgangsoplysninger. Kontroller venligst din
+        API-nøgle og din hemmelige nøgle.
+      importing_accounts: Import af konti fra Binance...
+      checking_configuration: Konfigurationen af kontoen kontrolleres...
+      accounts_need_setup:
+        one: '%{count} konto skal oprettes'
+        other: '%{count} konti skal oprettes'
+      processing_accounts: Behandler kontodata...
+      calculating_balances: Beregner saldi...

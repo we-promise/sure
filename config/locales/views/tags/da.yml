@@ -1,0 +1,30 @@
+da:
+  tags:
+    create:
+      created: Tag oprettet
+      error: 'Fejl ved oprettelse af tag: %{error}'
+    destroy:
+      deleted: Tag slettet
+    destroy_all:
+      all_deleted: Alle tags er slettet
+    edit:
+      edit: Rediger tag
+    form:
+      placeholder: Tag-navn
+    index:
+      empty: Der er endnu ingen tags
+      new: Nyt tag
+      tags: Tags
+      delete_all: Slet alle
+    menu:
+      label: Rediger tags
+    new:
+      new: Nyt tag
+    summary:
+      add: Tilføj tags
+      title: 'Tags: %{names}'
+    tag:
+      delete: Slet
+      edit: Rediger
+    update:
+      updated: Tag opdateret

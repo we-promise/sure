@@ -1,0 +1,11 @@
+da:
+  activerecord:
+    errors:
+      models:
+        loan:
+          invalid_rate_change: Rækker med renteændringer skal indeholde både en ikrafttrædelsesdato
+            og en rente.
+          invalid_rate_schedule_snapshot: Renteændringerne kunne ikke sammenlignes
+            med den gemte plan. Indlæs lånet igen, og indtast dine ændringer på ny.
+          rate_change_before_origination: En renteændring kan ikke træde i kraft,
+            før lånet er ydet.

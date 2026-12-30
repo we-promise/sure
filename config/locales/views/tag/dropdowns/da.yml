@@ -1,0 +1,8 @@
+da:
+  tag:
+    dropdowns:
+      show:
+        empty: Der er endnu ingen tags
+        manage: Administrer tags
+        no_tags: Der blev ikke fundet nogen tags
+        search_placeholder: Søg

@@ -1,0 +1,31 @@
+da:
+  helpers:
+    label:
+      user:
+        invite_code: Invitationskode
+    submit:
+      user:
+        create: Fortsæt
+  registrations:
+    closed: Tilmeldingen er i øjeblikket lukket.
+    create:
+      failure: Der opstod et problem under tilmeldingen.
+      invalid_invite_code: Ugyldig invitationskode. Prøv igen.
+      success: Du er nu tilmeldt.
+    new:
+      invitation_message: '%{inviter} har inviteret dig til at blive medlem som %{role}'
+      join_family_title: Tilmeld dig %{family} %{moniker}
+      role_admin: administrator
+      role_guest: gæst
+      role_member: medlem
+      submit: Opret konto
+      title: Opret din konto
+      welcome_body: For at komme i gang skal du oprette en ny konto. Derefter vil
+        du kunne konfigurere yderligere indstillinger i appen.
+      welcome_title: Velkommen til selvhostet %{product_name}!
+      password_placeholder: Indtast din adgangskode
+      password_requirements:
+        length: Mindst 8 tegn
+        case: Store og små bogstaver
+        number: Et tal (0–9)
+        special: 'Et specialtegn (!, @, #, $, %, osv.)'

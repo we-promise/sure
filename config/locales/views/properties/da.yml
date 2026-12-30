@@ -1,0 +1,186 @@
+da:
+  properties:
+    edit:
+      edit: Rediger %{account}
+      title: Indtast ejendomsoplysningerne manuelt
+    form:
+      address_line1: Gadeadresse
+      address_line1_placeholder: 123 Main St
+      area: Boligareal
+      area_placeholder: '2000'
+      area_unit: Måleenhed
+      country: Land
+      country_placeholder: USA
+      locality: By
+      locality_placeholder: San Francisco
+      none: Ingen
+      postal_code: Postnummer
+      postal_code_placeholder: '94105'
+      region: Delstat/Provins
+      region_placeholder: CA
+      subtype_prompt: Vælg ejendomstype
+      year_built: Byggeår
+      year_built_placeholder: '2000'
+    avm_providers:
+      rentcast: RentCast
+      realie: Realie
+      chimnie: Chimnie
+      terrascoutx: TerraScoutX
+    new:
+      title: Indtast ejendomsoplysningerne manuelt
+      next: Næste
+      avm_option: Tilføj via %{provider}
+      avm_title: Tilføj ejendom via %{provider}
+      avm_description: Indtast et navn på ejendommen og dens adresse. %{provider}
+        vil søge oplysninger om ejendommen og den anslåede markedsværdi for dig.
+      avm_us_only: '%{provider} understøtter kun ejendomme beliggende i USA.'
+      avm_uk_only: '%{provider} understøtter kun boligejendomme beliggende i Storbritannien.'
+      avm_uprn_label: UPRN
+      avm_uprn_placeholder: '100023336956'
+      avm_uprn_help: Det unikke ejendomsreferencenummer (op til 12 cifre) identificerer
+        hver eneste adresse i Storbritannien. Du kan finde det på GeoPlaces hjemmeside
+        findmyaddress.co.uk eller spørge din lokale kommune. %{provider} bruger det
+        til at vurdere ejendommens værdi gratis.
+      avm_county_label: Amt (valgfrit)
+      avm_town_label: By
+      avm_postcode_label: Postnummer
+      avm_submit: Søg efter ejendom
+      avm_preview_title: Bekræft ejendomsoplysningerne
+      avm_preview_description: Her er, hvad %{provider} har fundet. Gennemgå oplysningerne,
+        inden du tilføjer ejendommen — der er endnu ikke oprettet noget.
+      avm_descriptions:
+        terrascoutx: Indtast et navn på ejendommen og dens adresse. %{provider}
+          henter ejendomsoplysningerne og amtets vurderede værdi fra den
+          seneste ejendomsvurdering. Dette er ikke et aktuelt markedsestimat.
+      avm_roll_value_notes:
+        terrascoutx: '%{provider} angiver amtets vurderede værdi ifølge den seneste
+          ejendomsvurdering. Det er ikke et aktuelt markedsestimat, og værdien kan derfor
+          afvige fra den pris, ejendommen ville kunne sælges for.'
+      avm_preview_no_record: '%{provider} fandt ingen ejendomsoplysninger
+        på denne adresse, så den viste værdi er et skøn baseret på det omkringliggende
+        område. Tjek adressen igen, før du fortsætter.'
+      avm_preview_back: Tilbage
+      avm_preview_uprn: UPRN
+      avm_preview_range: Anslået interval
+      avm_preview_confidence: Pålidelighed
+      avm_confidence:
+        high: Høj
+        medium: Mellem
+        low: Lav
+      avm_attribution_chimnie: Værdiansættelsesdata fra Chimnie. Indeholder OS-data
+        © Crown copyright og databaserettigheder, Royal Mail-data © Royal Mail copyright
+        og databaserettigheder samt HM Land Registry-data © Crown copyright og databaserettigheder,
+        udgivet under Open Government Licence v3.0.
+      avm_preview_confirm: Tilføj ejendom
+    address:
+      title: Indtast ejendomsoplysningerne manuelt
+      address_line1_label: Adresse, linje 1
+      address_line1_placeholder: 123 Main Street
+      city_label: By
+      city_placeholder: San Francisco
+      state_region_label: Stat/Region
+      state_region_placeholder: CA
+      postal_code_label: Postnummer
+      postal_code_placeholder: '12345'
+      country_label: Land
+      country_placeholder: USA
+      save: Gem
+    balances:
+      title: Indtast ejendomsoplysningerne manuelt
+      market_value_label: Anslået markedsværdi
+      market_value_tooltip: Den anslåede markedsværdi af din ejendom. Dette tal kan
+        ofte findes på hjemmesider som Zillow eller Redfin, og det er aldrig et præcist
+        tal.
+      purchase_date_label: Købsdato
+      save: Gem
+      next: Næste
+    overview_fields:
+      notes_label: Noter
+      notes_placeholder: Registrerings- eller matrikelnummer, skødehenvisning, notar
+        osv.
+      name_label: Navn
+      name_placeholder: Feriehus
+      subtype_prompt: Vælg type
+      property_type_label: Ejendomstype
+      year_built_label: Byggeår (valgfrit)
+      year_built_placeholder: '1990'
+      area_label: Areal (valgfrit)
+      area_placeholder: '1200'
+      square_feet: Kvadratfod
+      square_meters: Kvadratmeter
+      area_unit_label: Arealenhed
+      cost_tag_label: Omkostningsmærke (valgfrit)
+      cost_tag_prompt: Ingen
+      cost_tag_hint: Transaktioner med dette mærke, såsom notargebyrer og skatter,
+        indgår i ejendommens anskaffelsesværdi.
+    overview:
+      living_area: Boligareal
+      market_value: Markedsværdi
+      purchase_price: Købspris
+      trend: Udvikling
+      unknown: Ukendt
+      year_built: Byggeår
+    tabs:
+      overview:
+        living_area: Boligareal
+        market_value: Markedsværdi
+        purchase_price: Købspris
+        trend: Udvikling
+        trend_in_currency: Udvikling i %{currency}
+        rate_unavailable: Valutakursen er ikke tilgængelig
+        purchase_costs: Købsomkostninger
+        purchase_costs_in_currency: Købsomkostninger i %{currency}
+        cost_transactions:
+          one: 1 transaktion mærket %{tag}
+          other: '%{count} transaktioner mærket med %{tag}'
+        cost_basis: Anskaffelsesværdi
+        cost_basis_in_currency: Anskaffelsesværdi i %{currency}
+        gain_after_costs: Gevinst efter omkostninger
+        gain_after_costs_in_currency: Gevinst efter omkostninger i %{currency}
+        unknown: Ukendt
+        year_built: Byggeår
+        edit_account_details: Rediger kontooplysninger
+        refresh_valuation: Opdater værdiansættelse
+        valuation_source: 'Værdi: %{provider}, senest opdateret %{date}'
+        link_valuation: Opdater værdien automatisk med %{provider}
+        link_valuation_description: Værdien af denne ejendom opdateres kun manuelt.
+    update_balances:
+      invalid_currency: Vælg en valuta fra listen.
+      invalid_purchase_date: Indtast en købsdato, der ikke ligger i fremtiden eller
+        mere end 30 år tilbage.
+    refresh_valuation:
+      queued: Opdateringen af værdien er sat i kø. Den nye værdi vises om kort
+        tid.
+      not_linked: Denne ejendom er ikke tilknyttet en vurderingsudbyder.
+      not_configured: '%{provider} er ikke konfigureret. Tilføj API-nøglen under Indstillinger
+        → Selvhosting for at opdatere denne værdiansættelse.'
+    link_valuation:
+      linked: Der er oprettet en forbindelse til %{provider}, og ejendommens værdi
+        er blevet opdateret.
+      link_failed: '%{provider} kunne ikke fastsætte værdien af denne ejendom, så
+        den blev ikke tilknyttet. Kontroller, at adressen er korrekt, og prøv derefter
+        igen.'
+      not_linkable: Denne ejendom kan ikke knyttes til den pågældende udbyder. Kontroller,
+        at adressen er fuldstændig og ligger i et understøttet land, og at kontovalutaen
+        stemmer overens med udbyderens.
+    subtypes:
+      apartment:
+        short: Lejlighed
+        long: Lejlighed
+      plot:
+        short: Grund
+        long: Grund / Areal
+      commercial:
+        short: Erhverv
+        long: Erhvervsejendom
+      rented:
+        short: Udlejet
+        long: Udlejningsejendom
+      agri_land:
+        short: Landbrugsjord
+        long: Landbrugsjord
+    form_tabs:
+      address: Adresse
+      aria_label: Ejendomsoplysninger
+      overview: Oversigt
+      value: Værdi

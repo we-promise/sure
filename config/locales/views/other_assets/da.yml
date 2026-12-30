@@ -1,0 +1,12 @@
+da:
+  other_assets:
+    edit:
+      edit: Rediger %{account}
+      balance_tracking_info: Andre aktiver registreres via manuelle værdiansættelser
+        ved hjælp af »Ny saldo« og ikke via transaktioner. Pengestrømme påvirker
+        ikke kontosaldoen.
+    new:
+      title: Indtast oplysninger om aktivet
+      balance_tracking_info: Andre aktiver registreres via manuelle værdiansættelser
+        ved hjælp af »Ny saldo« og ikke via transaktioner. Pengestrømme påvirker
+        ikke kontosaldoen.

@@ -1,0 +1,4 @@
+da:
+  models:
+    investment_statement:
+      cash: Kontanter

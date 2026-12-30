@@ -1,0 +1,6 @@
+da:
+  syncs:
+    cancel:
+      cancelled: Synkroniseringen er afbrudt. Alt, der allerede er synkroniseret,
+        bevares; opgaver i køen er blevet stoppet.
+      not_cancellable: Denne synkronisering er allerede afsluttet.

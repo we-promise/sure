@@ -1,0 +1,28 @@
+da:
+  models:
+    category:
+      uncategorized: Ikke kategoriseret
+      other_investments: Andre investeringer
+      investment_contributions: Investeringsbidrag
+      defaults:
+        income: Indkomst
+        food_and_drink: Mad og drikke
+        groceries: Dagligvarer
+        shopping: Indkøb
+        transportation: Transport
+        travel: Rejser
+        entertainment: Underholdning
+        healthcare: Sundhedsvæsenet
+        personal_care: Personlig pleje
+        home_improvement: Boligrenovering
+        mortgage_rent: Boliglån / Husleje
+        utilities: Forsyningstjenester
+        subscriptions: Abonnementer
+        insurance: Forsikring
+        sports_and_fitness: Sport og fitness
+        gifts_and_donations: Gaver og donationer
+        taxes: Skatter
+        loan_payments: Låneafdrag
+        services: Tjenester
+        fees: Gebyrer
+        savings_and_investments: Opsparing og investeringer

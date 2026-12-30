@@ -1,0 +1,523 @@
+da:
+  transactions:
+    bulk_deletions:
+      create:
+        part_transferred:
+          one: '1 opdelt transaktion blev ikke slettet: En del af den er knyttet som
+            en overførsel. Fjern først den pågældende overførsel.'
+          other: '%{count} opdelte transaktioner blev ikke slettet: En del af hver
+            af dem er knyttet som en overførsel. Fjern først disse overførsler.'
+    bulk_updates:
+      new:
+        cancel: Annuller
+        category_label: Kategori
+        category_prompt: Vælg en kategori
+        date_label: Dato
+        header_title: Rediger transaktioner
+        merchant_label: Forhandler
+        merchant_prompt: Vælg en forhandler
+        name_label: Navn
+        name_placeholder: Indtast et navn, der skal anvendes på de valgte transaktioner
+        no_change: (ingen ændring)
+        none: (ingen)
+        notes_label: Noter
+        notes_placeholder: Indtast en bemærkning, der skal anvendes på de valgte transaktioner
+        overview: Oversigt
+        reconciled_status_hint: Gælder kun for manuelle konti (ingen banksynkronisering).
+        reconciled_status_label: Afstemningsstatus
+        transfer_fields_hint: Ved overførsler forbliver dato og forhandler uændrede.
+          Kategorien gælder kun for udgående overførsler, hvor dette er tilladt.
+        save: Gem
+        tags_label: Tags
+        transactions_section: Transaktioner
+    unknown_name: Ukendt transaktion
+    selection_bar:
+      duplicate: Dupliker
+      edit: Rediger
+      reconcile: Afstem
+      selected: valgt
+    form:
+      details: Detaljer
+      account: Konto
+      account_prompt: Vælg en konto
+      amount: Beløb
+      category: Kategori
+      category_label: Kategori
+      category_prompt: Vælg en kategori
+      category_search_placeholder: Søg i kategorier
+      create_category: Opret »%{name}«
+      create_category_error: Det var ikke muligt at oprette kategorien
+      create_as_subcategory: Tilføj som underkategori…
+      choose_parent: 'Opret »%{name}« under:'
+      back_to_categories: Tilbage
+      date: Dato
+      description: Beskrivelse
+      description_placeholder: Beskriv transaktionen
+      description_placeholder_optional: Lad feltet være tomt for at bruge kategori-/forhandlernavnet,
+        eller vælg først et af disse
+      expense: Udgift
+      income: Indkomst
+      merchant_label: Forhandler
+      none: (ingen)
+      note_label: Noter
+      note_placeholder: Indtast en note
+      create_tag: Opret
+      create_merchant: Opret
+      create_merchant_error: Det var ikke muligt at oprette en forhandler
+      merchant_search_placeholder: Søg efter eller opret en forhandler
+      no_matching_categories: Der er ingen matchende kategorier
+      submit: Tilføj transaktion
+      tag_search_placeholder: Søg efter eller opret et tag
+      tags_label: Tags
+      tags_save_error: Det var ikke muligt at gemme tags. Rediger dem igen for at
+        prøve på ny, eller genindlæs siden.
+      transfer: Overførsel
+    create:
+      created: Transaktionen er oprettet
+    update:
+      updated: Transaktionen er opdateret
+    new:
+      new_transaction: Ny transaktion
+    transaction_category:
+      set_on_outflow: Kategorien hører til den afsendende side i denne overførsel
+        og kan kun ændres dér
+    show:
+      category_set_on_hidden_outflow: Dette er modtagersiden af en overførsel. Dens
+        kategori hører til afsendersiden på en konto, som du ikke har adgang til,
+        og kan kun ændres der.
+      category_set_on_outflow: Dette er den indgående side af en overførsel. Dens
+        kategori hører under den udgående side og kan kun ændres dér, så budgetterne
+        kun medregner den én gang.
+      keep_both: Nej, behold dem begge
+      loan_payment: Låneafdrag
+      mark_recurring: Markér som tilbagevendende
+      create_bill: Opret en regning
+      mark_recurring_subtitle: Registrer dette som en tilbagevendende transaktion.
+        Beløbsafvigelsen beregnes automatisk ud fra lignende transaktioner fra de
+        seneste 6 måneder.
+      mark_recurring_title: Tilbagevendende transaktion
+      create_rule: Opret regel
+      create_rule_subtitle: Automatiser fremtidige transaktioner som denne.
+      create_rule_title: Opret regel
+      applied_to_title: Betalte regninger
+      applied_to_detail: '%{amount} mod regningen, der forfalder den %{date}'
+      applied_to_unreviewed: Skal gennemgås
+      merge_duplicate: Ja, flet dem sammen
+      potential_duplicate_description: Denne ventende transaktion kan være den samme
+        som den nedenstående bogførte transaktion. Hvis det er tilfældet, skal du
+        flette dem sammen for at undgå dobbeltregistrering.
+      potential_duplicate_title: Der er fundet en mulig dublet
+      transfer: Overførsel
+      account_label: Konto
+      amount: Beløb
+      balance_unavailable: Saldoen er endnu ikke tilgængelig
+      labels: Tags
+      transfer_tooltip: '%{type}: %{from_account} %{arrow} %{to_account}'
+      transfer_tooltip_account_only: '%{type}: %{account}'
+      category_label: Kategori
+      date_label: Dato
+      delete: Slet
+      delete_subtitle: Dette sletter transaktionen permanent, påvirker dine historiske
+        saldi og kan ikke fortrydes.
+      delete_title: Slet transaktion
+      details: Detaljer
+      attachments: Vedhæftede filer
+      exclude: Udelad
+      exclude_description: Udelukkede transaktioner vil blive fjernet fra budgetberegningerne
+        og rapporterne.
+      activity_type: Aktivitetstype
+      activity_type_description: Type investeringsaktivitet (køb, salg, udbytte osv.).
+        Registreres automatisk eller indstilles manuelt.
+      one_time_title: Engangsbeløb %{type}
+      one_time_description: Engangstransaktioner vil blive udeladt fra visse budgetberegninger
+        og rapporter, så du bedre kan få overblik over, hvad der virkelig er vigtigt.
+      convert_to_trade_title: Konverter til værdipapirhandel
+      convert_to_trade_description: Omdan denne transaktion til en købs- eller salgstransaktion
+        med værdipapiroplysninger til porteføljeovervågning.
+      convert_to_trade_button: Konverter til handel
+      transfer_matcher_description: Knyt denne transaktion til den tilsvarende transaktion
+        på en anden konto.
+      pending_duplicate_merger_title: Er der tale om en dublet af en bogført transaktion?
+      pending_duplicate_merger_description: Flet denne ventende transaktion manuelt
+        med den bogførte version.
+      pending_duplicate_merger_button: Åbn fletning
+      merchant_label: Forhandler
+      name_label: Navn
+      nature: Type
+      none: (ingen)
+      note_label: Noter
+      note_placeholder: Indtast en note
+      overview: Oversigt
+      settings: Indstillinger
+      tags_label: Tags
+      tab_transactions: Transaktioner
+      tab_upcoming: Kommende begivenheder
+      uncategorized: (ukategoriseret)
+      additional_details: Yderligere oplysninger
+      payee: Modtager
+      description: Beskrivelse
+      memo: Notat
+      original_description: Oprindelig beskrivelse
+      payment_channel: Betalingskanal
+      transaction_code: Transaktionskode
+      provider_extras: Ekstradata fra udbyderen
+      plaid_payment_meta_label: Betalingsmeta · %{name}
+      plaid_counterparty_label: Modpart %{index}
+      provider_extra_fields:
+        by_order_of: På vegne af
+        confidence_level: Konfidensniveau
+        entity_id: Enheds-ID
+        logo_url: Logo-URL
+        name: Navn
+        payee: Modtager
+        payer: Betaler
+        phone_number: Telefonnummer
+        ppd_id: PPD-ID
+        reason: Begrundelse
+        reference_number: Referencenummer
+        type: Type
+        website: Hjemmeside
+      transfer_or_debt_payment: Overførsel eller afdrag på gæld?
+      open_matcher: Åbn matcher
+      convert: Konverter
+      account: Konto
+      notes: Noter
+    activity_labels:
+      buy: Køb
+      sell: Salg
+      sweep_in: Overførsel ind (sweep)
+      sweep_out: Overførsel ud (sweep)
+      dividend: Udbytte
+      reinvestment: Geninvestering
+      interest: Renter
+      fee: Gebyr
+      transfer: Overførsel
+      contribution: Indskud
+      withdrawal: Udbetaling
+      exchange: Veksling
+      other: Andet
+    mark_recurring: Markér som tilbagevendende
+    mark_recurring_subtitle: Registrer dette som en tilbagevendende transaktion. Beløbsafvigelsen
+      beregnes automatisk ud fra lignende transaktioner fra de seneste 6 måneder.
+    mark_recurring_title: Tilbagevendende transaktion
+    potential_duplicate_title: Der er fundet en mulig dublet
+    potential_duplicate_description: Denne ventende transaktion kan være den samme
+      som den nedenstående bogførte transaktion. Hvis det er tilfældet, skal du flette
+      dem sammen for at undgå dobbeltregistrering.
+    keep_both: Nej, behold dem begge
+    split_parent_row:
+      split_label: Opdel
+    transfer_match:
+      auto_matched: Passer det?
+      auto_matched_short: Passer det?
+      auto_matched_tooltip_html: '%{amount} fra %{account} den %{date}. Klik her for
+        at gennemgå.'
+      auto_matched_tooltip_hidden: En transaktion på en konto, du ikke kan se.
+      confirm_match: Bekræft match
+      payment_confirmed: Betalingen er bekræftet
+      reject_match: Afvis match
+      transfer_confirmed: Overførslen er bekræftet
+    category_provenance:
+      title: Automatisk kategorisering
+      assigned: Tildelt "%{category}" af %{source} for %{time_ago} siden.
+      changed_afterwards: Kategorien blev ændret efterfølgende.
+      deleted_category: en kategori, der ikke længere findes
+      sources:
+        ai: AI
+        bayes: den lokale Bayes-klassifikator
+      labels:
+        ai:
+          current: AI
+          history: AI-historik
+        bayes:
+          current: Bayes
+          history: Bayes-historik
+    transaction:
+      one_time_income_tooltip: Engangsindtægt (ikke medregnet i gennemsnittene)
+      one_time_expense_tooltip: Engangsudgift (ikke medregnet i gennemsnittene)
+      pending: Afventer
+      pending_tooltip: Transaktion under behandling — kan ændres, når den bogføres
+      linked_with_provider: Forbundet med %{provider}
+      activity_type_tooltip: Type investeringsaktivitet
+      possible_duplicate: Er dette en dublet?
+      potential_duplicate_tooltip: Dette kan være en dublet af en anden transaktion
+      review_recommended: Gennemgang
+      review_recommended_tooltip: Stor forskel i beløb — det anbefales at gennemgå
+        oplysningerne for at kontrollere, om der er tale om en dublet
+      scheduled: Planlagt
+      scheduled_tooltip: Dateret i fremtiden — påvirker ikke din saldo før da
+      split: Opdelt
+      split_tooltip: Denne transaktion er blevet opdelt i flere posteringer
+      split_child_tooltip: En del af en opdelt transaktion
+      transfer_hint: Overførsel?
+      transfer_hint_dismiss: Ikke en overførsel
+      transfer_hint_tooltip: En matchende transaktion på en anden konto ligner den
+        modsatte side af en overførsel — klik for at matche dem
+      view_merchant: Se forhandler
+    merge_duplicate:
+      success: Transaktionerne er blevet flettet sammen
+      failure: Det var ikke muligt at flette transaktionerne sammen
+    dismiss_duplicate:
+      success: Registreret som separate transaktioner
+      failure: Det var ikke muligt at afvise dubletforslaget
+    reconcile:
+      success: Markeret som %{status}
+      failure: Det var ikke muligt at opdatere afstemningsstatus
+      unavailable: Afstemning er ikke aktiveret for denne familie
+      not_manual_account: Afstemningsstatus gælder kun for manuelle konti (ingen banksynkronisering)
+      statuses:
+        unreconciled: Uafstemt
+        cleared: Godkendt
+        reconciled: Afstemt
+      badge:
+        unreconciled_tooltip: Er endnu ikke afstemt med en kontoudskrift. Klik for
+          at markere som godkendt.
+        cleared_tooltip: Bekræftet på en kontoudskrift, men endnu ikke fuldt afstemt.
+          Klik for at markere som afstemt.
+        reconciled_tooltip: Fuldt afstemt. Klik her for at nulstille til »uafstemt«.
+    pending_duplicate_merge:
+      possible_duplicate: Er dette en dublet?
+      possible_duplicate_short: Dub?
+      review_recommended: Gennemgang
+      review_recommended_short: Gennemg.
+      confirm_title: Flet med bogført transaktion (%{posted_amount})
+      reject_title: Behandl dem som separate transaktioner
+    summary:
+      total_transactions: Samlet antal transaktioner
+      scheduled_count:
+        one: herunder %{count} planlagt
+        other: herunder %{count} planlagte
+      income: Indkomst
+      expenses: Udgifter
+      inflow: Indgående
+      outflow: Udgående
+    header:
+      edit_categories: Rediger kategorier
+      edit_imports: Rediger import
+      edit_merchants: Rediger forhandlere
+      edit_tags: Rediger tags
+      import: Import
+    index:
+      title: Transaktioner
+      transaction: transaktion
+      transactions: transaktioner
+      import: Import
+      new_rule: Ny regel
+      edit_rules: Rediger regler
+      edit_categories: Rediger kategorier
+      edit_tags: Rediger tags
+      edit_merchants: Rediger forhandlere
+      edit_imports: Rediger import
+      new_transaction: Ny transaktion
+      categorize_button:
+        one: Kategoriser (1)
+        other: Kategoriser (%{count})
+    categorizes:
+      show:
+        exit: Afslut
+        skip: Spring over
+        remaining:
+          one: Der er 1 ukategoriseret transaktion tilbage
+          other: Der er %{count} ukategoriserede transaktioner tilbage
+        transaction_count:
+          one: 1 transaktion
+          other: '%{count} transaktioner'
+        transactions_hint: Fjern markeringen for at udelade en transaktion, eller
+          tildel den en anden kategori direkte i den pågældende række.
+        assign_category: Vælg en kategori
+        assign_category_prompt: → tildel
+        filter_placeholder: Søg i kategorier...
+        col_transaction: Transaktion
+        col_date: Dato
+        col_amount: Beløb
+        col_category: Kategori
+        type_income: Indkomst
+        type_expense: Udgift
+        create_rule_label: Opret en kategoriseringsregel
+        rule_description_prefix: Fremtidige %{type}-transaktioner, hvor navnet indeholder
+        rule_description_suffix: bør også få denne kategori.
+        no_categories: Der er ingen matchende kategorier
+        all_done: Alle transaktioner er kategoriseret
+      create:
+        categorized:
+          one: 1 transaktion er kategoriseret
+          other: '%{count} kategoriserede transaktioner'
+        rule_creation_failed: Transaktionerne er kategoriseret, men reglen kunne ikke
+          oprettes (den findes muligvis allerede).
+      entry_row:
+        include_checkbox: Medtag %{name}
+        assign_category_select: Tildel kategori til %{name}
+    list:
+      drag_drop_title: Træk og slip CSV-filen for at importere
+      drag_drop_subtitle: Upload transaktioner direkte
+      transaction: transaktion
+      transactions: transaktioner
+    toggle_recurring_section: Vis/skjul kommende tilbagevendende transaktioner
+    search:
+      filters:
+        balance_updates: Saldi
+        account: Konto
+        date: Dato
+        type: Type
+        status: Status
+        reconcile_status: Afstemning
+        reconcile_status_hint: Der medtages kun manuelle konti.
+        amount: Beløb
+        category: Kategori
+        tag: Tag
+        merchant: Forhandler
+        ai: AI
+        attachment: Vedhæftet fil
+    convert_to_trade:
+      title: Konverter til værdipapirhandel
+      description: Omdan denne transaktion til en handel med værdipapiroplysninger
+      date_label: 'Dato:'
+      account_label: 'Konto:'
+      amount_label: 'Beløb:'
+      security_label: Værdipapir
+      security_prompt: Vælg et værdipapir...
+      security_custom: + Indtast brugerdefineret ticker
+      security_not_listed_hint: Kan du ikke finde dit værdipapir? Vælg »Indtast brugerdefineret
+        ticker« nederst på listen.
+      ticker_placeholder: AAPL
+      ticker_hint: Indtast aktie- eller ETF-tickersymbolet (f.eks. AAPL, MSFT)
+      ticker_search_placeholder: Søg efter et tickersymbol...
+      ticker_search_hint: Søg efter tickersymbol eller firmanavn, eller indtast et
+        brugerdefineret tickersymbol
+      price_mismatch_title: Prisen stemmer muligvis ikke overens
+      price_mismatch_message: Din pris (%{entered_price} pr. aktie) afviger betydeligt
+        fra %{ticker}’s aktuelle markedskurs (%{market_price}). Hvis dette forekommer
+        forkert, har du muligvis valgt det forkerte værdipapir — prøv at bruge »Indtast
+        brugerdefineret ticker« for at angive det korrekte.
+      quantity_label: Antal (aktier)
+      quantity_placeholder: f.eks. 20
+      quantity_hint: Antal handlede aktier
+      price_label: Pris pr. aktie
+      price_placeholder: f.eks. 52,15
+      price_hint: Pris pr. aktie (%{currency})
+      qty_or_price_hint: Indtast mindst antal ELLER pris. Det andet beregnes ud fra
+        transaktionsbeløbet (%{amount}).
+      trade_type_label: Handelstype
+      trade_type_hint: Køb eller sælg aktier i et værdipapir
+      exchange_label: Børs (valgfrit)
+      exchange_placeholder: XNAS
+      exchange_hint: Lad feltet være tomt for automatisk genkendelse
+      cancel: Annuller
+      submit: Konverter til handel
+      success: Transaktionen er blevet omdannet til en handel
+      conversion_note: 'Konverteret fra transaktion: %{original_name} (%{original_date})'
+      errors:
+        not_investment_account: Kun transaktioner på investeringskonti kan konverteres
+          til handler
+        already_converted: Denne transaktion er allerede blevet konverteret eller
+          udelukket
+        enter_ticker: Indtast venligst et tickersymbol
+        security_not_found: Det valgte værdipapir findes ikke længere. Vælg venligst
+          et andet.
+        select_security: Vælg eller indtast et værdipapir
+        enter_qty_or_price: Indtast enten antal eller pris pr. aktie. Det andet beløb
+          beregnes ud fra transaktionsbeløbet.
+        invalid_qty_or_price: Ugyldigt antal eller pris. Indtast venligst gyldige
+          positive værdier.
+        conversion_failed: 'Det lykkedes ikke at konvertere transaktionen: %{error}'
+        unexpected_error: 'Uventet fejl under konvertering: %{error}'
+    searches:
+      filters:
+        balance_updates_filter:
+          always_shown: Vises altid, som angivet i
+          hint: Gælder kun denne visning. Hvis du altid vil vise dem, skal du aktivere
+            dem i
+          preferences_link: Indstillinger
+          show: Vis synkroniserede saldoopdateringer
+        account_filter:
+          filter_accounts: Filtrer konti
+        category_filter:
+          filter_category: Filtrer efter kategori
+        date_filter:
+          start_date: Startdato
+          end_date: Slutdato
+        merchant_filter:
+          filter_merchants: Filtrer forhandlere
+        tag_filter:
+          filter_tags: Filtrer tags
+        amount_filter:
+          equal_to: Lig med
+          greater_than: Større end
+          less_than: Mindre end
+          placeholder: '0'
+        badge:
+          balance_updates: Synkroniserede saldi
+          expense: Udgift
+          income: Indkomst
+          on_or_after: den %{date} eller senere
+          on_or_before: senest den %{date}
+          transfer: Overførsel
+          confirmed: Bekræftet
+          pending: Afventer
+          ai_current: AI
+          ai_history: AI-historik
+          attachment_with: Med bilag
+          attachment_without: Uden bilag
+          budget: 'Budget: %{name}'
+        attachment_filter:
+          with: Med bilag
+          without: Uden bilag
+        ai_filter:
+          current: AI
+          current_description: Kategorien er stadig den, der blev tildelt automatisk
+            (AI eller Bayes).
+          history: AI-historik
+          history_description: Den blev automatisk kategoriseret, men kategorien er
+            siden blevet ændret.
+        type_filter:
+          expense: Udgift
+          income: Indkomst
+          transfer: Overførsel
+        status_filter:
+          confirmed: Bekræftet
+          pending: Afventer
+      menu:
+        account_filter: Konto
+        amount_filter: Beløb
+        apply: Anvend
+        cancel: Annuller
+        category_filter: Kategori
+        clear_filters: Ryd filtre
+        date_filter: Dato
+        loading: Indlæser filtre...
+        merchant_filter: Forhandler
+        reconcile_status_filter: Afstemning
+        status_filter: Status
+        tag_filter: Tag
+        type_filter: Type
+      search:
+        equal_to: lig med
+        greater_than: større end
+        less_than: mindre end
+      form:
+        toggle_selection_checkboxes: Marker alle afkrydsningsfelter
+        search_placeholder: Søg efter transaktioner...
+        filter: Filter
+    attachments:
+      too_many_parts: Der må højst sendes %{count} filer pr. anmodning
+      cannot_exceed: Der må ikke være flere end %{count} vedhæftede filer pr. transaktion
+      uploaded_one: Vedhæftet fil er uploadet
+      uploaded_many: '%{count} vedhæftede filer er blevet uploadet'
+      failed_upload: 'Det lykkedes ikke at uploade vedhæftet fil: %{error}'
+      no_files_selected: Der er ikke valgt nogen filer til upload
+      attachment_deleted: Vedhæftet fil er slettet.
+      failed_delete: 'Det lykkedes ikke at slette vedhæftet fil: %{error}'
+      upload_failed: Det lykkedes ikke at uploade vedhæftet fil. Prøv igen, eller
+        kontakt supporten.
+      delete_failed: Det lykkedes ikke at slette vedhæftningen. Prøv igen, eller kontakt
+        supporten.
+      upload: Upload
+      no_attachments: Der er endnu ingen vedhæftede filer
+      select_up_to: Vælg op til %{count} filer (billeder eller PDF-filer, maks. %{size}
+        MB hver) • %{used} ud af %{count} er brugt
+      files:
+        one: Fil (1)
+        other: Filer (%{count})
+      browse_to_add: Gennemse for at tilføje filer
+      max_reached: Den maksimale filgrænse er nået (%{count}/%{max}). Slet en eksisterende
+        fil for at kunne uploade en anden.

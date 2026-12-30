@@ -1,0 +1,12 @@
+da:
+  activerecord:
+    errors:
+      models:
+        equity_grant:
+          attributes:
+            account:
+              not_an_investment: skal være en investeringskonto
+        equity_vest:
+          attributes:
+            units_withheld:
+              exceeds_units: kan ikke være større end de enheder, der er optjent

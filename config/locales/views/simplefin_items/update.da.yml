@@ -1,0 +1,8 @@
+da:
+  simplefin_items:
+    update:
+      success: SimpleFIN-forbindelsen er opdateret.
+      errors:
+        blank_token: SimpleFIN-adgangstoken mangler. Indtast et token, eller brug
+          »Tilknyt eksisterende konti« for at fortsætte.
+        update_failed: 'Det lykkedes ikke at opdatere SimpleFIN-forbindelsen: %{message}'

@@ -1,0 +1,7 @@
+da:
+  activerecord:
+    errors:
+      models:
+        indexa_capital_item:
+          credentials_required: Der kræves enten miljøvariablen INDEXA_API_TOKEN eller
+            brugernavn, dokument og adgangskode

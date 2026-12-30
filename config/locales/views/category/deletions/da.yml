@@ -1,0 +1,15 @@
+da:
+  category:
+    deletions:
+      create:
+        success: Transaktionskategori slettet uden problemer
+      new:
+        category: Kategori
+        delete_and_leave_uncategorized: Slet »%{category_name}« og lad det stå som
+          »Ikke kategoriseret«
+        delete_and_recategorize: Slet »%{category_name}« og tildel en ny kategori
+        delete_category: Skal kategorien slettes?
+        explanation: Hvis du sletter denne kategori, vil alle transaktioner med kategorien
+          »%{category_name}« blive uden kategori. I stedet for at lade dem forblive
+          uden kategori kan du også tildele dem en ny kategori nedenfor.
+        replacement_category_prompt: Vælg kategori

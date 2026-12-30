@@ -1,0 +1,35 @@
+da:
+  activerecord:
+    attributes:
+      recurrence_rule:
+        frequency: Frekvens
+        interval: Interval
+        day_of_month: Dato i måneden
+        weekday: Hverdage
+        weekday_ordinal: Uge i måneden
+        month_of_year: Måned
+      recurring_transaction/recurrence_rules:
+        base: 'Regel for gentagelse:'
+        frequency: Frekvens
+        interval: Interval
+        day_of_month: Dato i måneden
+        weekday: Hverdage
+        weekday_ordinal: Uge i måneden
+        month_of_year: Måned
+    errors:
+      models:
+        recurrence_rule:
+          day_spec_required: 'Vælg præcis én af følgende: en bestemt dag i måneden
+            eller en ugedag'
+          attributes:
+            weekday:
+              required_for_weekly: er påkrævet for en ugentlig regel
+            weekday_ordinal:
+              not_allowed_for_weekly: gælder ikke for en ugentlig regel
+              required_with_weekday: er påkrævet, når der angives en ugedag
+              not_allowed_without_weekday: gælder kun, når der er angivet en ugedag
+            day_of_month:
+              not_allowed_for_weekly: gælder ikke for en ugentlig regel
+            month_of_year:
+              required_for_yearly: er påkrævet i henhold til en årlig regel
+              not_allowed: gælder kun for en årlig regel

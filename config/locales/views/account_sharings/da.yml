@@ -1,0 +1,30 @@
+da:
+  account_sharings:
+    show:
+      title: Deling af konto
+      subtitle: Bestem, hvem der kan se og interagere med denne konto
+      member: Medlem
+      permission: Tilladelse
+      shared: Delt
+      no_members: Der er ingen andre medlemmer i din gruppe %{moniker}, som du kan
+        dele med
+      permissions:
+        full_control: Fuld kontrol
+        full_control_description: Kan se, redigere og administrere transaktioner
+        read_write: Kan tilføje kommentarer
+        read_write_description: Kan kategorisere, mærke og tilføje noter
+        read_only: Kun visning
+        read_only_description: Kan kun se kontooplysninger
+      save: Gem delingsindstillinger
+      owner_label: 'Ejer: %{name}'
+      shared_with_count:
+        one: Delt med 1 medlem
+        other: Delt med %{count} medlemmer
+      include_in_finances: Medtag i mine budgetter og rapporter
+      exclude_from_finances: Ekskluder fra mine budgetter og rapporter
+      finance_toggle_description: Medregn denne konto i din formue, dine budgetter
+        og dine rapporter
+    update:
+      success: Indstillinger for deling er blevet opdateret
+      not_owner: Kun kontoejeren kan administrere delingen
+      finance_toggle_success: Præferencer for finansiel inklusion er blevet opdateret

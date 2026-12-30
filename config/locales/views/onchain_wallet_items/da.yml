@@ -1,0 +1,143 @@
+da:
+  onchain_wallet_items:
+    choose_chain:
+      activity_found: Aktivitet fundet
+      explanation: Dette adresseformat anvendes af flere netværk, og saldoerne på
+        de enkelte netværk er forskellige. Vælg det netværk, du ønsker at følge.
+      no_activity_found: Ingen aktivitet fundet
+      subtitle: '%{address}'
+      title: Hvilket netværk?
+    destroy:
+      success: Forbindelsen til selvopbevaret tegnebog er sat til sletning.
+    disconnect_asset:
+      success: Sporingen af %{symbol} er ophørt. Kontoen og historikken er blevet
+        bevaret.
+    disconnect_wallet:
+      success:
+        one: Sporingen af 1 aktiv på den pågældende adresse er ophørt.
+        other: Sporingen af %{count} aktiver på den pågældende adresse er ophørt.
+    enable_crypto_prices:
+      not_self_hosted: Markedsdataudbydere konfigureres af instansoperatøren i denne
+        installation.
+      success: Kryptovalutapriserne er aktiveret. Værdierne i tegnebogen vises efter
+        den næste synkronisering.
+    errors:
+      address_required: Indtast en tegnebogsadresse.
+      already_linked: Den pågældende adresse overvåges allerede på dette netværk.
+        Brug »Gennemgå tokens« til at ændre, hvilke aktiver der overvåges.
+      chain_unreachable: Det var ikke muligt at få forbindelse til den offentlige
+        explorer for dette netværk. Prøv igen om et øjeblik.
+      rate_limited: Den offentlige explorer begrænser i øjeblikket antallet af anmodninger.
+        Prøv igen om et par minutter.
+      unexpected: Der opstod en fejl under aflæsningen af denne tegnebog. Oplysningerne
+        er blevet registreret til brug for supporten.
+      unrecognized_address: Det ligner ikke en adresse på nogen af de understøttede
+        netværk.
+      wallet_not_found: Den tegnebog spores ikke via denne forbindelse.
+    link_wallet:
+      errors:
+        none_tracked: 'Intet blev sporet: %{assets} kunne ikke tilføjes.
+          Prøv igen om et øjeblik.'
+        nothing_selected: Vælg mindst ét aktiv, du vil følge.
+        some_failed: '%{assets} kunne ikke spores og blev derfor udeladt.'
+      success:
+        one: Der spores 1 aktiv fra denne tegnebog.
+        other: Der spores %{count} aktiver fra denne tegnebog.
+    manage:
+      assets_truncated: Denne adresse indeholder flere tokens, end der kan vises ved
+        en enkelt læsning, så kun de %{count} mest troværdige vises. Alt, der allerede
+        er registreret, synkroniseres fortsat.
+      disconnect_asset: Stop sporing
+      disconnect_asset_confirm: Stop sporing af %{symbol}? Kontoen og historikken
+        bevares, men opdateres ikke længere.
+      disconnect_wallet: Afbryd forbindelsen til tegnebogen
+      disconnect_wallet_confirm: Skal sporingen af alle aktiver på denne adresse stoppes?
+      history_note: Når du afbryder forbindelsen, bevares kontiene og deres historik;
+        de holder blot op med at blive opdateret.
+      history_truncated: Det var ikke muligt at læse alle overførsler til denne adresse
+        — der er flere historiske poster, end en synkronisering kan dække, eller også
+        afviste explorer-programmet dem. Saldoerne er komplette; nogle overførsler
+        mangler.
+      native: Native
+      no_wallets: Der spores endnu ingen tegnebøger.
+      review_tokens: Gennemgå tokens
+      subtitle: Alle adresser, som denne forbindelse læser, og hvad den sporer på
+        hver enkelt af dem.
+      title: Administrer selvopbevarede tegnebøger
+    new_wallet:
+      address_label: Tegnebogsadresse
+      address_placeholder: bc1..., 0x... eller en Solana-adresse
+      bitcoin_single_address_note: Bitcoin spores én adresse ad gangen. Udvidede nøgler
+        (xpub/ypub/zpub) understøttes ikke, så en tegnebog, der fordeler midlerne
+        på afledte adresser, vil kun vise saldoen på den adresse, du indtaster.
+      chain_auto_detect: Registrer automatisk
+      chain_label: Netværk
+      continue: Fortsæt
+      read_only_note: Der læses kun data fra offentlige blokkæder. Indtast aldrig
+        en seed-sætning eller en privat nøgle.
+      subtitle: Spor en tegnebog, som du har nøglerne til, ud fra dens offentlige
+        adresse.
+      title: Tilføj en selvopbevaret tegnebog
+    onchain_wallet_item:
+      assets_tracked:
+        one: 1 aktiv overvåges
+        other: '%{count} aktiver overvåges'
+      sync: Synkroniser nu
+      syncing: Synkroniserer...
+    wallet_card:
+      addresses_tracked:
+        one: 1 adresse sporet
+        other: '%{count} adresser sporet'
+      deletion_in_progress: Fjerner...
+      delete: Afbryd forbindelsen
+      needs_attention: Kræver opmærksomhed
+      no_wallets_message: Knyt en adresse fra udbyderindstillingerne for at kunne
+        se den her.
+      no_wallets_title: Der er endnu ikke tilknyttet nogen tegnebøger
+      status: Synkroniseret for %{timestamp} siden
+      sync: Synkroniser nu
+      status_never: Ikke synkroniseret endnu
+      syncing: Synkroniserer...
+    price_provider_warning:
+      body: Ingen konfigurerede udbydere af markedsdata kan prissætte kryptovalutaer,
+        så disse tegnebøger registrerer mængderne, men viser en værdi på nul.
+      enable: Aktivér kryptovalutakurser
+      exchange_rate_body: Kryptovalutaer prissættes i USD, og der er ikke konfigureret
+        nogen valutakursudbyder til at omregne dem til %{currency}, så disse tegnebøger
+        registrerer mængderne, men viser en værdi på nul. Indstil EXCHANGE_RATE_PROVIDER
+        — Frankfurter kræver ingen API-nøgle.
+      exchange_rate_title: Der er ikke konfigureret nogen valutakursudbyder
+      link: Åbn indstillinger for markedsdata
+      title: Kryptovalutakurser er ikke konfigureret
+    provider_connection:
+      description: Spor en tegnebog, som du har nøglerne til, ud fra dens offentlige
+        adresse.
+      name: Selvopbevaret tegnebog
+    review_tokens:
+      save: Gem sporede aktiver
+      subtitle: '%{chain} · %{address}'
+      title: Gennemgå sporede aktiver
+    token_review:
+      import_selected: Spor valgte aktiver
+      subtitle: '%{chain} · %{address}'
+      title: Vælg, hvad du vil spore
+    token_review_form:
+      assets_truncated: Denne adresse indeholder flere tokens, end der kan vises ved
+        en enkelt læsning, så kun de %{count} mest troværdige vises.
+      cancel: Annuller
+      explanation: Aktiver med en kendt pris markeres. Alt andet forbliver umarkeret
+        — tegnebøger samler spam-airdrops, og der er ingen værdi forbundet med at
+        holde styr på dem.
+      native: Native
+      no_price: Pris ikke angivet; spores kun efter mængde
+      nothing_found: Denne adresse indeholder intet, som vi kan se på dette netværk.
+    update:
+      success: Forbindelsen til selvopbevaret tegnebog er opdateret.
+    update_tokens:
+      errors:
+        no_changes: Der er ikke sket nogen ændringer; de samme aktiver er stadig markeret.
+        none_tracked: 'Intet ændret: %{assets} kunne ikke tilføjes. Prøv igen
+          om et øjeblik.'
+        some_failed: '%{assets} kunne ikke spores og blev derfor udeladt.'
+      success: Sporede aktiver opdateret (%{created} tilføjet, %{removed}
+        fjernet).

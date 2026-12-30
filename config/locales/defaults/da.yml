@@ -1,23 +1,44 @@
----
 da:
+  defaults:
+    brand_name: '%{brand_name}'
+    product_name: '%{product_name}'
+    common:
+      close: Luk
+  global:
+    expand: Udvid
+  mcp:
+    errors:
+      insufficient_scope: Fjern og tilføj denne konnektor igen for at genoprette adgangen
+        til MCP. Hvis den allerede understøtter mcp:read_write, kan du i stedet godkende
+        den på ny med dette omfang.
+      invalid_session_id: Ugyldigt MCP-sessions-id
+      unsupported_protocol_version: 'Ikke-understøttet MCP-protokolversion: %{version}'
+  oauth:
+    registration:
+      invalid_redirect_uris: redirect_uris skal bruge https, loopback http eller et
+        URI-skema for en native app
+      invalid_client_name: client_name må ikke indeholde tovejs-kontroltegn
+      reserved_client_name: client_name er forbeholdt førstepartsapps
   activerecord:
     errors:
       messages:
-        record_invalid: 'Godkendelse gik galt: %{errors}'
+        record_invalid: 'Validering mislykkedes: %{errors}'
         restrict_dependent_destroy:
-          has_many: Kunne ikke slette posten fordi afhængige %{record} findes
-          has_one: Kunne ikke slette posten fordi en afhængig %{record} findes
+          has_many: Det er ikke muligt at slette posten, da der findes en afhængig
+            post med ID %{record}
+          has_one: Det er ikke muligt at slette posten, da der findes en afhængig
+            post med nummer %{record}
   date:
     abbr_day_names:
-    - søn
-    - man
-    - tir
-    - ons
-    - tor
-    - fre
-    - lør
+    - Søn
+    - Man
+    - Tir
+    - Ons
+    - Tor
+    - Fre
+    - Lør
     abbr_month_names:
-    -
+    - null
     - jan
     - feb
     - mar
@@ -39,12 +60,14 @@ da:
     - fredag
     - lørdag
     formats:
-      default: "%d.%m.%Y"
-      long: "%e. %B %Y"
-      short: "%e. %b %Y"
-      short_with_year: "%-d. %b %Y"
+      default: '%Y-%m-%d'
+      long: '%B %d, %Y'
+      short: '%b %d'
+      month_year: '%B %Y'
+      short_month_year: '%b %Y'
+      short_with_year: '%b %d, %Y'
     month_names:
-    -
+    - null
     - januar
     - februar
     - marts
@@ -58,48 +81,48 @@ da:
     - november
     - december
     order:
-    - :day
-    - :month
     - :year
+    - :month
+    - :day
   datetime:
     distance_in_words:
       about_x_hours:
-        one: cirka en time
-        other: cirka %{count} timer
+        one: ca. %{count} time
+        other: ca. %{count} timer
       about_x_months:
-        one: cirka en måned
-        other: cirka %{count} måneder
+        one: ca. %{count} måned
+        other: ca. %{count} måneder
       about_x_years:
-        one: cirka et år
-        other: cirka %{count} år
+        one: ca. %{count} år
+        other: ca. %{count} år
       almost_x_years:
-        one: næsten et år
+        one: næsten %{count} år
         other: næsten %{count} år
       half_a_minute: et halvt minut
       less_than_x_minutes:
         one: mindre end et minut
         other: mindre end %{count} minutter
       less_than_x_seconds:
-        one: mindre end et sekund
+        one: mindre end %{count} sekund
         other: mindre end %{count} sekunder
       over_x_years:
-        one: mere end et år
-        other: mere end %{count} år
+        one: over %{count} år
+        other: over %{count} år
       x_days:
-        one: en dag
-        other: "%{count} dage"
+        one: '%{count}. dag'
+        other: '%{count} dage'
       x_minutes:
-        one: et minut
-        other: "%{count} minutter"
+        one: '%{count}. minut'
+        other: '%{count} minutter'
       x_months:
-        one: en måned
-        other: "%{count} måneder"
+        one: '%{count}. måned'
+        other: '%{count} måneder'
       x_seconds:
-        one: et sekund
-        other: "%{count} sekunder"
+        one: '%{count}. sekund'
+        other: '%{count} sekunder'
       x_years:
-        one: et år
-        other: "%{count} år"
+        one: '%{count}. år'
+        other: '%{count} år'
     prompts:
       day: Dag
       hour: Time
@@ -108,46 +131,49 @@ da:
       second: Sekund
       year: År
   errors:
-    format: "%{attribute} %{message}"
+    format: '%{attribute} %{message}'
     messages:
       accepted: skal accepteres
-      blank: skal udfyldes
+      blank: må ikke være tomt
       confirmation: stemmer ikke overens med %{attribute}
-      empty: må ikke udelades
-      equal_to: skal være %{count}
-      even: skal være et lige tal
+      empty: må ikke være tom
+      equal_to: skal være lig med %{count}
+      even: skal være lige
       exclusion: er reserveret
       greater_than: skal være større end %{count}
       greater_than_or_equal_to: skal være større end eller lig med %{count}
-      inclusion: er ikke på listen
-      invalid: er ikke gyldig
+      in: skal være %{count}
+      inclusion: er ikke med på listen
+      invalid: er ugyldig
       less_than: skal være mindre end %{count}
       less_than_or_equal_to: skal være mindre end eller lig med %{count}
-      model_invalid: 'Godkendelse gik galt: %{errors}'
+      model_invalid: 'Validering mislykkedes: %{errors}'
       not_a_number: er ikke et tal
-      not_an_integer: er ikke et heltal
-      odd: skal være et ulige tal
+      not_an_integer: skal være et heltal
+      odd: skal være ulige
       other_than: skal være forskellig fra %{count}
-      present: skal være tom
-      required: skal udfyldes
-      taken: er allerede brugt
+      present: skal være tomt
+      required: skal findes
+      taken: er allerede blevet taget
       too_long:
-        one: er for lang (højst %{count} tegn)
-        other: er for lang (højst %{count} tegn)
+        one: er for lang (maksimalt %{count} tegn)
+        other: er for langt (maksimalt %{count} tegn)
       too_short:
-        one: er for kort (mindst %{count} tegn)
-        other: er for kort (mindst %{count} tegn)
+        one: er for kort (minimum er %{count} tegn)
+        other: er for kort (minimum er %{count} tegn)
       wrong_length:
-        one: har forkert længde (skulle være %{count} tegn)
-        other: har forkert længde (skulle være %{count} tegn)
+        one: har forkert længde (skal være %{count} tegn)
+        other: har forkert længde (skal være %{count} tegn)
     template:
       body: 'Der var problemer med følgende felter:'
       header:
-        one: En fejl forhindrede %{model} i at blive gemt
-        other: "%{count} fejl forhindrede %{model} i at blive gemt"
+        one: Fejl %{count} forhindrede, at denne %{model} blev gemt
+        other: '%{count} fejl forhindrede, at denne %{model} blev gemt'
   helpers:
     select:
-      prompt: Vælg...
+      prompt: Vælg venligst
+      search_placeholder: Søg
+      default_label: Vælg...
     submit:
       create: Opret %{model}
       submit: Gem %{model}
@@ -155,36 +181,28 @@ da:
   number:
     currency:
       format:
-        delimiter: "."
-        format: "%u %n"
-        precision: 2
-        separator: ","
         significant: false
         strip_insignificant_zeros: false
-        unit: DKK
     format:
-      delimiter: "."
+      delimiter: '.'
       precision: 3
-      separator: ","
+      round_mode: default
+      separator: ','
       significant: false
       strip_insignificant_zeros: false
     human:
       decimal_units:
-        format: "%n %u"
+        format: '%n %u'
         units:
-          billion:
-            one: milliard
-            other: milliarder
+          billion: Milliard
           million:
-            one: million
-            other: millioner
-          quadrillion:
-            one: Billiard
-            other: Billiarder
-          thousand: tusind
+            one: Million
+            other: Million
+          quadrillion: Kvadrillion
+          thousand: Tusind
           trillion:
-            one: billion
-            other: billioner
+            one: Trillion
+            other: Trillion
           unit: ''
       format:
         delimiter: ''
@@ -192,32 +210,33 @@ da:
         significant: true
         strip_insignificant_zeros: true
       storage_units:
-        format: "%n %u"
+        format: '%n %u'
         units:
           byte:
-            one: byte
-            other: bytes
+            one: Byte
+            other: Bytes
+          eb: EB
           gb: GB
-          kb: kB
+          kb: KB
           mb: MB
           pb: PB
           tb: TB
     percentage:
       format:
         delimiter: ''
-        format: "%n %"
+        format: '%n%'
     precision:
       format:
         delimiter: ''
   support:
     array:
-      last_word_connector: " og "
-      two_words_connector: " og "
-      words_connector: ", "
+      last_word_connector: ', og '
+      two_words_connector: ' og '
+      words_connector: ', '
   time:
     am: am
     formats:
-      default: "%e. %B %Y, %H.%M"
-      long: "%A d. %e. %B %Y, %H.%M"
-      short: "%e. %b %Y, %H.%M"
+      default: '%a, %d %b %Y %H:%M:%S %z'
+      long: '%B %d, %Y %H:%M'
+      short: '%d %b %H:%M'
     pm: pm

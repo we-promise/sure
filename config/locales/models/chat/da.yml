@@ -1,0 +1,13 @@
+da:
+  chat:
+    errors:
+      rate_limited: AI-udbyderen er i øjeblikket underlagt en hastighedsbegrænsning.
+        Prøv venligst igen om et par minutter.
+      temporarily_unavailable: AI-udbyderen er midlertidigt utilgængelig lige nu.
+        Prøv venligst igen om et par minutter.
+      misconfigured: AI-udbyderen er ikke konfigureret korrekt. Kontakt venligst din
+        administrator.
+      no_response: Assistenten svarede ikke. Baggrundstjenesten er muligvis nede,
+        eller AI’en er måske ikke fuldt konfigureret. Prøv venligst igen.
+      timed_out: Assistenten var for lang tid om at svare. Prøv venligst igen.
+      default: Det lykkedes ikke at generere et svar. Prøv venligst igen.

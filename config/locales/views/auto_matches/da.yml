@@ -1,0 +1,37 @@
+da:
+  auto_matches:
+    title: Automatiske matchninger
+    settings:
+      enable_label: Aktivér automatisk matchning
+      enable_description: Ved hver synkronisering registreres og foreslås der automatisk
+        overførselsmatch mellem konti. Forslagene træder først i kraft, når du bekræfter
+        dem nedenfor.
+      admin_only: Kun administratorer kan ændre denne indstilling.
+    update_settings:
+      settings_updated: Indstillingerne for automatisk matchning er blevet opdateret
+    bulk_update:
+      invalid_selection: Vælg mindst ét forslag for at bekræfte eller afvise det
+      bulk_confirmed:
+        one: 1 overførsel bekræftet
+        other: 'Bekræftet: %{count} overførsler'
+      bulk_rejected:
+        one: 1 overførsel afvist
+        other: '%{count} overførsler afvist'
+    empty:
+      title: Der er ingen forslag til automatisk matchning i kø
+      description: Når en synkronisering registrerer en mulig overførsel mellem to
+        af dine konti, vises den her, så du kan gennemgå den.
+    table:
+      from: Fra
+      to: Til
+      date: Dato
+      days_apart:
+        one: 1 dags mellemrum
+        other: '%{count} dages mellemrum'
+      actions: Handlinger
+      separator: ·
+    bulk_actions:
+      selected_label: valgt
+      confirm_selected: Bekræft valg
+      reject_selected: Afvis det valgte
+      select_all: Vælg alt

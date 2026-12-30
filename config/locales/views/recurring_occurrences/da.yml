@@ -1,0 +1,58 @@
+da:
+  recurring_occurrences:
+    history_status:
+      paid: Betalt
+      skipped: Sprunget over
+      missed: Mangler
+      scheduled: Åben
+    show:
+      due_on: Forfalder den %{date}
+      paid_of: '%{paid} ud af %{expected} er betalt'
+      paid_headline: '%{amount} betalt'
+      remaining: '%{amount} tilbage'
+      settled: Betalt fuldt ud
+      overpaid: mere end forventet
+      skipped: Sprunget over
+      missed: Markeret som manglende
+      payments: Betalinger
+      manual_payment: Manuel betaling
+      unlink: Fjern tilknytning
+      review_heading: Gennemgå betaling
+      find_heading: Find en betaling
+      add_heading: Tilføj endnu en betaling
+      other_matches: Andre mulige resultater
+      no_ranked_candidates: Der er endnu intet her, der ligner en betaling for denne
+        regning.
+      search_all: Søg i alle transaktioner
+      search_placeholder: Søg i transaktioner
+      no_candidates: Der er ingen transaktioner i nærheden, der kan knyttes til denne.
+      no_search_results: Der blev ikke fundet noget, der svarer til %{query}.
+      link_payment: Tilknyt betaling
+      amount_left: '%{amount} tilbage'
+      used_up: Allerede brugt
+      used_up_hint: Andre regninger har allerede opbrugt det fulde beløb fra denne
+        transaktion.
+      not_this_one: Ikke denne her
+      cant_find: Kan du ikke finde transaktionen?
+      manual_explainer: Registrer en betaling, som du ved har fundet sted, selvom
+        der ikke er nogen transaktion her, der svarer til den.
+      manual_amount_label: Beløb
+      manual_date_label: Dato
+      record_payment: Registrer betaling
+      mark_paid: Markér som betalt
+      mark_paid_hint: Afregner restbeløbet uden at registrere en transaktion.
+      skip: Spring over
+      snooze_week: Udsæt en uge
+      reopen: Genåbn
+      view_bill: Se regningen
+    mark_paid:
+      success: Regningen er markeret som betalt
+    skip:
+      success: Regningen blev sprunget over
+    reopen:
+      success: Regningen blev genåbnet
+    snooze:
+      success: Udsat indtil %{date}
+      invalid_date: Den dato kunne ikke aflæses
+    override_amount:
+      success: Det forventede beløb er opdateret

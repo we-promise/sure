@@ -1,0 +1,26 @@
+da:
+  activerecord:
+    attributes:
+      import:
+        col_sep: Kolonneadskiller
+        col_seps:
+          comma: Komma (,)
+          semicolon: Semikolon (;)
+        currency: Valuta
+        number_format: Talformat
+    errors:
+      models:
+        import:
+          duplicate_headers: 'CSV-overskrifter normaliseres til dublerede kolonner:
+            %{columns}'
+          attributes:
+            raw_file_str:
+              invalid_csv_format: er ikke et gyldigt CSV-format
+        import/row:
+          attributes:
+            entity_type:
+              unsupported_trade_activity: skal være »Køb«, »Salg«, »Udbytte«, »Rente«
+                eller »Gebyr«
+            amount:
+              required_for_trade_activity: er obligatorisk for rækkerne »Udbytte«,
+                »Renter« og »Gebyrer«

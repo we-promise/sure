@@ -1,0 +1,306 @@
+da:
+  brex_items:
+    default_connection_name: Brex-forbindelse
+    account_metadata:
+      provider: Brex
+      separator: ' • '
+    kinds:
+      cash: Kontanter
+      card: Kort
+    statuses:
+      ACTIVE: Aktiv
+      active: Aktiv
+      CLOSED: Lukket
+      closed: Lukket
+      frozen: Frossen
+      FROZEN: Frossen
+    create:
+      success: Brex-forbindelsen er oprettet korrekt
+    default_card_name: Brex-kort
+    default_cash_name: Brex Cash %{id}
+    destroy:
+      success: Brex-forbindelsen er fjernet
+    index:
+      title: Brex-forbindelser
+    institution_summary:
+      none: Ingen tilknyttede institutioner
+      one: '%{name}'
+      count:
+        one: '%{count} institution'
+        other: '%{count} institutioner'
+    sync_status:
+      no_accounts: Der blev ikke fundet nogen konti
+      all_synced:
+        one: '%{count} konto synkroniseret'
+        other: '%{count} synkroniserede konti'
+      partial_setup: '%{synced} synkroniseret, %{pending} skal konfigureres'
+    api_error:
+      common_issues: 'Almindelige problemer:'
+      expired_credentials: Opret et nyt API-token fra Brex.
+      expired_credentials_label: 'Udløbne legitimationsoplysninger:'
+      heading: Det er ikke muligt at oprette forbindelse til Brex
+      invalid_token: Tjek dit API-token under »Udbyderindstillinger«.
+      invalid_token_label: 'Ugyldigt API-token:'
+      network: Tjek din internetforbindelse.
+      network_label: 'Netværksproblem:'
+      permissions: Sørg for, at dit token har de nødvendige skrivebeskyttede konto-
+        og transaktionsomfang.
+      permissions_label: 'Utilstrækkelige rettigheder:'
+      service: Brex API kan være midlertidigt utilgængeligt.
+      service_label: 'Tjenesten er nede:'
+      settings_link: Kontroller udbyderindstillingerne
+      title: Brex-forbindelsesfejl
+    errors:
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+    entries:
+      default_name: Brex-transaktion
+    loading:
+      loading_message: Indlæser Brex-konti...
+      loading_title: Indlæser
+    link_accounts:
+      all_already_linked:
+        one: Den valgte konto (%{names}) er allerede tilknyttet
+        other: 'Alle %{count} valgte konti er allerede tilknyttet: %{names}'
+      api_error: 'API-fejl: %{message}'
+      invalid_account_names:
+        one: Det er ikke muligt at knytte en konto med et tomt navn
+        other: '%{count} konti med tomme navne kan ikke knyttes sammen'
+      invalid_account_type: Brex-kontotype, der ikke understøttes
+      link_failed: Det lykkedes ikke at sammenkæde konti
+      no_accounts_selected: Vælg venligst mindst én konto
+      no_api_token: Brex API-token blev ikke fundet. Konfigurer det venligst under
+        »Udbyderindstillinger«.
+      partial_invalid: '%{created_count} konto(er) er nu tilknyttet, %{already_linked_count}
+        konto(er) var allerede tilknyttet, %{invalid_count} konto(er) havde ugyldige
+        navne'
+      partial_success: '%{created_count} konto(er) er nu tilknyttet. %{already_linked_count}
+        konto(er) var allerede tilknyttet: %{already_linked_names}'
+      select_connection: Vælg en Brex-forbindelse, inden du sammenkæder konti.
+      success:
+        one: '%{count} konto er nu tilknyttet'
+        other: '%{count} konti er nu tilknyttet'
+    brex_item:
+      accounts_need_setup: Konti skal oprettes
+      delete: Slet forbindelse
+      deletion_in_progress: Sletning i gang...
+      error: Fejl
+      no_accounts_description: Denne forbindelse har endnu ingen tilknyttede konti.
+      no_accounts_title: Ingen konti
+      setup_action: Opret nye konti
+      setup_description: '%{linked} ud af %{total} konti er tilknyttet. Vælg kontotyper
+        til dine nyligt importerede Brex-konti.'
+      setup_needed: Nye konti, der er klar til oprettelse
+      status: Synkroniseret for %{timestamp} siden
+      status_never: Aldrig synkroniseret
+      status_with_summary: Sidst synkroniseret for %{timestamp} - %{summary}
+      syncing: Synkroniserer...
+      total: I alt
+      unlinked: Ikke-linket
+    provider_panel:
+      add_connection: Tilføj Brex-forbindelse
+      base_url_label: Basis-URL (valgfri)
+      base_url_placeholder: https://api.brex.com
+      connection_name_label: Forbindelsesnavn
+      connection_name_placeholder: Erhvervskonto
+      default_connection_name: Brex-forbindelse
+      disconnect: Afbryd forbindelsen
+      disconnect_label: Afbryd %{name}
+      disconnect_confirm: Afbryde %{name}?
+      encryption_warning:
+        title: Databasekryptering er ikke konfigureret
+        message: Konfigurer Active Record-krypteringsnøgler, inden du tilføjer Brex-tokens
+          i produktionsmiljøet. Uden krypteringsnøgler gemmer Sure Brex-udbyderens
+          legitimationsoplysninger og snapshots i klartekst, ligesom det er tilfældet
+          med andre udbyderoptegnelser.
+      instructions:
+        copy_token_html: Kopier tokenet og tilføj det som en navngivet forbindelse
+          nedenfor. Sure gemmer kun tokenet til synkronisering af denne familie.
+        create_token: 'Opret et API-token med følgende skrivebeskyttede omfang: accounts.cash.readonly,
+          accounts.card.readonly, transactions.cash.readonly, transactions.card.readonly'
+        open_tokens: Gå til indstillingerne for Brex-udvikler-/API-tokens for den
+          virksomhed, du vil oprette forbindelse til
+        sign_in_html: Gå til %{link} og log ind på den konto, du vil oprette forbindelse
+          til
+      keep_token_placeholder: Lad feltet stå tomt for at beholde det nuværende token
+      sandbox_note_html: Brug en separat, navngivet forbindelse for hver Brex-virksomhed/hvert
+        API-token, du ønsker at synkronisere. Lad feltet »Base URL« være tomt i produktionsmiljøet.
+        Staging-miljøet er forbeholdt Brex-godkendte testformål og fungerer ikke med
+        kundetokener.
+      setup_accounts: Opret konti
+      sync: Synkronisering
+      token_label: Token
+      token_placeholder: Indsæt token her
+      update_connection: Opdater forbindelse
+    provider_connection:
+      default_description: Log ind på din Brex-konto
+      default_name: Brex
+      description: Opret forbindelse ved hjælp af %{name}
+      name: Brex – %{name}
+    select_accounts:
+      accounts_selected: valgte konti
+      api_error: 'API-fejl: %{message}'
+      cancel: Annuller
+      configure_name_in_brex: Kan ikke importere – du skal konfigurere kontonavnet
+        i Brex
+      description: Vælg de konti, du vil knytte til din %{product_name}-konto.
+      link_accounts: Kobl udvalgte konti sammen
+      no_accounts_found: Der blev ikke fundet nogen konti. Kontroller venligst konfigurationen
+        af dit API-token.
+      no_api_token: Brex API-token blev ikke fundet. Konfigurer det venligst under
+        »Udbyderindstillinger«.
+      no_credentials_configured: Du bedes først konfigurere dit Brex API-token under
+        »Udbyderindstillinger«.
+      no_name_placeholder: (Intet navn)
+      select_connection: Vælg en Brex-forbindelse under »Udbyderindstillinger«.
+      title: Vælg Brex-konti
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+    select_existing_account:
+      account_already_linked: Denne konto er allerede knyttet til en udbyder
+      all_accounts_already_linked: Alle Brex-konti er allerede tilknyttet
+      api_error: 'API-fejl: %{message}'
+      cancel: Annuller
+      configure_name_in_brex: Kan ikke importere – du skal konfigurere kontonavnet
+        i Brex
+      description: Vælg en Brex-konto, der skal knyttes til denne konto. Transaktionerne
+        synkroniseres og renses automatisk for dubletter.
+      link_account: Knyt konto
+      no_account_specified: Der er ikke angivet nogen konto
+      no_accounts_found: Der blev ikke fundet nogen Brex-konti. Kontroller venligst
+        konfigurationen af dit API-token.
+      no_api_token: Brex API-token blev ikke fundet. Konfigurer det venligst under
+        »Udbyderindstillinger«.
+      no_credentials_configured: Du bedes først konfigurere dit Brex API-token under
+        »Udbyderindstillinger«.
+      no_name_placeholder: (Intet navn)
+      select_connection: Vælg en Brex-forbindelse under »Udbyderindstillinger«.
+      title: Link %{account_name} med Brex
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+    setup_required:
+      description: Inden du kan sammenkæde Brex-konti, skal du konfigurere dit Brex
+        API-token.
+      heading: API-token er ikke konfigureret
+      settings_link: Gå til udbyderindstillinger
+      setup_steps: 'Trin til opsætning:'
+      steps:
+        enter_token: Indtast dit Brex API-token
+        find_section_html: Find afsnittet om <strong>Brex</strong>
+        open_settings_html: Gå til <strong>Indstillinger &gt; Udbydere</strong>
+        return_to_link: Gå tilbage hertil for at sammenkæde dine konti
+      title: Brex-opsætning påkrævet
+    subtype_select:
+      placeholder:
+        subtype: Vælg undertype
+        type: Vælg type
+    link_existing_account:
+      account_already_linked: Denne konto er allerede knyttet til en udbyder
+      api_error: 'API-fejl: %{message}'
+      invalid_account_name: Det er ikke muligt at knytte en konto med et tomt navn
+      missing_parameters: Der mangler obligatoriske parametre
+      no_account_specified: Der er ikke angivet nogen konto
+      no_api_token: Brex API-token blev ikke fundet. Konfigurer det venligst under
+        »Udbyderindstillinger«.
+      provider_account_already_linked: Denne Brex-konto er allerede knyttet til en
+        anden konto
+      provider_account_not_found: Brex-kontoen blev ikke fundet
+      select_connection: Vælg en Brex-forbindelse, inden du sammenkæder konti.
+      success: '%{account_name} er nu knyttet til Brex'
+    setup_accounts:
+      account_type_label: 'Kontotype:'
+      all_accounts_linked: Alle dine Brex-konti er allerede oprettet.
+      api_error: 'API-fejl: %{message}'
+      fetch_failed: Det lykkedes ikke at hente konti
+      no_accounts_to_setup: Der skal ikke oprettes nogen konti
+      no_api_token: Brex API-token blev ikke fundet. Konfigurer det venligst under
+        »Udbyderindstillinger«.
+      account_types:
+        skip: Spring denne konto over
+        depository: Løbende konto eller opsparingskonto
+        credit_card: Kreditkort
+        investment: Investeringskonto
+        loan: Lån eller realkreditlån
+        other_asset: Andre aktiver
+      subtype_labels:
+        depository: 'Kontotype:'
+        credit_card: ''
+        investment: 'Investeringstype:'
+        loan: 'Lånetype:'
+        other_asset: ''
+      subtype_messages:
+        credit_card: Kreditkort oprettes automatisk som kreditkortkonti.
+        other_asset: Der kræves ingen yderligere indstillinger for »Andre aktiver«.
+      subtypes:
+        depository:
+          checking: Lønkonto
+          savings: Opsparing
+          hsa: Sundhedssparekonto
+          cd: Indskudsbevis
+          money_market: Pengemarkedet
+        investment:
+          brokerage: Mæglervirksomhed
+          pension: Pension
+          retirement: Pensionering
+          401k: 401(k)
+          roth_401k: Roth 401(k)
+          403b: 403(b)
+          tsp: Opsparingsordning
+          529_plan: 529-planen
+          hsa: Sundhedssparekonto
+          mutual_fund: Investeringsfond
+          ira: Traditionel IRA
+          roth_ira: Roth IRA
+          angel: Angel-investering
+        loan:
+          mortgage: Realkreditlån
+          student: Studielån
+          auto: Billån
+          other: Andet lån
+      balance: Saldo
+      cancel: Annuller
+      choose_account_type: 'Vælg den rigtige kontotype for hver Brex-konto:'
+      create_accounts: Opret konti
+      creating_accounts: Oprettelse af konti...
+      historical_data_range: 'Historisk dataperiode:'
+      subtitle: Vælg de rigtige kontotyper til dine importerede konti
+      sync_start_date_help: Vælg, hvor langt tilbage du vil synkronisere transaktionshistorikken.
+        Der er adgang til op til 3 års historik.
+      sync_start_date_label: 'Start synkroniseringen af transaktioner fra:'
+      title: Opret dine Brex-konti
+    complete_account_setup:
+      all_skipped: Alle konti blev sprunget over. Der blev ikke oprettet nogen konti.
+      creation_failed: 'Det lykkedes ikke at oprette konti: %{error}'
+      creation_failed_count: Det lykkedes ikke at oprette %{count} konto(er).
+      no_accounts: Der skal ikke oprettes nogen konti.
+      partial_skipped: '%{created_count} konto(er) er oprettet; %{skipped_count} konto(er)
+        blev sprunget over.'
+      partial_success: '%{created_count} konto(er) blev oprettet, men %{failed_count}
+        konto(er) kunne ikke oprettes.'
+      success: '%{count} konto(er) er oprettet.'
+      unexpected_error: Der opstod en uventet fejl.
+    sync:
+      success: Synkroniseringen er startet
+    syncer:
+      account_processing_failed:
+        one: '%{count} Brex-konto kunne ikke behandles.'
+        other: '%{count} Brex-konti kunne ikke behandles.'
+      account_sync_failed:
+        one: '%{count}: Det var ikke muligt at planlægge synkroniseringen af Brex-kontoen.'
+        other: '%{count} Brex-kontosynkroniseringer kunne ikke planlægges.'
+      accounts_need_setup:
+        one: '%{count} konto skal oprettes...'
+        other: Der er %{count} konti, der skal oprettes...
+      accounts_failed:
+        one: '%{count} Brex-konto kunne ikke importeres.'
+        other: '%{count} Brex-konti kunne ikke importeres.'
+      calculating_balances: Beregner saldi...
+      checking_account_configuration: Konfigurationen af kontoen kontrolleres...
+      credentials_invalid: Ugyldigt Brex API-token eller ugyldige kontotilladelser
+      failed: Synkroniseringen mislykkedes. Prøv igen, eller kontakt supporten.
+      import_failed: Importen af Brex mislykkedes.
+      import_failed_with_error: 'Import fra Brex mislykkedes: %{error}'
+      importing_accounts: Import af konti fra Brex...
+      processing_transactions: Behandler transaktioner...
+      transactions_failed:
+        one: '%{count} Brex-konto oplevede fejl ved import af transaktioner.'
+        other: '%{count} Brex-konti oplevede fejl ved import af transaktioner.'
+    update:
+      success: Brex-forbindelsen er opdateret

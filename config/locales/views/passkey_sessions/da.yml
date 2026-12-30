@@ -1,0 +1,4 @@
+da:
+  passkey_sessions:
+    invalid_credential: Det var ikke muligt at logge ind med den adgangsnøgle. Prøv
+      igen, eller brug din adgangskode.

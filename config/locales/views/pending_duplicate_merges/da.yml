@@ -1,0 +1,25 @@
+da:
+  pending_duplicate_merges:
+    create:
+      no_posted_selected: Vælg venligst en bogført transaktion, der skal sammenlægges
+        med
+      invalid_transaction: Der er valgt en ugyldig transaktion til sammenlægning
+      merge_success: Afventende transaktion er blevet sammenlagt med den bogførte
+        transaktion
+      merge_failed: Det var ikke muligt at sammenlægge transaktionerne
+    set_transaction:
+      pending_only: Denne funktion er kun tilgængelig for transaktioner, der endnu
+        ikke er bogført
+    new:
+      title: Sammenlæg med bogført transaktion
+      warning_title: Manuel sammenlægning af dubletter
+      warning_description: Brug denne funktion til manuelt at sammenlægge en afventende
+        transaktion med den bogførte version. Dette vil slette den afventende transaktion
+        og kun beholde den bogførte.
+      pending_transaction: Afventende transaktion
+      select_posted: Vælg den bogførte transaktion, der skal sammenlægges med
+      showing_range: Viser %{start} – %{end}
+      previous: ← Forrige 10
+      next: Næste 10 →
+      no_candidates: Der blev ikke fundet nogen bogførte transaktioner på denne konto.
+      submit_button: Sammenlæg transaktioner

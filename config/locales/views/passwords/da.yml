@@ -1,0 +1,11 @@
+da:
+  passwords:
+    disabled: Det er ikke muligt at ændre din adgangskode i Sure. Du bedes administrere
+      din adgangskode via din identitetsudbyder.
+    edit:
+      password: Ny adgangskode
+      password_challenge: Nuværende adgangskode
+      submit: Opdater adgangskode
+      title: Opdater adgangskode
+    update:
+      success: Din adgangskode er blevet opdateret.

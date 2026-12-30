@@ -1,0 +1,5 @@
+da:
+  invitation_mailer:
+    invite_email:
+      subject: '%{inviter} har inviteret dig til at blive en del af deres husstand
+        på %{product_name}!'

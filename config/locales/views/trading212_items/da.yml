@@ -1,0 +1,109 @@
+da:
+  providers:
+    trading212:
+      name: Trading 212
+      connection_description: Tilslut en Trading 212-investeringskonto via en API-nøgle
+      institution_name: Trading 212
+  trading212_items:
+    defaults:
+      name: Trading 212
+    trading212_item:
+      deletion_in_progress: Sletning i gang
+      environment_label_live: Live-konto
+      environment_label_demo: Demokonto
+      syncing: Synkroniserer
+      requires_update: API-nøglen kræver opmærksomhed
+      error: Fejl
+      synced: Synkroniseret for %{time} siden. %{summary}.
+      synced_without_summary: Synkroniseret for %{time} siden.
+      never_synced: Aldrig synkroniseret.
+      setup_accounts: Opsæt konti
+      delete: Slet
+      accounts_need_setup: Kontoen skal opsættes
+      accounts_need_setup_description: Din Trading 212-konto skal være knyttet til
+        en Sure-konto.
+      no_accounts_discovered: Der er endnu ikke fundet nogen Trading 212-konto.
+      no_accounts_discovered_description: Udfør en synkronisering, når du har gemt
+        din API-nøgle, for at finde din konto.
+    setup_accounts:
+      page_title: Opsæt en Trading 212-konto
+      dialog_title: Opsæt din Trading 212-konto
+      subtitle: Tilknyt din Trading 212-investeringskonto.
+      info_box:
+        title: Import via Trading 212 API
+        items:
+          item_1: Aktuelle positioner med priser og mængder
+          item_2: Fuldstændig ordrehistorik (køb og salg)
+          item_3: Udbytte og kontante transaktioner
+      status:
+        fetching_accounts: Henter kontooplysninger fra Trading 212...
+        no_accounts_found_title: Der blev ikke fundet nogen konto.
+        no_accounts_found_description: Det lykkedes ikke at finde en Trading 212-konto.
+          Tjek, om din API-nøgle er gyldig.
+      available_accounts:
+        title: Tilgængelig konto
+        account_type_investment: Investering
+        account_summary: '%{account_type} • Saldo: %{balance}'
+        account_id: 'Konto-ID: %{account_id}'
+      link_existing:
+        description: Eller knyt den fundne Trading 212-konto til en eksisterende manuel
+          investeringskonto.
+        manual_account_option: '%{name} (%{balance})'
+        select_prompt: Vælg en konto...
+      linked_accounts:
+        title: Allerede tilknyttet
+        linked_to_html: 'Tilknyttet: %{account}'
+      buttons:
+        refresh: Opdater
+        cancel: Annuller
+        back_to_settings: Tilbage til Indstillinger
+        create_selected_accounts: Opret de valgte konti
+        link: Tilknyt
+        done: Færdig
+    sync:
+      status:
+        checking_credentials: Kontrollerer Trading 212’s loginoplysninger...
+        importing_account: Importerer Trading 212-konto...
+        checking_configuration: Kontrollerer kontoens konfiguration...
+        accounts_need_setup:
+          one: 1 Trading 212-konto skal opsættes...
+          other: '%{count} Trading 212-konti skal opsættes...'
+        processing_activity: Behandler positioner og aktiviteter...
+        calculating_balances: Beregner saldi...
+    sync_status:
+      no_accounts: Der er endnu ikke fundet nogen Trading 212-konto
+      all_linked:
+        one: 1 tilknyttet konto
+        other: '%{count} tilknyttede konti'
+      partial: '%{linked} er tilknyttet, %{unlinked} skal opsættes'
+    select_existing_account:
+      title: Tilknyt Trading 212-konto
+      no_accounts_available: Der er endnu ingen ikke-tilknyttede Trading 212-konti
+        tilgængelige.
+      run_sync_hint: Udfør en synkronisering via Indstillinger &gt; Udbydere, når
+        du har gemt din API-nøgle.
+      wait_for_sync: Vent, indtil synkroniseringen af kontooplysningerne er afsluttet.
+      balance: Saldo
+      link: Tilknyt
+      cancel: Annuller
+    create:
+      success: Trading 212 er nu konfigureret.
+    update:
+      success: Konfigurationen af Trading 212 er blevet opdateret.
+    destroy:
+      success: Sletning af Trading 212-forbindelsen er planlagt.
+    select_accounts:
+      not_configured: Trading 212 er ikke konfigureret.
+    link_existing_account:
+      not_found: Der blev ikke fundet nogen konto eller Trading 212-konfiguration.
+      only_manual_investment: Kun manuelle investeringskonti kan tilknyttes Trading
+        212.
+      already_linked: Denne Trading 212-konto er allerede tilknyttet.
+      success: Kontoen er nu tilknyttet Trading 212-kontoen.
+      failed: Det lykkedes ikke at oprette forbindelse til Trading 212-kontoen.
+    complete_account_setup:
+      success:
+        one: '%{count} Trading 212-konto er oprettet.'
+        other: '%{count} Trading 212-konti er oprettet.'
+      none_selected: Der blev ikke valgt nogen konti.
+      none_created: Der blev ikke oprettet nogen konti.

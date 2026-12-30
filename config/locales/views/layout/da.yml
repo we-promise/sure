@@ -1,0 +1,45 @@
+da:
+  layouts:
+    application:
+      insights: Indsigt
+      privacy_mode: Aktivér/deaktiver privatlivstilstand
+      resize_left_sidebar: Juster størrelsen på sidepanelet med konti
+      resize_right_sidebar: Ændr størrelsen på sidepanelet med hjælpefunktioner
+      skip_to_main: Gå direkte til hovedindholdet
+      release_highlight:
+        title: Hvad er der nyt?
+        done: Forstået
+      nav:
+        assistant: Assistent
+        bills: Regninger
+        budgets: Budgetter
+        home: Hjem
+        plan: Plan
+        portfolio: Portefølje
+        reports: Rapporter
+        goals: Mål
+        transactions: Transaktioner
+    auth:
+      existing_account: Har du allerede en konto?
+      no_account: Er du ny på %{product_name}?
+      sign_in: Log ind
+      sign_up: Opret konto
+    shared:
+      footer:
+        privacy_policy: Fortrolighedspolitik
+        terms_of_service: Brugsbetingelser
+      confirm_dialog:
+        are_you_sure: Er du sikker?
+        cannot_be_undone: Denne handling kan ikke fortrydes.
+        confirm: Bekræft
+      notification_tray:
+        download_complete: Download fuldført
+        download_failed: Download mislykkedes. Prøv venligst igen.
+        download_location: Filen ligger i mappen »Overførsler«.
+        order_save_failed: Det var ikke muligt at bekræfte, at den nye ordre blev
+          gemt. Kontroller din internetforbindelse, og opdater siden for at se den
+          gemte ordre.
+    trial:
+      open_demo: Åbn demo
+      data_deleted_in_days: Data slettes om %{days} dage
+      contribute: Bidrag

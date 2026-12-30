@@ -1,0 +1,865 @@
+da:
+  import:
+    qif_category_selections:
+      update:
+        success: Kategorier og tags er gemt.
+      show:
+        title: Konfigurer og vælg
+        description: Gennemgå det fundne datoformat, og vælg derefter, hvilke kategorier
+          og tags fra din QIF-fil der skal overføres til %{product_name}.
+        categories_heading: Kategorier
+        categories_found:
+          one: Der blev fundet 1 kategori
+          other: Der blev fundet %{count} kategorier
+        category_name_col: Kategorinavn
+        transactions_col: Transaktioner
+        tags_heading: Tags
+        tags_found:
+          one: Der blev fundet 1 tag
+          other: Der blev fundet %{count} tags
+        tag_name_col: Tag-navn
+        txn_count:
+          one: 1 transaktion
+          other: '%{count} transaktioner'
+        split_warning_title: Der er registreret opdelte transaktioner
+        split_warning_description: Denne QIF-fil indeholder opdelte transaktioner.
+          Gennemgå de registrerede opdelingskategorier og tags nedenfor, inden du
+          importerer filen.
+        split_badge: opdelt
+        selection_list_changed_title: Kategorier og tags er blevet ændret
+        selection_list_changed_description: Med det nye datoformat indeholder filen
+          forskellige kategorier eller tags. Gennemgå valget nedenfor; alle poster
+          er valgt igen.
+        unknown_account_type_name: »%{type}«
+        unknown_account_type_title:
+          one: Ukendt kontotype
+          other: Ukendte kontotyper
+        unknown_account_type_description:
+          one: Denne QIF-fil indeholder kontotype %{types}, som %{product_name} ikke
+            genkender. Transaktionerne i filen vil blive importeret som en bankkonto.
+          other: Denne QIF-fil indeholder kontotyperne %{types}, som %{product_name}
+            ikke genkender. Transaktionerne herfra importeres som en bankkonto.
+        skipped_future_entries_title:
+          one: 1 oplysning, der er dateret efter i dag, blev udeladt
+          other: '%{count} poster, der er dateret efter i dag, blev udeladt'
+        skipped_future_entries_description: '%{product_name} kan ikke importere poster
+          med en fremtidig dato, f.eks. planlagte regninger eller aktieoptjeninger.
+          Hvis du vil tilføje dem senere, skal du kun eksportere disse datoer, når
+          de er forbi.'
+        empty_state_primary: Der blev ikke fundet nogen kategorier eller tags i denne
+          QIF-fil.
+        empty_state_secondary: Alle transaktioner importeres uden kategorier eller
+          tags.
+        submit: Fortsæt med gennemgangen
+    cleans:
+      show:
+        not_configured: Konfigurer venligst din import, inden du fortsætter.
+        description: Rediger dine data i tabellen nedenfor. Røde celler er ugyldige.
+        errors_notice: Der er fejl i dine data. Hold musen over fejlen for at se nærmere
+          oplysninger.
+        errors_notice_mobile: Der er fejl i dine data. Tryk på fejlbeskrivelsen for
+          at se nærmere oplysninger.
+        title: Rens dine data
+        data_cleaned: Dine data er blevet renset
+        next_step: Næste trin
+        all_rows: Alle rækker
+        error_rows: Fejlrækker
+    configurations:
+      update:
+        success: Importen er gennemført.
+        monarch_success: Kontoindstillingerne er gemt.
+      monarch:
+        title: Tjek hver enkelt Monarch-konto
+        description: Vælg, hvor hver konto skal placeres, hvilken type den er, og
+          hvilke oplysninger der skal overføres.
+        help_title: Sådan fungerer de forskellige valgmuligheder
+        help_account: Importer til en ny konto, som du selv kan navngive, eller til
+          en af dine manuelle konti. En eksisterende konto beholder sit navn, sin
+          type og sine egne posteringer, og dens åbningssaldo flyttes til starten
+          af Monarch-historikken, hvis den falder inden for denne periode. Kontostatusen
+          følger den status, du vælger. Konti med beholdninger eller handler kan ikke
+          importeres til.
+        help_closed: Indstil status til »Lukket« for de konti, du har lukket. De falder
+          til nul dagen efter deres sidste saldo i Monarch og vises ikke længere blandt
+          de aktuelle saldi, men forbliver i din formuehistorik. Konti, der er markeret
+          som inaktive, har ikke haft nogen aktivitet i de sidste %{days} dage, hvilket
+          ikke altid betyder, at de er lukket.
+        help_transactions: Deaktiver transaktioner for kun at importere en kontos
+          saldohistorik.
+        help_balance: Dagens saldo starter med den seneste saldo fra Monarch. Rediger
+          den, hvis den er forældet, og den registreres som dagens saldo. Indtast
+          skyldige beløb på kort og lån som positive tal.
+        table_label: Monarch-konti
+        import_column: Import
+        account_column: Kontonavn
+        destination_column: Importer til
+        type_column: Type
+        status_column: Status
+        status_open: Åben
+        status_closed: Lukket
+        toggle_all_label: '%{column} for hver konto'
+        transactions_column: Transaktioner
+        balance_column: Saldo i dag
+        import_label: Import %{name}
+        destination_label: Hvor skal der importeres fra? %{name}
+        name_label: Navn i Sure for %{name}
+        monarch_name: 'I Monarch: %{name}'
+        type_label: Type %{name}
+        status_label: '%{name} er åben'
+        transactions_label: Importer transaktionerne på %{name}
+        balance_label: 'Saldo i dag: %{name}'
+        new_account: Ny konto
+        inactive: Inaktiv
+        last_activity: Seneste aktivitet %{date}
+        no_activity: Ingen aktivitet
+        no_transactions: Ingen
+        submit: Gennemgå import
+      account_import:
+        leave_empty: Lad feltet stå tomt
+        default: Standard
+        entity_type: Entitetstype
+        name: Navn
+        balance: Saldo
+        currency: Valuta
+        balance_date: Balancedato
+        date_format: Datoformat
+        select_format: Vælg format
+        apply_configuration: Anvend konfigurationen
+      transaction_import:
+        date_label: Dato
+        select_column: Vælg kolonne
+        select_format: Vælg format
+        amount_label: Beløb
+        default: Standard
+        currency_label: Valuta
+        format_label: Format
+        amount_type_strategy_label: Strategi for beløbstype
+        select_strategy: Vælg strategi
+        set: Sæt
+        as_amount_type_column: som kolonne for beløbstype
+        select_value: Vælg værdi
+        as_identifier_value: som identifikatorværdi
+        treat_as_html: Betragt »<span class="font-medium">%{value}</span>« som
+        income_inflow: Indtægter (indbetaling)
+        expense_outflow: Udgift (udbetaling)
+        select_type: Vælg type
+        leave_empty: Lad feltet stå tomt
+        account_label: Konto
+        name_label: Navn
+        category_label: Kategori
+        tags_label: Tags
+        notes_label: Noter
+        apply_configuration: Anvend konfigurationen
+        incomes_are_positive: Indtægterne er positive
+        incomes_are_negative: Indtægterne er negative
+        amount_type_label: Beløbstype
+        select_convention: Vælg konvention
+        date_format_label: Datoformat
+        rows_to_skip_label: Spring de første n rækker over
+      trade_import:
+        select_column: Vælg kolonne
+        date_label: Dato
+        quantity_label: Antal
+        buys_are_positive: Køb er positive mængder
+        buys_are_negative: Køb er med negativ mængde
+        default: Standard
+        currency_label: Valuta
+        format_label: Format
+        select_format: Vælg format
+        ticker_label: Ticker
+        leave_empty: Lad feltet stå tomt
+        stock_exchange_code_label: Børskode
+        price_label: Pris
+        account_label: Konto
+        name_label: Navn
+        activity_label: Aktivitetstype
+        amount_label: Beløb
+        activity_hint: Rækker mærket »Udbytte«, »Rente« eller »Gebyr« importeres med
+          beløbskolonnen som værdi. Rækkerne »Køb« og »Salg« bruger stadig mængde
+          og pris, og deres etiket angiver retningen. Indstillingen for mængdetegn
+          gælder kun for rækker uden en aktivitetsetiket.
+        note_label: Bemærk
+        no_security_provider_warning: Udbyderen af kursdata er ikke konfigureret.
+          Dine handelsdata vil blive importeret, men Sure vil ikke udfylde den historiske
+          kursdata. Gå venligst til dine indstillinger for at konfigurere dette.
+        date_format_label: Datoformat
+        apply_configuration: Anvend konfigurationen
+      category_import:
+        button_label: Fortsæt
+        description: Upload en simpel CSV-fil (som den, vi genererer, når du eksporterer
+          dine data). Vi sørger automatisk for at tilknytte kolonnerne for dig.
+        instructions: Vælg »Fortsæt« for at analysere din CSV-fil og gå videre til
+          rensningstrinnet.
+      merchant_import:
+        button_label: Fortsæt
+        description: Upload en CSV-fil med dine forhandlere. Vi tilpasser kolonnerne
+          automatisk for dig.
+        instructions: Vælg »Fortsæt« for at analysere din CSV-fil og gå videre til
+          rensningstrinnet.
+      mint_import:
+        date_format_label: Datoformat
+        account_optional: Konto (valgfrit)
+        amount: Beløb
+        apply_configuration: Anvend konfigurationen
+        category_optional: Kategori (valgfrit)
+        currency: Valuta
+        date: Dato
+        format: Format
+        incomes_negative: Indtægterne er negative
+        incomes_positive: Indtægterne er positive
+        intro: Vi har allerede konfigureret din Mint-import for dig. Gå venligst videre
+          til næste trin.
+        leave_empty: Lad feltet stå tomt
+        name_optional: Navn (valgfrit)
+        select_format: Vælg format
+        tags_optional: Tags (valgfrit)
+      actual_import:
+        preconfigured_notice: Vi har allerede konfigureret importen af dit Actual
+          Budget for dig. Gå venligst videre til næste trin.
+        leave_empty: Lad feltet stå tomt
+        date_label: Dato
+        date_format_label: Datoformat
+        amount_label: Beløb
+        signage_convention_label: Konvention for fortegn
+        incomes_are_negative: Indtægterne er negative
+        incomes_are_positive: Indtægterne er positive
+        account_label: Konto (valgfrit)
+        name_label: Modtager (valgfrit)
+        category_label: Kategori (valgfrit)
+        notes_label: Bemærkninger (valgfrit)
+        apply_configuration: Anvend konfigurationen
+      ynab_import:
+        preconfigured_notice: Vi har allerede konfigureret din YNAB-import for dig.
+          Gå venligst videre til næste trin.
+        amount_notice: Beløbene udlæses automatisk fra kolonnerne »Udgående« og »Indgående«.
+        leave_empty: Lad feltet stå tomt
+        date_label: Dato
+        date_format_label: Datoformat
+        account_label: Konto (valgfrit)
+        name_label: Modtager (valgfrit)
+        category_label: Kategori (valgfrit)
+        notes_label: Notat (valgfrit)
+        apply_configuration: Anvend konfigurationen
+      rule_import:
+        description: Konfigurer importen af dine regler. Reglerne oprettes eller opdateres
+          på baggrund af CSV-dataene.
+        process_button: Behandl regler
+        process_help: Klik på knappen nedenfor for at behandle din CSV-fil og generere
+          regelrækker.
+      show:
+        description: Vælg de kolonner, der svarer til de enkelte felter i din CSV-fil.
+        title: Konfigurer din import
+        template_found: Skabelonkonfiguration fundet
+        template_description: Vi har fundet en konfiguration fra en tidligere import
+          til denne konto. Vil du anvende den på denne import?
+        manually_configure: Konfigurer manuelt
+        apply_template: Anvend skabelon
+        sample_caption: Eksempeldata fra din uploadede CSV-fil
+    confirms:
+      sure_import:
+        title: Bekræft din import
+        description: Gennemgå de data, der skal importeres fra din eksportfil.
+        summary: Oversigt over import
+        empty_summary: Vi kunne ikke finde nogen poster i denne fil, der kan importeres.
+          Filen er muligvis tom, eller linjerne overholder muligvis ikke det forventede
+          eksportformat (hver linje skal være et JSON-objekt med nøglerne »type« og
+          »data«, hvor der anvendes de typer, som denne import understøtter).
+        publish_button: Start import
+        cancel: Annuller
+      mappings:
+        create_account: Opret konto
+        csv_mapping_label: '%{mapping} i CSV'
+        sure_mapping_label: '%{mapping} ud af %{product_name}'
+        no_accounts: Du har endnu ingen konti. Opret venligst en konto, som vi kan
+          bruge til de (ikke-tildelte) rækker i din CSV-fil, eller gå tilbage til
+          trinnet »Rens« og angiv et kontonavn, som vi kan bruge.
+        rows_label: Rækker
+        unassigned_account: Skal der oprettes en ny konto for de ikke-tildelte rækker?
+        next: Næste
+      show:
+        invalid_data: Der er ugyldige data. Rediger venligst, indtil alle fejl er
+          rettet.
+        account_mapping_description: Tildel alle konti fra din importerede fil til
+          de eksisterende konti i %{product_name}. Du kan også oprette nye konti eller
+          lade dem forblive ukategoriserede.
+        account_mapping_title: Tildel dine konti
+        account_type_mapping_description: Indstil alle kontotyper i din importerede
+          fil til %{product_name}
+        account_type_mapping_title: Vælg dine kontotyper
+        category_mapping_description: Tildel alle kategorierne fra din importerede
+          fil til de eksisterende kategorier i »%{product_name}«. Du kan også oprette
+          nye kategorier eller lade dem forblive ukategoriserede.
+        category_mapping_title: Vælg dine kategorier
+        tag_mapping_description: Tildel alle tags fra din importerede fil til de eksisterende
+          tags i »%{product_name}«. Du kan også tilføje nye tags eller lade dem forblive
+          ukategoriserede.
+        tag_mapping_title: Tildel dine tags
+    uploads:
+      sample_csv:
+        unavailable: Der findes ikke et eksempel på en CSV-fil til denne importtype.
+      handle_qif_upload:
+        qif_uploaded: QIF-filen er blevet uploadet.
+        qif_account_required: Vælg venligst en konto til QIF-importen
+      update:
+        qif_uploaded: QIF-filen er blevet uploadet.
+        qif_account_required: Vælg venligst en konto til QIF-importen
+        monarch_uploaded: Monarch-eksportfilerne er uploadet.
+        monarch_balances_required: Vælg eksport af Monarch-saldi.
+      show:
+        monarch_title: Upload dine Monarch-eksportfiler
+        monarch_description: Overfør dine konti, transaktioner og saldooversigt fra
+          Monarch.
+        monarch_export_title: Download dine data fra Monarch
+        monarch_export_step_settings_html: Log ind på Monarch på nettet, og åbn %{link}.
+        monarch_export_settings_link: Indstillinger → Data
+        monarch_export_step_download: Download dine transaktioner og din kontosaldooversigt,
+          hver som en CSV-fil.
+        monarch_export_step_upload: Vælg filerne nedenfor.
+        monarch_export_help_html: Monarch forklarer hver enkelt download på %{link}.
+        monarch_export_help_link: dens hjælpeartikel
+        monarch_balances_label: Eksport af saldi
+        monarch_transactions_label: Eksport af transaktioner
+        monarch_transactions_hint: Begræns eksporten af transaktioner til kun at omfatte
+          import af saldohistorik.
+        monarch_upload_button: Upload eksportfiler
+        csv_invalid: Filen skal være en gyldig CSV-fil med overskrifter og mindst
+          én datarække
+        drop_csv_title: Træk og slip CSV-filen for at uploade den
+        drop_csv_subtitle: Din fil bliver uploadet automatisk
+        upload_csv_tab: Upload CSV-fil
+        copy_paste_tab: Kopier og indsæt
+        account_optional_label: Konto (valgfrit)
+        multi_account_import: Import af flere konti
+        upload_csv_button: Upload CSV-fil
+        paste_csv_placeholder: Indsæt indholdet af din CSV-fil her
+        download_sample_csv: Download et eksempel på en CSV-fil
+        to_see_format: for at se det krævede CSV-format
+        qif_title: Upload QIF-fil
+        qif_description: Vælg en konto for filer med én konto, eller lad feltet stå
+          tomt, hvis din QIF-eksport indeholder kontonavne.
+        qif_account_label: Konto
+        qif_account_placeholder: Vælg en konto…
+        qif_file_prompt: for at tilføje din QIF-fil her
+        qif_file_hint: Kun .qif-filer
+        qif_submit: Upload QIF-fil
+        browse: Gennemse
+        csv_file_prompt: for at indsætte din CSV-fil her
+        description: Indsæt eller upload din CSV-fil nedenfor. Læs venligst vejledningen
+          i tabellen nedenfor, inden du går i gang.
+        instructions_1: Nedenfor ses et eksempel på en CSV-fil med de kolonner, der
+          kan importeres.
+        instructions_2: Din CSV-fil skal indeholde en overskriftsrække
+        instructions_3: Du kan give dine kolonner lige de navne, du vil. Du skal tilknytte
+          dem i et senere trin.
+        instructions_4: Felter markeret med en stjerne (*) er obligatoriske.
+        instructions_5: Ingen kommaer, ingen valutasymboler og ingen parenteser i
+          tal.
+        title: Importer dine data
+      sure_import:
+        title: Import fra eksport
+        description: Upload filen »all.ndjson« fra din dataeksport for at gendanne
+          dine konti, transaktioner, kategorier og meget mere.
+        drop_title: Slip NDJSON for at uploade
+        drop_subtitle: Din fil bliver uploadet automatisk
+        browse: Gennemse
+        browse_hint: for at tilføje din all.ndjson-fil her
+        upload_button: Upload NDJSON
+        hint_html: Upload filen <strong>all.ndjson</strong> fra din ZIP-fil med dataeksporten
+        ndjson_invalid: Skal være gyldig NDJSON med mindst én post
+  imports:
+    configuration_locked: Dataene fra denne import findes allerede i Sure, så filerne
+      og indstillingerne kan ikke ændres. Prøv igen for at afslutte importen, eller
+      slet den for at starte forfra.
+    mapping_labels:
+      account_type: Kontotype
+      account: Konto
+      category: Kategori
+      tag: Tag
+    dry_run_resources:
+      transactions: Transaktioner
+      balances: Saldi
+      accounts: Konti
+      categories: Kategorier
+      tags: Tags
+      rules: Regler
+      merchants: Forhandlere
+      recurring_transactions: Tilbagevendende transaktioner
+      transfers: Overførsler
+      rejected_transfers: Afviste overførsler
+      trades: Handler
+      holdings: Beholdninger
+      valuations: Værdiansættelser
+      budgets: Budgetter
+      budget_categories: Budgetkategorier
+    column_labels:
+      date: Dato
+      amount: Beløb
+      name: Navn
+      currency: Valuta
+      category: Kategori
+      tags: Tags
+      account: Konto
+      notes: Noter
+      qty: Antal
+      ticker: Ticker
+      exchange: Børs
+      price: Pris
+      entity_type: Type
+      category_parent: Overordnet kategori
+      category_color: Farve
+      category_icon: Lucide-ikon
+      merchant_color: Farve
+      merchant_website: Webadressen
+    summary:
+      title: Importoversigt
+      subtitle: Hvad blev der af de enkelte transaktioner på dette kontoudtog i %{account}?
+      subtitle_no_account: Hvad skete der med de enkelte transaktioner på dette kontoudtog?
+      extracted: Fremgår af kontoudtoget
+      already_recorded: Allerede optaget
+      already_recorded_hint: Den blev matchet med en transaktion, som denne konto
+        allerede havde, og markeret som afstemt.
+      imported: Importeret som ny
+      awaiting_review: Venter på at blive importeret
+      fully_reconciled:
+        one: Der var ikke behov for at importere noget — den eneste transaktion i
+          kontoudtoget var allerede registreret.
+        other: Der var ikke behov for at importere noget — alle %{count} transaktioner
+          var allerede registreret.
+      statement_evidence_html: Afstemt mod %{statement}.
+      close: Luk
+    update:
+      account_saved: Kontoen er gemt.
+      account_locked: Denne import er allerede blevet offentliggjort, så oplysningerne
+        kan ikke ændres. Du skal først fortryde den, hvis du har brug for at importere
+        den et andet sted.
+      invalid_account: Kontoen blev ikke fundet.
+    publish:
+      started: Din import er gået i gang i baggrunden.
+      enqueue_failed: Importen kunne ikke sættes i kø. Der blev ikke offentliggjort
+        noget — prøv venligst igen.
+      already_claimed: Denne import er allerede under behandling. Prøv igen om et
+        øjeblik.
+      max_rows_exceeded: Din import overskrider det maksimale antal rækker på %{max}.
+      guest_new_categories_or_tags: Gæster kan ikke oprette kategorier eller tags.
+        Tilknyt dem til eksisterende kategorier eller tags, eller lad felterne stå
+        tomme.
+    revert:
+      started: Importen gendannes i baggrunden.
+    cancel:
+      cancelled: Importen er markeret som mislykket. Du kan prøve igen fra importsiden.
+      not_cancellable: Denne import kan ikke markeres som mislykket lige nu — opgaven
+        kører muligvis stadig. Prøv igen, når den har været inaktiv i en time.
+    apply_template:
+      template_applied: Skabelonen er anvendt.
+      no_template_found: Der blev ikke fundet nogen skabelon. Du bedes konfigurere
+        din import manuelt.
+    destroy:
+      deleted: Din import er blevet slettet.
+    failure:
+      title: Importen mislykkedes
+      description: Kontroller venligst, om der er fejl i dit filformat, og om alle
+        obligatoriske felter er udfyldt. Kom derefter tilbage og prøv igen.
+      try_again: Prøv igen
+    success:
+      title: Importen lykkedes
+      description: Dine importerede data er blevet tilføjet til appen, og de er nu
+        klar til brug.
+      back_to_dashboard: Tilbage til oversigtssiden
+      verification:
+        title: Verifikation ved afspilning
+        checked: Markeret
+        mismatches: Uoverensstemmelser
+        status:
+          not_verified: Ikke bekræftet
+          matched: Matchet
+          mismatch: Uoverensstemmelse
+          failed: Mislykket
+          reverted: Tilbageført
+    importing:
+      title: Importen er i gang
+      description: Din import er i gang. Se menuen »Import« for statusopdateringer,
+        eller klik på »Tjek status« for at opdatere siden og se de seneste oplysninger.
+        Du kan roligt fortsætte med at bruge appen.
+      check_status: Tjek status
+      back_to_dashboard: Tilbage til oversigtssiden
+    revert_failure:
+      title: Gendannelse af import mislykkedes
+      description: Prøv venligst igen
+      try_again: Prøv igen
+    date_format:
+      heading: Datoformat
+      description: Datoformatet blev automatisk registreret fra din fil. Du kan ændre
+        det, hvis datoerne ser forkerte ud.
+      preview: Første analyseret dato
+      error_title: Det er ikke muligt at genkende datoformatet
+      error_description: Ingen af de understøttede datoformater kunne fortolke datoerne
+        i denne fil. Kontroller venligst, at filen indeholder gyldige datoangivelser.
+    type_labels:
+      transaction_import: Import af transaktioner
+      trade_import: Handelsimport
+      account_import: Import af konto
+      mint_import: Mint-import
+      actual_import: Actual-import
+      ynab_import: YNAB-import
+      monarch_import: Monarch-import
+      qif_import: Import af QIF-filer
+      category_import: Import af kategorier
+      rule_import: Import af regler
+      merchant_import: Import af forhandlere
+      pdf_import: PDF-import
+      document_import: Import af dokumenter
+      sure_import: Sure-import
+    steps:
+      upload: Upload
+      accounts: Konti
+      configure: Konfigurer
+      clean: Rens
+      map: Tilknyt
+      confirm: Bekræft
+      select: Vælg
+      label: Trin %{step}
+      progress: Trin %{step} af %{total}
+    empty:
+      message: Der blev ikke fundet nogen importerede filer.
+    index:
+      title: Import
+      new: Ny import
+    table:
+      title: Import
+      header:
+        date: Dato
+        operation: Handling
+        status: Status
+        actions: Handlinger
+      row:
+        type_labels:
+          transaction_import: Transaktion
+          trade_import: Handel
+          account_import: Konto
+          mint_import: Mint
+          actual_import: Actual
+          ynab_import: YNAB
+          qif_import: QIF
+          category_import: Kategori
+          rule_import: Regel
+          merchant_import: Forhandler
+          pdf_import: PDF
+          document_import: Dokument
+          sure_import: Sure
+        status:
+          in_progress: I gang
+          uploading: Behandling af rækker
+          cancelled: Stoppet
+          reverting: Tilbageførsel
+          revert_failed: Tilbageførsel mislykkedes
+          complete: Færdig
+          failed: Mislykket
+        actions:
+          revert: Fortryd
+          confirm_revert: Dette vil slette de importerede transaktioner, men du vil
+            stadig kunne gennemse og genimportere dine data når som helst.
+          delete: Slet
+          view: Vis
+          mark_failed: Marker som mislykket
+          confirm_mark_failed: Denne import har været inaktiv i et stykke tid, og
+            baggrundsjobbet blev sandsynligvis afbrudt. Vil du markere den som mislykket,
+            så du kan prøve igen? Der gemmes ingen importerede data.
+      empty: Der er endnu ingen import.
+    new:
+      description: Importer fra et regnskabsprogram eller upload rådatafiler.
+      tab_financial_tools: Finansielle værktøjer og filer
+      tab_raw_data: Rådata
+      import_ynab: Import fra YNAB
+      import_monarch: Import fra Monarch
+      import_accounts: Importer konti
+      import_categories: Importer kategorier
+      import_merchants: Importer forhandlere
+      import_mint: Import fra Mint
+      import_actual: Import fra Actual Budget
+      import_portfolio: Importer investeringer
+      import_rules: Importer regler
+      import_transactions: Importer transaktioner
+      import_qif: Import fra Quicken (QIF)
+      import_sure: Import fra Sure
+      import_sure_description: .ndjson-fil til fuld eksport
+      import_file: Importer dokument
+      import_file_description: AI-baseret analyse af PDF-filer og upload af søgbare
+        filer
+      requires_account: Du skal først importere konti for at få adgang til denne funktion.
+      failed_documents_title: Nogle dokumenter kunne ikke indekseres
+      failed_documents_description: De kan ikke søges frem. Upload dem igen for at
+        prøve igen.
+      resume: Genoptag %{type}
+      sources: Kilder
+      title: Ny import
+    create:
+      file_too_large: Filen er for stor. Den maksimale størrelse er %{max_size} MB.
+      invalid_file_type: Ugyldig filtype. Upload venligst en CSV-fil.
+      csv_uploaded: CSV-filen er blevet uploadet uden problemer.
+      ndjson_uploaded: NDJSON-filen er blevet uploadet.
+      pdf_too_large: PDF-filen er for stor. Den maksimale størrelse er %{max_size}
+        MB.
+      pdf_processing: Din PDF-fil behandles i øjeblikket. Du modtager en e-mail, når
+        analysen er afsluttet.
+      invalid_pdf: Den uploadede fil er ikke en gyldig PDF-fil.
+      missing_upload: Vi har ikke modtaget din fil. Prøv venligst at uploade den igen.
+      duplicate_pdf_unavailable: Denne PDF-fil er allerede gemt som en oversigt, som
+        du ikke har adgang til.
+      document_too_large: Dokumentfilen er for stor. Den maksimale størrelse er %{max_size}
+        MB.
+      invalid_document_file_type: Ugyldig dokumentfiltype for det aktive vektorlager.
+      document_uploaded: Fil er uploadet; den vil kunne søges, når den er indekseret.
+      document_upload_failed: Det lykkedes ikke at uploade dokumentet til vektorarkivet.
+        Prøv venligst igen.
+      invalid_ndjson_file_type: Ugyldig filtype eller -format. Upload venligst en
+        gyldig .ndjson- eller .json-eksportfil.
+      document_provider_not_configured: Der er ikke konfigureret nogen vektorlager
+        til upload af dokumenter.
+    show:
+      finalize_upload: Afslut venligst din filoverførsel.
+      finalize_mappings: Sørg for at færdiggøre dine tilknytninger, inden du fortsætter.
+    ready:
+      description: Her er en oversigt over de nye poster, der vil blive tilføjet til
+        din konto, når du offentliggør denne import.
+      monarch_existing_names_title: Der findes allerede konti med disse navne
+      monarch_existing_names_description: Du har allerede konti med navnet %{names}.
+        Ved offentliggørelse oprettes der nye konti ved siden af dem. Hvis du i stedet
+        vil importere til en af dem, skal du vælge den i trinnet »Konti«.
+      monarch_conflicts_title: Nogle eksisterende saldi adskiller sig fra Monarch
+      monarch_conflicts_description:
+        one: Hvis der på en given dag allerede findes en saldoopdatering for en konto,
+          som du importerer til, og denne adskiller sig fra Monarchs, bevares din
+          eksisterende værdi.
+        other: På %{count} dage har de konti, du importerer til, allerede saldoopdateringer,
+          der adskiller sig fra Monarchs. Dine eksisterende værdier bevares.
+      monarch_overlap_title: Tidligere transaktioner i samme periode
+      monarch_overlap_description:
+        one: 1 eksisterende transaktion indgår i Monarch-historikken for den konto,
+          du importerer til, og stemmer ikke overens med en Monarch-transaktion. Den
+          bevares og indgår i saldoen.
+        other: '%{count} eksisterende transaktioner falder inden for den Monarch-kontohistorik,
+          du importerer til, og stemmer ikke overens med en Monarch-transaktion. De
+          bevares og indgår i saldoen.'
+      monarch_duplicates_title: Transaktioner, der allerede findes i Sure, springes
+        over
+      monarch_duplicates_description:
+        one: 1 Monarch-transaktion findes allerede på den konto, den skal bogføres
+          på, enten fra en tidligere import eller med samme dato og beløb, så den
+          springes over.
+        other: '%{count} Monarch-transaktioner findes allerede i de konti, de skal
+          bogføres på – enten fra en tidligere import eller med samme dato og beløb
+          – og derfor springes de over.'
+      monarch_kept_title: Nogle startbalancer blev bibeholdt, som du havde redigeret
+        dem
+      monarch_kept_description: Da importen blev annulleret, blev startbalancen på
+        %{names} ikke gendannet, da den var blevet ændret efter importen. Tjek dette,
+        inden du importerer igen.
+      monarch_opening_title: Startbalancerne vil ændre sig
+      monarch_opening_description:
+        one: Startbalancen på 1 eksisterende konto flyttes til begyndelsen af kontoens
+          Monarch-historik. Hvis importen fortrydes, flyttes den tilbage.
+        other: '%{count} eksisterende kontis indledende saldi flyttes til starten
+          af deres Monarch-historik. Hvis importen fortrydes, flyttes de tilbage.'
+      title: Bekræft dine importdata
+      summary_item_label: Vare
+      summary_count_label: Antal
+      empty_summary: Vi kunne ikke finde nogen poster i denne fil, der kan importeres.
+        Filen er muligvis tom, eller linjerne overholder muligvis ikke det forventede
+        eksportformat (hver linje skal være et JSON-objekt med nøglerne »type« og
+        »data«, hvor der anvendes de typer, som denne import understøtter).
+      publish_import: Udgiv import
+      back_to_imports: Tilbage til importen
+      missing_merchant_warning_title: Nogle forhandlere mangler i denne eksport
+      missing_merchant_warning_description:
+        one: 1 forhandlerhenvisning i denne fil henviser til en forhandler, der ikke
+          er medtaget. Dette kan forekomme, hvis eksporten er udført, før udbyder-tildelte
+          forhandlere blev tilføjet til Sure-eksportfiler. Du kan stadig offentliggøre
+          denne import – den berørte post importeres blot uden en forhandler, og du
+          kan tilføje en forhandler senere.
+        other: '%{count} forhandlerhenvisninger i denne fil henviser til forhandlere,
+          der ikke er medtaget. Dette kan ske, hvis eksporten er foretaget, før udbyder-tildelte
+          forhandlere blev tilføjet til Sure-eksportfiler. Du kan stadig offentliggøre
+          denne import – de berørte poster importeres blot uden en forhandler, og
+          du kan tildele dem en forhandler bagefter.'
+      skipped_recurring_description:
+        one: 1 tilbagevendende transaktion har ikke noget navn, og der mangler oplysninger
+          om forhandleren, så den vil blive sprunget over. Automatisk registrerede
+          tilbagevendende transaktioner genopbygges efter importen.
+        other: '%{count} tilbagevendende transaktioner har ikke noget navn, og deres
+          forhandlere mangler, så de vil blive sprunget over. Automatisk registrerede
+          tilbagevendende transaktioner genopbygges efter importen.'
+      reused_taxonomy_notice_title: Nogle kategorier, tags eller forhandlere findes
+        allerede
+      reused_taxonomy_notice_description:
+        one: 1 kategori, tag eller forhandler i denne fil findes allerede på din konto
+          (f.eks. fra standardkategorierne ved oprettelsen). Den vil blive genbrugt
+          og opdateret med dataene fra denne fil i stedet for at oprette en dublet.
+        other: Der findes allerede %{count} kategorier, tags eller forhandlere i denne
+          fil på din konto (f.eks. fra standardkategorierne ved oprettelsen). De vil
+          blive genbrugt og opdateret med dataene fra denne fil i stedet for at oprette
+          dubletter.
+      provider_merchant_diff_title: Der findes allerede nogle forhandlere med andre
+        oplysninger
+      provider_merchant_diff_description:
+        one: Der findes allerede 1 forhandler i denne fil med andre oplysninger. Den
+          eksisterende forhandler bevares, og værdierne i denne fil vil ikke blive
+          anvendt.
+        other: Der findes allerede %{count} forhandlere i denne fil med andre oplysninger.
+          De eksisterende forhandlere bevares, og værdierne i denne fil vil ikke blive
+          anvendt.
+      provider_merchant_diff_summary: Vis forskelle
+      provider_merchant_diff_none: ingen
+      provider_merchant_diff_fields:
+        website_url: Hjemmeside
+        name: Navn
+        provider_merchant_id: Udbyder-ID
+      provider_merchant_diff_row: '%{field}: beholder %{kept}, filen indeholder %{imported}'
+    errors:
+      custom_column_requires_inflow: Ved import af brugerdefinerede kolonner skal
+        der vælges en indgangskolonne
+      interrupted: Baggrundsprocessen blev afbrudt, før den var færdig. De importerede
+        data er blevet tilbageført — du kan roligt prøve igen.
+      presumed_lost: Markeret som mislykket, efter at baggrundsjobbet blev anset for
+        at være gået tabt. De importerede data er blevet tilbageført — du kan roligt
+        prøve igen.
+      blank_dates: Indtast en dato for hver række, inden du offentliggør.
+    document_types:
+      bank_statement: Kontoudtog
+      credit_card_statement: Kreditkortopgørelse
+      investment_statement: Investeringsredegørelse
+      financial_document: Finansielt dokument
+      contract: Kontrakt
+      other: Andet dokument
+      unknown: Ukendt dokument
+    pdf_import:
+      processing_title: Behandling af din PDF-fil
+      processing_description: Vi analyserer dit dokument ved hjælp af kunstig intelligens.
+        Det kan tage et øjeblik. Du modtager en e-mail, når analysen er færdig.
+      check_status: Tjek status
+      stop: Stop
+      stopped_title: Behandlingen er afbrudt
+      back_to_dashboard: Tilbage til oversigtssiden
+      failed_title: Behandlingen mislykkedes
+      failed_description: Vi kunne ikke behandle dit PDF-dokument. Prøv venligst igen,
+        eller kontakt supporten.
+      try_again: Prøv igen
+      delete_import: Slet import
+      complete_title: Analyseret dokument
+      complete_description: Vi har analyseret din PDF-fil, og her er, hvad vi fandt
+        frem til.
+      document_type_label: Dokumenttype
+      source_statement: Kildeopgørelse
+      summary_label: Resumé
+      email_sent_notice: Der er sendt en e-mail til dig med de næste trin.
+      back_to_imports: Tilbage til importen
+      unknown_state_title: Ukendt tilstand
+      unknown_state_description: Denne import befinder sig i en uventet tilstand.
+        Gå venligst tilbage til importerede filer.
+      processing_failed_with_message: '%{message}'
+      processing_failed_generic: 'Behandlingen mislykkedes: %{error}'
+      account_errors:
+        no_credit: Der er ikke længere noget kredit på AI-udbyderens konto.
+        unauthorized: AI-udbyderen afviste API-nøglen.
+        rate_limited: AI-udbyderen har indført en hastighedsbegrænsning på sin konto.
+        model_missing: AI-udbyderen har ikke den konfigurerede model.
+      errors:
+        unavailable:
+          default: Ingen af de modeller, der er konfigureret på denne instans, kan
+            læse denne PDF-fil.
+          not_configured: PDF-import kræver en AI-udbyder. Bed din administrator om
+            at oprette en.
+          capability_missing: Den AI-model, der er konfigureret på denne instans,
+            kan ikke læse dokumenter.
+          no_text_layer: Denne PDF-fil er en scanning uden tekst, så den kan ikke
+            læses som tekst. Læs den som »Auto«, »Billeder« eller »OCR«, hvis en model,
+            der er konfigureret her, kan læse scannede sider.
+          needs_documents: Den AI-model, der er opsat her, kan ikke selv læse en PDF-fil.
+            Den læser den i stedet som tekst eller billeder.
+          needs_vision: Den AI-model, der er opsat her, kan ikke læse billeder af
+            sider. Læs det i stedet som tekst.
+          needs_ocr_route: Der er ikke konfigureret nogen OCR-model på denne instans.
+          too_large: Denne PDF-fil overskrider den størrelse, som AI-udbyderen accepterer
+            som én fil. Del den op i mindre filer, eller læs den i stedet som tekst
+            eller billeder.
+          page_too_large: En side i denne PDF-fil er for stor til at kunne læses som
+            et billede. Gem PDF-filen med en mindre sidestørrelse, og upload den igen.
+          missing_binary: 'Denne server kan ikke konvertere PDF-sider til billeder:
+            pdftoppm (poppler-utils) er ikke installeret. Bed din administrator om
+            at installere det.'
+          render_failed: Denne server kunne ikke konvertere PDF-filens sider til billeder.
+            Prøv igen, eller bed din administrator om at tjekke logfilerne.
+          unreadable: Denne fil kunne ikke åbnes som PDF.
+          invalid_output: Den AI-model, der er opsat her, svarede, men ikke på en
+            måde, som Sure kunne fortolke som et kontoudtog. Prøv at fortolke det
+            på en anden måde, eller brug en model, der følger JSON-instruktionerne.
+      read_as:
+        label: Læs PDF-filer som
+        options:
+          auto: Auto
+          pdf: PDF
+          images: Billeder
+          ocr: OCR
+          text: Tekst
+        unavailable: '%{option} (%{reason})'
+        reasons:
+          needs_documents: kræver et program, der kan læse PDF-filer
+          needs_vision: kræver en visionsmodel
+          needs_ocr_route: kræver en OCR-model
+      reread:
+        label: Læs det igen som
+        submit: Læs det igen
+        success: Læser kontoudtoget igen.
+        enqueue_failed: Genlæsningen kunne ikke sættes i kø, så den aktuelle læsning
+          blev bevaret. Prøv venligst igen.
+        not_allowed: Denne import kan ikke læses igen, når transaktionerne er offentliggjort.
+      review_flag:
+        title: Kontroller disse transaktioner, inden de offentliggøres
+        description: Værdien blev fortolket som %{way}, og udtrækningen bestod ikke
+          disse kontroller, så nogle rækker kan være forkerte eller mangle.
+        checks:
+          balances: Der blev ikke fundet nogen indledende og afsluttende saldoer i
+            kontoudtoget, og derfor var det ikke muligt at sammenholde transaktionerne
+            med disse.
+          reconciles: Startsaldoen plus alle transaktioner udgør ikke slutsaldoen.
+          amounts_in_source: Nogle beløb fremgår ikke af kontoudtogets tekst.
+          dates_anchored: Mange datoer stemmer ikke overens med de datoer, der er
+            trykt ved siden af beløbene.
+          complete: Nogle sider kunne ikke læses, så der kan mangle transaktioner.
+        confirm_title: Skal transaktioner, der ikke har bestået kontrollen, offentliggøres?
+        confirm_body: Nogle rækker kan være forkerte eller mangle. Gennemgå dem først,
+          eller læs opgaven igen på en anden måde.
+        confirm_button: Udgiv alligevel
+      ready_for_review_title: Klar til gennemgang
+      ready_for_review_description:
+        one: Transaktionen på %{count} fra dit kontoudtog er endnu ikke registreret
+          på denne konto. Gennemgå den og offentliggør den for at tilføje den.
+        other: '%{count} transaktioner fra dit kontoudtog er endnu ikke overført til
+          denne konto. Gennemgå dem og offentliggør dem for at tilføje dem.'
+      transactions_extracted: Udtrukne transaktioner
+      transactions_extracted_count:
+        one: '%{count} transaktion'
+        other: '%{count} transaktioner'
+      select_account: Importer til konto
+      select_account_placeholder: Vælg en konto...
+      select_account_hint: Vælg, hvilken konto disse transaktioner skal importeres
+        til.
+      no_accounts: Der er ingen konti tilgængelige. Opret venligst en konto først.
+      create_account: Opret konto
+      save_account: Gem
+      publish_transactions:
+        one: Udgiv %{count} transaktion
+        other: Offentliggør %{count} transaktioner
+      review_transactions: Gennemse transaktioner
+      view_summary: Vis importoversigt
+      already_recorded_note:
+        one: '%{count} stod allerede på denne konto og stemte overens med kontoudtoget.'
+        other: Der var allerede %{count} på denne konto, og de blev afstemt med kontoudtoget.
+      complete_fully_reconciled:
+        one: Alle transaktioner på dette kontoudtog var allerede registreret på din
+          konto. %{count} blev matchet og markeret som afstemt — der var ikke behov
+          for at importere noget.
+        other: Alle transaktioner på dette kontoudtog var allerede registreret på
+          din konto. Alle %{count} blev matchet og markeret som afstemt — der var
+          ikke behov for at importere noget.
+      select_account_to_continue: Vælg venligst en konto ovenfor for at fortsætte.
+      unknown_document_type: Ukendt

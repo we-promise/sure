@@ -1,0 +1,38 @@
+da:
+  provider_warnings:
+    limited_investment_data: Investeringsdataene fra denne udbyder er begrænsede.
+      Aktivitetsmærker (Køb, Salg, Udbytte) er ikke tilgængelige, hvilket kan påvirke
+      budgettets nøjagtighed. Overvej at oprette regler for at udelukke eller kategorisere
+      investeringstransaktioner.
+    enable_banking_history_truncated:
+      one: 'Enable Banking: Det var ikke muligt at hente den fulde transaktionshistorik
+        for konto nr. %{count}, så ældre transaktioner kan mangle'
+      other: 'Enable Banking: Det var ikke muligt at hente den fulde transaktionshistorik
+        for %{count} konti, så ældre transaktioner kan mangle'
+    truelayer_accounts_failed:
+      one: 'TrueLayer-import: Det lykkedes ikke at opdatere %{count}-konto'
+      other: 'TrueLayer-import: Det lykkedes ikke at opdatere %{count} konti'
+    truelayer_transactions_failed:
+      one: 'TrueLayer-import: Hentning af transaktion mislykkedes for konto %{count}'
+      other: 'TrueLayer-import: Hentning af transaktioner mislykkedes for %{count}
+        konti'
+    truelayer_balances_failed:
+      one: 'TrueLayer-import: Hentning af saldo mislykkedes for konto %{count}'
+      other: 'TrueLayer-import: Hentning af saldo mislykkedes for %{count} konti'
+    truelayer_processing_failed:
+      one: 'TrueLayer-import: Konto %{count} kunne ikke behandles'
+      other: 'TrueLayer-import: Det var ikke muligt at behandle %{count} konti'
+    truelayer_entries_failed:
+      one: 'TrueLayer-import: Transaktion %{count} kunne ikke importeres'
+      other: 'TrueLayer-import: Det var ikke muligt at importere %{count} transaktioner'
+    truelayer_scheduling_failed:
+      one: 'TrueLayer-import: Det var ikke muligt at planlægge en saldoopdatering
+        for konto %{count}'
+      other: 'TrueLayer-import: Det var ikke muligt at planlægge en saldoopdatering
+        for %{count} konti'
+    coinstats_wallet_refresh_failed: Saldoerne i tegnebøgerne kunne ikke opdateres
+      fra CoinStats. De eksisterende saldi blev bevaret.
+    coinstats_defi_refresh_failed_all: DeFi-positionerne kunne ikke opdateres fuldt
+      ud. Nogle positioner kan være forældede.
+    coinstats_defi_refresh_failed: DeFi-positionerne kunne ikke opdateres fuldt ud
+      for %{wallet}. Nogle positioner kan være forældede.

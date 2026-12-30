@@ -1,0 +1,24 @@
+da:
+  impersonation_sessions:
+    approve:
+      success: Anmodningen er godkendt
+    complete:
+      success: Sessionen er afsluttet
+    create:
+      success: Anmodningen er sendt til brugeren. Afventer godkendelse.
+    join:
+      success: Deltog i sessionen
+    leave:
+      success: Forlod sessionen
+    reject:
+      success: Anmodningen er afvist
+    super_admin_bar:
+      super_admin: Superadministrator
+      jobs: Job
+      impersonating: Logger ind som
+      leave: Forlad
+      terminate: Afslut
+      join_a_session: Deltag i en session
+      join: Tilmeld dig
+      uuid_placeholder: UUID
+      request_impersonation: Anmodning om identitetsudgivelse

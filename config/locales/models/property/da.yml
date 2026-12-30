@@ -1,0 +1,11 @@
+da:
+  activerecord:
+    attributes:
+      property:
+        cost_tag: Pris
+    errors:
+      models:
+        property:
+          attributes:
+            cost_tag:
+              other_family: skal være et af dine egne tags

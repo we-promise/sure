@@ -1,0 +1,9 @@
+da:
+  messages:
+    create:
+      chat_not_found: Denne chat er ikke længere tilgængelig.
+    chat_form:
+      placeholder: Spørg om hvad som helst ...
+      disclaimer: AI-svarene er udelukkende til orientering og er ikke finansiel
+        rådgivning!
+      coming_soon: Kommer snart

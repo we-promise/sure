@@ -1,0 +1,55 @@
+da:
+  period:
+    last_day:
+      label_short: 1D
+      label: Sidste dag
+      comparison_label: i forhold til i går
+    current_week:
+      label_short: UTD
+      label: Den aktuelle uge
+      comparison_label: i forhold til ugens start
+    last_7_days:
+      label_short: 7D
+      label: De seneste 7 dage
+      comparison_label: i forhold til sidste uge
+    current_month:
+      label_short: MTD
+      label: Denne måned
+      comparison_label: i forhold til månedens begyndelse
+    last_month:
+      label_short: SM
+      label: Sidste måned
+      comparison_label: i forhold til sidste måned
+    last_30_days:
+      label_short: 30D
+      label: De seneste 30 dage
+      comparison_label: i forhold til de seneste 30 dage
+    last_90_days:
+      label_short: 90D
+      label: De seneste 90 dage
+      comparison_label: i forhold til sidste kvartal
+    current_year:
+      label_short: Hidtil i år
+      label: Det aktuelle år
+      comparison_label: i forhold til årets begyndelse
+    last_365_days:
+      label_short: 365D
+      label: De seneste 365 dage
+      comparison_label: sammenlignet med for 1 år siden
+    last_5_years:
+      label_short: 5 år
+      label: De seneste 5 år
+      comparison_label: sammenlignet med for 5 år siden
+    last_10_years:
+      label_short: 10 år
+      label: De seneste 10 år
+      comparison_label: sammenlignet med for 10 år siden
+    all_time:
+      label_short: Alle
+      label: Hele perioden
+      comparison_label: vs. begyndelsen
+    custom:
+      label_short: Brugerdefineret
+      label: Brugerdefineret periode
+      comparison_label: '%{start_date} til %{end_date}'
+    range: '%{start_date} – %{end_date}'

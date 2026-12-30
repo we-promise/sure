@@ -1,0 +1,221 @@
+da:
+  providers:
+    up:
+      name: Up
+      description: Forbind australske Up-bankkonti via et personligt adgangstoken
+  family:
+    up:
+      create_up_item:
+        default_name: Up-forbindelse
+  up_account:
+    fallback: Opret konto
+  up_item:
+    errors:
+      account_processing_failed: Det var ikke muligt at synkronisere Up-kontoen
+      account_sync_schedule_failed: Det var ikke muligt at planlægge synkronisering
+        af Up-kontoen
+      transactions_failed: Det var ikke muligt at hente Up-transaktioner
+    sync_status:
+      no_accounts: Der blev ikke fundet nogen konti
+      all_synced:
+        one: 1 konto er synkroniseret
+        other: '%{count} synkroniserede konti'
+      partial: '%{linked} synkroniseret, %{unlinked} skal konfigureres'
+    institution_summary:
+      none: Ingen tilknyttede institutioner
+      one: 1 institution
+      count:
+        one: 1 institution
+        other: '%{count} institutioner'
+  up_items:
+    default_connection_name: Up-forbindelse
+    api_error:
+      common_issues: 'Almindelige problemer:'
+      expired_credentials: Opret et nyt personligt adgangstoken i Up-appen.
+      expired_credentials_label: 'Token er blevet tilbagekaldt:'
+      heading: Kan ikke oprette forbindelse til Up
+      invalid_token: Tjek dit personlige adgangstoken under »Udbyderindstillinger«.
+      invalid_token_label: 'Ugyldigt token:'
+      network: Tjek din internetforbindelse.
+      network_label: 'Netværksproblem:'
+      permissions: Sørg for, at tokenet hører til den Up-konto, du vil forbinde.
+      permissions_label: 'Forkert konto:'
+      service: Up API’et kan være midlertidigt utilgængeligt.
+      service_label: 'Tjenesten er nede:'
+      settings_link: Kontroller udbyderindstillingerne
+      title: Fejl i Up-forbindelsen
+    setup_required:
+      description: Inden du kan tilknytte Up-konti, skal du tilføje dit personlige
+        Up-adgangstoken.
+      heading: Personligt adgangstoken er ikke konfigureret
+      settings_link: Gå til udbyderindstillinger
+      setup_steps: 'Trin til opsætning:'
+      steps:
+        enter_token: Indtast dit personlige Up-adgangstoken
+        find_section_html: Find afsnittet <strong>Up</strong>
+        open_settings_html: Gå til <strong>Indstillinger &gt; Udbydere</strong>
+        return_to_link: Gå tilbage hertil for at tilknytte dine konti
+      title: Opsætning kræves
+    subtype_select:
+      placeholder:
+        subtype: Vælg undertype
+        type: Vælg type
+    errors:
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+    syncer:
+      account_processing_failed:
+        one: '%{count} Up-konto kunne ikke behandles.'
+        other: '%{count} Up-konti kunne ikke behandles.'
+      account_sync_failed:
+        one: '%{count} Up-kontosynkronisering kunne ikke planlægges.'
+        other: '%{count} Up-kontosynkroniseringer kunne ikke planlægges.'
+      accounts_failed:
+        one: 'Import: Det lykkedes ikke at opdatere %{count} konto'
+        other: 'Import: %{count} konti kunne ikke opdateres'
+      accounts_need_setup:
+        one: '%{count} konto skal opsættes...'
+        other: '%{count} konti skal opsættes...'
+      balances_failed: 'Konti, hvor saldoen ikke kunne opdateres: %{count}'
+      calculating_balances: Beregner saldi...
+      checking_account_configuration: Kontrollerer kontoens konfiguration...
+      failed: Det var ikke muligt at synkronisere forbindelsen
+      import_failed: Importen mislykkedes.
+      import_failed_with_error: 'Import: %{error}'
+      importing_accounts: Importerer konti fra Up...
+      processing_transactions: Behandler transaktioner...
+      transactions_failed:
+        one: 'Up-import: Hentning af transaktioner mislykkedes for %{count} konto'
+        other: 'Up-import: Hentning af transaktioner mislykkedes for %{count} konti'
+    provider_panel:
+      add_connection: Tilføj Up-forbindelse
+      update_connection: Opdater forbindelse
+      connection_name_label: Forbindelsesnavn
+      connection_name_placeholder: Hovedkonto Up
+      access_token_label: Personligt adgangstoken
+      access_token_placeholder: Indsæt dit personlige adgangstoken fra Up
+      keep_access_token_placeholder: Lad feltet være tomt for at beholde det eksisterende
+        token
+      setup_accounts: Opsæt konti
+      syncing: Synkroniserer...
+      sync: Synkroniser
+      disconnect: Afbryd forbindelsen
+      disconnect_confirm: Er du sikker på, at du vil afbryde forbindelsen til %{name}?
+      disconnect_label: Afbryd %{name}
+    create:
+      success: Up-forbindelse gemt.
+    update:
+      success: Up-forbindelsen er opdateret.
+    destroy:
+      success: Up-forbindelsen er sat til sletning.
+    select_accounts:
+      title: Tilknyt konti
+      description: Vælg de Up-konti, der skal tilføjes.
+      no_accounts_found: Der blev ikke fundet nogen ikke-tilknyttede Up-konti.
+      no_credentials_configured: Konfigurer først »Up« i udbyderindstillingerne.
+      no_api_token: Adgangstokenet er ikke konfigureret. Konfigurer det venligst under
+        Indstillinger.
+      select_connection: Vælg en Up-forbindelse under »Udbyderindstillinger«.
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+      no_name_placeholder: (Intet navn)
+      configure_name_in_up: Kan ikke importeres – angiv venligst navnet på denne konto
+        i Up-appen
+      cancel: Annuller
+      link_accounts: Tilknyt konti
+    link_accounts:
+      success:
+        one: Tilknyttede 1 Up-konto.
+        other: '%{count} Up-konti er tilknyttet.'
+      no_accounts_selected: Vælg mindst én konto.
+      link_failed: Der blev ikke tilknyttet nogen konti.
+      all_already_linked:
+        one: Den valgte konto (%{names}) er allerede tilknyttet
+        other: 'Alle %{count} valgte konti er allerede tilknyttet: %{names}'
+      api_error: 'API-fejl: %{message}'
+      invalid_account_names:
+        one: Det er ikke muligt at tilknytte en konto med et tomt navn
+        other: '%{count} konti med tomme navne kan ikke tilknyttes'
+      invalid_account_type: Up understøtter ikke denne kontotype.
+      no_api_token: Konfigurer først »Up« i udbyderindstillingerne.
+      partial_invalid: '%{created_count} konto(i) er nu tilknyttet; %{already_linked_count}
+        var allerede tilknyttet; %{invalid_count} konto(i) havde ugyldige navne'
+      partial_success: '%{created_count} konto(i) er nu tilknyttet. %{already_linked_count}
+        konto(i) var allerede tilknyttet: %{already_linked_names}'
+      select_connection: Vælg en Up-forbindelse, inden du tilknytter konti.
+    select_existing_account:
+      title: Tilknyt kontoen til %{account_name}
+      description: Vælg en ikke-tilknyttet Up-konto for at forbinde den til denne
+        konto.
+      no_credentials_configured: Konfigurer først »Up« i udbyderindstillingerne.
+      account_already_linked: Denne konto er allerede knyttet til en udbyder.
+      all_accounts_already_linked: Der blev ikke fundet nogen ikke-tilknyttede Up-konti.
+      no_api_token: Adgangstokenet er ikke konfigureret. Konfigurer det venligst under
+        Indstillinger.
+      select_connection: Vælg en Up-forbindelse under »Udbyderindstillinger«.
+      unexpected_error: Der opstod en uventet fejl. Prøv venligst igen senere.
+      no_account_specified: Der er ikke angivet nogen konto
+      no_name_placeholder: (Intet navn)
+      configure_name_in_up: Kan ikke importeres – angiv venligst navnet på denne konto
+        i Up-appen
+      cancel: Annuller
+      link_account: Tilknyt konto
+    link_existing_account:
+      success: Tilknyttede Up-konto til %{account_name}.
+      account_already_linked: Denne konto er allerede knyttet til en udbyder.
+      api_error: 'API-fejl: %{message}'
+      invalid_account_name: Det er ikke muligt at tilknytte en Up-konto med et tomt
+        navn.
+      no_account_specified: Der er ikke angivet nogen konto
+      missing_parameters: Vælg en Up-konto, der skal tilknyttes.
+      no_api_token: Adgangstokenet til »Up« blev ikke fundet. Konfigurer det venligst
+        under »Udbyderindstillinger«.
+      provider_account_already_linked: Denne Up-konto er allerede tilknyttet.
+      provider_account_not_found: Up-kontoen blev ikke fundet
+      select_connection: Vælg en Up-forbindelse, inden du tilknytter konti.
+    setup_accounts:
+      title: Tilknyt konti
+      subtitle: Vælg, hvordan hver Up-konto skal vises i Sure.
+      no_api_token: Konfigurer først Up-adgangsoplysningerne.
+      api_error: Det var ikke muligt at hente Up-konti.
+      fetch_failed: Det var ikke muligt at hente konti
+      no_accounts_to_setup: Der skal ikke opsættes nogen konti
+      all_accounts_linked: Alle Up-konti er allerede tilknyttet.
+      choose_account_type: Vælg en kontotype
+      account_type_label: Kontotype
+      account_types:
+        skip: Spring over
+        depository: Kontanter
+        loan: Lån
+      create_accounts: Opret konti
+      creating_accounts: Opretter konti...
+      subtype_labels:
+        depository: 'Kontotype:'
+        loan: 'Lånetype:'
+      cancel: Annuller
+    complete_account_setup:
+      success:
+        one: 1 Up-konto er oprettet.
+        other: Der er oprettet %{count} Up-konti.
+      all_skipped: Der blev ikke oprettet nogen Up-konti.
+      no_accounts: Der blev ikke valgt nogen Up-konti.
+      creation_failed: Det var ikke muligt at oprette Up-konti.
+      creation_failed_count: Det lykkedes ikke at oprette %{count} konto(i).
+      partial_skipped: '%{created_count} konto(i) er oprettet; %{skipped_count} konto(i)
+        blev sprunget over.'
+      partial_success: '%{created_count} konto(i) blev oprettet, men oprettelsen
+        af %{failed_count} konto(i) mislykkedes.'
+      unexpected_error: Der opstod en uventet fejl
+    up_item:
+      deletion_in_progress: Sletning i gang
+      syncing: Synkroniserer
+      error: Fejl
+      status: Synkroniseret for %{timestamp} siden
+      status_with_summary: Synkroniseret for %{timestamp} siden · %{summary}
+      status_never: Aldrig synkroniseret
+      delete: Slet
+      setup_needed: Konto skal opsættes
+      setup_description: '%{linked} ud af %{total} konti er tilknyttet.'
+      setup_action: Opsæt konti
+      no_accounts_title: Der er endnu ikke importeret nogen konti
+      no_accounts_description: Hent dine konti, og vælg, hvilke der skal tilknyttes.
+      requires_update: Forbindelsen skal opdateres
+      update_credentials: Opdater token

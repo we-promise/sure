@@ -1,0 +1,64 @@
+da:
+  mfa:
+    back: Tilbage
+    demo_family_restricted: 2FA-tilmelding er deaktiveret for den fælles demo-familie,
+      så alle fortsat har adgang til demoen.
+    local_password_required: Tofaktorgodkendelse kræver en lokal adgangskode. Din
+      adgangskode administreres via din identitetsudbyder.
+    rate_limited: Indstillingerne for tofaktorgodkendelse er midlertidigt utilgængelige.
+      Prøv igen om %{wait}.
+    backup_codes:
+      backup_codes_description: Hver kode kan kun bruges én gang. Opbevar disse koder
+        sikkert.
+      backup_codes_title: Dine reservekoder
+      continue: Gå videre til sikkerhedsindstillingerne
+      description: Opbevar disse reservekoder et sikkert sted – du får brug for
+        dem, hvis du mister adgangen til din autentificeringsapp
+      page_title: Reservekoder
+      title: Gem dine reservekoder
+    create:
+      code_already_used: Den kode er allerede blevet brugt. Indtast venligst den næste
+        kode fra din autentificeringsapp.
+      invalid_code: Ugyldig bekræftelseskode. Prøv venligst igen.
+      setup_failed: Der opstod en fejl under aktiveringen af tofaktorgodkendelse.
+        Prøv venligst igen.
+      invalid_password: Forkert adgangskode. Prøv igen.
+    disable:
+      failure: Der opstod en fejl under deaktivering af tofaktorgodkendelse. Prøv
+        venligst igen.
+      invalid_password: Forkert adgangskode. Prøv igen.
+      success: Tofaktorgodkendelse er blevet deaktiveret
+    new:
+      code_label: Bekræftelseskode
+      code_placeholder: Indtast den 6-cifrede kode
+      description: Forbedr sikkerheden på din konto ved at aktivere tofaktorgodkendelse
+      page_title: Opsætning af tofaktorgodkendelse
+      password_label: Bekræft med din adgangskode
+      password_placeholder: Indtast din adgangskode
+      scan_description: Brug en autentificeringsapp som f.eks. Google Authenticator
+        eller 1Password til at scanne denne QR-kode
+      scan_title: 1. Scan QR-koden
+      secret_description: Hvis du ikke kan scanne QR-koden, skal du indtaste denne
+        hemmelige nøgle manuelt i din autentificeringsapp
+      secret_title: Kode til manuel indtastning
+      title: Opsætning af tofaktorgodkendelse
+      verify_button: Bekræft og aktiver 2FA
+      verify_description: Indtast den 6-cifrede kode fra din autentificeringsapp
+      verify_title: 2. Indtast bekræftelseskoden
+    verify:
+      description: Indtast koden fra din autentificeringsapp for at fortsætte
+      or: eller
+      page_title: Bekræft tofaktorgodkendelse
+      title: Tofaktorgodkendelse
+      verify_button: Bekræft
+      verifying: Kontrollerer...
+      webauthn_button: Brug adgangsnøgle eller sikkerhedsnøgle
+      webauthn_unsupported: Denne browser understøtter ikke adgangsnøgler eller sikkerhedsnøgler.
+    verify_code:
+      invalid_code: Ugyldig godkendelseskode. Prøv venligst igen.
+    verify_webauthn:
+      invalid_credential: Det var ikke muligt at bekræfte den pågældende adgangsnøgle
+        eller sikkerhedsnøgle. Prøv venligst igen.
+    webauthn_options:
+      unavailable: Der findes ingen adgangsnøgler eller sikkerhedsnøgler til denne
+        konto.

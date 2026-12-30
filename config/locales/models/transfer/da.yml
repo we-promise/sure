@@ -1,0 +1,26 @@
+da:
+  activerecord:
+    errors:
+      models:
+        transfer:
+          attributes:
+            base:
+              inflow_cannot_be_in_multiple_transfers: En indgående transaktion kan
+                ikke indgå i flere overførsler
+              must_be_from_different_accounts: Overførslen skal ske mellem forskellige
+                konti
+              must_be_from_same_family: Overførslen skal ske inden for samme familie
+              must_be_within_date_range: Datoerne for overførselstransaktionerne skal
+                ligge inden for 4 dage af hinanden
+              must_have_opposite_amounts: Overførselstransaktioner skal have modsatrettede
+                beløb
+              must_have_single_currency: Overførslen skal foregå i én enkelt valuta
+              outflow_cannot_be_in_multiple_transfers: En udgående transaktion kan
+                ikke indgå i flere overførsler
+          different_accounts: Skal stamme fra forskellige konti
+          same_family: Skal være fra samme familie
+          opposite_amounts: Beløbene skal være modsatte
+          within_days: Skal være inden for %{count} dage
+  transfer:
+    name: Overfør til %{to_account}
+    payment_name: Betaling til %{to_account}

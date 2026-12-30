@@ -1,0 +1,14 @@
+da:
+  demo_family_refresh_mailer:
+    completed:
+      subject: Opdateringen af Demo-familien er afsluttet
+      activity_heading: Aktiviteter i denne periode
+      sessions_label: Unikke loginsessioner for den forrige demo-familie
+      families_label: Der er oprettet nye familiekonti
+      period_heading: Rapporteringsperiode (UTC)
+      from_label: 'Fra:'
+      to_label: 'Til:'
+      time_format: '%b %-d, %Y kl. %H:%M:%S UTC'
+      family_heading: Tidligere demo-familie
+      family_not_found: Ikke fundet
+      id_label: 'ID:'

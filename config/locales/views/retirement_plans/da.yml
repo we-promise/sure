@@ -1,0 +1,235 @@
+da:
+  retirement_plans:
+    edit:
+      heading: Indstillinger for økonomisk uafhængighed
+    form:
+      safe_withdrawal_rate: Sikker udtagningsprocent (%)
+      safe_withdrawal_rate_hint: Den andel af din portefølje, som du planlægger at
+        leve af hvert år. 4 % er den gængse tommelfingerregel.
+      expected_annual_return: Forventet årligt afkast (%)
+      savings_rate: Opsparingsprocent (%)
+      savings_rate_placeholder: Beregnet ud fra din indkomst og dine udgifter
+      savings_rate_hint: Lad feltet stå tomt, hvis du vil bruge det beløb, du rent
+        faktisk sparer op, baseret på din medianmånedlige indkomst og dine udgifter
+        i de seneste 12 hele måneder. Satsen gælder for din registrerede indkomst
+        på %{income} om året.
+      savings_rate_zero: Dine registrerede udgifter svarer til eller overstiger dine
+        registrerede indtægter, så den beregnede opsparingsprocent er 0 %, og planen
+        tilføjer intet fra din indkomst. Indstil en opsparingsprocent for at kunne
+        planlægge.
+      no_tracked_income: Der registreres ingen indtægter fra de seneste 12 hele måneder,
+        så planen medtager ikke noget fra din indtægt, uanset hvor høj din opsparingsprocent
+        er. Den tæller kun de indtægter med, der indgår på dine konti.
+      retirement_date: Pensionsdato
+      retirement_date_hint: Når du går på pension på din pensionsdato, ophører planen
+        med indbetalinger og begynder udbetalinger fra den dag. Går du på pension så
+        tidligt, som pengene tillader det, træder planen i kraft den 1. januar
+        i det år, hvor det sker.
+      save: Gem
+      planner_heading: Årsplanlægger
+      mode: Planlæg at
+      modes:
+        traditional: Gå på pension på min pensionsdato
+        fire: Gå på pension så tidligt, som økonomien tillader det
+      birth_year: Fødselsår
+      end_age: Planlæg til alder
+      inflation_rate: Inflation (%)
+      returns_hint: Det forventede afkast er dit årlige sammensatte afkast før inflation.
+        Tallene er angivet før skat.
+      return_volatility: Afkastvolatilitet (%)
+      return_volatility_hint: Hvor meget et års afkast typisk afviger fra det forventede.
+        12 % svarer omtrent til en afbalanceret portefølje; aktier alene udviser større
+        udsving.
+      funding_accounts: Finansier planen via
+      funding_accounts_hint: Markér de konti, som din plan trækker på. Hvis der ikke
+        er markeret nogen, bruger den alle dine konti med kontanter, investeringer
+        og kryptovaluta.
+      success_target: Mål for sikkerhed (%)
+    update:
+      success: Indstillinger for økonomisk uafhængighed er gemt
+    summary:
+      fi_number: Tal for økonomisk uafhængighed (FI-tal)
+      fi_number_explainer: '%{expenses} i årlige leveomkostninger ved en udbetalingsprocent
+        på %{rate}'
+      assets: '%{amount} i kontanter og investeringer'
+      progress: '%{percent} % af vejen'
+      independent: Økonomisk uafhængig · %{percent} %
+      progress_aria: Fremskridt mod dit mål for økonomisk uafhængighed
+      savings_rate: Opsparingsprocent
+      of_income: '%{income} om året'
+      derived: ud fra dine indtægter og udgifter
+      savings_rate_zero: Dine registrerede udgifter svarer til eller overstiger dine
+        registrerede indtægter, så planen tilføjer ikke noget fra dine indtægter.
+        Indstil en opsparingsprocent i indstillingerne for at kunne planlægge med
+        en sådan.
+      no_tracked_income: Der registreres ingen indtægter fra de seneste 12 hele måneder,
+        så planen medtager ikke noget fra din indtægt, uanset hvor høj din opsparingsprocent
+        er. Den tæller kun de indtægter med, der indgår på dine konti.
+      no_expenses: Indtast nogle udgifter for at se dit tal for økonomisk uafhængighed.
+        Det beregnes ud fra dine gennemsnitlige månedlige udgifter over de seneste
+        12 hele måneder, idet afdrag på lån, renter på disse samt penge, du investerer,
+        ikke medregnes.
+      unconverted:
+        one: 1 konto medregnes ikke, da der ikke er nogen valutakurs for i dag.
+        other: '%{count} konti medregnes ikke, da der ikke foreligger nogen valutakurs
+          for dem i dag.'
+      edit: Indstillinger
+      planner: Årsplanlægger
+    show:
+      title: Pensionsplanlægger
+      subtitle: Din portefølje år for år, indtil den alder, du har planlagt.
+      settings: Indstillinger
+      unconverted_streams:
+        one: 1 udgifts- eller indtægtspost er udeladt fra planen, da der ikke foreligger
+          en valutakurs for i dag.
+        other: '%{count} udgifts- eller indtægtsposter er udeladt fra planen, da der
+          ikke findes nogen valutakurs for dem i dag.'
+      unconverted_accounts:
+        one: 1 konto er udeladt fra oversigten, da der ikke foreligger nogen valutakurs
+          for i dag.
+        other: '%{count} konti er udeladt fra planen, da der ikke foreligger nogen
+          valutakurs for i dag.'
+      monte_carlo: Succeschancer
+      monte_carlo_loading: Der udføres %{paths} simuleringer af din plan.
+      streams: Udgifter og indtægter
+      add_stream: Tilføj
+      streams_explainer: Disse linjer danner grundlaget for din plan år for år.
+      living_costs_source:
+        line: Dit tal for økonomisk uafhængighed beregnes ud fra dine udgifter i de
+          seneste 12 måneder, indtil du fastsætter beløbet på linje %{name}.
+        no_rate: Dit tal for økonomisk uafhængighed beregnes ud fra dine udgifter
+          i de seneste 12 måneder, da der endnu ikke findes en valutakurs for linjen
+          %{name}. Når der er en, anvendes beløbet fra den pågældende linje.
+        spending: Dit tal for økonomisk uafhængighed beregnes ud fra dine udgifter
+          i de seneste 12 måneder. Disse linjer ændrer ikke på det.
+      living_costs_year:
+        with_date: Fra da af anvendes dette beløb, hvis linjen angiver %{year}, hvilket
+          er året for din planlagte pensionsdato.
+        date_passed: Fra da af anvendes dette beløb, hvis linjen viser %{year}. Din
+          planlagte pensionsdato er overskredet, så planen kontrollerer dette år.
+        fire_without_date: Fra da af anvendes dette beløb, hvis linjen indeholder
+          værdien %{year}. Du har ikke angivet en pensionsdato, så planen tager
+          udgangspunkt i dette år og ikke i det pensionsår, den beregner.
+        without_date: Fra da af anvendes dette beløb, hvis linjen dækker det år, hvor
+          du har planlagt at gå på pension. Da du ikke har angivet et sådant år, forbliver
+          beløbet en del af dine udgifter.
+      no_streams: Der er endnu ikke tilføjet noget. Dine leveomkostninger og afdrag
+        på lån tilføjes, første gang du gemmer dine indstillinger.
+      columns:
+        name: Navn
+        kind: Type
+        years: År
+        amount: Beløb
+      stream_kinds:
+        expense: Udgifter
+        income: Indkomst
+        one_off: Engangsbeløb
+      stream_years: hvert år, %{from} til %{to}
+      stream_once: én gang, %{year}
+      now: nu
+      end_age: slutningen af planen
+      fixed: fast beløb
+      edit: Rediger
+      delete: Slet
+      confirm_delete: Skal %{name} slettes?
+    planner:
+      add_spending: Tilføj udgift
+      settings: Indstillinger
+      needs:
+        birth_year: Indtast dit fødselsår i indstillingerne for at se din plan år
+          for år.
+        retirement_date: Indtast en pensionsdato i indstillingerne, eller vælg at gå på pension
+          så tidligt, som økonomien tillader det.
+        retirement_spending: Medregn de udgifter, som din pension skal dække, for
+          at se, hvor længe pengene rækker. Hvis der ikke er noget at bruge, ville
+          pengene række uendeligt.
+        spending_unconverted: Dine udgifter til pensionisttilværelsen afhænger af,
+          hvilken valutakurs der gælder for din valuta, så der er endnu ikke noget
+          at planlægge.
+        years: Med dine indstillinger er der ingen år at planlægge ud fra. Tjek dit
+          fødselsår, den alder, du planlægger at gå på pension, og din pensionsdato.
+      outcome:
+        fire: Med de forventede afkast kan du gå på pension i år %{year}, i en alder af %{age},
+          og pengene rækker til planens udløb.
+        fire_unreachable: Med det forventede afkast er der ikke noget pensionsår,
+          hvor pengene rækker til alder %{end_age}. Går du på pension i det
+          sidste år, hvor der stadig skal dækkes udgifter, løber pengene tør som %{age}-årig.
+        lasts: Med de forventede afkast rækker pengene til alder %{end_age}.
+        runs_out: Med det forventede afkast løber pengene tør ved alder %{age}.
+      assumptions: Forventede afkast, ikke en prognose. Før skat. Væksten angives
+        som en samlet årlig sats for alle dine konti.
+      chart: Porteføljen ved hvert regnskabsårs afslutning, i nutidskroner
+      table_label: Din plan år for år
+      columns:
+        year: År
+        age: Alder
+        contribution: Indbetalt
+        withdrawal: Hævet
+        growth: Vækst
+        end_value: Årets afslutning
+        end_value_real: I nutidskroner
+      milestones:
+        title: Milepæle, omregnet til nutidskroner
+        names:
+          fi_25: 25 % af dit FI-tal
+          fi_50: 50 % af dit FI-tal
+          fi_75: 75 % af dit FI-tal
+          fi_100: Økonomisk uafhængighed
+          coast: Coast FI
+        reached: Nået
+        in_year: '%{year}, som %{age}-årig'
+        not_reached: Ikke nået i planen
+        coast_hint: »Coast FI« er, når dine opsparinger alene – uden yderligere indskud
+          – vil vokse til dit FI-tal inden %{date}.
+        fire_before_fi_number: Dit FI-tal er %{multiple} gange dine årlige udgifter
+          – det er »%{rate}-reglen«. Hvis du går på pension i %{year},
+          behøver pengene kun at række til alder %{end_age} – når man medregner indtægter
+          som f.eks. pension – så det kan ske, før du når det tal.
+    streams:
+      seeded:
+        living_costs: Leveomkostninger
+      form:
+        kind: Type
+        kinds:
+          expense: Udgifter
+          income: Indtægter, f.eks. pension
+          one_off: Engangsbeløb
+        name: Navn
+        annual_amount: Beløb
+        annual_amount_hint: Hvert år for udgifter eller indtægter. Et engangsbeløb
+          udbetales én gang i startåret.
+        start_year: Fra år
+        start_year_placeholder: Nu
+        end_year: Til år
+        end_year_placeholder: Slut på planen
+        end_year_hint: Lad feltet stå tomt, hvis det drejer sig om en engangsbetaling.
+        indexed: Stiger i takt med inflationen
+        indexed_hint: Deaktiver for faste beløb, f.eks. afdrag på et lån.
+        save: Gem
+      new:
+        heading: Tilføj udgift eller indtægt
+      edit:
+        heading: Rediger udgift eller indtægt
+      create:
+        success: Tilføjet
+      update:
+        success: Gemt
+      destroy:
+        success: Slettet
+    monte_carlo:
+      unavailable: Denne plan kan ikke simuleres. Indtast dit fødselsår, den alder,
+        du planlægger at gå på pension, og din pensionsdato.
+      success_rate: Sandsynlighed for, at pengene rækker
+      success_rate_hint: Andel af %{paths} simulerede markeder, hvor pengene rækker
+        til planens afslutning, med pensionering i %{year}.
+      stress: Hvis de værste år kommer først
+      stress_hint: De samme afkast, hvor de enkelte simuleringers dårligste år ligger
+        i starten af pensionsperioden.
+      confident_year: Tidligste pensionsår ved %{target} sikkerhed
+      at_age: som %{age}-årig
+      no_confident_year: Ingen pensionsår når målet før alder %{end_age}.
+      heatmap: Succeschance opdelt efter forventet afkast (rækker) og opsparingsprocent
+        (kolonner)
+      heatmap_axes: Afkast / opsparing
+      assumptions: De årlige afkast svinger omkring det forventede afkast med en volatilitet
+        på %{volatility}, uafhængigt af hinanden hvert år. Før skat.

@@ -1,0 +1,310 @@
+da:
+  recurring_transactions:
+    title: Tilbagevendende transaktioner
+    upcoming: Kommende tilbagevendende transaktioner
+    projected: Forventet
+    recurring: Tilbagevendende
+    expected_today: Forventes i dag
+    expected_in:
+      one: Forventes om %{count} dag
+      other: Forventes om %{count} dage
+    day_of_month: Dag %{day} i måneden
+    frequency_presets:
+      once: Én gang
+      monthly: Månedligt
+      weekly: Ugentligt
+      biweekly: Hver anden uge
+      semimonthly: To gange om måneden
+      quarterly: Kvartalsvist
+      semiannual: Hver 6. måned
+      annual: Årligt
+      custom: Brugerdefineret tidsplan
+      interval: Brugerdefineret interval
+    frequency_interval_units:
+      weekly: uger
+      monthly: måneder
+      yearly: år
+    frequency:
+      monthly: Hver måned den %{day}.
+      weekly: Ugentligt om %{weekday}
+      biweekly: Hver anden uge om %{weekday}
+      semimonthly: To gange om måneden, den %{first}. og den %{second}.
+      quarterly: Hvert kvartal den %{day}.
+      semiannual: Hver 6. måned den %{day}.
+      annual: Hvert år den %{day}. %{month}
+      once: Én gang
+      once_on: Én gang den %{date}
+      every_n_weeks: Hver %{interval}. uge om %{weekday}
+      every_n_months: Hver %{interval}. måned den %{day}.
+      every_n_years: Hvert %{interval}. år den %{day}. %{month}
+      custom: Brugerdefineret tidsplan
+      last_day: sidste dag
+    identify_patterns: Identificer mønstre
+    cleanup_stale: Ryd op i forældede
+    actions:
+      edit_payment_link: Rediger betalingslink
+      pause: Sæt på pause
+      resume: Genoptag
+      delete: Fjern
+    pay_action:
+      pay: Betal
+      pay_aria: Betal %{name} (åbner i et nyt faneblad)
+      add_link: Tilføj link
+      add_link_aria: Tilføj et betalingslink for %{name}
+      autopay: Automatisk betaling
+      autopay_aria: '%{name} betales automatisk; åbn portalen i et nyt faneblad'
+    new:
+      title: Ny regning
+      income_title: Ny indtægt
+      start_from_title: Lad os tage udgangspunkt i en tilbagevendende betaling, vi har
+        opdaget
+      start_from_income_title: Lad os tage udgangspunkt i en fast indbetaling, vi
+        har fundet
+      start_from_hint: Valgfrit. Hvis du vælger en, udfyldes formularen blot; du kan
+        stadig ændre alt.
+      candidate_meta: '%{count}× · senest %{date}'
+      search_all_prompt: Kan du ikke finde det, du leder efter?
+      search_all_cta: Søg i alle dine transaktioner
+      pick_different: Start fra en anden transaktion
+      smart_fill: Smart-fill med AI
+      smart_fill_applied: AI har foreslået disse værdier på baggrund af betalingshistorikken.
+        Tjek dem, inden du gemmer.
+      covered_title: Denne transaktion er allerede opført på en regning
+      covered_body: '%{name} har allerede registreret denne betaling, så en ny regning
+        ville medføre, at den blev talt med to gange.'
+      covered_open: Åbn regning
+      covered_suggested_title: Sure har allerede foreslået en regning for denne betaling
+      covered_suggested_body: '%{name} ligger i dine forslag. Bekræft den for at begynde
+        at registrere den, så en ny regning ikke tæller denne betaling med to gange.
+        Tilsvarende betalinger knyttes automatisk sammen, og du kan knytte denne betaling
+        til regningen.'
+      covered_confirm: Bekræft regningen
+      covered_create_anyway: Opret alligevel en separat regning
+      covered_income_title: Denne indbetaling er allerede opført som en indtægt
+      covered_income_body: '%{name} registrerer allerede denne indbetaling, så hvis
+        den tilføjes igen, vil den blive talt med to gange.'
+      covered_income_open: Åbn indtægt
+      covered_income_suggested_title: Sure har allerede foreslået denne indtægt
+      covered_income_suggested_body: '%{name} ligger i dine forslag. Tilføj den for
+        at begynde at registrere den, så denne indbetaling ikke tælles med to gange.
+        Matchende indbetalinger knyttes automatisk sammen, og du kan knytte denne
+        til fra indtægten.'
+      covered_income_confirm: Tilføj indtægt
+      covered_income_create_anyway: Tilføj alligevel en separat indtægt
+    smart_fills:
+      stop: Stop
+      create:
+        failed: Det var ikke muligt at analysere betalingshistorikken lige nu. Formularen
+          bevarede transaktionens egne værdier.
+        waiting: Analyserer denne betalings historik for at udfylde regningens
+          detaljer.
+        worker_unhealthy: Den baggrundsproces, der kører AI-opgaver, kan være nede
+          eller køre med forsinkelse.
+      result:
+        failed: Det var ikke muligt at analysere denne transaktions historik lige
+          nu. Selve transaktionens værdier er stadig tilgængelige.
+        stopped: Stoppet. Modellen kan stadig afslutte denne anmodning; der vil ikke
+          ske nogen ændringer her.
+        no_changes: Analysen blev afsluttet uden, at der blev foreslået ændringer
+          til denne betaling.
+        access_revoked: Denne transaktion er ikke længere tilgængelig, så forslaget
+          kan ikke vises.
+    pick_entry:
+      title: Find en transaktion at starte med
+      income_title: Find en indbetaling, du kan starte med
+      hint: Når du vælger en, udfyldes formularen blot; du kan stadig ændre alt.
+      search_placeholder: Søg efter navn, noter eller forhandler
+      back: Tilbage til formularen
+      showing_recent: Her vises dine %{count} seneste resultater. Brug søgefunktionen
+        for at indsnævre søgeresultaterne.
+      no_results: Der er ingen resultater for »%{query}«. Prøv med færre ord, eller
+        gå tilbage og udfyld formularen selv.
+    picker_row:
+      claimed: Del af %{name}
+    create:
+      success: Regning tilføjet
+      success_income: Indtægt tilføjet
+      due_date_required: Indtast regningens næste forfaldsdato
+      amount_invalid: Indtast beløbet som et almindeligt tal
+      amount_too_precise: Brug højst 4 decimaler
+      account_invalid: Vælg en konto, som du kan tilføje regninger til, eller lad
+        feltet være tomt
+      category_invalid: Vælg en af dine kategorier, eller lad feltet stå tomt
+      already_exists: Denne regning findes allerede
+    edit:
+      trigger_label: Rediger regning
+      title: Rediger %{name}
+      income_title: Rediger indtægt · %{name}
+    form:
+      payment_url_label: Betalingslink
+      payment_url_placeholder: bank.example.com/pay
+      payment_url_hint: Her kan du betale denne regning. Åbnes i et nyt faneblad fra
+        dine lister over tilbagevendende og kommende betalinger.
+      bank_reference_label: Bankreference
+      bank_reference_placeholder: Kontrakt- eller kundenummer
+      reference_only_label: Match kun på reference
+      reference_only_hint: Se bort fra regningens navn og modtageren; kun betalinger,
+        hvor notatet indeholder den relevante reference, matches. Der kræves en bankreference.
+      bank_reference_hint: Et fast token fra betalingsformålet (Verwendungszweck).
+        Betalinger på denne konto, hvor betalingsformålet indeholder dette token,
+        stemmer overens med denne regning, uanset beløb eller dato, medmindre betalingen
+        er knyttet til en anden forhandler end den, der er angivet på den forhandlerbundne
+        regning. Brug noget karakteristisk, der består af mindst 3 tegn.
+      autopay_label: Betales automatisk
+      autopay_hint: Behold den på din liste over regninger, men hold op med at betragte
+        den som en opgave, der skal udføres.
+      more_options: Flere muligheder
+      notes_label: Noter
+      notes_placeholder: Konto 4821, debiteret via Amex
+      notes_hint: Alt, hvad du ønsker at have foran dig, når du betaler. Det fremgår
+        af regningen.
+      apply_to_siblings:
+        one: Brug også dette link til den anden %{name}-regning
+        other: Brug også dette link til de øvrige %{count} %{name}-regninger
+      submit: Gem regning
+      submit_income: Gem indtægt
+      income_name_label: Kilde
+      income_name_placeholder: Arbejdsgiver, kunde, bijob
+      income_amount_label: Beløb pr. udbetaling
+      income_due_on_label: Næste lønningsdag
+      income_account_label: Indsættes på
+      income_frequency_hint: Hvor ofte du får løn. Vælg de indstillinger,
+        der passer til din lønningsdag.
+      income_frequency_label: Hvor ofte du får løn
+      income_frequency_new_hint: Oplysningerne om lønningsdagen stammer fra ovenstående
+        dato. Du kan justere tidsplanen, når du har gemt den.
+      income_notes_placeholder: Direkte indbetaling, fordelt på to konti
+      income_notes_hint: Er der noget, man bør huske på i forbindelse med denne indtægt?
+      name_label: Navn
+      name_placeholder: Husleje, el, Netflix
+      amount_label: Beløb
+      first_due_on_label: Næste forfaldsdato
+      account_label: Betalt fra
+      account_blank: Enhver konto
+      bill_type_label: Type
+      installment_count_label: Antal betalinger
+      installment_count_hint: Planen udløber efter dette antal betalinger og viser
+        fremskridtet indtil da.
+      renews_on_label: Fornyes
+      trial_ends_on_label: Prøveperioden udløber
+      amount_edit_hint: Gælder for regninger, der forfalder fra nu af. For regninger,
+        der allerede er forfaldne, gælder det oprindelige beløb fortsat.
+      income_amount_edit_hint: Dette gælder for udbetalinger fremover. Beløbet
+        for allerede forfaldne udbetalinger forbliver uændret.
+      cancelled_on_label: Opsagt
+      cancelled_on_hint: Du noterer datoen til eget brug. Sæt regningen på pause for
+        at forhindre, at der kommer flere.
+      category_blank: Ingen kategori
+      frequency_new_hint: Datooplysningerne stammer fra den ovenstående forfaldsdato.
+        Du kan justere tidsplanen efter at have gemt den.
+      frequency_label: Hvor ofte
+      frequency_hint: Hvor ofte denne regning forfalder. Vælg de datooplysninger,
+        der passer til dit kontoudtog.
+      once_on_label: Forfaldsdato
+      income_once_on_label: Den
+      once_hint: Skal betales én gang på denne dato. Den gentages ikke. Markér transaktionen
+        som engangsbetaling, så den ikke indgår i dine gennemsnit.
+      income_once_hint: Forekommer én gang på denne dato. Den gentages ikke. Markér
+        transaktionen som engangstransaktion, så den ikke indgår i dine gennemsnit.
+      once_new_hint: Skal betales én gang på ovenstående dato. Den gentages ikke.
+        Markér transaktionen som engangsbetaling, så den ikke indgår i dine gennemsnit.
+      income_once_new_hint: Forekommer én gang på ovenstående dato. Den gentages ikke.
+        Markér transaktionen som engangstransaktion, så den ikke indgår i dine gennemsnit.
+      frequency_day_label: På dag
+      frequency_interval_label: Gentages hver
+      frequency_interval_unit_label: Enhed
+      frequency_second_day_label: Og dag
+      frequency_weekday_label: Den
+      frequency_month_label: I
+    update:
+      success: Regningen er blevet opdateret
+      once_date_locked: Denne betaling er allerede registreret, så datoen kan ikke
+        ændres.
+      success_with_siblings:
+        one: Regningen er opdateret, og betalingslinket er blevet kopieret til 1 anden
+          regning
+        other: Regningen er opdateret, og betalingslinket er blevet kopieret til %{count}
+          andre regninger
+    manage:
+      title: Dine regninger findes på siden »Regninger«
+      description: Her kan du registrere, redigere, sætte på pause og betale alt.
+        Denne side styrer registreringen.
+      cta: Åbn alle regninger
+    settings:
+      enable_label: Aktivér tilbagevendende transaktioner
+      enable_description: Registrer automatisk tilbagevendende transaktionsmønstre,
+        og vis kommende forventede transaktioner.
+    settings_updated: Indstillingerne for tilbagevendende transaktioner er blevet
+      opdateret
+    info:
+      title: Automatisk mønstergenkendelse
+      manual_description: Du kan manuelt identificere mønstre eller rydde op i forældede
+        tilbagevendende transaktioner ved hjælp af knapperne ovenfor.
+      automatic_description: 'Den automatiske identifikation fortsætter også efter:'
+      triggers:
+      - CSV-import er afsluttet (transaktioner, handler, konti osv.)
+      - Når en synkronisering med en udbyder er afsluttet (Plaid, SimpleFIN osv.)
+    identified: Der er identificeret %{count} tilbagevendende transaktionsmønstre
+    identify_already_running: Registreringen er allerede i gang. Kom tilbage om et
+      øjeblik.
+    cleaned_up: '%{count} forældede tilbagevendende transaktioner er blevet ryddet
+      op'
+    marked_inactive: Sat på pause. Den vises ikke igen, før du genoptager den.
+    marked_active: Genoptaget.
+    deleted: Regningen er fjernet. Der er ikke blevet rørt ved dine transaktioner.
+    deleted_income: Indtægten er fjernet. Der er ikke foretaget ændringer i dine transaktioner.
+    confirm_delete: Vil du fjerne %{name} fra dine regninger? Dine transaktioner forbliver
+      nøjagtigt, som de er. Dette fjerner kun regningen og dens betalingsplan.
+    confirm_delete_income: Vil du fjerne %{name} som indkomst? Dine transaktioner forbliver
+      nøjagtigt, som de er. Dette fjerner kun indkomsten og den tilhørende oversigt.
+    marked_as_recurring: Transaktionen er markeret som tilbagevendende
+    already_exists: Der findes allerede en manuel tilbagevendende transaktion for
+      dette mønster
+    already_covered: Denne transaktion svarer allerede til en tilbagevendende transaktion
+    creation_failed: Det lykkedes ikke at oprette en tilbagevendende transaktion.
+      Kontroller venligst transaktionsoplysningerne, og prøv igen.
+    unexpected_error: Der opstod en uventet fejl under oprettelsen af den tilbagevendende
+      transaktion
+    amount_range: 'Interval: %{min} til %{max}'
+    empty:
+      title: Der blev ikke fundet nogen tilbagevendende transaktioner
+      description: Klik på »Identificer mønstre« for automatisk at finde tilbagevendende
+        transaktioner i din transaktionshistorik.
+    table:
+      merchant: Navn
+      amount: Beløb
+      frequency: Frekvens
+      next_date: Næste dato
+      last_occurrence: Sidste forekomst
+      status: Status
+      actions: Handlinger
+    status:
+      active: Aktiv
+      inactive: Sat på pause
+      suggested: Mulig regning
+      paused: Sat på pause
+      ended: Afvist
+    suggested:
+      title: Mulige nye regninger
+      seen_count:
+        one: set én gang
+        other: set %{count} gange
+      collapsed_hint: Tryk for at gennemgå
+      confirm: Tilføj regning
+      dismiss: Ikke en regning
+    suggested_income:
+      title: Mulige nye indtægter
+      confirm: Tilføj indtægt
+      dismiss: Ikke en indtægt
+    confirmed: Regningen er blevet tilføjet til dine tilbagevendende transaktioner
+    confirmed_income: Indtægten er blevet tilføjet til dine tilbagevendende transaktioner
+    dismissed: Afvist. Dette mønster vil ikke blive foreslået igen.
+    badges:
+      manual: Manuel
+    transfer_marked_as_recurring: Overførsel markeret som tilbagevendende
+    transfer_already_exists: Der findes allerede en tilbagevendende overførsel for
+      dette kontopar
+    transfer_creation_failed: Det lykkedes ikke at oprette en tilbagevendende overførsel.
+      Kontroller venligst overførselsoplysningerne, og prøv igen.
+    transfer_feature_disabled: Tilbagevendende transaktioner er deaktiveret for denne
+      familie

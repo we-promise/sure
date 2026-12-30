@@ -1,0 +1,7 @@
+da:
+  activerecord:
+    errors:
+      models:
+        simplefin_account:
+          no_balance: En SimpleFin-konto skal have enten en aktuel saldo eller en
+            disponibel saldo

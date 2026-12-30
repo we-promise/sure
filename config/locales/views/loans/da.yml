@@ -1,0 +1,193 @@
+da:
+  loans:
+    edit:
+      edit: Rediger %{account}
+      stale_rate_schedule: Denne formular er forældet. Genindlæs lånet, og indsend
+        dine ændringer igen. Der er ikke blevet gemt noget.
+    form:
+      interest_rate: Rentesats
+      interest_rate_placeholder: '5.25'
+      initial_balance: Oprindelig lånesaldo
+      day_count_convention: Rentegrundlag
+      day_count_convention_actual_365: Faktisk/365
+      day_count_convention_actual_actual: Faktisk/faktisk
+      day_count_convention_hint: Sådan beregner din långiver hver periode i forhold
+        til et år. Metoden »Faktisk/365« fordeler omkostningerne efter månedens længde
+        og er standard for realkreditlån i Storbritannien og Australien. Metoden »30/360«
+        fordeler omkostningerne med en fast tolvtedel, hvilket er den metode, Sure
+        altid har anvendt.
+      day_count_convention_thirty_360: 30/360 (fast tolvtedel)
+      rate_type: Rentetype
+      term_months: Løbetid (måneder)
+      term_months_placeholder: '360'
+      none: Ingen
+      subtype_prompt: Vælg lånetype
+      subtype_none: Ingen
+      rate_type_adjustable: Justerbar
+      rate_type_fixed: Fast
+      rate_type_variable: Variabel
+      rate_changes: Renteændringer
+      rate_changes_hint: Hver række angiver den sats, der gælder fra dens ikrafttrædelsesdato
+        indtil den næste. Hvis du indtaster en dato igen, erstattes den pågældende
+        række i stedet for at tilføje en ny.
+      rate_changes_empty: Der er ikke registreret nogen renteændringer. Lånet løber
+        til ovenstående rentesats.
+      rate_change_effective_date: Ikrafttrædelsesdato
+      rate_change_rate: Rente
+      rate_change_add: Tilføj renteændring
+      rate_change_remove: Fjern
+      start_date: Stiftelsesdato
+      start_date_hint: Datoen, hvor lånet blev udbetalt. Saldohistorikken for et nyt lån starter
+        på denne dato, ikke på datoen for startbalancen. Lad feltet stå tomt, hvis
+        du vil bruge datoen for startbalancen.
+      down_payment: Udbetaling
+      insurance_rate: Forsikringspræmie
+      insurance_rate_placeholder: '0.36'
+      insurance_rate_hint: En årlig sats, der opkræves månedligt sammen med afdraget.
+        Den faste sats beregnes på grundlag af den oprindelige saldo, mens den faldende
+        følger restgælden.
+      insurance_rate_type: Forsikringstype
+      insurance_rate_type_decreasing_life: Faldende
+      insurance_rate_type_level_term: Fast
+      principal_only_transfers: Tilknyttede overførsler omfatter kun hovedstolen
+      principal_only_transfers_hint: Aktivér denne indstilling, når du kun overfører
+        hovedstolen og bogfører renterne separat. Lad indstillingen være deaktiveret,
+        når den tilknyttede overførsel udgør den fulde betaling.
+    new:
+      title: Indtast låneoplysninger
+    overview:
+      interest_rate: Rentesats
+      monthly_payment: Månedlig ydelse
+      not_applicable: Ikke relevant
+      original_payoff_date: Oprindelig udløbsdato
+      original_principal: Oprindelig hovedstol
+      remaining_principal: Resterende hovedstol
+      term: Løbetid
+      type: Type
+      unknown: Ukendt
+    subtypes:
+      auto:
+        long: Billån
+        short: Billån
+      business:
+        long: Erhvervslån
+        short: Erhvervslån
+      home_equity:
+        long: Friværdilån
+        short: Friværdi
+      line_of_credit:
+        long: Kreditramme
+        short: Kreditramme
+      mortgage:
+        long: Realkreditlån
+        short: Realkreditlån
+      other:
+        long: Andet lån
+        short: Andet lån
+      student:
+        long: Studielån
+        short: Studielån
+    tabs:
+      extra_repayments:
+        amount_label: Ekstra afdrag
+        amount_placeholder: '0.00'
+        apply: Anvend
+        baseline_not_cleared: Ifølge den nuværende afdragsplan vil dette lån ikke
+          være afbetalt ved den oprindelige udløbsdato, og der vil stadig være et
+          restbeløb på %{balloon}, så der er ingen tidligere dato eller rentebesparelse
+          at sammenligne med. Med dette ekstra beløb bliver lånet afbetalt på ovennævnte
+          dato.
+        clear: Ryd
+        comparison_basis: Sammenlignet med at betale den nuværende ydelse uden
+          noget ekstra, ud fra dagens saldo.
+        dated_note: Ugentlige og fjortendages ekstraindbetalinger medregnes ved den
+          næste ydelse efter, at hver enkelt er betalt, så den sparede rente er, hvis
+          overhovedet, angivet konservativt.
+        extra: Ekstra
+        extra_not_cleared: Selv med dette ekstra beløb er lånet ikke afbetalt ved
+          den oprindelige udløbsdato. Prøv med et større beløb.
+        frequencies:
+          fortnightly: Hver anden uge
+          monthly: Månedligt
+          weekly: Ugentligt
+        frequency_label: Hvor ofte
+        interest_saved: Rentebesparelse
+        intro: Se, hvor meget hurtigere lånet bliver afbetalt, og hvor meget du sparer
+          i renter, hvis du hver uge, hver anden uge eller hver måned betaler et ekstra
+          beløb ud over dine faste afdrag.
+        invalid_amount: Indtast et tal på nul eller derover, angivet i cifre.
+        invalid_frequency: Vælg mellem hver uge, hver anden uge eller hver måned.
+        months_sooner:
+          zero: Afbetalt i samme måned
+          one: '%{count} måned tidligere'
+          other: '%{count} måneder tidligere'
+        no_scheduled_repayments: Der er ikke længere nogen planlagte afdrag på dette
+          lån, men der er stadig en restgæld, så der er ingen ydelse, der kan
+          lægges oveni.
+        not_applicable: Der er ikke længere noget tilbage at afdrage på dette lån,
+          så der er ingen ekstra afdrag at beregne.
+        payoff_with_extra: Indfrielse med ekstra afdrag
+        revised_schedule: Revideret afdragsplan
+        revised_schedule_intro: Hver ydelse med det ekstra beløb, indtil lånet er
+          afbetalt. Ydelsen er det planlagte afdrag; det ekstra beløb er det, du
+          lægger oveni i den pågældende periode.
+        total_cost: Samlede omkostninger fra i dag
+        total_cost_not_cleared: Ikke indfriet ved den oprindelige udløbsdato
+        total_cost_saved: '%{amount} mindre end uden ekstra afdrag'
+        variable_rate_notice: Renten på dette lån ændrer sig over tid. Disse tal tager
+          højde for de renteændringer, der allerede er registreret; en ændring, der
+          endnu ikke er registreret, vil ændre tallene.
+      repayment_progress:
+        estimated_interest: Renten beregnes ud fra oversigten.
+        incomplete_data: Nogle betalinger kunne ikke omregnes til lånets valuta, så
+          disse samletal kan være ufuldstændige.
+        instalment: Ydelse %{number} · %{date}
+        insurance: Forsikring
+        interest: Renter
+        of_original: af %{amount}
+        paid_so_far: Betalt indtil videre · %{date}
+        principal: Hovedstol
+        principal_and_interest: Hovedstol + renter
+        repaid: Tilbagebetalt
+        total: I alt
+      schedule:
+        date: Dato
+        description: Beregnet ud fra den oprindelige saldo, rente og løbetid, med
+          startdato %{start_date}. Ekstra indbetalinger er ikke medregnet.
+        variable_rate_notice: Renten på dette lån ændrer sig over tid. Afdragsplanen
+          tilpasses ved hver registreret ændring, idet den oprindelige udløbsdato
+          bevares, og ydelsens størrelse justeres; en ændring, der endnu ikke er
+          registreret, vil ændre disse tal.
+        opening_payment: Første ydelse
+        forecasted_payoff_date: Forventet indfrielsesdato
+        forecasted_payoff_not_converged: Ikke afbetalt med den aktuelle ydelse
+        interest: Renter
+        monthly_payment: Månedlig ydelse
+        not_applicable: Ikke relevant
+        number: '#'
+        payment: Ydelse
+        principal: Hovedstol
+        remaining_balance: Restgæld
+        total_cost: Samlede omkostninger
+        total_interest: Samlede renter
+      overview:
+        insurance_rate_only: '%{rate} om året'
+        interest_rate: Rentesats
+        leverage: Gearing
+        leverage_band_conservative: Konservativ
+        leverage_band_high: Høj
+        leverage_band_moderate: Moderat
+        leverage_multiple: '%{ratio} gange'
+        loan_to_value: '%{percentage} % belåningsgrad (af købsprisen)'
+        monthly_payment: Månedlig ydelse
+        not_applicable: Ikke relevant
+        original_payoff_date: Oprindelig udløbsdato
+        original_principal: Oprindelig hovedstol
+        remaining_principal: Resterende hovedstol
+        total_cost: Samlede omkostninger
+        total_cost_with_insurance: Samlede omkostninger inkl. forsikring
+        total_insurance: Forsikring
+        term: Løbetid
+        type: Type
+        unknown: Ukendt
+        edit_loan_details: Rediger låneoplysninger

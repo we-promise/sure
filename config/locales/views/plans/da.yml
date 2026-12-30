@@ -1,0 +1,47 @@
+da:
+  plans:
+    show:
+      title: Plan
+      subtitle: Bestem selv, hvor dine penge skal hen – hvad du bruger, og hvad du
+        sparer op.
+    budget_card:
+      title: Denne måned
+      edit_budget: Rediger budget
+      of_total: af %{total}
+      days_left:
+        one: 1 dag tilbage
+        other: '%{count} dage tilbage'
+      percent_used: '%{percent} % brugt'
+      top_categories: Topkategorier
+      view_budget: Se det fulde budget
+      empty_body: Fastlæg et månedligt forbrugsmål og grænser for de enkelte kategorier
+        for at se, hvordan det går i denne måned.
+      set_up: Læg budgettet for denne måned
+    retirement_card:
+      title: Økonomisk uafhængighed
+      empty_title: Hvornår kunne du holde op med at arbejde?
+      empty_body: Lav en plan for at få et overblik over dit tal for økonomisk uafhængighed,
+        hvor langt du er nået, og i hvilket år dine opsparinger vil gøre det muligt
+        for dig at gå på pension.
+      set_up: Læg en plan
+    goals_card:
+      title: Dine mål
+      currency_warning:
+        one: 1 mål udelukker saldi i %{currencies} (der er endnu ingen valutakurs).
+        other: '%{count} mål udelukker saldi i %{currencies} (der er endnu ingen valutakurs).'
+      new_goal: Nyt mål
+      active_count:
+        one: 1 aktivt
+        other: '%{count} aktive'
+      of_targets: '%{total} på tværs af målene'
+      behind_count:
+        one: 1 bagud i forhold til tempoet
+        other: '%{count} bagud i forhold til tempoet'
+      pending_count:
+        one: 1 afventende tilsagn
+        other: '%{count} afventende tilsagn'
+      all_on_pace: Alt forløber efter planen
+      active_goals: Aktive mål
+      pending_marker: afventer
+      runway: '%{months} måneders likviditetsreserve · %{pace} pr. måned'
+      all_goals: Alle mål

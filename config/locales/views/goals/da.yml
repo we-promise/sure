@@ -1,0 +1,450 @@
+da:
+  goals:
+    currency_warning:
+      title: Nogle saldi medtages ikke
+      body:
+        one: Der findes endnu ingen vekselkurs for %{from} → %{to}, så %{from}-saldoer
+          er ikke medregnet i dette samlede beløb.
+        other: Der foreligger endnu ingen valutakurser fra %{from} til %{to}, så disse
+          saldi er ikke medregnet i dette samlede beløb.
+      settings_link: Indstillinger for valutakursudbyder
+    color_picker:
+      trigger_label: Vælg farve og ikon
+      color_heading: Farve
+      icon_heading: Ikon
+      poor_contrast: Dårlig kontrast – vælg en mørkere farve eller
+      auto_adjust: automatisk justering.
+    index:
+      title: Mål
+      subtitle: Spar op til det, der betyder noget.
+      new_goal: Nyt mål
+      empty_filtered: Der er ingen matchende mål.
+      pending_pledges_callout: Du har nogle udestående tilsagn. De bekræftes ved den
+        næste synkronisering.
+      kpi:
+        contributed_label: Indbetalt · inden for de sidste 30 dage
+        velocity_delta_up: ↑ %{percent} %% i forhold til de seneste 30 dage
+        velocity_delta_down: ↓ %{percent} %% i forhold til de seneste 30 dage
+        velocity_delta_flat: i forhold til de foregående 30 dage
+        velocity_delta_zero_base: De første 30 dage af aktiviteten
+        needs_this_month_label: Behov i denne måned
+        needs_this_month_sub:
+          one: 1 mål bagud i forhold til tempoet
+          other: '%{count} mål bagud i forhold til tempoet'
+        needs_this_month_zero_sub: Ingen mål bag tempoet
+        on_track_label: Målene er på rette spor
+        on_track_value: '%{on_track} af %{total}'
+        on_track_sub_parts:
+          reached:
+            one: 1 nået
+            other: '%{count} nået'
+          behind:
+            one: 1 bagud
+            other: '%{count} bagud'
+          no_date:
+            one: 1 uden en frist
+            other: '%{count} uden en frist'
+          paused:
+            one: 1 sat på pause
+            other: '%{count} sat på pause'
+          pace_unknown:
+            one: 1 med ukendt tempo
+            other: '%{count}, hastighed ukendt'
+        on_track_sub_all_good: Alle aktive mål er på rette spor
+        on_track_all_caught_up: Nu er du helt ajour
+      goals_section:
+        heading: Mål
+        subtitle: Spar op til det, der betyder noget.
+      ongoing_section:
+        heading: Mål
+      archived_section:
+        heading: Arkiveret
+      search:
+        placeholder: Søg mål…
+        aria_label: Søg mål
+        empty: Der er ingen matchende mål.
+        empty_with_query: Der findes ingen mål, der svarer til »%{query}«.
+        empty_with_filter: Der er ingen mål, der matcher dette filter.
+        empty_with_both: Der er ingen mål, der svarer til »%{query}« med dette filter.
+        clear_search: Ryd søgning
+        show_all: Vis alle
+      chips_aria: Filtrer mål efter status
+      chips:
+        all: Alle
+        on_track: På rette spor
+        behind: Bagud
+        no_target_date: Åben
+        paused: Sat på pause
+        completed: Afsluttet
+    new:
+      heading: Nyt mål
+      subtitle: Spar op til noget bestemt.
+    edit:
+      heading: Rediger mål
+      save: Gem ændringer
+    create:
+      success: Mål oprettet.
+    update:
+      success: Målet er blevet opdateret.
+    destroy:
+      success: Målet er slettet.
+    pause:
+      success: Målet er sat på pause.
+      invalid_transition: Målet kan ikke sættes på pause fra sin nuværende tilstand.
+    resume:
+      success: Målet er genoptaget.
+      invalid_transition: Målet kan ikke genoptages fra den nuværende tilstand.
+    complete:
+      success: Målet er markeret som fuldført.
+      invalid_transition: Målet kan ikke gennemføres i sin nuværende tilstand.
+    archive:
+      success: Målet er arkiveret.
+      invalid_transition: Målet kan ikke arkiveres fra den nuværende tilstand.
+    unarchive:
+      success: Målet er gendannet.
+      invalid_transition: Målet kan ikke gendannes fra sin nuværende tilstand.
+    reopen:
+      success: Målet er genåbnet.
+      invalid_transition: Målet kan ikke genåbnes i sin nuværende tilstand.
+    consume:
+      title: Registrer et udgiftsbeløb
+      subtitle: '%{goal}'
+      amount_label: Hvor meget brugte du?
+      amount_hint: '%{saved} støtter i øjeblikket dette mål.'
+      account_label: Fra hvilken konto?
+      earmark_note: Det beløb, du registrerer, er ikke længere reserveret til dette
+        mål, så dine andre mål på den pågældende konto får deres andel tilbage.
+      goal_currency_hint: Indtast beløbet i %{currency}. For en konto i en anden valuta
+        omregnes beløbet til dagens kurs, før det trækkes fra den pågældende kontos
+        øremærkede beløb.
+      cancel: Annuller
+      submit: Registrer
+      success: '%{amount} registreret som brugt.'
+      errors:
+        missing_exchange_rate: Der findes endnu ingen valutakurs for denne kontos
+          valuta, så dette udgiftsbeløb kan ikke bogføres.
+        non_positive: Indtast et tal større end nul.
+        maintained: En reserve tages af og genopfyldes, den bruges ikke op — underskuddet
+          vises allerede på målet.
+        exceeds_target: Det er mere, end dette mål nogensinde havde til hensigt at
+          spare.
+        account_required: Dette mål finansieres via flere konti — angiv, hvilken konto
+          pengene stammer fra.
+        account_not_linked: Den konto dækker ikke udgifterne til dette mål.
+        not_active: Dette mål er ikke længere aktivt, så der kan ikke registreres
+          noget i forbindelse med det.
+        exceeds_earmark: Det er mere, end der er afsat til dette formål.
+        transaction_already_claimed: Denne udstrømning er allerede blevet tilskrevet.
+        transaction_not_found: Denne udstrømning kan ikke længere henføres til noget.
+        no_linked_account: Der er ikke længere nogen finansieringskonto tilknyttet
+          dette mål.
+    unattributed_outflows:
+      heading: Der blev trukket penge fra disse konti
+      body: Hvis noget af dette beløb er blevet brugt på %{goal}, skal du sige til,
+        så tæller det ikke længere med i målet.
+      attribute: Så var det slut
+    show:
+      edit: Rediger
+      consume: Jeg brugte en del af disse penge
+      pause: Pause
+      resume: Genoptag
+      complete: Markér som færdig
+      archive: Arkiver
+      unarchive: Gendan
+      reopen: Genåbn mål
+      delete: Slet
+      reserve_shortfall:
+        heading: Reserven ligger under målsaldoen
+        body: Du har %{saved} ud af %{target}. Tilføj %{missing} for at bringe saldoen
+          tilbage til målsaldoen.
+      record_pledge_cta: Registrer tilsagn
+      pledge_just_transferred: Registrer en overførsel, du har foretaget
+      pledge_just_saved: Registrer de penge, du har sat til side
+      funding_accounts_heading: Finansieringskonti
+      funding_accounts:
+        earmarked_of: '%{earmarked} ud af %{balance}'
+        converted: ≈ %{amount}
+        rate_unavailable: Der er endnu ingen valutakurs, så denne konto medregnes
+          ikke.
+        empty:
+          heading: Der er endnu ikke knyttet nogen finansieringskonti
+          body: Rediger målet for at knytte de indskudskonti, du sparer op på, til
+            det.
+      notes: Noter
+      funding_last_30d: de seneste 30 dage
+      funding_last_90d: de seneste 90 dage
+      milestone: '%{percent} % · %{date}'
+      status_callout:
+        depleted: '%{amount} under målsaldoen — fyld op for at genoprette reserven'
+        behind: spar yderligere %{amount} pr. måned for at indhente det forsømte
+        behind_covered: Uindfriede tilsagn udligner forskellen
+        on_track: når målet omkring %{date}
+        no_target_date: fastsæt en måldato for at sætte en slutdato
+        pace_unknown: Det er endnu ikke muligt at beregne en vækst på baggrund af
+          disse konti; det kræver en opdatering af saldoen for det seneste år samt
+          et års saldohistorik
+      pending_pledge:
+        title:
+          zero: 'Afventer: %{amount} til %{account} · udløber i dag'
+          one: 'Afventer: %{amount} til %{account} · 1 dag tilbage'
+          other: 'Afventer: %{amount} til %{account} · %{count} dage tilbage'
+        body_transfer: Bekræftes automatisk, når Sure registrerer en indbetaling,
+          der matcher, ved den næste synkronisering.
+        body_manual: Bekræftes ved din næste manuelle redigering af saldoen.
+        pledged_at: Tilsagt for %{time_ago} siden
+        extend: Forlæng med 7 dage
+        cancel: Annuller
+        confirm_cancel_title: Vil du annullere dette tilsagn?
+        confirm_cancel_body: Tilsagnet på %{amount} vil blive fjernet. Du kan når
+          som helst registrere et nyt.
+        confirm_cancel_cta: Annuller tilsagn
+      header:
+        target: Mål %{amount}
+        target_by: Mål %{amount} den %{date}
+        target_by_past: Mål %{amount} · skulle have været %{date}
+      ring:
+        including_used: Inklusive %{amount}, der allerede er brugt
+        saved: Gemt
+        of: af %{target}
+        to_go: '%{amount} tilbage'
+        of_target: af målet
+        market_value: Markedsværdi %{amount}
+        basis:
+          balance: Beregner, hvad kontiene er værd i dag
+          contributions: Tæller kun det, du har lagt i
+        basis_at_completion:
+          balance: Man regnede ud, hvad kontiene var værd, da målet var nået
+          contributions: Der blev kun talt det med, som du havde indbetalt, da målet
+            var nået
+        aria_label: Mål %{percent} % fuldført. %{amount} ud af %{target} gemt.
+        aria_label_with_used: Mål %{percent} % fuldført. %{amount} ud af %{target},
+          inklusive %{used}, der allerede er brugt.
+      projection:
+        heading: Prognose
+        legend_saved: Gemt
+        legend_projection: Prognose
+        legend_required: Påkrævet
+        reserve: En reserve har en målsaldo, så der er ingen målstrege at fastlægge.
+        reached: Du har ramt målet. Der er ikke brug for nogen beregning.
+        no_target_date: Der er ikke fastsat en måldato. Fastlæg en, så der er en slutdato
+          for projektet.
+        no_pace: Der er endnu ikke indbetalt noget. Indsæt penge på en tilknyttet
+          konto for at oprette en prognose.
+        pace_never_reaches: På denne afkastkurve når dit nuværende tempo ikke op på
+          målet.
+        pace_unknown: Der er endnu ikke nok historiske data for disse konti til at
+          beregne et tempo, så der er ingen prognose.
+        behind: Med det nuværende tempo når vi ikke målet.
+        assumed_return: Hvis man antager %{rate} om året.
+        on_track_html: Med dit nuværende tempo vil du nå dette mål omkring <strong
+          class="text-primary whitespace-nowrap">%{date}</strong>.
+        aria_label: Prognosediagram for %{name}
+        today_marker: I dag
+        tooltip_projected: 'Forventet: %{amount}'
+        tooltip_saved: 'Gemt: %{amount}'
+        tooltip_target_relation: '%{percent} % af målet på %{target}'
+        target_label: Mål · %{amount}
+        shortfall_label: '%{amount} mangler'
+      catch_up:
+        title: Spar yderligere %{amount} pr. måned for at indhente det forsømte
+        body: 'Nuværende tempo: %{avg} pr. måned · der kræves %{required} pr. måned
+          for at nå dit mål.'
+        adjust_target_cta: Juster i stedet målet
+      confirm_complete_title: Skal dette mål markeres som afsluttet?
+      confirm_complete_body: De penge, der var afsat til dette formål, frigives til
+        dine andre mål på samme konto. Det fjernes fra listen over igangværende projekter,
+        men du kan stadig arkivere det eller gendanne det senere.
+      confirm_complete_body_short: Du er på %{progress} %, %{saved} ud af %{target}.
+        Vil du markere dette som din præstation i stedet for det oprindelige mål?
+        Vil du fortsætte, eller vil du lukke dette og justere målet i stedet?
+      confirm_complete_cta: Markér som færdig
+      confirm_archive_title: Skal dette mål arkiveres?
+      confirm_archive_body: Arkiverede mål forsvinder fra hovedlisten. Du kan gendanne
+        dem senere. Arkivering registrerer ikke, hvad du har opnået — sørg for først
+        at markere målet som afsluttet, hvis du ønsker, at denne oplysning skal bevares.
+      confirm_archive_cta: Arkiver
+      confirm_delete_title: Skal dette mål slettes?
+      confirm_delete_body: '%{name} og dets tilsagnshistorik slettes permanent. Dine
+        tilknyttede konti, saldi og transaktioner påvirkes ikke. Hvis du i stedet
+        ønsker at gemme det som en oversigt, kan du arkivere det.'
+      confirm_delete_cta: Slet mål
+      paused_banner:
+        title: Dette mål er sat på pause
+        body: Genoptag, så du kan følge med i dine fremskridt.
+        resume_cta: Genoptag mål
+      archived_banner:
+        title: Dette mål er arkiveret
+        body: Gendan det for at fortsætte med at bidrage, eller lad det stå som en
+          optegnelse.
+        restore_cta: Gendan mål
+      celebration:
+        heading_reserve: Bevar uændret
+        body_reserve: Din reserve har nået målsaldoen, %{saved} ud af %{target}. Der
+          er intet at gøre — den forbliver øremærket.
+        heading: Målet er nået. Godt gået.
+        body_reached: Du har nået dit mål på %{saved} ud af %{target}. Indsamlingen
+          er endnu ikke afsluttet — pengene er stadig øremærket til formålet.
+        close_cta: Luk dette mål
+        close_hint: Når du lukker posten, frigives de øremærkede midler til dine andre
+          formål på samme konto. Gør dette, når du rent faktisk har brugt pengene.
+        frozen: Opnået den %{date} · %{amount}
+        body: Målet er afsluttet med %{saved} ud af %{target}. Behold det som en optegnelse,
+          eller arkiver det nu.
+        archive_cta: Arkiver mål
+      inactive:
+        heading_paused: Dette mål er sat på pause
+        heading_archived: Dette mål er arkiveret
+        body: '%{saved} ud af %{target} er gemt indtil videre.'
+      no_target_date:
+        heading: Tilføj en måldato
+        body: Fastlæg en deadline for at sætte en målstreg og holde styr på det nødvendige
+          tempo.
+        cta: Fastlæg en måldato
+      empty:
+        heading: Der er endnu ikke indbetalt noget
+        body: Foretag en overførsel til din tilknyttede konto. Det bliver registreret
+          ved den næste synkronisering. Eller opdater saldoen på din manuelle konto.
+    errors:
+      not_found: Dette mål kunne ikke findes. Det er muligvis blevet slettet.
+    states:
+      active: Aktiv
+      paused: Sat på pause
+      completed: Afsluttet
+      archived: Arkiveret
+    status:
+      funded: Finansieret
+      depleted: Skal fyldes op
+      on_track: På rette spor
+      behind: Bagud
+      reached: Nået
+      completed: Afsluttet
+      no_target_date: Åben
+      pace_unknown: Tempo ukendt
+      paused: Sat på pause
+      archived: Arkiveret
+    empty_state:
+      heading: Der er endnu ikke oprettet nogen mål
+      body: Sæt et mål, tilknyt de konti, du sparer op på, og se, hvordan dine fremskridt
+        vokser.
+      subtitle: Sæt dig et mål, og begynd at spare op til det.
+      new_goal: Sæt dit første mål
+      no_depository_accounts: Du skal have mindst én indskudskonto (løbende konto,
+        opsparingskonto, HSA, fastforrentet indskud, pengemarkedskonto), før du kan
+        oprette et mål.
+      add_account: Tilføj en konto
+    goal_card:
+      including_used: Inklusive %{amount}, der allerede er brugt
+      partial_total: Nogle saldi medtages ikke (der er endnu ingen valutakurs)
+      no_accounts: Ingen tilknyttede konti
+      n_accounts: '%{first} + %{count}'
+      left: tilbage
+      aria_progress: '%{percent} % af %{target}'
+      accounts:
+        one: 1 konto
+        other: '%{count} konti'
+      no_target_date: Åben
+      completed: Afsluttet
+      past_due: Forfaldet
+      days_left:
+        one: 1 dag tilbage
+        other: '%{count} dage tilbage'
+      pace_with_target: '%{avg} pr. måned · mål: %{target} pr. måned'
+      pace_no_target: '%{avg} i måneden (i gennemsnit)'
+      pace_unknown_with_target: Tempo ukendt · mål %{target} pr. måned
+      pace_unknown: Tempo ukendt
+      footer_paused: Sat på pause
+      footer_archived: Arkiveret
+      footer_reserve_intact: Finansieret
+      footer_reserve_short: '%{amount} at fylde op'
+      footer_reached: Målet er nået
+      footer_catch_up: Spar %{amount} pr. måned for at indhente det forsømte
+      footer_no_deadline: Åben
+      pending_pledge: Afventende tilsagn
+      pending_count:
+        one: 1 afventende
+        other: '%{count} afventende'
+      footer_no_pledges: Der er endnu ingen tilsvarende tilsagn
+      footer_last_today: Det seneste tilsagn blev indfriet i dag
+      footer_last_days:
+        one: Det seneste tilsagn blev matchet for 1 dag siden
+        other: Det seneste bidrag blev matchet for %{count} dage siden
+    form:
+      target_modes:
+        fixed: Et fast beløb
+        months_of_expenses: Udgifter for et antal måneder
+      progress_basis_locked: Fremskridtet for dette mål blev fastfrosset, da det blev
+        afsluttet. Genåbn det eller gendan det for at ændre, hvad der tæller med i
+        målet.
+      progress_bases:
+        balance:
+          label: Hvad kontiene er værd i dag
+          hint: Markedsværdi. Investeringsgevinster og -tab tæller med i målet.
+        contributions:
+          label: Kun det, jeg har lagt i
+          hint: Nettobidrag. Markedsgevinster og -tab er ikke medregnet.
+      kinds:
+        one_off:
+          hint: Spar op til noget, og luk derefter målet, når du har brugt pengene.
+          label: Engangsmål
+        maintained:
+          hint: En saldo, man skal holde øje med, ligesom en nødfond. Den lukkes aldrig.
+          label: Reserve til vedligeholdelse
+      create: Opret mål
+      save: Gem ændringer
+      suggested_with_date: Spar {monthly}/måned på tværs af {accounts} for at nå målet
+        til tiden.
+      suggested_no_date: Fastlæg en måldato for at sætte en slutdato.
+      errors:
+        name_required: Giv dit mål et navn.
+        amount_required: Sæt et mål, der ligger over nul.
+        accounts_required: Vælg mindst én finansieringskonto.
+      earmark:
+        headroom: '{left} der er tilbage til øremærkning på denne konto.'
+        converted: Dette øremærkede beløb ≈ {amount}.
+        prorata: Dine mål på denne konto beløber sig til {total}, hvilket giver en
+          saldo på {balance} — de vil blive opfyldt forholdsmæssigt.
+        whole_balance: Denne konto skal dække det beløb, der er tilbage, når de øvrige
+          øremærkede midler er brugt.
+        whole_balance_alone: Dette mål vil bruge hele saldoen på denne konto.
+      fields:
+        target_mode: Sådan fastsættes målsaldoen
+        target_months: Udgifter pr. måned
+        target_months_hint: Beregnes på ny den 1. i hver måned ud fra dit gennemsnitlige
+          månedlige forbrug.
+        name: Navn
+        name_placeholder: Nødfond, udbetaling til huskøb…
+        target_amount: Målbeløb
+        target_balance: Målsaldo
+        target_balance_pending: Det viser sig, når man sparer op
+        target_balance_hint: Baseret på dit gennemsnitlige månedlige forbrug i de
+          ovenstående måneder. Opdateres hver måned.
+        target_date: Måldato
+        expected_annual_return: Forventet årligt afkast (%)
+        expected_annual_return_placeholder: '0'
+        expected_annual_return_balance_trend: Saldoens udvikling for en tilknyttet
+          konto afspejler allerede væksten.
+        expected_annual_return_hint: Valgfrit. Det beløb, som de tilknyttede konti
+          forventes at indbringe om året, med månedlig rentetilskrivning. Udfyld ikke,
+          hvis der er tale om kontanter. Anvendes ikke, når kun det beløb, du indbetaler,
+          tæller med.
+        color: Farve
+        notes: Bemærkninger (valgfrit)
+        notes_placeholder: En påmindelse til dit fremtidige jeg…
+        funding_accounts: Finansieringskonti
+        progress_basis: Hvad tæller med i dette mål
+        funding_accounts_hint: Saldoen på dette mål er saldoen (eller den øremærkede
+          del) på disse konti.
+        whole_balance: 'Tomt felt: samlet saldo'
+        earmark_for: Bevillingsbeløb for %{account}
+        earmark_hint: Lad feltet for beløbet stå tomt, hvis du vil donere hele saldoen
+          på den pågældende konto.
+        currency_conversion_hint: Konti kan anvende forskellige valutaer. Samletotalerne
+          omregnes til %{currency}, mens kontoreserverne forbliver i den enkelte kontos
+          valuta.
+      subtypes:
+        checking: Lønkonto
+        savings: Opsparing
+        hsa: HSA
+        cd: CD
+        money_market: Pengemarkedet
+        other: Andet

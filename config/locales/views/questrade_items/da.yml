@@ -1,0 +1,287 @@
+da:
+  questrade_items:
+    default_name: Questrade-forbindelse
+    sync_status:
+      no_accounts: Der blev ikke fundet nogen konti
+      synced:
+        one: '%{count} konto synkroniseret'
+        other: '%{count} konti synkroniseret'
+      synced_with_setup: '%{linked} synkroniseret, %{unlinked} skal konfigureres'
+    institution_summary:
+      none: Ingen tilknyttede institutioner
+      count:
+        one: '%{count} institution'
+        other: '%{count} institutioner'
+    errors:
+      provider_not_configured: Questrade-udbyderen er ikke konfigureret
+    sync:
+      status:
+        importing: Importerer konti fra Questrade...
+        processing: Behandler beholdninger og aktiviteter...
+        calculating: Beregner saldi...
+        importing_data: Importerer kontodata...
+        checking_setup: Konfigurationen af kontoen kontrolleres...
+        needs_setup: '%{count} konti skal konfigureres...'
+      success: Synkroniseringen er startet
+    panel:
+      eyebrow: Opsætning · kun på computer
+      help_text: Questrade API-dokumentation
+      disconnect: Afbryd forbindelsen
+      disconnect_confirm: Vil du afbryde forbindelsen til Questrade? Dette fjerner
+        forbindelsen og ophæver sammenkædningen af de synkroniserede konti.
+      steps:
+        s1_html: Log ind på <a href="https://my.questrade.com" target="_blank" rel="noopener
+          noreferrer" class="text-primary font-medium underline">Questrade-portalen</a>
+          via en browser på en stationær computer. API-indstillingerne er ikke tilgængelige
+          i mobilappen.
+        s2: Åbn »Indstillinger«, og rediger IQ API-indstillingerne under »Generelle
+          indstillinger«.
+        s3_html: I modalvinduet for API-adgang skal du klikke på <strong>Administrer</strong>
+          under <strong>Mine applikationer</strong>.
+        s4: Registrer en personlig app med et navn og en beskrivelse, og gem derefter.
+        s5: Tilføj en ny enhed, og generer et token.
+        s6: Indsæt det genererede token nedenfor, og gem.
+      setup_instructions: 'Opsætningsvejledning:'
+      step_1: Gå ind på dit Questrade-kontrolpanel for at hente dine loginoplysninger
+      step_2: Indtast dine loginoplysninger nedenfor, og klik på knappen »Gem«
+      step_3: Når forbindelsen er oprettet, skal du gå til fanen »Konti« for at oprette
+        nye konti
+      field_descriptions: 'Feltbeskrivelser:'
+      optional: (Valgfrit)
+      required: (obligatorisk)
+      optional_with_default: (valgfrit, standardværdien er %{default_value})
+      save_button: Gem konfiguration
+      update_button: Opdater konfiguration
+      token_refresh_hint: Questrade-tokens fornyes automatisk, hver gang dine konti
+        synkroniseres. Hvis en forbindelse ikke har været brugt i over 7 dage og dermed
+        er udløbet, skal du indsætte et nyt token her for at genaktivere den uden
+        at afbryde forbindelsen.
+      status_configured_html: Konfigureret og klar til brug. Gå til fanen <a href="%{accounts_path}"
+        class="link">Konti</a> for at administrere og oprette konti.
+      status_not_configured: Ikke konfigureret
+      fields:
+        refresh_token:
+          label: Opdateringstoken
+          description: Dit Questrade-opdateringstoken
+          placeholder_new: Indsæt opdateringstoken her
+          placeholder_update: Indtast et nyt opdateringstoken for at opdatere
+        api_server:
+          label: API-server
+          description: Din Questrade API-server
+          placeholder_new: Indsæt API-serveren her
+          placeholder_update: Indtast den nye API-server for at opdatere
+    create:
+      success: Questrade-forbindelsen er oprettet
+    update:
+      success: Questrade-forbindelsen er opdateret
+    destroy:
+      success: Questrade-forbindelsen er blevet fjernet
+    index:
+      title: Questrade-forbindelser
+    loading:
+      loading_message: Indlæser Questrade-konti...
+      loading_title: Indlæser
+    link_accounts:
+      all_already_linked:
+        one: Den valgte konto (%{names}) er allerede tilknyttet
+        other: 'Alle %{count} valgte konti er allerede tilknyttet: %{names}'
+      api_error: 'API-fejl: %{message}'
+      invalid_account_names:
+        one: Det er ikke muligt at knytte en konto med et tomt navn
+        other: '%{count} konti med tomme navne kan ikke knyttes sammen'
+      link_failed: Det lykkedes ikke at sammenkæde konti
+      no_accounts_selected: Vælg venligst mindst én konto
+      no_api_key: Questrade API-nøgle blev ikke fundet. Konfigurer den venligst under
+        »Udbyderindstillinger«.
+      partial_invalid: '%{created_count} konto/konti er nu tilknyttet; %{already_linked_count}
+        var allerede tilknyttet; %{invalid_count} konto/konti havde ugyldige navne'
+      partial_success: '%{created_count} konto/konti er nu tilknyttet. %{already_linked_count}
+        konto/konti var allerede tilknyttet: %{already_linked_names}'
+      success:
+        one: '%{count} konto er nu tilknyttet'
+        other: '%{count} konti er nu tilknyttet'
+    questrade_item:
+      kind: Mæglervirksomhed
+      accounts_need_setup: Konti skal konfigureres
+      delete: Slet forbindelse
+      deletion_in_progress: Sletning i gang...
+      error: Fejl
+      more_accounts_available:
+        one: Der er %{count} konto mere til rådighed
+        other: Der er %{count} konti mere til rådighed
+      no_accounts_description: Denne forbindelse har endnu ingen tilknyttede konti.
+      no_accounts_title: Ingen konti
+      provider_name: Questrade
+      requires_update: Forbindelsen skal opdateres
+      setup_action: Konfigurer nye konti
+      setup_description: '%{linked} ud af %{total} konti er tilknyttet. Vælg kontotyper
+        til dine nyligt importerede Questrade-konti.'
+      setup_needed: Nye konti er klar til konfiguration
+      status: Synkroniseret for %{timestamp} siden
+      status_never: Aldrig synkroniseret
+      status_with_summary: Sidst synkroniseret for %{timestamp} siden – %{summary}
+      syncing: Synkroniserer...
+      total: I alt
+      unlinked: Ikke tilknyttet
+      update_credentials: Opdater adgangsoplysninger
+    select_accounts:
+      accounts_selected: valgte konti
+      api_error: 'API-fejl: %{message}'
+      cancel: Annuller
+      configure_name_in_provider: Kan ikke importere – du bedes indstille kontonavnet
+        i Questrade
+      description: Vælg de konti, du vil knytte til din %{product_name}-konto.
+      link_accounts: Tilknyt valgte konti
+      no_accounts_found: Der blev ikke fundet nogen konti. Kontroller venligst konfigurationen
+        af din API-nøgle.
+      no_api_key: Questrade API-nøglen er ikke konfigureret. Konfigurer den venligst
+        under Indstillinger.
+      no_credentials_configured: Du bedes først konfigurere dine Questrade-loginoplysninger
+        under »Udbyderindstillinger«.
+      no_name_placeholder: (Intet navn)
+      title: Vælg Questrade-konti
+    select_existing_account:
+      page_title: Tilknyt en Questrade-konto
+      dialog_title: Tilknyt en Questrade-konto
+      linking_label: Tilknytter
+      none_available: Der er ingen ikke-tilknyttede Questrade-konti.
+      buttons:
+        cancel: Annuller
+        link: Tilknyt
+      account_already_linked: Denne konto er allerede knyttet til en udbyder
+      all_accounts_already_linked: Alle Questrade-konti er allerede tilknyttet
+      api_error: 'API-fejl: %{message}'
+      balance_label: 'Saldo:'
+      cancel: Annuller
+      cancel_button: Annuller
+      configure_name_in_provider: Kan ikke importere – du bedes indstille kontonavnet
+        i Questrade
+      connect_hint: Tilknyt en Questrade-konto for at aktivere automatisk synkronisering.
+      description: Vælg en Questrade-konto, der skal knyttes til denne konto. Transaktionerne
+        synkroniseres og renses automatisk for dubletter.
+      header: Tilknyt Questrade
+      link_account: Tilknyt konto
+      link_button: Tilknyt denne konto
+      linking_to: 'Tilknytter til:'
+      no_account_specified: Der er ikke angivet nogen konto
+      no_accounts: Der blev ikke fundet nogen ikke-tilknyttede Questrade-konti.
+      no_accounts_found: Der blev ikke fundet nogen Questrade-konti. Kontroller venligst
+        konfigurationen af din API-nøgle.
+      no_api_key: Questrade API-nøglen er ikke konfigureret. Konfigurer den venligst
+        under Indstillinger.
+      no_credentials_configured: Du bedes først konfigurere dine Questrade-loginoplysninger
+        under »Udbyderindstillinger«.
+      no_name_placeholder: (Intet navn)
+      settings_link: Gå til udbyderindstillinger
+      subtitle: Tilknyt denne konto til en af dine Questrade-konti
+      title: Tilknyt %{account_name} til Questrade
+    link_existing_account:
+      account_already_linked: Denne konto er allerede knyttet til en udbyder
+      api_error: 'API-fejl: %{message}'
+      invalid_account_name: Det er ikke muligt at knytte en konto med et tomt navn
+      provider_account_already_linked: Denne Questrade-konto er allerede knyttet til
+        en anden konto
+      provider_account_not_found: Questrade-konto ikke fundet
+      missing_parameters: Der mangler obligatoriske parametre
+      no_api_key: Questrade API-nøgle blev ikke fundet. Konfigurer den venligst under
+        »Udbyderindstillinger«.
+      success: '%{account_name} er nu tilknyttet Questrade'
+    setup_accounts:
+      page_title: Konfigurer Questrade-konti
+      dialog_title: Opret dine Questrade-konti
+      all_linked: Alle Questrade-konti er allerede tilknyttet.
+      import_as: Importer som
+      buttons:
+        cancel: Annuller
+        create: Opret konti
+        done: Færdig
+      types:
+        investment: Investering
+        depository: Kontanter / Indskud
+        skip: Spring denne konto over
+      account_type_label: 'Kontotype:'
+      accounts_count:
+        one: Der er %{count} konto til rådighed
+        other: Der er %{count} tilgængelige konti
+      all_accounts_linked: Alle dine Questrade-konti er allerede oprettet.
+      api_error: 'API-fejl: %{message}'
+      creating: Opretter konti...
+      fetch_failed: Det lykkedes ikke at hente konti
+      import_selected: Importer valgte konti
+      instructions: Vælg de konti, du vil importere fra Questrade. Du kan vælge flere
+        konti.
+      no_accounts: Der blev ikke fundet nogen ikke-tilknyttede konti via denne Questrade-forbindelse.
+      no_accounts_to_setup: Der er ingen konti, der skal konfigureres
+      no_api_key: Questrade API-nøglen er ikke konfigureret. Kontroller venligst dine
+        forbindelsesindstillinger.
+      select_all: Vælg alt
+      account_types:
+        skip: Spring denne konto over
+        depository: Lønkonto eller opsparingskonto
+        credit_card: Kreditkort
+        investment: Investeringskonto
+        crypto: Kryptovalutakonto
+        loan: Lån eller realkreditlån
+        other_asset: Andre aktiver
+      subtype_labels:
+        depository: 'Kontotype:'
+        credit_card: ''
+        investment: 'Investeringstype:'
+        crypto: ''
+        loan: 'Lånetype:'
+        other_asset: ''
+      subtype_messages:
+        credit_card: Kreditkort oprettes automatisk som kreditkortkonti.
+        other_asset: Der kræves ingen yderligere indstillinger for »Andre aktiver«.
+        crypto: Der vil blive oprettet kryptovalutakonti til at holde styr på beholdninger
+          og transaktioner.
+      subtypes:
+        depository:
+          checking: Lønkonto
+          savings: Opsparing
+          hsa: Sundhedsopsparing (HSA)
+          cd: Indskudsbevis
+          money_market: Pengemarkedskonto
+        investment:
+          brokerage: Mæglerkonto
+          pension: Pension
+          retirement: Pensionering
+          401k: 401(k)
+          roth_401k: Roth 401(k)
+          403b: 403(b)
+          tsp: Opsparingsordning (TSP)
+          529_plan: 529-plan
+          hsa: Sundhedsopsparing (HSA)
+          mutual_fund: Investeringsfond
+          ira: Traditionel IRA
+          roth_ira: Roth IRA
+          angel: Angel-investering
+        loan:
+          mortgage: Realkreditlån
+          student: Studielån
+          auto: Billån
+          other: Andet lån
+      balance: Saldo
+      cancel: Annuller
+      choose_account_type: 'Vælg den rigtige kontotype for hver Questrade-konto:'
+      create_accounts: Opret konti
+      creating_accounts: Opretter konti...
+      historical_data_range: 'Historisk dataperiode:'
+      subtitle: Vælg, hvordan de enkelte konti skal importeres
+      sync_start_date_help: Vælg, hvor langt tilbage du vil synkronisere transaktionshistorikken.
+      sync_start_date_label: 'Start synkroniseringen af transaktioner fra:'
+      title: Opret dine Questrade-konti
+    setup_required:
+      title: Tilslut først Questrade
+      not_configured_title: Questrade er endnu ikke tilsluttet
+      not_configured_description: Tilføj din Questrade-forbindelse under »Udbyderindstillinger«,
+        og vend derefter tilbage hertil for at sammenkæde konti.
+      go_to_provider_settings: Gå til udbyderindstillinger
+    complete_account_setup:
+      all_skipped: Alle konti blev sprunget over. Der blev ikke oprettet nogen konti.
+      creation_failed: 'Det lykkedes ikke at oprette konti: %{error}'
+      no_accounts: Der er ingen konti, der skal oprettes.
+      success: '%{count} konto/konti er oprettet.'
+    preload_accounts:
+      no_credentials_configured: Du bedes først konfigurere dine Questrade-loginoplysninger
+        under »Udbyderindstillinger«.

@@ -1,0 +1,31 @@
+da:
+  activerecord:
+    errors:
+      models:
+        monarch_import:
+          missing_columns: I filen %{file} mangler kolonne %{columns}. Er det den
+            rigtige Monarch-eksport?
+          malformed_csv: 'Filen %{file} er ikke en læsbar CSV-fil: %{error}'
+          invalid_number: '%{value} er ikke et tal'
+          invalid_date: '%{value} er ikke en dato i formatet 2024-01-31'
+          date_out_of_range: '%{value} ligger uden for datoerne, der kan importeres
+            i Sure (%{from} til %{to})'
+          blank_account: En række har ikke noget kontonavn. Kontroller, at filen er
+            en Monarch-eksport.
+          blank_transaction_id: En transaktion har ingen ID. Kontroller, at filen
+            er en eksport af Monarch-transaktioner.
+          opening_balance_changed: Startbalancen på %{account} ændrede sig under importen.
+            Gennemgå importen og offentliggør den igen.
+          target_not_supported: Sure kan ikke længere importere til %{accounts}.
+            Modtagerne skal være manuelle konti uden beholdninger eller handler. Vælg
+            andre modtagere, og offentliggør igen.
+          no_accounts: Eksportfilerne indeholder ingen konti. Kontroller, at du har
+            eksporteret de rigtige filer fra Monarch.
+          files:
+            balances: saldoer
+            transactions: transaktioner
+        import/monarch_account_mapping:
+          target_taken: '%{account} er allerede angivet som destination for en anden
+            Monarch-konto. Vælg en anden konto for %{monarch}, eller importer den
+            som en ny konto.'
+

@@ -1,0 +1,4 @@
+da:
+  pdf_import_mailer:
+    next_steps:
+      subject: Dit PDF-dokument er blevet analyseret – %{product_name}

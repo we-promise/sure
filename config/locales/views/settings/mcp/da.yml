@@ -1,0 +1,26 @@
+da:
+  settings:
+    mcp:
+      show:
+        page_title: MCP-server
+        connect_title: Tilslut en AI-assistent
+        connect_subtitle: Indsæt denne URL i Claude.ai (eller en hvilken som helst
+          MCP-kompatibel klient) for at forbinde den til din Sure-konto.
+        copy_url: Kopier
+        copied: Kopieret!
+        how_to_connect_title: Sådan tilslutter du Claude
+        step_1: Åbn Claude.ai, og gå til Indstillinger → Tilpas → Tilslutninger.
+        step_2: Klik på »Tilføj forbindelse« og indsæt ovenstående MCP-server-URL.
+        step_3: Klik på »Connect« — du bliver omdirigeret til Sure, hvor du skal logge
+          ind og godkende adgangen.
+        step_4: Når tilladelsen er givet, kan Claude se dine konti, transaktioner
+          og saldooplysninger.
+        connected_title: Tilsluttede klienter
+        connected_subtitle: Disse apps har i øjeblikket adgang til dine Sure-data.
+          Tilbagekald adgangen for dem, du ikke længere bruger.
+        unknown_client: Ukendt klient
+        connected_ago: Tilsluttet for %{time} siden
+        revoke: Tilbagekald
+        revoke_confirm: Skal adgangen for denne klient tilbagekaldes?
+      revoke:
+        revoked: Forbindelsen er afbrudt.

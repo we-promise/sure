@@ -1,0 +1,332 @@
+da:
+  reports:
+    index:
+      title: Rapporter
+      subtitle: Omfattende indsigt i din økonomiske situation
+      export: Eksporter CSV
+      print_report: Udskriv rapport
+      tag_filter:
+        all: Alle tags
+        selected:
+          one: '%{count} tag'
+          other: '%{count} tags'
+        search: Søg i tags
+        apply: Anvend
+      section_aria: Afsnit %{title}. Tryk på Enter eller mellemrumstasten for at markere
+        og ændre rækkefølgen, og brug derefter piletasterne til at flytte.
+      sections_aria: Rapportafsnit
+      built_at: Opdateret for %{time} siden
+      updating: opdateres i baggrunden
+      refresh: Opdater
+      periods:
+        monthly: Månedligt
+        quarterly: Kvartalsvist
+        ytd: År til dato
+        last_6_months: De seneste 6 måneder
+        last_12_months: De seneste 12 måneder
+        all_time: Altid
+        custom: Brugerdefineret periode
+      date_range:
+        from: Fra
+        to: Til
+      showing_period: Viser data fra %{start} til %{end}
+      previous_period: Forrige periode
+      next_period: Næste periode
+      shortcut_hint: '%{action} (%{key})'
+      today: I dag
+      period_label:
+        quarterly: '%{quarter}. kvartal %{year}'
+        ytd: År til dato %{year}
+        past_year: '%{year}'
+        last_6_months: '%{start} – %{end}'
+        last_12_months: '%{start} – %{end}'
+        all_time: '%{start} – %{end}'
+      period_picker:
+        quarter: '%{quarter}. kvartal %{year}'
+        ytd: År til dato %{year}'
+      previous_year: Forrige år
+      next_year: Næste år
+      previous_decade: Forrige årti
+      next_decade: Næste årti
+    invalid_date_range: Slutdatoen må ikke ligge før startdatoen. Datoerne er byttet
+      om.
+    summary:
+      total_income: Samlede indtægter
+      total_expenses: Samlede udgifter
+      net_savings: Nettoopsparing
+      budget_performance: Budgetopfyldelse
+      vs_previous: i forhold til den foregående periode
+      income_minus_expenses: Indtægter minus udgifter
+      of_budget_used: af det anvendte budget
+      no_budget_data: Der foreligger ingen budgetoplysninger for denne periode
+    budget_performance:
+      title: Budgetopfyldelse
+      spent: Brugt
+      budgeted: Budgetteret
+      remaining: Resterende
+      over_by: Over med
+      shared: delt
+      suggested_daily: '%{amount} foreslået pr. dag i de %{days} resterende dage'
+      no_budgets: Der er ikke oprettet nogen budgetkategorier for denne måned
+      status:
+        good: På rette spor
+        warning: Nær grænsen
+        over: Over budget
+    trends:
+      title: Tendenser og indsigt
+      category_trend:
+        title: Tendenser inden for kategorier
+        subtitle: Månedlige eller årlige samletal for de valgte kategorier, fratrukket
+          refusioner.
+        filtered_by_tags: Filtreret efter tags
+        select: Vælg kategorier
+        selected:
+          one: '%{count} kategori'
+          other: '%{count} kategorier'
+        search: Søg i kategorier
+        apply: Anvend
+        clear: Ryd
+        month: Måned
+        year: År
+        granularity_aria: Trenddetaljeringsgrad
+        data_table: Vis datatabel
+        data_table_caption: Trendværdier pr. periode
+        data_table_period: Periode
+        no_data: Vælg en længere periode for at se en tendens.
+        prompt: Vælg kategorier for at se udviklingen for dem.
+      monthly_breakdown: Månedlig oversigt
+      month: Måned
+      income: Indkomst
+      expenses: Udgifter
+      net: Netto
+      savings_rate: Opsparingsprocent
+      current: nuværende
+      avg_monthly_income: Gennemsnitlig månedlig indkomst
+      avg_monthly_expenses: Gennemsnitlige månedlige udgifter
+      avg_monthly_savings: Gennemsnitlig månedlig opsparing
+      no_data: Der foreligger ingen tendensdata
+      spending_patterns: Forbrugsmønstre
+      weekday_spending: Udgifter på hverdage
+      weekend_spending: Udgifter i weekenden
+      total: I alt
+      avg_per_transaction: Gennemsnit pr. transaktion
+      transactions: Transaktioner
+      insight_title: Indsigt
+      insight_higher_weekend: Du bruger %{percent} % mere pr. transaktion i weekenden
+        end på hverdage
+      insight_higher_weekday: Du bruger %{percent} % mere pr. transaktion på hverdage
+        end i weekenden
+      insight_similar: Dit forbrug pr. transaktion er stort set det samme på hverdage
+        og i weekenden
+      no_spending_data: Der foreligger ingen udgiftsdata for denne periode
+    empty_state:
+      title: Der foreligger ingen data
+      description: Kom i gang med at holde styr på din økonomi ved at indtaste transaktioner
+        eller tilknytte dine konti for at få et samlet overblik
+      add_transaction: Tilføj transaktion
+      add_account: Tilføj konto
+    biggest_expenses:
+      title: De største udgifter
+      one_time: Engangsbetaling
+      limit_aria: Antal udgifter, der skal vises
+      table:
+        name: Navn
+        category: Kategori
+        amount: Beløb
+    transactions_breakdown:
+      title: Oversigt over aktiviteter
+      no_transactions: Der blev ikke fundet nogen aktiviteter for den valgte periode
+        og de valgte filtre
+      filters:
+        title: Filtre
+        category: Kategori
+        account: Konto
+        tag: Tag
+        amount_min: Mindstebeløb
+        amount_max: Maksimumsbeløb
+        date_range: Datointerval
+        all_categories: Alle kategorier
+        all_accounts: Alle konti
+        all_tags: Alle tags
+        apply: Anvend filtre
+        clear: Ryd filtre
+      sort:
+        label: Sorter efter
+        date_desc: Dato (nyeste)
+        amount_desc: Beløb (fra højeste til laveste)
+        amount_asc: Beløb (fra laveste til højeste)
+      export:
+        label: Eksporter
+        csv: CSV
+        excel: Excel
+        pdf: PDF
+        google_sheets: Åbn i Google Sheets
+      table:
+        category: Kategori
+        amount: Beløb
+        type: Type
+        expense: Udgift
+        income: Indkomst
+        uncategorized: Ikke kategoriseret
+        entries:
+          one: '%{count} postering'
+          other: '%{count} posteringer'
+        percentage: '% af det samlede antal'
+      pagination:
+        showing:
+          one: Viser %{count} postering
+          other: Viser %{count} posteringer
+        previous: Forrige
+        next: Næste
+    net_worth:
+      title: Nettoformue
+      current_net_worth: Aktuel nettoformue
+      period_change: Periodeændring
+      assets_vs_liabilities: Aktiver kontra passiver
+      total_assets: Aktiver
+      total_liabilities: Passiver
+      no_assets: Ingen aktiver
+      no_liabilities: Ingen passiver
+    spending_vs_normal:
+      title: Udgifter i forhold til det normale
+      summary_html: '%{total} brugt i denne periode. Det normale for en så lang periode
+        er %{normal}, baseret på %{baseline_start} til %{baseline_end}.'
+      summary_so_far_html: '%{total} brugt indtil videre. Det normale for så mange
+        dage er %{normal}, baseret på %{baseline_start} til %{baseline_end}.'
+      no_history_html: Der er brugt %{total} i denne periode. Der er endnu ikke nok
+        data fra tidligere perioder til at kunne sige, hvad der er normalt.
+      no_history_short: Der er endnu ikke nok data fra tidligere perioder til at kunne
+        foretage en sammenligning.
+      no_spending: Der er ingen udgifter i denne periode.
+      no_changes: Udgifterne lå på det sædvanlige niveau i alle kategorier.
+      treemap_title: Hvad pengene blev brugt på
+      changes_title: Hvad der ændrede sig
+      direct: '%{category} (ingen underkategori)'
+      tooltip:
+        path: '%{parent} › %{category}'
+        total: '%{category}: %{amount}'
+        normal: 'Normal: %{amount}'
+        more: '%{amount} mere end normalt (%{percent})'
+        less: '%{amount} mindre end normalt (%{percent})'
+        more_no_percent: '%{amount} mere end normalt'
+        less_no_percent: '%{amount} mindre end normalt'
+        no_normal: Der findes ingen tidligere data at sammenligne med
+        open: Vælg for at se disse transaktioner
+      legend:
+        less: 50–100 % mindre
+        slightly_less: 15–50 % mindre
+        normal: Omtrent normalt
+        slightly_more: 15–50 % mere
+        more: 50–100 % mere
+        much_more: 100 %+ mere
+    investment_performance:
+      title: Investeringsresultater
+      portfolio_value: Porteføljeværdi
+      total_return: Samlet afkast
+      period_return: Periodens afkast
+      contributions: Indskud i perioden
+      withdrawals: Hævninger i perioden
+      top_holdings: De største positioner
+      holding: Beholdning
+      weight: Vægt
+      value: Værdi
+      return: Afkast
+      accounts: Investeringskonti
+      gains_by_tax_treatment: Gevinster efter skattebehandling
+      unrealized_gains: Urealiserede gevinster
+      realized_gains: Realiserede gevinster
+      total_gains: Samlede gevinster
+      taxable_realized_note: Disse gevinster kan være skattepligtige
+      unconverted_note:
+        one: '%{count} gevinst er ikke medregnet: ingen valutakurs til %{currency}'
+        other: '%{count} gevinster er ikke medregnet: ingen valutakurs til %{currency}'
+      no_data: '-'
+      view_details: Se detaljer
+      holdings_count:
+        one: '%{count} beholdning'
+        other: '%{count} beholdninger'
+      sells_count:
+        one: '%{count} solgt'
+        other: '%{count} solgte'
+      holdings: Beholdninger
+      sell_trades: Salgstransaktioner
+      and_more: + %{count} mere
+    investment_flows:
+      title: Investeringsstrømme
+      description: Hold styr på pengestrømmene ind og ud af dine investeringskonti
+        via indskud og hævninger.
+      contributions: Indskud
+      contributions_description: Penge, der er indskudt i investeringer
+      withdrawals: Hævninger
+      withdrawals_description: Penge, der er hævet fra investeringer
+      net_flow: Nettostrøm
+      net_flow_description: Samlet nettoændring
+    google_sheets_instructions:
+      title_no_key: API-nøgle påkrævet
+      need_key: For at importere data til Google Sheets skal du have en API-nøgle.
+      step1: Gå til Indstillinger → API-nøgler
+      step2: Opret en ny API-nøgle med »læse«-rettighed
+      step3: Kopier API-nøglen
+      step4: 'Føj den til denne URL som: &amp;api_key=DIN_NØGLE'
+      example: Eksempel
+      then_use: Brug derefter den fulde URL sammen med =IMPORTDATA() i Google Sheets.
+      go_to_api_keys: Gå til API-nøgler
+      close: Forstået
+    print:
+      document_title: Regnskabsrapport
+      title: Regnskabsrapport
+      generated_on: Genereret %{date}
+      summary:
+        title: Resumé
+        income: Indkomst
+        expenses: Udgifter
+        net_savings: Nettoopsparing
+        budget: Budget
+        vs_prior: '%{percent} % i forhold til det foregående'
+        of_income: '%{percent} % af indkomsten'
+        used: brugt
+      net_worth:
+        title: Nettoformue
+        current_balance: Aktuel saldo
+        this_period: denne periode
+        assets: Aktiver
+        liabilities: Passiver
+        no_liabilities: Ingen passiver
+      trends:
+        title: Månedlige tendenser
+        month: Måned
+        income: Indkomst
+        expenses: Udgifter
+        net: Netto
+        savings_rate: Opsparingsprocent
+        average: Gennemsnit
+        current_month_note: '* Den aktuelle måned (delvise data)'
+      investments:
+        title: Investeringer
+        portfolio_value: Porteføljeværdi
+        total_return: Samlet afkast
+        period_return: Periodens afkast
+        contributions: Indskud
+        withdrawals: Hævninger
+        this_period: denne periode
+        top_holdings: De største positioner
+        holding: Beholdning
+        weight: Vægt
+        value: Værdi
+        return: Afkast
+      spending:
+        title: Udgifter efter kategori
+        income: Indkomst
+        expenses: Udgifter
+        category: Kategori
+        amount: Beløb
+        percent: '%'
+        more_categories: + %{count} yderligere kategorier
+      biggest_expenses:
+        title: De største udgifter
+        date: Dato
+        name: Navn
+        category: Kategori
+        account: Konto
+        amount: Beløb
+        one_time: Engangsbetaling

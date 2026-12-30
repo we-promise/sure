@@ -1,0 +1,58 @@
+da:
+  activerecord:
+    attributes:
+      goal:
+        name: Navn
+        target_amount: Målbeløb
+        currency: Valuta
+        target_date: Måldato
+        expected_annual_return: Forventet årligt afkast
+        color: Farve
+        notes: Noter
+        state: Status
+        linked_accounts: Forbundne konti
+    errors:
+      models:
+        goal:
+          attributes:
+            base:
+              missing_exchange_rate: Der er endnu ingen valutakurs tilgængelig for
+                en af kontiene i dette mål, så det kan ikke afsluttes.
+              at_least_one_linked_account_required: Vælg mindst én konto, der skal
+                finansiere dette mål.
+              whole_account_conflict_on_restore: 'Dette mål kan ikke gendannes: »%{account_name}«
+                er nu fuldt ud øremærket til »%{goal_name}«. Indtast først et beløb
+                i det ene felt.'
+            target_mode:
+              months_requires_maintained: Kun en reserve, som du selv opretholder,
+                kan have et mål angivet i antal måneders udgifter.
+            target_months:
+              blank: Angiv, hvor mange måneders udgifter denne reserve skal dække.
+              only_with_months_mode: Udgifter pr. måned gælder kun, når målet er fastsat
+                på den måde.
+            linked_accounts:
+              must_be_fundable: Alle tilknyttede konti skal være konti til kontanter,
+                investeringer eller kryptovaluta.
+              must_belong_to_family: De sammenkædede konti skal tilhøre samme familie
+                som målet.
+            kind:
+              locked_while_released: Genåbn dette mål, før det omdannes til et reservemål.
+              locked_once_consumed: Dette mål er allerede registreret som udbetalt,
+                og kan derfor ikke indgå i reserven.
+            progress_basis:
+              locked_once_completed: Genåbn eller gendan dette mål, før du ændrer,
+                hvad der tæller med i det.
+            expected_annual_return:
+              greater_than_or_equal_to: skal være -50 % eller mere
+              less_than_or_equal_to: skal være 50 % eller derunder
+              growth_in_balance_trend: 'kan ikke angives her: En konto, der beregnes
+                ud fra saldoopdateringerne, inkluderer allerede væksten. Lad feltet
+                stå tomt.'
+              horizon_too_long: kan kun anslås op til 100 år frem i tiden. Vælg en
+                tidligere måldato, eller lad feltet stå tomt.
+            target_amount:
+              below_consumed: Det er ikke muligt at indstille et mål, der ligger under
+                det beløb, der allerede er registreret som brugt under dette mål.
+            currency:
+              locked_after_linked: Det er ikke muligt at ændre valutaen, når målet
+                er knyttet til konti.

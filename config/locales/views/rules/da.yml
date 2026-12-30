@@ -1,0 +1,331 @@
+da:
+  rules:
+    no_action: Ingen handling
+    no_condition: Ingen betingelser
+    unsupported_action: Handling, der ikke understøttes
+    notification_baseline_timed_out: Denne regel er stadig deaktiveret. Det tog for
+      lang tid at kontrollere, hvilke transaktioner den allerede matchede, og uden
+      denne kontrol ville den sende en e-mail om dem alle. Forenkle betingelserne,
+      og aktiver den derefter igen.
+    category_rule_cta:
+      close: Luk
+      create_rule: Opret regel
+      description: Skal lignende transaktioner altid kategoriseres sådan?
+      not_today: Ikke i dag
+      turn_off_suggestions: Deaktiver forslag til regler
+      message: Opdateret til %{category_name}
+    classifier_rules:
+      category_classifier: Kategoriklassifikator
+      merchant_matcher: Forhandlermatcher
+    filters:
+      search_label: Søg i regler
+      search_placeholder: Søg efter navn, betingelser og handlinger
+      reset: Nulstil
+      button: Filter
+      done: Færdig
+      active_label: Aktive filtre
+      remove: Fjern filter %{filter}
+      status:
+        label: Status
+        all: Alle statusser
+        active: Aktiv
+        inactive: Inaktiv
+      action_type:
+        label: Handling
+        all: Alle handlinger
+      condition_type:
+        label: Betingelse
+        all: Alle betingelser
+      account:
+        label: Konto
+        all: Alle konti
+      group:
+        label: Gruppe
+        all: Alle grupper
+        none: Ingen gruppe
+    health:
+      page_title: Regeltjek
+      description: Reglerne gælder fra top til bund. Denne rapport kontrollerer for
+        dubletter, konflikter og regler, der ikke har nogen virkning. Den tæller kun
+        resultater fra de konti, du har adgang til.
+      loading: Kontrollerer dine regler…
+      no_findings: Der blev ikke fundet nogen dublerede, modstridende eller overskyggede
+        regler.
+      rule_label: '#%{position} %{name}'
+      inactive: (inaktiv)
+      attributes:
+        category_id: kategori
+        notes: noter
+        merchant_id: forhandler
+        name: navn
+        excluded: udelukket
+        transfer: overførsel eller betaling
+        investment_activity_label: aktivitetsmærke
+      duplicates:
+        title: Dubletter
+        entry_html: '%{rules} har de samme betingelser, startdato og handlinger.'
+      conflicts:
+        title: Konflikter
+        entry_html: '%{rules} har de samme betingelser, men %{attribute} er indstillet
+          forskelligt.'
+        wins_order_html: '%{rule} vinder: den kører først.'
+        wins_stop_html: '%{rule} vinder: Den udløses først og stopper reglerne nedenfor.'
+        no_winner: Ingen af disse regler er aktive, så ingen af dem kører ved synkronisering.
+        uncertain: De matchende transaktioner er usikre, så vinderen kan variere.
+        blocked_html: Ingen regel gælder i denne gruppe. De tidligere regler har forrang
+          (%{rules}).
+      shadowed:
+        title: Overskyggede
+        stopped_html: '%{rule} ændrer intet: %{by} afbryder behandlingen af alle %{count}
+          af de fundne resultater.'
+        claimed_html: '%{rule} ændrer intet: %{attributes} er allerede sat af %{by}
+          i alle %{count} af dens matches.'
+      overlaps:
+        title: Overlapninger
+        entry_html: '%{rule} og %{other}, som kører først, sætter begge %{attributes}.'
+        shared:
+          one: '%{count} ud af de %{total} matches opfylder også ovenstående regel.'
+          other: '%{count} af de %{total} matches opfylder også ovenstående regel.'
+        same_text: Deres betingelser angiver den samme tekst eller en tekst, der indgår
+          heri.
+      match_nothing:
+        title: Der er ingen matches i dag
+      failed:
+        title: Kunne ikke kontrolleres
+    similar_rules:
+      title:
+        one: Der findes allerede en lignende regel
+        other: Der findes allerede lignende regler
+      shared:
+        one: Begge regler finder én transaktion på de konti, du kan se.
+        other: Begge regler giver %{count} matches på de konti, du kan se.
+      wins: Den kører før denne, så når transaktionerne stemmer overens, vinder den.
+      cancel: Annuller
+      save_anyway: Gem alligevel
+    group:
+      rules_count:
+        one: 1 regel
+        other: '%{count} regler'
+      inactive_count:
+        one: 1 inaktiv
+        other: '%{count} inaktive'
+      empty: Der er endnu ingen regler i denne gruppe. Vælg gruppen i en regelformular.
+      activate_all: Aktivér alle regler
+      deactivate_all: Deaktiver alle regler
+      rename: Omdøb
+      delete: Slet gruppe
+      delete_confirm_title: Skal gruppen »%{name}« slettes?
+      delete_confirm_body: Reglerne forbliver, hvor de er, uden en gruppe. Ingen regler
+        slettes.
+    rule:
+      edit: Rediger
+      re_apply_rule: Anvend reglen igen
+      delete: Slet
+      then: SÅ
+      and_more_conditions:
+        one: og endnu en betingelse
+        other: og yderligere %{count} betingelser
+      and_more_actions:
+        one: og endnu en handling
+        other: og yderligere %{count} handlinger
+      action_label_to: '%{label} til %{value}'
+      all_past_and_future: Alle tidligere og fremtidige %{resource}
+      on_or_after: '%{resource} den %{date} eller senere'
+      stop_processing: Stop
+      stop_processing_hint: Reglerne længere nede ændrer ikke de transaktioner, der
+        er omfattet af denne regel.
+      apply_immediately: Med det samme
+      apply_immediately_hint: Kører også umiddelbart efter, at en transaktion er oprettet
+        eller redigeret manuelt, i en masseredigering, i »Kategoriser«, via API’et,
+        af assistenten eller ved en udbydersynkronisering, sammen med de aktive regler,
+        der ligger ovenfor.
+    form:
+      rule_name_label: Regelnavn (valgfrit)
+      rule_name_placeholder: Indtast et navn til denne regel
+      add_condition: Tilføj betingelse
+      add_condition_group: Tilføj betingelsesgruppe
+      unavailable_selection: Elementet er ikke længere tilgængeligt
+      add_action: Tilføj handling
+      all_past_and_future: Alle tidligere og fremtidige %{resource}
+      starting_from: Fra
+      then: SÅ
+      stop_processing_label: Stop behandlingen af yderligere regler
+      stop_processing_description: Regler længere nede på listen ændrer ikke de transaktioner,
+        som denne regel matcher.
+      apply_immediately_label: Gælder straks for nye og ændrede transaktioner
+      apply_immediately_description: Kører umiddelbart efter, at en transaktion er
+        oprettet eller redigeret manuelt, i en masseopdatering, i »Kategoriser«, via
+        API’et, af assistenten eller ved en udbydersynkronisering, og ligeledes om
+        natten.
+      group_label: Gruppe (valgfrit)
+      group_select_label: Gruppe
+      no_group: Ingen gruppe
+      new_group_label: Eller en ny gruppe
+      new_group_placeholder: Navn på en ny gruppe
+      group_hint: Grupperne fastlægger blot rækkefølgen på listen. En regel i en gruppe
+        gælder der, hvor gruppen befinder sig på listen.
+    index:
+      page_title: Regler
+      delete_all_rules: Slet alle regler
+      new_rule: Ny regel
+      ai_cost_warning: AI-baserede regelhandlinger koster penge. Sørg for at indsnævre
+        filtreringen så meget som muligt for at undgå unødvendige omkostninger.
+      rules_heading: Regler
+      rule_health: Regeltjek
+      order_hint: Reglerne gennemføres fra top til bund, herunder reglerne inden for
+        grupperne. Når en regel har fastsat et felt i en transaktion, ændrer reglerne
+        længere nede ikke dette felt. Der tilføjes tags af hver regel, der matcher.
+        Træk regler og grupper for at ændre rækkefølgen.
+      new_group: Ny gruppe
+      reorder_group: Flyt gruppe %{name}. Tryk på Enter eller mellemrumstasten for
+        at markere den, og brug derefter piletasterne til at flytte den.
+      filters:
+        no_matches: Der er ingen regler, der matcher søgningen eller filtrene.
+        drag_disabled: Sorteringen er deaktiveret, mens en søgning eller et filter
+          er aktivt. Nulstil dem for at ændre rækkefølgen.
+      fold_rule: Fold eller udfold regel %{name}
+      reorder_rule: Flyt regel %{name}. Tryk på Enter eller mellemrumstasten for
+        at markere den, og brug derefter piletasterne til at flytte den.
+      no_rules_title: Der er endnu ingen regler
+      no_rules_description: Opret regler, der udfører handlinger på dine transaktioner
+        og andre data ved hver kontosynkronisering.
+    confirm:
+      title: Bekræft ændringerne
+      title_with_name: Bekræft ændringer til »%{name}«
+      apply_notice_html: Du er ved at anvende denne regel på <span class="text-primary
+        font-medium">%{count} %{resource}</span>, der opfylder de angivne kriterier.
+        Bekræft venligst, om du ønsker at gennemføre denne ændring.
+      rules_above_notice:
+        one: Den aktive regel ovenfor udføres først, så resultatet bliver det samme
+          som ved den fulde gennemkørsel.
+        other: De %{count} aktive regler ovenfor udføres først, så resultatet bliver
+          det samme som ved en fuld gennemkørsel.
+      ai_cost_title: Omkostningsestimat ved hjælp af AI
+      ai_cost_with_estimate_html: 'Her vil der blive anvendt kunstig intelligens til
+        at kategorisere %{count} transaktion(er). Anslået pris: <span class="font-semibold">~$%{cost}</span>'
+      ai_cost_no_estimate_html: Dette vil bruge kunstig intelligens til at kategorisere
+        %{count} transaktion(er).
+      cost_unavailable_model: Der foreligger ingen omkostningsoverslag for model »%{model}«.
+      cost_unavailable_no_provider: Omkostningsoverslag er ikke tilgængeligt (der
+        er ikke konfigureret nogen LLM-udbyder).
+      cost_warning: Der kan påløbe omkostninger. Kontakt venligst modeludbyderen for
+        at få de seneste priser.
+      view_usage_history: Vis forbrugshistorik
+      confirm_changes: Bekræft ændringerne
+    ai_unavailable:
+      title: 'AI vil ikke køre for: %{features}'
+    action_executors:
+      append_transaction_notes: Tilføj en linje til transaktionsnoterne
+      set_transaction_notes: Indstil transaktionsnoter
+    actions:
+      to_label: til
+      value_placeholder: Indtast en værdi
+      split:
+        type_fixed: Fast beløb
+        type_percentage: Procentdel
+        type_label: Opdelingstype
+        add_split: Tilføj opdeling
+        name_placeholder: Opdelingsnavn
+        share_label: Beløb eller procentdel
+        category_label: Kategori for opdeling
+        merchant_label: Forhandler for opdeling
+        tags_label: Tags for opdeling
+        remove_split: Fjern opdeling
+        hint: Faste fordelinger trækkes først fra som nøjagtige beløb. Derefter fordeles
+          det resterende beløb i procent. Hvis hver fordeling her bruger et fast beløb,
+          skal du også tilføje en betingelse, der matcher et præcist transaktionsbeløb
+          (f.eks. Beløb = 42,00), da hver matchende transaktion skal have det samme
+          samlede beløb, for at de faste beløb kan stemme. En fordelingsregel kan ikke
+          indeholde andre handlinger.
+        fixed_summary_label: fast
+        summary:
+          one: '%{count} opdeling'
+          other: '%{count} opdelinger'
+    update:
+      success: Reglen er blevet opdateret
+    destroy:
+      success: Reglen er slettet
+    destroy_all:
+      success: Alle regler er slettet
+    apply_all:
+      button: Anvend alle
+      confirm_title: Anvend alle regler
+      confirm_message: Du er ved at anvende %{count} regler, der påvirker %{transactions}
+        unikke transaktioner. Bekræft venligst, om du ønsker at fortsætte.
+      confirm_button: Bekræft og anvend alle
+      success: Alle regler er sat i kø til udførelse
+      ai_cost_title: Omkostningsestimat ved hjælp af AI
+      ai_cost_message: Dette vil bruge kunstig intelligens til at kategorisere op
+        til %{transactions} transaktioner.
+      estimated_cost: 'Anslået pris: ca. %{cost} $'
+      cost_unavailable_model: Der foreligger ingen omkostningsoverslag for model »%{model}«.
+      cost_unavailable_no_provider: Omkostningsestimat er ikke tilgængeligt (der
+        er ikke konfigureret nogen LLM-udbyder).
+      cost_warning: Der kan påløbe omkostninger. Kontakt venligst modeludbyderen for
+        at få de seneste priser.
+      view_usage: Vis forbrugshistorik
+    recent_runs:
+      title: Seneste kørsler
+      description: Se udførelseshistorikken for dine regler, herunder status for succes/fejl
+        og antal transaktioner.
+      unnamed_rule: Regel uden navn
+      columns:
+        date_time: Dato/klokkeslæt
+        execution_type: Type
+        status: Status
+        rule_name: Reglens navn
+        transactions_counts:
+          queued: I kø
+          processed: Behandlet
+          modified: Ændret
+          blocked: Blokeret
+      execution_types:
+        manual: Manuel
+        scheduled: Planlagt
+        immediate: Med det samme
+      statuses:
+        pending: Afventer
+        success: Gennemført
+        failed: Mislykket
+    clear_ai_cache:
+      button: Nulstil AI-cachen
+      confirm_title: Nulstille AI-cachen?
+      confirm_body: Er du sikker på, at du vil nulstille AI-cachen? Dette vil medføre,
+        at AI-reglerne genbehandler alle transaktioner. Dette kan medføre yderligere
+        API-omkostninger.
+      confirm_button: Nulstil cache
+      success: AI-cachen ryddes. Det kan tage et øjeblik.
+    condition_filters:
+      transaction_additional_detail:
+        label: Yderligere oplysninger (nøgle=værdi)
+      transaction_type:
+        income: Indkomst
+        expense: Udgift
+        transfer: Overførsel
+        equal_to: Lig med
+      operators:
+        contains: Indeholder
+        does_not_contain: Indeholder ikke
+        starts_with: Begynder med
+        ends_with: Slutter med
+        matches_regex: Matcher regulært udtryk
+        equal_to: Lig med
+        is_equal_to: Er lig med
+        not_equal_to: Er ikke lig med
+        is_empty: Er tom
+        is_not_empty: Er ikke tom
+        greater_than: Større end
+        greater_or_equal_to: Større end eller lig med
+        less_than: Mindre end
+        less_than_or_equal_to: Mindre end eller lig med
+  rule:
+    conditions:
+      condition_group:
+        and_prefix: og
+        match: match
+        all: alle
+        any: enhver
+        of_the_following_conditions: af følgende betingelser
+        add_condition: Tilføj betingelse
+      condition:
+        value_placeholder: Indtast en værdi

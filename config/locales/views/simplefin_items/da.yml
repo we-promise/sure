@@ -1,0 +1,212 @@
+da:
+  simplefin_items:
+    new:
+      title: Tilslut SimpleFIN
+      setup_token: Opsætningstoken
+      setup_token_placeholder: Indsæt dit SimpleFIN-opsætningstoken
+      connect: Opret forbindelse
+      cancel: Annuller
+    create:
+      success: SimpleFIN-forbindelsen er oprettet! Dine konti vises om kort tid, når
+        de synkroniseres i baggrunden.
+      errors:
+        blank_token: Indtast venligst et SimpleFIN-opsætningstoken.
+        invalid_token: Ugyldigt opsætningstoken. Kontroller venligst, at du har kopieret
+          hele tokenet fra SimpleFIN Bridge.
+        token_compromised: Opsætningstokenet er muligvis kompromitteret, udløbet eller
+          allerede brugt. Opret venligst et nyt.
+        create_failed: 'Det lykkedes ikke at oprette forbindelse: %{message}'
+        unexpected: Der opstod en uventet fejl. Prøv venligst igen.
+    destroy:
+      success: SimpleFIN-forbindelsen vil blive fjernet
+    update:
+      success: SimpleFIN-forbindelsen er blevet opdateret! Der oprettes
+        nu forbindelse til dine konti igen.
+      errors:
+        blank_token: Indtast venligst et SimpleFIN-opsætningstoken.
+        invalid_token: Ugyldigt opsætningstoken. Kontroller venligst, at du har kopieret
+          hele tokenet fra SimpleFIN Bridge.
+        token_compromised: Opsætningstokenet er muligvis kompromitteret, udløbet eller
+          allerede brugt. Opret venligst et nyt.
+        update_failed: 'Det lykkedes ikke at opdatere forbindelsen: %{message}'
+        unexpected: Der opstod en uventet fejl. Prøv venligst igen.
+    edit:
+      setup_token:
+        label: 'SimpleFIN-opsætningstoken:'
+        placeholder: Indsæt dit SimpleFIN-opsætningstoken her...
+        help_text: Tokenet skal være en lang streng, der begynder med bogstaver og
+          tal
+      title: Opdater SimpleFIN-forbindelsen
+      header_subtitle: Hent et nyt opsætningstoken for at genoprette forbindelsen til
+        din SimpleFIN-konto
+      connection_needs_update: 'Din SimpleFIN-forbindelse skal opdateres:'
+      step_1_html: Besøg <a href="https://bridge.simplefin.org/simplefin/create" target="_blank"
+        rel="noopener noreferrer" class="text-link hover:text-link underline">SimpleFIN
+        Bridge</a> for at oprette et nyt opsætningstoken
+      step_2: Kopier tokenet og indsæt det nedenfor
+      step_3: Klik på »Opdater« for at genoprette adgangen
+      update: Opdater
+      cancel: Annuller
+    setup_accounts:
+      title: Opret dine SimpleFIN-konti
+      header_subtitle: Vælg de rigtige kontotyper til dine importerede konti
+      choose_account_type: 'Vælg den rigtige kontotype for hver SimpleFIN-konto:'
+      account_type_checking_savings: Lønkonto eller opsparingskonto
+      account_type_checking_savings_desc: Almindelige bankkonti
+      account_type_credit_card: Kreditkort
+      account_type_credit_card_desc: Kreditkortkonti
+      account_type_investment: Investering
+      account_type_investment_desc: Mæglerkonti, 401(k)-konti, IRA-konti
+      account_type_loan: Lån eller realkreditlån
+      account_type_loan_desc: Gældskonti
+      account_type_other_asset: Andre aktiver
+      account_type_other_asset_desc: Alt andet
+      transaction_history_title: 'Transaktionshistorik:'
+      transaction_history_description_html: SimpleFIN viser typisk <strong>60–90 dages</strong>
+        transaktionshistorik, afhængigt af din bank. Efter den indledende opsætning
+        synkroniseres nye transaktioner fremover automatisk. Tilgængeligheden af historiske
+        data varierer alt efter pengeinstitut og kontotype.
+      account_type_label: 'Kontotype:'
+      create_accounts: Opret konti
+      creating_accounts: Opretter konti...
+      cancel: Annuller
+      account_card:
+        balance: Saldo
+      activity:
+        recent:
+          one: 1 transaktion • seneste %{when}
+          other: '%{count} transaktioner • seneste %{when}'
+        dormant: Ingen aktivitet i %{days} dage
+        empty: Der er endnu ikke importeret nogen transaktioner
+        likely_closed: Ingen nylig aktivitet og saldo på nul — det kan være et kort,
+          der er lukket eller udskiftet
+        today: i dag
+        yesterday: i går
+        days_ago:
+          one: For 1 dag siden
+          other: '%{count} dage siden'
+      stale_accounts:
+        title: Konti, der ikke længere findes i SimpleFIN
+        description: Disse konti findes i din database, men leveres ikke længere af
+          SimpleFIN. Dette kan ske, når kontoindstillingerne ændres hos udbyderen.
+        action_prompt: Hvad vil du gerne gøre?
+        action_delete: Slet konto og alle transaktioner
+        action_move: 'Flyt transaktioner til:'
+        action_skip: Spring over foreløbig
+        transaction_count:
+          one: '%{count} transaktion'
+          other: '%{count} transaktioner'
+    complete_account_setup:
+      all_skipped: Alle konti blev sprunget over. Der blev ikke oprettet nogen konti.
+      no_accounts: Der er ingen konti, der skal oprettes.
+      success:
+        one: '%{count} SimpleFIN-konto er oprettet! Dine transaktioner og beholdninger
+          importeres i baggrunden.'
+        other: '%{count} SimpleFIN-konti er oprettet! Dine transaktioner og beholdninger
+          importeres i baggrunden.'
+      stale_accounts_processed: 'Inaktive konti: %{deleted} slettet, %{moved} flyttet.'
+      stale_accounts_errors:
+        one: '%{count} handling vedrørende en inaktiv konto mislykkedes. Se logfilerne
+          for yderligere oplysninger.'
+        other: '%{count} handlinger vedrørende inaktive konti mislykkedes. Se logfilerne
+          for yderligere oplysninger.'
+    sync_status:
+      no_accounts: Der blev ikke fundet nogen konti
+      synced:
+        one: '%{count} konto synkroniseret'
+        other: '%{count} synkroniserede konti'
+      partial_setup:
+        one: '%{linked} synkroniseret, %{unlinked} skal konfigureres'
+        other: '%{linked} synkroniseret, %{unlinked} skal konfigureres'
+    institution_summary:
+      none: Ingen tilknyttede institutioner
+      count:
+        one: '%{count} institution'
+        other: '%{count} institutioner'
+    rate_limited:
+      daily_refresh: Du har nået SimpleFINs daglige opdateringsgrænse. Prøv venligst
+        igen, når broen er blevet opdateret (op til 24 timer).
+    stale_sync:
+      last_successful: Den seneste vellykkede synkronisering fandt sted for %{count}
+        dage siden. Din SimpleFIN-forbindelse skal muligvis tjekkes.
+      no_transactions: Der har ikke været nogen nye transaktioner i %{count} dage.
+        Tjek dit SimpleFIN-dashboard for at sikre, at dine bankforbindelser er aktive.
+    simplefin_item:
+      add_new: Opret ny forbindelse
+      confirm_accept: Slet forbindelse
+      confirm_body: Dette vil slette alle konti i denne gruppe samt alle tilknyttede
+        data permanent.
+      confirm_title: Skal SimpleFIN-forbindelsen slettes?
+      delete: Slet
+      deletion_in_progress: (sletning i gang...)
+      error: Der opstod en fejl under synkroniseringen af data
+      no_accounts_description: Denne forbindelse har endnu ingen synkroniserede konti.
+      no_accounts_title: Der blev ikke fundet nogen konti
+      requires_update: Opret forbindelse igen
+      setup_needed: Nye konti er klar til oprettelse
+      setup_description: Vælg kontotyper til dine nyligt importerede SimpleFIN-konti.
+      setup_action: Opret nye konti
+      setup_accounts_menu: Opret konti
+      more_accounts_available:
+        one: Der er %{count} konto tilbage, der kan oprettes
+        other: Der er %{count} flere konti, der kan oprettes
+      accounts_skipped_tooltip: Nogle konti blev sprunget over på grund af fejl under
+        synkroniseringen
+      accounts_skipped_label: 'Sprunget over: %{count}'
+      rate_limited_ago: Hastighedsbegrænset (for %{time} siden)
+      rate_limited_recently: Der er for nylig blevet indført en hastighedsbegrænsning
+      status: Sidst synkroniseret for %{timestamp} siden
+      status_never: Aldrig synkroniseret
+      status_with_summary: Sidst synkroniseret for %{timestamp} siden • %{summary}
+      syncing: Synkroniserer...
+      update: Opdater
+      stale_pending_note: (ikke medtaget i budgetterne)
+      stale_pending_accounts: 'i: %{accounts}'
+      reconciled_details_note: (se synkroniseringsoversigten for yderligere oplysninger)
+      duplicate_accounts_skipped: Nogle konti blev udeladt, da de var dubletter —
+        brug »Kobl eksisterende konti sammen« for at sammenlægge dem.
+    select_existing_account:
+      title: Tilknyt %{account_name} til SimpleFIN
+      description: Vælg en SimpleFIN-konto, som du vil knytte til din eksisterende
+        konto
+      cancel: Annuller
+      link_account: Tilknyt konto
+      no_accounts_found: Der blev ikke fundet nogen SimpleFIN-konti for dette %{moniker}.
+      wait_for_sync: Hvis du netop har oprettet forbindelse eller synkroniseret, skal
+        du prøve igen, når synkroniseringen er afsluttet.
+      check_provider_health: Kontroller, at din SimpleFIN-forbindelse fungerer korrekt
+        under Indstillinger → Udbydere.
+      unlink_to_move: For at flytte et link skal du først fjerne det fra kontoens
+        handlingsmenu.
+      all_accounts_already_linked: Det ser ud til, at alle SimpleFIN-konti allerede
+        er sammenkædet.
+      currently_linked_to: 'I øjeblikket knyttet til: %{account_name}'
+    link_existing_account:
+      success: Kontoen er nu knyttet til SimpleFIN
+      errors:
+        only_manual: Kun manuelle konti kan knyttes sammen
+        different_provider: Denne konto er knyttet til en anden udbyder. Fjern først
+          knytningen til den udbyder, og knyt den derefter til SimpleFIN.
+        invalid_simplefin_account: Der er valgt en ugyldig SimpleFIN-konto
+    dismiss_replacement_suggestion:
+      dismissed: Forslag om udskiftning afvist
+    replacement_prompt:
+      title: Dit %{institution}-kort er muligvis blevet udskiftet
+      description: »%{account_name}« er knyttet til »%{old_name}«, hvor der ikke har
+        været nogen aktivitet for nylig, og hvor saldoen er nul. Et nyt kort, »%{new_name}«,
+        er nu aktivt hos samme udbyder. Opret en ny sammenkobling for at bevare din
+        historik.
+      relink: Opret nyt link til kortet
+      confirm_title: Vil du oprette en ny forbindelse til det nye kort?
+      confirm_body: »%{account_name}« vil blive knyttet til »%{new_name}«. Din transaktionshistorik
+        bevares; fremtidige transaktioner vil blive foretaget med det nye kort.
+      dismiss_aria: Afvis forslag til erstatning
+    reconciled_status:
+      message:
+        one: '%{count} dobbelttransaktion, der ventede på afstemning, er nu afstemt'
+        other: '%{count} dublerede transaktioner, der ventede på afstemning, er nu
+          afstemt'
+    stale_pending_status:
+      message:
+        one: '%{count} afventende transaktion, der er ældre end %{days} dage'
+        other: '%{count} afventende transaktioner, der er ældre end %{days} dage'

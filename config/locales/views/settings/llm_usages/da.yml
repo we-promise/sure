@@ -1,0 +1,49 @@
+da:
+  settings:
+    llm_usages:
+      show:
+        page_title: Anvendelse og omkostninger ved LLM
+        subtitle: Følg med i din brug af AI og de anslåede omkostninger
+        start_date: Startdato
+        end_date: Slutdato
+        filter: Filter
+        total_calls: Samlet antal opkald
+        requests_in_calls:
+          one: '%{count} anmodning, inklusive gentagelser'
+          other: '%{count} anmodninger, inklusive gentagne forsøg'
+        total_tokens: Samlet antal tokens
+        prompt: prompt
+        completion: færdiggørelse
+        total_cost: Samlede omkostninger
+        avg_cost_per_call: Gennemsnitlig pris pr. opkald
+        based_on_calls: Baseret på %{with_cost} ud af %{total} opkald med omkostningsdata
+        cost_by_operation: Omkostninger pr. operation
+        cost_by_model: Pris pr. model
+        recent_usage: Seneste brug
+        recent_usage_scope: Hvert opkald viser alle sine anmodninger, også dem, der
+          ligger uden for de valgte datoer, så det samlede antal kan afvige fra de
+          ovenstående tal, som kun tæller anmodninger inden for det valgte interval.
+        col_date: Dato
+        col_operation: Operation
+        col_model: Model
+        col_tokens: Tokens
+        col_cost: Omkostninger
+        failed: Mislykket
+        cancelled: Annulleret
+        no_usage_data: Der blev ikke fundet nogen brugsdata for den valgte periode
+        cost_estimates_title: Om omkostningsoverslag
+        cost_estimates_description: Omkostningerne er beregnet på baggrund af udbydernes
+          offentliggjorte priser, som senest blev verificeret den %{date}. De faktiske
+          omkostninger kan variere. Priserne angives pr. 1 million tokens og varierer
+          alt efter model. Tilpassede eller selvhostede modeller vises som »N/A« og
+          indgår ikke i de samlede omkostninger.
+      requests:
+        summary:
+          one: '%{count} anmodning'
+          other: '%{count} anmodninger'
+        request: Anmodning %{number}
+        tokens: '%{prompt}/%{completion} tokens'
+        status:
+          succeeded: Lykkedes
+          failed: Mislykket
+          cancelled: Annulleret

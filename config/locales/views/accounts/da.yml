@@ -1,0 +1,327 @@
+da:
+  account:
+    entries:
+      destroy:
+        success: Indlægget er blevet slettet.
+        part_transferred: En del af denne opdeling er knyttet til en overførsel. Fjern
+          denne overførsel, før du sletter transaktionen.
+  accounts:
+    reconciliation_indicator:
+      matched: Alle transaktioner er afstemt
+      needs_attention: Transaktionerne skal afstemmes
+    not_authorized: Du har ikke tilladelse til at administrere denne konto
+    reconcile_all:
+      success:
+        one: '%{count} transaktion markeret som %{status}.'
+        other: '%{count} transaktioner markeret som %{status}.'
+      invalid_status: Vælg en gyldig afstemningsstatus.
+      not_manual_account: Masseafstemning er kun tilgængelig for manuelt indtastede
+        konti.
+    scheduled_balance_tooltip:
+      description: Din saldo, når alle planlagte transaktioner er bogført
+      current: Aktuel saldo
+      scheduled: Planlagt
+      projected: Forventet saldo
+    account:
+      complete_setup: Fuldstændig opsætning
+      edit: Rediger
+      link_lunchflow: Forbindelse med Lunch Flow
+      link_provider: Link til udbyder
+      unlink_provider: Fjern tilknytning til udbyder
+      change_simplefin_account: Rediger SimpleFIN-konto
+      troubleshoot: Fejlfinding
+      enable: Aktivér konto
+      disable: Deaktiver konto
+      exclude_from_reports: Udelad fra alle rapporter
+      include_in_reports: Medtag i rapporterne
+      excluded_from_reports_indicator: Udeladt fra rapporterne
+      set_default: Indstil som standard
+      remove_default: Fjern standardindstilling
+      default_label: Standard
+      delete: Slet konto
+      sharing: Deling
+    chart:
+      data_not_available: Der foreligger ingen data for den valgte periode
+    create:
+      success: '%{type}-konto oprettet'
+    logo_caption:
+      appstore: Fra App Store
+      brandfetch: Fra Brandfetch
+      duckduckgo: Fra DuckDuckGo
+      google: Fra Google
+      googleplay: Fra Google Play
+      none: Der er endnu ikke noget ikon
+      rustore: Fra RuStore
+      uploaded: Uploadet af dig
+      yandex: Fra Yandex
+    logo_field:
+      current: nuværende
+      domain_needed: Indtast institutionens domæne, f.eks. tbank.ru, for at vælge
+        et ikon.
+      empty: Der blev ikke fundet nogen ikoner til dette domæne. Upload dit eget nedenfor.
+      pick: Vælg ikon
+      pending: Anvendes, når du gemmer
+      remove: Fjern
+      removal: Fjernes, når du gemmer; det automatiske ikon vises igen
+      searching: Søger…
+    logo_options:
+      size: '%{size} px'
+      sources:
+        appstore: App Store
+        brandfetch: Brandfetch
+        duckduckgo: DuckDuckGo
+        google: Google
+        googleplay: Google Play
+        rustore: RuStore
+        yandex: Yandex
+      stored: Ikon for »Gemt«
+    set_default:
+      depository_only: Kun kontant- og kreditkortkonti kan angives som standard.
+    destroy:
+      success: '%{type}-konto, der skal slettes'
+      cannot_delete_linked: Det er ikke muligt at slette en tilknyttet konto. Du skal
+        først fjerne tilknytningen.
+      failed: Det lykkedes ikke at slette ressourcen. Prøv igen senere.
+    empty:
+      empty_message: Opret en konto enten via en forbindelse, ved at importere eller
+        ved at indtaste oplysningerne manuelt.
+      new_account: Ny konto
+      no_accounts: Der er endnu ingen konti
+    form:
+      balance: 'Saldo pr. dato:'
+      opening_balance_date_hint: 'Indtast saldoen ved udgangen af denne dag. Kun transaktioner,
+        der finder sted efter dette tidspunkt, påvirker saldoen: Vælg »i dag« for
+        at se din aktuelle saldo, eller en dag før den første transaktion, du vil
+        tilføje.'
+      opening_balance_date_label: Startsaldotidspunkt
+      name_label: Kontonavn
+      name_placeholder: Eksempel på kontonavn
+      additional_details: Yderligere oplysninger
+      institution_name_label: Institutionens navn
+      institution_name_placeholder: f.eks. Chase Bank
+      institution_domain_label: Institutionsdomæne
+      institution_domain_placeholder: f.eks. chase.com
+      institution_domain_hint: Bruges til at finde institutionens ikon.
+      institution_domain_missing_logo_key_hint: Bruges til at finde institutionens
+        ikon. Brandfetch-logoer er ikke tilgængelige, da der ikke er konfigureret
+        noget Brandfetch-klient-ID.
+      institution_domain_settings_link: Tilføj en i indstillingerne for selvhosting
+      logo_label: Ikon
+      logo_hint: Eller upload dit eget billede i formatet PNG, JPEG, GIF, WebP eller
+        ICO på op til 1 MB. Det erstatter Brandfetch-logoet.
+      notes_label: Noter
+      notes_placeholder: Gem yderligere oplysninger såsom kontonumre, bankkoder, IBAN,
+        routingnumre osv.
+      exclude_from_reports: Udelad fra alle rapporter
+      enable_category_matcher_label: Aktivér kategorimatcher
+      enable_category_matcher_hint: Når denne funktion er aktiveret, anvendes udbyderens
+        foreslåede kategori på importerede transaktioner. Deaktiver funktionen for
+        at lade nye transaktioner forblive ukategoriserede.
+      cost_basis_method_label: Metoden baseret på anskaffelsesværdien
+      cost_basis_method_hint: Hvordan et salg knyttes til de aktier, det stammer fra.
+        Hvis du ændrer dette, genberegnes tidligere realiserede gevinster og den gennemsnitlige
+        anskaffelsespris for din beholdning. Ved salg af aktier, hvor anskaffelsesprisen
+        er ukendt, vises gevinsten som ukendt.
+      cost_basis_methods:
+        average: Gennemsnitlige omkostninger
+        fifo: Først ind, først ud (FIFO)
+    index:
+      accounts: Konti
+      financekit_accounts:
+        title: Apple Wallet
+        description: Administrer Apple Wallet-forbindelser og synkronisering i Sure
+          iOS-appen.
+      cancel_sync: Annuller synkronisering
+      manual_accounts:
+        other_accounts: Andre konti
+      new_account: Ny konto
+      sync: Synkroniser alt
+    sync_all:
+      syncing: Synkroniserer konti...
+    new:
+      bank_account_hint: Konto, opsparing eller kontanter
+      import_accounts: Importer konti
+      container:
+        select: Vælg
+        navigate: Naviger
+        close: Luk
+        next: Næste
+        previous: Forrige
+      method_selector:
+        connected_entry: Knyt konto
+        connected_entry_eu: Kobl EU-konto til
+        link_with_provider: Link med %{provider}
+        lunchflow_entry: Link til Lunch Flow-konto
+        manual_entry: Indtast kontosaldo
+        title: Hvordan vil du gerne tilføje det?
+      title: Hvad vil du gerne tilføje?
+    health_status:
+      negative_positions:
+        detail: '%{name} (%{ticker}): under nul fra %{date}, laveste %{qty}'
+        hint: Der mangler sandsynligvis et køb eller en overførsel. Tilføj det, eller
+          ret de handler, der har medført, at positionen ligger under nul.
+        link: Gennemgå beholdninger
+        message: Nogle kurser faldt til under nul
+      sync_failed:
+        message: Den seneste synkronisering mislykkedes
+      sync_hint: Tallene her er muligvis forældede. Synkroniser igen for at opdatere
+        dem.
+      sync_stale:
+        message: Den seneste synkronisering blev ikke afsluttet
+    show:
+      limited_fx_history_warning: Valutakurshistorikken er kun tilgængelig fra den
+        %{date}. Transaktioner før denne dato er baseret på omtrentlige valutakonverteringer
+        — dette kan forekomme, når valutaleverandøren kun tilbyder et begrænset historisk
+        tidsrum.
+      tabs:
+        activity: Aktivitet
+        extra_repayments: Ekstra afdrag
+        holdings: Beholdninger
+        overview: Oversigt
+        schedule: Tidsplan
+        statements: Kontoudtog
+      activity:
+        amount: Beløb
+        balance: Saldo
+        date: Dato
+        entries: poster
+        entry: post
+        filter: Filter
+        new: Nyt
+        new_activity: Ny aktivitet
+        new_balance: Ny saldo
+        new_trade: Ny handel
+        new_transaction: Ny transaktion
+        new_transfer: Ny overførsel
+        no_entries: Der blev ikke fundet nogen poster
+        search:
+          placeholder: Søg i posterne efter navn
+        search_placeholder: Søg i posterne efter navn
+        title: Aktivitet
+      chart:
+        balance: Saldo
+        owed: Skyldigt beløb
+      header:
+        complete_setup: Fuldstændig opsætning
+      menu:
+        confirm_accept: Slet »%{name}«
+        confirm_body_html: <p>Ved at slette denne konto vil du slette dens værdihistorik,
+          hvilket vil påvirke forskellige aspekter af din samlede konto. Denne handling
+          vil have en direkte indvirkning på beregningerne af din nettoformue og kontoens
+          grafer.</p><br /> <p>Efter sletningen er det ikke muligt at gendanne kontooplysningerne,
+          da du vil være nødt til at tilføje den som en ny konto.</p>
+        confirm_title: Skal kontoen slettes?
+        delete_account: Slet konto
+        edit: Rediger
+        import: Importtransaktioner
+        import_trades: Importtransaktioner
+        import_transactions: Importtransaktioner
+        manage: Administrer konti
+        reconcile_all:
+          cleared: Markér alle som afklaret
+          confirm_accept: Markér alle som %{status}
+          confirm_body: Dette ændrer afstemningsstatus for alle transaktioner på denne
+            konto. De uploadede kontoudtog forbliver uændrede.
+          confirm_title: Skal alle transaktioner markeres som %{status}?
+          reconciled: Markér alle som afstemt
+          unreconciled: Markér alle som uafstemte
+        sharing: Deling
+        statements: Kontoudtog
+        exclude_from_reports: Udelad fra alle rapporter
+        include_in_reports: Medtag i rapporterne
+    update:
+      success: '%{type}-konto opdateret'
+      logo_not_applied: Kontoen blev gemt, men det valgte ikon kunne ikke downloades.
+        Prøv igen, eller upload dit eget.
+    sidebar:
+      missing_data: Manglende historiske data
+      missing_data_description: '%{product} benytter tredjepartsudbydere til at hente
+        historiske valutakurser, værdipapirskurser og meget mere. Disse data er nødvendige
+        for at kunne beregne nøjagtige historiske kontosaldoer.'
+      configure_providers: Konfigurer dine udbydere her.
+      tabs:
+        all: Alle
+        assets: Aktiver
+        debts: Gæld
+      new_asset: Nyt aktiv
+      new_debt: Ny gæld
+      new_account: Ny konto
+      new_account_group: Ny%{account_group}
+      expand_all: Vis alt
+      collapse_all: Skjul alt
+      reorder_account: Træk %{account}
+      reorder_hint: 'Træk for at ændre rækkefølgen. Brug tastaturet: Tryk på Enter
+        og derefter på piletasterne.'
+      sort_mode:
+        start: Sorter konti
+        hint: Træk konti ved deres brugernavn for at ændre rækkefølgen.
+        done: Færdig
+    types:
+      depository: Bankkonto
+      investment: Investering
+      crypto: Krypto
+      property: Ejendom
+      vehicle: Køretøj
+      other_asset: Andre aktiver
+      credit_card: Kreditkort
+      loan: Lån
+      other_liability: Andre forpligtelser
+    types_plural:
+      depository: Kontanter
+      investment: Investeringer
+      crypto: Krypto
+      property: Ejendomme
+      vehicle: Køretøjer
+      other_asset: Andre aktiver
+      credit_card: Kreditkort
+      loan: Lån
+      other_liability: Andre forpligtelser
+    tax_treatments:
+      taxable: Skattepligtig
+      tax_deferred: Skatteudskudt
+      tax_exempt: Skattefritaget
+      tax_advantaged: Skattefordelagtig
+    tax_treatment_descriptions:
+      taxable: Gevinster beskattes, når de realiseres
+      tax_deferred: Indbetalinger er fradragsberettigede og beskattes ved udbetaling
+      tax_exempt: Indbetalinger efter skat, gevinster beskattes ikke
+      tax_advantaged: Særlige skattefordele med visse betingelser
+    subtype_regions:
+      us: USA
+      uk: Det Forenede Kongerige
+      ca: Canada
+      au: Australien
+      eu: Europa
+      in: Indien
+      generic: Generelt
+    confirm_unlink:
+      title: Skal kontoen fjernes fra udbyderen?
+      description_html: Du er ved at fjerne sammenkædningen mellem <strong>%{account_name}</strong>
+        og <strong>%{provider_name}</strong>. Dette vil omdanne den til en manuel
+        konto.
+      warning_title: Hvad det betyder
+      warning_wallet_connection: Alle konti i denne Apple Wallet-forbindelse vil blive
+        afkoblet. Deres transaktioner og saldi bevares. Du kan oprette forbindelse
+        igen via Sure-appen til iOS ved at konfigurere Wallet på ny.
+      warning_no_sync: Kontoen synkroniseres ikke længere automatisk med din udbyder
+      warning_manual_updates: Du skal tilføje transaktioner og opdatere saldi manuelt
+      warning_transactions_kept: Alle eksisterende transaktioner og saldi bevares
+      warning_can_delete: Når du har ophævet sammenkædningen, kan du slette kontoen,
+        hvis det er nødvendigt
+      confirm_button: Bekræft og fjern sammenkædning
+    unlink:
+      success: Kontoen er nu afkoblet. Den er nu en manuel konto.
+      not_linked: Kontoen er ikke knyttet til en udbyder
+      error: 'Det lykkedes ikke at fjerne knytningen til kontoen: %{error}'
+      generic_error: Der opstod en uventet fejl. Prøv venligst igen.
+    select_provider:
+      title: Vælg en udbyder, der skal tilknyttes
+      description: Vælg, hvilken udbyder du vil bruge til at oprette en forbindelse
+        til %{account_name}
+      already_linked: Kontoen er allerede knyttet til en udbyder
+      no_providers: Der er i øjeblikket ingen udbydere konfigureret
+  email_confirmations:
+    new:
+      invalid_token: Ugyldigt eller udløbet bekræftelseslink.
+      success_login: Din e-mailadresse er blevet bekræftet. Log venligst ind med din
+        nye e-mailadresse.

@@ -1,0 +1,85 @@
+da:
+  valuations:
+    names:
+      current_account_value: Aktuel kontoværdi
+      current_balance: Aktuel saldo
+      current_loan_balance: Aktuel restgæld på lånet
+      current_market_value: Aktuel markedsværdi
+      manual_balance_update: Manuel saldoopdatering
+      manual_principal_update: Manuel opdatering af hovedstol
+      manual_value_update: Manuel værdiopdatering
+      opening_account_value: Startværdi på kontoen
+      opening_balance: Startsaldo
+      original_principal: Oprindelig hovedstol
+      original_purchase_price: Oprindelig købspris
+      synced_balance: Synkroniseret saldo
+      synced_principal: Synkroniseret hovedstol
+      synced_value: Synkroniseret værdi
+    confirmation_contents:
+      this_will: Dette vil %{action_verb} kontoværdien på
+      to_colon: 'til:'
+      total_account_value: Samlet kontoværdi
+      holdings_value: Værdi af beholdninger
+      brokerage_cash: Kontante midler hos mægleren
+      account_balance: kontosaldo
+      credit_card_balance: kreditkortsaldo
+      loan_balance: udestående lånebeløb
+      property_value: ejendomsværdi
+      vehicle_value: køretøjets værdi
+      crypto_balance: kryptosaldo
+      asset_value: aktivværdi
+      liability_balance: passivsaldo
+      balance: saldo
+      'on': den
+      to: til
+      recalculate_notice: Alle fremtidige transaktioner og saldi vil blive genberegnet
+        på baggrund af dette tal ved %{change_or_update}.
+      change: ændring
+      update: opdatering
+      action_set: sætte
+      action_update: opdatere
+    create:
+      account_updated: Kontoen er opdateret
+    update:
+      account_updated: Kontoen er opdateret
+      entry_updated: Posten er opdateret
+    errors:
+      amount_required: Der skal angives et beløb
+    form:
+      amount: Beløb
+      submit: Tilføj saldoopdatering
+    header:
+      balance: Saldo
+    index:
+      change: ændring
+      date: dato
+      new_entry: Ny post
+      no_valuations: Der er endnu ingen værdiansættelser for denne konto
+      valuations: Værdiansættelser
+      value: værdi
+    new:
+      title: Ny saldo
+      amount: Beløb
+      submit: Tilføj saldoopdatering
+    show:
+      amount: Beløb
+      amount_label: Kontoens værdi på datoen
+      date_label: Dato
+      delete: Slet
+      delete_subtitle: Denne handling kan ikke fortrydes
+      delete_title: Slet post
+      details: Detaljer
+      name_label: Navn
+      name_placeholder: Indtast et navn for denne post
+      note_label: Noter
+      note_placeholder: Tilføj eventuelle yderligere oplysninger om denne post
+      overview: Oversigt
+      settings: Indstillinger
+      opening_balance: Startsaldo
+      update_value: Opdater værdi
+    confirm_create:
+      confirm: Bekræft
+      title: Bekræft den nye saldo
+    confirm_update:
+      title: Opdater saldo
+      update: Opdater

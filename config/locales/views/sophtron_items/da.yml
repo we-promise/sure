@@ -1,0 +1,372 @@
+da:
+  sophtron_items:
+    defaults:
+      name: Sophtron-forbindelse
+    new:
+      title: Opret forbindelse til Sophtron
+      user_id: Bruger-ID
+      user_id_placeholder: Indsæt dit Sophtron-bruger-ID
+      access_key: Adgangsnøgle
+      access_key_placeholder: Indsæt din Sophtron-adgangsnøgle
+      connect: Opret forbindelse
+      cancel: Annuller
+    create:
+      success: Sophtron-forbindelsen er oprettet
+    destroy:
+      success: Sophtron-forbindelsen er fjernet
+    update:
+      success: Sophtron-forbindelsen er blevet opdateret! Der oprettes forbindelse
+        til dine konti igen.
+      errors:
+        blank_user_id: Indtast venligst et Sophtron-bruger-ID.
+        invalid_user_id: Ugyldigt bruger-ID. Kontroller venligst, at du har kopieret
+          det fulde bruger-ID fra Sophtron.
+        user_id_compromised: Bruger-ID’et er muligvis kompromitteret, udløbet eller
+          allerede i brug. Opret venligst et nyt.
+        blank_access_key: Indtast venligst en Sophtron-adgangsnøgle.
+        invalid_access_key: Ugyldig adgangsnøgle. Kontroller venligst, at du har kopieret
+          den fulde adgangsnøgle fra Sophtron.
+        access_key_compromised: Adgangsnøglen er muligvis kompromitteret, udløbet
+          eller allerede brugt. Opret venligst en ny.
+        update_failed: 'Det lykkedes ikke at opdatere forbindelsen: %{message}'
+        unexpected: Der opstod en uventet fejl. Prøv venligst igen, eller kontakt
+          supporten.
+    edit:
+      user_id:
+        label: 'Sophtron-bruger-ID:'
+        placeholder: Indsæt dit Sophtron-bruger-ID her...
+        help_text: Bruger-ID’et skal være en lang streng, der begynder med bogstaver
+          og tal
+      access_key:
+        label: 'Sophtron-adgangsnøgle:'
+        placeholder: Indsæt din Sophtron-adgangsnøgle her...
+        help_text: Adgangsnøglen skal være en lang streng, der begynder med bogstaver
+          og tal
+    index:
+      title: Sophtron-forbindelser
+    loading:
+      loading_message: Indlæser Sophtron-konti...
+      loading_title: Indlæser
+    link_accounts:
+      all_already_linked:
+        one: Den valgte konto (%{names}) er allerede tilknyttet
+        other: 'Alle %{count} valgte konti er allerede tilknyttet: %{names}'
+      api_error: Fejl i API-forbindelsen
+      invalid_account_names:
+        one: Det er ikke muligt at knytte en konto med et tomt navn
+        other: '%{count} konti med tomme navne kan ikke knyttes sammen'
+      link_failed: Det lykkedes ikke at sammenkæde konti
+      no_accounts_selected: Vælg venligst mindst én konto
+      partial_invalid: '%{created_count} konto/konti er nu tilknyttet; %{already_linked_count}
+        var allerede tilknyttet; %{invalid_count} konto/konti havde ugyldige navne'
+      partial_success: '%{created_count} konto/konti er nu tilknyttet. %{already_linked_count}
+        konto/konti var allerede tilknyttet: %{already_linked_names}'
+      success:
+        one: '%{count} konto er nu tilknyttet'
+        other: '%{count} konti er nu tilknyttet'
+      no_credentials_configured: Du bedes først konfigurere dit Sophtron API-bruger-ID
+        og din adgangsnøgle under »Udbyderindstillinger«.
+      no_accounts_found: Der blev ikke fundet nogen konti. Kontroller venligst konfigurationen
+        af din API-nøgle.
+      no_access_key: Sophtron-adgangsnøglen er ikke konfigureret. Konfigurer den venligst
+        under »Indstillinger«.
+      no_user_id: Sophtron-bruger-ID er ikke konfigureret. Konfigurer det venligst
+        under »Indstillinger«.
+      no_institution_connected: Du bedes først oprette en forbindelse mellem en bank
+        og Sophtron.
+    connect:
+      cancel: Annuller
+      captcha: Captcha
+      connect: Opret forbindelse
+      institution_search_label: Institution
+      institution_search_placeholder: Søg efter banknavn
+      no_institutions: Der blev ikke fundet nogen relevante institutioner.
+      password: Adgangskode
+      search: Søg
+      search_too_short: Indtast mindst to tegn for at søge.
+      title: Opret forbindelse til Sophtron-institution
+      username: Brugernavn
+    connect_institution:
+      api_error: 'Der opstod en fejl i forbindelsen til Sophtron: %{message}'
+      missing_parameters: Vælg en institution, og indtast dine loginoplysninger til
+        din bank.
+    connection_status:
+      api_error: 'API-forbindelsesfejl: %{message}'
+      attempt: Forsøg %{attempt} af %{max}
+      check_again: Prøv igen
+      failed: Sophtron kunne ikke fuldføre denne forbindelse til institutionen.
+      failed_timeout: Der opstod en timeout i Sophtron, mens institutionen var i
+        færd med at gennemføre login.
+      timeout: Sophtron nåede ikke at oprette forbindelse inden for den forventede
+        tid. Du kan prøve igen eller forsøge at oprette forbindelse senere.
+      title: Tilslutning af Sophtron
+      waiting: Sophtron er stadig ved at oprette forbindelse til din institution.
+    mfa:
+      captcha: Captcha-tekst
+      captcha_alt: Sophtron-captcha
+      phone_confirmed: Jeg bekræftede det pr. telefon
+      submit: Send
+      title: Sophtron-verifikation
+      token: Bekræftelseskode
+    submit_mfa:
+      api_error: 'Verificering mislykkedes: %{message}'
+      invalid_security_answers: Sikkerhedsspørgsmålene mangler eller er for lange.
+      unknown_challenge: Ukendt Sophtron-verifikationstrin.
+    sophtron_item:
+      accounts_need_setup: Konti skal oprettes
+      automatic_sync: Brug automatisk synkronisering
+      delete: Slet forbindelse
+      deletion_in_progress: Sletning i gang...
+      error: Fejl
+      no_accounts_description: Denne forbindelse har endnu ingen tilknyttede konti.
+      no_accounts_title: Ingen konti
+      manual_sync: Manuel synkronisering
+      manual_sync_action: Kræver manuel synkronisering
+      manual_sync_action_for: Kræver manuel synkronisering for %{institution}
+      automatic_sync_for: Brug automatisk synkronisering for %{institution}
+      setup_action: Opret nye konti
+      setup_description: '%{linked} ud af %{total} konti er tilknyttet. Vælg kontotyper
+        til dine nyligt importerede Sophtron-konti.'
+      setup_needed: Nye konti er klar til oprettelse
+      status: Synkroniseret for %{timestamp} siden
+      status_never: Aldrig synkroniseret
+      status_with_summary: Sidst synkroniseret for %{timestamp} siden • %{summary}
+      sync_now: Synkroniser nu
+      syncing: Synkroniserer...
+      total: I alt
+      unlinked: Ikke tilknyttet
+    preload_accounts:
+      preload_accounts: forudindlæs konti
+      api_error: Fejl i API-forbindelsen
+      unexpected_error: Der opstod en uventet fejl
+      no_credentials_configured: Du bedes først konfigurere dit Sophtron API-bruger-ID
+        og din adgangsnøgle under »Udbyderindstillinger«.
+      no_accounts_found: Der blev ikke fundet nogen konti. Kontroller venligst konfigurationen
+        af din API-nøgle.
+      no_access_key: Sophtron-adgangsnøglen er ikke konfigureret. Konfigurer den venligst
+        under »Indstillinger«.
+      no_user_id: Sophtron-bruger-ID er ikke konfigureret. Konfigurer det venligst
+        under »Indstillinger«.
+    select_accounts:
+      accounts_selected: valgte konti
+      api_error: Fejl i API-forbindelsen
+      unexpected_error: Der opstod en uventet fejl
+      cancel: Annuller
+      configure_name_in_sophtron: Kan ikke importere – du skal indstille kontonavnet
+        i Sophtron
+      description: Vælg de konti, du vil knytte til din %{product_name}-konto.
+      link_accounts: Tilknyt valgte konti
+      no_accounts_found: Der blev ikke fundet nogen konti. Kontroller venligst konfigurationen
+        af din API-nøgle.
+      no_access_key: Sophtron-adgangsnøglen er ikke konfigureret. Konfigurer den venligst
+        under »Indstillinger«.
+      no_user_id: Sophtron-bruger-ID er ikke konfigureret. Konfigurer det venligst
+        under »Indstillinger«.
+      no_credentials_configured: Du bedes først konfigurere dit Sophtron API-bruger-ID
+        og din adgangsnøgle under »Udbyderindstillinger«.
+      no_institution_connected: Du bedes først oprette en forbindelse mellem en bank
+        og Sophtron.
+      no_name_placeholder: (Intet navn)
+      title: Vælg Sophtron-konti
+    select_existing_account:
+      account_already_linked: Denne konto er allerede knyttet til en udbyder
+      all_accounts_already_linked: Alle Sophtron-konti er allerede sammenkædet
+      api_error: Fejl i API-forbindelsen
+      cancel: Annuller
+      configure_name_in_sophtron: Kan ikke importere – du skal indstille kontonavnet
+        i Sophtron
+      description: Vælg en Sophtron-konto, der skal knyttes til denne konto. Transaktionerne
+        synkroniseres og renses automatisk for dubletter.
+      link_account: Tilknyt konto
+      no_account_specified: Der er ikke angivet nogen konto
+      no_accounts_found: Der blev ikke fundet nogen Sophtron-konti. Kontroller venligst
+        konfigurationen af din API-nøgle.
+      no_access_key: Sophtron-adgangsnøglen er ikke konfigureret. Konfigurer den venligst
+        under »Indstillinger«.
+      no_user_id: Sophtron-bruger-ID er ikke konfigureret. Konfigurer det venligst
+        under »Indstillinger«.
+      no_institution_connected: Du bedes først oprette en forbindelse mellem en bank
+        og Sophtron.
+      no_name_placeholder: (Intet navn)
+      title: Tilknyt %{account_name} til Sophtron
+      unexpected_error: Der opstod en uventet fejl
+    link_existing_account:
+      account_already_linked: Denne konto er allerede knyttet til en udbyder
+      api_error: Fejl i API-forbindelsen
+      unexpected_error: Der opstod en uventet fejl
+      invalid_account_name: Det er ikke muligt at knytte en konto med et tomt navn
+      sophtron_account_already_linked: Denne Sophtron-konto er allerede knyttet til
+        en anden konto
+      sophtron_account_not_found: Sophtron-kontoen blev ikke fundet
+      missing_parameters: Manglende obligatoriske parametre
+      no_institution_connected: Du bedes først oprette en forbindelse mellem en bank
+        og Sophtron.
+      success: '%{account_name} er nu forbundet med Sophtron'
+    setup_accounts:
+      account_type_label: 'Kontotype:'
+      all_accounts_linked: Alle dine Sophtron-konti er allerede oprettet.
+      api_error: Fejl i API-forbindelsen
+      unexpected_error: Der opstod en uventet fejl
+      fetch_failed: Det lykkedes ikke at hente konti
+      no_accounts_to_setup: Der skal ikke oprettes nogen konti
+      no_access_key: Sophtron-adgangsnøglen er ikke konfigureret. Kontroller venligst
+        dine forbindelsesindstillinger.
+      no_user_id: Sophtron-bruger-ID er ikke konfigureret. Kontroller venligst dine
+        forbindelsesindstillinger.
+      no_institution_connected: Sophtron-institutionen er endnu ikke tilknyttet.
+      account_types:
+        skip: Spring denne konto over
+        depository: Lønkonto eller opsparingskonto
+        credit_card: Kreditkort
+        investment: Investeringskonto
+        loan: Lån eller realkreditlån
+        other_asset: Andre aktiver
+      subtype_labels:
+        depository: 'Kontotype:'
+        credit_card: ''
+        investment: 'Investeringstype:'
+        loan: 'Lånetype:'
+        other_asset: ''
+      subtype_messages:
+        credit_card: Kreditkort oprettes automatisk som kreditkortkonti.
+        other_asset: Der kræves ingen yderligere indstillinger for »Andre aktiver«.
+      balance: Saldo
+      cancel: Annuller
+      choose_account_type: 'Vælg den rigtige kontotype for hver Sophtron-konto:'
+      create_accounts: Opret konti
+      creating_accounts: Opretter konti...
+      historical_data_range: 'Historisk dataperiode:'
+      subtitle: Vælg de rigtige kontotyper til dine importerede konti
+      sync_start_date_help: Vælg, hvor langt tilbage du vil synkronisere transaktionshistorikken.
+        Der er adgang til op til 3 års historik.
+      sync_start_date_label: 'Start synkroniseringen af transaktioner fra:'
+      title: Opret dine Sophtron-konti
+    complete_account_setup:
+      all_skipped: Alle konti blev sprunget over. Der blev ikke oprettet nogen konti.
+      creation_failed: Det lykkedes ikke at oprette konti
+      api_error: Fejl i API-forbindelsen
+      unexpected_error: Der opstod en uventet fejl
+      no_accounts: Der skal ikke oprettes nogen konti.
+      success: '%{count} konto/konti er oprettet.'
+    sync:
+      already_running: Manuel synkronisering af Sophtron er allerede i gang.
+      api_error: 'Manuel synkronisering af Sophtron mislykkedes: %{message}'
+      failed: Manuel synkronisering med Sophtron mislykkedes
+      no_linked_accounts: Denne Sophtron-institution har ingen tilknyttede konti,
+        der skal synkroniseres.
+      processing_failed: Sophtrons manuelle synkronisering kunne ikke behandle de
+        opdaterede transaktioner.
+      success: Synkroniseringen er startet
+    toggle_manual_sync:
+      success_disabled: Sophtron-institutionen synkroniseres automatisk.
+      success_enabled: Sophtron-institutionen kræver nu manuel synkronisering.
+    manual_sync_complete:
+      close: Luk
+      description: Kontosaldiene vil snart blive opdateret i baggrunden.
+      message: Transaktionerne blev hentet efter verifikation fra Sophtron.
+      title: Sophtron-synkronisering er startet
+    sophtron_setup_required:
+      title: Opsætning af Sophtron påkrævet
+      message: 'For at fuldføre opsætningen af din Sophtron-forbindelse skal du gå
+        til siden »Udbyderindstillinger« og følge vejledningen for at godkende og
+        konfigurere din Sophtron-forbindelse.
+
+        '
+      go_to_provider_settings: Gå til udbyderindstillinger
+      heading: Bruger-ID og adgangsnøgle er ikke konfigureret
+      description: Inden du kan sammenkæde Sophtron-konti, skal du konfigurere dit
+        Sophtron-bruger-ID og din adgangsnøgle.
+      setup_steps_title: 'Trin til opsætning:'
+      step_1_html: Gå til <strong>Indstillinger → Udbydere af banksynkronisering</strong>
+      step_2_html: Find afsnittet om <strong>Sophtron</strong>
+      step_3_html: Indtast dit Sophtron-bruger-ID og din adgangsnøgle
+      step_4: Gå tilbage hertil for at sammenkæde dine konti
+    api_error:
+      title: Sophtron-forbindelsesfejl
+      unable_to_connect: Det er ikke muligt at oprette forbindelse til Sophtron
+      institution_unable_to_connect: Det er ikke muligt at oprette forbindelse til
+        institutionen
+      common_issues_title: 'Almindelige problemer:'
+      incorrect_user_id: 'Forkert bruger-ID: Kontroller dit bruger-ID i udbyderindstillingerne'
+      invalid_access_key: 'Ugyldig adgangsnøgle: Kontroller din adgangsnøgle under
+        udbyderindstillingerne'
+      expired_credentials: 'Udløbne legitimationsoplysninger: Opret et nyt bruger-ID
+        og en ny adgangsnøgle hos Sophtron'
+      network_issue: 'Netværksproblem: Kontroller din internetforbindelse'
+      service_down: 'Tjenesten er nede: Sophtron API er muligvis midlertidigt utilgængelig'
+      bad_credentials: 'Bankoplysninger: Kontroller, at brugernavnet og adgangskoden
+        er korrekte'
+      verification_code: 'Bekræftelseskode: Sørg for, at den seneste kode blev indtastet,
+        inden den udløb'
+      institution_timeout: 'Tidsgrænse for institutionen: Bankens login-side nåede
+        ikke at blive indlæst i tide'
+      unsupported_mfa: 'MFA-understøttelse: Sophtron understøtter muligvis ikke denne
+        institutions nuværende verifikationsproces'
+      check_provider_settings: Kontroller udbyderindstillingerne
+      try_again: Prøv at oprette forbindelse igen
+    select_option: Vælg %{type}
+    subtype: undertype
+    type: type
+    sophtron_panel:
+      setup_instructions_title: 'Opsætningsvejledning:'
+      setup_instructions:
+        step_1_html: Besøg <a href="%{url}" target="_blank" rel="noopener noreferrer"
+          class="link">Sophtron</a> for at få dine API-adgangsoplysninger
+        step_2: Kopier dit bruger-ID og din adgangsnøgle fra indstillingerne på din
+          Sophtron-konto
+        step_3: Indsæt loginoplysningerne nedenfor, og klik på »Gem«; Sure opretter
+          eller genbruger automatisk dit Sophtron-kunde-ID
+      field_descriptions_title: 'Feltbeskrivelser:'
+      field_descriptions:
+        user_id_html: <strong>Bruger-ID:</strong> Dit Sophtron-bruger-ID
+        access_key_html: <strong>Adgangsnøgle:</strong> Din Sophtron-adgangsnøgle
+        base_url_html: <strong>Basis-URL:</strong> URL’en til Sophtron API-endpointet,
+          som regel https://api.sophtron.com/api
+      fields:
+        user_id:
+          label: Bruger-ID
+          placeholder_new: Indsæt dit Sophtron-bruger-ID
+          placeholder_edit: ••••••••
+        access_key:
+          label: Adgangsnøgle
+          placeholder_new: Indsæt din Sophtron-adgangsnøgle
+          placeholder_edit: ••••••••
+        base_url:
+          label: Basis-URL
+          placeholder: https://api.sophtron.com/api
+      save: Gem konfiguration
+      update: Opdater konfiguration
+    syncer:
+      manual_sync_required: Der kræves manuel Sophtron-synkronisering for denne institution;
+        disse konti springes over under den automatiske synkronisering.
+      importing_accounts: Importerer konti fra Sophtron...
+      checking_account_configuration: Konfigurationen af kontoen kontrolleres...
+      accounts_need_setup: Der er %{count} konto/konti, der skal oprettes
+      processing_transactions: Behandler transaktioner for tilknyttede konti...
+      calculating_balances: Beregner saldi for tilknyttede konti...
+    sophtron_entry:
+      processor:
+        unknown_transaction: Ukendt transaktion
+    render_connection_timeout:
+      timeout: Tidsgrænsen for forbindelsen er overskredet. Prøv igen.
+    redirect_after_account_link:
+      invalid_account_names:
+        one: '%{count} konto med et tomt navn kan ikke knyttes sammen'
+        other: '%{count} konti med tomme navne kan ikke knyttes sammen'
+      partial_invalid: '%{created_count} konto/konti er tilknyttet. %{already_linked_count}
+        var allerede tilknyttet, %{invalid_count} havde ugyldige navne.'
+      partial_success: '%{created_count} konto/konti er tilknyttet. %{already_linked_count}
+        konto/konti var allerede tilknyttet.'
+      success:
+        one: '%{count} konto er nu tilknyttet.'
+        other: '%{count} konti er nu tilknyttet.'
+      all_already_linked:
+        one: Den valgte konto er allerede tilknyttet
+        other: Alle de %{count} valgte konti er allerede tilknyttet
+      link_failed: Det lykkedes ikke at sammenkæde konti
+    start_manual_sync:
+      already_running: Der er allerede en synkronisering i gang.
+      no_linked_accounts: Der er ingen tilknyttede konti, der kan synkroniseres.
+      api_error: 'API-fejl: %{message}'
+    start_manual_sync_for_account:
+      failed: Det lykkedes ikke at synkronisere kontoen

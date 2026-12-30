@@ -1,0 +1,48 @@
+da:
+  recurring_transactions:
+    allocator:
+      missing_rate: Der er ingen valutakurs fra %{from} til %{to}; indtast et beløb
+        direkte
+      unmeasurable: Denne transaktion indeholder en fordeling, der ikke kan konverteres
+        til %{currency}, så den resterende del kan ikke måles. Tilføj først en valutakurs
+        på %{date}, eller fjern den eksisterende betaling.
+      over_allocated: Tildeling af %{amount} overstiger transaktionens resterende
+        %{capacity}%{currency}
+      entry_exhausted: Det fulde beløb for denne transaktion er allerede modregnet
+        i andre forfaldne betalinger
+      split_counterpart_allocated: Denne transaktion er opdelt, og det oprindelige
+        beløb eller en del heraf er allerede opført på en regning
+      already_allocated: Denne transaktion er allerede bogført på denne regning
+      exceeds_remaining: '%{amount} overstiger de %{remaining}, der er tilbage i denne
+        cyklus'
+  activerecord:
+    attributes:
+      recurring_transaction:
+        payment_url: Betalingslink
+        bank_reference: Bankhenvisning
+        frequency_interval: Gentagelsesinterval
+    errors:
+      models:
+        recurring_transaction:
+          merchant_or_name_required: Enten forhandleren eller navnet skal være angivet
+          attributes:
+            bank_reference:
+              needs_account_and_expense: fungerer kun på en udgiftsregning, der er
+                knyttet til en konto, da den afstemmes mod betalingerne på den pågældende
+                konto
+            payment_url:
+              invalid_scheme: skal være en gyldig http://- eller https://-adresse
+            anchor_date:
+              required_for_intervals: er påkrævet, når en regel gentager sig hver
+                2. eller flere perioder
+            bill_type:
+              transfer_shape_mismatch: kan kun overføres, når der er angivet en modtagerkonto
+            expected_amount_min:
+              greater_than_max: må ikke være større end det forventede maksimumsbeløb
+            account:
+              required_for_transfer: skal være angivet ved en tilbagevendende overførsel
+              wrong_family: skal tilhøre denne familie
+            destination_account:
+              same_as_source: må ikke være den samme som kildekontoen
+              family_mismatch: skal tilhøre samme familie som kildekontoen
+              wrong_family: skal tilhøre denne familie

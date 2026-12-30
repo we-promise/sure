@@ -1,0 +1,113 @@
+da:
+  family_merchants:
+    create:
+      error: 'Fejl ved oprettelse af forhandler: %{error}'
+      success: Ny forhandler er oprettet
+    destroy:
+      success: Forhandleren er blevet slettet
+      unlinked_success: Forhandler fjernet fra dine transaktioner
+    edit:
+      title: Rediger forhandler
+    form:
+      name_placeholder: Forhandlernavn
+      website_placeholder: Hjemmeside (f.eks. starbucks.com)
+      website_hint: Indtast forhandlerens hjemmeside for automatisk at vise deres
+        logo
+      logo_label: Logo
+      logo_hint: Erstatter webstedets logo. JPEG, PNG eller WebP, op til %{max_megabytes}
+        MB.
+      remove_logo_label: Fjern det uploadede logo
+    index:
+      empty: Der er endnu ingen forhandlere
+      new: Ny forhandler
+      import: Importer forhandlere
+      merge: Sammenlæg forhandlere
+      title: Forhandlere
+      family_title: '%{moniker}-forhandlere'
+      family_empty: Der er endnu ingen %{moniker}-forhandlere
+      provider_title: Udbyderforhandlere
+      provider_empty: Der er endnu ingen forhandlere tilknyttet denne %{moniker}
+      provider_read_only: Udbyderforhandlere synkroniseres fra dine tilknyttede
+        institutioner. De kan ikke redigeres her.
+      provider_info: Disse forhandlere blev automatisk registreret via dine bankforbindelser
+        eller AI. Du kan redigere dem for at tilpasse teksten eller fjerne dem
+        for at afkoble dem fra dine transaktioner.
+      enhance_info:
+        one: Der mangler hjemmesideoplysninger for %{count} udbyderforhandler. Brug AI til
+          at identificere hjemmesider, vise logoer og sammenlægge dubletter.
+        other: Der mangler hjemmesideoplysninger for %{count} udbyderforhandlere. Brug AI
+          til at identificere hjemmesider, vise logoer og sammenlægge dubletter.
+      enhance_button: Forbedr med AI
+      search_family_merchants: Søg efter egne forhandlere...
+      search_provider_merchants: Søg efter udbyderforhandlere...
+      no_family_merchants_found: Der blev ikke fundet nogen matchende egne
+        forhandlere
+      no_provider_merchants_found: Der blev ikke fundet nogen matchende udbyderforhandlere
+      per_page: pr. side
+      unlinked_title: Nyligt fjernet
+      unlinked_info: Disse forhandlere er for nylig blevet fjernet fra dine transaktioner.
+        De forsvinder fra denne liste efter 30 dage, medmindre de igen knyttes
+        til en transaktion.
+      table:
+        merchant: Forhandler
+        actions: Handlinger
+        source: Kilde
+    family_merchant:
+      edit: Rediger
+      delete: Slet
+    merchant:
+      confirm_accept: Slet forhandler
+      confirm_body: Er du sikker på, at du vil slette denne forhandler? Hvis du sletter
+        denne forhandler, fjernes den fra alle tilknyttede transaktioner, hvilket kan påvirke
+        din rapportering.
+      confirm_title: Slet forhandler?
+      delete: Slet forhandler
+      edit: Rediger forhandler
+    merge:
+      title: Sammenlæg forhandlere
+      description: Vælg en målforhandler og de forhandlere, der skal sammenlægges
+        med denne. Alle transaktioner fra de sammenlagte forhandlere vil blive overført
+        til målforhandleren.
+      target_label: Flet ind i (mål)
+      select_target: Vælg forhandler...
+      sources_label: Forhandlere der skal sammenlægges
+      sources_search_placeholder: Søg efter forhandlere...
+      no_merchants_found: Der blev ikke fundet nogen matchende forhandlere
+      sources_hint: Valgte forhandlere vil blive sammenlagt med målforhandleren.
+        Egne forhandlere vil blive slettet, og udbyderforhandlere vil blive
+        afkoblet.
+      submit: Sammenlæg valgte
+    new:
+      title: Ny forhandler
+    perform_merge:
+      success:
+        one: '%{count} forhandler er blevet sammenlagt'
+        other: '%{count} forhandlere er nu sammenlagt'
+      no_merchants_selected: Der er ikke valgt nogen forhandlere til sammenlægning
+      target_not_found: Den valgte målforhandler blev ikke fundet
+      invalid_merchants: Der er valgt ugyldige forhandlere
+    provider_merchant:
+      edit: Rediger
+      remove: Fjern
+      remove_confirm_title: Fjern forhandler?
+      remove_confirm_body: Er du sikker på, at du vil fjerne %{name}? Dette vil fjerne
+        forhandleren fra alle tilknyttede transaktioner, men vil ikke slette selve
+        forhandleren.
+    enhance:
+      success: Forbedringen af forhandlerprofiler er påbegyndt. Profilerne
+        vil snart blive opdateret, og dubletter vil blive slået sammen.
+      already_running: Forbedringen er allerede i gang. Vent venligst, indtil den
+        er færdig.
+      enqueue_failed: Forbedringen kunne ikke startes. Prøv igen om et øjeblik.
+    update:
+      success: Forhandleren er blevet opdateret
+      converted_success: Forhandleren er blevet konverteret og opdateret
+  merchants:
+    show:
+      average_transaction: Gennemsnitlig transaktion
+      edit: Rediger forhandler
+      first_transaction: Første transaktion
+      last_transaction: Seneste transaktion
+      summary: Resumé
+      total_spending: Samlede udgifter
+      total_transactions: Samlet antal transaktioner

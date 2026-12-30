@@ -1,0 +1,134 @@
+da:
+  onboardings:
+    header:
+      sign_out: Log ud
+      setup: Opsætning
+      preferences: Indstillinger
+      tools: Værktøjer/AI
+      start: Start
+    logout:
+      sign_out: Log ud
+    show:
+      title: Lad os oprette din konto
+      subtitle: 'Lad os starte med det vigtigste: Lad os få din profil oprettet.'
+      first_name: Fornavn
+      first_name_placeholder: Fornavn
+      last_name: Efternavn
+      last_name_placeholder: Efternavn
+      group_name: Gruppens navn
+      group_name_placeholder: Gruppens navn
+      household_name: Et navn, som alle kender
+      household_name_placeholder: Et navn, som alle kender
+      moniker_prompt: Vil bruge %{product_name} sammen med ...
+      moniker_family: Familiemedlemmer (kun dig selv eller sammen med partner, teenagere
+        osv.)
+      moniker_group: En gruppe mennesker (virksomhed, klub, forening eller lignende)
+      country: Land
+      submit: Fortsæt
+      skip: Spring over, brug standardindstillingerne
+    skip:
+      success: Opsætningen blev sprunget over. Din hovedvaluta er %{currency}.
+    preferences:
+      title: Indstil dine præferencer
+      subtitle: Lad os indstille dine præferencer.
+      example: Eksempelkonto
+      preview: Få et eksempel på, hvordan data vises ud fra dine indstillinger.
+      color_theme: Farvetema
+      theme_system: System
+      theme_light: Lyst
+      theme_dark: Mørkt
+      locale: Sprog
+      currency: Valuta
+      date_format: Datoformat
+      submit: Færdig
+    tools:
+      title: Føl dig som hjemme.
+      subtitle: Her er et par valgmuligheder, så du kan gøre %{product_name} helt til dit eget.
+      starting_point:
+        eyebrow: Dit udgangspunkt
+        title: Hvad har du brugt?
+        description: Vælg de værktøjer, du bruger til at styre din økonomi.
+        select: Vælg dine værktøjer
+        other_placeholder: Andet værktøj (valgfrit)
+        hint: Vælg alle relevante svar. Det hjælper os med at foreslå et udgangspunkt,
+          men vi kan ikke garantere kompatibilitet ved import.
+        tools:
+          nothing_yet: Intet endnu
+          actual_budget: Actual Budget
+          banktivity: Banktivity
+          copilot_money: Copilot Money
+          firefly_iii: Firefly III
+          gnucash: GnuCash
+          lunch_money: Lunch Money
+          maybe: Maybe
+          monarch_money: Monarch Money
+          money_manager_ex: Money Manager Ex
+          moneywiz: MoneyWiz
+          pocketsmith: PocketSmith
+          quicken_classic: Quicken Classic
+          quicken_simplifi: Quicken Simplifi
+          ynab: YNAB
+          other: Andet
+      ai:
+        eyebrow: Din præference for AI
+        title: Hvordan vil du gerne bruge %{product_name}?
+        description: Du bestemmer selv. Vælg det, der føles rigtigt for dig.
+        default: Standard
+        modes:
+          none:
+            title: Ingen AI
+            description: Administrer din økonomi uden appens assistent.
+          builtin:
+            title: Indbygget AI
+            description: Aktivér app-assistenten ved hjælp af denne instans’ AI-udbyder.
+          external:
+            title: Medbring din egen AI-agent
+            description: Brug din egen assistent, der er tilsluttet med din tilladelse.
+        panels:
+          admin_on: Som administrator udgør dette også din husstands samtykke til
+            AI-funktioner, der kører i baggrunden, såsom kategorisering.
+          admin_off: Som administrator betyder dette også, at dit samtykke til AI-funktioner,
+            der kører i baggrunden, såsom kategorisering, trækkes tilbage. De forbliver
+            kun aktive, hvis en anden administrator har slået AI til.
+          none:
+            title: Din assistent holder fri.
+            body: Dette deaktiverer app-assistenten for din konto.
+          builtin:
+            title: Din assistent tænder.
+            body: Dette aktiverer app-assistenten for din konto. Hvilken AI-udbyder
+              der anvendes, og om den er tilgængelig, afhænger stadig af denne instans’
+              AI-indstillinger.
+            not_configured: Der er endnu ikke konfigureret nogen AI-udbyder på denne
+              instans. En administrator kan tilføje en under Indstillinger → Selvhosting.
+            unavailable: De nuværende AI-indstillinger i din husstand tillader ikke,
+              at app-assistenten kører, så den vil ikke svare, før en administrator
+              ændrer dem.
+          external:
+            title: Kontakt din agent, når du er klar.
+            body: Dette sikrer, at AI forbliver aktiveret på din konto. Når din husstand
+              er konfigureret til ekstern chat, bruger samtalerne din konfigurerede
+              eksterne assistent i stedet for %{product_name}s indbyggede assistent
+              – alt sammen i samme chatgrænseflade. %{product_name} varetager stadig
+              import, kategorisering og andre processer i registreringssystemet. Din
+              agent kan interagere med den via MCP eller sure-cli; se Indstillinger
+              → MCP for at oprette forbindelse. Dette valg konfigurerer ikke chat-backendet
+              og opretter, ændrer eller fjerner heller ikke nogen forbindelse.
+      submit: Næste
+    trial:
+      title: Prøv Sure i 45 dage
+      data_deletion: Dataene vil derefter blive slettet
+      description_html: Fra i dag kan du se nærmere på produktet.<br/>Hvis du kan
+        lide det, kan du selv hoste det eller bidrage, så du kan fortsætte med at
+        bruge det her.
+      try_button: Prøv Sure i 45 dage
+      continue_trial: Fortsæt prøveperioden
+      upgrade: Opgrader
+      how_it_works: Sådan fungerer det
+      today: I dag
+      today_description: Du får gratis adgang til Sure i 45 dage på vores AWS.
+      in_40_days: Om 40 dage (%{date})
+      in_40_days_description: Vi sender dig en påmindelse om, at du skal eksportere
+        dine data.
+      in_45_days: Om 45 dage (%{date})
+      in_45_days_description: Vi sletter dine data — bidrag her, så du kan fortsætte
+        med at bruge Sure!

@@ -1,0 +1,207 @@
+da:
+  investments:
+    edit:
+      edit: Rediger %{account}
+    form:
+      none: Ingen
+      subtype_prompt: Vælg investeringstype
+    new:
+      title: Indtast kontosaldo
+    show:
+      chart_title: Samlet værdi
+    subtypes:
+      brokerage:
+        short: Mæglervirksomhed
+        long: Mæglervirksomhed
+      cash_management:
+        short: CMA
+        long: Kasseføringskonto
+      401k:
+        short: 401(k)
+        long: 401(k)
+      roth_401k:
+        short: Roth 401(k)
+        long: Roth 401(k)
+      403b:
+        short: 403(b)
+        long: 403(b)
+      457b:
+        short: 457(b)
+        long: 457(b)
+      tsp:
+        short: TSP
+        long: Opsparingsordning
+      ira:
+        short: IRA
+        long: Traditionel IRA
+      roth_ira:
+        short: Roth IRA
+        long: Roth IRA
+      sep_ira:
+        short: SEP IRA
+        long: SEP IRA
+      simple_ira:
+        short: SIMPLE IRA
+        long: SIMPLE IRA
+      529_plan:
+        short: 529-planen
+        long: 529-uddannelsesopsparingsordning
+      hsa:
+        short: HSA
+        long: Sundhedssparekonto
+      ugma:
+        short: UGMA
+        long: UGMA-depotkonto
+      utma:
+        short: UTMA
+        long: UTMA-depotkonto
+      stock_plan:
+        short: Aktieplan
+        long: Aktieordning for ansatte (RSU’er, optioner)
+      isa:
+        short: ISA
+        long: Individuel opsparingskonto
+      lisa:
+        short: LISA
+        long: Lifetime ISA
+      sipp:
+        short: SIPP
+        long: Selvforvaltet personlig pensionsordning
+      workplace_pension_uk:
+        short: Pension
+        long: Arbejdspladspension
+      rrsp:
+        short: RRSP
+        long: Registreret pensionsopsparingsordning
+      tfsa:
+        short: TFSA
+        long: Skattefri opsparingskonto
+      resp:
+        short: RESP
+        long: Registreret uddannelsesopsparingsordning
+      lira:
+        short: LIRA
+        long: Låst pensionskonto
+      rrif:
+        short: RRIF
+        long: Registreret pensionsindkomstfond
+      super:
+        short: Super
+        long: Pensionsordning
+      smsf:
+        short: SMSF
+        long: Selvforvaltet pensionsfond
+      pea:
+        short: PEA
+        long: Aktiesparplan
+      pillar_3a:
+        short: Søjle 3a
+        long: Privat pension (søjle 3a)
+      riester:
+        short: Riester
+        long: Riester-pension
+      ike:
+        short: IKE
+        long: Individuel pensionskonto (IKE)
+      ikze:
+        short: IKZE
+        long: Individuel pensionsopsparingskonto (IKZE)
+      nps:
+        short: NPS
+        long: Det nationale pensionssystem
+      apy:
+        short: APY
+        long: Atal Pension Yojana
+      indian_stocks:
+        short: Indiske aktier
+        long: Indiske aktier (Demat)
+      indian_equity:
+        short: Indiske aktier
+        long: Indiske aktier
+      indian_etf:
+        short: Indisk ETF
+        long: Indisk ETF
+      life_insurance:
+        short: Livsforsikring
+        long: Livsforsikring
+      epf:
+        short: EPF
+        long: Medarbejdernes pensionsfond
+      ppf:
+        short: PPF
+        long: Den offentlige pensionsfond
+      ssy:
+        short: SSY
+        long: Sukanya Samriddhi Yojana
+      nsc:
+        short: NSC
+        long: Statsligt opsparingsbevis
+      scss:
+        short: SCSS
+        long: Opsparingsordning for ældre
+      fd:
+        short: FD
+        long: Fast indskud
+      rd:
+        short: RD
+        long: Fast indskud
+      pomis:
+        short: POMIS
+        long: Postvæsenets ordning for månedlig indkomst
+      kvp:
+        short: KVP
+        long: Kisan Vikas Patra
+      gold_etf:
+        short: Guld-ETF
+        long: Guld-ETF
+      gold_mf:
+        short: Guld-MF
+        long: Guldinvesteringsfond
+      sgb:
+        short: SGB
+        long: Statsguldobligation
+      g_sec:
+        short: G-Sec
+        long: Statsobligationer (G-Secs)
+      sdl:
+        short: SDL
+        long: Statlige udviklingslån (SDL)
+      corporate_bond:
+        short: Virksomhedsobligation
+        long: Virksomhedsobligation
+      infrastructure_bond:
+        short: Infra-obligation
+        long: Infrastrukturobligation
+      tax_free_bond:
+        short: Skattefri obligation
+        long: Skattefri obligation
+      pension:
+        short: Pension
+        long: Pension
+      retirement:
+        short: Pensionering
+        long: Pensionskonto
+      mutual_fund:
+        short: Investeringsfond
+        long: Investeringsfond
+      gold:
+        short: Guld
+        long: Guld (fysisk eller digitalt)
+      angel:
+        short: Angel
+        long: Angel-investering
+      trust:
+        short: Fond
+        long: Fond / Trust
+      other:
+        short: Andet
+        long: Andre investeringer
+    value_tooltip:
+      cash: Kontanter
+      holdings: Beholdninger
+      projected: Forventet saldo
+      scheduled: Planlagt
+      total: Porteføljesaldo
+      total_value_tooltip: Den samlede porteføljesaldo er summen af kontantbeløbet
+        hos mægleren (til rådighed til handel) og den aktuelle markedsværdi af dine
+        beholdninger.

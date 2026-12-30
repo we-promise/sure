@@ -1,0 +1,23 @@
+da:
+  settings:
+    payments:
+      show:
+        page_title: Betalinger
+        subscription_subtitle: Opdater dine kreditkortoplysninger
+        subscription_title: Administrer bidrag
+        currently_on_plan: I øjeblikket på
+        trialing: Bruger i øjeblikket den åbne demo af %{product_name}
+        trial_days_left:
+          one: Dataene slettes om %{count} dag
+          other: Dataene slettes om %{count} dage
+        not_contributing_prefix: Du er i øjeblikket
+        not_contributing_emphasis: ikke bidragende
+        contributions_note: Bidrag til %{product_name} vises her.
+        manage: Administrer
+        choose_level: Vælg niveau
+        payment_via_stripe: Betaling via Stripe
+  views:
+    settings:
+      payments:
+        renewal: Dit bidrag fortsætter den %{date}.
+        cancellation: Dit bidrag udløber den %{date}.

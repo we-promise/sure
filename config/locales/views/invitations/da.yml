@@ -1,0 +1,55 @@
+da:
+  invitations:
+    accept_choice:
+      create_account: Opret ny konto
+      existing_account_hint: Har du allerede en konto? Eksisterende konti kan ikke
+        tilknyttes en anden husstand via en invitation.
+      joined_household: Du er nu en del af husstanden.
+      message: '%{inviter} har inviteret dig til at blive medlem som %{role}.'
+      title: Deltag i %{family}
+    bulk_create:
+      download: Download rapporten
+      errors:
+        email_not_queued: Invitationen er gemt, men e-mailen kunne ikke sættes i kø.
+          Fjern den, og prøv igen.
+        processing_failed: Invitationen kunne ikke behandles. Kontroller, om der allerede
+          er en uafklaret invitation, før du prøver igen.
+      invalid_role: Masseinvitationer kan kun sendes til medlemmer og gæster.
+      invite_more: Inviter flere
+      no_emails: Indtast mindst én e-mailadresse.
+      status:
+        invalid: Det var ikke muligt at invitere
+        link_only: Klar til at dele
+        sent: Invitationen er sendt
+      summary: '%{sent} sendt, %{link_only} klar til deling, %{invalid} mislykkedes.'
+      title: Resultater af invitationen
+      too_many: Du kan invitere op til %{max} personer ad gangen. Send venligst færre.
+    bulk_new:
+      emails_label: E-mail-adresser
+      emails_placeholder: Indtast e-mail-adresser adskilt med kommaer eller nye linjer
+      role_guest: Gæst
+      role_label: Rolle
+      role_member: Medlem
+      submit: Send invitationer
+      subtitle: Inviter flere personer til at tilmelde sig din %{moniker}-konto på
+        %{product_name}
+      title: Inviter flere personer
+    create:
+      failure: Det var ikke muligt at sende invitationen
+      own_email: Du kan ikke invitere dig selv.
+      success: Invitationen er sendt
+    destroy:
+      failure: Der opstod et problem ved sletningen af invitationen.
+      not_authorized: Du har ikke tilladelse til at administrere invitationer.
+      success: Invitationen blev fjernet.
+    new:
+      email_label: E-mail-adresse
+      email_placeholder: Indtast e-mail-adresse
+      role_admin: Administrator
+      role_guest: Gæst
+      role_label: Rolle
+      role_member: Medlem
+      submit: Send invitation
+      subtitle: Send en invitation til at blive medlem af din %{moniker}-konto på
+        %{product_name}
+      title: Inviter en person

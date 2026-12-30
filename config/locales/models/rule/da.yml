@@ -1,0 +1,57 @@
+da:
+  activerecord:
+    attributes:
+      rule:
+        new_rule_group_name: Ny gruppe
+        rule_group: Gruppe
+    errors:
+      models:
+        rule:
+          conflicting_note_actions: En regel kan ikke både angive og tilføje en linje
+            til transaktionsnoterne
+          min_actions: skal indeholde mindst én handling
+          duplicate_actions: En regel må ikke indeholde gentagne handlinger %{types}
+          nested_conditions: Sammensatte betingelser kan ikke indlejres
+          split_not_alone: En split-regel kan ikke indeholde andre handlinger
+        rule/action:
+          attributes:
+            value:
+              invalid_config: skal være en gyldig opdelingskonfiguration
+              invalid_split_count: skal have mellem %{min} og %{max} opdelinger
+              split_name_required: split nr. %{index} mangler et navn
+              split_name_too_long: 'split #%{index}: navnet er for langt (maks. 255
+                tegn)'
+              split_name_invalid: 'split #%{index}: navnet indeholder ugyldige tegn'
+              split_type_invalid: 'split #%{index}-typen skal være fast eller i procent'
+              split_share_invalid: 'split #%{index}-andelen skal være et positivt
+                tal'
+              split_category_invalid: 'split #%{index}-kategorien hører ikke til denne
+                familie'
+              split_merchant_invalid: 'split #%{index}-forhandleren hører ikke til
+                denne familie'
+              split_tags_invalid: split nr. %{index} har et mærke, der ikke hører
+                til denne familie
+              percentages_must_total_100: Procenttallene skal tilsammen udgøre 100
+                (fik %{total})
+              fixed_requires_exact_amount_condition: Opdelinger med faste beløb kræver
+                en regelbetingelse, der matcher et nøjagtigt transaktionsbeløb (f.eks.
+                Beløb = 42,00), ellers kan andelene ikke pålideligt udgøre summen
+                af hver enkelt matchende transaktions samlede beløb
+              fixed_shares_must_equal_condition_amount: De opdelte andele skal tilsammen
+                udgøre %{amount}, hvilket er det nøjagtige beløb, der kræves i henhold
+                til denne regels betingelse
+        rule/condition:
+          attributes:
+            value:
+              regex_invalid: er ikke et gyldigt regulært udtryk
+              regex_too_complex: er for kompliceret til at kunne køre sikkert
+              regex_too_long: er for langt (maksimalt %{count} tegn)
+              regex_backreference: kan ikke bruge tilbagehenvisninger (\1 til \9)
+  rule:
+    actions:
+      set_transaction_merchant:
+        not_accessible: Forhandler på en konto, som du ikke har adgang til
+        unassigned: '%{name} (ikke længere tildelt)'
+        unavailable: Forhandleren er ikke længere tilgængelig
+    conditions:
+      unsupported_label: Ikke understøttet (%{type})

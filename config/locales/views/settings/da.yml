@@ -1,0 +1,54 @@
+da:
+  settings:
+    encryption_migration_guide: Vejledning til opsætning og overførsel af kryptering
+    settings_nav:
+      accounts_label: Konti
+      advanced_section_title: Avanceret
+      ai_prompts_label: AI-prompter
+      auto_matches_label: Automatiske matchninger
+      classifier_label: Klassifikator
+      background_jobs_label: Baggrundsopgaver
+      api_key_label: API-nøgler
+      payment_label: Betaling
+      categories_label: Kategorier
+      feedback_label: Feedback
+      general_section_title: Generelt
+      imports_label: Import
+      exports_label: Eksport
+      llm_usage_label: Anvendelse af LLM
+      logout: Log ud
+      merchants_label: Forhandlere
+      providers_label: Udbydere
+      guides_label: Vejledninger
+      other_section_title: Mere
+      preferences_label: Indstillinger
+      profile_label: Profiloplysninger
+      recurring_transactions_label: Tilbagevendende
+      rules_label: Regler
+      mcp_label: MCP
+      security_label: Sikkerhed
+      self_hosting_label: Selvhosting
+      sso_providers_label: SSO-udbydere
+      statement_vault_label: Kontoudtogsarkiv
+      system_health_label: Systemtilstand
+      tags_label: Tags
+      transactions_section_title: Transaktioner
+      users_label: Brugere
+      whats_new_label: Hvad er der nyt?
+      api_keys_label: API-nøgler
+      appearance_label: Udseende
+      bank_sync_label: Banksynkronisering
+      debug_label: Fejlfinding
+    settings_search:
+      aria_label: Søg i indstillinger
+      no_results: Der er ingen indstillinger, der matcher din søgning.
+      placeholder: Søg i indstillinger
+      results_label: Matchende indstillinger
+    settings_nav_link_large:
+      next: Næste
+      previous: Tilbage
+    user_avatar_field:
+      accepted_formats: JPG eller PNG. Højst 5 MB.
+      choose: Upload foto
+      choose_label: (valgfrit)
+      change: Skift billede

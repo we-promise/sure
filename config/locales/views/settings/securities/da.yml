@@ -1,0 +1,104 @@
+da:
+  settings:
+    securities:
+      show:
+        disable_mfa: Deaktiver 2FA
+        disable_mfa_confirm: Er du sikker på, at du vil deaktivere tofaktorgodkendelse?
+          Det vil gøre din konto mindre sikker.
+        enable_mfa: Aktivér 2FA
+        mfa_enabled_status_html: Tofaktorgodkendelse er <span class="font-medium
+          text-green-600">aktiveret</span>
+        mfa_enabled_description: Din konto er beskyttet med et ekstra sikkerhedslag.
+        mfa_disabled_status_html: Tofaktorgodkendelse er <span class="font-medium
+          text-red-600">deaktiveret</span>
+        mfa_disabled_description: Aktivér 2FA for at tilføje et ekstra sikkerhedslag
+          til din konto.
+        mfa_description: Giv din konto et ekstra sikkerhedslag ved at kræve en kode
+          fra din autentificeringsapp, når du logger ind
+        mfa_title: Tofaktorgodkendelse
+        webauthn_add: Tilføj adgangsnøgle eller sikkerhedsnøgle
+        webauthn_added: Tilføjet %{date}
+        webauthn_code_label: Autentificeringskode eller reservekode
+        webauthn_code_placeholder: Den aktuelle godkendelseskode eller en ubrugt reservekode
+        webauthn_description: Brug en adgangsnøgle, Touch ID, Windows Hello eller en
+          sikkerhedsnøgle som en ekstra sikkerhedsfaktor, når du logger ind.
+        webauthn_empty: Der er endnu ikke registreret nogen adgangsnøgler eller sikkerhedsnøgler.
+        webauthn_last_used: Sidst brugt for %{time_ago} siden
+        webauthn_name_label: Nøglenavn
+        webauthn_name_placeholder: MacBook Touch ID, YubiKey osv.
+        webauthn_remove: Fjern
+        webauthn_remove_confirm: Er du sikker på, at du vil slette denne adgangsnøgle
+          eller sikkerhedsnøgle?
+        webauthn_remove_confirm_body: Du skal registrere denne adgangsnøgle eller sikkerhedsnøgle
+          igen, før den kan bruges til at bekræfte dit login.
+        webauthn_title: Adgangsnøgler og sikkerhedsnøgler
+        webauthn_unsupported: Denne browser understøtter ikke adgangsnøgler eller
+          sikkerhedsnøgler.
+        page_title: Sikkerhed
+        encryption_warning:
+          title: Manglende krypteringsnøgler
+          intro: 'Følsomme data (API-nøgler, udbyder-tokens, MFA-adgangskoder og personoplysninger)
+            gemmes ukrypteret i hvile. For at aktivere kryptering skal du indstille
+            følgende nøgler i dine miljøvariabler eller Rails-adgangskoder:'
+          keys:
+          - ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+          - ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+          - ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+          generate: 'Opret et sæt med: bin/rails db:encryption:init'
+        disable_mfa_password_label: Bekræft med din adgangskode
+        disable_mfa_password_placeholder: Indtast din adgangskode
+        mfa_sso_only: Tofaktorgodkendelse administreres via din identitetsudbyder.
+        sso_title: Forbundne konti
+        sso_subtitle: Administrer dine Single Sign-On-kontoforbindelser
+        sso_disconnect: Afbryd forbindelsen
+        sso_last_used: Sidst brugt
+        sso_never: Aldrig
+        sso_no_email: Ingen e-mail
+        sso_no_identities: Der er ingen SSO-konti tilknyttet
+        sso_connect_hint: Log ud og log ind via en SSO-udbyder for at tilknytte en
+          konto.
+        sso_confirm_title: Skal kontoen frakobles?
+        sso_confirm_body: Er du sikker på, at du vil afmelde din %{provider}-konto?
+          Du kan tilmelde den igen senere ved at logge ind hos den pågældende udbyder.
+        sso_confirm_button: Afbryd forbindelsen
+        sso_warning_message: Dette er din eneste måde at logge ind på. Du bør oprette
+          en adgangskode i dine sikkerhedsindstillinger, inden du afbryder forbindelsen,
+          ellers risikerer du at blive spærret ude af din konto.
+        compromised_secret_warning:
+          title: Krypteringsnøgler er faktisk ikke hemmelige
+          intro: Denne installations krypteringsnøgler blev automatisk genereret ud
+            fra en offentligt kendt SECRET_KEY_BASE-værdi (en standardværdi eller
+            en pladsholder fra dette projekts eksempelarkiver eller hostingvejledninger).
+            Enhver, der kender denne værdi, kan beregne de samme krypteringsnøgler,
+            så disse data er faktisk ikke beskyttet.
+          generate: 'Du må IKKE blot indstille en ny SECRET_KEY_BASE og køre backfill-opgaven:
+            hvis der allerede findes data, der er krypteret med den kompromitterede
+            nøgle, kan backfill-opgaven ikke skelne mellem denne krypterede tekst
+            og ægte klartekst og vil derfor kryptere den igen ovenpå, hvilket gør
+            den ugenvindelig. Udfør i stedet en sikker nøglerotation, mens appen er
+            stoppet: generer nye nøgler med bin/rails db:encryption:init og indstil
+            dem som ACTIVE_RECORD_ENCRYPTION_*-variablerne, og kør derefter bin/rails
+            "security:backfill_encryption[100,0]" med denne SECRET_KEY_BASE i miljøvariablen
+            ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE udelukkende for denne
+            kommando, så eksisterende data stadig kan dekrypteres og flyttes over
+            til de nye nøgler. Se vejledningen til Docker-hosting.'
+          settings_secrets: API-nøgler og -tokens, der er gemt i indstillingerne,
+            krypteres med en nøgle, der er afledt af selve SECRET_KEY_BASE, hvilket
+            den tidligere fremgangsmåde ikke tager højde for. Efter ændring af SECRET_KEY_BASE
+            skal du genkryptere dem med bin/rails "security:rotate_setting_secrets[0]"
+            og angive den gamle værdi i miljøvariablen OLD_SECRET_KEY_BASE (se vejledningen
+            til Docker-hosting). Indtast eventuelle nøgler, som systemet angiver som
+            ikke-dekrypterbare, på ny.
+  webauthn_credentials:
+    code_already_used: Den kode er allerede blevet brugt. Vent på den næste kode fra
+      din autentificeringsapp.
+    default_name: Sikkerhedsnøgle
+    failure: Det var ikke muligt at gemme den adgangsnøgle eller sikkerhedsnøgle. Prøv
+      venligst igen.
+    invalid_code: Den kode er ugyldig. Indtast en gyldig kode fra din autentificeringsapp
+      eller en ubrugt reservekode.
+    mfa_required: Aktivér tofaktorgodkendelse, før du tilføjer en adgangsnøgle
+      eller en sikkerhedsnøgle.
+    rate_limited: Der er foretaget for mange forsøg. Vent venligst et minut, og prøv
+      igen.
+    success: Adgangsnøgle eller sikkerhedsnøgle fjernet.
