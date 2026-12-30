@@ -148,6 +148,16 @@ class EquityGrantsControllerTest < ActionDispatch::IntegrationTest
                  @grant.reload.then { |grant| [ grant.notes, grant.ticker, grant.grant_identifier, grant.grant_type, grant.grant_date, grant.total_units, grant.strike_price ] }
   end
 
+  test "notes of several lines are edited in a field that keeps the lines" do
+    @grant.update!(notes: "One\nTwo")
+
+    get edit_equity_grant_url(@grant)
+
+    assert_equal "One\nTwo", css_select("textarea[name='equity_grant[notes]']").sole.text.delete_prefix("\n")
+    patch equity_grant_url(@grant), params: { equity_grant: { total_units: "120", notes: "One\r\nTwo", notes_was: "One\r\nTwo" } }
+    assert_equal [ 120, "One\nTwo" ], [ @grant.reload.total_units, @grant.notes ]
+  end
+
   test "the button that deletes a vest names its grant" do
     other = @account.equity_grants.create!(ticker: "WXYZ")
     [ @grant, other ].each { |grant| grant.vests.create!(vest_date: Date.new(2020, 3, 15), units: 1) }

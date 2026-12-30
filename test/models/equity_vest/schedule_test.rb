@@ -63,6 +63,17 @@ class EquityVest::ScheduleTest < ActiveSupport::TestCase
     assert_empty @grant.vests.reload
   end
 
+  test "refuses them when the grant was moved to another account while the schedule was being saved" do
+    schedule = build(vest_date: "2026-03-15", units: "20")
+    assert schedule.valid?
+    other = @account.family.accounts.create!(name: "Other plan", balance: 0, currency: "USD", accountable: Investment.new(subtype: "stock_plan"))
+    EquityGrant.find(@grant.id).update!(account: other)
+
+    assert_not schedule.save
+    assert_equal [ :grant ], schedule.errors.attribute_names
+    assert_empty @grant.vests.reload
+  end
+
   private
     def build(**attributes)
       EquityVest::Schedule.new(account: @account, equity_grant_id: @grant.id, **attributes)

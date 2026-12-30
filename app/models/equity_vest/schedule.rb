@@ -26,15 +26,17 @@ class EquityVest::Schedule
   def count_before_type_cast = @attributes["count"].value_before_type_cast
   def every_months_before_type_cast = @attributes["every_months"].value_before_type_cast
 
+  # Nil once it has moved to another account, which save checks under the lock.
   def grant
     @grant ||= account.equity_grants.find_by(id: equity_grant_id)
+    @grant if @grant&.account_id == account.id
   end
 
   def save
     return false unless valid?
 
     # Locked, so the same form sent twice skips the dates the first one added.
-    # Checked again there, as the grant can have been forfeited meanwhile.
+    # Checked again there, as the grant can have been forfeited or moved meanwhile.
     grant.with_lock do
       next false unless valid?
 

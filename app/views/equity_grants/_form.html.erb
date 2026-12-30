@@ -19,7 +19,7 @@
       <% end %>
       <%= form.date_field :forfeited_on, label: t(".forfeited_on"), help_text: t(".forfeited_on_hint") %>
     <% end %>
-    <%= form.text_field :notes, label: t(".notes"), maxlength: 500 %>
+    <%= form.text_area :notes, label: t(".notes"), maxlength: 500, rows: 2 %>
   </div>
 
   <%= form.submit t(".save") %>
