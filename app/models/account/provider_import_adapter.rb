@@ -812,7 +812,12 @@ class Account::ProviderImportAdapter
     return false if valid_attributes.empty?
 
     accountable = account.accountable
-    accountable.enrich_attributes(valid_attributes, source: source)
+    # Reload the accountable under its row lock before enriching: a manual edit
+    # committed since it was loaded must keep its locked fields from stale
+    # provider values, while unlocked fields still enrich.
+    accountable.with_lock do
+      accountable.enrich_attributes(valid_attributes, source: source)
+    end
     if accountable.errors.any?
       Rails.logger.error("Failed to update #{account.accountable_type} attributes from #{source}: #{accountable.errors.full_messages.join(', ')}")
       return false

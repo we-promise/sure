@@ -446,7 +446,7 @@ class EnableBankingItem::Importer
       return unless credit_limit&.positive?
 
       card = account.accountable
-      interim = interim_credit_card_limit_pair?(balances)
+      interim = interim_credit_card_limit_pair?(enable_banking_account, balances)
       # Re-read the manual lock under the row lock before enriching: the card
       # can be edited between the checks above and the write, and the inference
       # must not overwrite a limit the user just entered and locked.
@@ -462,7 +462,7 @@ class EnableBankingItem::Importer
     end
 
     def matching_credit_card_limit(enable_banking_account, balances)
-      booked, available, = matching_credit_card_balance_pair(balances)
+      booked, available, = matching_credit_card_balance_pair(balances, enable_banking_account)
       return if booked.blank? || available.blank?
 
       remaining = signed_balance_amount(available)
@@ -487,7 +487,7 @@ class EnableBankingItem::Importer
     # interim — because a closing balance describes the close and an interim
     # one a moment during the day, so a shared reference date alone does not
     # make them the same observation. Closing pairs outrank interim ones.
-    def matching_credit_card_balance_pair(balances)
+    def matching_credit_card_balance_pair(balances, enable_banking_account)
       pairs = [
         [ %w[clbd closingbooked], %w[clav closingavailable], false ],
         [ %w[itbd interimbooked], %w[itav interimavailable], true ]
@@ -495,25 +495,48 @@ class EnableBankingItem::Importer
 
       pairs.each do |booked_types, available_types, interim|
         booked_types.each do |booked_type|
-          balances.each do |booked|
-            next unless normalize_balance_type(booked[:balance_type]) == booked_type
-
-            available = available_types.filter_map do |available_type|
-              balances.find do |candidate|
-                normalize_balance_type(candidate[:balance_type]) == available_type &&
-                  matching_balance_observation?(booked, candidate)
+          booked_candidates = balances.select do |booked|
+            normalize_balance_type(booked[:balance_type]) == booked_type &&
+              available_types.any? do |available_type|
+                balances.any? do |candidate|
+                  normalize_balance_type(candidate[:balance_type]) == available_type &&
+                    matching_balance_observation?(booked, candidate)
+                end
               end
-            end.first
-            return [ booked, available, interim ] if available
           end
+          booked = resolve_credit_card_limit_balance(booked_candidates, enable_banking_account)
+          next unless booked
+
+          available_candidates = available_types.flat_map do |available_type|
+            balances.select do |candidate|
+              normalize_balance_type(candidate[:balance_type]) == available_type &&
+                matching_balance_observation?(booked, candidate)
+            end
+          end
+          available = resolve_credit_card_limit_balance(available_candidates, enable_banking_account)
+          return [ booked, available, interim ] if available
         end
       end
 
       nil
     end
 
-    def interim_credit_card_limit_pair?(balances)
-      matching_credit_card_balance_pair(balances)&.last == true
+    # Use the same same-type tiebreak as the stored balance so the inferred
+    # limit is computed from the row the sync selected. When same-type rows
+    # disagree and no evidence chooses between them, abstain rather than let
+    # response order decide.
+    def resolve_credit_card_limit_balance(candidates, enable_banking_account)
+      return nil if candidates.empty?
+      return candidates.first if candidates.one?
+
+      balance, stage = resolve_same_type_balances(candidates, enable_banking_account)
+      return nil if stage == :first && candidates.map { |candidate| signed_balance_amount(candidate) }.uniq.size > 1
+
+      balance
+    end
+
+    def interim_credit_card_limit_pair?(enable_banking_account, balances)
+      matching_credit_card_balance_pair(balances, enable_banking_account)&.last == true
     end
 
     # An interim available balance (ITAV) nets out pending card authorisations

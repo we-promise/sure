@@ -281,6 +281,74 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("9000"), account.reload.accountable.credit_limit
   end
 
+  test "inference uses the tiebreak-selected booked balance" do
+    account = link_account(CreditCard.create!)
+    @enable_banking_account.update!(raw_transactions_payload: [
+      booked_tx("ref-old", 3.days.ago.to_date, "10.00"),
+      booked_tx("ref-new", 1.day.ago.to_date, "20.00")
+    ])
+    reference_date = Date.current.to_s
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        {
+          balance_type: "CLBD",
+          balance_amount: { amount: "100.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT",
+          reference_date: reference_date,
+          last_committed_transaction: "ref-old"
+        },
+        {
+          balance_type: "CLBD",
+          balance_amount: { amount: "300.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT",
+          reference_date: reference_date,
+          last_committed_transaction: "ref-new"
+        },
+        {
+          balance_type: "CLAV",
+          balance_amount: { amount: "700.00", currency: "EUR" },
+          credit_debit_indicator: "CRDT",
+          reference_date: reference_date
+        }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_equal BigDecimal("1000"), account.reload.accountable.credit_limit
+  end
+
+  test "inference abstains when same-day booked balances cannot be tiebroken" do
+    account = link_account(CreditCard.create!)
+    reference_date = Date.current.to_s
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        {
+          balance_type: "CLBD",
+          balance_amount: { amount: "100.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT",
+          reference_date: reference_date
+        },
+        {
+          balance_type: "CLBD",
+          balance_amount: { amount: "300.00", currency: "EUR" },
+          credit_debit_indicator: "DBIT",
+          reference_date: reference_date
+        },
+        {
+          balance_type: "CLAV",
+          balance_amount: { amount: "700.00", currency: "EUR" },
+          credit_debit_indicator: "CRDT",
+          reference_date: reference_date
+        }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_nil account.reload.accountable.credit_limit
+  end
+
   test "zero remaining credit can recover a maxed-out credit-card total when observations match" do
     account = link_account(CreditCard.create!)
     reference_date = Date.current.to_s
