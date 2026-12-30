@@ -2653,6 +2653,24 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a linked booking re-activates a pending the cleanup excluded, not one the user excluded" do
+    { "auto" => false, "user" => true }.each do |owner, stays_excluded|
+      pending = @account.entries.create!(
+        external_id: "linked_pending_#{owner}", source: "enable_banking", name: "Shop", date: 2.days.ago.to_date,
+        amount: 37, currency: "USD", entryable: Transaction.new(extra: { "enable_banking" => { "pending" => true } })
+      )
+      owner == "auto" ? pending.exclude_reconciled_pending! : pending.update!(excluded: true)
+
+      @adapter.import_transaction(
+        external_id: "linked_booked_#{owner}", amount: 37, currency: "USD", date: Date.current, name: "Shop",
+        source: "enable_banking", pending_transaction_id: "linked_pending_#{owner}"
+      )
+
+      assert_equal "linked_booked_#{owner}", pending.reload.external_id
+      assert_equal stays_excluded, pending.excluded?
+    end
+  end
+
   test "Plaid pending_transaction_id takes priority over amount matching" do
     # Create TWO pending transactions with same amount
     pending1 = @adapter.import_transaction(

@@ -259,6 +259,74 @@ class EnableBankingItem::ImporterIdentifierlessDuplicatesTest < ActiveSupport::T
     assert_equal 1, imported_entries.count { |entry| entry.transaction.pending? }
   end
 
+  test "a booked twin stays visible when the cleanup had excluded its pending entry" do
+    @importer.stubs(:include_pending?).returns(true)
+    raw = identifierless_top_up
+    stub_booked
+    stub_pending(raw.merge(status: "PDNG"), raw.merge(status: "PDNG"))
+    import_and_process_account
+    assert_equal 2, imported_entries.count
+
+    # One booking and one open pending of the same amount look like duplicates.
+    first = raw.merge(entry_reference: "reference-a")
+    stub_booked(first)
+    stub_pending
+    import_and_process_account
+    assert_equal 1, imported_entries.to_a.count(&:auto_excluded_pending?)
+
+    stub_booked(first, raw.merge(entry_reference: "reference-b"))
+    import_and_process_account
+
+    assert_equal [ "enable_banking_reference-a", "enable_banking_reference-b" ], imported_entries.pluck(:external_id).sort
+    assert imported_entries.none? { |entry| entry.excluded? || entry.transaction.pending? }
+  end
+
+  test "a pending twin that books first claims its own entry" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, late = timed_twins
+    stub_booked
+    stub_pending(early.merge(status: "PDNG"), late.merge(status: "PDNG"))
+    import_and_process
+    early_entry, late_entry = entry_at(early), entry_at(late)
+
+    stub_booked(late.merge(entry_reference: "late-reference"))
+    stub_pending(early.merge(status: "PDNG"))
+    import_and_process
+
+    assert_equal "enable_banking_late-reference", late_entry.reload.external_id
+    assert_not late_entry.transaction.pending?
+    assert early_entry.reload.transaction.pending?
+    assert_equal 2, imported_entries.count
+  end
+
+  test "pending twins that book together claim their own entries in any response order" do
+    @importer.stubs(:include_pending?).returns(true)
+    early, late = timed_twins
+    stub_booked
+    stub_pending(early.merge(status: "PDNG"), late.merge(status: "PDNG"))
+    import_and_process
+    early_entry, late_entry = entry_at(early), entry_at(late)
+
+    stub_booked(late.merge(entry_reference: "late-reference"), early.merge(entry_reference: "early-reference"))
+    stub_pending
+    import_and_process
+
+    assert_equal "enable_banking_early-reference", early_entry.reload.external_id
+    assert_equal "enable_banking_late-reference", late_entry.reload.external_id
+    assert_equal 2, imported_entries.count
+  end
+
+  test "keeps identical pending payments apart when both endpoints return them" do
+    @importer.stubs(:include_pending?).returns(true)
+    pending = identifierless_top_up.merge(status: "PDNG")
+    stub_booked(pending, pending.deep_dup)
+    stub_pending(pending.deep_dup, pending.deep_dup)
+
+    import_and_process
+
+    assert_equal 2, imported_entries.count
+  end
+
   test "counts an identifierless pending payment returned by both endpoints once" do
     @importer.stubs(:include_pending?).returns(true)
     pending = identifierless_top_up.merge(status: "PDNG", credit_debit_indicator: "DBIT")
@@ -316,6 +384,13 @@ class EnableBankingItem::ImporterIdentifierlessDuplicatesTest < ActiveSupport::T
       assert result[:success], result.inspect
       processing = EnableBankingAccount::Transactions::Processor.new(@provider_account.reload).process
       assert processing[:success], processing.inspect
+    end
+
+    # The whole account run, including the pending cleanup after the import.
+    def import_and_process_account
+      result = @importer.import
+      assert result[:success], result.inspect
+      assert EnableBankingAccount::Processor.new(@provider_account.reload).process
     end
 
     def imported_entries

@@ -279,9 +279,8 @@ class EnableBankingEntry::Processor
   end
 
   # External id of the stored pending entry this payload settles, when the ASPSP
-  # identifies it: the payload's own external_id, its entry_reference when a
-  # transaction_id assigned at booking changed the external_id, or its content
-  # when the pending row had no identifier.
+  # identifies it: the payload's own external_id, or its entry_reference when a
+  # transaction_id assigned at booking changed the external_id.
   #
   # @param pending_external_ids [Set<String>] stored pending entries still open
   # @param external_id [String, nil] the row's id from external_ids_for, when it
@@ -295,26 +294,8 @@ class EnableBankingEntry::Processor
 
     reference = data[:entry_reference].presence
     candidates = [ external_id || compute_external_id(data), ("enable_banking_#{reference}" if reference) ]
-    candidates.compact.find { |id| pending_external_ids.include?(id) } ||
-      identifierless_pending_id(data, pending_external_ids)
+    candidates.compact.find { |id| pending_external_ids.include?(id) }
   end
-
-  # The stored pending entry an identified row settles when the pending copy had
-  # no identifier: its content hash, at any occurrence among identical rows.
-  def self.identifierless_pending_id(data, pending_external_ids)
-    return if identifierless?(data)
-
-    content = data.except(:transaction_id, :entry_reference)
-    (0..pending_external_ids.size).each do |occurrence|
-      id = compute_external_id(content.merge(_content_occurrence: occurrence))
-      return id if pending_external_ids.include?(id)
-    end
-    nil
-  rescue StandardError
-    # A row with unreadable content fails on its own when it is processed.
-    nil
-  end
-  private_class_method :identifierless_pending_id
 
   # External ids of the rows stored under a synthesised content hash, which are
   # the only rows a later identifier can claim.
@@ -358,10 +339,15 @@ class EnableBankingEntry::Processor
   #
   # external_id: this row's id from external_ids_for over the whole payload,
   # which can differ from compute_external_id when rows share a transaction_id.
+  #
+  # content_settled_pending_id: external id of the identifierless pending entry the
+  # batch processor paired this row with by content.
   def initialize(enable_banking_transaction, enable_banking_account:, import_adapter: nil, known_merchant_names: nil,
-                 identifierless_external_ids: nil, excluded_external_ids: nil, external_id: nil, pending_external_ids: nil)
+                 identifierless_external_ids: nil, excluded_external_ids: nil, external_id: nil, pending_external_ids: nil,
+                 content_settled_pending_id: nil)
     @enable_banking_transaction = enable_banking_transaction
     @external_id = external_id
+    @content_settled_pending_id = content_settled_pending_id
     @enable_banking_account = enable_banking_account
     @import_adapter = import_adapter
     @known_merchant_names = known_merchant_names
@@ -391,7 +377,8 @@ class EnableBankingEntry::Processor
     first_hold_import = unidentified_hold? &&
       !account.entries.exists?(source: "enable_banking", external_id: safe_id)
 
-    settled_pending_id = self.class.settled_pending_external_id(data, pending_external_ids, external_id: @external_id)
+    settled_pending_id = self.class.settled_pending_external_id(data, pending_external_ids, external_id: @external_id) ||
+      @content_settled_pending_id
 
     entry = begin
       import_adapter.import_transaction(
@@ -424,12 +411,7 @@ class EnableBankingEntry::Processor
 
     store_entry_reference(entry) if import_adapter.skipped_entries.size == skips
     capture_unidentified_hold_diagnostic(entry, external_id: safe_id) if first_hold_import && entry
-    # Only a row that claimed the pending entry uses it up. An already imported
-    # row leaves it for an identical row still to settle.
-    if entry && settled_pending_id && (entry.external_id == settled_pending_id ||
-        Array(entry.entryable.try(:extra)&.dig("auto_claimed_pending_ids")).include?(settled_pending_id))
-      pending_external_ids.delete(settled_pending_id)
-    end
+    pending_external_ids.delete(settled_pending_id) if entry && settled_pending_id
 
     entry
   end

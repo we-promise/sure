@@ -261,8 +261,8 @@ class EnableBankingItem::ImporterBookedReferencesTest < ActiveSupport::TestCase
 
     import_and_process
 
-    # With no bank identifier the rows can only be told apart by their position in
-    # the response. Both are real operations, so both get a content-based id.
+    # With no bank identifier and nothing else to tell the rows apart, they are
+    # numbered. Both are real operations, so both get a content-based id.
     assert_equal 2, imported_entries.count
     assert_equal 2, imported_entries.pluck(:external_id).uniq.count
     assert imported_entries.all? { |entry| entry.external_id.start_with?("enable_banking_content_") }

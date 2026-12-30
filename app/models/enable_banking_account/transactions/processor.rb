@@ -117,7 +117,9 @@ class EnableBankingAccount::Transactions::Processor
 
     pending_external_ids = open_pending_external_ids
 
-    rows_in_settlement_order(pending_external_ids).each do |transaction_data, index|
+    content_settlements = content_settlements_for(pending_external_ids, excluded_ids)
+
+    rows_in_settlement_order(pending_external_ids, content_settlements).each do |transaction_data, index|
       begin
         ext_id = external_ids[index]
 
@@ -140,7 +142,8 @@ class EnableBankingAccount::Transactions::Processor
           identifierless_external_ids: shared_identifierless_external_ids,
           excluded_external_ids: excluded_ids,
           external_id: ext_id,
-          pending_external_ids: pending_external_ids
+          pending_external_ids: pending_external_ids,
+          content_settled_pending_id: content_settlements[index]
         ).process
 
         if result.nil?
@@ -224,9 +227,54 @@ class EnableBankingAccount::Transactions::Processor
                  .to_set
     end
 
-    # A booked row that identifies a stored pending entry, by its own external_id
-    # or by its entry_reference, settles that entry. Importing those rows first
-    # keeps another booked row of the same amount from claiming the entry
+    # Pairs the stored pending entries that had no identifier with the booked rows
+    # that have one and share their content, closest first. Decided once for the
+    # whole payload, so twins that differ in another field each settle into their
+    # own entry whatever order the rows come in.
+    #
+    # @return [Hash{Integer=>String}] pending external_id by booked row index
+    def content_settlements_for(pending_external_ids, excluded_ids)
+      return {} if pending_external_ids.empty?
+
+      processor = EnableBankingEntry::Processor
+      rows = enable_banking_account.raw_transactions_payload
+      pending, others = rows.each_index.partition { |index| processor.pending_payload?(rows[index]) }
+      pending_by_content = pending
+        .select { |index| processor.identifierless?(rows[index]) && pending_external_ids.include?(external_ids[index]) }
+        .group_by { |index| processor.content_external_id(rows[index]) }
+      return {} if pending_by_content.empty?
+
+      booked = others.reject do |index|
+        processor.identifierless?(rows[index]) || excluded_ids.include?(external_ids[index]) ||
+          processor.settled_pending_external_id(rows[index], pending_external_ids, external_id: external_ids[index])
+      end
+      booked_by_content = booked.group_by do |index|
+        processor.content_external_id(rows[index])
+      rescue StandardError
+        nil # Fails again, and is recorded, when the row itself is processed.
+      end.slice(*pending_by_content.keys)
+
+      # A row imported earlier has its entry already and settles nothing.
+      imported_ids = enable_banking_account.current_account.entries
+        .where(source: "enable_banking", external_id: booked_by_content.values.flatten.map { |index| external_ids[index] })
+        .pluck(:external_id).to_set
+
+      index_by_row = {}.compare_by_identity
+      rows.each_with_index { |row, index| index_by_row[row] = index }
+
+      booked_by_content.each_with_object({}) do |(content_id, indexes), settlements|
+        new_rows = rows.values_at(*indexes.reject { |index| imported_ids.include?(external_ids[index]) })
+        pending_rows = rows.values_at(*pending_by_content[content_id])
+
+        EnableBankingEntry::MovementMatcher.pairs(pending_rows, new_rows).each do |pending_row, booked_row|
+          settlements[index_by_row[booked_row]] = external_ids[index_by_row[pending_row]]
+        end
+      end
+    end
+
+    # A booked row that identifies a stored pending entry, by its own external_id,
+    # its entry_reference or its content, settles that entry. Importing those rows
+    # first keeps another booked row of the same amount from claiming the entry
     # through ProviderImportAdapter's amount-based pending match, which would
     # move the pending entry's notes and edits onto the wrong operation.
     #
@@ -241,12 +289,12 @@ class EnableBankingAccount::Transactions::Processor
     # error reporting.
     #
     # @return [Array<Array(Hash, Integer)>]
-    def rows_in_settlement_order(pending_external_ids)
+    def rows_in_settlement_order(pending_external_ids, content_settlements)
       rows = rows_in_import_order
       return rows if pending_external_ids.empty?
 
       settling, others = rows.partition do |transaction_data, index|
-        EnableBankingEntry::Processor.settled_pending_external_id(
+        content_settlements.key?(index) || EnableBankingEntry::Processor.settled_pending_external_id(
           transaction_data, pending_external_ids, external_id: external_ids[index]
         ).present?
       end

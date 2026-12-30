@@ -300,7 +300,7 @@ class EnableBankingItem::ImporterRotatingIdsTest < ActiveSupport::TestCase
     # Every id rotates, the order flips and one movement's timestamp is corrected.
     movements[0] = { transaction_date: "#{Date.current}T11:00:00Z" }
     fetched = movements.map.with_index { |movement, i| rotating_tx("new#{i}").merge(movement) }
-    @importer.expects(:differing_field_count).never
+    EnableBankingEntry::MovementMatcher.expects(:differing_field_count).never
     sync_and_process(fetched.reverse)
 
     assert_equal 51, entry_count

@@ -171,6 +171,10 @@ class Account::ProviderImportAdapter
         end
 
         if pending_match
+          # The pending cleanup may have excluded it as another booking's duplicate.
+          # An exclusion the user made stands.
+          pending_match.reactivate_auto_excluded_pending! if pending_match.auto_excluded_pending?
+
           old_pending_external_id = pending_match.external_id
           pending_entry_date      = pending_match.date
           entry = pending_match
