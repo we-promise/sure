@@ -13,10 +13,11 @@ class IconColorsTest < ActiveSupport::TestCase
   MINIMUM_COLORED_CALL_SITES = 100
 
   # A call runs to its closing parenthesis or, without parentheses, to the end
-  # of the tag or of the last line that does not end in a comma.
-  ICON_CALL = /\bicon(?:(?<parens>\((?:[^()]|\g<parens>)*\))| (?:,\s*\n|(?!%>)[^\n])*)/
+  # of the tag or of the last line that does not end in a comma. A comment may
+  # follow that comma.
+  ICON_CALL = /\bicon(?:(?<parens>\((?:[^()]|\g<parens>)*\))| (?:,\s*(?:#[^\n]*)?\n|(?!%>)[^\n])*)/
   # A literal colour: "info", 'info' or :info.
-  LITERAL_COLOR = /\bcolor: *(?:(?<quote>["'])(?<string>[\w-]+)\k<quote>|:(?<symbol>\w+))/
+  LITERAL_COLOR = /\bcolor:\s*(?:(?<quote>["'])(?<string>[\w-]+)\k<quote>|:(?<symbol>\w+))/
 
   test "every icon call site passes a supported color" do
     violations = []
@@ -43,6 +44,8 @@ class IconColorsTest < ActiveSupport::TestCase
     assert_equal %w[blue-600], icon_colors(%(<%= icon "info",\n      color: "blue-600" %>))
     assert_equal %w[blue-600], icon_colors(%(<%= icon "info", color: 'blue-600' %>))
     assert_equal %w[gray], icon_colors(%(<%= icon(name_for(item), color: :gray) %>))
+    assert_equal %w[blue-600], icon_colors(%(icon "info", # status glyph\n  color: "blue-600"))
+    assert_equal %w[blue-600], icon_colors(%(<%= icon("info", color:\n  "blue-600") %>))
   end
 
   test "the scan stops where the call ends" do
