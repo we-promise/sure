@@ -475,6 +475,11 @@ class EnableBankingItem::Importer
       booked_balance = signed_balance_amount(booked)
       return if booked_balance.nil? || booked_balance.positive?
 
+      # Some banks floor available credit at zero for both maxed-out and
+      # over-limit cards. Treating zero as exact remaining credit would turn an
+      # over-limit balance into an inflated limit and hide the overage.
+      return if remaining.zero?
+
       pending_holds = pending_card_holds(enable_banking_account, available, booked)
       return if pending_holds.nil?
 
@@ -574,25 +579,26 @@ class EnableBankingItem::Importer
       holds = eligible_amounts.select(&:positive?)
       return BigDecimal("0") if holds.empty?
 
-      # A hold that settles between the transaction fetch and the balance fetch
-      # is counted twice: the later booked balance already includes it while the
-      # earlier pending snapshot still lists it. Only add holds back when the
-      # booked balance shows no change after the pending snapshot, so a settled
-      # hold cannot inflate the inferred limit.
+      # A hold that settles or is released between the pending fetch and the
+      # balance fetch makes the pending snapshot stale: the booked balance can
+      # already include a settled hold, or the available balance can already
+      # reflect a released hold. Only add holds back when both balance
+      # observations show no change after the pending snapshot.
       return nil unless pending_observation_consistent?(enable_banking_account, booked_balance)
+      return nil unless pending_observation_consistent?(enable_banking_account, balance)
 
       holds.sum(BigDecimal("0"))
     end
 
-    # The held rows are from a fetch that runs before the balance fetch. The
-    # booked balance changes when a held row settles, so its last-change time
-    # must not be newer than the pending snapshot for the two to describe the
-    # same observation. Without a timestamp the consistency cannot be shown.
-    def pending_observation_consistent?(enable_banking_account, booked_balance)
+    # The held rows come from a fetch that runs before the balance fetch. A
+    # balance observation is only comparable to that snapshot when its last
+    # change is no newer than the snapshot; without a timestamp the
+    # consistency cannot be shown.
+    def pending_observation_consistent?(enable_banking_account, balance_observation)
       observed_at = pending_observation_at_by_account[enable_banking_account.id]
       return false if observed_at.nil?
 
-      last_change = parse_balance_timestamp(booked_balance[:last_change_date_time])
+      last_change = parse_balance_timestamp(balance_observation[:last_change_date_time])
       return false if last_change.nil?
 
       last_change <= observed_at
@@ -1225,6 +1231,10 @@ class EnableBankingItem::Importer
       start_date = determine_sync_start_date(enable_banking_account)
       include_pending = include_pending?
 
+      # Record before the earliest fetch that can contribute pending rows.
+      # BOOK responses can include pending/hold rows that are tagged below.
+      pending_observation_at_by_account[enable_banking_account.id] ||= Time.current if include_pending
+
       all_transactions, book_truncated = fetch_paginated_transactions(
         enable_banking_account,
         start_date: start_date,
@@ -1268,7 +1278,7 @@ class EnableBankingItem::Importer
           # start date still sends a short, explicit window here. Recorded so a
           # balance fetched later can prove the holds are from the same
           # observation (see pending_observation_consistent?).
-          pending_observation_at_by_account[enable_banking_account.id] = Time.current
+          pending_observation_at_by_account[enable_banking_account.id] ||= Time.current
           pending_transactions, _pending_truncated = fetch_paginated_transactions(
             enable_banking_account,
             start_date: start_date || 30.days.ago.to_date,
