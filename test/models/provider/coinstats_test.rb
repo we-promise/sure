@@ -94,6 +94,7 @@ class Provider::CoinstatsTest < ActiveSupport::TestCase
 
   test "sends an exchange connection once when it fails for anything but the rate limit" do
     args = { connection_id: "binance", connection_fields: { apiKey: "key" } }
+    @provider.stubs(:min_request_interval).returns(0)
     @provider.expects(:sleep).never
 
     Provider::Coinstats.expects(:post).once.returns(coinstats_response(500, {}))
