@@ -1,7 +1,12 @@
 class Eval::Langfuse::ExperimentRunner
+  # The eval types process_batch can run. Checked before Langfuse is contacted.
+  SUPPORTED_EVAL_TYPES = %w[categorization merchant_detection chat].freeze
+
   attr_reader :dataset, :model, :provider, :client, :provider_config
 
   def initialize(dataset, model:, provider: "openai", client: nil, provider_config: {})
+    raise ArgumentError, "Unsupported eval type for a Langfuse experiment: #{dataset.eval_type}" unless SUPPORTED_EVAL_TYPES.include?(dataset.eval_type)
+
     @dataset = dataset
     @model = model
     @provider = provider
@@ -16,6 +21,7 @@ class Eval::Langfuse::ExperimentRunner
 
   def run(run_name: nil)
     @run_name = run_name || generate_run_name
+    @experiment_id = SecureRandom.uuid
 
     Rails.logger.info("[Langfuse Experiment] Starting experiment '#{@run_name}'")
     Rails.logger.info("[Langfuse Experiment] Dataset: #{dataset.name} (#{dataset.sample_count} samples)")
@@ -23,6 +29,7 @@ class Eval::Langfuse::ExperimentRunner
 
     # Ensure dataset exists in Langfuse
     ensure_dataset_exported
+    @dataset_id = client.get_dataset(name: langfuse_dataset_name).fetch("id")
 
     # Get dataset items from Langfuse
     items = fetch_langfuse_items
@@ -43,6 +50,8 @@ class Eval::Langfuse::ExperimentRunner
       samples_processed: results.size,
       metrics: metrics
     }
+  ensure
+    client.shutdown
   end
 
   private
@@ -81,7 +90,8 @@ class Eval::Langfuse::ExperimentRunner
     def process_items(items)
       results = []
 
-      batch_size = Provider::LlmConcept.max_items_per_call
+      feature = dataset.eval_type == "merchant_detection" ? :detect_merchants : :categorize
+      batch_size = Eval::GenerationClient.batch_size_for(llm_provider, feature)
       items.each_slice(batch_size).with_index do |batch, batch_idx|
         Rails.logger.info("[Langfuse Experiment] Processing batch #{batch_idx + 1}/#{(items.size.to_f / batch_size).ceil}")
 
@@ -93,7 +103,8 @@ class Eval::Langfuse::ExperimentRunner
     end
 
     def process_batch(items)
-      case dataset.eval_type
+      @pending_scores = []
+      results = case dataset.eval_type
       when "categorization"
         process_categorization_batch(items)
       when "merchant_detection"
@@ -103,6 +114,13 @@ class Eval::Langfuse::ExperimentRunner
       else
         raise "Unsupported eval type: #{dataset.eval_type}"
       end
+      client.flush_experiment_items
+      @pending_scores.each { |args| score_result(*args) }
+      results
+    rescue => e
+      handle_batch_error(items, e)
+    ensure
+      @pending_scores = nil
     end
 
     def process_categorization_batch(items)
@@ -133,6 +151,8 @@ class Eval::Langfuse::ExperimentRunner
       if response.success?
         items.map do |item|
           categorization = response.data.find { |c| c.transaction_id.to_s == item["id"].to_s }
+          next missing_answer(item) unless categorization
+
           actual_category = normalize_null(categorization&.category_name)
           expected_category = item.dig("expectedOutput", "category_name")
 
@@ -140,8 +160,8 @@ class Eval::Langfuse::ExperimentRunner
           score_value = correct ? 1.0 : 0.0
 
           # Create trace and score in Langfuse
-          trace_id = create_trace_for_item(item, actual_category, latency_ms)
-          score_result(trace_id, item["id"], score_value, correct, actual_category, expected_category)
+          observation = create_trace_for_item(item, actual_category, latency_ms)
+          queue_score_result(observation, item["id"], score_value, correct, actual_category, expected_category)
 
           {
             item_id: item["id"],
@@ -181,6 +201,8 @@ class Eval::Langfuse::ExperimentRunner
       if response.success?
         items.map do |item|
           detection = response.data.find { |m| m.transaction_id.to_s == item["id"].to_s }
+          next missing_answer(item) unless detection
+
           actual_name = normalize_null(detection&.business_name)
           actual_url = normalize_null(detection&.business_url)
           expected_name = item.dig("expectedOutput", "business_name")
@@ -193,8 +215,8 @@ class Eval::Langfuse::ExperimentRunner
 
           # Create trace and score in Langfuse
           actual_output = { business_name: actual_name, business_url: actual_url }
-          trace_id = create_trace_for_item(item, actual_output, latency_ms)
-          score_result(trace_id, item["id"], score_value, correct, actual_output, item["expectedOutput"])
+          observation = create_trace_for_item(item, actual_output, latency_ms)
+          queue_score_result(observation, item["id"], score_value, correct, actual_output, item["expectedOutput"])
 
           {
             item_id: item["id"],
@@ -238,8 +260,8 @@ class Eval::Langfuse::ExperimentRunner
       score_value = correct ? 1.0 : 0.0
 
       # Create trace and score in Langfuse
-      trace_id = create_trace_for_item(item, { functions: actual_functions }, latency_ms)
-      score_result(trace_id, item["id"], score_value, correct, actual_functions, expected_functions)
+      observation = create_trace_for_item(item, { functions: actual_functions }, latency_ms)
+      queue_score_result(observation, item["id"], score_value, correct, actual_functions, expected_functions)
 
       {
         item_id: item["id"],
@@ -253,49 +275,40 @@ class Eval::Langfuse::ExperimentRunner
     end
 
     def create_trace_for_item(item, output, latency_ms)
-      trace_id = client.create_trace(
+      client.create_experiment_item(
         name: "#{dataset.eval_type}_eval",
         input: item["input"],
         output: output,
-        metadata: {
-          run_name: @run_name,
-          model: model,
-          latency_ms: latency_ms,
-          dataset_item_id: item["id"]
-        }
+        expected_output: item["expectedOutput"],
+        experiment_id: @experiment_id,
+        experiment_name: @run_name,
+        dataset_id: @dataset_id,
+        item_id: item.fetch("id"),
+        start_time: Time.current - latency_ms / 1000.0,
+        metadata: (item["metadata"] || {}).merge(model: model, latency_ms: latency_ms)
       )
-
-      Rails.logger.debug("[Langfuse Experiment] Created trace #{trace_id} for item #{item['id']}")
-      trace_id
     end
 
-    def score_result(trace_id, item_id, score_value, correct, actual, expected)
-      return unless trace_id
+    def queue_score_result(observation, item_id, score_value, correct, actual, expected)
+      @pending_scores << [ observation, item_id, score_value, correct, actual, expected ]
+    end
 
-      # Score the accuracy
+    def score_result(observation, item_id, score_value, correct, actual, expected)
+      return unless observation
+
       client.create_score(
-        trace_id: trace_id,
+        trace_id: observation.id,
+        observation_id: observation.span_id,
         name: "accuracy",
         value: score_value,
         comment: correct ? "Correct" : "Expected: #{expected.inspect}, Got: #{actual.inspect}"
-      )
-
-      # Link to dataset run
-      client.create_dataset_run_item(
-        run_name: @run_name,
-        dataset_item_id: item_id,
-        trace_id: trace_id,
-        metadata: {
-          correct: correct,
-          actual: actual,
-          expected: expected
-        }
       )
     rescue => e
       Rails.logger.warn("[Langfuse Experiment] Failed to score item #{item_id}: #{e.message}")
     end
 
     def handle_batch_error(items, error)
+      @pending_scores&.clear
       error_message = error.is_a?(Exception) ? error.message : error.to_s
       Rails.logger.error("[Langfuse Experiment] Batch error: #{error_message}")
 
@@ -308,6 +321,15 @@ class Eval::Langfuse::ExperimentRunner
           latency_ms: 0
         }
       end
+    end
+
+    # An item the generation skipped has no answer: an error, not a null that could score as right.
+    # It's published as a failed item scored 0, so Langfuse's accuracy matches the run's.
+    def missing_answer(item)
+      error = "no answer for this item"
+      observation = create_trace_for_item(item, { error: }, 0)
+      queue_score_result(observation, item["id"], 0.0, false, nil, item["expectedOutput"])
+      handle_item_error(item, StandardError.new(error))
     end
 
     def handle_item_error(item, error)

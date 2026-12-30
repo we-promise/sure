@@ -2,6 +2,7 @@
 nb:
   password_resets:
     edit:
+      submit: Tilbakestill passord
       title: Tilbakestill passord
     new:
       requested: Vennligst sjekk e-posten din for en lenke til å tilbakestille passordet ditt.
@@ -11,3 +12,5 @@ nb:
     update:
       invalid_token: Ugyldig token.
       success: Passordet ditt er tilbakestilt.
+    disabled: Tilbakestilling av passord via Sure er deaktivert. Tilbakestill passordet hos identitetsleverandøren din.
+    sso_only_user: Kontoen din bruker SSO for autentisering. Kontakt administratoren din for å administrere påloggingsinformasjonen.

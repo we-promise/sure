@@ -1,5 +1,6 @@
 class Provider::Anthropic < Provider
   include LlmConcept
+  include LangfuseTraceable
 
   # Subclass so errors caught in this provider are raised as Provider::Anthropic::Error
   Error = Class.new(Provider::Error)
@@ -8,7 +9,8 @@ class Provider::Anthropic < Provider
   DEFAULT_ANTHROPIC_MODEL_PREFIXES = %w[claude].freeze
   DEFAULT_MODEL = "claude-sonnet-4-6"
 
-  # All Claude 3.5+ and 4.x models accept native document content blocks.
+  # Models that read images and PDFs, which Ai::LegacyEnvConfig reads for `vision` and
+  # `documents`.
   VISION_CAPABLE_MODEL_PREFIXES = %w[claude].freeze
 
   def self.effective_model
@@ -24,6 +26,9 @@ class Provider::Anthropic < Provider
       ENV["ANTHROPIC_API_KEY"].present? ||
       Setting.anthropic_access_token.present?
   end
+
+  # The model a call uses when it doesn't name one.
+  attr_reader :default_model
 
   def initialize(access_token, base_url: nil, model: nil)
     client_options = { api_key: access_token }
@@ -64,161 +69,6 @@ class Provider::Anthropic < Provider
 
   def custom_endpoint?
     @base_url.present?
-  end
-
-  def auto_categorize(transactions: [], user_categories: [], model: "", family: nil, json_mode: nil)
-    with_provider_response do
-      if user_categories.blank?
-        family_id = family&.id || "unknown"
-        Rails.logger.error("Cannot auto-categorize transactions for family #{family_id}: no categories available")
-        raise Error, "No categories available for auto-categorization"
-      end
-
-      effective_model = model.presence || @default_model
-
-      trace = create_langfuse_trace(
-        name: "anthropic.auto_categorize",
-        input: { transactions: transactions, user_categories: user_categories }
-      )
-
-      result = AutoCategorizer.new(
-        client,
-        model: effective_model,
-        transactions: transactions,
-        user_categories: user_categories,
-        langfuse_trace: trace,
-        family: family
-      ).auto_categorize
-
-      upsert_langfuse_trace(trace: trace, output: result.map(&:to_h))
-
-      result
-    end
-  end
-
-  def suggest_bill_setup(charges: [], categories: [], current_config: nil, model: "", family: nil)
-    with_provider_response do
-      effective_model = model.presence || @default_model
-
-      trace = create_langfuse_trace(
-        name: "anthropic.suggest_bill_setup",
-        input: { charges: charges, configure_mode: current_config.present? }
-      )
-
-      result = BillSetupSuggester.new(
-        client,
-        model: effective_model,
-        charges: charges,
-        categories: categories,
-        current_config: current_config,
-        langfuse_trace: trace,
-        family: family
-      ).suggest
-
-      upsert_langfuse_trace(trace: trace, output: result.to_h)
-
-      result
-    end
-  end
-
-  def auto_detect_merchants(transactions: [], user_merchants: [], model: "", family: nil, json_mode: nil)
-    with_provider_response do
-      effective_model = model.presence || @default_model
-
-      trace = create_langfuse_trace(
-        name: "anthropic.auto_detect_merchants",
-        input: { transactions: transactions, user_merchants: user_merchants }
-      )
-
-      result = AutoMerchantDetector.new(
-        client,
-        model: effective_model,
-        transactions: transactions,
-        user_merchants: user_merchants,
-        langfuse_trace: trace,
-        family: family
-      ).auto_detect_merchants
-
-      upsert_langfuse_trace(trace: trace, output: result.map(&:to_h))
-
-      result
-    end
-  end
-
-  def enhance_provider_merchants(merchants: [], model: "", family: nil, json_mode: nil)
-    with_provider_response do
-      effective_model = model.presence || @default_model
-
-      trace = create_langfuse_trace(
-        name: "anthropic.enhance_provider_merchants",
-        input: { merchants: merchants }
-      )
-
-      result = ProviderMerchantEnhancer.new(
-        client,
-        model: effective_model,
-        merchants: merchants,
-        langfuse_trace: trace,
-        family: family
-      ).enhance_merchants
-
-      upsert_langfuse_trace(trace: trace, output: result.map(&:to_h))
-
-      result
-    end
-  end
-
-  def supports_pdf_processing?(model: @default_model)
-    return true if custom_endpoint?
-
-    VISION_CAPABLE_MODEL_PREFIXES.any? { |prefix| model.to_s.start_with?(prefix) }
-  end
-
-  def process_pdf(pdf_content:, model: "", family: nil)
-    with_provider_response do
-      effective_model = model.presence || @default_model
-      raise Error, "Model does not support PDF processing: #{effective_model}" unless supports_pdf_processing?(model: effective_model)
-
-      trace = create_langfuse_trace(
-        name: "anthropic.process_pdf",
-        input: { pdf_size: pdf_content&.bytesize }
-      )
-
-      result = PdfProcessor.new(
-        client,
-        model: effective_model,
-        pdf_content: pdf_content,
-        langfuse_trace: trace,
-        family: family
-      ).process
-
-      upsert_langfuse_trace(trace: trace, output: result.to_h)
-
-      result
-    end
-  end
-
-  def extract_bank_statement(pdf_content:, model: "", family: nil)
-    with_provider_response do
-      effective_model = model.presence || @default_model
-
-      trace = create_langfuse_trace(
-        name: "anthropic.extract_bank_statement",
-        input: { pdf_size: pdf_content&.bytesize }
-      )
-
-      result = BankStatementExtractor.new(
-        client: client,
-        pdf_content: pdf_content,
-        model: effective_model,
-        langfuse_trace: trace,
-        family: family
-      ).extract
-
-      upsert_langfuse_trace(trace: trace, output: { transaction_count: result[:transactions].size })
-
-      result
-    end
   end
 
   def chat_response(
@@ -379,37 +229,14 @@ class Provider::Anthropic < Provider
       hash
     end
 
-    def langfuse_client
-      return unless ENV["LANGFUSE_PUBLIC_KEY"].present? && ENV["LANGFUSE_SECRET_KEY"].present?
-
-      @langfuse_client ||= Langfuse.new
-    end
-
-    def create_langfuse_trace(name:, input:, session_id: nil, user_identifier: nil)
-      return unless langfuse_client
-
-      langfuse_client.trace(
-        name: name,
-        input: input,
-        session_id: session_id,
-        user_id: user_identifier,
-        environment: Rails.env
-      )
-    rescue => e
-      # Sanitized log (class + message only) — `e.full_message` bundles the
-      # backtrace + cause chain, which on some SDK error types includes the
-      # serialized request/response payload (model output, user prompt).
-      Rails.logger.warn("Langfuse trace creation failed: #{e.class}: #{e.message}")
-      nil
-    end
-
     def log_langfuse_generation(name:, model:, input:, trace:, output: nil, usage: nil, error: nil)
       return unless langfuse_client
 
       generation = trace&.generation(
         name: name,
         model: model,
-        input: input
+        input: input,
+        start_time: trace.start_time
       )
 
       if error
@@ -417,25 +244,13 @@ class Provider::Anthropic < Provider
           output: { error: error.message, details: error.respond_to?(:details) ? error.details : nil },
           level: "ERROR"
         )
-        upsert_langfuse_trace(trace: trace, output: { error: error.message }, level: "ERROR")
+        finish_langfuse_trace(trace: trace, output: { error: error.message }, level: "ERROR")
       else
         generation&.end(output: output, usage: usage)
-        upsert_langfuse_trace(trace: trace, output: output)
+        finish_langfuse_trace(trace: trace, output: output)
       end
     rescue => e
       Rails.logger.warn("Langfuse logging failed: #{e.class}: #{e.message}")
-    end
-
-    def upsert_langfuse_trace(trace:, output:, level: nil)
-      return unless langfuse_client && trace&.id
-
-      payload = { id: trace.id, output: output }
-      payload[:level] = level if level.present?
-
-      langfuse_client.trace(**payload)
-    rescue => e
-      Rails.logger.warn("Langfuse trace upsert failed for trace_id=#{trace&.id}: #{e.class}: #{e.message}")
-      nil
     end
 
     def record_llm_usage(family:, model:, operation:, usage: nil, error: nil)

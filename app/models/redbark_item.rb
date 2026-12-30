@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-class RedbarkItem < ApplicationRecord
-  include Syncable, Provided, Unlinking, Encryptable, DestroyableLater
+class RedbarkItem < ProviderItem
+  include Provided, Encryptable, DestroyableLater
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
@@ -26,20 +26,20 @@ class RedbarkItem < ApplicationRecord
   scope :syncable, -> { active }
   scope :ordered, -> { order(created_at: :desc) }
   scope :needs_update, -> { where(status: :requires_update) }
-
-  def syncer
-    RedbarkItem::Syncer.new(self)
-  end
+  scope :with_credentials, -> { where.not(api_key: [ nil, "" ]) }
 
   # Import data from provider API
-  def import_latest_redbark_data(sync: nil)
+  # `fetched_at` is the sync's own clock, injected by RedbarkItem::Syncer so
+  # that the account-details snapshot is stamped with the same instant the
+  # processing phase dates its findings by.
+  def import_latest_redbark_data(sync: nil, fetched_at: Time.current)
     provider = redbark_provider
     unless provider
       Rails.logger.error "RedbarkItem #{id} - Cannot import: provider is not configured"
       raise StandardError, I18n.t("redbark_items.errors.provider_not_configured")
     end
 
-    RedbarkItem::Importer.new(self, redbark_provider: provider, sync: sync).import
+    RedbarkItem::Importer.new(self, redbark_provider: provider, sync: sync, fetched_at: fetched_at).import
   rescue => e
     DebugLogEntry.capture(
       category: "provider_sync",
@@ -55,13 +55,18 @@ class RedbarkItem < ApplicationRecord
   end
 
   # Process linked accounts after data import
-  def process_accounts
+  #
+  # `as_of` is captured ONCE here and passed down, so every account in one sync
+  # dates its findings the same way. A sync that starts at 23:59 must not write
+  # one loan's detected rate change under today and the next loan's under
+  # tomorrow (we-promise/sure#3891).
+  def process_accounts(as_of: Date.current)
     return [] if redbark_accounts.empty?
 
     results = []
     linked_redbark_accounts.includes(account_provider: :account).each do |redbark_account|
       begin
-        result = RedbarkAccount::Processor.new(redbark_account).process
+        result = RedbarkAccount::Processor.new(redbark_account, as_of: as_of).process
         results << { redbark_account_id: redbark_account.id, success: true, result: result }
       rescue => e
         DebugLogEntry.capture(
@@ -128,11 +133,6 @@ class RedbarkItem < ApplicationRecord
     redbark_accounts.joins(:account_provider)
   end
 
-  # Unlinked accounts still awaiting setup (no AccountProvider link, not skipped by the user)
-  def unlinked_redbark_accounts
-    redbark_accounts.needs_setup
-  end
-
   def sync_status_summary
     if account_counts[:total] == 0
       I18n.t("redbark_items.sync_status.no_accounts")
@@ -178,6 +178,10 @@ class RedbarkItem < ApplicationRecord
 
   def credentials_configured?
     api_key.present?
+  end
+
+  def credentials_update_required?
+    requires_update?
   end
 
   private

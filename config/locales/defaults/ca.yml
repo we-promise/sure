@@ -232,8 +232,11 @@ ca:
     pm: pm
   mcp:
     errors:
+      insufficient_scope: "Elimina aquest connector i torna’l a afegir per recuperar l’accés a MCP. Si ja admet mcp:read_write, pots tornar-lo a autoritzar amb aquest abast."
       invalid_session_id: ID de sessió MCP no vàlid
       unsupported_protocol_version: 'Versió del protocol MCP no compatible: %{version}'
   oauth:
     registration:
       invalid_redirect_uris: redirect_uris ha d'utilitzar https, http de loopback o un esquema d'URI d'aplicació nativa
+      invalid_client_name: client_name no pot contenir caràcters de control bidireccionals
+      reserved_client_name: client_name està reservat per a les aplicacions pròpies

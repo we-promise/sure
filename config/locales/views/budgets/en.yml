@@ -29,11 +29,11 @@ en:
       spent: "%{amount} spent"
     edit:
       setup_title: "Setup your budget"
-      setup_description: "Enter your monthly earnings and planned spending below to setup your budget."
+      setup_description: "Enter how much you plan to spend this month. Add your expected income if you want to track it too."
       budgeted_spending: "Budgeted spending"
       expected_income: "Expected income"
       autosuggest_title: "Autosuggest income & spending budget"
-      autosuggest_description: "This will be based on transaction history. AI can make mistakes, verify before continuing."
+      autosuggest_description: "Fills in what you usually earn and spend in a month, from your past transactions. Check the amounts before you continue."
       continue: "Continue"
     name:
       custom_range: "%{start} - %{end_date}"
@@ -45,6 +45,7 @@ en:
       earmarked: Already earmarked for goals
       free: Really free
       goals_link: View goals
+      currency_warning: "%{currencies} balances aren't included because no exchange rate to %{currency} is available yet."
     show:
       categories:
         amount: Amount
@@ -61,6 +62,8 @@ en:
         aria_label: Filter budget categories
         on_track: On Track
         over_budget: Over Budget
+      goals_hint_html: "You can also set savings goals. They are a preview feature: turn on preview features in %{link} to use them."
+      goals_hint_link: your preferences
       tabs:
         actual: Actual
         budgeted: Budgeted

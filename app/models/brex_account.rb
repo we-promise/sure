@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
-class BrexAccount < ApplicationRecord
+class BrexAccount < ProviderAccount
   include CurrencyNormalizable, Encryptable
 
   CARD_PRIMARY_ACCOUNT_ID = "card_primary"
+  # Set on a stored transaction once its account has processed it.
+  PROCESSED_KEY = "_processed"
 
   if encryption_ready?
     encrypts :raw_payload
@@ -11,9 +13,6 @@ class BrexAccount < ApplicationRecord
   end
 
   belongs_to :brex_item
-
-  has_one :account_provider, as: :provider, dependent: :destroy
-  has_one :account, through: :account_provider, source: :account
 
   validates :name, :currency, presence: true
   validates :account_id, uniqueness: { scope: :brex_item_id }
@@ -131,10 +130,6 @@ class BrexAccount < ApplicationRecord
     }.compact
   end
 
-  def current_account
-    account
-  end
-
   def linked_account
     account
   end
@@ -172,6 +167,15 @@ class BrexAccount < ApplicationRecord
     update!(
       raw_transactions_payload: self.class.sanitize_payload(transactions_snapshot)
     )
+  end
+
+  # Reads the stored transactions again under a lock, since another sync may have
+  # replaced them in the meantime. Only those that are still the same are marked.
+  def mark_transactions_processed!(transactions)
+    processed = transactions.to_set
+    with_lock do
+      update!(raw_transactions_payload: raw_transactions_payload.to_a.map { |tx| processed.include?(tx) ? tx.merge(PROCESSED_KEY => true) : tx })
+    end
   end
 
   private

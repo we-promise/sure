@@ -50,11 +50,6 @@ class Provider::AnthropicTest < ActiveSupport::TestCase
     assert_equal "models starting with: claude", @subject.supported_models_description
   end
 
-  test "supports_pdf_processing? true for claude models" do
-    assert @subject.supports_pdf_processing?(model: "claude-sonnet-4-6")
-    assert_not @subject.supports_pdf_processing?(model: "gpt-4o")
-  end
-
   test "effective_model defers to ENV when set without consulting Setting" do
     ClimateControl.modify("ANTHROPIC_MODEL" => "claude-haiku-4-5") do
       Setting.expects(:anthropic_model).never

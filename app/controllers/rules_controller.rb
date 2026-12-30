@@ -1,11 +1,14 @@
 class RulesController < ApplicationController
   include StreamExtensions
 
-  before_action :require_non_guest!, except: %i[index]
+  before_action :require_non_guest!, except: %i[index health]
   before_action :set_rule, only: [  :edit, :update, :destroy, :apply, :confirm ]
 
   def index
-    @rules = Current.family.rules.includes(conditions: :sub_conditions).ordered
+    @rules = Current.family.rules.includes(:actions, conditions: :sub_conditions).ordered.to_a
+    Rule.share_option_lists(@rules)
+    @layout = Rule::Layout.new(Current.family, rules: @rules)
+    @list_filter = Rule::ListFilter.new(@rules)
 
     # Fetch recent rule runs with pagination
     recent_runs_scope = RuleRun
@@ -19,12 +22,33 @@ class RulesController < ApplicationController
     render layout: "settings"
   end
 
+  # The report runs every rule's conditions, so the page loads it in a lazy
+  # frame after it renders. Read-only, so guests see it like the list.
+  def health
+    if turbo_frame_request?
+      render partial: "rules/health_report", locals: { health: Rule::Health.new(Current.family) }
+    else
+      render layout: "settings"
+    end
+  end
+
   def new
     @rule = Current.family.rules.build(
       resource_type: params[:resource_type].presence_in(Rule::SUPPORTED_RESOURCE_TYPES) || "transaction",
     )
 
-    if params[:name].present?
+    prefill_merchant = if params[:merchant_id].present? && UuidFormat.valid?(params[:merchant_id])
+      Current.family.available_merchants_for(Current.user).find_by(id: params[:merchant_id])
+    end
+
+    if (merchant = prefill_merchant)
+      @rule.name = params[:name] if params[:name].present?
+      @rule.conditions.build(
+        condition_type: "transaction_merchant",
+        operator: "=",
+        value: merchant.id
+      )
+    elsif params[:name].present?
       @rule.name = params[:name]
       @rule.conditions.build(
         condition_type: "transaction_name",
@@ -43,8 +67,9 @@ class RulesController < ApplicationController
 
   def create
     @rule = Current.family.rules.build(rule_params)
+    return render :new, status: :unprocessable_entity if similar_rules_to_confirm?
 
-    if @rule.save
+    if save_rule
       redirect_to confirm_rule_path(@rule, reload_on_close: true)
     else
       render_invalid_rule :new
@@ -53,26 +78,42 @@ class RulesController < ApplicationController
 
   def apply
     @rule.update!(active: true)
+
+    # The rule stayed off, so running it now would only repeat the slow query.
+    if @rule.notification_baseline_timed_out?
+      redirect_back_or_to rules_path, alert: t("rules.notification_baseline_timed_out")
+      return
+    end
+
     @rule.apply_later(ignore_attribute_locks: true)
     redirect_back_or_to rules_path, notice: "#{@rule.resource_type.humanize} rule activated"
   end
 
   def confirm
-    @active_rules_above_count = @rule.active_rules_above.count
-    # Compute provider, model, and cost estimation for auto-categorize actions
-    if @rule.actions.any? { |a| a.action_type == "auto_categorize" }
-      @selected_model, @estimated_cost = auto_categorize_estimate(@rule)
-    end
+    rule_ids_above = @rule.active_rules_above.ids
+    @active_rules_above_count = rule_ids_above.size
+    @unavailable_ai = unavailable_ai_actions(rule_ids_above + [ @rule.id ])
+    @quote_ai_cost = quote_ai_cost?([ @rule.id ], @unavailable_ai)
+    @selected_model, @estimated_cost = auto_categorize_estimate(@rule) if @quote_ai_cost
   end
 
   def edit
   end
 
   def update
-    if @rule.update(rule_params)
+    @rule.assign_attributes(rule_params)
+    return render :edit, status: :unprocessable_entity if similar_rules_to_confirm?
+
+    if save_rule
+      flash_message = if @rule.notification_baseline_timed_out?
+        { alert: t("rules.notification_baseline_timed_out") }
+      else
+        { notice: t(".success") }
+      end
+
       respond_to do |format|
-        format.html { redirect_back_or_to rules_path, notice: t(".success") }
-        format.turbo_stream { stream_redirect_back_or_to rules_path, notice: t(".success") }
+        format.html { redirect_back_or_to rules_path, **flash_message }
+        format.turbo_stream { stream_redirect_back_or_to rules_path, **flash_message }
       end
     else
       render_invalid_rule :edit
@@ -84,24 +125,32 @@ class RulesController < ApplicationController
     redirect_to rules_path, notice: t(".success")
   end
 
+  # Orders the top-level items: groups and rules without a group. The rules
+  # inside a group are ordered by RuleGroupsController#reorder.
   def reorder
-    Rule.update_positions!(Current.family, params.require(:rule_ids))
+    Rule::Layout.new(Current.family).reorder!(params.require(:items))
     head :no_content
   rescue ArgumentError
     head :unprocessable_entity
   end
 
+  # Groups go too: without their rules they would be empty folders.
   def destroy_all
-    Current.family.rules.destroy_all
+    Rule.transaction do
+      Current.family.rules.destroy_all
+      Current.family.rule_groups.destroy_all
+    end
     redirect_to rules_path, notice: t(".success")
   end
 
   def confirm_all
     @rules = Current.family.rules
     @total_affected_count = Rule.total_affected_resource_count(@rules)
+    rule_ids = @rules.ids
+    @unavailable_ai = unavailable_ai_actions(rule_ids)
+    @quote_ai_cost = quote_ai_cost?(rule_ids, @unavailable_ai)
 
-    # Compute AI cost estimation if any rule has auto_categorize action
-    if @rules.any? { |r| r.actions.any? { |a| a.action_type == "auto_categorize" } }
+    if @quote_ai_cost
       @selected_model, @estimated_cost = auto_categorize_estimate(
         Current.family,
         transaction_count: @total_affected_count
@@ -120,14 +169,33 @@ class RulesController < ApplicationController
   end
 
   private
-    def render_invalid_rule(template)
-      # A native select cannot preserve an invalid option on resubmission. An
-      # action marked for destruction is not validated, but is still rendered.
-      invalid_selector = @rule.errors[:resource_type].any? ||
-        @rule.actions.any? { |action| action.errors[:action_type].any? || !action.action_type.in?(Rule::Action::SUPPORTED_ACTION_TYPES) } ||
-        @rule.conditions.any? { |condition| invalid_condition_selector?(condition) }
+    # Advice, not a validation: the form lists the family's similar rules
+    # until the user saves anyway. Rules written elsewhere (the assistant,
+    # imports, Quick Categorize) are not checked. An invalid rule shows its
+    # errors first, and a rule the form cannot render is not checked. A
+    # request that submits only `active` (the rules list's switch) or
+    # `apply_immediately` changes no condition or action, so it is not
+    # checked either.
+    def similar_rules_to_confirm?
+      return false if params[:confirm_similar].present? || (rule_params.keys - %w[active apply_immediately]).empty? || !@rule.valid?
+      return false if invalid_selector?
 
-      if invalid_selector
+      @similar_rules = Rule::Health.new(Current.family).similar_to(@rule)
+      @similar_rules.any?
+    end
+
+    # A group typed into the form may be created by another request at the
+    # same moment; the save then rolls back, and saving again finds it.
+    def save_rule
+      @rule.save
+    rescue ActiveRecord::RecordNotUnique
+      raise unless @rule.rule_group&.new_record?
+
+      @rule.save
+    end
+
+    def render_invalid_rule(template)
+      if invalid_selector?
         render plain: @rule.errors.full_messages.to_sentence, status: :unprocessable_entity
         return
       end
@@ -135,9 +203,29 @@ class RulesController < ApplicationController
       render template, status: :unprocessable_entity
     end
 
+    # A native select cannot preserve an invalid option on resubmission. An
+    # action marked for destruction is not validated, but is still rendered.
+    def invalid_selector?
+      @rule.errors[:resource_type].any? ||
+        @rule.actions.any? { |action| action.errors[:action_type].any? || !action.action_type.in?(Rule::Action::SUPPORTED_ACTION_TYPES) } ||
+        @rule.conditions.any? { |condition| invalid_condition_selector?(condition) }
+    end
+
     def invalid_condition_selector?(condition)
       condition.errors[:condition_type].any? || condition.errors[:operator].any? ||
         condition.sub_conditions.any? { |sub_condition| invalid_condition_selector?(sub_condition) }
+    end
+
+    # The rules' AI actions that can't run now (AI not set up, or no consent). Such an action
+    # changes nothing (Rule::ActionExecutor#enqueue_ai_job), so the confirm dialogs say so.
+    def unavailable_ai_actions(rule_ids)
+      Rule::Action.ai_features_in(rule_ids).map { Ai.availability(_1, family: Current.family) }.reject(&:available?)
+    end
+
+    # Whether the confirm dialog quotes what auto-categorizing will cost.
+    def quote_ai_cost?(rule_ids, unavailable)
+      Rule::Action.where(rule_id: rule_ids, action_type: "auto_categorize").exists? &&
+        unavailable.none? { _1.feature == :categorize }
     end
 
     # Names the provider that will actually run, and prices against it.
@@ -149,7 +237,7 @@ class RulesController < ApplicationController
     def auto_categorize_estimate(scope, transaction_count: nil)
       family = scope.is_a?(Rule) ? scope.family : scope
       count = transaction_count || scope.affected_resource_count
-      model = family.categorization_model_name
+      model = Ai.plan(:categorize, family:)&.model&.name
       return [ nil, nil ] if model.blank?
 
       cost = LlmUsage.estimate_auto_categorize_cost(
@@ -212,13 +300,15 @@ class RulesController < ApplicationController
 
     def rule_params
       params.require(:rule).permit(
-        :resource_type, :effective_date, :active, :name, :stop_processing,
+        :resource_type, :effective_date, :active, :name, :stop_processing, :apply_immediately,
+        :rule_group_id, :new_rule_group_name,
         conditions_attributes: [
           :id, :condition_type, :operator, :value, :_destroy,
           sub_conditions_attributes: [ :id, :condition_type, :operator, :value, :_destroy ]
         ],
         actions_attributes: [
-          :id, :action_type, :value, :_destroy, { value: [] }
+          :id, :action_type, :value, :_destroy, { value: [] },
+          split_rows: [ :type, :name, :share, :category_id, :merchant_id, tag_ids: [] ]
         ]
       )
     end

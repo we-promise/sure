@@ -198,6 +198,7 @@ pl:
       update: Aktualizuj %{model}
   mcp:
     errors:
+      insufficient_scope: "Usuń ten łącznik i dodaj go ponownie, aby przywrócić dostęp do MCP. Jeśli obsługuje już zakres mcp:read_write, możesz zamiast tego ponownie autoryzować go z tym zakresem."
       invalid_session_id: Nieprawidłowy identyfikator sesji MCP
       unsupported_protocol_version: 'Nieobsługiwana wersja protokołu MCP: %{version}'
   number:
@@ -252,6 +253,8 @@ pl:
     registration:
       invalid_redirect_uris: redirect_uris musi używać https, loopback http lub schematu
         URI aplikacji natywnej
+      invalid_client_name: client_name nie może zawierać dwukierunkowych znaków sterujących
+      reserved_client_name: client_name jest zarezerwowane dla własnych aplikacji
   support:
     array:
       last_word_connector: " oraz "

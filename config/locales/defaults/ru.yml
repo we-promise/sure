@@ -278,8 +278,11 @@ ru:
     pm: вечера
   mcp:
     errors:
+      insufficient_scope: "Удалите и заново добавьте этот коннектор, чтобы восстановить доступ к MCP. Если он уже поддерживает mcp:read_write, можно вместо этого повторно авторизовать его с этим разрешением."
       invalid_session_id: Недействительный идентификатор сеанса MCP
       unsupported_protocol_version: 'Неподдерживаемая версия протокола MCP: %{version}'
   oauth:
     registration:
       invalid_redirect_uris: redirect_uris должны использовать HTTPS, HTTP для loopback-адреса или URI-схему нативного приложения
+      invalid_client_name: client_name не должно содержать управляющие символы направления текста
+      reserved_client_name: client_name зарезервировано для собственных приложений

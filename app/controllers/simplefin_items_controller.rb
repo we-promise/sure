@@ -22,9 +22,9 @@ class SimplefinItemsController < ApplicationController
     return render_error(t(".errors.blank_token"), context: :edit) if setup_token.blank?
 
     begin
-      # Validate token shape early so the user gets immediate feedback.
-      claim_url = Base64.decode64(setup_token)
-      URI.parse(claim_url)
+      # Validate the token's claim URL (shape and address) early so the user
+      # gets immediate feedback; the job claims it later.
+      Provider::Simplefin.new.validate_setup_token!(setup_token)
 
       # Updating a SimpleFin connection can involve network retries/backoff and account import.
       # Do it asynchronously so web requests aren't blocked by retry sleeps.
@@ -46,6 +46,8 @@ class SimplefinItemsController < ApplicationController
       error_message = case e.error_type
       when :token_compromised
         t(".errors.token_compromised")
+      when :invalid_url
+        t(".errors.invalid_token")
       else
         t(".errors.update_failed", message: e.message)
       end
@@ -78,6 +80,8 @@ class SimplefinItemsController < ApplicationController
       error_message = case e.error_type
       when :token_compromised
         t(".errors.token_compromised")
+      when :invalid_url
+        t(".errors.invalid_token")
       else
         t(".errors.create_failed", message: e.message)
       end
@@ -135,7 +139,8 @@ class SimplefinItemsController < ApplicationController
   # Starts a balances-only sync for this SimpleFin item
   def balances
     # Create a Sync and enqueue it to run asynchronously with a runtime-only flag
-    sync = @simplefin_item.syncs.create!(status: :pending)
+    # data marks it so Sync.joinable never folds a full sync request into it
+    sync = @simplefin_item.syncs.create!(status: :pending, data: { "balances_only" => true })
     SyncJob.perform_later(sync, balances_only: true)
 
     respond_to do |format|
@@ -316,7 +321,7 @@ class SimplefinItemsController < ApplicationController
       # Recompute data needed by Accounts#index partials
       @manual_accounts = Account.uncached {
         Current.family.accounts
-          .visible_manual
+          .visible_manual_for(Current.user)
           .order(:name)
           .to_a
       }
@@ -473,7 +478,7 @@ class SimplefinItemsController < ApplicationController
       # Recompute data needed by Accounts#index partials
       @manual_accounts = Account.uncached {
         Current.family.accounts
-          .visible_manual
+          .visible_manual_for(Current.user)
           .order(:name)
           .to_a
       }
@@ -627,6 +632,10 @@ class SimplefinItemsController < ApplicationController
       return false unless target_account
 
       ActiveRecord::Base.transaction do
+        # Nothing can be added to the source while it's emptied: destroying it
+        # below would delete a grant saved after the grants were moved.
+        source_account.lock!
+
         # Handle transfers that would become invalid after moving entries.
         # Transfers linking source entries to target entries would end up with both
         # entries in the same account, violating transfer_has_different_accounts validation.
@@ -644,6 +653,10 @@ class SimplefinItemsController < ApplicationController
 
         # Move all entries to target account
         source_account.entries.update_all(account_id: target_account.id)
+
+        # Grants go through validation: a target that can't hold one stops the
+        # move, rather than losing it with the source account.
+        source_account.equity_grants.find_each { |grant| grant.update!(account: target_account) }
 
         # Destroy the now-empty source account
         source_account.destroy!

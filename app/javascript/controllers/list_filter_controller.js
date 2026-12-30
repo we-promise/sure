@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus";
+import { normalizeSearch } from "utils/normalize_search";
 
 // Basic functionality to filter a list based on a provided text attribute.
 export default class extends Controller {
@@ -34,12 +35,13 @@ export default class extends Controller {
   }
 
   filter() {
+    // Trimmed, so the space in a pasted "Rent " doesn't hide "Rent".
     // Only a genuinely empty query means "show everything". A non-empty
     // query that normalizes away to "" (e.g. a lone combining mark) must
     // still match nothing — "".includes("") is true, so without this split
     // it would show every row instead of filtering.
-    const rawFilterValue = this.inputTarget.value;
-    const filterValue = this.normalize(rawFilterValue);
+    const rawFilterValue = this.inputTarget.value.trim();
+    const filterValue = normalizeSearch(rawFilterValue);
     const items = this.listTarget.querySelectorAll(".filterable-item");
     let noMatchFound = true;
 
@@ -61,7 +63,7 @@ export default class extends Controller {
     }
 
     items.forEach((item) => {
-      const text = this.normalize(item.getAttribute("data-filter-name"));
+      const text = normalizeSearch(item.getAttribute("data-filter-name"));
       const shouldDisplay =
         rawFilterValue.length === 0 ||
         (filterValue.length > 0 && text.includes(filterValue));
@@ -79,21 +81,6 @@ export default class extends Controller {
     this.highlightedIndex = -1;
     this.clearHighlights();
     this.updateAriaActiveDescendant();
-  }
-
-  // Case- and diacritic-insensitive: "prestecs" should match "Prèstecs".
-  // NFD splits each accented char into base char + combining mark, then
-  // \p{Mark} strips the marks, so both sides compare on bare base characters.
-  // Not \p{Diacritic}: that property is broader than combining marks — it
-  // also covers standalone characters like "^", "`", the middot, and
-  // modifier letters (e.g. the Hawaiian ʻokina) — so a query of just one of
-  // those would normalize to "", and "".includes() matches everything,
-  // silently showing every row instead of filtering.
-  normalize(value) {
-    return value
-      .normalize("NFD")
-      .replace(/\p{Mark}/gu, "")
-      .toLowerCase();
   }
 
   handleKeydown(event) {

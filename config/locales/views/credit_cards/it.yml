@@ -10,6 +10,8 @@ it:
       apr_placeholder: '15.99'
       available_credit: Credito disponibile
       available_credit_placeholder: '10000'
+      credit_limit: "Limite di credito"
+      credit_limit_placeholder: '10000'
       expiration_date: Data di scadenza
       minimum_payment: Pagamento minimo
       minimum_payment_placeholder: '100'

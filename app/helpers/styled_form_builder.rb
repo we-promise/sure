@@ -86,6 +86,7 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
         label: options[:label],
         container_class: options[:container_class],
         label_tooltip: options[:label_tooltip],
+        scoped_ids: options.fetch(:scoped_ids, false),
         html_options: html_options
       )
     )
@@ -98,6 +99,25 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
       currency_method: options[:currency_method] || :currency,
       **options
     }
+  end
+
+  # The text a money field starts with. A step: "any" field with no fixed
+  # precision (a trade's amount, price and fee) shows every stored decimal,
+  # padded to the currency's precision: money_field_controller leaves that
+  # text unrounded, so an auto-submitting form saves exactly what is shown.
+  # blank_zero leaves a zero empty, so typing a value needs no clearing first.
+  def money_field_text(value, currency, precision: nil, step: nil, blank_zero: false)
+    return if value.blank?
+
+    amount = value.respond_to?(:amount) ? value.amount : value
+    return if blank_zero && amount.to_d.zero?
+
+    places = precision.presence || currency.default_precision
+    return sprintf("%.#{places}f", amount) unless precision.blank? && step.to_s == "any"
+
+    whole, fraction = amount.to_d.round(10).to_s("F").split(".")
+    fraction = fraction.to_s.sub(/0+\z/, "").ljust(places, "0")
+    fraction.empty? ? whole : "#{whole}.#{fraction}"
   end
 
   def toggle(method, options = {}, checked_value = "1", unchecked_value = "0")
@@ -130,10 +150,6 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
         full_width: true
       )
     )
-  end
-
-  def label_with_required_marker(method, text:, required: false, **html_options)
-    build_label(method, label: text, required: required, label_html_options: html_options)
   end
 
   private
@@ -191,14 +207,12 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
       if options[:required]
         label_text = @template.safe_join([
           label_text == true ? method.to_s.humanize : label_text,
-          @template.tag.span("*", class: "text-red-500 ml-0.5")
+          @template.required_marker
         ])
       end
 
-      label_html_options = { class: "form-field__label" }.merge(options[:label_html_options] || {})
-
-      return label(method, label_html_options) if label_text == true
-      label(method, label_text, label_html_options)
+      return label(method, class: "form-field__label") if label_text == true
+      label(method, label_text, class: "form-field__label")
     end
 
     def build_tooltip(tooltip_text)

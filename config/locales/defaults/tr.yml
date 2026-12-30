@@ -229,8 +229,11 @@ tr:
     pm: öğleden sonra
   mcp:
     errors:
+      insufficient_scope: "MCP erişimini geri yüklemek için bu bağlayıcıyı kaldırıp yeniden ekleyin. Bağlayıcı zaten mcp:read_write kapsamını destekliyorsa bunun yerine bu kapsamla yeniden yetkilendirebilirsiniz."
       invalid_session_id: Geçersiz MCP oturum kimliği
       unsupported_protocol_version: 'Desteklenmeyen MCP protokol sürümü: %{version}'
   oauth:
     registration:
       invalid_redirect_uris: redirect_uris yalnızca https, loopback http veya yerel uygulama URI şeması kullanabilir
+      invalid_client_name: client_name çift yönlü kontrol karakterleri içeremez
+      reserved_client_name: client_name kendi uygulamalarımız için ayrılmıştır
