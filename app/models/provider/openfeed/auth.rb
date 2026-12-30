@@ -109,6 +109,7 @@ class Provider::Openfeed::Auth
     # The token arrives straight from the issuer over TLS, so its signature is not checked
     def verify_nonce!(id_token, nonce)
       claims, = JWT.decode(id_token, nil, false)
+      raise JWT::DecodeError unless claims.is_a?(Hash)
       return if claims["nonce"] == nonce
 
       raise Provider::Openfeed::AuthenticationError.new("openfeed answered another sign-in", :nonce_mismatch)

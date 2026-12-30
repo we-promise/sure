@@ -127,7 +127,7 @@ class Provider::Openfeed::AuthTest < ActiveSupport::TestCase
   end
 
   test "rejects a missing or unreadable id_token" do
-    [ nil, "", "not-a-token" ].each do |id_token|
+    [ nil, "", "not-a-token", *[ 5, [ 1 ], nil, true ].map { |claims| unsigned_token(claims) } ].each do |id_token|
       stub_token(id_token: id_token)
 
       error = assert_raises(Provider::Openfeed::AuthenticationError, id_token.inspect) { exchange_code }
@@ -234,6 +234,10 @@ class Provider::Openfeed::AuthTest < ActiveSupport::TestCase
 
     def id_token(nonce)
       JWT.encode({ nonce: nonce }, OpenSSL::PKey::RSA.new(OpenfeedTestHelper.app_key), "PS256")
+    end
+
+    def unsigned_token(claims)
+      [ { alg: "none" }, claims ].map { |part| Base64.urlsafe_encode64(part.to_json, padding: false) }.join(".") + "."
     end
 
     def form_of(request)
