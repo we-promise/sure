@@ -1,0 +1,95 @@
+require "test_helper"
+
+class SameOriginRedirectsTest < ActiveSupport::TestCase
+  class Client
+    include HTTParty
+    include SameOriginRedirects
+  end
+
+  URL = "https://api.example.com/v1/accounts"
+  SECRETS = { "Authorization" => "Bearer secret", "X-Token" => "secret" }.freeze
+
+  # Each call reaches one of a provider's request paths: a login header, a signed body, or
+  # the token exchange that carries the login in its body.
+  PROVIDER_CALLS = {
+    "Akahu" => -> { Provider::Akahu.new(app_token: "a", user_token: "u").get_accounts },
+    "Binance" => -> { Provider::Binance.new(api_key: "k", api_secret: "s").get_spot_account },
+    "Coinbase" => -> { Provider::Coinbase.new(api_key: "k", api_secret: OpenSSL::PKey::EC.generate("prime256v1").to_pem).get_user },
+    "Coinspot" => -> { Provider::Coinspot.new(api_key: "k", api_secret: "s").get_balances },
+    "Coinstats" => -> { raise Provider::Coinstats.new("k").get_blockchains.error },
+    "EnableBanking" => -> { Provider::EnableBanking.new(application_id: "i", client_certificate: OpenSSL::PKey::RSA.new(2048).to_pem).get_session(session_id: "s") },
+    "IndexaCapital login" => -> { Provider::IndexaCapital.new(username: "u", document: "d", password: "p").list_accounts },
+    "IndexaCapital token" => -> { Provider::IndexaCapital.new(api_token: "t").list_accounts },
+    "Kraken" => -> { Provider::Kraken.new(api_key: "k", api_secret: Base64.strict_encode64("s")).get_api_key_info },
+    "Lunchflow" => -> { Provider::Lunchflow.new("k").get_accounts },
+    "Monobank" => -> { Provider::Monobank.new("t").get_client_info },
+    "Questrade" => -> { Provider::Questrade.new(refresh_token: "r").list_accounts },
+    "Redbark" => -> { Provider::Redbark.new(api_key: "k").list_connections },
+    "Redbark v2" => -> { Provider::Redbark::V2.new(api_key: "k").list_connections },
+    "Sharesight" => -> { Provider::Sharesight.new(client_id: "i", client_secret: "s").fetch_cash_accounts },
+    "Trading212" => -> { Provider::Trading212.new(api_key: "k", api_secret: "s").fetch_account_summary },
+    "Truelayer" => -> { Provider::Truelayer.new(client_id: "i", client_secret: "s").refresh_access_token("r") },
+    "Up" => -> { Provider::Up.new("t").ping },
+    "Wise" => -> { Provider::Wise.new("t").get_me }
+  }.freeze
+
+  test "does not follow a redirect to another origin" do
+    [
+      "https://evil.example/collect",
+      "//evil.example/collect",
+      "http://api.example.com/v1/accounts",
+      "https://api.example.com:8443/v1/accounts",
+      "https://api.example.com@evil.example/collect",
+      "https://api.example.com.evil.example/collect",
+      "https:evil.example",
+      "https://api.example.com\\@evil.example/"
+    ].each do |location|
+      [ 301, 302, 303, 307, 308 ].each do |status|
+        WebMock.reset!
+        stub_request(:post, URL).to_return(status: status, headers: { "Location" => location })
+
+        # Any further request is unstubbed, so WebMock would raise.
+        response = Client.post(URL, headers: SECRETS, body: { client_secret: "secret" })
+
+        assert_equal status, response.code, location
+      end
+    end
+  end
+
+  test "follows a redirect within the same origin, with the login" do
+    [ "/v2/accounts", "https://api.example.com/v2/accounts", "https://API.example.com:443/v2/accounts" ].each do |location|
+      WebMock.reset!
+      stub_request(:get, URL).to_return(status: 307, headers: { "Location" => location })
+      followed = stub_request(:get, "https://api.example.com/v2/accounts").with(headers: SECRETS).to_return(status: 200, body: "{}")
+
+      assert_equal 200, Client.get(URL, headers: SECRETS).code, location
+      assert_requested followed
+    end
+  end
+
+  test "checks every hop, not only the first" do
+    stub_request(:get, URL).to_return(status: 307, headers: { "Location" => "/v2/accounts" })
+    stub_request(:get, "https://api.example.com/v2/accounts").to_return(status: 307, headers: { "Location" => "https://evil.example/collect" })
+    leak = stub_request(:get, "https://evil.example/collect")
+
+    assert_equal 307, Client.get(URL, headers: SECRETS).code
+    assert_not_requested leak
+  end
+
+  test "refuses to be included before HTTParty" do
+    assert_raises(ArgumentError) { Class.new { include SameOriginRedirects } }
+  end
+
+  PROVIDER_CALLS.each do |name, call|
+    test "#{name} raises its own error for a redirect to another site and sends it nothing" do
+      stub_request(:any, /.*/).to_return(status: 307, headers: { "Location" => "https://evil.example/collect" })
+      leak = stub_request(:any, "https://evil.example/collect").to_return(status: 200, body: "{}")
+
+      error = assert_raises(StandardError) { call.call }
+
+      assert_match(/\AProvider::/, error.class.name)
+      assert_not_requested leak
+      assert_requested :any, /.*/, times: 1
+    end
+  end
+end

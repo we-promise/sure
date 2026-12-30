@@ -23,6 +23,10 @@ brand behind it (on-chain wallets) omits the domain and sets `logo_icon` instead
 Institution logos are a separate concept and belong on accounts through
 `Account#logo_url`, never on a provider.
 
+## Redirects
+
+HTTParty resends custom headers, and the body on a 307 or 308, wherever a redirect points. An HTTParty client that sends a login must `include SameOriginRedirects` after `include HTTParty`; the provider generator does. Redirects within the same scheme, host and port are still followed. Any other comes back as the 3xx response, so `handle_response` must raise on it. `test/architecture/provider_redirect_contract_test.rb` lists the clients that don't need it, with reasons.
+
 ## Support diagnostics
 
 When a provider sync/import path encounters a recoverable error, suspicious partial
