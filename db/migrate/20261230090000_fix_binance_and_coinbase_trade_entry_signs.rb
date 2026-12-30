@@ -4,12 +4,13 @@
 # already have, so a resync never revisits the rows they wrote before.
 #
 # The trade's quantity already carried the right sign, so it decides: a Buy or
-# Sell entry whose amount disagrees with its trade's quantity is flipped. So is
-# one with no label, as buys and sells were first stored without one. Other
+# Sell entry whose amount disagrees with its trade's quantity is flipped. Other
 # Coinbase activity (staking rewards, transfers) shares the coinbase_txn_
-# prefix but is signed on purpose, and always labelled when imported. A row
-# that already agrees is left alone, which makes the migration safe to run more
-# than once, and an entry the user edited is left for them.
+# prefix but is signed on purpose. A user can clear a label, so a row without
+# one is taken there only when its name says it is a buy or sell; the processor
+# corrects any other as it labels it. A row that already agrees is left alone,
+# which makes the migration safe to run more than once, and an entry the user
+# edited is left for them.
 #
 # The balance series was derived from the inverted flows, so each corrected
 # account gets a sync of its own. The next provider sync is not enough: it
@@ -33,7 +34,11 @@ class FixBinanceAndCoinbaseTradeEntrySigns < ActiveRecord::Migration[8.1]
         AND EXISTS (
           SELECT 1 FROM trades
           WHERE trades.id = entries.entryable_id
-            AND COALESCE(trades.investment_activity_label, '') IN ('Buy', 'Sell', '')
+            AND (
+              trades.investment_activity_label IN ('Buy', 'Sell')
+              OR (COALESCE(trades.investment_activity_label, '') = ''
+                AND (external_id NOT LIKE 'coinbase\_txn\_%' OR name LIKE 'Buy %' OR name LIKE 'Sell %'))
+            )
             AND trades.qty <> 0
             AND SIGN(trades.qty) <> SIGN(entries.amount)
         )

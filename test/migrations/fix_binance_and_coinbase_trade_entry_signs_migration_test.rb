@@ -26,14 +26,25 @@ class FixBinanceAndCoinbaseTradeEntrySignsMigrationTest < ActiveSupport::TestCas
   end
 
   test "flips Coinbase buys and sells stored without a label, and only those that disagree" do
-    buy = trade_entry("coinbase", "coinbase_txn_abc", qty: 0.01, amount: -500, label: nil)
+    buy = trade_entry("coinbase", "coinbase_txn_abc", qty: 0.01, amount: -500, label: nil, name: "Buy 0.01 CRYPTO:BTC")
     legacy_buy = trade_entry("coinbase", "coinbase_buy_abc", qty: 0.01, amount: -500, label: nil)
     legacy_sell = trade_entry("coinbase", "coinbase_sell_abc", qty: -0.01, amount: 520, label: nil)
-    right = trade_entry("coinbase", "coinbase_txn_def", qty: -0.01, amount: -520, label: nil)
+    right = trade_entry("coinbase", "coinbase_txn_def", qty: -0.01, amount: -520, label: nil, name: "Sell 0.01 CRYPTO:BTC")
 
     run_migration
 
     assert_equal [ 500, 500, -520, -520 ], [ buy, legacy_buy, legacy_sell, right ].map { |entry| entry.reload.amount }
+  end
+
+  test "leaves a reward whose label the user cleared before unlocking it" do
+    reward = trade_entry("coinbase", "coinbase_txn_reward", qty: 0.001, amount: -66, label: "Dividend", name: "Received 0.001 CRYPTO:BTC (Staking reward)")
+    reward.trade.update!(investment_activity_label: "")
+    reward.mark_user_modified!
+    reward.unlock_for_sync!
+
+    run_migration
+
+    assert_equal(-66, reward.reload.amount)
   end
 
   test "leaves transfers and rows with no amount or quantity" do
@@ -131,10 +142,10 @@ class FixBinanceAndCoinbaseTradeEntrySignsMigrationTest < ActiveSupport::TestCas
   end
 
   private
-    def trade_entry(source, external_id, qty:, amount:, label: "Buy", user_modified: false, account: @account, date: Date.current, currency: "USD", fee: 0)
+    def trade_entry(source, external_id, qty:, amount:, label: "Buy", user_modified: false, account: @account, date: Date.current, currency: "USD", fee: 0, name: "Trade")
       account.entries.create!(
         date: date,
-        name: "Trade",
+        name: name,
         amount: amount,
         currency: currency,
         source: source,
