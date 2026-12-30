@@ -143,7 +143,7 @@ class Import < ApplicationRecord
   validate :rows_to_skip_within_file_bounds
 
   has_many :rows, dependent: :destroy
-  # Who published the import, for the job that runs it. Not saved.
+  # Who published the import, or asked to undo it, for the job that does so. Not saved.
   attr_accessor :publisher_id
 
   has_many :mappings, dependent: :destroy
@@ -388,7 +388,10 @@ class Import < ApplicationRecord
     raise MaxRowCountExceededError if row_count_exceeded?
     raise InvalidRowDataError, self.class.blank_date_error_message if blank_dates?
 
-    import!
+    transaction do
+      require_publisher_access!
+      import!
+    end
 
     family.sync_later
     EntryScheduledSyncJob.schedule_for_entries(entries)
@@ -408,12 +411,12 @@ class Import < ApplicationRecord
     end
   end
 
-  def revert_later
+  def revert_later(user: Current.user)
     raise "Import is not revertable" unless revertable?
 
     update! status: :reverting
 
-    RevertImportJob.perform_later(self)
+    RevertImportJob.perform_later(self, publisher_id: user&.id)
   end
 
   def presumed_lost?
@@ -442,6 +445,7 @@ class Import < ApplicationRecord
 
   def revert
     Import.transaction do
+      require_publisher_access!
       accounts.destroy_all
       # Split parts carry the import too (Entry#split! copies it), but may
       # only be destroyed through their parent, which takes them along.
@@ -655,15 +659,16 @@ class Import < ApplicationRecord
     mappings.creational.where(type: %w[Import::CategoryMapping Import::TagMapping]).where.not(key: [ nil, "" ]).exists?
   end
 
-  # Whether the user may write to every pre-existing account this import
-  # targets (its own account, account mappings) or has already written into
-  # (entries). Accounts the import created itself are excluded.
+  # Whether the user may write to every account this import targets (its own
+  # account, account mappings), has already written into (entries), or created.
+  # The ones it created may be private to whoever published it.
   def accounts_writable_by?(user)
     ids = [ account_id ]
     ids += mappings.accounts.where.not(mappable_id: nil).pluck(:mappable_id)
     ids += entries.distinct.pluck(:account_id)
     ids += preexisting_target_account_ids
-    ids = ids.compact.uniq - accounts.pluck(:id)
+    ids += accounts.pluck(:id)
+    ids = ids.compact.uniq
     return true if ids.empty?
     return false if user.nil?
 
@@ -828,6 +833,15 @@ class Import < ApplicationRecord
     def committed_by_named_records?(scope)
       names = rows.pluck(:name).filter_map { |value| value.to_s.strip.presence }.uniq
       names.any? && (names - scope.where(name: names).pluck(:name)).empty?
+    end
+
+    # The request checked this too, but access can be taken away while the job
+    # waits. Jobs queued without a publisher were only checked by the request.
+    def require_publisher_access!
+      return unless publisher_id
+      return if accounts_writable_by?(publisher)
+
+      raise MappingError, "You no longer have write access to every account in this import."
     end
 
     def row_count_exceeded?

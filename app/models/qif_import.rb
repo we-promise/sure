@@ -201,22 +201,16 @@ class QifImport < Import
       user ? visible - accounts_named(names, family.accounts.writable_by(user)).pluck(:name) : visible
     end
 
-    # For each name, the one account the user can write to, or nil when they
-    # can see none, which imports into a new account. A name that only a hidden
-    # account has is therefore treated like any unknown name.
+    # The one account the user can write to for each name, by name. A name that
+    # isn't in it gets a new account, so one that only a hidden account has is
+    # treated like any unknown name. accounts_writable_by? refuses a name whose
+    # account they can only read.
     def accounts_for_names(names, user)
       writable = accounts_named(names, family.accounts.writable_by(user)).group_by(&:name)
-      read_only = accounts_named(names - writable.keys, matchable_accounts(user)).pluck(:name).to_set
+      writable.transform_values do |matches|
+        next matches.first if matches.one?
 
-      names.index_with do |name|
-        matches = writable.fetch(name, [])
-        if matches.many?
-          raise Import::MappingError, "You have more than one account named '#{name}'. Rename one of them so the import knows which to use."
-        elsif read_only.include?(name)
-          raise Import::MappingError, "You do not have write access to the account '#{name}'."
-        end
-
-        matches.first
+        raise Import::MappingError, "You have more than one account named '#{matches.first.name}'. Rename one of them so the import knows which to use."
       end
     end
 

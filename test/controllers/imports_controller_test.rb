@@ -850,11 +850,11 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     sign_in other
     assert_no_difference([ "Import.count", "Account.count", "Entry.count" ]) do
       perform_enqueued_jobs(only: RevertImportJob) { put revert_import_url(import) }
-      assert_redirected_to imports_path
+      assert_redirected_to import_path(import)
       assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
 
       delete import_url(import)
-      assert_redirected_to imports_path
+      assert_redirected_to import_path(import)
       assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
     end
     assert import.reload.complete?
@@ -866,12 +866,83 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert import.reload.pending?
   end
 
+  test "only someone who can write to the accounts a failed import created can publish it again" do
+    creator = users(:family_member)
+    families(:dylan_family).update!(default_account_sharing: "private")
+    Security::Resolver.any_instance.stubs(:resolve).returns(securities(:aapl))
+    import = trade_import_with_account("Creator's private brokerage", user: creator)
+
+    # The trades commit, then queueing the sync fails, which fails the import.
+    Family.any_instance.stubs(:sync_later).raises(StandardError, "queue down")
+    ImportJob.perform_now(import, publisher_id: creator.id)
+    assert import.reload.failed?
+    assert_equal 1, import.accounts.sole.trades.count
+    Family.any_instance.unstub(:sync_later)
+
+    sign_in users(:family_admin)
+    assert_no_difference([ "Account.count", "Entry.count", "Trade.count" ]) do
+      perform_enqueued_jobs(only: ImportJob) { post publish_import_url(import) }
+    end
+
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+    assert import.reload.failed?
+  end
+
+  test "an import writes nothing when its publisher loses write access before it runs" do
+    member = users(:family_member)
+    account = accounts(:depository)
+    sign_in member
+
+    [ nil, "read_only" ].each do |permission|
+      account.unshare_with!(member)
+      account.share_with!(member, permission: "full_control")
+      import = csv_import_with_account(account.name, user: member)
+      assert_equal account, import.mappings.accounts.sole.mappable
+      post publish_import_url(import)
+      assert_equal I18n.t("imports.publish.started"), flash[:notice]
+      account.unshare_with!(member)
+      account.share_with!(member, permission: permission) if permission
+      Current.reset
+
+      assert_no_difference([ "Account.count", "Entry.count" ]) { perform_enqueued_jobs(only: ImportJob) }
+      assert import.reload.failed?
+      assert_match "no longer have write access", import.error
+    end
+  end
+
+  test "undoing an import removes nothing when the person who asked loses write access before it runs" do
+    member = users(:family_member)
+    account = accounts(:depository)
+    sign_in member
+    import = csv_import_with_account(account.name, user: member)
+    publish_as_job(import)
+    put revert_import_url(import)
+    assert import.reload.reverting?
+    account.unshare_with!(member)
+    Current.reset
+
+    assert_no_difference("Entry.count") { perform_enqueued_jobs(only: RevertImportJob) }
+    assert import.reload.revert_failed?
+    assert_match "no longer have write access", import.error
+  end
+
   test "member cannot publish QIF import whose embedded account matches a read only shared account" do
     import = qif_import_with_embedded_account(accounts(:credit_card).name)
     QifImport.any_instance.expects(:publish_later).never
 
     sign_in users(:family_member)
     post publish_import_url(import)
+
+    assert_redirected_to import_path(import)
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+  end
+
+  test "refusing an import action from a page's button shows why" do
+    import = qif_import_with_embedded_account(accounts(:credit_card).name)
+    sign_in users(:family_member)
+
+    # The Accept header Turbo sends with a form, which lists its own format first.
+    post publish_import_url(import), headers: { "Accept" => "text/vnd.turbo-stream.html, text/html, application/xhtml+xml" }
 
     assert_redirected_to import_path(import)
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
@@ -1302,6 +1373,17 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
       import = families(:dylan_family).imports.create!(
         type: "TransactionImport", raw_file_str: "date,amount,name,account\n2024-01-01,-10.00,Test #{SecureRandom.hex(4)},#{name}",
         date_col_label: "date", amount_col_label: "amount", name_col_label: "name", account_col_label: "account", date_format: "%Y-%m-%d"
+      )
+      import.generate_rows_from_csv
+      import.reload.sync_mappings(user: user)
+      import
+    end
+
+    def trade_import_with_account(name, user:)
+      import = families(:dylan_family).imports.create!(
+        type: "TradeImport", raw_file_str: "date,ticker,qty,price,account\n2024-01-01,AAPL,10,150.00,#{name}",
+        date_col_label: "date", ticker_col_label: "ticker", qty_col_label: "qty", price_col_label: "price",
+        account_col_label: "account", date_format: "%Y-%m-%d"
       )
       import.generate_rows_from_csv
       import.reload.sync_mappings(user: user)
