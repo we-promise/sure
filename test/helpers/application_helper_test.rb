@@ -216,7 +216,7 @@ class ApplicationHelperTest < ActionView::TestCase
     MD
 
     assert_match(
-      %r{<div class="overflow-x-auto max-w-full focus-ring" tabindex="0" role="region" aria-label="Scrollable table"><table><thead>.*</thead><tbody>.*</tbody></table></div>}m,
+      %r{<div class="overflow-x-auto max-w-full focus-ring my-7 first:mt-0 last:mb-0 \*:my-0" tabindex="0" role="region" aria-label="Scrollable table"><table><thead>.*</thead><tbody>.*</tbody></table></div>}m,
       rendered
     )
   end

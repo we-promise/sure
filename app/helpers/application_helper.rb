@@ -280,7 +280,7 @@ module ApplicationHelper
 
     def table(header, body)
       label = ERB::Util.html_escape(@table_label)
-      %(<div class="overflow-x-auto max-w-full focus-ring" tabindex="0" role="region" aria-label="#{label}"><table><thead>#{header}</thead><tbody>#{body}</tbody></table></div>)
+      %(<div class="overflow-x-auto max-w-full focus-ring my-7 first:mt-0 last:mb-0 *:my-0" tabindex="0" role="region" aria-label="#{label}"><table><thead>#{header}</thead><tbody>#{body}</tbody></table></div>)
     end
   end
 
