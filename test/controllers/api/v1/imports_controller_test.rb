@@ -1853,7 +1853,7 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
 
     # Not shared with the member, then shared read only.
     [ accounts(:investment), accounts(:credit_card) ].each do |account|
-      assert_no_enqueued_jobs(only: ImportJob) { publish_with_account_column(account.name, member_key) }
+      assert_no_enqueued_jobs(only: ImportJob) { create_import_with_account_column(account.name, member_key) }
 
       assert_response :forbidden
       json_response = JSON.parse(response.body)
@@ -1861,12 +1861,49 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
       assert_equal "pending", Import.find(json_response["import_id"]).status
     end
 
-    assert_enqueued_with(job: ImportJob) { publish_with_account_column(accounts(:depository).name, member_key) }
+    assert_enqueued_with(job: ImportJob) { create_import_with_account_column(accounts(:depository).name, member_key) }
     assert_response :created
   end
 
+  test "rows should not identify a matched account the user cannot see" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    member_key = ApiKey.create!(
+      user: member,
+      name: "Member Read-Write Key",
+      scopes: [ "read_write" ],
+      source: "web",
+      display_key: "test_member_rw_#{SecureRandom.hex(8)}"
+    )
+    Redis.new.del("api_rate_limit:#{member_key.id}")
+
+    account_mapping = ->(account, key) do
+      create_import_with_account_column(account.name, member_key, publish: "false")
+      assert_response :created
+      import = Import.find(JSON.parse(response.body).dig("data", "id"))
+      assert_equal account, import.mappings.accounts.sole.mappable
+
+      get rows_api_v1_import_url(import), headers: api_headers(key)
+      assert_response :success
+      JSON.parse(response.body)["data"].sole.dig("mappings", "account")
+    end
+
+    # Not shared with the member.
+    hidden = account_mapping.call(accounts(:investment), member_key)
+    assert_equal accounts(:investment).name, hidden["key"]
+    assert_nil hidden["mappable"]
+
+    # Shared read only: visible, so it is still named.
+    shared = account_mapping.call(accounts(:credit_card), member_key)
+    assert_equal accounts(:credit_card).id, shared.dig("mappable", "id")
+
+    # The account's owner still sees the match.
+    owned = account_mapping.call(accounts(:investment), @api_key)
+    assert_equal accounts(:investment).id, owned.dig("mappable", "id")
+  end
+
   test "should keep the import and not publish when rows name no account" do
-    assert_no_enqueued_jobs(only: ImportJob) { publish_with_account_column("", @api_key) }
+    assert_no_enqueued_jobs(only: ImportJob) { create_import_with_account_column("", @api_key) }
 
     assert_response :unprocessable_entity
     json_response = JSON.parse(response.body)
@@ -1876,7 +1913,7 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
 
   private
 
-    def publish_with_account_column(account_name, api_key)
+    def create_import_with_account_column(account_name, api_key, publish: "true")
       post api_v1_imports_url,
            params: {
              raw_file_content: "date,amount,name,account\n2024-01-01,-10.00,Test Transaction,#{account_name}",
@@ -1885,7 +1922,7 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
              name_col_label: "name",
              account_col_label: "account",
              date_format: "%Y-%m-%d",
-             publish: "true"
+             publish: publish
            },
            headers: api_headers(api_key)
     end

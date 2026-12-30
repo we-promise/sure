@@ -45,7 +45,7 @@ class Api::V1::ImportsController < Api::V1::BaseController
       limit: @per_page
     )
     @rows.each(&:valid?)
-    @row_mapping_lookup = @import.mappings.includes(:mappable).index_by { |mapping| [ mapping.type, mapping.key.to_s ] }
+    @row_mapping_lookup = readable_row_mappings.index_by { |mapping| [ mapping.type, mapping.key.to_s ] }
 
     render :rows
   rescue StandardError => e
@@ -241,6 +241,15 @@ class Api::V1::ImportsController < Api::V1::BaseController
       @import = import_scope.find(params[:id])
     rescue ActiveRecord::RecordNotFound
       render_import_not_found
+    end
+
+    # Account names in a file are matched against the whole family, so leave
+    # out matches to accounts the API user can't see.
+    def readable_row_mappings
+      accounts = current_resource_owner.family.accounts.accessible_by(current_resource_owner)
+      hidden = @import.mappings.accounts.where.not(mappable_id: nil).where.not(mappable_id: accounts.select(:id))
+
+      @import.mappings.where.not(id: hidden.select(:id)).includes(:mappable)
     end
 
     def set_import_with_rows
