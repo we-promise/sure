@@ -23,13 +23,16 @@ class LunchflowAccount::Transactions::Processor
     # Each entry is processed inside a transaction, but to avoid locking up the DB when
     # there are hundreds or thousands of transactions, we process them individually.
     seen_content_hashes = Hash.new(0)
+    account = lunchflow_account.current_account
+    adapter = Account::ProviderImportAdapter.new(account, listed_external_ids: listed_external_ids) if account
 
     lunchflow_account.raw_transactions_payload.each_with_index do |transaction_data, index|
       begin
         result = LunchflowEntry::Processor.new(
           transaction_data,
           lunchflow_account: lunchflow_account,
-          occurrence: occurrence_of(transaction_data, seen_content_hashes)
+          occurrence: occurrence_of(transaction_data, seen_content_hashes),
+          import_adapter: adapter
         ).process
 
         if result.nil?
@@ -75,6 +78,15 @@ class LunchflowAccount::Transactions::Processor
   end
 
   private
+
+    # A row without an id is left out: it stays stored after its booked copy
+    # comes with one.
+    def listed_external_ids
+      lunchflow_account.raw_transactions_payload.grep(Hash).filter_map do |row|
+        id = row.with_indifferent_access[:id].presence
+        "lunchflow_#{id}" if id
+      end
+    end
 
     # How many earlier rows without an ID share this row's content hash.
     def occurrence_of(transaction_data, seen_content_hashes)
