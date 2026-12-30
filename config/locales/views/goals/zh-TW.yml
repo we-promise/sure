@@ -158,6 +158,7 @@ zh-TW:
       notes: 備註
       funding_last_30d: 近 30 天
       funding_last_90d: 近 90 天
+      milestone: '%{percent}% · %{date}'
       status_callout:
         depleted: 比目標餘額少 %{amount}，補足後即可恢復預備金
         behind: 每月多存 %{amount} 就能追上
@@ -206,8 +207,10 @@ zh-TW:
         reached: 您已經達標了，不需要預測。
         no_target_date: 尚未設定目標日期。設定之後就能推算完成時間。
         no_pace: 還沒有任何存入。先存錢到已連結的帳戶，才能開始預測。
+        pace_never_reaches: 以這個報酬率計算，依您目前的速度無法達到目標。
         pace_unknown: 這些帳戶的歷史紀錄還不足以推算速度，因此無法預測。
         behind: 以目前的速度會達不到目標。
+        assumed_return: 假設年報酬率為 %{rate}。
         on_track_html: 以您目前的速度，大約會在 <strong class="text-primary whitespace-nowrap">%{date}</strong> 達成這個目標。
         aria_label: '%{name} 的預測圖表'
         today_marker: 今天
@@ -364,6 +367,10 @@ zh-TW:
         target_balance_pending: 儲存時計算
         target_balance_hint: 依您每月支出的中位數與上方的月數計算，每月更新。
         target_date: 目標日期
+        expected_annual_return: 預期年報酬率（%）
+        expected_annual_return_placeholder: '0'
+        expected_annual_return_balance_trend: 已連結帳戶的餘額趨勢已包含成長。
+        expected_annual_return_hint: 選填。假設已連結帳戶每年可賺取的報酬，按月複利計算。現金請留白。若只計入您投入的資金，則不會使用此設定。
         color: 顏色
         notes: 備註（選填）
         notes_placeholder: 留給未來的自己的提醒...

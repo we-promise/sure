@@ -3,6 +3,8 @@ zh-CN:
   mercury_items:
     default_connection_name: Mercury 连接
     errors:
+      ip_not_allowed: "Mercury 不允许此服务器的 IP 地址（%{ip}）。请在 Mercury 仪表盘中将其添加到 API token 的白名单。"
+      malformed_token: "Mercury 无法识别此 token。请确保其包含 'secret-token:' 前缀。"
       unexpected_error: 发生意外错误。请稍后再试。
     api_error:
       title: Mercury 连接错误
