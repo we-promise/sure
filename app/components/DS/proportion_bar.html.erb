@@ -1,0 +1,17 @@
+<div class="space-y-4">
+  <div class="flex gap-1" aria-hidden="true">
+    <% segments.each do |segment| %>
+      <div class="h-1.5 rounded-sm" style="width: <%= segment.weight %>%; background-color: <%= segment.color %>;"></div>
+    <% end %>
+  </div>
+
+  <div class="flex flex-wrap gap-4">
+    <% segments.each do |segment| %>
+      <div class="flex items-center gap-2 text-sm">
+        <div class="h-2.5 w-2.5 rounded-full" style="background-color: <%= segment.color %>;"></div>
+        <p class="text-secondary"><%= segment.name %></p>
+        <p class="text-primary font-mono privacy-sensitive"><%= helpers.number_to_percentage(segment.weight, precision: 0) %></p>
+      </div>
+    <% end %>
+  </div>
+</div>

@@ -5,7 +5,7 @@
         <%= t("pages.dashboard.welcome", name: Current.user.first_name) %>
       </h1>
       <p class="text-sm lg:text-base text-secondary">
-        <%= t("pages.dashboard.subtitle") %>
+        <%= dashboard_headline(@month_summary) %>
       </p>
     </div>
 

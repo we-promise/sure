@@ -5,7 +5,7 @@
   <div class="flex justify-between gap-4 px-4">
     <div class="space-y-2">
       <% if series.trend.present? %>
-        <p class="text-primary -space-x-0.5 text-3xl font-medium privacy-sensitive <%= "animate-pulse" if balance_sheet.syncing? %>">
+        <p class="text-primary text-4xl lg:text-5xl font-medium tracking-tight tabular-nums privacy-sensitive <%= "animate-pulse" if balance_sheet.syncing? %>">
           <%= series.trend.current.format %>
         </p>
         <%= render partial: "shared/trend_change", locals: { trend: series.trend, comparison_label: period.comparison_label } %>
@@ -14,6 +14,17 @@
       <% end %>
     </div>
   </div>
+
+  <% if balance_sheet.assets.account_groups.any? %>
+    <div class="px-4 pt-4 space-y-3">
+      <p class="flex flex-wrap gap-x-4 text-sm text-secondary">
+        <span><%= t(".assets") %> <span class="font-medium text-primary privacy-sensitive"><%= balance_sheet.assets.total_money.format(precision: 0) %></span></span>
+        <span><%= t(".debts") %> <span class="font-medium text-primary privacy-sensitive"><%= balance_sheet.liabilities.total_money.format(precision: 0) %></span></span>
+      </p>
+      <%# Shares that would read as 0% only crowd the headline; the balance sheet lists them all. %>
+      <%= render DS::ProportionBar.new(segments: balance_sheet.assets.account_groups.select { |group| group.weight.round.positive? }) %>
+    </div>
+  <% end %>
 
   <% if series.any? %>
     <div

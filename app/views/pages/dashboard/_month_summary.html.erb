@@ -1,0 +1,48 @@
+<%# locals: (summary:, uncategorized_count:, drilldown_account_ids:, **args) %>
+<%
+  drilldown = ->(type) do
+    transactions_path(q: { types: [ type ], status: [ "confirmed" ], start_date: summary.period.date_range.begin, end_date: summary.period.date_range.end, account_ids: drilldown_account_ids }.compact)
+  end
+  change = summary.spending_change
+  tiles = [
+    {
+      label: t(".spent"),
+      value: format_money(summary.spending),
+      hint: change.zero? ? t(".same_as_last_month") : t(change.positive? ? ".more_than_last_month" : ".less_than_last_month", amount: format_money(change.abs)),
+      tone: :primary,
+      href: drilldown.call("expense")
+    },
+    { label: t(".income"), value: format_money(summary.income), hint: t(".so_far"), tone: :primary, href: drilldown.call("income") },
+    {
+      label: t(".saved"),
+      value: format_money(summary.saved),
+      hint: t(".income_less_spending"),
+      tone: summary.saved.negative? ? :warning : :primary,
+      href: reports_path
+    },
+    {
+      label: t(".uncategorized"),
+      value: uncategorized_count.to_s,
+      hint: uncategorized_count.zero? ? t(".all_categorized") : t(".categorize"),
+      tone: uncategorized_count.zero? ? :primary : :warning,
+      href: uncategorized_count.zero? ? transactions_path : transactions_categorize_path
+    }
+  ]
+%>
+
+<div id="month-summary" class="@container px-2 -my-2">
+  <div class="grid grid-cols-2 @2xl:grid-cols-4 gap-2">
+    <% tiles.each do |tile| %>
+      <%= link_to tile[:href], class: "focus-ring block min-w-0 rounded-lg p-2 hover:bg-container-hover", data: { turbo_frame: "_top" } do %>
+        <%= render DS::Stat.new(
+          label: tile[:label],
+          value: tile[:value],
+          hint: tile[:hint],
+          tone: tile[:tone],
+          value_class: "privacy-sensitive",
+          hint_class: "privacy-sensitive"
+        ) %>
+      <% end %>
+    <% end %>
+  </div>
+</div>

@@ -12,6 +12,7 @@ class PagesController < ApplicationController
     # other single-width widget, so defaulting to half leaves a grid hole the
     # masonry can't backfill (dense placement needs a later card short enough
     # to fit beside it, and none is). Users who pair it manually can go half.
+    "month_summary"      => { col_span: "full",   grow: false, min_height: 0 },
     "insights_feed"      => { col_span: "full",   grow: false, min_height: 0, width_toggle: true },
     "uncategorized"      => { col_span: "full",   grow: false, min_height: 0, width_toggle: true },
     "cashflow_sankey"    => { col_span: "full",   grow: false, min_height: 384, width_toggle: true },
@@ -20,7 +21,7 @@ class PagesController < ApplicationController
     "outflows_donut"     => { col_span: "single", grow: false, min_height: 0 },
     "cashflow_donut"     => { col_span: "single", grow: false, min_height: 0 },
     "investment_summary" => { col_span: "single", grow: false, min_height: 0, width_toggle: true },
-    "net_worth_chart"    => { col_span: "single", grow: true,  min_height: 208, width_toggle: true },
+    "net_worth_chart"    => { col_span: "full",   grow: true,  min_height: 208, width_toggle: true },
     "balance_sheet"      => { col_span: "single", grow: false, min_height: 0, width_toggle: true }
   }.freeze
 
@@ -32,7 +33,7 @@ class PagesController < ApplicationController
   UNCATEGORIZED_WIDGET_LIMIT = 5
 
   # Widgets that go above a saved order which doesn't include them yet.
-  LEADING_DASHBOARD_SECTIONS = %w[insights_feed uncategorized].freeze
+  LEADING_DASHBOARD_SECTIONS = %w[month_summary insights_feed uncategorized].freeze
 
   # Query params that shape what the dashboard shows without being saved
   # anywhere. Customize mode, the period picker and each widget's own month
@@ -61,6 +62,7 @@ class PagesController < ApplicationController
 
     @dashboard_view_params = dashboard_view_params
     @dashboard_sections, @hidden_dashboard_sections = build_dashboard_sections
+    @month_summary = month_summary if @accounts.any?
     @customizing_dashboard = params[:customize].present?
     @just_hidden_section = params[:hidden_section]
     @just_shown_section = params[:shown_section]
@@ -179,6 +181,7 @@ class PagesController < ApplicationController
     # called and its queries never run.
     def dashboard_section_builders
       {
+        "month_summary" => -> { month_summary_section },
         "insights_feed" => -> { insights_feed_section },
         "uncategorized" => -> { uncategorized_section },
         "cashflow_sankey" => -> {
@@ -334,8 +337,40 @@ class PagesController < ApplicationController
       )
     end
 
+    def month_summary
+      @month_summary ||= MonthSummary.new(income_statement: dashboard_income_statement, balance_sheet: @balance_sheet)
+    end
+
+    def month_summary_section
+      {
+        key: "month_summary",
+        title: "pages.dashboard.month_summary.title",
+        partial: "pages/dashboard/month_summary",
+        layout: section_layout("month_summary"),
+        locals: {
+          summary: month_summary,
+          uncategorized_count: uncategorized_count,
+          drilldown_account_ids: month_summary_drilldown_account_ids
+        },
+        visible: @accounts.any?,
+        collapsible: true
+      }
+    end
+
+    # The transactions page defaults to every accessible account, which can be
+    # more than the totals count, so the drill-downs name the counted ones
+    # whenever the two differ.
+    def month_summary_drilldown_account_ids
+      counted = dashboard_income_statement.eligible_accounts.map { |account| account.id.to_s }
+      counted.sort == Current.user.accessible_accounts.pluck(:id).map(&:to_s).sort ? nil : counted
+    end
+
+    def uncategorized_count
+      @uncategorized_count ||= uncategorized_entries.count
+    end
+
     def uncategorized_section
-      count = uncategorized_entries.count
+      count = uncategorized_count
       # Matched by id because account sharing makes the scope DISTINCT, which
       # Postgres can't combine with the reverse_chronological expression.
       entries = count.positive? ? Entry.where(id: uncategorized_entries.select(:id)).includes(:account).reverse_chronological.limit(UNCATEGORIZED_WIDGET_LIMIT) : []

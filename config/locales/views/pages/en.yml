@@ -61,7 +61,29 @@ en:
         compact: "Compact"
         auto: "Auto"
         tall: "Tall"
+      headline:
+        net_worth_up_html: "Net worth is up %{amount} this month."
+        net_worth_down_html: "Net worth is down %{amount} this month."
+        net_worth_flat: "Net worth is unchanged this month."
+        spending_up_html: "Spending is %{amount} above this point last month."
+        spending_down_html: "Spending is %{amount} below this point last month."
+        spending_flat: "Spending matches this point last month."
+      month_summary:
+        title: "This month"
+        spent: "Spent"
+        income: "Income"
+        saved: "Saved"
+        uncategorized: "Uncategorized"
+        more_than_last_month: "%{amount} more than by now last month"
+        less_than_last_month: "%{amount} less than by now last month"
+        same_as_last_month: "Same as by now last month"
+        so_far: "So far this month"
+        income_less_spending: "Income less spending"
+        categorize: "Categorize them"
+        all_categorized: "Everything has a category"
       net_worth_chart:
+        assets: "Assets"
+        debts: "Debts"
         data_not_available: Data not available for the selected period
         title: Net Worth
       no_account_empty_state:

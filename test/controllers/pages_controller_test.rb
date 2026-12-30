@@ -26,7 +26,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_response :ok
-    assert_equal "uncategorized", css_select("section[data-section-key]").first["data-section-key"]
+    assert_equal %w[month_summary uncategorized], css_select("section[data-section-key]").first(2).map { |section| section["data-section-key"] }
     assert_select "#uncategorized-transactions", text: /#{I18n.t("pages.dashboard.uncategorized.count", count: 6)}/
     assert_select "#uncategorized-transactions a[href=?]", transactions_categorize_path
     assert_select "#uncategorized-transactions [data-uncategorized-row]", count: PagesController::UNCATEGORIZED_WIDGET_LIMIT
@@ -41,6 +41,18 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     assert_select "section[data-section-key=?]", "uncategorized", count: 0
+  end
+
+  test "dashboard leads with net worth and this month's figures" do
+    get root_path
+
+    assert_response :ok
+    assert_equal %w[net_worth_chart month_summary], css_select("section[data-section-key]").first(2).map { |section| section["data-section-key"] }
+    assert_select "#month-summary a", count: 4
+    assert_select "#month-summary a[href=?]", reports_path
+    assert_select "#net-worth-chart", text: /#{I18n.t("pages.dashboard.net_worth_chart.debts")}/
+    assert_select "p", text: /Spending/
+    assert_select "p", text: I18n.t("pages.dashboard.subtitle"), count: 0
   end
 
   test "balance sheet net cash saves the accounts the user picks, including none" do
@@ -780,8 +792,8 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_response :ok
-    income_href = css_select("a[href*='q%5Btypes%5D%5B%5D=income']").first["href"]
-    expense_href = css_select("a[href*='q%5Btypes%5D%5B%5D=expense']").first["href"]
+    income_href = css_select("#money-flow-section a[href*='q%5Btypes%5D%5B%5D=income']").first["href"]
+    expense_href = css_select("#money-flow-section a[href*='q%5Btypes%5D%5B%5D=expense']").first["href"]
 
     # The default (unfiltered) state must still pin the drill-down links to
     # the eligible accounts backing the displayed totals, not the broader
@@ -800,8 +812,8 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_response :ok
-    income_href = css_select("a[href*='q%5Btypes%5D%5B%5D=income']").first["href"]
-    expense_href = css_select("a[href*='q%5Btypes%5D%5B%5D=expense']").first["href"]
+    income_href = css_select("#money-flow-section a[href*='q%5Btypes%5D%5B%5D=income']").first["href"]
+    expense_href = css_select("#money-flow-section a[href*='q%5Btypes%5D%5B%5D=expense']").first["href"]
 
     # With nothing to scope down from the transactions page's own default,
     # the link should skip enumerating every account id so the URL stays
@@ -817,8 +829,8 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     get root_path, params: { money_flow_account_ids: [ account.id ] }
 
     assert_response :ok
-    income_href = css_select("a[href*='q%5Btypes%5D%5B%5D=income']").first["href"]
-    expense_href = css_select("a[href*='q%5Btypes%5D%5B%5D=expense']").first["href"]
+    income_href = css_select("#money-flow-section a[href*='q%5Btypes%5D%5B%5D=income']").first["href"]
+    expense_href = css_select("#money-flow-section a[href*='q%5Btypes%5D%5B%5D=expense']").first["href"]
 
     # A deliberate, narrower selection never matches the full
     # accessible-accounts set, so the links must keep scoping to it instead
@@ -829,6 +841,19 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     account_filter = "q%5Baccount_ids%5D%5B%5D="
     assert_equal 1, income_href.scan(account_filter).length
     assert_equal 1, expense_href.scan(account_filter).length
+  end
+
+  test "this month tiles drill down to only the accounts their totals count" do
+    excluded_account = @family.accounts.create!(name: "Excluded From Reports", currency: @family.currency, balance: 0, exclude_from_reports: true, accountable: Depository.new)
+
+    get root_path
+
+    hrefs = css_select("#month-summary a[href*='q%5Btypes%5D']").map { |link| link["href"] }
+    assert_equal 2, hrefs.size
+    hrefs.each do |href|
+      assert_includes href, "q%5Baccount_ids%5D%5B%5D="
+      assert_not_includes href, excluded_account.id.to_s
+    end
   end
 
   test "dashboard mounts the release highlight when the deployed release is unseen" do

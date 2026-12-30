@@ -23,23 +23,7 @@
       </div>
 
       <% if classification_group.account_groups.any? %>
-        <div class="space-y-4">
-          <div class="flex gap-1">
-            <% classification_group.account_groups.each do |account_group| %>
-              <div class="h-1.5 rounded-sm" style="width: <%= account_group.weight %>%; background-color: <%= account_group.color %>;"></div>
-            <% end %>
-          </div>
-
-          <div class="flex flex-wrap gap-4">
-            <% classification_group.account_groups.each do |account_group| %>
-              <div class="flex items-center gap-2 text-sm">
-                <div class="h-2.5 w-2.5 rounded-full" style="background-color: <%= account_group.color %>;"></div>
-                <p class="text-secondary"><%= account_group.name %></p>
-                <p class="text-primary font-mono privacy-sensitive"><%= number_to_percentage(account_group.weight, precision: 0) %></p>
-              </div>
-            <% end %>
-          </div>
-        </div>
+        <%= render DS::ProportionBar.new(segments: classification_group.account_groups) %>
 
         <div class="bg-container-inset rounded-xl p-1 space-y-1 overflow-x-auto">
           <div class="px-4 py-2 flex items-center uppercase text-xs font-medium text-secondary">

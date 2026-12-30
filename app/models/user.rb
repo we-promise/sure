@@ -1137,7 +1137,7 @@ class User < ApplicationRecord
     end
 
     def default_dashboard_section_order
-      %w[insights_feed cashflow_sankey outflows_donut net_worth_chart balance_sheet]
+      %w[net_worth_chart month_summary insights_feed uncategorized cashflow_sankey outflows_donut balance_sheet]
     end
 
     def section_namespace!(namespace)
