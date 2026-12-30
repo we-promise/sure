@@ -97,6 +97,40 @@ class SameOriginRedirectsTest < ActiveSupport::TestCase
     end
   end
 
+  test "logs a blocked redirect once, without the path or query" do
+    stub_request(:get, URL).to_return(status: 302, headers: { "Location" => "https://evil.example/collect?token=secret" })
+
+    assert_difference -> { DebugLogEntry.count }, 1 do
+      Client.get(URL, headers: SECRETS)
+    end
+
+    entry = DebugLogEntry.order(:created_at).last
+    assert_equal [ "warn", Client.name ], [ entry.level, entry.source ]
+    assert_equal({ "status" => "302", "from" => "https://api.example.com:443", "to" => "https://evil.example:443" }, entry.metadata)
+  end
+
+  test "logs a redirect to www once, and a redirect within the origin not at all" do
+    stub_request(:get, "https://example.com/v1").to_return(status: 307, headers: { "Location" => "/v2" })
+    stub_request(:get, "https://example.com/v2").to_return(status: 307, headers: { "Location" => "https://www.example.com/v2" })
+    stub_request(:get, "https://www.example.com/v2").to_return(status: 200, body: "{}")
+
+    assert_difference -> { DebugLogEntry.count }, 1 do
+      Client.get("https://example.com/v1", headers: SECRETS)
+    end
+
+    entry = DebugLogEntry.order(:created_at).last
+    assert_equal [ "info", "https://www.example.com:443" ], [ entry.level, entry.metadata["to"] ]
+  end
+
+  test "blocks and logs a Location that is not a valid address" do
+    stub_request(:get, URL).to_return(status: 302, headers: { "Location" => "https://bad host/" })
+
+    assert_difference -> { DebugLogEntry.count }, 1 do
+      assert_equal 302, Client.get(URL, headers: SECRETS).code
+    end
+    assert_equal "invalid address", DebugLogEntry.order(:created_at).last.metadata["to"]
+  end
+
   test "checks every hop, not only the first" do
     stub_request(:get, URL).to_return(status: 307, headers: { "Location" => "/v2/accounts" })
     stub_request(:get, "https://api.example.com/v2/accounts").to_return(status: 307, headers: { "Location" => "https://evil.example/collect" })

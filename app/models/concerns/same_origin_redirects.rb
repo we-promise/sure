@@ -4,7 +4,8 @@
 # that host's own www: example.com may redirect to www.example.com, but not the other way.
 # HTTParty resends custom headers wherever a redirect points, and the body too on a 307 or
 # 308, so a redirect to another site would hand it the provider login. Such a redirect is
-# not followed: the caller gets the 3xx response and raises its usual error for it.
+# not followed: the caller gets the 3xx response and raises its usual error for it. Blocked
+# and www redirects are recorded in the debug log.
 #
 # Include it after HTTParty:
 #   include HTTParty
@@ -19,19 +20,35 @@ module SameOriginRedirects
 
   class_methods do
     def build_request(...)
-      super.extend(RequestGuard)
+      super.extend(RequestGuard).tap { |request| request.redirect_source = name }
     end
   end
 
   module RequestGuard
+    attr_writer :redirect_source
+
     private
-      # HTTParty asks this before it follows a redirect, on every hop.
+      # HTTParty asks this on every hop before it follows a redirect, twice per response, so
+      # the answer is kept to log it once.
       def response_redirects?
-        super && same_site?(last_response["location"])
+        return false unless super
+        return @follow_redirect if @checked_response.equal?(last_response)
+
+        @checked_response = last_response
+        @follow_redirect = follow_redirect?(last_response["location"])
       end
 
-      def same_site?(location)
+      def follow_redirect?(location)
         target = URI.join(last_uri.to_s, location)
+        follow = same_site?(target)
+        log_redirect(target, follow) unless follow && target.host.casecmp?(last_uri.host)
+        follow
+      rescue URI::Error
+        log_redirect(nil, false)
+        false
+      end
+
+      def same_site?(target)
         return false unless [ target.scheme, target.port ] == [ last_uri.scheme, last_uri.port ]
 
         host = last_uri.host.downcase
@@ -39,8 +56,19 @@ module SameOriginRedirects
 
         # HTTParty 0.25 parses the resolved path again, and reads "//host/path" as another host.
         !target.path.start_with?("//")
-      rescue URI::Error
-        false
       end
+
+      # Origins only: the full Location can carry a token.
+      def log_redirect(target, followed)
+        DebugLogEntry.capture(
+          category: "provider_sync",
+          level: followed ? "info" : "warn",
+          message: followed ? "Provider redirect to its own www followed" : "Provider redirect blocked",
+          source: @redirect_source || "SameOriginRedirects",
+          metadata: { status: last_response.code, from: origin(last_uri), to: target ? origin(target) : "invalid address" }
+        )
+      end
+
+      def origin(uri) = "#{uri.scheme}://#{uri.host}:#{uri.port}"
   end
 end
