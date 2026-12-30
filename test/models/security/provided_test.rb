@@ -813,6 +813,73 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_equal "https://example.com/fund-logo.png", security.logo_url
   end
 
+  test "import_brand_logo tries the name when the ticker lookup fails" do
+    security = Security.create!(
+      ticker: "0P0000YWL1",
+      name: "Fund Scheme Name",
+      logo_url: "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test"
+    )
+    provider = mock("brand_logo_provider")
+    provider.expects(:fetch_security_info).with(symbol: "0P0000YWL1", exchange_operating_mic: nil).returns(
+      provider_error_response(Provider::TinkoffInvest::UnknownInstrumentError.new("Unknown T-Invest instrument: 0P0000YWL1"))
+    )
+    provider.expects(:fetch_security_info).with(symbol: "Fund Scheme Name", exchange_operating_mic: nil).returns(
+      provider_success_response(Provider::SecurityConcept::SecurityInfo.new(
+        symbol: "FUND", name: "Fund Scheme Name", links: nil, logo_url: "https://example.com/fund.png",
+        description: nil, kind: "mutual fund", exchange_operating_mic: nil
+      ))
+    )
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+
+    assert_equal "https://example.com/fund.png", security.logo_url
+  end
+
+  test "import_brand_logo stamps when T-Invest knows neither ticker nor name" do
+    security = Security.create!(
+      ticker: "0P0000YWL1",
+      name: "Unknown Fund Scheme",
+      logo_url: "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test"
+    )
+    provider = mock("brand_logo_provider")
+    provider.stubs(:class).returns(Provider::TinkoffInvest)
+    provider.expects(:fetch_security_info).with(symbol: "0P0000YWL1", exchange_operating_mic: nil).returns(
+      provider_error_response(Provider::TinkoffInvest::UnknownInstrumentError.new("Unknown T-Invest instrument: 0P0000YWL1"))
+    ).once
+    provider.expects(:fetch_security_info).with(symbol: "Unknown Fund Scheme", exchange_operating_mic: nil).returns(
+      provider_error_response(Provider::TinkoffInvest::UnknownInstrumentError.new("Unknown T-Invest instrument: Unknown Fund Scheme"))
+    ).once
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+    security.import_brand_logo
+
+    assert security.reload.brand_logo_fetched_at.present?
+    assert_equal "tinkoff_invest", security.brand_logo_fetched_from
+  end
+
+  test "import_brand_logo does not stamp after a transient failure" do
+    security = Security.create!(
+      ticker: "0P0000YWL1",
+      name: "Fund Scheme Name",
+      logo_url: "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test"
+    )
+    provider = mock("brand_logo_provider")
+    provider.stubs(:class).returns(Provider::TinkoffInvest)
+    provider.expects(:fetch_security_info).with(symbol: "0P0000YWL1", exchange_operating_mic: nil).returns(
+      provider_error_response(Provider::TinkoffInvest::Error.new("outage"))
+    )
+    provider.expects(:fetch_security_info).with(symbol: "Fund Scheme Name", exchange_operating_mic: nil).returns(
+      provider_error_response(Provider::TinkoffInvest::UnknownInstrumentError.new("Unknown T-Invest instrument: Fund Scheme Name"))
+    )
+    security.stubs(:brand_logo_provider).returns(provider)
+
+    security.import_brand_logo
+
+    assert_nil security.reload.brand_logo_fetched_at
+  end
+
   test "import_brand_logo does not perform Brandfetch name search" do
     security = Security.create!(ticker: "0PTEST001", name: "Parag Parikh Flexi Cap Dir Gr", logo_url: "https://cdn.brandfetch.io/0PTEST001/icon/fallback/lettermark/w/40/h/40?c=test")
 

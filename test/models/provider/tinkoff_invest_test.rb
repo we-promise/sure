@@ -60,6 +60,15 @@ class Provider::TinkoffInvestTest < ActiveSupport::TestCase
     assert_equal "etf", response.data.kind
   end
 
+  test "fetch_security_info returns UnknownInstrumentError when the instrument is not found" do
+    stub_find("NOPE", [])
+
+    response = @provider.fetch_security_info(symbol: "NOPE", exchange_operating_mic: nil)
+
+    assert_not response.success?
+    assert_kind_of Provider::TinkoffInvest::UnknownInstrumentError, response.error
+  end
+
   test "fetch_security_info returns a nil logo when brand is absent" do
     stub_find("XXX", [ instrument_short(ticker: "XXX", type: "share", class_code: "TQBR", uid: "uid-x") ])
     stub_instrument_by("uid-x", instrument_full(name: "No Brand", logo_name: nil))

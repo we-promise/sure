@@ -25,6 +25,7 @@ class Provider::TinkoffInvest < Provider
   Error = Class.new(Provider::Error)
   InvalidSecurityPriceError = Class.new(Error)
   RateLimitError = Class.new(Error)
+  UnknownInstrumentError = Class.new(Error)
 
   # T-Invest unary REST limits are generous (hundreds/min); space calls lightly.
   MIN_REQUEST_INTERVAL = 0.1
@@ -95,7 +96,7 @@ class Provider::TinkoffInvest < Provider
   def fetch_security_info(symbol:, exchange_operating_mic:)
     with_provider_response do
       short = resolve_short(symbol, exchange_operating_mic)
-      raise Error, "Unknown T-Invest instrument: #{symbol}" if short.nil?
+      raise UnknownInstrumentError, "Unknown T-Invest instrument: #{symbol}" if short.nil?
 
       detail = instrument_detail(short["uid"])
 
@@ -132,7 +133,7 @@ class Provider::TinkoffInvest < Provider
   def fetch_security_prices(symbol:, exchange_operating_mic:, start_date:, end_date:)
     with_provider_response do
       short = resolve_short(symbol, exchange_operating_mic)
-      raise Error, "Unknown T-Invest instrument: #{symbol}" if short.nil?
+      raise UnknownInstrumentError, "Unknown T-Invest instrument: #{symbol}" if short.nil?
 
       uid = short["uid"]
       bond = short["instrumentType"].to_s == "bond"

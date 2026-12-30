@@ -558,18 +558,18 @@ module Security::Provided
     provider_key = self.class.provider_key_for(provider)
     return if !clear_cache && brand_logo_fetched_at.present? && brand_logo_fetched_from == provider_key
 
-    asked = false
+    failed = false
     # A ticker-shaped identifier does not always resolve — mutual-fund scheme
     # codes such as "0P0000YWL1" are not real tickers — so try the instrument's
     # name before giving up, and keep the first real logo the provider returns.
     [ ticker, (name if fund_scheme_identifier?) ].compact.uniq.each do |symbol|
       response = provider.fetch_security_info(symbol: symbol, exchange_operating_mic: exchange_operating_mic)
       unless response.success?
-        # Failed answer is not stamped, so it is retried.
-        return
+        # An unknown instrument is an answer; any other failure is retried.
+        failed = true unless response.error.is_a?(Provider::TinkoffInvest::UnknownInstrumentError)
+        next
       end
 
-      asked = true
       if response.data.logo_url.present?
         update(logo_url: response.data.logo_url)
         return
@@ -577,7 +577,7 @@ module Security::Provided
     end
 
     # Asked the provider and got nothing useful — stamp to avoid repeating on every sync.
-    update_columns(brand_logo_fetched_at: Time.current, brand_logo_fetched_from: provider_key) if asked
+    update_columns(brand_logo_fetched_at: Time.current, brand_logo_fetched_from: provider_key) unless failed
   rescue => e
     DebugLogEntry.capture(
       category: "security_metadata_fetch",
